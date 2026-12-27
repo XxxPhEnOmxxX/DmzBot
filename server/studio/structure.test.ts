@@ -1,0 +1,135 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { OrgUnitView, OrgView } from "../../shared/org.ts";
+import type { Permission } from "../../shared/identity/permissions.ts";
+import { readBotResponsibilityWith } from "../bot-responsibility.ts";
+import { VisibleSet, type VisibilityBot } from "../bot-visibility.ts";
+import { personKeyOf } from "../person-key.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import { readStructure, type StructureBot, type StructureDeps } from "./structure.ts";
+
+const LIA = personKeyOf("lia"), RUI = personKeyOf("rui");
+const NAMES: Record<string, string> = { [LIA]: "Lia", [RUI]: "Rui" };
+
+type Bot = StructureBot & VisibilityBot;
+const bot = (id: string, more: Partial<Bot> = {}): Bot => ({ id, name: `Bot ${id}`, threadId: `t-${id}`, visibility: "everyone", ...more });
+const unit = (id: string, more: Partial<OrgUnitView> = {}): OrgUnitView =>
+  ({ id, parentId: null, name: `Group ${id}`, label: "", defaultLevel: "chat", manages: false, ...more });
+
+/** What one person reads, with the real visibility over these bots and groups. */
+function readAs(key: string, { bots = [], units = [], permissions = [], held = [] }: { bots?: Bot[]; units?: OrgUnitView[]; permissions?: Permission[]; held?: string[] }) {
+  const id = key === LIA ? "lia" : "rui";
+  const may = new Set(permissions);
+  const auth = { kind: "session", via: "cookie", session: { id: "s", userId: id, identityPerson: true }, principal: { permissions: may } } as unknown as RequestAuth;
+  const visible = new VisibleSet(bots, [], { kind: "member", person: key, org: true, ...(may.has("bots.manage") ? { manages: true as const } : {}) }, undefined,
+    { of: () => undefined, person: key, ownerActive: () => true });
+  const view: OrgView = { version: 1, structure: may.has("org.manage"), units, reach: "open" };
+  const deps: StructureDeps = {
+    company: () => "Acme",
+    org: { view: () => view },
+    person: (one) => ({ id: one === LIA ? "lia" : "rui", name: NAMES[one]! }),
+    bots: () => bots,
+    holds: { heldBots: () => held, groupPause: (unitId) => ({ paused: held.includes(unitId), above: null }) },
+  };
+  return readStructure({ person: key, auth, visible }, deps);
+}
+const placesOf = (view: ReturnType<typeof readStructure>, node: string) => view.places.filter((place) => place.node === node);
+const canOf = (view: ReturnType<typeof readStructure>, node: string, op: string) => view.nodes.find((one) => one.id === node)?.can.find((one) => one.op === op);
+
+afterEach(() => readBotResponsibilityWith(() => undefined, () => false));
+
+describe("the tree one person reads", () => {
+  it("hangs a bot of no group, or of a group no longer there, from the company", () => {
+    const view = readAs(LIA, { bots: [bot("a"), bot("b", { unitId: "gone" })] });
+    expect(view.root).toBe("company");
+    expect(view.nodes[0]).toMatchObject({ id: "company", kind: "company", name: "Acme" });
+    expect(placesOf(view, "bot:a")).toEqual([{ node: "bot:a", parent: "company" }]);
+    expect(placesOf(view, "bot:b")).toEqual([{ node: "bot:b", parent: "company" }]);
+  });
+
+  it("nests the groups and puts a bot in its own", () => {
+    const view = readAs(LIA, { units: [unit("ops"), unit("desk", { parentId: "ops" })], bots: [bot("a", { unitId: "desk" })] });
+    expect(placesOf(view, "unit:ops")).toEqual([{ node: "unit:ops", parent: "company" }]);
+    expect(placesOf(view, "unit:desk")).toEqual([{ node: "unit:desk", parent: "unit:ops" }]);
+    expect(placesOf(view, "bot:a")).toEqual([{ node: "bot:a", parent: "unit:desk" }]);
+  });
+
+  it("gives a person in two groups one node and two places", () => {
+    const people = (role: "member" | "responsible") => [{ id: "lia", name: "Lia", role, active: true }];
+    const view = readAs(LIA, { units: [unit("ops", { people: people("member") }), unit("tax", { people: people("responsible") })] });
+    expect(view.nodes.filter((node) => node.kind === "person")).toEqual([{ id: `person:${LIA}`, kind: "person", name: "Lia", can: [] }]);
+    expect(placesOf(view, `person:${LIA}`)).toEqual([
+      { node: `person:${LIA}`, parent: "unit:ops", role: "member" },
+      { node: `person:${LIA}`, parent: "unit:tax", role: "responsible" },
+    ]);
+  });
+
+  it("makes no person of a group whose people the reader is not sent, and always shows the reader", () => {
+    const view = readAs(LIA, { units: [unit("ops")] });
+    expect(view.nodes.filter((node) => node.kind === "person").map((node) => node.name)).toEqual(["Lia"]);
+    expect(placesOf(view, `person:${LIA}`)).toEqual([{ node: `person:${LIA}`, parent: "company" }]);
+  });
+
+  it("marks a person who is no longer active", () => {
+    const view = readAs(LIA, { units: [unit("ops", { manages: true, people: [{ id: "rui", name: "Rui", role: "member", active: false }] })] });
+    expect(view.nodes.find((node) => node.id === `person:${RUI}`)).toMatchObject({ state: "inactive" });
+  });
+
+  it("keeps a person's own bot under them, and out of everyone else's reading", () => {
+    const own = bot("own", { name: "Lia's helper", defaultBot: { person: LIA }, visibility: { people: [LIA] } });
+    const hers = readAs(LIA, { bots: [own] });
+    expect(placesOf(hers, "bot:own")).toEqual([{ node: "bot:own", parent: `person:${LIA}` }]);
+    expect(canOf(hers, "bot:own", "move_bot")).toEqual({ op: "move_bot", allowed: false, reason: "personal" });
+    const his = JSON.stringify(readAs(RUI, { bots: [own], permissions: ["bots.manage", "org.manage"] }));
+    for (const trace of ["bot:own", "Lia"]) expect(his).not.toContain(trace);
+  });
+
+  it("leaves no trace of a bot the reader does not see", () => {
+    const secret = bot("hr", { name: "Payroll Zebra", unitId: "ops", visibility: { people: [RUI] } });
+    const units = [unit("ops")];
+    const seen = readAs(LIA, { bots: [bot("a"), secret], units, held: ["hr"] });
+    expect(JSON.stringify(seen)).not.toMatch(/hr|Zebra/u);
+    expect(seen).toEqual(readAs(LIA, { bots: [bot("a")], units }));
+  });
+
+  it("leaves out an archived bot", () => {
+    expect(JSON.stringify(readAs(LIA, { bots: [bot("old", { hidden: true })] }))).not.toContain("old");
+  });
+
+  it("says what is paused: a bot to who sees it, a group to who manages it", () => {
+    const units = [unit("ops", { manages: true }), unit("tax")];
+    const view = readAs(LIA, { bots: [bot("a")], units, held: ["a", "ops", "tax"] });
+    const state = (id: string) => view.nodes.find((node) => node.id === id)?.state;
+    expect([state("bot:a"), state("unit:ops"), state("unit:tax")]).toEqual(["paused", "paused", undefined]);
+  });
+});
+
+describe("what the reader may do", () => {
+  const responsible = [{ id: "lia", name: "Lia", role: "responsible" as const, active: true }];
+
+  it("lets who manages every bot move one, and who answers for its group", () => {
+    const bots = [bot("a", { unitId: "ops" }), bot("free")], units = [unit("ops")];
+    expect(canOf(readAs(LIA, { bots, units, permissions: ["bots.manage"] }), "bot:free", "move_bot")).toEqual({ op: "move_bot", allowed: true });
+    readBotResponsibilityWith((id) => bots.find((one) => one.id === id), (person, unitId) => person === LIA && unitId === "ops");
+    const answering = readAs(LIA, { bots, units: [unit("ops", { manages: true, people: responsible })] });
+    expect(canOf(answering, "bot:a", "move_bot")).toEqual({ op: "move_bot", allowed: true });
+    expect(canOf(answering, "bot:free", "move_bot")).toEqual({ op: "move_bot", allowed: false, reason: "bots.manage" });
+  });
+
+  it("says why a bot is not theirs to move", () => {
+    const view = readAs(LIA, { bots: [bot("a", { unitId: "ops" })], units: [unit("ops")] });
+    expect(canOf(view, "bot:a", "move_bot")).toEqual({ op: "move_bot", allowed: false, reason: "manages-bot" });
+  });
+
+  it("keeps the structure for org.manage, and the arrangement of a branch also for who answers for it", () => {
+    const units = [unit("ops", { manages: true, people: responsible }), unit("desk", { parentId: "ops", manages: true }), unit("tax")];
+    const answering = readAs(LIA, { units });
+    expect(canOf(answering, "unit:ops", "archive_group")).toEqual({ op: "archive_group", allowed: false, reason: "org.manage" });
+    expect(canOf(answering, "unit:desk", "add_person")).toEqual({ op: "add_person", allowed: true });
+    expect(canOf(answering, "unit:tax", "add_person")).toEqual({ op: "add_person", allowed: false, reason: "manages-group" });
+    expect(["unit:desk", "unit:tax", "company"].map((node) => canOf(answering, node, "arrange")?.allowed)).toEqual([true, false, false]);
+    const structure = readAs(LIA, { units, permissions: ["org.manage"] });
+    expect(["unit:tax", "company"].map((node) => canOf(structure, node, "arrange")?.allowed)).toEqual([true, true]);
+    expect(canOf(structure, "company", "create_group")).toEqual({ op: "create_group", allowed: true });
+  });
+});

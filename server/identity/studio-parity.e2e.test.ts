@@ -1,0 +1,183 @@
+// GET /api/studio on the real server in server mode (2026-12-27-85): for each kind of person, every id and name in it is
+// already in an answer the same person gets from the routes of today's screens, and a bot they don't see is in no text.
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import type { FlowDocument } from "../../shared/event-channel.ts";
+import type { Permission } from "../../shared/identity/permissions.ts";
+import { nameFromEmail } from "../../shared/bot-owner.ts";
+import { parseNodeId, studioViewSchema, type StudioView } from "../../shared/studio.ts";
+import { personKeyOf } from "../person-key.ts";
+import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+
+const flow = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
+const EVERYTHING: Permission[] = ["org.manage", "connectors.manage", "bots.manage", "bots.create", "bots.trust", "server.manage", "people.manage", "webhooks.create", "routines.create"];
+const PROFILES = ["owner", "administrator", "orgOnly", "connectorsOnly", "responsible", "member", "ungrouped", "botOwner"] as const;
+type Profile = (typeof PROFILES)[number];
+
+let server: IdentityServer;
+let who: Record<Profile, string>;
+const bots: Record<string, string> = {};
+let south: string, desk: string;
+
+const ok = async (cookie: string, method: string, path: string, body?: unknown) => {
+  const answer = await server.answer(method, path, cookie, {}, body);
+  expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body).slice(0, 400)}`).toBeLessThan(300);
+  return answer.body as any;
+};
+const idOf = async (cookie: string) => (await ok(cookie, "GET", "/api/identity/me")).person.id as string;
+const studio = async (cookie: string): Promise<StudioView> => studioViewSchema.parse(await ok(cookie, "GET", "/api/studio"));
+
+beforeAll(async () => {
+  server = await startIdentityServer({ DMZ_GET_WRITES: "throw" });
+  const owner = server.ownerCookie(), as = (...permissions: Permission[]) => server.cookieFor(permissions);
+  who = {
+    owner, administrator: as(...EVERYTHING), orgOnly: as("org.manage"), connectorsOnly: as("connectors.manage"),
+    responsible: as("webhooks.create", "routines.create"), member: as("routines.create"), ungrouped: as(), botOwner: as("bots.create", "routines.create"),
+  };
+  const unit = async (name: string, parentId?: string) => (await ok(owner, "POST", "/api/org/units", { name, ...(parentId ? { parentId } : {}) })).unit.id as string;
+  south = await unit("Sul");
+  desk = await unit("Balcao do Sul", south);
+  const north = await unit("Norte");
+  for (const [group, cookie, role] of [[south, who.responsible, "responsible"], [desk, who.member, "member"], [desk, who.responsible, "responsible"], [north, who.administrator, "responsible"]] as const) {
+    await ok(owner, "PUT", `/api/org/units/${group}/people/${await idOf(cookie)}`, { role });
+  }
+  const bot = async (cookie: string, name: string, group?: string) => {
+    bots[name] = (await ok(cookie, "POST", "/api/bots", { name })).bot.id;
+    if (group) await ok(owner, "PUT", `/api/bots/${bots[name]}/unit`, { unitId: group });
+  };
+  await bot(owner, "Till-Bot", south);
+  await bot(owner, "Desk-Bot", desk);
+  await bot(owner, "North-Secret-Bot", north);
+  await bot(owner, "Loose-Bot");
+  await bot(who.botOwner, "Homemade-Bot");
+  await ok(owner, "PUT", `/api/org/units/${desk}/coordinator`, { botId: bots["Desk-Bot"] });
+
+  for (const name of ["notes", "sheets", "archive"]) {
+    await ok(owner, "POST", "/api/mcp/servers", { name, command: process.execPath, args: ["--version"] });
+    await ok(owner, "PATCH", `/api/mcp/servers/${name}`, { enabled: true });
+  }
+  await ok(owner, "PUT", "/api/resource-grants/mcp/notes", { scope: "all" });
+  await ok(owner, "PUT", "/api/resource-grants/mcp/sheets", { scope: "bots", bots: [bots["Loose-Bot"]], groups: [south] });
+  await ok(owner, "PATCH", `/api/bots/${bots["Till-Bot"]}`, { mcpServers: ["notes"] });
+  await ok(owner, "PATCH", "/api/config", { features: { skillsLibrary: true } });
+  await ok(owner, "POST", "/api/skills-library", { text: "---\nname: till-closing\ndescription: How to close the till.\n---\nCount it twice.\n" });
+  await ok(owner, "PATCH", "/api/skills-library/till-closing", { enabled: true });
+  await ok(owner, "PATCH", "/api/skills-library/till-closing", { groups: [south] });
+
+  await ok(who.member, "POST", "/api/routines", { name: "Member-Routine", prompt: "SECRET-PROMPT", botId: bots["Desk-Bot"], schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 3_600_000 } });
+  await ok(owner, "POST", "/api/webhooks", { name: "North-Secret-Hook", prompt: "SECRET-PROMPT", botId: bots["North-Secret-Bot"] });
+  await ok(owner, "POST", "/api/agent-links", { toBot: bots["Till-Bot"], from: { kind: "bot", id: bots["Desk-Bot"] } });
+  const channel = (name: string, to: object, more: object = {}) => ok(owner, "POST", "/api/event-channels", { edits: [
+    { channel: { name, ...more } }, ...flow.nodes.map(({ needs: _needs, ...add }) => ({ add })), ...flow.links.map((link) => ({ link })), ...["north-team", "south-team"].map((slot) => ({ slot, to })),
+  ] });
+  await channel("Orders", { bots: [bots["Till-Bot"]] });
+  await channel("Group-Orders", { unit: south }, { unit: south });
+  await channel("North-Secret-Channel", { bots: [bots["North-Secret-Bot"]] });
+}, 180_000);
+afterAll(async () => { await server?.stop(); });
+
+type Told = { all: Set<string>; ofBot: Map<string, Set<string>> };
+/** Every text in what today's screens answer this person (ids, names, each person's key), and apart, what the settings
+ * screens of each bot say of what it has. */
+async function told(cookie: string): Promise<Told> {
+  const read = async (path: string, into: Set<string>) => {
+    const walk = (value: unknown): void => {
+      if (typeof value === "string") { into.add(value); into.add(personKeyOf(value)); }
+      else if (Array.isArray(value)) value.forEach(walk);
+      else if (value && typeof value === "object") for (const [key, one] of Object.entries(value)) { into.add(key); walk(one); }
+    };
+    const { status, body } = await server.answer("GET", path, cookie);
+    if (status === 200) walk(body);
+    return { status, body: body as any };
+  };
+  const all = new Set<string>(), ofBot = new Map<string, Set<string>>();
+  for (const path of ["/.well-known/dmzbot/environment", "/api/org", "/api/resource-grants", "/api/team-computers", "/api/agent-links", "/api/event-channels", "/api/routines", "/api/webhooks", "/api/app-triggers"]) await read(path, all);
+  // Someone who chose no name goes by their own address, as on every list of people.
+  all.add(nameFromEmail((await read("/api/identity/me", all)).body.person.email));
+  // A resource of the company is `mcp:<name>` in its own list, and the name alone here.
+  for (const one of Array.from(all)) if (one.startsWith("mcp:")) all.add(one.slice("mcp:".length));
+  for (const { id } of (await read("/api/bots", all)).body.bots as { id: string }[]) {
+    const own = new Set<string>();
+    ofBot.set(`bot:${id}`, own);
+    for (const part of ["skills", "resources"]) await read(`/api/bots/${id}/${part}`, own);
+    // The index has a fixed name, which its answer does not repeat.
+    if ((await read(`/api/bots/${id}/memory`, own)).status === 200) own.add("MEMORY.md");
+  }
+  return { all, ofBot };
+}
+const SETTINGS = new Set(["mcp", "app", "skill", "memory"]);
+
+describe("the Studio's reading beside today's screens", () => {
+  it.each(PROFILES)("tells %s nothing their own screens don't", async (profile) => {
+    const cookie = who[profile], view = await studio(cookie), known = await told(cookie);
+    expect(view.unavailable).toEqual([]);
+    const missing: string[] = [];
+    const check = (what: string, text: string) => { if (!known.all.has(text)) missing.push(`${what}: ${text}`); };
+    const ids = new Set(view.nodes.map((node) => node.id));
+    for (const node of view.nodes) {
+      const { kind, id } = parseNodeId(node.id)!;
+      if (kind !== "company") check(kind, id);
+      check(`${kind} name`, node.name);
+    }
+    for (const place of view.places) for (const id of [place.node, place.parent]) expect(ids).toContain(id);
+    for (const item of view.items) {
+      expect(ids).toContain(item.holder);
+      const settings = SETTINGS.has(item.family) ? known.ofBot.get(item.holder) : undefined;
+      if (!(settings ?? known.all).has(item.name)) missing.push(`${item.holder} ${item.family}: ${item.name}`);
+      if (item.origin.from !== undefined) expect(ids).toContain(item.origin.from);
+    }
+    for (const link of view.links) {
+      check("link", parseNodeId(link.id)!.id);
+      for (const id of [link.from, link.to]) expect(ids).toContain(id);
+    }
+    expect(missing).toEqual([]);
+    expect(JSON.stringify(view)).not.toMatch(/SECRET-PROMPT|Count it twice|--version/u);
+  }, 60_000);
+
+  it.each(PROFILES)("names to %s no bot their list of bots leaves out", async (profile) => {
+    const cookie = who[profile], text = JSON.stringify(await studio(cookie));
+    const listed = new Set(((await ok(cookie, "GET", "/api/bots")).bots as { id: string }[]).map((bot) => bot.id));
+    const everyBot = ((await ok(who.owner, "GET", "/api/bots")).bots as { id: string; name: string }[]);
+    for (const [name, id] of [...Object.entries(bots), ...everyBot.map((bot) => [bot.id, bot.id])] as [string, string][]) {
+      if (listed.has(id)) continue;
+      expect(text).not.toContain(id);
+      if (name !== id) expect(text).not.toContain(name);
+    }
+    if (!listed.has(bots["North-Secret-Bot"]!)) expect(text).not.toContain("North-Secret");
+  }, 60_000);
+
+  it("is not empty where the screens are not: the comparison above has something to compare", async () => {
+    const all = await studio(who.owner), families = new Set(all.items.map((item) => item.family));
+    for (const family of ["mcp", "skill", "memory", "coordination", "event-channel"]) expect(families).toContain(family);
+    expect(all.links).toHaveLength(1);
+    expect(all.nodes.filter((node) => node.kind === "event-channel")).toHaveLength(3);
+    const of = (view: StudioView, bot: string, name: string) => view.items.find((item) => item.holder === `bot:${bots[bot]}` && item.name === name);
+    expect(of(all, "Till-Bot", "sheets")!.origin).toEqual({ kind: "blocked", from: `unit:${south}` });
+    expect(of(all, "Desk-Bot", "sheets")!.origin).toEqual({ kind: "inherited", from: `unit:${south}` });
+    expect(of(all, "Loose-Bot", "sheets")!.origin).toEqual({ kind: "own" });
+    expect(of(all, "Desk-Bot", "till-closing")).toBeUndefined();
+    expect(of(await studio(who.responsible), "Desk-Bot", "sheets")!.origin).toEqual({ kind: "inherited" });
+    const member = await studio(who.member);
+    expect(member.nodes.find((node) => node.id === `bot:${bots["Desk-Bot"]}`)).toMatchObject({ items: "withheld" });
+    expect(member.items.filter((item) => item.holder === `bot:${bots["Desk-Bot"]}`).map((item) => item.name)).toEqual(["Member-Routine"]);
+    expect((await studio(who.botOwner)).nodes.map((node) => node.name)).toContain("Homemade-Bot");
+  }, 60_000);
+});
+
+describe("reading it again", () => {
+  it("answers 304 while nothing the person sees changed, a bot hidden from them included", async () => {
+    const { version } = await studio(who.ungrouped), etag = `"${version}"`;
+    const again = (cookie: string) => server.answer("GET", "/api/studio", cookie, { "if-none-match": etag });
+    expect(await again(who.ungrouped)).toMatchObject({ status: 304, body: {} });
+    await ok(who.owner, "POST", "/api/bots", { name: "Later-Secret-Bot" });
+    expect((await again(who.ungrouped)).status).toBe(304);
+    await ok(who.owner, "POST", "/api/org/units", { name: "Leste" });
+    expect((await again(who.ungrouped)).status).toBe(200);
+  }, 60_000);
+
+  it("is for a person in their own browser", async () => {
+    expect((await server.answer("GET", "/api/studio")).status).toBe(401);
+    expect(server.output()).not.toContain("GET wrote");
+  });
+});
