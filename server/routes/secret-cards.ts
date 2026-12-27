@@ -4,6 +4,7 @@ import { userError } from "../user-errors.ts";
 // lists those by name), and .../(provided|resume|dismiss) with {threadId}; and the agents tool's
 // /api/internal/request-credential. A value is never echoed back, logged or added to the card.
 import { credentialResumeOutcome } from "../../shared/credential-request.ts";
+import type { CardVaultItem } from "../admin-audit-items.ts";
 import type { SecretCards } from "../host/secret-cards.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import { VAULT_VALUE_BODY_MAX_BYTES } from "../vault/value-limits.ts";
@@ -43,6 +44,8 @@ export interface SecretCardRouteDeps {
   answerContext(auth: RequestAuth, botId: string, threadId: string): SecretAnswerContext;
   /** Server mode: a mailbox's password is taken only from the person whose private chat the card is in. */
   mailboxSaver?(auth: RequestAuth, threadId: string): boolean;
+  /** Records in the admin activity what a card kept or lent in the Vault. */
+  record?(auth: RequestAuth, item: CardVaultItem): void;
 }
 
 export function createSecretCardRoutes(deps: SecretCardRouteDeps): RouteHandler {
@@ -63,6 +66,7 @@ export function createSecretCardRoutes(deps: SecretCardRouteDeps): RouteHandler 
       res.setHeader("cache-control", "no-store");
       if (m[3] === "saved") return json(res, 200, { choices: deps.cards.savedChoices(m[1]!, threadId, m[2]!) });
       const result = await deps.cards.useSavedSecret(m[1]!, threadId, m[2]!, fields.itemId);
+      if (result.saved) deps.record?.(auth, result.saved);
       return json(res, result.status, result.body);
     }
     m = path.match(/^\/api\/bots\/([\w-]+)\/secret-cards\/([\w-]+)\/save$/);
@@ -79,9 +83,10 @@ export function createSecretCardRoutes(deps: SecretCardRouteDeps): RouteHandler 
       if (mailbox && deps.mailboxSaver && !deps.mailboxSaver(auth, threadId)) return json(res, 403, userError("serverError.mailbox.ownOnly"));
       const refusal = codedSecretAnswerRefusal(auth, deps.answerContext(auth, m[1]!, threadId));
       if (refusal) return json(res, 403, refusal);
-      const result = mailbox
+      const result: { status: number; body: Record<string, unknown>; saved?: CardVaultItem } = mailbox
         ? await deps.cards.saveEmailSecret(m[1]!, threadId, m[2]!, fields)
         : deps.cards.saveCustomSecret(m[1]!, threadId, m[2]!, fields.value);
+      if (result.saved) deps.record?.(auth, result.saved);
       return json(res, result.status, result.body);
     }
     // Desktop credential cards never send the credential through this route: Electron saves it to the OS-backed store first.
