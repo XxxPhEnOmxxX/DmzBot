@@ -15,7 +15,8 @@ const SCHEMA_VERSION = 1;
  * yet, `last_at` when the other side last wrote. inbox: `sealed` goes once the conversation has the message, and `ref`
  * stays to know it again. outbox: `state` is "waiting", "sending", "sent" or "failed", `why` the reason of a failure,
  * `thread` and `message` where it came from, and `sent_ref` the service's id for it. asks: one open in each conversation,
- * and the others wait. blocks: `why` is "asked" by the person or "admin". */
+ * and the others wait. blocks: `why` is "asked" by the person or "admin".
+ * refusals: the service turned the account away, and nothing opens that channel until someone connects it again. */
 const SCHEMA = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT;
 CREATE TABLE contacts (
@@ -56,6 +57,7 @@ CREATE TABLE blocks (
 ) STRICT;
 CREATE TABLE secrets (channel TEXT NOT NULL, name TEXT NOT NULL, sealed BLOB NOT NULL, PRIMARY KEY (channel, name)) STRICT;
 CREATE TABLE cursors (channel TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT;
+CREATE TABLE refusals (channel TEXT PRIMARY KEY, why TEXT NOT NULL CHECK (why IN ('banned', 'signed-out', 'credentials')), at INTEGER NOT NULL) STRICT;
 `;
 const KEY_CHECK = "key";
 

@@ -187,3 +187,43 @@ describe("why a line is here", () => {
     expect(row!.reason).toBeUndefined();
   });
 });
+
+describe("a notice that ends by itself", () => {
+  const out = { kind: "notice" as const, from: { name: "DmzBot" }, text: "Channel “Sales” has been out for ten minutes.", title: "Channel “Sales” is out", notify: "incident" as const };
+  const rows = (f: ReturnType<typeof fixture>) => f.team.inbox.view(key(BEN.email))!.rows.map(({ kind, tab, unread }) => ({ kind, tab, unread }));
+
+  it("arrives once while what it is about goes on, even if the server starts again", () => {
+    const f = fixture(), ben = key(BEN.email);
+    expect(f.team.inbox.tellOnce(ben, "channel:one", out)).not.toBeNull();
+    expect(f.team.inbox.tellOnce(ben, "channel:one", out)).toBeNull();
+    f.restart();
+    expect(f.team.inbox.tellOnce(ben, "channel:one", out)).toBeNull();
+    expect(rows(f)).toEqual([{ kind: "notice", tab: "info", unread: true }]);
+    expect(f.notified).toEqual([expect.objectContaining({ kind: "incident", title: out.title, forPerson: ben })]);
+    expect(f.team.inbox.tellOnce(ben, "channel:two", out), "another channel").not.toBeNull();
+    expect(f.team.inbox.tellOnce(key(CLEO.email), "channel:one", out), "another person").not.toBeNull();
+  });
+
+  it("does not come back because the person marked it done", () => {
+    const f = fixture(), ben = key(BEN.email), told = f.team.inbox.tellOnce(ben, "channel:one", out)!;
+    f.team.inbox.markDone(ben, told.id);
+    expect(f.team.inbox.tellOnce(ben, "channel:one", out)).toBeNull();
+  });
+
+  it("is done for everyone told, with no word to anyone, once it is over, and may be told again the next time", () => {
+    const f = fixture(), ben = key(BEN.email), cleo = key(CLEO.email);
+    f.team.inbox.tellOnce(ben, "channel:one", out);
+    f.team.inbox.tellOnce(cleo, "channel:one", out);
+    f.team.inbox.tellOnce(ben, "channel:two", out);
+    f.restart();
+    const before = f.notified.length, changed = f.changed.length;
+    f.team.inbox.over("channel:one");
+    expect(rows(f).map(({ tab, unread }) => [tab, unread])).toEqual([["info", true], ["done", false]]);
+    expect(f.team.inbox.view(cleo)!.rows.map(({ tab }) => tab)).toEqual(["done"]);
+    expect(f.notified).toHaveLength(before);
+    expect(f.changed.length).toBe(changed + 2);
+    f.team.inbox.over("channel:one");
+    expect(f.changed.length, "nothing left to end").toBe(changed + 2);
+    expect(f.team.inbox.tellOnce(ben, "channel:one", out)).not.toBeNull();
+  });
+});
