@@ -3777,12 +3777,14 @@ async function respondToCard(input: {
   message?: string;
   callId?: string;
   via?: DecisionVia;
+  /** Of the line that a late answer becomes. */
+  sendId?: string;
 }): Promise<CardRespondResult> {
-  const { auth, requestId, behavior, message, callId, via } = input, threadId = automationReports.answeredIn(teamMessages.inbox.answeredIn(input.threadId, requestId), requestId);
+  const { auth, requestId, behavior, message, callId, via, sendId } = input, threadId = automationReports.answeredIn(teamMessages.inbox.answeredIn(input.threadId, requestId), requestId);
   // A call outlives the request that started it: the session must still be valid.
-  if (auth.kind === "session" && !sessions.isLive(auth.session.id)) {
-    return { ok: false, status: 401, error: "The session that started this call has ended." };
-  }
+  // From a messenger there is none: host/messenger-authority.ts asks who the person is now.
+  const signedOut = () => auth.kind === "session" && via !== "messenger" && !sessions.isLive(auth.session.id);
+  if (signedOut()) return { ok: false, status: 401, error: "The session that started this call has ended." };
   const refusal = cardAnswerRefusal(auth, input.threadId, requestId, behavior) ?? cardAnswerRefusal(auth, threadId, requestId, behavior);
   if (refusal) return { ok: false, status: 403, error: refusal };
   const bot = store.botByThread(threadId);
@@ -3801,11 +3803,11 @@ async function respondToCard(input: {
       const answer = message?.trim() ?? "";
       if (!answer) {
         result = { ok: false, status: 400, error: "A question answer is required." };
-      } else if (auth.kind === "session" && !sessions.isLive(auth.session.id)) {
+      } else if (signedOut()) {
         result = { ok: false, status: 401, error: "The session that started this call has ended." };
       } else {
         try {
-          await deliverLateQuestionAnswer(auth, threadId, requestId, answer, cardMessage, bot, via === "call" ? via : undefined, callId);
+          await deliverLateQuestionAnswer(auth, threadId, requestId, answer, cardMessage, bot, via === "call" ? via : undefined, callId, sendId);
         } catch (error) {
           result = { ok: false, status: 409, error: error instanceof Error ? error.message : "The late answer could not be queued." };
         }
@@ -5958,8 +5960,8 @@ const personReplies = createPersonReplies({
   store, sendSequencer, messageSender, usageTriggerFor, groupThreadIsWorking, startGroupTurn, startOrQueueDirectMessage,
   assertWithinBudget: (threadId) => assertWithinBudget(cfg, DATA_DIR, undefined, threadLanguage(threadId)),
 });
-const deliverLateQuestionAnswer: typeof personReplies.deliverLateQuestionAnswer = async (auth, threadId, requestId, answer, cardMessage, owner, via, callId) =>
-  askCards.answerParked(threadId, requestId, answer) ? { queued: false } : personReplies.deliverLateQuestionAnswer(auth, threadId, requestId, answer, cardMessage, owner, via, callId);
+const deliverLateQuestionAnswer: typeof personReplies.deliverLateQuestionAnswer = async (auth, threadId, requestId, answer, cardMessage, owner, via, callId, sendId) =>
+  askCards.answerParked(threadId, requestId, answer) ? { queued: false } : personReplies.deliverLateQuestionAnswer(auth, threadId, requestId, answer, cardMessage, owner, via, callId, sendId);
 
 const MAX_THREADS_OPENED_PER_TURN = 5;
 
