@@ -48,13 +48,13 @@ function world(over: Partial<LinkTurnsDeps> = {}) {
   return { turns: createLinkTurns(deps), tasks, started, log, respond, marks, decisions, wrote, audits, refusedUses };
 }
 
-const ask = { from: ana, target: bruno, fromThreadId: "mine", generation: "g1", mode: "consult" as const, room: false, files: 0 };
+const ask = { from: ana, target: bruno, fromThreadId: "mine", rootId: "g1", mode: "consult" as const, room: false, files: 0 };
 
 describe("the conversation that answers a link", () => {
   it("is the granting person's, one per link, named after who asks, and marked as outside content", () => {
     const at = world();
     const first = at.turns.open(link(), ask);
-    const second = at.turns.open(link(), { ...ask, generation: "g2" });
+    const second = at.turns.open(link(), { ...ask, rootId: "g2" });
     expect(second.threadId).toBe(first.threadId);
     expect(at.started).toEqual([["bruno-bot", "p_bruno"]]);
     expect(at.tasks[0]).toMatchObject({ title: 'server.links.title {"name":"Ana"}', openedBy: { kind: "link", linkId: "l1", botId: "ana-bot" } });
@@ -69,17 +69,17 @@ describe("the conversation that answers a link", () => {
     const people = link({ from: { kind: "group", id: "sales", scope: "people" }, to: { kind: "bot", id: "bruno-bot" } });
     const carla: RosterMember = { id: "carla-bot", name: "DmzBot" };
     const first = at.turns.open(people, ask);
-    const other = at.turns.open(people, { ...ask, from: carla, fromThreadId: "carlas", generation: "g2" });
+    const other = at.turns.open(people, { ...ask, from: carla, fromThreadId: "carlas", rootId: "g2" });
     expect(other.threadId).not.toBe(first.threadId);
-    expect(at.turns.open(people, { ...ask, generation: "g3" }).threadId).toBe(first.threadId);
-    expect(at.turns.open(people, { ...ask, from: carla, fromThreadId: "carlas", generation: "g4" }).threadId).toBe(other.threadId);
+    expect(at.turns.open(people, { ...ask, rootId: "g3" }).threadId).toBe(first.threadId);
+    expect(at.turns.open(people, { ...ask, from: carla, fromThreadId: "carlas", rootId: "g4" }).threadId).toBe(other.threadId);
   });
 
   it("opens a new one when the live one was closed", () => {
     const at = world();
     at.turns.open(link(), ask);
     at.tasks[0]!.closedBy = {};
-    expect(at.turns.open(link(), { ...ask, generation: "g2" }).threadId).toBe("t2");
+    expect(at.turns.open(link(), { ...ask, rootId: "g2" }).threadId).toBe("t2");
   });
 
   it.each([

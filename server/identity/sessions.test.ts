@@ -113,6 +113,16 @@ describe("sessions", () => {
     expect(gate().sessionEnd(token)).toBe("session_expired");
   });
 
+  it("refuses a script token while its person has a new password to choose", async () => {
+    const { createHash } = await import("node:crypto");
+    const token = "dmzt_synthetic-token-for-the-test";
+    db.prepare("INSERT INTO script_tokens (id, person_id, name, token_hash, prefix, created_at, expires_at) VALUES ('t1', ?, 'ci', ?, 'dmzt_ab', 0, ?)")
+      .run(member.id, createHash("sha256").update(token).digest("hex"), clock.now() + DAY);
+    db.prepare("UPDATE people SET must_change_password = 1 WHERE id = ?").run(member.id);
+    expect(gate().scriptToken(token)).toBeNull();
+    expect(db.prepare("SELECT last_used_at FROM script_tokens WHERE id = 't1'").get()!.last_used_at).toBeNull();
+  });
+
   it("hands the gate a principal read at this request: profile, permissions and credential", () => {
     const { token } = open(member, false);
     const found = gate().session(token)!;

@@ -225,3 +225,31 @@ it("reserves list space and waits 300 ms before showing the loading spinner", as
     vi.useRealTimers();
   }
 });
+
+const withAccess = (everyone: "none" | "view" | "chat" | "edit", people: Record<string, "view" | "chat" | "edit"> = {}) =>
+  bot({ access: { everyone, people } } as Partial<Bot>);
+const CAL_NAME = CAL.name;
+
+it("shows each person the higher of everyone's level and their own, and says when it comes from everyone", async () => {
+  await draw(createElement(PersonAccessSection, { bot: withAccess("chat", { [BIA.key]: "edit", [CAL.key]: "view" }) }));
+  expect(levelOf("Bia")?.value).toBe("edit");
+  expect(levelOf(CAL_NAME)?.value).toBe("chat");
+  const described = (name: string) => document.getElementById(levelControl(name)!.getAttribute("aria-describedby") ?? "")?.textContent ?? "";
+  expect(described("Bia")).toBe("");
+  expect(described(CAL_NAME)).toBe("From Everyone");
+  expect([...levelOf(CAL_NAME)!.options].filter((option) => option.disabled).map((option) => option.value)).toEqual(["none", "view"]);
+});
+
+it("shows what everyone gets and lets who manages bots change it, back to nobody too, keeping the people", async () => {
+  await draw(createElement(PersonAccessSection, { bot: withAccess("chat", { [BIA.key]: "edit" }) }));
+  expect(levelOf("Everyone")?.value).toBe("chat");
+  await pickOption(levelControl("Everyone")!, "none");
+  await settle();
+  expect(server.calls).toEqual([{ path: "/api/bots/payroll/access", method: "PUT", body: { everyone: "none", people: { [BIA.key]: "edit" } } }]);
+});
+
+it("treats a bot set to everyone before levels existed as everyone chatting", async () => {
+  await draw(createElement(PersonAccessSection, { bot: bot({ access: undefined, visibility: "everyone" } as Partial<Bot>) }));
+  expect(levelOf("Everyone")?.value).toBe("chat");
+  expect(levelOf("Bia")?.value).toBe("chat");
+});
