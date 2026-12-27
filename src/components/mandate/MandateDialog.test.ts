@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
+import { createElement } from "react";
 import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({ view: {} as Record<string, unknown>, features: {} as Record<string, unknown>, api: vi.fn() }));
@@ -228,5 +230,34 @@ describe("the public pages of a mandate", () => {
     void open();
     await tick();
     expect(document.querySelector('input[aria-label="File or folder"]')).toBeNull();
+  });
+});
+
+describe("the line that shows an automation's mandate", () => {
+  const draw = async () => {
+    const { MandateLine } = await import("./MandateDialog");
+    const host = document.body.appendChild(document.createElement("div"));
+    const root = createRoot(host);
+    flushSync(() => root.render(createElement(MandateLine, { id: "r1", name: "Digest" })));
+    await tick();
+    return { host, root };
+  };
+
+  it("says it could not be loaded instead of disappearing, and reads it again on Try again", async () => {
+    fixture.api.mockRejectedValueOnce(Object.assign(new Error("boom"), { status: 500 }));
+    const { host, root } = await draw();
+    expect(host.querySelector("[role='alert']")?.textContent).toContain("Couldn't load this.");
+    press(button("Try again"));
+    await tick();
+    expect(host.querySelector("[data-mandate]")).not.toBeNull();
+    expect(host.querySelector("[role='alert']")).toBeNull();
+    root.unmount();
+  });
+
+  it("stays out where the server has no mandate to show", async () => {
+    fixture.api.mockRejectedValueOnce(Object.assign(new Error("no such automation"), { status: 404 }));
+    const { host, root } = await draw();
+    expect(host.textContent).toBe("");
+    root.unmount();
   });
 });
