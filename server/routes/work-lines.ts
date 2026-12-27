@@ -49,14 +49,13 @@ export function createWorkLinesRoutes(deps: WorkLinesRouteDeps): RouteHandler {
       return json(res, 200, { lines: lines.slice(page * LIST_PAGE, (page + 1) * LIST_PAGE), total: lines.length } satisfies LinesPage);
     }
 
-    const limit = pageSize(url.searchParams.get("limit"));
-    if (limit === null || limit === 0) return json(res, 400, { error: "limit must be a number of messages" });
+    const limit = pageSize(url.searchParams.get("limit")) || MESSAGES;
     const line = deps.linesOf(botId).find(({ id }) => id === lineId);
     if (!line || !deps.shows(person, line)) return missing();
     const sessions = deps.sessionsOf(line), latest = [...sessions].reverse();
     const asked = url.searchParams.get("session"), session = asked === null ? latest[0]?.thread ?? null : latest.find(({ thread }) => thread === asked)?.thread;
     if (session === undefined || !deps.reachLine({ person }, line.id, "read").ok) return missing();
-    const page = session === null ? { messages: [] } : deps.page(session, url.searchParams.get("before") ?? undefined, limit ?? MESSAGES);
+    const page = session === null ? { messages: [] } : deps.page(session, url.searchParams.get("before") ?? undefined, limit);
     if (!page) return missing();
     return json(res, 200, {
       line: view(line, sessions), notes: session === null ? "" : deps.notes(line, session), session,

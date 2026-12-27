@@ -73,7 +73,7 @@ it("answers 404 alike for a line out of reach, one of another bot, one that is n
   reached.mockClear();
   expect(await get(as("op"), `/${ids.item}?session=t-ana`)).toEqual(missing);
   expect(reached, "nothing recorded for what is not there").not.toHaveBeenCalled();
-  expect((await get(as("op"), `/${ids.item}?limit=x`)).status).toBe(400);
+  expect((await get(as("op"), `/${ids.item}?limit=x`)).body, "a limit that is none is the usual one").toMatchObject({ earlier: null });
 });
 
 it("says so while the lines cannot be read", async () => {
