@@ -248,6 +248,12 @@ describe("live frames for a member", () => {
     expect(frameForMember(frame, context(bob), seen())).toEqual(frame);
   });
 
+  it("lets a failed backup's warning, which names no bot or conversation, through: it goes only to the person it is for", () => {
+    const bob = new VisibleSet(bots, groups, BOB);
+    const frame = { kind: "notify", notification: { kind: "backup", botId: "", botName: "", threadId: "", title: "Backup", body: "failed" } };
+    expect(frameForMember(frame, context(bob), seen())).toEqual(frame);
+  });
+
   it("passes visible frames through untouched and narrows the lists", () => {
     const bob = new VisibleSet(bots, groups, BOB);
     const ctx = context(bob);

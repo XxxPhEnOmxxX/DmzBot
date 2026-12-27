@@ -25,10 +25,10 @@ export function markNotificationRead(dispatch: (action: Action) => void, id: str
   void postNotificationRead(`/api/notifications/${id}/read`, dispatch);
 }
 
-/** A spend alert that names no conversation, or a disk warning (server mode): nothing to look for, so it never says that
+/** A spend alert that names no conversation, or a disk or backup warning (server mode): nothing to look for, so it never says that
  * one is gone. */
 export function namesNoConversation(entry: Pick<NotificationLogEntry, "kind" | "threadId">): boolean {
-  return entry.kind === "disk" || (entry.kind === "spend" && !entry.threadId);
+  return entry.kind === "disk" || entry.kind === "backup" || (entry.kind === "spend" && !entry.threadId);
 }
 
 /** Goes where the notification points: its thread, or, for an alert that names none, its bot when this person has it. */
