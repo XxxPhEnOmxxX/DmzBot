@@ -126,6 +126,8 @@ Perguntas seguintes da mesma rodada, feitas conforme as executoras voltaram. Res
 
 - **41, visão da rede de agentes:** spec e plano aprovados. Resposta literal às perguntas P1 a P7: “Todas recomendações”.
 - **50, limite de idas e voltas para agente de fora:** descartada. Resposta literal às perguntas P1 a P3 do plano: “Não quero essa funcionalidade de agente de fora”. Ver a [50](../registro/2026-12-27-50.md).
+- **07, 31, 38, 39, 40, 41 e 56:** descartadas. Resposta literal, depois da lista das sete mudanças ainda não entregues: “Descarte todas essas mudanças abertas” (2026-12-27). A 41 já tinha o plano aprovado e estava em execução; foi interrompida sem nada entrar na `main`.
+- **Direção de produto (2026-12-27):** “Não vai existir agente de ia de fora, não vamos ter nenhum tipo de api externa que irá interagir diretamente com os bots hoje a unica forma de uma ferramenta interagir com os bots será por meio dos canais”. A retirada do que já existe (agente de fora, API do bot e o que mais o usuário confirmar) ainda não tem mudança registrada nem alcance decidido.
 
 ## Achados da execução
 
@@ -206,3 +208,5 @@ Tudo o que as executoras anotaram fora do escopo, nos registros e nos pull reque
 | A nova tentativa de tópico de colega não confere ações para fora. | 51 | C: [60](../registro/2026-12-27-60.md) |
 | O e2e do “sempre permitir” fora do escopo de testes da web quebrava o `ci-scope`. | 36 (PR #772) | A: resolvido no PR #792 |
 | Dois testes do `update-runner` falham sem a mudança da 22 (reproduzido). | 22 (PR #783) | C: [77](../registro/2026-12-27-77.md) |
+
+> Depois desta varredura o usuário descartou a 31 (“Descarte todas essas mudanças abertas”, 2026-12-27). Os itens que a tabela mandou para a 31 ficam descartados com ela: são sobras de código morto, sem efeito no uso.
