@@ -49,5 +49,6 @@ O item 7.2 da ADR 0021 passa a valer assim: espera e retorno marcados por um tur
 ## Migração e verificação
 
 - Uma tabela nova no `identity.db` e tabelas novas no `runtime.db`, só acréscimo. Atrás de `features.singleLine` até a 2026-12-27-86.
+  - **Emenda de 2026-12-27:** a chave fica desligada até o último passo do roadmap, depois do P15 da 2026-12-27-82 e do P15 da 2026-12-27-81, e não mais até a 2026-12-27-86, que entra na `main` com ela desligada ([decisão do usuário](../../changes/decisions/2026-12-27-chave-da-linha-unica.md)). A decisão desta ADR não muda.
 - Evidências: despertar de pedido de pessoa em cada nível de aprovação não cria cartão; o sim passa uma ação e só ela; quem não poderia aprovar é recusado; permissão retirada entre o pedido e o despertar vale; a filha não traz dado da chave; o quadro da pessoa não traz demanda alheia.
 - A ADR 0021 tem a nota de emenda. Os charters dos contextos citados mudam com a entrega (P15 do plano).
