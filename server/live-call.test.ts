@@ -407,7 +407,7 @@ describe("spokenHangUp", () => {
   it("accepts a whole Portuguese request to hang up, and nothing else", () => {
     for (const text of ["desliga", "Desligue.", "pode desligar", "desliga a chamada", "desligar a ligação", "por favor, desligue o telefone",
       "você pode desligar agora?", "encerra a chamada", "pode encerrar a ligação", "vamos finalizar essa chamada", "tá bom, tchau, pode desligar",
-      "obrigado, pode desligar", "era isso, encerre a chamada, valeu"]) {
+      "obrigado, pode desligar", "desliga essa chamada", "pode desligar esta ligação", "era isso, encerre a chamada, valeu"]) {
       expect.soft(spokenHangUp(text), text).toBe(true);
     }
     for (const text of ["tchau", "obrigado", "não desliga", "não desligue a chamada", "como desligo a chamada?", "desliga a luz",

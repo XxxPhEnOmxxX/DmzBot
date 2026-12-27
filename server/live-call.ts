@@ -221,7 +221,7 @@ const ZH_HANG_UP = /^(?:[请請]|麻[烦煩]|你|您|可以|[帮幫]我|就)*(?:
 
 // Portuguese, also a whole utterance: "desliga a luz" or "não desligue" never match.
 const PT_HANG_UP_LEAD = /^(?:(?:hum+|ah|é|bom|então|ok|okay|tá bom|tá|certo|beleza|obrigad[oa]|valeu|tchau|até (?:mais|logo)|era isso|é isso|só isso)(?:[\s,.!?-]+|$))+/i;
-const PT_HANG_UP = /^(?:(?:por favor|pode|você pode|poderia|vamos)[\s,]+)*(?:(?:desliga|desligar|desligue)(?: (?:a chamada|a ligação|o telefone))?|(?:encerra|encerrar|encerre|finaliza|finalizar|finalize|termina|terminar|termine) (?:a|essa|esta|nossa) (?:chamada|ligação))(?:[\s,.!]+(?:agora|por favor|obrigad[oa]|tchau|valeu))*[\s.!?]*$/i;
+const PT_HANG_UP = /^(?:(?:por favor|pode|você pode|poderia|vamos)[\s,]+)*(?:(?:desliga|desligar|desligue)(?: (?:(?:a|essa|esta|nossa) (?:chamada|ligação)|o telefone))?|(?:encerra|encerrar|encerre|finaliza|finalizar|finalize|termina|terminar|termine) (?:a|essa|esta|nossa) (?:chamada|ligação))(?:[\s,.!]+(?:agora|por favor|obrigad[oa]|tchau|valeu))*[\s.!?]*$/i;
 
 /** True only when the person's own words on a Live call are a clear request to hang up. */
 export function spokenHangUp(text: string): boolean {
