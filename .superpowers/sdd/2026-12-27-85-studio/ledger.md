@@ -70,3 +70,12 @@
 - `impactOf` devolve ainda `stays`, a frase de que o dado ao próprio bot vai com ele (spec, "Prévia de ganhos e perdas"), que a assinatura do plano não trazia.
 - Uma linha cita até cinco bots e conta os demais; a conta é só dos que quem move vê.
 - Para a F10: as linhas `botGains` e `groupGains` do executor já nomeiam hoje o recurso ganho a quem move, inclusive a quem só tem `org.manage`; o impacto não as altera. As dependências (`ImpactDeps`) são ligadas lá.
+
+## F9 — tabelas e arranjo
+
+- Vermelho: `db.test.ts` com a versão 8 e sem as tabelas; `layout.test.ts` e o teste novo de `org-setup-requests.test.ts` sem `./studio/layout.ts`. Depois, verdes.
+- `arrange` recebe `{ by, nodes, places }`, a árvore como quem arruma a lê: o recorte e o `can` de `arrange` já saem de `readStructure`, e não há segunda regra de permissão. `ordered` recebe os nós, para o desempate por nome.
+- Quem pode é perguntado ao **pai**, porque a ordem é dos filhos dele. O responsável por um grupo arruma dentro do grupo, não o lugar do próprio grupo entre os irmãos. A tela lê o `can` de `arrange` do pai.
+- Só se arruma nó que traz `arrange` em `can`: pessoa pode estar em dois grupos e a tabela guarda um pai por nó; o bot pessoal também fica fora. Eles vêm depois dos arrumados, por nome.
+- Gravação sem `side` mantém o lado de antes. Nó que volta ao pai em que foi arrumado volta ao lugar que tinha (é o que se quer ao desfazer um mover).
+- `org_changes` nasce sem quem a grave: é da F10. A leitura e a rota ligam o arranjo também na F10; hoje `GET /api/studio` ainda não leva `order` nem `side`.
