@@ -291,6 +291,7 @@ describe("authenticated browser viewer relay", () => {
       expect(errors[0]).toMatchObject({ retryable: false });
       expect(errors[0].message).toContain("blocks the sandbox the browser runs in");
       expect(errors[0].message).toContain("docs/deploy-vps.md#ubuntu-2404-browser-sandbox");
+      expect(errors[0]).toMatchObject({ errorKey: "serverError.browser.sandboxBlocked", errorParams: { url: expect.stringContaining("#ubuntu-2404-browser-sandbox") } });
       expect(errors[0].message).not.toContain("Reconnect to retry");
       expect(errors[0].message).not.toMatch(/FATAL|zygote|Chrome stderr/);
       expect(nativeClose).toHaveBeenCalledTimes(1);

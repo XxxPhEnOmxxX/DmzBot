@@ -43,13 +43,13 @@ import { profileSnapshot } from "../profile-revision.ts";
 import { recordProfileChange } from "../profile-versions.ts";
 import { may, memberBotPatchViolation, type RequestAuth } from "../request-auth.ts";
 import { permissionRefusal, trustRefusal, mayMoveCustom } from "../identity/trust-fields.ts";
-import { FISH_AGENT_ID } from "../live-fish.ts"; import { defaultBotPatchRefusal, ownsDefaultBot } from "../default-bot.ts";
+import { FISH_AGENT_ID } from "../live-fish.ts"; import { defaultBotPatchRefusal, defaultBotRefusal, ownsDefaultBot } from "../default-bot.ts";
 import type { SessionDirectory } from "../identity/session-record.ts";
 import { parseConnectorTools } from "../connector-tools.ts";
 import { type BotRecord, type GroupRecord, type Store, type TaskRecord } from "../store.ts";
 import * as vps from "../vps-computer.ts";
 import { vpsSshAliasForBot } from "../vps-hosts.ts";
-import { refusalBody, userError } from "../user-errors.ts";
+import { refusalBody, refusalText, userError } from "../user-errors.ts";
 import { pinnedClientThreadGuard } from "./pinned-client-thread.ts";
 import type { ModelSelectionCheck } from "./bots-create.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -158,7 +158,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (asksNetworkList && !networkList) return json(res, 400, { error: "networkAllow must be a list of destinations, or null" });
       if (networkList && "invalid" in networkList) return json(res, 400, { ...userError("serverError.agents.invalidDestination", { destination: networkList.invalid }) });
       const existingBot = store.bot(m[1]); const defaultBotRefused = defaultBotPatchRefusal(existingBot, body);
-      if (defaultBotRefused) return json(res, 400, { error: defaultBotRefused });
+      if (defaultBotRefused) return json(res, 400, existingBot && defaultBotRefused === defaultBotRefusal(existingBot.name) ? userError("serverError.bot.defaultStays", { name: existingBot.name }) : { error: defaultBotRefused });
       if (existingBot && typeof body.unread === "boolean" && deps.shownThread && deps.personMarkThread?.(auth, deps.shownThread(auth, existingBot), body.unread)) {
         delete body.unread;
         if (!Object.keys(body).length) return json(res, 200, { bot: wireBot(existingBot) } satisfies BotUpdateResponse);
@@ -195,7 +195,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         existingBot?.approvalGrant &&
         (rawSelection !== undefined || body.approvalMode !== undefined || body.autoApprove !== undefined)
       ) {
-        return json(res, 409, { error: "wait for the approval-level change to finish before changing this setting" });
+        return json(res, 409, userError("serverError.approval.waitChange"));
       }
       if (body.requireAvailableModel === true && rawSelection === undefined) {
         return json(res, 400, { error: "requireAvailableModel requires modelSelection" });
@@ -215,7 +215,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         }
       }
       const profile = parseBotProfilePatch(body);
-      if (!profile.ok) return json(res, 400, { error: profile.error });
+      if (!profile.ok) return json(res, 400, refusalText(profile.error));
       if (profile.patch.avatarId !== undefined) profile.patch.avatarCrop ??= "mascot";
       if (profile.patch.avatarUrl && !storedAvatarExists(profile.patch.avatarUrl)) {
         return json(res, 400, { error: "avatarUrl must reference an existing stored image" });
@@ -581,7 +581,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         const mode = approvalModeFor(movedTask);
         if (mode === "custom" &&
           (!supportsApprovalMode(normalizedSelection, mode) || engineSwitchNeedsAsk(mode, movedTask.modelSelection, normalizedSelection))) {
-          return json(res, 400, { error: "Choose Ask for the selected thread before changing providers with elevated permissions" });
+          return json(res, 400, userError("serverError.approval.askFirst"));
         }
       }
       if (
@@ -590,9 +590,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         (!targetSelection || !supportsApprovalMode(targetSelection, requestedApprovalMode) ||
           (existingBot && normalizedSelection && engineSwitchNeedsAsk(requestedApprovalMode, existingBot.modelSelection, normalizedSelection)))
       ) {
-        return json(res, 400, {
-          error: "This provider does not support the selected approval level, or changing providers requires choosing Ask first",
-        });
+        return json(res, 400, userError("serverError.approval.unsupportedOrAsk"));
       }
       // Full access applies from any client that can reach this API; Custom moves only for a person with
       // bots.trust because it holds restrictions someone wrote.
@@ -600,9 +598,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         (requestedApprovalMode === "custom" && currentApprovalMode !== "custom") ||
         (currentApprovalMode === "custom" && requestedApprovalMode !== "custom");
       if (requiresPrivateApprovalTransition && !mayMoveCustom(auth)) {
-        return json(res, 403, {
-          error: "Only a person allowed to change bots' trust can make this approval change",
-        });
+        return json(res, 403, { ...userError("serverError.permission.botTrust"), error: "Only a person allowed to change bots' trust can make this approval change" });
       }
       // Read before the patch: a turn running under Custom would finish with its rules.
       const stopsForCustom = currentApprovalMode === "custom" && requestedApprovalMode === "ask" && Boolean(existingBot?.busy);
@@ -615,10 +611,10 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (body.applyToAllThreads === true && existingBot) {
         const threads = store.tasks(existingBot.id);
         if (!mayMoveCustom(auth) && threads.some((task) => approvalModeFor(store.projectBotForTask(existingBot.id, task.threadId) ?? {}) === "custom")) {
-          return json(res, 403, { error: "Only a person allowed to change bots' trust can take a thread off Custom" });
+          return json(res, 403, { ...userError("serverError.permission.botTrust"), error: "Only a person allowed to change bots' trust can take a thread off Custom" });
         }
         if (threads.some((task) => !supportsApprovalMode(task.modelSelection ?? targetSelection, requestedApprovalMode))) {
-          return json(res, 400, { error: "Every thread's provider must support this approval level" });
+          return json(res, 400, userError("serverError.approval.everyThread"));
         }
       }
       // "everyone" (default), "admins" or { people: [...] }; members' PATCHes never get here.

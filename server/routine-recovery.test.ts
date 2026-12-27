@@ -524,9 +524,10 @@ describe("a run that DmzBot's shutdown cuts off", () => {
     h.manager.close();
 
     h.restart();
-    const error = "Interrupted by a DmzBot restart after it already sent an email (GMAIL_SEND_EMAIL); not resumed, so nothing is done twice.";
+    const error = "Interrupted by a DmzBot restart after it already acted outward (GMAIL_SEND_EMAIL); not resumed, so nothing is done twice.";
     expect(asked).toEqual([["thread-1", START]]);
-    expect(h.run(run.id)).toMatchObject({ status: "failed", error, threadId: "thread-1" });
+    // Both restart lines carry a key, so a person reads them in their language.
+    expect(h.run(run.id)).toMatchObject({ status: "failed", error, errorCode: "routines.server.restartedOutward", errorParams: { actions: "GMAIL_SEND_EMAIL" }, threadId: "thread-1" });
     expect(h.run(run.id).retried).toBeUndefined();
     expect(h.failed).toMatchObject([{ run: { id: run.id, status: "failed", error } }]);
     await h.advance(MINUTE);

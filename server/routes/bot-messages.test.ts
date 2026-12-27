@@ -713,7 +713,7 @@ describe("POST /api/bots/:id/messages with widgetAction", () => {
     expect(await cancelQueued(queued.body.queueId)).toEqual({ status: 200, body: { ok: true } });
     expect(_queuedCount(threadId)).toBe(0);
     expect(row(widgetId).widget).toEqual({ v: 1, root: row(widgetId).widget!.root });
-    expect(await cancelQueued(queued.body.queueId)).toEqual({ status: 404, body: { error: "no such queued message" } });
+    expect(await cancelQueued(queued.body.queueId)).toEqual({ status: 404, body: { error: "no such queued message", errorKey: "serverError.queue.missing" } });
 
     const again = await post({ ...press, sendId: OTHER_SEND });
     expect(again.body).toMatchObject({ queued: true, queueId: expect.any(String) });
@@ -721,7 +721,7 @@ describe("POST /api/bots/:id/messages with widgetAction", () => {
     expect(row(widgetId).widget!.settled).toMatchObject({ sendId: OTHER_SEND, queueId: again.body.queueId });
     drainSteeredMessages(store, () => {});
     expect(sent().map((message) => [message.text!.split("\n")[0], message.replyToId, message.sendId])).toEqual([["Create routine", widgetId, OTHER_SEND]]);
-    expect(await cancelQueued(again.body.queueId)).toEqual({ status: 404, body: { error: "no such queued message" } });
+    expect(await cancelQueued(again.body.queueId)).toEqual({ status: 404, body: { error: "no such queued message", errorKey: "serverError.queue.missing" } });
     expect(row(widgetId).widget!.settled).toMatchObject({ ref: "confirm", label: "Create routine", sendId: OTHER_SEND });
   });
 
