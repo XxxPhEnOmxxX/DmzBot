@@ -1,0 +1,61 @@
+// The operations on the groups, as one family of the Studio's (apply.ts): what a call may carry, and what each does to
+// the structure (operations.ts) with what a move gives and takes (impact.ts).
+import { z } from "zod";
+
+import type { OrgOperation } from "../../shared/org.ts";
+import { ORG_LIMITS } from "../identity/org.ts";
+import { UNIT_CONTEXT_MAX_BYTES } from "../unit-context.ts";
+import { unitDefaultsSchema } from "../unit-defaults.ts";
+import type { FamilyOutcome, OperationFamily } from "./apply.ts";
+import type { Impact, ImpactMove } from "./impact.ts";
+import { OPERATION_PATHS, type Operations, type Outcome } from "./operations.ts";
+import type { StudioViewer } from "./structure.ts";
+
+const group = z.string().trim().min(1).max(ORG_LIMITS.name * 4);
+const fields = { name: z.string().max(ORG_LIMITS.name * 4), parent: z.string().max(ORG_LIMITS.name * 4), label: z.string().max(ORG_LIMITS.label * 4), level: z.enum(["view", "chat"]) };
+export const groupOperationSchema = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("create_group"), name: fields.name, parent: fields.parent.optional(), label: fields.label.optional(), level: fields.level.optional() }).strict(),
+  z.object({ op: z.literal("change_group"), group, name: fields.name.optional(), parent: fields.parent.optional(), label: fields.label.optional(), level: fields.level.optional() }).strict(),
+  z.object({ op: z.literal("archive_group"), group }).strict(),
+  z.object({ op: z.literal("add_person"), group, person: z.string().trim().min(1).max(254), role: z.enum(["member", "responsible"]).optional() }).strict(),
+  z.object({ op: z.literal("remove_person"), group, person: z.string().trim().min(1).max(254) }).strict(),
+  z.object({ op: z.literal("set_group_context"), group, text: z.string().refine((value) => Buffer.byteLength(value, "utf8") <= UNIT_CONTEXT_MAX_BYTES, `at most ${UNIT_CONTEXT_MAX_BYTES} bytes`) }).strict(),
+  z.object({ op: z.literal("set_coordinator"), group, bot: z.string().trim().min(1).max(128) }).strict(),
+  z.object({ op: z.literal("undo_group_context"), group }).strict(),
+  z.object({ op: z.literal("set_group_defaults"), group, defaults: unitDefaultsSchema }).strict(),
+  z.object({ op: z.literal("move_bot"), bot: z.string().trim().min(1).max(128), group, subgroups: z.boolean().optional() }).strict(),
+]);
+/** Its text is a file outside identity.db, which the transaction of a call does not cover: it goes alone. */
+export const isAlone = (one: { op: string }): boolean => ["set_group_context", "undo_group_context", "set_group_defaults"].includes(one.op);
+
+export interface GroupFamilyDeps {
+  operations: Operations;
+  impact(viewer: StudioViewer, move: ImpactMove): Impact;
+  /** The structure changed: who listens reads again. */
+  changed(): void;
+}
+
+export function groupFamily({ operations, impact, changed }: GroupFamilyDeps): OperationFamily {
+  const names = Object.keys(OPERATION_PATHS) as OrgOperation["op"][];
+  const outcomeOf = (done: Outcome, moves: readonly Impact[]): FamilyOutcome => {
+    const gains = moves.flatMap((one) => one.gains), losses = moves.flatMap((one) => one.losses), hidden = moves.some((one) => one.hidden);
+    return {
+      lines: done.lines, shown: done.shown, undo: done.undo, undoable: done.undoable, kept: done.kept, gains, losses, hidden,
+      confirm: done.confirm || done.takes || gains.length > 0 || losses.length > 0 || hidden,
+      ...(moves.length ? { stays: moves[0]!.stays } : {}),
+    };
+  };
+  const sees = (viewer: StudioViewer) => (botId: string) => viewer.visible.bot(botId);
+  return {
+    operations: Object.fromEntries(names.map((op) => [op, { paths: OPERATION_PATHS[op], input: groupOperationSchema, ...(isAlone({ op }) ? { alone: true as const } : {}) }])),
+    rehearse(viewer, asked, via) {
+      const moves: Impact[] = [];
+      const done = operations.rehearse(viewer.person, asked as OrgOperation[], via, { sees: sees(viewer), moving: (move) => void moves.push(impact(viewer, move)) });
+      return outcomeOf(done, moves);
+    },
+    run(viewer, asked, record, via) {
+      operations.run(viewer.person, asked as OrgOperation[], via, { sees: sees(viewer), record: (done) => record(outcomeOf(done, [])) });
+      changed();
+    },
+  };
+}
