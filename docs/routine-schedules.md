@@ -45,6 +45,10 @@ which becomes "Checked back Fri 9:00" once it runs. Cancel is optional.
   (`CHECK_BACK_CHAIN_MAX`). The next is refused, and the bot is told to make a
   routine if it needs to keep repeating. A message from a person starts the
   count over; a routine's, another bot's or an app's line does not.
+- **Waits in a row:** the run that follows up a wait (`wait_until`) may set the
+  next one, at most 10 in a row while nobody writes in the conversation
+  (`WAIT_CHAIN_MAX`). The next is refused the same way. A person's message
+  starts the count over.
 - **Reliable:** each check-back is kept in `check-backs.json`. The
   server runs them only while it is running; a check-back that came due while
   the server was off or asleep runs once, late, when it is back, and
