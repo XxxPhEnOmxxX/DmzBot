@@ -11577,5 +11577,18 @@
   "agentLinks.askerGroup": "Os agentes das pessoas de {name}",
   "agentLinks.askerBot": "O bot {name}",
   "agentLinks.askerPerson": "O agente de {name}",
-  "agentLinks.addAsker": "Permitir que peça"
+  "agentLinks.addAsker": "Permitir que peça",
+  "studio.state.ready": "Pronto",
+  "studio.state.thinking": "Pensando",
+  "studio.state.writing": "Escrevendo",
+  "studio.state.working": "Trabalhando",
+  "studio.state.waitingBot": "Esperando outro bot",
+  "studio.state.needsYou": "Precisa de você",
+  "studio.state.done": "Concluiu",
+  "studio.state.failed": "Parou com erro",
+  "studio.state.paused": "Pausado",
+  "studio.balloon.done": "Concluído",
+  "studio.balloon.needsYou": "Preciso de você",
+  "studio.balloon.handed": "Passei para {name}",
+  "studio.balloon.failed": "Não consegui terminar"
 }

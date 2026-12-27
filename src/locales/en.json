@@ -11577,5 +11577,18 @@
   "agentLinks.askerGroup": "The agents of the people in {name}",
   "agentLinks.askerBot": "The bot {name}",
   "agentLinks.askerPerson": "{name}'s agent",
-  "agentLinks.addAsker": "Let them ask"
+  "agentLinks.addAsker": "Let them ask",
+  "studio.state.ready": "Ready",
+  "studio.state.thinking": "Thinking",
+  "studio.state.writing": "Writing",
+  "studio.state.working": "Working",
+  "studio.state.waitingBot": "Waiting on another bot",
+  "studio.state.needsYou": "Needs you",
+  "studio.state.done": "Done",
+  "studio.state.failed": "Stopped with an error",
+  "studio.state.paused": "Paused",
+  "studio.balloon.done": "Done",
+  "studio.balloon.needsYou": "I need you",
+  "studio.balloon.handed": "Passed to {name}",
+  "studio.balloon.failed": "I couldn't finish"
 }

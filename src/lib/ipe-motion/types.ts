@@ -5,6 +5,8 @@ export type Activity = "idle" | "working" | "thinking" | "permission" | "waiting
 export type Expression = typeof expressions[number];
 export type Surface = "full" | "list" | "map" | "history";
 export type Look = { x: number; y: number };
+/** One small movement of a mascot at rest; `at` is on the clock of `performance.now()`. */
+export interface Gesture { kind: "blink" | "look"; at: number }
 export type Matrix = readonly [number, number, number, number, number, number];
 export interface Artwork {
   parts: readonly Part[];
@@ -16,6 +18,8 @@ export interface PoseInput extends Pick<Artwork, "parts" | "actions"> {
   seed: number;
   started?: number;
   clicked?: number;
+  /** How shut the eyes are, from 0 to 1, in place of its own blinking. */
+  blink?: number;
   activity?: Activity;
   expression?: Expression;
   look?: Look;
