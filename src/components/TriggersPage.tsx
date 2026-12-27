@@ -13,6 +13,8 @@ import { channelWho } from "@/lib/event-channels";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { type Bot, api } from "@/state/store";
 import { useCan } from "@/lib/use-permission";
+import { useReloadRoutines } from "@/state/reload-routines";
+import { LoadFailed, Loading } from "./LoadFailed";
 import { useEventChannels } from "@/state/event-channels";
 import { useBotsApartFromTurns } from "@/state/apart-from-turns";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
@@ -54,6 +56,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
     routinesUnreadable: s.config?.routinesUnreadable, routinesLoadState: s.routinesLoadState, hydrated: s.hydrated,
   }), sameFields), bots = useBotsApartFromTurns(), dispatch = useStoreDispatch();
   const actions = useAllAutomationActions();
+  const reloadRoutines = useReloadRoutines();
   const minute = useMinuteTick();
   const appTriggers = useAppTriggers();
   const backButtonRef = useRef<HTMLButtonElement>(null);
@@ -100,7 +103,9 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const needing = onlyMine && needsMe.length ? new Set(needsMe.map((automation) => automation.id)) : null;
   const listed = orderAutomations(all.filter((automation) => (!needing || needing.has(automation.id)) && inGroup(automation.botId) && (!showFilter || botFilter === "all" || automation.botId === botFilter)
     && matchesSearch(query, automation.name, sentenceOf(automation), botName(automation.botId))));
-  const emptyShown = view === "list" && listed.length === 0 && !query && !state.routinesUnreadable && (all.length > 0 || (state.routinesLoadState !== "loading" && state.hydrated));
+  const emptyShown = view === "list" && listed.length === 0 && !query && !state.routinesUnreadable && (all.length > 0 || (state.routinesLoadState === "ready" && state.hydrated));
+  const routinesFailed = state.routinesLoadState === "error" && !state.routinesUnreadable;
+  const routinesPending = all.length === 0 && !state.routinesUnreadable && !routinesFailed && (state.routinesLoadState === "loading" || !state.hydrated);
   const groups = groupByBot(listed, botName);
   const open = all.find((automation) => automation.id === openId) ?? null;
   const entry = useEventChannels(view === "list"), advanced = useAdvancedMode();
@@ -169,8 +174,11 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
             <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
               <LimitWarnings botFilter={showFilter ? botFilter : "all"} />
               {state.routinesUnreadable && <div role="alert" className="mb-4 rounded-lg bg-danger/10 p-3 text-[12px] leading-relaxed text-danger" data-routines-unreadable="">{t("routines.unreadable")}</div>}
-              {all.length === 0 && !state.routinesUnreadable && state.routinesLoadState !== "loading" && state.hydrated ? (
-                <section aria-label={t("automations.empty.title")} className="px-6 py-16 text-center">
+              {routinesFailed && <LoadFailed text={t("routines.loadError")} onRetry={reloadRoutines} className="mb-4 rounded-lg bg-danger/10 p-3" />}
+              {routinesPending ? <Loading data-automations-loading="" className="px-1 py-6 text-center" />
+              : routinesFailed && all.length === 0 ? null
+              : all.length === 0 && !state.routinesUnreadable ? (
+                <section data-automations-empty="" aria-label={t("automations.empty.title")} className="px-6 py-16 text-center">
                   <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-accent/10 text-accent"><Zap size={22} /></div>
                   <h2 className="text-[17px] font-semibold text-ink">{t("automations.empty.title")}</h2>
                   <button type="button" onClick={() => setNewText(t("automations.empty.example"))} className="mt-3 text-[14px] text-accent-text underline-offset-2 hover:underline">{t("automations.empty.try")}</button>

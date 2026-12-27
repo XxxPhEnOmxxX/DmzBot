@@ -13,6 +13,7 @@ import { api, type Bot } from "@/state/store";
 import { useBotsApartFromTurns, useGroupsApartFromTurns } from "@/state/apart-from-turns";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useRoutineRunsFrom } from "@/state/older-routine-runs";
+import { LoadFailed, Loading } from "../LoadFailed";
 import { schedulableBots } from "@/state/team-people";
 import { CalendarGrid, EventDetails, EventEditor, QuickComposer, type CalendarEventItem, type EventKind, type EventSeed } from "../RoutineCalendarPage";
 import type { ResetDrop } from "../routines/LimitResetMarkers";
@@ -44,7 +45,7 @@ export function AutomationsCalendar({ botFilter, within, selectedAutomationId, o
   const routineBots = schedulableBots(liveBots.filter((bot) => !bot.hidden), null, editor?.botIds[0]);
   const rangeStart = days === 7 ? startOfWeek(anchor) : startOfDay(anchor);
   const rangeEnd = addDays(rangeStart, days);
-  useRoutineRunsFrom(rangeStart);
+  const olderRuns = useRoutineRunsFrom(rangeStart);
   const markers = resetMarkers(useEngineLimits(), rangeStart, rangeEnd);
 
   const loadCalls = useCallback(async () => {
@@ -150,6 +151,8 @@ export function AutomationsCalendar({ botFilter, within, selectedAutomationId, o
           <button type="button" aria-pressed={days === 7} onClick={() => setDays(7)} className={segment(days === 7)}>{t("routines.view.week")}</button>
         </div>
         {error && <button type="button" onClick={() => setError("")} className="w-full text-left text-[12px] text-danger">{error}</button>}
+        {olderRuns.failed && <LoadFailed onRetry={olderRuns.retry} className="w-full" />}
+        {olderRuns.loading && <Loading data-calendar-loading="" className="w-full" />}
       </div>
       <div className="relative flex min-h-0 flex-1">
         {!liveSelected && <div className="hidden shrink-0 @min-[1040px]/routines:block"><CalendarSidebar bots={visibleBots} anchor={anchor} onSelectDate={selectDate} locale={activeLocale()} /></div>}

@@ -7273,6 +7273,8 @@
   "templates.tryDifferentSearch": "Try a different search.",
   "templates.noLibrary": "This version has no template library.",
   "common.tryAgain": "Try again",
+  "common.loading": "Loading…",
+  "common.loadFailed": "Couldn't load this.",
   "app.loading.noBots": "No bots yet",
   "app.loading.connecting": "Connecting to your bots…",
   "app.loading.startServer": "Start it with",
