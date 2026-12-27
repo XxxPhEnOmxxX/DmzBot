@@ -137,6 +137,13 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends bubblewrap socat \
   && rm -rf /var/lib/apt/lists/* \
   && bwrap --version && socat -V | head -1 && perl -e 'exit 0'
+# ffmpeg, Debian's own (2026-12-27-84, D9): the server converts a messenger's audio with it (server/messengers/audio.ts) and
+# takes stills from a clip (server/turn-video.ts). The last command encodes a moment of silence, so a build without the
+# Opus encoder fails here and not on someone's voice note.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ffmpeg \
+  && rm -rf /var/lib/apt/lists/* \
+  && ffmpeg -version | head -1 && ffmpeg -v error -f lavfi -i anullsrc=r=48000:cl=mono -t 0.1 -c:a libopus -f null -
 # Optional engine CLIs baked into the image (space-separated npm packages).
 ARG ENGINES=""
 RUN if [ -n "$ENGINES" ]; then HOME=/tmp/dmz-build-home npm install -g --no-audit --no-fund $ENGINES && rm -rf /tmp/dmz-build-home /tmp/node-compile-cache; fi
