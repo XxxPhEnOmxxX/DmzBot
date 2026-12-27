@@ -7,6 +7,7 @@ import { NO_SUCH_CONVERSATION } from "../host/team-private.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { GroupDefaultResponder, GroupRecord, Store } from "../store.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+import { objectBody } from "../harness/http.ts";
 
 export interface GroupRouteDeps {
   store: Pick<Store, "bot" | "group" | "messagesFor" | "patchGroup">;
@@ -93,7 +94,7 @@ export function createGroupRoutes(deps: GroupRouteDeps): RouteHandler {
       const group = store.group(m[1]);
       if (!group) return json(res, 404, { error: "no such room" });
       if (group.dm) return json(res, 400, { error: "direct-message channels do not have room setup" });
-      const body = await readBody(req);
+      const body = objectBody(await readBody(req));
       if (body.action !== "complete" && body.action !== "skip") {
         return json(res, 400, { error: "action must be complete or skip" });
       }
