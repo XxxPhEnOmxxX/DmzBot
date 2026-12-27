@@ -21,6 +21,8 @@ interface McpServerDef {
   env?: Record<string, string>;
   /** "custom" marks a server the person configured: its tools ask unless the turn has Full access. */
   scope?: string;
+  /** Security: set when no route of the server's sees this server's calls and nobody watches: every tool but these asks first. */
+  looks?: string[];
   directory?: boolean;
   /** How long a command server gets to start; MCP_STARTUP_TIMEOUT_MS when absent. */
   startupMs?: number;
@@ -765,6 +767,10 @@ export default async function (pi: PiExtensionApi): Promise<void> {
         summarizeParams(input) || `Run ${serverName}:${target}`,
       );
       if (!allowed) return { content: [{ type: "text" as const, text: "Blocked by the user." }], details: {} };
+    }
+    if (def.looks && target !== undefined && !def.looks.includes(target)) {
+      const refused = await askNative(`${serverName}_${target}`, input, ctx.ui);
+      if (refused) throw new Error(refused.reason);
     }
     const res = await client.callTool(toolName, params, signal);
     if (res.isError) {

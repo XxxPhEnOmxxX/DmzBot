@@ -3,8 +3,10 @@ import { homedir } from "node:os";
 import { isAbsolute, relative, resolve } from "node:path";
 
 import { isOwnThreadFolder } from "../shared/thread-folder.ts";
+import type { ServerErrorBody } from "../shared/server-text.ts";
+import { userError } from "./user-errors.ts";
 
-export type CwdValidation = { ok: true; cwd: string | null } | { ok: false; error: string };
+export type CwdValidation = { ok: true; cwd: string | null } | ({ ok: false } & ServerErrorBody);
 
 export function validateBotCwd(input: unknown): CwdValidation {
   if (input === null) return { ok: true, cwd: null };
@@ -12,15 +14,15 @@ export function validateBotCwd(input: unknown): CwdValidation {
   const trimmed = input.trim();
   if (!trimmed) return { ok: true, cwd: null };
   const expanded = trimmed === "~" || trimmed.startsWith("~/") ? homedir() + trimmed.slice(1) : trimmed;
-  if (!isAbsolute(expanded)) return { ok: false, error: "working folder must be an absolute path" };
+  if (!isAbsolute(expanded)) return { ok: false, ...userError("serverError.cwd.notAbsolute") };
   const cwd = resolve(expanded);
   let stat;
   try {
     stat = statSync(cwd);
   } catch {
-    return { ok: false, error: `that folder doesn't exist: ${cwd}` };
+    return { ok: false, ...userError("serverError.cwd.missing", { path: cwd }) };
   }
-  if (!stat.isDirectory()) return { ok: false, error: `that path is not a folder: ${cwd}` };
+  if (!stat.isDirectory()) return { ok: false, ...userError("serverError.cwd.notFolder", { path: cwd }) };
   return { ok: true, cwd };
 }
 

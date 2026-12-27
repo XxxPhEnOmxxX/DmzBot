@@ -2,7 +2,7 @@
 
 import { newId } from "./contracts.ts";
 import { chatFollowups, saveChatFollowup, settleChatFollowups, type FollowupPayload } from "./message-db.ts";
-import { drainCoalesceHead } from "./admission.ts";
+import { assertQueueRoom, drainCoalesceHead } from "./admission.ts";
 import { spokenLineFields } from "./live-call-record.ts";
 import { workOriginSchema, type WorkOrigin } from "./peer-provenance.ts";
 import type { BotQueuedMessages, ResolvedSender, SteerQueueReason } from "../shared/wire.ts";
@@ -138,6 +138,8 @@ export function queueSteeredMessage(
   const id = newId();
   const entry = queues.get(threadId) ?? { botId, items: [] };
   if (entry.botId !== botId) throw new Error("queued task belongs to another bot");
+  // A line already in the transcript was accepted once: taking it back is never refused.
+  if (!options.rowId) assertQueueRoom(entry.items.length);
   const item = {
     messageId: id,
     text,

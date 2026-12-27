@@ -46,6 +46,14 @@ describe("the notice of paused automations", () => {
     expect(to(OWNER).at(-1)).toContain("no author");
   });
 
+  it("says of a paused link how it is taken over, by conversation", () => {
+    const { report, to, delivered } = setup();
+    report({ type: "paused", items: [{ kind: "agent-link", id: "l1", name: "Ana → Billing", botId: "", author: DIEGO, reason: "author-inactive" }] });
+    expect(to(ANA)).toEqual([expect.stringMatching(/Link between agents paused: Ana → Billing\..*telling their own agent/)]);
+    expect(to(ANA)[0]).not.toContain("on the screen");
+    expect(delivered[0]!.from.botId).toBeUndefined();
+  });
+
   it("records who took one over and tells the former author, nobody else", () => {
     const { report, delivered, audit, to } = setup();
     report({ type: "taken", by: ANA, items: [item("1", "Morning", { author: ANA, previous: DIEGO, reason: undefined })] });

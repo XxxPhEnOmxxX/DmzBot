@@ -320,7 +320,8 @@ export function createTeamNotices(deps: TeamNoticeDeps) {
       groupTurn: deps.groupTurnActive(lead.id),
     });
     if (decision.action === "queue") {
-      queueSteeredMessage(lead.id, notices.threadId, input.text, { reason: decision.reason, unattended: true, peerAsk });
+      try { queueSteeredMessage(lead.id, notices.threadId, input.text, { reason: decision.reason, unattended: true, peerAsk }); }
+      catch (error) { incidentRefused(lead, notices.threadId, [peerAsk], error instanceof Error ? error.message : String(error)); }
       return "chief";
     }
     void deps.startTurn(lead.id, input.text, { threadId: notices.threadId, unattended: true, peerAsk }).catch((error) => {

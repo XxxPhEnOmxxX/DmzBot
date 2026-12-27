@@ -77,3 +77,14 @@ it("a department is no longer something to pause", async () => {
   expect((await call("POST", "/api/paused", { kind: "department", id: "Sales", paused: true })).status).toBe(400);
   expect(await ok("GET", "/api/paused")).not.toHaveProperty("departments");
 }, 120_000);
+
+it("a paused bot's API answers 409 bot_held, and keeps no thread of the refused call", async () => {
+  const dee = await newBot("Dee");
+  const { key, url } = await ok("POST", `/api/bots/${dee.id}/bot-api`, { enabled: true });
+  const threads = async () => ((await ok("GET", "/api/bots")).bots as Array<{ id: string; tasks?: unknown[] }>).find((bot) => bot.id === dee.id)?.tasks?.length;
+  const before = await threads();
+  await ok("POST", "/api/paused", { kind: "bot", id: dee.id, paused: true });
+  const answer = await fetch(url, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ message: "Hello" }) });
+  expect({ status: answer.status, body: await answer.json() }).toEqual({ status: 409, body: { error: "The bot is paused, so it did not take this call. Send it again after it is resumed.", code: "bot_held" } });
+  expect(await threads()).toBe(before);
+}, 120_000);

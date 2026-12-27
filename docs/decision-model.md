@@ -191,6 +191,16 @@ the reason (`timeout`, `overloaded`, …) and the HTTP status. Month files are
 kept for the approvals log's retention window (180 days by default).
 The log stays on this machine: workspace backups leave it out.
 
+## In the usage ledger
+
+Each answered decision or extraction also adds a row to the usage ledger (Settings → Usage), so its cost shows. Its
+trigger is the helper model's (`"kind":"helper"`, with `job` naming the decision or extraction), its engine is the
+provider asked, and it carries the bot and conversation it was made for. Room routing is booked on the room's default
+responder, since no bot is chosen yet. A call of no bot (the Test button, the app picks) reads as "Helper model".
+The dollars are estimated from the price list; a model with no price, or a vendor that reports no token count, leaves
+the row unpriced. Calls that failed or timed out are only in the decision log. These rows count like any other in the
+usage totals and caps; nothing here limits a decision.
+
 ## Where the key lives
 
 - **The server:** in the server's own `config.json` (mode 0600),
