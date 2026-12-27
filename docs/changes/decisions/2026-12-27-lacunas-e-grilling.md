@@ -121,3 +121,8 @@ Perguntas seguintes da mesma rodada, feitas conforme as executoras voltaram. Res
 - **Q4 (refeita, com a explicação de “agente de fora”):** o limite de idas e voltas para agente de fora ([50](../registro/2026-12-27-50.md)) fica na fila das features, com plano e sim antes de qualquer código.
 - **Q10:** a [25](../registro/2026-12-27-25.md) abre exceção ao “No new asks” do `DESIGN.md` só para as três ações que não se desfazem com outro clique: cancelar convite, revogar token e pedir senha nova. Desligar pessoa e desconectar continuam num clique.
 - **Q11:** a [54](../registro/2026-12-27-54.md) é descartada, porque a ADR 0021, item 7.2, já decide que o retorno marcado por pessoa é pedido dela; o mandato próprio do check-back entra como feature, a [56](../registro/2026-12-27-56.md).
+
+## Features e remoção
+
+- **41, visão da rede de agentes:** spec e plano aprovados. Resposta literal às perguntas P1 a P7: “Todas recomendações”.
+- **50, limite de idas e voltas para agente de fora:** descartada. Resposta literal às perguntas P1 a P3 do plano: “Não quero essa funcionalidade de agente de fora”. Ver a [50](../registro/2026-12-27-50.md).
