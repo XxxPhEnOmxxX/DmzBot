@@ -18,8 +18,16 @@ export interface LineView {
   /** Null: no turn of it was followed yet. */
   status: SessionStatus | null;
   blocked: BlockedBy | null;
+  /** No turn begins in it, and what arrives waits. */
+  paused: boolean;
+  /** An operator answers in it in place of the bot. */
+  taken: { by: string; mine: boolean; at: number } | null;
   since: number;
 }
+/** What `POST /api/bots/:id/lines/:line/actions` takes. `text`: what to say, for `guide` alone; `session`: the conversation to say it in, else the one last used. */
+export type LineActionName = "guide" | "pause" | "resume" | "cancel" | "take" | "return";
+/** `changed`: false when the line already stood so. */
+export interface LineActed { changed: boolean; line: LineView }
 /** `GET /api/bots/:id/lines?page=`: the latest first. */
 export interface LinesPage { lines: LineView[]; total: number }
 
@@ -38,8 +46,10 @@ export interface LineMessage {
   role: "bot" | "user";
   kind: string;
   text?: string;
-  /** The teammate that wrote it. */
+  /** The teammate that wrote it, or whoever operates the bot. */
   by?: string;
+  /** Written to guide the bot, by someone whose conversation it is not. */
+  operator?: true;
   tool?: { name: string; ok?: boolean };
   /** `requestId`: what answers or undoes it. */
   card?: { title: string; subtitle?: string; requestId?: string; answered?: string; autoApplied?: true };

@@ -30,7 +30,7 @@ const set = async (who: string, operators: string[], bot = orders) => (await ser
 const activeKeys = async (who: string) => (await read(who)).body.operators.filter((one) => !one.inactive).map((one) => one.key).sort();
 
 beforeAll(async () => {
-  server = await startIdentityServer();
+  server = await startIdentityServer({}, { features: { singleLine: true } });
   owner = server.ownerCookie();
   [lead, editor, user] = [server.cookieFor([]), server.cookieFor([]), server.cookieFor([])];
   people = { lead: await personOf(lead), editor: await personOf(editor), user: await personOf(user) };
