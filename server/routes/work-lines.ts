@@ -40,7 +40,7 @@ export function createWorkLinesRoutes(deps: WorkLinesRouteDeps): RouteHandler {
     if (person === null || !deps.bot(botId)) return missing();
     const registry = deps.registry();
     if (!registry) return json(res, 503, userError("serverError.lines.unreadable"));
-    const view = (line: Line, sessions = deps.sessionsOf(line)) => lineView(line, sessions, registry.stateOf, deps.nameOf(line));
+    const view = (line: Line, sessions = deps.sessionsOf(line)) => lineView(line, sessions, registry.stateOf, deps.nameOf(line), person);
 
     if (lineId === undefined) {
       const lines = deps.linesOf(botId).filter((line) => deps.shows(person, line)).map((line) => view(line)).sort((a, b) => b.since - a.since);

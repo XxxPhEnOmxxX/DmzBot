@@ -12,6 +12,8 @@ export interface LineView {
   label: string | null;
   /** The person or the room, when it is of one. */
   name: string | null;
+  /** It is the one of the person who asks, with this bot. */
+  mine: boolean;
   sessions: number;
   /** Null: no turn of it was followed yet. */
   status: SessionStatus | null;
@@ -39,7 +41,8 @@ export interface LineMessage {
   /** The teammate that wrote it. */
   by?: string;
   tool?: { name: string; ok?: boolean };
-  card?: { title: string; subtitle?: string; answered?: string };
+  /** `requestId`: what answers or undoes it. */
+  card?: { title: string; subtitle?: string; requestId?: string; answered?: string; autoApplied?: true };
   files?: string[];
 }
 /** `GET /api/bots/:id/lines/:line?session=&before=&limit=`. */

@@ -44,6 +44,7 @@ Branch `dev/2026-12-27-82-linhas`.
 - P7: `/api/bots/:id/lines` não passa pelo portão de quem vê o bot, porque operador é concessão separada; a rota responde 404 por si. Quem usa o bot e não tem linha recebe lista vazia. Token de script e turno recebem 404.
 - P7: a leitura do próprio, da sala e de item por quem conversa não gera registro. A de operador gera, também quando ele poderia ler o item de outro modo. A lista não gera, porque não tem conteúdo. Sem registro, 404 e o motivo no log.
 - P7: da ferramenta, o operador vê nome e se funcionou, sem entrada nem saída; do anexo, só o nome.
+- P7: cada linha diz se é a de quem pergunta (`mine`), pedido da 86. O cartão leva o identificador do pedido, para o operador desfazer o que a revisão mudou (P12) e, depois, responder.
 - P7: num turno, quem pede só alcança a linha da própria conversa; o operador alcança as outras só na conversa privada dele ou na da ligação (`openedBy` de consulta). Quem usa isso é o P9.
 
 ## Passo da exec-82c (P13)

@@ -57,7 +57,8 @@ it("gives nobody a contact's or a group's conversation by any other way, however
     expect(JSON.stringify((await server.answer("GET", `/api/search?q=${WORDS[name]}`, cookie)).body)).not.toContain(threads[name]);
     expect(JSON.stringify((await server.answer("GET", "/api/bots", cookie)).body)).not.toContain(threads[name]);
   }
-  expect((await linesOf(chats)).map(({ origin }) => origin).sort()).toEqual(["item", "person"]);
+  // Who edits the bot and does not operate it sees no more of other people than who chats with it.
+  for (const cookie of [chats, owner]) expect((await linesOf(cookie)).map(({ origin, mine }) => [origin, mine]).sort()).toEqual([["item", false], ["person", true]]);
   const item = (await linesOf(chats)).find(({ origin }) => origin === "item")!;
   expect(JSON.stringify((await get(chats, `/${item.id}`)).body)).toContain(WORDS.item);
   expect(reads()).toEqual([]);
@@ -69,6 +70,7 @@ it("shows an operator every line, with each read on record, and stops at the nex
   const lines = await linesOf(op);
   expect(lines.map(({ origin }) => origin).sort()).toEqual(["contact", "group", "item", "person", "person"]);
   expect(reads(), "a list says nothing of what is in them").toEqual([]);
+  expect(lines.filter(({ mine }) => mine), "none of these people is them").toEqual([]);
   const read = new Map<string, string>();
   for (const { id } of lines) { const { status, body } = await get(op, `/${id}`); expect(status).toBe(200); read.set(id, JSON.stringify(body.messages)); }
   for (const word of Object.values(WORDS)) expect([word, [...read.values()].filter((text) => text.includes(word)).length], "in its own line alone").toEqual([word, 1]);
