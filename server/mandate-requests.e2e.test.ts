@@ -106,3 +106,37 @@ it("holds a command for the responsible's answer, and tells the engine what they
     expect(answers.at(-1).behavior).toBe(allow ? "allow" : "deny");
   }
 }, hostTimeout(180_000));
+
+it("tells Pi, which runs its own tools at any level, to ask in a routine the mandate has not freed", async () => {
+  fixture = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, undefined, []);
+  const { url, dataDir } = fixture.info;
+  const dump = join(dataDir, "pi-turns.jsonl");
+  const api = async (method: string, path: string, body?: unknown) => {
+    const response = await fixtureFetch(url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, fixture!.auth!);
+    const value = await response.json() as any;
+    expect(response.status, `${method} ${path}: ${JSON.stringify(value)}`).toBeLessThan(300);
+    return value;
+  };
+  const bot = (await runControlDmz(["new-bot", "--name", "Clive"], { env: fixture.auth!.env }) as any).bot;
+  const wrapper = join(dataDir, "pi-dumping.mjs");
+  writeFileSync(wrapper, [
+    "#!/usr/bin/env node",
+    `process.env.FAKE_PI_DUMP = ${JSON.stringify(dump)};`,
+    `await import(${JSON.stringify(new URL("./testing/fake-pi-cli.ts", import.meta.url).href)});`,
+  ].join("\n"), { mode: 0o700 });
+  await api("PATCH", "/api/instances/pi", { cli: wrapper });
+  await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "pi", model: "openai/gpt-4o" } });
+  const { routine } = await api("POST", "/api/routines", { name: "Nightly", prompt: "Tidy the folder.", botId: bot.id, timeoutMinutes: 5, schedule: { type: "once", at: Date.now() + 86_400_000 } });
+  const launched = async () => {
+    rmSync(dump, { force: true });
+    await api("POST", `/api/routines/${routine.id}/run`);
+    const turns = () => !existsSync(dump) ? [] : readFileSync(dump, "utf8").trim().split("\n").map((line) => JSON.parse(line)).filter((row) => row.argv?.includes("-e"));
+    await expect.poll(() => turns().length, { timeout: hostTimeout(30_000) }).toBeGreaterThan(0);
+    await expect.poll(async () => (await api("GET", "/api/routines")).runs.findLast((one: any) => one.routineId === routine.id).status, { timeout: hostTimeout(30_000) }).not.toBe("running");
+    return turns().at(-1).mcpConfig;
+  };
+
+  expect(await launched()).toMatchObject({ nativeAsks: true });
+  await api("PUT", `/api/automations/${routine.id}/mandate`, { classes: [], native: "free", outside: "refuse" });
+  expect((await launched()).nativeAsks).toBeUndefined();
+}, hostTimeout(180_000));
