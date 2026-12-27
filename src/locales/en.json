@@ -1876,6 +1876,7 @@
   "settings.language.subtitle": "The app follows your system language unless you pick one here. Only part of the interface is translated so far. Untranslated text stays in English.",
   "settings.language.system": "System",
   "settings.language.aria": "App language",
+  "settings.language.account": "Your choice applies to your account, in any browser.",
   "settings.newBotEffort.title": "Effort for new bots",
   "settings.newBotEffort.default": "Provider default",
   "settings.newBotEffort.aria": "Effort for new bots",
