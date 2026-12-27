@@ -46,5 +46,5 @@ Branch `dev/2026-12-27-84-contrato`.
 - P4: vínculo à mão é recusado sobre o dono ou quem tem permissão acima da de quem vincula, em canal pessoal e para pessoa sem e-mail provado. Sem isso, um administrador falaria como o dono.
 - P4: todo vínculo novo avisa a pessoa por e-mail, e não só o feito à mão (risco “celular perdido” da spec). O aviso na web sai por `tell`, que o P7 liga.
 - P4: o mesmo remetente que reapresenta o convite já usado recebe a mesma resposta, porque uma mensagem pode ser entregue duas vezes. É o que conserta uma queda entre os dois bancos.
-- P4: pedir vínculo não pede a senha de novo. A spec não diz; quem usa um navegador aberto conseguiria vincular o próprio mensageiro, e o e-mail avisa.
+- P4, emenda aprovada pelo Chefe: pedir o código e confirmar o vínculo exigem reautenticação (`messenger.link` no catálogo de ações sensíveis), pelo mesmo mecanismo do token de script. Teste vermelho em `my-messengers.test.ts` e `shared/identity/types.test.ts`. O convite e o vínculo à mão, do administrador, são rotas do P14: convidar pessoa já é ação sensível, e o P14 decide se estes também são.
 - P4: as rotas de `my-messengers.ts` não estão ligadas ao servidor; o P7 as liga com o banco do módulo.

@@ -1,6 +1,8 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 
 import { MessengerError, type MessengerRefusal } from "../identity/messengers.ts";
+import { json } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { callRoute } from "./call-route.ts";
 import { createMyMessengersRoutes, type MyMessengersRouteDeps } from "./my-messengers.ts";
@@ -12,10 +14,19 @@ const refuse = (code: MessengerRefusal) => () => { throw new MessengerError(code
 function fixture(more: Partial<MyMessengersRouteDeps> = {}) {
   const deps: MyMessengersRouteDeps = {
     of: vi.fn(() => ({ linked: [], codes: [], channels: [] })), startCode: vi.fn(() => ({ id: "k1", code: "123456", link: null, until: 9 })),
-    confirmCode: vi.fn(async () => ({ is: "linked" as const, id: "l1" })), unbind: vi.fn(), ...more,
+    confirmCode: vi.fn(async () => ({ is: "linked" as const, id: "l1" })), unbind: vi.fn(),
+    sensitive: vi.fn(() => ({ status: "ok" as const, personId: "p_lia" })), ...more,
   };
   const route = createMyMessengersRoutes(deps);
-  return { deps, call: (method: string, path = "", body?: unknown, auth = LIA) => callRoute(route, { method, path: `/api/me/messengers${path}`, body, auth }) };
+  /** With a response that can be written to, as the shared refusals do. */
+  const raw = async (method: string, path: string, body?: unknown) => {
+    let status = 0, sent = "";
+    const res = { setHeader: () => res, writeHead: (code: number) => { status = code; return res; }, end: (data: string) => { sent = data; } } as unknown as ServerResponse;
+    const url = new URL(`http://127.0.0.1/api/me/messengers${path}`);
+    await route({ req: {} as IncomingMessage, res, url, path: url.pathname, method, auth: LIA, json, readBody: async () => body });
+    return { status, body: JSON.parse(sent) as Record<string, unknown> };
+  };
+  return { deps, raw, call: (method: string, path = "", body?: unknown, auth = LIA) => callRoute(route, { method, path: `/api/me/messengers${path}`, body, auth }) };
 }
 
 describe("/api/me/messengers", () => {
@@ -43,6 +54,19 @@ describe("/api/me/messengers", () => {
       expect((await call(method, path, { channel: "c1" }, auth)).status).toBe(403);
     }
     for (const one of Object.values(deps)) expect(one).not.toHaveBeenCalled();
+  });
+
+  it("asks who is at the keyboard again before a code and before the yes, and not to look or to undo", async () => {
+    const sensitive = vi.fn<MyMessengersRouteDeps["sensitive"]>(() => ({ status: "reauth_required" }));
+    const { deps, raw } = fixture({ sensitive });
+    for (const [method, path, body] of [["POST", "/codes", { channel: "c1" }], ["POST", "/codes/k1/confirm", {}]] as const) {
+      expect(await raw(method, path, body)).toMatchObject({ status: 401, body: { code: "reauth_required", errorKey: "serverError.identity.reauthRequired" } });
+    }
+    expect(sensitive.mock.calls).toEqual([["s_p_lia", "messenger.link"], ["s_p_lia", "messenger.link"]]);
+    expect([deps.startCode, deps.confirmCode].map((one) => vi.mocked(one).mock.calls.length)).toEqual([0, 0]);
+    expect([(await raw("GET", "")).status, (await raw("DELETE", "/l1")).status]).toEqual([200, 200]);
+    sensitive.mockReturnValue({ status: "blocked", until: 7 });
+    expect(await raw("POST", "/codes", { channel: "c1" })).toMatchObject({ status: 403, body: { until: 7 } });
   });
 
   it("refuses a body it does not know, and passes on what is not its own", async () => {
