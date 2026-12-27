@@ -134,6 +134,31 @@ describe("what ends with the last demand", () => {
   });
 });
 
+it.each(["paused", "taken"] as const)("wakes nobody in a line that is %s, and does once that ends", async (how) => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  let line = "", hold: "paused" | "taken" | null = how;
+  const began: string[] = [], asked: string[] = [];
+  const fx = world({ wakes: {
+    store: { bot: (id: string) => ({ id, name: "Kiwi" }), taskByThread: (_bot: string, threadId: string) => ({ threadId }), groupByThread: () => undefined, createTask: () => null } as never,
+    conversationOf: () => "t-1", reaches: () => true, readsRoom: () => true, fromMessenger: () => false, handedByMessenger: () => false, inherit: () => {}, markOutside: () => {},
+    held: () => false, busy: () => false, full: () => false, heldLine: (id) => { asked.push(id); return hold; },
+    startDirect: async (_bot, { thread }, _prompt, wake) => { began.push(thread); wake.began(); }, startRoom: async () => {},
+  } });
+  fx.complete(fx.run("r-1"), { status: "failed" });
+  await vi.advanceTimersByTimeAsync(1);
+  const [demand] = fx.life.demands.list({ open: true });
+  line = demand!.line!;
+  fx.host.start();
+  await vi.advanceTimersByTimeAsync(25 * 60 * 60_000);
+  expect(began).toEqual([]);
+  expect(new Set(asked), "asked by the line, not by a conversation").toEqual(new Set([line]));
+  expect(fx.life.demands.get(demand!.id)).toMatchObject({ idleWakes: 0 });
+  hold = null;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(began).toContain("t-1");
+  fx.host.stop();
+});
+
 it("forgets what a deleted conversation or bot was owed", () => {
   const fx = world();
   fx.run("r-1"); fx.run("r-2", fx.at("t-2"));

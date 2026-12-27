@@ -31,7 +31,7 @@ export interface DemandsHostDeps {
   active(threadId: string): boolean;
   workDone: EventChannelThreads["workDone"];
   /** What waking a bot takes; without it nothing is woken. */
-  wakes?: Omit<DemandWakesDeps, "lines" | "demands" | "handedByMessenger"> & Pick<DemandClockDeps, "held" | "busy" | "full"> & { handedByMessenger(run: string): boolean };
+  wakes?: Omit<DemandWakesDeps, "lines" | "demands" | "handedByMessenger"> & Pick<DemandClockDeps, "held" | "heldLine" | "busy" | "full"> & { handedByMessenger(run: string): boolean };
 }
 
 /** A refusal that ends by itself, however long it takes: a pause, a conversation or a bot at work, a setting being changed. */
@@ -101,9 +101,7 @@ export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn
       ...wakes, lines, demands: () => demands, handedByMessenger: (demand) => demands.runsOf(demand.id).some((run) => wakes.handedByMessenger(run)),
     });
     clock = createDemandClock({
-      demands, free, why, stop: halt, failed: wakeFailed, now: Date.now, held: wakes.held, busy: wakes.busy, full: wakes.full,
-      // The lines' own pause and take-over (2026-12-27-82, P8) are asked here, and nowhere else.
-      heldLine: () => null,
+      demands, free, why, stop: halt, failed: wakeFailed, now: Date.now, held: wakes.held, heldLine: wakes.heldLine, busy: wakes.busy, full: wakes.full,
       may: turn.may, place: turn.place, start: turn.start, waiting: ({ id, line }, { thread }) => { noteWorkWaiting(id, { thread, line }); },
       waits: (error) => WAITS.has(String((error as { code?: unknown } | null)?.code)), log: (line) => { console.error(`demands: ${line}`); },
     });
