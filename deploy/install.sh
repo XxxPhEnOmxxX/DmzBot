@@ -1037,6 +1037,47 @@ UNIT
     fail "The daily backup's timer could not be started (see: systemctl status dmzbot-backup.timer)."
 }
 
+fetch_health() {
+  fetch deploy/health.sh "$INSTALL_DIR/health.sh" 755
+}
+
+# A server that stays up as unhealthy is restarted by the host (2026-12-27-72): Compose restarts only a process that
+# ends, and no container is given Docker's socket. LogLevelMax keeps a run that finds nothing out of the journal, which
+# also holds the record of who signed in by SSH; SyslogLevel keeps in it what the script and Docker print.
+place_health() {
+  from_repository fetch_health ||
+    fail "health.sh could not be downloaded from ${SOURCE_ASKED:-$REPOSITORY_FILES}. Check this server's outbound HTTPS and run this again."
+  note "health.sh is $SOURCE_NAME."
+  make_folders "$SYSROOT/etc/systemd/system"
+  write_file "$SYSROOT/etc/systemd/system/dmzbot-health.service" <<UNIT
+# Written by DmzBot's installer (deploy/install.sh): restarts the server when its healthcheck says unhealthy.
+[Unit]
+Description=DmzBot's watch on the server's healthcheck
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=$INSTALL_DIR/health.sh --dir $INSTALL_DIR
+SyslogLevel=notice
+LogLevelMax=notice
+UNIT
+  write_file "$SYSROOT/etc/systemd/system/dmzbot-health.timer" <<UNIT
+# Written by DmzBot's installer (deploy/install.sh): the watch on the server's healthcheck, once a minute.
+[Unit]
+Description=DmzBot's watch on the server's healthcheck, every minute
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
+UNIT
+  { systemctl daemon-reload && systemctl enable --now dmzbot-health.timer; } >/dev/null 2>&1 ||
+    fail "The timer that watches the server's health could not be started (see: systemctl status dmzbot-health.timer)."
+}
+
 set_env() { # name value: that one line of .env, leaving every other line as the person wrote it
   env_file="$INSTALL_DIR/.env"
   {
@@ -1384,6 +1425,7 @@ install_server() {
   place_button
   place_access_record
   place_backup
+  place_health
   say "Starting DmzBot..."
   compose_quietly up -d --remove-orphans || fail "DmzBot could not be started (Docker's message is above). Fix that, then run this again."
   # Caddy runs with its admin API off, so it reads a new Caddyfile only when it starts.
@@ -1492,6 +1534,10 @@ run_uninstall() {
   [ -f "$INSTALL_DIR/compose.yaml" ] || fail "DmzBot isn't installed in $INSTALL_DIR, so there is nothing to stop."
   command -v docker >/dev/null 2>&1 || fail "Docker isn't installed here, so DmzBot isn't running. Your data is in $INSTALL_DIR/data."
   say "Stopping DmzBot..."
+  if [ -f "$INSTALL_DIR/health.sh" ]; then
+    systemctl disable --now dmzbot-health.timer >/dev/null 2>&1 ||
+      say "The watch on the server's health could not be turned off: sudo systemctl disable --now dmzbot-health.timer"
+  fi
   compose_quietly down --remove-orphans || fail "DmzBot could not be stopped (Docker's message is above)."
   if [ -f "$INSTALL_DIR/update-runner.sh" ]; then sh "$INSTALL_DIR/update-runner.sh" --remove --dir "$INSTALL_DIR" >/dev/null 2>&1 || true; fi
   if [ -f "$INSTALL_DIR/backup.sh" ]; then

@@ -92,6 +92,18 @@ describe.each(callers)("$label notification feed", ({ auth, admin }) => {
   });
 });
 
+describe("a failed backup's warning (2026-12-27-73)", () => {
+  const backup: NotificationLogEntry = { ...sample, id: "backup", kind: "backup", botId: "", botName: "", threadId: "" };
+
+  // It is made one per person who manages bots (`forPerson`), so no permission filters it again here.
+  it("is in the list of who it reaches, without server.manage", async () => {
+    insertNotificationLog(backup);
+    const url = await serve(holding("bots.manage"));
+    const { notifications } = await (await fetch(url)).json() as { notifications: NotificationLogEntry[] };
+    expect(notifications.some((entry) => entry.id === "backup")).toBe(true);
+  });
+});
+
 describe("the data disk's warning", () => {
   const disk: NotificationLogEntry = { ...sample, id: "disk", kind: "disk", botId: "", botName: "", threadId: "" };
 
