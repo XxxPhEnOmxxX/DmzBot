@@ -26,6 +26,8 @@ export const START_RETRY_MS = 60_000;
 export const START_TRIES = 60;
 /** Later than this past its time, a check-back says in its turn that it runs late. */
 export const LATE_MS = 2 * 60_000;
+/** How many check-backs may follow one another, each set by the turn the one before woke, with no person writing. */
+export const CHECK_BACK_CHAIN_MAX = 10;
 
 const id = z.string().min(1).max(200);
 const recordSchema = z.object({
@@ -34,6 +36,8 @@ const recordSchema = z.object({
   dueAt: z.number(), createdAt: z.number(), zone: z.string().max(100),
   origin: workOriginSchema,
   lineMessageId: id.optional(),
+  /** How many check-backs led to this one with nobody writing; absent is none. */
+  depth: z.number().int().nonnegative().optional(),
   /** Set and saved right before the turn is asked for. */
   startingAt: z.number().optional(),
   tries: z.number().int().optional(),
@@ -53,6 +57,8 @@ export interface CheckBackDeps {
   /** False once the bot or the conversation is gone, or the person who owns a private chat left. */
   alive(botId: string, threadId: string): boolean;
   busy(botId: string, threadId: string): boolean;
+  /** A person wrote in the conversation after that moment: what comes next is a new request. */
+  personWroteSince(threadId: string, since: number): boolean;
   /** Writes or rewrites the record's line; returns the line's message id. */
   line(record: CheckBackRecord, line: CheckBackLine, messageId: string | undefined): string | undefined;
   /** Asks for the turn; rejects when the server refused to start it. */
@@ -80,6 +86,9 @@ export function createCheckBacks(deps: CheckBackDeps) {
   const log = deps.log ?? ((text: string) => console.error(text));
   let records: CheckBackRecord[] = load();
   const waitUntil = new Map<string, number>();
+  /** The check-back whose turn each conversation last took: the one a new check-back there follows. */
+  const woke = new Map<string, CheckBackRecord>();
+  const chatKey = (botId: string, threadId: string) => `${botId}\n${threadId}`;
   let timer: DueTimer | null = null;
   let running = false;
   let recovered = false;
@@ -137,10 +146,18 @@ export function createCheckBacks(deps: CheckBackDeps) {
     return here;
   }
 
-  function refusal(input: NewCheckBack, at: number): string | null {
+  function chainDepth(botId: string, threadId: string): number {
+    const last = woke.get(chatKey(botId, threadId));
+    return last && !deps.personWroteSince(threadId, last.createdAt) ? (last.depth ?? 0) + 1 : 0;
+  }
+
+  function refusal(input: NewCheckBack, at: number, depth: number): string | null {
     const ahead = input.dueAt - at;
     if (ahead < CHECK_BACK_LIMITS.minMs - 1_000) return "That is less than a minute away: do it now in this turn instead.";
     if (ahead > CHECK_BACK_LIMITS.maxMs) return "That is more than 90 days away. Pick a time within 90 days, or make a routine with trigger.";
+    if (depth >= CHECK_BACK_CHAIN_MAX) {
+      return `That would be more than ${CHECK_BACK_CHAIN_MAX} check-backs in a row here with nobody writing, the most there may be. If this needs to keep repeating, make a routine with trigger; otherwise say where it stands and end your turn.`;
+    }
     const mine = live().filter((record) => record.botId === input.botId);
     if (mine.filter((record) => record.threadId === input.threadId).length >= CHECK_BACK_LIMITS.perConversation) {
       return `This conversation already has ${CHECK_BACK_LIMITS.perConversation} check-backs waiting, the most it may. Cancel one first.`;
@@ -151,9 +168,14 @@ export function createCheckBacks(deps: CheckBackDeps) {
 
   async function startOne(record: CheckBackRecord, at: number): Promise<void> {
     commit(() => { record.startingAt = at; });
+    // Set before asking: the turn may set the next one before the start resolves.
+    const key = chatKey(record.botId, record.threadId), before = woke.get(key);
+    woke.set(key, record);
     try {
       await deps.start(record, checkBackPrompt(record, at));
     } catch (error) {
+      if (before) woke.set(key, before);
+      else woke.delete(key);
       const tries = (record.tries ?? 0) + (deps.paused?.(error) ? 0 : 1);
       const why = error instanceof Error ? error.message : String(error);
       if (tries >= START_TRIES || !deps.alive(record.botId, record.threadId)) {
@@ -186,13 +208,15 @@ export function createCheckBacks(deps: CheckBackDeps) {
   return {
     create(input: NewCheckBack): CreateResult {
       const at = now();
-      const refused = refusal(input, at);
+      const depth = chainDepth(input.botId, input.threadId);
+      const refused = refusal(input, at, depth);
       if (refused) return { ok: false, error: refused };
       const { lends: _lends, ...origin } = input.origin as WorkOrigin & { lends?: true };
       const record: CheckBackRecord = {
         id: randomUUID(), botId: input.botId, threadId: input.threadId, note: input.note.slice(0, NOTE_MAX),
         ...(input.condition ? { condition: input.condition.slice(0, CONDITION_MAX) } : {}),
         dueAt: input.dueAt, createdAt: at, zone: input.zone, origin: origin as WorkOrigin,
+        ...(depth ? { depth } : {}),
       };
       commit(() => { records.push(record); });
       drawLine(record, lineOf(record, "pending"));

@@ -41,6 +41,11 @@ which becomes "Checked back Fri 9:00" once it runs. Cancel is optional.
   Cloud guest get a one-line refusal, and the bot finishes in its turn.
 - **Limits:** at least a minute and at most 90 days ahead; 10 waiting per
   conversation and 50 per bot. Over a limit the bot is told why in one line.
+- **In a row:** at most 10 check-backs may follow one another, each set by the
+  turn the one before woke, while nobody writes in the conversation
+  (`CHECK_BACK_CHAIN_MAX`). The next is refused, and the bot is told to make a
+  routine if it needs to keep repeating. A message from a person starts the
+  count over; a routine's, another bot's or an app's line does not.
 - **Reliable:** each check-back is kept in `check-backs.json`. A self-hosted
   server runs them only while it is running; a check-back that came due while
   the server was off or asleep runs once, late, when it is back, and

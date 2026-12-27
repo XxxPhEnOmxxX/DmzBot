@@ -143,7 +143,7 @@ Com isso, o modo "sem SMTP" da Q19.3 deixa de existir no modo servidor. O que fi
 ### Dispositivos e sessões
 
 - **Dispositivo.** É o cookie `__Host-dmz_device`, com 32 bytes aleatórios e validade de 400 dias, do qual só o hash é guardado. Ele agrupa as sessões em "Meus dispositivos" e decide o alerta de dispositivo novo. Não dispensa o código.
-- **Cookie de sessão:** `__Host-dmz_session` com `Secure`, `HttpOnly`, `SameSite=Lax` e `Path=/` (Q26).
+- **Cookie de sessão:** `__Host-dmz_session` com `Secure`, `HttpOnly`, `SameSite=Lax` e `Path=/` (Q26). É o único cookie que abre sessão (2026-12-27-47).
   - Não é `Strict` porque os links que chegam por e-mail abrem o app numa navegação vinda de outro site.
   - A proteção contra CSRF vem da checagem de `Origin` e de `Sec-Fetch-Site`.
 - **Rotação.** Uma sessão nova nasce em toda entrada e depois do código. Uma troca de papel encerra as sessões da pessoa com `session_role_changed`, que já existe (Q27).

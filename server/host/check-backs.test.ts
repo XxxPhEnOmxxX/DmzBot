@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { CHECK_BACK_LIMITS, type CheckBackLine } from "../../shared/check-back.ts";
-import { BUSY_RETRY_MS, CHECK_BACK_FILE, START_RETRY_MS, START_TRIES, checkBackPrompt, createCheckBacks, type CheckBackDeps, type NewCheckBack } from "./check-backs.ts";
+import { BUSY_RETRY_MS, CHECK_BACK_CHAIN_MAX, CHECK_BACK_FILE, START_RETRY_MS, START_TRIES, checkBackPrompt, createCheckBacks, type CheckBackDeps, type NewCheckBack } from "./check-backs.ts";
 
 const T0 = Date.UTC(2026, 10, 19, 14, 0);
 const MIN = 60_000;
@@ -21,6 +21,8 @@ function harness(over: Partial<CheckBackDeps> = {}, dir = mkdtempSync(join(tmpdi
     lines: new Map<string, CheckBackLine>(),
     started: [] as Array<{ id: string; threadId: string; prompt: string; origin: unknown }>,
     refuseStart: null as string | null,
+    /** When a person last wrote, by conversation. */
+    wrote: new Map<string, number>(),
   };
   let lineId = 0;
   const manager = createCheckBacks({
@@ -33,6 +35,7 @@ function harness(over: Partial<CheckBackDeps> = {}, dir = mkdtempSync(join(tmpdi
       if (h.refuseStart) throw new Error(h.refuseStart);
       h.started.push({ id: record.id, threadId: record.threadId, prompt, origin: record.origin });
     },
+    personWroteSince: (threadId, since) => (h.wrote.get(threadId) ?? -Infinity) > since,
     log: () => {},
     ...over,
   });
@@ -245,5 +248,77 @@ describe("check-backs", () => {
   it("writes the prompt in plain words with the zone", () => {
     const prompt = checkBackPrompt({ ...asked(), id: "c1", createdAt: T0, zone: "Europe/Berlin" }, T0 + 5 * MIN);
     expect(prompt).toContain("(Thu 19 Nov 15:05, Europe/Berlin)");
+  });
+});
+
+describe("check-backs in a row", () => {
+  type Harness = ReturnType<typeof harness>;
+  /** What a woken turn does: the pending one comes due, starts, and its turn sets the next. */
+  async function wakeAndSetNext({ h, manager }: Harness) {
+    h.clock += 5 * MIN;
+    await manager.tick();
+    h.clock += 1_000;
+    return manager.create(asked({ dueAt: h.clock + 5 * MIN }));
+  }
+  /** A person's request sets the first, and each woken turn the next, until the chain is at its limit. */
+  async function fullChain(made: Harness) {
+    expect(made.manager.create(asked()).ok).toBe(true);
+    for (let n = 2; n <= CHECK_BACK_CHAIN_MAX; n++) expect((await wakeAndSetNext(made)).ok).toBe(true);
+  }
+  const refused = { ok: false, error: expect.stringContaining("make a routine with trigger") };
+
+  it("refuses one more than the limit with nobody writing", async () => {
+    const made = harness();
+    await fullChain(made);
+    expect(await wakeAndSetNext(made)).toEqual(refused);
+    expect(made.h.started).toHaveLength(CHECK_BACK_CHAIN_MAX);
+    expect(made.manager.list("scout", "t1")).toEqual([]);
+  });
+
+  it("starts over once a person writes in the conversation, and not for another one", async () => {
+    const made = harness();
+    await fullChain(made);
+    made.h.clock += 5 * MIN;
+    await made.manager.tick();
+    made.h.wrote.set("t2", made.h.clock);
+    expect(made.manager.create(asked({ dueAt: made.h.clock + 5 * MIN }))).toEqual(refused);
+    made.h.wrote.set("t1", made.h.clock);
+    made.h.clock += 1_000;
+    expect(made.manager.create(asked({ dueAt: made.h.clock + 5 * MIN })).ok).toBe(true);
+    for (let n = 2; n <= CHECK_BACK_CHAIN_MAX; n++) expect((await wakeAndSetNext(made)).ok).toBe(true);
+    expect(await wakeAndSetNext(made)).toEqual(refused);
+  });
+
+  it("starts over for a person who wrote while the next one was waiting", async () => {
+    const made = harness();
+    await fullChain(made);
+    made.h.clock += 1_000;
+    made.h.wrote.set("t1", made.h.clock);
+    expect((await wakeAndSetNext(made)).ok).toBe(true);
+  });
+
+  it("counts each conversation apart", async () => {
+    const made = harness();
+    await fullChain(made);
+    made.h.clock += 5 * MIN;
+    await made.manager.tick();
+    expect(made.manager.create(asked({ threadId: "t2", dueAt: made.h.clock + 5 * MIN })).ok).toBe(true);
+  });
+
+  it("keeps the count on disk, so a restart does not give a new chain", async () => {
+    const before = harness();
+    await fullChain(before);
+    const again = harness({}, before.h.dir);
+    again.h.clock = before.h.clock;
+    expect(await wakeAndSetNext(again)).toEqual(refused);
+  });
+
+  it("does not count a start the server refused", async () => {
+    const made = harness();
+    await fullChain(made);
+    made.h.refuseStart = "maintenance";
+    made.h.clock += 5 * MIN;
+    await made.manager.tick();
+    expect(made.manager.create(asked({ threadId: "t1", dueAt: made.h.clock + 5 * MIN })).ok).toBe(true);
   });
 });
