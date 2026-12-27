@@ -103,6 +103,10 @@ export function refusalOn(db: DatabaseSync, actor: string, personId: string): "m
   return mayActOn(authorityOf(db, actor), personId, person.profileId ? getProfile(db, person.profileId) : null) ? null : "above";
 }
 
+export function revokeScriptTokens(db: DatabaseSync, personId: string, now: number): void {
+  db.prepare("UPDATE script_tokens SET revoked_at = ? WHERE person_id = ? AND revoked_at IS NULL").run(now, personId);
+}
+
 /** Changes a person's profile, verification exception or state. Disabling ends their sessions, tokens, links and codes; a
  * new profile ends their sessions, tokens, codes and reset links. */
 export function changePerson(
@@ -141,7 +145,7 @@ export function changePerson(
       if (ending) {
         db.prepare("UPDATE sessions SET ended_at = ?, end_reason = ? WHERE person_id = ? AND ended_at IS NULL")
           .run(now, state === "disabled" ? "session_revoked" : "session_role_changed", id);
-        db.prepare("UPDATE script_tokens SET revoked_at = ? WHERE person_id = ? AND revoked_at IS NULL").run(now, id);
+        revokeScriptTokens(db, id, now);
         // What was sent before the change must not work after it: a reset link would otherwise set the password of
         // someone who now holds more. A pending invitation survives a new profile.
         db.prepare("DELETE FROM challenges WHERE person_id = ? AND used_at IS NULL").run(id);
