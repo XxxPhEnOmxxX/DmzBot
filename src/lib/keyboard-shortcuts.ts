@@ -45,7 +45,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
       },
       {
         id: "toggle-sidebar",
-        description: "Collapse or expand the sidebar",
+        description: "Open or close the bot list",
         macKeys: ["⌘", "\\"],
         winKeys: ["Ctrl", "\\"],
       },

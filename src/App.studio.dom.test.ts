@@ -4,6 +4,8 @@ import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { forgetBotListOpen } from "./lib/studio/bot-list-open";
+import { setTeamChats } from "./state/team-chats";
 import { initialState, type Action, type AppState, type Bot } from "./state/store";
 
 const bot = (id: string): Bot => ({
@@ -29,6 +31,7 @@ const chat = () => container.querySelector<HTMLElement>("[data-studio-chat]")?.d
 beforeEach(() => {
   dispatched = [];
   localStorage.clear();
+  forgetBotListOpen();
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } })));
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, 1100, 800));
@@ -73,4 +76,38 @@ it("waits for the server before the map", async () => {
 it("shows the map with no bots", async () => {
   await show({ bots: [], selectedId: "" });
   expect(map()).toBe("true");
+});
+
+const list = () => container.querySelector<HTMLElement>("[data-sidebar]")!;
+const listButton = () => container.querySelector<HTMLButtonElement>('[data-rail="list"]')!;
+// Outside a team: there, a bot opens to the person's own conversation, once the server has said which is theirs.
+const digit = async (key: string) => { setTeamChats(null); window.dispatchEvent(new KeyboardEvent("keydown", { key, ctrlKey: true, cancelable: true })); await settle(); };
+const chosen = () => dispatched.flatMap((action) => (action.type === "select" ? [action.id] : []));
+
+it("comes with the bot list closed, and keeps it open from bot to bot once opened", async () => {
+  await show({});
+  expect(list().hasAttribute("data-closed")).toBe(true);
+  listButton().click();
+  await settle();
+  expect(list().hasAttribute("data-closed")).toBe(false);
+  await show({ activeView: "chat", selectedId: "release" });
+  await show({ selectedId: "payables" });
+  expect(list().hasAttribute("data-closed")).toBe(false);
+  listButton().click();
+  await settle();
+  expect(list().hasAttribute("data-closed")).toBe(true);
+});
+
+it("numbers the bots in the list's own order while it is closed", async () => {
+  await show({ bots: [bot("payables"), { ...bot("release"), pinned: true }] });
+  listButton().click();
+  await settle();
+  await digit("1");
+  expect(chosen()).toEqual(["release"]);
+  listButton().click();
+  await settle();
+  dispatched = [];
+  await digit("1");
+  await digit("2");
+  expect(chosen()).toEqual(["release", "payables"]);
 });
