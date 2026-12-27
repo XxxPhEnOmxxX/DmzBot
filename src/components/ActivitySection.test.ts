@@ -50,3 +50,24 @@ describe("activity row", () => {
     expect(html).not.toContain("aria-expanded");
   });
 });
+
+describe("a bot as the author", () => {
+  const memory: ActivityEntry = { type: "admin", at: "2026-09-21T09:00:00.000Z", who: "Nova", what: "bot", action: "memory.update", author: { kind: "bot", tool: "memory_update", layer: "person", count: 10, for: { person: "Ana" } } };
+
+  it("says it is a bot, for whom, with which tool and how many times", () => {
+    const html = renderToStaticMarkup(createElement(ActivityRow, { entry: memory }));
+    expect(html).toContain("Nova (bot)");
+    expect(html).toContain("Changed its memory: a person&#x27;s");
+    expect(html).toContain("Memory tool · 10 changes · for Ana");
+    expect(html).not.toContain("aria-expanded");
+  });
+
+  it("names the skill, one change without a count, and an automation", () => {
+    const skill: ActivityEntry = { ...memory, action: "skill.update", target: { kind: "skill", name: "report" }, author: { kind: "bot", tool: "skill_review", count: 1, for: { automation: "r1" } } };
+    const html = renderToStaticMarkup(createElement(ActivityRow, { entry: skill }));
+    expect(html).toContain("Changed a skill: report");
+    expect(html).toContain("Skill review · for an automation");
+    setLocale("pt-br");
+    expect(renderToStaticMarkup(createElement(ActivityRow, { entry: memory }))).toContain("10 alterações · em nome de Ana");
+  });
+});

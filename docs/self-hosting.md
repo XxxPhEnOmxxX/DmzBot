@@ -827,6 +827,10 @@ skills. A person's own secret or login is theirs and leaves no row, and neither
 does anything done to their own DmzBot. A Vault row names the item and the
 fields that changed, and a setup row the bot and the file or skill: never a
 value or a file's text.
+What a bot changes by itself in its memory, skills and Skill Burgers is recorded
+too, with the bot as the author and whom it acted for: one line for each tool of
+a turn, with how many changes, and of the memory only its kind (shared, a
+group's, a person's or a subject's).
 Each row names who acted — the session's email, or `Command line` for a
 `dmzbot` command run in the container — and the values before and after. Values are
 redacted: anything under a key that names a credential, every value in a

@@ -2,6 +2,8 @@
 // records, never from a request's body or a model's text. server/identity/turn-authority.ts decides what the turn may do
 // with it. Not server/host/acting-person.ts, which lends a person's own apps and stops once anyone else's words join the
 // turn: whoever asked for a turn stays the same until it ends, whoever else writes in it or answers its cards.
+import { createHash } from "node:crypto";
+
 import type { WorkOrigin } from "../peer-provenance.ts";
 
 /** An author is the person whose routine or webhook started the turn; null when it has none now, and the turn is still
@@ -19,6 +21,9 @@ const PERSON = /^p_[\w-]{22}$/;
 const NOBODY: TurnOrigin = { kind: "none" };
 /** Work handed on can start long after the turn that handed it on ended, so ended turns are kept, this many. */
 const MAX_TURNS = 20_000;
+
+/** The same for all of one turn's lines in the activity log, and nothing of the conversation in it. */
+const turnKey = (threadId: string, generation: string): string => createHash("sha256").update(`${threadId}\n${generation}`).digest("base64url").slice(0, 22);
 
 export function actorOf(origin: TurnOrigin): string | null {
   if (origin.kind === "handoff") return actorOf(origin.from);
@@ -74,6 +79,7 @@ type DirectRequest = { generations: ReadonlySet<string>; messageId?: string; aut
 export function createTurnActors(records: TurnRecords) {
   const turns = new Map<string, TurnOrigin>();
   const latest = new Map<string, TurnOrigin>();
+  const latestKeys = new Map<string, string>();
   const keyOf = (threadId: string, generation: string) => `${threadId}\n${generation}`;
   /** Who asked for each ended turn, by the engine's own turn id: read after the next turn may have begun. */
   const ended = new Map<string, { person: string; automation: boolean }>();
@@ -141,6 +147,7 @@ export function createTurnActors(records: TurnRecords) {
     if (turns.has(key)) return;
     turns.set(key, origin);
     latest.set(threadId, origin);
+    latestKeys.set(threadId, turnKey(threadId, generation));
     if (turns.size > MAX_TURNS) turns.delete(turns.keys().next().value!);
   }
 
@@ -163,6 +170,13 @@ export function createTurnActors(records: TurnRecords) {
     /** Whom this conversation's latest turn acted for; after a restart, whoever wrote its latest line of a person. */
     lastActorOf(threadId: string): string | null {
       return actorNow(latest.get(threadId) ?? personOrigin([records.lines(threadId).findLast((line) => line.role === "user")]));
+    },
+    /** This conversation's latest turn, for the activity log: who or which automation it acts for (host/bot-authored.ts). */
+    latestTurn(threadId: string): { key: string; person: string | null; automation?: string } | null {
+      const origin = latest.get(threadId), key = latestKeys.get(threadId);
+      if (!origin || key === undefined) return null;
+      const automation = itemOf(origin);
+      return { key, person: actorNow(origin), ...(automation === undefined ? {} : { automation }) };
     },
     /** Whom the chain of this handed-on work began with: who may stop it, and nothing else. */
     workActorOf: (workId: string): string | null => actorOf(chainOrigin(workId)),

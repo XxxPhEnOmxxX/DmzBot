@@ -304,6 +304,15 @@ export interface MemoryChangeInput {
   by?: string;
   before: string | null;
   after: string | null;
+  /** The server's own line about a turn, which the bot did not write. */
+  housekeeping?: true;
+}
+
+let botChanged: ((entry: MemoryJournalEntry) => void) | null = null;
+
+/** Hears each change a bot or its upkeep made, as it is entered (host/bot-authored.ts). */
+export function onBotMemoryChange(listener: ((entry: MemoryJournalEntry) => void) | null): void {
+  botChanged = listener;
 }
 
 const baselines = new Map<string, Map<string, string>>();
@@ -383,6 +392,13 @@ export function recordMemoryChange(botId: string, change: MemoryChangeInput): Me
   // A row written after a forget, such as the turn's own diff, still starts from the text before it.
   if (holdsForgotten(botId, linesOnlyIn(before, after))) entry = withoutText(entry);
   enqueue(botId, entry);
+  if (!change.housekeeping && (entry.actor === "bot" || entry.actor === "upkeep")) {
+    try {
+      botChanged?.(entry);
+    } catch (error) {
+      console.error(`memory-journal: could not report a change for ${botId}:`, error instanceof Error ? error.message : error);
+    }
+  }
   return entry;
 }
 
@@ -656,7 +672,7 @@ export function journalTurnWrite<T>(botId: string, path: string, threadId: strin
   if (before === undefined) return result;
   try {
     const after = readMemoryDoc(botId, path);
-    if (after.exists) recordMemoryChange(botId, { path, actor: "bot", via: "turn", threadId, before, after: after.text });
+    if (after.exists) recordMemoryChange(botId, { path, actor: "bot", via: "turn", threadId, before, after: after.text, housekeeping: true });
   } catch (error) {
     console.error(`memory-journal: could not record ${path} for ${botId}:`, error instanceof Error ? error.message : error);
   }
