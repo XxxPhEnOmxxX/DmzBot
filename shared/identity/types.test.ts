@@ -39,6 +39,7 @@ describe("sensitive actions", () => {
   it("is a closed catalogue", () => {
     expect([...SENSITIVE_ACTIONS].sort()).toEqual([
       "email.change",
+      "messenger.link",
       "password.change",
       "person.change",
       "person.invite",

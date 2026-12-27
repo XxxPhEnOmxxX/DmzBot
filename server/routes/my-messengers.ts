@@ -1,5 +1,6 @@
 // A person's own messenger accounts (ADR 0035). Only their own session, never a script token or a turn: whoever is
-// linked speaks as the person.
+// linked speaks as the person. A code and the yes to it also ask who is at the keyboard again (reauth.ts), or an open
+// browser would be enough to link someone else's phone.
 // GET    /api/me/messengers                       what is linked, the codes still open and the channels to link by
 // POST   /api/me/messengers/codes                 { channel } → a code to send there, and the link that carries it
 // POST   /api/me/messengers/codes/<id>/confirm    { emailCode? } → the yes to who sent it; 409 with `needs: "email"` when the
@@ -9,10 +10,12 @@ import { z } from "zod";
 
 import type { MessengerPeople } from "../identity/messenger-people.ts";
 import { MessengerError } from "../identity/messengers.ts";
+import { refused } from "../identity/replies.ts";
+import type { IdentityServices } from "../identity/service.ts";
 import { userError, type UserErrorKey } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./pass.ts";
 
-export type MyMessengersRouteDeps = Pick<MessengerPeople, "of" | "startCode" | "confirmCode" | "unbind">;
+export type MyMessengersRouteDeps = Pick<MessengerPeople, "of" | "startCode" | "confirmCode" | "unbind"> & Pick<IdentityServices, "sensitive">;
 
 const CONFIRM = /^\/api\/me\/messengers\/codes\/([\w-]{1,64})\/confirm$/;
 const LINKED = /^\/api\/me\/messengers\/([\w-]{1,64})$/;
@@ -38,6 +41,7 @@ export function createMyMessengersRoutes(people: MyMessengersRouteDeps): RouteHa
         people.unbind(person, linked);
         return json(res, 200, { ok: true });
       }
+      if (refused(res, people.sensitive(auth.session.id, "messenger.link"))) return;
       if (ask) {
         const body = askSchema.safeParse(await readBody(req));
         if (!body.success) return json(res, 400, userError("serverError.messengers.refused"));
