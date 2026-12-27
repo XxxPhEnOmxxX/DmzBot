@@ -11664,6 +11664,8 @@
   "studio.talk.open": "Talk to a bot",
   "studio.talk.to": "Talk to {name}",
   "studio.talk.about": "Talk about {name}",
+  "studio.talk.toMany": "Talk to {count} bots",
+  "studio.talk.aboutMany": "Talk about {count} items",
   "studio.talk.label": "Message to bots",
   "studio.talk.placeholder": "Write a message. Use @ to choose who gets it.",
   "studio.talk.goesTo": "Goes to {name}",

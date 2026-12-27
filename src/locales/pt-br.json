@@ -11664,6 +11664,8 @@
   "studio.talk.open": "Falar com um bot",
   "studio.talk.to": "Conversar com {name}",
   "studio.talk.about": "Conversar sobre {name}",
+  "studio.talk.toMany": "Conversar com {count} bots",
+  "studio.talk.aboutMany": "Conversar sobre {count} itens",
   "studio.talk.label": "Mensagem aos bots",
   "studio.talk.placeholder": "Escreva uma mensagem. Use @ para escolher quem recebe.",
   "studio.talk.goesTo": "Vai para {name}",
