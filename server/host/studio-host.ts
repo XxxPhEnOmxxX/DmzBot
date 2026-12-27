@@ -7,6 +7,7 @@ import type { PeopleDirectory } from "../identity/people-directory.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
 import { botChangeRows } from "../admin-activity.ts";
 import { onConfigSaved } from "../config.ts";
+import { messengerFamily, type MessengerFamilyDeps } from "../messengers/operations.ts";
 import { memoryOverview } from "../memory-store.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -16,6 +17,7 @@ import type { RouteHandler } from "../routes/pass.ts";
 import { createStudioRoutes } from "../routes/studio.ts";
 import type { Store } from "../store.ts";
 import { createStudioOperations } from "../studio/apply.ts";
+import type { ChannelsDeps } from "../studio/channels.ts";
 import { arrangeFamily } from "../studio/arrange-operations.ts";
 import type { Changes } from "../studio/changes.ts";
 import { groupFamily } from "../studio/group-operations.ts";
@@ -50,18 +52,21 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   links: Pick<ReturnType<typeof createAgentLinkViewHost>, "views" | "ends" | "personalOwner" | "active" | "seen">;
   channels: Pick<EventChannelHost, "channels" | "views">;
   automations: Pick<AutomationsDeps, "routines" | "webhooks" | "appTriggers">;
+  /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
+  messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf">;
   /** The pauses as their own route makes them. */
   pauses: Pick<BotHoldRouteDeps, "holds" | "groups" | "stop" | "audit">;
   /** A row of the admin activity log. */
   record(auth: RequestAuth, row: ReturnType<typeof botChangeRows>[number]): void;
 }
 
-export function createStudioHost({ store, identity, visible, resources, computers, links, channels, automations, cfg, listBotSkills, company, org, holds, pauses, record }: StudioHostDeps): RouteHandler {
+export function createStudioHost({ store, identity, visible, resources, computers, links, channels, automations, cfg, listBotSkills, company, org, holds, pauses, record, messengers }: StudioHostDeps): RouteHandler {
   const release = createResourceRelease(resources);
   onConfigSaved((before, after) => {
     if (OF_CONFIG.some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))) studioChanged();
   });
   const person = (auth: RequestAuth) => (auth.kind === "session" ? personKey(auth.session) : null);
+  const personId = (key: string) => identity.people.byKey(key)!.id;
   const studio: StudioDeps = {
     company, org, holds, layout: identity.studio.layout,
     person: (key) => identity.people.byKey(key),
@@ -80,6 +85,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
       channels: () => channels.channels.list().filter((channel) => channels.views.sees(auth, channel)).map((channel) => channels.views.view(auth, channel)),
       hasBot: (id) => Boolean(store.bot(id)),
     }),
+    ...(messengers ? { channels: () => ({ ...messengers, personId }) } : {}),
     links: async (auth) => ({ links: (await links.views(auth))?.links ?? [], ends: links.ends, personalOwner: links.personalOwner }),
   };
   const { host, bots, language, changed, placed, hasContext, arrangeWith } = org.studio;
@@ -113,6 +119,10 @@ export function createStudioHost({ store, identity, visible, resources, computer
     families: [
       groupFamily({ operations: createOperations({ org: host, bots, language }), impact, changed }),
       arranging,
+      ...(messengers ? [messengerFamily({
+        ...messengers, transaction: host.transaction, personId, language, changed,
+        names: { bot: (id) => store.bot(id)?.name ?? null, unit: (id) => identity.org.read().units.get(id)?.name ?? null },
+      })] : []),
       resourceFamily({
         release, bots: () => store.bots, units: () => identity.org.read().units, cutTakesEffect: resources.cutTakesEffect, language,
         saveServers({ auth }, { id, mcpServers }, next) {
@@ -127,7 +137,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
         },
       }),
     ],
-    changes: identity.studio.changes, version: host.version, personId: (key) => identity.people.byKey(key)!.id,
+    changes: identity.studio.changes, version: host.version, personId,
   });
   return createStudioRoutes({ studio, operations, language, viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) });
 }

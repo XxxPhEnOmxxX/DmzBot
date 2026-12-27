@@ -6,6 +6,7 @@ import type { StudioItem, StudioView } from "../../shared/studio.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
 import { readAutomations, type AutomationsDeps } from "./automations.ts";
+import { readChannels, type Channels, type ChannelsDeps } from "./channels.ts";
 import { readItems, type ItemsDeps } from "./items.ts";
 import type { Layout } from "./layout.ts";
 import { readLinks, type LinksDeps } from "./links.ts";
@@ -18,6 +19,8 @@ export interface StudioDeps extends Omit<StructureDeps, "bots"> {
   items: Omit<ItemsDeps, "bots" | "apps">;
   automations(viewer: StudioViewer): AutomationsDeps;
   links(auth: RequestAuth): Promise<LinksDeps>;
+  /** Absent where the server has none. */
+  channels?(): ChannelsDeps;
   layout: Pick<Layout, "ordered">;
 }
 
@@ -50,6 +53,13 @@ export async function studioView(viewer: StudioViewer, deps: StudioDeps): Promis
   const automations = readAutomations(viewer, deps.automations(viewer), present);
   for (const node of automations.nodes) present.add(node.id);
   const missing = [...unavailable, ...automations.unavailable];
+  let channels: Channels = { nodes: [], places: [], items: [], links: [], actions: new Map() };
+  try {
+    if (deps.channels) channels = readChannels(viewer, deps.channels(), present);
+  } catch (error) {
+    console.error("the channels of the Studio's reading could not be read:", error);
+    missing.push("channel");
+  }
   let lines: StudioView["links"] = [];
   if (links) lines = readLinks(links, present);
   else missing.push("link");
@@ -59,10 +69,13 @@ export async function studioView(viewer: StudioViewer, deps: StudioDeps): Promis
     const { from, ...origin } = item.origin;
     return from === undefined || present.has(from) ? item : { ...item, origin };
   });
-  const nodes = [...tree.map((node) => (node.kind === "bot" && withheld.has(node.id.slice("bot:".length)) ? { ...node, items: "withheld" as const } : node)), ...automations.nodes];
+  const nodes = [
+    ...tree.map((node) => ({ ...node, ...(node.kind === "bot" && withheld.has(node.id.slice("bot:".length)) ? { items: "withheld" as const } : {}), can: [...node.can, ...channels.actions.get(node.id) ?? []] })),
+    ...automations.nodes, ...channels.nodes,
+  ];
   const view = {
-    root, nodes, places: deps.layout.ordered([...places, ...automations.places], nodes), items: shown, links: lines, unavailable: missing.sort(),
+    root, nodes, places: deps.layout.ordered([...places, ...automations.places, ...channels.places], nodes), items: [...shown, ...channels.items], links: [...lines, ...channels.links], unavailable: missing.sort(),
   };
-  const digest = createHash("sha256").update(JSON.stringify([root, byText(view.nodes), byText(view.places), byText(shown), byText(lines), view.unavailable])).digest("hex");
+  const digest = createHash("sha256").update(JSON.stringify([root, byText(view.nodes), byText(view.places), byText(view.items), byText(view.links), view.unavailable])).digest("hex");
   return { version: digest, ...view };
 }
