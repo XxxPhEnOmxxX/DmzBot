@@ -57,6 +57,7 @@ export function TriggerCard({ card, threadId }: { card: OptionCardData; threadId
     routines: routine ? [routine] : [],
     webhooks: webhook ? [webhook] : [],
     appTriggers: appTrigger ? [appTrigger] : [],
+    appService: appTriggers.service,
     runs: routineRuns,
     bots: botExists && targetBotId ? [{ id: targetBotId }] : [],
   });

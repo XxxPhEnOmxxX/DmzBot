@@ -68,13 +68,22 @@ beforeEach(() => {
 afterEach(() => { root?.unmount(); root = null; document.body.innerHTML = ""; });
 
 describe("app events, set up by the person", () => {
-  it("offers \"When something happens in an app\" under Set it up yourself", () => {
+  it("offers \"When something happens in an app\" under Set it up yourself where the service is there", () => {
+    applyAppTriggerSnapshot({ triggers: [], attempts: [], service: { available: true, plan: "desktop", eventsPerDay: 500, eventsToday: 0 } });
     const onSetUpYourself = vi.fn();
     const container = mount(createElement(NewAutomation, { onClose: vi.fn(), onSetUpYourself }));
     flushSync(() => button(container, "Set it up yourself").click());
     flushSync(() => button(container, "When something happens in an app").click());
     flushSync(() => button(container, "Continue").click());
     expect(onSetUpYourself).toHaveBeenCalledWith("app", "bot-a");
+  });
+
+  it("does not offer it with no event service", () => {
+    applyAppTriggerSnapshot({ triggers: [], attempts: [], service: { available: false, reason: "unavailable" } });
+    const container = mount(createElement(NewAutomation, { onClose: vi.fn(), onSetUpYourself: vi.fn() }));
+    flushSync(() => button(container, "Set it up yourself").click());
+    expect(container.textContent).toContain("When another app sends something");
+    expect(container.textContent).not.toContain("When something happens in an app");
   });
 
   it("starts with the bot the New box chose, as the schedule and webhook editors do", async () => {
@@ -141,6 +150,14 @@ describe("the panel of an app-event automation", () => {
     flushSync(() => button(container, "Reconnect").click());
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "togglePlugins", open: true, surface: "apps" });
     expect(text).not.toMatch(/webhook|endpoint|payload|composio|trigger/i);
+  });
+
+  it("says an automation that is on does not run by itself with no event service", () => {
+    const off = { available: false, reason: "unavailable" } as const;
+    const [automation] = automationsFrom({ routines: [], webhooks: [], appTriggers: [acme], appService: off, runs: [] });
+    const container = mount(createElement(AutomationPanel, { automation: automation!, sentence: "s", onClose: vi.fn(), onEdit: vi.fn(), onDeleted: vi.fn() }));
+    expect(container.querySelector("[data-automation-status]")!.getAttribute("data-automation-status")).toBe("needs-you");
+    expect(container.textContent).toContain("App events are not available here, so this does not run on its own.");
   });
 
   it("pauses, tests and deletes through the app-event routes", async () => {

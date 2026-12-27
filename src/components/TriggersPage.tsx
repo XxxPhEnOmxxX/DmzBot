@@ -83,8 +83,8 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   }, [focus]);
   useEffect(() => { backButtonRef.current?.focus({ preventScroll: true }); }, []);
 
-  const all = useMemo(() => automationsFrom({ routines: state.routines, webhooks: state.webhooks, appTriggers: appTriggers.triggers, runs: state.routineRuns, bots }),
-    [state.routines, state.webhooks, appTriggers.triggers, state.routineRuns, bots]);
+  const all = useMemo(() => automationsFrom({ routines: state.routines, webhooks: state.webhooks, appTriggers: appTriggers.triggers, appService: appTriggers.service, runs: state.routineRuns, bots }),
+    [state.routines, state.webhooks, appTriggers.triggers, appTriggers.service, state.routineRuns, bots]);
   const group = useGroupFilter(bots), inGroup = (botId: string) => !group.within || group.within(botId);
   useEffect(() => {
     if (!group.gone) return;
