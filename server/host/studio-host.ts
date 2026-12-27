@@ -5,11 +5,13 @@ import type { ResourceGrants } from "../identity/resource-grants.ts";
 import type { Org } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
+import { botChangeRows } from "../admin-activity.ts";
 import { onConfigSaved } from "../config.ts";
 import { messengerFamily, type MessengerFamilyDeps } from "../messengers/operations.ts";
 import { memoryOverview } from "../memory-store.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { applyPause, type BotHoldRouteDeps } from "../routes/bot-holds.ts";
 import { shownSkills, type BotSkillsRouteDeps } from "../routes/bot-skills.ts";
 import type { RouteHandler } from "../routes/pass.ts";
 import { createStudioRoutes } from "../routes/studio.ts";
@@ -22,6 +24,7 @@ import { groupFamily } from "../studio/group-operations.ts";
 import { createImpact } from "../studio/impact.ts";
 import type { Layout } from "../studio/layout.ts";
 import { createOperations } from "../studio/operations.ts";
+import { resourceFamily } from "../studio/resource-operations.ts";
 import { readStructure } from "../studio/structure.ts";
 import { listBotSkillsWithOrigin } from "../skills.ts";
 import { skillsLibraryEnabled } from "../skill-library.ts";
@@ -40,7 +43,7 @@ import { studioChanged } from "../studio/live.ts";
 const OF_CONFIG = ["mcpServers", "features", "computerName"] as const;
 
 export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, Pick<BotSkillsRouteDeps, "cfg" | "listBotSkills"> {
-  store: Pick<Store, "bot" | "bots">;
+  store: Pick<Store, "bot" | "bots" | "patchBot">;
   identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
   org: Pick<ReturnType<typeof createOrgSetupHost>, "view" | "studio">;
   visible(auth: RequestAuth): VisibleSet;
@@ -51,9 +54,13 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   automations: Pick<AutomationsDeps, "routines" | "webhooks" | "appTriggers">;
   /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
   messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf">;
+  /** The pauses as their own route makes them. */
+  pauses: Pick<BotHoldRouteDeps, "holds" | "groups" | "stop" | "audit">;
+  /** A row of the admin activity log. */
+  record(auth: RequestAuth, row: ReturnType<typeof botChangeRows>[number]): void;
 }
 
-export function createStudioHost({ store, identity, visible, resources, computers, links, channels, automations, cfg, listBotSkills, company, org, holds, messengers }: StudioHostDeps): RouteHandler {
+export function createStudioHost({ store, identity, visible, resources, computers, links, channels, automations, cfg, listBotSkills, company, org, holds, pauses, record, messengers }: StudioHostDeps): RouteHandler {
   const release = createResourceRelease(resources);
   onConfigSaved((before, after) => {
     if (OF_CONFIG.some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))) studioChanged();
@@ -104,6 +111,19 @@ export function createStudioHost({ store, identity, visible, resources, computer
         ...messengers, transaction: host.transaction, personId, language, changed,
         names: { bot: (id) => store.bot(id)?.name ?? null, unit: (id) => identity.org.read().units.get(id)?.name ?? null },
       })] : []),
+      resourceFamily({
+        release, bots: () => store.bots, units: () => identity.org.read().units, cutTakesEffect: resources.cutTakesEffect, language,
+        saveServers({ auth }, { id, mcpServers }, next) {
+          const saved = store.patchBot(id, { mcpServers: next });
+          // A person's own bot is not the team's: what they do with it is never an admin's to read.
+          if (saved && !saved.defaultBot?.person) for (const row of botChangeRows(saved, { mcpServers }, { mcpServers: next })) record(auth, row);
+        },
+        pauses: {
+          paused: (kind, id) => (kind === "unit" ? holds.groupPause(id).paused : pauses.holds.state().bots.includes(id)),
+          manages: pauses.groups.manages,
+          set: ({ auth }, pause) => applyPause(pauses, pause, auth).stopped,
+        },
+      }),
     ],
     changes: identity.studio.changes, version: host.version, personId,
   });

@@ -109,11 +109,17 @@ export interface DemandStore {
   link(from: string, to: string, kind: DemandLinkKind, event: DemandEventInput): void;
   /** Both directions. */
   linksOf(id: string): DemandLink[];
-  /** `root` is the execution's root Assignment. */
-  addRun(demand: string, root: string): void;
-  demandsOfRun(root: string): Demand[];
+  /** `run` is the Assignment this demand is worked on in, and `thread` the conversation it runs in. */
+  addRun(demand: string, run: string, thread: string): void;
+  demandsOfRun(run: string): Demand[];
+  /** Oldest first. */
+  runsOf(id: string): string[];
+  /** Open and worked on in this conversation, the newest first. */
+  openIn(thread: string): Demand[];
   /** Removes what closed before that time; an open demand is never pruned. */
   prune(before: number): number;
+  /** A deleted conversation: what was worked on in no other goes with it. Returns how many went. */
+  forgetThread(thread: string): number;
   forgetLine(line: string): number;
   forgetBot(bot: string): number;
 }
@@ -166,10 +172,13 @@ const SCHEMA = `
   CREATE INDEX IF NOT EXISTS demand_links_to ON demand_links(to_id);
   CREATE TABLE IF NOT EXISTS demand_runs (
     demand_id TEXT NOT NULL,
-    root_id TEXT NOT NULL,
-    PRIMARY KEY (demand_id, root_id)
+    run_id TEXT NOT NULL,
+    thread_id TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (demand_id, run_id)
   ) WITHOUT ROWID;
-  CREATE INDEX IF NOT EXISTS demand_runs_root ON demand_runs(root_id);
+  CREATE INDEX IF NOT EXISTS demand_runs_run ON demand_runs(run_id);
+  CREATE INDEX IF NOT EXISTS demand_runs_thread ON demand_runs(thread_id);
 `;
 
 type Row = Record<string, unknown>;
@@ -222,9 +231,15 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     events: db.prepare("SELECT * FROM demand_events WHERE demand_id = ? ORDER BY id"),
     link: db.prepare("INSERT OR IGNORE INTO demand_links (from_id, to_id, kind) VALUES (?, ?, ?)"),
     links: db.prepare("SELECT from_id, to_id, kind FROM demand_links WHERE from_id = ?1 OR to_id = ?1 ORDER BY from_id, to_id, kind"),
-    addRun: db.prepare("INSERT OR IGNORE INTO demand_runs (demand_id, root_id) VALUES (?, ?)"),
-    ofRun: db.prepare(`SELECT d.id, d.json FROM demand_runs r JOIN demands d ON d.id = r.demand_id WHERE r.root_id = ?
+    addRun: db.prepare("INSERT OR IGNORE INTO demand_runs (demand_id, run_id, thread_id, at) VALUES (?, ?, ?, (SELECT count(*) FROM demand_runs WHERE demand_id = ?1))"),
+    ofRun: db.prepare(`SELECT d.id, d.json FROM demand_runs r JOIN demands d ON d.id = r.demand_id WHERE r.run_id = ?
       ORDER BY d.created_at, d.rowid`),
+    runs: db.prepare("SELECT run_id FROM demand_runs WHERE demand_id = ? ORDER BY at"),
+    openIn: db.prepare(`SELECT id, json FROM demands WHERE ${OPEN} AND id IN (SELECT demand_id FROM demand_runs WHERE thread_id = ?)
+      ORDER BY created_at DESC, rowid DESC`),
+    onlyIn: db.prepare(`SELECT DISTINCT demand_id AS id FROM demand_runs r WHERE thread_id = ?1
+      AND NOT EXISTS (SELECT 1 FROM demand_runs o WHERE o.demand_id = r.demand_id AND o.thread_id <> ?1)`),
+    leaveThread: db.prepare("DELETE FROM demand_runs WHERE thread_id = ?"),
     closedBefore: db.prepare("SELECT id FROM demands WHERE closed_at < ?"),
     ofLine: db.prepare("SELECT id FROM demands WHERE line = ?"),
     ofBot: db.prepare("SELECT id FROM demands WHERE owner = ?"),
@@ -316,15 +331,28 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
       return (statements.links.all(id) as Row[]).map(row =>
         ({ from: String(row.from_id), to: String(row.to_id), kind: row.kind as DemandLinkKind }));
     },
-    addRun(demand, root) {
+    addRun(demand, run, thread) {
       existing(demand);
-      statements.addRun.run(demand, root);
+      statements.addRun.run(demand, run, thread);
     },
-    demandsOfRun(root) {
-      return (statements.ofRun.all(root) as Row[]).map(readDemand);
+    demandsOfRun(run) {
+      return (statements.ofRun.all(run) as Row[]).map(readDemand);
+    },
+    runsOf(id) {
+      return (statements.runs.all(id) as Row[]).map(row => String(row.run_id));
+    },
+    openIn(thread) {
+      return (statements.openIn.all(thread) as Row[]).map(readDemand);
     },
     prune(before) {
       return runtime.transaction(() => remove(statements.closedBefore.all(before)));
+    },
+    forgetThread(thread) {
+      return runtime.transaction(() => {
+        const removed = remove(statements.onlyIn.all(thread));
+        statements.leaveThread.run(thread);
+        return removed;
+      });
     },
     forgetLine(line) {
       return runtime.transaction(() => remove(statements.ofLine.all(line)));

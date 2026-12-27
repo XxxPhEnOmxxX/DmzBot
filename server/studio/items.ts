@@ -39,6 +39,13 @@ const OWN: Came = { origin: { kind: "own" }, meaning: "assigned" };
 const inherited = (from: string | undefined, leftOut = false): Came =>
   ({ origin: { kind: leftOut ? "blocked" : "inherited", ...(from === undefined ? {} : { from }) }, meaning: "granted" });
 
+/** Which of what is released to it a bot uses. */
+export type ToolChoice = Pick<BotRecord, "mcpServers" | "composio" | "connectorTools">;
+/** Whether the bot itself goes without this resource, released to it or not. */
+export const leavesOut = (bot: ToolChoice, family: "mcp" | "app", name: string): boolean => (family === "mcp"
+  ? Boolean(bot.mcpServers && !bot.mcpServers.includes(name))
+  : bot.composio === false || (bot.connectorTools !== undefined && !Object.hasOwn(bot.connectorTools, name)));
+
 export interface OriginDeps {
   /** Whom each resource is released to. */
   targets(resource: ResourceKey): ReadonlySet<string>;
@@ -106,7 +113,7 @@ export function readItems(viewer: StudioViewer, deps: ItemsDeps): { items: Studi
     const kept = new Set(servers.filter(({ server }) => server.bot).map(({ name }) => name));
     return [...releasedOf("mcp"), ...told.flatMap((bot) => botResources(bot, { servers, apps: [], granted: deps.grants.granted, appReleased: deps.appReleased }).mcp.flatMap(({ name, enabled, released }) => {
       if (!released && !kept.has(name)) return [];
-      const leftOut = Boolean(bot.mcpServers && !bot.mcpServers.includes(name));
+      const leftOut = leavesOut(bot, "mcp", name);
       const how = kept.has(name) ? OWN : came(targets, bot.id, mcpResource(name), leftOut);
       const state = !enabled ? "disabled" : leftOut && how.origin.kind === "own" ? "off" : undefined;
       return [item(nodeId("bot", bot.id), "mcp", name, how, { ...(state ? { state } : {}), can: [action("set_bot_servers", visible.level(bot.id) === "edit", "manages-bot"), ...(how.origin.kind === "own" && !kept.has(name) ? [withdraw] : [])] })];
@@ -118,7 +125,7 @@ export function readItems(viewer: StudioViewer, deps: ItemsDeps): { items: Studi
     if (!apps) throw new Error("the connected apps are not known");
     return [...releasedOf("app"), ...told.flatMap((bot) => botResources(bot, { servers: [], apps, granted: deps.grants.granted, appReleased: deps.appReleased }).apps.flatMap(({ slug, released }) => {
       if (!released) return [];
-      const leftOut = bot.composio === false || (bot.connectorTools !== undefined && !Object.hasOwn(bot.connectorTools, slug));
+      const leftOut = leavesOut(bot, "app", slug);
       const how = came(targets, bot.id, appResource(slug), leftOut);
       return [item(nodeId("bot", bot.id), "app", slug, how, { ...(leftOut && how.origin.kind === "own" ? { state: "off" } : {}), can: how.origin.kind === "own" ? [withdraw] : [] })];
     }))];

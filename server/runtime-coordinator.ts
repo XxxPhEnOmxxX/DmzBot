@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { BeginTurnRequest, Coordinator, CoordinatorHost, CoordinatorOptions, HandoffLimit, HandoffOptions, HandoffView, HostTurnResult, LiveHandoffEdge, RoomAddress } from "./coordinator.ts";
 import { eventOrigin, OUTSIDE_EVENT, type WorkOrigin } from "./peer-provenance.ts";
 import { composeEnvelope, composeQuestion, composeReport, composeResume, composeRootTurn, continuationLine, envelopeNote } from "./runtime/envelope.ts";
+import type { DemandLifecycle } from "./demands/lifecycle.ts";
 import { handoffLimits } from "./runtime/handoff-limits.ts";
 import { Runtime } from "./runtime/runtime.ts";
 import { importLegacyDelegations, importLegacyHandoffs, type LegacyThreadResolver } from "./runtime/import-legacy.ts";
@@ -164,6 +165,7 @@ export class RuntimeCoordinator implements Coordinator {
   private readonly handoffLimit: HandoffLimit | undefined;
   private readonly store: RuntimeStore;
   private readonly runtime: Runtime;
+  private readonly demands: DemandLifecycle | undefined;
   private readonly legacyFile: string | undefined;
   private readonly legacyDir: string | undefined;
   private readonly legacyThreads: LegacyThreadResolver | undefined;
@@ -188,7 +190,8 @@ export class RuntimeCoordinator implements Coordinator {
     this.log = options.log ?? ((line) => console.error("coordinator:", line));
     const store = openRuntimeStore(options.dataDir === ":memory:" ? ":memory:" : join(options.dataDir, "runtime.db"));
     this.store = options.wrote ? announcingWrites(store, options.wrote) : store;
-    this.runtime = new Runtime(this.store, this.runner(), {
+    this.demands = options.demands?.(this.store);
+    this.runtime = new Runtime(this.demands?.watch(this.store) ?? this.store, this.runner(), {
       clock: { now: () => this.now(), monotonic: () => performance.now() },
       limits: { depth: 4, requests: REQUESTS_PER_ROOT, executions: EXECUTIONS_PER_ROOT, turnStallMs: TURN_STALL_MS, inputWaitMs: PARKED_LIMIT_MS, inputRemindMs: PARKED_REMIND_MS, ...handoffLimits(), ...options.runtimeLimits },
       ...(options.log ? { log: options.log } : {}),
@@ -404,6 +407,7 @@ export class RuntimeCoordinator implements Coordinator {
     const existing = this.store.get(req.id);
     if (existing) return this.project(existing);
     const { address, opener } = req;
+    if (req.demand !== undefined) this.demands?.goesOn(req.id, req.demand);
     const row = this.runtime.begin({
       id: req.id,
       origin: opener?.origin ?? runtimeOrigin(req.origin, address),
@@ -637,6 +641,7 @@ export class RuntimeCoordinator implements Coordinator {
     this.prunedAt = now;
     try {
       const removed = this.runtime.prune(now - PRUNE_AFTER_MS);
+      this.demands?.demands.prune(now - PRUNE_AFTER_MS);
       if (removed > 0) this.log(`pruned ${removed} assignment rows of trees that finished more than 30 days ago`);
     } catch (error) {
       this.log(`prune failed: ${String(error)}`);

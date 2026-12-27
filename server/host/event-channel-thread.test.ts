@@ -70,6 +70,24 @@ describe("the conversation of a subject", () => {
     expect([one.channels.conversations.about(thread), one.channels.conversations.about("other"), one.channels.conversations.live()]).toEqual([null, null, []]);
   });
 
+  it("ends once nothing is owed in it, but not over a question still open, and the next notice gets a new one", () => {
+    const one = world(), batch = one.wake(), thread = one.threads.open(batch, "a"), told: string[] = [];
+    one.threads.whenEnded((ended) => told.push(ended));
+    const questions = vi.spyOn(one.channels.questions, "of").mockReturnValueOnce([{}] as never);
+    one.threads.workDone(thread, "done");
+    expect(one.channels.conversations.about(thread)).not.toBeNull();
+    questions.mockRestore();
+    one.threads.workDone(thread, "cancelled"); one.threads.workDone(thread, "done");
+    expect(told).toEqual([thread]);
+    expect(one.bots[0]!.tasks[0]!.closedBy).toMatchObject({ botId: "a" });
+    const registry = one.lines.registry()!, line = registry.lineOfThread(thread)!;
+    expect(registry.sessionsOf(line.id)).toMatchObject([{ thread, outcome: "cancelled" }]);
+    one.done(batch);
+    const next = one.threads.open(one.wake({ updatedAt: "2026-12-22T13:00:00Z" }), "a");
+    expect(next).not.toBe(thread);
+    expect(registry.lineOfThread(next)?.id).toBe(line.id);
+  });
+
   it("is one for each subject, and the next notice goes to the same", () => {
     const { threads, wake, done, bots } = world();
     const first = wake(), thread = threads.open(first, "a");
