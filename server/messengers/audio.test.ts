@@ -66,6 +66,15 @@ describe("hearing an audio that came in", () => {
     expect(leftovers()).toEqual([]);
   });
 
+  it("falls back to WAV once when the transcriber refuses the format it was said to take", async () => {
+    const wav = wavBytes(1), seen: string[] = [], file = { path: saved("a.ogg", oggBytes(1)), mime: "audio/ogg" };
+    const picky = (status: number) => listener({ transcribe: async (_audio, mime) => { seen.push(mime); if (mime !== "audio/wav") throw Object.assign(new Error("format"), { status }); return "bom dia"; } }).hearing;
+    for (const status of [400, 415, 422]) expect(await hear(file, picky(status), { ffmpeg: writes(wav) })).toEqual({ text: "bom dia" });
+    expect(seen).toEqual(Array(3).fill(["audio/ogg", "audio/wav"]).flat());
+    expect(await hear(file, picky(400), { ffmpeg: join(root, "none") })).toMatchObject({ unheard: "no-converter" });
+    for (const status of [401, 402, 429, 500]) expect(await hear(file, picky(status), { ffmpeg: writes(wav) })).toMatchObject({ unheard: "failed" });
+  });
+
   it("says why it was not heard: no key, no converter, no words", async () => {
     const file = { path: saved("a.ogg", oggBytes(1)), mime: "audio/ogg" }, missing = { ffmpeg: join(root, "none") };
     expect(await hear(file, null, missing)).toEqual({ unheard: "no-voice-key" });
@@ -179,6 +188,13 @@ describe.skipIf(!hasFfmpeg())("with the real converter", () => {
       expect(back).toMatchObject({ format: 1, channels: 1, sampleRate: 16_000, bitsPerSample: 16 });
       expect(back!.seconds).toBeCloseTo(1, 0);
     }
+  });
+
+  it.each([["m4a", "audio/mp4", "aac"], ["aac", "audio/aac", "aac"], ["flac", "audio/flac", "flac"], ["webm", "audio/webm", "libopus"], ["ogg", "audio/ogg", "flac"]])("reads %s by the reader of its type", async (ending, mime, codec) => {
+    const path = join(root, `made.${ending}`);
+    expect(spawnSync("ffmpeg", ["-nostdin", "-i", saved("a.wav", wavBytes(1)), "-c:a", codec, "-y", path]).status).toBe(0);
+    expect(readWav(await toWav({ path, mime }, limits))!.seconds).toBeCloseTo(1, 0);
+    expect(oggOpusSeconds((await toVoice({ path, mime }, limits)).bytes)).toBeCloseTo(1, 0);
   });
 
   it("refuses a playlist disguised as audio", async () => {

@@ -16,6 +16,8 @@ const INPUT_MAX_BYTES = 32 * 1024 * 1024;
 /** Room past a limit, so what is over it comes out over it and is refused, never cut and taken for whole. */
 const OVER_BYTES = 64 * 1024, OVER_SECONDS = 1;
 
+const REFUSED_FORMAT: ReadonlySet<unknown> = new Set([400, 415, 422]);
+
 export interface AudioFile { path: string; mime: string }
 export interface AudioLimits { maxBytes: number; maxSeconds?: number }
 export type NotConverted = "no-converter" | "unreadable" | "too-long" | "failed";
@@ -98,7 +100,14 @@ export async function hear(file: AudioFile, hearing: Hearing | null, tools: Conv
       audio = await toWav(file, hearing, tools);
       heardAs = "audio/wav";
     } else if (audio.byteLength > hearing.maxBytes) return { unheard: "too-long" };
-    const text = (await hearing.transcribe(audio, heardAs, tools.signal)).trim();
+    let said: string;
+    try { said = await hearing.transcribe(audio, heardAs, tools.signal); }
+    catch (error) {
+      // What a service takes comes from its documentation, and it may refuse the format after all: WAV every one takes.
+      if (heardAs === "audio/wav" || !REFUSED_FORMAT.has((error as { status?: unknown }).status)) throw error;
+      said = await hearing.transcribe(await toWav(file, hearing, tools), "audio/wav", tools.signal);
+    }
+    const text = said.trim();
     return text ? { text } : { unheard: "silent" };
   } catch (error) {
     if (error instanceof AudioRefused) return { unheard: error.why, ...(error.cause === undefined ? {} : { error: error.cause }) };

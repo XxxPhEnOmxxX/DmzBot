@@ -31,7 +31,8 @@ function fixture({ can = PROFILES.replies as MessengerAbilities, permissions = [
   };
   const lia = conversationWith("lia"), eve = conversationWith("eve");
   const link = (bot: string): MessengerLink => ({ id: bot, channel: "c", to: { bot }, permissions, strangers: true, mandate: null, mandateBy: null, default: bot === "orders" });
-  const now = { on: true, up: true, links: [link("orders")], files: { f1: "bytes" } as Record<string, string> };
+  const now = { on: true, up: true, links: [link("orders")], files: { f1: "bytes" } as Record<string, string>, voice: null as (() => Promise<{ bytes: Buffer; mime: string } | null>) | null };
+  const converted: number[] = [];
   const sent: Outgoing[] = [], answers: (Sent | Promise<Sent>)[] = [], outcomes: Outcome[] = [], logged: string[] = [];
   const connection = { send: async (message: Outgoing) => { sent.push(message); return answers.shift() ?? { is: "sent", id: `s${++ids}` }; } } as unknown as MessengerConnection;
   const messengers = { channel: () => ({ id: "c", on: now.on } as MessengerChannel), linksOf: () => now.links, linkFor: (_channel: string, bot: string) => now.links.find((one) => "bot" in one.to && one.to.bot === bot) ?? null };
@@ -40,6 +41,7 @@ function fixture({ can = PROFILES.replies as MessengerAbilities, permissions = [
     const outbox = createOutbox({
       store, gate, service, connectionOf: () => now.up ? connection : null, signatureOf: (channel, bot) => signatureOf({ messengers, nameOf: (one) => `Bot ${one}` }, channel, bot),
       webOf: () => WEB, language: () => "en", log: (line) => { logged.push(line); },
+      voiceOf: async (_file, max) => { converted.push(max); return now.voice ? now.voice() : null; },
       fileOf: (ref) => now.files[ref] === undefined ? null : async function* () { yield Buffer.from(now.files[ref]!); },
     });
     outbox.onOutcome((one) => { outcomes.push(one); });
@@ -48,7 +50,7 @@ function fixture({ can = PROFILES.replies as MessengerAbilities, permissions = [
   let outbox = make();
   ends.push(() => { void outbox.close(); store.close(); rmSync(dir, { recursive: true, force: true }); });
   return {
-    dir, now, link, sent, answers, outcomes, logged, lia, eve, get outbox() { return outbox; }, get store() { return store; },
+    dir, now, link, converted, sent, answers, outcomes, logged, lia, eve, get outbox() { return outbox; }, get store() { return store; },
     send: (text: string, more: Partial<OutItem> = {}) => outbox.enqueue({ conversation: lia, purpose: "reply", bot: "orders", person: "lia", text, ...more }),
     texts: () => sent.map(({ text }) => text), whys: () => outcomes.map((one) => one.why ?? one.state), settle: (ms = 0) => vi.advanceTimersByTimeAsync(ms),
     restart() { void outbox.close(); store.close(); store = openMessengers(dir); outbox = make(); outbox.resume(); },
@@ -56,6 +58,75 @@ function fixture({ can = PROFILES.replies as MessengerAbilities, permissions = [
   };
 }
 const held = () => { let open!: (sent: Sent) => void; const promise = new Promise<Sent>((resolve) => { open = resolve; }); return { promise, open }; };
+
+describe("a voice note of the bot's", () => {
+  const spoken = { ref: "f1", kind: "audio" as const, name: "note.mp3", mime: "audio/mpeg", bytes: 5 }, note = { bytes: Buffer.from("opus"), mime: "audio/ogg; codecs=opus" };
+  const read = async (one: Outgoing) => { const parts: Uint8Array[] = []; for await (const part of one.media!.read()) parts.push(part); return Buffer.concat(parts).toString(); };
+
+  it("leaves converted, as a voice note, within what the connection takes", async () => {
+    const box = fixture();
+    box.now.voice = async () => note;
+    box.send("", { files: [spoken] });
+    await box.settle();
+    expect(box.sent[0]!.media).toMatchObject({ kind: "voice", mime: note.mime, name: "note.ogg", bytes: 4 });
+    expect(await read(box.sent[0]!)).toBe("opus");
+    expect(box.converted[0]).toBeGreaterThan(0);
+    expect(box.converted[0]).toBeLessThanOrEqual(PROFILES.replies.media.out.voice);
+    expect(box.left()).toBe(0);
+  });
+
+  it("is the same file when it goes again, also in another run of the server", async () => {
+    const box = fixture();
+    box.now.voice = async () => note;
+    box.answers.push({ is: "later", afterMs: MINUTE });
+    box.send("", { files: [spoken] });
+    await box.settle();
+    box.restart();
+    await box.settle(5 * MINUTE);
+    expect(box.converted).toHaveLength(1);
+    expect(await Promise.all(box.sent.map(read))).toEqual(["opus", "opus"]);
+  });
+
+  it("is only the recording: what goes along with it stays what it is", async () => {
+    const box = fixture();
+    box.now.voice = async () => note;
+    box.send("", { files: [spoken, { ref: "f2", kind: "document", name: "a.txt", mime: "text/plain", bytes: 5 }] });
+    box.now.files.f2 = "paper";
+    await box.settle();
+    expect(box.converted).toHaveLength(1);
+    expect(box.sent.map(({ media }) => media!.kind)).toEqual(["voice", "document"]);
+    expect(await Promise.all(box.sent.map(read))).toEqual(["opus", "paper"]);
+  });
+
+  it("goes as the sound file it is when it could not be converted, asked once", async () => {
+    const box = fixture();
+    box.answers.push({ is: "later", afterMs: MINUTE });
+    box.send("", { files: [spoken] });
+    await box.settle(5 * MINUTE);
+    expect(box.sent.map(({ media }) => media!.kind)).toEqual(["audio", "audio"]);
+    expect(box.converted).toHaveLength(1);
+  });
+
+  it("is not converted for a connection with no voice notes, without the permission, or for a file that is no recording", async () => {
+    const { voice: _voice, ...out } = PROFILES.replies.media.out, mute = fixture({ can: { ...PROFILES.replies, media: { ...PROFILES.replies.media, out: { ...out, voice: 0 } } } });
+    mute.send("", { files: [spoken] });
+    const barred = fixture({ permissions: ["reply-direct"] });
+    barred.send("", { files: [spoken] });
+    const paper = fixture();
+    paper.send("", { files: [{ ...spoken, kind: "document" }] });
+    await mute.settle();
+    expect([mute.converted, barred.converted, paper.converted]).toEqual([[], [], []]);
+  });
+
+  it("is judged again after the conversion: what may no longer leave stays", async () => {
+    const box = fixture();
+    box.now.voice = async () => { box.now.links = []; return note; };
+    box.send("", { files: [spoken] });
+    await box.settle();
+    expect(box.sent).toEqual([]);
+    expect(box.whys()).toEqual(["no-link"]);
+  });
+});
 
 describe("what leaves", () => {
   it("goes to the conversation by its service's id, is told, and its content is gone", async () => {
