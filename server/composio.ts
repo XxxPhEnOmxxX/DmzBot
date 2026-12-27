@@ -1,4 +1,5 @@
 import type { AppConfig } from "./config.ts";
+import { shownError } from "./user-errors.ts";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { ACCOUNT_ID, inventoryAccountSchema, toolkitInventoryPageSchema, toolkitPageSchema, type ToolkitItem } from "./composio-inventory-schema.ts";
@@ -178,10 +179,10 @@ async function throwBrokerError(res: Response, fallback: string): Promise<never>
 }
 
 function trustedAuthUrl(value: string | undefined, slug: string): string {
-  if (!value) throw new Error(`Connected-apps service returned no authorization link for ${slug}`);
+  if (!value) throw shownError(`Connected-apps service returned no authorization link for ${slug}`);
   const url = new URL(value);
   if (url.protocol !== "https:" || (url.hostname !== "composio.dev" && !url.hostname.endsWith(".composio.dev"))) {
-    throw new Error("Connected-apps service returned an untrusted authorization link");
+    throw shownError("Connected-apps service returned an untrusted authorization link");
   }
   return url.toString();
 }
@@ -332,7 +333,7 @@ async function listSessionToolkits(
       `${apiBase()}/tool_router/session/${encodeURIComponent(sessionId)}/toolkits?${params}`,
       { headers: projectHeaders(apiKey), signal: AbortSignal.timeout(15_000) },
     );
-    if (!response.ok) throw new Error(await responseError(response, `Composio toolkits: HTTP ${response.status}`));
+    if (!response.ok) throw shownError(await responseError(response, `Composio toolkits: HTTP ${response.status}`));
     const raw: unknown = await response.json();
     const body = toolkitPageSchema.parse(raw);
     items.push(...(body.items ?? []));
@@ -343,7 +344,7 @@ async function listSessionToolkits(
     seenCursors.add(next);
     cursor = next;
   }
-  throw new Error("Composio toolkit inventory exceeded the pagination safety limit");
+  throw shownError("Composio toolkit inventory exceeded the pagination safety limit");
 }
 
 function summarizeAccounts(accounts: ConnectedAccountResponse[], slugs: string[]) {
@@ -443,7 +444,7 @@ export async function connectedServicesInventory(cfg: AppConfig, as?: BrokerAcce
   }
   const session = await ensureProjectSession(cfg);
   const userId = session.config?.user_id ?? cfg.composio?.userId;
-  if (!userId) throw new Error("Composio Session returned no user ID");
+  if (!userId) throw shownError("Composio Session returned no user ID");
   const [toolkits, accountResult] = await Promise.all([
     listSessionToolkits(apiKey, session.session_id),
     // Scoped project keys can grant Session reads without the raw connected-account list.
@@ -725,7 +726,7 @@ async function readConnectionStatus(cfg: AppConfig, slugs: string[]) {
       ? listConnectedAccounts(apiKey, userId, canonicalSlugs).catch(() => [])
       : Promise.resolve([]),
   ]);
-  if (!res.ok) throw new Error(await responseError(res, `Composio toolkits: HTTP ${res.status}`));
+  if (!res.ok) throw shownError(await responseError(res, `Composio toolkits: HTTP ${res.status}`));
   const kept = withoutExcluded(apiKey, userId, accounts, toolkitPageSchema.parse(await res.json()).items ?? []);
   const bySlug = new Map(
     kept.toolkits.flatMap((item) => item.slug ? [[canonicalToolkitSlug(item.slug), item] as const] : []),
@@ -769,7 +770,7 @@ export async function removeService(cfg: AppConfig, slug: string, as?: BrokerAcc
     `${apiBase()}/tool_router/session/${encodeURIComponent(session.session_id)}/toolkits?${params}`,
     { headers: projectHeaders(apiKey), signal: AbortSignal.timeout(15_000) },
   );
-  if (!list.ok) throw new Error(await responseError(list, `Composio toolkits: HTTP ${list.status}`));
+  if (!list.ok) throw shownError(await responseError(list, `Composio toolkits: HTTP ${list.status}`));
   const body = toolkitPageSchema.parse(await list.json());
   const id = body.items?.find((item) => item.slug && canonicalToolkitSlug(item.slug) === toolkit)?.connected_account?.id;
   const userId = session.config?.user_id ?? cfg.composio?.userId;
@@ -796,7 +797,7 @@ async function stopUsing(cfg: AppConfig, apiKey: string, userId: string, toolkit
   } catch (error) {
     undo();
     connectionsChanged(cfg);
-    throw new Error(`Composio would not leave ${toolkit} out of this computer's Session, so it is still in use here. Composio said: ${error instanceof Error ? error.message : String(error)}`);
+    throw shownError(`Composio would not leave ${toolkit} out of this computer's Session, so it is still in use here. Composio said: ${error instanceof Error ? error.message : String(error)}`);
   }
   return { removed: gone.length, kept: true as const };
 }
@@ -809,7 +810,7 @@ export async function removeAccount(cfg: AppConfig, slug: string, accountId: str
   if (!apiKey) throw needsOwnKey();
   const session = await ensureProjectSession(cfg);
   const userId = session.config?.user_id ?? cfg.composio?.userId;
-  if (!userId) throw new Error("Composio Session has no user ID");
+  if (!userId) throw shownError("Composio Session has no user ID");
   const accounts = await listConnectedAccounts(apiKey, userId, [toolkit]);
   const owned = accounts.some((account) =>
     account.id === accountId
@@ -868,7 +869,7 @@ export async function authorizeService(cfg: AppConfig, slug: string, requestedAl
   if (foreignUser(chosenUser)) includeToolkit(apiKey, chosenUser!, toolkit);
   const { session } = await sessionForToolkit(cfg, toolkit);
   const userId = session.config?.user_id ?? cfg.composio?.userId;
-  if (!userId) throw new Error("Composio Session has no user ID");
+  if (!userId) throw shownError("Composio Session has no user ID");
   const accounts = await listConnectedAccounts(apiKey, userId, [toolkit]).catch(() => []);
   const serviceAccounts = accounts.filter((account) =>
     account.toolkit?.slug !== undefined && canonicalToolkitSlug(account.toolkit.slug) === toolkit
@@ -890,16 +891,16 @@ export async function authorizeService(cfg: AppConfig, slug: string, requestedAl
   let res = await link(session.session_id);
   if (!res.ok) {
     const message = await responseError(res, `Composio authorization: HTTP ${res.status}`);
-    if (!NEEDS_AUTH_CONFIG.test(message)) throw new Error(message);
+    if (!NEEDS_AUTH_CONFIG.test(message)) throw shownError(message);
     const fresh = await sessionForToolkit(cfg, toolkit, { fresh: true });
     if (!fresh.choice) {
-      if (fresh.readError) throw new Error(`Composio auth configs: ${fresh.readError}`);
+      if (fresh.readError) throw shownError(`Composio auth configs: ${fresh.readError}`);
       throw inputError(noAuthConfigReason(toolkit));
     }
     res = await link(fresh.session.session_id);
     if (!res.ok) {
       const again = await responseError(res, `Composio authorization: HTTP ${res.status}`);
-      if (!NEEDS_AUTH_CONFIG.test(again)) throw new Error(again);
+      if (!NEEDS_AUTH_CONFIG.test(again)) throw shownError(again);
       throw inputError(refusedAuthConfigReason(toolkit, authConfigRefusal(fresh.choice.id) ?? again));
     }
   }

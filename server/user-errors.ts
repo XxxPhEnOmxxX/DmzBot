@@ -368,6 +368,12 @@ export function userErrorThrown(key: UserErrorKey, params?: ServerTextParams): E
   return Object.assign(new Error(error), fields);
 }
 
+/** A sentence already worded for whoever asked, with no catalog key: the request handler answers it as written, where
+ * a plain Error becomes the fixed phrase (host/error-reply.ts). Never for text that names a path, a key or a secret. */
+export function shownError(message: string): Error {
+  return Object.assign(new Error(message), { expose: true });
+}
+
 export function userErrorFields(value: unknown): Pick<ServerErrorBody, "errorKey" | "errorParams"> {
   const { errorKey, errorParams } = Object(value) as { errorKey?: unknown; errorParams?: unknown };
   if (typeof errorKey !== "string" || !Object.hasOwn(USER_ERROR, errorKey)) return {};

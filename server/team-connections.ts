@@ -10,6 +10,7 @@
 //     nothing of theirs is sent to the connected-apps service.
 // Security: 0600 files in a 0700 folder that no backup carries and no bot box binds; a member's key and sign-in are pinned
 // to the server's address, so an admin re-pointing a server never sends them on.
+import { shownError } from "./user-errors.ts";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -320,7 +321,7 @@ export class PeopleConnections {
   }
   private grantsToWrite(): GrantsFile {
     const file = this.grants();
-    if (!file) throw new Error(`${PEOPLE_CONNECTIONS_DIR}/${GRANTS_FILE} can't be read, so no choice of bots can be saved over it`);
+    if (!file) throw shownError(`${PEOPLE_CONNECTIONS_DIR}/${GRANTS_FILE} can't be read, so no choice of bots can be saved over it`);
     return file;
   }
   /** Whether a person's connections serve a bot: their own bots unless they took one away, another person's only once

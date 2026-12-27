@@ -348,6 +348,14 @@ describe("cardReply", () => {
     expect(cardReply(question({ options: ["Yes", "Later"] }), "yes")).toEqual({ behavior: "answer", message: "Yes" });
   });
 
+  it("finds the Portuguese yes and no options", () => {
+    const card = question({ options: ["Sim, envie", "Não, guarde o rascunho"] });
+    expect(cardReply(card, "yes")).toEqual({ behavior: "answer", message: "Sim, envie" });
+    expect(cardReply(card, "no")).toEqual({ behavior: "answer", message: "Não, guarde o rascunho" });
+    expect(cardReply(question({ options: ["Simplificar", "Narrar"] }), "yes")).toBeNull();
+    expect(cardReply(question({ options: ["Simplificar", "Narrar"] }), "no")).toBeNull();
+  });
+
   it("leaves a choice that is not a yes or no to the card", () => {
     const pick = question({ questionRequest: { version: 1, questions: [{ question: "Which subject?", options: [{ label: "Q3 update" }, { label: "Weekly notes" }] }] } });
     expect(cardReply(pick, "yes")).toBeNull();
