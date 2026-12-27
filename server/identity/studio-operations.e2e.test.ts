@@ -80,3 +80,40 @@ describe("arranging from the screen", () => {
     await ok(rui, "POST", "/api/studio/apply", { operations: [{ op: "arrange", node: `bot:${bot}`, parent: `unit:${pay}`, after: null }] });
   });
 });
+
+describe("resources, tools left out and pauses from the screen", () => {
+  const apply = async (cookie: string, operation: object) => {
+    const { mark } = await ok(cookie, "POST", "/api/studio/preview", { operations: [operation] });
+    return ok(cookie, "POST", "/api/studio/apply", { operations: [operation], mark });
+  };
+  const tool = async (name: string) => (await studio(owner)).items.find((item) => item.holder === `bot:${bot}` && item.family === "mcp" && item.name === name);
+  const state = async (node: string) => (await studio(owner)).nodes.find((one) => one.id === node)?.state;
+
+  it("releases to a group, blocks in the bot without touching the release, and unblocks", async () => {
+    const release = { op: "release_resource", family: "mcp", name: "notas", node: `unit:${pay}` };
+    expect(await call(rui, "POST", "/api/studio/preview", { operations: [release] })).toMatchObject({ status: 403 });
+    expect(await call(owner, "POST", "/api/studio/apply", { operations: [release] })).toMatchObject({ status: 409, body: { code: "confirm" } });
+    expect(await call(owner, "POST", "/api/studio/apply", { operations: [release, ...move(tax)] })).toMatchObject({ status: 400, body: { code: "mixed" } });
+    await apply(owner, release);
+    expect((await tool("notas"))?.origin).toEqual({ kind: "inherited", from: `unit:${pay}` });
+
+    const block = { op: "set_bot_servers", bot, server: "notas", blocked: true };
+    await ok(rui, "POST", "/api/studio/apply", { operations: [block] });
+    expect((await tool("notas"))?.origin.kind).toBe("blocked");
+    expect((await tool("planilha"))?.origin.kind).toBe("inherited");
+    expect((await ok(owner, "GET", "/api/resource-grants")).grants["mcp:notas"].groups).toContain(pay);
+    await apply(rui, { ...block, blocked: false });
+    expect((await tool("notas"))?.origin.kind).toBe("inherited");
+    const rows = (await ok(owner, "GET", "/api/admin-activity")).entries as { action: string; changed?: string[] }[];
+    expect(rows.filter((row) => row.action === "bot.update" && row.changed?.includes("mcpServers"))).toHaveLength(2);
+  }, 60_000);
+
+  it("pauses a group, which shows on the bots below", async () => {
+    const pause = { op: "pause", node: `unit:${pay}`, paused: true };
+    expect(await call(lia, "POST", "/api/studio/apply", { operations: [pause] })).toMatchObject({ status: 403 });
+    const { change } = await ok(rui, "POST", "/api/studio/apply", { operations: [pause] });
+    expect([await state(`unit:${pay}`), await state(`bot:${bot}`)]).toEqual(["paused", "paused"]);
+    await ok(rui, "POST", `/api/studio/changes/${change}/undo`);
+    expect([await state(`unit:${pay}`), await state(`bot:${bot}`)]).toEqual([undefined, undefined]);
+  }, 60_000);
+});
