@@ -1,7 +1,6 @@
 // Pausing a bot, a group or every bot: GET what is paused; POST {kind, id, paused} pauses or resumes one
 // ({kind: "all", paused} every bot), and pausing also stops the work its bots are doing now. POST /api/turns/stop stops
 // that work without pausing ({all: true} or {botIds}). Admin-scope routes: on a Team Cloud only an owner or admin pauses.
-import type { IncomingMessage } from "node:http";
 import { z } from "zod";
 
 import type { BotHolds, PauseKind } from "../host/bot-holds.ts";
@@ -20,7 +19,15 @@ export interface BotHoldRouteDeps {
   /** Every bot's id. */
   bots(): string[];
   /** Records the change in the admin activity log. */
-  audit(entry: { kind: PauseKind; id: string; name: string; paused: boolean }, auth: RequestAuth, req: IncomingMessage): void;
+  audit(entry: PauseEntry, auth: RequestAuth): void;
+}
+export interface PauseEntry { kind: PauseKind; id: string; name: string; paused: boolean }
+
+/** Pauses or resumes, and records it, before it returns; `stopped` settles once the work that was running stopped. */
+export function applyPause({ holds, stop, audit }: Pick<BotHoldRouteDeps, "holds" | "stop" | "audit">, entry: PauseEntry, auth: RequestAuth) {
+  const { state, newlyHeld } = holds.set(entry.kind, entry.id, entry.paused);
+  audit(entry, auth);
+  return { state, stopped: entry.paused && newlyHeld.length ? stop(newlyHeld) : Promise.resolve(0) };
 }
 
 const body = z.union([
@@ -71,10 +78,9 @@ export function createBotHoldRoutes(deps: BotHoldRouteDeps): RouteHandler {
     return apply(kind, id, name, paused);
 
     async function apply(kind: PauseKind, id: string, name: string, paused: boolean): Promise<void> {
-      const { state, newlyHeld } = deps.holds.set(kind, id, paused);
-      const stopped = paused && newlyHeld.length ? await deps.stop(newlyHeld) : 0;
-      deps.audit({ kind, id, name, paused }, auth, req);
-      json(res, 200, { ...state, heldBots: deps.holds.heldBots(), stopped });
+      const { state, stopped } = applyPause(deps, { kind, id, name, paused }, auth);
+      const count = await stopped;
+      json(res, 200, { ...state, heldBots: deps.holds.heldBots(), stopped: count });
     }
   };
 }

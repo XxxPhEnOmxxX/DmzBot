@@ -1,0 +1,288 @@
+// A demand opens and closes with its execution (2026-12-27-81, P3): through the real coordinator, whatever ends the turn.
+import { describe, expect, it } from "vitest";
+
+import type { CoordinatorHost, HostTurnResult } from "../coordinator.ts";
+import { RuntimeCoordinator } from "../runtime-coordinator.ts";
+import { isQuiet } from "./rules.ts";
+import { checkDemands } from "./invariants.ts";
+import { type DemandLifecycle, type DemandLifecycleDeps, openDemandLifecycle } from "./lifecycle.ts";
+
+const HOUR = 60 * 60_000, DAY = 24 * HOUR;
+const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+function fixture(more: Partial<DemandLifecycleDeps> & { off?: boolean } = {}) {
+  let now = 1_800_000_000_000, turns = 0;
+  const held = new Map<string, (result: HostTurnResult) => void>(), logged: string[] = [], ended: string[] = [];
+  const sessions = new Set<string>(), pending = new Set<string>(), writing = new Set<string>();
+  const host: CoordinatorHost = {
+    validate: () => undefined, busy: () => false, park: () => {}, report: () => {}, changed: () => {},
+    names: (node, parent) => ({ requester: parent?.botId ?? "Ana", assignee: node.botId, person: "Ana" }), leadOf: () => false,
+    levelOf: () => ({ level: "full" }),
+    run: (node, _resumed, signal) => new Promise((resolve) => {
+      signal.addEventListener("abort", () => resolve({ ok: false, text: "stopped" }), { once: true });
+      held.set(node.id, resolve);
+    }),
+  } as CoordinatorHost;
+  let life!: DemandLifecycle;
+  const { off, ...deps } = more;
+  const coordinator = new RuntimeCoordinator({
+    dataDir: ":memory:", host, now: () => now, log: () => {},
+    ...(off ? {} : { demands: (runtime) => (life = openDemandLifecycle(runtime, {
+      now: () => now, who: ({ origin }) => ({ person: origin.kind === "person" ? "p_ana" : null }),
+      lineOf: ({ bot, thread, person }) => ({ id: sessions.has(thread) ? `line-${thread}` : `line-${bot}-${person ?? thread}`, label: sessions.has(thread) ? "Order" : "", session: sessions.has(thread) }),
+      words: { writing: (thread) => writing.has(thread), pending: (thread) => pending.has(thread) },
+      sessionDone: (thread) => { ended.push(thread); }, log: (line) => { logged.push(line); }, ...deps,
+    })) }),
+  });
+  const begin = (text: string, { thread = "t-kiwi", bot = "kiwi", ...rest }: { thread?: string; bot?: string; goalRunId?: string; groupId?: string; demand?: string; outside?: boolean } = {}) => {
+    const { groupId, outside, ...req } = rest, id = `turn-${++turns}`;
+    coordinator.beginTurn({ id, address: { botId: bot, threadId: thread, ...(groupId ? { groupId } : {}) }, brief: text, level: "full",
+      origin: outside ? { kind: "outside", event: true } as never : { kind: "user", request: text }, ...req });
+    return id;
+  };
+  const end = async (id: string, result: Partial<HostTurnResult> = {}) => {
+    const waiting = held.get(id), full = { ok: true, text: "Done.", ...result };
+    if (waiting) { held.delete(id); waiting(full); } else coordinator.endTurn(id, full);
+    await flush(); await flush();
+  };
+  const hand = (from: string, to: string, text: string, thread = `t-${to}`, options: Record<string, unknown> = {}, source = { botId: "kiwi", threadId: "t-kiwi" }) =>
+    coordinator.enqueue(source, from, undefined, { botId: to, threadId: thread }, text, options).node;
+  const tick = async (ms = 0) => { now += ms; coordinator.tick(); await flush(); };
+  const all = () => life.demands.list({}), open = () => life.demands.list({ open: true });
+  const only = () => { const demands = all(); expect(demands).toHaveLength(1); return demands[0]!; };
+  const sound = () => { expect(checkDemands(life.demands)).toEqual([]); expect(logged).toEqual([]); };
+  return { coordinator, begin, end, hand, tick, all, open, only, sound, sessions, pending, writing, ended, logged, life: () => life, now: () => now };
+}
+const cards = (id = "card-1") => ({ cards: { question: "Which size?", ids: [id] } });
+
+describe("a demand and its execution", () => {
+  it("opens with the message, names who asked, and closes in silence with the answer", async () => {
+    const fx = fixture();
+    const turn = fx.begin("Book\n  the room");
+    expect(fx.only()).toMatchObject({ status: "active", owes: "bot", owner: "kiwi", line: "line-kiwi-p_ana", title: "Book the room", quote: "Book\n  the room", person: "p_ana",
+      requester: { kind: "person", ref: "p_ana" }, nextCheckAt: fx.now() + DAY });
+    expect(fx.life().demandsOfTurn("t-kiwi")).toEqual([fx.only().id]);
+    await fx.end(turn);
+    expect(fx.open()).toEqual([]);
+    expect(fx.only().status).toBe("done");
+    expect(isQuiet(fx.only())).toBe(true);
+    expect(fx.life().demandsOfTurn("t-kiwi")).toEqual([]);
+    fx.sound();
+  });
+
+  it("hides a secret the message carried, and keeps the title short", () => {
+    const fx = fixture(), key = `sk-proj-${"a1B2".repeat(12)}`;
+    fx.begin(`Use ${key} to ${"do it ".repeat(60)}`);
+    expect(JSON.stringify(fx.only())).not.toContain(key);
+    expect(fx.only().title.length).toBeLessThanOrEqual(120);
+  });
+
+  it("waits for the person on an open card, and the answer goes on with the same demand", async () => {
+    const fx = fixture(), turn = fx.begin("Order shirts");
+    await fx.end(turn, cards());
+    expect(fx.only()).toMatchObject({ status: "waiting", owes: "person", person: "p_ana", reason: "question", asked: 1, askedAt: fx.now() });
+    fx.coordinator.answerRoot(turn, "Large");
+    expect(fx.only()).toMatchObject({ status: "active", owes: "bot", reason: null, asked: 0, askedAt: null });
+    await fx.tick();
+    await fx.end(turn);
+    expect(fx.only().status).toBe("done");
+    expect(fx.life().demands.events(fx.only().id).map((event) => [event.kind, event.by.kind])).toEqual([["opened", "person"], ["asked", "bot"], ["answered", "person"], ["closed", "server"]]);
+    fx.sound();
+  });
+
+  it("takes the person's next message as the answer once nothing else can take it, and not before", async () => {
+    const fx = fixture(), turn = fx.begin("Order shirts");
+    await fx.end(turn, cards());
+    await fx.end(fx.begin("What time is it?"));
+    expect(fx.all()).toHaveLength(2);
+    fx.coordinator.releaseParked(turn, "The card it waited on was replaced or closed");
+    expect(fx.open()).toMatchObject([{ title: "Order shirts", status: "waiting" }]);
+    await fx.end(fx.begin("Large, please"));
+    expect(fx.all()).toHaveLength(2);
+    expect(fx.open()).toEqual([]);
+    fx.sound();
+  });
+
+  it("goes on with the demand the caller names", async () => {
+    const fx = fixture();
+    await fx.end(fx.begin("Order shirts"), { ok: false, text: "limit" });
+    const { id } = fx.only();
+    fx.begin("Look at it again", { demand: id });
+    expect(fx.life().demandsOfTurn("t-kiwi")).toEqual([id]);
+    expect(fx.all()).toHaveLength(1);
+  });
+
+  it("stays open after a failure, stalls at the second in a row, and the same request takes it up again", async () => {
+    const fx = fixture();
+    await fx.end(fx.begin("Order shirts"), { ok: false, text: "boom" });
+    expect(fx.only()).toMatchObject({ status: "active", reason: "failure", nextCheckAt: fx.now() + DAY });
+    await fx.end(fx.begin("Order shirts"), { ok: false, text: "boom" });
+    expect(fx.only()).toMatchObject({ status: "stalled", reason: "failure", nextCheckAt: null });
+    await fx.end(fx.begin("Order shirts"));
+    expect(fx.only()).toMatchObject({ status: "done", reason: null });
+    fx.sound();
+  });
+
+  it("is cancelled by the person's Stop, with what it handed on, and only fails on the server's own", async () => {
+    const fx = fixture(), turn = fx.begin("Order shirts");
+    fx.hand(turn, "mango", "Find a shop");
+    fx.coordinator.stopAwaitingDirect("t-kiwi");
+    expect(fx.all().map((d) => d.status)).toEqual(["cancelled", "cancelled"]);
+    fx.begin("Order hats", { thread: "t-2" });
+    fx.coordinator.stopAwaitingDirect("t-2", "The turn could not start");
+    expect(fx.open()).toMatchObject([{ title: "Order hats", status: "active", reason: "failure" }]);
+    fx.sound();
+  });
+
+  it("is not there when the execution could not be written, and never keeps one from running", async () => {
+    const broken = fixture({ lineOf: () => { throw new Error("no lines"); } });
+    const turn = broken.begin("Order shirts");
+    expect(broken.coordinator.node(turn)?.status).toBe("source");
+    await broken.end(turn);
+    expect(broken.coordinator.node(turn)?.status).toBe("completed");
+    expect(broken.all()).toEqual([]);
+    expect(broken.logged.join()).toMatch(/demand/);
+    expect(broken.logged.join()).not.toMatch(/shirts/);
+  });
+
+  it("is written nowhere while the single line is off", async () => {
+    const fx = fixture({ off: true });
+    await fx.end(fx.begin("Order shirts"));
+    expect(fx.life()).toBeUndefined();
+  });
+
+  it("belongs to the automation or the outside event that began it", () => {
+    const fx = fixture({ who: () => ({ person: "p_author", automation: "r-1" }) });
+    fx.begin("Every morning", { outside: true });
+    expect(fx.only()).toMatchObject({ requester: { kind: "routine", ref: "r-1" }, person: "p_author", quote: "" });
+  });
+});
+
+describe("work handed on", () => {
+  it("opens a demand that is part of the one that waits, and the last part brings it back", async () => {
+    const fx = fixture(), turn = fx.begin("Plan the trip");
+    const one = fx.hand(turn, "mango", "Find a hotel"), two = fx.hand(turn, "lima", "Find a flight");
+    const [trip, hotel, flight] = fx.all();
+    expect(hotel).toMatchObject({ owner: "mango", title: "Find a hotel", requester: { kind: "bot", ref: "kiwi" }, person: "p_ana", status: "active" });
+    expect(fx.life().demands.linksOf(trip!.id)).toEqual(expect.arrayContaining([{ from: hotel!.id, to: trip!.id, kind: "part" }, { from: flight!.id, to: trip!.id, kind: "part" }]));
+    await fx.end(turn);
+    expect(fx.life().demands.get(trip!.id)).toMatchObject({ status: "waiting", owes: "bot", reason: "depends" });
+    await fx.tick();
+    await fx.end(one.id);
+    await fx.tick();
+    expect(fx.life().demands.get(trip!.id)?.status).toBe("waiting");
+    await fx.end(two.id);
+    await fx.tick();
+    expect(fx.life().demands.get(trip!.id)?.status).toBe("active");
+    await fx.end(turn);
+    expect(fx.open()).toEqual([]);
+    fx.sound();
+  });
+
+  it("asks nothing back for a notice: whoever sent it does not wait", async () => {
+    const fx = fixture(), turn = fx.begin("Tell them");
+    fx.hand(turn, "mango", "We moved to Friday", "t-mango", { mode: "notify" });
+    const [told, notice] = fx.all();
+    expect(fx.life().demands.linksOf(told!.id)).toEqual([{ from: notice!.id, to: told!.id, kind: "related" }]);
+    await fx.end(turn);
+    expect(fx.life().demands.get(told!.id)?.status).toBe("done");
+    fx.sound();
+  });
+
+  it("outlives an execution that expired: the part stays open, and so does what waits for it", async () => {
+    const fx = fixture(), turn = fx.begin("Plan the trip");
+    const part = fx.hand(turn, "mango", "Find a hotel");
+    await fx.end(turn);
+    await fx.tick();
+    await fx.end(part.id, cards());
+    await fx.tick(25 * HOUR); await fx.tick(60 * HOUR); await fx.tick();
+    expect(fx.coordinator.node(part.id)).toMatchObject({ status: "failed", outcome: "expired" });
+    const [trip, hotel] = fx.all();
+    expect(hotel).toMatchObject({ status: "waiting", owes: "person", reason: "question" });
+    await fx.end(turn);
+    expect(fx.life().demands.get(trip!.id)).toMatchObject({ status: "waiting", reason: "depends" });
+    fx.sound();
+  });
+});
+
+describe("a goal", () => {
+  const goal = { goalRunId: "goal-1", thread: "t-room", groupId: "g-1" };
+  it("is one demand over all its steps and bots, and ends with the goal", async () => {
+    const fx = fixture();
+    await fx.end(fx.begin("Lead: plan it", goal));
+    await fx.end(fx.begin("Step: write it", { ...goal, bot: "mango" }), { ok: false, text: "boom" });
+    await fx.end(fx.begin("Lead: review it", goal));
+    expect(fx.only()).toMatchObject({ owner: "kiwi", status: "active", reason: null });
+    fx.life().goalEnded("t-room", "goal-1", "completed");
+    expect(fx.only().status).toBe("done");
+    fx.sound();
+  });
+
+  it.each([["needs-input", { status: "waiting", reason: "question" }], ["blocked", { status: "active", reason: "failure" }], ["stopped", { status: "cancelled" }]] as const)(
+    "that ends %s leaves its demand so", async (status, left) => {
+      const fx = fixture();
+      await fx.end(fx.begin("Lead: plan it", goal));
+      fx.life().goalEnded("t-room", "goal-1", status);
+      expect(fx.only()).toMatchObject(left);
+      fx.sound();
+    });
+});
+
+describe("a session of work", () => {
+  it("ends with its last demand, and a person's conversation never does", async () => {
+    const fx = fixture();
+    fx.sessions.add("t-order");
+    await fx.end(fx.begin("New order", { thread: "t-order", outside: true }));
+    expect(fx.only()).toMatchObject({ status: "done", line: "line-t-order", label: "Order", requester: { kind: "channel", ref: "line-t-order" } });
+    expect(isQuiet(fx.only())).toBe(true);
+    expect(fx.ended).toEqual(["t-order"]);
+    await fx.end(fx.begin("Hello"));
+    expect(fx.ended).toEqual(["t-order"]);
+    fx.sound();
+  });
+
+  it("goes on while its short state still lists something, read once it is written", async () => {
+    const fx = fixture();
+    fx.sessions.add("t-order"); fx.writing.add("t-order");
+    await fx.end(fx.begin("New order", { thread: "t-order", outside: true }));
+    expect(fx.only().status).toBe("active");
+    fx.pending.add("t-order"); fx.writing.clear();
+    fx.life().wordsWritten("t-order");
+    expect(fx.only()).toMatchObject({ status: "active", nextCheckAt: fx.now() + DAY });
+    expect(fx.ended).toEqual([]);
+    fx.pending.clear();
+    await fx.end(fx.begin("Anything new?", { thread: "t-order", outside: true }));
+    expect(fx.ended).toEqual([]);
+    fx.sound();
+  });
+
+  it("is not settled by words written while a later turn of the same demand runs", async () => {
+    const fx = fixture();
+    fx.sessions.add("t-order"); fx.writing.add("t-order");
+    await fx.end(fx.begin("New order", { thread: "t-order", outside: true }));
+    const { id } = fx.only();
+    fx.begin("New order, again", { thread: "t-order", outside: true, demand: id });
+    fx.life().wordsWritten("t-order");
+    expect(fx.only().status).toBe("active");
+  });
+});
+
+describe("what is deleted", () => {
+  it("takes the demands of that conversation alone", async () => {
+    const fx = fixture();
+    await fx.end(fx.begin("One", { thread: "t-1" }));
+    fx.begin("Two", { thread: "t-2" });
+    fx.life().threadGone("t-1");
+    expect(fx.all().map((d) => d.title)).toEqual(["Two"]);
+    fx.life().botGone("kiwi");
+    expect(fx.all()).toEqual([]);
+  });
+
+  it("goes 30 days after it closed, and an open one stays", async () => {
+    const fx = fixture();
+    await fx.end(fx.begin("Closed", { thread: "t-1" }));
+    await fx.end(fx.begin("Open", { thread: "t-2" }), cards());
+    await fx.tick(31 * DAY);
+    expect(fx.all().map((d) => d.title)).toEqual(["Open"]);
+  });
+});

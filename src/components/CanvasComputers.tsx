@@ -201,7 +201,7 @@ export function CanvasComputers({ open, createRequest, drop, sections, onClose, 
         <button ref={closeButton} aria-label={t("canvasComputers.close")} className={control} onClick={onClose}><X size={15} /></button>
       </header>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
-        <p className="text-[12px] leading-relaxed text-ink-secondary">{t("canvasComputers.hint")}</p>
+        <p className="text-[12px] leading-relaxed text-ink-secondary">{t("canvasComputers.whoUses")}</p>
         {(error || readError || inventory?.problem) && <p role="alert" className="rounded-lg bg-danger/10 p-3 text-[12px] text-danger">{error || readError || inventory?.problem}</p>}
         {inventory && !inventory.configured && <div className="rounded-xl border border-hairline/50 p-3 text-[12px]">
           <p className="text-ink-secondary">{t("canvasComputers.connectBoatHint")}</p>

@@ -259,6 +259,16 @@ describe("the computers", () => {
     await open();
     await look("Activity");
     expect(asked("/api/computers/frames"), "with the map out of sight").toBe(0);
+    root.unmount(); root = createRoot(container); calls = [];
+    props = { shown: true, chatOpen: false };
+    await open();
+    await look("Activity");
+    await click("See list");
+    calls = [];
+    expect(named("Show screens"), "the list has no looks").toBeUndefined();
+    await new Promise((resolve) => setTimeout(resolve, 2_300));
+    expect(asked("/api/computers/frames"), "with the list in the map's place").toBe(0);
+    await click("See map");
     expect(calls.filter(({ method, path }) => method !== "GET" && path.includes("computer"))).toEqual([]);
   });
 

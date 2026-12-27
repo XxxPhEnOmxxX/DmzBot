@@ -8,6 +8,7 @@ import { forgetIdentity, reloadIdentity } from "@/identity/use-identity";
 import { setLocale } from "@/lib/i18n";
 import { setAdvancedMode } from "@/lib/interface-mode";
 import { EMPTY_TEAM_MAP_SNAPSHOT } from "@/lib/team-map";
+import { PHONE_LAYOUT } from "@/lib/use-media-query";
 import type { StudioReading } from "@/lib/studio/use-studio";
 import { initialState, type Action, type AppState, type Bot } from "@/state/store";
 
@@ -40,6 +41,7 @@ beforeEach(async () => {
   setLocale("en");
   setAdvancedMode(false);
   localStorage.clear();
+  sessionStorage.clear();
   forgetIdentity();
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(JSON.stringify(String(input).endsWith("/identity/me")
     ? { person: { id: "ana", email: "ana@example.test", name: "Ana", profile: { id: "x", kind: "custom", name: "X" } }, permissions: ["bots.create"] }
@@ -354,5 +356,77 @@ describe("putting things elsewhere", () => {
     expect(steps("bot:rel")).toContain("Move up");
     expect(steps("bot:led")).toEqual([]);
     expect(item("bot:far")!.querySelector("[data-studio-more]")).toBeNull();
+  });
+});
+
+describe("the list", () => {
+  const phone = (is: boolean) => vi.stubGlobal("matchMedia", (query: string) => ({ matches: is && query === PHONE_LAYOUT, addEventListener() {}, removeEventListener() {} }));
+  const find = <T extends HTMLElement>(selector: string) => container.querySelector<T>(selector);
+  const row = (id: string) => [...container.querySelectorAll<HTMLElement>("[data-studio-row]")].find(({ dataset }) => dataset.key?.endsWith(`/${id}`));
+  const swap = async () => { flushSync(() => find("[data-studio-swap]")!.click()); await settle(); };
+
+  it("is what a phone opens on, with the map one touch away and back", async () => {
+    phone(true);
+    await open();
+    expect(row("bot:led")!.textContent).toContain("Conferi os boletos de dezembro.");
+    expect(find("[data-studio-canvas]")).toBeNull();
+    expect(find("[data-studio-swap]")!.textContent).toBe("See map");
+    await swap();
+    expect(item("bot:led")).toBeDefined();
+    expect(row("bot:led")).toBeUndefined();
+    expect(find("[data-studio-swap]")!.textContent).toBe("See list");
+    await swap();
+    expect(row("bot:led")).toBeDefined();
+  });
+
+  it("is one touch away on a wide screen too, and stays the person's choice in this tab", async () => {
+    phone(false);
+    await open();
+    expect(row("bot:led")).toBeUndefined();
+    await swap();
+    expect(row("bot:led")).toBeDefined();
+    flushSync(() => root.unmount());
+    root = createRoot(container);
+    await open();
+    expect(row("bot:led")).toBeDefined();
+  });
+
+  it("opens a conversation and has the focus back on its bot after", async () => {
+    phone(true);
+    await open();
+    flushSync(() => row("bot:led")!.click());
+    expect(dispatch).toHaveBeenLastCalledWith({ type: "select", id: "led" });
+    draw({ chatOpen: true, shown: false });
+    (document.activeElement as HTMLElement | null)?.blur();
+    draw({ chatOpen: false, shown: true });
+    expect(document.activeElement).toBe(row("bot:led"));
+  });
+
+  it("leaves the map where it was, and lets a map seen for the first time open whole or where it was left", async () => {
+    phone(false);
+    await open();
+    wheel(120);
+    const before = world();
+    await swap(); await swap();
+    expect(world()).toBe(before);
+    flushSync(() => root.unmount());
+    root = createRoot(container);
+    sessionStorage.clear();
+    phone(true);
+    await open();
+    await swap();
+    expect(world()).toBe(before);
+  });
+
+  it("keeps what is being written when the screen turns", async () => {
+    phone(true);
+    await open();
+    flushSync(() => find("[data-studio-talk]")!.click());
+    const field = find<HTMLTextAreaElement>("[data-studio-composer] textarea")!;
+    flushSync(() => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Feche maio"); field.dispatchEvent(new Event("input", { bubbles: true })); });
+    phone(false);
+    draw(); await settle();
+    expect(find<HTMLTextAreaElement>("[data-studio-composer] textarea")).toBe(field);
+    expect(field.value).toBe("Feche maio");
   });
 });

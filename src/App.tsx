@@ -61,7 +61,9 @@ import { usePrefetchedSwitch, useReadAhead } from "@/state/use-thread-prefetch";
 import { usePhoneBack } from "@/hooks/use-phone-back";
 import { useRememberedSidePanel } from "@/hooks/use-remembered-side-panel";
 import { closeSidePanels } from "@/lib/page-open";
-import { phoneBackStep, phoneBackSteps } from "@/lib/phone-back";
+import { phoneBackStep, phoneBackSteps, stepsHome } from "@/lib/phone-back";
+import { homeFor } from "@/lib/studio/home";
+import { useViewerEmail } from "@/lib/default-bot";
 import { useBotListOpen } from "@/lib/studio/bot-list-open";
 import { useExternalChatLinks } from "@/hooks/use-external-chat-links"; import { isPlaceId } from "../shared/place-ids";
 import { useUsageSnapshot } from "@/hooks/use-usage-snapshot";
@@ -176,10 +178,16 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const phoneLayout = useMediaQuery(PHONE_LAYOUT, false);
   const calendarFocus = activeView === "routines" && routinesFocus.view === "calendar";
   const preview = activeView === "chat" && (appPreview !== null || filePreview !== null);
-  const backPlace = { calendar: calendarFocus, drawerOpen, panelOpen, preview, appsPage: pluginsOpen, drawerSteps: drawerBackSteps };
-  usePhoneBack(phoneLayout, phoneBackSteps(backPlace), () => {
+  // Someone with a single bot opens on its conversation, which is their first screen until they go to the Studio.
+  const viewerEmail = useViewerEmail();
+  const [studioSeen, setStudioSeen] = useState(false);
+  if (!studioSeen && hydrated && activeView === "studio") setStudioSeen(true);
+  const opensOnChat = !studioSeen && homeFor(bots, viewerEmail, null).view === "chat";
+  const backPlace = { calendar: calendarFocus, drawerOpen, panelOpen, preview, appsPage: pluginsOpen, drawerSteps: drawerBackSteps, home: stepsHome({ activeView, behind }, opensOnChat) };
+  const stepBack = () => {
     const step = phoneBackStep(backPlace);
     if (step === "calendar") return dispatch({ type: "showRoutines", view: "list", botId: routinesFocus.botId });
+    if (step === "home") return dispatch({ type: activeView === "chat" ? "showStudio" : "leavePage" });
     if (step === "apps-page") dispatch({ type: "togglePlugins", open: false });
     if (step !== "panels") return drawerBack();
     closeSidePanels(dispatch);
@@ -189,7 +197,10 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     closeInbox();
     closeAppPreview();
     closeFilePreview();
-  });
+  };
+  usePhoneBack(phoneLayout, phoneBackSteps(backPlace), stepBack);
+  // The button in the corner does what the phone's own back does; on the first screen it opens the bot list.
+  const cornerGoesBack = phoneLayout && !drawerOpen && phoneBackSteps(backPlace) > 0;
   // A 320 panel leaves room for the open sidebar from 1096 up; a wider one from 1280. Narrower, the sidebar folds.
   const collapseSidebar = sidebarFoldsForPanel(sidePanels, { wide: sidebarAndPanelFit, narrow: sidebarAndNarrowPanelFit });
   // Open beside a panel below 1280, the sidebar keeps to 280 so the chat keeps its 440; Simple's bot panel never moves it.
@@ -327,13 +338,13 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {!calendarFocus && <button
         type="button"
         ref={menuButtonRef}
-        aria-label={t("app.openBotList")}
-        aria-expanded={drawerOpen}
-        onClick={openDrawer}
-        className="absolute left-3 top-3 z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink max-md:flex max-md:size-9 max-md:items-center max-md:justify-center max-md:rounded-full max-md:border max-md:border-hairline max-md:bg-card max-md:p-0 max-md:text-ink md:hidden"
+        data-phone-corner
+        aria-label={t(cornerGoesBack ? "rail.back" : "app.openBotList")}
+        aria-expanded={cornerGoesBack ? undefined : drawerOpen}
+        onClick={cornerGoesBack ? stepBack : openDrawer}
+        className="absolute left-3 top-3 z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink max-md:flex max-md:size-10 max-md:items-center max-md:justify-center max-md:rounded-full max-md:border max-md:border-hairline max-md:bg-card max-md:p-0 max-md:text-ink md:hidden"
       >
-        <Menu size={18} className="max-md:hidden" />
-        <ChevronLeft size={20} aria-hidden="true" className="hidden max-md:block" />
+        {cornerGoesBack ? <ChevronLeft size={20} aria-hidden="true" className="rtl:-scale-x-100" /> : <Menu size={18} aria-hidden="true" />}
       </button>}
       {drawerOpen && !calendarFocus && (
         <div
