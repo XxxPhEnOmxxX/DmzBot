@@ -166,6 +166,7 @@ export const USER_ERROR = {
   "serverError.operators.notActive": "Only a person with an active account can be an operator.",
   "serverError.operators.notConnected": "Only a bot connected to this one can operate it. Connect the two first.",
   "serverError.operators.invalid": "The list of operators could not be read. Reload the page and try again.",
+  "serverError.lines.unreadable": "The work of this bot can't be read right now. Ask whoever manages the server to look at its log.",
   "serverError.owner.personal": "{bot} is {name}'s own DmzBot: it always reports to them.",
   "serverError.owner.change": "Only {team}'s admins, or the person {bot} reports to, can change who it reports to.",
   "serverError.owner.notAllowed": "Only someone who manages bots can change a bot's owner. Ask one of them.",

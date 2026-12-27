@@ -1,0 +1,26 @@
+// How a line of work is told: where it stands, and its conversation with nothing a tool was given or answered.
+import type { LineMessage, LineView } from "../../shared/work-lines.ts";
+import type { Message } from "../store.ts";
+import type { Line, LineSession } from "./lines.ts";
+import type { SessionState } from "./session-state.ts";
+
+/** Of its open sessions, or of all when none is: one at work says the line is, and the latest that waits says for what. */
+export function lineView(line: Line, sessions: readonly LineSession[], stateOf: (thread: string) => SessionState | null, name: string | null): LineView {
+  const open = sessions.filter(({ endedAt }) => endedAt === null);
+  const states = (open.length ? open : sessions).flatMap(({ thread }) => stateOf(thread) ?? []).sort((a, b) => b.at - a.at);
+  const told = states.find(({ status }) => status === "working") ?? states[0], opened = sessions.reduce((last, { openedAt }) => Math.max(last, openedAt), line.createdAt);
+  return {
+    id: line.id, origin: line.origin, label: line.label, name, sessions: sessions.length,
+    status: told?.status ?? null, blocked: states.find(({ blocked }) => blocked !== null)?.blocked ?? null, since: told?.at ?? opened,
+  };
+}
+
+export function lineMessage({ id, at, role, kind, text, from, tool, card, attachments }: Message): LineMessage {
+  const files = attachments?.flatMap((file) => ("name" in file && file.name ? [file.name] : []));
+  return {
+    id, at, role, kind, ...(text ? { text } : {}), ...(from?.name ? { by: from.name } : {}),
+    ...(tool ? { tool: { name: tool.label ?? tool.name, ...(tool.ok === undefined ? {} : { ok: tool.ok }) } } : {}),
+    ...(card ? { card: { title: card.title, ...(card.subtitle ? { subtitle: card.subtitle } : {}), ...(card.answered ? { answered: String(card.answered) } : {}) } } : {}),
+    ...(files?.length ? { files } : {}),
+  };
+}

@@ -170,6 +170,9 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/bots/:id/library"),
   // Who uses the bot reads it; the route answers 404 to a change from who does not manage the bot (routes/bot-operators.ts).
   base(["GET", "PUT"], "/api/bots/:id/operators"),
+  // Whoever reaches no line is answered 404 by the route, which asks each time (work-lines/access.ts).
+  base(["GET"], "/api/bots/:id/lines"),
+  base(["GET"], "/api/bots/:id/lines/:id"),
   base(["GET"], "/api/bots/:id/memory/mine"),
   base(["GET", "PUT", "DELETE"], "/api/bots/:id/memory/mine/file"),
   base(["GET"], "/api/bots/:id/memory/mine/journal"),
