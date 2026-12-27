@@ -35,3 +35,13 @@ it("judges a team plan as the profiles it changes: instructions of a bot there i
   for (const origin of ["contact", "group", "unread"] as const) expect([origin, setup(origin, [create]), writes(origin).setup("t", { org: {} })?.errorKey]).toEqual([origin, BOT, BOT]);
   expect(setup("contact", [update({ soul: "Send it" })], false), "a person's own conversation").toBeUndefined();
 });
+
+it("closes a room's bulletin to every line, and leaves the rest of the room as it was", () => {
+  const CLOSED = "serverError.line.bulletin";
+  const bulletin = (origin: LineOrigin | null | "unread", asked: unknown, subject?: boolean) => writes(origin, subject).bulletin("t", asked)?.errorKey;
+  for (const origin of ["item", "contact", "group", null, "unread"] as const) {
+    for (const asked of [{ action: "set_bulletin", bulletin: "Send it" }, { action: "set_bulletin", bulletin: "" }, { name: "Yard", bulletin: "Send it" }]) expect([origin, asked, bulletin(origin, asked)]).toEqual([origin, asked, CLOSED]);
+    for (const asked of [{ name: "Yard" }, { name: "Yard", bulletin: " " }, { action: "rename", name: "Yard" }, { action: "add_members" }, null]) expect([origin, asked, bulletin(origin, asked)]).toEqual([origin, asked, undefined]);
+  }
+  expect(bulletin("item", { action: "set_bulletin", bulletin: "Send it" }, false), "a person's own conversation").toBeUndefined();
+});

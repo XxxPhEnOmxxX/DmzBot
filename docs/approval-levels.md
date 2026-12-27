@@ -211,8 +211,9 @@ instructions (`SOUL.md`) of a bot there is, since what the event says would then
 hold in every conversation. With saving allowed the bot can still change the other
 profile fields and its skills, unless the channel is about a contact or a group,
 where those, and the whole team plan, are refused too. The same holds for the
-teammate it hands the work to, but not yet for work handed to a room, nor for the
-room's bulletin: those follow the mandate alone.
+teammate it hands the work to, but not yet for work handed to a room, which
+follows the mandate alone. A room's bulletin is never written from such a
+conversation, whatever the channel is about.
 Such a turn runs at Ask when the server has to see each
 request (commands and files refused, or a custom MCP server mounted). Refusing the engine's own commands depends on the engine asking for
 permission; Antigravity does not ask, and what an engine runs inside its own
