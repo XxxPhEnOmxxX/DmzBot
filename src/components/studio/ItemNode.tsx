@@ -1,21 +1,13 @@
-import { AppWindow, Brain, CalendarClock, Folder, GraduationCap, Monitor, Network, RadioTower, Shapes, Webhook, Wrench, Zap, type LucideIcon } from "lucide-react";
 import type { StudioItem } from "../../../shared/studio";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
+import { familyLook } from "./families";
 import { NODE_NOTE, NodeFace, StudioNodeFrame, type PlacedNode } from "./StudioNodeFrame";
-
-const FAMILIES: Readonly<Record<string, { icon: LucideIcon; label: LocaleKey }>> = {
-  mcp: { icon: Wrench, label: "studio.family.mcp" }, app: { icon: AppWindow, label: "studio.family.app" }, skill: { icon: GraduationCap, label: "studio.family.skill" },
-  memory: { icon: Brain, label: "studio.family.memory" }, folder: { icon: Folder, label: "studio.family.folder" }, computer: { icon: Monitor, label: "studio.family.computer" },
-  coordination: { icon: Network, label: "studio.family.coordination" }, routine: { icon: CalendarClock, label: "studio.family.routine" }, webhook: { icon: Webhook, label: "studio.family.webhook" },
-  "app-event": { icon: Zap, label: "studio.family.appEvent" }, "event-channel": { icon: RadioTower, label: "studio.family.eventChannel" },
-};
 
 /** What a node has of one kind; its items open under it. One that did not load says so, and is not shown as empty. */
 export function FamilyNode({ onRetry, ...placed }: PlacedNode & { onRetry: () => void }) {
-  const { node, open, onToggle } = placed, known = Object.hasOwn(FAMILIES, node.name) ? FAMILIES[node.name] : undefined;
-  const Icon = known?.icon ?? Shapes, name = known ? t(known.label) : node.name;
+  const { node, open, onToggle } = placed, { Icon, name } = familyLook(node.name);
   const label = <span className="min-w-0 flex-1 truncate text-[13px] leading-[18px]"><bdi>{name}</bdi></span>;
   return <StudioNodeFrame {...placed} name={name} toggles={false}>
     {node.missing
