@@ -1,5 +1,5 @@
 // A real server on the fake engine wakes its bots for what is due (2026-12-27-81, P5): in a person's conversation and in
-// a room, once each, also when the date passed while it was off; and not for a paused bot nor for a person who is gone.
+// a room, once each, also when the date passed while it was off; and not for a paused bot or line, nor for a person who is gone.
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -43,6 +43,7 @@ it("wakes a bot once for each thing that is due, wherever it is owed", async () 
       [kiwi.id]: { script: [
         { key: "hi", match: ["HELLO"], reply: "Hi." }, { key: "room", match: ["GOOD-MORNING"], reply: "Morning." },
         { key: "chat", match: ["WATCH-ORDER"], reply: "ORDER-STILL-OUT" }, { key: "group", match: ["WATCH-STOCK"], reply: "STOCK-STILL-LOW" },
+        { key: "line", match: ["WATCH-LINE"], reply: "LINE-CHECKED" },
       ] },
       [mango.id]: { script: [{ key: "hi", match: ["HELLO"], reply: "Hi." }, { key: "held", match: ["WATCH-HELD"], reply: "HELD-CHECKED" }] },
     }));
@@ -75,11 +76,18 @@ it("wakes a bot once for each thing that is due, wherever it is owed", async () 
     }
     expect(wakes(held), "its bot is paused").toBe(0);
 
-    await server.stop(); await server.start();
+    const act = (action: string) => api(`/api/bots/${kiwi.id}/lines/${ofKiwi.line}/actions`, { action });
+    await act("pause");
+    await server.stop();
+    const inLine = owe(ofKiwi, kiwi.threadId, "WATCH-LINE");
+    await server.start();
     await api("/api/paused", { kind: "bot", id: mango.id, paused: false });
     await expect.poll(() => said(`/api/threads/${mango.threadId}/messages?limit=50`), { timeout: 50_000 }).toContain("HELD-CHECKED");
-    expect([chat, stock, held, gone].map(wakes)).toEqual([1, 1, 1, 0]);
-    expect(demands(), "a wake opens nothing of its own").toHaveLength(7);
+    expect(wakes(inLine), "its line is paused").toBe(0);
+    await act("resume");
+    await expect.poll(() => said(`/api/threads/${kiwi.threadId}/messages?limit=50`), { timeout: 50_000 }).toContain("LINE-CHECKED");
+    expect([chat, stock, held, gone, inLine].map(wakes)).toEqual([1, 1, 1, 0, 1]);
+    expect(demands(), "a wake opens nothing of its own").toHaveLength(8);
     expect(readFileSync(server.logPath, "utf8")).not.toMatch(/demands:|demand not/);
   } finally {
     await server.close();
