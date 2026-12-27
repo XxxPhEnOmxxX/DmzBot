@@ -11712,5 +11712,7 @@
   "studio.moveUp": "Move up",
   "studio.moveDown": "Move down",
   "studio.moveAcross": "Move to the other side",
-  "studio.noUnit": "No group"
+  "studio.noUnit": "No group",
+  "studio.drag.to": "To {unit}",
+  "studio.drag.out": "Out of its group"
 }

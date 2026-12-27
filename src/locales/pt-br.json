@@ -11712,5 +11712,7 @@
   "studio.moveUp": "Subir",
   "studio.moveDown": "Descer",
   "studio.moveAcross": "Passar para o outro lado",
-  "studio.noUnit": "Sem setor"
+  "studio.noUnit": "Sem setor",
+  "studio.drag.to": "Para {unit}",
+  "studio.drag.out": "Para fora do setor"
 }

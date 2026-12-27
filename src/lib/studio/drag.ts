@@ -20,11 +20,19 @@ export interface Moving {
 
 const ask = ({ can }: Pick<Moving, "can">, id: string, op: string) => can.get(id)?.find((one) => one.op === op);
 
+const actions = new WeakMap<StudioView["nodes"], Moving["can"]>();
+/** Kept for each reading: it is asked for every node drawn. */
+function actionsOf(nodes: StudioView["nodes"]): Moving["can"] {
+  const held = actions.get(nodes) ?? new Map(nodes.map((one) => [one.id, one.can]));
+  actions.set(nodes, held);
+  return held;
+}
+
 /** What it takes to move this place, or null when this person may neither arrange it nor move it. */
 export function movingOf({ nodes }: Pick<StudioView, "nodes">, tree: StudioTree, key: string): Moving | null {
   const node = tree.nodes.get(key), parent = node && node.parent !== null ? tree.nodes.get(node.parent) : undefined;
   if (!node || !parent) return null;
-  const can = new Map(nodes.map((one) => [one.id, one.can]));
+  const can = actionsOf(nodes);
   const arranges = ask({ can }, node.id, "arrange") !== undefined && ask({ can }, parent.id, "arrange")?.allowed === true;
   return arranges || ask({ can }, node.id, "move_bot")?.allowed ? { key, id: node.id, arranges, can } : null;
 }
