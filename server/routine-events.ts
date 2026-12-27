@@ -23,7 +23,7 @@ export interface EventQueueHost {
   held(): EventQueue;
   hold(queue: EventQueue): void;
   now(): number;
-  options(): Pick<RoutineManagerOptions, "botState" | "eventResultsThread">;
+  options(): Pick<RoutineManagerOptions, "botState" | "eventResultsThread" | "authority">;
   assertWritable(): void;
   save(): void;
   saveLater(): void;
@@ -55,7 +55,7 @@ export class RoutineEvents {
     }
     if ([input.subjectRef, input.batchRef].some((ref) => ref !== undefined && runRef(ref) === undefined)) throw new Error("That is not a valid run reference");
     const run: RoutineRun = {
-      id: randomUUID(), routineId: input.webhookId, ...(input.createdBy ? { createdBy: input.createdBy } : {}), routineName: input.webhookName, ...(input.batchRef === undefined ? { prompt: input.prompt } : { batchRef: input.batchRef }), ...(input.subjectRef === undefined ? {} : { subjectRef: input.subjectRef }), target: "bot",
+      id: randomUUID(), routineId: input.webhookId, ...(input.createdBy ? { createdBy: input.createdBy } : {}), ...this.marked(input.webhookId), routineName: input.webhookName, ...(input.batchRef === undefined ? { prompt: input.prompt } : { batchRef: input.batchRef }), ...(input.subjectRef === undefined ? {} : { subjectRef: input.subjectRef }), target: "bot",
       botId: input.botId, runOn: input.runOn, scheduledFor: input.receivedAt, status: "queued", manual: false,
       triggerSource: "webhook", webhookId: input.webhookId, deliveryId: input.deliveryId, attachments: [], createdAt: this.host.now(),
       resultsThreadId: input.resultsThreadId ?? (input.batchRef === undefined ? this.host.options().eventResultsThread?.(input) : undefined), ...(input.eventSource ? { eventSource: input.eventSource } : {}), ...(input.eventSource === "wait" && input.waitSetBy ? { waitSetBy: input.waitSetBy } : {}), ...(input.sameConversation ? { sameConversation: true } : {}), ...(input.byPerson ? { byPerson: true } : {}), ...(input.urgent ? { urgent: true } : {}), ...(input.dueAt === undefined ? {} : { dueAt: input.dueAt }),
@@ -73,10 +73,12 @@ export class RoutineEvents {
     const run = this.host.held().runs.findLast((candidate) => candidate.webhookId === webhookId && candidate.status === "queued" && !candidate.threadId && (candidate.sameConversation === true) === sameConversation && (!resultsThreadId || candidate.resultsThreadId === resultsThreadId));
     const merged = run?.prompt === undefined ? null : merge(run.prompt);
     if (!run || merged === null) return null;
-    const before = run.prompt;
-    this.commit(run, deliveryId, () => { run.prompt = merged; }, () => { run.prompt = before; });
+    const before = run.prompt, marked = run.unconfirmed;
+    this.commit(run, deliveryId, () => { Object.assign(run, { prompt: merged }, this.marked(webhookId)); }, () => { run.prompt = before; if (!marked) delete run.unconfirmed; });
     return { id: run.id };
   }
+
+  private marked(id: string): { unconfirmed?: true } { return this.host.options().authority?.unconfirmed(id) ? { unconfirmed: true } : {}; }
 
   private commit(run: RoutineRun, deliveryId: string, apply: () => void, revert?: () => void): void {
     const { runs, receipts: previousReceipts } = this.host.held();

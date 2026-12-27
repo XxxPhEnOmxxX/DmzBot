@@ -1,7 +1,7 @@
 // App-event automations: the store (DATA_DIR/app-triggers.json), their copies on the connected-apps service kept in
 // step without the person (reconciliation), and the long-poll that turns each queued event into a routine run. One
 // path on desktop, headless and Cloud: Composio posts to the service, this server collects from it.
-import { differs, PAUSED_FOR_AUTHORITY, refusal, savedAuthor, savedPause, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
+import { differs, PAUSED_FOR_AUTHORITY, refusal, savedAuthor, savedPause, savedUnconfirmed, type AutomationAuthority, type Editor } from "./host/automation-authority.ts";
 import type { AutomationPause } from "../shared/routines.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -111,6 +111,7 @@ const storedSchema = z.object({
   sourceThreadId: z.string().optional(),
   createdBy: z.string().transform(savedAuthor).optional().catch(undefined),
   pausedReason: z.string().transform(savedPause).optional().catch(undefined),
+  unconfirmed: z.unknown().transform(savedUnconfirmed).optional(),
   preferredThreadId: z.string().min(1).optional(),
   lastReportedThreadId: z.string().min(1).optional(),
   sameConversation: z.boolean().optional().catch(undefined),

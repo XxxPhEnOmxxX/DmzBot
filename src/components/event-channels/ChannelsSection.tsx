@@ -56,6 +56,7 @@ export function ChannelsSection({ channels, status, openId, botName, onRetry, on
                     {shown.reason ? `${shown.word}: ${shown.reason}` : [shown.word, lastEventLine(channel)].filter(Boolean).join(" · ")}
                   </div>
                 </div>
+                {channel.unconfirmed && <span data-automation-unconfirmed="" className="mt-0.5 shrink-0 text-[13px] font-medium text-warning">{t("automations.unconfirmed.short")}</span>}
                 {channel.canChange && channel.state !== "draft" && (
                   <Switch checked={running} aria-label={t("automations.toggle", { name: channel.name })} onClick={() => onSwitch(channel)} className="relative z-10 mt-0.5" />
                 )}

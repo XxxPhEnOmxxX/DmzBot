@@ -6,14 +6,14 @@ import { z } from "zod";
 import type { AppTrigger } from "../shared/app-triggers.ts";
 import type { WebhookTrigger } from "../shared/webhooks.ts";
 import type { AppTriggerManager } from "./app-triggers.ts";
-import { savedAuthor, type Editor } from "./host/automation-authority.ts";
+import { savedAuthor, savedUnconfirmed, type Editor } from "./host/automation-authority.ts";
 import type { WebhookManager } from "./webhooks.ts";
 
 export interface WaysIn { webhooks: WebhookManager; apps: AppTriggerManager }
 type Item = Record<string, unknown>;
 
-const WEBHOOK_FIELDS = ["name", "prompt", "botId", "groupId", "runOn", "delivery", "eventTypes", "payloadFilter", "maxPendingRuns", "sameConversation", "createdBy"] as const;
-const APP_FIELDS = ["name", "prompt", "botId", "app", "event", "accountLabel", "config", "filter", "runOn", "sameConversation", "createdBy"] as const;
+const WEBHOOK_FIELDS = ["name", "prompt", "botId", "groupId", "runOn", "delivery", "eventTypes", "payloadFilter", "maxPendingRuns", "sameConversation", "createdBy", "unconfirmed"] as const;
+const APP_FIELDS = ["name", "prompt", "botId", "app", "event", "accountLabel", "config", "filter", "runOn", "sameConversation", "createdBy", "unconfirmed"] as const;
 const appItem = z.object({
   name: z.string(), prompt: z.string(), app: z.string(), event: z.string(), accountLabel: z.string().optional(), runOn: z.enum(["computer", "cloud"]).optional(),
   config: z.record(z.string(), z.unknown()).optional(), filter: z.object({ from: z.string().optional(), subject: z.string().optional(), text: z.string().optional() }).strict().optional(),
@@ -40,13 +40,14 @@ export async function restoreAutomations(ways: WaysIn, file: { webhooks?: Item[]
   let restored = 0, refused = 0;
   const waiting = { webhook: [] as WebhookTrigger[], app: [] as AppTrigger[] };
   const each = async <T extends WebhookTrigger | AppTrigger>(kind: "webhook" | "app", items: Item[], make: (item: Item, botId: string, by: Editor | undefined) => T | Promise<T>) => {
-    for (const { createdBy, botId, ...item } of items) {
+    for (const { createdBy, botId, unconfirmed, ...item } of items) {
       try {
         const bot = bots.get(String(botId));
         if (!bot) throw new Error("unknown bot");
         // Security: the file can name anyone. Another person's waits for them; a name that is nobody's is the restorer's.
         const theirs = author && typeof createdBy === "string" && createdBy !== author.person ? savedAuthor(createdBy) : undefined;
-        const made = await make(item, bot, theirs ? { person: theirs, restored: true } : author);
+        const by: Editor | undefined = theirs ? { person: theirs, restored: true } : author;
+        const made = await make(item, bot, by && savedUnconfirmed(unconfirmed) ? { ...by, unconfirmed: true } : by);
         restored++;
         if (theirs) (waiting[kind] as T[]).push(made);
       } catch {

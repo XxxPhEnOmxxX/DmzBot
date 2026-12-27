@@ -170,7 +170,7 @@ O nosso código não aceitava o que a documentação aceita: o DeepSeek recusava
 - P7: na web, com canal existente e pessoa vinculada, o que o motor recebe (argumentos, prompt, instruções e configuração das ferramentas) é idêntico ao de antes do canal. A comparação é entre duas pessoas novas de mesma permissão, sem o que nunca se repete: ids, tokens, pastas temporárias e hora. O catálogo do servidor `agents` é função desse ambiente. As listas de `browser` e `data`, respondidas pelo servidor, não foram comparadas à parte.
 - P7: com 20 trabalhos abertos, a pessoa é respondida pelo canal sem que nenhum precise acabar.
 
-## Automação com mandato (aguarda o usuário)
+## Automação com mandato (decidida: opção A, P7-A)
 
 Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, com o mesmo resultado em todas as rodadas. Nada foi corrigido.
 
@@ -180,3 +180,15 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 - **Não testado:** troca de texto de webhook, de app e de canal de entrada com mandato. Pelo código, a regra é a mesma. Webhook novo pelo canal se aplica na hora.
 - **Opções levadas ao usuário pelo Chefe:** A (recomendada), a automação guarda que o texto veio do canal e roda com o corte até a pessoa confirmar na web; B, recusar pelo canal mudança em automação com mandato; C, aceitar.
 - **Trava:** nenhum canal real antes de a decisão estar implementada (P16).
+
+### P7-A: decisão e escolhas
+
+- **Usuário (2026-12-27, repassado pelo Chefe):** “Prossiga com as recomendações.”, em resposta a três perguntas juntas; vale a opção A. Citação e regra na emenda da ADR 0021.
+- Uma marca só (`unconfirmed`) serve ao canal e à linha de item ou evento (caso da exec-82d). A pergunta fica em `server/host/unconfirmed-words.ts`: palavras de mensageiro no turno, turno de evento de fora ou linha de trabalho aberta de fora, inclusive por repasse a sala ou a outro bot (`createTurnLine`, da exec-82d). Linha de pessoa ou de sala não conta; tipo desconhecido conta.
+- O corte é o das permissões administrativas. O mandato continua liberando enviar e escrever, como a opção A diz.
+- Vale a marca da execução ou a da automação: confirmar não libera a execução que já levava o texto antigo, e marcar alcança a que estava na fila.
+- Reenvio: a troca de motor no fim do turno e a retomada depois do login só reenviam pedido da própria pessoa, nunca turno de automação. A troca no começo do turno mantém o id da execução, e o e2e prova o corte com o outro motor.
+- Marcado ao lado: continuação depois do limite de uso, quando o turno parado tinha palavras de mensageiro; desfazer uma exclusão devolve a marca; backup leva a marca.
+- `wait` não leva autor à execução, e `check-back` guarda a origem com a marca: nenhum dos dois precisou mudar.
+- P12 (avisado à exec-84b): o cartão de ligar canal de entrada não pode ser respondido pelo mensageiro sem passar a origem, porque o sim tira a marca.
+- A trava de forma do banco dos canais de entrada recebeu valor novo, com a versão 3 mantida: as colunas entram onde faltam e nenhum canal se perde (testado com um arquivo sem elas).
