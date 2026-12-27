@@ -1,7 +1,8 @@
 // The server's side of the agent_link tool: who is behind the turn, the words each side reads and the internal route.
-import type { LinkAbility, LinkPolicy } from "../../shared/agent-link.ts";
+import type { LinkAbility, LinkEnd, LinkPolicy } from "../../shared/agent-link.ts";
 import { defaultBotPerson } from "../../shared/default-bot.ts";
 import { pointFile } from "../agent-links/files.ts";
+import { newlyPaused } from "../agent-links/pauses.ts";
 import { createLinkTool, type LinkNews, type LinkSaid, type LinkToolDeps, type LinkTurn } from "../agent-links/tool.ts";
 import { noticeTool, type ChatNoticeKey } from "../chat-notices.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
@@ -9,6 +10,7 @@ import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { PASS } from "../routes/table.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import type { BotRecord, Message } from "../store.ts";
+import type { AutomationEvent } from "./automation-notices.ts";
 import { linkFacts, type LinkFactsDeps } from "./agent-link-facts.ts";
 
 export const AGENT_LINKS_PATH = "/api/internal/agent-links";
@@ -130,9 +132,22 @@ export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
     },
   };
   const tool = createLinkTool(toolDeps);
+  const endName = (end: LinkEnd) => (end.kind === "person" ? person(end.id)?.name
+    : end.kind === "bot" ? bot(end.id)?.name : deps.org?.read().units.get(end.id)?.name) ?? end.id;
+
+  /** The links that just lost who granted them, as the paused automations are told (automation-notices.ts). */
+  const paused = (): AutomationEvent["items"] => newlyPaused(deps.store, facts, Date.now()).map(({ link, grantor }) => {
+    const author = facts.keyOfPerson(grantor);
+    return {
+      kind: "agent-link", id: link.id, name: `${endName(link.from)} → ${endName(link.to)}`,
+      botId: link.to.kind === "bot" ? link.to.id : "", ...(author ? { author } : {}),
+      reason: facts.personActive(grantor) ? "author-lacks-access" : "author-inactive",
+    };
+  });
 
   return {
     announce: tool.announce,
+    paused,
     /** Inside index.ts's /api/internal/ block: the bot, the conversation and the turn are the capability's. */
     async internal(ctx: {
       method: string; path: string; res: Parameters<Json>[0]; json: Json; turn: LinkTurn; readBody(): Promise<unknown>;
