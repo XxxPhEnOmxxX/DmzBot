@@ -42,6 +42,8 @@ const registry = () => ({
   },
 });
 
+/** The bots each person does not see. */
+let unseen: Map<string, Set<string>>;
 /** The whole tree, arranged by who holds the structure. */
 const tree = (allowed: boolean) => {
   const units = host.units();
@@ -51,7 +53,7 @@ const tree = (allowed: boolean) => {
 const stored = () => {
   const people = createPeopleDirectory(identity.db), idOf = (key: string) => people.byKey(key)!.id;
   const family = arrangeFamily({ layout: createLayout(identity.db), transaction: (work) => host.transaction(work), tree: (viewer) => tree(host.hasStructure(viewer.person)) });
-  return { changes: createChanges(identity.db), personId: idOf, arranging: () => ({ family, viewer: (key: string) => ({ person: key }) as StudioViewer }) };
+  return { changes: createChanges(identity.db), personId: idOf, studio: () => ({ family, viewer: (key: string) => ({ person: key, visible: { bot: (id: string) => !unseen.get(key)?.has(id) } }) as unknown as StudioViewer }) };
 };
 const kept = () => identity.db.prepare('SELECT "by", via, bot_id, operations, undone_at FROM org_changes ORDER BY rowid').all().map((row) => ({ by: row.by, via: row.via, bot: row.bot_id, operations: JSON.parse(String(row.operations)), undone: row.undone_at !== null }));
 
@@ -61,6 +63,7 @@ beforeEach(() => {
   messages = [];
   bots = [{ id: "till", name: "Caixa" }, { id: "locked", name: "Cofre" }, { id: "own", name: "DmzBot", defaultBot: { person: "x" } }];
   staged.clear();
+  unseen = new Map();
   gains = () => [];
   under = () => [];
   const org = createOrg(identity.db);
@@ -525,4 +528,36 @@ it("takes no operation of a channel, of a resource, nor of the person's own bot"
   for (const op of ["create_channel", "bind_channel", "release_resource", "pause", "set_preferences", "app_settings"]) {
     expect(() => submit(boss, [{ op, group: "Sul" }]), op).toThrow(expect.objectContaining({ name: "OrgSetupError", status: 400 }));
   }
+});
+
+describe("a bot the person does not see", () => {
+  /** What the bot is told, for a name that is there and one that is not. */
+  const told = (who: { key: string }, operation: (bot: string) => object, bot: string, owner: string | null = null) => {
+    try { submit(who, [operation(bot)], owner); } catch (error) { const { name, message, code, status } = error as Error & { code?: string; status?: number }; return { name, message, code, status }; }
+    throw new Error("it was not refused");
+  };
+  const operations: [string, (bot: string) => object][] = [
+    ["move_bot", (bot) => ({ op: "move_bot", bot, group: "Sul" })],
+    ["set_coordinator", (bot) => ({ op: "set_coordinator", group: "Sul", bot })],
+  ];
+  it.each(operations)("is answered by %s as one that does not exist, by name or id, for the person and for the bot's owner", (_op, operation) => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    const sul = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, sul, gina.id, "responsible");
+    unseen.set(gina.key, new Set(["till", "locked"]));
+    for (const bot of ["Caixa", "till", "Cofre", "locked"]) expect(told(gina, operation, bot), bot).toEqual(told(gina, operation, "Nada"));
+    expect(told(boss, operation, "Caixa", gina.key)).toEqual(told(boss, operation, "Nada", gina.key));
+    expect([messages, kept()]).toEqual([[], []]);
+  });
+
+  it("does not make the name of one they see ambiguous, and is asked again at the yes", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    host.setPerson(boss.key, host.createUnit(boss.key, { name: "Sul" }).id, gina.id, "responsible");
+    bots.push({ id: "other-till", name: "Caixa" });
+    unseen.set(boss.key, new Set(["other-till"]));
+    const asked = submit(boss, [{ op: "move_bot", bot: "Caixa", group: "Sul" }]);
+    unseen.set(boss.key, new Set(["till", "other-till"]));
+    expect(requests.respond({ threadId: "t1", requestId: asked.requestId, behavior: "allow", person: boss.key })).toMatchObject({ body: { outcome: "rejected" } });
+    expect(bots.map((bot) => bot.unitId)).toEqual([undefined, undefined, undefined, undefined]);
+  });
 });

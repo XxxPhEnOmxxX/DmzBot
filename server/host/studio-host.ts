@@ -82,7 +82,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
     }),
     links: async (auth) => ({ links: (await links.views(auth))?.links ?? [], ends: links.ends, personalOwner: links.personalOwner }),
   };
-  const { host, bots, language, changed, placed, hasContext, arrangeWith } = org.studio;
+  const { host, bots, language, changed, placed, hasContext, forBots } = org.studio;
   const impact = createImpact({
     units: () => identity.org.read().units,
     bots: placed,
@@ -98,10 +98,10 @@ export function createStudioHost({ store, identity, visible, resources, computer
     language,
   });
   const arranging = arrangeFamily({ layout: identity.studio.layout, tree: (viewer) => readStructure(viewer, studio), transaction: host.transaction, language });
-  arrangeWith({
+  forBots({
     family: arranging,
     /** Security: a person who asks through a bot has no session here, so what they read and may do is their profile's as it
-     * is now. It serves the reading of the tree alone, and nobody inactive has one. */
+     * is now. It serves what they read alone, and nobody inactive has one. */
     viewer(key) {
       const who = identity.people.byKey(key), permissions = identity.people.permissionsOf(key);
       if (!who || !permissions) return null;

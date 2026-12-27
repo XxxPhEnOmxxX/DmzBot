@@ -29,7 +29,8 @@ export interface InternalOrgDeps {
   /** Records the refusal and tells the responsible (server/host/agent-denials.ts). */
   deny(turn: OrgTurn): void;
   changed(): void;
-  bots(): Parameters<typeof orgCatalog>[2];
+  /** The ones this person sees. */
+  bots(person: string): Parameters<typeof orgCatalog>[2];
   decided(turn: OrgTurn, result: { requestId: string; detail: string; applied: boolean }): void;
 }
 
@@ -76,7 +77,7 @@ export function createInternalOrgRoutes({ org, requests, turn, deny, changed, de
       if (about !== null) return void readGroup(now, about, res, json, (person, id) => ({ context: org.context(person, id).text }));
       if (starts !== null) return void readGroup(now, starts, res, json, (person, id) => ({ defaults: org.defaults(person, id).own }));
       if (now.chief) return PASS;
-      return now.actor && org.managesAny(now.actor) ? void json(res, 200, { groups: orgCatalog(org, now.actor, bots()) }) : void json(res, 403, { error: NOT_MANAGER });
+      return now.actor && org.managesAny(now.actor) ? void json(res, 200, { groups: orgCatalog(org, now.actor, bots(now.actor)) }) : void json(res, 403, { error: NOT_MANAGER });
     }
     if (method !== "POST" || path !== "/api/internal/team-setup-requests") return PASS;
     const body = await readBody() as { plan?: unknown } | null;

@@ -176,7 +176,11 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       if (bot && before && (before.unitId !== at.unitId || before.subgroups !== at.subgroups)) recordByAgent(person, bot, before, at);
     },
   };
-  let arranging: ReturnType<OrgSetupRequestsDeps["arranging"]> = null;
+  let studio: ReturnType<OrgSetupRequestsDeps["studio"]> = null;
+  const botsSeenBy = (person: string) => {
+    const visible = studio?.viewer(person)?.visible;
+    return visible ? deps.store().bots.filter((bot) => visible.bot(bot.id)) : [];
+  };
   const requests = createOrgSetupRequests({
     org: host,
     changes: {
@@ -185,7 +189,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       undone: (id, by) => deps.identity.studio.changes.undone(id, by),
     },
     personId: (person) => deps.identity.people.byKey(person)!.id,
-    arranging: () => arranging,
+    studio: () => studio,
     bots: orgBots,
     language: deps.language,
     store: {
@@ -424,8 +428,8 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     /** What the Studio's operations (studio-host.ts) take from here. */
     studio: {
       host, bots: orgBots, language: deps.language, changed: told,
-      /** Once, by the Studio's host: from then on a bot arranges too. */
-      arrangeWith: (next: NonNullable<typeof arranging>) => { arranging = next; },
+      /** Once, by the Studio's host: from then on a bot arranges, and finds the bots its person sees. */
+      forBots: (next: NonNullable<typeof studio>) => { studio = next; },
       /** Every bot, where the plan being run would leave it. */
       placed: () => deps.store().bots.map((bot) => (staged.has(bot.id) ? { ...bot, unitId: staged.get(bot.id) ?? undefined } : bot)),
       hasContext: (unitId: string) => Boolean(contexts.read(unitId)?.text.trim()),
@@ -451,7 +455,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
         };
       };
       return createInternalOrgRoutes({
-        org: host, requests, turn, changed, bots: () => deps.store().bots, readBody: call.readBody,
+        org: host, requests, turn, changed, bots: botsSeenBy, readBody: call.readBody,
         deny: () => deps.denials.deny(call.capability, "org.manage", "actor-lacks", "POST /api/internal/team-setup-requests"),
         decided: ({ botId, thread }, { requestId, detail, applied }) => appendDecision(deps.dataDir, {
           threadId: thread, requestId, botId, tool: "set_up_org", summary: detail, decision: applied ? "auto-approved" : "card-shown", source: applied ? "profile" : "no-grant",
@@ -460,7 +464,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     },
     /** The `groups` of a lead's catalog, when its person manages any. */
     catalog(actor: string | undefined) {
-      return actor && deps.identity.people.isActive(actor) && host.managesAny(actor) ? orgCatalog(host, actor, deps.store().bots) : undefined;
+      return actor && deps.identity.people.isActive(actor) && host.managesAny(actor) ? orgCatalog(host, actor, botsSeenBy(actor)) : undefined;
     },
     answer: (args: { threadId: string; requestId: string; behavior: string; auth: RequestAuth }) => {
       const answered = requests.respond({ ...args, person: askerOf(args.auth) });

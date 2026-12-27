@@ -119,4 +119,13 @@
 - `arrange` usa os ids da leitura (`unit:<id>`, `bot:<id>`, `company`), a mesma operação da tela; sem `after`, vai para o primeiro lugar, porque engines estritas tiram o nulo. Vai sozinho no plano.
 - Quem pede pelo bot não tem sessão: a árvore é lida com as permissões do perfil da pessoa naquele momento, e só para arrumar. Pessoa inativa é recusada. O dono do bot limita igual.
 - `arrange` só aparece na resposta de `group_setup` sem operações: a definição que cada turno carrega não mudou.
-- **Fica como hoje, para decidir depois:** pelo bot, mover um bot que a pessoa não vê é recusado por falta de permissão, e pela tela é respondido como inexistente. Pelo bot, então, dá para saber que existe um bot com aquele nome.
+- Mover pelo bot um bot que a pessoa não vê era recusado por falta de permissão, o que revelava que ele existe. Corrigido em seguida (seção abaixo).
+
+## Correção — o bot não revela o que a pessoa não vê (aprovada pelo Chefe)
+
+- Vermelho: três testes de unidade (mover e coordenar respondiam diferente para bot escondido e bot inexistente; o nome repetido por um bot escondido tornava o outro impossível de achar). O e2e parou no preparo na primeira rodada; com a lista de bots desfeita, ele falha pelo nome vazado.
+- `move_bot` e `set_coordinator` pelo bot usam agora a mesma visão da tela, também para o dono do bot, no sim do cartão e no desfazer. Sem essa visão ligada, nenhum bot é encontrado.
+- A lista de setores que o bot recebe nomeava os bots de um setor sem responsável a quem só tem `org.manage`. Agora traz só os que a pessoa vê.
+- Varridas e sem mudança: `arrange` já respondia como inexistente; `add_person` e `remove_person` foram corrigidas na F10; as de contexto, padrões, criar, mudar e arquivar só citam setores, que toda pessoa conectada vê.
+- Igual na tela e no bot, e não mudado: arquivar um setor que ainda tem bots é recusado dizendo que ele não está vazio, sem dizer quais.
+- As linhas do cartão do bot que dizem o que um bot ganha ao entrar num setor citam o recurso a quem move. Não é recusa e já era assim; na tela essas linhas não saem.

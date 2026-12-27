@@ -43,8 +43,9 @@ export interface OrgSetupRequestsDeps {
   changes: Pick<Changes, "recordChange" | "find" | "undone">;
   /** The id of who has this key. */
   personId(person: string): string;
-  /** Arranging, with the tree as a person reads it; null where there is none. The Studio's host makes it, after this one. */
-  arranging(): { family: ArrangeFamily; viewer(person: string): StudioViewer | null } | null;
+  /** What the Studio's host makes, after this one: arranging, and what a person sees now. Null until then, when no bot is
+   * seen by anyone. */
+  studio(): { family: ArrangeFamily; viewer(person: string): StudioViewer | null } | null;
   /** The language of the person the card is for. */
   language?(person: string): string | undefined;
 }
@@ -63,7 +64,7 @@ interface Submit {
 type Answer = { status: number; body: Record<string, unknown> };
 type Undone = { claimed: false } | { claimed: true; state: "undone" | "already_undone" } | { claimed: true; state: "invalid"; error: string; status: number; stale?: true };
 
-export function createOrgSetupRequests({ org, bots, store, changes, personId, arranging, language }: OrgSetupRequestsDeps) {
+export function createOrgSetupRequests({ org, bots, store, changes, personId, studio, language }: OrgSetupRequestsDeps) {
   const sayTo = (person: string) => {
     const spoken = language?.(person);
     return (key: ServerLineKey, params?: Record<string, string>) => serverLine(spoken, key, params);
@@ -72,7 +73,7 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, ar
 
   /** Arranging with what this person may, its refusals said as the others are. */
   function arrange<T>(person: string, work: (family: ArrangeFamily, viewer: StudioViewer) => T): T {
-    const made = arranging(), viewer = made?.viewer(person);
+    const made = studio(), viewer = made?.viewer(person);
     if (!made || !viewer) throw new OrgError("denied");
     try {
       return work(made.family, viewer);
@@ -82,11 +83,16 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, ar
       throw new OrgSetupError(error.message, status, line);
     }
   }
+  /** Security: a bot the person does not see is answered like one that does not exist, as at the screen. */
+  const seenBy = (person: string) => {
+    const visible = studio()?.viewer(person)?.visible;
+    return (botId: string): boolean => visible?.bot(botId) === true;
+  };
   const rehearse = (person: string, operations: readonly Operation[]): FamilyOutcome | Outcome => (operations.some(isArrange)
-    ? arrange(person, (family, viewer) => family.rehearse(viewer, operations, "bot")) : groups.rehearse(person, operations as OrgOperation[], "bot"));
+    ? arrange(person, (family, viewer) => family.rehearse(viewer, operations, "bot")) : groups.rehearse(person, operations as OrgOperation[], "bot", { sees: seenBy(person) }));
   const run = (person: string, operations: readonly Operation[], record: (outcome: FamilyOutcome | Outcome) => void): void => {
     if (operations.some(isArrange)) arrange(person, (family, viewer) => family.run(viewer, operations, record, "bot", personId(person)));
-    else groups.run(person, operations as OrgOperation[], "bot", { record });
+    else groups.run(person, operations as OrgOperation[], "bot", { sees: seenBy(person), record });
   };
   /** Runs them and keeps the change, in one transaction; what was already so leaves none. */
   function apply(person: string, botId: string, operations: readonly Operation[]): { undo?: Operation[]; change?: string } {
