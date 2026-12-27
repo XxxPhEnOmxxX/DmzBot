@@ -282,6 +282,19 @@ describe("a resource released to a group", () => {
     expect(grants.gains("inParent", ["parent"], ["child", "parent"])).toEqual([mail]);
     expect(grants.gains("inChild", ["child", "parent"], [])).toEqual([]);
   });
+
+  it("names what leaving a group would take from a bot: only what it keeps no other way", () => {
+    const { grants } = grouped();
+    grants.grant(erp, groupTarget("parent"), "p1");
+    grants.grant(mail, groupTarget("child"), "p1");
+    grants.grant(appResource("slack"), "all", "p1");
+    grants.grant(appResource("slack"), groupTarget("child"), "p1");
+    expect(grants.losses("inChild", ["child", "parent"], [])).toEqual([mail, erp]);
+    expect(grants.losses("inChild", ["child", "parent"], ["parent"])).toEqual([mail]);
+    expect(grants.losses("loose", [], ["child", "parent"])).toEqual([]);
+    grants.grant(mail, botTarget("inChild"), "p1");
+    expect(grants.losses("inChild", ["child", "parent"], [])).toEqual([erp]);
+  });
 });
 
 describe("resource_grants, schema 7", () => {
