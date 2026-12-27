@@ -565,6 +565,20 @@ describe("moving a whole group inside another", () => {
     expect(writesOf()).toEqual([expect.objectContaining({ path: "/api/org/units/u2" })]);
   });
 
+  it.each([{ gains: [] }, { gains: ["crm"] }])("says that something they can't see changes, besides $gains", async ({ gains }) => {
+    const units = two();
+    units.units.push({ id: "u3", parentId: null, name: "Norte", label: "", defaultLevel: "chat", manages: true });
+    serve(units, [{ match: "/api/org/units/u2/gains?parent=u3", body: { gains, hidden: true } }, moveCaixaToTop]);
+    await mount();
+    await open("Caixa");
+    await choose("Inside", "u3");
+    await click(buttonText(host, "Save"));
+    expect(dialog()!.textContent).toContain("Something else changes, something you can't see.");
+    expect(dialog()!.textContent!.includes("also get")).toBe(gains.length > 0);
+    await click(buttonText(document.body, "Cancel"));
+    expect(writesOf()).toEqual([]);
+  });
+
   it("saves at once when nothing is gained", async () => {
     const units = two();
     units.units.push({ id: "u3", parentId: null, name: "Norte", label: "", defaultLevel: "chat", manages: true });

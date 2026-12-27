@@ -73,6 +73,10 @@ export const namesOf = (names: readonly string[], say: Say): string => (names.le
 
 const only = <T>(these: readonly T[], those: readonly T[]): T[] => these.filter((one) => !those.includes(one));
 
+/** Security (P4): whether the viewer reads what this bot has. What it gains or loses is named to nobody else. */
+export const readsBot = ({ person, auth, visible }: ImpactViewer, bot: OwnedBot & { id: string }): boolean =>
+  visible.bot(bot.id) && (may(auth, "bots.manage") || visible.responsibleFor(bot.id) || botOwner(bot) === person);
+
 export function createImpact<Bot extends ImpactBot>(deps: ImpactDeps<Bot>) {
   /** The groups whose people the bot's group gives it to, with their level, and those whose responsibles manage it. */
   function audience(bot: Bot, units: Units) {
@@ -86,8 +90,7 @@ export function createImpact<Bot extends ImpactBot>(deps: ImpactDeps<Bot>) {
   function effects(viewer: ImpactViewer, before: Bot, after: Bot, was: Units, is: Units, say: Say): Effect[] {
     const found: Effect[] = [];
     const nameOf = (unitId: string) => is.get(unitId)?.name ?? "";
-    const settings = may(viewer.auth, "bots.manage") || viewer.visible.responsibleFor(before.id) || botOwner(before) === viewer.person;
-    const told = viewer.visible.bot(before.id) && settings;
+    const told = readsBot(viewer, before);
     const add = (gain: boolean, family: string, text: Effect["text"], readable = true, meaning: StudioMeaning = "granted") =>
       void found.push({ gain, family, meaning, readable: told && readable, text });
     const applies = (gain: boolean, family: string, what: string, readable?: boolean) =>

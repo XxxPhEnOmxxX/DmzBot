@@ -21,7 +21,7 @@ import type { ChannelsDeps } from "../studio/channels.ts";
 import { arrangeFamily } from "../studio/arrange-operations.ts";
 import type { Changes } from "../studio/changes.ts";
 import { groupFamily } from "../studio/group-operations.ts";
-import { createImpact } from "../studio/impact.ts";
+import { createImpact, readsBot } from "../studio/impact.ts";
 import type { Layout } from "../studio/layout.ts";
 import { createOperations } from "../studio/operations.ts";
 import { resourceFamily } from "../studio/resource-operations.ts";
@@ -106,6 +106,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
   const arranging = arrangeFamily({ layout: identity.studio.layout, tree: (viewer) => readStructure(viewer, studio), transaction: host.transaction, language });
   forBots({
     family: arranging, impact,
+    reads: (auth, bot) => readsBot({ person: personKey(auth.session), auth, visible: visible(auth) }, bot),
     /** Security: a person who asks through a bot has no session here, so what they read and may do is their profile's as it
      * is now. It serves what they read alone, and nobody inactive has one. */
     viewer(key) {
