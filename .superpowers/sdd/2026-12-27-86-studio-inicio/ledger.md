@@ -39,3 +39,13 @@
 - `src/styles.css` não mudou: as animações que já existem bastam.
 - Conferido em Chrome real, com página temporária não versionada, em Marinho e Marfim, em pt-br, nos níveis 2 e 3: marcas, balões e rostos. Em repouso, zero quadros nos seis estados parados; um gesto desenha de 4 a 19 quadros e para.
 - **Para quem liga (S3 e S8):** `<BotAvatar {...mascotOf(bot, state)} surface="map" rest gesture={turno.id === bot.id ? turno.gesture : undefined} />`; um `BotWatch` por bot da leitura; `happenings.connected(state.connected)`; `useIdleGesture` recebe só os bots prontos e à vista, do nível 3 em diante.
+
+## S5 — teclado, busca e minimapa
+
+- **Primeira parte, só funções puras** (`keys.ts` e `search.ts`), adiantada por ordem do Chefe enquanto a S3 não entra. Vermelho: os dois testes falham por módulo inexistente. Depois, verdes. Faltam a parada de Tab, os componentes, o minimapa e a ordem do Esc.
+- **Setas seguem o desenho**, e não o sentido da leitura: a disposição não espelha em RTL, então a seta para a direita vai sempre para a direita da tela. Um teste compara cada passo com as posições de `layoutTree` e confere que todo nó é alcançável.
+- Para cima e para baixo andam só entre irmãos, como diz a spec. Os filhos da empresa andam dentro do próprio lado; passa-se ao outro pela empresa.
+- Ramo fechado: a seta para fora devolve `null`. Abrir fica com o componente, que precisa de um gesto de teclado para abrir o ramo de um bot, porque nele o Enter abre o chat.
+- **Nó que saiu do desenho** (sumiu da leitura ou o ramo fechou): a tecla leva ao lugar desenhado mais próximo acima dele (`shownKey`).
+- **Busca:** devolve lugares, então quem está em dois setores aparece duas vezes. Ignora acento e caixa dos dois lados e pede todas as palavras. Ordem: nome inteiro, começo do nome, começo de palavra, resto; no empate, a estrutura antes dos recursos. O nome de família não entra, porque é código.
+- **A mais que o plano escreve:** `shownKey`, `placeInTree` (nível, posição e total pela árvore) e `branchTo` (o que abrir para o nó aparecer).
