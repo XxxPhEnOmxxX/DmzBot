@@ -60,7 +60,7 @@ export interface QuotaSwitchDeps {
 export interface QuotaSwitch {
   /** Never rejects. Nothing moves to a backup before `settled` resolves: until the turn's conversation has settled, and
    * its send to the engine has returned, it still reads busy, and a busy conversation's model cannot change. */
-  turnFailed(bot: BotRecord, event: SettledTurn, internal: boolean, settled?: Promise<unknown>): Promise<Message | null>;
+  turnFailed(bot: BotRecord, event: SettledTurn, internal: boolean, settled?: Promise<unknown>): Promise<"again" | null>;
   /** Never throws. */
   turnSucceeded(bot: BotRecord, threadId: string): void;
   /** Null when `requestId` is not an open quota card of this thread. "unavailable": refused, and the offer stays open. Never rejects. */
@@ -166,7 +166,7 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
   /** Moves the thread to `selection` and sends the person's message that hit the limit (or met a signed-out AI) again
    * there; null once it does, else why that AI cannot take it now. No await from the readiness check to the resend: the
    * gate, the switch and the resend see one state. */
-  const continueOn = async (botId: string, threadId: string, selection: ModelSelection, request: QuotaRequest, build: { stale: boolean; from: ModelSelection; ran: boolean }, resetsAt?: number,
+  const continueOn = async (botId: string, threadId: string, selection: ModelSelection, request: QuotaRequest, build: { stale: boolean; from: ModelSelection; ran: boolean; goesOn: boolean }, resetsAt?: number,
     scope: TakeoverScope = "engine"): Promise<Omit<SkippedBackup, "selection"> | null> => {
     const engines = deps.registry.instances();
     const engine = engines.find((candidate) => candidate.instanceId === selection.instanceId);
@@ -194,7 +194,7 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
     const original = held ? undefined : resendable(store, threadId, request.messageId);
     if (held === "ran") notice(threadId, `switched to ${name}. Part of your request had already run, so it was not sent again. Send what is still to do.`, false, false, { key: "chat.notice.backupAlreadyRan", params: { name } });
     else if (held === "card") notice(threadId, `switched to ${name}. Your request waits on a card above and continues on ${name} once you act on it.`, true, false, { key: "chat.notice.backupCardWaiting", params: { name } });
-    else if (held === "runtime") notice(threadId, `switched to ${name}. Your request is still under way here and continues on ${name}.`, true, false, { key: "chat.notice.backupRequestUnderWay", params: { name } });
+    else if (held === "runtime") { build.goesOn = true; notice(threadId, `switched to ${name}. Your request is still under way here and continues on ${name}.`, true, false, { key: "chat.notice.backupRequestUnderWay", params: { name } }); }
     else if (held === "busy") notice(threadId, `switched to ${name}. This conversation is working, so your message was not sent again.`, true, false, { key: "chat.notice.backupConversationBusy", params: { name } });
     else if (held === "question") {
       notice(threadId, `switched to ${name}. A teammate's question is waiting for your answer in this conversation, so your message was not sent again. Answer it, then send your message again.`, false, false, { key: "chat.notice.backupQuestionWaiting", params: { name } });
@@ -204,6 +204,7 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
       notice(threadId, `continuing on ${name} ${why}`, true, false, { key: scope === "signed-out" ? "chat.notice.backupContinuingSignedOut" : "chat.notice.backupContinuingLimit", params: { name, engine: nameOf(current) } });
       try {
         await deps.resend(botId, threadId, original, original.replyToId ? store.messagesFor(threadId).find((message) => message.id === original.replyToId) : undefined, spokenLineFields(original.via, original.callId));
+        build.goesOn = true;
       } catch (error) {
         if (store.taskByThread(botId, threadId)) notice(threadId, `could not continue on ${name}: ${(error instanceof Error ? error.message : String(error)).slice(0, 200)}`, false, false, { key: "chat.notice.backupCouldNotContinue", params: { name, error: (error instanceof Error ? error.message : String(error)).slice(0, 200) } });
       }
@@ -215,7 +216,7 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
    * first AI that can take it, the person hears once for this stretch what carries on meanwhile (a sign-out also in this
    * conversation, where signing in fixes it), and the AI's later turns go there too until the limit resets or it is
    * signed in again (the turn start's own check). */
-  const turnFailed = async (bot: BotRecord, event: SettledTurn, internal: boolean, settled?: Promise<unknown>): Promise<Message | null> => {
+  const turnFailed = async (bot: BotRecord, event: SettledTurn, internal: boolean, settled?: Promise<unknown>): Promise<"again" | null> => {
     const { threadId } = event;
     try {
       // Read before any await: the record is this turn's only now.
@@ -246,7 +247,7 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
         tell(backups[0]);
         return null;
       }
-      const build = { threadId, stale: false, from, ran: false };
+      const build = { threadId, stale: false, from, ran: false, goesOn: false };
       building.add(build);
       try {
         await settled;
@@ -260,7 +261,7 @@ export function createQuotaSwitch(deps: QuotaSwitchDeps): QuotaSwitch {
           const why = await continueOn(bot.id, threadId, selection, request, build, resetsAt, scope);
           if (!why) {
             tell(selection);
-            return null;
+            return build.goesOn ? "again" : null;
           }
           skipped.push({ selection, ...why });
         }
