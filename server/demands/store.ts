@@ -26,6 +26,7 @@ const demandSchema = z.object({
     quote: z.string().optional(),
     onBehalfOf: z.string().optional(),
   }),
+  rootLine: z.object({ origin: z.enum(["person", "room", "item", "contact", "group"]), id: z.string().min(1).nullable() }).nullable().optional(),
   owes: z.enum(DEMAND_OWERS),
   person: z.string().min(1).nullable(),
   title: z.string().max(DEMAND_LIMITS.title).refine(title => title.trim() !== "", { message: "must not be empty" }),
@@ -298,7 +299,7 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
         const current = existing(id);
         if (current.version !== version) throw new DemandConflictError(id, version, current.version);
         const status = patch.status ?? current.status;
-        const demand = valid({ ...current, ...patch, version: version + 1, updatedAt: event.at,
+        const demand = valid({ ...current, ...patch, rootLine: current.rootLine, version: version + 1, updatedAt: event.at,
           closedAt: isClosed(status) ? current.closedAt ?? event.at : null });
         statements.update.run(...columns(demand));
         writeEvent(demand, event);

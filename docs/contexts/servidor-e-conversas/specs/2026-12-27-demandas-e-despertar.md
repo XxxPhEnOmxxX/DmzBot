@@ -50,6 +50,7 @@ O ciclo de vida entre bots (`runtime.db`) já registra cada **execução**: um t
 | dono | um bot, ou ninguém (R5 Q3) |
 | grupo | quando foi endereçada a um grupo (R5 Q2) |
 | quem pediu | pessoa, bot, canal ou rotina, com a origem do ciclo atual |
+| linha de origem | a linha por onde o trabalho entrou (item, contato, grupo ou nenhuma), herdada pelo que for repassado e nunca alterada; as proteções dessa linha valem também no turno despertado |
 | quem deve o passo | `bot`, `person` ou `outside` (R3 Q2) |
 | título e “o que falta” | até 120 e 400 caracteres; conteúdo da chave |
 | tipo | rótulo curto, vindo da configuração do processo, como na 82 (R4 Q6) |
