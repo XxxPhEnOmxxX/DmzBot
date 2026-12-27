@@ -128,3 +128,85 @@ Perguntas seguintes da mesma rodada, feitas conforme as executoras voltaram. Res
 - **50, limite de idas e voltas para agente de fora:** descartada. Resposta literal às perguntas P1 a P3 do plano: “Não quero essa funcionalidade de agente de fora”. Ver a [50](../registro/2026-12-27-50.md).
 - **07, 31, 38, 39, 40, 41 e 56:** descartadas. Resposta literal, depois da lista das sete mudanças ainda não entregues: “Descarte todas essas mudanças abertas” (2026-12-27). A 41 já tinha o plano aprovado e estava em execução; foi interrompida sem nada entrar na `main`.
 - **Direção de produto (2026-12-27):** “Não vai existir agente de ia de fora, não vamos ter nenhum tipo de api externa que irá interagir diretamente com os bots hoje a unica forma de uma ferramenta interagir com os bots será por meio dos canais”. A retirada do que já existe (agente de fora, API do bot e o que mais o usuário confirmar) ainda não tem mudança registrada nem alcance decidido.
+
+## Achados da execução
+
+Tudo o que as executoras anotaram fora do escopo, nos registros e nos pull requests #749 a #801. A: resolvido por outra mudança; B: descartado, com o motivo; C: defeito ou brecha, mudança nova; D: pede decisão do usuário. As trilhas das mudanças novas são propostas.
+
+| Achado | Origem | Destino |
+| --- | --- | --- |
+| Pi: computador montado agia sem passar pelo mandato. | 01 | A: resolvido na [49](../registro/2026-12-27-49.md) |
+| Pi: confirmação de MCP próprio julgada como ação nativa. | 01 | A: resolvido na [49](../registro/2026-12-27-49.md) |
+| O sim do mandato dado depois do prazo do motor não alcança a chamada e o turno é interrompido. | 01, 49 | D: [74](../registro/2026-12-27-74.md) |
+| A pausa da chave da API se desfaz sozinha se o autor recupera o acesso, e outro editor do bot pode assumir. | 02 | B: descartado, o usuário aceitou o desvio (Q5 da segunda rodada). |
+| Chave da API sem autor registrado não pausa. | 02 | B: descartado, só nasce fora de sessão de pessoa e não há instalação antiga. |
+| O limite de idas e voltas não acumula para agente de fora, e se um objetivo de grupo vale como um pedido só. | 03 | B: descartado, o usuário não quer a funcionalidade de agente de fora ([50](../registro/2026-12-27-50.md), PR #801). |
+| O contador de idas e voltas fica em memória; passos de objetivo e retornos próprios contam à parte. | 03 | B: descartado, é o desenho anotado; o check-back ganhou limite próprio na 21. |
+| Retomar todos depois de um arquivo de pausa ilegível perde as pausas por nome, e o arquivo não é relido com o servidor no ar. | 04 | B: descartado, limite aceito: a cópia guarda as pausas e o caso exige arquivo corrompido. |
+| Reexecução de rotina após falha que não é reinício não conferia ações para fora. | 06 | A: resolvido na [51](../registro/2026-12-27-51.md) |
+| Frase de rotina cortada por reinício fica em inglês. | 06 | C: [76](../registro/2026-12-27-76.md) |
+| Consulta longa é cancelada, tabelas temporárias se perdem e banco criado durante o backup entra cru. | 08 | B: descartado, limites da cópia consistente, anotados no registro. |
+| Instalação já feita precisa rodar o instalador de novo para o aviso de backup. | 08 | B: descartado, não há instalação em produção. |
+| Backup, socket, `OnFailure=` e rotação de log não foram provados em host com Docker e systemd. | 08, 22 | B: descartado, é verificação, não defeito achado; cabe à atualização do ambiente de testes e ao gate do fim da fila (Q20). |
+| Aviso de backup falho não vai para a caixa de entrada, como a Q14 pede. | 08 | D: [73](../registro/2026-12-27-73.md) |
+| O trecho que descarta a escolha “Quem pode usar” no novo bot não tem caminho até ele. | 09 | C: acrescentado à [31](../registro/2026-12-27-31.md) |
+| Falha de leitura de webhooks, agentes externos e calendário ainda cai em vazio. | 10 | C: [66](../registro/2026-12-27-66.md) |
+| Cartão sem `requestId` em sala não envia resposta. | 11 | C: [76](../registro/2026-12-27-76.md) |
+| Se só a gravação do cartão falha, ele fica respondido; `/read` segue silencioso. | 11 | B: descartado, reabrir mandaria a resposta duas vezes, e leitura confirmada não é ação da pessoa. |
+| Automações de evento de app já criadas continuam listadas e o código fica. | 12 | B: descartado, decisão Q24. |
+| Biblioteca de skills, memória de grupo e da equipe, login pelo cartão e mudanças pelo bot não deixam auditoria. | 14 | C: [63](../registro/2026-12-27-63.md) |
+| Setup de bot da equipe é auditado para quem quer que mude, inclusive o dono. | 14 | B: descartado, aceito pelo usuário (Q9 da segunda rodada). |
+| Segredo com id de outro computador aparece como criado mesmo quando substitui. | 14 | C: [63](../registro/2026-12-27-63.md) |
+| Ligações e destinos de canal ficam apontando para bot apagado. | 15 | A: resolvido na [55](../registro/2026-12-27-55.md) |
+| O id do bot apagado fica na lista de segredos do cofre, em check-backs pendentes e no registro de runtime externo da configuração. | 55 (PR #800) | B: descartado, são referências a um bot que não existe mais; o check-back falha ao vencer e nada dá acesso a outro bot. |
+| Coordenação segura o dono sempre, e canal com destino num grupo inteiro não segura o bot. | 15 | B: descartado, escolha de desenho anotada: o grupo segue com os outros bots. |
+| Linhas órfãs antigas e revisões antigas de canal guardam o id do bot apagado. | 15, 55 | B: descartado, não há instalação em produção, e o destino volta apenas como desligado. |
+| Grupo com bots e outros membros pode ficar sem responsável; a recusa não olha os grupos acima. | 16 | B: descartado, regra decidida (Q769, ADR 0014), e o caso agora é avisado. |
+| Mover ou criar bot em grupo exige só alguém na lista de responsáveis. | 16 | B: descartado, o aviso de órfãos cobre o grupo sem responsável ativo. |
+| Manipuladores de erro próprios e erros sem `status` não foram auditados. | 17 | C: [64](../registro/2026-12-27-64.md) |
+| Recibos de comando nunca são apagados. | 18 | D: [70](../registro/2026-12-27-70.md) |
+| Abrir bot ou trocar de conversa entrega o histórico inteiro. | 18 | D: [71](../registro/2026-12-27-71.md) |
+| Uso no `result` de uma interrupção provado só com o Claude falso. | 19 | C: [68](../registro/2026-12-27-68.md) |
+| Turno cortado fica sem custo quando o CLI não informa um. | 19 | B: descartado, sem dado do fornecedor não há custo a gravar. |
+| Chamada de decisor que falha ou estoura o prazo não gera linha; fornecedor sem tokens fica sem preço. | 20 | B: descartado, sem resposta não há contagem a registrar. |
+| No roteamento de sala o custo vai ao bot padrão, e cada chamada conta como turno nos totais. | 20 | B: descartado, o bot ainda não foi escolhido na hora da chamada; é a forma de registro que já existia. |
+| O turno de check-back herda a origem de pessoa e o mandato não decide. | 21 | A: decidido pela ADR 0021, item 7.2 ([54](../registro/2026-12-27-54.md) descartada); o mandato próprio é a [56](../registro/2026-12-27-56.md) |
+| Após reinício no meio de um check-back, a cadeia conta do zero. | 21 | B: descartado, limite anotado: exige reinício repetido dentro do turno. |
+| Cadeias por `wait_until` não foram examinadas. | 21 | C: [62](../registro/2026-12-27-62.md) |
+| A mensagem do WAF pode gravar o endereço com o segredo. | 22 | C: [65](../registro/2026-12-27-65.md) |
+| Contêiner `unhealthy` não é reiniciado. | 22 | D: [72](../registro/2026-12-27-72.md) |
+| O log do Caddy perdeu o User-Agent. | 22 | B: descartado, custo aceito para não gravar o segredo do cabeçalho. |
+| Muitas recusas do servidor seguem sem chave de tradução. | 23 | C: [76](../registro/2026-12-27-76.md) |
+| Diagnóstico do navegador em inglês e nenhum guarda contra texto fixo na web. | 24 | C: [76](../registro/2026-12-27-76.md) |
+| Bloco do disco lê uma vez ao abrir e não repete o usado. | 27 | B: descartado, escolha de desenho: as duas leituras contam blocos de forma diferente. |
+| Aviso de disco cheio aparecia a qualquer membro. | 27 | A: resolvido na [52](../registro/2026-12-27-52.md) |
+| Documentos sem linha apontada não foram conferidos frase a frase; ASVS 4.2.1 espera reavaliação. | 28 | B: descartado, conferência ampla sem defeito apontado; a linha segue como parcial, que é o lado seguro. |
+| Não se sabe como `oneOwner` conta convidado para a chave que age como o dono. | 28 | B: descartado, conferido aqui por leitura: `sharedMembership()` devolve sempre `true`, então essa chave nunca fica disponível; o resto morto foi à 31. |
+| Outros botões usam a cor antiga. | 29 | C: [76](../registro/2026-12-27-76.md) |
+| No Claude, `.mcp.json` com nome de ponte não montada seria aceito pelo nome. | 30 | C: [59](../registro/2026-12-27-59.md) |
+| Override de mandato de `own_apps` valeria para a ferramenta homônima de um servidor do usuário. | 30 | B: descartado, o nome reservado impede a homonímia. |
+| `docs/self-hosting.md` descreve errado o endereço que conta no limite de entrada. | 32 | C: [69](../registro/2026-12-27-69.md) |
+| Seis defeitos provados: turno de automação não interrompido, watchdog sem uso, webhook duplicado, arquivar em execução, painel lateral e cookie antigo. | 32 | A: resolvidos nas [42](../registro/2026-12-27-42.md), [43](../registro/2026-12-27-43.md), [44](../registro/2026-12-27-44.md), [45](../registro/2026-12-27-45.md), [46](../registro/2026-12-27-46.md), [47](../registro/2026-12-27-47.md) |
+| Fila de sala na pausa e turno digitado na desativação não foram exercitados. | 32 | B: descartado, lacuna de teste sem defeito apontado. |
+| O webhook que só posta continua aceito com o bot pausado. | 33 | B: descartado, não abre turno e nada se perde (Q1). |
+| Execução de canal com turno anterior, largada pela pausa, conta como falha. | 33 | C: [67](../registro/2026-12-27-67.md) |
+| Rotina de período menor que uma hora substitui a pergunta sem aviso. | 34 | D: [75](../registro/2026-12-27-75.md) |
+| “Run now” conta como turno sem pessoa; falha igual não avisa de novo; a linha `NEEDS INPUT` não tem prazo. | 34 | B: descartado, segue as regras que o mandato e as falhas de rotina já tinham. |
+| Convite devolvia o link sempre. | 35 | A: resolvido na [53](../registro/2026-12-27-53.md) |
+| Envio que falhe depois de 10 s conta como enviado, sem nova tentativa, e quem gerencia o servidor alcança os e-mails pelo SMTP. | 35, 53 | B: descartado, limites aceitos da espera da fila de e-mail e da própria administração do servidor. |
+| A tela de regras de comando aparece a quem não edita o bot. | 36 | C: [76](../registro/2026-12-27-76.md) |
+| Ampliar uma ligação pausada mantém o que o anterior liberou. | 37 | C: [58](../registro/2026-12-27-58.md) |
+| O responsável do grupo que não gerencia bots pode assumir a ligação, mas não é avisado; a de agente pessoal ninguém assume. | 37 | B: descartado, a Q14 define quem é avisado, e só o dono concede o próprio agente. |
+| A auditoria de ligação pausada usa o texto das automações. | 37 | C: [76](../registro/2026-12-27-76.md) |
+| Turno de sala de webhook, chamada da API do bot e agente externo não são interrompidos na perda de autoridade. | 42 | C: [57](../registro/2026-12-27-57.md) |
+| Turno de sala parado pelo watchdog fora do registro de uso. | 43 | C: [68](../registro/2026-12-27-68.md) |
+| `server/webhooks.ts` acima da catraca de tamanho. | 43, 45, 47 | A: resolvido na [44](../registro/2026-12-27-44.md) |
+| Webhook sem chave de idempotência, ou mensagem apagada ou antiga, posta de novo. | 44 | B: descartado, sem chave não há como reconhecer a entrega; a janela é a mesma do recibo de execução. |
+| A CLI que arquiva passa a receber 409, sem teste próprio. | 45 | B: descartado, é a mesma rota e a mesma recusa já testadas. |
+| Sobras do nome antigo do cookie. | 47 | C: acrescentado à [31](../registro/2026-12-27-31.md) |
+| Pi: a documentação promete confirmação do computador em turno com pessoa, e a pergunta de MCP próprio vai sem argumentos. | 49 | C: [61](../registro/2026-12-27-61.md) |
+| A nova tentativa de tópico de colega não confere ações para fora. | 51 | C: [60](../registro/2026-12-27-60.md) |
+| O e2e do “sempre permitir” fora do escopo de testes da web quebrava o `ci-scope`. | 36 (PR #772) | A: resolvido no PR #792 |
+| Dois testes do `update-runner` falham sem a mudança da 22 (reproduzido). | 22 (PR #783) | C: [77](../registro/2026-12-27-77.md) |
+
+> Depois desta varredura o usuário descartou a 31 (“Descarte todas essas mudanças abertas”, 2026-12-27). Os itens que a tabela mandou para a 31 ficam descartados com ela: são sobras de código morto, sem efeito no uso.
