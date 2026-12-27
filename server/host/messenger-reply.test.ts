@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { failedTurnTool } from "../../shared/failed-turn.ts";
 import { messengerSendId } from "../messenger-lines.ts";
@@ -100,6 +100,22 @@ describe("a turn that did not get there", () => {
     path = [web("w")];
     settle(failed());
     expect(told).toEqual([]);
+  });
+
+  it("waits to know whether it goes on with another AI, or once the AI is signed in again, before it says anything", async () => {
+    path = [far("q")];
+    let known!: (how: "again" | "waits" | null) => void;
+    settle({ ...failed(), carriesOn: new Promise((resolve) => { known = resolve; }) });
+    path = [web("later")];
+    expect(told).toEqual([]);
+    known(null);
+    await vi.waitFor(() => { expect(told).toEqual(["talk bot failed"]); });
+    path = [far("q")];
+    settle({ ...failed(), carriesOn: Promise.resolve("again" as const) });
+    settle({ ...failed(), carriesOn: Promise.resolve("waits" as const) });
+    settle({ ...failed(), carriesOn: Promise.reject(new Error("x")) });
+    await vi.waitFor(() => { expect(told).toHaveLength(3); });
+    expect(told.slice(1).sort()).toEqual(["talk bot failed", "talk bot waits"]);
   });
 
   it("of its own accord still answers after other bots' work came back", () => {

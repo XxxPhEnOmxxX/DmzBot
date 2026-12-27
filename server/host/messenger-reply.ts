@@ -10,7 +10,12 @@ import type { OutItem } from "../messengers/outbox.ts";
 import type { Message, Store } from "../store.ts";
 import type { SettledTurn } from "./reply-voice-notes.ts";
 
-export type SettledReply = Pick<SettledTurn, "threadId" | "turnId" | "stoppedByPerson" | "internal" | "ending"> & { bot: { id: string } };
+export type SettledReply = Pick<SettledTurn, "threadId" | "turnId" | "stoppedByPerson" | "internal" | "ending"> & {
+  bot: { id: string };
+  /** What the server does by itself about a turn that failed: sends the message `again` to another AI, or `waits` to send
+   * it once its own is signed in. Null: nothing more comes. */
+  carriesOn?: Promise<"again" | "waits" | null>;
+};
 
 export interface MessengerReplyDeps {
   store: Pick<Store, "activePath">;
@@ -22,7 +27,7 @@ export interface MessengerReplyDeps {
   /** Null when it is no longer there. */
   file(path: string): { ref: string; bytes: number } | null;
   enqueue(item: OutItem): unknown;
-  say(conversation: string, botId: string, what: "failed" | "stopped"): void;
+  say(conversation: string, botId: string, what: "failed" | "stopped" | "waits"): void;
 }
 
 const KINDS = { image: "image", file: "document", audio: "audio" } as const;
@@ -42,7 +47,7 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
   });
 
   return {
-    turnSettled({ bot, threadId, turnId, stoppedByPerson, internal, ending }: SettledReply): void {
+    turnSettled({ bot, threadId, turnId, stoppedByPerson, internal, ending, carriesOn }: SettledReply): void {
       if (!turnId) return;
       const path = deps.store.activePath(threadId);
       const final = path.findLastIndex((line) => line.role === "bot" && line.kind === "text" && line.turnId === turnId);
@@ -52,7 +57,11 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
         // It goes on by itself, or gave way to a newer message, whose turn answers.
         const goesOn = ending?.stop?.handoffPath !== undefined || (ending?.interrupted === true && failedTurnCause(lastNonReceipt(path)?.tool?.name ?? "") === null);
         if (stoppedByPerson) deps.say(from.conversation, bot.id, "stopped");
-        else if (!internal && !goesOn) deps.say(from.conversation, bot.id, "failed");
+        else if (!internal && !goesOn) {
+          const say = (how: "again" | "waits" | null) => { if (how !== "again") deps.say(from.conversation, bot.id, how ?? "failed"); };
+          if (carriesOn) void carriesOn.catch(() => null).then(say).catch((error: unknown) => console.error(`messengers: a notice was not handed over (${error instanceof Error ? error.name : "unknown"})`));
+          else say(null);
+        }
         return;
       }
       const lines = path.filter((line) => line.role === "bot" && (line.turnId === turnId || line.sentInTurn === turnId));

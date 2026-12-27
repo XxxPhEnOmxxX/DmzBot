@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { createOrg } from "./identity/org.ts";
@@ -16,7 +17,7 @@ type Line = { role: string; kind: string; text?: string; turnSucceeded?: boolean
 const WAIT = { timeout: 40_000, interval: 150 };
 
 describe("a person's conversation by a messenger", () => {
-  let folder: string, server: IdentityServer, ana: string, bot: { id: string; threadId: string }, channel: string;
+  let folder: string, unlinked: string, server: IdentityServer, ana: string, before: string, linked: string, bot: { id: string; threadId: string }, channel: string;
   const at = (name: string) => join(folder, name);
   const writes = (text: string, more: object = {}, from = "ana-phone") => {
     const news = { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: from, kind: "direct" }, from: { id: from, name: "Ana" }, text, ...more };
@@ -34,9 +35,26 @@ describe("a person's conversation by a messenger", () => {
     return { status: answer.status, body: await answer.json() as Record<string, unknown> };
   };
 
+  const ownBot = async (who: string) => ((await server.answer("GET", "/api/bots", who)).body.bots as Array<typeof bot & { defaultBot?: object }>).find((one) => one.defaultBot)!;
+  /** What the engine is given for the first line someone writes to their own DmzBot on the web, less what no two people share. */
+  const webTurn = async (who: string): Promise<string> => {
+    const { id, threadId } = await ownBot(who);
+    expect((await server.answer("POST", `/api/bots/${id}/messages`, who, {}, { text: "same-turn as ever", threadId })).status).toBeLessThan(300);
+    await vi.waitFor(async () => {
+      expect(readFileSync(server.dumpPath, "utf8")).toContain("same-turn");
+      const { messages } = (await server.answer("GET", `/api/threads/${threadId}/messages?limit=20`, who)).body as { messages: Line[] };
+      expect(messages.some(({ role, kind, turnSucceeded }) => role === "bot" && kind === "text" && turnSucceeded)).toBe(true);
+    }, WAIT);
+    const { argv, prompt, systemPrompt, mcpConfig } = JSON.parse(readFileSync(server.dumpPath, "utf8")) as Record<string, unknown>;
+    expect([systemPrompt, mcpConfig].every(Boolean)).toBe(true);
+    return JSON.stringify({ argv, prompt, systemPrompt, mcpConfig }, null, 1).replaceAll(threadId, "<thread>").replaceAll(`127.0.0.1:${server.port()}`, "<server>")
+      .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<id>").replace(/("DMZ_(?:COMMS_TOKEN|MCP_TOKEN_\w+)": ")[^"]+/g, "$1<token>").replace(/person\d/gi, "<person>").replace(/\bp_[\w-]{22}/g, "<key>").replace(/(Current time when this message was sent: )[^\\]+/g, "$1<clock>").replace(/dmz-claude-\w+/g, "<launch>")
+      .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, "<time>").replaceAll("\\n", "\n");
+  };
+
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-messenger-e2e-"));
-    writeFileSync(at("replies.json"), JSON.stringify({ "good morning": "Morning, Ana.", "from the desk": "Seen on the web.", "hold-far": "Held far.", "hold-web": "Held web.", "look at this": "Looked.", "while away": "Back." }));
+    writeFileSync(at("replies.json"), JSON.stringify({ "good morning": "Morning, Ana.", "from the desk": "Seen on the web.", "hold-far": "Held far.", "hold-web": "Held web.", "look at this": "Looked.", "while away": "Back.", "still there": "Always." }));
     writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
     server = await startIdentityServer({
       NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
@@ -44,19 +62,27 @@ describe("a person's conversation by a messenger", () => {
     });
     server.ownerCookie();
     ana = server.cookieFor(["bots.create", "connectors.manage", "bots.manage", "bots.trust"]);
-    bot = ((await server.answer("GET", "/api/bots", ana)).body.bots as Array<typeof bot & { defaultBot?: object }>).find((one) => one.defaultBot)!;
+    [before, linked] = [server.cookieFor(["bots.create", "bots.manage"]), server.cookieFor(["bots.create", "bots.manage"])];
+    bot = await ownBot(ana);
+    unlinked = await webTurn(before);
     await server.restart((dataDir) => server.database((db) => {
-      const id = String(db.prepare("SELECT id FROM people WHERE email = 'person1@example.test'").get()!.id), seal = readSeal(dataDir)!;
+      const idOf = (n: number) => String(db.prepare("SELECT id FROM people WHERE email = ?").get(`person${n}@example.test`)!.id), id = idOf(1), seal = readSeal(dataDir)!;
       const messengers = createMessengers(db, createOrg(db).read);
       messengers.judgeWith({ bot: () => null, ownBotOf: () => bot.id, gaps: () => ({}) });
       const made = messengers.add(id, { kind: "simulated", name: "Office", place: { at: "company" }, default: { own: true } });
       channel = messengers.change(id, made.id, made.revision, { on: true }).id;
-      const row = randomUUID();
-      db.prepare("INSERT INTO messenger_people (id, space, ref, person_id, sealed, how, created_by, created_at) VALUES (?, ?, ?, ?, ?, 'hand', ?, ?)")
-        .run(row, "simulated", seal.refOf("simulated", "ana-phone"), id, sealSender(seal, "person", row, { id: "ana-phone" }), id, Date.now());
+      for (const [person, phone] of [[id, "ana-phone"], [idOf(3), "linked-phone"]] as const) {
+        const row = randomUUID();
+        db.prepare("INSERT INTO messenger_people (id, space, ref, person_id, sealed, how, created_by, created_at) VALUES (?, ?, ?, ?, ?, 'hand', ?, ?)")
+          .run(row, "simulated", seal.refOf("simulated", phone), person, sealSender(seal, "person", row, { id: phone }), id, Date.now());
+      }
     }));
   }, 240_000);
   afterAll(async () => { await server?.stop(); rmSync(folder, { recursive: true, force: true }); });
+
+  it("changes nothing of a turn asked for on the web", async () => {
+    expect(await webTurn(linked)).toBe(unlinked);
+  }, 90_000);
 
   it("is the one she has on the web, and answered where she wrote", async () => {
     writes("good morning");
@@ -67,6 +93,20 @@ describe("a person's conversation by a messenger", () => {
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(out()).toEqual(["Morning, Ana."]);
   }, 90_000);
+
+  it("is answered while the bot has twenty pieces of work open", async () => {
+    const works = await Promise.all(Array.from({ length: 20 }, async () => ((await server.answer("POST", `/api/bots/${bot.id}/tasks`, ana, {}, {})).body.task as { threadId: string }).threadId));
+    for (const threadId of works) expect((await server.answer("POST", `/api/bots/${bot.id}/messages`, ana, {}, { text: "hold-work", threadId })).status).toBeLessThan(300);
+    const open = async () => ((await server.answer("GET", "/api/bots", ana)).body.bots as Array<{ id: string; tasks: Array<{ threadId: string; busy?: boolean; queued?: unknown }> }>)
+      .find(({ id }) => id === bot.id)!.tasks.filter(({ threadId, busy }) => works.includes(threadId) && busy).length;
+    await vi.waitFor(async () => { expect(await open()).toBeGreaterThan(0); }, WAIT);
+    writes("still there");
+    await vi.waitFor(() => { expect(out().at(-1)).toBe("Always."); }, WAIT);
+    expect(await open(), "none of the work had to end for it").toBeGreaterThan(0);
+    expect(out().filter((text) => text !== "Always.")).toEqual(["Morning, Ana."]);
+    for (const threadId of works) await server.answer("POST", `/api/bots/${bot.id}/interrupt`, ana, {}, { threadId });
+    await vi.waitFor(async () => { expect(await open()).toBe(0); }, WAIT);
+  }, 240_000);
 
   it("does nothing administrative by the messenger that she may do on the web, and says where to", async () => {
     writes("hold-far please");
@@ -106,4 +146,31 @@ describe("a person's conversation by a messenger", () => {
     expect(theirs.filter(({ text }) => text?.includes("while away")).map(({ text }) => text)).toEqual(["while away one\n\nwhile away two"]);
     expect(theirs.filter(({ text }) => text === "good morning")).toHaveLength(1);
   }, 150_000);
+
+  it("is answered once, by the messenger, when another AI takes over the message its own could not", async () => {
+    const had = out().length;
+    await server.restart((dataDir) => {
+      const cli = (name: string) => fileURLToPath(new URL(`./testing/${name}`, import.meta.url)), config = JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8")) as Record<string, unknown>;
+      writeFileSync(join(dataDir, "config.json"), JSON.stringify({ ...config, instances: {
+        claude: { driver: "claudeAgent", config: { cli: cli("fake-claude-cli.ts") } },
+        codex: { driver: "codex", displayName: "Limited", config: { cli: cli("fake-codex-app-server.ts") }, environment: { FAKE_CODEX_MODE: "usage-limit" } },
+      } }));
+    });
+    const owner = server.ownerCookie(), models: Record<string, string> = {};
+    await vi.waitFor(async () => {
+      const { instances } = (await server.answer("GET", "/api/instances", owner)).body as { instances: Array<{ instanceId: string; models: { default: string; options: unknown[] } }> };
+      for (const { instanceId, models: { default: model, options } } of instances) if (options.length) models[instanceId] = model;
+      expect(models).toMatchObject({ claude: expect.any(String), codex: expect.any(String) });
+    }, WAIT);
+    const chosen = await server.answer("PATCH", `/api/bots/${bot.id}`, ana, {}, { modelSelection: { instanceId: "codex", model: models.codex }, fallback: [{ instanceId: "claude", model: models.claude }] });
+    expect(chosen.status, JSON.stringify(chosen.body)).toBe(200);
+    writes("hold-far, whoever can");
+    // Sent again as a line of its own, so it is there twice; the turn that holds is the other AI's.
+    await vi.waitFor(async () => { expect(await said("whoever can"), server.output().slice(-2_000)).toBe(2); expect((await asTurn("team-memory")).status).not.toBe(401); }, WAIT);
+    expect(await asTurn("team-memory"), "sent again, it may do no more than it could").toMatchObject({ status: 403, body: { permission: "bots.manage" } });
+    writeFileSync(at("release"), "");
+    await vi.waitFor(() => { expect(out().at(-1)).toBe("Held far."); }, WAIT);
+    rmSync(at("release"));
+    expect(out().slice(had), "no word of a failure that was not one").toEqual(["Held far."]);
+  }, 180_000);
 });
