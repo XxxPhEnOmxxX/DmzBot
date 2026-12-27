@@ -2,7 +2,7 @@
 
 [Spec](../../../docs/contexts/integracoes-e-servicos/specs/2026-12-27-nucleo-do-modulo-de-canais.md) · [Plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-27-nucleo-do-modulo-de-canais.md) · [ADR 0035](../../../docs/architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [registro](../../../docs/changes/registro/2026-12-27-84.md)
 
-## Passos da exec-84a (P1 a P5)
+## Passos da exec-84a (P1 a P6)
 
 Branch `dev/2026-12-27-84-contrato`.
 
@@ -13,6 +13,7 @@ Branch `dev/2026-12-27-84-contrato`.
 | P3 | feito | `server/identity/messengers.test.ts` (módulo ausente), `db.test.ts` (sem as tabelas, versão 9), `src/identity/audit-text.test.ts` (evento sem frase) e a versão fixada em `bot-operators.test.ts` e `resource-grants.test.ts` |
 | P4 | feito | `server/identity/messenger-people.test.ts`, `server/messengers/invites.test.ts` e `server/routes/my-messengers.test.ts` (módulos ausentes), a bateria da conexão (sem `link`), `mail-templates.test.ts` (três e-mails a mais) e `audit-text.test.ts`; depois, o convite que voltava a valer com a pessoa reativada. Treze defeitos plantados em cópias: doze derrubaram um teste na primeira vez, e o que passou (convite usado, reapresentado por outra conta da mesma pessoa) ganhou o teste dele |
 | P5 | feito | `server/messengers/{attend,intake}.test.ts` (módulos ausentes); depois, a mudança contada a um bot que nunca teve a mensagem e o nome que vira o texto. Onze defeitos plantados em cópias, cada um derrubou um teste |
+| P6 | feito | `server/messengers/{convert,gate,outbox}.test.ts` (módulos ausentes) e a guarda do envio em `core.guard.test.ts`; depois, a mensagem posta no instante em que a conversa termina, a conversa que parava após um erro próprio e textos feitos para demorar. Vinte e um defeitos plantados em cópias, cada um derrubou um teste |
 
 ### Decisões dentro do plano
 
@@ -59,6 +60,18 @@ Branch `dev/2026-12-27-84-contrato`.
 - P5: o contato é gravado também para quem é vinculado, porque é dele que sai o vínculo à mão e a hora da última recusa.
 - P5: `intake` não confere bloqueio. O P10 o põe no começo de `handle`, antes de código e convite.
 - P5: canal desligado com mensagem à espera ainda entrega; é a saída (P6) que segura a resposta.
+- P6: “seguram o envio” é falha definitiva, com motivo. Canal desligado por alguém falha; canal ligado e com a conexão caída espera. Religar um canal dias depois não solta respostas velhas.
+- P6: além da ordem da spec, a saída confere que a conversa ainda é da pessoa para quem se escreveu (`not-linked`) e que a ligação ainda aceita desconhecidos, quando quem lê é contato.
+- P6: aviso do servidor sem bot só exige canal ligado e que o administrador não tenha bloqueado. Sem isso, a recusa e o “código recebido” não sairiam, porque ainda não há quem atenda.
+- P6: pergunta e aviso contam como resposta na dúvida (repetem uma vez). Só o que o bot inicia não se repete.
+- P6: a conversão é guardada quando a mensagem começa a sair, e refeita enquanto nada dela saiu. Cada parte tem id próprio e é conferida de novo; a que já saiu não se repete.
+- P6: espera entre tentativas de 2, 6, 18, 54 e 162 segundos, ou o prazo do serviço, se maior.
+- P6: `convert(message, can, to)`: o `link` do plano veio junto da permissão de mídia, da assinatura e das palavras. `link: null` é quem não tem web, e recebe tudo em texto.
+- P6: tabela grande vira CSV; texto acima de três mensagens vira um `.md` com a resposta inteira, tabelas incluídas. Célula que uma planilha leria como fórmula ganha apóstrofo.
+- P6: o servidor traduz negrito, itálico, riscado, título e link para o estilo declarado pela conexão. A spec não diz quem faz; aqui, cada conexão nova não precisa refazer.
+- P6: imagem acima do limite de imagem vai como documento, se couber.
+- P6: o que saiu ou falhou fica 30 dias em `outbox`, sem conteúdo, como na entrada.
+- P6, para o P7: ligar `connectionOf`, `changed` do supervisor em `outbox.changed`, `notices.say` no `notice` da entrada, `webOf`, `fileOf`; na parada, chamar `outbox.close()` antes de `supervisor.stop()` e esperar as duas. O bloqueio do P10 usa em `blocks.ref` a mesma referência de `contacts.ref`.
 
 ## Passo da exec-84b (P13)
 
