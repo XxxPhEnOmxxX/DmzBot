@@ -104,8 +104,8 @@ export function createStudioOperations({ families, changes, version, personId }:
   }
 
   async function look(viewer: StudioViewer, family: OperationFamily, operations: readonly Operation[], via: OperationPath): Promise<StudioPreview> {
-    const { lines, shown, confirm, gains, losses, hidden, stays, undoable, undo } = await family.rehearse(viewer, operations, via);
-    const seen = { confirm, lines, shown, gains, losses, hidden, ...(stays ? { stays } : {}), undoable: undoable && undo.length > 0 };
+    const { lines, shown, confirm, gains, losses, hidden, stays, warnings, undoable, undo } = await family.rehearse(viewer, operations, via);
+    const seen = { confirm, lines, shown, gains, losses, hidden, ...(stays ? { stays } : {}), ...(warnings ? { warnings } : {}), undoable: undoable && undo.length > 0 };
     return { mark: createHash("sha256").update(JSON.stringify([operations, seen])).digest("hex"), ...seen };
   }
 

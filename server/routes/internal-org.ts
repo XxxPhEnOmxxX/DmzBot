@@ -47,6 +47,7 @@ export function orgCatalog(org: OrgHost, person: string, bots: readonly { id: st
       id: unit.id, name: unit.name, parent: unit.parentId, label: unit.label, level: unit.defaultLevel,
       ...(unit.manages && unit.people ? { people: unit.people.map(({ id, name, role }) => ({ id, name, email: address.get(id) ?? "", role })) } : {}),
       ...(inside.length ? { bots: inside } : {}),
+      ...(unit.work ? { work: unit.work } : {}),
     };
   });
 }
