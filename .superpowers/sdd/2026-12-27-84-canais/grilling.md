@@ -1,0 +1,174 @@
+# Grilling — módulo de canais: WhatsApp, Telegram e canais de evento (2026-12-27)
+
+Pedido do usuário, em seis falas:
+
+> “Precisamos alinhar também o grilling dos canais de comunicação externa, como o Telegram ou o WhatsApp, via WAHA Tem muitas funcionalidades que podem ser exploradas, como grupos, conversas diretas.”
+
+> “É somente o waha que vamos utilizar e o telegram bot api como canais de comunicação externa desconsidere o g7-telegram-gateway e o sgp monitoramento”
+
+> “Um bot, ele pode ser mencionado em um grupo do Telegram ou grupo do WhatsApp para realizar tal ação. Um bot, ele pode acompanhar todas as mensagens de um certo grupo, ele pode, sob demanda, conforme a necessidade de um respectivo usuário, mandar mensagens para outro usuário. […] no WhatsApp devemos ter o suporte à integração, tanto a API oficial quanto o [W]AHA. O [W]AHA ele deve servir como um módulo interno do DMZBot. Devemos aproveitar todas as regras de negócio, todas as funcionalidades do [W]AHA e implementar em um módulo, como se fosse um plugin nativo do DMZBot. Não devemos chamar de [W]AHA, mas sim como a integração do WhatsApp via QR Code”
+
+> “eu preciso que também tenhamos autonomia de gerenciar mais de um número de WhatsApp ou mais de um bot do Telegram, poder conectar um canal desse tipo, as funcionalidades de um determinado canal, as permissões de um determinado canal a um determinado bot.”
+
+> “toda a parte de configuração, integração com os bots deve seguir a mesma premissa de dinamismo, intuitismo e configuração por meio do DMZ Studio.” e “os canais também que geram eventos para os bots também tem que estar incluso no DMZ Studio”
+
+> “Eu quero também que tenha a possibilidade de, por exemplo, um bot pessoal ter o próprio WhatsApp dele ou o próprio Telegram dele para realizar ações conforme a necessidade do usuário do bot pessoal.”
+
+Mudanças: [2026-12-27-84](../../../docs/changes/registro/2026-12-27-84.md) (C1) e [2026-12-27-94](../../../docs/changes/registro/2026-12-27-94.md) a [2026-12-27-99](../../../docs/changes/registro/2026-12-27-99.md) (C2 a C7). Continua o [grilling da linha única](../2026-12-27-81-demandas-e-linha-unica/grilling.md) (R4 Q7) e o [grilling do Studio](../2026-12-27-85-studio/grilling.md) (Q15 e Q16).
+
+O usuário aceitou todas as recomendações, com duas escolhas próprias (Q9 e Q39).
+
+## Fatos levantados
+
+Lidos em 2026-12-27, sem execução.
+
+**DmzBot (`main` em #810)**
+
+- Os canais de evento só recebem; “o canal nunca age no sistema externo” (ADR 0020). O turno é tratado como automação (mandato, ADR 0021) e o que chega é conteúdo de fora (ADR 0022). Código em `server/event-channels/`.
+- Não há saída à pessoa fora do sino, do banner e do e-mail.
+- A pessoa exige e-mail único e não tem telefone nem identificador de mensageiro (`server/identity/db.ts`). O e-mail já é confirmado por código (`server/identity/challenges.ts`, 6 dígitos, 10 minutos).
+- Não há público para grupo de mensageiro (`server/audience.ts`).
+- O limite de conversas simultâneas por bot no código ainda é 16; a decisão de 20 (linha única, R6 Q5) não foi aplicada.
+
+**WAHA** (`devlikeapro/waha`, Apache-2.0)
+
+- Várias sessões por instância; três motores: com navegador (padrão), Baileys e um binário em Go, que fala gRPC por socket e depende de biblioteca GPL-3.0.
+- QR Code e código de pareamento; identificadores `@c.us`, `@g.us` e `@lid`; mídia apagada em 180 s por padrão.
+- A documentação recomenda só responder, marcar como lida e mostrar “digitando” antes de enviar, pausas de 30 a 60 s e no máximo 4 mensagens por contato por hora. Poucas denúncias bastam para banir.
+
+**Baileys** (MIT, 7.3.1 em 2026-12-25)
+
+- Roda no processo Node, sem navegador. Só guarda a sessão; mensagens e contatos são da aplicação. Um único socket por número. A sessão é chave privada.
+- Recomenda chavear por `@lid`, de onde não se obtém o telefone.
+- Doze avisos de segurança corrigidos em dezembro de 2026: fixar a versão e acompanhar.
+
+**WhatsApp Cloud API (oficial)**
+
+- Grupos: só os criados pela API, até 8 participantes, com conta comercial oficial. Não entra em grupo existente. Sem enquete.
+- Fora da janela de 24 horas, só modelo aprovado. Cobrança por mensagem entregue; resposta livre cobrada desde 2026-10-01, com 1.000 grátis por número por mês.
+- Entrega por webhook em HTTPS público com certificado válido; reenvio por até 7 dias.
+- O telefone pode não vir: a chave estável é o identificador por empresa (BSUID).
+- Os termos (cláusula 4.7) proíbem provedores de IA cuja função principal é a IA; o Brasil está liberado desde 2026-03-11, com cobrança. O enquadramento do DmzBot é avaliação jurídica do usuário.
+- Não confirmado: tabela de preços do Brasil; menções e reações em grupo.
+
+**Telegram Bot API**
+
+- `getUpdates` dispensa endereço público. O bot não inicia conversa; o vínculo usa o link `?start=`. Em grupo, o modo de privacidade limita o que o bot vê; administrador vê tudo.
+- Cerca de 1 mensagem por segundo por conversa e 20 por minuto por grupo; arquivos de 20 MB na entrada e 50 MB na saída.
+
+## Decisões
+
+Perguntas substituídas no caminho (Q3, Q4, Q6, Q8, Q10, Q11, Q14 e Q23) não aparecem: vale a que as substituiu.
+
+### Usos e alcance
+
+| Q | Decisão |
+| --- | --- |
+| Q1 | Quatro usos: conversa com o bot pessoal, conversa com bot da organização, grupo e aviso do bot para a pessoa. A conversa direta vem primeiro. |
+| Q5 | Nada pessoal do dono (memória, ferramentas) aparece em grupo, mesmo a pedido dele ali; o bot oferece continuar no privado. |
+| Q7 | Só WAHA e Telegram Bot API como referência; nenhum outro gateway. Escolha do usuário. |
+| Q12 | Sim, não e perguntas simples são respondidos no mensageiro; revisão de conteúdo vai por link à web. |
+| Q13 | Primeira entrega: recebe texto, imagem, documento e áudio transcrito; envia texto, imagem, documento e voz. |
+| Q16 | Tudo o que o WAHA cobre entra no desenho, em duas levas: conversa, grupos, mídia, reações, enquetes e contatos; depois presença, etiquetas, status e canais do WhatsApp. |
+
+### Módulo e modos de conexão
+
+| Q | Decisão |
+| --- | --- |
+| Q15 | Um módulo de canais dentro do servidor, sem processo nem painel à parte, com interface única e três conexões: WhatsApp via QR Code, WhatsApp API oficial e Telegram. Cada conexão declara o que consegue fazer. O nome WAHA não aparece no produto. |
+| Q17 | Cada número de WhatsApp usa um modo só, escolhido ao conectar. |
+| Q28 | O modo QR Code nasce sobre o Baileys, com as regras do WAHA reescritas por cima (sessão, pareamento, reconexão, deduplicação, mídia, fila). Versão fixada. Um número descartável do usuário valida o motor. |
+| Q29 | Os modos não são equivalentes e o Studio mostra só o que cada um faz: QR Code para grupos existentes, acompanhar grupo, menções, enquetes e presença; API oficial para iniciar conversa com modelo aprovado, botões oficiais e volume. |
+| Q30 | O modo oficial entra no desenho; o enquadramento na regra de IA da Meta é avaliação do usuário e fica registrado como risco na especificação. |
+| Q32 | O modo oficial só existe em instalação com endereço HTTPS público. QR Code e Telegram (por `getUpdates`) funcionam sem ele. |
+| Q33 | Proteção do número no QR Code, com padrões ajustáveis pelo administrador: lida e “digitando” antes de enviar, 30 a 60 s entre mensagens, 4 por contato por hora, limite diário de contatos novos e aquecimento de número novo. |
+
+### Pessoas e identidade
+
+| Q | Decisão |
+| --- | --- |
+| Q9 | Todo usuário tem e-mail verificado; o mensageiro é um vínculo a mais na conta. Escolha do usuário: “vai ser sempre obrigatório um usuário está vinculado a um e-mail verificado”. |
+| Q31 | O vínculo é guardado pelo identificador oculto de cada canal, com o telefone como dado auxiliar. A pessoa confirma por código de 6 dígitos, ou o administrador vincula à mão no Studio. |
+| Q21 | Quem não é usuário é contato externo: destino e origem de mensagem, sem conta e sem acesso. Para virar usuário passa pelo convite e pelo e-mail. |
+
+### Grupos
+
+| Q | Decisão |
+| --- | --- |
+| Q18 | Três modos por grupo: Chamado (só lê e responde quando mencionado; é o padrão), Acompanha (lê tudo como contexto do grupo e só fala quando chamado) e Atua (lê tudo e fala por iniciativa, conforme as instruções). O que o bot lê fica na linha isolada daquele grupo. |
+| Q19 | Liga o bot ao grupo e escolhe o modo: o administrador, para bot da organização; o dono, para bot pessoal. Em Acompanha e Atua o bot se apresenta ao entrar e diz que lê as mensagens. |
+| Q35 | Grupo novo aparece no Studio como nó pendente; ninguém lê nem responde nele até alguém decidir. |
+
+### Envio a terceiros
+
+| Q | Decisão |
+| --- | --- |
+| Q20 | Escrever a terceiros é permissão da ligação. No bot da organização vale o mandato, e a mensagem diz em nome de quem o bot fala. |
+| Q22 | A resposta do terceiro cai numa linha isolada por contato; o bot avisa quem pediu. O terceiro não alcança memória nem ferramentas do dono. |
+
+### Vários canais e permissões
+
+| Q | Decisão |
+| --- | --- |
+| Q2 | Número de WhatsApp e bot do Telegram são recursos de canal, da organização ou do dono de um bot pessoal. |
+| Q24 | Canal e bot ligam-se muitos para muitos. |
+| Q25 | Em canal compartilhado atende, nesta ordem: o bot a que a conversa ou o grupo foi atribuído; o bot mencionado pelo nome; o bot padrão do canal. Todo canal tem bot padrão. |
+| Q26 | A ligação bot × canal tem seis permissões: responder em conversa direta, iniciar conversa com usuário, escrever a contato externo, participar de grupos (com o modo de cada um), mídia e administrar grupo. Há perfis prontos como atalho, com ajuste fino por baixo. Só “responder em conversa direta” nasce ligada. |
+| Q27 | O administrador cadastra canais e concede permissões; o dono de bot pessoal conecta canal próprio, que não serve a bots de outras pessoas. |
+| Q39 | O bot pessoal usa número próprio, não o número pessoal do dono; este fica como possibilidade futura, com grilling próprio. Escolha do usuário sobre a apresentação: “como ele vai se apresentar ou não, quem vai definir é o usuário na interação com o próprio bot”. |
+| Q40 | No canal próprio, o bot pessoal nasce com todas as permissões, menos administrar grupo. |
+| Q41 | O administrador define se os usuários podem conectar canais pessoais; pode proibir ou restringir ao Telegram. O padrão é permitir. |
+
+### No Studio
+
+| Q | Decisão |
+| --- | --- |
+| Premissa | Toda configuração de canal acontece no Studio, com os gestos já aprovados. Modal pode abrir quando a configuração pede espaço (ver o [grilling do Studio](../2026-12-27-85-studio/grilling.md), D10). |
+| Q34 | Canal da organização fica na empresa ou no setor que o usa; canal pessoal, sob o bot do dono. |
+| Q36 | Canal que cai tenta reconectar sozinho; se não consegue, é banido ou entra em trava, o nó muda de estado e o administrador é avisado no Studio e pelo bot dele. |
+| Q37 | Mensageiros e canais de evento formam a família “Canais”, com dois tipos (conversa e evento), o mesmo gesto de ligação e a mesma leitura de estado. O canal de evento continua só recebendo (ADR 0020). |
+| Q38 | A ligação de mensageiro aceita gatilhos (palavra num grupo acompanhado, pessoa nova no grupo, canal que caiu). O turno de gatilho segue a regra dos eventos, com mandato, não a de conversa. |
+
+## Escolhas técnicas, do agente
+
+- A conversa por mensageiro tem caminho próprio, com ADR nova para a saída; a ADR 0020 fica.
+- Deduplicação de entrada e recuperação do que chegou enquanto o servidor estava fora.
+- O servidor MCP do WAHA não é usado.
+- Para depois: streaming de rascunho e tópicos no Telegram, Telegram Business, chamadas.
+
+## Divisão em mudanças
+
+| Parte | Mudança | Conteúdo |
+| --- | --- | --- |
+| C1 | [2026-12-27-84](../../../docs/changes/registro/2026-12-27-84.md) | Núcleo: cadastro de canais, ligação e permissões, vínculo, contato externo, roteamento, saída. |
+| C2 | [2026-12-27-94](../../../docs/changes/registro/2026-12-27-94.md) | Telegram. |
+| C3 | [2026-12-27-95](../../../docs/changes/registro/2026-12-27-95.md) | WhatsApp via QR Code: conversa direta e mídia. |
+| C4 | [2026-12-27-96](../../../docs/changes/registro/2026-12-27-96.md) | Grupos nos três modos. |
+| C5 | [2026-12-27-97](../../../docs/changes/registro/2026-12-27-97.md) | Envio a terceiros e avisos do bot. |
+| C6 | [2026-12-27-98](../../../docs/changes/registro/2026-12-27-98.md) | WhatsApp API oficial. |
+| C7 | [2026-12-27-99](../../../docs/changes/registro/2026-12-27-99.md) | Gatilhos e canais de evento na família “Canais”. |
+| C8 | a abrir | Segunda leva: presença, etiquetas, status e canais do WhatsApp. |
+
+## Roadmap
+
+Duas trilhas em paralelo, servidor e tela, e uma terceira de correções.
+
+| Fase | Servidor | Tela |
+| --- | --- | --- |
+| 1 | 82, depois 81 | 85 |
+| 2 | C1 (84) | 86 |
+| 3 | C2 (94), depois C3 (95) | 87 e 89 |
+| 4 | C4 (96) e C5 (97) | 88 e 90 |
+| 5 | C6 (98) e C7 (99) | 91 |
+| 6 | C8 e 92 | |
+
+- A 82 vem antes de tudo: demandas, canais e grupos dependem da chave de isolamento.
+- Telegram antes do WhatsApp: valida o módulo sem risco de banimento.
+- Linguagem natural (91) por último: opera sobre todos os nós.
+- Terceira trilha, desde a fase 1: as correções 57 a 77, liberadas pelo usuário, e a [2026-12-27-93](../../../docs/changes/registro/2026-12-27-93.md).
+
+Substitui a ordem da Q18 do grilling do Studio e a da R6 Q6 do grilling da linha única.
+
+## Confirmação
+
+2026-12-27. Ao resumo do entendimento, à proposta de roadmap e ao pedido de liberar as mudanças 57 a 77, o usuário respondeu: “Todas as recomendações”. A confirmação é do entendimento e da ordem; cada feature tem especificação e plano próprios, com o sim do usuário.
