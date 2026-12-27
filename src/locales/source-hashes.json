@@ -11414,7 +11414,18 @@
       "serverError.browser.sandboxBlocked": "c2dbed779c84a4da0147097c9dbbd052eb724eb05ce5cfb50681506b9242f516",
       "serverError.queue.missing": "73ebed8f09edc1c0690201a3dd5d25485cee4b5ec0a8082bd3d216b8d094079a",
       "serverError.queue.onlyFirst": "02632f11860ab6e5de848c233849fb10e0c43f9ed8ff23e42a82a7d51be0d10d",
-      "serverError.room.missing": "f3438864b1854f72a9b8608fe1819c76e47c9f84487be10ce4b93799052ce16d"
+      "serverError.room.missing": "f3438864b1854f72a9b8608fe1819c76e47c9f84487be10ce4b93799052ce16d",
+      "audit.event.org.work-changed": "ca3073dd947acc773071e4b7e73fe48c5051af626f26459b97f65cf890edb503",
+      "server.org.workBot": "76144c291475e1486727011533670521f50c526f1c5e853d3d3df9e4e8b234b3",
+      "server.org.workBotNone": "0943bb34c178079ddfef86630b02af636962d18ff172677c9b0d4877de2f6242",
+      "server.org.workPerson": "0826d0645244a6a5e96b84ca2d7c3cfd640e7af8da848bb96ce7ac808b561ddb",
+      "server.org.workPersonNone": "55e490a612180b9355d5178e4b42d93cfe7e8a11aed2f306699f8b2eb7f6e30f",
+      "server.org.workPick.load": "555301e44d7b2d72c58c4041d4b4ff5a3b9a079eb74b097b5bc280c68353393d",
+      "server.org.workPick.order": "d8b9e47d4c97c1fbaaf2dd50abe17d25c3a17bd9be695cd64071c9663a28eddf",
+      "server.org.workPick.type": "3639f3cd4a72f449d875a1606d831d860ee876f25c037299bfd9848e80b5f80d",
+      "server.org.workTypes": "3ade63c44d22211bd635961c2c662e5f5549e026f9fcf0170d6a60836b972bba",
+      "server.org.workTypesNone": "47c73d1863d639a7dd52a5e7d64a2cb64cd3513e75c6a600bf6a613cd1f25121",
+      "server.org.noResource": "30fa4eda90c41f0800b5f4c514784d88945b11c80d65eebec662f6efa583d1fc"
     }
   }
 }
