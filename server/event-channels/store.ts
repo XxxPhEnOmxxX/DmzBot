@@ -106,6 +106,9 @@ export interface Authorship {
  * author has to hear of a failure. */
 export interface RunEnd { run: string; channel: string; slot: string; emitted: Emitted | null }
 
+/** Who a revision is by when no person made it. */
+const SYSTEM = "system";
+
 export interface EventChannels {
   /** The key was missing, damaged or another one when this opened: every channel that was on is paused. */
   readonly keyLost: boolean;
@@ -115,6 +118,9 @@ export interface EventChannels {
   /** Refused with status 409 when `expected` is not the current revision. Security: whoever changes what a channel does
    * answers for it from then on, so what one person wrote never acts in another's name. */
   revise(id: string, expected: number, revision: NewRevision): Channel;
+  /** A deleted bot leaves every channel's destinations, in a revision no person made: the author stays. `emptied`:
+   * the slots left with nobody. */
+  forgetBot(botId: string): { id: string; emptied: string[] }[];
   contentAt(id: string, revision: number): Pick<Channel, "flow" | "slots" | "log" | "unit"> | null;
   revisions(id: string): { number: number; by: string; at: number; card: string | null }[];
   /** A pause keeps nobody's data waiting: what had not started is dropped and counted as missed. `by`: who answers for
@@ -405,7 +411,7 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
     }),
     revise(id, expectedRevision, revision) {
       const before = channels.need(id), { flow, slots, log, unit, by } = revision;
-      const takes = by !== before.author && !isDeepStrictEqual([before.flow, before.slots, before.log, before.unit], [flow, slots, log, unit]);
+      const takes = by !== SYSTEM && by !== before.author && !isDeepStrictEqual([before.flow, before.slots, before.log, before.unit], [flow, slots, log, unit]);
       const after = transaction(() => {
         channels.revise(id, expectedRevision, revision, now());
         const { unpause = false } = (takes && authorship?.taking(before, revision, by)) || {};
@@ -421,6 +427,23 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
       });
       if (takes) authorship?.taken(after, before.author);
       return after;
+    },
+    forgetBot(botId) {
+      return channels.list().flatMap(({ id, flow, slots, log, unit, revision }) => {
+        const emptied: string[] = [];
+        let named = false;
+        const next = Object.fromEntries(Object.entries(slots).flatMap(([slot, filling]) => {
+          if (!("bots" in filling) || !filling.bots.includes(botId)) return [[slot, filling]];
+          named = true;
+          const bots = filling.bots.filter((one) => one !== botId);
+          if (bots.length) return [[slot, { bots }]];
+          emptied.push(slot);
+          return [];
+        }));
+        if (!named) return [];
+        this.revise(id, revision, { flow, slots: next, log, unit, by: SYSTEM });
+        return [{ id, emptied }];
+      });
     },
     contentAt: channels.contentAt,
     revisions: channels.revisions,

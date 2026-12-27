@@ -7500,7 +7500,7 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
           lastReply.delete(bot.threadId);
           // Re-check the reviewed receipt at the final durable mutation, so a concurrent profile edit cannot be erased under a stale approval.
           revalidate();
-          store.deleteBot(bot.id, setupRequest); sharedVm.botDeleted(bot.id); if (identity.org.botDeleted(bot.id)) broadcast({ kind: "org", version: identity.org.read().version }); computerControlRevision.delete(bot.id);
+          store.deleteBot(bot.id, setupRequest); sharedVm.botDeleted(bot.id); eventChannels.wake.botGone(bot.id); const linksGone = agentLinkTool.botGone(bot.id, bot.name); if (identity.org.botDeleted(bot.id) || linksGone) broadcast({ kind: "org", version: identity.org.read().version }); computerControlRevision.delete(bot.id);
           vps.stopVpsDesktopTunnel(bot.id); cancelVpsIdle(bot.id);
           skillReview.dropBot(bot.id); capabilityUsage.dropBot(bot.id);
           memoryUpkeep.forgetBot(bot.id); publishedPages.publicLinks.forgetBot(bot.id);

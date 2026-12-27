@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { agentLinkStore } from "../identity/agent-links.ts";
 import { openIdentityDb } from "../identity/db.ts";
-import { factsOf, world } from "./fixtures.ts";
+import { factsOf, linkRecord, world } from "./fixtures.ts";
 import { createLinkTool, type LinkToolDeps } from "./tool.ts";
 
 const DAY = 86_400_000;
@@ -53,7 +53,7 @@ function server(over: Partial<LinkToolDeps> = {}) {
     const botId = person === "bruno" ? "bruno-bot" : "ana-bot";
     return (args: Record<string, unknown>) => tool.run({ botId, threadId: `${person ?? "nobody"}-chat`, generation: "g" }, args);
   };
-  return { as, store, lines, told, at, deps };
+  return { as, tool, store, lines, told, at, deps };
 }
 
 describe("the agent's link tool", () => {
@@ -568,5 +568,19 @@ describe("releasing files of a shared bot (2026-12-13-14, L6g)", () => {
     expect(s.lines.find(([, key]) => key === "reads")![2]).toMatchObject({ files: ["terms.txt"], shared: true });
     // The asking side is told neither names nor paths.
     expect((await s.talking("ana", "ana-bot", { action: "list" })).text).not.toContain("terms");
+  });
+});
+
+describe("a deleted bot's links", () => {
+  it("are ended and kept, and only the other side is told", () => {
+    const at = server();
+    at.store.insert(linkRecord({ id: "asks", from: { kind: "bot", id: "billing" }, to: { kind: "person", id: "bruno" } }));
+    at.store.insert(linkRecord({ id: "asked", from: { kind: "person", id: "ana" }, to: { kind: "bot", id: "billing" }, requestedBy: "ana", grantedBy: null, state: "pending" }));
+    at.store.insert(linkRecord({ id: "over", from: { kind: "bot", id: "billing" }, to: { kind: "person", id: "ana" }, state: "ended", endedBy: "ana", endedAt: 5 }));
+    expect(at.tool.botGone("billing", "Billing")).toBe(true);
+    expect(["asks", "asked"].map((id) => at.store.get(id))).toMatchObject([{ state: "ended", endedBy: null, endedAt: 1_000 }, { state: "ended", endedBy: null, endedAt: 1_000 }]);
+    expect(at.store.get("over")).toMatchObject({ endedBy: "ana", endedAt: 5 });
+    expect([...at.told].sort()).toEqual([["ana", "ended", { name: "Billing" }], ["bruno", "ended", { name: "Billing" }]]);
+    expect(at.tool.botGone("billing", "Billing")).toBe(false);
   });
 });
