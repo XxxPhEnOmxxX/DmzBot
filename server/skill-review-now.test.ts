@@ -9,7 +9,7 @@ import { createSkillReview, type ReviewChange, type ReviewMessage, type SkillRev
 const BOT = { id: "bot-1", name: "Scout" };
 const say = (role: "user" | "bot", text: string, turnId?: string): ReviewMessage => ({ role, kind: "text", text, ...(turnId ? { turnId } : {}) });
 const skillMd = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\n---\n\n# ${name}\n\n## Procedure\n1. Do it.\n`;
-const CREATE = JSON.stringify({ changes: [{ action: "create", skill_md: skillMd("chart-making"), gist: "Charts." }] });
+const CREATE = JSON.stringify({ changes: [{ action: "create", signal: "technique", skill_md: skillMd("chart-making"), gist: "Charts." }] });
 
 describe("a /refine message", () => {
   it("is a review request with its focus, and nothing else is", () => {

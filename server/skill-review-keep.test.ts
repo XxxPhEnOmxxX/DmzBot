@@ -74,21 +74,21 @@ describe("parsing a review of a kept skill", () => {
   const { shown } = shownSkills(skills, "");
 
   it("drops a rewrite of a skill holding the person's rules, even when nothing else marked it", () => {
-    const answer = JSON.stringify({ changes: [{ action: "update", skill_name: "meeting-recaps", skill_md: LOOSE, gist: "Simplified." }] });
+    const answer = JSON.stringify({ changes: [{ action: "update", signal: "technique", skill_name: "meeting-recaps", skill_md: LOOSE, gist: "Simplified." }] });
     expect(parseSkillReview(answer, skills, shown).changes).toEqual([]);
   });
 
   it("drops a rewrite of a skill the bot wrote in the conversation", () => {
     const rewrite = WEEKLY.replace("Ask for the week.", "Write it.");
-    const answer = JSON.stringify({ changes: [{ action: "update", skill_name: "weekly-report", skill_md: rewrite }] });
+    const answer = JSON.stringify({ changes: [{ action: "update", signal: "technique", skill_name: "weekly-report", skill_md: rewrite }] });
     expect(parseSkillReview(answer, skills, shown, new Set(["weekly-report"])).changes).toEqual([]);
     expect(parseSkillReview(answer, skills, shown).changes).toEqual([expect.objectContaining({ name: "weekly-report", skillMd: rewrite })]);
   });
 
   it("turns a note into an update that keeps every line and adds one under its own heading", () => {
-    const answer = JSON.stringify({ changes: [{ action: "note", skill_name: "meeting-recaps", note: "Recaps of calls with  clients\nalso list open questions." }] });
+    const answer = JSON.stringify({ changes: [{ action: "note", signal: "technique", skill_name: "meeting-recaps", note: "Recaps of calls with  clients\nalso list open questions." }] });
     const [change] = parseSkillReview(answer, skills, shown).changes;
-    expect(change).toEqual({ action: "update", name: "meeting-recaps", baseSha256: "a".repeat(64), gist: expect.stringContaining("Review note"),
+    expect(change).toEqual({ action: "update", signal: "technique", name: "meeting-recaps", baseSha256: "a".repeat(64), gist: expect.stringContaining("Review note"),
       skillMd: `${RECAP.trimEnd()}\n\n${REVIEW_NOTES_HEADING}\n\n- Recaps of calls with clients also list open questions.\n` });
     expect(change!.skillMd.startsWith(RECAP.trimEnd())).toBe(true);
     expect(withReviewNote(change!.skillMd, "Second note.")).toBe(`${change!.skillMd}- Second note.\n`);
@@ -97,18 +97,18 @@ describe("parsing a review of a kept skill", () => {
 
 describe("a review that would create a second skill for the person's task", () => {
   const { shown } = shownSkills(skills, "");
-  const create = (name: string, description: string, gist = "") => JSON.stringify({ changes: [{ action: "create", gist,
+  const create = (name: string, description: string, gist = "") => JSON.stringify({ changes: [{ action: "create", signal: "technique", gist,
     skill_md: `---\nname: ${name}\ndescription: ${description}\n---\n\n# ${name}\n\nThe person likes structured recaps.\n` }] });
 
   it("adds a note to the person's skill instead, by a near-same name or the same Use when", () => {
     for (const answer of [create("meeting-recap-format", "Formats recaps.", "Recaps list open questions."), create("meeting-summaries", "Use when writing meeting recaps.", "Recaps list open questions.")]) {
-      expect(parseSkillReview(answer, skills, shown).changes).toEqual([{ action: "update", name: "meeting-recaps", baseSha256: "a".repeat(64),
+      expect(parseSkillReview(answer, skills, shown).changes).toEqual([{ action: "update", signal: "technique", name: "meeting-recaps", baseSha256: "a".repeat(64),
         gist: "Review note: Recaps list open questions.", skillMd: `${RECAP.trimEnd()}\n\n${REVIEW_NOTES_HEADING}\n\n- Recaps list open questions.\n` }]);
     }
   });
 
   it("still creates a skill for another kind of task", () => {
-    expect(parseSkillReview(create("chart-making", "Use when making charts."), skills, shown).changes).toEqual([expect.objectContaining({ action: "create", name: "chart-making" })]);
+    expect(parseSkillReview(create("chart-making", "Use when making charts."), skills, shown).changes).toEqual([expect.objectContaining({ action: "create", signal: "technique", name: "chart-making" })]);
   });
 });
 
@@ -153,12 +153,12 @@ describe("the scheduler around a skill the bot wrote in its turn", () => {
   });
 
   it("never applies a watered-down rewrite of the person's rules, and counts the next turn after its own change", async () => {
-    const rewrite = harness(JSON.stringify({ changes: [{ action: "update", skill_name: "meeting-recaps", skill_md: LOOSE }] }));
+    const rewrite = harness(JSON.stringify({ changes: [{ action: "update", signal: "technique", skill_name: "meeting-recaps", skill_md: LOOSE }] }));
     rewrite.review.noteTurn(BOT.id, "thread-a", 3, "tool-recovery");
     expect(await rewrite.review.run(BOT.id, "thread-a")).toMatchObject({ state: "nothing", applied: [] });
     expect(rewrite.state.applied).toEqual([]);
 
-    const note = harness(JSON.stringify({ changes: [{ action: "note", skill_name: "meeting-recaps", note: "Client calls also list open questions." }] }));
+    const note = harness(JSON.stringify({ changes: [{ action: "note", signal: "technique", skill_name: "meeting-recaps", note: "Client calls also list open questions." }] }));
     note.review.noteTurn(BOT.id, "thread-a", 3, "tool-recovery");
     expect(await note.review.run(BOT.id, "thread-a")).toMatchObject({ state: "applied", applied: ["meeting-recaps"] });
     expect(note.state.applied[0]!.skillMd.startsWith(RECAP.trimEnd())).toBe(true);
