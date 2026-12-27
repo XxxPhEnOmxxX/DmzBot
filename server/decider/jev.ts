@@ -108,7 +108,7 @@ const WIRE_TYPE = { choice: "choice", score: "score", yesno: "noul" } as const;
 export function parseJevResponse(
   body: unknown,
   questions: Record<string, DeciderQuestion>,
-): { ok: true; answers: Record<string, DeciderAnswer>; inputTokens?: number; model?: string } | { ok: false } {
+): { ok: true; answers: Record<string, DeciderAnswer>; inputTokens?: number; outputTokens?: number; model?: string } | { ok: false } {
   if (!isRecord(body) || !isRecord(body.answers)) return { ok: false };
   const answers: Record<string, DeciderAnswer> = {};
   for (const [id, question] of Object.entries(questions)) {
@@ -123,8 +123,10 @@ export function parseJevResponse(
   }
   const usage = isRecord(body.usage) ? body.usage.input_tokens : undefined;
   const inputTokens = typeof usage === "number" && Number.isFinite(usage) && usage >= 0 ? usage : undefined;
+  const output = isRecord(body.usage) ? body.usage.output_tokens : undefined;
+  const outputTokens = typeof output === "number" && Number.isFinite(output) && output >= 0 ? output : undefined;
   const model = typeof body.model === "string" && body.model.length <= 80 ? body.model : undefined;
-  return { ok: true, answers, ...(inputTokens !== undefined ? { inputTokens } : {}), ...(model ? { model } : {}) };
+  return { ok: true, answers, ...(inputTokens !== undefined ? { inputTokens } : {}), ...(outputTokens !== undefined ? { outputTokens } : {}), ...(model ? { model } : {}) };
 }
 
 export function refusal(status: number): BackendResult {

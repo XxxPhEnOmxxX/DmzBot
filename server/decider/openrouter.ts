@@ -117,8 +117,10 @@ export function parseChatResponse(body: unknown, questions: Record<string, Decid
   if (!parsed.ok || !isRecord(body)) return { ok: false, reason: "malformed" };
   const promptTokens = isRecord(body.usage) ? body.usage.prompt_tokens : undefined;
   const inputTokens = typeof promptTokens === "number" && Number.isFinite(promptTokens) && promptTokens >= 0 ? promptTokens : undefined;
+  const completionTokens = isRecord(body.usage) ? body.usage.completion_tokens : undefined;
+  const outputTokens = typeof completionTokens === "number" && Number.isFinite(completionTokens) && completionTokens >= 0 ? completionTokens : undefined;
   const model = typeof body.model === "string" && body.model.length <= MODEL_ECHO_MAX ? body.model : undefined;
-  return { ok: true, answers: parsed.answers, ...(inputTokens !== undefined ? { inputTokens } : {}), ...(model ? { model } : {}) };
+  return { ok: true, answers: parsed.answers, ...(inputTokens !== undefined ? { inputTokens } : {}), ...(outputTokens !== undefined ? { outputTokens } : {}), ...(model ? { model } : {}) };
 }
 
 export function openrouterDecisionsBody(state: unknown, questions: Record<string, DeciderQuestion>, model: string) {

@@ -111,7 +111,7 @@ Código por grupo:
   - Mídia e voz: `server/image-*`, `server/video-*`, `server/tts/` e `server/live-*`.
   - Cofre de logins: `server/vault/`.
 - **Skills:** `server/skill-*`, `server/skills-*`, `server/skill-burger/`, `server/skill-ownership/` e as skills empacotadas em `skills/`.
-- **Modelos auxiliares:** `server/decider/`, `server/extractor/` e `server/suggested-reply/`. A política de roteamento de sala continua em `server/room-*`.
+- **Modelos auxiliares:** `server/decider/`, `server/extractor/` e `server/suggested-reply/`. A política de roteamento de sala continua em `server/room-*`. Cada decisão ou extração respondida entra no registro de uso como linha do modelo auxiliar (`server/helper-usage.ts`), no bot e na conversa a que pertence.
 - **Hook do Claude Code:** `server/hooks/`.
 
 Testes:
