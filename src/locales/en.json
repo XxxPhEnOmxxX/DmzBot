@@ -11546,6 +11546,7 @@
   "org.error.responsible": "A group with bots and no members needs someone responsible.",
   "org.move.title": "Move {group} into {parent}?",
   "org.move.gains": "The bots of this group and of the groups inside also get: {resources}.",
+  "org.move.hidden": "Something else changes, something you can't see.",
   "org.move.confirm": "Move group",
   "release.usedByAll": "Used by all bots",
   "release.usedByNone": "Used by nobody yet",

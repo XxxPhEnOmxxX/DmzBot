@@ -231,5 +231,10 @@ describe("the same operation by the screen and by the bot", () => {
     const { body: owners } = await (await turnOf(owner, "put it above too")).propose(enters);
     expect(owners.detail).toMatch(/Discreto.*planilha/);
     expect(owners.detail).not.toContain("can't see");
+    // The question of the groups page before the same move.
+    const asked = `/api/org/units/${below}/gains?parent=${above}`;
+    expect(await ok(keeper, "GET", asked)).toEqual({ gains: [], hidden: true });
+    expect(await ok(owner, "GET", asked)).toEqual({ gains: ["planilha"], hidden: false });
+    expect(await ok(keeper, "GET", `/api/org/units/${above}/gains?parent=${tax}`)).toEqual({ gains: [], hidden: false });
   }, 90_000);
 });

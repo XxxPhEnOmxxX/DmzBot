@@ -149,7 +149,7 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** What the group's bots would get by the move being saved; asked about before it is. */
-  const [gaining, setGaining] = useState<string[] | null>(null);
+  const [gaining, setGaining] = useState<{ gains: string[]; hidden: boolean } | null>(null);
   const changed = keys(saved).some((key) => saved[key] !== draft[key]);
   const run = async (send: () => Promise<Result<unknown>>, after = onChanged) => {
     setBusy(true);
@@ -168,7 +168,7 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
     setBusy(false);
     // A question that could not name what the move brings is not asked, and nothing moves.
     if (!result.ok) return setError(orgErrorText(result.refusal));
-    if (result.data.gains.length) setGaining(result.data.gains); else await save();
+    if (result.data.gains.length || result.data.hidden) setGaining(result.data); else await save();
   };
   const away = unit ? below(view.units, unit.id) : new Set<string>();
   const people = unit?.people;
@@ -279,7 +279,10 @@ function Group({ view, unit, onBack, onChanged, onGone }: {
 
     <ConfirmDialog open={gaining !== null} tone="neutral"
       title={t("org.move.title", { group: unit?.name ?? "", parent: view.units.find((one) => one.id === draft.parentId)?.name ?? "" })}
-      body={<span className="block break-words">{t("org.move.gains", { resources: gaining?.join(", ") ?? "" })}</span>} confirmLabel={t("org.move.confirm")}
+      body={<>
+        {!!gaining?.gains.length && <span className="block break-words">{t("org.move.gains", { resources: gaining.gains.join(", ") })}</span>}
+        {gaining?.hidden && <span className="block">{t("org.move.hidden")}</span>}
+      </>} confirmLabel={t("org.move.confirm")}
       onCancel={() => setGaining(null)} onConfirm={() => { setGaining(null); void save(); }} />
     <ConfirmDialog open={asking} title={t("org.archiveTitle", { name: unit?.name ?? "" })} body={t("org.archiveBody")} confirmLabel={t("org.archive")}
       onCancel={() => setAsking(false)} onConfirm={() => { setAsking(false); void run(() => archiveUnit(unit!.id), onGone); }} />
