@@ -803,7 +803,13 @@ quiet server prunes on a timer, and pending rows are written out at
 shutdown): settings
 (which keys changed), people, revoked
 sessions, webhooks, MCP servers, engines and keys, bots created, deleted or
-given different permissions, spend limits and prices, and who can see a bot.
+given different permissions, spend limits and prices, who can see a bot,
+secrets and saved logins added, changed or deleted and password managers
+connected or disconnected, and changes to a bot's memory, instructions and
+skills. A person's own secret or login is theirs and leaves no row, and neither
+does anything done to their own DmzBot. A Vault row names the item and the
+fields that changed, and a setup row the bot and the file or skill: never a
+value or a file's text.
 Each row names who acted — the session's email, or `Command line` for a
 `dmzbot` command run in the container — and the values before and after. Values are
 redacted: anything under a key that names a credential, every value in a

@@ -62,6 +62,7 @@ describe("toolScopePrompt", () => {
     const can = deny("trigger", "trigger_info", "delete_trigger", "memory_update");
     expect(can.say(prompts.TRIGGER_PROMPT)).toBe("");
     expect(can.say(prompts.TRIGGER_PROMPT.trim())).toBe("");
+    expect(can.say(prompts.triggerPrompt(false).trim())).toBe("");
     expect(can.say(prompts.ROUTINE_EXECUTION_PROMPT)).not.toMatch(/trigger/);
     expect(can.say(prompts.ROUTINE_EXECUTION_PROMPT)).toContain("Execute this routine now");
     expect(can.say(prompts.CREDENTIAL_PROMPT)).toBe(prompts.CREDENTIAL_PROMPT);

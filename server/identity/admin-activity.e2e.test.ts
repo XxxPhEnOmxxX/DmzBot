@@ -208,3 +208,50 @@ describe("the admin activity log, beyond settings and MCP", () => {
     expect(found).toEqual([]);
   }, 120_000);
 });
+
+describe("the admin activity log, the Vault and a bot's own setup", () => {
+  const VALUE = "sk_vault-fixture-value-one-31415926";
+  const NEW_VALUE = "sk_vault-fixture-value-two-27182818";
+  const PASSWORD = "login-fixture-password-16180339";
+  const NOTE = "memory-fixture-text-14142135";
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
+
+  it("records a secret, a login and another person's bot setup, never a value", async () => {
+    const admin = server.cookieFor(["server.manage", "connectors.manage", "bots.manage", "bots.create"]);
+    const made = await server.answer("POST", "/api/bots", owner, {}, { name: "Setup Wren" });
+    const botId = (made.body.bot as { id: string }).id;
+    const ok = async (method: string, path: string, body?: unknown, status = 200) => {
+      const answered = await server.answer(method, path, admin, {}, body);
+      expect([method, path, answered.status], JSON.stringify(answered.body)).toEqual([method, path, status]);
+      return answered.body;
+    };
+    const secretId = ((await ok("POST", "/api/vault/secrets", { name: "Stripe key", value: VALUE }, 201)).secret as { id: string }).id;
+    await ok("PATCH", `/api/vault/secrets/${secretId}`, { value: NEW_VALUE });
+    await ok("DELETE", `/api/vault/secrets/${secretId}`);
+    const loginId = ((await ok("POST", "/api/logins", { site: "example.com", username: "alice", password: PASSWORD }, 201)).login as { id: string }).id;
+    await ok("PATCH", `/api/logins/${loginId}`, { password: `${PASSWORD}-new` });
+    await ok("DELETE", `/api/logins/${loginId}`);
+    await ok("PUT", `/api/bots/${botId}/memory/file`, { path: "memory/notes.md", text: NOTE });
+    await ok("DELETE", `/api/bots/${botId}/memory/file?path=memory/notes.md`);
+    const skill = `---\nname: audit-skill\ndescription: fixture\n---\n${NOTE}\n`;
+    await ok("POST", `/api/bots/${botId}/skill-template`, { name: "audit-skill", description: "fixture", text: skill, source: "fixture", enabled: false }, 201);
+    await ok("PATCH", `/api/bots/${botId}/skills/audit-skill`, { enabled: true });
+    await ok("DELETE", `/api/bots/${botId}/skills/audit-skill`);
+    await settle();
+
+    const rows = (await rowsOf("?what=all", owner)).filter((row) => row.type === "admin");
+    const of = (id: string) => rows.filter((row) => row.target?.id === id).map((row) => row.action).reverse();
+    expect(of(secretId)).toEqual(["secret.create", "secret.update", "secret.delete"]);
+    expect(of(loginId)).toEqual(["login.create", "login.update", "login.delete"]);
+    expect(of(botId).filter((action) => action !== "bot.create")).toEqual(["memory.update", "memory.delete", "skill.create", "skill.update", "skill.delete"]);
+    expect(rows.find((row) => row.action === "secret.delete")).toMatchObject({ target: { kind: "secret", name: "Stripe key" } });
+    expect(rows.find((row) => row.action === "login.delete")).toMatchObject({ target: { kind: "login", name: "example.com" } });
+    expect(rows.find((row) => row.action === "secret.update")).toMatchObject({ changed: ["value"] });
+    expect(rows.find((row) => row.action === "memory.update")).toMatchObject({ target: { kind: "bot", id: botId, name: "Setup Wren" }, changed: ["memory/notes.md"] });
+    const written = `${JSON.stringify(rows)}\n${await csv()}`;
+    // Not the value, nor any recognisable piece of it.
+    for (const piece of ["vault-fixture-value", "31415926", "27182818", "login-fixture-password", "16180339", "memory-fixture-text", "14142135"]) {
+      expect(written, piece).not.toContain(piece);
+    }
+  }, 60_000);
+});

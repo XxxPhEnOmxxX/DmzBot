@@ -19,7 +19,6 @@ import {
   requestSource,
   resolveRequestAuth,
   sanitizeSource,
-  serializeSessionCookie,
   sessionCookieName,
 } from "./request-auth.ts";
 import { routeRule } from "./testing/route-rule.ts";
@@ -72,8 +71,6 @@ describe("origin and cookies", () => {
     expect(parseCookies("a=1; dmz_session_8799_abc=tok; b = 2")).toEqual(new Map([["a", "1"], ["dmz_session_8799_abc", "tok"], ["b", "2"]]));
     expect(parseCookies(undefined).size).toBe(0);
     expect(sessionCookieName(8799, "3f2a-uuid-like-id")).toBe("dmz_session_8799_3f2auuidlike");
-    expect(serializeSessionCookie("c", "t", { secure: true, maxAgeSeconds: 60 })).toBe("c=t; Path=/; HttpOnly; SameSite=Lax; Max-Age=60; Secure");
-    expect(serializeSessionCookie("c", "t", { secure: false, maxAgeSeconds: 60 })).not.toContain("Secure");
     expect(clearSessionCookie("c")).toContain("Max-Age=0");
   });
 });

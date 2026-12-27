@@ -53,8 +53,7 @@ describe.skipIf(process.platform === "win32")("the usage ledger of a cut turn", 
     await expect.poll(() => rows(bot.id).length, { timeout: hostTimeout(20_000) }).toBe(1);
   }, hostTimeout(90_000));
 
-  // `it.fails` marks a confirmed defect: swap for `it` when fixed.
-  it.fails("books a turn the watchdog stopped", async () => {
+  it("books a turn the watchdog stopped", async () => {
     const bot = await newBot("Stalled");
     await send(bot);
     await started(bot);
