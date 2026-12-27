@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | P1 Registro e invariantes | feito | `dev/2026-12-27-81-registro` |
 | P2 Regras de estado, vínculo e tempo | feito | a mesma |
-| P4 Preferências da pessoa e silêncio | em execução | a mesma |
+| P4 Preferências da pessoa e silêncio | feito | a mesma |
 | P3, P5, P7 | esperam contratos da 82 e da 85 | |
 | P6, P8, P10 a P15 | esperam a resposta do usuário à U1 | |
 | P9 | ainda não liberado | |
@@ -39,3 +39,14 @@
 ### Chave `features.singleLine`
 
 Criada aqui, desligada, em commit próprio, a pedido do Chefe (2026-12-27): nem a `main` nem as branches da 82 a tinham, e o P4 já precisa dela. A 82 a reaproveita.
+
+### P4
+
+- **Tudo só com a chave ligada.** `profile.quietHours`, `profile.preferredChannel` e o campo `followUps` de `bots.settings` nem aparecem na ferramenta com `features.singleLine` desligada. A lista é montada na partida: ligar a chave pede reinício do servidor. A rota do bot aceita `followUps` com a chave desligada, sem efeito, porque nada o lê ainda.
+- **Marca IDX no P4**, que o plano não previa: uma chamada em `server/index.ts`, sem aumentar linhas, autorizada pelo Chefe (2026-12-27).
+- **Três valores para o silêncio:** intervalo, `off` e `usual`, que retira a escolha e volta ao padrão de 22:00 às 07:00. Sem o terceiro, quem escolheu uma vez não voltaria ao padrão.
+- **Só a própria pessoa**, na conversa privada dela. Sala, rotina e bot que executa por outro são recusados com 403, e a leitura ali não mostra o valor. A conversa que leu conteúdo de fora também é recusada. O registro de decisões do servidor guarda o nome da configuração, nunca o valor.
+- **Sem tela.** A resposta da ferramenta diz que isso se muda pedindo, em vez de apontar uma tela que não existe (`byAsking` na entrada).
+- **`followUps` no contrato do cliente** (`WireBot`), como `checkWork`: é configuração do bot, e a tela poderá mostrá-la. O dono do bot muda, e a mudança entra na Atividade.
+- **`days`** tem no máximo um número por pergunta, de 1 a 30, e o último se repete. `max: 0` nunca pergunta.
+- **`src/locales`** ganha só a recusa da rota do bot. Os nomes das configurações da ferramenta não são traduzidos hoje, e o P4 não tem tela.

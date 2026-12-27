@@ -11177,6 +11177,7 @@
   "serverError.bot.busyDelete": "stop this bot's work before checking and deleting its cloud computer",
   "serverError.bot.cloudActionRunning": "wait for this bot's cloud computer action to finish before deleting the bot",
   "serverError.bot.busyMemory": "stop this bot's turn before changing its memory setting",
+  "serverError.bot.followUps": "how often the bot asks again takes 0 to 5 questions and the days to wait after each one, from 1 to 30",
   "serverError.bot.busyBrowser": "stop this bot's turn before changing its browser access",
   "serverError.bot.busyBrowserProfile": "stop this bot's turn before changing its browser profile",
   "serverError.bot.approvalConfirming": "the bot's approval mode is still being confirmed",

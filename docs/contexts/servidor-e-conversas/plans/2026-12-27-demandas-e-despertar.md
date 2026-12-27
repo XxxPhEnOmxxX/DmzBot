@@ -55,7 +55,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 | P1 | Registro e invariantes | — | — |
 | P2 | Regras de estado, vínculo e tempo | — | — |
 | P3 | Abrir e fechar com a execução | P1, P2, 82 | IDX RT |
-| P4 | Preferências da pessoa e silêncio | — | LOC |
+| P4 | Preferências da pessoa e silêncio | — | IDX LOC |
 | P5 | Despertar | P3, 82 | IDX RT |
 | P6 | Retomar sem cartão | P5 | IDX |
 | P7 | Bot de recurso e regra do grupo | 85 F10 | DB LOC |
@@ -93,7 +93,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Produz:** `onBegin(root: Assignment, hint?: { continues?: string }): string[]`, dentro da transação da execução; `onEnd(root, end)`; `demandsOfTurn(thread): string[]`.
 - **Teste vermelho:** mensagem respondida no turno fecha e não sai em `list({ open: true })`; pergunta aberta espera a pessoa; a resposta do cartão continua a mesma demanda; repasse a outro bot abre filha com vínculo `part`, e a mãe espera; se a transação da execução falha, não há demanda; execução que vence em 72 h deixa a filha aberta; a etapa de uma meta de sala não abre demanda própria, porque a meta é uma só; fechar a última da sessão de trabalho a encerra, e a conversa principal nunca; chave de recurso desligada não grava nada.
 
-### P4 — Preferências da pessoa e silêncio (L6, N1 a N4) [LOC]
+### P4 — Preferências da pessoa e silêncio (L6, N1 a N4) [IDX] [LOC]
 
 - **Arquivos:** novos `server/person-preferences.ts` e `server/app-settings/registry-preferences.ts` e testes; `server/app-settings/{registry,permissions}.ts`; `server/store.ts` e `server/app-settings/registry-bots.ts` (perguntas por bot); `src/locales/*`.
 - **Produz:** `people/<pessoa>/preferences.json` (0600) com `{ quiet?: { from; to } | "off"; channel?: string }`; `quietUntil(person: string, at: number): number | null`, que a 97 também usa; entradas `profile.quietHours` e `profile.preferredChannel` em `SELF_SETTINGS`; `bots.settings` ganha `followUps: { max: 0..5; days: number[] }`.
