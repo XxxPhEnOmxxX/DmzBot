@@ -1,5 +1,5 @@
 import type { Decider } from "./index.ts";
-import type { DeciderFailure, DeciderProvider } from "./types.ts";
+import type { HelperOwner, DeciderFailure, DeciderProvider } from "./types.ts";
 
 /** Bench calibration: answers at >= 0.6 were right 92–99% of the time. */
 export const ROOM_ROUTING_MIN_PROBABILITY = 0.6;
@@ -82,7 +82,7 @@ export function roomRoutingRequest(input: RoomRoutingInput) {
 export async function decideRoomResponder(
   decider: Pick<Decider, "choose">,
   input: RoomRoutingInput,
-  options: { signal?: AbortSignal; timeoutMs?: number } = {},
+  options: { signal?: AbortSignal; timeoutMs?: number; owner?: HelperOwner } = {},
 ): Promise<RoomRoute> {
   try {
     if (input.members.length < 2) return { kind: "fallback", reason: "no_choice" };

@@ -350,6 +350,7 @@ export const USER_ERROR = {
   "serverError.bot.approvalConfirming": "the bot's approval mode is still being confirmed",
   "serverError.permission.botTrust": "Needs a person allowed to change bots' trust.",
   "serverError.permission.workingFolder": "Choosing a working folder requires the admin scope",
+  "serverError.server.unexpected": "Something went wrong on the server. The details are in the server log.",
 } as const;
 
 export type UserErrorKey = keyof typeof USER_ERROR;
