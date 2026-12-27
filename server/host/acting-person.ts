@@ -40,10 +40,10 @@ export type RoomRun = { requestMessageId?: string; cancelled: boolean; queuedQue
 
 const fileSchema = z.object({
   v: z.literal(1),
-  work: z.record(z.string().regex(WORK), z.object({ person: z.string().regex(PERSON), at: z.number().int().nonnegative(), lends: z.literal(true).optional(), run: z.string().min(1).max(512).optional() })),
+  work: z.record(z.string().regex(WORK), z.object({ person: z.string().regex(PERSON), at: z.number().int().nonnegative(), lends: z.literal(true).optional(), run: z.string().min(1).max(512).optional(), messenger: z.literal(true).optional() })),
   /** Who asked for work that acts for nobody (a room goal's step handed it on). Security invariant: read only to decide who
    * may stop it and with whose permissions it runs, never to lend a person's apps, computer or connections. */
-  askers: z.record(z.string().regex(WORK), z.object({ person: z.string().regex(PERSON), at: z.number().int().nonnegative() })).optional(),
+  askers: z.record(z.string().regex(WORK), z.object({ person: z.string().regex(PERSON), at: z.number().int().nonnegative(), messenger: z.literal(true).optional() })).optional(),
 });
 
 /** Whom each piece of handed-on work acts for, recorded once as it is handed on. A missing or damaged file holds nobody:
@@ -51,8 +51,8 @@ const fileSchema = z.object({
 export class HandedPeople {
   readonly #file: string;
   readonly #now: () => number;
-  readonly #work = new Map<string, { person: string; at: number; lends?: true; run?: string }>();
-  readonly #askers = new Map<string, { person: string; at: number }>();
+  readonly #work = new Map<string, { person: string; at: number; lends?: true; run?: string; messenger?: true }>();
+  readonly #askers = new Map<string, { person: string; at: number; messenger?: true }>();
 
   constructor(file: string, now: () => number = Date.now) {
     this.#file = file;
@@ -70,19 +70,20 @@ export class HandedPeople {
 
   /** Work handed on by a turn that acted for `person`; once, so handing the same work on again changes nothing. `lends`: a
    * turn that could use their lent computer when it handed this on, so the work may go on using it. `run`: the person's
-   * own routine handed it on, so it lends their connections only, while that run's rule holds. */
-  record(workId: string, person: string | null, lends = false, run?: string): void {
+   * own routine handed it on, so it lends their connections only, while that run's rule holds. `messenger`: that turn had
+   * words from a messenger in it, so the work holds nothing administrative (host/turn-actor.ts). */
+  record(workId: string, person: string | null, lends = false, run?: string, messenger = false): void {
     if (!person || !PERSON.test(person) || !WORK.test(workId) || this.#work.has(workId)) return;
     const now = this.#now();
-    this.#work.set(workId, { person, at: now, ...(run ? { run } : lends ? { lends: true as const } : {}) });
+    this.#work.set(workId, { person, at: now, ...(run ? { run } : lends ? { lends: true as const } : {}), ...(messenger ? { messenger: true as const } : {}) });
     this.#save(now);
   }
 
   /** Who asked for work that `record` keeps for nobody; once. */
-  recordAsker(workId: string, person: string | null): void {
+  recordAsker(workId: string, person: string | null, messenger = false): void {
     if (!person || !PERSON.test(person) || !WORK.test(workId) || this.#askers.has(workId)) return;
     const now = this.#now();
-    this.#askers.set(workId, { person, at: now });
+    this.#askers.set(workId, { person, at: now, ...(messenger ? { messenger: true as const } : {}) });
     this.#save(now);
   }
 
@@ -105,6 +106,10 @@ export class HandedPeople {
 
   asker(workId: string): string | undefined {
     return this.#askers.get(workId)?.person;
+  }
+
+  byMessenger(workId: string): boolean {
+    return (this.#work.get(workId) ?? this.#askers.get(workId))?.messenger === true;
   }
 }
 
@@ -135,6 +140,8 @@ export interface ActingPeopleDeps {
   handed: HandedPeople;
   /** The person who asked for this turn (turn-actor.ts), when it is not an automation's. */
   asker?(threadId: string, generation: string): string | null;
+  /** Whether words from a messenger are in this turn (turn-actor.ts). */
+  throughMessenger?(threadId: string, generation: string): boolean;
   /** Server mode: whose connections this routine run may use (host/own-routine.ts). */
   ownRoutine?(runId: string, threadId?: string): string | null;
 }
@@ -213,17 +220,20 @@ export function createActingPeople(deps: ActingPeopleDeps) {
     handOn(turn: { threadId: string; generation: string }, work: { id: string; rootId: string }, lends = false, lender?: string): void {
       const person = requester(turn.threadId, turn.generation) ?? (lends && lender && unnamedAlone(turn.threadId, turn.generation) ? lender : null);
       const own = person ? null : routine(turn.threadId, turn.generation);
-      const record = (id: string) => deps.handed.record(id, person ?? own?.person ?? null, lends, own?.run);
+      const far = deps.throughMessenger?.(turn.threadId, turn.generation) === true;
+      const record = (id: string) => deps.handed.record(id, person ?? own?.person ?? null, lends, own?.run, far);
       record(work.id);
-      if (!person && !own) deps.handed.recordAsker(work.id, deps.asker?.(turn.threadId, turn.generation) ?? null);
+      if (!person && !own) deps.handed.recordAsker(work.id, deps.asker?.(turn.threadId, turn.generation) ?? null, far);
       if (work.rootId === turn.generation) record(work.rootId);
     },
     /** A handed-on origin with the person its work was handed on for, if any. */
-    handedOrigin(origin: WorkOrigin, workId: string): WorkOrigin {
+    handedOrigin(from: WorkOrigin, workId: string): WorkOrigin {
       const handed = deps.handed.get(workId);
+      const origin = deps.handed.byMessenger(workId) ? { ...from, messenger: true as const } : from;
       if (handed?.run && origin.kind === "outside") return origin.routine && !origin.event ? { ...origin, run: handed.run } : origin;
       return withPerson(origin, handed?.run ? null : handed?.person, handed?.lends === true);
     },
+    handedByMessenger: (workId: string): boolean => deps.handed.byMessenger(workId),
     /** What a room member doing handed-on work acts for: the room's words since it was handed on count against it. */
     handedRun(workId: string): HandedRun | undefined {
       const entry = deps.handed.get(workId);

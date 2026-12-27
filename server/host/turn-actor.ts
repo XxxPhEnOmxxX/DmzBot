@@ -4,18 +4,21 @@
 // turn: whoever asked for a turn stays the same until it ends, whoever else writes in it or answers its cards.
 import { createHash } from "node:crypto";
 
+import { cameByMessenger } from "../messenger-lines.ts";
 import type { WorkOrigin } from "../peer-provenance.ts";
 
 /** An author is the person whose routine or webhook started the turn; null when it has none now, and the turn is still
  * the automation's, never a person's request. */
-export type TurnOrigin =
+export type TurnOrigin = (
   | { kind: "person"; person: string }
   /** `live`: an agent from outside, whose responsible is asked again on every read (host/external-agents.ts). It holds the
    * bots its work was handed on to, besides the agent's own. */
   | { kind: "author"; person: string | null; item?: string; live?: readonly string[] }
   | { kind: "handoff"; from: TurnOrigin }
   /** `among`: the people whose own lines opened a turn that is no single person's (askersOf). */
-  | { kind: "none"; among?: readonly string[] };
+  | { kind: "none"; among?: readonly string[] }
+  /** `messenger`: a person's words that came through a messenger are in it, so it holds nothing administrative. */
+) & { messenger?: true };
 
 const PERSON = /^p_[\w-]{22}$/;
 const NOBODY: TurnOrigin = { kind: "none" };
@@ -30,6 +33,8 @@ export function actorOf(origin: TurnOrigin): string | null {
   return origin.kind === "none" ? null : origin.person;
 }
 
+const byMessenger = (origin: TurnOrigin): boolean => origin.messenger === true || (origin.kind === "handoff" && byMessenger(origin.from));
+
 function askersIn(origin: TurnOrigin): readonly string[] {
   if (origin.kind === "handoff") return askersIn(origin.from);
   if (origin.kind === "none") return origin.among ?? [];
@@ -40,15 +45,16 @@ export function authorOrigin(item: { createdBy?: string } | null | undefined): T
   return item?.createdBy && PERSON.test(item.createdBy) ? { kind: "author", person: item.createdBy } : NOBODY;
 }
 
-type Line = { id: string; role: string; peerAsk?: unknown; relayed?: boolean; via?: string; queueId?: string; sender?: { id?: string } };
+type Line = { id: string; role: string; peerAsk?: unknown; relayed?: boolean; via?: string; queueId?: string; sender?: { id?: string }; sendId?: string };
 
 /** The lines a turn opened with: their one sender, or nobody when they are not all the same person's own. */
 export function personOrigin(lines: ReadonlyArray<Line | undefined>): TurnOrigin {
   const senders = new Set(lines.map((line) => (line?.role === "user" && !line.peerAsk && !line.relayed && line.via !== "api" ? line.sender?.id : undefined)));
   const [person] = senders;
-  if (senders.size === 1 && person && PERSON.test(person)) return { kind: "person", person };
+  const far = lines.some(cameByMessenger) ? { messenger: true as const } : {};
+  if (senders.size === 1 && person && PERSON.test(person)) return { kind: "person", person, ...far };
   const among = [...senders].filter((sender): sender is string => sender !== undefined && PERSON.test(sender));
-  return among.length ? { kind: "none", among } : NOBODY;
+  return among.length ? { kind: "none", among, ...far } : NOBODY;
 }
 
 export interface TurnRecords {
@@ -61,6 +67,8 @@ export interface TurnRecords {
   runAuthor?(runId: string): string | undefined;
   /** The routine, webhook, app event or channel that run belongs to. */
   runItem?(runId: string): string | undefined;
+  /** Whether the turn that handed this work on had words from a messenger in it, as saved with it (HandedPeople). */
+  handedByMessenger?(workId: string): boolean;
   /** The routine whose run began this handed-on work, as the coordinator saved it with it. */
   routineOfWork?(workId: string): string | undefined;
   /** Whoever that routine belongs to now. */
@@ -80,11 +88,20 @@ export function createTurnActors(records: TurnRecords) {
   const turns = new Map<string, TurnOrigin>();
   const latest = new Map<string, TurnOrigin>();
   const latestKeys = new Map<string, string>();
+  const latestTurns = new Map<string, string>();
+  /** Turns a messenger's line joined while they ran, by how many. */
+  const joinedByMessenger = new Map<string, number>();
   const keyOf = (threadId: string, generation: string) => `${threadId}\n${generation}`;
   /** Who asked for each ended turn, by the engine's own turn id: read after the next turn may have begun. */
   const ended = new Map<string, { person: string; automation: boolean }>();
   const beganByAutomation = (origin: TurnOrigin | undefined): boolean =>
     origin?.kind === "handoff" ? beganByAutomation(origin.from) : origin?.kind === "author";
+  const marked = (origin: TurnOrigin, far: boolean | undefined): TurnOrigin => (far && !byMessenger(origin) ? { ...origin, messenger: true } : origin);
+  /** A turn's origin as what comes from it inherits it. */
+  const inherited = (key: string): TurnOrigin | undefined => {
+    const origin = turns.get(key);
+    return origin && marked(origin, joinedByMessenger.has(key));
+  };
   const handedOn = (person: string | undefined): TurnOrigin =>
     person && PERSON.test(person) ? { kind: "handoff", from: { kind: "person", person } } : NOBODY;
 
@@ -103,11 +120,11 @@ export function createTurnActors(records: TurnRecords) {
     const outsider = records.externalOfWork?.(workId);
     if (outsider) return { kind: "handoff", from: { kind: "author", person: outsider.person, item: outsider.id, live: outsider.beyond } };
     const root = records.root(workId);
-    const from = root && turns.get(keyOf(root.threadId, root.id));
+    const from = root && inherited(keyOf(root.threadId, root.id));
     if (!from) {
       // A routine's work stays its routine's after a restart, whatever person was saved with it (2026-12-17-30).
       const routine = records.routineOfWork?.(workId);
-      return routine ? ofRoutine(routine) : handedOn(records.handedFor(workId));
+      return marked(routine ? ofRoutine(routine) : handedOn(records.handedFor(workId)), records.handedByMessenger?.(workId));
     }
     return root.id === workId ? from : { kind: "handoff", from };
   }
@@ -116,12 +133,10 @@ export function createTurnActors(records: TurnRecords) {
     // A routine's, webhook's or app event's turn is its author's; a run with none is nobody's.
     if (request.automationRunId) return ofRun(request.automationRunId);
     if (request.automation !== undefined) return NOBODY;
-    for (const earlier of request.generations) {
-      const kept = turns.get(keyOf(threadId, earlier));
-      if (kept) return kept;
-    }
-    if (request.origin?.kind === "user" && request.origin.person) return handedOn(request.origin.person);
-    if (request.origin?.kind === "outside" && request.origin.routine) return ofRoutine(request.origin.routine);
+    const earlier = [...request.generations].flatMap((generation) => inherited(keyOf(threadId, generation)) ?? []);
+    if (earlier.length) return marked(earlier[0]!, earlier.some(byMessenger));
+    if (request.origin?.kind === "user" && request.origin.person) return marked(handedOn(request.origin.person), request.origin.messenger);
+    if (request.origin?.kind === "outside" && request.origin.routine) return marked(ofRoutine(request.origin.routine), request.origin.messenger);
     if (!request.messageId) return NOBODY;
     const lines = records.lines(threadId);
     return personOrigin([request.messageId, ...joined].map((id) => lines.find((line) => line.id === id)));
@@ -148,7 +163,11 @@ export function createTurnActors(records: TurnRecords) {
     turns.set(key, origin);
     latest.set(threadId, origin);
     latestKeys.set(threadId, turnKey(threadId, generation));
-    if (turns.size > MAX_TURNS) turns.delete(turns.keys().next().value!);
+    latestTurns.set(threadId, key);
+    if (turns.size <= MAX_TURNS) return;
+    const oldest = turns.keys().next().value!;
+    turns.delete(oldest);
+    joinedByMessenger.delete(oldest);
   }
 
   return {
@@ -187,6 +206,26 @@ export function createTurnActors(records: TurnRecords) {
     automationOf(threadId: string, generation: string): string | undefined {
       const origin = turns.get(keyOf(threadId, generation));
       return origin && !beyondReach(origin) ? itemOf(origin) : undefined;
+    },
+    /** Whether a person's words that came through a messenger are in this turn or in what it works for (spec 2026-12-27-84, D4). */
+    throughMessenger(threadId: string, generation: string): boolean {
+      const origin = inherited(keyOf(threadId, generation));
+      return origin !== undefined && byMessenger(origin);
+    },
+    /** A messenger's line is about to go into this conversation, maybe into the turn that runs. Security invariant: called
+     * before the line is handed over, so the turn never reads it with more than it may; what comes back undoes it, for a
+     * line that did not join. */
+    messengerJoins(threadId: string): () => void {
+      const key = latestTurns.get(threadId);
+      if (key === undefined) return () => {};
+      joinedByMessenger.set(key, (joinedByMessenger.get(key) ?? 0) + 1);
+      let left = false;
+      return () => {
+        if (left) return;
+        left = true;
+        const others = (joinedByMessenger.get(key) ?? 1) - 1;
+        if (others > 0) joinedByMessenger.set(key, others); else joinedByMessenger.delete(key);
+      };
     },
     /** Who wrote the lines that opened this very turn; null for handed-on work, an automation or two people's lines. */
     ownLineOf(threadId: string, generation: string): string | null {
