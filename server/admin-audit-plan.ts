@@ -1,3 +1,4 @@
+import { itemChangeOf, type ItemChange } from "./admin-audit-items.ts";
 import { routeIsAdministrative } from "./identity/route-gate.ts";
 
 /** What an admin's write request changes, so the admin activity log can record it; null for reads and internal calls. */
@@ -10,6 +11,8 @@ export interface AuditPlan {
   webhookId?: string;
   engineAction?: { id: string; action: string };
   roomId?: string;
+  /** A change to the Vault or to a bot's setup files (admin-audit-items.ts). */
+  item?: ItemChange;
 }
 
 const ACCOUNT_ADD_ENGINES = new Map([["/api/instances/claude-accounts", "claude"], ["/api/instances/chatgpt-accounts", "chatgpt"],
@@ -36,5 +39,6 @@ export function adminAuditPlan(method: string, path: string): AuditPlan | null {
   if (m && method === "POST") plan.engineAction = { id: m[1]!, action: m[2]!.replace("/", "-") };
   const accountAdd = method === "POST" ? ACCOUNT_ADD_ENGINES.get(path) : undefined;
   if (accountAdd) plan.engineAction = { id: accountAdd, action: "account-add" };
-  return plan.config || plan.botId || plan.createsBots || plan.deletesBot || plan.createsWebhook || plan.webhookId || plan.engineAction || plan.roomId ? plan : null;
+  plan.item = itemChangeOf(method, path) ?? undefined;
+  return plan.item || plan.config || plan.botId || plan.createsBots || plan.deletesBot || plan.createsWebhook || plan.webhookId || plan.engineAction || plan.roomId ? plan : null;
 }

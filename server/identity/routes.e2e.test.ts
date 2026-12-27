@@ -558,7 +558,8 @@ describe("the life of an installation", () => {
     expect((await signedIn.get("/api/identity/me")).status).toBe(401);
     const from = mailbox.sent.length;
     const reset = await owner.post(`${target}/reset-link`);
-    expect(reset.body.link).toContain(await linkFor(MEMBER, "redefinir", from));
+    await linkFor(MEMBER, "redefinir", from);
+    expect(reset.body).toEqual({});
     expect((await owner.post(`${target}/unlock`)).status).toBe(200);
     expect((await owner.post(`${target}/require-password-change`)).status).toBe(200);
     const forced = await signIn(MEMBER, NEXT_PASSWORD);
