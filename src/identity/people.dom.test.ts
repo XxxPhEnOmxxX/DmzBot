@@ -164,3 +164,69 @@ describe("People and profiles", () => {
     expect(host.textContent).toContain("No one matches.");
   });
 });
+
+describe("Actions that cannot simply be undone", () => {
+  const confirm = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+  const openPerson = async (over: Partial<PersonInfo> = {}) => {
+    ({ sent } = scriptFetch([
+      { match: "/api/identity/people", body: { people: [person(over)] } },
+      { match: "/api/identity/profiles", body: { profiles: PROFILES } },
+      { match: /people\/p2/, body: { ok: true } },
+    ]));
+    await mount();
+    await click(host.querySelector<HTMLButtonElement>("[data-data-list-open]"));
+  };
+
+  it.each([
+    ["Turn off", "can't sign in", { method: "PATCH", path: "/api/identity/people/p2", body: { state: "disabled" } }],
+    ["Sign out everywhere", "script tokens stop working", { method: "POST", path: "/api/identity/people/p2/sign-out" }],
+    ["Ask for a new password", "lose their script tokens", { method: "POST", path: "/api/identity/people/p2/require-password-change" }],
+  ])("asks before %s, saying what follows", async (label, consequence, write) => {
+    await openPerson();
+    await click(buttonText(dialog(), label));
+    expect(writes()).toEqual([]);
+    expect(confirm()!.textContent).toContain(consequence);
+    await click(buttonText(confirm()!, "Cancel"));
+    expect(confirm()).toBeNull();
+    expect(writes()).toEqual([]);
+    await click(buttonText(dialog(), label));
+    await click(buttonText(confirm()!, label));
+    expect(confirm()).toBeNull();
+    expect(writes()).toEqual([expect.objectContaining(write)]);
+  });
+
+  it("leaves Escape to the question, keeping the person open", async () => {
+    await openPerson();
+    await click(buttonText(dialog(), "Turn off"));
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(confirm()).toBeNull();
+    expect(dialog()).not.toBeNull();
+    expect(writes()).toEqual([]);
+  });
+
+  it("turns a person back on and unlocks them at once", async () => {
+    await openPerson({ state: "disabled", locked: true });
+    await click(buttonText(dialog(), "Turn on"));
+    await click(buttonText(dialog(), "Unlock"));
+    expect(confirm()).toBeNull();
+    expect(writes().map((call) => call.path)).toEqual(["/api/identity/people/p2", "/api/identity/people/p2/unlock"]);
+  });
+
+  it("asks before cancelling an invite, and says when it fails", async () => {
+    ({ sent } = scriptFetch([
+      { match: "/api/identity/people", body: { people: [person({ state: "invited" })] } },
+      { match: "/api/identity/profiles", body: { profiles: PROFILES } },
+      { match: "/api/identity/invites/p2", method: "DELETE", status: 409, body: { error: "Could not cancel. Try again." } },
+    ]));
+    await mount();
+    await click(buttonText(host, "Cancel invite"));
+    expect(writes()).toEqual([]);
+    expect(confirm()!.textContent).toContain("invite them again");
+    await click(buttonText(confirm()!, "Keep invite"));
+    expect(writes()).toEqual([]);
+    await click(buttonText(host, "Cancel invite"));
+    await click(buttonText(confirm()!, "Cancel invite"));
+    expect(writes()).toEqual([expect.objectContaining({ method: "DELETE", path: "/api/identity/invites/p2" })]);
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain("Try again");
+  });
+});

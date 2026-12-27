@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Lock } from "lucide-react";
 
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DataList, type DataListRow } from "@/components/DataList";
 import { Select } from "@/components/Select";
 import { SettingsGroup, SettingsRows } from "@/components/SettingsPrimitives";
@@ -55,6 +56,7 @@ function PersonPanel({ person, profiles, self, ask, onClose, onChanged }: { pers
   const [link, setLink] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [choice, setChoice] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<"disable" | "signOut" | "requireChange" | null>(null);
   const owner = person.profile?.kind === "owner";
   const changeable = !owner && !self && person.manageable;
   const current = profiles.find((profile) => profile.id === person.profile?.id);
@@ -78,6 +80,14 @@ function PersonPanel({ person, profiles, self, ask, onClose, onChanged }: { pers
   const base = `/api/identity/people/${encodeURIComponent(person.id)}`;
   const saveProfile = () => void act(() => identityPatch(base, { profileId: choice }), t("identity.people.saved"), () => setChoice(null));
   const editable = changeable && person.state !== "invited";
+  const setState = (state: "active" | "disabled") => void act(() => identityPatch(base, { state }), t("identity.people.saved"));
+  const name = person.name || person.email;
+  const questions = {
+    disable: { title: t("identity.people.disableTitle", { name }), body: t("identity.people.disableBody"), label: t("identity.people.disable"), run: () => setState("disabled") },
+    signOut: { title: t("identity.people.signOutTitle", { name }), body: t("identity.people.signOutBody"), label: t("identity.people.signOut"), run: () => void act(() => identityPost(`${base}/sign-out`), t("identity.people.signedOut")) },
+    requireChange: { title: t("identity.people.requireChangeTitle", { name }), body: t("identity.people.requireChangeBody"), label: t("identity.people.requireChange"), run: () => void act(() => identityPost(`${base}/require-password-change`), t("identity.people.willChange")) },
+  };
+  const question = confirming ? questions[confirming] : null;
   return (
     <SettingsDialog title={person.name || person.email} onClose={onClose} footer={editable
       ? <><button type="button" className={`${smallButton} ui-button-ghost`} onClick={onClose}>{t("common.cancel")}</button><button type="button" className={`${smallButton} ui-button-primary`} disabled={!changed} onClick={saveProfile}>{t("identity.people.saveProfile")}</button></>
@@ -117,10 +127,10 @@ function PersonPanel({ person, profiles, self, ask, onClose, onChanged }: { pers
           )}
           <div className="flex flex-wrap gap-2">
             {person.locked && <button type="button" className={smallButton} onClick={() => void act(() => identityPost(`${base}/unlock`), t("identity.people.unlocked"))}>{t("identity.people.unlock")}</button>}
-            <button type="button" className={smallButton} onClick={() => void act(() => identityPost(`${base}/require-password-change`), t("identity.people.willChange"))}>{t("identity.people.requireChange")}</button>
+            <button type="button" className={smallButton} onClick={() => setConfirming("requireChange")}>{t("identity.people.requireChange")}</button>
             <button type="button" className={smallButton} onClick={() => void act(() => identityPost<{ link?: string }>(`${base}/reset-link`), (data) => data.link ? t("identity.people.resetMade") : t("identity.people.resetSent", { email: person.email }), (data) => setLink(data.link ?? null))}>{t("identity.people.resetLink")}</button>
-            <button type="button" className={smallButton} onClick={() => void act(() => identityPost(`${base}/sign-out`), t("identity.people.signedOut"))}>{t("identity.people.signOut")}</button>
-            <button type="button" data-danger="" className={`${smallButton} !text-danger`} onClick={() => void act(() => identityPatch(base, { state: person.state === "disabled" ? "active" : "disabled" }), t("identity.people.saved"))}>
+            <button type="button" className={smallButton} onClick={() => setConfirming("signOut")}>{t("identity.people.signOut")}</button>
+            <button type="button" data-danger="" className={`${smallButton} !text-danger`} onClick={() => person.state === "disabled" ? setState("active") : setConfirming("disable")}>
               {person.state === "disabled" ? t("identity.people.enable") : t("identity.people.disable")}
             </button>
           </div>
@@ -129,6 +139,8 @@ function PersonPanel({ person, profiles, self, ask, onClose, onChanged }: { pers
       {link && <LinkLine link={link} label={t("identity.people.resetUnsent")} />}
       {done && <p role="status" className="text-[12px] text-ink-secondary">{done}</p>}
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
+      <ConfirmDialog open={question !== null} title={question?.title ?? ""} body={question?.body} confirmLabel={question?.label ?? ""}
+        onCancel={() => setConfirming(null)} onConfirm={() => { setConfirming(null); question?.run(); }} />
     </SettingsDialog>
   );
 }
@@ -143,6 +155,8 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState<PersonInfo | null>(null);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const load = useCallback(async () => {
     setFailed(null);
@@ -173,7 +187,12 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
     const result = await ask(() => identityPost<{ id: string; link: string }>(`/api/identity/invites/${encodeURIComponent(id)}/resend`));
     if (result.ok) setLink(result.data.link); else setInviteError(result.refusal.message);
   };
-  const cancel = async (id: string) => { await identityDelete(`/api/identity/invites/${encodeURIComponent(id)}`); await load(); };
+  const cancel = async (id: string) => {
+    setCancelError(null);
+    const result = await identityDelete(`/api/identity/invites/${encodeURIComponent(id)}`);
+    if (!result.ok) setCancelError(result.refusal.message);
+    await load();
+  };
 
   const rows: DataListRow[] | undefined = shown?.map((person) => ({
     id: person.id,
@@ -183,7 +202,7 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
     badge: person.id === selfId ? <span className="rounded-full bg-inset px-2 text-[11px] text-ink-secondary">{t("identity.people.you")}</span> : undefined,
     columns: [profileLabel(person.profile), <PersonStatus person={person} />],
     ...(person.state === "invited"
-      ? { actions: <><button type="button" className={smallButton} onClick={() => void resend(person.id)}>{t("identity.people.resend")}</button><button type="button" className={smallButton} onClick={() => void cancel(person.id)}>{t("identity.people.cancelInvite")}</button></> }
+      ? { actions: <><button type="button" className={smallButton} onClick={() => void resend(person.id)}>{t("identity.people.resend")}</button><button type="button" className={smallButton} onClick={() => setCancelling(person)}>{t("identity.people.cancelInvite")}</button></> }
       : { onOpen: () => setOpenId(person.id) }),
   }));
   const opened = people?.find((person) => person.id === openId) ?? null;
@@ -209,6 +228,7 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
       : undefined}>
       <SettingsRows>
         <DataList flush label={t("settings.people.members")} rows={rows} loading={!people && !failed} empty={wanted ? t("identity.people.noMatch") : t("identity.people.none")} />
+        {cancelError && <p role="alert" className="px-4 py-3 text-[13px] text-danger">{cancelError}</p>}
         {failed && (
           <div className="flex flex-wrap items-center gap-2 px-4 py-3">
             <p role="alert" className="text-[13px] text-danger">{failed}</p>
@@ -218,6 +238,9 @@ export function IdentityPeople({ selfId }: { selfId: string }) {
       </SettingsRows>
     </SettingsGroup>
     {opened && <PersonPanel person={opened} profiles={profiles} self={opened.id === selfId} ask={ask} onClose={() => setOpenId(null)} onChanged={() => void load()} />}
+    <ConfirmDialog open={cancelling !== null} title={t("identity.people.cancelInviteTitle", { name: cancelling?.name || cancelling?.email || "" })} body={t("identity.people.cancelInviteBody")}
+      confirmLabel={t("identity.people.cancelInvite")} cancelLabel={t("identity.people.keepInvite")}
+      onCancel={() => setCancelling(null)} onConfirm={() => { setCancelling(null); if (cancelling) void cancel(cancelling.id); }} />
     {dialog}
   </>;
 }

@@ -1,7 +1,7 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { X } from "lucide-react";
 import { t } from "@/lib/i18n";
-import { Layer } from "../Layer";
+import { Layer, useIsTopLayer } from "../Layer";
 
 const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -18,18 +18,25 @@ export function DialogTitle({ title, onClose }: { title: string; onClose: () => 
   );
 }
 
+/** Rendered inside the dialog's own Layer, where the question "is a modal open above this one?" can be asked. */
+function TopLayer({ probe }: { probe: RefObject<() => boolean> }) {
+  probe.current = useIsTopLayer();
+  return null;
+}
+
 /** A small dialog over Settings: 440 wide, a 16/22 title, the 32 px close at 12/12, and its buttons at the bottom
- * right with the one primary last. It keeps Escape and Tab to itself while open. */
+ * right with the one primary last. It keeps Escape and Tab to itself while open, unless a modal is open above it. */
 export function SettingsDialog({ title, onClose, children, footer, label }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; label?: string }) {
   const root = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
+  const onTop = useRef(() => true);
   useEffect(() => {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     root.current?.querySelector<HTMLElement>("input, textarea, select, button[data-autofocus]")?.focus();
     const onKey = (event: KeyboardEvent) => {
       const box = root.current;
-      if (!box || event.defaultPrevented || event.isComposing || (event.key !== "Escape" && event.key !== "Tab")) return;
+      if (!box || !onTop.current() || event.defaultPrevented || event.isComposing || (event.key !== "Escape" && event.key !== "Tab")) return;
       event.preventDefault();
       if (event.key === "Escape") { close.current(); return; }
       const controls = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((control) => control.getClientRects().length);
@@ -45,6 +52,7 @@ export function SettingsDialog({ title, onClose, children, footer, label }: { ti
     <Layer modal>
       <div ref={root} role="dialog" aria-modal="true" aria-label={label ?? title} data-settings-look="simple" data-settings-dialog=""
         className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+        <TopLayer probe={onTop} />
         <div className="relative flex max-h-full w-full max-w-[440px] flex-col gap-4 overflow-y-auto rounded-2xl border-[0.5px] border-(--settings-edge) bg-app p-6 text-ink shadow-xl">
           <DialogTitle title={title} onClose={onClose} />
           {children}

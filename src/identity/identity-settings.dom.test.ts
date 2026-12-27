@@ -58,8 +58,10 @@ describe("Your account", () => {
     const { sent } = scriptFetch([{ match: /me\/devices$/, method: "GET", body: DEVICES }, { match: /devices\/d2/, method: "DELETE", body: { ok: true } }, { match: /sign-out-others/, method: "POST", body: { ended: 1 } }]);
     await mount(createElement(IdentityAccount, { me: me("member"), advanced: false }));
     await click(buttonText(host, "Sign out"));
+    await click(buttonText(document.querySelector('[role="alertdialog"]')!, "Sign out"));
     expect(sent).toContainEqual(expect.objectContaining({ method: "DELETE", path: "/api/identity/me/devices/d2" }));
     await click(buttonText(host, "Sign out the others"));
+    await click(buttonText(document.querySelector('[role="alertdialog"]')!, "Sign out the others"));
     expect(sent).toContainEqual(expect.objectContaining({ method: "POST", path: "/api/identity/me/devices/sign-out-others" }));
   });
 

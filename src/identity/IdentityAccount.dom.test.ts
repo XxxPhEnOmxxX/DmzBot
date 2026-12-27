@@ -80,3 +80,45 @@ describe("Security", () => {
     expect(host.textContent).not.toMatch(/members/i);
   });
 });
+
+describe("Ending a session or a token", () => {
+  const confirm = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+  const click = async (target: HTMLElement | null) => { flushSync(() => target!.click()); await settle(); };
+  const device = (id: string, current: boolean) => ({ id, label: `Browser ${id}`, platform: "Linux", ipPrefix: "", lastSeenAt: 1, current });
+  const open = async (failing = false) => {
+    const answer = failing ? { status: 409, body: { error: "Could not do that. Try again." } } : { body: { ok: true } };
+    const { sent } = scriptFetch([
+      { match: /me\/devices$/, method: "GET", body: { devices: [device("d1", true), device("d2", false)] } },
+      { match: /me\/tokens$/, method: "GET", body: { tokens: [{ id: "t1", name: "nightly", prefix: "dmz_ab", createdAt: 1, expiresAt: 2, lastUsedAt: null, permissions: [] }] } },
+      { match: /me\/(devices|tokens)\//, ...answer },
+    ]);
+    await mount(createElement(IdentityAccount, { me: me([]), advanced: true }));
+    return () => sent.filter((call) => call.method !== "GET").map((call) => `${call.method} ${call.path}`);
+  };
+  const block = (name: string) => host.querySelector<HTMLElement>(`[data-settings-block="${name}"]`)!;
+
+  it.each([
+    ["devices", "Sign out", "sign in again", "DELETE /api/identity/me/devices/d2"],
+    ["devices", "Sign out the others", "except this one", "POST /api/identity/me/devices/sign-out-others"],
+    ["script-tokens", "Revoke", "stop working", "DELETE /api/identity/me/tokens/t1"],
+  ])("asks before %s: %s", async (where, label, consequence, write) => {
+    const writes = await open();
+    await click(buttonText(block(where), label));
+    expect(writes()).toEqual([]);
+    expect(confirm()!.textContent).toContain(consequence);
+    await click(buttonText(confirm()!, "Cancel"));
+    expect(confirm()).toBeNull();
+    expect(writes()).toEqual([]);
+    await click(buttonText(block(where), label));
+    await click(buttonText(confirm()!, label));
+    expect(confirm()).toBeNull();
+    expect(writes()).toEqual([write]);
+  });
+
+  it.each([["devices", "Sign out"], ["devices", "Sign out the others"], ["script-tokens", "Revoke"]])("says when ending fails in %s: %s", async (where, label) => {
+    await open(true);
+    await click(buttonText(block(where), label));
+    await click(buttonText(confirm()!, label));
+    expect(block(where).querySelector('[role="alert"]')!.textContent).toContain("Try again");
+  });
+});
