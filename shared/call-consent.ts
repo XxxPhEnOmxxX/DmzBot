@@ -34,6 +34,22 @@ export function chineseConsent(text: string): "allow" | "deny" | null {
   return null;
 }
 
+// Portuguese, like Chinese, is decided by a whole answer only: "sim, mas faça um backup antes" adds a condition.
+// "ok", "tá", "beleza" and "certo" only hedge. A bare "pode" counts only with the microphone closed (take turns).
+const PT_HEDGES = /^(?:(?:é|ah|hu+m+|hmm+|bom|então|entao|ok|okay|tá bom|tá|ta bom|certo|beleza|claro(?!\s+que))[\s,.!-]+)+/i;
+const PT_GRANT = "sim|pode (?:sim|fazer|executar|seguir|prosseguir|mandar)|claro que (?:sim|pode)|fa[çc]a(?: isso)?|manda ver|autorizo|autorizado|aprovo|aprovado|permito|permitido|permitir(?: uma vez)?|confirmo|confirmado";
+const PT_YES = new RegExp(`^(?:${PT_GRANT})(?:[\\s,]+(?:${PT_GRANT}|pode|isso|por favor))*[.!]*$`, "i");
+const PT_REFUSAL = "n[ãa]o(?: pode| fa[çc]a(?: isso)?| autorizo| aprovo| permito| execute)?|negado|nego|negar|recuso|cancela|cancele|cancelar|nunca|nem pensar|de jeito nenhum";
+const PT_NO = new RegExp(`^(?:${PT_REFUSAL})(?:[\\s,]+(?:${PT_REFUSAL}|obrigad[oa]|por favor))*[.!]*$`, "i");
+
+/** A Portuguese answer on its own: "allow", "deny", or null. Never decides an English answer. */
+export function portugueseConsent(text: string, mode: "turns" | "live" = "turns"): "allow" | "deny" | null {
+  const said = text.normalize("NFC").trim().replace(PT_HEDGES, "");
+  if (PT_YES.test(said) || (mode === "turns" && /^pode[.!]*$/i.test(said))) return "allow";
+  if (PT_NO.test(said)) return "deny";
+  return null;
+}
+
 /** "allow", "deny", or null when the words are not a clear decision. The
  * answer must open the utterance; filler before it ("uh, yes") is dropped.
  * `live`: a Live call, whose microphone stays open while the voice speaks
@@ -41,8 +57,8 @@ export function chineseConsent(text: string): "allow" | "deny" | null {
  * `turns` (take turns) keeps its own rule: its microphone is closed while
  * the bot talks. */
 export function spokenConsent(text: string, mode: "turns" | "live" = "turns"): "allow" | "deny" | null {
-  const chinese = chineseConsent(text);
-  if (chinese) return chinese;
+  const whole = chineseConsent(text) ?? portugueseConsent(text, mode);
+  if (whole) return whole;
   const said = text.trim().replace(mode === "live" ? LIVE_HEDGES : FILLER, "");
   if ((mode === "live" ? LIVE_YES : YES).test(said)) return "allow";
   if (NO.test(said)) return "deny";
