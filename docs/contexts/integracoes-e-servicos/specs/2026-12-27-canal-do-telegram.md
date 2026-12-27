@@ -4,7 +4,7 @@
 
 Mudança [2026-12-27-94](../../../changes/registro/2026-12-27-94.md). ADR: [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md), sem mudança. Base: a [spec da 84](2026-12-27-nucleo-do-modulo-de-canais.md), cujo contrato esta conexão cumpre. Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I).
 
-O contrato foi lido na `main` em `beb65ce55d`. A exigência das marcas de nota de voz e de encaminhada na bateria dos drivers (commit `330bd32b5e`) ainda não estava nela, só na branch da 84. Esta spec já conta com essa exigência.
+O contrato foi lido na `main` em `7f89d44860`. A exigência das marcas de nota de voz e de encaminhada na bateria dos drivers (commit `330bd32b5e`) ainda não estava nela, só na branch da 84. Esta spec já conta com essa exigência.
 
 ## Perguntas
 
@@ -77,7 +77,7 @@ O Chefe pode decidi-las pela [delegação do usuário](../../../changes/decision
 | reagir, enquete, contato, mensagem rica, editar o que o bot enviou | mudança própria, se houver uso |
 | servidor local da Bot API, que aceita arquivos maiores | não previsto |
 
-**Trava.** O Telegram só entra no registro de conexões depois de implementada na `main` a decisão sobre automação com mandato cujo texto muda pelo canal (plano da 84, P16). Também depende das partes da 84 que faltavam em `beb65ce55d`: contato externo (P8), bloqueio (P10), transferência (P11), uma pergunta por vez (P12) e operador (P15).
+**Travas.** A do plano da 84 (P16), sobre automação com mandato cujo texto muda pelo canal, está atendida: o P7-A entrou na `main` em `7f89d44860`. O Telegram só entra no registro de conexões depois das partes da 84 que ainda faltam: contato externo (P8), bloqueio (P10), transferência (P11), uma pergunta por vez (P12) e operador (P15).
 
 ## O que o Telegram oferece
 
