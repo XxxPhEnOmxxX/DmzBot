@@ -59,12 +59,13 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
   const parkedKey = (event: { threadId: string; requestId?: string }) => `${event.threadId}\0${event.requestId}`;
 
   /** What the engine runs this turn with: "ask" where the server has to see each request, so it can refuse it. */
-  function engineTurn(botId: string, threadId: string, level: ApprovalMode): { approvalMode: ApprovalMode; nativeAsks?: true } {
+  function engineTurn(botId: string, threadId: string, level: ApprovalMode): { approvalMode: ApprovalMode; nativeAsks?: true; watched?: true } {
     try {
       const free = deps.mandates.nativeFree({ botId, threadId, generation: deps.generationOf(threadId) ?? "" });
       if (free === false) return { approvalMode: "ask", nativeAsks: true };
+      if (free === null) return { approvalMode: level, watched: true };
       // An own MCP server has no route of the server's to stop it at: only the engine's question does.
-      return { approvalMode: free === null || Object.keys(deps.ownServers(botId)).length === 0 ? level : "ask" };
+      return { approvalMode: Object.keys(deps.ownServers(botId)).length === 0 ? level : "ask" };
     } catch {
       return { approvalMode: "ask", nativeAsks: true };
     }

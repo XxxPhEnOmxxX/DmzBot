@@ -450,6 +450,12 @@ per model call) and were reachable by the bot. Codex bots, by contrast, have
 always read the MCP servers in `~/.codex/config.toml`, which is why the two
 engines looked different.
 
+A server in that `.mcp.json` whose name would read as one of DmzBot's own
+(`browser`, `computer`, `composio` and the other reserved names, alone or before
+`__`, such as `agents__notes`) is mounted with an `mcp-` prefix (cut at 32
+characters), as an imported server is: `mcp-browser`. When DmzBot's own
+server of that exact name is mounted in the turn, the project's one is left out.
+
 If you want Claude bots to see your own Claude Code MCP servers too, switch on
 **Also use my Claude Code MCP servers** at the top of Plugins → MCP servers.
 With it on, every Claude bot also loads the servers and connectors from your
