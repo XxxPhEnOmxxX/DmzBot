@@ -158,6 +158,8 @@ describe("a subject's conversation as it starts", () => {
     const sources = ["server", "shared", "packages/phone-protocol/src"].flatMap((folder) => readdirSync(join(root, folder), { recursive: true, encoding: "utf8" }).map((file) => join(root, folder, file)))
       .filter((file) => file.endsWith(".ts") && !/\.(?:test|node-test)\.ts$/.test(file) && !file.includes("node_modules"));
     expect(sources.length).toBeGreaterThan(500);
-    expect(sources.filter((file) => /\bkind: ?["'`]channel["'`]/.test(readFileSync(file, "utf8").replace(/: AutomationSource = \{\s*kind: "channel",/, ""))).map((file) => file.slice(root.length + 1)).sort()).toEqual(["server/channel-queue.ts", "server/host/event-channel-thread.ts"]);
+    expect(sources.filter((file) => /\bkind: ?["'`]channel["'`]/.test(readFileSync(file, "utf8").replace(/: AutomationSource = \{\s*kind: "channel",/, "")
+      // What a demand came from (demands/lifecycle.ts), which opens no conversation.
+      .replace(/line\.session \? \{ kind: "channel", ref: line\.id \}/, ""))).map((file) => file.slice(root.length + 1)).sort()).toEqual(["server/channel-queue.ts", "server/host/event-channel-thread.ts"]);
   });
 });
