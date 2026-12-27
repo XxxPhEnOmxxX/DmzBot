@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Minus } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -12,10 +12,15 @@ export interface PlacedNode {
   detail: Detail;
   open: boolean;
   onToggle: (node: TreeNode) => void;
+  /** The one the Tab key stops at. */
+  stop: boolean;
+  /** Among its siblings in the tree, drawn or not. */
+  position: number;
+  count: number;
 }
 
 /** Where a node goes, and how large: what is inside is written at its own size and enlarged to the level's. */
-export function StudioNodeFrame({ node, box, detail, open, onToggle, name, toggles = node.children.length > 0, raised = false, children }: PlacedNode & {
+export function StudioNodeFrame({ node, box, detail, open, onToggle, stop, position, count, name, toggles = node.children.length > 0, raised = false, children }: PlacedNode & {
   /** The node's name in words, for the button that opens its branch. */
   name: string;
   toggles?: boolean;
@@ -23,13 +28,15 @@ export function StudioNodeFrame({ node, box, detail, open, onToggle, name, toggl
   raised?: boolean;
   children: ReactNode;
 }) {
-  const { width, height } = writtenSize(node, detail);
+  const { width, height } = writtenSize(node, detail), face = useId(), branch = node.children.length > 0;
   const outward = node.side === "left" ? { left: -12 } : { right: -12 };
   return <div data-studio-node data-key={node.key} data-kind={node.kind} data-detail={detail}
-    className={cn("absolute motion-safe:animate-fade-in", raised && "z-10")} style={{ left: box.x, top: box.y, width: box.width, height: box.height }}>
-    <div className="relative" style={{ width, height, transform: `scale(${enlargement(detail)})`, transformOrigin: "0 0" }}>
-      {children}
-      {toggles && <button type="button" aria-expanded={open} aria-label={open ? t("studio.close", { name }) : t("studio.open", { name, count: node.children.length })}
+    role="treeitem" tabIndex={stop ? 0 : -1} aria-labelledby={face} aria-level={node.level} aria-posinset={position} aria-setsize={count} aria-expanded={branch ? open : undefined} aria-keyshortcuts={branch ? "Shift+Enter" : undefined}
+    className={cn("group/node absolute focus-visible:outline-none! motion-safe:animate-fade-in", raised && "z-10")} style={{ left: box.x, top: box.y, width: box.width, height: box.height }}>
+    {/* The ring goes in here, where it is enlarged like the rest: outside it would be too thin from afar. */}
+    <div className="rounded-xl group-focus-visible/node:outline-2 group-focus-visible/node:outline-offset-2 group-focus-visible/node:outline-focus" style={{ position: "absolute", left: 0, top: 0, width, height, transform: `scale(${enlargement(detail)})`, transformOrigin: "0 0" }}>
+      <div id={face} className="contents">{children}</div>
+      {toggles && <button type="button" tabIndex={-1} aria-expanded={open} aria-label={open ? t("studio.close", { name }) : t("studio.open", { name, count: node.children.length })}
         onClick={() => onToggle(node)} style={outward}
         className="absolute top-1/2 flex h-6 min-w-6 -translate-y-1/2 items-center justify-center rounded-full border border-hairline bg-control px-1 text-[12px] leading-none tabular-nums text-ink-secondary hover:bg-raised-hover hover:text-ink touch:before:absolute touch:before:-inset-2">
         {open ? <Minus size={12} aria-hidden /> : node.children.length}
@@ -38,11 +45,11 @@ export function StudioNodeFrame({ node, box, detail, open, onToggle, name, toggl
   </div>;
 }
 
-/** The face of a node that can be chosen. */
+/** The face of a node that can be chosen. Like every button in a node, it is not a stop of Tab: the node is. */
 export function NodeFace({ onClick, className, children, title, label, expanded }: {
   onClick: () => void; className?: string; children: ReactNode; title?: string; label?: string; expanded?: boolean;
 }) {
-  return <button type="button" onClick={onClick} title={title} aria-label={label} aria-expanded={expanded}
+  return <button type="button" tabIndex={-1} onClick={onClick} title={title} aria-label={label} aria-expanded={expanded}
     className={cn("flex size-full min-w-0 cursor-pointer items-center text-start text-ink", className)}>{children}</button>;
 }
 

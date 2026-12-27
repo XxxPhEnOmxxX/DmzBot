@@ -7,6 +7,16 @@ const layout = (boxes: Record<string, Partial<Box>>) => ({ boxes: new Map(Object
 const home = { x: 0, y: 0, scale: 1 };
 
 describe("visibleKeys", () => {
+  it("keeps one it is told to, however far, in its place and within the ceiling", () => {
+    const boxes: Record<string, Partial<Box>> = { far: { x: 90_000 } };
+    for (let i = 0; i < 300; i++) boxes[`screen-${i}`] = { x: (i % 20) * 45, y: Math.floor(i / 20) * 35, width: 10, height: 10 };
+    expect(visibleKeys(layout(boxes), home, SCREEN)).not.toContain("far");
+    const keys = visibleKeys(layout(boxes), home, SCREEN, "far");
+    expect(keys[0]).toBe("far");
+    expect(keys).toHaveLength(MAX_DRAWN);
+    expect(visibleKeys(layout({ on: {} }), home, SCREEN, "gone")).toEqual(["on"]);
+  });
+
   it("draws what is on screen and one small screen around it", () => {
     const tree = layout({ on: {}, beside: { x: 1000 + MARGIN - 1 }, past: { x: 1000 + MARGIN + 1 }, before: { x: -100 - MARGIN + 1 }, far: { x: -100 - MARGIN - 1 }, below: { y: 600 + MARGIN + 1 } });
     expect(visibleKeys(tree, home, SCREEN)).toEqual(["on", "beside", "before"]);

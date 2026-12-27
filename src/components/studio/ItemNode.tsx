@@ -25,7 +25,7 @@ export function FamilyNode({ onRetry, ...placed }: PlacedNode & { onRetry: () =>
           <span className="flex">{label}</span>
           <span className={cn("flex gap-2", NODE_NOTE)}>
             <span className="truncate">{t("studio.missing")}</span>
-            <button type="button" onClick={onRetry} aria-label={t("studio.retryFamily", { name })} className="relative shrink-0 rounded-sm text-accent-text hover:underline touch:before:absolute touch:before:-inset-3">{t("studio.retry")}</button>
+            <button type="button" tabIndex={-1} onClick={onRetry} aria-label={t("studio.retryFamily", { name })} className="relative shrink-0 rounded-sm text-accent-text hover:underline touch:before:absolute touch:before:-inset-3">{t("studio.retry")}</button>
           </span>
         </span>
       </div>

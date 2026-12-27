@@ -4,18 +4,19 @@
 import { useLayoutEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { BotShow } from "./components/studio/BotNode";
+import { StudioSearch } from "./components/studio/StudioSearch";
 import { StudioTreeView } from "./components/studio/StudioTreeView";
+import type { StudioTarget } from "./components/studio/use-tree-keys";
 import { loadLocale } from "./lib/i18n";
 import { setAdvancedMode } from "./lib/interface-mode";
 import { MASCOT_COLOR_NAMES } from "./lib/mascot";
 import type { Bot } from "./state/store";
 import { applySkinChoice, SKIN_IDS } from "./lib/skins";
 import { createCamera } from "./lib/studio/camera";
-import { collapseAll, expandAll, openedAt, sizeAt, treeAt, type StudioLook } from "./lib/studio/detail";
+import { collapseAll, expandAll, treeAt, type StudioLook } from "./lib/studio/detail";
 import type { BotState } from "./lib/studio/bot-state";
 import type { Happening } from "./lib/studio/happenings";
 import { studioFixture } from "./lib/studio/fixtures";
-import { layoutTree } from "./lib/studio/layout";
 import type { OpenedChoice } from "./lib/studio/opened";
 import { buildTree } from "./lib/studio/tree";
 import "./styles.css";
@@ -56,10 +57,9 @@ function Preview() {
   const [choice, setChoice] = useState<OpenedChoice>(new Map());
   const [said, setSaid] = useState("");
   const tree = useMemo(() => buildTree(view), []);
-  const fit = () => {
-    const showing = { detail: 1, look, advanced } as const;
-    camera.fit(layoutTree(treeAt(tree, showing), openedAt(tree, { ...showing, choice }), sizeAt(1)).bounds);
-  };
+  const [goTo, setGoTo] = useState<StudioTarget>();
+  const reachable = useMemo(() => treeAt(tree, { detail: 4, look, advanced }), [tree, look]);
+  const fit = () => setGoTo({ all: true });
   useLayoutEffect(() => {
     Object.assign(window, { studioCamera: camera });
     if (params.has("scale")) camera.set({ x: innerWidth / 2, y: innerHeight / 2, scale: Number(params.get("scale")) });
@@ -74,10 +74,11 @@ function Preview() {
       <button type="button" className={button} onClick={() => setChoice(collapseAll(tree))}>collapse</button>
       <button type="button" className={button} onClick={() => setChoice(new Map())}>follow zoom</button>
       <button type="button" className={button} onClick={happen}>balloons</button>
+      <StudioSearch tree={reachable} onFind={(key) => setGoTo({ key })} />
       <output>{said}</output>
     </div>
     <div className="min-h-0 flex-1">
-      <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} choice={choice} onChoice={setChoice} onChoose={({ name }) => setSaid(name)} onRetry={() => setSaid("retry")} onBackgroundClick={() => setSaid("")} />
+      <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} choice={choice} onChoice={setChoice} onChoose={({ name }) => setSaid(name)} onOpen={({ name }) => setSaid(`chat: ${name}`)} goTo={goTo} onRetry={() => setSaid("retry")} onBackgroundClick={() => setSaid("")} />
     </div>
   </main>;
 }

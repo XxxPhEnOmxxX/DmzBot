@@ -29,7 +29,7 @@ it("keeps every mascot at rest, and gives a gesture to one bot at a time, among 
   const container = document.createElement("div"), root = createRoot(container);
   document.body.append(container);
   const camera = createCamera({ x: 200, y: 20, scale: 1 }), happenings = { get: () => none, subscribe: () => () => {} }, none: never[] = [];
-  flushSync(() => root.render(createElement(StudioTreeView, { view, camera, look: "structure", bots, happenings, choice: new Map(), onChoice() {}, onChoose() {}, onRetry() {} })));
+  flushSync(() => root.render(createElement(StudioTreeView, { view, camera, look: "structure", bots, happenings, choice: new Map(), onChoice() {}, onChoose() {}, onOpen() {}, onRetry() {} })));
 
   // Bots 4 to 6 are on the screen, and 6 is at work. 7 is drawn past the edge.
   const drawn = [...container.querySelectorAll<HTMLElement>("[data-kind=bot]")].map(({ dataset }) => dataset.key!.split(":")[1]);
