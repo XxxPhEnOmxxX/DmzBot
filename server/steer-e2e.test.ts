@@ -48,6 +48,11 @@ posixOnly("mid-turn steering e2e", () => {
     return res;
   };
   const getBot = async (id: string) => (await api("GET", "/api/bots")).body.bots.find((b: any) => b.id === id);
+  /** A person's main chat takes no slot: made another conversation, it leaves the bot's others as work that does. */
+  const mainChatApart = async (botId: string) => {
+    const main = (await api("POST", `/api/bots/${botId}/tasks`, { title: "Main chat" })).body.task;
+    expect((await api("PATCH", `/api/bots/${botId}`, { mainThreadChoice: main.threadId })).status).toBe(200);
+  };
   const askedAt = (botId: string, threadId: string) => (readRegistry(join(home, ".dmzbot")).bots as any[])
     .find((bot) => bot.id === botId).tasks.find((task: any) => task.threadId === threadId).askedAt;
   const OWNER = { name: "Owner", id: expect.stringMatching(/^p_[\w-]{22}$/) };
@@ -384,6 +389,7 @@ posixOnly("mid-turn steering e2e", () => {
       await api("PATCH", `/api/bots/${created.id}`, {
         modelSelection: { instanceId: "claudeSteer", model: "claude-fake" },
       });
+      await mainChatApart(created.id);
       const waiting = (await api("POST", `/api/bots/${created.id}/tasks`, { title: "Images" })).body.task.threadId as string;
       const waitingMessages = async () =>
         (await api("GET", `/api/threads/${waiting}/messages?limit=20`)).body.messages as any[];
@@ -599,6 +605,7 @@ posixOnly("mid-turn steering e2e", () => {
     const created = (await api("POST", "/api/bots")).body.bot;
     await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "acp", model: "fake-model" } });
     const limit = (await api("GET", "/api/config")).body.threads.maxConcurrentPerBot as number;
+    await mainChatApart(created.id);
     const threads: string[] = [created.threadId];
     for (let i = 0; i < limit; i++) {
       threads.push((await api("POST", `/api/bots/${created.id}/tasks`, { title: `Slot ${i + 2}` })).body.task.threadId);

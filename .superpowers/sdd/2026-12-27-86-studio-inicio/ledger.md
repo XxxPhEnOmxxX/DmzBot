@@ -70,6 +70,20 @@
 - **Foco:** a seta move o mapa só o necessário e sem animação, para o nó estar na tela antes de receber o foco. Clicar num botão do nó deixa o foco no nó. Se o nó some, o foco vai ao mais próximo acima; se a pessoa já saiu da árvore, nada rouba o foco.
 - **`+` e `-`** seguram parado o nó em foco. **`0`** e "ver tudo" escolhem o nível mais próximo em que tudo cabe (`wholeView`), já com a disposição dele. Árvore que não cabe nem no menor zoom fica centralizada.
 - **Mudança de estado** só é dita do bot em foco, por uma região `aria-live` única. O nome do nó vem do que está escrito nele, com estado e pendência.
-- **Achado na S3, corrigido aqui:** em RTL o conteúdo do nó ficava fora do lugar, longe da área e das linhas. Ele agora parte sempre do canto esquerdo.
+- **Achado na S3, corrigido aqui:** em RTL o conteúdo do nó ficava fora do lugar, longe da área do setor. Ele agora parte sempre do canto esquerdo.
+- **Pendente em RTL, com a S4:** as linhas da árvore ainda saem do lugar, porque o `svg` em `Ground` usa `start-0` e precisa de `left: 0`. Não corrigido aqui, porque `Ground` muda de arquivo na S4.
 - **Para quem liga (S4, S8 e S10):** `onOpen(node)` é obrigatório em `StudioTreeView`; `goTo` recebe um objeto novo por pedido, `{ key }` ou `{ all: true }`; `StudioSearch` recebe `treeAt(árvore, { detail: 4, look, advanced })`; `useEscapeLayers({ bar, preview, selection })` recebe a função de fechar de cada um enquanto está aberto. A S4 e a S10 ainda precisam passar as delas.
 - Conferido em Chrome real pela prévia, com teclas e mouse: 30, 300 e 1.200 nós, Marinho e Marfim, simples e avançado, 1440, 1024 e 390 px, e direção da direita para a esquerda. Sem leitor de tela real.
+
+## S7 — leitura ao vivo
+
+- Vermelho: os dois testes falham por `./use-studio` e `./use-map-activity` inexistentes. Depois, 32 testes verdes.
+- **Uma leitura por vez.** Quadros a até 50 ms viram uma leitura; os que chegam com outra a caminho viram uma só, logo depois dela. Assim uma rajada não empilha pedidos nem adia para sempre o que aparece. Só `reload()` passa na frente: cancela a anterior, cuja resposta ou falha tardia é descartada.
+- **`failed` só sem nada para mostrar.** Depois de uma leitura boa, qualquer falha, inclusive resposta fora do esquema, é `stale` e a última fica. `reload()` em `failed` volta a `loading`; em `stale`, continua `stale` até a resposta.
+- **Sem repetição automática depois de falha.** Relê no próximo quadro, na reconexão que perdeu quadros ou por `reload()`. A S8 precisa oferecer "tentar de novo" nos dois estados.
+- **`hold`** conta quem segura, e soltar duas vezes vale uma. Segura só a estrutura: o estado (`stale`) aparece na hora, e a primeira leitura entra mesmo com alguém segurando. O `If-None-Match` leva a versão mais nova recebida, não a que está na tela.
+- **Mesmo objeto** com 304, com um 200 de mesma versão e quando a mudança voltou atrás durante o `hold`; sem redesenho.
+- Com a página escondida, nem a releitura nem a atividade pedem nada; as duas pedem quando ela volta. A primeira leitura não espera.
+- `useMapActivity` guarda a última resposta quando uma falha ou o mapa se esconde, e devolve o mesmo objeto quando nada mudou. Não informa falha: o contrato do plano é só o `TeamMapSnapshot`.
+- A leitura some com a tela que a pediu. Para o mapa voltar sem carregar de novo, a S8 deve manter `useStudio` montado com o chat por cima.
+- Conferido em Chrome 153, com servidor avulso: um pedido com `If-None-Match` entrega o 304 ao código, sem o cache do navegador trocá-lo por 200.

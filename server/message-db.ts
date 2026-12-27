@@ -210,7 +210,7 @@ export interface FollowupPayload {
   sender?: ResolvedSender;
   trigger?: UsageTrigger;
   origin?: WorkOrigin;
-  queuedAt?: number;
+  queuedAt?: number; /** Its place in the wait (waiting-order.ts). */ urgent?: boolean; dueAt?: number;
   rowId?: string; mentions?: string[];
 }
 export type FollowupStatus = "pending" | "dispatching" | "interrupted" | "cancelled";

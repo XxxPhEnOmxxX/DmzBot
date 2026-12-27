@@ -4787,3 +4787,34 @@ describe("where a routine runs", () => {
     expect(h.manager.listRoutines()).toEqual([]);
   });
 });
+
+describe("the order waiting runs start in", () => {
+  const event = (deliveryId: string, more: object = {}) => ({ webhookId: "hook", webhookName: "Hook", prompt: deliveryId, botId: "maus-1", runOn: "computer" as const,
+    deliveryId, receivedAt: 0, ...more });
+  const order = (h: ReturnType<typeof harness>) => h.started.map((turn) => turn.prompt.match(/batch-\w+/)?.[0]);
+
+  it("starts the most urgent run first, then the nearest deadline, then the oldest, also after a restart", async () => {
+    const h = harness(1_000_000_000);
+    h.setBot("busy");
+    h.manager.enqueueWebhook(event("batch-old"));
+    h.setNow(1_000_001_000);
+    h.manager.enqueueWebhook(event("batch-due", { dueAt: 1_000_900_000 }));
+    h.manager.enqueueWebhook(event("batch-urgent", { urgent: true }));
+    h.manager.enqueueWebhook(event("batch-first")); h.manager.enqueueWebhook(event("batch-second"));
+    await h.manager.tick();
+    h.setBot("ready");
+    await new RoutineManager(h.options).tick();
+    expect(order(h)).toEqual(["batch-urgent", "batch-due", "batch-old", "batch-first", "batch-second"]);
+  });
+
+  it("starts a run that waited more than an hour before newer urgent ones", async () => {
+    const h = harness(1_000_000_000);
+    h.setBot("busy");
+    h.manager.enqueueWebhook(event("batch-old"));
+    h.setNow(1_000_000_000 + 61 * 60_000);
+    h.manager.enqueueWebhook(event("batch-urgent", { urgent: true, dueAt: 1_000_000_000 + 62 * 60_000 }));
+    h.setBot("ready");
+    await h.manager.tick();
+    expect(order(h)).toEqual(["batch-old", "batch-urgent"]);
+  });
+});

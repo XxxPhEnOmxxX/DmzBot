@@ -362,7 +362,9 @@ it("S4 cancels queued work and the Chief's record when the person stops the conv
   f.script(f.mira.id,
     { key: "M-HOLD", match: ["S4-HOLD"], readyFile: f.ready("hold"), gateFile: f.gate("hold"), reply: "S4-HELD: released." },
     { key: "M-AUDIT", match: ["S4-BRIEF"], reply: "S4-RESULT: never" });
-  // Mira's standing conversation holds her one slot.
+  // Mira's work holds her one slot; the person's main chat with her, which takes none, is another conversation.
+  const main = (await f.api("POST", `/api/bots/${f.mira.id}/tasks`, { title: "Main chat" })).body.task;
+  expect((await f.api("PATCH", `/api/bots/${f.mira.id}`, { mainThreadChoice: main.threadId })).status).toBe(200);
   await f.say(f.mira.id, f.mira.activeTaskId, "S4-HOLD: keep working on this until released.");
   await expect.poll(() => existsSync(f.ready("hold")), { timeout: 30_000 }).toBe(true);
   try {
