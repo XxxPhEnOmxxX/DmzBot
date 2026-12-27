@@ -3,7 +3,7 @@ import { newId, type ModelSelection } from "./contracts.ts";
 import { botBodyId } from "../shared/bot-body.ts";
 import { takeImportName } from "../shared/import-name.ts";
 import type { BackupStructure } from "./team-backup-structure.ts";
-import { MAX_TEAM_BACKUP_BYTES, parseTeamBackup, TEAM_BACKUP_GROUPS_LEFT_OUT, TEAM_BACKUP_GROUPS_NOT_RESTORED, TEAM_BACKUP_WAYS_IN, type BackupTask, type TeamBackup } from "../shared/team-backup.ts";
+import { MAX_TEAM_BACKUP_BYTES, parseTeamBackup, TEAM_BACKUP_GROUPS_LEFT_OUT, TEAM_BACKUP_GROUPS_NOT_RESTORED, TEAM_BACKUP_WAYS_IN, type BackupTask, type BackupUnit, type TeamBackup } from "../shared/team-backup.ts";
 import { helperModelAllowed, type BotVisibility } from "../shared/wire.ts";
 import type { BotRecord, GroupRecord, Message, Store, TaskRecord } from "./store.ts";
 import type { Routine, RoutineManager } from "./routines.ts";
@@ -56,6 +56,14 @@ function messageText(message: Message) {
   const before = parts.slice(0, goalPart).filter(Boolean).join("\n");
   const after = parts.slice(goalPart + 1).filter(Boolean).join("\n");
   return exportedGoalWords(message, text, before ? `${before}\n` : "", after ? `\n${after}` : "");
+}
+
+function carriedWork(work: BackupUnit["work"], carried: ReadonlySet<string>): Pick<BackupUnit, "work"> {
+  if (!work) return {};
+  const { botKey, pick } = work;
+  const types = (work.types ?? []).map((one) => ({ ...one, botKeys: one.botKeys.filter((key) => carried.has(key)) })).filter((one) => one.botKeys.length > 0);
+  const kept = { ...(botKey !== undefined && carried.has(botKey) ? { botKey } : {}), ...(pick ? { pick } : {}), ...(types.length ? { types } : {}) };
+  return Object.keys(kept).length ? { work: kept } : {};
 }
 
 /** `shown`: on a Team Cloud someone else's private chat is never in the exporting person's backup. */
@@ -149,8 +157,8 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       ...((tasks) => ({ activeTask: tasks.some((task) => task.key === bot.threadId) ? bot.threadId : tasks[0]?.key ?? bot.threadId, tasks }))(histories.get(bot.id)!),
     })),
     groups,
-    // A coordinator the exporter's file does not carry stays behind.
-    ...(tree ? { units: tree.units.map(({ coordinatorKey, ...unit }) => ({ ...unit, ...(coordinatorKey && botIds.has(coordinatorKey) ? { coordinatorKey } : {}) })) } : {}),
+    // A coordinator the exporter's file does not carry stays behind, and so does a bot named for a group's work.
+    ...(tree ? { units: tree.units.map(({ coordinatorKey, work, ...unit }) => ({ ...unit, ...carriedWork(work, botIds), ...(coordinatorKey && botIds.has(coordinatorKey) ? { coordinatorKey } : {}) })) } : {}),
     webhooks: automations.webhooks, appEvents: automations.appEvents,
     // A routine's `accounts` name this installation's connected accounts, so a backup leaves them out.
     routines: validRoutines.map((routine) => ({

@@ -1,4 +1,4 @@
-// The groups of a team backup (ADR 0014; 2026-12-13-11 R1c). A file carries the tree, coordinators, context and defaults,
+// The groups of a team backup (ADR 0014; 2026-12-13-11 R1c). A file carries the tree, coordinators, work, context and defaults,
 // and never a person: who restores answers for the groups that get bots (Q769), so no file gives anyone access.
 import type { BackupUnit } from "../shared/team-backup.ts";
 import { takeImportName } from "../shared/import-name.ts";
@@ -23,7 +23,7 @@ export interface BackupStructure {
 }
 
 export interface BackupStructureDeps {
-  host: Pick<OrgHost, "units" | "view" | "context" | "defaults" | "transaction" | "createUnit" | "setPerson" | "setContext" | "setDefaults" | "setCoordinator">;
+  host: Pick<OrgHost, "units" | "view" | "context" | "defaults" | "transaction" | "createUnit" | "setPerson" | "setContext" | "setDefaults" | "setCoordinator" | "work">;
   /** The person asking, by key and by id; holds `org.manage`. */
   person: string;
   personId: string;
@@ -48,9 +48,15 @@ export function teamBackupStructure({ host, person, personId, bot, place }: Back
       let withheld = 0;
       const units = parentsFirst(host.units(), (unit) => unit.id, (unit) => unit.parentId).map((unit): BackupUnit => {
         const view = seen.get(unit.id)!;
+        const { bot: resource, pick, types } = view.work ?? { bot: null, pick: "load", types: [] };
+        const work = {
+          ...(resource === null ? {} : { botKey: resource }), ...(pick === "load" ? {} : { pick }),
+          ...(types.length ? { types: types.map((one) => ({ type: one.type, botKeys: one.bots })) } : {}),
+        };
         const written: BackupUnit = {
           key: unit.id, ...(unit.parentId ? { parentKey: unit.parentId } : {}), name: unit.name, label: unit.label, defaultLevel: unit.defaultLevel,
           ...(view.coordinatorId && bot(view.coordinatorId) ? { coordinatorKey: view.coordinatorId } : {}),
+          ...(Object.keys(work).length ? { work } : {}),
         };
         // A group's text is read by who manages it, and a backup is no other way in.
         if (!view.manages) {
@@ -82,12 +88,20 @@ export function teamBackupStructure({ host, person, personId, bot, place }: Back
         const withBots = new Set(bots.flatMap((one) => (one.unitKey === undefined ? [] : [one.unitKey])));
         for (const unitKey of withBots) host.setPerson(person, made.get(unitKey)!, personId, "responsible");
         for (const one of bots) if (one.unitKey !== undefined) place(one.id, made.get(one.unitKey)!, one.unitSubgroups === true);
+        const idOf = new Map(bots.map((one) => [one.key, one.id]));
         for (const source of units) {
           const id = made.get(source.key)!;
           if (source.context) host.setContext(person, id, source.context);
           if (source.defaults) host.setDefaults(person, id, source.defaults);
           const lead = bots.find((one) => one.key === source.coordinatorKey);
           if (lead) host.setCoordinator(person, id, lead.id);
+          if (source.work) {
+            const { botKey, pick, types } = source.work;
+            host.work?.change(person, id, {
+              ...(botKey === undefined ? {} : { bot: idOf.get(botKey)! }), ...(pick ? { pick } : {}),
+              ...(types ? { types: types.map((one) => ({ type: one.type, bots: one.botKeys.map((key) => idOf.get(key)!) })) } : {}),
+            });
+          }
         }
         return withBots.size;
       });

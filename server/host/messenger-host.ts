@@ -1,0 +1,172 @@
+// The messengers of the server put together (ADR 0035): the registry and the links in identity.db, what waits in
+// messengers.db, the connections, the way in and the only way out. Without a readable messengers.db the module stays
+// shut, says why, and the rest of the server works.
+import { basename } from "node:path";
+
+import { atLeast, type BotAccessLevel } from "../../shared/bot-access.ts";
+import { botOwner } from "../../shared/bot-owner.ts";
+import { openAttachment } from "../attachments.ts";
+import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
+import type { IdentityServices, ServerIdentity } from "../identity/service.ts";
+import { permissionGaps } from "../messengers/abilities.ts";
+import { createAttend } from "../messengers/attend.ts";
+import { openMessengers } from "../messengers/db.ts";
+import type { MessengerRef } from "../messengers/driver.ts";
+import { createGate } from "../messengers/gate.ts";
+import { createIntake } from "../messengers/intake.ts";
+import { createInvites, serviceOf } from "../messengers/invites.ts";
+import { createNotices } from "../messengers/notices.ts";
+import { createOutbox } from "../messengers/outbox.ts";
+import { driverOf } from "../messengers/registry.ts";
+import { signatureOf } from "../messengers/sign.ts";
+import { createSupervisor } from "../messengers/supervisor.ts";
+import { createTrace } from "../messengers/trace.ts";
+import { personKeyOf } from "../person-key.ts";
+import { PASS, type RouteHandler } from "../routes/pass.ts";
+import { createMyMessengersRoutes } from "../routes/my-messengers.ts";
+import { serverLine } from "../server-lines.ts";
+import type { BotRecord, Store } from "../store.ts";
+import { userError } from "../user-errors.ts";
+import { onWorkWaiting } from "../waiting-order.ts";
+import { createMessengerOutage } from "./messenger-outage.ts";
+import { createMessengerPerson } from "./messenger-person.ts";
+import { createMessengerReply, type SettledReply } from "./messenger-reply.ts";
+import type { PersonInbox } from "./person-inbox.ts";
+
+export interface MessengerHostDeps {
+  dataDir: string;
+  identity: Pick<ServerIdentity, "people" | "messengers" | "messengerPeople" | "serverName"> & Pick<IdentityServices, "sensitive">;
+  store: Pick<Store, "bot" | "bots" | "messagesFor" | "activePath" | "appendMessage">;
+  /** A person's own DmzBot, made if they have none yet. */
+  ensureOwn(key: string): BotRecord | null;
+  level(key: string, botId: string): BotAccessLevel;
+  /** Where the person talks with the bot, opened when there is none. */
+  conversation(key: string, bot: BotRecord): string | null;
+  send(input: DirectSendInput): Promise<DirectSendReceipt>;
+  queued(botId: string, threadId: string, sendId: string): unknown;
+  markRead(threadId: string, source: { kind: "messenger" }): void;
+  inbox(): Pick<PersonInbox, "deliver" | "tellOnce" | "over">;
+  personLanguage(key: string | undefined): string | undefined;
+  threadLanguage(threadId: string): string | undefined;
+  publicUrl(): string | null;
+}
+
+export interface MessengerHost {
+  routes: RouteHandler;
+  /** Once deliveries can be taken. */
+  start(): void;
+  /** Resolves once nothing of it is open. */
+  stop(): Promise<void>;
+  turnSettled(turn: SettledReply): void;
+  botGone(botId: string, name: string): void;
+}
+
+const NOT_WORKING: RouteHandler = async ({ res, path, json }) => (path.startsWith("/api/me/messengers") ? json(res, 503, userError("serverError.messengers.unavailable")) : PASS);
+
+export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
+  const { identity: { people, messengers, messengerPeople, serverName, sensitive }, store } = deps;
+  const idOf = (key: string) => people.byKey(key)?.id ?? null, nameOf = (botId: string) => store.bot(botId)?.name ?? null;
+  const ownBotOf = (personId: string) => { const key = personKeyOf(personId); return store.bots.find((bot) => bot.defaultBot?.person === key)?.id ?? null; };
+  const uses = (personId: string, botId: string) => atLeast(deps.level(personKeyOf(personId), botId), "chat");
+  const languageOf = (personId?: string) => deps.personLanguage(personId === undefined ? undefined : personKeyOf(personId));
+
+  messengers.judgeWith({
+    bot(botId) {
+      const bot = store.bot(botId);
+      if (!bot) return null;
+      const owner = bot.defaultBot?.person ?? botOwner(bot);
+      return { name: bot.name, owner: owner === null ? null : idOf(owner), own: bot.defaultBot?.person !== undefined };
+    },
+    ownBotOf,
+    gaps: (kind) => { const driver = driverOf(kind); return driver && permissionGaps(driver.can); },
+  });
+
+  let db: ReturnType<typeof openMessengers>;
+  try { db = openMessengers(deps.dataDir); }
+  catch (error) {
+    console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
+    return { routes: NOT_WORKING, start() {}, async stop() {}, turnSettled() {}, botGone(botId, name) { messengers.botGone(botId, name); } };
+  }
+
+  const ofChannel = (channel: MessengerRef) => {
+    const driver = driverOf(channel.kind);
+    if (!driver) throw new Error(`There is no connection of the kind ${channel.kind}.`);
+    return { can: driver.can, ...serviceOf(driver, channel, serverName) };
+  };
+  const service = (id: string) => {
+    const channel = messengers.channel(id);
+    if (!channel) throw new Error("There is no such channel.");
+    return ofChannel(channel);
+  };
+  const accounts = messengerPeople({
+    ...db, messengers, service: ofChannel, uses,
+    tell(personId, { channel }) {
+      const key = personKeyOf(personId), language = deps.personLanguage(key);
+      deps.inbox().deliver(key, {
+        kind: "notice", from: { name: "DmzBot" }, notify: "incident",
+        title: serverLine(language, "server.messengers.linkedTitle"), text: serverLine(language, "server.messengers.linkedNotice", { channel }),
+      });
+    },
+  });
+  const personOf = accounts.personOf, trace = createTrace(db);
+  const outage = createMessengerOutage({ inbox: deps.inbox, channels: messengers, language: deps.personLanguage });
+  const gate = createGate({ store: db, messengers, service, personOf });
+  const outbox = createOutbox({
+    store: db, gate, service, connectionOf: (channel) => supervisor.connectionOf(channel), signatureOf: (channel, bot) => signatureOf({ messengers, nameOf }, channel, bot),
+    // Security: a contact has no way into the web, so they are never told where it is.
+    webOf: ({ person }) => (person === undefined ? null : deps.publicUrl()),
+    fileOf: (ref) => (openAttachment(ref) ? () => openAttachment(ref)!.stream() : null), language: languageOf,
+  });
+  const notices = createNotices({ enqueue: outbox.enqueue, personIn: gate.personIn, language: languageOf });
+  const person = createMessengerPerson({
+    store, send: deps.send, queued: (botId, threadId, sendId) => Boolean(deps.queued(botId, threadId, sendId)), answeredLine: trace.lineOf,
+    person(key) { const found = people.byKey(key); return found?.state === "active" ? { name: found.name, email: found.email } : null; },
+    conversation(key, botId) { const bot = store.bot(botId); return bot ? deps.conversation(key, bot) : null; },
+    readOutside: (threadId) => deps.markRead(threadId, { kind: "messenger" }),
+    waits: (conversation, bot) => notices.work(conversation, bot, "waits"), failed: (conversation, bot) => notices.work(conversation, bot, "failed"),
+    language: deps.threadLanguage,
+  });
+  const attends = createAttend({ messengers, uses, nameOf });
+  const intake = createIntake({
+    store: db, service, personOf, brought: createInvites({ store: db, people: accounts }).brought, deliver: person.deliver, notice: notices.say,
+    attends(conversation, personId, text) {
+      if (personId !== null) deps.ensureOwn(personKeyOf(personId));
+      const answer = attends(conversation, personId, text);
+      // Nobody answers strangers before their turns exist (spec 2026-12-27-84, plan P8): the person's way in is not theirs.
+      return "as" in answer && answer.as === "contact" ? { refuse: "strangers" } : answer;
+    },
+  });
+  const supervisor = createSupervisor({
+    store: db, channels: messengers, driverOf, receive: intake.receive, changed: (channel) => outbox.changed(channel), out: outage.out, over: outage.over,
+  });
+  const reply = createMessengerReply({
+    store, conversationOf: trace.conversationOf, personId: idOf, alreadyOut: trace.alreadyOut, enqueue: outbox.enqueue, say: notices.work,
+    file(path) { const ref = basename(path), found = openAttachment(ref); return found && { ref, bytes: found.size }; },
+  });
+  const deaf = onWorkWaiting(({ thread }) => person.workWaits(thread));
+
+  return {
+    routes: createMyMessengersRoutes({ ...accounts, sensitive }),
+    start() {
+      supervisor.start();
+      intake.resume();
+      outbox.resume();
+    },
+    async stop() {
+      deaf();
+      intake.close();
+      const leaving = outbox.close();
+      await Promise.allSettled([leaving, supervisor.stop()]);
+      db.close();
+    },
+    /** Never throws: a turn ends whatever becomes of its answer. */
+    turnSettled(turn) {
+      try { reply.turnSettled(turn); }
+      catch (error) { console.error(`messengers: an answer was not handed over (${error instanceof Error ? error.name : "unknown"})`); }
+    },
+    /** A channel it left with nobody is off, and so is its connection. */
+    botGone(botId, name) {
+      for (const channel of messengers.botGone(botId, name)) void supervisor.disconnect(channel).catch((error: unknown) => console.error(`messengers: a channel did not close (${error instanceof Error ? error.name : "unknown"})`));
+    },
+  };
+}

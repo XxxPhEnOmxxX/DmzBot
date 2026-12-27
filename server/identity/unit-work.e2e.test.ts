@@ -87,6 +87,12 @@ it("is nowhere while off, and on is set, told, read and undone by both paths", a
   expect(await work()).toMatchObject({ bot: ada, resource: true });
   const receipt = (await ok(gina, "GET", `/api/threads/${asked.threadId}/messages`)).messages.findLast((message: any) => message.card?.orgRequest).card;
   expect(receipt.subtitle).toContain("Ada is now the resource bot");
+  const file = await ok(owner, "POST", "/api/teams/export", { format: "backup" });
+  expect(file.units).toMatchObject([{ name: "South", work: { botKey: ada } }]);
   await ok(gina, "POST", `/api/threads/${asked.threadId}/undo`, { requestId: receipt.requestId });
   expect(await work()).toMatchObject({ bot: null, resource: false });
+
+  const back = await ok(owner, "POST", "/api/teams/import", file);
+  const copy = (await ok(owner, "GET", "/api/org")).units.find((unit: { name: string }) => unit.name === "South 2");
+  expect(copy.work).toMatchObject({ bot: back.bots.find((bot: { name: string }) => bot.name === "Ada 2").id, person: null, resource: true });
 }, 240_000);

@@ -142,7 +142,8 @@ describe("the same operation by the screen and by the bot", () => {
       const { status, body } = await server.answer("POST", "/api/internal/team-setup-requests", undefined, { authorization }, { fromBotId: botId, fromThreadId: threadId, plan: { reason: "Asked", org } });
       return { status, body: body as any };
     };
-    return { botId, propose };
+    const catalog = async () => (await server.answer("GET", "/api/internal/team-setup-catalog", undefined, { authorization })).body;
+    return { botId, propose, catalog };
   }
   const stored = <T>(read: (db: DatabaseSync) => T): T => {
     const db = new DatabaseSync(join(dirname(server.dumpPath), "identity.db"), { readOnly: true });
@@ -188,5 +189,47 @@ describe("the same operation by the screen and by the bot", () => {
       expect((await call(rui, "POST", "/api/studio/apply", { operations: [operation] })).status).toBe(403);
       expect((await propose(operation)).status).toBe(403);
     }
+  }, 90_000);
+
+  it("tells who doesn't see a bot nothing of it, by both", async () => {
+    // Who only holds the structure manages a group nobody answers for, and still sees none of its bots.
+    const keeper = server.cookieFor(["org.manage"]);
+    const orphan = (await ok(owner, "POST", "/api/org/units", { name: "Sem dono" })).unit.id as string;
+    await ok(owner, "PUT", `/api/org/units/${orphan}/people/${(await ok(lia, "GET", "/api/identity/me")).person.id}`, { role: "member" });
+    const secret = (await ok(owner, "POST", "/api/bots", { name: "Reservado" })).bot.id as string;
+    await ok(owner, "PATCH", `/api/bots/${secret}`, { visibility: { people: [] } });
+    const placed = await call(owner, "PUT", `/api/bots/${secret}/unit`, { unitId: orphan });
+    expect(placed.status, JSON.stringify(placed.body)).toBeLessThan(300);
+    expect((await studio(keeper)).nodes.map((node) => node.name)).not.toContain("Reservado");
+
+    const { propose, catalog } = await turnOf(keeper, "what is there");
+    expect(JSON.stringify(await catalog())).toContain("Sem dono");
+    expect(JSON.stringify(await catalog())).not.toContain("Reservado");
+    for (const operation of [(bot: string) => ({ op: "move_bot", bot, group: orphan }), (bot: string) => ({ op: "set_coordinator", group: orphan, bot })]) {
+      expect(await propose(operation("Reservado"))).toEqual(await propose(operation("Inexistente")));
+      const screen = async (bot: string) => call(keeper, "POST", "/api/studio/apply", { operations: [operation(bot)] });
+      expect(await screen("Reservado")).toEqual(await screen("Inexistente"));
+    }
+  }, 90_000);
+
+  it("names what a group brings only to who may read it, by both", async () => {
+    const keeper = server.cookieFor(["org.manage"]), lias = (await ok(lia, "GET", "/api/identity/me")).person.id as string;
+    const unit = async (name: string) => (await ok(owner, "POST", "/api/org/units", { name })).unit.id as string;
+    const [above, below] = [await unit("Acima"), await unit("Abaixo")];
+    await ok(owner, "PUT", `/api/org/units/${below}/people/${lias}`, { role: "member" });
+    const inside = (await ok(owner, "POST", "/api/bots", { name: "Discreto", visibility: { people: [] } })).bot.id as string;
+    await ok(owner, "PUT", `/api/bots/${inside}/unit`, { unitId: below });
+    await ok(owner, "PUT", "/api/resource-grants/mcp/planilha", { scope: "bots", bots: [], groups: [pay, above] });
+    const enters = { op: "change_group", group: below, parent: above };
+
+    const open = await ok(keeper, "POST", "/api/studio/preview", { operations: [enters] });
+    expect(open).toMatchObject({ hidden: true });
+    const { body: hers } = await (await turnOf(keeper, "put it above")).propose(enters);
+    expect(hers).toMatchObject({ applied: false, state: "pending" });
+    for (const said of [open, hers]) expect(JSON.stringify(said)).not.toMatch(/planilha|Discreto/);
+    expect(hers.detail).toContain("something you can't see");
+    const { body: owners } = await (await turnOf(owner, "put it above too")).propose(enters);
+    expect(owners.detail).toMatch(/Discreto.*planilha/);
+    expect(owners.detail).not.toContain("can't see");
   }, 90_000);
 });

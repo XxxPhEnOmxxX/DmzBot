@@ -2,7 +2,7 @@
 
 [Spec](../../../docs/contexts/integracoes-e-servicos/specs/2026-12-27-nucleo-do-modulo-de-canais.md) · [Plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-27-nucleo-do-modulo-de-canais.md) · [ADR 0035](../../../docs/architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [registro](../../../docs/changes/registro/2026-12-27-84.md)
 
-## Passos da exec-84a (P1 a P6)
+## Passos da exec-84a (P1 a P7, primeira parte)
 
 Branch `dev/2026-12-27-84-contrato`.
 
@@ -73,7 +73,21 @@ Branch `dev/2026-12-27-84-contrato`.
 - P6: o que saiu ou falhou fica 30 dias em `outbox`, sem conteúdo, como na entrada.
 - P6, para o P7: ligar `connectionOf`, `changed` do supervisor em `outbox.changed`, `notices.say` no `notice` da entrada, `webOf`, `fileOf`; na parada, chamar `outbox.close()` antes de `supervisor.stop()` e esperar as duas. O bloqueio do P10 usa em `blocks.ref` a mesma referência de `contacts.ref`.
 
-## Passos da exec-84b (P13 e P14)
+- P7, primeira parte: feito sem a 82. Vermelhos primeiro: `turn-actor`, `acting-person`, `people-directory`, `peer-provenance`, `automation-authority`, `internal-turn-gate`, `messenger-person` e `messenger-reply` (função ausente ou resposta errada). Treze defeitos plantados: dez caíram logo; dois sobreviveram e ganharam teste; o do servidor real caiu na prova de ponta a ponta. `turn-origin`, `messenger-host` e a prova de ponta a ponta foram escritos depois do código e nasceram verdes.
+- P7: o corte da D4 vale por pedido interno (`narrowRequest`), e não em `turn-authority.ts`, porque outras rotas leem as permissões da pessoa sem passar por ele. A conferência das automações da pessoa ignora o corte: sem isso, um turno do canal pausaria rotinas dela.
+- P7: o turno conta como vindo do canal se qualquer mensagem do canal o abriu ou entrou nele, e isso segue no que o continua e no trabalho repassado, também depois de reiniciar (`handed-people.json`, `messenger: true`).
+- P7: a recusa ao bot diz para mandar a pessoa à web, com o endereço, só para o que ela teria na web.
+- P7: até o P8, quem não está vinculado recebe a recusa mesmo em ligação que aceita desconhecidos.
+- P7: até o P9, arquivo recebido vira uma frase que diz que veio e não pôde ser aberto.
+- P7: bot pausado e reinício seguram a mensagem, a pausa com um aviso só; teto de gasto falha na hora; outro erro, na terceira tentativa.
+- P7: mudança ou exclusão depois de entregue vira uma linha de aviso na conversa, e nada se refaz.
+- P7: `messengers.db` ilegível deixa o módulo fechado, com o motivo no log e 503 nas rotas; o servidor segue.
+- P7: bot apagado fecha a conexão do canal que ficou sem ninguém. Teste vermelho em `messenger-host.test.ts`: a conexão seguia recebendo mensagens.
+- P7: `/api/messengers` faltava em `AREAS` de `server/request-context.ts` desde o P14, e `request-context.test.ts` ficava vermelho com a `main` junta.
+- P7, falta: a ligação do P14. As rotas exigem `block`, `unblock` e `forgetContact`, que são do P10; perguntado ao Chefe.
+- P7, em aberto: rotina criada num turno do canal roda depois com a autoridade inteira do autor. Decidir no P12, quando o cartão puder ser respondido pelo canal.
+
+## Passos da exec-84b (P13, P14 e a parte de áudio do P9)
 
 Branch `dev/2026-12-27-84-supervisor`.
 
@@ -81,6 +95,7 @@ Branch `dev/2026-12-27-84-supervisor`.
 | --- | --- | --- |
 | P13 | feito | `server/messengers/{secrets,pairing,supervisor}.test.ts` e `server/host/messenger-outage.test.ts` (módulos ausentes); `person-inbox.test.ts` (sem `tellOnce` e `over`); `identity/messengers.test.ts` (sem `toTell`); depois, o relógio que ficava armado quando um canal caía junto com a parada do servidor. Dez defeitos plantados em cópias do supervisor derrubaram cada um o seu teste. |
 | P14 | feito | `server/messengers/operations.test.ts`, `server/studio/channels.test.ts` e `server/routes/messengers.test.ts` (módulos ausentes); depois, o fechamento da conexão que recebia argumentos a mais. Dezessete defeitos plantados em cópias derrubaram cada um o seu teste. |
+| P9, só o áudio | feito, sem ligar ao servidor | `server/messengers/audio.test.ts` e `server/tts/ogg-opus.test.ts` (módulos ausentes); `server/tts/hearing.test.ts` (sem `hearingOf`; depois, o cancelamento que Fish e Scribe ignoravam); `scripts/docker-image.test.ts` (sem `ffmpeg`). |
 
 ### Decisões dentro do plano
 
@@ -111,3 +126,28 @@ Branch `dev/2026-12-27-84-supervisor`.
 - P14: `simulate` recusa o contato fictício que já esteja vinculado a outra pessoa; senão, quem administra o canal escreveria como ela. A rota só escreve: a resposta do bot é lida na linha.
 - P14: as rotas de bloquear, liberar e apagar contato chamam `block`, `unblock` e `forgetContact`, com as assinaturas do plano. Quem as cumpre é o P10. Pela rota, o motivo é sempre `admin`, e liberar não desfaz o pedido da própria pessoa.
 - P14: nada está ligado ao servidor. O P7 passa `messengers` a `createStudioHost`, monta `createMessengerRoutes` e dá `studioChanged` ao `changed` do supervisor.
+
+### P9: quem transcreve e o que cada um recebe
+
+Conferido em 2026-12-27 no código (`server/tts/hearing.ts`) e na documentação de cada serviço. São três, escolhidos nesta ordem: Scribe, se a pessoa o escolheu e tem chave própria; DeepSeek, se é a voz configurada; Fish Audio; e, sem ele, Scribe com chave própria.
+
+| Transcritor | Ogg/Opus | Outros formatos | Limite usado | Fonte |
+| --- | --- | --- | --- | --- |
+| Fish Audio (`transcribe-1-pro`) | sim, sem converter | WAV, MP3, AAC, M4A/MP4, FLAC, Ogg/Vorbis, WebM, MOV; não aceita AMR, AIFF, CAF, WMA nem PCM sem cabeçalho | 12 MiB, nosso | `docs.fish.audio/features/speech-to-text` |
+| ElevenLabs Scribe (`scribe_v2`) | sim, por inferência: a página diz “todos os formatos principais de áudio e vídeo”, sem listar o Ogg | os mesmos do Fish, por prudência | 12 MiB, nosso | `elevenlabs.io/docs/api-reference/speech-to-text/convert` |
+| DeepSeek ASR | sim, sem converter | só WAV PCM de 16 bits | 8 MiB e 120 s, do serviço | `api-docs.deepseek.com/guides/asr` |
+
+Consequência: a nota de voz que chega em Ogg/Opus nunca precisa de `ffmpeg` hoje. Na entrada, ele só serve ao DeepSeek com outro formato (MP3, M4A, Ogg/Vorbis) e ao AMR. Na saída como nota de voz, é sempre preciso. Nenhum serviço real foi chamado: a aceitação vem da documentação.
+
+O nosso código não aceitava o que a documentação aceita: o DeepSeek recusava tudo que não fosse WAV, e Fish e Scribe mandavam qualquer áudio com o nome `speech.wav`. Os dois pontos foram corrigidos.
+
+### P9: decisões dentro do plano
+
+- P9: `hearingOf(cfg)` devolve o transcritor escolhido, com o que ele aceita, os limites e a chamada. A rota `/api/tts/transcribe` passou a usá-lo e continua só com WAV.
+- P9: com o DeepSeek, o conteúdo decide se vai sem converter, porque o tipo `audio/ogg` também cobre Vorbis. Isso não toca a regra de segurança: o leitor do `ffmpeg` sai sempre do tipo que o servidor aceitou.
+- P9: o `ffmpeg` lê só arquivo local, recebe só o `PATH` do ambiente e tem 20 s. A entrada vai até 32 MiB. O que passa do limite de bytes ou de segundos é recusado, nunca cortado, para um pedaço não passar por áudio inteiro.
+- P9: a falta do `ffmpeg` aparece na hora do uso (`no-converter`), sem sondagem ao ligar. `hear` não lança: devolve o texto ou o motivo. `toVoice` lança `AudioRefused`, e o áudio segue como arquivo.
+- P9: não há limite de conversões ao mesmo tempo. Cada uma usa uma thread de decodificação; o limite por contato é do P10.
+- P9: com o `ffmpeg` na imagem, os quadros de vídeo de `server/turn-video.ts`, que já o procuravam no `PATH`, também passam a funcionar no servidor.
+- P9, combinado com a exec-84a, para quem terminar o passo: a entrada chama `hear` em `messenger-person.deliver`, no lugar de `fileNotRead`. A entrega é tentada até três vezes, então o texto precisa ficar guardado, para não transcrever e pagar de novo. A saída entra em `outbox.ts`, antes de `convert()`, e não em `messenger-reply.ts`; a nota convertida precisa de `ref` próprio, para o reenvio mandar o mesmo arquivo.
+- P9: faltam `media.ts` (`takeMedia`), a permissão de mídia, a transcrição marcada na mensagem, o isolamento do arquivo por linha e `reply-voice-notes.ts`. Dependem do P7.

@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { FlowDocument } from "../../shared/event-channel.ts";
 import type { RoutineScriptJson } from "../../shared/routines.ts";
 import type { ChannelIgnoredGroup, ChannelIgnoredWhy, ChannelTrailPage, ChannelView } from "../../shared/event-channel-view.ts";
+import type { OnBusy } from "../work-lines/busy-line.ts";
 import type { LineOrigin, NamedKey } from "../work-lines/lines.ts";
 import { assigning, type ChannelGroups, type Joined } from "./assign.ts";
 import { batchRows, type Added, type BatchEvent, type MissedCount, type ReadyBatch, type RunFinish, type RunState } from "./batches.ts";
@@ -202,6 +203,8 @@ export interface EventChannels {
   /** Whose line of work a conversation about this subject is a session of (ADR 0034), as the flow says now; `ref` null: a
    * line of its own. */
   lineKey(channel: string, subject: string | null): Omit<NamedKey, "bot">;
+  /** What the flow says now of an event that arrives while the subject's session works. */
+  onBusy(channel: string, subject: string | null): OnBusy;
   /** One reading, a part at a time, so whoever runs it can let the server attend to others between parts. Each part is one
    * transaction: its changed items decided and what to compare next time. The cursor moves with the last part, since a
    * list comes in any order: a reading that stops halfway is asked for again, and what was stored of it is not told
@@ -314,6 +317,12 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
     return talks !== null && questions.door.of(talks.thread).some((one) => one.slot !== slot);
   };
 
+  /** The step of the flow this subject entered at, or its first one. */
+  const subjectStep = (id: string, ref: string | null) => {
+    if (ref === null) return undefined;
+    const steps = channels.need(id).flow.nodes.filter(({ type }) => type === "subject"), entered = subjects.entered(id, ref);
+    return steps.find((one) => one.id === entered) ?? steps[0];
+  };
   /** What the notice of an event from inside waits for, once in its batch; null when it goes at its time. The event is counted
    * here, in the place it takes. */
   function roomFor(channel: Channel, ref: string, { node, slot }: { node: string; slot: string }, added: Added, at: number): NonNullable<Done["held"]> | null {
@@ -450,9 +459,9 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
         return [{ id, emptied }];
       });
     },
+    onBusy: (id, ref) => (subjectStep(id, ref)?.onBusy ?? "answer") as OnBusy,
     lineKey(id, ref) {
-      const { flow } = channels.need(id), steps = flow.nodes.filter(({ type }) => type === "subject"), entered = ref === null ? null : subjects.entered(id, ref);
-      const step = ref === null ? undefined : steps.find((one) => one.id === entered) ?? steps[0];
+      const step = subjectStep(id, ref);
       return { origin: (step?.about ?? "item") as LineOrigin, source: id, ref: step?.memory === "disposable" ? null : ref, ...(step?.label === undefined ? {} : { label: step.label as string }) };
     },
     contentAt: channels.contentAt,

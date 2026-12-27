@@ -116,8 +116,8 @@ export type KeptOperation = { op: string } & Record<string, unknown>;
 export interface OperationHooks {
   /** The bots the person sees; one they don't is answered like one that does not exist. */
   sees?(botId: string): boolean;
-  /** Called before each move of a bot or a group, with its ids. Who asks for it tells what the move brings, so the lines
-   * don't, which would name what the person may not read (P4). */
+  /** Called before each move of a bot or a group, with its ids. What the move brings is for who asks to tell (impact.ts):
+   * the lines don't, since the person may not read all of it (P4). */
   moving?(move: ImpactMove): void;
   /** Called once everything held, in the transaction and before what lives outside it is written: what is stored here
    * leaves with the rest when that fails. */
@@ -224,14 +224,12 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           places.set(bot.id, { unitId: to, subgroups });
           if (to !== null) assembled.add(to);
           bots.stage(bot.id, to);
-          let gained: string[] = [];
           if (to !== before.unitId) {
             if (to !== null) org.answerable(to);
-            gained = org.moveBot(person, bot, to, before.unitId);
+            org.moveBot(person, bot, to, before.unitId);
           }
           lines.push(to === null ? say("server.org.botOut", { bot: bot.name })
             : say(to === before.unitId ? "server.org.botUnder" : "server.org.botIn", { bot: bot.name, group: nameOf(to) }));
-          if (gained.length && !moving) lines.push(say("server.org.botGains", { bot: bot.name, resources: gained.join(", ") }));
           // Giving a group the bot gives its people the bot's shared conversations (Q773).
           confirm ||= to !== null && (to !== before.unitId || (subgroups && !before.subgroups));
           takes ||= to !== before.unitId || !subgroups;
@@ -323,7 +321,6 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
             after.defaultLevel !== unit.defaultLevel ? say(after.defaultLevel === "chat" ? "server.org.levelChat" : "server.org.levelView") : "",
           ].filter(Boolean);
           lines.push(say("server.org.changedGroup", { name: unit.name, changes: changes.join(", ") || say("server.org.unchanged") }));
-          if (gained.length && !moving) lines.push(say("server.org.groupGains", { resources: gained.join(", ") }));
           // Entering a released line gives the bots its resources, so it waits on the person as a single bot does.
           confirm ||= gained.length > 0 || (unit.defaultLevel === "view" && after.defaultLevel === "chat");
           takes ||= unit.defaultLevel === "chat" && after.defaultLevel === "view";

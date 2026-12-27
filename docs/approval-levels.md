@@ -205,7 +205,13 @@ whether it may run commands and change files, is decided beforehand by that
 automation's mandate ([ADR 0021](architecture/decisions/0021-mandato-das-automacoes.md)),
 which only narrows what its responsible may do. With no mandate it reads and
 replies. Where the mandate says to wait, the run waits for its responsible and
-no card is shown. Such a turn runs at Ask when the server has to see each
+no card is shown. In a conversation an event channel opened, no mandate lets
+`propose_profile` change standing instructions (`SOUL.md`), the bot's own or
+another bot's, since what the event says would then hold in every conversation.
+With saving allowed the bot can still change the other profile fields and its
+skills, unless the channel is about a contact or a group, where those are refused
+too. A lead's team plan (`propose_team_setup`) still follows the mandate alone.
+Such a turn runs at Ask when the server has to see each
 request (commands and files refused, or a custom MCP server mounted). Refusing the engine's own commands depends on the engine asking for
 permission; Antigravity does not ask, and what an engine runs inside its own
 sandbox without asking (see [Provider mappings](#provider-mappings)) never
