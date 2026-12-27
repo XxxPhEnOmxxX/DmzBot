@@ -44,7 +44,7 @@ describe("the answer of a turn", () => {
   });
 
   it("is not another bot's, nor for a key nobody can place, nor for someone unknown", () => {
-    for (const asked of [line("ask", { role: "user", peerAsk: { botId: "b", name: "B" } }), far("forged", "c".repeat(43)), far("who", KEY, { sender: { name: "X" } })]) {
+    for (const asked of [far("ask", KEY, { peerAsk: { botId: "b", name: "B" } }), far("forged", "c".repeat(43)), far("who", KEY, { sender: { name: "X" } })]) {
       path = [far("q"), asked, last("Done.")];
       settle();
     }

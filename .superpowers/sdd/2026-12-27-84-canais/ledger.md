@@ -2,7 +2,7 @@
 
 [Spec](../../../docs/contexts/integracoes-e-servicos/specs/2026-12-27-nucleo-do-modulo-de-canais.md) · [Plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-27-nucleo-do-modulo-de-canais.md) · [ADR 0035](../../../docs/architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [registro](../../../docs/changes/registro/2026-12-27-84.md)
 
-## Passos da exec-84a (P1 a P6)
+## Passos da exec-84a (P1 a P7, primeira parte)
 
 Branch `dev/2026-12-27-84-contrato`.
 
@@ -72,6 +72,17 @@ Branch `dev/2026-12-27-84-contrato`.
 - P6: imagem acima do limite de imagem vai como documento, se couber.
 - P6: o que saiu ou falhou fica 30 dias em `outbox`, sem conteúdo, como na entrada.
 - P6, para o P7: ligar `connectionOf`, `changed` do supervisor em `outbox.changed`, `notices.say` no `notice` da entrada, `webOf`, `fileOf`; na parada, chamar `outbox.close()` antes de `supervisor.stop()` e esperar as duas. O bloqueio do P10 usa em `blocks.ref` a mesma referência de `contacts.ref`.
+
+- P7, primeira parte: feito sem a 82. Vermelhos primeiro: `turn-actor`, `acting-person`, `people-directory`, `peer-provenance`, `automation-authority`, `internal-turn-gate`, `messenger-person` e `messenger-reply` (função ausente ou resposta errada). Treze defeitos plantados: dez caíram logo; dois sobreviveram e ganharam teste; o do servidor real caiu na prova de ponta a ponta. `turn-origin`, `messenger-host` e a prova de ponta a ponta foram escritos depois do código e nasceram verdes.
+- P7: o corte da D4 vale por pedido interno (`narrowRequest`), e não em `turn-authority.ts`, porque outras rotas leem as permissões da pessoa sem passar por ele. A conferência das automações da pessoa ignora o corte: sem isso, um turno do canal pausaria rotinas dela.
+- P7: o turno conta como vindo do canal se qualquer mensagem do canal o abriu ou entrou nele, e isso segue no que o continua e no trabalho repassado, também depois de reiniciar (`handed-people.json`, `messenger: true`).
+- P7: a recusa ao bot diz para mandar a pessoa à web, com o endereço, só para o que ela teria na web.
+- P7: até o P8, quem não está vinculado recebe a recusa mesmo em ligação que aceita desconhecidos.
+- P7: até o P9, arquivo recebido vira uma frase que diz que veio e não pôde ser aberto.
+- P7: bot pausado e reinício seguram a mensagem, a pausa com um aviso só; teto de gasto falha na hora; outro erro, na terceira tentativa.
+- P7: mudança ou exclusão depois de entregue vira uma linha de aviso na conversa, e nada se refaz.
+- P7: `messengers.db` ilegível deixa o módulo fechado, com o motivo no log e 503 nas rotas; o servidor segue.
+- P7, em aberto: rotina criada num turno do canal roda depois com a autoridade inteira do autor. Decidir no P12, quando o cartão puder ser respondido pelo canal.
 
 ## Passo da exec-84b (P13)
 
