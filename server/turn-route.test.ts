@@ -52,6 +52,95 @@ describe("classifyTurn", () => {
   });
 });
 
+describe("classifyTurn in Portuguese", () => {
+  it.each([
+    "conserta o teste que está falhando",
+    "corrija o erro da tela de login",
+    "Crie um relatório das vendas",
+    "cria uma rotina pra mim",
+    "pesquise passagens para Tóquio",
+    "pesquisa o preço do dólar",
+    "me manda o resumo por e-mail",
+    "envie o convite para a equipe",
+    "agende uma reunião amanhã",
+    "apague o arquivo antigo",
+    "exclua essa tarefa",
+    "atualize o cadastro do cliente",
+    "faça a análise do mês",
+    "analise as vendas",
+    "análise do contrato, por favor",
+    "traduza para inglês",
+    "gere o boleto",
+    "roda os testes",
+    "abra o site da prefeitura",
+    "baixe a nota fiscal",
+    "planeje minha semana",
+    "calcule o total",
+    "resuma esta conversa",
+  ])("an ask for work is complex: %s", (text) => {
+    expect(classifyTurn({ ...plain, text })).toBe("complex");
+  });
+
+  it.each([
+    "sim",
+    "Sim, pode fazer",
+    "pode",
+    "pode ir",
+    "pode seguir",
+    "claro",
+    "isso",
+    "isso mesmo",
+    "vai em frente",
+    "manda ver",
+    "continua",
+    "prossiga",
+    "segue",
+    "faça isso",
+    "faz isso",
+    "beleza",
+    "bora",
+    "tenta de novo",
+    "tente novamente",
+    "de novo",
+    "tá bom",
+    "ta bom",
+  ])("a go-ahead is complex: %s", (text) => {
+    expect(classifyTurn({ ...plain, text })).toBe("complex");
+  });
+
+  it.each([
+    "oi, tudo bem?",
+    "o que você acha?",
+    "bom dia!",
+    "qual é a capital da França?",
+    "como você está hoje?",
+    "pode me dizer que horas são?",
+    "isso é verdade?",
+    "vai chover hoje?",
+    "está tudo certo",
+    "simplesmente adorei o dia",
+    "ela é claramente a melhor",
+  ])("a short chat line stays simple: %s", (text) => {
+    expect(classifyTurn({ ...plain, text })).toBe("simple");
+  });
+
+  it.each([
+    "obrigado!",
+    "Obrigada",
+    "muito obrigado",
+    "valeu",
+    "perfeito!",
+    "ótimo",
+    "otimo",
+    "legal",
+    "entendi",
+    "show",
+    "kkkk",
+  ])("a thank you after tool work stays simple: %s", (text) => {
+    expect(classifyTurn({ text, attachments: 0, priorTurnUsedTools: true })).toBe("simple");
+  });
+});
+
 const claude: ModelCatalog = {
   default: "claude-sonnet-5",
   options: [

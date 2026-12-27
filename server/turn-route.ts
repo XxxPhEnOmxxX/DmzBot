@@ -2,6 +2,7 @@ import type { ModelCatalog, ModelSelection } from "./contracts.ts";
 import { isConversational, type ReplyStyle } from "../shared/reply-style.ts";
 import { offeredEffortLevels, type EffortLevel } from "../shared/wire.ts";
 import { assertModelVariantSupported } from "./member-turn.ts";
+import { foldAccents } from "./fold-accents.ts";
 
 export type TurnTier = "simple" | "complex";
 
@@ -17,6 +18,11 @@ const ACTION = /\b(build|fix|debug|implement|refactor|write|create|generate|depl
 const CODE = /```|`[^`\n]+`|\b(function|const|let|class|import|def|SELECT|FROM)\b|[{};]\s*$|\w+\.(ts|tsx|js|py|go|rs|json|md|sh|yml|yaml|sql|css|html)\b|https?:\/\/|(^|\s)[~.]?\/[\w.-]+\//m;
 const CONTINUE = /^(yes|yep|yeah|ok(ay)?|sure|go( ahead| on)?|do it|continue|proceed|please do|sounds good|retry|try again|продолж(?:и|ай|айте|ите|ить|им)|давай(?:те)?|дальше)(?=$|[^\p{L}\p{N}_])/iu;
 const ACK = /^(thanks|thank you|thx|ty|cool|nice|great|perfect|awesome|got it|lol|haha)\b[\s!.]*$/i;
+// Portuguese, matched with the accents folded away: imperatives in both spoken forms ("crie", "cria") and the infinitive.
+const ACTION_PT = /\b(constru(?:a|ir)|mont[ae]r?|consert[ae]r?|corrig(?:e|ir)|corrija|arrum[ae]r?|depur[ae]r?|implement[ae]r?|refator[ae]r?|escrev[ae]|escrever|redij[ae]|redigir|cri[ae]r?|ger[ae]r?|implant[ae]r?|instal[ae]r?|rod[ae]r?|execut[ae]r?|test[ae]r?|pesquis[ae]r?|busc(?:a|ar|que)|procur[ae]r?|encontr[ae]r?|ache|achar|naveg(?:ue|ar)|acess[ae]r?|abr[ae]|abrir|edit[ae]r?|alter[ae]r?|mud[ae]r?|atualiz[ae]r?|apag(?:a|ar|ue)|exclu(?:a|i|ir)|delet[ae]r?|remov[ae]r?|tir[ae]r?|renomei[ae]|renomear|mov[ae]r?|migr[ae]r?|analis[ae]r?|revis[ae]r?|compar[ae]r?|resum[ae]|resumir|traduz[ae]?|traduzir|rascunh[ae]r?|envi[ae]r?|mand[ae]r?|agend[ae]r?|marqu[ae]|marcar|reserv[ae]r?|baix(?:a|ar|e)|sub(?:a|ir)|extrai[ar]?|extrair|clon[ae]r?|junt[ae]r?|mescl[ae]r?|planej[ae]r?|desenh[ae]r?|calcul[ae]r?|convert[ae]|converter)\b/i;
+// Words that open an ordinary question too ("pode me dizer", "isso é", "vai chover") count only alone or in a set phrase.
+const CONTINUE_PT = /^(sim|claro|beleza|blz|bora|continua|prossiga|prossegue|siga|segue|manda ver|vai em frente|vai la|fa(?:z|ca) isso|de novo|tent[ae] (?:de novo|novamente)|ta bom|pode ser|pode(?: (?:ir|fazer|seguir|continuar|mandar|prosseguir|tocar))?(?=\s*(?:$|[.,!;:]))|isso(?: mesmo)?(?=\s*(?:$|[.,!;:])))(?=$|[^\p{L}\p{N}_])/iu;
+const ACK_PT = /^(?:muito )?(?:obrigad[oa]|obg|brigad[oa]|valeu|vlw|legal|show|massa|otimo|perfeito|excelente|maravilha|entendi|entendido|kk+)\b[\s!.]*$/i;
 const SIMPLE_CHARS = 280;
 const SIMPLE_LINES = 4;
 const QUICK_CONTEXT_SHARE = 0.6;
@@ -27,9 +33,10 @@ export function classifyTurn(signals: TurnSignals): TurnTier {
   if (signals.attachments > 0) return "complex";
   if (text.length > SIMPLE_CHARS || text.split("\n").length > SIMPLE_LINES) return "complex";
   if (CODE.test(text)) return "complex";
-  if (ACTION.test(text)) return "complex";
-  if (CONTINUE.test(text)) return "complex";
-  if (signals.priorTurnUsedTools && !ACK.test(text)) return "complex";
+  const folded = foldAccents(text);
+  if (ACTION.test(text) || ACTION_PT.test(folded)) return "complex";
+  if (CONTINUE.test(text) || CONTINUE_PT.test(folded)) return "complex";
+  if (signals.priorTurnUsedTools && !ACK.test(text) && !ACK_PT.test(folded)) return "complex";
   if ((text.match(/\?/g) ?? []).length > 2) return "complex";
   return "simple";
 }
