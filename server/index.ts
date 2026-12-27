@@ -7480,7 +7480,7 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
           lastReply.delete(bot.threadId);
           // Re-check the reviewed receipt at the final durable mutation, so a concurrent profile edit cannot be erased under a stale approval.
           revalidate();
-          store.deleteBot(bot.id, setupRequest); sharedVm.botDeleted(bot.id); computerControlRevision.delete(bot.id);
+          store.deleteBot(bot.id, setupRequest); sharedVm.botDeleted(bot.id); if (identity.org.botDeleted(bot.id)) broadcast({ kind: "org", version: identity.org.read().version }); computerControlRevision.delete(bot.id);
           vps.stopVpsDesktopTunnel(bot.id); cancelVpsIdle(bot.id);
           skillReview.dropBot(bot.id); capabilityUsage.dropBot(bot.id);
           memoryUpkeep.forgetBot(bot.id); publishedPages.publicLinks.forgetBot(bot.id);
@@ -10086,7 +10086,7 @@ const botPatchRoutes = createBotPatchRoutes({ turnBots: directTurnBots, networkL
   checkedModelSelection, engineSwitchNeedsAsk, currentBrowserSession, assertTeamComputerChangeIdle, forgetTemporaryBrowser, levelOf, serverPeople: identity.people, mainThreadTasks, ...(personRooms.personMarkThread ? { personMarkThread: personRooms.personMarkThread, shownThread: (auth: RequestAuth, bot: BotRecord) => memberBot(wireBot(bot), visibleTo(viewerFor(auth))).threadId } : {}),
 }); ROUTES.push(botPatchRoutes);
 ROUTES.push(createBotLifecycleRoutes({
-  deleteBotWithLifecycle, deleteRefusal: createBotDeleteRefusal({ store: () => store, audienceOf: (threadId) => teamHost.audienceOf(threadId), roomViewers: (groupId) => identity.people.active().filter((one) => visibleTo({ kind: "member", email: one.email, person: one.key }).group(groupId)).map((one) => one.key) ?? [], routines: () => routines?.listRoutines() ?? [], routineHome: teamRoutines.homeOf, webhooks: () => webhooks.list() }),
+  deleteBotWithLifecycle, deleteRefusal: createBotDeleteRefusal({ store: () => store, audienceOf: (threadId) => teamHost.audienceOf(threadId), roomViewers: (groupId) => identity.people.active().filter((one) => visibleTo({ kind: "member", email: one.email, person: one.key }).group(groupId)).map((one) => one.key) ?? [], routines: () => routines?.listRoutines() ?? [], routineHome: teamRoutines.homeOf, webhooks: () => webhooks.list(), appTriggers: () => appTriggers.manager.list(), channels: () => eventChannels.channels.list(), links: (botId) => identity.agentLinks.list({ kind: "bot", id: botId }), personKeyOf: (id) => identity.people.everyone().find((one) => one.id === id)?.key, coordinates: (botId) => [...identity.org.read().coordinators.values()].includes(botId) }),
 }));
 const skillsRoutes = createBotSkillsRoutes({ store, cfg, listBotSkills, readBotSkillFile, stagedSkillListing, person: (auth) => ((auth.kind === "session") ? personKey(auth.session) : null) }); ROUTES.push(createSkillsForAllBotsRoutes({ store, host: allBotsSkills }), skillsRoutes);
 ROUTES.push(createEmailRoutes({ people: personEmail }));
