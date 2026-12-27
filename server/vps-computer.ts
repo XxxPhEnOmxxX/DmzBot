@@ -1264,7 +1264,7 @@ export async function vpsComputerScreenshot(
       frame = { png: encoded, format: checked.mime === "image/jpeg" ? "jpeg" : "png" };
     } catch (error) {
       if (cacheable) statusCache.delete(key);
-      throw error;
+      throw error instanceof Error ? Object.assign(error, { expose: true }) : error;
     } finally {
       const cleanupMs = Math.min(5_000, deadline - Date.now() - COMMAND_TIMEOUT_KILL_GRACE_MS);
       if (cleanupMs > 0) await runner(vpsDockerArgs(alias, ["exec", "-u", "cua", containerRef, "rm", "-f", SCREENSHOT_PATH]), {

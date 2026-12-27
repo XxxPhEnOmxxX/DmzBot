@@ -124,3 +124,12 @@ describe("sign-in card routes", () => {
     expect(saved).toEqual([]);
   });
 });
+
+describe("sign-in card routes with a body that is no object", () => {
+  it.each(["done", "cancel"])("refuses it with a 400 on %s", async (end) => {
+    const handler = createSignInCardRoutes({ settle: () => ({ status: 200, body: {} }), threadVisible: () => true } as never);
+    const path = `/api/bots/scout/sign-in-cards/m1/${end}`;
+    await expect(handler({ path, method: "POST", url: new URL(path, "http://x"), req: { headers: {} }, res: {}, auth: ownerTestSession(), json, readBody: async () => null } as never))
+      .rejects.toMatchObject({ status: 400 });
+  });
+});

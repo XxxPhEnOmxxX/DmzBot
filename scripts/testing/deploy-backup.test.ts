@@ -53,6 +53,12 @@ fi
 [ "$1" = -B1 ] && [ "$2" = --output=avail ] && [ -d "$3" ] && [ $# -eq 3 ] || { echo "df: not as GNU df takes it: $*" >&2; exit 1; }
 printf 'Avail\n%s\n' "\${FAKE_DF_AVAIL:-1000000000000000}"
 `,
+  // The server's health through Caddy's socket, as the restore asks for it inside the container.
+  curl: `#!/bin/sh
+printf 'curl %s\\n' "$*" >> "$FAKE_LOG"
+[ -z "$FAKE_UNHEALTHY" ] && [ ! -e "$FAKE_STATE/down" ] || exit 7
+printf '{"ok":true}\\n'
+`,
   "copy-off": `#!/bin/sh
 printf 'copy-off %s\\n' "$*" >> "$FAKE_LOG"
 exit "\${FAKE_COPY_EXIT:-0}"
@@ -349,6 +355,27 @@ describe.skipIf(!posix)("deploy/restore.sh", () => {
     expect(readFileSync(join(machine.data, "marker"), "utf8")).toBe("after");
     expect(existsSync(machine.key)).toBe(false);
     expect(readdirSync(machine.install).filter((name) => name.startsWith(".restore"))).toEqual([]);
+  });
+
+  it("says it restored only once the server answers its healthcheck", () => {
+    const { machine, file } = backedUp();
+    machine.writeKey();
+    const result = machine.restore([file, "--identity-file", machine.key]);
+    expect(result.code, result.out).toBe(0);
+    const log = machine.log();
+    expect(log.slice(log.indexOf("docker compose up -d") + 1).join("\n")).toContain("http://localhost/api/health");
+  });
+
+  it("fails, saying where to look and where the old data is, when the server does not become healthy in time", () => {
+    const { machine, file } = backedUp();
+    machine.writeKey();
+    const result = machine.restore([file, "--identity-file", machine.key], { FAKE_UNHEALTHY: "1", DMZ_RESTORE_WAIT_S: "1" });
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("did not become healthy within 1 seconds");
+    expect(result.out).toContain("docker compose logs dmz");
+    expect(result.out).toContain("data.before-restore-");
+    expect(result.out).not.toContain("Restored ");
+    expect(existsSync(machine.key)).toBe(false);
   });
 
   it("leaves the server stopped when the restored sessions could not be ended, and says how to go on", () => {

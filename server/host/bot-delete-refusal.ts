@@ -25,6 +25,12 @@ export interface BotDeleteRefusalDeps {
   /** Whom a routine runs for now. */
   routineHome(id: string): string | null;
   webhooks(): readonly { botId?: string; createdBy?: string }[];
+  appTriggers(): readonly { botId?: string; createdBy?: string }[];
+  channels(): readonly { author: string; slots: Readonly<Record<string, { bots: readonly string[] } | { unit: string }>> }[];
+  /** The links with this bot at either end; they name people by id, not by key. */
+  links(botId: string): readonly { state: string; requestedBy: string; grantedBy: string | null }[];
+  personKeyOf(personId: string): string | undefined;
+  coordinates(botId: string): boolean;
 }
 
 export function createBotDeleteRefusal(deps: BotDeleteRefusalDeps) {
@@ -50,10 +56,19 @@ export function createBotDeleteRefusal(deps: BotDeleteRefusalDeps) {
       } else if (group.createdBy !== owner || othersWrote || deps.roomViewers(group.id).some(another)) return true;
     }
 
+    // A group counts on the bot that coordinates it, whoever is in it.
+    if (deps.coordinates(botId)) return true;
+    // An ended link is over; a person it names who is no longer known is not the owner.
+    if (deps.links(botId).some((link) => link.state !== "ended"
+      && [link.requestedBy, link.grantedBy].some((id) => id !== null && deps.personKeyOf(id) !== owner))) return true;
+    // A channel that names the bot; one that takes a whole group goes on with the others.
+    if (deps.channels().some((channel) => channel.author !== owner
+      && Object.values(channel.slots).some((filling) => "bots" in filling && filling.bots.includes(botId)))) return true;
+
     // A routine or a webhook whose writer is unknown is nobody's to lose without asking.
     if (deps.routines().some((routine) => routine.botId === botId
       && ![routine.createdBy, deps.routineHome(routine.id)].every((person) => person === undefined || person === null || person === owner))) return true;
-    if (deps.webhooks().some((hook) => hook.botId === botId && hook.createdBy !== owner)) return true;
+    if ([...deps.webhooks(), ...deps.appTriggers()].some((hook) => hook.botId === botId && hook.createdBy !== owner)) return true;
 
     // What the bot wrote down for another person, which outlives their conversations: a change already accepted counts
     // while its journal row is still on its way to the disk.

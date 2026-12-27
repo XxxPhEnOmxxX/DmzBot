@@ -1,6 +1,6 @@
 # Roadmap do DmzBot
 
-Estado em 2026-12-12. Fase **mudanças**.
+Estado em 2026-12-27. Fase **mudanças**.
 
 O DmzBot adapta a base de um projeto de origem ([atribuição](third_party/openmausbot/NOTICE)) como um motor de agentes, com um agente ou vários, que se pluga em qualquer negócio e em qualquer processo, em instalação auto-hospedada. As áreas abaixo já existem na base adotada.
 

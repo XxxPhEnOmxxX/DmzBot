@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 
-import { onParsedBody, parsedBodyOf, readBody } from "./http.ts";
+import { objectBody, onParsedBody, parsedBodyOf, readBody } from "./http.ts";
 
 const request = (chunks: Buffer[]) => Readable.from(chunks) as unknown as IncomingMessage;
 
@@ -45,5 +45,16 @@ describe("readBody", () => {
   it("still refuses a body over the limit", async () => {
     const bytes = Buffer.from(JSON.stringify({ text: "中".repeat(100) }));
     await expect(readBody(request(splitInsideCharacter(bytes, 10)), 64)).rejects.toMatchObject({ status: 413 });
+  });
+});
+
+describe("objectBody", () => {
+  it("hands back a JSON object", () => {
+    const body = { threadId: "t" };
+    expect(objectBody(body)).toBe(body);
+  });
+
+  it.each([null, [], "text", 7, true])("refuses %j with a 400", (value) => {
+    expect(() => objectBody(value)).toThrow(expect.objectContaining({ status: 400, message: "body must be a JSON object" }));
   });
 });

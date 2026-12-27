@@ -15,7 +15,7 @@ import { OPENROUTER_DEFAULT_API, OPENROUTER_DEFAULT_MODEL, openrouterBackend } f
 import { KEY_CHECK_QUESTION, KEY_CHECK_STATE, relayAccepts, relaySeam } from "./relay.ts";
 import type {
   Answers, AskOptions, BackendResult, ChoiceAnswer, ChoiceQuestion, CustomApi, DeciderBackend, DeciderFailure, DeciderJob,
-  DeciderProvider, DeciderQuestion, DeciderResult, DeciderSeam, OpenRouterApi, ScoreAnswer, YesNoAnswer,
+  DeciderProvider, DeciderQuestion, DeciderResult, DeciderSeam, OnHelperUsage, OpenRouterApi, ScoreAnswer, YesNoAnswer,
 } from "./types.ts";
 import { DECIDER_JOBS } from "./types.ts";
 import { workersAiBackend } from "./workers-ai.ts";
@@ -249,6 +249,7 @@ export interface DeciderDeps {
   fetch?: typeof fetch;
   dataDir?: string;
   now?: () => number;
+  onUsage?: OnHelperUsage;
 }
 
 export interface Decider {
@@ -351,6 +352,13 @@ export function createDecider(deps: DeciderDeps): Decider {
         ...(outcome.ok && outcome.inputTokens !== undefined ? { inputTokens: outcome.inputTokens } : {}),
         stateHash: stateHash(request.state),
       });
+    }
+    if (outcome.ok) {
+      try {
+        deps.onUsage?.({ seam, provider, model: request.model ?? outcome.model, inputTokens: outcome.inputTokens, outputTokens: outcome.outputTokens }, options.owner ?? {});
+      } catch {
+        // Bookkeeping never fails the decision.
+      }
     }
     if (!outcome.ok) return { ok: false, provider, reason: outcome.reason, ...(outcome.status ? { status: outcome.status } : {}), latencyMs };
     return {

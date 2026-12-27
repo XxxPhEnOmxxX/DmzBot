@@ -7,6 +7,7 @@ import { parseJevResponse } from "../decider/jev.ts";
 import type { DeciderQuestion } from "../decider/types.ts";
 import { callWorkersAi, clefRequestBody, CLEF_FLASH, workersAiEndpoint } from "../decider/workers-ai.ts";
 import { typedValue } from "./contract.ts";
+import { tokenCounts } from "./remote.ts";
 import type { ExtractBackendRequest, ExtractBackendResult, ExtractedValues, FieldSchema, FieldSpec } from "./types.ts";
 
 const CLAIRIC_TYPE = { string: "text", number: "number", date: "date" } as const;
@@ -85,5 +86,10 @@ export async function extractWithWorkersAi(request: ExtractBackendRequest): Prom
   const fromClef = decided?.ok ? clefValues(decided.result, clef) : {};
   if (!fromClairic || !fromClef) return { ok: false, reason: "malformed" };
   const values = Object.fromEntries(Object.keys(request.fields).map((name) => [name, fromClairic[name] ?? fromClef[name] ?? null]));
-  return { ok: true, values, model: [read && "clairic", decided && CLEF_FLASH].filter(Boolean).join("+") };
+  const usages = [read, decided].map((called) => (called?.ok && isRecord(called.result) && isRecord(called.result.usage) ? called.result.usage : {}));
+  const total = (key: string) => {
+    const counts = usages.map((usage) => usage[key]).filter((value): value is number => typeof value === "number");
+    return counts.length ? counts.reduce((sum, value) => sum + value, 0) : undefined;
+  };
+  return { ok: true, values, ...tokenCounts(total("input_tokens"), total("output_tokens")), model: [read && "clairic", decided && CLEF_FLASH].filter(Boolean).join("+") };
 }

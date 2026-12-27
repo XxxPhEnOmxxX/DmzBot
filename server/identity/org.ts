@@ -271,6 +271,18 @@ export function createOrg(db: DatabaseSync) {
       });
     },
 
+    /** The bot is gone from the registry: no group keeps it as coordinator. No authority is asked here, the delete's
+     * was. Returns whether it coordinated one. */
+    botDeleted(botId: string, now: number = Date.now()): boolean {
+      return withTransaction(db, () => {
+        const led = [...read().coordinators].find(([, id]) => id === botId)?.[0];
+        if (led === undefined) return false;
+        db.prepare("DELETE FROM org_coordinators WHERE bot_id = ?").run(botId);
+        record("system", "org.coordinator-changed", led, { name: read().units.get(led)!.name, bot: null }, now);
+        return true;
+      });
+    },
+
     /** `botUnitId` is the group the bot is in, read from the bot registry. `null` as the bot takes the coordinator away. */
     setCoordinator(actor: string, unitId: string, botId: string | null, { botUnitId }: { botUnitId?: string | null } = {}, now: number = Date.now()): void {
       withTransaction(db, () => {

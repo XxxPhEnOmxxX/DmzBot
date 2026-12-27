@@ -17,6 +17,24 @@ export const DECIDER_JOBS: readonly DeciderJob[] = ["roomRouting", "inboxTriage"
 /** botDecide: a bot's own `decide` tool call. */
 export type DeciderSeam = DeciderJob | "keyCheck" | "botDecide";
 
+/** Who a helper-model call was made for, for the usage ledger. */
+export interface HelperOwner {
+  botId?: string;
+  threadId?: string;
+  email?: string;
+}
+
+/** One answered helper-model call, decision or extraction, as the usage ledger reads it. */
+export interface HelperCall {
+  seam: string;
+  provider: DeciderProvider;
+  model?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+}
+
+export type OnHelperUsage = (call: HelperCall, owner: HelperOwner) => void;
+
 /** Every failure means "use today's rule". */
 export type DeciderFailure =
   | "disabled"
@@ -102,6 +120,7 @@ export interface AskOptions {
   signal?: AbortSignal;
   /** A hard case: Workers AI answers with Clef rather than Clef-flash. */
   careful?: boolean;
+  owner?: HelperOwner;
 }
 
 /** One call to a backend. The key is passed in and never kept. */
@@ -123,7 +142,7 @@ export interface BackendRequest {
 }
 
 export type BackendResult =
-  | { ok: true; answers: Record<string, DeciderAnswer>; inputTokens?: number; model?: string }
+  | { ok: true; answers: Record<string, DeciderAnswer>; inputTokens?: number; outputTokens?: number; model?: string }
   | { ok: false; reason: DeciderFailure; status?: number };
 
 export interface DeciderBackend {
