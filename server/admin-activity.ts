@@ -243,7 +243,7 @@ export function configChangeRows(before: unknown, after: unknown): Array<Omit<Ad
 export const BOT_AUDIT_FIELDS = [
   "approvalMode", "autoApprove", "alwaysAllow", "toolScope", "toolsOff", "toolsOn", "capabilityProfile", "memoryEnabled", "connectorScopes", "connectorTools", "computer", "cloudBackend", "autoStartVps", "vpsAlias",
   "cwd", "composio", "browser", "browserProfile", "mcpServers",
-  "parkDirectMessages", "hidden", "modelSelection", "helperModel", "checkWork", "visibility",
+  "parkDirectMessages", "followUps", "hidden", "modelSelection", "helperModel", "checkWork", "visibility",
 ] as const;
 
 /** A Team Cloud's bots are everyone's: who renamed one, recoloured it or changed its instructions is recorded too. */

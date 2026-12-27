@@ -391,6 +391,8 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   /** Prompt-cache keep-warm for this bot's Claude threads: true or false overrides the workspace setting; absent follows it. */
   cacheKeepWarm?: boolean;
   checkWork?: import("./check-work.ts").CheckWork;
+  /** Absent: the usual (shared/follow-ups.ts USUAL_FOLLOW_UPS). */
+  followUps?: import("./follow-ups.ts").FollowUps;
   /** false: the workspace's helper model never writes this bot's background texts. Absent or true: allowed. */
   helperModel?: boolean;
   /** Which of the app-wide MCP servers this bot mounts, by name. */

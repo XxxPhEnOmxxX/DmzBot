@@ -262,7 +262,7 @@ const EDITOR_BOT_PATCH_FIELDS: ReadonlySet<string> = new Set([
  * `capabilityProfile`: the owner makes exceptions to it (`toolsOn`). */
 const OWNER_BOT_PATCH_FIELDS: ReadonlySet<string> = new Set([
   ...EDITOR_BOT_PATCH_FIELDS, "voiceNotes", "voiceNoteEveryReply", "memoryEnabled", "memoryUpkeep", "memoryLearnAboutMe", "browser", "recordBrowserSteps",
-  "cacheKeepWarm", "helperModel", "parkDirectMessages",
+  "cacheKeepWarm", "helperModel", "parkDirectMessages", "followUps",
 ]);
 /** The first field of `body` that the owner of a bot may not set, else null. */
 export const ownerBotPatchViolation = (body: Record<string, unknown>): string | null => Object.keys(body).find((key) => !OWNER_BOT_PATCH_FIELDS.has(key)) ?? null;

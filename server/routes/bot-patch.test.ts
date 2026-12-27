@@ -869,3 +869,22 @@ it("no longer takes a department Chief from a change", async () => {
   expect(bot.name).toBe("Renamed");
   expect(Object.keys(bot).filter((key) => key === "chiefOfStaff" || key === "managedSections")).toEqual([]);
 });
+
+describe("PATCH /api/bots/:id how often the bot asks again", () => {
+  it("keeps a count and its days, and null goes back to the usual", async () => {
+    const { store, bot, patch } = fixture();
+    const followUps = { max: 2, days: [2, 5] };
+    expect((await patch(bot.id, { followUps })).status).toBe(200);
+    expect(store.bot(bot.id)?.followUps).toEqual(followUps);
+    expect(new Store(() => sonnet).bot(bot.id)?.followUps).toEqual(followUps);
+    expect((await patch(bot.id, { followUps: null })).status).toBe(200);
+    expect(store.bot(bot.id)?.followUps).toBeUndefined();
+  });
+
+  it.each([{ max: 6, days: [1] }, { max: 2, days: [] }, { max: 2, days: [31] }, { max: 2, days: [1], note: "x" }, 3])("refuses %o and changes nothing", async (followUps) => {
+    const { bot, patch } = fixture();
+    expect((await patch(bot.id, { followUps, name: "Changed" })).status).toBe(400);
+    expect(bot).toMatchObject({ name: "Scout" });
+    expect(bot.followUps).toBeUndefined();
+  });
+});

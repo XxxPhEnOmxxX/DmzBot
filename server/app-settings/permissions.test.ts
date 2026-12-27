@@ -9,6 +9,7 @@ import { createSettingsRegistry } from "./registry.ts";
 let saved: Record<string, unknown> | null = null;
 const nothing = async () => null;
 const entries = createSettingsRegistry({
+  preferences: { read: () => ({}), save: () => null, quietUntil: () => null, channels: () => ["web"] },
   folders: { of: () => [], save: () => ({ folders: [] }), seen: () => ({ bots: [], rooms: [] }) },
   cfg: () => ({}) as AppConfig, saveConfig: async (patch) => { saved = patch; return null; }, bots: () => [], reorderBots: nothing,
   pinBot: nothing, patchBot: nothing, call: nothing, read: nothing, credentials: () => ({}) as never, window: { read: () => undefined, write: () => null },
@@ -46,7 +47,7 @@ describe("the permission of each setting", () => {
   });
 
   it("keeps the server's own profile the server's, while each person's own rows (SELF_SETTINGS) are decided by who asked", () => {
-    expect([...SELF_SETTINGS].sort()).toEqual(["profile.aboutMe", "profile.email", "profile.name", "profile.photo", "sidebar.folders"]);
+    expect([...SELF_SETTINGS].sort()).toEqual(["profile.aboutMe", "profile.email", "profile.name", "profile.photo", "profile.preferredChannel", "profile.quietHours", "sidebar.folders"]);
     for (const id of SELF_SETTINGS) expect(entries.some((entry) => entry.id === id), id).toBe(true);
   });
 

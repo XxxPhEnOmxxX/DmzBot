@@ -36,7 +36,7 @@ export function validZone(zone: string): boolean {
   try { formatter(zone); return true; } catch { return false; }
 }
 
-function wallOf(ms: number, zone: string): Wall & { second: number } {
+export function wallOf(ms: number, zone: string): Wall & { second: number } {
   const parts = Object.fromEntries(formatter(zone).formatToParts(new Date(ms)).map((part) => [part.type, part.value]));
   return {
     year: Number(parts.year), month: Number(parts.month), day: Number(parts.day), hour: Number(parts.hour) % 24, minute: Number(parts.minute),
