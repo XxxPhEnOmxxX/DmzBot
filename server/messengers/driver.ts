@@ -1,0 +1,181 @@
+// What a connection to a messaging service is, to the core (ADR 0035, item 2): what it declares it can do, and how
+// messages come and go. The core never asks which service it is. testing/contract.ts is the battery each one passes.
+
+export type MediaKind = "image" | "document" | "audio" | "voice";
+/** The most bytes a file of each kind may have; 0 where the service takes none. */
+export type MediaLimits = Readonly<Record<MediaKind, number>>;
+
+export interface MessengerAbilities {
+  /** Whether a bot may write to someone who never wrote: to anyone, only from an approved template, or never. */
+  starts: "free" | "template" | "never";
+  /** How long after someone's last message they may still be answered; null when always. */
+  replyWindowMs: number | null;
+  /** The groups it takes part in: those that exist already, only those made through it, or none. */
+  groups: "existing" | "created" | "none";
+  groupReads: "all" | "mentioned" | "by-role";
+  /** Buttons in one question; 0 when the answer is always text. */
+  choices: number;
+  /** `max` in UTF-16 units. */
+  text: { max: number; style: "markdown" | "messenger" | "plain" };
+  media: { in: MediaLimits; out: MediaLimits };
+  signals: { read: boolean; typing: boolean };
+  extras: readonly ("reactions" | "polls" | "contacts" | "edits")[];
+  /** The service calls this server, so it needs a public HTTPS address. */
+  needsPublicAddress: boolean;
+  /** Sending again with the same `Outgoing.id` never makes a second message. */
+  sameIdOnRetry: boolean;
+  /** How an invitation reaches the conversation: a link that carries its token, or one with the text ready to send. */
+  opensBy: "start-link" | "text-link";
+}
+
+export interface SetupField { name: string; secret: boolean; optional?: true }
+
+/** A channel, to its connection. `settings` holds the setup fields that are not secret. */
+export interface MessengerRef { id: string; kind: string; settings: Readonly<Record<string, string>> }
+
+export interface MessengerDriver {
+  kind: string;
+  can: MessengerAbilities;
+  /** What the screen asks to connect a channel. */
+  setup: readonly SetupField[];
+  /** Where a person's id is theirs alone: two channels of one space see the same person under the same id. */
+  identitySpace(channel: MessengerRef): string;
+  /** Resolves once it is on. Rejects when it could not be; a service that refused says so by `state` first. */
+  open(context: DriverContext): Promise<MessengerConnection>;
+}
+
+export type RefusedBecause = "banned" | "signed-out" | "credentials";
+/** After `down` or `refused` a connection does nothing more: the core closes it, and opens another when it is time. */
+export type ConnectionState = { is: "off" | "connecting" | "pairing" | "on" | "down" } | { is: "refused"; why: RefusedBecause };
+/** What the person does to pair the account, good until `until`; null when there is nothing left to do. */
+export type PairingStep = { show: "qr" | "code"; value: string; until: number } | null;
+
+export interface DriverContext {
+  channel: MessengerRef;
+  secrets: { read(name: string): Buffer | null; write(name: string, value: Buffer): void; clear(): void };
+  /** The point up to which everything is stored. A connection writes it only after `receive` resolves. */
+  cursor: { read(): string | null; write(value: string): void };
+  /** Resolves once the message is stored. When it rejects, the connection offers the same message again, with the same id. */
+  receive(message: Incoming): Promise<void>;
+  state(next: ConnectionState): void;
+  /** Security: a step opens the account to whoever reads it, so it never goes to a log. */
+  pairing(step: PairingStep): void;
+  /** Aborted, it is as if `close` had been called; an `open` still under way rejects. */
+  signal: AbortSignal;
+}
+
+export interface MessengerConnection {
+  /** Never rejects over what the service answered. A connection that is closed or fell sends nothing and says `later`. */
+  send(message: Outgoing): Promise<Sent>;
+  /** Lets go of a signal the service does not have. */
+  show(conversation: string, what: "read" | "typing"): Promise<void>;
+  /** Writes the file to `to` part by part, and stops at once when `to` rejects, with its error. */
+  media(ref: string, to: MediaSink): Promise<void>;
+  /** Waits for what is being stored; a send with no answer yet ends as `unknown`. May be called again. */
+  close(): Promise<void>;
+}
+
+export type Sent =
+  | { is: "sent"; id: string }
+  /** A limit of the service: nothing left. */
+  | { is: "later"; afterMs: number }
+  | { is: "refused"; why: RefusedSend }
+  /** It may have left. */
+  | { is: "unknown" };
+export type RefusedSend = "blocked" | "window" | "gone" | "too-large" | "unsupported";
+
+export interface Sender {
+  /** The service's own hidden id, the only thing that identifies someone. */
+  id: string;
+  aliases?: readonly string[];
+  phone?: string;
+  name?: string;
+}
+
+export interface IncomingMedia {
+  /** What `MessengerConnection.media` takes. */
+  ref: string;
+  kind: MediaKind;
+  /** As the service says, when it does: never a reason to trust the size. */
+  bytes?: number;
+  mime?: string;
+  name?: string;
+}
+
+interface Envelope {
+  /** Of this piece of news, once in its conversation: an edit has an id of its own, apart from the message's. */
+  id: string;
+  at: number;
+  conversation: { id: string; kind: "direct" | "group"; name?: string };
+  from: Sender;
+}
+export type Incoming = Envelope & (
+  | {
+    is: "message";
+    text?: string;
+    media?: readonly IncomingMedia[];
+    /** The same in each message of one album. */
+    album?: string;
+    /** The id of the message it answers. */
+    replyTo?: string;
+    /** The choice tapped, as it was sent in `Outgoing.choices`. */
+    choice?: string;
+    /** The token of an invitation's link. */
+    startToken?: string;
+    forwarded: boolean;
+    /** The bot was called by its account's name in a group. */
+    mentioned: boolean;
+    /** Sent from the channel's own account, on another device. */
+    ownNumber: boolean;
+  }
+  | { is: "edit"; of: string; text: string }
+  | { is: "delete"; of: string }
+  /** `reaction` null: taken back. */
+  | { is: "reaction"; of: string; reaction: string | null }
+  /** Someone entered the group: the bot's own account, or `from`. */
+  | { is: "joined"; bot: boolean }
+);
+
+export interface OutMedia {
+  kind: MediaKind;
+  name: string;
+  mime: string;
+  bytes: number;
+  /** From the start at every call. */
+  read(): AsyncIterable<Uint8Array>;
+}
+
+export interface Outgoing {
+  conversation: string;
+  /** The same in every attempt of one message. */
+  id: string;
+  /** An answer to someone who wrote, not a message the bot starts. */
+  reply: boolean;
+  replyTo?: string;
+  text?: string;
+  media?: OutMedia;
+  choices?: string[];
+}
+
+export interface MediaSink { write(part: Uint8Array): Promise<void> }
+
+export class MediaTooLargeError extends Error {
+  override name = "MediaTooLargeError";
+  readonly max: number;
+  constructor(max: number) {
+    super(`The file is larger than the ${max} bytes allowed.`);
+    this.max = max;
+  }
+}
+
+/** Security: counts what arrives, whatever size the service said, and gives `write` no byte past `max`. */
+export function mediaSink(max: number, write: (part: Uint8Array) => Promise<void>): MediaSink {
+  let taken = 0;
+  return {
+    async write(part) {
+      if (taken + part.length > max) throw new MediaTooLargeError(max);
+      taken += part.length;
+      await write(part);
+    },
+  };
+}
