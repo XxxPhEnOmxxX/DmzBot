@@ -101,6 +101,7 @@ interface StudioAction { op: string; allowed: boolean; reason?: string }
 - **`nodes` separado de `places`** porque uma pessoa pode estar em dois grupos, e um canal poderá servir a vários bots (C-Q24): a coisa é uma, os lugares são vários.
 - **`kind` e `family` são texto aberto.** O cliente mostra o tipo que não conhece como nó comum. Um canal entra como `kind: "channel"`, sob a empresa, o setor ou o bot do dono (C-Q34); a ligação dele com o bot entra em `links`, e as permissões, o modo e o perfil (C-Q18, C-Q26) são itens da ligação, porque `holder` aceita o id de uma ligação. Grupo de conversa pendente (C-Q35) e canal caído (C-Q36) são `state`.
 - **`can`** diz o que a pessoa pode fazer ali e, quando não pode, o motivo (D7). Substitui a regra repetida na tela (`src/lib/group-map.ts`). É ajuda de tela: a operação confere de novo.
+- **`receive_bot`** (emenda de 2026-12-27, pedida pela 86 e aprovada pelo Chefe) diz, em cada setor e na empresa, se a pessoa pode pôr um bot ali, para a tela acender os destinos ao arrastar. No setor, é de quem tem `bots.manage` ou gerencia o setor (motivo `manages-group`); na empresa, de quem tem `bots.manage`. Só fala da permissão de quem lê, num nó que essa pessoa já vê, e não é uma operação: `move_bot` confere as duas pontas com `mayMoveBot`.
 - **Quem não vê uma ponta não recebe a linha.** `from` de uma origem só sai se quem lê pode saber da liberação (P3).
 - Bot sem grupo fica sob a empresa.
 

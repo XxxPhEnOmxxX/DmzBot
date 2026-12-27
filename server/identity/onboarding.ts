@@ -9,6 +9,7 @@ import { createAttempts, type Client, type IdentityContext, type Throttled } fro
 import { createChallenge, verifyChallenge } from "./challenges.ts";
 import { withTransaction } from "./db.ts";
 import { deviceHash, deviceToken, ipPrefix, rememberDevice } from "./devices.ts";
+import { proveEmail } from "./email-proofs.ts";
 import { checkLink, consumeLink, issueLink, linkUrl, type Link } from "./links.ts";
 import { maskEmail } from "./mail.ts";
 import { renderMail } from "./mail-templates.ts";
@@ -85,15 +86,17 @@ export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEn
   };
 
   /** Whoever holds an invitation link can create the account in the person's place, so the administrator gets it only
-   * when the mail could not be sent. */
+   * when the mail could not be sent. The address on the link is where it went, and only there: once the administrator
+   * has it, opening it proves nothing about the mailbox. */
   const mailInvite = async (adminId: string, person: Person, client: Client) => {
     const admin = getPerson(db, adminId)!;
     const link = withTransaction(db, () => {
       audit("invite.sent", person.id, client, adminId);
-      return issueLink(db, { kind: "invite", personId: person.id, createdBy: adminId }, now());
+      return issueLink(db, { kind: "invite", personId: person.id, createdBy: adminId, newEmail: person.email }, now());
     });
     const url = linkUrl(publicUrl, "invite", link.token);
     const sent = await sendWaited("invite", person, { link: url, other: admin.name || admin.email }, link.expiresAt);
+    if (!sent) db.prepare("UPDATE links SET new_email = NULL WHERE id = ?").run(link.id);
     return { status: "done" as const, id: person.id, ...(sent ? {} : { link: url }) };
   };
 
@@ -159,7 +162,10 @@ export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEn
       if (!asked) return { status: "expired" };
       const { answer, after } = withTransaction(db, () => {
         const answer = verifyChallenge(db, { id: String(asked.id), code: input.code, deviceHash: deviceHash(input.token), purpose: "setup" }, now());
-        if (answer.status === "ok") audit("code.accepted", person.id, client, person.id);
+        if (answer.status === "ok") {
+          audit("code.accepted", person.id, client, person.id);
+          proveEmail(db, person.id, "code", now());
+        }
         const after = answer.status === "wrong" ? failed("code.refused", person.email, person, client) : undefined;
         return { answer, after };
       });
@@ -235,8 +241,9 @@ export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEn
       const hash = await hashed(input.password);
       if (typeof hash !== "string") return hash;
       return withTransaction(db, () => {
-        const current = invited(consumeLink(db, input.token, "invite", now()));
-        if (!current) return { status: "link" as const };
+        const link = consumeLink(db, input.token, "invite", now()), current = invited(link);
+        if (!link || !current) return { status: "link" as const };
+        if (link.newEmail === current.email) proveEmail(db, current.id, "invite", now());
         setPassword(current.id, hash);
         db.prepare("UPDATE people SET name = ?, state = 'active', updated_at = ? WHERE id = ?").run(input.name, now(), current.id);
         if (input.language) setLanguage(db, current.id, input.language);

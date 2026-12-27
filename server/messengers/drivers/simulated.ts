@@ -203,6 +203,7 @@ export function createSimulated({ can = EVERYTHING, space = "simulated" }: { can
   };
   return {
     kind: "simulated", can, setup: [], identitySpace: () => space,
+    link: ({ id }, text) => `https://simulated.invalid/${encodeURIComponent(id)}?${new URLSearchParams({ [can.opensBy === "start-link" ? "start" : "text"]: text })}`,
     open: async (context) => connect(serviceOf(context.channel.id), context),
     service: (channel) => serviceOf(channel).outside,
   };
