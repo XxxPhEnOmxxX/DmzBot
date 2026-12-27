@@ -1,3 +1,4 @@
+import { Globe } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { MapComputer, MapComputerState } from "../../../shared/map-computer";
 import { computerLabel, ComputerScreen } from "../ComputerNode";
@@ -24,5 +25,5 @@ export function BotScreen({ show: { computer, state, url, activity, onOpen } }: 
 export function BrowsingLine({ name, site, onOpen }: { name: string; site: string; onOpen: (opener: HTMLElement, keyboard: boolean) => void }) {
   const label = t("canvas.browsingOpen", { name, site });
   return <button type="button" tabIndex={-1} data-browsing-status onClick={(event) => onOpen(event.currentTarget, event.detail === 0)} title={label} aria-label={label}
-    className={`absolute start-[73px] end-5 top-[46px] truncate text-start text-ink-secondary underline-offset-2 hover:text-ink hover:underline touch:before:absolute touch:before:-inset-x-2 touch:before:-inset-y-3 ${NODE_NOTE}`}>{t("canvas.browsing", { site })}</button>;
+    className={`absolute start-[73px] end-3 top-[46px] flex items-center gap-1.5 text-start text-ink-secondary underline-offset-2 hover:text-ink hover:underline touch:before:absolute touch:before:-inset-x-2 touch:before:-inset-y-3 ${NODE_NOTE}`}><Globe size={14} aria-hidden className="shrink-0" /><span dir="ltr" className="truncate">{site}</span></button>;
 }

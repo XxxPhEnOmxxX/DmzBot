@@ -236,7 +236,9 @@
 - **Modelo:** o menu abre a página do modelo nas configurações do bot, como o cartão de hoje.
 - **Teclado:** a tela e o navegador do bot também estão no menu do nó, porque botões dentro do nó não são parada de Tab.
 - **Painel de computadores** continua montado depois de aberto uma vez: desmontar devolveria o computador que a pessoa está controlando. Arrastar um computador para a empresa faz o que o cartão "Sem grupo" fazia; o texto do painel foi ajustado.
-- **Só no avançado:** "Gerenciar ligações" fica na visão Ligações, que o simples não tem (P4). Hoje o botão do mapa aparece nos dois modos.
+- **"Gerenciar ligações" nos dois modos** (pedido do Chefe na revisão): entrada no menu do bot e no da empresa, para quem está identificado, como hoje; no avançado, também na visão Ligações. A matriz da spec registra isto e para onde foram os atalhos "Computador" e "Adicionar".
+- **No navegador, em Marfim, pt-BR e RTL, 1440 e 390 px:** servidor real e motor falso. Os repasses e o site do bot só existem com um motor que delega ou navega; por isso só a resposta dessas duas leituras foi trocada, dentro da página. Consertado: o endereço do site não cabia (agora vai só ele, com ícone); em RTL, o endereço, a atividade e o motivo eram cortados pelo começo; o motivo do repasse vai em até duas linhas e inteiro ao passar o mouse; textos de 10 e 11 px do painel de desktops a 12 px; no celular, os controles da visão ficam numa linha que rola de lado.
+- **Clique no site** abre a conversa e o navegador do bot, como hoje; os dois juntos cobrem o mapa a 1440 px.
 - **Saem do mapa:** o botão de computador do cartão selecionado (está em "Configurar") e o atalho "Adicionar" (está dentro do painel).
 - **E2e:** `team-map-computers-ui` adaptado e verde com servidor real. Rodou com o navegador de outra worktree, só executado.
 

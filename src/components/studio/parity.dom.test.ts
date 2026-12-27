@@ -211,6 +211,16 @@ describe("the work between bots", () => {
     expect(did().length).toBeGreaterThan(0);
   });
 
+  it("says why a waiting one was asked, whole on hover", async () => {
+    live.activity = { ...EMPTY_TEAM_MAP_SNAPSHOT, queued: [{ sourceBotId: "led", targetBotId: "rel", reason: "Conferir o saldo de dezembro" }] };
+    await open();
+    await look("Activity");
+    await click("Who hands work to whom · 1");
+    const why = [...document.querySelectorAll("[data-studio-handoffs] [dir=auto]")].find((one) => one.textContent === "Conferir o saldo de dezembro");
+    expect(why, "the reason reads and is cut in its own direction").toBeDefined();
+    expect(why!.closest("[title]")?.getAttribute("title"), "and is whole on hover").toContain("Conferir o saldo de dezembro");
+  });
+
   it("says nothing of it where there is none", async () => {
     await open();
     await look("Activity");
@@ -331,7 +341,9 @@ describe("the computers", () => {
     expect(asked("/api/computers/browsing")).toBe(0);
     await look("Activity");
     const line = item("bot:led").querySelector<HTMLElement>("[data-browsing-status]")!;
-    expect(line.textContent).toContain("banco.example");
+    expect(line.textContent, "the address alone, with all the room there is").toBe("banco.example");
+    expect(line.getAttribute("aria-label")).toContain("browsing banco.example");
+    expect(line.querySelector("[dir=ltr]")?.textContent, "cut at its end in any direction").toBe("banco.example");
     await act(() => line.click());
     expect(did().some((action) => action.type === "toggleComputer")).toBe(true);
     root.unmount(); root = createRoot(container); calls = [];

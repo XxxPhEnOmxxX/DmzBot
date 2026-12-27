@@ -132,11 +132,12 @@ function Handoffs({ edges, bots, onClose }: { edges: readonly TeamMapEdge[]; bot
     <ul className="min-h-0 flex-1 overflow-y-auto p-2">
       {edges.map((edge) => {
         const source = bots.find(({ id }) => id === edge.sourceBotId), target = bots.find(({ id }) => id === edge.targetBotId);
-        return source && target && <li key={`${source.id}:${target.id}`}><button type="button" onClick={() => go(edge, target)} className="flex w-full flex-col gap-0.5 rounded-lg px-2 py-2 text-start hover:bg-ink/[0.06]">
+        return source && target && <li key={`${source.id}:${target.id}`}><button type="button" title={edge.reason} onClick={() => go(edge, target)} className="flex w-full flex-col gap-0.5 rounded-lg px-2 py-2 text-start hover:bg-ink/[0.06]">
           <span className="flex w-full min-w-0 items-center gap-1.5 text-[13px] font-medium leading-[18px] text-ink">
             <bdi className="truncate">{source.name}</bdi><ArrowRight size={12} aria-hidden className="shrink-0 text-ink-secondary rtl:-scale-x-100" /><bdi className="truncate">{target.name}</bdi>
           </span>
-          <span className="w-full truncate text-[12px] leading-4 text-ink-secondary">{edge.state === "connected" && edge.lastAt ? formatTime(edge.lastAt) : t(STATE[edge.state])}{edge.reason && <> · <bdi>{edge.reason}</bdi></>}</span>
+          <span className="text-[12px] leading-4 text-ink-secondary">{edge.state === "connected" && edge.lastAt ? formatTime(edge.lastAt) : t(STATE[edge.state])}</span>
+          {edge.reason && <span dir="auto" className="line-clamp-2 w-full text-[12px] leading-4 text-ink-secondary">{edge.reason}</span>}
         </button></li>;
       })}
     </ul>

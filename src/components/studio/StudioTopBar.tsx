@@ -66,7 +66,7 @@ export function StudioTopBar({ listed = false, onListed, tree, look, onLook, adv
       </div>
       {!listed && choice.size > 0 && <button type="button" onClick={() => onChoice(new Map())} title={t("studio.followZoomHint")}
         className="whitespace-nowrap rounded-lg px-2 py-1.5 text-[13px] leading-[18px] text-ink-secondary hover:bg-ink/[0.06] hover:text-ink touch:py-3">{t("studio.followZoom")}</button>}
-      {children && <div data-studio-look-controls className="flex flex-wrap items-center gap-1">{children}</div>}
+      {children && <div data-studio-look-controls className="flex flex-wrap items-center gap-1 max-md:w-full max-md:flex-nowrap max-md:overflow-x-auto max-md:*:shrink-0">{children}</div>}
     </div>
     {/* Always as tall, so that the map does not jump as the pointer goes over it. */}
     {!listed && <div className="flex min-h-[26px] flex-wrap items-center gap-x-4 gap-y-1 touch:min-h-10">

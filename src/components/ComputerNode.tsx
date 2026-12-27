@@ -41,7 +41,7 @@ export function ComputerScreen({ frameUrl, state, activity, className }: { frame
     <span className="absolute start-2 top-2 flex items-center gap-1.5 rounded-full bg-black/65 px-2 py-0.5 text-[12px] font-medium leading-4 text-white/90">
       <span className={cn("size-1.5 rounded-full", STATE_DOT[state], live && "animate-pulse motion-reduce:animate-none")} />{t(STATE_LABEL[state])}
     </span>
-    {activity && live && <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/85 via-black/55 to-transparent px-2.5 pb-1.5 pt-6 text-start text-[12px] leading-4 text-white/90">{activity}</span>}
+    {activity && live && <span dir="auto" className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/85 via-black/55 to-transparent px-2.5 pb-1.5 pt-6 text-start text-[12px] leading-4 text-white/90">{activity}</span>}
   </span>;
 }
 
