@@ -12,7 +12,7 @@
 - `server/index.ts` não cresce: cada passo que o toca extrai pelo menos o que acrescenta. Arquivo novo tem até 1.000 linhas.
 - Código e comentários em inglês; documentos em PT-BR; textos de tela em todos os idiomas de `src/locales`.
 - Nenhuma palavra de processo específico no código, nos testes ou nos textos. Os testes usam um pedido e um lote.
-- Quadro, ferramentas da frente e seção “Operadores” ficam atrás de `features.singleLine`, desligada por padrão; a 86 liga e retira a chave (I11). Os testes a ligam.
+- Quadro, ferramentas da frente e seção “Operadores” ficam atrás de `features.singleLine`, desligada por padrão. O último passo do roadmap, depois do P15 desta e do P15 da 81, liga e retira a chave; a 86 entra na `main` com ela desligada ([decisão do usuário](../../../changes/decisions/2026-12-27-chave-da-linha-unica.md) de 2026-12-27, que emenda o I11). Os testes a ligam.
 - Não tocar em agentes externos. Nenhuma ferramenta concede permissão.
 - Valores: 20 sessões por bot; quadro com 20 linhas e 1.500 bytes; estado com 1.200 bytes; 3 estados finais herdados; rótulo com 40 caracteres; `lines` e `line_act` com 1.100 bytes juntas.
 
@@ -169,7 +169,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 
 ## Verificação e entrega
 
-**Ordem de entrega (I11):** a 82 entra na `main` pronta no servidor, com `features.singleLine` desligada. A linha única aparece ao usuário quando a [86](../../../changes/registro/2026-12-27-86.md) entrar, ligar a chave e a retirar do código. O teste funcional da linha única pelo usuário acontece nesse momento; antes dele, dá para conferir a memória que continua, as 20 sessões e o bot como autor.
+**Ordem de entrega (I11):** a 82 entra na `main` pronta no servidor, com `features.singleLine` desligada. A [86](../../../changes/registro/2026-12-27-86.md) também entra com ela desligada. A linha única aparece ao usuário no último passo do roadmap, depois do P15 desta e do P15 da 81, que liga a chave e a retira do código ([decisão do usuário](../../../changes/decisions/2026-12-27-chave-da-linha-unica.md), 2026-12-27). O teste funcional da linha única pelo usuário acontece nesse momento; antes dele, dá para conferir a memória que continua, as 20 sessões e o bot como autor.
 
 Testes focados de cada passo, `tc` e lint. O gate completo só roda quando o usuário pedir. Conferência na tela do P14 e do autor bot. A prova com modelo real, sobre a qualidade do estado curto e da revisão sem dados, fica para o ambiente funcional.
 
