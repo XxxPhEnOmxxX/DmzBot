@@ -93,13 +93,14 @@ Branch `dev/2026-12-27-82-operador`. O P13 passou para a exec-82c.
 - P14: `features.singleLine` passou a ir no estado de configuração lido pela web. Desligada, a seção não aparece nem consulta o servidor.
 - P14: o bot como autor na Atividade já tinha entrado com o P13; não faltou nada em `ActivitySection.tsx`.
 
-## Passos da exec-82d (P12, P11)
+## Passos da exec-82d (P12, P10, P11)
 
 Branch `dev/2026-12-27-82-procedimento`. O P11 espera o P8.
 
 | Passo | Estado | Teste que falhou primeiro |
 | --- | --- | --- |
 | P12 | feito | `server/work-lines/{key-guard,procedure}.test.ts` (módulos ausentes). Os testes de `line-review`, `line-undo` e `line-writes` e o e2e foram escritos depois do código; não houve execução vermelha deles |
+| P10 | parcial: só o que não depende do P8; nada disso é chamado ainda, e o comportamento não mudou | `server/work-lines/busy-line.test.ts` e `server/host/event-channel-thread.test.ts` (módulo e funções ausentes) |
 
 ### Emenda aprovada pelo Chefe em 2026-12-27, por delegação
 
@@ -120,6 +121,20 @@ Branch `dev/2026-12-27-82-procedimento`. O P11 espera o P8.
 - P12: a guarda compara a chave pelos campos que o assunto do canal usa. Se eles não são conhecidos, vale todo valor do evento. O que já estava nas instruções ou na skill pode ficar.
 - P12: skill nova que nasce de uma linha não vai sozinha para a biblioteca, mesmo com o compartilhamento automático.
 - P12: a montagem da revisão saiu de `server/index.ts` para `server/host/skill-review-host.ts`.
+
+### P10: o que está pronto e o que falta ligar
+
+Pronto: `EventChannels.onBusy`; `whenBusy` e `besideNote` em `server/work-lines/busy-line.ts`; `beside` e `answers` em `server/host/event-channel-thread.ts`. A sessão extra é uma conversa de um aviso só, na mesma linha: por isso encerra com o turno e nunca toma o lugar da conversa do assunto.
+
+Falta, depois do P8:
+
+- `server/host/event-channel-wake.ts`: o assunto ocupado espera hoje na fila de rotinas, pelo `subjectRef` (`server/routine-lanes.ts`). O despacho precisa perguntar `whenBusy` e, em `beside`, tirar a execução da vez do assunto. As execuções da própria extra continuam em ordem entre si.
+- Linha pausada ou assumida (`heldLine`, do P8) não abre extra.
+- `turnEnded` da extra só deve encerrar quando não houver outro aviso já na fila dela.
+- `server/index.ts`: passar `threads.answers` para `answers` de `createTurnPlaces`, para a extra começar com o bot cheio.
+- Grupo de bots: `assign.ts` mantém o assunto com o mesmo bot, e a extra só abre para esse bot.
+- Conferir `channel_event` e as perguntas sem resposta na extra, porque a conversa dela não tem assunto gravado.
+- Como orientar a outra sessão entra no texto só quando a ferramenta existir (`line_act`, do P9).
 
 ### Achados fora do passo
 

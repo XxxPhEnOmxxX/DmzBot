@@ -286,3 +286,74 @@ describe("the line of work a conversation is a session of", () => {
     expect(one.channels.conversations.ended()).toHaveLength(1);
   });
 });
+
+describe("a session beside one that works", () => {
+  const working = (edit?: (flow: FlowDocument) => void) => {
+    const one = world(edit), batch = one.wake(), main = one.threads.open(batch, "a");
+    // Its turn began, and does not end.
+    one.channels.queued(batch.id, batch.id);
+    one.channels.start(batch.id);
+    return { ...one, main, line: () => one.lines.registry()!.lineOfThread(main)!.id };
+  };
+  const open = ({ lines, line }: Pick<ReturnType<typeof working>, "lines" | "line">) => lines.registry()!.sessionsOf(line()).filter(({ endedAt }) => endedAt === null).map(({ thread }) => thread);
+
+  it("is of the same line, for what arrives meanwhile, and the subject stays with the first", () => {
+    const one = working(), next = one.wake({ status: "doing" }), beside = one.threads.beside(next, "a")!;
+    expect(beside).not.toBe(one.main);
+    expect(open(one)).toEqual([one.main, beside]);
+    expect(one.channels.conversations.current(one.channel, next.subject!)).toEqual({ thread: one.main, bot: "a" });
+    expect([one.threads.answers(beside), one.threads.answers(one.main), one.threads.answers("other")]).toEqual([true, false, false]);
+  });
+
+  it("is one at most, which the other notices join, and the same notice gets the same answer", () => {
+    const one = working(), second = one.wake({ status: "doing" }), beside = one.threads.beside(second, "a");
+    one.done(second);
+    expect(one.threads.beside(one.wake({ status: "new" }), "a")).toBe(beside);
+    expect([one.threads.beside(second, "a"), one.threads.open(second, "a")]).toEqual([beside, beside]);
+    expect(open(one)).toHaveLength(2);
+  });
+
+  it("ends with its turn, alone, and the next one is another", () => {
+    const one = working(), second = one.wake({ status: "doing" }), beside = one.threads.beside(second, "a")!;
+    one.done(second);
+    one.threads.turnEnded(one.main);
+    one.threads.turnEnded(beside);
+    expect(open(one)).toEqual([one.main]);
+    expect(one.store.taskByThread("a", beside)!.closedBy).toBeTruthy();
+    expect(one.threads.answers(beside)).toBe(false);
+    const third = one.wake({ status: "new" });
+    expect(one.threads.beside(third, "a")).not.toBe(beside);
+  });
+
+  it("shares a line that starts empty each time too", () => {
+    const one = working((flow) => { Object.assign(flow.nodes.find(({ type }) => type === "subject")!, { memory: "disposable" }); });
+    const beside = one.threads.beside(one.wake({ status: "doing" }), "a")!;
+    expect(one.lines.registry()!.lineOfThread(beside)!.id).toBe(one.line());
+  });
+
+  it("is told how the one that works stands, and that one is not", () => {
+    const one = working();
+    one.lines.registry()!.stateFacts(one.main, { status: "working", blocked: null });
+    one.lines.registry()!.stateWords(one.main, { goal: "Sort the batch", done: [], pending: [] });
+    const beside = one.threads.beside(one.wake({ status: "doing" }), "a")!;
+    expect(one.threads.intro(beside)).toContain("Goal: Sort the batch");
+    expect(one.threads.intro(one.main)).toBe("");
+  });
+
+  it("is of nothing else: no open conversation, another bot, or notices that each have their own", () => {
+    const one = world();
+    expect(one.threads.beside(one.wake(), "a")).toBeNull();
+    const two = working();
+    expect(two.threads.beside(two.wake({ status: "doing" }), "b")).toBeNull();
+    const each = working((flow) => { Object.assign(flow.nodes.find(({ type }) => type === "subject")!, { conversation: "per-event" }); });
+    const other = each.wake({ status: "doing" });
+    expect(each.threads.beside(other, "a")).toBeNull();
+    expect([each.threads.answers(each.main), each.threads.answers(each.threads.open(other, "a"))]).toEqual([false, false]);
+  });
+
+  it("is what the channel's step asks for, unless it says to wait", () => {
+    const one = working(), waits = working((flow) => { Object.assign(flow.nodes.find(({ type }) => type === "subject")!, { onBusy: "wait" }); });
+    const of = ({ channels, channel, main }: ReturnType<typeof working>) => channels.onBusy(channel, channels.conversations.about(main)!.subject);
+    expect([of(one), of(waits), one.channels.onBusy(one.channel, null)]).toEqual(["answer", "wait", "answer"]);
+  });
+});
