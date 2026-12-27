@@ -205,3 +205,24 @@
 - **Menu:** botão direito, tecla de menu, Shift+F10 ou o botão "⋯", que aparece no nó selecionado, em foco ou sob o ponteiro, e sempre em tela de toque, como pede a guarda de toque. Destino proibido fica alcançável pelo teclado, com o motivo.
 - **Fica de fora:** o mapa não anda sozinho quando o arraste chega à borda; a roda funciona durante o gesto e o menu alcança qualquer setor.
 - **Instável, sem investigar por decisão do Chefe:** `TeamCanvas.gestures.dom.test.ts` (ArrowLeft) falhou uma vez num lote de 48 arquivos, na S4, e passou três vezes sozinho.
+
+## Consertos da S12 (achados da exec-86c no Chrome)
+
+- **Foco:** depois de aplicar e de desfazer, o teclado fica no bot, também quando ele muda de setor na leitura seguinte. Causa achada no caminho: o menu do nó registrava de onde veio só depois de tomar o foco, e por isso nunca o devolvia.
+- **Prévia do mover** acima da barra de mensagem, na mesma coluna; a barra continua à vista.
+- **"⋯" no nível 2** fica no canto de fora da pílula. Medido no Chrome com 19 bots: nenhum cobre a marca de estado.
+- O commit desses consertos foi feito com um teste ainda vermelho (o foco depois de "Desfazer"); o acerto está no commit de junção seguinte.
+
+## S13 — paridade do mapa atual
+
+- Vermelho: 12 dos 18 casos de `parity.dom.test.ts` falharam por comportamento. Os outros seis cobrem o que fatias anteriores já entregavam. Treze erros plantados (S13 e consertos), todos pegos.
+- **Matriz:** um caso por linha, com quem tem e quem não tem a função onde há permissão. "Ver lista" e o destaque do envio têm teste próprio na S9 e na S10; aqui só se confere que a barra está lá.
+- **Telas:** `BotScreen` usa `ComputerScreen`, a parte da tela tirada de `ComputerNode`, e não o nó inteiro: ele repetia avatar e nome do bot e tinha texto de 10 px. **Para a S15:** sem o mapa antigo, sobra em `ComputerNode.tsx` só `ComputerScreen` e `computerLabel`.
+- **Computador compartilhado** aparece no cartão de cada bot que o usa; no mapa antigo era um só, com linhas.
+- **Pedidos de tela** só com a visão Atividade, o nível 4, a chave ligada e o mapa à vista. Com a chave ligada e o mapa afastado, a barra diz para aproximar.
+- **Modelo:** o menu abre a página do modelo nas configurações do bot, como o cartão de hoje.
+- **Teclado:** a tela e o navegador do bot também estão no menu do nó, porque botões dentro do nó não são parada de Tab.
+- **Painel de computadores** continua montado depois de aberto uma vez: desmontar devolveria o computador que a pessoa está controlando. Arrastar um computador para a empresa faz o que o cartão "Sem grupo" fazia; o texto do painel foi ajustado.
+- **Só no avançado:** "Gerenciar ligações" fica na visão Ligações, que o simples não tem (P4). Hoje o botão do mapa aparece nos dois modos.
+- **Saem do mapa:** o botão de computador do cartão selecionado (está em "Configurar") e o atalho "Adicionar" (está dentro do painel).
+- **E2e:** `team-map-computers-ui` adaptado e verde com servidor real. Rodou com o navegador de outra worktree, só executado.
