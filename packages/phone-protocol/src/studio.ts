@@ -53,6 +53,30 @@ export interface StudioView {
   unavailable: string[];
 }
 
+/** One line of what a move gives or takes. */
+export interface StudioImpactLine { family: string; meaning: StudioMeaning; text: string }
+
+/** What operations would do: `POST /api/studio/preview`, and what a 409 of `/apply` carries. */
+export interface StudioPreview {
+  /** Digest of what is shown here; sent back to `/apply`, it is the yes to it. */
+  mark: string;
+  /** Whether it waits for a yes. */
+  confirm: boolean;
+  lines: string[];
+  /** The texts a change of a group's context or defaults replaces and puts. */
+  shown: string[];
+  gains: StudioImpactLine[];
+  losses: StudioImpactLine[];
+  /** Something else changes that the reader may not read about. */
+  hidden: boolean;
+  /** That what is the bot's own goes with it. */
+  stays?: string;
+  undoable: boolean;
+}
+
+/** `change` is what `/api/studio/changes/:id/undo` takes; null when it was already so. */
+export interface StudioApplied { change: string | null; undoable: boolean }
+
 /** The company's node: there is one, so it has no id. */
 export const STUDIO_ROOT = "company";
 

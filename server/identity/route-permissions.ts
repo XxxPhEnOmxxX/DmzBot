@@ -101,6 +101,10 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // group's people is the structure's own answer.
   base(["GET"], "/api/org"),
   base(["GET"], "/api/studio"),
+  // Any person may ask; each operation asks what its own effect needs (server/studio/apply.ts).
+  base(["POST"], "/api/studio/preview"),
+  base(["POST"], "/api/studio/apply"),
+  base(["POST"], "/api/studio/changes/:id/undo"),
   need("org.manage", "/api/org/units", ["POST"]),
   need("org.manage", "/api/org/units/:id", ["PATCH", "DELETE"]),
   base(["PUT", "DELETE"], "/api/org/units/:id/people/:id"),

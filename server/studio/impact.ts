@@ -4,7 +4,7 @@
 // is, how many there are nor whose; and people are said by their group.
 import type { AgentLink } from "../../shared/agent-link.ts";
 import { botOwner, type OwnedBot } from "../../shared/bot-owner.ts";
-import type { StudioMeaning } from "../../shared/studio.ts";
+import type { StudioImpactLine, StudioMeaning } from "../../shared/studio.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
 import type { ResourceGrants } from "../identity/resource-grants.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
@@ -44,7 +44,7 @@ export type ImpactMove =
   | { bot: string; to: string | null; subgroups?: boolean }
   | { group: string; parent: string | null };
 
-export interface ImpactLine { family: string; meaning: StudioMeaning; text: string }
+export type ImpactLine = StudioImpactLine;
 export interface Impact {
   gains: ImpactLine[];
   losses: ImpactLine[];

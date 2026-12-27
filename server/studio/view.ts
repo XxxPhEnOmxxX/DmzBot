@@ -7,6 +7,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
 import { readAutomations, type AutomationsDeps } from "./automations.ts";
 import { readItems, type ItemsDeps } from "./items.ts";
+import type { Layout } from "./layout.ts";
 import { readLinks, type LinksDeps } from "./links.ts";
 import { readStructure, type StructureDeps, type StudioViewer } from "./structure.ts";
 
@@ -17,6 +18,7 @@ export interface StudioDeps extends Omit<StructureDeps, "bots"> {
   items: Omit<ItemsDeps, "bots" | "apps">;
   automations(viewer: StudioViewer): AutomationsDeps;
   links(auth: RequestAuth): Promise<LinksDeps>;
+  layout: Pick<Layout, "ordered">;
 }
 
 /** How long the reading waits for a service outside this server. */
@@ -57,10 +59,9 @@ export async function studioView(viewer: StudioViewer, deps: StudioDeps): Promis
     const { from, ...origin } = item.origin;
     return from === undefined || present.has(from) ? item : { ...item, origin };
   });
+  const nodes = [...tree.map((node) => (node.kind === "bot" && withheld.has(node.id.slice("bot:".length)) ? { ...node, items: "withheld" as const } : node)), ...automations.nodes];
   const view = {
-    root,
-    nodes: [...tree.map((node) => (node.kind === "bot" && withheld.has(node.id.slice("bot:".length)) ? { ...node, items: "withheld" as const } : node)), ...automations.nodes],
-    places: [...places, ...automations.places], items: shown, links: lines, unavailable: missing.sort(),
+    root, nodes, places: deps.layout.ordered([...places, ...automations.places], nodes), items: shown, links: lines, unavailable: missing.sort(),
   };
   const digest = createHash("sha256").update(JSON.stringify([root, byText(view.nodes), byText(view.places), byText(shown), byText(lines), view.unavailable])).digest("hex");
   return { version: digest, ...view };
