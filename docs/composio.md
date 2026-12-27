@@ -17,9 +17,11 @@ DmzBot validates the key before saving it. The key is kept in the server's `conf
 ## App events
 
 App-event automations (a new Gmail message, a Slack message in a channel, a HubSpot deal changing stage) used
-Composio triggers through DmzBot's managed connection service, which was retired (change 2026-12-09-10). A
-server with your own Composio project key cannot watch apps: `trigger_info` (`action: "events"`) and the editor say
-so, and a schedule that checks the app, or a webhook, does the job instead.
+Composio triggers through DmzBot's managed connection service, which was retired (change 2026-12-09-10). No
+event service exists today, with or without your own Composio key, so app events are not offered: the bot is told
+so, `trigger` has no `app_event`, and **Set it up yourself** has no app option. Use a schedule that checks the app,
+a webhook or a channel instead. Automations created earlier stay listed and are shown as not running on their own
+(change 2026-12-27-12).
 
 ## Scoped key permissions
 
@@ -247,4 +249,4 @@ A bot with no grant record at all keeps the legacy behavior: every tool on every
 
 Grants are enforced on the real tool names at call time (including batches inside the MULTI_EXECUTE meta-tool), the tool list offered to the model is filtered to the granted set, and every allow/deny writes a decision-log row. Refusals do not enumerate what else is granted. Paired phones see each bot's grants read-only in its profile (What this bot does → App tools); grants are assigned on the computer, never from a phone.
 
-Connected-app sends also follow the bot's **Permissions → Sending on your behalf** setting at every access level, including Full access. **Ask every time** requires approval for each send regardless of prompt language. **Send without asking** lets sends go out on their own, with no daily limit. A Full-access bot with no setting here sends without asking. Reading and drafting are not sends; below Full access, code the app can't read always asks, even under Send without asking; at Full access it goes out without a card unless the rule is Ask every time.
+Connected-app sends also follow the bot's **Permissions → Sending on your behalf** setting at every access level, including Full access. **Ask every time** requires approval for each send regardless of prompt language. **Send without asking** lets sends go out on their own, with no daily limit. A Full-access bot with no setting here sends without asking, except in a conversation that read content from outside: there a turn a person is watching waits for their yes before such a send, and before any lasting change whatever the setting says ([ADR 0022](architecture/decisions/0022-conteudo-de-fora.md)). A turn nobody watches follows its automation's mandate instead ([ADR 0021](architecture/decisions/0021-mandato-das-automacoes.md)). Reading and drafting are not sends; below Full access, code the app can't read always asks, even under Send without asking; at Full access it goes out without a card unless the rule is Ask every time.

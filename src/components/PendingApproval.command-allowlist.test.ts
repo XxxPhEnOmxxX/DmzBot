@@ -121,6 +121,22 @@ describe("remembering exact command approvals", () => {
     }));
   });
 
+  it.each(["chat", "view"] as const)("offers no Always allow to someone whose access to the bot is %s, only their own grant", (yourAccess) => {
+    const at = (extra: Parameters<typeof message>[0]) => renderToStaticMarkup(PendingApprovalActions({
+      pending: pendingApprovals([message(extra)])[0]!, bot: { ...bot, yourAccess }, threadId: "thread-1", onCancelTurn: vi.fn(),
+    }));
+    const saved = at({ commandAllowlist: undefined, allowKey: "provider-tool:claude:linear:list_issues:0123456789abcdef" });
+    expect(saved).not.toContain("Always allow");
+    expect(saved).toContain("Allow once");
+    expect(at({})).not.toContain("Always allow");
+    expect(at({ commandAllowlist: undefined, allowKey: "own-tool:p_0123456789abcdefghijkl:notes:provider-tool:claude:notes:read:0123456789abcdef" })).toContain("Always allow");
+  });
+
+  it("offers Always allow to someone who can edit the bot", () => {
+    const pending = pendingApprovals([message()])[0]!;
+    expect(renderToStaticMarkup(PendingApprovalActions({ pending, bot: { ...bot, yourAccess: "edit" }, threadId: "thread-1", onCancelTurn: vi.fn() }))).toContain("Always allow this command");
+  });
+
   it("never offers a routine card from before Triggers v2 for a decision at all", () => {
     const routine = message({ routineRequest: { version: 1, requestId: "request-1", botId: bot.id, threadId: "thread-1", createdAt: 1,
       operation: { action: "run_now", routineId: "routine-1", expectedUpdatedAt: 1 } } });

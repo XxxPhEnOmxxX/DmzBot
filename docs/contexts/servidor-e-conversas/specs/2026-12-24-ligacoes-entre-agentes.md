@@ -45,12 +45,12 @@ Um agente de Compras, acordado por um sistema, pede a um agente de Estoque a res
 - **Pedido por ligação combinada** nunca abre cartão para ninguém: o que não foi liberado é recusado e registrado. Automação nunca cria, aceita nem amplia ligação.
 - **Quem pede** pode ser o agente de uma pessoa, um bot, os agentes das pessoas de um grupo ou um agente de fora. Uma direção; “um pelo outro” cria duas.
 - **Grupo como ponta** tem dois sentidos: os agentes das pessoas do grupo, ou os bots do grupo (para filas que se passam trabalho). Nos bots, entra só o coordenador por padrão, ou todos, se quem cria escolher (Q791). Sem coordenador, no padrão a ligação fica parada e a tela diz por quê.
-- **Entre grupos:** a ligação grupo→grupo é criada pela tela ou pela conversa e tem uma sala que só os responsáveis dos dois leem.
+- **Entre grupos:** a ligação grupo→grupo é criada pela tela ou pela conversa, tem um sentido e não tem sala: os responsáveis dos dois grupos, e dos de cima, leem cada pedido e a resposta final na tela da ligação ([ADR 0032](../../../architecture/decisions/0032-ligacao-entre-grupos-um-sentido-e-leitura-na-tela.md)).
 - **O que se libera** (Q780, Q781): por padrão, o agente atende só com o que quem pede já pode e com o conhecimento comum do bot. O dono pode liberar mais: agenda ou outro app dele, memória, arquivos e classes de ação (enviar e pagar, gravar e alterar, apagar), nunca além do que ele próprio pode.
 - **Bot compartilhado** (emenda de 2026-12-26, [Q910](../../../changes/decisions/2026-12-26-ligacoes-q910-q912.md)): libera só arquivos que quem o gerencia apontar; apps e classes de ação, não.
 - **Ajuste da instalação** (Q779): “só os donos combinam” (nos grupos, os responsáveis), “precisa do admin” ou “ninguém”. Vale entre agentes de pessoas diferentes e entre grupos.
 - **Ligação e grupos:** o ajuste entre grupos “nunca” vale só para o alcance padrão; uma ligação explícita passa, e quem desliga ligações, inclusive entre grupos, é o ajuste da instalação acima (Q699, dos grupos).
-- **Validade** (Q785): opcional. Idas e voltas por pedido têm limite.
+- **Validade** (Q785): opcional. Idas e voltas por pedido têm limite; o pedido é a raiz do trabalho, e os turnos que o retomam contam juntos (mudança 2026-12-27-03).
 - **Desfazer:** vale na hora, inclusive para pedido em andamento, que não devolve resposta. O outro lado é avisado, sem motivo.
 - **Ligação pausa** quando quem concedeu é desativado, perde o bot ou perde o que liberou.
 - **De fora** (Q784): o admin cadastra; quem gerencia escolhe quais bots enxergam cada um. Até essa escolha existir, os agentes de outro servidor seguem como hoje (Q792).

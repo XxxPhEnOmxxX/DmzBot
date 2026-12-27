@@ -12,6 +12,8 @@ import { createBotDeleteRefusal } from "./bot-delete-refusal.ts";
 
 afterEach(resetMemoryJournalState);
 
+const NOTHING_ELSE = { appTriggers: () => [], channels: () => [], links: () => [], personKeyOf: () => undefined, coordinates: () => false };
+
 const session = (email: string): RequestAuth => ({
   kind: "session", via: "cookie",
   session: { id: email, email } as SessionRecord,
@@ -30,6 +32,7 @@ describe("the owner's delete of their own bot", () => {
       routines: () => [],
       routineHome: () => null,
       webhooks: () => [],
+      ...NOTHING_ELSE,
     });
     expect(refusal(ana, botId)).toBeNull();
 
@@ -41,13 +44,27 @@ describe("the owner's delete of their own bot", () => {
   });
 });
 
+describe("a channel that names the bot", () => {
+  it("keeps it when another person wrote it, not when the owner did", () => {
+    const ana = session("ana@example.test");
+    const owner = personKey((ana as { session: SessionRecord }).session);
+    const written = (author: string) => createBotDeleteRefusal({
+      store: () => ({ bot: () => ({ id: "named", threadId: "t-own", createdBy: owner }), tasks: () => [], groups: [], messagesFor: () => [] }) as never,
+      audienceOf: () => memberAudience(owner), roomViewers: () => [], routines: () => [], routineHome: () => null, webhooks: () => [],
+      ...NOTHING_ELSE, channels: () => [{ author, slots: { team: { bots: ["named"] } } }],
+    })(ana, "named");
+    expect(written(owner)).toBeNull();
+    expect(written("someone-else")).toMatchObject({ errorKey: "serverError.bot.usedByOthers" });
+  });
+});
+
 describe("the responsible of the bot's group deleting it", () => {
   it("may, and not a bot outside the group nor a person's own DmzBot", () => {
     const bia = session("bia@example.test");
     const key = personKey((bia as { session: SessionRecord }).session);
     const bots: Record<string, object> = { branch: { id: "branch", unitId: "u1" }, outside: { id: "outside" }, theirs: { id: "theirs", unitId: "u1", defaultBot: { person: "p_x" } } };
     readBotResponsibilityWith((id) => bots[id], (person, unit) => person === key && unit === "u1");
-    const refusal = createBotDeleteRefusal({ store: () => ({ bot: (id: string) => bots[id], tasks: () => [], groups: [], messagesFor: () => [] }) as never, audienceOf: () => memberAudience(key), roomViewers: () => [], routines: () => [], routineHome: () => null, webhooks: () => [] });
+    const refusal = createBotDeleteRefusal({ store: () => ({ bot: (id: string) => bots[id], tasks: () => [], groups: [], messagesFor: () => [] }) as never, audienceOf: () => memberAudience(key), roomViewers: () => [], routines: () => [], routineHome: () => null, webhooks: () => [], ...NOTHING_ELSE });
     expect(refusal(bia, "branch")).toBeNull();
     for (const id of ["outside", "theirs"]) expect(refusal(bia, id)).not.toBeNull();
     readBotResponsibilityWith(() => undefined, () => false);

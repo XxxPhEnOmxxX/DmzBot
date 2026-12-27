@@ -1,43 +1,28 @@
 # Proactive routines
 
-DmzBot keeps an eye on the person's day with one ordinary routine,
-"Keep an eye on my day". It is made once, with no button, on a personal install
-or Cloud that can reach connected apps, and it is built from four upgrades every
-routine can use, plus the helper models for the inbox.
-The bot that is proactive is the one `proactiveOwner` names
-(`server/host/proactive-owner.ts`): the place's DmzBot, shown in the sidebar or
-not, and the main Chief only where there is no DmzBot. A Team Cloud member's
-DmzBot is never the one. There is no second bot and no separate watcher: the
-routine engine (`server/routines.ts`) runs it like any other routine, on the
-desktop, headless and on a Cloud.
+DmzBot keeps an eye on each person's day with one ordinary routine of their
+own, on their own DmzBot ("Your day at a glance", or "Resumo do seu dia" in
+Portuguese). It is made once, with no button, the first time they open the app
+holding the permission to create routines (`routines.create`), and it is built
+from four upgrades every routine can use, plus the helper models for the inbox
+(`server/host/person-briefs.ts`). There is no second bot and no separate
+watcher: the routine engine (`server/routines.ts`) runs it like any other
+routine.
 
 ## Who owns it
 
-- **A new install.** Its first bot is DmzBot, which is also its Chief. The
-  routine, the brief, the add-a-key card and the intro's line about the day are
-  DmzBot's.
-- **An install that had a Chief before DmzBot.** The Chief stays the Chief.
-  The first time the server starts with DmzBot there, the Chief's "Keep an eye
-  on my day" becomes DmzBot's. It is the same routine, moved, so everything
-  the person set stays: on or paused, the instructions they edited, the checks'
-  cursors and seen ids, and the day's run count. The brief's chat becomes
-  DmzBot's own conversation, and its next card says again what it does. Cards
-  already posted stay where they were.
-- **The handover is safe to repeat.** It waits while a run of the routine is
-  queued or working. `watch.json` records which bot each briefing routine was
-  handed to, so it happens once: a routine the person later puts back on the
-  Chief stays there. A restart between the steps finishes them at the next
-  start, and a computer frozen by a move to My Cloud hands nothing over.
-- **One on at a time.** When a briefing routine lands on DmzBot, handed over
-  or arrived with it in a move, it is the one. Every other briefing routine is
-  paused, never deleted, so the inbox is never read twice and a paused routine
-  stays paused.
-- **Hidden from the sidebar.** DmzBot keeps working: the brief is posted to its
-  chat, and the notification and the first open of the day open that chat.
+- **The person.** The routine and its brief are theirs: the brief is made of
+  what they may read, with mail and calendar from their own connected apps or
+  none, and only they press on their card.
+- **No shared watch.** The server makes no "Keep an eye on my day" routine for
+  the whole installation and hands none from one bot to another
+  (`ensureWatch` in `server/host/proactive.ts`).
+- **Made once.** `brief/routines.json` keeps whose routine was made, so one the
+  person deletes is never made again.
 
 ## What the person sees
 
-- **The brief.** One card a day in a fixed chat of DmzBot's, edited in
+- **The brief.** One card a day in a fixed chat of the person's DmzBot, edited in
   place, built with no AI. It exists only once it has something for the person
   (something that needs them, an important email or a meeting today); an empty
   brief is never posted. It opens on the first open of the day and after three
@@ -47,7 +32,8 @@ desktop, headless and on a Cloud.
   1. **Needs you**: emails waiting on a reply, failed or missed routines,
      meetings that clash, an app that can't be read ("Couldn't read Gmail ·
      Reconnect Gmail in Connected apps"), a signed-out AI, a usage limit, a
-     question a bot is waiting on;
+     question a bot is waiting on (a routine run's question lasts one hour, then
+     the run is listed as failed: [schedules](routine-schedules.md));
   2. **Your day**: today's meetings, with Join for an https meeting link;
   3. **Important emails**: what the watch picked, each with a one-line why,
      **Draft a reply**, **Open in Gmail** and **Dismiss**;
@@ -114,8 +100,8 @@ there is no brief at all. Its row says
    answerer (Claude today). On any other engine the watch prepares no meeting,
    says so in the brief, and still does what needs no AI.
 5. **Helper models sort the inbox** (`server/host/inbox-triage.ts`). With a
-   decision model set up (Settings › AI › Routing and extraction: the person's own
-   Cloudflare Workers AI or Jev key, or Cloud's included one), new mail is
+   decision model set up (Settings › AI › Routing and extraction: a
+   Cloudflare Workers AI or Jev key), new mail is
    sorted with no AI turn, on every engine: Clairic reads each email (sender,
    the ask, any deadline or amount, whether it waits on a reply, what kind of
    mail it is) and Clef decides important, needs a reply, or skip, hearing the
@@ -140,9 +126,6 @@ there is no brief at all. Its row says
   never fails for being busy.
 - **Throttle.** At most 24 AI runs in any 24 hours; then items wait.
 - **Boot.** The first checks wait two minutes after start.
-- **Wake.** Only the checks' next on-time job (a reminder, a prep) keeps the
-  desktop awake or wakes a sleeping Cloud. Plain mail checks run whenever the
-  machine is awake anyway.
 - Every other routine keeps main's rules: one quick automatic retry, usage
   limits waited out, one notice per owner cause.
 
@@ -150,41 +133,25 @@ there is no brief at all. Its row says
 
 - `routine-checks.json`: per routine, cursors, judged ids, meetings prepped and
   reminded, and the items a run holds. Ids and times only.
-- `brief.json`: the brief's home chat and today's card, presence, the zone of
-  record (from the person's device, so a Cloud is not stuck on UTC), the
+- `brief/<person>.json`: the brief's home chat and today's card, presence, the
+  zone of record (from the person's device), the
   important rows by id, and recent dismissals with the sender's address. The
   senders and subjects it shows are read back from Gmail by id after a restart.
-- `watch.json`: that the default routine was made, so it is never made again,
-  and the bot each briefing routine was handed to.
+- `brief/routines.json`: whose routine was made, so it is never made again.
 - A card the server built carries `serverCard`. A bot can't edit it, and it
-  replays into a turn only as records. Dismiss works only for the owner or an
-  admin, only on the brief, checks thread ownership before reading a widget, and
+  replays into a turn only as records. Dismiss works only for the person whose
+  brief it is, only on the brief, checks thread ownership before reading a widget, and
   starts no turn. Recent dismissals go into the next triage as records.
-- A hosted team workspace or Team Cloud gets no watch and no brief. Presence is
-  recorded for the owner only.
-- A personal Cloud that began with its first hour (`server/host/first-hour.ts`)
-  also has a morning time, 8:00 in the person's zone: the day's brief is posted
-  or refreshed then and pushed, with its first line saying what was done since
-  the person was last here (emails sorted, reply drafts written, meetings
-  prepared, from `value.json`), and only what was. A watch run still sorting
-  the night's mail gets 20 minutes first, and a sleeping Cloud is woken at 7:50
-  for it (`nextWakeAt`). The very first morning push says it is the first brief.
-- An install that can't reach connected apps gets no watch, and so no brief,
-  until it can. It checks once a minute, since a Cloud's access arrives after
-  start. A scripted test install without the fake connected-apps service
-  behaves as before.
-- Routines carry `checks`, `access` and `deliver` through Cloud moves and team
-  backups. The watch moves to My Cloud with DmzBot. A move carries DmzBot
-  when it has a routine the person set up, paused or changed, even if nobody
-  has opened DmzBot; the watch exactly as the server made it does not count.
-  On My Cloud the arrived watch pauses My Cloud's own. The move freeze pauses the watch like any routine, so two
-  homes never watch the same inbox. DmzBot never moves into a team.
+- Presence is recorded per person, from their own visits.
+- Without connected apps the routine is still made; its brief then has no mail
+  or calendar.
+- Routines carry `checks`, `access` and `deliver` through team backups.
 
 ## Not in v1
 
 - Reading more than one account of an app in one routine: each routine reads
   one account per app.
-- Phone push when the app is closed (there is no caller of the push relay yet).
+- Phone push when the app is closed (there is no push relay).
 - Quiet hours.
 - A sweep of old run conversations.
 - A run against a real Google account: the Composio slugs and answer shapes

@@ -139,6 +139,9 @@ export interface SendTurnInput {
   /** The conversation's level right now, which the person may change while the turn runs. A driver that gates its own
    * tool calls reads it before each one; a native engine keeps `approvalMode` until its next turn. */
   approvalModeNow?: () => ApprovalMode;
+  /** Security: nobody watches this turn and the mandate frees no native action, so an engine that runs its own tools
+   * at any level (Pi) asks before each one that acts. */
+  nativeAsks?: true;
   /** Fresh owner selection, independent of execution approval and resume state. */
   toolScope?: ToolScope;
   /** Claude's own tools the person turned off for this bot, denied to the CLI. A trim: unlike `toolScope` it asks for no

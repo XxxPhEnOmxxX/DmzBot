@@ -293,6 +293,8 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       if (archiving && body.archivedAt !== null && !(typeof body.archivedAt === "number" && Number.isFinite(body.archivedAt) && body.archivedAt >= 0)) {
         return json(res, 400, { error: "archivedAt must be a timestamp, or null to unarchive" });
       }
+      const archiveRefusal = archiving && body.archivedAt !== null ? deleteRefusal(group.id, m[2]) : null;
+      if (archiveRefusal) return json(res, archiveRefusal.status, { error: archiveRefusal.error });
       let resolvedOwner: RoomThreadOwner | null | undefined;
       if (owning) {
         if (body.owner === null) {

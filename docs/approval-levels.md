@@ -18,8 +18,7 @@ alone, and Claude's Read, Grep, Glob, LS and NotebookRead, when every path is
 inside the bot's own folders once links are followed. Anything else in the
 command (a pipe, a redirect, a second command, a variable, a glob) asks as
 before, and so does every read in a guest's turn, since a bot's folder holds its
-owner's memory. On a Cloud the bot's box also shows it its own `SOUL.md`,
-read-only.
+owner's memory.
 
 Every bot and conversation starts at **Full access**, the default T3 Code uses
 too: each engine runs in its own most permissive mode, and a real question or
@@ -58,18 +57,15 @@ The floors stay:
   Custom is never copied: a thread opened from a Custom chat starts at Ask,
   unless it is the same bot, itself on Custom. A bot on Custom keeps Custom
   in the threads opened on it, whatever the chat handing it work is set to.
-- **A turn held at Ask opens Ask threads.** A guest's turn on a Cloud, a Bot
+- **A turn held at Ask opens Ask threads.** A guest's turn, a Bot
   API key's thread, a fenced proactive turn, or an engine that cannot run the
   level opens its threads at Ask. A Bot API thread itself stays at Ask.
 - **No raise without the right to set it.** Only someone who may set a level
-  there can carry one above the bot's: on a Cloud only its owner, never work
-  an outside event (a webhook, an app event) starts on a Cloud someone besides
-  its owner uses, and on a hosted company workspace
-  only under the operator's Full access policy. Anyone else's chat still lowers
-  what it opens, never raises it.
+  there can carry one above the bot's. Anyone else's chat still lowers what it
+  opens, never raises it.
 
 The guards Full access cannot skip (the [safety floor](verification/safety-floor.md),
-guarded sends, a Cloud guest's or webhook's confinement) apply in the new
+guarded sends, a guest's or webhook's confinement) apply in the new
 thread exactly as in any other.
 
 | Level | Behavior |
@@ -183,8 +179,7 @@ at shutdown is left to that change's own recovery.
 DmzBot adds no review card of its own at any level: a bot's profile,
 working folder, model, skill, team setup and team memory changes apply at
 once and leave a one-line receipt with Undo, so the bot continues in the same
-turn. Routine requests keep their own rule until Triggers v2 replaces them,
-and on My Cloud a turn a guest or a webhook drove still waits for the owner. A conversation that read
+turn. Routine requests keep their own rule until Triggers v2 replaces them. A conversation that read
 content from outside is the exception below. Invalid input, unavailable services, or failed
 writes return errors, not a request to approve again. An expired native
 permission request is not turned into another Allow/Deny card.
@@ -211,7 +206,11 @@ which only narrows what its responsible may do. With no mandate it reads and
 replies. Where the mandate says to wait, the run waits for its responsible and
 no card is shown. Such a turn runs at Ask when the server has to see each
 request (commands and files refused, or a custom MCP server mounted). Refusing the engine's own commands depends on the engine asking for
-permission; Antigravity does not ask.
+permission; Antigravity does not ask, and what an engine runs inside its own
+sandbox without asking (see [Provider mappings](#provider-mappings)) never
+reaches DMZ. Pi never asks on its own: when the mandate does not free commands
+and files, DMZ's Pi extension asks before every native tool that acts, and only
+`read`, `grep`, `find` and `ls` run without the question.
 
 ### Approvals relayed by another bot, a webhook or an outside page
 
@@ -232,8 +231,7 @@ this" and borrow your authority; a note written inside a message is escaped
 The supported ways to have a bot act on your approval:
 
 - **Approve in the acting bot's own chat.** Tap its card, or type the go-ahead
-  there. On a phone or another device, the same chat works from any paired
-  client.
+  there. On another device, sign in to the web app and use the same chat.
 - **Set the work up as that bot's own automation.** A routine, or a webhook
   automation whose instructions you write ("when an approved deploy arrives,
   run the deploy checklist"), runs *on their behalf, within the mandate you
@@ -305,9 +303,15 @@ another server, and a bridge into a VM or a Boat is new each turn) for the
 rest of the conversation, in memory until the server restarts. Another bot in
 the same room asks again.
 
+What is saved on the bot, a tool under **Always allow** or an exact command rule,
+answers everyone's turns, so only who can edit the bot saves it; saving a command
+rule also takes `bots.trust`. Someone who can only chat with a shared bot is not
+offered **Always allow**, and an "always" sent anyway allows that one request and
+saves nothing. A server each person connects themselves is the exception: that
+grant is the person's own and never the bot's.
+
 For an MCP tool that sends nothing, from a configured custom MCP server or one
-of DmzBot's own bridges (apps, browser, data, email, the phone app's
-tools), the card also offers **Always allow**, on Claude, ACP agents and API
+of DmzBot's own bridges (apps, browser, data, email), the card also offers **Always allow**, on Claude, ACP agents and API
 models alike. This is an explicit standing grant for that exact bot,
 provider instance, MCP server, tool name, and current server configuration;
 an own bridge is named, never the token it is started with for one turn. A
@@ -317,8 +321,7 @@ configuration by its reference, not its value, so giving the Vault item a new
 value keeps the grant, and so does restarting the server. Switching the bot to
 Full access leaves its grants saved, unused, for when it goes back to Ask. It
 is not offered for a tool that sends a message, posts or moves money, for
-control of a computer or a phone (the computer tools, a USB phone, a shared
-computer), a sandbox change, an action the provider marks as needing explicit
+control of a computer (the computer tools), a sandbox change, an action the provider marks as needing explicit
 approval, an unconfigured server, or a guest's turn. A remembered apps batch
 or workbench call still holds each send inside it for its own approval. A custom MCP server controls its own tool names, so only remember tools
 from a server you trust. The grant applies to the bot's current and future
@@ -401,8 +404,10 @@ its explicit Auto (full access) grant. It does not enable Auto on any other bot.
 
 Every engine except Grok Build can stop and ask, and no approval level ever
 answers a question for you: Ask, Auto-accept edits, Auto, and Full access all
-leave a question card for a person. What differs per engine is only how the ask
-travels:
+leave a question card for a person. In a conversation with a person the card has
+no deadline. In a routine, webhook or event channel run it waits one hour, then
+the run fails and its responsible is told ([schedules](routine-schedules.md)).
+What differs per engine is only how the ask travels:
 
 | Engine family | How an ask travels | Multiple questions at once |
 | --- | --- | --- |
@@ -445,7 +450,7 @@ multi-question card renders its structured form on current apps instead.
 | Kimi | Its `default` session mode, sent on every session (kimi-code otherwise runs the `default_permission_mode` of its config.toml) | not offered | Ask (no reviewer) | Its `default` session mode; approve individual ACP permission requests, never task questions |
 | Mistral Vibe | Its `ask` session mode, sent on every session (Vibe otherwise runs the `default_agent` of its config.toml, which writes files without asking) | not offered | Ask (no reviewer) | Its `ask` session mode; approve individual ACP permission requests, never task questions |
 | Custom ACP agents | The agent's own default | not offered | Ask (no reviewer) | Approve individual ACP permission requests, never task questions |
-| Pi | Pi's own tools run; computer control and custom MCP tools ask | not offered | Ask (no reviewer) | Custom MCP tools run without asking; computer-control confirms are approved |
+| Pi | Pi's own tools run (in a turn nobody watches, only as the automation's mandate allows); computer control and custom MCP tools ask | not offered | Ask (no reviewer) | Custom MCP tools run without asking; computer-control confirms are approved |
 | API engines (OpenAI-compatible, Grok API, MiniMax, Mistral, Cerebras, Groq, Greenference, ModelGo, Meta) | DMZ's tool gate asks | not offered | Ask (no reviewer) | DMZ's tool gate approves each call |
 
 These settings apply on each turn, including resumed conversations. Switching

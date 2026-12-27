@@ -803,7 +803,13 @@ quiet server prunes on a timer, and pending rows are written out at
 shutdown): settings
 (which keys changed), people, revoked
 sessions, webhooks, MCP servers, engines and keys, bots created, deleted or
-given different permissions, spend limits and prices, and who can see a bot.
+given different permissions, spend limits and prices, who can see a bot,
+secrets and saved logins added, changed or deleted and password managers
+connected or disconnected, and changes to a bot's memory, instructions and
+skills. A person's own secret or login is theirs and leaves no row, and neither
+does anything done to their own DmzBot. A Vault row names the item and the
+fields that changed, and a setup row the bot and the file or skill: never a
+value or a file's text.
 Each row names who acted — the session's email, or `Command line` for a
 `dmzbot` command run in the container — and the values before and after. Values are
 redacted: anything under a key that names a credential, every value in a
@@ -1180,7 +1186,10 @@ Both run only inside the container, with `--as` naming a person who holds
 ([Run DmzBot from scripts and CI](headless-cli.md#sign-in-with-a-script-token)).
 
 It has no setting: the pause is kept in `paused-bots.json` in the data
-directory and lasts across restarts until it is resumed.
+directory and lasts across restarts until it is resumed. If the server cannot
+read that file when it starts, every bot is paused, the server log names the
+file, and a copy is kept beside it (`paused-bots.json.unreadable-…`). Repair the
+file and restart, or resume all bots, which leaves no bot or group paused.
 
 ## Updating
 

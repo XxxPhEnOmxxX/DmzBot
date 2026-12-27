@@ -115,14 +115,27 @@ describe("forgotten password", () => {
     expect(await service.complete({ token, password: NEW_PASSWORD }, client)).toEqual({ status: "refused" });
   });
 
-  it("lets an admin mail and copy a link for another admin, never for the owner", async () => {
+  it("hands the admin the link only when its mail could not be sent", async () => {
+    const second = activePerson(db, "second@example.test", "admin", hash);
+    expect(await createRecovery(context()).adminReset(admin.id, second.id, client)).toEqual({ status: "done" });
+    expect(to("password-reset")).toEqual(["second@example.test"]);
+
+    mail.sendAwaited = async () => false;
+    const service = createRecovery(context());
+    const made = await service.adminReset(admin.id, second.id, client);
+    if (made.status !== "done") throw new Error(made.status);
+    expect(made.link).toContain("https://dmz.example.test/redefinir#");
+    expect(await service.complete({ token: made.link!.split("#")[1]!, password: NEW_PASSWORD }, client)).toEqual({ status: "done" });
+    expect(db.prepare("SELECT count(*) AS n FROM audit WHERE event = 'password.reset-link'").get()!.n).toBe(2);
+  });
+
+  it("lets an admin mail a link for another admin, never for the owner", async () => {
     const service = createRecovery(context());
     const second = activePerson(db, "second@example.test", "admin", hash);
     const made = await service.adminReset(admin.id, second.id, client);
     if (made.status !== "done") throw new Error(made.status);
-    expect(made.link).toContain("https://dmz.example.test/redefinir#");
     expect(to("password-reset")).toEqual(["second@example.test"]);
-    expect(await service.complete({ token: made.link.split("#")[1]!, password: NEW_PASSWORD }, client)).toEqual({ status: "done" });
+    expect(await reset(service)).toEqual({ status: "done" });
     const owner = String(db.prepare("SELECT id FROM people WHERE role = 'owner'").get()!.id);
     expect(await service.adminReset(admin.id, owner, client)).toEqual({ status: "refused" });
     // Another admin only: an open session must not set its own password without knowing the current one.
@@ -135,7 +148,8 @@ describe("forgotten password", () => {
     const made = await service.adminReset(second.id, member.id, client);
     if (made.status !== "done") throw new Error(made.status);
     expect(db.prepare("SELECT ip_prefix FROM audit WHERE event = 'password.reset-link'").get()!.ip_prefix).toBe("203.0.113.0/24");
-    const use = () => service.complete({ token: made.link.split("#")[1]!, password: NEW_PASSWORD }, client);
+    const token = mailedToken(mail, "redefinir");
+    const use = () => service.complete({ token, password: NEW_PASSWORD }, client);
     db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(second.id);
     expect(await use()).toEqual({ status: "refused" });
     db.prepare("UPDATE people SET state = 'active', profile_id = 'member' WHERE id = ?").run(second.id);
@@ -154,12 +168,16 @@ describe("forgotten password", () => {
     expect(requireSensitive(db, session(owner), "token.create", clock.now())).toEqual({ status: "blocked", until: clock.now() + 24 * HOUR });
   });
 
-  it("can require a new password at the next entry, which ends the person's sessions", () => {
+  it("can require a new password at the next entry, which ends the person's sessions and script tokens", () => {
     const service = createRecovery(context());
     session(member);
+    addToken(member);
+    addToken(admin);
     expect(service.requirePasswordChange(admin.id, member.id, client)).toEqual({ status: "done" });
     expect(db.prepare("SELECT ip_prefix FROM audit WHERE event = 'password.change-required'").get()!.ip_prefix).toBe("203.0.113.0/24");
     expect(live()).toBe(0);
+    expect(openTokens()).toBe(1);
+    expect(db.prepare("SELECT revoked_at FROM script_tokens WHERE person_id = ?").get(member.id)!.revoked_at).toBe(clock.now());
     expect(db.prepare("SELECT must_change_password FROM people WHERE id = ?").get(member.id)!.must_change_password).toBe(1);
   });
 });

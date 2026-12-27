@@ -9,6 +9,8 @@ import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
 import { defuse } from "./records-block.ts";
 import { redactSecretsInText } from "../shared/redact.ts";
+import type { AutomationPause } from "../shared/routines.ts";
+import { savedPause } from "./host/automation-authority.ts";
 import { API_OWNER_WHO, API_WHO, AUTHORITY, fromNote } from "./provenance-label.ts";
 import { parseJson } from "./schema.ts";
 
@@ -26,8 +28,9 @@ const REFUSED_BURST_MS = 15 * 60_000;
 const recordSchema = z.object({
   botId: z.string().min(1),
   keyHash: z.string().regex(/^[a-f0-9]{64}$/),
-  /** Whose key it is, on a Team Cloud: it goes when they leave. */
+  /** Whose key it is: it is paused while they may not have it (host/automation-authority.ts). */
   mintedBy: z.string().optional(),
+  pausedReason: z.string().transform(savedPause).optional(),
   createdAt: z.number().finite().nonnegative(),
   keyCreatedAt: z.number().finite().nonnegative(),
   callCount: z.number().int().nonnegative(),
@@ -124,6 +127,7 @@ export class BotApiManager {
       record.keyCreatedAt = now;
       // A new key is a new token: whoever is given it acts as the owner only once the owner says so again.
       delete record.actsAsOwner;
+      delete record.pausedReason;
       if (mintedBy) record.mintedBy = mintedBy; else delete record.mintedBy;
     } else {
       this.bots.unshift({ botId, keyHash: hashBotApiKey(key), ...(mintedBy ? { mintedBy } : {}), createdAt: now, keyCreatedAt: now, callCount: 0 });
@@ -143,11 +147,33 @@ export class BotApiManager {
     return true;
   }
 
-  /** A teammate who left takes the keys they made: whoever still holds one was given it by them. */
-  revokeMintedBy(person: string): string[] {
-    const gone = this.bots.filter((record) => record.mintedBy === person).map((record) => record.botId);
-    for (const botId of gone) this.disable(botId);
-    return gone;
+  /** The keys somebody made. */
+  authored(): Array<{ botId: string; mintedBy: string; pausedReason?: AutomationPause }> {
+    return this.bots.flatMap(({ botId, mintedBy, pausedReason }) => (mintedBy ? [{ botId, mintedBy, ...(pausedReason ? { pausedReason } : {}) }] : []));
+  }
+
+  pausedReason(botId: string): AutomationPause | undefined {
+    return this.bots.find((candidate) => candidate.botId === botId)?.pausedReason;
+  }
+
+  /** Refuses the key's calls for this reason, or takes them again with none. The key itself is kept. */
+  setPause(botId: string, reason: AutomationPause | undefined): void {
+    const record = this.bots.find((candidate) => candidate.botId === botId);
+    if (!record) return;
+    this.assertWritable();
+    if (reason) record.pausedReason = reason; else delete record.pausedReason;
+    this.save();
+  }
+
+  /** The same key, now this person's: what its former maker let it do as the owner does not come along. */
+  takeOver(botId: string, person: string): void {
+    const record = this.bots.find((candidate) => candidate.botId === botId);
+    if (!record) return;
+    this.assertWritable();
+    record.mintedBy = person;
+    delete record.pausedReason;
+    delete record.actsAsOwner;
+    this.save();
   }
 
   /** A deleted bot's API goes with it, its calls included. */
@@ -225,7 +251,7 @@ export class BotApiManager {
   }
 
   /** Anyone who can reach the receiver can send these: one rolling row per burst, in memory until the next real change. */
-  recordRefused(botId: string, statusCode: 401 | 403, reason: string): BotApiAttempt {
+  recordRefused(botId: string, statusCode: 401 | 403 | 423, reason: string): BotApiAttempt {
     const at = this.attempts.findLastIndex((attempt) => attempt.botId === botId);
     const burst = at === -1 ? undefined : this.attempts[at]!;
     if (burst?.outcome === "rejected" && burst.statusCode === statusCode && this.now() - burst.receivedAt <= REFUSED_BURST_MS) {

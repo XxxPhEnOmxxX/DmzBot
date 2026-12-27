@@ -433,8 +433,9 @@ describe("a run left waiting for the person", () => {
     h.options.hasPendingDelegations = (candidate) => candidate === threadId || parked?.(candidate) === true;
     h.manager.handleRuntimeEvent({ ...event(threadId), type: "turn.completed", ok: true });
   };
+  // An approval, not a question: a question runs out after an hour, before these occurrences come.
   const ask = (h: ReturnType<typeof harness>, threadId: string) => h.manager.handleRuntimeEvent({
-    ...event(threadId), type: "request.opened", requestType: "question", tool: "ask", summary: "Which account should I use?",
+    ...event(threadId), type: "request.opened", requestType: "permission", tool: "browser_open", summary: "Open the dashboard?",
   });
 
   it.each(["skip", "queue"] as const)("starts the next day's run instead of skipping it behind an unanswered sign-in (%s overlap)", async (overlap) => {
@@ -462,7 +463,7 @@ describe("a run left waiting for the person", () => {
       .toMatchObject({ status: "cancelled", error: ROUTINE_SUPERSEDED });
   });
 
-  it("leaves a question asked shortly before the next occurrence alone, then replaces it at the one after", async () => {
+  it("leaves an approval asked shortly before the next occurrence alone, then replaces it at the one after", async () => {
     const h = harness(monday);
     const routine = h.manager.create({ ...daily, schedule: { type: "interval", everyMinutes: 60, anchorAt: monday } });
     const first = routine.nextRunAt!;
@@ -738,6 +739,61 @@ describe("a run waiting on an approval nobody is there to give", () => {
     h.setNow(at + minutes(16));
     h.manager.handleRuntimeEvent(resolved("thread-1", "r3", "timeout", "answer"));
     expect(h.manager.listRuns()[0]).toMatchObject({ status: "running" });
+    expect(h.failed).toEqual([]);
+  });
+
+  const question = (requestId = "q1") => opened("thread-1", requestId, "ask_user", "Which account should I use?", "question");
+  const expired = "Stopped: nobody answered its question within 1 hour";
+
+  it("fails a run whose question nobody answered for an hour, without letting the bot guess", async () => {
+    const h = harness();
+    const at = await started(h);
+    h.setNow(at + minutes(1));
+    h.manager.handleRuntimeEvent(question());
+    h.setNow(at + minutes(60)); await h.manager.tick();
+    expect(h.manager.listRuns()[0]).toMatchObject({ status: "waiting" });
+
+    h.setNow(at + minutes(61)); await h.manager.tick();
+    expect(h.manager.listRuns()[0]).toMatchObject({ status: "failed", error: expired, errorCode: "routines.server.questionExpired", finishedAt: at + minutes(61) });
+    expect(h.manager.listRuns()[0]).not.toHaveProperty("asked");
+    expect(h.failed.map((run) => run.error)).toEqual([expired]);
+    await vi.waitFor(() => expect(h.interruptedTurns).toEqual([{ botId: "maus-1", threadId: "thread-1" }]));
+    h.manager.handleRuntimeEvent(resolved("thread-1", "q1", "system" as "user", "answer"));
+    expect(h.manager.listRuns()[0]).toMatchObject({ status: "failed", error: expired });
+  });
+
+  it("counts each question's hour from when that question was asked", async () => {
+    const h = harness();
+    const at = await started(h);
+    h.manager.handleRuntimeEvent(opened("thread-1", "a1", "COMPOSIO_MULTI_EXECUTE_TOOL"));
+    h.setNow(at + minutes(10));
+    h.manager.handleRuntimeEvent(question());
+    h.setNow(at + minutes(65)); await h.manager.tick();
+    expect(h.manager.listRuns()[0]).toMatchObject({ status: "waiting" });
+    h.setNow(at + minutes(70)); await h.manager.tick();
+    expect(h.manager.listRuns()[0]).toMatchObject({ status: "failed", error: expired });
+  });
+
+  it("keeps an answered question's run going, and gives no deadline to an approval", async () => {
+    const h = harness();
+    const at = await started(h);
+    h.manager.handleRuntimeEvent(question());
+    h.setNow(at + minutes(30));
+    h.manager.handleRuntimeEvent(resolved("thread-1", "q1", "user", "answer"));
+    h.manager.handleRuntimeEvent(opened("thread-1", "a1", "COMPOSIO_MULTI_EXECUTE_TOOL"));
+    h.setNow(at + minutes(300)); await h.manager.tick();
+    expect(h.manager.listRuns()[0]).toMatchObject({ status: "waiting" });
+    expect(h.failed).toEqual([]);
+  });
+
+  it.each(["a person typed the turn", "the channel gives its own time"] as const)("leaves the question alone when %s", async (why) => {
+    const h = harness();
+    const at = await started(h);
+    if (why === "a person typed the turn") h.options.personTurn = () => true;
+    else h.options.ownQuestionClock = () => true;
+    h.manager.handleRuntimeEvent(question());
+    h.setNow(at + minutes(300)); await h.manager.tick();
+    expect(h.manager.listRuns()[0]).toMatchObject({ status: "waiting" });
     expect(h.failed).toEqual([]);
   });
 });
@@ -4230,6 +4286,25 @@ describe("turning a schedule back on, and a deleted bot's schedules", () => {
     await h.manager.tick();
     expect(h.manager.listRuns().find((run) => run.manual)).toMatchObject({ status: "failed", error: paused });
     expect(h.failed).toHaveLength(1);
+  });
+
+  // Proof of 2026-12-27-32, item 6: documented in docs/pausing-bots.md ("each run that comes due is let go quietly").
+  it("lets go for good a one-time run that came due while its bot was paused", async () => {
+    const h = harness(start);
+    let paused = true;
+    h.options.pausedText = () => (paused ? "Ada is paused, so it takes no new work." : null);
+    h.options.held = () => paused;
+    h.manager.create(once(start + 60_000));
+    h.setNow(start + 60_000);
+    await h.manager.tick();
+
+    paused = false;
+    h.setNow(start + 120_000);
+    await h.manager.tick();
+
+    expect(h.started).toEqual([]);
+    expect(h.manager.listRuns().map((run) => run.status)).toEqual(["cancelled"]);
+    expect(h.manager.nextDueAt()).toBeNull();
   });
 });
 

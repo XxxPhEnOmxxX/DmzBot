@@ -127,7 +127,7 @@ Com isso, o modo "sem SMTP" da Q19.3 deixa de existir no modo servidor. O que fi
   - No máximo 2 cálculos simultâneos, com fila de 32 (M6).
   - Com a fila cheia, a resposta é 503 com `Retry-After`.
 - **Troca de senha:** exige a senha atual e encerra as outras sessões (Q27).
-- **"Exigir troca":** o admin pode exigir que a pessoa troque a senha no próximo acesso, e isso encerra as sessões dela (Q11).
+- **"Exigir troca":** o admin pode exigir que a pessoa troque a senha no próximo acesso, e isso encerra as sessões dela e revoga os tokens de script (Q11).
 
 ### Entrar
 
@@ -143,7 +143,7 @@ Com isso, o modo "sem SMTP" da Q19.3 deixa de existir no modo servidor. O que fi
 ### Dispositivos e sessões
 
 - **Dispositivo.** É o cookie `__Host-dmz_device`, com 32 bytes aleatórios e validade de 400 dias, do qual só o hash é guardado. Ele agrupa as sessões em "Meus dispositivos" e decide o alerta de dispositivo novo. Não dispensa o código.
-- **Cookie de sessão:** `__Host-dmz_session` com `Secure`, `HttpOnly`, `SameSite=Lax` e `Path=/` (Q26).
+- **Cookie de sessão:** `__Host-dmz_session` com `Secure`, `HttpOnly`, `SameSite=Lax` e `Path=/` (Q26). É o único cookie que abre sessão (2026-12-27-47).
   - Não é `Strict` porque os links que chegam por e-mail abrem o app numa navegação vinda de outro site.
   - A proteção contra CSRF vem da checagem de `Origin` e de `Sec-Fetch-Site`.
 - **Rotação.** Uma sessão nova nasce em toda entrada e depois do código. Uma troca de papel encerra as sessões da pessoa com `session_role_changed`, que já existe (Q27).
@@ -188,7 +188,7 @@ A 08 acrescenta as ações de perfis e de rede dos agentes.
 - **Esqueci a senha.** `POST /api/identity/recovery` responde sempre "Se houver uma conta com esse e-mail, enviamos um link." O envio vai para uma fila, para que a resposta tenha sempre o mesmo tempo.
   - **Membro sem verificação ou com verificação:** recebe o link `…/redefinir#<token>`, de uso único, válido por 30 min.
   - **Owner ou admin:** recebe um e-mail que diz que a senha dele só é redefinida por outro admin ou pelo responsável do servidor. Nenhum link vai junto (Q58).
-- **Redefinição pelo admin.** O admin exige a troca ou gera um link de redefinição, que vai por e-mail para a pessoa e pode ser copiado.
+- **Redefinição pelo admin.** O admin exige a troca ou gera um link de redefinição, que vai por e-mail para a pessoa. O admin só recebe o link para copiar quando o envio falha, porque com ele se define a senha e se entra como a pessoa (mudança [2026-12-27-35](../../../changes/registro/2026-12-27-35.md)).
 - **Toda redefinição concluída:**
   - encerra as sessões e os tokens da pessoa;
   - avisa os admins por e-mail;
@@ -211,7 +211,7 @@ A 08 acrescenta as ações de perfis e de rede dos agentes.
 - **Formato:** prefixo `dmzt_` seguido de 32 bytes em base64url. O token é mostrado uma vez e guardado como hash.
 - **Validade:** 30, 60 ou 90 dias, sem renovação.
 - **Criação:** exige reautenticação e manda um e-mail de alerta.
-- **Fim:** são revogados quando a pessoa é desativada, troca de papel ou redefine a senha.
+- **Fim:** são revogados quando a pessoa é desativada, troca de papel ou redefine a senha, e quando um admin encerra as sessões dela ou exige a troca de senha. Com a troca pendente, nenhum token é aceito.
 - **Uso:** só no cabeçalho `Authorization: Bearer`. Nunca por cookie nem por query.
 
 ### Owner pela linha de comando (Q24, M1, Q58)

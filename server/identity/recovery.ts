@@ -5,7 +5,7 @@ import { withTransaction } from "./db.ts";
 import { checkLink, consumeLink, issueLink, linkUrl, type Link } from "./links.ts";
 import { hashPassword, PasswordQueueFull, passwordRefusal, verifyPassword, type PasswordRefusal } from "./password.ts";
 import { authorityOf, peopleWith } from "./delegation.ts";
-import { findPerson, getPerson, holdsAdministrative, isOwner, refusalOn, type Person } from "./people.ts";
+import { findPerson, getPerson, holdsAdministrative, isOwner, refusalOn, revokeScriptTokens, type Person } from "./people.ts";
 import { blockSensitive, requireSensitive } from "./reauth.ts";
 import { endPersonSessions } from "./sessions.ts";
 import { checkThrottle, recordFailure, recordSuccess } from "./throttle.ts";
@@ -23,7 +23,7 @@ export type ChangeResult =
   | Rules | Throttled | Busy;
 
 export function createRecovery(context: IdentityContext) {
-  const { db, now, publicUrl, serverName, send, originThrottle, audit, failed } = createAttempts(context);
+  const { db, now, publicUrl, serverName, send, sendWaited, originThrottle, audit, failed } = createAttempts(context);
   let queue: Promise<void> = Promise.resolve();
   let queued = 0;
 
@@ -117,7 +117,7 @@ export function createRecovery(context: IdentityContext) {
         if (!current) return null;
         store(current.id, hash);
         endPersonSessions(db, current.id, "session_revoked", now());
-        db.prepare("UPDATE script_tokens SET revoked_at = ? WHERE person_id = ? AND revoked_at IS NULL").run(now(), current.id);
+        revokeScriptTokens(db, current.id, now());
         // A change of address asked for before the recovery may not be the person's.
         db.prepare("DELETE FROM links WHERE person_id = ? AND used_at IS NULL").run(current.id);
         blockSensitive(db, current.id, now());
@@ -169,8 +169,9 @@ export function createRecovery(context: IdentityContext) {
       }) ?? { status: "refused" };
     },
 
-    /** An admin's link for someone else's new password, mailed to the person and returned for copying. */
-    async adminReset(adminId: string, personId: string, client: Client): Promise<{ status: "done"; link: string } | { status: "refused" | "above" }> {
+    /** An admin's link for someone else's new password, mailed to the person. Whoever holds it can set the password, so
+     * the admin gets it only when the mail could not be sent. */
+    async adminReset(adminId: string, personId: string, client: Client): Promise<{ status: "done"; link?: string } | { status: "refused" | "above" }> {
       const person = getPerson(db, personId);
       // Never one's own: an open session would set a password without knowing the current one.
       if (person?.state !== "active" || isOwner(person) || personId === adminId) return { status: "refused" };
@@ -180,11 +181,11 @@ export function createRecovery(context: IdentityContext) {
         return issueLink(db, { kind: "reset", personId: person.id, createdBy: adminId }, now());
       });
       const url = linkUrl(publicUrl, "reset", link.token);
-      send("password-reset", person, { link: url }, link.expiresAt);
-      return { status: "done", link: url };
+      const sent = await sendWaited("password-reset", person, { link: url }, link.expiresAt);
+      return sent ? { status: "done" } : { status: "done", link: url };
     },
 
-    /** The person must set a new password at their next entry, and their sessions end now (Q11). */
+    /** The person must set a new password at their next entry, and their sessions and script tokens end now (Q11). */
     requirePasswordChange(adminId: string, personId: string, client: Client): { status: "done" | "refused" | "above" } {
       const person = getPerson(db, personId);
       if (person?.state !== "active" || isOwner(person) || personId === adminId) return { status: "refused" };
@@ -192,6 +193,7 @@ export function createRecovery(context: IdentityContext) {
       withTransaction(db, () => {
         db.prepare("UPDATE people SET must_change_password = 1, updated_at = ? WHERE id = ?").run(now(), personId);
         endPersonSessions(db, personId, "session_revoked", now());
+        revokeScriptTokens(db, personId, now());
         db.prepare("DELETE FROM challenges WHERE person_id = ? AND used_at IS NULL").run(personId);
         audit("password.change-required", personId, client, adminId);
       });

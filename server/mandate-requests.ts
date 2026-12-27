@@ -47,14 +47,15 @@ export interface MandateRequestsDeps {
 }
 
 export function createMandateRequests(deps: MandateRequestsDeps) {
-  /** The level the engine runs this turn at: "ask" where the server has to see each request, so it can refuse it. */
-  function engineLevel(botId: string, threadId: string, level: ApprovalMode): ApprovalMode {
+  /** What the engine runs this turn with: "ask" where the server has to see each request, so it can refuse it. */
+  function engineTurn(botId: string, threadId: string, level: ApprovalMode): { approvalMode: ApprovalMode; nativeAsks?: true } {
     try {
       const free = deps.mandates.nativeFree({ botId, threadId, generation: deps.generationOf(threadId) ?? "" });
+      if (free === false) return { approvalMode: "ask", nativeAsks: true };
       // An own MCP server has no route of the server's to stop it at: only the engine's question does.
-      return free === null || (free && Object.keys(deps.ownServers(botId)).length === 0) ? level : "ask";
+      return { approvalMode: free === null || Object.keys(deps.ownServers(botId)).length === 0 ? level : "ask" };
     } catch {
-      return "ask";
+      return { approvalMode: "ask", nativeAsks: true };
     }
   }
 
@@ -81,7 +82,7 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
   }
 
   return {
-    engineLevel,
+    engineTurn,
     /** True when the turn is nobody's to watch, and the request was answered here. */
     answers(event: RequestOpened, asker: Bot, say: Say): boolean {
       // A question keeps its own card: its answer is words for the bot, and whatever it does next meets the doors.

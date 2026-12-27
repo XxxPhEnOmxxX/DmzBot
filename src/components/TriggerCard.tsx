@@ -12,6 +12,8 @@ import { appWaitingLine } from "@/lib/app-automations";
 import { useAppTriggers } from "@/lib/app-triggers";
 import { useMinuteTick } from "@/lib/minute-tick";
 import { useAllAutomationActions } from "./automations/app-actions";
+import { useReloadRoutines } from "@/state/reload-routines";
+import { LoadFailed } from "./LoadFailed";
 import { wirableBots } from "@/state/team-people";
 
 // The editors live with the Automations page; a chat only loads one when Edit is pressed.
@@ -25,6 +27,7 @@ const ACTION = "rounded-md px-1.5 py-0.5 font-medium hover:bg-inset focus-visibl
 export function TriggerCard({ card, threadId }: { card: OptionCardData; threadId?: string }) {
   const dispatch = useStoreDispatch();
   const actions = useAllAutomationActions();
+  const reloadRoutines = useReloadRoutines();
   useMinuteTick();
   const appTriggers = useAppTriggers();
   const [editing, setEditing] = useState(false);
@@ -54,6 +57,7 @@ export function TriggerCard({ card, threadId }: { card: OptionCardData; threadId
     routines: routine ? [routine] : [],
     webhooks: webhook ? [webhook] : [],
     appTriggers: appTrigger ? [appTrigger] : [],
+    appService: appTriggers.service,
     runs: routineRuns,
     bots: botExists && targetBotId ? [{ id: targetBotId }] : [],
   });
@@ -62,6 +66,10 @@ export function TriggerCard({ card, threadId }: { card: OptionCardData; threadId
   if (card.undone || !automation) {
     if (!card.undone && ref.kind === "schedule" && routinesLoadState === "loading") return null;
     if (!card.undone && ref.kind === "app" && !appTriggers.loaded) return null;
+    // A read that failed says nothing about the automation: it is not shown as gone.
+    if (!card.undone && ref.kind === "schedule" && routinesLoadState === "error") {
+      return <div data-trigger-card={ref.id} className="w-full max-w-[640px]"><LoadFailed text={`${t("routines.loadError")} · ${card.routineRequest?.undo?.name ?? card.title}`} onRetry={reloadRoutines} /></div>;
+    }
     return (
       <div data-trigger-card={ref.id} className="flex w-full max-w-[840px] items-center gap-2 text-[13px] text-ink-tertiary">
         {card.undone ? <Undo2 size={13} /> : <Zap size={13} />}

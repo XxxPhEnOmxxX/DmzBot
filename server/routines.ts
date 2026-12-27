@@ -25,7 +25,7 @@ import {
 import {
   dispatchRefusal, engineFacts, nextScheduledRun, recoverRun, requeueOnce, startPrompt, type RefusedRunLine, type RoutineAlert, type RoutineFailureFacts, type RoutineOwnerMark, type RoutineOwnerNotice,
 } from "./routine-recovery.ts";
-import { openAsk, settleAsk, waitingFor, type RoutineRunAsk } from "./routine-waits.ts";
+import { openAsk, QUESTION_WAIT_MS, questionDeadline, settleAsk, waitingFor, type RoutineRunAsk } from "./routine-waits.ts";
 import { failsLikeLastOutcome, outcomesNewestFirst } from "./routine-outcomes.ts"; import { createRunGate, type RunPreparation } from "./routine-run-gate.ts";
 import { busyWait, markStop, RunClock, runOverLimit, SlowStops, withBoundedStops, type StopState } from "./routine-bounds.ts"; import { keepUnreadableAside, readRoutineFile, UNREADABLE_RETRY_MS } from "./routine-file.ts";
 import { noStartAlert, turnBackOn } from "./routine-no-start.ts"; import { afterRunSpacing, failureSpacingAlert, runSpacing } from "./routine-failure-spacing.ts"; import { blockingRun, recordSkip, type RoutineSkips } from "./routine-skips.ts";
@@ -35,8 +35,9 @@ import type { EventRunReceipt } from "./routine-event-receipts.ts"; import { Rou
 import { attachmentPathsOf } from "./routine-attachments.ts"; import { cloneRoutine, cloneRun, routinesWithHealth, routineWithHealth, runHeldById } from "./routine-list.ts";
 import { loadInstalledPackage, matchingRequestReceipt, rememberRequest } from "./routine-load.ts";
 import { applyHolds, holdCauses, type AppliedHolds } from "./routine-holds.ts";
-import { cancelUnfinishedRuns, interruptRunTurns } from "./routine-stops.ts"; import { refuseKeptComputer } from "./routine-computer.ts";
+import { cancelStartedRuns, cancelUnfinishedRuns, interruptRunTurns } from "./routine-stops.ts"; import { refuseKeptComputer } from "./routine-computer.ts";
 import { sanitizeInput } from "./routine-input.ts"; import { PAUSED_FOR_AUTHORITY, refusal, type AutomationAuthority, type Editor } from "./host/automation-authority.ts"; import { holdRoutine, routineClaim, routineSource } from "./routine-authority.ts"; import type { AutomationPause } from "../shared/routines.ts"; import { dropRoutineBot, earliestLanePlan, occurrenceRoutineId, freeLaneBots, heldBehind, lanesPaused, occurrenceRow, onLane, routineBots, runLane, updatedRoutineBots } from "./routine-lanes.ts";
+import { outwardDetail } from "./runtime/tree.ts";
 import { applyCheckResult, codedLine, keptRunOutput, nothingNewLine, routineLine, runLineFields, type RoutineLine, type RoutineLineCodes, type RoutineTroubleCode } from "./routine-lines.ts";
 import { checkHold, CHECK_BOOT_HOLD_MS, codeFirst, type CheckHold } from "./routine-check-pacing.ts";
 import type { RoutineScriptInput } from "./routine-script.ts";
@@ -249,10 +250,14 @@ export interface RoutineManagerOptions {
   /** The thread's engine session will resume holding this message, so a second start need not send it again. */ promptSaid?: (threadId: string, prompt: string) => boolean;
   onRunFailed?: (run: RoutineRun, alert?: RoutineAlert | null) => void;
   onRunDeferred?: (run: RoutineRun, alert?: RoutineAlert) => void;
+  /** What a restart-cut run's turn already did outward, as short labels: such a run is never started again. */
+  outward?: (run: RoutineRun) => string[];
   /** A run a restart cut off, before it starts again or fails: its old turn's work must not resume as well. */
   onRunCut?: (run: RoutineRun) => void;
   /** This run has a question open with its responsible (host/mandate-wait.ts): it waits, and no restart starts it again. */
   waitsOnResponsible?: (run: RoutineRun) => boolean;
+  /** The run's question is timed by what started it (an event channel that withdraws what nobody answers), not here. */
+  ownQuestionClock?: (run: RoutineRun) => boolean;
   hasPendingDelegations?: (threadId: string) => boolean; /** What a run a restart cut ends with in place of starting again, or null (memory-freeze-restart.ts). */ restartCut?: (threadId: string, startedAt: number | undefined) => string | null; /** Why a run that ended well in this thread must fail instead (a hand-off refused, the lent computer refused), once; null when nothing was. */ refusedHandoff?: (threadId: string) => string | RefusedRunLine | null;
   /** The turn in this thread is a routine's own, not one a person started there while its run waits on teammates. */
   routineTurn?: (threadId: string) => boolean; /** The thread's latest turn is one a person started there by typing (false when not known, e.g. after a restart). */ personTurn?: (threadId: string) => boolean;
@@ -340,9 +345,9 @@ export class RoutineManager {
       if (asked || (run.threadId && run.target === "bot" && this.options.hasPendingDelegations?.(run.threadId) === true)) {
         this.wait(run, asked ? RESPONSIBLE_WAIT : ROUTINE_HANDOFF_WAIT);
         continue;
-      } const froze = run.threadId && turnRan ? this.options.restartCut?.(run.threadId, run.startedAt) ?? null : null; // A run waiting on hand-offs keeps waiting; one whose turn ran through a memory freeze ends.
-      if (froze !== null || !requeueOnce(run, "restarted", ROUTINE_RESTARTED, this.now(), restartRetryAt(this.now(), restarts++, this.ledger.retryAfterBoot(run)))) {
-        Object.assign(run, { status: "failed", error: froze ?? ROUTINE_RESTARTED, attention: undefined, finishedAt: this.now() } satisfies Partial<RoutineRun>);
+      } const acted = run.threadId && run.target === "bot" ? this.options.outward?.(run) ?? [] : []; const froze = run.threadId && turnRan ? this.options.restartCut?.(run.threadId, run.startedAt) ?? null : null; // A run waiting on hand-offs keeps waiting; one whose turn ran through a memory freeze ends.
+      if (acted.length > 0 || froze !== null || !requeueOnce(run, "restarted", ROUTINE_RESTARTED, this.now(), restartRetryAt(this.now(), restarts++, this.ledger.retryAfterBoot(run)))) {
+        Object.assign(run, { status: "failed", error: acted.length > 0 ? outwardDetail(acted) : froze ?? ROUTINE_RESTARTED, attention: undefined, finishedAt: this.now() } satisfies Partial<RoutineRun>);
         if (run.target === "room-goal") run.goalStatus = "failed";
       }
       cut.push(cloneRun(run));
@@ -527,6 +532,13 @@ export class RoutineManager {
     const routine = this.routines.find((one) => one.id === id); if (!routine) return; this.assertWritable(); let stopped: ReturnType<typeof holdRoutine>;
     this.commitMutation(() => { stopped = holdRoutine(routine, this.runs, reason, this.now(), (schedule) => this.initialOccurrence(schedule, this.now())); });
     for (const run of stopped?.cancelled ?? []) this.emitRun(run); interruptRunTurns(stopped?.waited ?? [], this.options); this.emitRoutine(routine);
+  }
+
+  /** Ends what is at work for an item whose person may not run it now (host/automation-authority.ts). */
+  stopForAuthority(id: string): void {
+    if (!this.runs.some((run) => run.routineId === id && (run.status === "running" || run.status === "waiting"))) return; this.assertWritable(); let stopped: RoutineRun[] = [];
+    this.commitMutation(() => { stopped = cancelStartedRuns(this.runs, id, this.now()); });
+    for (const run of stopped) this.emitRun(run); interruptRunTurns(stopped, this.options);
   }
 
   create(input: RoutineInput, request?: RoutineRequestCommitFor<"create">, by?: Editor): Routine {
@@ -872,7 +884,7 @@ export class RoutineManager {
     if (this.closing || this.timer) return;
     if (!this.startupRunsQueued) this.startupRunsQueued = this.queueStartupRuns();
     this.timer = startDueTimer({ run: () => this.tick(), now: this.now, onError: (error) => console.error("routines: a scheduler pass failed", error),
-      next: () => this.unreadable ? this.now() + UNREADABLE_RETRY_MS : earliest(schedulerDueOf(this.routines, this.runs, this.now(), this.bootedAt + CHECK_BOOT_HOLD_MS, (routine) => this.targetState(routine) === "missing"), this.ledger.beatDueAt(), this.watch.dueAt(this.runs, this.now())) });
+      next: () => this.unreadable ? this.now() + UNREADABLE_RETRY_MS : earliest(schedulerDueOf(this.routines, this.runs, this.now(), this.bootedAt + CHECK_BOOT_HOLD_MS, (routine) => this.targetState(routine) === "missing", (run) => this.questionDue(run as RoutineRun)), this.ledger.beatDueAt(), this.watch.dueAt(this.runs, this.now())) });
   }
 
   stop() {
@@ -938,6 +950,8 @@ export class RoutineManager {
       for (const run of this.runs) {
         const over = runOverLimit(run, this.clock, now), ended = wakeRetryEnded(run, now, this.routines.find((routine) => routine.id === run.routineId)); if (ended !== null) { this.failRun(run, ended); continue; }
         if (over) await this.stopRun(Object.assign(run, over.codes), over.text, "limit-reached");
+        const due = this.questionDue(run);
+        if (due !== null && due <= now) await this.expireQuestion(run);
       }
       const isDue = (routine: Routine) => !this.closing && routine.enabled && this.targetState(routine) !== "missing" && (!codeFirst(routine)
         ? routine.nextRunAt != null && routine.nextRunAt <= now
@@ -1315,6 +1329,18 @@ export class RoutineManager {
     if (!run.threadId) return;
     if (run.target === "room-goal") await this.options.interruptGoal?.(run.groupId, run.threadId, { status, detail }).catch(() => {});
     else await this.options.interruptTurn?.(run.botId, run.threadId).catch(() => {});
+  }
+
+  /** When nobody's answer ends this run; null while it has no question of its own to time. */
+  private questionDue(run: RoutineRun): number | null {
+    if (run.status !== "waiting" || (run.threadId && this.options.personTurn?.(run.threadId) === true)) return null;
+    return this.options.ownQuestionClock?.(run) === true ? null : questionDeadline(run);
+  }
+
+  private async expireQuestion(run: RoutineRun) {
+    const line = codedLine("error", "routines.server.questionExpired", { hours: QUESTION_WAIT_MS / 3_600_000 });
+    settleAsk(run, undefined, this.now());
+    await this.stopRun(Object.assign(run, line.codes), line.text, "stopped");
   }
 
   private failRun(run: RoutineRun, message: string, status: "failed" | "missed" = "failed", alert?: RoutineAlert | null) {

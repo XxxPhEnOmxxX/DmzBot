@@ -101,3 +101,17 @@ As features são cinco: 07, 38, 39, 40 e 41. A 31 é a remoção. A 02, que a ta
 - **Cota única de anexos e cópia externa do backup opcional:** escolhas de desenho.
 - **Sentinel sem consumidor no app:** `docs/sentinel.md` já o descreve como etapa futura.
 - **Prazos de sessão frente ao ASVS:** o código segue a spec; só o checklist marca “atende” errado, e isso está na 2026-12-27-28.
+
+## Segunda rodada
+
+Nove perguntas feitas durante a execução, sobre o que as executoras levantaram. Resposta do usuário, literal: “Q4 como assim agente de fora ? Restante as recomendações”. Valem as recomendações de Q1 a Q3 e de Q5 a Q9; a Q4 ficou sem decisão, aguardando o esclarecimento.
+
+- **Q1 (08, parte b):** um comando novo no servidor gera a cópia consistente dos DuckDB, e o backup passa a usá-lo.
+- **Q2:** a [2026-12-27-13](../registro/2026-12-27-13.md) é descartada; pausar e apagar automação alheia que a pessoa enxerga já está decidido na ADR 0027.
+- **Q3:** as [48](../registro/2026-12-27-48.md), [49](../registro/2026-12-27-49.md), [51](../registro/2026-12-27-51.md) e [52](../registro/2026-12-27-52.md) entram como correção no nível delegado.
+- **Q4 (sem decisão):** se a [50](../registro/2026-12-27-50.md) fica como feature.
+- **Q5:** os desvios da [02](../registro/2026-12-27-02.md) ficam como entregues: o aviso vai a gestores e ao autor ativo; assume quem tem `webhooks.create` e edita o bot; a pausa se desfaz se o autor recupera o acesso.
+- **Q6:** o convite passa a mostrar o link ao admin só quando o e-mail falha: [2026-12-27-53](../registro/2026-12-27-53.md).
+- **Q7:** o turno aberto por check-back passa a contar como turno sem pessoa: [2026-12-27-54](../registro/2026-12-27-54.md), começando pelo teste que reproduz.
+- **Q8:** apagar um bot encerra as ligações e o tira dos destinos de canais: [2026-12-27-55](../registro/2026-12-27-55.md).
+- **Q9:** a auditoria do setup de bot da [14](../registro/2026-12-27-14.md) fica como entregue: registra quem quer que mude, inclusive o dono.

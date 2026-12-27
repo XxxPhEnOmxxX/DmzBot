@@ -11,6 +11,7 @@ import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
+import { LoadFailed } from "../LoadFailed";
 import { NO_DRAFT, PublicPages, withDraft } from "./PublicPages";
 
 export interface MandateView {
@@ -186,8 +187,14 @@ export async function turnOnWithMandate(id: string, name: string, turnOn: () => 
 /** What one automation may do by itself, with the change for its responsible. */
 export function MandateLine({ id, name }: { id: string; name: string }) {
   const [view, setView] = useState<MandateView | null>(null);
-  const load = () => api<MandateView>(pathOf(id)).then(setView, () => setView(null));
+  const [failed, setFailed] = useState(false);
+  // 404 says there is no mandate to show for this one; any other failure is a read that did not answer.
+  const load = () => {
+    setFailed(false);
+    return api<MandateView>(pathOf(id)).then(setView, (error: unknown) => { setView(null); setFailed((error as { status?: number }).status !== 404); });
+  };
   useEffect(() => { void load(); }, [id]);
+  if (failed) return <LoadFailed onRetry={() => void load()} className="text-[12px]" />;
   if (!view?.responsible) return null;
   return (
     <p data-mandate={view.mandate ? "given" : "none"} className="text-[12px] leading-relaxed text-ink-secondary">

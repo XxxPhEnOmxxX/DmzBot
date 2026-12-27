@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { AppWindow, CalendarClock, Send, Share2, X } from "lucide-react";
 
 import { useModalDialog } from "@/hooks/use-modal-dialog";
+import { useAppTriggers } from "@/lib/app-triggers";
 import { canChat } from "@/lib/can-chat";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -35,6 +36,7 @@ export function NewAutomation({ initialText = "", preferredBotId, onClose, onSet
 }) {
   const state = useStoreSelector((s) => ({ bots: s.bots, selectedId: s.selectedId }), sameFields), dispatch = useStoreDispatch();
   const bots = state.bots.filter((bot) => !bot.hidden && canChat(bot));
+  const appEvents = useAppTriggers().service?.available === true;
   const [text, setText] = useState(initialText);
   const [botId, setBotId] = useState(() => defaultBot(bots, state.selectedId, preferredBotId)?.id ?? "");
   const [yourself, setYourself] = useState(false);
@@ -69,7 +71,7 @@ export function NewAutomation({ initialText = "", preferredBotId, onClose, onSet
           <>
             <div role="radiogroup" aria-label={t("automations.newBox.when")} className="mt-4 space-y-2">
               {choice("schedule", t("automations.newBox.onSchedule"), CalendarClock)}
-              {choice("app", t("automations.newBox.whenAppEvent"), AppWindow)}
+              {appEvents && choice("app", t("automations.newBox.whenAppEvent"), AppWindow)}
               {choice("webhook", t("automations.newBox.whenApp"), Share2)}
             </div>
             <div className="mt-5 flex items-center justify-between gap-2">

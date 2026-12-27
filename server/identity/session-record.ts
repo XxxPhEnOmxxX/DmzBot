@@ -33,10 +33,6 @@ export interface SessionRecord {
 /** What the listeners hear about a session just opened. */
 export type IssuedSession = Pick<SessionRecord, "id" | "email" | "teamRole" | "membershipAuthority"> & { pairingLabel: string };
 
-export function cookieMaxAgeSeconds(session: { expiresAt: number }, now = Date.now()): number {
-  return Math.max(1, Math.floor((session.expiresAt - now) / 1000));
-}
-
 /** The questions the server asks about sessions. In server mode identity.db answers them (identity/service.ts `takeOverSessions`);
  * the shell holds no session of its own. */
 export interface SessionDirectory {
