@@ -284,6 +284,15 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
   nobody's answer, the run stops with "Stopped: nobody answered the approval to
   use …" and the routine-failed notification. A run still waiting when its
   routine's next occurrence is due gives way to that occurrence.
+- A question waits one hour. A run nobody answers by then ends as failed
+  ("Stopped: nobody answered its question within 1 hour"), its turn is stopped,
+  so the bot never goes on with a guess, and it is not started again. The
+  responsible person hears as with any failed run; with no active responsible,
+  whoever manages bots does, in their inbox. An event channel that withdraws
+  what nobody answers keeps its own time, longer or shorter, instead of the
+  hour. Work handed to a teammate keeps its own limit (three days), and a
+  question in a turn a person typed has none. A run superseded by the next
+  occurrence before the hour is up ends that way, with no notice.
 - An unattended run (scheduled, webhook or Run now) recovers from a passing
   failure by itself, the same on a self-hosted server and a Cloud
   home (`server/routine-recovery.ts`):

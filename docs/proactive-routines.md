@@ -47,7 +47,8 @@ desktop, headless and on a Cloud.
   1. **Needs you**: emails waiting on a reply, failed or missed routines,
      meetings that clash, an app that can't be read ("Couldn't read Gmail ·
      Reconnect Gmail in Connected apps"), a signed-out AI, a usage limit, a
-     question a bot is waiting on;
+     question a bot is waiting on (a routine run's question lasts one hour, then
+     the run is listed as failed: [schedules](routine-schedules.md));
   2. **Your day**: today's meetings, with Join for an https meeting link;
   3. **Important emails**: what the watch picked, each with a one-line why,
      **Draft a reply**, **Open in Gmail** and **Dismiss**;
