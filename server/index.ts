@@ -6012,16 +6012,16 @@ async function startOrQueueOpenedThread(
     atCapacity: botAtThreadCapacity(botId, undefined, true),
     groupTurn: Boolean(activeGroupTurnForBot(botId)),
   });
-  if (decision.action === "queue") {
-    queueSteeredMessage(botId, threadId, text, {
-      reason: decision.reason,
-      unattended,
-      peerAsk,
-      origin,
-    });
-    return { state: "queued", position: queuedThreadPosition(botId, threadId) ?? 1 };
-  }
   try {
+    if (decision.action === "queue") {
+      queueSteeredMessage(botId, threadId, text, {
+        reason: decision.reason,
+        unattended,
+        peerAsk,
+        origin,
+      });
+      return { state: "queued", position: queuedThreadPosition(botId, threadId) ?? 1 };
+    }
     await startTurn(botId, text, { threadId, unattended, peerAsk, origin });
     return { state: "running" };
   } catch (error) {
