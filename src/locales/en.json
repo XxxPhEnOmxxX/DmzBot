@@ -5972,7 +5972,7 @@
   "canvasComputers.title": "Desktops",
   "canvasComputers.refresh": "Refresh desktops",
   "canvasComputers.close": "Close desktops",
-  "canvasComputers.hint": "Drag a desktop onto the No group card, or choose it below. Bots in no group that are on Auto will use it. A group's desktop is chosen on its page in Settings › Groups.",
+  "canvasComputers.hint": "Choose below who uses each desktop, or drag it onto the organization on the map: bots in no group that are on Auto will use it. A group's desktop is chosen on its page in Settings › Groups.",
   "canvasComputers.connectBoatHint": "Connect your Boat account before creating a cloud desktop.",
   "canvasComputers.connectBoat": "Connect Boat",
   "canvasComputers.newCloud": "New cloud desktop",
