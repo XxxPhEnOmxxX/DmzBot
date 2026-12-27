@@ -162,7 +162,7 @@ describe("a person's conversation by a messenger", () => {
       for (const { instanceId, models: { default: model, options } } of instances) if (options.length) models[instanceId] = model;
       expect(models).toMatchObject({ claude: expect.any(String), codex: expect.any(String) });
     }, WAIT);
-    const chosen = await server.answer("PATCH", `/api/bots/${bot.id}`, ana, {}, { modelSelection: { instanceId: "codex", model: models.codex }, fallback: [{ instanceId: "claude", model: models.claude }] });
+    const chosen = await server.answer("PATCH", `/api/bots/${bot.id}`, ana, {}, { threadId: bot.threadId, modelSelection: { instanceId: "codex", model: models.codex }, fallback: [{ instanceId: "claude", model: models.claude }] });
     expect(chosen.status, JSON.stringify(chosen.body)).toBe(200);
     writes("hold-far, whoever can");
     // Sent again as a line of its own, so it is there twice; the turn that holds is the other AI's.
