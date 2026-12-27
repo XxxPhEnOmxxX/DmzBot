@@ -1,10 +1,13 @@
 // Every key, address and recipient here is made up for the test.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+
+import { createDataEngine } from "../../server/data/engine.ts";
+import { startDataSnapshots } from "../../server/data/snapshot.ts";
 
 const DEPLOY = join(import.meta.dirname, "..", "..", "deploy");
 const BACKUP = join(DEPLOY, "backup.sh");
@@ -37,6 +40,12 @@ printf 'sqlite3 %s\\n' "$*" >> "$FAKE_LOG"
 [ "$1" = -bail ] && shift
 case $2 in '.backup "'*'"') out=\${2#.backup \\"}; cp "$1" "\${out%\\"}" ;; *) exit 64 ;; esac
 `,
+  dmzbot: `#!/bin/sh
+printf 'dmzbot %s\\n' "$*" >> "$FAKE_LOG"
+[ "$1 $2" = "data snapshot" ] || exit 64
+[ -z "$FAKE_SNAPSHOT_EXIT" ] || { echo "The database did not close, so it was not copied." >&2; exit "$FAKE_SNAPSHOT_EXIT"; }
+printf 'snapshot of '; cat "$3"
+`,
   age: `#!/bin/sh
 printf 'age %s\\n' "$*" >> "$FAKE_LOG"
 if [ "$1" = -d ]; then
@@ -52,6 +61,12 @@ fi
   df: `#!/bin/sh
 [ "$1" = -B1 ] && [ "$2" = --output=avail ] && [ -d "$3" ] && [ $# -eq 3 ] || { echo "df: not as GNU df takes it: $*" >&2; exit 1; }
 printf 'Avail\n%s\n' "\${FAKE_DF_AVAIL:-1000000000000000}"
+`,
+  // The server's health through Caddy's socket, as the restore asks for it inside the container.
+  curl: `#!/bin/sh
+printf 'curl %s\\n' "$*" >> "$FAKE_LOG"
+[ -z "$FAKE_UNHEALTHY" ] && [ ! -e "$FAKE_STATE/down" ] || exit 7
+printf '{"ok":true}\\n'
 `,
   "copy-off": `#!/bin/sh
 printf 'copy-off %s\\n' "$*" >> "$FAKE_LOG"
@@ -91,6 +106,7 @@ function vm(params: Record<string, string> = {}, copyScript?: string) {
   const bin = join(root, "bin");
   const state = join(root, "state");
   const backups = join(root, "backups");
+  const status = join(root, "status");
   mkdirSync(state);
   for (const [name, body] of Object.entries(FAKES)) {
     put(join(bin, name), body);
@@ -116,14 +132,16 @@ function vm(params: Record<string, string> = {}, copyScript?: string) {
   const log = join(root, "log");
   writeFileSync(log, "");
   const key = join(root, "key.txt");
-  const base = { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAKE_LOG: log, FAKE_STATE: state, DMZ_INSTALL_DIR: install, DMZ_BACKUP_DIR: backups };
+  const base = { ...process.env, PATH: `${bin}:${process.env.PATH}`, FAKE_LOG: log, FAKE_STATE: state, DMZ_INSTALL_DIR: install, DMZ_BACKUP_DIR: backups, DMZ_BACKUP_STATUS_DIR: status };
   const run = (script: string, args: string[], extra: Record<string, string> = {}, input?: string, cwd?: string) => {
     const result = spawnSync("bash", [script, ...args], { env: { ...base, ...extra }, encoding: "utf8", input, cwd });
     return { code: result.status, out: `${result.stdout}${result.stderr}` };
   };
   return {
     root, install, data, backups, key, script,
-    backup: (extra: Record<string, string> = {}) => run(BACKUP, [], extra),
+    status,
+    env: base,
+    backup: (extra: Record<string, string> = {}, args: string[] = []) => run(BACKUP, args, extra),
     restore: (args: string[], extra: Record<string, string> = {}, input?: string, cwd?: string) => run(RESTORE, args, extra, input, cwd),
     log: () => readFileSync(log, "utf8").trim().split("\n").filter(Boolean),
     clearLog: () => writeFileSync(log, ""),
@@ -161,6 +179,70 @@ describe.skipIf(!posix)("deploy/backup.sh", () => {
     expect(machine.members(file), "the filesystem's own lost+found stays out").not.toContain("data/lost+found/");
     expect(readdirSync(machine.backups).sort(), "nothing in the clear is left beside the backups").toEqual([".lock", "daily", "weekly"]);
   });
+
+  // DuckDB locks a database the server has open, and a raw copy can catch a write halfway (2026-12-27-08).
+  it("takes each bot's DuckDB database from the running server, never the live file or its WAL", () => {
+    const machine = vm();
+    const db = ".dmzbot/bots/b1/data.duckdb";
+    put(join(machine.data, db), "live");
+    put(join(machine.data, `${db}.wal`), "half a write");
+    put(join(machine.data, "workspace", "data.duckdb"), "a bot's own file, which the server never opens");
+    expect(machine.backup({ DMZ_BACKUP_DAY: "2026-12-15" }).code).toBe(0);
+    expect(machine.log().filter((line) => line.startsWith("dmzbot "))).toEqual([`dmzbot data snapshot ${join(machine.data, db)}`]);
+    const members = machine.members(join(machine.backups, "daily", "dmzbot-2026-12-15.tar.age"));
+    expect(members).toContain(`databases/${db}`);
+    expect(members).toContain("data/workspace/data.duckdb");
+    expect(members.filter((name) => name.startsWith(`data/${db}`))).toEqual([]);
+
+    machine.writeKey();
+    const restored = machine.restore([join(machine.backups, "daily", "dmzbot-2026-12-15.tar.age"), "--identity-file", machine.key]);
+    expect(restored.code, restored.out).toBe(0);
+    expect(readFileSync(join(machine.data, db), "utf8")).toBe("snapshot of live");
+    expect(existsSync(join(machine.data, `${db}.wal`))).toBe(false);
+  });
+
+  it("writes nothing when a DuckDB database cannot be copied", () => {
+    const machine = vm();
+    put(join(machine.data, ".dmzbot", "bots", "b1", "data.duckdb"), "live");
+    const result = machine.backup({ FAKE_SNAPSHOT_EXIT: "1" });
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("did not close");
+    expect(daily(machine)).toEqual([]);
+    expect(readFileSync(join(machine.status, "last"), "utf8")).toContain("result=failed");
+  });
+
+  // The whole way: backup.sh, the real dmzbot command, a server holding the database open, and restore.sh.
+  it("restores a database that was open in the server while it was backed up", async () => {
+    const machine = vm();
+    const dataDir = join(machine.data, ".dmzbot");
+    const botFolder = (id: string) => join(dataDir, "bots", id);
+    const socket = { DMZ_TUNNEL_SOCKET: join(machine.root, "state", "http.sock") };
+    put(join(machine.root, "bin", "dmzbot"), `#!/bin/sh\nprintf 'dmzbot %s\\n' "$*" >> "$FAKE_LOG"\nexec "${process.execPath}" "${join(import.meta.dirname, "..", "..", "server", "dmzbot.ts")}" "$@"\n`);
+    const engine = createDataEngine({ dataDir, botFolder });
+    const server = startDataSnapshots({ engine, dataDir, env: socket })!;
+    try {
+      const open = await engine.forBot("b1");
+      await open.run("CREATE TABLE t AS SELECT 41 AS n", { connection: "bot" });
+      const code = await new Promise<number | null>((done) => {
+        spawn("bash", [BACKUP], { env: { ...machine.env, ...socket, DMZ_BACKUP_DAY: "2026-12-15" }, stdio: ["ignore", "ignore", "inherit"] }).on("close", done);
+      });
+      expect(code).toBe(0);
+      expect(machine.log()).toContain(`dmzbot data snapshot ${join(botFolder("b1"), "data.duckdb")}`);
+      await open.run("UPDATE t SET n = 0", { connection: "bot" });
+    } finally {
+      server.close();
+      await engine.closeAll();
+    }
+    machine.writeKey();
+    const restored = machine.restore([join(machine.backups, "daily", "dmzbot-2026-12-15.tar.age"), "--identity-file", machine.key]);
+    expect(restored.code, restored.out).toBe(0);
+    const after = createDataEngine({ dataDir, botFolder });
+    try {
+      expect((await (await after.forBot("b1")).run("SELECT n FROM t", { connection: "panel" })).rows).toEqual([[41]]);
+    } finally {
+      await after.closeAll();
+    }
+  }, 60_000);
 
   it("keeps 7 daily and 4 weekly backups, the weekly one being the last of its week", () => {
     const machine = vm();
@@ -269,6 +351,74 @@ copy-off "$1"
   });
 });
 
+// The server reads this file (server/server-backup-alert.ts) through a read-only mount and warns who manages bots.
+describe.skipIf(!posix)("deploy/backup.sh records how it ended", () => {
+  const last = (machine: ReturnType<typeof vm>) => readFileSync(join(machine.status, "last"), "utf8");
+
+  it("says ok after a backup, readable by the server's user", () => {
+    const machine = vm();
+    expect(machine.backup().code).toBe(0);
+    expect(last(machine)).toMatch(/^result=ok\nat=\d+\n$/);
+    expect(statSync(machine.status).mode & 0o777).toBe(0o755);
+    expect(statSync(join(machine.status, "last")).mode & 0o777).toBe(0o644);
+  });
+
+  it.each([
+    ["there is no room", { FAKE_DF_AVAIL: "1" }],
+    ["the server does not answer", {}],
+    ["the copy off this host fails", { FAKE_COPY_EXIT: "3" }],
+  ])("says failed when %s, and ok again after the next one works", (name, extra) => {
+    const machine = vm({}, 'copy-off "$1"\n');
+    const down = join(machine.root, "state", "down");
+    if (name === "the server does not answer") writeFileSync(down, "");
+    expect(machine.backup(extra).code).toBe(1);
+    expect(last(machine)).toMatch(/^result=failed\nat=\d+\n$/);
+    rmSync(down, { force: true });
+    expect(machine.backup().code).toBe(0);
+    expect(last(machine)).toContain("result=ok");
+  });
+
+  it("records a failure it is told of by --record-failure, and runs nothing else", () => {
+    const machine = vm();
+    const result = machine.backup({}, ["--record-failure"]);
+    expect(result.code, result.out).toBe(0);
+    expect(last(machine)).toContain("result=failed");
+    expect(machine.log()).toEqual([]);
+    expect(daily(machine)).toEqual([]);
+  });
+
+  it("does not record the same failed run twice when the service's OnFailure= follows it", () => {
+    const machine = vm();
+    expect(machine.backup({ FAKE_DF_AVAIL: "1" }).code).toBe(1);
+    const recorded = last(machine);
+    spawnSync("sleep", ["1.1"]);
+    expect(machine.backup({}, ["--record-failure"]).code).toBe(0);
+    expect(last(machine)).toBe(recorded);
+  });
+
+  it("keeps the backup's own exit code when the outcome cannot be written", () => {
+    const machine = vm();
+    writeFileSync(machine.status, "a file where the folder should be");
+    const result = machine.backup();
+    expect(result.code, result.out).toBe(0);
+    expect(result.out).toContain("could not record");
+  });
+});
+
+describe("deploy/install.sh's backup", () => {
+  const installer = readFileSync(join(DEPLOY, "install.sh"), "utf8");
+
+  it("records the failure of a run that was cut off, through the service's OnFailure=", () => {
+    expect(installer).toContain("OnFailure=dmzbot-backup-failed.service");
+    expect(installer).toContain("/dmzbot-backup-failed.service");
+    expect(installer).toContain("ExecStart=$INSTALL_DIR/backup.sh --record-failure");
+  });
+
+  it("shows the server how the backup ended, read-only", () => {
+    expect(installer).toContain("- /var/lib/dmzbot-backup/status:/run/dmz-backup:ro");
+  });
+});
+
 describe.skipIf(!posix)("deploy/restore.sh", () => {
   /** A VM with one backup of its data as it was, and the data changed since. */
   function backedUp() {
@@ -349,6 +499,27 @@ describe.skipIf(!posix)("deploy/restore.sh", () => {
     expect(readFileSync(join(machine.data, "marker"), "utf8")).toBe("after");
     expect(existsSync(machine.key)).toBe(false);
     expect(readdirSync(machine.install).filter((name) => name.startsWith(".restore"))).toEqual([]);
+  });
+
+  it("says it restored only once the server answers its healthcheck", () => {
+    const { machine, file } = backedUp();
+    machine.writeKey();
+    const result = machine.restore([file, "--identity-file", machine.key]);
+    expect(result.code, result.out).toBe(0);
+    const log = machine.log();
+    expect(log.slice(log.indexOf("docker compose up -d") + 1).join("\n")).toContain("http://localhost/api/health");
+  });
+
+  it("fails, saying where to look and where the old data is, when the server does not become healthy in time", () => {
+    const { machine, file } = backedUp();
+    machine.writeKey();
+    const result = machine.restore([file, "--identity-file", machine.key], { FAKE_UNHEALTHY: "1", DMZ_RESTORE_WAIT_S: "1" });
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("did not become healthy within 1 seconds");
+    expect(result.out).toContain("docker compose logs dmz");
+    expect(result.out).toContain("data.before-restore-");
+    expect(result.out).not.toContain("Restored ");
+    expect(existsSync(machine.key)).toBe(false);
   });
 
   it("leaves the server stopped when the restored sessions could not be ended, and says how to go on", () => {

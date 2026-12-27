@@ -8,6 +8,7 @@ import type { SecretCards } from "../host/secret-cards.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import { VAULT_VALUE_BODY_MAX_BYTES } from "../vault/value-limits.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
+import { objectBody } from "../harness/http.ts";
 
 /** Whose a conversation is, for who may type a secret into its card. */
 export interface SecretAnswerContext {
@@ -86,7 +87,7 @@ export function createSecretCardRoutes(deps: SecretCardRouteDeps): RouteHandler 
     // Desktop credential cards never send the credential through this route: Electron saves it to the OS-backed store first.
     m = path.match(/^\/api\/bots\/([\w-]+)\/secret-cards\/([\w-]+)\/(provided|resume|dismiss)$/);
     if (m && method === "POST") {
-      const body = await readBody(req);
+      const body = objectBody(await readBody(req));
       const threadId = String(body.threadId ?? "");
       const message = secretMessage(m[1], threadId, m[2]);
       if (!deps.threadVisible(auth, threadId) || !message?.secret) return json(res, 404, { ...userError("serverError.secret.missing") });

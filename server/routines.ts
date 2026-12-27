@@ -35,7 +35,7 @@ import type { EventRunReceipt } from "./routine-event-receipts.ts"; import { Rou
 import { attachmentPathsOf } from "./routine-attachments.ts"; import { cloneRoutine, cloneRun, routinesWithHealth, routineWithHealth, runHeldById } from "./routine-list.ts";
 import { loadInstalledPackage, matchingRequestReceipt, rememberRequest } from "./routine-load.ts";
 import { applyHolds, holdCauses, type AppliedHolds } from "./routine-holds.ts";
-import { cancelUnfinishedRuns, interruptRunTurns } from "./routine-stops.ts"; import { refuseKeptComputer } from "./routine-computer.ts";
+import { cancelStartedRuns, cancelUnfinishedRuns, interruptRunTurns } from "./routine-stops.ts"; import { refuseKeptComputer } from "./routine-computer.ts";
 import { sanitizeInput } from "./routine-input.ts"; import { PAUSED_FOR_AUTHORITY, refusal, type AutomationAuthority, type Editor } from "./host/automation-authority.ts"; import { holdRoutine, routineClaim, routineSource } from "./routine-authority.ts"; import type { AutomationPause } from "../shared/routines.ts"; import { dropRoutineBot, earliestLanePlan, occurrenceRoutineId, freeLaneBots, heldBehind, lanesPaused, occurrenceRow, onLane, routineBots, runLane, updatedRoutineBots } from "./routine-lanes.ts";
 import { outwardDetail } from "./runtime/tree.ts";
 import { applyCheckResult, codedLine, keptRunOutput, nothingNewLine, routineLine, runLineFields, type RoutineLine, type RoutineLineCodes, type RoutineTroubleCode } from "./routine-lines.ts";
@@ -250,7 +250,7 @@ export interface RoutineManagerOptions {
   /** The thread's engine session will resume holding this message, so a second start need not send it again. */ promptSaid?: (threadId: string, prompt: string) => boolean;
   onRunFailed?: (run: RoutineRun, alert?: RoutineAlert | null) => void;
   onRunDeferred?: (run: RoutineRun, alert?: RoutineAlert) => void;
-  /** What a restart-cut run's turn already did outward, as short labels: such a run is never started again. */
+  /** What a run's cut or failed turn already did outward, as short labels: such a run is never started again. */
   outward?: (run: RoutineRun) => string[];
   /** A run a restart cut off, before it starts again or fails: its old turn's work must not resume as well. */
   onRunCut?: (run: RoutineRun) => void;
@@ -532,6 +532,13 @@ export class RoutineManager {
     const routine = this.routines.find((one) => one.id === id); if (!routine) return; this.assertWritable(); let stopped: ReturnType<typeof holdRoutine>;
     this.commitMutation(() => { stopped = holdRoutine(routine, this.runs, reason, this.now(), (schedule) => this.initialOccurrence(schedule, this.now())); });
     for (const run of stopped?.cancelled ?? []) this.emitRun(run); interruptRunTurns(stopped?.waited ?? [], this.options); this.emitRoutine(routine);
+  }
+
+  /** Ends what is at work for an item whose person may not run it now (host/automation-authority.ts). */
+  stopForAuthority(id: string): void {
+    if (!this.runs.some((run) => run.routineId === id && (run.status === "running" || run.status === "waiting"))) return; this.assertWritable(); let stopped: RoutineRun[] = [];
+    this.commitMutation(() => { stopped = cancelStartedRuns(this.runs, id, this.now()); });
+    for (const run of stopped) this.emitRun(run); interruptRunTurns(stopped, this.options);
   }
 
   create(input: RoutineInput, request?: RoutineRequestCommitFor<"create">, by?: Editor): Routine {
@@ -1267,7 +1274,7 @@ export class RoutineManager {
     this.failureFacts.delete(run.id);
     if (this.closing) return;
     const held = facts.limit !== undefined || facts.limitResetsAt !== undefined ? facts.limit ?? "engine" : facts.stopReason === "auth_required" ? "signed-out" : undefined, backupReady = held !== undefined && this.options.limitBackup?.(run.botId, held) === true;
-    const recovery = recoverRun(run, failure, { ...facts, ...(backupReady ? { backupReady } : {}), nextScheduled: nextScheduledRun(run, this.routines) }, this.now(), this.ownerNotices);
+    const recovery = recoverRun(run, failure, { ...facts, acted: () => this.options.outward?.(run) ?? [], ...(backupReady ? { backupReady } : {}), nextScheduled: nextScheduledRun(run, this.routines) }, this.now(), this.ownerNotices);
     if (!recovery.queued) this.failRun(Object.assign(run, { partial: (facts.partial && this.hasAnswered(run)) || undefined }), recovery.error, "failed", recovery.alert);
     else {
       this.saveLater();

@@ -1104,7 +1104,7 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
           {advanced && archivedBots.length > 0 && (
             <button
               onClick={() => {
-                setPlusOpen(false);
+                setPlusOpen(false); importReturnRef.current?.focus(); // the menu row goes away: focus returns to "+"
                 setArchivedBotsOpen(true);
               }}
               role="menuitem"

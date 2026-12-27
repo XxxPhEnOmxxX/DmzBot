@@ -53,6 +53,12 @@ export function isGoverned(facts: LinkFacts, from: LinkEnd, to: LinkEnd): boolea
   return asking !== null && answering !== null && asking !== answering;
 }
 
+/** Whether who granted the link may no longer grant it: it waits for another who may (links.ts, `accept`). */
+export function lostGrant(link: AgentLink, facts: LinkFacts): boolean {
+  const by = link.grantedBy;
+  return by !== null && !(facts.personActive(by) && grants(facts, by, link.to) && facts.holds(by, link.released));
+}
+
 export function linkStatus(link: AgentLink, facts: LinkFacts, policy: LinkPolicy, now: number): LinkStanding {
   if (link.state === "ended") return { status: "ended" };
   if (link.expiresAt !== null && link.expiresAt <= now) return { status: "expired" };
@@ -65,8 +71,7 @@ export function linkStatus(link: AgentLink, facts: LinkFacts, policy: LinkPolicy
   if ([link.from, link.to].some((end) => end.kind === "group" && !facts.groupLives(end.id))) return { status: "paused", reason: "no-group" };
   const idle = [link.from, link.to].some((end) => end.kind === "group" && end.scope === "bots-coordinator" && !facts.groupHasCoordinator(end.id));
   if (idle) return { status: "paused", reason: "no-coordinator" };
-  const by = link.grantedBy;
-  if (!facts.personActive(by) || !grants(facts, by, link.to) || !facts.holds(by, link.released)) return { status: "paused", reason: "grantor" };
+  if (lostGrant(link, facts)) return { status: "paused", reason: "grantor" };
   return { status: "active" };
 }
 

@@ -2,6 +2,7 @@
 // devices, the script tokens (Advanced only) and Sign out.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { DataList, type DataListRow } from "@/components/DataList";
 import { Select } from "@/components/Select";
 import { SettingRow, SettingsGroup, SettingsRows, Switch } from "@/components/SettingsPrimitives";
@@ -141,26 +142,32 @@ function Devices({ ask }: { ask: ReturnType<typeof useReauth>["ask"] }) {
   void ask;
   const [devices, setDevices] = useState<DeviceInfo[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [endError, setEndError] = useState<string | null>(null);
   const load = useCallback(async () => {
     const result = await identityGet<{ devices: DeviceInfo[] }>("/api/identity/me/devices");
     if (result.ok) setDevices(result.data.devices); else setFailed(result.refusal.message);
   }, []);
   useEffect(() => { void load(); }, [load]);
-  const end = async (id: string) => { await identityDelete(`/api/identity/me/devices/${encodeURIComponent(id)}`); await load(); };
-  const endOthers = async () => { await identityPost("/api/identity/me/devices/sign-out-others"); await load(); };
+  async function end(run: () => Promise<Result<unknown>>) {
+    setEndError(null);
+    const result = await run();
+    if (!result.ok) setEndError(result.refusal.message);
+    await load();
+  }
   const rows: DataListRow[] | undefined = devices?.map((device) => ({
     id: device.id,
     title: device.label,
     meta: [device.platform, device.ipPrefix, t("identity.account.lastSeen", { date: day(device.lastSeenAt) })].filter(Boolean).join(" · "),
     badge: device.current ? <span data-current-device="" className="text-[11px] text-ink-secondary">{t("identity.account.thisDevice")}</span> : undefined,
-    actions: device.current ? undefined : <button type="button" className={smallButton} onClick={() => void end(device.id)}>{t("identity.account.endDevice")}</button>,
+    actions: device.current ? undefined : <button type="button" className={smallButton} onClick={() => void end(() => identityDelete(`/api/identity/me/devices/${encodeURIComponent(device.id)}`))}>{t("identity.account.endDevice")}</button>,
   }));
   return (
     <SettingsGroup label={t("identity.account.devices")} block="devices"
-      actions={devices && devices.length > 1 ? <button type="button" className={smallButton} onClick={() => void endOthers()}>{t("identity.account.endOthers")}</button> : undefined}>
+      actions={devices && devices.length > 1 ? <button type="button" className={smallButton} onClick={() => void end(() => identityPost("/api/identity/me/devices/sign-out-others"))}>{t("identity.account.endOthers")}</button> : undefined}>
       <Panel>
         <DataList label={t("identity.account.devices")} rows={rows} loading={!devices && !failed} empty={t("identity.account.noDevices")} />
         <Notice text={failed} error />
+        <Notice text={endError} error />
       </Panel>
     </SettingsGroup>
   );
@@ -227,13 +234,20 @@ function Tokens({ me, ask }: { me: MeResponse; ask: ReturnType<typeof useReauth>
     setChosen(new Set());
     await load();
   }
-  const revoke = async (id: string) => { await identityDelete(`/api/identity/me/tokens/${encodeURIComponent(id)}`); await load(); };
+  const [revoking, setRevoking] = useState<ScriptTokenInfo | null>(null);
+  const [revokeError, setRevokeError] = useState<string | null>(null);
+  async function revoke(id: string) {
+    setRevokeError(null);
+    const result = await identityDelete(`/api/identity/me/tokens/${encodeURIComponent(id)}`);
+    if (!result.ok) setRevokeError(result.refusal.message);
+    await load();
+  }
   const rows = tokens?.map((token): DataListRow => ({
     id: token.id,
     title: token.name,
     meta: [`${token.prefix}…`, t("identity.tokens.expires", { date: day(token.expiresAt) }), token.lastUsedAt ? t("identity.account.lastSeen", { date: day(token.lastUsedAt) }) : t("identity.tokens.neverUsed"),
       token.permissions?.length ? token.permissions.map(permissionName).join(", ") : t("identity.tokens.chatOnly")].join(" · "),
-    actions: <button type="button" className={smallButton} onClick={() => void revoke(token.id)}>{t("identity.tokens.revoke")}</button>,
+    actions: <button type="button" className={smallButton} onClick={() => setRevoking(token)}>{t("identity.tokens.revoke")}</button>,
   }));
   return (
     <SettingsGroup label={t("identity.tokens.title")} block="script-tokens" description={t("identity.tokens.help")}>
@@ -251,8 +265,11 @@ function Tokens({ me, ask }: { me: MeResponse; ask: ReturnType<typeof useReauth>
         <div><button type="submit" disabled={!name.trim()} className={`${smallButton} ui-button-primary`}>{t("identity.tokens.create")}</button></div>
       </form>}
       {fresh && <TokenReveal token={fresh} />}
+      <Notice text={revokeError} error />
       <DataList label={t("identity.tokens.title")} rows={rows} loading={!tokens} empty={t("identity.tokens.none")} />
       </Panel>
+      <ConfirmDialog open={revoking !== null} title={t("identity.tokens.revokeTitle", { name: revoking?.name ?? "" })} body={t("identity.tokens.revokeBody")}
+        confirmLabel={t("identity.tokens.revoke")} onCancel={() => setRevoking(null)} onConfirm={() => { setRevoking(null); if (revoking) void revoke(revoking.id); }} />
     </SettingsGroup>
   );
 }

@@ -12,6 +12,7 @@ import { toUtterances, VOICE_FIRST_BLOCK_MAX_CHARS } from "../tts/speech-text.ts
 import { userError, userErrorFields } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { requireSender } from "../request-auth.ts";
+import { objectBody } from "../harness/http.ts";
 
 /** About six minutes of 16 kHz mono 16-bit PCM. */
 export const TRANSCRIBE_MAX_BYTES = 12 * 1024 * 1024;
@@ -27,7 +28,7 @@ export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
     if (!path.startsWith("/api/tts/")) return PASS;
     const cfg = deps.config();
     if (method === "POST" && path === "/api/tts/prepare") {
-      const body = await readBody(req);
+      const body = objectBody(await readBody(req));
       // Replies speak while they are still being written, from text no stored message has scrubbed yet: held secrets
       // are known only here, so they are masked here. The first block is short so the first sound comes soon.
       const text = redactSecretsInText(String(body.text ?? ""));
@@ -48,7 +49,7 @@ export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
       }
     }
     if (method === "POST" && path === "/api/tts/voices/add") {
-      const body = await readBody(req);
+      const body = objectBody(await readBody(req));
       const id = (value: unknown) => (typeof value === "string" && /^[A-Za-z0-9]{1,128}$/.test(value) ? value : "");
       const publicOwnerId = id(body.publicOwnerId);
       const voiceId = id(body.voiceId);
@@ -61,7 +62,7 @@ export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
       }
     }
     if (method === "POST" && path === "/api/tts/speak") {
-      const body = await readBody(req);
+      const body = objectBody(await readBody(req));
       const text = String(body.text ?? "").trim();
       if (!text) return json(res, 400, { error: "text required" });
       // A hard ceiling, so an arbitrary local request cannot turn the hosted voice account into an unbounded billable job.

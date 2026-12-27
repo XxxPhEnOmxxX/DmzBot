@@ -93,7 +93,7 @@ export function createAdminIdentityRoutes(
       if (!allowed("person.invite")) return;
       const input = await parsed(req, res, inviteRequestSchema);
       if (!input) return;
-      const result = onboarding.invite(actorId, { email: input.email, profileId: input.profileId }, client);
+      const result = await onboarding.invite(actorId, { email: input.email, profileId: input.profileId }, client);
       if (refused(res, result) || result.status !== "done") return;
       json(res, 200, { id: result.id, link: result.link });
       return changed("people");
@@ -101,7 +101,7 @@ export function createAdminIdentityRoutes(
     const invite = INVITE.exec(path);
     if (invite && method === "POST" && invite[2]) {
       if (!allowed("person.invite")) return;
-      const result = onboarding.resendInvite(actorId, invite[1]!, client);
+      const result = await onboarding.resendInvite(actorId, invite[1]!, client);
       if (refused(res, result) || result.status !== "done") return;
       json(res, 200, { id: result.id, link: result.link });
       return changed("people");

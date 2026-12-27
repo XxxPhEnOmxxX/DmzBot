@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { settleSeen, storageBand, storageBotNames, storageFullness, storageScope } from "@/lib/storage-report";
 import { measureStorage, rememberStorageSeen, useStorageReport, useStorageSeen } from "@/lib/use-storage-report";
 import { useStoreSelector } from "@/state/store-select";
+import { DiskStatus } from "../DiskStatus";
 import { StorageView } from "../StorageView";
 import { useSettingsShell } from "../settings-shell";
 
@@ -33,6 +34,9 @@ export function StoragePage() {
     setMeasuring(true);
     void measureStorage().finally(() => setMeasuring(false));
   };
-  return <StorageView answer={answer} fetchedAt={read.status === "ready" ? read.fetchedAt : now} now={now} nameOf={(id) => names.get(id)}
-    measuring={measuring} onMeasure={measure} />;
+  return <>
+    {ctx.can("server.manage") && <DiskStatus />}
+    <StorageView answer={answer} fetchedAt={read.status === "ready" ? read.fetchedAt : now} now={now} nameOf={(id) => names.get(id)}
+      measuring={measuring} onMeasure={measure} />
+  </>;
 }

@@ -22,6 +22,7 @@ export const ROUTINE_LINE = {
   "routines.server.questionExpired": "Stopped: nobody answered its question within {hours} hour",
   "routines.server.limitWait": "Waiting for the AI's usage limit to reset; this run starts again at {resets}",
   "routines.server.retryAfter": "Starting again shortly after {why}: {failure}",
+  "routines.server.outwardNotRetried": "Not started again, so nothing is done twice: the run had already acted outward ({actions}). It failed with: {failure}",
   "routines.server.retryAfterRestart": "Starting again shortly after DmzBot restarted while it ran",
   "routines.server.backupAi": "Starting again on the backup AI: this bot's AI reached its usage limit",
   "routines.server.waitingToStart": "Waiting to start: {failure}",

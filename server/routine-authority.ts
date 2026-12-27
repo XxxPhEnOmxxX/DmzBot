@@ -14,6 +14,7 @@ export function routineSource(manager: RoutineManager): AutomationSource {
     cancelQueued: (id) => {
       if (manager.listRuns().some((run) => run.routineId === id && (run.status === "queued" || run.status === "waiting"))) manager.pauseForAuthority(id, undefined);
     },
+    stopRunning: (id) => manager.stopForAuthority(id),
     runs: () => manager.listRuns(),
   };
 }

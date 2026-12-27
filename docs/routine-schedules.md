@@ -24,11 +24,10 @@ computer. Editing just a title or instructions preserves the exact schedule.
 For "check CI in 5 minutes", "check the payroll export reached the bank at 4 pm"
 or "chase the client Friday if they haven't replied", a bot uses `check_back`
 instead of a routine. It takes `when` ("in 2 hours", "Friday 9am",
-"tomorrow 16:00" in the person's zone, or an exact time with its offset),
+"tomorrow 16:00", or an exact time with its offset),
 `note` (what to check) and an optional `if`. A day and a time are read in the
-person's zone: the server's own clock on a self-hosted server, the one the
-person's browser gave on a Cloud. A Team Cloud has one zone for everyone (the one its owner's browser gave),
-so a member elsewhere is best served by a span or a time with its offset; the
+server's time zone, so
+someone elsewhere is best served by a span or a time with its offset; the
 bot's answer names the zone and the exact time it set. At that time the same bot takes an
 ordinary turn in the same conversation with the note, checks, and carries on.
 It counts as a normal turn for usage. Nobody is asked to approve anything:
@@ -37,8 +36,8 @@ which becomes "Checked back Fri 9:00" once it runs. Cancel is optional.
 
 - **Who may set one:** a turn the person's own request started in their
   one-to-one chat with the bot, or a check-back's own turn (so it can look again
-  later). A room, work another bot handed on, a routine, an outside event and a
-  Cloud guest get a one-line refusal, and the bot finishes in its turn.
+  later). A room, work another bot handed on, a routine and an outside event
+  get a one-line refusal, and the bot finishes in its turn.
 - **Limits:** at least a minute and at most 90 days ahead; 10 waiting per
   conversation and 50 per bot. Over a limit the bot is told why in one line.
 - **In a row:** at most 10 check-backs may follow one another, each set by the
@@ -46,18 +45,15 @@ which becomes "Checked back Fri 9:00" once it runs. Cancel is optional.
   (`CHECK_BACK_CHAIN_MAX`). The next is refused, and the bot is told to make a
   routine if it needs to keep repeating. A message from a person starts the
   count over; a routine's, another bot's or an app's line does not.
-- **Reliable:** each check-back is kept in `check-backs.json`. A self-hosted
+- **Reliable:** each check-back is kept in `check-backs.json`. The
   server runs them only while it is running; a check-back that came due while
   the server was off or asleep runs once, late, when it is back, and
-  its turn says it is late. A Cloud wakes for the next one. One that was being
+  its turn says it is late. One that was being
   started when the server stopped is closed with a line, never started twice.
   A paused bot is waited out; any other refused start is tried again each
   minute for an hour, then its line says it couldn't check back.
 - **Gone with what it belongs to:** a check-back whose conversation or bot is
-  deleted is dropped. On a Team Cloud it belongs to the conversation's audience:
-  one set in a member's private chat runs for that member's request (the asker
-  owns the run) and stays in that chat; when they leave the team their private
-  chats, and so their check-backs, go.
+  deleted is dropped.
 
 ## Off, on, and done
 
@@ -120,13 +116,11 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
   runs inside the server — it is not Grok's or anyone's cloud — so a stopped
   or sleeping server runs nothing, and it cannot wake itself. For true 24/7,
   run DmzBot on a VPS — see [deploy-vps.md](deploy-vps.md).
-- Catching up after downtime (the server stopped or asleep, a Cloud
-  home off or restarting): for each routine, the newest occurrence that came
+- Catching up after downtime (the server stopped or asleep): for each routine, the newest occurrence that came
   due meanwhile runs late, if it is no more than 12 hours past its time, and
   the ones before it close on one **Missed** row that counts them and says why
   ("Missed 3 scheduled runs because this computer was asleep or DmzBot
-  was not running"; on a Cloud, "because this Cloud was asleep or
-  restarting"). That row is shown as already seen: the newest one is running,
+  was not running"). That row is shown as already seen: the newest one is running,
   so it asks nothing of you. When even the newest is more than 12 hours old,
   nothing runs: all of them close on one Missed row that you are told about.
   The next date advances without replaying every missed minute. Routines found
@@ -229,7 +223,7 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
   spends the bot's AI for minutes before it fails. You are told once, the list
   says "Its cloud desktop did not start N runs in a row", and the occurrences
   held back share one Missed row. While it is spaced, the routine's next due
-  time (what wakes a sleeping Cloud and holds back a restart) is the first occurrence after the spacing, not one it will skip.
+  time is the first occurrence after the spacing, not one it will skip.
   The first run whose cloud desktop starts, **Run now**, or any change to the
   routine ends the spacing.
 - A routine that an earlier version turned off after three such failures is
@@ -278,9 +272,7 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
   (`routines.json.unreadable-…`, one per content, five at most), and the file is
   read again every minute. Once it can be read, a self-hosted server
   loads it and does again what start does with routines (run-on-startup, the
-  quiet lines above); a Cloud home
-  restarts itself instead, because who owns its routines is settled only at
-  start.
+  quiet lines above).
 - A run that asks you for an approval or an answer waits for you. Its card and
   the Routines log say what it waits for ("Waiting for your approval to use
   COMPOSIO_SEARCH_TOOLS"), the approval notification names the routine, and the
@@ -299,13 +291,18 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
   question in a turn a person typed has none. A run superseded by the next
   occurrence before the hour is up ends that way, with no notice.
 - An unattended run (scheduled, webhook or Run now) recovers from a passing
-  failure by itself, the same on a self-hosted server and a Cloud
-  home (`server/routine-recovery.ts`):
+  failure by itself (`server/routine-recovery.ts`):
   - Its engine stalled, DmzBot restarted while it ran, the provider
     rate-limited it, or the provider failed for a moment: it starts once more
     in the same conversation after a short wait (15 s; a minute after a rate
     limit), told to check what its first start already did. A second failure
     fails it: "Failed after one automatic retry: …".
+  - Any of the second starts in this list (the engine's failure, a rate limit,
+    a usage limit, a signed-out AI, a server with no room to start the engine)
+    is made only while the run has not acted outward. One that has is not
+    started again: it fails with "Not started again, so nothing is done twice:
+    the run had already acted outward (…). It failed with: …" and the
+    routine-failed notification.
   - A run that a shutdown or crash cut off is picked up once when DmzBot
     starts again; the same run, never a copy. A run whose cut turn had already
     acted outward (sent, posted, pushed, paid, read from the conversation's own

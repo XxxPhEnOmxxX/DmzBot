@@ -779,6 +779,8 @@ services:
       # outcome in the second.
       - /var/lib/dmzbot-update/request:/run/dmz-update/request
       - /var/lib/dmzbot-update/status:/run/dmz-update/status:ro
+      # How the last backup ended (backup.sh writes it): the server warns who manages bots of a failed one.
+      - /var/lib/dmzbot-backup/status:/run/dmz-backup:ro
     environment:
       DMZ_PORT: "8799"
       DMZ_WEBHOOK_PORT: "8800"
@@ -995,17 +997,28 @@ place_backup() {
     { apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -y age; } ||
       fail "age, which encrypts the daily backup, could not be installed (apt-get's message is above). Run: sudo apt-get install -y age  and then run this again."
   fi
-  make_folders "$SYSROOT/etc/systemd/system"
+  # How each backup ended, for the server's warning: compose.yaml mounts it read-only, and only root writes it.
+  make_folders "$SYSROOT/var/lib/dmzbot-backup/status" "$SYSROOT/etc/systemd/system"
   write_file "$SYSROOT/etc/systemd/system/dmzbot-backup.service" <<UNIT
 # Written by DmzBot's installer (deploy/install.sh): the host's encrypted backup, run as root.
 [Unit]
 Description=DmzBot's encrypted backup
 Wants=docker.service
 After=docker.service
+OnFailure=dmzbot-backup-failed.service
 
 [Service]
 Type=oneshot
 ExecStart=$INSTALL_DIR/backup.sh --dir $INSTALL_DIR
+UNIT
+  write_file "$SYSROOT/etc/systemd/system/dmzbot-backup-failed.service" <<UNIT
+# Written by DmzBot's installer (deploy/install.sh): records a backup that failed, a run cut off before it could included.
+[Unit]
+Description=DmzBot's record of a failed backup
+
+[Service]
+Type=oneshot
+ExecStart=$INSTALL_DIR/backup.sh --record-failure
 UNIT
   write_file "$SYSROOT/etc/systemd/system/dmzbot-backup.timer" <<UNIT
 # Written by DmzBot's installer (deploy/install.sh): DmzBot's backup, once a day.

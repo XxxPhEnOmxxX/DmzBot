@@ -80,3 +80,51 @@ describe("Security", () => {
     expect(host.textContent).not.toMatch(/members/i);
   });
 });
+
+describe("Ending a session or a token", () => {
+  const confirm = () => document.querySelector<HTMLElement>('[role="alertdialog"]');
+  const click = async (target: HTMLElement | null) => { flushSync(() => target!.click()); await settle(); };
+  const device = (id: string, current: boolean) => ({ id, label: `Browser ${id}`, platform: "Linux", ipPrefix: "", lastSeenAt: 1, current });
+  const open = async (failing = false) => {
+    const answer = failing ? { status: 409, body: { error: "Could not do that. Try again." } } : { body: { ok: true } };
+    const { sent } = scriptFetch([
+      { match: /me\/devices$/, method: "GET", body: { devices: [device("d1", true), device("d2", false)] } },
+      { match: /me\/tokens$/, method: "GET", body: { tokens: [{ id: "t1", name: "nightly", prefix: "dmz_ab", createdAt: 1, expiresAt: 2, lastUsedAt: null, permissions: [] }] } },
+      { match: /me\/(devices|tokens)\//, ...answer },
+    ]);
+    await mount(createElement(IdentityAccount, { me: me([]), advanced: true }));
+    return () => sent.filter((call) => call.method !== "GET").map((call) => `${call.method} ${call.path}`);
+  };
+  const block = (name: string) => host.querySelector<HTMLElement>(`[data-settings-block="${name}"]`)!;
+
+  it("asks before revoking a token, saying what follows", async () => {
+    const writes = await open();
+    await click(buttonText(block("script-tokens"), "Revoke"));
+    expect(writes()).toEqual([]);
+    expect(confirm()!.textContent).toContain("stop working");
+    await click(buttonText(confirm()!, "Cancel"));
+    expect(confirm()).toBeNull();
+    expect(writes()).toEqual([]);
+    await click(buttonText(block("script-tokens"), "Revoke"));
+    await click(buttonText(confirm()!, "Revoke"));
+    expect(confirm()).toBeNull();
+    expect(writes()).toEqual(["DELETE /api/identity/me/tokens/t1"]);
+  });
+
+  it.each([
+    ["Sign out", "DELETE /api/identity/me/devices/d2"],
+    ["Sign out the others", "POST /api/identity/me/devices/sign-out-others"],
+  ])("runs %s at once, since it only asks for a new sign-in", async (label, write) => {
+    const writes = await open();
+    await click(buttonText(block("devices"), label));
+    expect(confirm()).toBeNull();
+    expect(writes()).toEqual([write]);
+  });
+
+  it.each([["devices", "Sign out"], ["devices", "Sign out the others"], ["script-tokens", "Revoke"]])("says when ending fails in %s: %s", async (where, label) => {
+    await open(true);
+    await click(buttonText(block(where), label));
+    if (where === "script-tokens") await click(buttonText(confirm()!, label));
+    expect(block(where).querySelector('[role="alert"]')!.textContent).toContain("Try again");
+  });
+});

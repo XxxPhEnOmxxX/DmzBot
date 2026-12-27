@@ -235,6 +235,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
   if (argv[0] === "sentinel") return runSentinelCli(argv.slice(1));
   if (argv[0] === "config") return runConfigCli(argv.slice(1));
   if (argv[0] === "owner" || argv[0] === "identity") return (await import("./identity/cli.ts")).runIdentityCli(argv);
+  if (argv[0] === "data") return (await import("./data/snapshot.ts")).runDataCli(argv.slice(1));
   const routed = routeCli(argv); if (routed.headless) return (await import("./headless/main.ts")).runHeadless(routed.argv); argv = routed.argv;
   const options = parseArgs(argv);
   if ("error" in options) {
