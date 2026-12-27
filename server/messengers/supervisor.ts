@@ -1,0 +1,245 @@
+// Opens each channel's connection, keeps one at a time, opens it again when it falls, and says when someone has to look
+// (spec, section 3). What is wanted on is in identity.db; how it is doing is here.
+import type { MessengerDb } from "./db.ts";
+import type { ConnectionState, DriverContext, Incoming, MessengerConnection, MessengerDriver, MessengerRef, PairingStep, RefusedBecause } from "./driver.ts";
+import { createPairing } from "./pairing.ts";
+import { createVault, secretFields } from "./secrets.ts";
+
+const FIRST_WAIT_MS = 1_000, LONGEST_WAIT_MS = 5 * 60_000;
+/** On for this long, the next fall is a new one, and waits from the start. */
+const STEADY_MS = 60_000;
+const OUT_MS = 10 * 60_000;
+
+/** Why someone has to look at a channel: out for ten minutes, or turned away by the service. */
+export type Outage = "down" | RefusedBecause;
+type Channel = MessengerRef & { on: boolean };
+
+export interface SupervisorDeps {
+  store: MessengerDb;
+  channels: { channel(id: string): Channel | null; channels(): Channel[]; mayManage(person: string, id: string): boolean };
+  driverOf(kind: string): MessengerDriver | null;
+  /** Resolves once the message is stored. `missed`: it was written before the channel came on, so it waited. */
+  receive(channel: string, message: Incoming, how: { missed: boolean }): Promise<void>;
+  changed?(channel: string, state: ConnectionState): void;
+  /** Once for each outage since the server started. */
+  out(channel: string, why: Outage): void;
+  /** The channel is on again, or nobody wants it on. */
+  over(channel: string): void;
+}
+
+const REFUSALS = {
+  missing: [404, "there is no such channel"],
+  off: [409, "the channel is turned off"],
+  kind: [400, "there is no such kind of channel"],
+  stopping: [503, "the server is stopping"],
+} as const satisfies Record<string, readonly [number, string]>;
+
+export class ConnectError extends Error {
+  readonly code: keyof typeof REFUSALS;
+  readonly status: number;
+  constructor(code: keyof typeof REFUSALS) {
+    super(REFUSALS[code][1]);
+    this.name = "ConnectError";
+    this.code = code;
+    this.status = REFUSALS[code][0];
+  }
+}
+
+/** One opening of a connection. `over`: what it says no longer counts. `closed`: it reaches nothing of the channel's. */
+interface Attempt { stop: AbortController; opening: Promise<MessengerConnection | null>; connection: MessengerConnection | null; onAt: number | null; over: boolean; closed: boolean }
+interface Line {
+  id: string;
+  state: ConnectionState;
+  attempt: Attempt | null;
+  falls: number;
+  retry?: NodeJS.Timeout | undefined;
+  clock?: NodeJS.Timeout | undefined;
+  /** What is done to a channel's connection is done one thing at a time. */
+  work: Promise<void>;
+}
+
+/** Security: only the kind of an error is logged, since its text may quote an address that carries the credential. */
+const warn = (what: string, id: string, error: unknown) => console.warn(`channels: ${what} (${id}): ${error instanceof Error ? error.name : typeof error}`);
+
+export function createSupervisor(deps: SupervisorDeps) {
+  const vault = createVault(deps.store), pairing = createPairing(deps.channels.mayManage), lines = new Map<string, Line>();
+  let stopping = false;
+
+  const lineOf = (id: string): Line => {
+    let line = lines.get(id);
+    if (!line) lines.set(id, line = { id, state: { is: "off" }, attempt: null, falls: 0, work: Promise.resolve() });
+    return line;
+  };
+  const tell = (id: string, listener: () => void) => { try { listener(); } catch (error) { warn("a change was not heard", id, error); } };
+  const run = (line: Line, job: () => Promise<void> | void): Promise<void> => (line.work = line.work.then(job).catch((error: unknown) => warn("the connection could not be changed", line.id, error)));
+
+  function enter(line: Line, state: ConnectionState): void {
+    line.state = state;
+    if (state.is !== "pairing") pairing.give(line.id, null);
+    tell(line.id, () => deps.changed?.(line.id, state));
+  }
+  const stopClock = (line: Line) => { clearTimeout(line.clock); line.clock = undefined; };
+  function startClock(line: Line): void {
+    if (stopping) return;
+    line.clock ??= setTimeout(() => tell(line.id, () => {
+      if (deps.channels.channel(line.id)?.on) deps.out(line.id, "down");
+    }), OUT_MS).unref();
+  }
+  const quiet = (line: Line) => { clearTimeout(line.retry); stopClock(line); };
+
+  /** Nothing of the channel is open once it resolves. */
+  async function end(line: Line): Promise<void> {
+    const attempt = line.attempt;
+    if (!attempt) return;
+    attempt.over = true;
+    attempt.stop.abort();
+    try { await (await attempt.opening)?.close(); } catch (error) { warn("a connection did not close well", line.id, error); }
+    attempt.closed = true;
+    line.attempt = null;
+  }
+
+  function rest(line: Line): void {
+    quiet(line);
+    line.falls = 0;
+    enter(line, { is: "off" });
+    tell(line.id, () => deps.over(line.id));
+  }
+
+  function fell(line: Line): void {
+    const attempt = line.attempt;
+    if (attempt) attempt.over = true;
+    if (attempt?.onAt != null && Date.now() - attempt.onAt >= STEADY_MS) line.falls = 0;
+    const wait = Math.min(FIRST_WAIT_MS * 2 ** line.falls, LONGEST_WAIT_MS);
+    line.falls++;
+    enter(line, { is: "down" });
+    startClock(line);
+    void run(line, async () => {
+      if (line.attempt !== attempt) return;
+      await end(line);
+      if (!stopping) line.retry = setTimeout(() => void run(line, () => begin(line)), wait).unref();
+    });
+  }
+
+  function refused(line: Line, attempt: Attempt, why: RefusedBecause, driver: MessengerDriver): void {
+    attempt.over = true;
+    vault.refuse(line.id, why);
+    quiet(line);
+    enter(line, { is: "refused", why });
+    tell(line.id, () => deps.out(line.id, why));
+    void run(line, async () => {
+      if (line.attempt !== attempt) return;
+      await end(line);
+      if (why === "signed-out") vault.endSession(line.id, driver.setup.map(({ name }) => name));
+    });
+  }
+
+  function begin(line: Line): void {
+    if (stopping || line.attempt) return;
+    const channel = deps.channels.channel(line.id), driver = channel && deps.driverOf(channel.kind);
+    if (!channel?.on) return rest(line);
+    startClock(line);
+    if (!driver) return fell(line);
+
+    const attempt: Attempt = { stop: new AbortController(), opening: Promise.resolve(null), connection: null, onAt: null, over: false, closed: false };
+    line.attempt = attempt;
+    enter(line, { is: "connecting" });
+    // Security: a connection already closed must not lay its old session over a new credential.
+    const open = <A extends unknown[], T>(use: (...args: A) => T) => (...args: A): T => {
+      if (attempt.closed) throw new Error("This connection is closed.");
+      return use(...args);
+    };
+    const secrets = vault.secretsOf(line.id), cursor = vault.cursorOf(line.id);
+    const context: DriverContext = {
+      channel: { id: channel.id, kind: channel.kind, settings: channel.settings },
+      secrets: { read: open(secrets.read), write: open(secrets.write), clear: open(secrets.clear) },
+      cursor: { read: open(cursor.read), write: open(cursor.write) },
+      receive: async (message) => open(deps.receive)(line.id, message, { missed: attempt.onAt === null || message.at < attempt.onAt }),
+      state(next) {
+        if (attempt.over) return;
+        if (next.is === "refused") refused(line, attempt, next.why, driver);
+        else if (next.is === "down" || next.is === "off") fell(line);
+        else if (next.is === "on") attempt.onAt ??= Date.now();
+        else if (next.is !== line.state.is) enter(line, next);
+      },
+      pairing(step) { if (!attempt.over) pairing.give(line.id, step); },
+      signal: attempt.stop.signal,
+    };
+    attempt.opening = (async () => driver.open(context))().then((connection) => {
+      attempt.connection = connection;
+      if (attempt.over) return connection;
+      attempt.onAt ??= Date.now();
+      stopClock(line);
+      enter(line, { is: "on" });
+      tell(line.id, () => deps.over(line.id));
+      return connection;
+    }, (error: unknown) => {
+      if (!attempt.over) { warn("a connection did not open", line.id, error); fell(line); }
+      return null;
+    });
+  }
+
+  return {
+    /** Opens every channel wanted on, but one the service refused: that waits for someone. */
+    start(): void {
+      const channels = deps.channels.channels();
+      vault.keepOnly(channels.map(({ id }) => id));
+      for (const { id, on } of channels) {
+        const line = lineOf(id), why = vault.refusalOf(id);
+        if (!on) tell(id, () => deps.over(id));
+        else if (why) enter(line, { is: "refused", why });
+        else void run(line, () => begin(line));
+      }
+    },
+
+    /** Resolves once every connection is closed and what they were storing is stored; the database may close after it. */
+    async stop(): Promise<void> {
+      stopping = true;
+      for (const line of lines.values()) quiet(line);
+      await Promise.all([...lines.values()].map((line) => run(line, () => end(line))));
+      for (const id of lines.keys()) pairing.give(id, null);
+    },
+
+    /** Opens the channel, with a new credential when `fields` brings one; how it goes is in `stateOf`. Only a channel
+     * already turned on in the registry, where the caller's right and the policy are checked, and where the fields that
+     * are not secret are kept. */
+    connect(id: string, fields: Readonly<Record<string, string>>): Promise<void> {
+      if (stopping) throw new ConnectError("stopping");
+      const channel = deps.channels.channel(id);
+      if (!channel) throw new ConnectError("missing");
+      if (!channel.on) throw new ConnectError("off");
+      const driver = deps.driverOf(channel.kind);
+      if (!driver) throw new ConnectError("kind");
+      const secrets = vault.secretsOf(id), fresh = secretFields(driver.setup, fields, (name) => secrets.read(name) !== null), line = lineOf(id);
+      return run(line, async () => {
+        quiet(line);
+        await end(line);
+        if (stopping) return;
+        if (fresh) vault.replace(id, fresh); else vault.accept(id);
+        line.falls = 0;
+        begin(line);
+      });
+    },
+
+    /** Closes the channel, once the registry has it off or gone. Gone, its credential goes too. */
+    disconnect(id: string): Promise<void> {
+      const line = lineOf(id);
+      return run(line, async () => {
+        quiet(line);
+        await end(line);
+        rest(line);
+        if (deps.channels.channel(id)) return;
+        vault.forget(id);
+        lines.delete(id);
+      });
+    },
+
+    stateOf: (id: string): ConnectionState => lines.get(id)?.state ?? { is: "off" },
+    pairingOf: (id: string, person: string): PairingStep => pairing.read(id, person),
+    /** Null while it is not on. */
+    connectionOf(id: string): MessengerConnection | null {
+      const line = lines.get(id);
+      return line?.state.is === "on" ? line.attempt?.connection ?? null : null;
+    },
+  };
+}
+export type Supervisor = ReturnType<typeof createSupervisor>;

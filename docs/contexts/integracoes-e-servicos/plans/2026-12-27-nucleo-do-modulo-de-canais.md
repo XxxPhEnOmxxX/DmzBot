@@ -51,7 +51,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 | P10 | Bloqueio; apagar contato | P8 | LOC |
 | P11 | Transferência e ferramenta `messenger` | P8 | AG RP |
 | P12 | Uma pergunta por vez | P7 | IDX LOC |
-| P13 | Supervisor: estado, queda e pareamento | P1, P2, P3 | IDX LOC |
+| P13 | Supervisor: estado, queda e pareamento | P1, P2, P3 | LOC |
 | P14 | Operações, leitor do Studio e rotas | P3, P13; 85 até a F10 | RP LOC |
 | P15 | O operador responde pelo canal | P8; 82 até o P8 | RP |
 | P16 | Provas, capacidade e documentos | todos | — |
@@ -105,8 +105,9 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 
 - **Arquivos:** novos `server/host/{messenger-host,messenger-person,messenger-reply}.ts` e testes, `server/messenger-person.e2e.test.ts`; `server/identity/turn-authority.ts`, `server/host/turn-actor.ts`, `server/turn-taint.ts` (fonte `messenger`), `server/index.ts`.
 - **Consome:** `acceptDirectSend`, `mainThread`, e da 82 `lineOfThread`, `replyRoute`, `registerRoute`, `routeNote`, `takesPlace`, `onWorkWaiting`, `heldLine`.
+- **Liga:** `judgeWith`, `botGone`, o banco, e o supervisor com `createMessengerOutage` (do P13): `start` depois de o servidor escutar, `stop` antes de fechar o banco.
 - **Produz:** `createMessengerHost(deps)`, uma linha no `index.ts`; `turnSettled({ bot, threadId, turnId, ok })`, chamado onde `replyVoiceNotes.turnSettled` já é; o corte da D4 em `turn-authority.ts`.
-- **Teste vermelho:** a mensagem da pessoa cai na conversa principal dela e a resposta sai pelo canal; a seguinte, pela web, sai só na web; mensagem que entra no meio do turno por outro canal muda o destino; entrega repetida não abre outro turno; só a mensagem final e os anexos saem; turno interno, falho ou parado não envia texto de erro cru, e sim um aviso fixo; encaminhada marca leitura de fora, e o texto próprio não; com `connectors.manage`, a mesma pessoa pode pela web e não pelo canal, e `bots.trust` continua valendo; trabalho que espera vaga dá um aviso só; bot com 20 trabalhos responde; linha pausada guarda a mensagem; na web, prompt e catálogo idênticos aos de hoje, byte a byte.
+- **Teste vermelho:** a mensagem da pessoa cai na conversa principal dela e a resposta sai pelo canal; a seguinte, pela web, sai só na web; mensagem que entra no meio do turno por outro canal muda o destino; entrega repetida não abre outro turno; só a mensagem final e os anexos saem; turno interno, falho ou parado não envia texto de erro cru, e sim um aviso fixo; encaminhada marca leitura de fora, e o texto próprio não; com `connectors.manage`, a mesma pessoa pode pela web e não pelo canal, e `bots.trust` continua valendo; trabalho que espera vaga dá um aviso só; bot com 20 trabalhos responde; linha pausada guarda a mensagem; as mensagens do período fora viram um turno por conversa (do P13); na web, prompt e catálogo idênticos aos de hoje, byte a byte.
 
 ### P8 — Contato externo (Q21, L2, I2; LU R4 Q7)
 
@@ -145,9 +146,10 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 
 ### P13 — Supervisor: estado, queda e pareamento (Q36)
 
-- **Arquivos:** novos `server/messengers/{supervisor,secrets,pairing}.ts` e testes; `server/host/person-inbox.ts` (tipo de aviso), `server/index.ts`, `src/locales/*`.
-- **Produz:** `createSupervisor(deps)` com `start`, `stop`, `connect(channel, fields)`, `disconnect(channel)`, `stateOf(channel)`, `pairingOf(channel, person)`.
-- **Teste vermelho:** uma conexão por canal, também com dois pedidos juntos; espera crescente até 5 minutos; dez minutos fora avisam uma vez, e voltar encerra o aviso; recusa não religa sozinha; canal que cai não afeta os outros; parar o servidor fecha todos sem perder o ponto; o passo de pareamento vence, não vai a log e só quem conecta o lê; trocar a credencial apaga a antiga; as mensagens do período fora chegam em ordem e viram um turno por conversa.
+- **Correção de 2026-12-27** (Chefe): `server/index.ts` sai deste passo, e quem liga o supervisor é o P7, porque ninguém abre o `messengers.db` em execução antes dele. O teste de um turno por conversa vai para o P7; aqui se prova a ordem e a marca `missed`, com que o P5 junta as mensagens.
+- **Arquivos:** novos `server/messengers/{supervisor,secrets,pairing}.ts`, `server/host/messenger-outage.ts` e testes; `server/host/person-inbox.ts` (aviso que se encerra sozinho), `server/messengers/db.ts` (tabela `refusals`), `server/identity/messengers.ts` (`toTell`), `src/locales/*`.
+- **Produz:** `createSupervisor(deps)` com `start`, `stop`, `connect(channel, fields)`, `disconnect(channel)`, `stateOf(channel)`, `pairingOf(channel, person)`, `connectionOf(channel)`; `createMessengerOutage(deps)`; e chama `receive(channel, message, { missed })`.
+- **Teste vermelho:** uma conexão por canal, também com dois pedidos juntos; espera crescente até 5 minutos; dez minutos fora avisam uma vez, e voltar encerra o aviso; recusa não religa sozinha; canal que cai não afeta os outros; parar o servidor fecha todos sem perder o ponto; o passo de pareamento vence, não vai a log e só quem conecta o lê; trocar a credencial apaga a antiga; as mensagens do período fora chegam uma vez, em ordem e marcadas.
 
 ### P14 — Operações, leitor do Studio e rotas (N3, Q29, Q34)
 
