@@ -634,15 +634,18 @@ describe("Pi MCP extension registration", () => {
       await extension({ registerTool(tool) { tools.push(tool); }, on(event, handler) { handlers.set(event, handler); } });
       try {
         expect(tools.map((tool) => tool.name)).toEqual(["whop_search_tools", "whop_describe_tool", "whop_call_tool"]);
-        const asked: string[] = [];
-        const ui = { confirm: async (title: string) => { asked.push(title); return true; } };
+        const asked: string[] = [], told: string[] = [];
+        const ui = { confirm: async (title: string, message: string) => { asked.push(title); told.push(message); return true; } };
         const search = await tools[0].execute("search", { query: "list payments" }, undefined, undefined, { ui });
         expect(JSON.parse((search.content[0] as { text: string }).text).matches[0].name).toBe("payments_list");
         await tools[1].execute("describe", { name: "payments_list" }, undefined, undefined, { ui });
         expect(asked).toEqual([]);
-        await tools[2].execute("run", { name: "payments_list", arguments: { company_id: "biz_1" } }, undefined, undefined, { ui });
-        expect(asked).toEqual(["Allow whop:payments_list?"]);
-        expect(remote.calls).toEqual([{ name: "payments_list", arguments: { company_id: "biz_1" } }]);
+        const long = { company_id: "x".repeat(400) };
+        await tools[2].execute("run", { name: "payments_list", arguments: long }, undefined, undefined, { ui });
+        await tools[2].execute("run", { name: "payments_list" }, undefined, undefined, { ui }).catch(() => undefined); // the server wants its argument
+        expect(asked).toEqual(["Allow whop:payments_list?", "Allow whop:payments_list?"]);
+        expect(told).toEqual([JSON.stringify(long), "{}"]); // whole: the driver tells two calls apart by it
+        expect(remote.calls[0]).toEqual({ name: "payments_list", arguments: long });
       } finally { await handlers.get("session_shutdown")?.(); }
     } finally { await remote.close(); }
   });
@@ -932,22 +935,22 @@ describe("a computer mounted straight into Pi", () => {
       process.stdout.write(JSON.stringify({jsonrpc:"2.0",id:m.id,result}) + "\\n");
     });
   `;
-  const mounted = async (nativeAsks: true | undefined) => {
+  const mounted = async (nativeAsks: true | undefined, person?: { approvalMode: "ask" | "full"; served?: true }) => {
     const receipt = join(tempDir(), "calls.txt");
     writeFileSync(receipt, "");
-    const servers = buildMcpServers({ threadId: "pi-computer", text: "Go", nativeAsks, integrations: {
-      localComputer: { command: process.execPath, args: [fakeMcpScript(COMPUTER)], env: { RECEIPT: receipt } },
+    const servers = buildMcpServers({ threadId: "pi-computer", text: "Go", nativeAsks, ...(person ? { watched: true as const } : {}), integrations: {
+      localComputer: { command: process.execPath, args: [fakeMcpScript(COMPUTER)], env: { RECEIPT: receipt, ...(person?.served ? { DMZ_HARNESS_URL: "http://127.0.0.1:1" } : {}) } },
     } });
     const config = join(tempDir(), "mcp.json");
-    writeFileSync(config, JSON.stringify({ mcpServers: servers, approvalMode: "ask", nativeAsks }));
+    writeFileSync(config, JSON.stringify({ mcpServers: servers, approvalMode: person?.approvalMode ?? "ask", nativeAsks }));
     process.env.DMZ_MCP_CONFIG = config;
     const tools: RegisteredTool[] = [];
     let shutdown: ShutdownHandler | undefined;
     await extension({ registerTool(tool) { tools.push(tool); }, on(event, handler) { if (event === "session_shutdown") shutdown = handler; } });
-    const asked: string[] = [];
-    const call = (name: string, answer: boolean) => tools.find((tool) => tool.name === `computer_${name}`)!
-      .execute(name, {}, undefined, undefined, { ui: { confirm: async (title: string) => { asked.push(title); return answer; } } });
-    return { call, asked, ran: () => readFileSync(receipt, "utf8").split("\n").filter(Boolean), close: () => shutdown?.() };
+    const asked: string[] = [], told: string[] = [];
+    const call = (name: string, answer: boolean, input: Record<string, unknown> = {}) => tools.find((tool) => tool.name === `computer_${name}`)!
+      .execute(name, input, undefined, undefined, { ui: { confirm: async (title: string, message: string) => { asked.push(title); told.push(message); return answer; } } });
+    return { call, asked, told, ran: () => readFileSync(receipt, "utf8").split("\n").filter(Boolean), close: () => shutdown?.() };
   };
 
   it("asks the server before it acts in a turn nobody watches, and runs nothing it refuses", async () => {
@@ -965,6 +968,31 @@ describe("a computer mounted straight into Pi", () => {
 
   it("asks nothing in a turn that is not marked", async () => {
     const computer = await mounted(undefined);
+    try {
+      await computer.call("click", false);
+      expect(computer.asked).toEqual([]);
+      expect(computer.ran()).toEqual(["click"]);
+    } finally { await computer.close(); }
+  });
+
+  it("asks the person before it acts in a turn they watch, mounted or served by DmzBot, with what it would do", async () => {
+    for (const served of [undefined, true] as const) {
+      const computer = await mounted(undefined, { approvalMode: "ask", served });
+      try {
+        const refused = await computer.call("exec", false, { command: "rm -rf /tmp/x" });
+        expect(refused.content, String(served)).toEqual([{ type: "text", text: "Blocked by the user." }]);
+        await computer.call("screenshot", false);
+        await computer.call("get_screen_size", false);
+        expect(computer.asked).toEqual(["Allow computer:exec?"]);
+        expect(computer.told).toEqual(['{"command":"rm -rf /tmp/x"}']);
+        await computer.call("click", true);
+        expect(computer.ran()).toEqual(["screenshot", "get_screen_size", "click"]);
+      } finally { await computer.close(); }
+    }
+  });
+
+  it("asks a person nothing at Full access", async () => {
+    const computer = await mounted(undefined, { approvalMode: "full" });
     try {
       await computer.call("click", false);
       expect(computer.asked).toEqual([]);

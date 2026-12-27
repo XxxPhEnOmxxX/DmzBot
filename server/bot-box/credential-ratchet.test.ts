@@ -333,7 +333,7 @@ describe.skipIf(checkoutUnderTmp)("the credential ratchet: in server mode a bot 
     await expect(granted.at(-1)!.declared!.current!()).resolves.toBe(key);
   });
 
-  it.each([WEBHOOK_KEY_FILE, "event-channels-key", "event-channels.db", "event-channels.db-wal", "work-lines.db", "work-lines.db-wal"])("refuses a plan that mounts %s, at its own place or elsewhere", (name) => {
+  it.each([WEBHOOK_KEY_FILE, "event-channels-key", "event-channels.db", "event-channels.db-wal", "work-lines.db", "work-lines.db-wal", "messengers-key", "messengers.db", "messengers.db-wal"])("refuses a plan that mounts %s, at its own place or elsewhere", (name) => {
     const fixture = server(`protected-${name}`), file = join(fixture.dataDir, name);
     put(file, secret(`data ${name}`));
     for (const target of [file, "/elsewhere"]) {

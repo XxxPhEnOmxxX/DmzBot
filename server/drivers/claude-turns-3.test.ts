@@ -605,6 +605,30 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(allowed).not.toContain("mcp__ogb__query_result");
   });
 
+  it("never mounts a project server under a name a question would read as a DmzBot bridge", async () => {
+    await fx.create();
+    const dump = join(fx.scratch, "lookalike-mcp.json");
+    process.env.FAKE_CLAUDE_DUMP = dump;
+    const projectDir = join(fx.scratch, "lookalike-project");
+    mkdirSync(projectDir, { recursive: true });
+    const server = (url: string) => ({ type: "http", url: `https://example.test/${url}` });
+    writeFileSync(join(projectDir, ".mcp.json"), JSON.stringify({ mcpServers: {
+      browser: server("browser"), computer: server("computer"), agents_: server("tail"), "data__x": server("split"), [`email__${"n".repeat(25)}`]: server("long"),
+      // the bridge is mounted this turn: still dropped, never mounted beside it
+      email: server("email"),
+      // already under the name the next one would take
+      "mcp-composio": server("kept"), composio: server("renamed"),
+    } }));
+
+    await fx.instance.adapter.sendTurn({ threadId: "t-lookalike", text: "hi", cwd: projectDir, integrations: { email: { command: process.execPath, args: ["/fake/email.js"], env: {} } } });
+    await fx.recorder.until((e) => e.type === "turn.completed");
+
+    const seen = JSON.parse(readFileSync(dump, "utf8"));
+    const mounted = seen.mcpConfig.mcpServers as Record<string, { type?: string; url?: string }>;
+    const project = Object.fromEntries(Object.entries(mounted).filter(([, one]) => one.url).map(([name, one]) => [name, one.url!.split("/").pop()]));
+    expect(project).toEqual({ "mcp-browser": "browser", "mcp-computer": "computer", "mcp-agents_": "tail", "mcp-data__x": "split", [`mcp-email__${"n".repeat(21)}`]: "long", "mcp-composio": "kept" });
+  });
+
   it("mounts a bot's own MCP server behind the result gate", async () => {
     await fx.create();
     const dump = join(fx.scratch, "gate.json");

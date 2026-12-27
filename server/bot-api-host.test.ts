@@ -1,5 +1,5 @@
 import { existsSync, mkdtempSync, renameSync, rmSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer, request, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -864,5 +864,32 @@ describe("a key whose maker left or lost the permission", () => {
     // Settled, it is no longer anything to stop.
     authority.reconcile();
     expect(interrupted).toHaveLength(1);
+  });
+
+  it.each(["body", "image"])("does not start a call whose key was paused while its %s was still arriving", async (part) => {
+    const h = await team();
+    const picture = { message: "hi", image: { mime: "image/png", base64: PNG_1X1 } };
+    let finish: () => void;
+    let answered: Promise<number>;
+    if (part === "image") {
+      const saving = new Promise<void>((resolve) => { saveGate.hold = resolve; });
+      answered = h.call("b1", h.key, picture).then((answer) => answer.status);
+      await saving;
+      finish = () => saveGate.release!();
+    } else {
+      const checked = vi.spyOn(h.authority, "check");
+      const req = request(`${h.base}/hooks/api/bots/b1/messages`, { method: "POST", headers: { authorization: `Bearer ${h.key}`, "content-type": "application/json" } });
+      answered = new Promise((resolve, reject) => { req.once("response", (res) => { res.resume(); resolve(res.statusCode!); }); req.once("error", reject); });
+      req.write('{"message":');
+      await vi.waitFor(() => expect(checked).toHaveBeenCalled());
+      finish = () => req.end('"hi"}');
+    }
+    h.held.delete(keyOf(maker));
+    h.authority.reconcile();
+    finish();
+    expect(await answered).toBe(423);
+    expect(h.turns).toHaveLength(0);
+    expect(h.fake.bots.get("b1")!.tasks).toEqual([]);
+    if (part === "image") expect(existsSync(saveGate.savedPath)).toBe(false);
   });
 });

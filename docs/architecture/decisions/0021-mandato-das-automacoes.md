@@ -1,5 +1,7 @@
 # ADR 0021 — Mandato das automações: o que roda sozinho é autorizado antes
 
+> **Emendada pela [ADR 0036](0036-demanda-retomada-pelo-servidor.md)** (2026-12-27, mudança 2026-12-27-81), item 7.2: a espera e o retorno marcados por uma pessoa levam a autoridade dela, conferida na hora, e nunca abrem cartão; o que pediria aprovação deixa a demanda aguardando autorização. Os marcados por um turno de automação continuam com o mandato dela. Vale a partir da entrega que a implementa. O texto original não muda.
+
 | Campo | Valor |
 | --- | --- |
 | Estado | accepted |

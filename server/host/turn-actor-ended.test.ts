@@ -33,3 +33,15 @@ describe("an ended turn's asker", () => {
     expect(actors.endedRequester("room", "never seen")).toBeNull();
   });
 });
+
+it("names a conversation's latest turn: its own key, and the person or the automation it acts for", () => {
+  const actors = createTurnActors({ lines: () => [], root: () => undefined, handedFor: () => undefined });
+  expect(actors.latestTurn("room")).toBeNull();
+  actors.registerTurnActor("room", "first", { kind: "person", person: ANA });
+  const first = actors.latestTurn("room")!;
+  expect(first).toMatchObject({ person: ANA });
+  expect(first.key).not.toContain("room");
+  actors.registerTurnActor("room", "second", { kind: "handoff", from: { kind: "author", person: BIA, item: "r1" } });
+  expect(actors.latestTurn("room")).toMatchObject({ person: BIA, automation: "r1" });
+  expect(actors.latestTurn("room")!.key).not.toBe(first.key);
+});

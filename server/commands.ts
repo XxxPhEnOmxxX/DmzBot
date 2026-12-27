@@ -31,8 +31,13 @@ export function runCommand<T>(command: Command, apply: () => T, now: () => numbe
 /** Far beyond the life of any turn: a repeat that arrives later than this applies again. */
 const COMMAND_RECEIPT_RETENTION_MS = 30 * 24 * 60 * 60_000;
 
+/** Runs at the start and on a timer, where a throw would close the server: a failure waits for the next round. */
 export function pruneCommandReceipts(now: number = Date.now()): void {
-  deleteCommandReceiptsBefore(now - COMMAND_RECEIPT_RETENTION_MS);
+  try {
+    deleteCommandReceiptsBefore(now - COMMAND_RECEIPT_RETENTION_MS);
+  } catch (error) {
+    console.error("could not expire the old command receipts:", error instanceof Error ? error.message : error);
+  }
 }
 
 export function commandReceipt<T = unknown>(kind: string, key: string): CommandReceipt<T> | null {
