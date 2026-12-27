@@ -11,6 +11,9 @@ export interface WakeTurn {
   origin: WorkOrigin;
   /** Nobody asked for what it is for. */
   unattended: boolean;
+  /** Whose authority it has when an automation began it (demands/authority.ts); else the person's. */
+  automation?: string;
+  person?: string;
   /** The demands its execution carries, once: a second execution of the same turn is no other wake. */
   take(): string[];
   /** Its execution began. */
@@ -30,6 +33,7 @@ export interface DemandWakesDeps {
   /** Words that came through a messenger are in this conversation. */
   fromMessenger(thread: string): boolean;
   handedByMessenger(demand: Demand): boolean;
+  automationOf(demand: Demand): string | undefined;
   /** What one conversation read from outside counts as read in the other. */
   inherit(from: string, to: string): void;
   markOutside(thread: string): void;
@@ -100,7 +104,8 @@ export function createDemandWakes(deps: DemandWakesDeps) {
       let begun = false, tell = (): void => {};
       const began = new Promise<void>((resolve) => { tell = () => { begun = true; resolve(); }; });
       const ids = demands.map(({ id }) => id);
-      const wake: WakeTurn = { origin, unattended: origin.kind !== "user", take: () => { tell(); return ids.splice(0); }, began: () => tell() };
+      const automation = deps.automationOf(demands[0]!), person = demands[0]!.person;
+      const wake: WakeTurn = { ...(automation === undefined ? {} : { automation }), ...(person === null ? {} : { person }), origin, unattended: origin.kind !== "user", take: () => { tell(); return ids.splice(0); }, began: () => tell() };
       const turn = at.room !== undefined ? deps.startRoom(bot, { ...at, room: at.room }, prompt, wake) : deps.startDirect(bot, at, prompt, wake);
       await Promise.race([began, turn]);
       if (begun) { turn.catch(() => {}); return; }

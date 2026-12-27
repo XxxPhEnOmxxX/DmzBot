@@ -254,8 +254,8 @@ it("keeps with what a room and a bot outside it still owe the line it came from,
       demands.addRun(again.id, run.id, at);
     }));
     expect(await started(`Again: ${title}`)).toBe(at);
-    // A woken turn acts for nobody, which refuses first; what the line itself refuses is the same.
-    expect((await tries(at, who)).map((answer, n) => [[COMMON, SOUL][n], "serverError.agents.permission"].includes(answer as string))).toEqual([true, true]);
+    // It has the authority of the channel's own person, and that opens nothing the line closes.
+    expect(await tries(at, who)).toEqual([COMMON, SOUL]);
     writeFileSync(gate, "finish");
     await quiet();
   }

@@ -215,3 +215,36 @@ describe("a call of a person's own MCP server with nobody watching (2026-12-13-1
     expect(call(own(), "COMPOSIO_SEARCH_TOOLS")).toBe("Not allowed.");
   });
 });
+
+describe("the door of a turn the server woke a bot for", () => {
+  function woken(cards: string[], answer: MandateAnswer = refused) {
+    const ask = vi.fn((action: ActionAsk): MandateAnswer => (cards.includes(action.tool) ? answer : { kind: "allow" })), needsPerson = vi.fn();
+    const unattended = () => ({ override: () => undefined, woken: { opensCard: ({ tool }: ActionAsk) => cards.includes(tool), needsPerson } });
+    return { ask, needsPerson, gate: createMandateGate({ mandates: { unattended, ask }, generationOf: () => "g", roomOf: () => "room", triggerKind: () => "webhook" }) };
+  }
+  const mail = (to: string) => ({ ...send, args: { to } });
+
+  it("asks about a call of several as one, so its yes is for all of them", () => {
+    const f = woken(["GMAIL_SEND_EMAIL"]);
+    expect(f.gate.calls(turn, [read, mail("a"), mail("b")])).toEqual({ ok: false, text: "Not allowed." });
+    expect(f.ask).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(f.ask.mock.calls[0]![0].args)).toMatch(/GMAIL_FETCH_EMAILS.*"a".*"b"/);
+  });
+
+  it("asks a call of one as it is, and says when it asks right before it goes", () => {
+    const f = woken(["GMAIL_SEND_EMAIL"], { kind: "allow" });
+    expect(f.gate.calls(turn, [mail("a")])).toEqual({ ok: true });
+    expect(f.gate.calls(turn, [mail("a")], true)).toEqual({ ok: true });
+    expect(f.ask.mock.calls.map(([one]) => [one.args, one.again])).toEqual([[{ to: "a" }, undefined], [{ to: "a" }, true]]);
+  });
+
+  it("holds what only a card of the person's does, and says so", () => {
+    const f = woken([]);
+    for (const [path, body] of [["bot-deletion-requests", {}], ["skills/stage", { action: "import" }], ["agent-links", { action: "invite" }]] as const) {
+      expect(f.gate.route(turn, `/api/internal/${path}`, body), path).toMatch(/ask them to write here/);
+    }
+    expect(f.needsPerson).toHaveBeenCalledTimes(3);
+    expect(f.gate.route(turn, "/api/internal/agent-links", { action: "list" })).toBeNull();
+    expect(f.gate.route(turn, "/api/internal/profile-requests", {})).toBeNull();
+  });
+});

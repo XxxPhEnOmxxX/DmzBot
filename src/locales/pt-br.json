@@ -9391,6 +9391,7 @@
   "server.automations.mandate.grant": "dar acesso",
   "server.automations.mandate.native": "rodar comandos, mexer em arquivos e usar o navegador",
   "server.automations.mandate.refusedRow": "Recusado (ninguém está acompanhando): {what}",
+  "server.demands.waitsForYes": "Aguardando um sim: {what}",
   "server.automations.mandate.nothing": "nada além de ler e responder",
   "server.automations.mandate.pageDays": "{days} dias",
   "server.automations.mandate.pageNoDate": "sem prazo",

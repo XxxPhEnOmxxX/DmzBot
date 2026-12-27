@@ -227,6 +227,14 @@ about the same way, all but `screenshot` and `get_screen_size`. Pi's question
 about a custom MCP server is judged by the tool's class, not as a command, and
 carries the call's arguments, so a yes to one call does not stand for another.
 
+A turn the server starts to go on with what a bot owes a person (a demand,
+[ADR 0036](architecture/decisions/0036-demanda-retomada-pelo-servidor.md); behind `features.singleLine`) has nobody watching either,
+and runs at the bot's level with that person's authority as it is then. What
+would have opened a card is refused and waits, with no end, for the yes of that
+person: one action at a time for each demand, kept without its arguments. The
+yes lets that same action through once. When an automation asked for the work,
+its mandate decides, as above.
+
 ### Approvals relayed by another bot, a webhook or an outside page
 
 An approval only counts when the person gives it to the bot that acts. Every

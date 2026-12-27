@@ -28,7 +28,7 @@ function world(more: Partial<DemandWakesDeps> = {}) {
       createTask: (_bot: string, title: string, _activate: boolean, _project: undefined, openedBy: object) => { const task = { threadId: `new-${++made}`, title, openedBy }; tasks.set(task.threadId, task); return task; },
     } as unknown as DemandWakesDeps["store"],
     conversationOf: (person) => { const thread = `main-${person}`; tasks.set(thread, { threadId: thread }); return thread; },
-    reaches: () => true, readsRoom: () => true, fromMessenger: (thread) => byMessenger.has(thread), handedByMessenger: () => false,
+    reaches: () => true, readsRoom: () => true, fromMessenger: (thread) => byMessenger.has(thread), handedByMessenger: () => false, automationOf: ({ origin }) => (origin.kind === "routine" ? origin.ref : undefined),
     inherit: (from, to) => { inherited.push([from, to]); }, markOutside: () => {},
     startDirect: async (...args) => { direct.push(args); args[3].began(); }, startRoom: async (...args) => { room.push(args); args[3].began(); }, ...more,
   });

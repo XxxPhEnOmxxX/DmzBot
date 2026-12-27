@@ -27,14 +27,17 @@ const pendingSchema = z.object({
   told: z.boolean().optional(),
   /** A public link waiting: the yes publishes the copy frozen under this request. */
   page: z.object({ pageId: z.string(), requestId: z.string() }).optional(),
-  subject: z.object({ kind: z.enum(["routine", "webhook", "app", "channel", "external-agent", "group", "link"]), id: z.string() }),
+  subject: z.object({ kind: z.enum(["routine", "webhook", "app", "channel", "external-agent", "group", "link", "demand"]), id: z.string() }),
+  /** Every demand it is for, when the server woke the bot for more than one; `subject` is the first. */
+  demands: z.array(z.string()).optional(),
   responsible: z.string(),
   runId: z.string().optional(),
   /** Why it was outside: what a "no" answers. */
-  reason: z.enum(["outside-mandate", "responsible-lacks", "bot-rule"]),
+  reason: z.enum(["outside-mandate", "responsible-lacks", "bot-rule", "asks-first"]),
   state: z.enum(["waiting", "allowed", "refused", "expired"]),
   at: z.number(),
-  expiresAt: z.number(),
+  /** Absent where it waits with no end. */
+  expiresAt: z.number().optional(),
 });
 export type PendingAction = z.infer<typeof pendingSchema>;
 

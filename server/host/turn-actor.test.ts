@@ -363,3 +363,38 @@ describe("a turn asked for through a messenger", () => {
     expect(["g", "g+", "g++"].map((turn) => turns.throughMessenger("t", turn))).toEqual([false, true, true]);
   });
 });
+
+describe("a turn the server woke a bot for", () => {
+  const nodes = { child: { id: "child", rootId: "g1", root: "t" } };
+
+  it("is told apart, with what it hands on, and still acts for the person or the automation it is for", () => {
+    const turns = world({ nodes, authors: { c1: DIEGO } });
+    turns.directTurn("t", "g1", request("g1", { origin: handedFor(ANA) }), { wake: {} });
+    turns.directTurn("t2", "g2", undefined, { workId: "child" });
+    expect([turns.woken("t", "g1"), turns.woken("t2", "g2")]).toEqual([true, true]);
+    expect([turns.turnActorOf("t", "g1"), turns.askersOf("t2", "g2"), turns.byAutomation("t", "g1")]).toEqual([ANA, [ANA], false]);
+    turns.directTurn("t3", "g3", request("g3", { origin: { kind: "outside", event: true } }), { wake: { automation: "c1" } });
+    expect([turns.woken("t3", "g3"), turns.byAutomation("t3", "g3"), turns.automationOf("t3", "g3"), turns.turnActorOf("t3", "g3")]).toEqual([true, true, "c1", DIEGO]);
+  });
+
+  it("is no other turn: neither the person's next one there, nor work a person's turn handed on", () => {
+    const turns = world({ nodes, threads: { t: [said("m", ANA)] } });
+    turns.directTurn("t", "g0", request("g0", { origin: handedFor(ANA) }), { wake: {} });
+    turns.directTurn("t", "g1", request("g1", { messageId: "m" }), {});
+    turns.directTurn("t2", "g2", undefined, { workId: "child" });
+    expect([turns.woken("t", "g1"), turns.woken("t2", "g2"), turns.woken("t", "none")]).toEqual([false, false, false]);
+  });
+
+  it("is known by what is saved with the work once the first turn is gone", () => {
+    const turns = createTurnActors({ lines: () => [], root: () => undefined, handedFor: () => ANA, routineAuthor: (id) => (id === "c1" ? DIEGO : undefined),
+      wokenWork: (workId) => (workId === "a" ? {} : workId === "b" ? { automation: "c1" } : undefined) });
+    for (const id of ["a", "b", "c"]) turns.directTurn("t", id, undefined, { workId: id });
+    expect(["a", "b", "c"].map((id) => [turns.woken("t", id), turns.turnActorOf("t", id), turns.automationOf("t", id)])).toEqual([[true, ANA, undefined], [true, DIEGO, "c1"], [false, ANA, undefined]]);
+  });
+
+  it("acts for nobody in a room, and is still held to what its person may let a bot do", () => {
+    const turns = world();
+    turns.roomTurn("t", "g1", { wake: { person: ANA } });
+    expect([turns.woken("t", "g1"), turns.turnActorOf("t", "g1"), turns.askersOf("t", "g1")]).toEqual([true, null, [ANA]]);
+  });
+});
