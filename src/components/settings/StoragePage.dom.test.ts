@@ -56,6 +56,7 @@ async function openSettings({ storage, config = CONFIG, section = "overview", bo
     "/api/instances": { instances: [] }, "/api/config": config, "/api/auth/session": SESSION,
     "/api/routines": { routines: [], runs: [] },
     "/api/webhooks": { webhooks: [], attempts: [] }, "/api/bots": { bots, groups: [] }, "/api/identity/me": me,
+    "/api/server/disk": { level: "full", usedPercent: 96, totalBytes: 100 * GB, freeBytes: 4 * GB, at: 1 },
   };
   vi.stubGlobal("EventSource", FixtureEventSource);
   vi.stubGlobal("fetch", (input: string | URL | Request, init?: RequestInit) => {
@@ -96,6 +97,7 @@ describe("who gets Settings → Storage", () => {
     expect(document.querySelector("[data-settings-page-body='storage']")).not.toBeNull();
     expect(document.querySelector("[data-storage-summary]")?.getAttribute("data-band")).toBe("near");
     expect(document.querySelector("[data-storage-bot]")?.textContent).toBe("DmzBot7 GB");
+    expect(document.querySelector("[data-disk-level]")?.textContent).toContain("new files are being refused");
     // Seeing it here is what keeps the sidebar's line for this band away.
     expect(localStorage.getItem("dmzbot.storageNotice.seen.v1:server:env-a")).toBe("near");
     expect(localStorage.getItem("dmzbot.storageNotice.seen.v1")).toBeNull();
