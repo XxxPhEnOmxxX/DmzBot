@@ -469,7 +469,7 @@ it("adds no push for answering reports that waited, about failures the person al
 it("keeps a report that waited quiet through the work it hands on, when the person already heard of the failure", async () => {
   const { api, control, file, dump, messages, useCli, incidentsThread, pushes, close, coordinate } = await launch();
   try {
-    // One thread at a time per bot: a Chief busy anywhere makes a report wait.
+    // One piece of work at a time per bot: a Chief at work outside its main chat makes a report wait.
     await api("PATCH", "/api/config", { threads: { maxConcurrentPerBot: 1 } });
     const chief = (await control(["new-bot", "--name", "Clive", "--section", "Ops"])).bot;
     const ben = (await control(["new-bot", "--name", "Ben", "--section", "Ops"])).bot;
@@ -479,14 +479,15 @@ it("keeps a report that waited quiet through the work it hands on, when the pers
     await useCli('"slow"');
     const watch = await pushes();
     try {
-      await control(["send", "--bot", chief.id, "--text", "Plan the offsite."]);
-      await dump(chief.activeTaskId);
+      const offsite = (await api("POST", `/api/bots/${chief.id}/tasks`, { title: "Offsite" }, undefined, 201)).task.threadId as string;
+      await control(["send", "--bot", chief.id, "--task", offsite, "--text", "Plan the offsite."]);
+      await dump(offsite);
       await control(["send", "--bot", ben.id, "--text", "Draft the vendor letter."]);
       const incidents = (await incidentsThread(chief.id)).threadId;
       await expect.poll(async () => (await messages(incidents)).some((m) =>
         m.kind === "activity" && (m.tool?.name ?? "").startsWith("Ben hit a problem: its run in its thread #Draft the vendor letter. could not start")), { timeout: 20_000 }).toBe(true);
 
-      writeFileSync(file(chief.activeTaskId, "gate"), "finish");
+      writeFileSync(file(offsite, "gate"), "finish");
       await expect.poll(async () => JSON.stringify((await dump(incidents)).prompt), { timeout: 20_000 }).toContain("Ben's run in its thread #Draft the vendor letter. could not start");
       const token = (await dump(incidents)).mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
       const handed = await api("POST", "/api/internal/coordinate-bots", { botIds: [dan.id], message: "Draft the vendor letter; Ben could not start." }, token);

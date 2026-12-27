@@ -1126,6 +1126,8 @@ it("offers the results again when the provider reports an API error instead of a
 
 it("does not hand the model a queued follow-up that a restart recovered with an unknown outcome", () => fixture(async (f) => {
   await f.api("/api/config", { threads: { maxConcurrentPerBot: 1 } }, "PATCH");
+  // A person's main chat takes no slot: with another conversation as the main one, the first is work that does.
+  await f.api(`/api/bots/${f.chief.id}`, { mainThreadChoice: (await f.api(`/api/bots/${f.chief.id}/tasks`, { title: "Main chat" })).task.threadId }, "PATCH");
   const other = (await f.api(`/api/bots/${f.chief.id}/tasks`, { title: "Second conversation" })).task.threadId;
   f.plan[f.chief.id] = { turns: [{ reply: "Noted." }, { readyFile: f.gate("hold-ready"), reply: "Held", gateFile: f.gate("hold") }, { reply: "never", gateFile: f.gate("never") }] };
   await f.send("Warm up.", other);

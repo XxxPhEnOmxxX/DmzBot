@@ -25,6 +25,11 @@ async function pair(session: Session, chiefName: string, peerName: string) {
 }
 const send = (api: NonNullable<Session["api"]>, botId: string, threadId: string, text: string) =>
   ok(api, "POST", `/api/bots/${botId}/messages`, { threadId, text });
+/** A person's main chat takes no slot: made another conversation, it leaves the bot's first one as work that does. */
+const mainChatApart = async (api: NonNullable<Session["api"]>, botId: string) => {
+  const { task } = await ok(api, "POST", `/api/bots/${botId}/tasks`, { title: "Main chat" });
+  await ok(api, "PATCH", `/api/bots/${botId}`, { mainThreadChoice: task.threadId });
+};
 const expireApprovals = async (session: Session, answers: any[], id: string) => {
   const marker = join(session.info.dataDir, "expire-approvals");
   writeFileSync(marker, "expire");
@@ -40,10 +45,12 @@ it("holds coordinated work behind a peer's approval only while that card holds i
   try {
     const { api, models, chief, peer } = await pair(session, "Mailbox Chief", "Mailbox Peer");
     const peerMain: string = peer.threadId;
+    await mainChatApart(api, peer.id);
     await ok(api, "PATCH", `/api/bots/${peer.id}/tasks/${peerMain}`, { approvalMode: "ask" });
     await send(api, peer.id, peerMain, "Hold this review until I approve the check.");
     const answers = await ask(session, sockets, models[1]!, "mailbox-approval");
     const stateOf = async (id: string) => (await botsOf(api)).find((bot) => bot.id === id);
+    const shown: string = (await stateOf(peer.id)).threadId;
     await expect.poll(async () => (await stateOf(peer.id)).activity).toBe("waiting-on-you");
     // One thread per bot: the card's thread holds the peer's only slot.
     await ok(api, "PATCH", "/api/config", { threads: { maxConcurrentPerBot: 1 } });
@@ -103,7 +110,7 @@ it("holds coordinated work behind a peer's approval only while that card holds i
       return !current.busy && (await chiefMessages()).some((message: any) =>
         message.from?.botId === peer.id && message.roomRequest?.id === requestId && message.roomRequest.phase === "result");
     }, { timeout: 20_000 }).toBe(true);
-    expect((await stateOf(peer.id)).threadId).toBe(peerMain);
+    expect((await stateOf(peer.id)).threadId).toBe(shown);
     expect((await threadMessages(api, peerMain)).some((message: any) => message.text?.includes("MAILBOX_REVIEW"))).toBe(false);
     const targetMessages = await threadMessages(api, peerThread);
     expect(targetMessages.filter((message: any) => message.roomRequest?.id === requestId && message.roomRequest.phase === "request")).toHaveLength(1);
@@ -211,6 +218,7 @@ it("ends a one-way notice whose recipient thread was deleted before it started, 
     const stateOf = async (id: string) => (await botsOf(api)).find((bot) => bot.id === id);
     // One slot, held by the recipient's own turn, so the notice queues.
     await ok(api, "PATCH", "/api/config", { threads: { maxConcurrentPerBot: 1 } });
+    await mainChatApart(api, recipient.id);
     await send(api, recipient.id, recipient.threadId, "Hold the recipient's slot.");
     await expect.poll(async () => (await stateOf(recipient.id)).busy, { timeout: 15_000 }).toBe(true);
     await send(api, sender.id, sender.threadId, "Prepare independent work.");

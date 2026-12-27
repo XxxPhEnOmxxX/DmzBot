@@ -29,6 +29,7 @@ import {
   type SteerStore,
 } from "./steer-queue.ts";
 import type { BotRecord, Message } from "./store.ts";
+import { noteWorkWaiting, onWorkWaiting } from "./waiting-order.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
@@ -584,6 +585,35 @@ describe("steer-queue module", () => {
     drainSteeredMessages(store, run, blocked);
     expect(run).toHaveBeenCalledTimes(1);
     expect(store.messages.map((message) => message.text)).toEqual(["after handshake"]);
+  });
+
+  it("starts the most urgent waiting work first, then the nearest deadline, then the oldest, in the order each reads its place", () => {
+    const threads = ["w-young", "w-old", "w-due", "w-urgent"], at = Date.now();
+    const store = fakeStore(threads.map((threadId) => fakeBot("bot-order", threadId, false)));
+    const queue = (threadId: string, options: Parameters<typeof queueSteeredMessage>[3]) => queueSteeredMessage("bot-order", threadId, threadId, { reason: "capacity", ...options });
+    queue("w-young", { queuedAt: at - 1_000 });
+    queue("w-old", { queuedAt: at - 9_000 });
+    queue("w-due", { queuedAt: at, dueAt: at + 60_000 });
+    queue("w-urgent", { queuedAt: at, urgent: true });
+    restoreSteeredMessages();
+    expect(["w-urgent", "w-due", "w-old", "w-young"].map((threadId) => queuedThreadPosition("bot-order", threadId))).toEqual([1, 2, 3, 4]);
+    const ran: string[] = [];
+    drainSteeredMessages(store, (_botId, threadId) => { ran.push(threadId); });
+    expect(ran).toEqual(["w-urgent", "w-due", "w-old", "w-young"]);
+  });
+
+  it("tells once that work waits for a place, also after a restart and however often the queue is looked at", () => {
+    const heard = vi.fn(), off = onWorkWaiting(heard), store = fakeStore([fakeBot("bot-told", "t-told", false), fakeBot("bot-told", "t-own-turn", false)]);
+    try {
+      const waiting = queueSteeredMessage("bot-told", "t-told", "one", { reason: "capacity" });
+      queueSteeredMessage("bot-told", "t-own-turn", "two");
+      expect(heard.mock.calls).toEqual([[{ thread: "t-told", line: null }]]);
+      restoreSteeredMessages();
+      const seen: string[] = [];
+      for (let pass = 0; pass < 3; pass++) drainSteeredMessages(store, vi.fn(), (_bot, threadId, head) => { noteWorkWaiting(head.messageId, { thread: threadId, line: null }); seen.push(head.messageId); return true; });
+      expect(seen).toContain(waiting.id);
+      expect(heard.mock.calls).toEqual([[{ thread: "t-told", line: null }], [{ thread: "t-own-turn", line: null }]]);
+    } finally { off(); drainSteeredMessages(fakeStore([]), vi.fn()); }
   });
 
   it("does not append a queued user message until drain", () => {

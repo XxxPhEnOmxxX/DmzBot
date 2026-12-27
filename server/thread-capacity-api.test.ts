@@ -1,5 +1,5 @@
 // Real provider processes with independent per-thread gates, under the disposable-home launcher.
-import { existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
@@ -59,13 +59,14 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
     const created = await api("POST", "/api/bots", { name: "Capacity fixture", modelSelection: { instanceId: "claude", model } });
     expect(created.status).toBe(201);
     const bot = created.body.bot;
-    const threads = [bot.threadId as string];
-    for (let i = 1; i < count; i++) {
+    // The first conversation is the person's main chat, which takes no slot: the work runs in the others.
+    const threads: string[] = [];
+    for (let i = 0; i < count; i++) {
       const createdTask = await api("POST", `/api/bots/${bot.id}/tasks`, { title: `Capacity thread ${i + 1}` });
       expect(createdTask.status).toBe(201);
       threads.push(createdTask.body.task.threadId);
     }
-    return { botId: bot.id as string, threads };
+    return { botId: bot.id as string, main: bot.threadId as string, threads };
   };
   const capabilityStatus = async (launched: any) => {
     const response = await fixtureFetch(`${fixture.info.url}/api/internal/agents`, {
@@ -125,7 +126,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
 
   it("keeps a saved limit, runs ten real turns after raising the limit, and safely queues and cancels overflow", async () => {
     expect((await api("GET", "/api/config")).body.threads).toEqual({ maxConcurrentPerBot: 3 });
-    for (const maxConcurrentPerBot of [0, 17, 1.5, "2", null]) {
+    for (const maxConcurrentPerBot of [0, 21, 1.5, "2", null]) {
       expect((await api("PATCH", "/api/config", { threads: { maxConcurrentPerBot } })).status).toBe(400);
     }
     expect((await api("GET", "/api/config")).body.threads.maxConcurrentPerBot).toBe(3);
@@ -232,7 +233,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
 
   it("runs the person's message in the main chat at once while task threads hold every slot", async () => {
     await limit(1);
-    const { botId, threads: [main, task] } = await botWithThreads(2);
+    const { botId, main, threads: [task] } = await botWithThreads(1);
     expect((await send(botId, main, "MAIN_WARM_UP")).body.queued).toBeUndefined();
     await dump(main);
     finish(main);
@@ -248,11 +249,17 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
       await expect.poll(async () => (await api("GET", "/api/routines")).body.runs.find((entry: any) => entry.id === run.id)?.status, { timeout: 15_000 }).toBe("running");
       expect(await busyThreads(botId)).toHaveLength(1);
       expect((await send(botId, task, "TASK_THREAD_WAITS")).body).toMatchObject({ queued: true, reason: "capacity", threadId: task });
+      rmSync(threadFile(main, "gate"), { force: true });
       const direct = await send(botId, main, "MAIN_CHAT_RUNS");
       expect(direct.status).toBe(202);
       expect(direct.body.queued).toBeUndefined();
       await expect.poll(() => busyThreads(botId), { timeout: 10_000 }).toContain(main);
       expect(await busyThreads(botId)).not.toContain(task);
+      // The routine's end frees the one slot while the main chat still answers: the answer holds no work back.
+      const { threadId: runThread } = (await api("GET", "/api/routines")).body.runs.find((entry: any) => entry.id === run.id);
+      finish(runThread);
+      await expect.poll(() => busyThreads(botId), { timeout: 15_000 }).toContain(task);
+      expect(await busyThreads(botId)).toContain(main);
     } finally {
       for (const threadId of await busyThreads(botId)) finish(threadId);
       await api("DELETE", `/api/routines/${routineId}`).catch(() => undefined);
@@ -414,8 +421,8 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
 
   it("drains a person's queued message beside the bot's room turn, so a newer send cannot overtake it", async () => {
     await limit(1);
-    const { botId, threads } = await botWithThreads(3);
-    const [, first, second] = threads;
+    const { botId, threads } = await botWithThreads(2);
+    const [first, second] = threads;
     const createdRoom = await api("POST", "/api/groups", {
       name: "Queued overlap room",
       memberIds: [botId],
