@@ -134,8 +134,8 @@ function ServerEngineInstall({ instance, mode, command, quiet = false }: { insta
         type="button"
         disabled={busy}
         onClick={() => void run()}
-        className={cn("flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-[13px] font-semibold disabled:cursor-wait disabled:opacity-70",
-          quiet ? "bg-control text-ink hover:bg-raised-hover" : "ui-button-primary bg-accent text-white hover:brightness-110")}
+        className={cn("flex w-full items-center justify-center gap-2",
+          quiet ? "rounded-lg bg-control px-3 py-2 text-[13px] font-semibold text-ink hover:bg-raised-hover disabled:cursor-wait disabled:opacity-70" : "ui-button ui-button-primary")}
       >
         {busy ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
         {busy
@@ -406,7 +406,7 @@ function ManagedEngineSetup({ instance, signInOnly, autoStart = false, onDone }:
           disabled={busy !== null || installing}
           aria-busy={installing}
           onClick={() => void install()}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:cursor-wait disabled:opacity-70"
+          className="ui-button ui-button-primary flex w-full items-center justify-center gap-2"
         >
           {installing ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
           {installing ? installLine : instance.driverKind === "antigravityAgent"
@@ -432,7 +432,7 @@ function ManagedEngineSetup({ instance, signInOnly, autoStart = false, onDone }:
         type="button"
         disabled={waiting}
         onClick={() => void signIn()}
-        className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:cursor-wait disabled:opacity-70"
+        className="ui-button ui-button-primary flex w-full items-center justify-center gap-2"
       >
         {busy === "signin" ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
         {busy === "signin"

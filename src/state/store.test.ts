@@ -1336,6 +1336,14 @@ describe("routine receipt retention", () => {
     expect(ready.routines).toEqual([]);
   });
 
+  it("distinguishes a failed webhooks load from having none and recovers on hydration", () => {
+    expect(initialState.webhooksLoadState).toBe("loading");
+    const failed = reducer(initialState, { type: "webhooksLoadFailed" });
+    expect(failed.webhooksLoadState).toBe("error");
+    const ready = reducer(failed, { type: "webhooksHydrated", webhooks: [], attempts: [], ingress: { available: true } as never });
+    expect(ready.webhooksLoadState).toBe("ready");
+  });
+
   const run = (id: string, scheduledFor: number, status: RoutineRun["status"]): RoutineRun => ({
     id,
     routineId: "routine",

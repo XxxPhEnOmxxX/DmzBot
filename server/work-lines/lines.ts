@@ -1,0 +1,100 @@
+// The lines of work of a server (ADR 0034): one for each bot and key, with the conversations that are its sessions. What
+// is isolated belongs to the line, so this registry is what says which conversations share it.
+import { randomUUID } from "node:crypto";
+
+import { openWorkLinesDb } from "./db.ts";
+
+export type LineOrigin = "person" | "room" | "item" | "contact" | "group";
+export type Outcome = "done" | "handed-over" | "failed" | "cancelled";
+
+export interface LineKey {
+  bot: string;
+  origin: LineOrigin;
+  /** Where the key comes from: a channel's id, for one. The same key in two sources is two keys. */
+  source: string;
+  /** Null: a line of its own at every call. */
+  ref: string | null;
+}
+export interface Line extends LineKey { id: string; label: string | null; createdAt: number }
+export interface LineSession {
+  thread: string;
+  /** The session that passed the conversation to this one. */
+  from: string | null;
+  openedAt: number;
+  endedAt: number | null;
+  outcome: Outcome | null;
+  /** The line it was handed over to. */
+  to: string | null;
+}
+
+/** What a channel's keyed reference looks like (event-channels/seal.ts). */
+const KEYED = /^[\w-]{43}$/;
+const FROM_OUTSIDE: ReadonlySet<LineOrigin> = new Set(["item", "contact", "group"]);
+
+export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () => number } = {}) {
+  const { db, transaction } = openWorkLinesDb(dataDir);
+  const LINE = "id, bot, origin, source, ref, label, created_at AS createdAt";
+  const rows = {
+    keyed: db.prepare(`SELECT ${LINE} FROM lines WHERE bot = ? AND origin = ? AND source = ? AND ref = ?`),
+    one: db.prepare(`SELECT ${LINE} FROM lines WHERE id = ?`),
+    add: db.prepare("INSERT INTO lines (id, bot, origin, source, ref, label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"),
+    label: db.prepare("UPDATE lines SET label = ? WHERE id = ?"),
+    ofThread: db.prepare(`SELECT ${LINE.replace("id,", "lines.id,")} FROM lines JOIN sessions ON sessions.line = lines.id WHERE sessions.thread = ?`),
+    ofBot: db.prepare(`SELECT ${LINE} FROM lines WHERE bot = ? ORDER BY rowid`),
+    drop: db.prepare("DELETE FROM lines WHERE id = ? AND NOT EXISTS (SELECT 1 FROM sessions WHERE sessions.line = lines.id)"),
+    open: db.prepare("INSERT INTO sessions (thread, line, came_from, opened_at) VALUES (?, ?, ?, ?)"),
+    end: db.prepare("UPDATE sessions SET ended_at = ?, outcome = ?, to_line = ? WHERE thread = ? AND ended_at IS NULL"),
+    forget: db.prepare("DELETE FROM sessions WHERE thread = ? RETURNING line"),
+    sessions: db.prepare("SELECT thread, came_from AS \"from\", opened_at AS openedAt, ended_at AS endedAt, outcome, to_line AS \"to\" FROM sessions WHERE line = ? ORDER BY rowid"),
+  };
+  const lineOf = (row: unknown): Line | null => row ? { ...(row as Line) } : null;
+  const lineOfThread = (thread: string): Line | null => lineOf(rows.ofThread.get(thread));
+
+  return {
+    /** The line of this key, made at its first use. `label` is the kind the configuration gives it now. */
+    lineFor({ bot, origin, source, ref, label }: LineKey & { label?: string }): Line {
+      // Security: the key itself is never written, nor said back.
+      if (ref !== null && FROM_OUTSIDE.has(origin) && !KEYED.test(ref)) throw new Error("A line from outside takes a keyed reference, never the key itself.");
+      return transaction(() => {
+        const found = ref === null ? null : lineOf(rows.keyed.get(bot, origin, source, ref)), named = label ?? null;
+        if (found) {
+          if (found.label !== named) rows.label.run(named, found.id);
+          return { ...found, label: named };
+        }
+        const line: Line = { id: randomUUID(), bot, origin, source, ref, label: named, createdAt: now() };
+        rows.add.run(line.id, bot, origin, source, ref, named, line.createdAt);
+        return line;
+      });
+    },
+    line: (id: string): Line | null => lineOf(rows.one.get(id)),
+    lineOfThread,
+    linesOf: (bot: string): Line[] => rows.ofBot.all(bot).map((row) => lineOf(row)!),
+    /** Oldest first. */
+    sessionsOf: (line: string): LineSession[] => (rows.sessions.all(line) as unknown as LineSession[]).map((row) => ({ ...row })),
+    /** `from`: the session, of another bot, that passed the conversation to this one. Asked again for the same line, it changes nothing. */
+    openSession(line: string, thread: string, from?: string): void {
+      transaction(() => {
+        const has = lineOfThread(thread);
+        if (has?.id === line) return;
+        if (has) throw new Error("This conversation is already a session of another line.");
+        if (!rows.one.get(line)) throw new Error("There is no such line of work.");
+        rows.open.run(thread, line, from ?? null, now());
+      });
+    },
+    /** `to`: the line that goes on, when it is handed over. The first outcome of a session stays. */
+    endSession(thread: string, outcome: Outcome, to?: string): void {
+      if ((outcome === "handed-over") !== (to !== undefined)) throw new Error("Only a session that is handed over has a destination line, and it always has one.");
+      rows.end.run(now(), outcome, to ?? null, thread);
+    },
+    /** A deleted conversation. `lineGone`: the line that had no other, and went with it. */
+    forgetThread(thread: string): { lineGone: string | null } {
+      return transaction(() => {
+        const row = rows.forget.get(thread) as { line: string } | undefined;
+        return { lineGone: row && rows.drop.run(row.line).changes ? row.line : null };
+      });
+    },
+    close(): void { if (db.isOpen) db.close(); },
+  };
+}
+
+export type WorkLines = ReturnType<typeof openWorkLines>;

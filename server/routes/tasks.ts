@@ -22,7 +22,7 @@ import { bulkDeleteThreadIds, outsideClosedScope, type BulkDeleteRefusal } from 
 import { FORK_BUSY, FORK_NO_TEXT, parseForkRequest } from "./fork-request.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { madeThread, sawThread } from "../thread-presence.ts";
-import { refusalBody, userError } from "../user-errors.ts";
+import { refusalBody, refusalText, userError } from "../user-errors.ts";
 import type { PreparedThreads } from "../prepared-threads.ts";
 import { sideActor, type SideConversations } from "../side-conversations.ts";
 import type { ServerErrorBody } from "../../shared/server-text.ts";
@@ -323,7 +323,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
           return json(res, 403, userError("serverError.permission.botTrust"));
         }
         if (!supportsApprovalMode(current.modelSelection, nextMode)) {
-          return json(res, 400, { error: "This provider does not support the selected approval level" });
+          return json(res, 400, userError("serverError.approval.unsupported"));
         }
         const levelBefore = approvalModeFor(current);
         const task = store.refreshTaskPermissions(profile.id, m[2]);
@@ -393,7 +393,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
         if (mode === "custom" && !mayMoveCustom(auth)) return json(res, 403, userError("serverError.permission.botTrust"));
         if (approvalModeFor(current) === "custom" && !mayMoveCustom(auth)) return json(res, 403, userError("serverError.permission.botTrust"));
         if (!supportsApprovalMode(patch.modelSelection ?? current.modelSelection, mode)) {
-          return json(res, 400, { error: "This provider does not support the selected approval level" });
+          return json(res, 400, userError("serverError.approval.unsupported"));
         }
         if (current.approvalGrant) return json(res, 409, userError("serverError.bot.approvalConfirming"));
         patch.approvalMode = mode;
@@ -429,17 +429,17 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       if (!current) return json(res, 404, { error: "no such task" });
       const messages = store.messagesTail(m[2], 200).messages;
       const gate = threadTitleGate(current, messages.some((message) => message.via === "call"));
-      if (!gate.ok) return json(res, 409, { error: gate.refusal });
-      if (titleRegenerations.has(m[2]) || automaticTitles.generating(m[2])) return json(res, 409, { error: "a new title is already being generated for this thread" });
+      if (!gate.ok) return json(res, 409, refusalText(gate.refusal));
+      if (titleRegenerations.has(m[2]) || automaticTitles.generating(m[2])) return json(res, 409, userError("serverError.title.running"));
       const excerpt = titleConversationExcerpt(messages);
-      if (!excerpt) return json(res, 409, { error: "this thread has no messages to take a title from yet" });
+      if (!excerpt) return json(res, 409, userError("serverError.title.noMessages"));
       const started = store.taskByThread(m[1], m[2])!, startedFrom = started.title;
       const titleChange = store.taskTitleChanges.get(started);
       automaticTitles.drop(m[2]);
       titleRegenerations.add(m[2]);
       try {
         const title = await generateThreadTitle(gate.instance, excerpt, "conversation");
-        if (!title) return json(res, 502, { error: "couldn't generate a title — try again, or rename the thread" });
+        if (!title) return json(res, 502, userError("serverError.title.failed"));
         let task = store.taskByThread(m[1], m[2]);
         if (task === started && store.taskTitleChanges.get(task) === titleChange) {
           task = store.retitleTask(m[1], m[2], startedFrom, title, true) ?? task;

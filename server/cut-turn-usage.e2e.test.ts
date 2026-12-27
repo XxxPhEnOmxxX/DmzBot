@@ -1,5 +1,5 @@
 // Proof of 2026-12-27-32, items 2 and 9: what the usage ledger records for a turn that was cut, on a real server.
-import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -63,6 +63,36 @@ describe.skipIf(process.platform === "win32")("the usage ledger of a cut turn", 
     await new Promise((resolve) => setTimeout(resolve, 8_000));
     expect(rows(bot.id)).toHaveLength(1);
   }, hostTimeout(90_000));
+
+  const newRoom = async (bot: { id: string }) => (await ok("POST", "/api/groups", {
+    name: "Cut", memberIds: [bot.id], setup: { bulletin: "", defaultResponder: { kind: "member", botId: bot.id } },
+  })).group as { id: string; threadId: string };
+  const say = (room: { id: string; threadId: string }) => ok("POST", `/api/groups/${room.id}/messages`, { text: "hello", threadId: room.threadId });
+
+  it("books a room turn the watchdog stopped", async () => {
+    rmSync(join(home, "stall-turns"), { force: true });
+    const bot = await newBot("Room stalled");
+    const room = await newRoom(bot);
+    await say(room);
+    await started(room);
+    writeFileSync(join(home, "stall-turns"), "");
+    await expect.poll(() => transcript(room), { timeout: hostTimeout(15_000) }).toContain("the turn was stopped");
+    await new Promise((resolve) => setTimeout(resolve, 8_000));
+    rmSync(join(home, "stall-turns"), { force: true });
+    expect(rows(bot.id)).toHaveLength(1);
+  }, hostTimeout(90_000));
+
+  // The room's own limit is the second watchdog of a room turn; a minute is the shortest it can be set to.
+  it("books a room turn its time limit stopped", async () => {
+    rmSync(join(home, "stall-turns"), { force: true });
+    const bot = await newBot("Room timed out");
+    const room = await newRoom(bot);
+    await ok("PATCH", `/api/groups/${room.id}/tasks/${room.threadId}`, { turnTimeoutMinutes: 1 });
+    await say(room);
+    await started(room);
+    await expect.poll(() => transcript(room), { timeout: hostTimeout(90_000) }).toContain("no progress for 1 minute");
+    await expect.poll(() => rows(bot.id).length, { timeout: hostTimeout(10_000) }).toBe(1);
+  }, hostTimeout(180_000));
 
   it("books an ACP turn whose process died before its result", async () => {
     const bot = await newBot("Crashed", { instanceId: "acpCrash", model: "fake-model" });

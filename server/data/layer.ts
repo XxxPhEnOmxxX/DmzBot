@@ -21,8 +21,8 @@ export function createDataLayer(deps: { audienceOf(threadId: string): Audience; 
       const found = deps.audienceOf(threadId);
       // The bot's own folder would be everyone's: an audience that means it is nobody's here.
       const audience = found === "team" ? memberAudience(deps.nobody) : found;
-      const room = audienceRoom(audience), person = audienceMember(audience), subject = audienceSubject(audience);
-      const scope: DataScope = room !== null ? `room:${room}` : subject !== null ? `subject:${subject}` : person === BOT_MANAGERS_KEY ? "managers" : person === deps.nobody ? "none" : "member";
+      const person = audienceMember(audience);
+      const scope: DataScope = audienceRoom(audience) !== null || audienceSubject(audience) !== null ? audience as DataScope : person === BOT_MANAGERS_KEY ? "managers" : person === deps.nobody ? "none" : "member";
       return { id: layerId(botId, audience), audience, scope };
     },
   };
