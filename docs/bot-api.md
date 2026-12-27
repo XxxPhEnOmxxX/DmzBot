@@ -13,6 +13,18 @@ the old one stop working); switching the card off forgets it. Only someone who
 may edit the bot can switch it on, mint a key or switch it off; each of those
 is a **Bot API** row in Settings → Activity.
 
+## When its maker leaves
+
+A key belongs to whoever made it (switched it on, or pressed **New key**). While
+that person is deactivated, lacks the permission to open ways in from outside
+(`webhooks.create`) or can no longer talk to the bot, the key is paused: it is
+kept, and calls with it answer `423`. The maker, while active, and whoever
+manages bots are told in their Inbox. It comes back on its own if the maker may
+use it again, or someone who has that permission and may edit the bot presses
+**Take over** on the card: the same key works again and is now theirs (a key
+that acted as the owner no longer does). **New key** and switching the card off
+work as usual.
+
 ## Plans
 
 Bot API isn't part of a Cloud's Starter plan. There the card shows one line and

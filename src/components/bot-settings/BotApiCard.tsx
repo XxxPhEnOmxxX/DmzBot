@@ -25,6 +25,8 @@ export interface BotApiCall {
 
 export interface BotApiView {
   enabled: boolean;
+  /** Whoever made the key may not have it now: its calls are refused until someone takes it over. */
+  paused?: true;
   /** Absent from an older server: it takes calls. */
   canTakeCalls?: boolean;
   url: string;
@@ -55,6 +57,7 @@ export function callWords(call: Pick<BotApiCall, "outcome" | "statusCode" | "rep
     : call.statusCode === 202 ? t("botApi.call.accepted")
       : call.statusCode === 401 ? t("botApi.call.wrongKey")
         : call.statusCode === 403 ? t("botApi.call.off")
+          : call.statusCode === 423 ? t("botApi.call.paused")
           : call.statusCode === 429 ? t("automations.calls.tooFast")
             : call.statusCode === 409 ? t("botApi.call.busy")
               : call.statusCode === 413 ? t("automations.calls.tooLarge")
@@ -121,6 +124,7 @@ function BotApiSection({ bot, webhooksLink = false, className }: { bot: Bot; web
   };
   const toggle = () => change(() => api<BotApiView | Minted>(path, { method: "POST", body: JSON.stringify({ enabled: !view?.enabled }) }));
   const newKey = () => change(() => api<Minted>(`${path}/new-key`, { method: "POST" }));
+  const takeOver = () => change(() => api<BotApiView>(path, { method: "POST", body: JSON.stringify({ enabled: true }) }));
   const actAsOwner = () => change(() => api<BotApiView>(`${path}/acts-as-owner`, { method: "POST", body: JSON.stringify({ enabled: !view?.actsAsOwner }) }));
   const curl = view ? botApiCurl(view.url, freshKey ?? BOT_API_KEY_PLACEHOLDER) : "";
   const copy = async () => {
@@ -149,6 +153,12 @@ function BotApiSection({ bot, webhooksLink = false, className }: { bot: Bot; web
         />
       </div>
       {view?.canTakeCalls === false && <div className="mt-2 text-[13px] text-warning" data-testid="bot-api-cant-take">{t("botApi.cantTake")}</div>}
+      {view?.paused && (
+        <div className="mt-2 flex items-start justify-between gap-3" data-testid="bot-api-paused">
+          <div className="min-w-0 text-[13px] text-warning">{t("botApi.paused")}</div>
+          {canManage && <button type="button" onClick={() => void takeOver()} disabled={busy} className={buttonCls} data-testid="bot-api-take">{t("automations.take.button")}</button>}
+        </div>
+      )}
       {view?.enabled && (
         <div className="mt-3 flex flex-col gap-2">
           <pre data-testid="bot-api-curl" className="whitespace-pre-wrap break-all rounded-lg bg-inset px-3 py-2 font-mono text-[12px] leading-[1.5] text-ink">{curl}</pre>
