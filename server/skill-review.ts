@@ -11,6 +11,7 @@ import type { WireMessage } from "../shared/wire.ts";
 import { isSkillSwitchAction, skillSwitchVerb, type SkillRequestAction } from "../shared/skill-request.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { MAX_SKILL_REVIEW_STEPS } from "./config.ts";
+import { asSkillReview } from "./host/bot-authored.ts";
 import { AUTHORING_STANDARDS, LEARN_SOURCE_PREFIX } from "./skill-learn.ts";
 import { skillContentLoss } from "./skill-loss-guard.ts";
 import { holdsPersonRules, personRuleSkillFor } from "./skill-patch.ts";
@@ -683,7 +684,7 @@ export function createSkillReview(deps: SkillReviewDeps): SkillReview {
         log(`${botId}: left "${change.name}" alone — it changed after the review read it`);
         continue;
       }
-      const result = deps.apply(botId, pending.threadId, change);
+      const result = asSkillReview(() => deps.apply(botId, pending.threadId, change));
       if (result.ok) {
         applied.push(change.name);
         log(`${botId}: ${change.action} "${change.name}" (${change.signal})`);

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { LOCAL_APP_ID } from "../../shared/local-apps.ts";
 import { AppDocs } from "../app-docs.ts";
+import { errorReply } from "../host/error-reply.ts";
 import { createLocalApps } from "./service.ts";
 import { bundledStarterApps, removedStartersFile, STARTER_APPS, type StarterApp, type StarterSource } from "./starters.ts";
 import { localAppsFile, LocalAppsStore } from "./store.ts";
@@ -141,7 +142,9 @@ describe("starter apps", () => {
     writeFileSync(removedStartersFile(removals), "{not json");
     const broken = open(removals, pages({ "one.html": "<h1>One</h1>", "two.html": "<h1>Two</h1>" }));
     expect(broken.list().map((app) => app.id)).toEqual([TWO[0]!.id]);
-    expect(() => broken.remove(TWO[0]!.id)).toThrow();
+    let refused: unknown;
+    try { broken.remove(TWO[0]!.id); } catch (error) { refused = error; }
+    expect(errorReply(refused, { method: "DELETE", path: "/api/x" }, () => undefined).body.error).toBe("The removed starter apps can't be read, so this one can't be removed for good.");
     expect(readFileSync(removedStartersFile(removals), "utf8")).toBe("{not json");
     expect(broken.get(TWO[0]!.id)).not.toBeNull();
   });

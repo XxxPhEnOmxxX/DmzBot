@@ -1,0 +1,161 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { ConnectionState, DriverContext, Incoming, MessengerConnection, Outgoing, PairingStep } from "../driver.ts";
+import { messengerContract } from "../testing/contract.ts";
+import { PROFILES } from "../testing/profiles.ts";
+import { createSimulated, type SimulatedDriver } from "./simulated.ts";
+
+const channel = { id: "ch_1", kind: "simulated", settings: {} };
+
+for (const [name, can] of Object.entries(PROFILES)) messengerContract(`simulated, ${name}`, () => {
+  const driver = createSimulated({ can }), service = driver.service(channel.id);
+  return {
+    driver, channel,
+    write: ({ conversation, sender, text }) => service.write({ is: "message", conversation: { id: conversation, kind: "direct" }, from: { id: sender }, text }),
+    offer: (_kind, bytes) => service.offer(Buffer.alloc(bytes, 7)),
+    handedOver: (ref) => service.handedOver(ref),
+    arrived: () => service.sent().map(({ text }) => text ?? ""),
+    answerNext: (answer) => service.answerNext(answer === "later" ? { is: "later", afterMs: 5 } : answer === "refused" ? { is: "refused", why: "blocked" } : { is: "unknown" }),
+    hold: () => service.hold(),
+  };
+});
+
+describe("the simulated channel", () => {
+  const open: MessengerConnection[] = [];
+  afterEach(async () => { vi.useRealTimers(); await Promise.all(open.splice(0).map((one) => one.close())); });
+
+  const connect = async (driver: SimulatedDriver, { id = channel.id, stop = new AbortController(), receive }: { id?: string; stop?: AbortController; receive?: DriverContext["receive"] } = {}) => {
+    let point: string | null = null;
+    const got: Incoming[] = [], states: ConnectionState[] = [], steps: PairingStep[] = [];
+    const opening = driver.open({
+      channel: { ...channel, id }, secrets: { read: () => null, write: () => {}, clear: () => {} }, cursor: { read: () => point, write: (value) => { point = value; } },
+      receive: receive ?? (async (message) => { got.push(message); }), state: (next) => { states.push(next); }, pairing: (step) => { steps.push(step); }, signal: stop.signal,
+    });
+    void opening.then((one) => open.push(one), () => {});
+    return { opening, got, states, steps, at: () => point };
+  };
+  const hears = (driver: SimulatedDriver, conversation = "c1", at?: number) => driver.service(channel.id).write({ is: "message", conversation: { id: conversation, kind: "direct" }, from: { id: "p" }, text: "hello", ...(at === undefined ? {} : { at }) });
+  const out = (more: Partial<Outgoing> = {}): Outgoing => ({ conversation: "c1", id: `o${Math.random()}`, reply: true, text: "hi", ...more });
+
+  it("brings every kind of news in one envelope, whole", async () => {
+    const driver = createSimulated(), { got } = await connect(driver), service = driver.service(channel.id);
+    const where = { conversation: { id: "g", kind: "group", name: "Night shift" }, from: { id: "p", aliases: ["p2"], phone: "+5511", name: "Lia" } } as const;
+    service.write({ is: "message", ...where, text: "see", media: [{ ref: "r", kind: "voice", bytes: 9 }], album: "a", replyTo: "m0", choice: "2", startToken: "t", forwarded: true, mentioned: true, ownNumber: true });
+    service.write({ is: "edit", ...where, of: "m1", text: "seen" });
+    service.write({ is: "delete", ...where, of: "m1" });
+    service.write({ is: "reaction", ...where, of: "m1", reaction: "👍" });
+    service.write({ is: "joined", ...where, bot: true });
+    await vi.waitFor(() => expect(got).toHaveLength(5));
+    expect(got.map(({ is }) => is)).toEqual(["message", "edit", "delete", "reaction", "joined"]);
+    expect(got[0]).toEqual({ id: expect.any(String), at: expect.any(Number), is: "message", ...where, text: "see", media: [{ ref: "r", kind: "voice", bytes: 9 }], album: "a", replyTo: "m0", choice: "2", startToken: "t", forwarded: true, mentioned: true, ownNumber: true });
+    expect(new Set(got.map(({ id }) => id)).size).toBe(5);
+  });
+
+  it("keeps the channels apart, and one identity across them", async () => {
+    const driver = createSimulated(), one = await connect(driver), two = await connect(driver, { id: "ch_2" });
+    hears(driver);
+    await vi.waitFor(() => expect(one.got).toHaveLength(1));
+    expect(two.got).toEqual([]);
+    expect(driver.identitySpace(channel)).toBe(driver.identitySpace({ ...channel, id: "ch_2" }));
+    expect(createSimulated({ space: "other" }).identitySpace(channel)).toBe("other");
+  });
+
+  it("a point of a service that is gone hides nothing the new one brings", async () => {
+    const old = createSimulated(), before = await connect(old);
+    hears(old);
+    await vi.waitFor(() => expect(before.at()).not.toBeNull());
+    const fresh = createSimulated(), got: string[] = [];
+    hears(fresh);
+    open.push(await fresh.open({
+      channel, secrets: { read: () => null, write: () => {}, clear: () => {} }, cursor: { read: () => before.at(), write: () => {} },
+      receive: async ({ id }) => { got.push(id); }, state: () => {}, pairing: () => {}, signal: new AbortController().signal,
+    }));
+    await vi.waitFor(() => expect(got.length).toBeGreaterThan(0));
+  });
+
+  it("offers again by itself what could not be stored", async () => {
+    vi.useFakeTimers();
+    const driver = createSimulated(), receive = vi.fn<DriverContext["receive"]>().mockRejectedValueOnce(new Error("full")).mockResolvedValue();
+    const id = hears(driver);
+    await (await connect(driver, { receive })).opening;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(receive).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(receive.mock.calls.map(([message]) => message.id)).toEqual([id, id]);
+  });
+
+  it("writes first only where its profile lets it", async () => {
+    for (const [name, can, answer] of [["free", PROFILES.free, "sent"], ["replies", PROFILES.replies, "refused"], ["templates", PROFILES.templates, "refused"]] as const) {
+      const driver = createSimulated({ can }), connection = await (await connect(driver)).opening;
+      expect((await connection.send(out({ reply: false }))).is, name).toBe(answer);
+      hears(driver);
+      expect(await connection.send(out({ reply: false })), name).toMatchObject({ is: "sent" });
+    }
+  });
+
+  it("closes the window of an answer, where its profile has one", async () => {
+    const driver = createSimulated({ can: PROFILES.templates }), connection = await (await connect(driver)).opening;
+    hears(driver, "c1", Date.now() - PROFILES.templates.replyWindowMs - 1);
+    expect(await connection.send(out())).toEqual({ is: "refused", why: "window" });
+    hears(driver);
+    expect(await connection.send(out())).toMatchObject({ is: "sent" });
+  });
+
+  it("a doubt may have left or not, as asked", async () => {
+    const driver = createSimulated({ can: PROFILES.replies }), service = driver.service(channel.id), connection = await (await connect(driver)).opening;
+    hears(driver);
+    service.answerNext({ is: "unknown" });
+    await connection.send(out({ text: "left" }));
+    service.answerNext({ is: "unknown" }, { left: false });
+    await connection.send(out({ text: "stayed" }));
+    expect(service.sent().map(({ text }) => text)).toEqual(["left"]);
+  });
+
+  it("shows only the signals its profile has", async () => {
+    const driver = createSimulated({ can: PROFILES.replies }), connection = await (await connect(driver)).opening;
+    await connection.show("c1", "read");
+    await connection.show("c1", "typing");
+    expect(driver.service(channel.id).shown()).toEqual([{ conversation: "c1", what: "typing" }]);
+  });
+
+  it("falls, and another connection takes over from the same point", async () => {
+    const driver = createSimulated(), one = await connect(driver), first = await one.opening;
+    driver.service(channel.id).fall();
+    expect(one.states.at(-1)).toEqual({ is: "down" });
+    expect(await first.send(out())).toMatchObject({ is: "later" });
+    hears(driver);
+    const two = await connect(driver);
+    await vi.waitFor(() => expect(two.got).toHaveLength(1));
+    expect(one.got).toEqual([]);
+  });
+
+  it("is refused by the service, stays so, and opens once it is accepted again", async () => {
+    const driver = createSimulated(), service = driver.service(channel.id), one = await connect(driver);
+    await one.opening;
+    service.refuse("signed-out");
+    expect(one.states.at(-1)).toEqual({ is: "refused", why: "signed-out" });
+    const two = await connect(driver);
+    await expect(two.opening).rejects.toThrow("refused");
+    expect(two.states).toEqual([{ is: "connecting" }, { is: "refused", why: "signed-out" }]);
+    service.accept();
+    await (await connect(driver)).opening;
+  });
+
+  it("asks to be paired, waits for it, and takes the step back when it is done or stopped", async () => {
+    const driver = createSimulated(), service = driver.service(channel.id), step = { show: "qr", value: "scan-me", until: 9 } as const;
+    service.askToPair(step);
+    const one = await connect(driver);
+    expect(one.states).toEqual([{ is: "connecting" }, { is: "pairing" }]);
+    expect(one.steps).toEqual([step]);
+    service.accept();
+    await one.opening;
+    expect(one.steps).toEqual([step, null]);
+    expect(one.states.at(-1)).toEqual({ is: "on" });
+
+    service.askToPair(step);
+    const stop = new AbortController(), two = await connect(driver, { stop });
+    stop.abort();
+    await expect(two.opening).rejects.toThrow();
+    expect(two.steps).toEqual([step, null]);
+  });
+});

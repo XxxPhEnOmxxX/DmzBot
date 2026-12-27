@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { chineseConsent, spokenConsent } from "./call-consent.ts";
+import { chineseConsent, spokenConsent, YES } from "./call-consent.ts";
 
 describe("spokenConsent", () => {
   it("reads a clear yes or no at the start of the answer", () => {
@@ -108,6 +108,16 @@ describe("Portuguese consent", () => {
       }
     });
   }
+
+  it("never reads the English 'ok' that opens a Portuguese refusal or condition as an approval", () => {
+    for (const said of ["ok, não pode fazer isso", "ok, nao apaga", "okay, mas faça um backup antes", "ok, só o primeiro", "ok, espera", "ok, nunca faça isso"]) {
+      expect.soft(spokenConsent(said, "turns"), said).toBeNull();
+      expect.soft(spokenConsent(said, "live"), said).toBeNull();
+      // The call views test YES on its own.
+      expect.soft(YES.test(said), said).toBe(false);
+    }
+    for (const said of ["ok", "ok, go ahead", "sure, no problem"]) expect.soft(YES.test(said), said).toBe(true);
+  });
 
   it("takes a bare 'pode' only when the microphone is closed while the bot talks", () => {
     expect(spokenConsent("pode", "turns")).toBe("allow");

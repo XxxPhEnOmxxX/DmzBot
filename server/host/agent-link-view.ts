@@ -5,7 +5,7 @@ import { LINK_ROUNDS } from "../agent-links/turn.ts";
 import { exchangeOf, type ExchangeLine } from "../agent-links/exchange.ts";
 import { requestsOf, type RequestLine } from "../agent-links/requests.ts";
 import { linkViews, outsideEntries, readsExchange, requestReader, webActions, type OutsideViewDeps } from "../agent-links/view.ts";
-import type { BotLinkInput, LinkAskers, LinkLimit, LinkWebAction } from "../../shared/agent-link-view.ts";
+import type { BotLinkInput, LinkAskers, LinkLimit, LinkViews, LinkWebAction } from "../../shared/agent-link-view.ts";
 import type { AgentLink, LinkEnd, LinkTermsInput } from "../../shared/agent-link.ts";
 import type { OrgView } from "../../shared/org.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -47,7 +47,7 @@ export interface AgentLinkViewHostDeps {
   outsiders(): OutsideViewDeps["agents"];
 }
 
-export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps): RouteHandler {
+export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
   const facts = linkFacts({ people: deps.people, bot: (id) => deps.bots().find((one) => one.id === id), manages: deps.manages, org: deps.org, appHeld: deps.appHeld });
 
   /** The conversation that answers each link and was used last: a group's link has one per agent that asks. */
@@ -148,7 +148,33 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps): RouteHandl
     return "ok";
   };
 
-  return createAgentLinkRoutes({
+  const views = async (auth: RequestAuth): Promise<LinkViews | null> => {
+    const viewer = viewerOf(auth);
+    if (!viewer) return null;
+    const links = deps.store.list();
+    const granters = new Set(links.filter((link) => link.released.sources?.length).map((link) => facts.keyOfPerson(link.grantedBy ?? "")));
+    for (const granter of granters) if (granter) await deps.readApps?.(granter);
+    const answering = conversations(), working = underWay();
+    const bot = (id: string) => deps.bots().find((one) => one.id === id);
+    const nameOfPerson = (id: string) => deps.people.everyone().find((person) => person.id === id)?.name ?? null;
+    const botName = (id: string) => { const one = bot(id); return one && !one.hidden && !defaultBotPerson(one) ? one.name : null; };
+    const outside = outsideEntries(viewer.id, { facts, nameOfPerson, botName, botIds: deps.bots().filter((one) => !one.hidden).map((one) => one.id), apiOn: deps.apiOn, agents: deps.outsiders() });
+    return {
+      ...(outside.length ? { outside } : {}),
+      links: linkViews(links, viewer.id, {
+        facts, policy: settings().policy, rounds: settings().rounds, now: Date.now(),
+        nameOfPerson,
+        botName: (id) => { const one = bot(id); return one && !defaultBotPerson(one) ? one.name : null; },
+        groupName: (id) => deps.org?.read().units.get(id)?.name ?? null,
+        conversation: (link) => answering.get(link.id) ?? null,
+        refusals,
+        running: (linkId) => working.get(linkId) ?? null,
+      }),
+      ...(facts.isAdmin(viewer.id) ? { settings: settings() } : {}),
+    };
+  };
+
+  const routes: RouteHandler = createAgentLinkRoutes({
     askers: (auth, botId) => askersOf(auth, botId)?.askers ?? null,
     act(auth, linkId, action) {
       const may = offered(auth, linkId, action);
@@ -208,30 +234,12 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps): RouteHandl
       deps.changed?.();
       return true;
     },
-    async views(auth) {
-      const viewer = viewerOf(auth);
-      if (!viewer) return null;
-      const links = deps.store.list();
-      const granters = new Set(links.filter((link) => link.released.sources?.length).map((link) => facts.keyOfPerson(link.grantedBy ?? "")));
-      for (const granter of granters) if (granter) await deps.readApps?.(granter);
-      const answering = conversations(), working = underWay();
-      const bot = (id: string) => deps.bots().find((one) => one.id === id);
-      const nameOfPerson = (id: string) => deps.people.everyone().find((person) => person.id === id)?.name ?? null;
-      const botName = (id: string) => { const one = bot(id); return one && !one.hidden && !defaultBotPerson(one) ? one.name : null; };
-      const outside = outsideEntries(viewer.id, { facts, nameOfPerson, botName, botIds: deps.bots().filter((one) => !one.hidden).map((one) => one.id), apiOn: deps.apiOn, agents: deps.outsiders() });
-      return {
-        ...(outside.length ? { outside } : {}),
-        links: linkViews(links, viewer.id, {
-          facts, policy: settings().policy, rounds: settings().rounds, now: Date.now(),
-          nameOfPerson,
-          botName: (id) => { const one = bot(id); return one && !defaultBotPerson(one) ? one.name : null; },
-          groupName: (id) => deps.org?.read().units.get(id)?.name ?? null,
-          conversation: (link) => answering.get(link.id) ?? null,
-          refusals,
-          running: (linkId) => working.get(linkId) ?? null,
-        }),
-        ...(facts.isAdmin(viewer.id) ? { settings: settings() } : {}),
-      };
-    },
+    views,
   });
+  return {
+    routes, views,
+    /** Between whom a link is; null when there is none. */
+    ends: (linkId: string): Pick<AgentLink, "from" | "to"> | null => deps.store.get(linkId),
+    personalOwner: facts.personalOwner,
+  };
 }
