@@ -12,7 +12,7 @@ import { RECENT_WORK_INTRO } from "./recent-work.ts";
 import { computerSelectionPrompt, OWN_SHELL_STILL_WORKS } from "./surface.ts";
 import {
   AUTOMATION_COMPLETION_PROMPT, CREDENTIAL_PROMPT, LEARN_PROMPT, LEARN_RULES_PROMPT, PROFILE_PROMPT, ROOM_CLOSE_PROMPT,
-  TEAM_MEMORY_PROMPT, TRIGGER_PROMPT, WIDGET_CARDS_PROMPT, type PromptPart,
+  TEAM_MEMORY_PROMPT, TRIGGER_PROMPT, triggerPrompt, WIDGET_CARDS_PROMPT, type PromptPart,
 } from "./system-prompt.ts";
 import { SCOPE_RULES } from "./thread-notes.ts";
 import { SESSION_SEARCH_SYSTEM_PROMPT, TOPIC_LOOKUP } from "./workspace.ts";
@@ -21,6 +21,7 @@ import { SESSION_SEARCH_SYSTEM_PROMPT, TOPIC_LOOKUP } from "./workspace.ts";
 const STRETCHES: ReadonlyArray<{ text(): string; needs: readonly string[] }> = [
   { text: () => CREDENTIAL_PROMPT, needs: ["request_credential"] },
   { text: () => TRIGGER_PROMPT, needs: ["trigger"] },
+  { text: () => triggerPrompt(false), needs: ["trigger"] },
   { text: () => AUTOMATION_COMPLETION_PROMPT, needs: ["trigger", "trigger_info"] },
   { text: () => WIDGET_CARDS_PROMPT, needs: ["show_widget"] },
   { text: () => PROFILE_PROMPT, needs: ["propose_profile"] },
