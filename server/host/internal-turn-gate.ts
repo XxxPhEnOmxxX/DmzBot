@@ -8,6 +8,7 @@ import { internalRuleOf } from "../identity/internal-route-permissions.ts";
 import { createTurnAuthority, type TurnRefusal } from "../identity/turn-authority.ts";
 import { createBodyNeeds, type BodyNeedsDeps, type BodyTurn } from "./internal-body-needs.ts";
 import { respondsForBot } from "../bot-responsibility.ts";
+import { narrowedHere, withWholeAuthority } from "../request-context.ts";
 import { userError } from "../user-errors.ts";
 
 export interface InternalTurnGateDeps {
@@ -18,6 +19,8 @@ export interface InternalTurnGateDeps {
   body: BodyNeedsDeps;
   /** Whether this person reads the room now. */
   readsRoom?(person: string, groupId: string): boolean;
+  /** The address of the web, for what a person may do only there. */
+  web?(): string | null;
   /** Each call refused for want of a permission (agent-denials.ts). */
   onRefused?(capability: BodyTurn, permission: Permission, reason: TurnRefusal["reason"], route: string): void;
 }
@@ -27,7 +30,7 @@ export function agentPermissionRefusal(permission: Permission) {
   return { ...userError("serverError.agents.permission", { permission }), code: "agent_permission" as const, permission };
 }
 
-export function createInternalTurnGate({ people, bot, body, readsRoom, onRefused }: InternalTurnGateDeps) {
+export function createInternalTurnGate({ people, bot, body, readsRoom, web, onRefused }: InternalTurnGateDeps) {
   const turns = createTurnAuthority({
     permissionsOf: (key) => people.permissionsOf(key),
     ownerOf: (id) => { const found = bot(id); return found ? botOwner(found) : null; },
@@ -35,6 +38,8 @@ export function createInternalTurnGate({ people, bot, body, readsRoom, onRefused
     respondsFor: respondsForBot,
   });
   const needsOf = createBodyNeeds(body);
+  const onlyOnWeb = (actor: string | undefined, permission: Permission): boolean =>
+    actor !== undefined && narrowedHere(actor) && withWholeAuthority(() => people.permissionsOf(actor))?.has(permission) === true;
   return {
     /** Null to let the call through; else the body of its 403. The line's own permission is asked for first, and the body is
      * read only where the line leaves the rest to it. */
@@ -45,7 +50,8 @@ export function createInternalTurnGate({ people, bot, body, readsRoom, onRefused
       if (!line || line.turn === "off") return undeclared;
       const refused = ({ permission, reason }: TurnRefusal) => {
         onRefused?.(capability, permission, reason, `${method} ${line.path}`);
-        return agentPermissionRefusal(permission);
+        return reason === "actor-lacks" && onlyOnWeb(capability.actor, permission)
+          ? { ...agentPermissionRefusal(permission), ...userError("serverError.agents.permissionOnWeb", { permission, link: web?.() ?? "" }) } : agentPermissionRefusal(permission);
       };
       const least = turns.mayTurn(capability, line.turn);
       if (!least.ok) return refused(least);

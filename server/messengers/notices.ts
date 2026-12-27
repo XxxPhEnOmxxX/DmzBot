@@ -8,6 +8,8 @@ const LINES = {
   limit: "server.messengers.tooManyTries", refused: "server.messengers.nobodyAnswers",
 } as const satisfies Record<IntakeNotice, ServerLineKey>;
 
+const WORK = { waits: "server.messengers.workWaits", failed: "server.messengers.turnFailed", stopped: "server.messengers.turnStopped" } as const satisfies Record<string, ServerLineKey>;
+
 export interface NoticeDeps {
   enqueue(item: OutItem): string;
   /** Who the conversation is with, when linked. */
@@ -21,10 +23,10 @@ export function createNotices({ enqueue, personIn, language }: NoticeDeps) {
     say(conversation: string, what: IntakeNotice): void {
       enqueue({ conversation, purpose: "notice", text: words(conversation, LINES[what]) });
     },
-    /** The work asked for in this conversation waits for its turn (I7). Once for each wait: whoever calls it counts. */
-    waiting(conversation: string, bot: string): void {
+    /** How the work asked for in this conversation goes. `waits` (I7) is once for each wait: whoever calls it counts. */
+    work(conversation: string, bot: string, how: "waits" | "failed" | "stopped"): void {
       const person = personIn(conversation);
-      enqueue({ conversation, purpose: "notice", bot, ...(person === null ? {} : { person }), text: words(conversation, "server.messengers.workWaits") });
+      enqueue({ conversation, purpose: "notice", bot, ...(person === null ? {} : { person }), text: words(conversation, WORK[how]) });
     },
   };
 }
