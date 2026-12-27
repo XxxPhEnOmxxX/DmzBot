@@ -29,12 +29,13 @@ const view: StudioView = {
 };
 const PAY = "company/unit:pay", LED = `${PAY}/bot:led`, REV = `${PAY}/bot:rev`, SHOP = "company/unit:shop", ROAD = "company/unit:road";
 
+const NONE: never[] = [];
 let container: HTMLDivElement, root: Root, camera: Camera, choice: OpenedChoice, target: StudioTarget | undefined, bots: ReadonlyMap<string, BotShow>, shown: StudioView;
 let chosen: Mock<(node: TreeNode) => void>, opened: Mock<(node: TreeNode) => void>;
 const SIZE = { width: 1400, height: 700 };
 const elementRect = HTMLElement.prototype.getBoundingClientRect;
 const draw = () => flushSync(() => root.render(createElement(StudioTreeView, {
-  view: shown, look: "structure", bots, camera, choice, goTo: target, onChoice: (next: OpenedChoice) => { choice = next; draw(); }, onChoose: chosen, onOpen: opened, onRetry: () => {},
+  view: shown, look: "structure", bots, happenings: { get: () => NONE, subscribe: () => () => {} }, camera, choice, goTo: target, onChoice: (next: OpenedChoice) => { choice = next; draw(); }, onChoose: chosen, onOpen: opened, onRetry: () => {},
 })));
 const items = () => [...container.querySelectorAll<HTMLElement>("[role=treeitem]")];
 const one = (key: string) => items().find((found) => found.dataset.key === key)!;
@@ -106,7 +107,7 @@ describe("the tree for a keyboard and a screen reader", () => {
   });
 
   it("names each node with its state and what waits, without its buttons", () => {
-    bots = new Map([["bot:led", { state: "needs-you", word: "Needs you" }]]);
+    bots = new Map([["bot:led", { state: "needs-you" }]]);
     draw();
     const name = (key: string) => document.getElementById(one(key).getAttribute("aria-labelledby")!)!.textContent;
     expect(name(LED)).toBe("ConciliadorNeeds you");
@@ -116,18 +117,18 @@ describe("the tree for a keyboard and a screen reader", () => {
   });
 
   it("says a change of state only of the bot in focus", () => {
-    const say = (state: BotShow["state"], word: string) => { bots = new Map([["bot:led", { state, word }], ["bot:rev", { state, word }]]); draw(); };
+    const say = (state: BotShow["state"]) => { bots = new Map([["bot:led", { state }], ["bot:rev", { state }]]); draw(); };
     const live = () => container.querySelector("[aria-live]")!.textContent;
-    say("working", "Working");
+    say("working");
     expect(live()).toBe("");
     focus(LED);
     expect(live()).toBe("");
-    say("needs-you", "Needs you");
+    say("needs-you");
     expect(live()).toBe("Conciliador, Needs you");
     focus(REV);
     expect(live()).toBe("");
     (document.activeElement as HTMLElement).blur();
-    say("failed", "Stopped with an error");
+    say("failed");
     expect(live()).toBe("");
   });
 });
