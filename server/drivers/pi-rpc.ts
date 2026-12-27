@@ -1,5 +1,19 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { SendTurnInput, TurnImageInput } from "../contracts.ts";
+
+const ASK_SUMMARY_MAX = 200;
+
+/** What a confirm says it is about. The DmzBot extension's own question (`Allow <server>:<tool>?`) carries the call's
+ * input as its message. Security: a yes in a turn nobody watches answers the call by this text (mandate-requests.ts), so
+ * one too long to show whole leads with the digest of the whole input, and the title leaves it room. */
+export function piConfirmSummary(title: string, message: unknown): string {
+  if (typeof message !== "string" || message === "{}" || !/^Allow [^:]+:.+\?$/s.test(title)) return title.slice(0, ASK_SUMMARY_MAX);
+  const whole = `${title} ${message}`;
+  if (whole.length <= ASK_SUMMARY_MAX) return whole;
+  const digest = createHash("sha256").update(message).digest("hex").slice(0, 16);
+  return `${title.slice(0, 150)} [${digest}] ${message}`.slice(0, ASK_SUMMARY_MAX);
+}
 
 /** omp's RPC v2 splits a frame over 1 MiB into base64 `rpc_chunk` pieces (`chunkId`/`count`/
  *  `byteLength` per frame, sequential `index`, `data` per piece). Any inconsistency drops the sequence. */
