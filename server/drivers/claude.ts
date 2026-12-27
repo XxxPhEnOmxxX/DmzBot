@@ -14,7 +14,7 @@ import { execCliProbe } from "../cli-probe-cache.ts"; import { cliToLaunch, cliV
 import { claudeSignIn, readClaudeAccount, type ClaudeAccountRead } from "./claude-sign-in.ts";
 import { CLAUDE_SESSION_TITLE, ClaudeInput, claudeSpawner, loadClaudeSdk, runClaudeOnce, withoutCanUseToolShadowedWarning, type ClaudeChild, type ClaudeQuery, type ClaudeQueryOptions, type SDKUserMessage } from "./claude-sdk.ts";
 import { ASK_SERVER, ASK_TOOL, claudeAskServer, claudeAsks, claudeCanUseTool, type Ask, type ClaudeAsks } from "./claude-asks.ts";
-import { projectMcpServers } from "./claude-project-mcp.ts";
+import { projectMcpName, projectMcpServers } from "./claude-project-mcp.ts";
 import { botSettingsFor, folderSettingsEnv, withBotSettings } from "./claude-bot-settings.ts"; import { withoutSessionNaming } from "./claude-session-naming.ts"; import { claudeDoor, claudeHookSettings, resolveClaudeConfigDir, withUserClaudeHooks } from "./claude-hooks.ts";
 import { claudeBilling, claudeCallUsage } from "./claude-billing.ts";
 import { claudeAuthFailure, claudeAuthRecovery, claudeOAuthExpired, readRefusalFrame, refusedSignedOut, type RefusalRead } from "./claude-auth-recovery.ts"; import { cutTurnUsage, nativeTurnUsage, noteCallUsage, sumNativeTurnResults, type CallUsages, type NativeTurnResult } from "./claude-turn-result.ts"; import { AWS_CREDENTIAL_ENV_KEYS, bedrockResultError, withBedrockCredentialError } from "./claude-bedrock-aws.ts";
@@ -745,9 +745,10 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       // never shadowing a harness mount. Never for a guest: its folder could declare a command.
       if (isolated && turn.cwd && !shellOff(turn)) {
         for (const [name, server] of Object.entries(projectMcpServers(turn.cwd))) {
-          if (Object.hasOwn(mcpServers, name) || name === ASK_SERVER) continue;
-          mcpServers[name] = server;
-          botOwned.add(name);
+          const mounted = projectMcpName(name);
+          if (Object.hasOwn(mcpServers, name) || Object.hasOwn(mcpServers, mounted) || name === ASK_SERVER) continue;
+          mcpServers[mounted] = server;
+          botOwned.add(mounted);
         }
       }
       for (const name of turn.toolScope === undefined ? botOwned : Object.keys(mcpServers)) {

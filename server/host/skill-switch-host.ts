@@ -9,6 +9,7 @@ import type { SkillRequestCardData, SkillSwitchAction } from "../../shared/skill
 import type { OptionCardData } from "../../shared/wire.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { appendDecision } from "../decision-log.ts";
+import { recordBotChange } from "./bot-authored.ts";
 import { UNDO_STALE, type DirectApply } from "../direct-apply.ts";
 import { setImportedSkillEnabled } from "../imported-skills.ts";
 import { applySkillWriteWithReceipt, listSkills, readSkillFile, readSkillReferences, rejectStagedSkillWrite, removeSkill, setSkillEnabled, stageSkillWrite } from "../skills.ts";
@@ -135,6 +136,7 @@ export function createSkillSwitchHost(deps: SkillSwitchHostDeps) {
       const { done } = appendCard({ requestId, botId: from.id, threadId, action, name, target, applied: { previous } });
       appendDecision(deps.dataDir, { threadId, requestId, botId: from.id, botName: from.name,
         tool: "stage_skill", summary: done, decision: "auto-approved", source: direct });
+      recordBotChange({ botId: from.id, threadId, tool: "skill_manage", action: "skill.update", skill: name });
       deps.noteSkillChange(from.id, threadId);
       return { status: 201, body: { state: "applied", name, action, gist: target.gist, warnings: [], summary: `${done}.` } };
     }

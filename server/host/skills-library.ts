@@ -7,6 +7,7 @@ import { audienceWithin, narrowestAudience, intersectAudience } from "../bot-vis
 import { audienceOf, type UnitAudienceBot } from "../unit-audience.ts";
 import { DATA_DIR, type AppConfig } from "../config.ts";
 import { appendDecision } from "../decision-log.ts";
+import { recordBotChange } from "./bot-authored.ts";
 import { UNDO_STALE, type DirectApply } from "../direct-apply.ts";
 import {
   importedSkillListings, importedSkillsFor, importedSkillsPrompt, listedImportedSkills, nativeSkillFolders, readFileNoFollow, readImportedSkillFile,
@@ -309,6 +310,7 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
     });
     appendDecision(DATA_DIR, { threadId, requestId: receipt.requestId, botId: from.id, botName: from.name,
       tool: "stage_skill", summary: receipt.summary, decision: "auto-approved", source: direct });
+    recordBotChange({ botId: from.id, threadId, tool: "skill_manage", action: "skill.update", skill: change.name });
     return { name: change.name, summary: `Shared skill ${change.name} updated.`, shared: summaryLine(updated.share) };
   }
 
@@ -366,6 +368,7 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
     });
     appendDecision(DATA_DIR, { threadId, requestId: receipt.requestId, botId: from.id, botName: from.name,
       tool: "stage_skill", summary: receipt.summary, decision: "auto-approved", source: direct });
+    recordBotChange({ botId: from.id, threadId, tool: "skill_manage", action: "skill.update", skill: change.to });
     return { name: change.to, from: change.name, summary: `Renamed skill ${change.name} to ${change.to}.` };
   }
 

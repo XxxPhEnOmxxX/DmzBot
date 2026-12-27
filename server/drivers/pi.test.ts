@@ -1238,6 +1238,34 @@ describe("PiDriver turns (fake CLI)", () => {
     expect(rows.find((row) => row.uiResponse)?.uiResponse).toMatchObject({ id: "ask-input", value: "  Toronto  " });
   });
 
+  it("tells what the extension's own question would run, and one call from another past the cut", async () => {
+    const long = (end: string) => JSON.stringify({ id: "x".repeat(400), end });
+    const confirms = [
+      { title: "Allow crm:update_lead?", message: '{"id":1}' },
+      { title: "Allow crm:list_leads?", message: "{}" },
+      { title: "Allow crm:update_lead?", message: long("a") },
+      { title: "Allow crm:update_lead?", message: long("b") },
+      { title: `Allow crm:${"t".repeat(300)}?`, message: long("a") },
+      { title: `Allow crm:${"t".repeat(300)}?`, message: long("b") },
+      { title: "Clear session?", message: "All messages will be lost." },
+    ];
+    await create("confirm", { FAKE_PI_CONFIRMS: JSON.stringify(confirms) });
+    await instance.adapter.sendTurn({ threadId: "t-pi-confirm", text: "go" });
+    await recorder.until((e) => e.type === "request.opened" && e.requestId === "confirm-6");
+    const asks = recorder.events.filter((e) => e.type === "request.opened") as Array<{ tool: string; summary: string; requestType: string }>;
+    // The title alone stays the tool: its class is read from it (mandate-requests.ts).
+    expect(asks.map((ask) => ask.tool)).toEqual(confirms.map((one) => one.title));
+    expect(asks.map((ask) => ask.requestType)).toEqual(confirms.map(() => "permission"));
+    const said = asks.map((ask) => ask.summary);
+    expect(said[0]).toBe('Allow crm:update_lead? {"id":1}');
+    expect(said[1]).toBe("Allow crm:list_leads?");
+    expect(said[2]).toMatch(/^Allow crm:update_lead\? \[[0-9a-f]{16}\] \{"id":"x+$/);
+    expect(said[3]).not.toBe(said[2]);
+    expect(said[5]).not.toBe(said[4]);
+    expect(said[6]).toBe("Clear session?");
+    expect(Math.max(...said.map((one) => one.length))).toBe(200);
+  });
+
   it.each([false, true])("returns original capped options, refusing ambiguous display labels (%s)", async collision => {
     const dir = mkdtempSync(join(tmpdir(), "dmz-pi-capped-question-"));
     const dump = join(dir, "dump.jsonl");
