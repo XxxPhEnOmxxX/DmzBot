@@ -188,7 +188,7 @@ A 08 acrescenta as ações de perfis e de rede dos agentes.
 - **Esqueci a senha.** `POST /api/identity/recovery` responde sempre "Se houver uma conta com esse e-mail, enviamos um link." O envio vai para uma fila, para que a resposta tenha sempre o mesmo tempo.
   - **Membro sem verificação ou com verificação:** recebe o link `…/redefinir#<token>`, de uso único, válido por 30 min.
   - **Owner ou admin:** recebe um e-mail que diz que a senha dele só é redefinida por outro admin ou pelo responsável do servidor. Nenhum link vai junto (Q58).
-- **Redefinição pelo admin.** O admin exige a troca ou gera um link de redefinição, que vai por e-mail para a pessoa e pode ser copiado.
+- **Redefinição pelo admin.** O admin exige a troca ou gera um link de redefinição, que vai por e-mail para a pessoa. O admin só recebe o link para copiar quando o envio falha, porque com ele se define a senha e se entra como a pessoa (mudança [2026-12-27-35](../../../changes/registro/2026-12-27-35.md)).
 - **Toda redefinição concluída:**
   - encerra as sessões e os tokens da pessoa;
   - avisa os admins por e-mail;

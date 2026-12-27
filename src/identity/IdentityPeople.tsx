@@ -62,7 +62,7 @@ function PersonPanel({ person, profiles, self, ask, onClose, onChanged }: { pers
   const changed = choice !== null && choice !== person.profile?.id;
   const byProfile = next ? codeLocked(next.permissions) : false;
   const asksCode = byProfile || person.mfaException === "always" || (Boolean(next?.requiresCode) && person.mfaException !== "never");
-  async function act<T>(run: () => Promise<Result<T>>, said: string, then?: (data: T) => void) {
+  async function act<T>(run: () => Promise<Result<T>>, said: string | ((data: T) => string), then?: (data: T) => void) {
     setError(null); setDone(null);
     const result = await ask(run);
     if (!result.ok) {
@@ -71,7 +71,7 @@ function PersonPanel({ person, profiles, self, ask, onClose, onChanged }: { pers
       if (result.refusal.status === 403) void reloadIdentity();
       return;
     }
-    setDone(said);
+    setDone(typeof said === "string" ? said : said(result.data));
     then?.(result.data);
     onChanged();
   }
@@ -118,7 +118,7 @@ function PersonPanel({ person, profiles, self, ask, onClose, onChanged }: { pers
           <div className="flex flex-wrap gap-2">
             {person.locked && <button type="button" className={smallButton} onClick={() => void act(() => identityPost(`${base}/unlock`), t("identity.people.unlocked"))}>{t("identity.people.unlock")}</button>}
             <button type="button" className={smallButton} onClick={() => void act(() => identityPost(`${base}/require-password-change`), t("identity.people.willChange"))}>{t("identity.people.requireChange")}</button>
-            <button type="button" className={smallButton} onClick={() => void act(() => identityPost<{ link: string }>(`${base}/reset-link`), t("identity.people.resetMade"), (data) => setLink(data.link))}>{t("identity.people.resetLink")}</button>
+            <button type="button" className={smallButton} onClick={() => void act(() => identityPost<{ link?: string }>(`${base}/reset-link`), (data) => data.link ? t("identity.people.resetMade") : t("identity.people.resetSent", { email: person.email }), (data) => setLink(data.link ?? null))}>{t("identity.people.resetLink")}</button>
             <button type="button" className={smallButton} onClick={() => void act(() => identityPost(`${base}/sign-out`), t("identity.people.signedOut"))}>{t("identity.people.signOut")}</button>
             <button type="button" data-danger="" className={`${smallButton} !text-danger`} onClick={() => void act(() => identityPatch(base, { state: person.state === "disabled" ? "active" : "disabled" }), t("identity.people.saved"))}>
               {person.state === "disabled" ? t("identity.people.enable") : t("identity.people.disable")}
@@ -126,7 +126,7 @@ function PersonPanel({ person, profiles, self, ask, onClose, onChanged }: { pers
           </div>
         </div>
       )}
-      {link && <LinkLine link={link} label={t("identity.people.resetHelp")} />}
+      {link && <LinkLine link={link} label={t("identity.people.resetUnsent")} />}
       {done && <p role="status" className="text-[12px] text-ink-secondary">{done}</p>}
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
     </SettingsDialog>

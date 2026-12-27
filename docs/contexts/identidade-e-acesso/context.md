@@ -81,6 +81,7 @@ Invariantes:
 - A remoção de uma cópia de DmzBot persiste; só um login novo a desfaz (`shared/session-end.ts`, `server/identity/sessions.ts`).
 - A auditoria não grava valores sensíveis e não envia nada para fora (`server/admin-activity.ts`).
 - No modo servidor, quem tem permissão administrativa só entra com senha e código por e-mail e não recebe link de redefinição por e-mail; o SMTP é obrigatório e a configuração inicial só termina com ele testado.
+- O link de redefinição gerado por um admin vai por e-mail para a pessoa; o admin só o recebe quando o envio falha (`server/identity/recovery.ts`), porque com ele se entra como a pessoa.
 - Nenhuma rota `/api` responde sem regra declarada (catraca `scripts/testing/route-permission-ratchet.test.ts`), e a lista das checagens de escopo `admin` só diminui (`scripts/testing/admin-scope-ratchet.test.ts`; restam 4 checagens em 3 arquivos, com o motivo de cada).
 - Definir um programa que roda na máquina do servidor (executável de provedor, MCP por comando) exige `bots.trust` além da permissão da área.
 - Mudar o perfil de uma pessoa encerra as sessões, tokens, códigos e links dela; mudar as permissões de um perfil vale na requisição seguinte e corta os streams de quem está nele.
