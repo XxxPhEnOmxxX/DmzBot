@@ -46,6 +46,9 @@ export function botState(bot: Bot, { activity, turn, reply, paused }: BotLive): 
   return paused ? "paused" : "ready";
 }
 
+/** Something of it is under way, or waits for the person or for another bot. */
+export const inProgress = (state: BotState | undefined): boolean => state !== undefined && ["thinking", "writing", "working", "waiting-bot", "needs-you"].includes(state);
+
 const WORDS: Record<BotState, LocaleKey> = {
   ready: "studio.state.ready", thinking: "studio.state.thinking", writing: "studio.state.writing", working: "studio.state.working",
   "waiting-bot": "studio.state.waitingBot", "needs-you": "studio.state.needsYou", done: "studio.state.done", failed: "studio.state.failed", paused: "studio.state.paused",
