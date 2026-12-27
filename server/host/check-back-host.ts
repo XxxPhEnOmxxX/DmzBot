@@ -23,6 +23,12 @@ export function checkBackRow(record: Pick<CheckBackRecord, "dueAt" | "zone">, li
   };
 }
 
+/** A person's own message there after that moment: not a bot's, a routine's, an app's or the bot API's line. */
+export function personWroteSince(store: Pick<Store, "messagesFor">, threadId: string, since: number): boolean {
+  return store.messagesFor(threadId).some((message) => message.at > since && message.role === "user"
+    && !message.automated && !message.peerAsk && !message.aside && !message.fromApp && message.via !== "api");
+}
+
 /** Writes the line, or rewrites it when it is still there; a line someone deleted is written again at the end. */
 export function writeCheckBackLine(store: Pick<Store, "appendMessage" | "patchMessage" | "messagesFor">, record: CheckBackRecord, line: CheckBackLine,
   messageId: string | undefined, language: string | undefined): string | undefined {

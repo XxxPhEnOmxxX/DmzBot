@@ -617,7 +617,10 @@ describe("the stall handler", () => {
       { id: "b", role: "bot", kind: "text", at: 2, turnId: "turn-1", text: "Exporting the second half now." } as Message,
     ];
     const settled: Array<{ generation?: string; text: string }> = [], delegations: string[] = [];
+    const booked: Array<{ threadId: string; turnId?: string }> = [];
     const context = vm.createContext({
+      directFollowupSettlers: new Map([["gen-1", { threadId: "t1" }]]), runningTurnEngines: new Map([["t1", {}]]),
+      isInternalTurn: () => false, bookDirectTurnUsage: (turn: { threadId: string; turnId?: string }) => booked.push(turn),
       process: { env },
       RoomTurnStallRegistry: class { stall() {} },
       TurnStops, stoppedTurnOutcome, reportsToRequester: () => true, stallLimitMs, ENGINE_EXIT_STALL_MS,
@@ -635,7 +638,7 @@ describe("the stall handler", () => {
       engineMemory,
     });
     vm.runInContext(code, context, { filename: "index.ts (stall handler fixture)" });
-    return { context, settled, delegations };
+    return { context, settled, delegations, booked };
   }
 
   it("tells a stalled turn's requester why it stopped and what it did", () => {
@@ -644,6 +647,20 @@ describe("the stall handler", () => {
     const told = 'No activity for 20 minutes — the turn was stopped. Before it stopped it made 1 tool call: Bash ×1.\nIts last message, quoted: "Exporting the second half now."';
     expect(settled).toEqual([{ generation: "gen-1", text: told }]);
     expect(delegations).toEqual([]);
+  });
+
+  it("books a stalled turn's usage only while its end is still pending", () => {
+    const stall = (prepare: (context: vm.Context) => void) => {
+      const { context, booked } = load();
+      prepare(context);
+      context.watchdog.options.onStall({ threadId: "t1", botId: "eli" }, 20 * 60_000, "silent");
+      return booked.length;
+    };
+    expect(stall(() => {})).toBe(1);
+    // The engine already reported the turn's end, which booked it.
+    expect(stall((context) => context.directFollowupSettlers.clear())).toBe(0);
+    // No engine ever got the turn.
+    expect(stall((context) => context.runningTurnEngines.clear())).toBe(0);
   });
 
   it("names the silence that stopped a turn whose tool was running", () => {

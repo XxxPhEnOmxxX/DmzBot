@@ -1,7 +1,7 @@
 // Proof of 2026-12-27-32, item 7. The app never offers to archive a conversation that is working (SidebarThreadRow,
 // thread-tabs); the server's route, which scripts and the command line also use, takes it.
 import { randomUUID } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
@@ -27,8 +27,7 @@ const ok = async (method: string, path: string, body?: unknown) => {
   return answer.body as any;
 };
 
-// `it.fails` marks a confirmed defect: swap for `it` when fixed.
-it.fails("does not let what the bot does in a working conversation end up out of sight in the archive", async () => {
+it("refuses to archive a working conversation, so what the bot does never lands out of sight", async () => {
   const { bot } = await ok("POST", "/api/bots", { name: "Ada" }) as { bot: { id: string; threadId: string } };
   const state = async () => ((await ok("GET", "/api/bots")).bots as Array<{ id: string; unread?: boolean; tasks: Array<{ threadId: string; busy?: boolean; unread?: boolean; archivedAt?: number }> }>)
     .find((one) => one.id === bot.id)!;
@@ -37,11 +36,26 @@ it.fails("does not let what the bot does in a working conversation end up out of
   await expect.poll(async () => (await thread()).busy, { timeout: hostTimeout(20_000) }).toBe(true);
 
   const archived = await fixture.api!("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { archivedAt: Date.now() });
+  expect(archived).toMatchObject({ status: 409, body: { error: "this task is running — stop it first" } });
+  expect((await thread()).archivedAt).toBeUndefined();
   writeFileSync(gate, "done");
   await expect.poll(async () => (await thread()).busy ?? false, { timeout: hostTimeout(20_000) }).toBe(false);
-  if (archived.status >= 400) return;
-  // Accepted: then the reply must bring the conversation back, or at least count as something unread.
-  const task = await thread();
-  expect({ broughtBack: task.archivedAt === undefined, botUnread: Boolean((await state()).unread) })
-    .not.toEqual({ broughtBack: false, botUnread: false });
+  await ok("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { archivedAt: Date.now() });
+}, hostTimeout(90_000));
+
+it("refuses to archive a working room conversation", async () => {
+  rmSync(gate, { force: true });
+  const { bot } = await ok("POST", "/api/bots", { name: "Grace" }) as { bot: { id: string } };
+  const { group } = await ok("POST", "/api/groups", {
+    name: "Room", memberIds: [bot.id], setup: { bulletin: "", defaultResponder: { kind: "member", botId: bot.id } },
+  }) as { group: { id: string; threadId: string } };
+  const working = async () => ((await ok("GET", "/api/bots")).groups as Array<{ id: string; working?: boolean }>).find((one) => one.id === group.id)!.working ?? false;
+  await ok("POST", `/api/groups/${group.id}/messages`, { text: "Long job.", threadId: group.threadId });
+  await expect.poll(working, { timeout: hostTimeout(20_000) }).toBe(true);
+
+  const archived = await fixture.api!("PATCH", `/api/groups/${group.id}/tasks/${group.threadId}`, { archivedAt: Date.now() });
+  expect(archived).toMatchObject({ status: 409, body: { error: "this task is running — stop it first" } });
+  writeFileSync(gate, "done");
+  await expect.poll(working, { timeout: hostTimeout(20_000) }).toBe(false);
+  await ok("PATCH", `/api/groups/${group.id}/tasks/${group.threadId}`, { archivedAt: Date.now() });
 }, hostTimeout(90_000));
