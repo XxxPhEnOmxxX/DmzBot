@@ -13,8 +13,10 @@ const OBJECT_STARTERS = new Set(["this", "that", "these", "those", "the", "a", "
 const PT_STOP_WORDS = new Set(["pare", "parem"]);
 const PT_OBJECT_STARTERS = new Set(["o", "os", "a", "as", "um", "uma", "meu", "minha", "nosso", "nossa", "seu", "sua", "esse", "essa", "este", "esta", "isso"]);
 const OWN_WORK_OR_URGENCY = new Set(["now", "please", "right", "immediately", "asap", "work", "task", "job", "turn", "run", "reply",
-  "agora", "já", "ja", "imediatamente", "por", "trabalho", "tarefa", "resposta", "execução", "turno", "pouco"]);
-const NEGATIONS = new Set(["não", "nao"]);
+  "agora", "já", "ja", "imediatamente", "por", "trabalho", "tarefa", "resposta", "execução", "turno", "pouco",
+  // "pare o que está fazendo"
+  "que"]);
+const NEGATIONS = new Set(["não", "nao", "nunca", "jamais"]);
 // Beyond English: the words of the app's own Stop buttons in its language packs ("chat.stop", "room.holds.stop").
 const STOP_COMMANDS = new Set(["stop", "halt", "cancel", "abort", "stopp", "stoppen", "detener", "arrêter", "रोकें", "interrompi", "ferma", "停止",
   "중지", "멈추기", "zatrzymaj", "parar", "pare", "parem", "стоп", "остановить", "durdur", "зупинити", "dừng"]);
@@ -57,7 +59,7 @@ export function maskQuotedAndCode(value: string): string {
 }
 
 export function stopWordPlacement(text: string): "adjacent" | "distant" | null {
-  const tokens = maskQuotedAndCode(text).toLowerCase().match(/@[\p{L}\p{N}._-]+|[\p{L}\p{N}_-]+/gu) ?? [];
+  const tokens = maskQuotedAndCode(text).normalize("NFC").toLowerCase().match(/@[\p{L}\p{N}._-]+|[\p{L}\p{N}_-]+/gu) ?? [];
   const mentions: number[] = [];
   const stops: number[] = [];
   const takesObject = (index: number) => {

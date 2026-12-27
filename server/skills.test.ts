@@ -249,6 +249,17 @@ describe("scanSkillText", () => {
 });
 
 describe("install → review → enable lifecycle", () => {
+  it("names no folder of the server when a file could not be written", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    mkdirSync(join(DATA_DIR, "skill-state", bot, "skills.json"), { recursive: true });
+    const refused = installSkill(bot, "src", [{ path: "SKILL.md", content: SKILL("unsaved") }]);
+    const lines = logged.mock.calls.flat().join(" ");
+    logged.mockRestore();
+    expect(refused).toEqual({ error: expect.stringMatching(/^skill import was rolled back: the server could not write its files \([A-Z]+\)$/u) });
+    expect(lines).toContain("skills.json");
+  });
+
+
   it("lands disabled, with provenance, and only reaches the prompt after enabling", () => {
     const installed = installSkill(bot, "github.com/x/y/skills/code-review", [
       { path: "SKILL.md", content: SKILL("code-review") },
