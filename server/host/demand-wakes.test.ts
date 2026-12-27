@@ -170,6 +170,3 @@ describe("a room's own wake", () => {
     await expect(fx.queues.get("r-1")).resolves.toBeUndefined();
   });
 });
-
-// Of 2026-12-27-82 (P8): `heldLine` of the clock is the one place it goes in.
-it.todo("waits while its line is paused or a person took it over, and wakes when that ends");

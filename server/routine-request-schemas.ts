@@ -160,6 +160,7 @@ export const storedSnapshotSchema = storedDefinitionSchema.extend({
   target: z.literal("room-goal").optional(),
   groupId: z.string().min(1).max(128).optional(),
   resultsThreadId: z.string().min(1).max(128).optional(),
+  unconfirmed: z.literal(true).optional(),
 }).strict();
 export const storedUndoSchema = z.object({
   name: z.string().max(200),
@@ -177,6 +178,7 @@ export const routineRequestCardDataSchema = z.object({
   createdAt: z.number().int().nonnegative(),
   operation: storedOperationSchema,
   askedBy: z.string().max(64).optional(),
+  unconfirmed: z.literal(true).optional(),
   continuation: z.literal(true).optional(),
   heldOutside: z.literal(true).optional(),
   appliedAt: z.number().int().nonnegative().optional(),

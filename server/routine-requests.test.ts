@@ -2038,6 +2038,21 @@ describe("a bot's own routine changes", () => {
     expect(run).toMatchObject({ state: "applied", appliedBy: "self", result: { settlementPending: true } });
   });
 
+  it("keeps the mark of words nobody confirmed through the card, an undone change and an undone delete", async () => {
+    const { service, routines, store } = own();
+    const submit = (proposal: RoutineProposalInput) => service.submit({ botId: "bot-a", threadId: "ask-thread", proposal, by: { person: "", viaBot: true, unconfirmed: true } });
+    const applied = await submit(createProposal()), card = () => store.messagesFor("ask-thread").at(-1)!.card!.routineRequest!;
+    expect(card()).toMatchObject({ unconfirmed: true });
+    // As a server with accounts keeps it (host/automation-authority.ts).
+    const kept = (routines as unknown as { routines: Array<{ id: string; unconfirmed?: true }> }).routines.find(({ id }) => id === applied.result!.resultId)!;
+    kept.unconfirmed = true;
+    const create = vi.spyOn(routines, "create");
+    const deleted = await submit({ action: "delete", routineId: kept.id });
+    expect(card().undo?.before).toMatchObject({ unconfirmed: true });
+    expect(service.undo({ botId: "bot-a", threadId: "ask-thread", requestId: deleted.requestId, by: { person: "ana", undoes: true } })).toMatchObject({ state: "undone" });
+    expect(create.mock.calls.at(-1)![2]).toEqual({ person: "ana", undoes: true, unconfirmed: true });
+  });
+
   it("undoes run on startup: an update switches it back off, a delete restores it", async () => {
     const { service, routines } = own();
     const submit = (proposal: RoutineProposalInput) => service.submit({ botId: "bot-a", threadId: "ask-thread", proposal });

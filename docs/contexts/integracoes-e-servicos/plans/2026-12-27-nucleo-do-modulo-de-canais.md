@@ -46,7 +46,8 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 | P5 | Entrada: gravar, ordenar, quem é, quem atende | P1, P2, P3 | — |
 | P6 | Saída única, conversão e assinatura | P1, P2, P3 | LOC |
 | P7 | Conversa da pessoa, de ponta a ponta | P4, P5, P6; 82 até o P9 | IDX |
-| P8 | Contato externo | P7 | LOC |
+| P7-A | Automação com texto não confirmado | P7 | IDX RP LOC |
+| P8 | Contato externo | P7-A | LOC |
 | P9 | Mídia e voz | P7 | IMG |
 | P10 | Bloqueio; apagar contato | P8 | LOC |
 | P11 | Transferência e ferramenta `messenger` | P8 | AG RP |
@@ -112,6 +113,13 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 
 - **Em duas partes (Chefe, 2026-12-27).** A primeira entra sem esperar a 82: ligação ao servidor, mensagem da pessoa, resposta, corte da D4, marca de leitura de fora e aviso de espera. Para depois do P8 e do P9 da 82 ficam `heldLine`, com o teste da linha pausada, e `registerRoute`, `routeNote` e `replyRoute`. O destino da resposta sai da própria mensagem gravada, cujo `sendId` leva uma referência que só a chave do módulo produz (`server/messenger-lines.ts`). A ligação do P14 é do P10.
 - **Emenda da saída** (Chefe, por delegação): o que a conferência barra falha de vez, com motivo, em vez de ficar guardado; e ela confere se a conta ainda é da pessoa para quem se escreveu.
+
+### P7-A — Automação com texto não confirmado (emenda de 2026-12-27)
+
+- **Decisão do usuário** (2026-12-27). Pergunta: “A. A automação alterada pelo mensageiro roda com o corte de permissões até a pessoa confirmar na web (recomendo). B. Recusar essa mudança pelo mensageiro. C. Deixar como está.” Resposta, a esta e a outras duas perguntas apresentadas juntas: “Prossiga com as recomendações.” Vale a A, com o caso vizinho de linha de item ou evento. Regra completa na emenda da ADR 0021.
+- **Arquivos:** novos `server/host/unconfirmed-words.ts`, `server/routes/automation-confirm.ts`, `src/components/automations/UnconfirmedNotice.tsx` e testes, `server/messenger-automation.e2e.test.ts`; `server/host/{automation-authority,turn-actor,mandate-surface}.ts`, os gerentes das quatro automações, os pedidos por cartão, os backups, `server/index.ts`, `server/identity/route-permissions.ts`, a tela de Automações e `src/locales/*`.
+- **Produz:** `authority.unconfirmed(id)` para qualquer tipo, `authority.unconfirmedRun(runId)`, `turnActors.lastThroughMessenger(threadId, workId?)`, `POST /api/automations/:id/confirm { seen }`.
+- **Teste vermelho:** texto trocado pelo canal numa rotina com mandato `write` e `run_now`: `mcp-servers add` e `tools` respondem 403, e voltam depois de confirmar na web; o mesmo na criação, no webhook e quando outro motor assume a execução; execução na fila mantém o corte depois da confirmação; desfazer, assumir, ligar e mudança por bot não tiram a marca; confirmar versão antiga dá 409, e quem não é o autor não confirma.
 
 ### P8 — Contato externo (Q21, L2, I2; LU R4 Q7)
 
@@ -180,7 +188,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Arquivos:** novos `server/messengers.e2e.test.ts` e `scripts/messenger-load.mjs`; charters de Integrações, Identidade e acesso, Servidor e conversas e Provedores e ferramentas; registro, ledger e relatório.
 - **Prova:** os três exemplos da spec, com dois contatos, duas pessoas, dois bots e dois canais ao mesmo tempo, cada um com um perfil de capacidade; queda forçada em cada passo da entrada e da saída; varredura dos arquivos de dados e dos logs atrás dos valores de teste.
 - **Prova com driver real (Chefe, 2026-12-27):** nota de voz gravada na hora, nota de voz encaminhada e arquivo de áudio chegam com as marcas certas de cada serviço, conforme o contrato. Sem driver real nesta mudança, a prova é feita quando o primeiro existir, antes de ele ser ligado.
-- **Trava (Chefe, 2026-12-27):** nenhum canal real é ligado antes de implementada a decisão do usuário sobre a automação com mandato cujo texto muda pelo canal (ledger, “Automação com mandato”).
+- **Trava (Chefe, 2026-12-27):** a decisão entrou no P7-A; nenhum canal real é ligado antes de ele estar na `main`. Texto original: nenhum canal real é ligado antes de implementada a decisão do usuário sobre a automação com mandato cujo texto muda pelo canal (ledger, “Automação com mandato”).
 - **Medida:** 50 e 200 contatos escrevendo juntos, com e sem a porta de memória: tempo até a resposta, memória e mensagens perdidas (zero). O número vai ao relatório; se 200 não couber sem a porta, a mudança propõe o ajuste antes de fechar.
 
 ## Efeitos e segurança

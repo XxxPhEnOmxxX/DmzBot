@@ -13,6 +13,7 @@ import { AppEventsSection } from "./AppEventsSection";
 import { type AutomationActions, useAllAutomationActions } from "./app-actions";
 import { FollowUp, RunResults } from "./FollowUp";
 import { AUTHORITY_PAUSES, TakeButton } from "./TakeButton";
+import { UnconfirmedNotice } from "./UnconfirmedNotice";
 import { FixButton, StatusMark } from "./parts";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useMinuteTick } from "@/lib/minute-tick";
@@ -78,6 +79,7 @@ export function AutomationPanel({ automation, sentence, onClose, onEdit, onDelet
           {reason && <span className="min-w-0 text-ink-secondary">{reason}</span>}
           <FixButton automation={automation} status={status} actions={actions} onEdit={onEdit} />
         </div>
+        {automation.unconfirmed && <UnconfirmedNotice id={automation.id} seen={automation.unconfirmed.seen} onConfirmed={follow.reload} />}
         <MandateLine id={automation.id} name={name || sentence} />
         {automation.contentHidden && (
           <div data-automation-summary="" className="space-y-2 text-[13px]">

@@ -26,6 +26,8 @@ export interface Channel {
   log: boolean;
   /** The group it belongs to; absent: the organisation's. */
   unit?: string;
+  /** Its content came through a messenger, and its author has not confirmed it on the web (host/automation-authority.ts). */
+  unconfirmed?: true;
 }
 
 export interface NewRevision {
@@ -36,6 +38,8 @@ export interface NewRevision {
   by: string;
   /** The approval card it came from. */
   card?: string;
+  /** Whether its content now waits for its author on the web; absent: as it was. */
+  unconfirmed?: boolean;
 }
 
 const KEPT_REVISIONS = 50;
@@ -49,7 +53,7 @@ function frozen<T>(value: T): T {
   return value;
 }
 
-type ChannelRow = { id: string; author: string; state: ChannelState; paused_reason: string | null; connected: number; was_on: number; revision: number };
+type ChannelRow = { id: string; author: string; state: ChannelState; paused_reason: string | null; connected: number; was_on: number; revision: number; unconfirmed: number };
 type RevisionRow = { flow: string; slots: string; log: number; unit: string | null };
 const ownedBy = (unit: string | null): { unit?: string } => (unit === null ? {} : { unit });
 
@@ -57,7 +61,7 @@ const ownedBy = (unit: string | null): { unit?: string } => (unit === null ? {} 
 export function channelRows(db: DatabaseSync) {
   const rows = {
     all: db.prepare("SELECT id FROM channels ORDER BY created_at, id"),
-    one: db.prepare("SELECT id, author, state, paused_reason, connected, was_on, revision FROM channels WHERE id = ?"),
+    one: db.prepare("SELECT id, author, state, paused_reason, connected, was_on, revision, unconfirmed FROM channels WHERE id = ?"),
     add: db.prepare("INSERT INTO channels (id, author, state, revision, created_at) VALUES (?, ?, 'draft', 1, ?)"),
     revision: db.prepare("SELECT flow, slots, log, unit FROM revisions WHERE channel = ? AND number = ?"),
     addRevision: db.prepare("INSERT INTO revisions (channel, number, flow, slots, log, unit, by, card, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"),
@@ -66,6 +70,7 @@ export function channelRows(db: DatabaseSync) {
     prune: db.prepare("DELETE FROM revisions WHERE channel = ? AND number <= ?"),
     state: db.prepare("UPDATE channels SET was_on = CASE ?1 WHEN 'paused' THEN was_on WHEN 'on' THEN 1 ELSE 0 END, state = ?1, paused_reason = ?2 WHERE id = ?3"),
     author: db.prepare("UPDATE channels SET author = ? WHERE id = ?"),
+    unconfirmed: db.prepare("UPDATE channels SET unconfirmed = ? WHERE id = ?"),
     remove: db.prepare("DELETE FROM channels WHERE id = ?"),
     secrets: db.prepare("SELECT secret, token FROM channels WHERE id = ?"),
     connect: db.prepare("UPDATE channels SET connected = 1 WHERE id = ?"),
@@ -83,14 +88,15 @@ export function channelRows(db: DatabaseSync) {
       kept = { revision: row.revision, flow: frozen(JSON.parse(flow) as FlowDocument), slots: frozen(JSON.parse(slots) as Channel["slots"]), log: log === 1, ...ownedBy(unit) };
       current.set(id, kept);
     }
-    return { id, author: row.author, state: row.state, pausedReason: row.paused_reason, connected: row.connected === 1, wasOn: row.was_on === 1, ...kept };
+    return { id, author: row.author, state: row.state, pausedReason: row.paused_reason, connected: row.connected === 1, wasOn: row.was_on === 1, ...(row.unconfirmed === 1 ? { unconfirmed: true as const } : {}), ...kept };
   }
   const need = (id: string): Channel => get(id) ?? refuse(404, "There is no such channel.");
 
-  function write(id: string, number: number, { flow, slots, log, unit, by, card }: NewRevision, now: number): void {
+  function write(id: string, number: number, { flow, slots, log, unit, by, card, unconfirmed }: NewRevision, now: number): void {
     const checked = validateFlow(flow);
     if (!checked.ok) refuse(400, checked.problems[0]?.message ?? "This flow is not valid.");
     rows.addRevision.run(id, number, JSON.stringify(flow), JSON.stringify(slots), log ? 1 : 0, unit ?? null, by, card ?? null, now);
+    if (unconfirmed !== undefined) rows.unconfirmed.run(unconfirmed ? 1 : 0, id);
     studioChanged();
   }
 
@@ -117,6 +123,7 @@ export function channelRows(db: DatabaseSync) {
     revisions: (id: string) => (rows.revisions.all(id) as { number: number; by: string; at: number; card: string | null }[]).map((row) => ({ ...row })),
     setState: (id: string, state: ChannelState, reason: string | null) => { rows.state.run(state, reason, id); studioChanged(); },
     setAuthor: (id: string, person: string) => { rows.author.run(person, id); },
+    confirmed: (id: string) => { rows.unconfirmed.run(0, id); studioChanged(); },
     connect: (id: string) => { rows.connect.run(id); },
     remove(id: string) { rows.remove.run(id); current.delete(id); studioChanged(); },
     sealed: (id: string, kind: SecretKind): Uint8Array | null => (rows.secrets.get(id) as Record<SecretKind, Uint8Array | null> | undefined)?.[kind] ?? null,
