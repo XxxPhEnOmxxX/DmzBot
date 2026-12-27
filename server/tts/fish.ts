@@ -1,6 +1,7 @@
 // The API key stays on the harness: the renderer gets only voice metadata and audio bytes.
 import type { FishSynthesis, FishTtsModel } from "../../shared/fish-voice.ts";
 import { userErrorThrown } from "../user-errors.ts";
+import { speechFileName } from "./heard-types.ts";
 
 const API = (process.env.DMZ_FISH_AUDIO_API || "https://api.fish.audio").replace(/\/+$/, "");
 export const DEFAULT_FISH_MODEL: FishTtsModel = "s2.1-pro";
@@ -221,9 +222,9 @@ export async function synthesize(
   return { bytes: new Uint8Array(await res.arrayBuffer()), mime: "audio/mpeg" };
 }
 
-export async function transcribe(audio: Uint8Array, mime: string, key: string): Promise<string> {
+export async function transcribe(audio: Uint8Array, mime: string, key: string, signal?: AbortSignal): Promise<string> {
   const form = new FormData();
-  form.append("audio", new Blob([audio as Uint8Array<ArrayBuffer>], { type: mime }), "speech.wav");
+  form.append("audio", new Blob([audio as Uint8Array<ArrayBuffer>], { type: mime }), speechFileName(mime));
   form.append("ignore_timestamps", "true");
   form.append("diarize", "false");
   form.append("tag_audio_events", "false");
@@ -234,7 +235,7 @@ export async function transcribe(audio: Uint8Array, mime: string, key: string): 
       headers: { authorization: `Bearer ${key}`, model: "transcribe-1-pro" },
       body: form,
       redirect: "error",
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.any([AbortSignal.timeout(60_000), ...(signal ? [signal] : [])]),
     });
   } catch {
     throw userErrorThrown("serverError.voice.fishTranscribeConnection");

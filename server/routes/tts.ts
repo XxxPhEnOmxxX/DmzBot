@@ -2,20 +2,14 @@
 // ElevenLabs Voice Library voice to My Voices, speaking a line, and hearing speech. Scopes are keyed by path in server/request-auth.ts.
 import type { AppConfig } from "../config.ts";
 import { redactSecretsInText } from "../redact.ts";
-import * as elevenlabs from "../tts/elevenlabs.ts";
-import * as deepseek from "../tts/deepseek.ts";
-import * as fish from "../tts/fish.ts";
 import { voiceFailure } from "../tts/errors.ts";
-import { hearingSource } from "../tts/hearing.ts";
+import { hearingOf, hearingSource } from "../tts/hearing.ts";
 import * as tts from "../tts/index.ts";
 import { toUtterances, VOICE_FIRST_BLOCK_MAX_CHARS } from "../tts/speech-text.ts";
 import { userError, userErrorFields } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { requireSender } from "../request-auth.ts";
 import { objectBody } from "../harness/http.ts";
-
-/** About six minutes of 16 kHz mono 16-bit PCM. */
-export const TRANSCRIBE_MAX_BYTES = 12 * 1024 * 1024;
 
 export interface TtsRouteDeps {
   config(): AppConfig;
@@ -96,12 +90,12 @@ export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
         req.resume();
         return json(res, 400, { error: "content-type must be audio/wav" });
       }
-      const { scribeChosen, deepseekKey, key, eleven } = hearingSource(cfg);
-      if (deepseekKey === "") {
+      const hearing = hearingOf(cfg);
+      if (!hearing && hearingSource(cfg).deepseekKey === "") {
         req.resume();
         return json(res, 409, userError("serverError.voice.deepseekKeyRequired"));
       }
-      if (deepseekKey === null && !key && !eleven) {
+      if (!hearing) {
         req.resume();
         return json(res, 409, userError("serverError.voice.fishKeyRequired"));
       }
@@ -110,7 +104,7 @@ export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
         req.resume();
         return json(res, refused.status, refused.body);
       }
-      const maxBytes = deepseekKey ? deepseek.ASR_MAX_BYTES : TRANSCRIBE_MAX_BYTES;
+      const { maxBytes } = hearing;
       const declared = Number(req.headers["content-length"] ?? 0);
       if (declared > maxBytes) {
         req.resume();
@@ -134,9 +128,7 @@ export function createTtsRoutes(deps: TtsRouteDeps): RouteHandler {
       const cancel = () => { if (!res.writableEnded) controller.abort(); };
       res.on("close", cancel);
       try {
-        const text = deepseekKey
-          ? await deepseek.transcribe(audio, deepseekKey, controller.signal)
-          : key ? await fish.transcribe(audio, mime, key) : await elevenlabs.transcribe(audio, mime, eleven!.token, eleven!.api, scribeChosen ? cfg.tts?.hearLanguage : undefined);
+        const text = await hearing.transcribe(audio, mime, controller.signal);
         if (controller.signal.aborted) return;
         return json(res, 200, { text });
       } catch (e) {

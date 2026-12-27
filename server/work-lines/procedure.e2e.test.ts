@@ -101,7 +101,12 @@ it("learns from the steps alone, in a line of any origin, and an operator takes 
       await tool("skills/stage", threadId, { action: "create", source: "conversation", skill_md: "no skill" }),
       await tool("profile-requests", threadId, { changes: { title: "Sorts" }, reason: "asked" }),
       await tool("skill-burgers/edit", threadId, { name: "none", action: "remove_case" }),
+      await tool("profile-requests", threadId, { changes: { soul: SAID }, reason: "asked" }),
+      await tool("profile-requests", threadId, { changes: { title: "Sends", soul: SAID }, reason: "asked" }),
     ];
+    const profile = (await ok("GET", "/api/bots")).bots.find((one: any) => one.id === bot);
+    // The item's line changed the title alone, and what the event said is no instruction.
+    expect([origin, profile.title, profile.soul ?? ""]).toEqual([origin, "Sorts", ""]);
     writeFileSync(gate, "finish");
     const { requestId } = await receipt(threadId, origin);
     const { prompt } = JSON.parse(readFileSync(dump, "utf8")) as { prompt: string };
@@ -116,9 +121,9 @@ it("learns from the steps alone, in a line of any origin, and an operator takes 
     expect(await skills()).not.toContain(name);
   }
   const COMMON = "serverError.line.commonMemory", BOT = "serverError.line.botChange";
-  expect(asked).toMatchObject({ contact: [COMMON, BOT, BOT, BOT], group: [COMMON, BOT, BOT, BOT] });
-  const [common, ...own] = asked.item as unknown[];
-  expect([common, own.includes(BOT)]).toEqual([COMMON, false]);
+  expect(asked).toMatchObject({ contact: [COMMON, BOT, BOT, BOT, BOT, BOT], group: [COMMON, BOT, BOT, BOT, BOT, BOT] });
+  const [common, skill, title, edit, ...instructions] = asked.item as unknown[];
+  expect([common, [skill, title, edit].includes(BOT), title, instructions]).toEqual([COMMON, false, 201, ["serverError.line.instructions", "serverError.line.instructions"]]);
   const lines = server.database((db) => db.prepare("SELECT target, details FROM audit WHERE event = 'agents.line-skill-undone' ORDER BY seq").all()) as { target: string; details: string }[];
   expect(lines.map(({ target, details }) => [target, JSON.parse(details).resource])).toEqual([[bot, "reread-order"], [bot, "reread-contact"], [bot, "reread-group"]]);
 }, 240_000);

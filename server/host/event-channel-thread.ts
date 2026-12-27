@@ -5,6 +5,7 @@
 import type { ReadyBatch } from "../event-channels/batches.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import type { Store } from "../store.ts";
+import { besideNote } from "../work-lines/busy-line.ts";
 import { lineIntro } from "../work-lines/line-intro.ts";
 import type { Outcome } from "../work-lines/lines.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
@@ -18,6 +19,7 @@ export interface EventChannelThreadsDeps {
 
 const two = (value: number) => String(value).padStart(2, "0");
 const hour = (at: Date) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`;
+const keyOf = (batch: string) => `event-channel:${batch}`;
 /** A title is cut at 80 characters (task-record.ts), and what follows the name tells one conversation from another. */
 const NAME_MAX = 54;
 
@@ -41,7 +43,7 @@ export function createEventChannelThreads({ channels, store, lines, now = Date.n
   function create(batch: Pick<ReadyBatch, "id" | "channel">, botId: string): string {
     const bot = store.bot(botId), channel = channels.get(batch.channel);
     if (!bot || !channel) throw new Error("The channel or the bot of this notice is gone.");
-    const creationKey = `event-channel:${batch.id}`;
+    const creationKey = keyOf(batch.id);
     // Opened for this same notice before a stop. One that ended is not used again: its notice waited for a new run.
     const opened = store.tasks(botId).find((task) => task.creationKey === creationKey && !task.closedBy);
     if (opened) return opened.threadId;
@@ -56,12 +58,49 @@ export function createEventChannelThreads({ channels, store, lines, now = Date.n
     return task.threadId;
   }
 
+  /** The subject's own conversation, where it goes on with this bot. */
+  function own({ channel, subject }: Pick<ReadyBatch, "channel" | "subject">, botId: string): string | null {
+    const current = subject === null || conversations.apart(channel, subject) ? null : conversations.current(channel, subject);
+    return current?.bot === botId && isOpen(botId, current.thread) ? current.thread : null;
+  }
+  const isOpen = (botId: string, thread: string): boolean => { const task = store.taskByThread(botId, thread); return task !== undefined && !task.closedBy; };
+  /** The open sessions of this conversation's line: the subject's own, and the one beside it. */
+  function openOf(thread: string): { main?: string; beside?: string } {
+    const registry = lines.registry(), line = registry?.lineOfThread(thread);
+    if (!registry || !line) return {};
+    const open = registry.sessionsOf(line.id).flatMap(({ thread: one, endedAt }) => { const about = endedAt === null ? conversations.about(one) : null; return about ? [{ one, about }] : []; });
+    const main = open.find(({ about }) => about.subject !== null)?.one;
+    // Where each notice has a conversation of its own, none is beside another.
+    return main === undefined ? {} : { main, beside: open.find(({ about }) => about.subject === null)?.one };
+  }
+
   return {
+    /** Where a notice's turn runs while the subject's own conversation works (work-lines/busy-line.ts): a session of the
+     * same line that ends with its turn, one at most, which later notices join. Null when there is no such conversation
+     * to be beside. Whoever asks knows that it works. */
+    beside(batch: Pick<ReadyBatch, "id" | "channel" | "subject">, botId: string): string | null {
+      const main = own(batch, botId), registry = lines.registry();
+      if (main === null) return null;
+      if (!registry) throw lines.refusal();
+      const line = registry.lineOfThread(main), { beside } = openOf(main);
+      if (!line) return null;
+      if (beside !== undefined && isOpen(botId, beside)) return beside;
+      const thread = create(batch, botId);
+      registry.openSession(line.id, thread);
+      // Kept as the conversation of one notice alone, which ends with its turn and is never the subject's.
+      conversations.opened({ thread, bot: botId, channel: batch.channel, subject: null });
+      return thread;
+    },
+    /** Whether this conversation only answers beside one that works: its turns take none of the bot's places. */
+    answers: (thread: string): boolean => openOf(thread).beside === thread,
     /** Where this notice's turn runs: the subject's open conversation with this bot, or a new one. The same notice asked
      * again gets the same answer. */
     open(batch: Pick<ReadyBatch, "id" | "channel" | "subject">, botId: string): string {
       const subject = batch.subject !== null && !conversations.apart(batch.channel, batch.subject) ? batch.subject : null;
       const current = subject === null ? null : conversations.current(batch.channel, subject);
+      // Its first try began beside the subject's own conversation, and a second one goes on there.
+      const beside = current ? openOf(current.thread).beside : undefined;
+      if (beside !== undefined && store.tasks(botId).some((task) => task.threadId === beside && !task.closedBy && task.creationKey === keyOf(batch.id))) return beside;
       if (current) {
         const task = store.taskByThread(current.bot, current.thread);
         if (current.bot === botId && task && !task.closedBy) return current.thread;
@@ -91,8 +130,13 @@ export function createEventChannelThreads({ channels, store, lines, now = Date.n
       conversations.end(threadId);
       settle();
     },
-    /** What its first notice tells of the sessions before it. */
-    intro(threadId: string): string { const registry = lines.registry(); return registry ? lineIntro(registry, threadId) : ""; },
+    /** What its first notice tells of the sessions before it, and of the one it is beside. */
+    intro(threadId: string): string {
+      const registry = lines.registry();
+      if (!registry) return "";
+      const { main, beside } = openOf(threadId);
+      return [...(main !== undefined && beside === threadId ? [besideNote(registry.stateOf(main))] : []), lineIntro(registry, threadId)].filter(Boolean).join("\n\n");
+    },
     settle,
     /** Told of each conversation once it ended and was closed. */
     whenEnded(listener: (thread: string) => void): void { listeners.push(listener); },

@@ -11,7 +11,7 @@ import { isCapabilityProfileId } from "./capability-profiles.ts";
 import { parseToolScope, type ToolScope } from "./tool-scope.ts";
 
 export const MAX_TEAM_BACKUP_BYTES = 50 * 1024 * 1024;
-export const TEAM_BACKUP_CONTENTS = "Bot profiles, instructions, rooms, playbooks, routines, webhooks, app events, each bot's memory (MEMORY.md, topic notes and daily logs) and conversation text (all tasks and branches). Who manages the company's structure also takes its groups: tree, coordinators, context and new-bot defaults, never their people.";
+export const TEAM_BACKUP_CONTENTS = "Bot profiles, instructions, rooms, playbooks, routines, webhooks, app events, each bot's memory (MEMORY.md, topic notes and daily logs) and conversation text (all tasks and branches). Who manages the company's structure also takes its groups: tree, coordinators, resource bots and how they give out work, context and new-bot defaults, never their people.";
 export const TEAM_BACKUP_GROUPS_LEFT_OUT = "Groups are not included: only someone who manages the company's structure backs them up.";
 export const TEAM_BACKUP_GROUPS_NOT_RESTORED = "The groups in this file were not restored: only someone who manages the company's structure restores them. Its bots arrived without a group.";
 export const TEAM_BACKUP_WAYS_IN = "Webhooks come back with a new address and secret, and app events need their account connected again. Both arrive off.";
@@ -115,6 +115,14 @@ const unit = z.object({
   context: unitText.optional(),
   defaults: z.object({ soul: unitText.optional(), approvalMode: z.literal("ask").optional(), capabilityProfile: z.string().refine(isCapabilityProfileId, "no such profile").optional() }).strict().optional(),
   coordinatorKey: key.optional(),
+  /** Its resource bot and how it gives out demands (server/identity/unit-work.ts), both by the bots' keys. Whom the bot
+   * turns to is a person, so it stays behind. */
+  work: z.object({
+    botKey: key.optional(),
+    pick: z.enum(["load", "order", "type"]).optional(),
+    types: z.array(z.object({ type: z.string().trim().min(1).max(BACKUP_UNIT_LIMITS.label), botKeys: z.array(key).min(1).max(20) })).max(20)
+      .refine((all) => new Set(all.map(({ type }) => type.toLocaleLowerCase())).size === all.length, "each type once").optional(),
+  }).optional(),
 });
 
 /** The private backup is the one portable format grants travel in, so the
@@ -244,6 +252,14 @@ export function parseTeamBackup(input: unknown): TeamBackup {
     }
   }
   if (backup.bots.some((bot) => bot.unitKey !== undefined && !units.has(bot.unitKey))) throw new Error("Invalid backup: unknown bot group");
+  const unitOf = new Map(backup.bots.map((bot) => [bot.key, bot.unitKey]));
+  for (const { key: unitKey, work } of units.values()) {
+    for (const botKey of [...(work?.botKey === undefined ? [] : [work.botKey]), ...(work?.types ?? []).flatMap((one) => one.botKeys)]) {
+      let at = unitOf.get(botKey);
+      while (at !== undefined && at !== unitKey) at = units.get(at)?.parentKey;
+      if (at === undefined) throw new Error("Invalid backup: a bot named for a group's work is not in that group or below it");
+    }
+  }
   for (const group of backup.groups) {
     if (group.memberIds.some((id) => !bots.has(id))) throw new Error("Invalid backup: unknown room member");
     unique(group.memberIds, "room member");
