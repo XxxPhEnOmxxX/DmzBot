@@ -17,7 +17,7 @@ import { ASK_SERVER, ASK_TOOL, claudeAskServer, claudeAsks, claudeCanUseTool, ty
 import { projectMcpServers } from "./claude-project-mcp.ts";
 import { botSettingsFor, folderSettingsEnv, withBotSettings } from "./claude-bot-settings.ts"; import { withoutSessionNaming } from "./claude-session-naming.ts"; import { claudeDoor, claudeHookSettings, resolveClaudeConfigDir, withUserClaudeHooks } from "./claude-hooks.ts";
 import { claudeBilling, claudeCallUsage } from "./claude-billing.ts";
-import { claudeAuthFailure, claudeAuthRecovery, claudeOAuthExpired, readRefusalFrame, refusedSignedOut, type RefusalRead } from "./claude-auth-recovery.ts"; import { sumNativeTurnResults, type NativeTurnResult } from "./claude-turn-result.ts"; import { AWS_CREDENTIAL_ENV_KEYS, bedrockResultError, withBedrockCredentialError } from "./claude-bedrock-aws.ts";
+import { claudeAuthFailure, claudeAuthRecovery, claudeOAuthExpired, readRefusalFrame, refusedSignedOut, type RefusalRead } from "./claude-auth-recovery.ts"; import { cutTurnUsage, nativeTurnUsage, noteCallUsage, sumNativeTurnResults, type CallUsages, type NativeTurnResult } from "./claude-turn-result.ts"; import { AWS_CREDENTIAL_ENV_KEYS, bedrockResultError, withBedrockCredentialError } from "./claude-bedrock-aws.ts";
 import { CLAUDE_MODEL_ID, STATIC_CLAUDE_MODELS, claudeModelExtras, currentEngineCatalog, endpointContextWindowsField, endpointModelCatalog, withCliVersionGate } from "./claude-model-extras.ts";
 import { claudeOwnMcpOverHttp, withLoopbackNoProxy } from "./own-mcp-http.ts"; import { claudeAgentsMount, claudeToolSearchOn, claudeToolSearchSetting } from "./claude-tool-search.ts"; import { claudeDisabledNativeSkillRules, unusableBuiltIns } from "./claude-unusable-tools.ts"; import { claudeNativeSelection } from "./claude-native-selection.ts"; import { shellOff } from "./shell-off.ts"; import { EMAIL_READ_TOOL_NAMES } from "../../shared/email.ts";
 import { EMAIL_SEND_TOOL } from "../email/send-tool.ts";
@@ -484,6 +484,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
          * says whether a steer was folded in or runs next. */
         pendingSteers: Set<string>;
         deferred: NativeTurnResult | null;
+        calls?: CallUsages;
         continuationGrace: ReturnType<typeof setTimeout> | null;
         armGrace?: () => void;
         continuationSilence: ReturnType<typeof setTimeout> | null;
@@ -1049,6 +1050,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
           t.interruptTimer = null;
         }
         session.asks?.pause();
+        // Stopped or died before a result: the turn still books every call it made.
+        usage ??= cutTurnUsage(t.deferred, t.calls);
         if (session.settingsPath) {
           if (removePrivateTempDir(session.settingsPath)) session.settingsPath = null;
         }
@@ -1070,6 +1073,10 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
       const settleResult = (result: NativeTurnResult) => settle(result.ok, result.stopReason, result.cost, result.usage, result.unsent);
       session.settleTurn = (ok, stopReason) => settle(ok, stopReason);
       const currentTurnId = () => session.turn?.turnId ?? turnId;
+      const reportCall = (call: Omit<Extract<RuntimeEvent, { type: "thread.token-usage.updated" }>, "eventId" | "provider" | "threadId" | "turnId" | "createdAt">) => {
+        if (session.turn) noteCallUsage(session.turn.calls ??= new Map(), call);
+        emit({ ...base(threadId, currentTurnId()), ...call });
+      };
       const unconfirmedStopWarning = () => { if (session.unconfirmedStopWarned) return; session.unconfirmedStopWarned = true; emit({ ...base(threadId, currentTurnId()), type: "runtime.error", message: "Claude could not be confirmed stopped; its helper processes may still be running." }); };
       session.releaseInterrupted = () => { if (session.turn?.stopRequested) { unconfirmedStopWarning(); settle(false, "interrupted"); } };
       const reachLimit = (frame: { api_error_params?: { rate_limit_info?: unknown } }, words: unknown) => {
@@ -1161,7 +1168,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
           case "stream_event": {
             const ev = o.event ?? {}, d = ev.delta ?? {}, draft = claudeToolDraft(session, ev);
             if (draft) emit({ ...base(threadId, currentTurnId()), ...draft });
-            if (ev.type !== "content_block_delta") { const call = claudeCallUsage(session, ev); if (call) emit({ ...base(threadId, currentTurnId()), ...call }); break; }
+            if (ev.type !== "content_block_delta") { const call = claudeCallUsage(session, ev); if (call) reportCall(call); break; }
             if (d.type === "text_delta" && typeof d.text === "string" && d.text) {
               if (session.turn) session.turn.sawStreamDelta = true;
               emit({ ...base(threadId, currentTurnId()), type: "content.delta", streamKind: "assistant_text", delta: d.text });
@@ -1211,8 +1218,8 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
               }
             }
             if (msg.usage) {
-              emit({
-                ...base(threadId, currentTurnId()), ...(typeof msg.id === "string" ? { itemId: msg.id } : {}),
+              reportCall({
+                ...(typeof msg.id === "string" ? { itemId: msg.id } : {}),
                 type: "thread.token-usage.updated",
                 input: (msg.usage.input_tokens || 0) + (msg.usage.cache_read_input_tokens || 0),
                 output: msg.usage.output_tokens || 0,
@@ -1247,7 +1254,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
             }
             if (session.turn?.stopRequested) {
               noteCostState(o.total_cost_usd, o.modelUsage, { input: o.usage?.input_tokens || 0, cacheRead: o.usage?.cache_read_input_tokens || 0, cacheWrite: o.usage?.cache_creation_input_tokens || 0, output: o.usage?.output_tokens || 0 });
-              settle(false, "interrupted", o.total_cost_usd ?? null);
+              settle(false, "interrupted", o.total_cost_usd ?? null, o.usage ? cutTurnUsage(session.turn.deferred, new Map([[0, nativeTurnUsage(o.usage)]])) : undefined);
               break;
             }
             if (o.is_error === true && !session.turn?.authFailed && (session.turn?.limit ||
@@ -1280,17 +1287,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
                       : o.stop_reason ?? o.terminal_reason ?? null,
               cost: o.total_cost_usd ?? null,
               ...(session.turn?.authFailed && session.turn.refusalRead && refusedSignedOut(session.turn.refusalRead) ? { unsent: true as const } : {}),
-              ...(o.usage
-                ? {
-                    usage: {
-                      input: (o.usage.input_tokens || 0) + (o.usage.cache_read_input_tokens || 0) + (o.usage.cache_creation_input_tokens || 0),
-                      output: o.usage.output_tokens || 0,
-                      ...(typeof o.usage.cache_read_input_tokens === "number"
-                        ? { cachedInput: o.usage.cache_read_input_tokens }
-                        : {}),
-                    },
-                  }
-                : {}),
+              ...(o.usage ? { usage: nativeTurnUsage(o.usage) } : {}),
             };
             const t = session.turn;
             // queued_turn_count ("greater than 0 means at least one more user turn (and result)
@@ -1302,6 +1299,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
                 // the continuation (its internal tools would answer 401).
               if (!session.replaysUserMessages) t.pendingSteers.clear();
               t.deferred = sumNativeTurnResults(t.deferred, native);
+              t.calls?.clear();
               t.armGrace = () => {
                 if (t.continuationGrace) clearTimeout(t.continuationGrace);
                 t.continuationGrace = setTimeout(() => {
@@ -1363,7 +1361,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeConfig> = {
           settle(false, "interrupted");
         } else if (session.turn?.deferred && !session.turn.settled) {
           // A result is held, so the prompt already ran: never relaunch.
-          const held = session.turn.deferred;
+          const held = { ...session.turn.deferred, usage: cutTurnUsage(session.turn.deferred, session.turn.calls) };
           if (session.turn.continuationGrace) {
             settleResult(held);
           } else {

@@ -8,12 +8,24 @@ import { recordEvents, type EventRecorder } from "../testing/events.ts";
 import { claudeHookSettings } from "./claude-hooks.ts";
 import { ClaudeDriver, claudeCostSnapshot, restoredCostBase, turnCostFromRunningTotal } from "./claude.ts";
 import { spawnContractDiff } from "./claude-spawn-contract.ts";
-import { sumNativeTurnResults } from "./claude-turn-result.ts";
+import { cutTurnUsage, noteCallUsage, sumNativeTurnResults, type CallUsages } from "./claude-turn-result.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { rebuiltSessionNotice } from "../resume-recovery.ts";
 import { FAKE_CLI } from "../testing/claude-driver-turns.ts";
 
 // The turn tests on the fake CLI are in claude-turns.test.ts and its numbered siblings.
+describe("cutTurnUsage", () => {
+  it("adds the calls made after a held result, counting a repeated message once", () => {
+    const calls: CallUsages = new Map();
+    noteCallUsage(calls, { itemId: "m1", input: 12, output: 1, cachedInput: 2, cacheWrite: 3 });
+    noteCallUsage(calls, { itemId: "m1", input: 12, output: 5, cachedInput: 2, cacheWrite: 3 });
+    noteCallUsage(calls, { itemId: "m1", input: 12, output: 1, cachedInput: 2, cacheWrite: 3 });
+    const held = { ok: true, stopReason: "end_turn", cost: 0.01, usage: { input: 100, output: 10, cachedInput: 50 } };
+    expect(cutTurnUsage(held, calls)).toEqual({ input: 115, output: 15, cachedInput: 52 });
+    expect(cutTurnUsage(null, new Map())).toBeUndefined();
+  });
+});
+
 describe("ClaudeDriver.decodeConfig", () => {
   it("quotes hook paths as shell data rather than JSON strings", () => {
     const settings = claudeHookSettings("/tmp/it's $DMZ_HOOK_TEST `literal`/helper.ts", "linux") as { PostToolUse: Array<{ hooks: Array<{ command: string }> }> };
