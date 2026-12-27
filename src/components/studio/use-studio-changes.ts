@@ -1,0 +1,109 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { StudioPreview } from "../../../shared/studio";
+import { t } from "@/lib/i18n";
+import { applyChange, operationOf, previewChange, undoChange, type StudioOperation } from "@/lib/studio/change-api";
+import type { Drop } from "@/lib/studio/drag";
+import type { LocaleKey } from "@/locales";
+
+const REASONS: Readonly<Record<string, LocaleKey>> = {
+  personal: "studio.why.personal", "manages-bot": "studio.why.managesBot", "manages-group": "studio.why.managesGroup", "bots.manage": "studio.why.everyBot",
+};
+/** Why something may not be done, from the code that came with it. */
+export const reasonText = (code: string | undefined): string => t(code !== undefined && Object.hasOwn(REASONS, code) ? REASONS[code]! : "studio.why.other");
+
+/** A move that waits for a yes. */
+export interface Asking {
+  /** The node, and the unit it would go to: node ids. */
+  node: string;
+  unit: string | null;
+  /** Null while it is being asked for. */
+  preview: StudioPreview | null;
+  /** Why it has to be looked at again, or why it did not work. */
+  error?: string;
+  sending: boolean;
+}
+/** What was done, or why it was not. `change` is there while it can be undone. */
+export interface Notice { key: number; text: string; change?: string; failed?: boolean; sending?: boolean }
+
+export type StudioChanges = ReturnType<typeof useStudioChanges>;
+
+/**
+ * What the map changes in the organisation, one thing at a time: an order holds at once, a move is shown first and waits
+ * for a yes. `hold` keeps the reading still from the question to its answer.
+ */
+export function useStudioChanges({ hold }: { hold: () => () => void }) {
+  const [asking, setAsking] = useState<Asking | null>(null), [notice, setNotice] = useState<Notice | null>(null);
+  const latest = useRef({ hold, asking, notice });
+  latest.current = { hold, asking, notice };
+  /** The question on the screen: an answer to one that was given up is dropped. */
+  const question = useRef<{ operation: StudioOperation; release: () => void } | null>(null);
+  const busy = useRef(false), keys = useRef(0);
+  useEffect(() => () => { question.current?.release(); question.current = null; }, []);
+
+  const say = useCallback((text: string, more: Omit<Notice, "key" | "text"> = {}) => setNotice({ key: ++keys.current, text, ...more }), []);
+  const close = useCallback(() => {
+    question.current?.release();
+    question.current = null;
+    setAsking(null);
+  }, []);
+  /** One write at a time, so that a second press is not a second change. */
+  const once = useCallback(async (work: () => Promise<void>) => {
+    if (busy.current) return;
+    busy.current = true;
+    try { await work(); } finally { busy.current = false; }
+  }, []);
+
+  const drop = useCallback((node: string, to: Drop) => {
+    if (busy.current) return;
+    close();
+    setNotice(null);
+    if (to.kind === "move" && !to.allowed) { say(reasonText(to.reason), { failed: true }); return; }
+    const operation = operationOf(node, to);
+    if (to.kind === "arrange") {
+      void once(async () => {
+        const answer = await applyChange(operation);
+        if (!answer.ok) say(answer.message, { failed: true });
+        else if (answer.data.change !== null) say(t("studio.arranged"), answer.data.undoable ? { change: answer.data.change } : {});
+      });
+      return;
+    }
+    const mine = question.current = { operation, release: latest.current.hold() };
+    setAsking({ node, unit: to.unit, preview: null, sending: false });
+    void previewChange(operation).then((answer) => {
+      if (question.current !== mine) return;
+      if (answer.ok) setAsking({ node, unit: to.unit, preview: answer.data, sending: false });
+      else { close(); say(answer.message, { failed: true }); }
+    });
+  }, [close, once, say]);
+
+  const apply = useCallback(() => {
+    const mine = question.current, shown = latest.current.asking;
+    if (!mine || !shown?.preview) return;
+    const { preview } = shown;
+    void once(async () => {
+      setAsking({ ...shown, error: undefined, sending: true });
+      const answer = await applyChange(mine.operation, preview.mark);
+      if (question.current !== mine) return;
+      if (!answer.ok) { setAsking({ ...shown, preview: answer.preview ?? preview, error: answer.message, sending: false }); return; }
+      close();
+      say(preview.lines.join(" "), answer.data.undoable && answer.data.change !== null ? { change: answer.data.change } : {});
+    });
+  }, [close, once, say]);
+
+  /** Not while it is being applied: what was sent cannot be called back. */
+  const cancel = useCallback(() => { if (!busy.current) close(); }, [close]);
+
+  const undo = useCallback(() => {
+    const shown = latest.current.notice;
+    if (shown?.change === undefined) return;
+    const { change } = shown;
+    void once(async () => {
+      setNotice({ ...shown, sending: true });
+      const answer = await undoChange(change);
+      say(answer.ok ? t("studio.undone") : answer.message, answer.ok ? {} : { failed: true });
+    });
+  }, [once, say]);
+  const dismiss = useCallback(() => setNotice(null), []);
+
+  return useMemo(() => ({ asking, notice, drop, apply, cancel, undo, dismiss }), [asking, notice, drop, apply, cancel, undo, dismiss]);
+}
