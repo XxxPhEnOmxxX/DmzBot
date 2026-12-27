@@ -16,7 +16,7 @@ function Broken() {
 describe("PageBoundary", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it("keeps the page up, with the error and a reload, when a part of it throws in an effect", async () => {
+  it("keeps the page up, with a plain message and a reload but no technical text, when a part of it throws in an effect", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const host = document.createElement("div");
     document.body.append(host);
@@ -24,7 +24,7 @@ describe("PageBoundary", () => {
     flushSync(() => root.render(createElement(PageBoundary, null, createElement(Broken))));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(host.textContent).toContain("This page hit an error.");
-    expect(host.textContent).toContain("desktop.shown is not a function");
+    expect(host.textContent).not.toContain("desktop.shown is not a function");
     expect(host.querySelector("button")?.textContent).toBe("Reload");
     root.unmount();
     host.remove();

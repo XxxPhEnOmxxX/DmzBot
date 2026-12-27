@@ -7,6 +7,7 @@ import { withTransaction } from "./db.ts";
 
 const POLICY_KEY = "agent_links_policy";
 const ROUNDS_KEY = "agent_links_rounds";
+const PAUSE_TOLD = "agent_link_pause_told:";
 
 type Row = Record<string, string | number | null>;
 
@@ -96,6 +97,12 @@ export function agentLinkStore(db: DatabaseSync) {
     },
     setRounds(rounds: number): void {
       db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(ROUNDS_KEY, String(rounds));
+    },
+    /** The grantor whose loss of authority over this link was already said; null when none was. */
+    pauseTold: (linkId: string): string | null => (db.prepare("SELECT value FROM settings WHERE key = ?").get(PAUSE_TOLD + linkId)?.value as string | undefined) ?? null,
+    setPauseTold(linkId: string, grantor: string | null): void {
+      if (grantor === null) db.prepare("DELETE FROM settings WHERE key = ?").run(PAUSE_TOLD + linkId);
+      else db.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value").run(PAUSE_TOLD + linkId, grantor);
     },
     transaction: <T>(run: () => T): T => withTransaction(db, run),
     audit: (entry: AuditEntry, now: number): void => appendAudit(db, entry, now),

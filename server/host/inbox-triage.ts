@@ -8,6 +8,7 @@ import { inboxWhy } from "./inbox-words.ts";
 import type { AppConfig } from "../config.ts";
 import type { EmailHeader } from "../connected-reads.ts";
 import { deciderReady, type Decider } from "../decider/index.ts";
+import type { HelperOwner } from "../decider/types.ts";
 import { inboxTriageRequest, INBOX_TRIAGE_TIMEOUT_MS, type InboxDetails } from "../decider/inbox-triage.ts";
 import { INBOX_FIELDS, INBOX_TEXT_MAX } from "../extractor/contract.ts";
 import { extractorReady, type Extractor } from "../extractor/index.ts";
@@ -48,13 +49,13 @@ export function createInboxTriage(deps: InboxTriageDeps) {
     /** Decisions are on and their inbox job too: the helper models sort the mail, not an AI turn. */
     ready: (): boolean => deciderReady(deps.config(), "inboxTriage"),
     /** The picks among `emails`, most likely first; null when any decision failed, so the batch waits. */
-    async triage(emails: readonly EmailHeader[], dismissedFrom: readonly string[]): Promise<InboxPick[] | null> {
+    async triage(emails: readonly EmailHeader[], dismissedFrom: readonly string[], owner?: HelperOwner): Promise<InboxPick[] | null> {
       const reads = extractorReady(deps.config());
       const judged = await inBatches(emails, AT_ONCE, async (email) => {
-        const read = reads ? await deps.extractor.extract("inboxTriage", INBOX_FIELDS, { text: inboxText(email) }, { timeoutMs: EXTRACT_TIMEOUT_MS }) : null;
+        const read = reads ? await deps.extractor.extract("inboxTriage", INBOX_FIELDS, { text: inboxText(email) }, { timeoutMs: EXTRACT_TIMEOUT_MS, owner }) : null;
         const details = read?.ok ? Object.fromEntries(Object.entries(read.values).filter(([, value]) => value !== null)) as InboxDetails : undefined;
         const { state, question } = inboxTriageRequest({ email, ...(details ? { details } : {}), dismissedFrom });
-        const decided = await deps.decider.choose("inboxTriage", state, question, { timeoutMs: INBOX_TRIAGE_TIMEOUT_MS });
+        const decided = await deps.decider.choose("inboxTriage", state, question, { timeoutMs: INBOX_TRIAGE_TIMEOUT_MS, owner });
         // Too large for the relay is too large every time: that email is skipped, never asked about again.
         if (!decided.ok && decided.reason === "too_large") return { email, details, verdict: "skip" as const, keep: 0 };
         return decided.ok ? { email, details, verdict: decided.answers.choice, keep: 1 - (decided.answers.probabilities.skip ?? 0) } : null;

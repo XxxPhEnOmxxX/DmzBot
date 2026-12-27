@@ -56,7 +56,7 @@ export function webActions(link: AgentLink, viewer: string, facts: LinkFacts, po
   if (link.state === "ended") return [];
   if (betweenGroups(link)) {
     const asking = controls(facts, viewer, link.from), answering = controls(facts, viewer, link.to);
-    const accept: LinkWebAction[] = answering && link.grantedBy === null ? ["accept"] : [];
+    const accept: LinkWebAction[] = answering && link.grantedBy === null && facts.personActive(link.requestedBy) ? ["accept"] : [];
     const approve: LinkWebAction[] = policy === "admin" && link.adminBy === null && facts.isAdmin(viewer) ? ["approve"] : [];
     if (!asking && !answering) return approve;
     const paused = (asking && link.fromPausedBy !== null) || (answering && link.toPausedBy !== null);
