@@ -93,4 +93,11 @@ describe("what an admin reads of other people's records on a Team Cloud", () => 
     expect(records().adminActionShown(admin(RUI))(action("ruis-maus"))).toBe(true);
     expect(records(false).adminActionShown(admin(ANA))(action("ruis-maus"))).toBe(true);
   });
+
+  it("what someone's own DmzBot changed by itself is listed to that person only", () => {
+    const own: AdminActionRow = { at: "2026-11-10T10:00:00.000Z", category: "bot", action: "skill.update", target: { kind: "skill", name: "salary" }, tool: "skill_manage", actor: { kind: "bot", botId: "ruis-maus", name: "Confidant" } };
+    expect(records().adminActionShown(admin(ANA))(own)).toBe(false);
+    expect(records().adminActionShown(admin(RUI))(own)).toBe(true);
+    expect(records().adminActionShown(admin(ANA))({ ...own, actor: { kind: "bot", botId: "quotes", name: "Quotes" } })).toBe(true);
+  });
 });
