@@ -1,6 +1,6 @@
 # Plano — Demanda com ciclo de vida, despertar pelo servidor e quadros (2026-12-27-81)
 
-**Proposto, à espera de aprovação.** Mudança [2026-12-27-81](../../../changes/registro/2026-12-27-81.md). Spec: [2026-12-27-demandas-e-despertar](../specs/2026-12-27-demandas-e-despertar.md). ADR: [0035](../../../architecture/decisions/0035-demanda-retomada-pelo-servidor.md), proposta. Segue as recomendações U1 a U5 da spec; o fim deste plano diz quais passos mudam se a resposta for outra.
+**Proposto, à espera de aprovação.** Mudança [2026-12-27-81](../../../changes/registro/2026-12-27-81.md). Spec: [2026-12-27-demandas-e-despertar](../specs/2026-12-27-demandas-e-despertar.md). ADR: [0036](../../../architecture/decisions/0036-demanda-retomada-pelo-servidor.md), proposta. Segue as recomendações U1 a U5 da spec; o fim deste plano diz quais passos mudam se a resposta for outra.
 
 **Objetivo:** todo pedido vira uma demanda que o servidor faz o bot retomar, com quadros que são visões de um registro só.
 
@@ -177,7 +177,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 
 | Pergunta da spec | Passos afetados |
 | --- | --- |
-| U1, autoridade ao retomar | P6, e a ADR 0035 é reescrita |
+| U1, autoridade ao retomar | P6, e a ADR 0036 é reescrita |
 | U2, quem autoriza | P6 |
 | U3, humano do bot de recurso | P7 |
 | U4, espaço das perguntas | P4 e P8, só os valores |

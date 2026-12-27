@@ -1,6 +1,6 @@
 # Spec — Demanda com ciclo de vida, despertar pelo servidor e quadros (2026-12-27-81)
 
-**Proposta, à espera de aprovação.** Grillings: [linha única](../../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/grilling.md) (R3, R4 Q1 a Q4 e Q6, R5, R6 Q1 a Q3b) e [canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (L6, I2, I7, I8, I9, I11, I12, N1 a N4). ADR: [0035](../../../architecture/decisions/0035-demanda-retomada-pelo-servidor.md), proposta. Plano: [2026-12-27-demandas-e-despertar](../plans/2026-12-27-demandas-e-despertar.md). Construída sobre a [spec da 82](2026-12-27-chave-de-isolamento-e-operador.md) e a [spec da 85](2026-12-27-leitura-unica-da-estrutura.md), sem redefinir os contratos delas.
+**Proposta, à espera de aprovação.** Grillings: [linha única](../../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/grilling.md) (R3, R4 Q1 a Q4 e Q6, R5, R6 Q1 a Q3b) e [canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (L6, I2, I7, I8, I9, I11, I12, N1 a N4). ADR: [0036](../../../architecture/decisions/0036-demanda-retomada-pelo-servidor.md), proposta. Plano: [2026-12-27-demandas-e-despertar](../plans/2026-12-27-demandas-e-despertar.md). Construída sobre a [spec da 82](2026-12-27-chave-de-isolamento-e-operador.md) e a [spec da 85](2026-12-27-leitura-unica-da-estrutura.md), sem redefinir os contratos delas.
 
 ## O que só o usuário pode decidir
 
@@ -8,7 +8,7 @@ O grilling não respondeu a estes pontos. Cada um tem uma recomendação, e o te
 
 | Nº | Pergunta | Recomendação |
 | --- | --- | --- |
-| U1 | Quando o servidor acorda o bot para continuar o pedido de uma pessoa, com que autoridade ele age? A R3 Q6 diz “dentro do mandato, sem cartão”; a ADR 0021 (item 7.2) diz que o retorno marcado por pessoa fica como hoje, e hoje ele pode abrir um cartão que ninguém vê. | A da pessoa que pediu, conferida na hora, com o nível do bot. O que abriria cartão não é feito, e a demanda fica “aguardando autorização”. O sim vale só para aquela ação. Muda uma ADR aceita: é a 0035. |
+| U1 | Quando o servidor acorda o bot para continuar o pedido de uma pessoa, com que autoridade ele age? A R3 Q6 diz “dentro do mandato, sem cartão”; a ADR 0021 (item 7.2) diz que o retorno marcado por pessoa fica como hoje, e hoje ele pode abrir um cartão que ninguém vê. | A da pessoa que pediu, conferida na hora, com o nível do bot. O que abriria cartão não é feito, e a demanda fica “aguardando autorização”. O sim vale só para aquela ação. Muda uma ADR aceita: é a 0036. |
 | U2 | Quem pode autorizar uma demanda que subiu ao bot de recurso? | Só quem já poderia: a pessoa do pedido ou o responsável pela automação. O humano do bot de recurso responde perguntas e orienta, mas o sim dele só libera a ação se ele for uma dessas pessoas. |
 | U3 | Quem é o humano de cada bot de recurso? A Q15 do Studio o liga ao bot, mas não diz quem o escolhe. | Um campo opcional ao lado do bot de recurso. Vazio, vale quem responde pelo grupo. |
 | U4 | Qual o espaço entre as três perguntas? | 1 dia até a segunda, 3 dias até a terceira e 3 dias até parar. Ajustável por bot. |
@@ -259,4 +259,4 @@ O canal preferido aceita os destinos cadastrados na 82. Hoje só há a web, e o 
 - **Vazamento pela demanda filha.** O bot escreve o que falta com as próprias palavras. Resposta: guarda determinística e envio sem texto na dúvida; ela não pega um nome próprio que não seja valor da chave.
 - **Custo de prompt** das 30 linhas. Resposta: parte variável, teto em bytes, medida no plano.
 - **Dependência da 82 e da 85.** Contratos que mudarem na implementação delas mudam os passos daqui. O plano diz quais.
-- **Colisões:** número da ADR com a 84 e a 86, versão do `identity.db`, `server/index.ts`, catálogo e idiomas.
+- **Colisões:** versão do `identity.db`, `server/index.ts`, catálogo e idiomas.

@@ -1,4 +1,4 @@
-# ADR 0035 — O que o servidor retoma sozinho nunca abre cartão, e o que trava sobe pela estrutura de bots
+# ADR 0036 — O que o servidor retoma sozinho nunca abre cartão, e o que trava sobe pela estrutura de bots
 
 | Campo | Valor |
 | --- | --- |
