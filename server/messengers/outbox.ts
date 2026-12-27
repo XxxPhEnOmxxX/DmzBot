@@ -4,8 +4,8 @@
 import { randomUUID } from "node:crypto";
 
 import { redactSecretsInText } from "../redact.ts";
-import { serverLine } from "../server-lines.ts";
-import { convert, type OutFile, type Piece } from "./convert.ts";
+import { serverLine, type ServerLineKey } from "../server-lines.ts";
+import { convert, type ConvertLine, type OutFile, type Piece } from "./convert.ts";
 import type { MessengerDb } from "./db.ts";
 import type { MessengerAbilities, MessengerConnection, OutMedia, RefusedSend, Sent } from "./driver.ts";
 import { answers, type Gate, type Kept, type Leaving, type Purpose } from "./gate.ts";
@@ -39,6 +39,12 @@ export interface OutboxDeps {
 
 const DAY = 86_400_000, REMEMBERED_MS = 30 * DAY;
 const TRIES = 6, FIRST_WAIT_MS = 2_000, WAIT_GROWS = 3, LONGEST_WAIT_MS = 5 * 60_000;
+
+const WORDS = {
+  tableInFile: "server.messengers.tableInFile", tableOnWeb: "server.messengers.tableOnWeb", tableName: "server.messengers.tableName",
+  textInFile: "server.messengers.textInFile", textOnWeb: "server.messengers.textOnWeb", textName: "server.messengers.textName",
+  fileOnWeb: "server.messengers.fileOnWeb", fileNotSent: "server.messengers.fileNotSent",
+} as const satisfies Record<ConvertLine, ServerLineKey>;
 
 /** What waits, sealed. `pieces` is what it became when it began to leave, and `next` the first that did not. */
 interface Held { text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true }
@@ -139,7 +145,7 @@ export function createOutbox(deps: OutboxDeps) {
     const pieces = held.pieces ?? convert(held, can, {
       link: person === undefined ? null : deps.webOf({ conversation, purpose: row.purpose, person, ...(bot === undefined ? {} : { bot }), ...(row.thread && row.message ? { from: { thread: row.thread, message: row.message } } : {}) }),
       media: leave.media, signature: bot === undefined || row.purpose === "notice" ? null : deps.signatureOf(leave.channel, bot),
-      say: (line, params) => serverLine(words, `server.messengers.${line}`, params),
+      say: (line, params) => serverLine(words, WORDS[line], params),
     });
     const next = held.next ?? 0, piece = pieces[next]!, media = piece.file && mediaOf(piece.file, bot);
     if (piece.file && !leave.media) { settle(row, "failed", "no-permission"); return true; }
