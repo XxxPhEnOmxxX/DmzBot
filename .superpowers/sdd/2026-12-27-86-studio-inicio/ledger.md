@@ -56,3 +56,16 @@
 - `src/styles.css` não mudou: as animações que já existem bastam.
 - Conferido em Chrome real, com página temporária não versionada, em Marinho e Marfim, em pt-br, nos níveis 2 e 3: marcas, balões e rostos. Em repouso, zero quadros nos seis estados parados; um gesto desenha de 4 a 19 quadros e para.
 - **Para quem liga (S3 e S8):** `<BotAvatar {...mascotOf(bot, state)} surface="map" rest gesture={turno.id === bot.id ? turno.gesture : undefined} />`; um `BotWatch` por bot da leitura; `happenings.connected(state.connected)`; `useIdleGesture` recebe só os bots prontos e à vista, do nível 3 em diante.
+
+## S7 — leitura ao vivo
+
+- Vermelho: os dois testes falham por `./use-studio` e `./use-map-activity` inexistentes. Depois, 32 testes verdes.
+- **Uma leitura por vez.** Quadros a até 50 ms viram uma leitura; os que chegam com outra a caminho viram uma só, logo depois dela. Assim uma rajada não empilha pedidos nem adia para sempre o que aparece. Só `reload()` passa na frente: cancela a anterior, cuja resposta ou falha tardia é descartada.
+- **`failed` só sem nada para mostrar.** Depois de uma leitura boa, qualquer falha, inclusive resposta fora do esquema, é `stale` e a última fica. `reload()` em `failed` volta a `loading`; em `stale`, continua `stale` até a resposta.
+- **Sem repetição automática depois de falha.** Relê no próximo quadro, na reconexão que perdeu quadros ou por `reload()`. A S8 precisa oferecer "tentar de novo" nos dois estados.
+- **`hold`** conta quem segura, e soltar duas vezes vale uma. Segura só a estrutura: o estado (`stale`) aparece na hora, e a primeira leitura entra mesmo com alguém segurando. O `If-None-Match` leva a versão mais nova recebida, não a que está na tela.
+- **Mesmo objeto** com 304, com um 200 de mesma versão e quando a mudança voltou atrás durante o `hold`; sem redesenho.
+- Com a página escondida, nem a releitura nem a atividade pedem nada; as duas pedem quando ela volta. A primeira leitura não espera.
+- `useMapActivity` guarda a última resposta quando uma falha ou o mapa se esconde, e devolve o mesmo objeto quando nada mudou. Não informa falha: o contrato do plano é só o `TeamMapSnapshot`.
+- A leitura some com a tela que a pediu. Para o mapa voltar sem carregar de novo, a S8 deve manter `useStudio` montado com o chat por cima.
+- Conferido em Chrome 153, com servidor avulso: um pedido com `If-None-Match` entrega o 304 ao código, sem o cache do navegador trocá-lo por 200.
