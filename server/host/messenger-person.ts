@@ -1,12 +1,15 @@
 // What a linked person writes in a messenger, as a message of theirs in the web: in their main conversation with the
 // bot, by the same way in as the screen's (ADR 0035). Their own words are their request. What they forward, and any
-// file, is someone else's: it is quoted apart, and the conversation is marked as having read from outside (ADR 0022).
+// file, what is said in one included, is someone else's: it is quoted apart, and the conversation is marked as having read from outside (ADR 0022).
 import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../../shared/bot-limit.ts";
+import { escapeAttribute, TURN_IMAGE_MAX_BYTES, TURN_IMAGE_MAX_COUNT } from "../../src/lib/composer-attachments.ts";
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
 import { messengerSendId } from "../messenger-lines.ts";
 import type { Received, ReceivedMessage } from "../messengers/intake.ts";
+import type { NotTaken, Taken, TakenFile } from "../messengers/media.ts";
 import { personKeyOf } from "../person-key.ts";
-import { serverLine } from "../server-lines.ts";
+import { defuse } from "../records-block.ts";
+import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import type { Message, Store } from "../store.ts";
 
 export interface MessengerPersonDeps {
@@ -25,15 +28,31 @@ export interface MessengerPersonDeps {
   waits(conversation: string, botId: string): void;
   failed(conversation: string, botId: string): void;
   language(threadId: string): string | undefined;
+  /** The files of these messages (messengers/media.ts). Rejects for the message to come again. */
+  files(item: Received): Promise<Taken>;
+  /** Whether this person still has this bot by this link. */
+  still(item: Received): boolean;
+  /** The files taken for these messages are nobody's. */
+  drop(conversation: string, keys: readonly string[]): void;
 }
+
+const NOT_TAKEN = {
+  "not-allowed": "server.messengers.fileNotAllowed", unsupported: "server.messengers.fileNotSupported", "too-large": "server.messengers.fileTooLarge",
+  "no-room": "server.messengers.fileNoRoom", failed: "server.messengers.fileFailed",
+} as const satisfies Record<NotTaken, ServerLineKey>;
+const UNHEARD = {
+  "no-voice-key": "server.messengers.unheardNoKey", "no-converter": "server.messengers.unheardNoConverter", unreadable: "server.messengers.unheardUnreadable",
+  "too-long": "server.messengers.unheardTooLong", silent: "server.messengers.unheardSilent", failed: "server.messengers.unheardFailed", "over-limit": "server.messengers.unheardOverLimit",
+} as const satisfies Record<NonNullable<TakenFile["unheard"]>, ServerLineKey>;
 
 const TRIES = 3;
 const REMEMBERED = 1_000;
 /** A pause and a restart end by themselves, however long they take. */
 const PAUSED: ReadonlySet<unknown> = new Set([BOT_HELD_CODE, BOT_PAUSED_CODE]);
-const OVER: ReadonlySet<unknown> = new Set(["serverError.send.cancelled", "serverError.send.idReused"]);
 
 const quoted = (text: string) => text.split(/\r\n|\r|\n/).map((line) => `> ${line}`).join("\n");
+/** Security: only a file that came is attached, never one that a message names. */
+const untagged = (text: string) => text.replace(/<(?=\/?attached-(?:image|file)\b)/gi, "‹");
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 120);
 
 export function createMessengerPerson(deps: MessengerPersonDeps) {
@@ -42,9 +61,21 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
   const handing = new Map<string, { conversation: string; bot: string }>();
   const tries = new Map<string, number>(), told = new Set<string>();
 
-  function wordsOf(threadId: string, message: ReceivedMessage): string {
-    const language = deps.language(threadId), text = (message.text ?? message.choice ?? "").trim();
-    const files = (message.media ?? []).map((file) => serverLine(language, "server.messengers.fileNotRead", { name: oneLine(file.name ?? "") || file.mime || file.kind }));
+  /** `images`: what this turn still takes of them; past it a picture is a file as any other. */
+  function fileWords(language: string | undefined, file: TakenFile, forwarded: boolean, images: { count: number; bytes: number }): string[] {
+    const name = oneLine(file.name), { path, bytes = 0, words, unheard } = file;
+    if (path === undefined) return [serverLine(language, NOT_TAKEN[file.not ?? "failed"], { name })];
+    const image = file.kind === "image" && file.mime?.startsWith("image/") === true && images.count > 0 && bytes <= images.bytes;
+    if (image) { images.count -= 1; images.bytes -= bytes; }
+    const tag = `<attached-${image ? "image" : "file"} path="${escapeAttribute(path)}" name="${escapeAttribute(name)}" />`;
+    if (unheard) return [tag, serverLine(language, UNHEARD[unheard])];
+    if (words === undefined) return [tag];
+    return [tag, `${serverLine(language, file.kind === "voice" && !forwarded ? "server.messengers.recordedWords" : "server.messengers.audioWords")}\n${quoted(untagged(defuse(words)))}`];
+  }
+
+  function wordsOf(threadId: string, message: ReceivedMessage, taken: readonly TakenFile[], images: { count: number; bytes: number }): string {
+    const language = deps.language(threadId), text = untagged((message.text ?? message.choice ?? "").trim());
+    const files = taken.flatMap((file) => fileWords(language, file, message.forwarded, images));
     const said = text && message.forwarded ? `${serverLine(language, "server.messengers.forwardedText")}\n${quoted(text)}` : text;
     return [said, ...files].filter(Boolean).join("\n\n");
   }
@@ -64,9 +95,12 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
   }
 
   /** Returns when there is nothing left to try, and throws for the message to come again. */
-  function refused(error: unknown, key: string, { conversation, bot }: Received): void {
+  function refused(error: unknown, key: string, { conversation, bot, messages }: Received): void {
     const { code: own, errorKey, body } = Object(error) as { code?: unknown; errorKey?: unknown; body?: { code?: unknown } }, code = body?.code ?? own;
-    if (OVER.has(errorKey)) return;
+    const drop = () => deps.drop(conversation, messages.map((message) => message.key));
+    // The conversation has it already.
+    if (errorKey === "serverError.send.idReused") return;
+    if (errorKey === "serverError.send.cancelled") return drop();
     if (PAUSED.has(code)) {
       if (!told.has(key)) deps.waits(conversation, bot);
       told.add(key);
@@ -80,6 +114,7 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
       throw error;
     }
     tries.delete(key);
+    drop();
     deps.failed(conversation, bot);
   }
 
@@ -90,11 +125,18 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
       const threadId = key === null || !person ? null : deps.conversation(key, bot);
       if (key === null || !person || threadId === null) throw new Error("There is no conversation for this message.");
       if (changes.length) noteChanges(threadId, changes);
-      const first = messages[0], text = messages.map((message) => wordsOf(threadId, message)).filter(Boolean).join("\n\n");
-      if (!first || !text) return;
+      const first = messages[0];
+      if (!first) return;
       const sendId = messengerSendId(first.key);
       if (store.messagesFor(threadId).some((line) => line.sendId === sendId) || deps.queued(bot, threadId, sendId)) return;
-      if (messages.some((message) => message.forwarded)) deps.readOutside(threadId);
+      const taken: Taken = messages.some(({ media }) => media?.length) ? await deps.files(item) : new Map<string, readonly TakenFile[]>(), files = [...taken.values()].flat();
+      // Files take a while to come. Security: whoever lost the bot meanwhile is judged again.
+      if (files.length && !(deps.person(key) && deps.still(item))) throw new Error("This message is no longer this bot's to answer.");
+      // The person was told already, and the bot has nothing to do about it.
+      if (files.every(({ not }) => not === "not-allowed") && !messages.some((message) => (message.text ?? message.choice ?? "").trim())) return;
+      const images = { count: TURN_IMAGE_MAX_COUNT, bytes: TURN_IMAGE_MAX_BYTES };
+      const text = messages.map((message) => wordsOf(threadId, message, taken.get(message.key) ?? [], images)).filter(Boolean).join("\n\n");
+      if (messages.some((message) => message.forwarded) || files.some(({ path }) => path !== undefined)) deps.readOutside(threadId);
       const replyTo = repliedTo(threadId, conversation, messages.find((message) => message.replyTo !== undefined)?.replyTo);
       handing.set(threadId, { conversation, bot });
       try {
