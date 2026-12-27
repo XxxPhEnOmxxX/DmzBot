@@ -221,6 +221,27 @@ it("does not start again a restart-cut run that had already pushed, and tells it
   expect(await s.runs()).toMatchObject([{ id, status: "failed" }]);
 }, hostTimeout(120_000));
 
+it("never starts a routine that failed after a push again: it fails at once, saying what it did", async () => {
+  const s = await server();
+  const frames = join(s.dataDir, "frames.json");
+  writeFileSync(frames, JSON.stringify({ before: [
+    { type: "assistant", message: { content: [{ type: "tool_use", id: "push-1", name: "Bash", input: { command: "git push origin main" } }] } },
+    { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "push-1", content: "done" }] } },
+    // The turn then ends in an error, which on its own would start the run once more.
+    { type: "result", subtype: "error_during_execution", is_error: true, num_turns: 1, stop_reason: null, total_cost_usd: 0, errors: ["fake failure after the push"] },
+  ] }));
+  s.engine("hang", { FAKE_CLAUDE_EXTRA_FRAMES: frames });
+  const { id } = await s.runNow((await s.routine()).id);
+
+  await expect.poll(async () => (await s.run(id))?.status, { timeout: hostTimeout(30_000) }).toBe("failed");
+  const failed = await s.run(id);
+  expect(failed.error).toMatch(/^Not started again, so nothing is done twice: the run had already acted outward \(git push\)\. It failed with: fake failure after the push/);
+  expect(failed.retried).toBeUndefined();
+  await expect.poll(() => s.notified().filter((notification) => notification.kind === "routine-failed"), { timeout: hostTimeout(15_000) })
+    .toEqual([expect.objectContaining({ title: "Inbox bot's routine failed", body: expect.stringContaining("Not started again") })]);
+  expect((await s.prompts(failed.threadId)).filter((text) => text.includes(ROUTINE_HEADER))).toHaveLength(1);
+}, hostTimeout(120_000));
+
 it("keeps an ACP engine's run that a graceful shutdown cut off, and starts it once more on the next start", async () => {
   fixture = await launchVerificationServer(RETRY_CLOCK, undefined, undefined, undefined, undefined, ["cline"]);
   const { url, dataDir, logPath } = fixture.info;

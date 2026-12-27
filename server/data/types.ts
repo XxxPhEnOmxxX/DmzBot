@@ -112,6 +112,9 @@ export interface DataEngine {
   /** Runs `work` with that database closed, refusing to open it meanwhile; false, with nothing run, when it would not
    * close. After `work` succeeds, a handle obtained before refuses for good. */
   withClosed(botId: string, work: () => Promise<void>): Promise<boolean>;
+  /** Runs `work` once that database's file is closed and whole (a backup copies it); a statement that arrives meanwhile
+   * waits for it, and the handles keep working. False, with nothing run, when it would not close. */
+  atRest(botId: string, work: () => Promise<void>): Promise<boolean>;
   /** Deletes its database files; throws, deleting nothing, when it would not close. */
   deleteBot(botId: string): Promise<void>;
   /** Closes every bot's database, its WAL written into the file, so its files are at rest until its next statement (a

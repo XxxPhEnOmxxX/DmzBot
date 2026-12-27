@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { buildDiskNotification, buildNotification, buildSpendNotification, summarize, unaskedBotThread } from "./notify.ts";
+import { buildBackupNotification, buildDiskNotification, buildNotification, buildSpendNotification, summarize, unaskedBotThread } from "./notify.ts";
 import { conversationLanguage, setConversationLanguage } from "./server-lines.ts";
 import "./server-line-packs.ts";
 
@@ -153,6 +153,16 @@ describe("buildDiskNotification", () => {
     const full = buildDiskNotification({ level: "full", usedPercent: 96 }, undefined);
     expect(full).toMatchObject({ kind: "disk", threadId: "", title: "This server's disk is full (96%)" });
     expect(full.body).toBe("It takes no new files until an admin makes room by deleting files or chats.");
+  });
+});
+
+describe("buildBackupNotification", () => {
+  it("names no bot and no conversation, and speaks the place's language", () => {
+    expect(buildBackupNotification("en")).toEqual({
+      kind: "disk", botId: "", botName: "", threadId: "",
+      title: "This server's backup failed",
+      body: "No new backup was saved, or it did not get off this server. On the server, see: journalctl -u dmzbot-backup.service",
+    });
   });
 });
 
