@@ -23,7 +23,7 @@ export interface Asking {
   sending: boolean;
 }
 /** What was done, or why it was not. `change` is there while it can be undone. */
-export interface Notice { key: number; text: string; change?: string; failed?: boolean; sending?: boolean }
+export interface Notice { key: number; text: string; /** What it is about, by its id. */ node?: string; change?: string; failed?: boolean; sending?: boolean }
 
 export type StudioChanges = ReturnType<typeof useStudioChanges>;
 
@@ -57,13 +57,13 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
     if (busy.current) return;
     close();
     setNotice(null);
-    if (to.kind === "move" && !to.allowed) { say(reasonText(to.reason), { failed: true }); return; }
+    if (to.kind === "move" && !to.allowed) { say(reasonText(to.reason), { node, failed: true }); return; }
     const operation = operationOf(node, to);
     if (to.kind === "arrange") {
       void once(async () => {
         const answer = await applyChange(operation);
-        if (!answer.ok) say(answer.message, { failed: true });
-        else if (answer.data.change !== null) say(t("studio.arranged"), answer.data.undoable ? { change: answer.data.change } : {});
+        if (!answer.ok) say(answer.message, { node, failed: true });
+        else if (answer.data.change !== null) say(t("studio.arranged"), { node, ...(answer.data.undoable && { change: answer.data.change }) });
       });
       return;
     }
@@ -72,7 +72,7 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
     void previewChange(operation).then((answer) => {
       if (question.current !== mine) return;
       if (answer.ok) setAsking({ node, unit: to.unit, preview: answer.data, sending: false });
-      else { close(); say(answer.message, { failed: true }); }
+      else { close(); say(answer.message, { node, failed: true }); }
     });
   }, [close, once, say]);
 
@@ -86,7 +86,7 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
       if (question.current !== mine) return;
       if (!answer.ok) { setAsking({ ...shown, preview: answer.preview ?? preview, error: answer.message, sending: false }); return; }
       close();
-      say(preview.lines.join(" "), answer.data.undoable && answer.data.change !== null ? { change: answer.data.change } : {});
+      say(preview.lines.join(" "), { node: shown.node, ...(answer.data.undoable && answer.data.change !== null && { change: answer.data.change }) });
     });
   }, [close, once, say]);
 
@@ -96,11 +96,11 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
   const undo = useCallback(() => {
     const shown = latest.current.notice;
     if (shown?.change === undefined) return;
-    const { change } = shown;
+    const { change, node } = shown;
     void once(async () => {
       setNotice({ ...shown, sending: true });
       const answer = await undoChange(change);
-      say(answer.ok ? t("studio.undone") : answer.message, answer.ok ? {} : { failed: true });
+      say(answer.ok ? t("studio.undone") : answer.message, { node, ...(!answer.ok && { failed: true }) });
     });
   }, [once, say]);
   const dismiss = useCallback(() => setNotice(null), []);

@@ -40,7 +40,9 @@ interface TreeKeys {
 export function useTreeKeys({ camera, whole, tree, opened, layout, showing, person, choice, goTo, onChoice, onToggle, onSelect, onOpen, onRetry }: TreeKeys) {
   const [current, setCurrent] = useState(tree.root);
   const [focused, setFocused] = useState(false);
-  const stop = shownKey(tree, opened, current);
+  // A node that was put elsewhere takes the keyboard with it.
+  const place = whole.nodes.has(current) ? current : whole.places.get(current.slice(current.lastIndexOf("/") + 1))?.[0] ?? current;
+  const stop = shownKey(tree, opened, place);
   const element = useRef<HTMLDivElement>(null);
   /** The focus is in the tree, also after the node that had it is gone. */
   const inside = useRef(false);

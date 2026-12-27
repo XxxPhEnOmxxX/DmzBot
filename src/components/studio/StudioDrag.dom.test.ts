@@ -29,7 +29,7 @@ const elementRect = HTMLElement.prototype.getBoundingClientRect;
 function Page({ plain = false }: { plain?: boolean }) {
   const moves = useStudioMoves({ view, hold });
   return createElement("div", null,
-    createElement(StudioTreeView, { view, camera, look: "structure", bots, happenings, choice, onChoice() {}, onChoose: ({ key }) => { chosen.push(key); }, onOpen() {}, onRetry() {}, moves: plain ? undefined : moves }));
+    createElement(StudioTreeView, { view, camera, look: "structure", bots, happenings, choice, onChoice() {}, onChoose: ({ key }) => { chosen.push(key); }, onOpen() {}, onRetry() {}, moves: plain ? undefined : moves }), moves.question);
 }
 const one = (key: string) => container.querySelector<HTMLElement>(`[data-key="${key}"]`)!;
 /** The middle of a node on the screen. */

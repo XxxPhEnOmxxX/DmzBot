@@ -54,7 +54,7 @@ export function StudioNodeFrame({ node, box, detail, open, onToggle, stop, posit
       {beside}
       {peek && <StudioPeek id={described} tree={peek} node={node} />}
       {onMenu && <button type="button" tabIndex={-1} data-studio-more aria-haspopup="menu" aria-label={t("studio.actionsOf", { name })} title={t("studio.actionsOf", { name })} onClick={(event) => onMenu(node, event.currentTarget)}
-        className={cn("absolute -top-3 end-3 flex size-6 items-center justify-center rounded-full border border-hairline bg-control text-ink-secondary hover:bg-raised-hover hover:text-ink touch:before:absolute touch:before:-inset-2", !selected && "opacity-0 group-hover/node:opacity-100 group-focus-within/node:opacity-100 touch:opacity-100")}>
+        className={cn("absolute flex size-6 items-center justify-center rounded-full border border-hairline bg-control text-ink-secondary hover:bg-raised-hover hover:text-ink touch:before:absolute touch:before:-inset-2", detail < 3 && node.kind === "bot" ? "-end-2 -top-3.5" : "-top-3 end-3", !selected && "opacity-0 group-hover/node:opacity-100 group-focus-within/node:opacity-100 touch:opacity-100")}>
         <MoreHorizontal size={14} aria-hidden />
       </button>}
       {toggles && <button type="button" tabIndex={-1} aria-expanded={open} aria-label={open ? t("studio.close", { name }) : t("studio.open", { name, count: node.children.length })}

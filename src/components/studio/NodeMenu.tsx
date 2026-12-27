@@ -35,6 +35,8 @@ export function NodeMenu({ at, name, up, down, across, destinations, actions = [
   onClose: () => void;
 }) {
   const [listing, setListing] = useState(false), sheet = useRef<HTMLDivElement>(null), [place, setPlace] = useState(at);
+  // Taken before the sheet takes the focus.
+  const [opener] = useState(() => (document.activeElement instanceof HTMLElement ? document.activeElement : null));
   const close = useRef(onClose);
   close.current = onClose;
   useLayoutEffect(() => {
@@ -42,16 +44,15 @@ export function NodeMenu({ at, name, up, down, across, destinations, actions = [
     setPlace({ left: Math.max(EDGE, Math.min(at.left, innerWidth - width - EDGE)), top: Math.max(EDGE, Math.min(at.top, innerHeight - height - EDGE)) });
     own.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
   }, [at.left, at.top, listing]);
-  const from = useRef<HTMLElement | null>(null);
   useEffect(() => {
-    const opener = from.current = document.activeElement instanceof HTMLElement && !sheet.current!.contains(document.activeElement) ? document.activeElement : null, own = sheet.current!;
+    const own = sheet.current!;
     const outside = (event: Event) => { if (!(event.target instanceof Node && own.contains(event.target))) close.current(); };
     document.addEventListener("pointerdown", outside, true);
     return () => {
       document.removeEventListener("pointerdown", outside, true);
       if (opener?.isConnected && (document.activeElement === document.body || own.contains(document.activeElement))) opener.focus({ preventScroll: true });
     };
-  }, []);
+  }, [opener]);
   const choose = (drop: Drop) => { onClose(); onDrop(drop); };
   return createPortal(<div ref={sheet} role="menu" aria-label={listing ? t("studio.moveTo") : t("studio.actionsOf", { name })} style={place}
     className={cn("fixed z-50 max-h-[min(420px,calc(100dvh-16px))] w-[260px] overflow-y-auto", MENU_SHEET)}
@@ -65,7 +66,7 @@ export function NodeMenu({ at, name, up, down, across, destinations, actions = [
       <bdi className="block truncate" title={unit}>{unit}</bdi>
       {!drop.allowed && <span className="block text-[12px] leading-4">{reasonText(drop.reason)}</span>}
     </Item>) : <>
-      {actions.map(({ icon, label, onClick }) => <Item key={label} icon={icon} onClick={() => { onClose(); onClick(from.current ?? document.body); }}>{label}</Item>)}
+      {actions.map(({ icon, label, onClick }) => <Item key={label} icon={icon} onClick={() => { onClose(); onClick(opener ?? document.body); }}>{label}</Item>)}
       {actions.length > 0 && (destinations.length > 0 || up !== undefined || down !== undefined || across) && <div role="separator" className={MENU_ITEM_SEPARATOR} />}
       {destinations.length > 0 && <Item icon={FolderInput} onClick={() => setListing(true)}>{t("studio.moveTo")}</Item>}
       {up !== undefined && <Item icon={ArrowUp} off={!up} onClick={() => choose(up!)}>{t("studio.moveUp")}</Item>}

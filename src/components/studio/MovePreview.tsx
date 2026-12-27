@@ -14,7 +14,7 @@ function Lines({ icon: Icon, tone, title, lines }: { icon: LucideIcon; tone: str
   </section>;
 }
 
-/** What a move would change, with the server's words, and the yes to it. Over the map, which stays usable. */
+/** What a move would change, with the server's words, and the yes to it. At the foot of the map, which stays usable. */
 export function MovePreview({ name, to, preview, error, sending, onApply, onCancel }: Pick<Asking, "preview" | "error" | "sending"> & {
   name: string;
   /** The name of the unit, or null for none. */
@@ -42,7 +42,7 @@ export function MovePreview({ name, to, preview, error, sending, onApply, onCanc
   }, []);
 
   return <div ref={card} role="dialog" tabIndex={-1} aria-labelledby={title} aria-busy={sending || !preview} data-studio-move
-    className="absolute inset-x-0 bottom-4 z-30 mx-auto flex max-h-[min(70%,440px)] w-[calc(100%-2rem)] max-w-[420px] flex-col rounded-2xl border border-hairline bg-menu text-ink shadow-xl outline-none motion-safe:animate-fade-in">
+    className="flex max-h-[440px] min-h-0 w-full max-w-[420px] flex-col rounded-2xl border border-hairline bg-menu text-ink shadow-xl outline-none motion-safe:animate-fade-in">
     <div className="min-h-0 overflow-y-auto px-5 pt-4">
       <h2 id={title} className="text-[15px] font-semibold leading-5">{to === null ? t("studio.move.titleOut", { name }) : t("studio.move.title", { name, unit: to })}</h2>
       {error && <p role="alert" className="mt-2 flex gap-2 text-[13px] leading-[18px]"><CircleAlert size={14} aria-hidden className="mt-0.5 shrink-0 text-warning" /><span className="min-w-0 break-words">{error}</span></p>}

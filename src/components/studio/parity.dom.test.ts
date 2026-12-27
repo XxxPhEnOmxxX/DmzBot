@@ -81,6 +81,7 @@ beforeEach(() => {
     ["/api/org/units/", () => ({ text: "", version: 1, maxBytes: 24_000 })],
     ["/api/agent-links", () => ({ links: [], outside: [], entries: [] })],
     ["/api/studio/preview", () => ({ mark: "m", confirm: true, lines: ["Puts it in Oficina."], shown: [], gains: [{ family: "mcp", meaning: "granted", text: "Gets the sheet tools." }], losses: [{ family: "app", meaning: "granted", text: "Loses the shared calendar." }], hidden: false, undoable: true })],
+    ["/api/studio/changes/c1/undo", () => ({})],
     ["/api/studio/apply", () => ({ change: "c1", undoable: true })],
   ];
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -146,6 +147,35 @@ describe("a bot", () => {
     root.unmount(); root = createRoot(container);
     await open({ moves: false, as: [] });
     expect(await menu("bot:led")).not.toContain("Move to…");
+  });
+
+  it("keeps the keyboard on the bot that moved, through Apply and Undo", async () => {
+    await open();
+    await act(() => item("bot:led").focus());
+    await menu("bot:led");
+    await click("Move to…");
+    await click("Oficina", all("[role=menu]")[0]);
+    await click("Apply");
+    const moved = organisation(true), at = moved.places.findIndex(({ node: id }) => id === "bot:led");
+    live.view = { ...moved, version: "2", places: moved.places.with(at, { node: "bot:led", parent: "unit:shop" }) };
+    draw(); await settle();
+    expect((document.activeElement as HTMLElement).dataset.key).toBe("company/unit:shop/bot:led");
+    const undo = named("Undo")!;
+    await act(() => { undo.focus(); undo.click(); });
+    expect((document.activeElement as HTMLElement).dataset.key).toBe("company/unit:shop/bot:led");
+    live.view = organisation(true);
+    draw(); await settle();
+    expect((document.activeElement as HTMLElement).dataset.key).toBe("company/unit:pay/bot:led");
+  });
+
+  it("asks about a move over the bar of messages, which stays in sight", async () => {
+    await open();
+    await menu("bot:led");
+    await click("Move to…");
+    await click("Oficina", all("[role=menu]")[0]);
+    const bar = document.querySelector("[data-studio-talk]")!, question = document.querySelector("[data-studio-move]")!;
+    expect(question.parentElement).toBe(bar.parentElement);
+    expect(question.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("is put in order by who arranges, and by nobody else", async () => {

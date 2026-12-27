@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef } from "react";
 import { cn } from "@/lib/cn";
 import { areasOf } from "@/lib/studio/areas";
 import { brought, type Camera } from "@/lib/studio/camera";
@@ -21,6 +21,13 @@ export function DropMarks({ tree, layout, detail, moving, drop }: { tree: Studio
   return box ? <div aria-hidden data-studio-target className={cn("pointer-events-none absolute rounded-2xl", drop.allowed ? "border-accent-text" : "border-dashed border-warning")} style={{ ...place(box), borderWidth: 2 * larger }} /> : null;
 }
 
+/** How much of the map's height the question leaves, once it has all it says: it grows upwards from where it stands. */
+function clearOf(mark: HTMLElement, height: number): number {
+  const map = mark.closest("[data-studio-canvas]")?.getBoundingClientRect(), question = document.querySelector("[data-studio-move]")?.getBoundingClientRect();
+  const foot = map && question?.height ? question.bottom - map.top : height - 16;
+  return Math.max(height * 0.2, foot - 440);
+}
+
 /** Where the node of a move that waits for a yes would be, brought into view above the question. */
 export function Landing({ tree, layout, camera, detail, node, unit }: { tree: StudioTree; layout: StudioLayout; camera: Camera; detail: Detail; node: string; unit: string | null }) {
   const own = tree.places.get(node)?.[0], larger = enlargement(detail);
@@ -32,16 +39,17 @@ export function Landing({ tree, layout, camera, detail, node, unit }: { tree: St
     const over = layout.boxes.get(last ?? at)!, { width, height } = layout.boxes.get(own ?? "") ?? over;
     return { x: target.side === "left" ? over.x + over.width - width : over.x, y: over.y + over.height + height * 0.15, width, height };
   }, [tree, layout, own, unit]);
+  const mark = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const size = camera.size();
     if (!box || !size) return;
-    const view = camera.get(), next = brought(view, box, { width: size.width, height: size.height - Math.min(size.height * 0.7, 440) - 16 });
+    const view = camera.get(), next = brought(view, box, { width: size.width, height: clearOf(mark.current!, size.height) });
     if (next !== view) camera.set(next);
     // Once for each destination: afterwards the map is the person's to move.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node, unit]);
   const name = own === undefined ? "" : tree.nodes.get(own)!.name;
-  return box && <div aria-hidden data-studio-landing className="pointer-events-none absolute z-10 flex items-center rounded-2xl border-dashed border-accent-text bg-card" style={{ ...place(box), borderWidth: 2 * larger }}>
+  return box && <div ref={mark} aria-hidden data-studio-landing className="pointer-events-none absolute z-10 flex items-center rounded-2xl border-dashed border-accent-text bg-card" style={{ ...place(box), borderWidth: 2 * larger }}>
     <span className="truncate px-4 font-medium text-ink" style={{ fontSize: 13 * larger, lineHeight: `${18 * larger}px` }}><bdi>{name}</bdi></span>
   </div>;
 }

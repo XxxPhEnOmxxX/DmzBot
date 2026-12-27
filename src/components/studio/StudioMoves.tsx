@@ -14,7 +14,9 @@ export interface StudioMoves {
   hold: () => () => void;
   /** The move that waits for a yes: the node, and the unit it would go to. */
   landing: { node: string; unit: string | null } | null;
-  /** Over the map: the question, and what was done. */
+  /** The question, for the foot of the map: over the bar of messages where there is one. */
+  question: ReactNode;
+  /** Over the map: what was done. */
   over: ReactNode;
 }
 
@@ -26,8 +28,8 @@ export function useStudioMoves({ view, hold }: { view: StudioView; hold: () => (
     return {
       onDrop: drop, hold,
       landing: asking && { node: asking.node, unit: asking.unit },
-      over: asking ? <MovePreview name={name(asking.node)} to={asking.unit === null ? null : name(asking.unit)} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel} />
-        : notice && <UndoNotice key={notice.key} text={notice.text} change={notice.change} failed={notice.failed} sending={notice.sending} onUndo={undo} onDone={dismiss} />,
+      question: asking && <MovePreview name={name(asking.node)} to={asking.unit === null ? null : name(asking.unit)} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel} />,
+      over: !asking && notice && <UndoNotice key={notice.key} text={notice.text} node={notice.node} change={notice.change} failed={notice.failed} sending={notice.sending} onUndo={undo} onDone={dismiss} />,
     };
   }, [view, hold, asking, notice, drop, apply, cancel, undo, dismiss]);
 }

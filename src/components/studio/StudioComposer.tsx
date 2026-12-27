@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, MessageCircle, X } from "lucide-react";
 import { MentionMenu, inMentionSections, unmatchedMention, type MentionChoice } from "@/components/MentionMenu";
 import { MentionTextarea } from "@/components/MentionTextarea";
@@ -27,7 +27,7 @@ const NOBODY: readonly string[] = [];
 
 /** The button, the message bar and the summary of what was sent, over the map. `bots` are those given, with the ones the
  * message goes to marked; `close` is there while the bar is, for useEscapeLayers. */
-export function useStudioTalk({ who, shown, chatOpen, tree, selected, list, bots, onOpen }: {
+export function useStudioTalk({ who, shown, chatOpen, tree, selected, list, bots, above, onOpen }: {
   /** Whose the draft and the messages are. */
   who: string;
   /** The map is on the screen, not under the conversation. */
@@ -39,6 +39,8 @@ export function useStudioTalk({ who, shown, chatOpen, tree, selected, list, bots
   selected: string | null;
   list: readonly Bot[];
   bots: ReadonlyMap<string, BotShow>;
+  /** Over the bar, on the same foot of the map. */
+  above?: ReactNode;
   onOpen: (botId: string) => void;
 }) {
   const [open, setOpen] = useState(false), [targets, setTargets] = useState(NOBODY);
@@ -72,7 +74,8 @@ export function useStudioTalk({ who, shown, chatOpen, tree, selected, list, bots
   }, [bots, targets, lit]);
 
   const chosen = place && parseNodeId(place.id), talks = chosen?.kind === "bot" && list.some((bot) => bot.id === chosen.id && !bot.hidden && canChat(bot));
-  const element = <div className="pointer-events-none absolute inset-x-3.5 bottom-[18px] z-20 flex flex-col items-center gap-2 *:pointer-events-auto">
+  const element = <div className="pointer-events-none absolute inset-x-3.5 bottom-[18px] top-3 z-20 flex flex-col items-center justify-end gap-2 *:pointer-events-auto">
+    {above}
     {sent.told && <div className="w-full max-w-[560px]"><SendSummary sends={sent.sends} bots={list} onAgain={sent.again} onOpen={onOpen} onClose={sent.close} /></div>}
     {open ? <StudioComposer draftId={`studio:${who}`} place={place} list={list} teams={teams} onTargets={setTargets} onClose={() => setOpen(false)} onLeave={close}
       onSend={(botIds, text) => { sent.send(botIds, list, text); if (botIds.length === 1) onOpen(botIds[0]!); }} />

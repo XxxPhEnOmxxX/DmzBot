@@ -140,7 +140,7 @@ function StudioMap({ view, scope, shown, chatOpen, onRetry, hold }: { view: Stud
     return new Map([...next].map(([node, { show }]) => [node, show]));
   }, [watched, states]);
 
-  const talk = useStudioTalk({ who: scope?.person ?? "", shown, chatOpen, tree, selected, list: bots, bots: shows, onOpen: openTreeBot });
+  const talk = useStudioTalk({ who: scope?.person ?? "", shown, chatOpen, tree, selected, list: bots, bots: shows, above: moves.question, onOpen: openTreeBot });
   // With a conversation open the selection is its bot, and Escape is the conversation's.
   useEscapeLayers(shown ? { bar: talk.close, preview, selection: chatOpen ? undefined : selection } : {});
 
