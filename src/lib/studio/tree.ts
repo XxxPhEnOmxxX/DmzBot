@@ -1,6 +1,6 @@
 // The reading of the structure as a tree of places (2026-12-27-86): a node that shows in two places is there twice, with
 // a key for each and one id.
-import type { StudioPlace, StudioView } from "../../../shared/studio";
+import type { StudioNode, StudioPlace, StudioView } from "../../../shared/studio";
 
 export type Side = "left" | "right";
 
@@ -21,6 +21,8 @@ export interface TreeNode {
   side?: Side;
   /** What it is where it is, such as who coordinates a unit. */
   role?: string;
+  /** A family that could not be read, which is not the same as an empty one. */
+  missing?: true;
 }
 
 export interface StudioTree {
@@ -32,11 +34,12 @@ export interface StudioTree {
   places: ReadonlyMap<string, readonly string[]>;
 }
 
-/** The kinds this tree adds to those of the reading: what a node has, and its items grouped by family. A family's name is
- * its code, for the screen to put in words. */
+/** The kinds this tree adds to those of the reading: what a node has, its items grouped by family, and the word that
+ * they are not for this person to see. A family's name is its code, for the screen to put in words. */
 export const ITEM = "item";
 export const FAMILY = "family";
-export const isStructure = (kind: string): boolean => kind !== ITEM && kind !== FAMILY;
+export const WITHHELD = "withheld";
+export const isStructure = (kind: string): boolean => kind !== ITEM && kind !== FAMILY && kind !== WITHHELD;
 
 const keyUnder = (parent: string, id: string) => `${parent}/${id.replace(/[%/]/g, encodeURIComponent)}`;
 const familyId = (holder: string, family: string) => `${FAMILY}:${holder}:${family}`;
@@ -45,7 +48,7 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "bas
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const byName = (a: { id: string; name: string }, b: { id: string; name: string }) => collator.compare(a.name, b.name) || byText(a.id, b.id);
 
-interface Entry { id: string; kind: string; name: string; role?: string; side?: Side; order?: number }
+interface Entry { id: string; kind: string; name: string; role?: string; side?: Side; order?: number; missing?: true }
 
 /** What is right under each node. Every node ends up under the company, whatever is missing or goes round in the places. */
 function branches(view: StudioView): Map<string, Entry[]> {
@@ -94,9 +97,20 @@ function branches(view: StudioView): Map<string, Entry[]> {
   return sorted;
 }
 
+/** What a unit or the company may have: only the resources released to it. */
+const RELEASED = new Set(["mcp", "app"]);
+const mayHave = ({ kind, items, can }: StudioNode, family: string): boolean =>
+  (kind === "bot" ? !items : RELEASED.has(family) && can.some(({ op, allowed }) => op === "release_resource" && allowed));
+
 /** The families of each node, and the items of each family. */
-function held(view: StudioView, nodes: ReadonlyMap<string, unknown>): Map<string, Entry[]> {
+function held(view: StudioView, nodes: ReadonlyMap<string, StudioNode>): Map<string, Entry[]> {
   const families = new Map<string, Set<string>>(), found = new Map<string, Entry[]>();
+  // The links are lines, not something a node has.
+  const missing = new Set(view.unavailable.filter((family) => family !== "link"));
+  for (const node of missing.size ? view.nodes : []) {
+    const names = [...missing].filter((family) => mayHave(node, family));
+    if (names.length) families.set(node.id, new Set(names));
+  }
   for (const { id, holder, family, name } of view.items) {
     if (!nodes.has(holder)) continue;
     families.set(holder, (families.get(holder) ?? new Set()).add(family));
@@ -104,7 +118,8 @@ function held(view: StudioView, nodes: ReadonlyMap<string, unknown>): Map<string
     found.set(group, [...(found.get(group) ?? []), { id, kind: ITEM, name }]);
   }
   for (const entries of found.values()) entries.sort(byName);
-  for (const [holder, names] of families) found.set(holder, [...names].sort(byText).map((name) => ({ id: familyId(holder, name), kind: FAMILY, name })));
+  for (const [holder, names] of families) found.set(holder, [...names].sort(byText).map((name) => ({ id: familyId(holder, name), kind: FAMILY, name, ...(missing.has(name) && { missing: true as const }) })));
+  for (const { id, items } of view.nodes) if (items === "withheld") found.set(id, [{ id: `${WITHHELD}:${id}`, kind: WITHHELD, name: "" }]);
   return found;
 }
 
@@ -115,7 +130,7 @@ export function buildTree(view: StudioView): StudioTree {
 
   /** Gives how many things of the structure the branch has, itself included. */
   const add = (entry: Entry, key: string, parent: TreeNode | null, above: ReadonlySet<string>): number => {
-    const node: TreeNode = { key, id: entry.id, kind: entry.kind, name: entry.name, parent: parent?.key ?? null, children: [], level: (parent?.level ?? 0) + 1, ...(entry.role !== undefined && { role: entry.role }) };
+    const node: TreeNode = { key, id: entry.id, kind: entry.kind, name: entry.name, parent: parent?.key ?? null, children: [], level: (parent?.level ?? 0) + 1, ...(entry.role !== undefined && { role: entry.role }), ...(entry.missing && { missing: true }) };
     nodes.set(key, node);
     places.set(entry.id, [...(places.get(entry.id) ?? []), key]);
     if (entry.side) saved.set(key, entry.side);

@@ -36,6 +36,27 @@ describe("what is open at first", () => {
     const tree = buildTree(studioFixture(30));
     expect([...openedByDefault(tree, 1)]).toEqual(["company"]);
   });
+
+  describe("for the person who looks", () => {
+    const named = (ids: readonly string[]) => ids.map((id) => ({ id, kind: id.split(":")[0]!, name: id, can: [] }));
+    const tree = buildTree({ version: "1", root: "company", items: [], links: [], unavailable: [],
+      nodes: named(["company", "unit:a", "unit:b", "person:rui", "person:lia", "person:ana", "bot:rui", "bot:lia", "bot:x", "bot:y"]),
+      places: [["unit:a", "company"], ["unit:b", "company"], ["person:rui", "unit:a"], ["person:rui", "unit:b"], ["person:lia", "unit:a"], ["person:ana", "unit:b"], ["bot:rui", "person:rui"], ["bot:lia", "person:lia"], ["bot:x", "unit:a"], ["bot:y", "unit:a"]].map(([node, parent]) => ({ node: node!, parent: parent! })) });
+
+    it("opens their own node, in one of its places, and nobody else's", () => {
+      const units = ["company", "company/unit:a", "company/unit:b"];
+      expect(new Set(openedByDefault(tree))).toEqual(new Set(units));
+      expect(new Set(openedByDefault(tree, 60, "person:rui"))).toEqual(new Set([...units, "company/unit:a/person:rui"]));
+    });
+
+    it("opens the way to it before the other units take the room", () => {
+      expect(new Set(openedByDefault(tree, 5, "person:rui"))).toEqual(new Set(["company", "company/unit:a", "company/unit:a/person:rui"]));
+    });
+
+    it("opens nothing more for a person with no bot, or who is not in the reading", () => {
+      for (const own of ["person:ana", "person:gone"]) expect(openedByDefault(tree, 3, own)).toEqual(openedByDefault(tree, 3));
+    });
+  });
 });
 
 describe("what a person opened and closed", () => {
