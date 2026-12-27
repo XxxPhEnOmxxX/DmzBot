@@ -41,6 +41,13 @@ computer cannot be had — no Boat key, the team's computer missing, its
 settings mid-change — the turn runs without one and the lead bot is told why,
 instead of the report being refused.
 
+Before the lead bot hears of a failure that another start may get past,
+DmzBot runs the teammate's thread once more by itself. It never does so when
+the failed run had already acted outward (sent, posted, paid, committed or
+pushed): the lead bot hears at once and is told why. The same holds for the
+start DmzBot makes by itself after a teammate's run was stopped to free
+memory: then the person is told instead.
+
 Limits, so a crash loop is one incident and not a storm: a thread may be
 retried twice; the third report tells the lead bot to stop and explain; after
 five incidents in an hour the thread is muted until the hour passes. A
