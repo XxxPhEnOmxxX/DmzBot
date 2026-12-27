@@ -73,3 +73,23 @@ Lidos na `main` em #805, sem execução.
 ## Confirmação
 
 2026-12-27. Ao resumo final das decisões, com o pedido de duas confirmações (o entendimento do Studio e o da linha única, sessões e demandas), o usuário respondeu: “Sim”. A confirmação do entendimento não é aprovação de plano: cada parte tem especificação e plano próprios.
+
+## Design
+
+2026-12-27. Pedido do usuário: “Precisamos planejar o design desse estúdio. Deve ser algo bem vivo e bem claro visualmente, intuitivo e dinâmico.” Às três perguntas abaixo ele respondeu “Prossiga”; às melhorias de visualização e de uso, “Prossiga com as recomendações”; ao protótipo na segunda versão, “O prototipo final está bom”.
+
+| Nº | Decisão |
+|---|---|
+| D1 | O Studio fica dentro da identidade visual atual (cores e tipos de `src/styles.css`). A vida vem de atividade real, da personalidade dos nós e de movimento espacial. Em repouso nada se mexe, salvo um gesto raro do mascote, que pede emenda ao `DESIGN.md`. |
+| D2 | O mesmo Studio serve aos modos simples e avançado; o simples mostra menos tipos de nó. |
+| D3 | A referência de design é um protótipo navegável com dados fictícios, que não toca o servidor: `prototipo.html`, nesta pasta. |
+| D4 | Três pesos visuais: bots são os cartões fortes, com a cor de cada um; setores são rótulos discretos, com uma área sombreada em volta do que pertence a eles; recursos são quase texto. |
+| D5 | Foco e contexto: ao encostar ou selecionar um nó, o caminho até a empresa, os filhos e os bots ligados ficam acesos e o resto esmaece, sem sumir. O topo mostra o caminho do nó em foco. O bot cresce e mostra um resumo do que tem. |
+| D6 | Recursos se desdobram em nós-filhos na própria árvore, cada item com a origem (próprio, herdado, bloqueado) e a chave nele. Cartão ao lado só para conteúdo de leitura. |
+| D7 | Manipulação direta: arrastar um bot para outro setor e puxar uma linha de um bot a outro. Durante o gesto os destinos válidos acendem, os inválidos esmaecem e dizem o motivo. Todo gesto termina numa prévia em fantasma, com aplicar e cancelar. |
+| D8 | Quatro visões nomeadas no lugar de filtros soltos: Estrutura, Recursos, Ligações e Atividade. Fora da visão Ligações aparecem só as ligações do nó em foco e a que está em uso. |
+| D9 | Estado do bot nunca só por cor: ponto, palavra e expressão do mascote. Balões curtos marcam acontecimentos; a ligação em uso “corre”. |
+
+O protótipo é referência de aparência e de comportamento, não de código: o mascote dele é um desenho simplificado, e a base do canvas segue a Q14.
+
+Ficaram de fora do protótipo e seguem para a especificação: soltar uma ferramenta sobre um bot, ramos dos dois lados da empresa, minimapa e busca, desfazer depois de aplicar, criar bot pelo “+”, pedido em linguagem natural (S7), navegação por teclado e emendas ao `DESIGN.md` (calmo por padrão, três lugares, configuração no painel do bot, prévia no lugar de diálogo de confirmação).
