@@ -23,7 +23,7 @@ export type ChangeResult =
   | Rules | Throttled | Busy;
 
 export function createRecovery(context: IdentityContext) {
-  const { db, now, publicUrl, serverName, send, originThrottle, audit, failed } = createAttempts(context);
+  const { db, now, publicUrl, serverName, send, sendWaited, originThrottle, audit, failed } = createAttempts(context);
   let queue: Promise<void> = Promise.resolve();
   let queued = 0;
 
@@ -169,8 +169,9 @@ export function createRecovery(context: IdentityContext) {
       }) ?? { status: "refused" };
     },
 
-    /** An admin's link for someone else's new password, mailed to the person and returned for copying. */
-    async adminReset(adminId: string, personId: string, client: Client): Promise<{ status: "done"; link: string } | { status: "refused" | "above" }> {
+    /** An admin's link for someone else's new password, mailed to the person. Whoever holds it can set the password, so
+     * the admin gets it only when the mail could not be sent. */
+    async adminReset(adminId: string, personId: string, client: Client): Promise<{ status: "done"; link?: string } | { status: "refused" | "above" }> {
       const person = getPerson(db, personId);
       // Never one's own: an open session would set a password without knowing the current one.
       if (person?.state !== "active" || isOwner(person) || personId === adminId) return { status: "refused" };
@@ -180,8 +181,8 @@ export function createRecovery(context: IdentityContext) {
         return issueLink(db, { kind: "reset", personId: person.id, createdBy: adminId }, now());
       });
       const url = linkUrl(publicUrl, "reset", link.token);
-      send("password-reset", person, { link: url }, link.expiresAt);
-      return { status: "done", link: url };
+      const sent = await sendWaited("password-reset", person, { link: url }, link.expiresAt);
+      return sent ? { status: "done" } : { status: "done", link: url };
     },
 
     /** The person must set a new password at their next entry, and their sessions and script tokens end now (Q11). */
