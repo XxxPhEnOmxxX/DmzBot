@@ -1,4 +1,4 @@
-import { Hamburger, LayoutGrid, Puzzle, Rocket, Search, UsersRound, X, Zap } from "lucide-react";
+import { Hamburger, LayoutGrid, Map, Puzzle, Rocket, Search, X, Zap } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import { useFeature } from "@/lib/use-feature";
@@ -24,8 +24,8 @@ export function SidebarPhoneBar({ query, onQuery }: { query: string; onQuery: (q
     },
     {
       key: "team-map",
-      label: t("sidebar.nav.teamMap"),
-      icon: <UsersRound size={18} />,
+      label: t("studio.rail.studio"),
+      icon: <Map size={18} />,
       active: activeView === "studio",
       onSelect: () => dispatch({ type: "showStudio" }),
     },

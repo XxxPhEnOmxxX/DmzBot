@@ -205,3 +205,16 @@
 - **Menu:** botão direito, tecla de menu, Shift+F10 ou o botão "⋯", que aparece no nó selecionado, em foco ou sob o ponteiro, e sempre em tela de toque, como pede a guarda de toque. Destino proibido fica alcançável pelo teclado, com o motivo.
 - **Fica de fora:** o mapa não anda sozinho quando o arraste chega à borda; a roda funciona durante o gesto e o menu alcança qualquer setor.
 - **Instável, sem investigar por decisão do Chefe:** `TeamCanvas.gestures.dom.test.ts` (ArrowLeft) falhou uma vez num lote de 48 arquivos, na S4, e passou três vezes sozinho.
+
+## S11 — celular e lista por equipe (branch de integração)
+
+- Vermelho visto antes do código: 8 falhas em `StudioPage`, `phone-back`, `use-bot-list-drawer` e `App.studio`, e `StudioList` por módulo inexistente. O teste do rascunho ao girar na `StudioPage` já passava antes: é guarda.
+- **A lista usa a mesma árvore, os mesmos estados e as mesmas escolhas de aberto e fechado do mapa.** Mostra setores, pessoas e bots; o que cada bot tem fica no mapa. São listas dentro de listas, com `aria-expanded`, e não `role="tree"`: o mapa já é a árvore, e a lista se lê em ordem.
+- **Lista ou mapa:** no celular começa na lista, no resto no mapa. Depois de "Ver mapa" ou "Ver lista", vale a escolha até fechar a aba. Sem escolha, girar um celular além de 768 px mostra o mapa. A área do mapa é a mesma na volta.
+- **Voltar no celular:** chat → lista de bots, se foi aberto por ela → Studio → sai do app. Página → o que ela cobria. Quem tem um bot só abre no chat e sai por ele, até ter ido ao Studio.
+- **O botão do canto** faz o mesmo que o voltar do aparelho e, na inicial, abre a lista de bots. Antes abria sempre a lista, com seta de voltar.
+- **Defeito antigo corrigido:** tocar num bot da gaveta a fechava junto com a troca do chat, e o voltar não retornava a ela. Achado no Chrome; o teste antigo só cobria trocar de conversa.
+- **No menu da barra do celular** "Mapa da equipe" virou "Studio".
+- **Alvos:** 40 px no topo do Studio e no canto. Os botões dos nós têm 24 px à vista e 40 px de área de toque no zoom 1; afastado, a área encolhe com o mapa.
+- Conferido em Chrome: 390 com toque, girar para 844 e voltar com rascunho, 1440 com o chat ao lado, busca na lista. Não conferido: aparelho real e leitor de tela.
+- **Para a S15:** no celular, com um chat aberto, o botão do canto se chama "Back", não "Open bot list": conferir `automations-journey` e `room-feed-ui`.

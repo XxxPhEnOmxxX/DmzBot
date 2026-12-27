@@ -86,6 +86,11 @@ export function openedAt(tree: StudioTree, { detail, look, advanced, choice, per
   return openedWith(opened, choice);
 }
 
+/** What the list draws: the company, its units, people and bots, without what they have. */
+export const structureOf = (tree: StudioTree, advanced: boolean): StudioTree => treeAt(tree, { detail: 3, look: "links", advanced });
+export const openedForList = (tree: StudioTree, { advanced, choice, person }: Pick<Showing, "advanced"> & { choice: OpenedChoice; person?: string }): ReadonlySet<string> =>
+  openedWith(openedByDefault(structureOf(tree, advanced), undefined, person), choice);
+
 const branchesOf = (tree: StudioTree) => [...tree.nodes.values()].filter(({ key, kind, children }) => key !== tree.root && children.length > 0 && kind !== FAMILY);
 export const expandAll = (tree: StudioTree): OpenedChoice => new Map([[tree.root, true], ...branchesOf(tree).map(({ key }) => [key, true] as const)]);
 export const collapseAll = (tree: StudioTree): OpenedChoice => new Map(branchesOf(tree).map(({ key }) => [key, false] as const));

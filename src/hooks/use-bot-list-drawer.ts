@@ -13,7 +13,8 @@ interface DrawerState {
   open: boolean;
   /** What is on screen was reached from the list, so going back shows the list again. */
   fromList: boolean;
-  /** The list came back with the back button: it is the first screen, and back from it leaves the app. */
+  /** The list came back with the back button: over a chat, nothing is left to close under it, and
+   * back goes on to the Studio or leaves the app. */
   first: boolean;
 }
 
@@ -43,10 +44,19 @@ export function useBotListDrawer(place: DrawerPlace) {
   const noteAction = useCallback((_event: SyntheticEvent) => {
     acted.current = true;
   }, []);
-  const leave = useCallback(() => setState((s) => (s.open ? { open: false, fromList: true, first: false } : s)), []);
+  // A bot's row closes the list as it changes the chat, in one go: open until then still counts as coming from it.
+  const wasOpen = useRef(false);
+  const leave = useCallback(() => {
+    const was = wasOpen.current;
+    setState((s) => (s.open || was ? { open: false, fromList: true, first: false } : s));
+  }, []);
   useEffect(() => {
     leave();
   }, [place.selectedId, place.view, leave]);
+  // Back leaves the app from the Studio, whatever brought the person to it.
+  useEffect(() => {
+    if (place.view === "studio") setState(CLOSED);
+  }, [place.view]);
   // Opening the apps page or a bot's settings goes somewhere; closing one (as back does from it) does not.
   useEffect(() => {
     if (place.pluginsOpen) leave();
@@ -57,6 +67,7 @@ export function useBotListDrawer(place: DrawerPlace) {
   useEffect(() => {
     if (acted.current) leave();
   }, [place.botThread, place.groupThread, leave]);
+  useEffect(() => { wasOpen.current = state.open; });
   /** One step back: the open list closes, and a screen reached from the list brings the list back. */
   const back = useCallback(() => {
     acted.current = false;
@@ -67,6 +78,6 @@ export function useBotListDrawer(place: DrawerPlace) {
       return { open: true, fromList: false, first: true };
     });
   }, []);
-  const backSteps = (state.open && !state.first ? 1 : 0) + (state.fromList ? 1 : 0);
+  const backSteps = (state.open && (!state.first || place.view === "studio") ? 1 : 0) + (state.fromList ? 1 : 0);
   return { open: state.open, show, hide, noteAction, back, backSteps };
 }

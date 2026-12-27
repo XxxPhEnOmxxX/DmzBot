@@ -1,10 +1,10 @@
 import { useMemo } from "react";
-import { ChevronsDownUp, ChevronsUpDown, Maximize2, type LucideIcon } from "lucide-react";
+import { ChevronsDownUp, ChevronsUpDown, List, Map as MapIcon, Maximize2, type LucideIcon } from "lucide-react";
 import type { StudioLink } from "../../../shared/studio";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { inProgress } from "@/lib/studio/bot-state";
-import { collapseAll, expandAll, treeAt, type StudioLook } from "@/lib/studio/detail";
+import { collapseAll, expandAll, structureOf, treeAt, type StudioLook } from "@/lib/studio/detail";
 import type { OpenedChoice } from "@/lib/studio/opened";
 import type { StudioTree } from "@/lib/studio/tree";
 import type { LocaleKey } from "@/locales";
@@ -25,7 +25,11 @@ function Tool({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string;
 }
 
 /** Over the map: how to look at it, the search, what is open, and the way to the place looked at. */
-export function StudioTopBar({ tree, look, onLook, advanced, focus, bots, links, choice, onChoice, onSelect, onGo }: {
+export function StudioTopBar({ listed = false, onListed, tree, look, onLook, advanced, focus, bots, links, choice, onChoice, onSelect, onGo }: {
+  /** The list is what shows below, not the map. */
+  listed?: boolean;
+  /** Left out, there is no list to go to. */
+  onListed?: (listed: boolean) => void;
   /** The whole tree. */
   tree: StudioTree;
   look: StudioLook;
@@ -39,29 +43,33 @@ export function StudioTopBar({ tree, look, onLook, advanced, focus, bots, links,
   onSelect: (key: string) => void;
   onGo: (target: StudioTarget) => void;
 }) {
-  const reachable = useMemo(() => treeAt(tree, { detail: 4, look, advanced }), [tree, look, advanced]);
+  const reachable = useMemo(() => (listed ? structureOf(tree, advanced) : treeAt(tree, { detail: 4, look, advanced })), [tree, listed, look, advanced]);
   const going = useMemo(() => [...tree.places.keys()].filter((id) => inProgress(bots.get(id)?.state)).length, [tree, bots]);
   const go = (key: string) => { onSelect(key); onGo({ key }); };
   return <div className="flex flex-col gap-1.5 px-3 py-2">
     <div className="flex flex-wrap items-center gap-2">
-      <div role="group" aria-label={t("studio.look.label")} className="flex max-w-full overflow-x-auto rounded-full bg-ink/[0.05] p-[3px]">
+      {onListed && <button type="button" data-studio-swap onClick={() => onListed(!listed)}
+        className="flex h-8 shrink-0 max-md:order-first items-center gap-1.5 whitespace-nowrap rounded-full border border-hairline px-3 text-[13px] text-ink hover:bg-ink/[0.06] touch:h-10">
+        {listed ? <MapIcon size={14} aria-hidden /> : <List size={14} aria-hidden />}{t(listed ? "studio.seeMap" : "studio.seeList")}
+      </button>}
+      {!listed && <div role="group" aria-label={t("studio.look.label")} className="flex max-w-full overflow-x-auto rounded-full bg-ink/[0.05] p-[3px]">
         {LOOKS.filter((one) => advanced || !one.advanced).map((one) => <button key={one.look} type="button" data-studio-look={one.look} aria-pressed={one.look === look} onClick={() => onLook(one.look)}
-          className={cn("whitespace-nowrap rounded-full px-3 py-1 text-[13px] leading-[18px] touch:py-2.5", one.look === look ? "bg-ink/[0.14] text-ink" : "text-ink-secondary hover:text-ink")}>{t(one.label)}</button>)}
-      </div>
-      <StudioSearch tree={reachable} onFind={go} />
-      <div className="flex items-center gap-1">
-        <Tool icon={Maximize2} label={t("studio.seeAll")} onClick={() => onGo({ all: true })} />
+          className={cn("whitespace-nowrap rounded-full px-3 py-1 text-[13px] leading-[18px] touch:py-[11px]", one.look === look ? "bg-ink/[0.14] text-ink" : "text-ink-secondary hover:text-ink")}>{t(one.label)}</button>)}
+      </div>}
+      <StudioSearch tree={reachable} listed={listed} onFind={go} />
+      <div className="flex items-center gap-1 max-md:order-first">
+        {!listed && <Tool icon={Maximize2} label={t("studio.seeAll")} onClick={() => onGo({ all: true })} />}
         <Tool icon={ChevronsUpDown} label={t("studio.expandAll")} onClick={() => onChoice(expandAll(tree))} />
         <Tool icon={ChevronsDownUp} label={t("studio.collapseAll")} onClick={() => onChoice(collapseAll(tree))} />
-        {choice.size > 0 && <button type="button" onClick={() => onChoice(new Map())} title={t("studio.followZoomHint")}
-          className="whitespace-nowrap rounded-lg px-2 py-1.5 text-[13px] leading-[18px] text-ink-secondary hover:bg-ink/[0.06] hover:text-ink touch:py-3">{t("studio.followZoom")}</button>}
       </div>
+      {!listed && choice.size > 0 && <button type="button" onClick={() => onChoice(new Map())} title={t("studio.followZoomHint")}
+        className="whitespace-nowrap rounded-lg px-2 py-1.5 text-[13px] leading-[18px] text-ink-secondary hover:bg-ink/[0.06] hover:text-ink touch:py-3">{t("studio.followZoom")}</button>}
     </div>
     {/* Always as tall, so that the map does not jump as the pointer goes over it. */}
-    <div className="flex min-h-[26px] flex-wrap items-center gap-x-4 gap-y-1 touch:min-h-[38px]">
+    {!listed && <div className="flex min-h-[26px] flex-wrap items-center gap-x-4 gap-y-1 touch:min-h-10">
       {focus !== null && tree.nodes.has(focus) ? <FocusPath tree={tree} focus={focus} onGo={go} />
         : look === "links" ? links.length > 0 ? <LinkLegend links={links} /> : <p className="text-[13px] leading-[18px] text-ink-secondary">{t("studio.noLinks")}</p>
         : look === "activity" && <p className="text-[13px] leading-[18px] text-ink-secondary">{going === 0 ? t("studio.nothingGoing") : going === 1 ? t("studio.goingOne") : t("studio.going", { count: going })}</p>}
-    </div>
+    </div>}
   </div>;
 }

@@ -111,3 +111,46 @@ it("numbers the bots in the list's own order while it is closed", async () => {
   await digit("2");
   expect(chosen()).toEqual(["release", "payables"]);
 });
+
+it("on a phone goes back from a conversation to the Studio, by the arrow and by the phone's own back, and keeps the draft as the screen turns", async () => {
+  const listeners = new Set<() => void>();
+  let width = 390;
+  vi.stubGlobal("matchMedia", (query: string) => {
+    const from = Number(/min-width: ([\d.]+)/.exec(query)?.[1] ?? 0), to = Number(/max-width: ([\d.]+)/.exec(query)?.[1] ?? Infinity);
+    return { get matches() { return width >= from && width <= to && query.includes("width"); }, addEventListener: (_: string, on: () => void) => listeners.add(on), removeEventListener: (_: string, on: () => void) => listeners.delete(on) };
+  });
+  const corner = () => container.querySelector<HTMLButtonElement>("[data-phone-corner]")!;
+  await show({});
+  expect([container.querySelector("[data-studio-rail]"), corner().getAttribute("aria-label")]).toEqual([null, "Open bot list"]);
+  await show({ activeView: "chat" });
+  expect(corner().getAttribute("aria-label")).toBe("Back");
+  corner().click();
+  expect(dispatched).toContainEqual({ type: "showStudio" });
+  dispatched = [];
+  window.dispatchEvent(new PopStateEvent("popstate", { state: {} }));
+  await settle();
+  expect(dispatched).toContainEqual({ type: "showStudio" });
+  const field = container.querySelector<HTMLTextAreaElement>("[data-tour=composer] textarea")!;
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Feche maio");
+  flushSync(() => field.dispatchEvent(new Event("input", { bubbles: true })));
+  width = 844;
+  flushSync(() => { for (const on of listeners) on(); });
+  await settle();
+  expect(container.querySelector("[data-studio-rail]")).not.toBeNull();
+  expect(container.querySelector("[data-tour=composer] textarea")).toBe(field);
+  expect(field.value).toBe("Feche maio");
+});
+
+it("on a phone leaves the app from the conversation of someone's only bot, until they have been to the Studio", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("max-width"), addEventListener() {}, removeEventListener() {} }));
+  const corner = () => container.querySelector("[data-phone-corner]")!.getAttribute("aria-label");
+  await show({ activeView: "chat", bots: [bot("payables")] });
+  expect(corner()).toBe("Open bot list");
+  await show({ activeView: "routines", behind: "chat" });
+  expect(corner()).toBe("Back");
+  container.querySelector<HTMLButtonElement>("[data-phone-corner]")!.click();
+  expect(dispatched).toContainEqual({ type: "leavePage" });
+  await show({ activeView: "studio" });
+  await show({ activeView: "chat" });
+  expect(corner()).toBe("Back");
+});
