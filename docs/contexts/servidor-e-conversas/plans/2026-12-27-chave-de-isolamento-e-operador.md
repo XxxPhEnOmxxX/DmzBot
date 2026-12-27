@@ -137,7 +137,8 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 
 ### P14 — Tela de operadores e autor bot
 
-- **Arquivos:** novo `src/components/bot-access/OperatorsSection.tsx` e teste, `src/components/bot-access/ShareBotDialog.tsx`, `src/components/ActivitySection.tsx`, `src/locales/*`.
+- **Arquivos:** novo `src/components/bot-access/OperatorsSection.tsx` e teste; novo `src/components/bot-access/SuggestField.tsx`, o campo de busca tirado de `ShareBotDialog.tsx`; `src/components/bot-panel/SettingsPage.tsx` (Simples) e `src/components/BotSettingsDialog.tsx` (Avançado), com o registro das seções; `src/lib/feature-flags.ts` e `server/index.ts`, para a web conhecer `features.singleLine`; `src/components/ActivitySection.tsx`, `src/locales/*`.
+- **Lugar da seção:** nas configurações do bot, logo depois do acesso das pessoas, visível a quem usa o bot. O plano a punha no `ShareBotDialog`, mas esse diálogo não abre no modo servidor: só `AccessOverview` o abre, e ali ele não é mostrado.
 - **Teste vermelho:** quem pode conceder adiciona e retira pessoa e bot conectado; quem só usa o bot vê a lista sem controles (D2); com `features.singleLine` desligada, a seção não aparece; o bot pessoal não mostra a seção; erro do servidor aparece e a lista volta ao que era; teclado e nome acessível.
 - **Conferência:** 1440 e 390 px, claro e escuro.
 

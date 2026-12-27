@@ -150,6 +150,7 @@ export function changePerson(
         // someone who now holds more. A pending invitation survives a new profile.
         db.prepare("DELETE FROM challenges WHERE person_id = ? AND used_at IS NULL").run(id);
         db.prepare(`DELETE FROM links WHERE person_id = ? AND used_at IS NULL${state === "disabled" ? "" : " AND kind = 'reset'"}`).run(id);
+        if (state === "disabled") db.prepare("DELETE FROM messenger_codes WHERE person_id = ? AND used_at IS NULL").run(id);
       }
       const details = {
         ...(profileChanged ? { profile: profileId } : {}),

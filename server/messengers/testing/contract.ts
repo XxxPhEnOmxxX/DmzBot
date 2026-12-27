@@ -82,6 +82,13 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       expect(rig.driver.identitySpace(rig.channel)).not.toBe("");
     });
 
+    it("opens the conversation by an HTTPS address that carries the text, or says it has none yet", () => {
+      const link = rig.driver.link(rig.channel, "a b&c");
+      if (link === null) return;
+      expect(new URL(link).protocol).toBe("https:");
+      expect(decodeURIComponent(link.replaceAll("+", " "))).toContain("a b&c");
+    });
+
     it("says it is on once it is open", async () => {
       await open();
       expect(states.at(-1)).toEqual({ is: "on" });

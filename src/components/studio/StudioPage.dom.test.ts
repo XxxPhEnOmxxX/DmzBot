@@ -193,6 +193,40 @@ describe("the selection", () => {
   });
 });
 
+describe("the message bar", () => {
+  const find = <T extends HTMLElement>(selector: string) => container.querySelector<T>(selector);
+  const escape = () => flushSync(() => { (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+  const chosen = () => container.querySelectorAll("[role=treeitem][aria-selected=true]").length;
+
+  it("writes to the bot selected, marks it, and closes before the selection does", async () => {
+    await open();
+    flushSync(() => item("bot:led")!.focus());
+    flushSync(() => { item("bot:led")!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })); });
+    flushSync(() => find("[data-studio-talk]")!.click());
+    await settle();
+    expect(find("[data-studio-goes-to]")!.textContent).toBe("Goes to Conciliador");
+    expect(item("bot:led")!.querySelector(".ring-accent")).not.toBeNull();
+    escape();
+    expect(find("[data-studio-composer]")).toBeNull();
+    expect(chosen()).toBe(1);
+    escape();
+    expect(chosen()).toBe(0);
+  });
+
+  it("sends to one bot and opens its conversation", async () => {
+    await open();
+    flushSync(() => item("bot:led")!.focus());
+    flushSync(() => { item("bot:led")!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })); });
+    flushSync(() => find("[data-studio-talk]")!.click());
+    const field = find<HTMLTextAreaElement>("[data-studio-composer] textarea")!;
+    flushSync(() => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Feche maio"); field.dispatchEvent(new Event("input", { bubbles: true })); });
+    flushSync(() => find("[data-studio-send]")!.click());
+    await settle();
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "send", botId: "led", threadId: "led-1", text: "Feche maio" }));
+    expect(dispatch.mock.calls.some(([action]) => action.type === "select" && action.id === "led")).toBe(true);
+  });
+});
+
 describe("the camera", () => {
   it("is where it was after the conversation takes the map's place", async () => {
     await open();

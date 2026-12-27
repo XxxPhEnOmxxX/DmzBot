@@ -14,7 +14,7 @@ export function UndoNotice({ text, change, failed, sending = false, onUndo, onDo
     return () => clearTimeout(timer);
   }, [kept, onDone]);
   return <div role={failed ? "alert" : "status"} data-studio-notice onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)} onFocus={() => setInside(true)} onBlur={() => setInside(false)}
-    className="absolute inset-x-0 bottom-4 z-20 mx-auto flex w-fit max-w-[min(420px,calc(100%-2rem))] items-center gap-2 rounded-xl border border-hairline bg-menu py-2 pe-2 ps-3.5 text-[13px] leading-[18px] text-ink shadow-lg motion-safe:animate-fade-in">
+    className="absolute inset-x-0 top-3 z-30 mx-auto flex w-fit max-w-[min(420px,calc(100%-2rem))] items-center gap-2 rounded-xl border border-hairline bg-menu py-2 pe-2 ps-3.5 text-[13px] leading-[18px] text-ink shadow-lg motion-safe:animate-fade-in">
     {failed && <CircleAlert size={14} aria-hidden className="shrink-0 text-warning" />}
     <span className="min-w-0 break-words">{text}</span>
     {change !== undefined && <button type="button" onClick={onUndo} disabled={sending} className="shrink-0 rounded-md px-2 py-1 font-medium text-accent-text hover:bg-ink/[0.06] disabled:opacity-50 touch:py-2.5">{t("common.undo")}</button>}

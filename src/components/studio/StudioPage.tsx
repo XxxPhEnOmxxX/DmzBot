@@ -23,6 +23,7 @@ import { LoadFailed, Loading } from "../LoadFailed";
 import { useOpenTreeBot } from "../SidebarGroups";
 import type { BotShow } from "./BotNode";
 import { BotWatch } from "./BotWatch";
+import { useStudioTalk } from "./StudioComposer";
 import { StudioTopBar } from "./StudioTopBar";
 import { useStudioMoves } from "./StudioMoves";
 import { StudioTreeView } from "./StudioTreeView";
@@ -85,8 +86,6 @@ function StudioMap({ view, scope, shown, chatOpen, onRetry, hold }: { view: Stud
   const [look, setLook] = useState(OPENS_WITH);
   const tree = useMemo(() => buildTree(view), [view]), work = useMemo(() => handedNow(activity), [activity]);
   const { focus, selected, point, select, preview, selection } = useStudioFocus(tree);
-  // With a conversation open the selection is its bot, and Escape is the conversation's.
-  useEscapeLayers(shown ? { preview, selection: chatOpen ? undefined : selection } : {});
   useEffect(() => {
     const places = chatOpen ? tree.places.get(nodeId("bot", selectedId)) : undefined;
     if (places?.length && !places.some((key) => key === selected)) select(places[0]!);
@@ -138,6 +137,10 @@ function StudioMap({ view, scope, shown, chatOpen, onRetry, hold }: { view: Stud
     return new Map([...next].map(([node, { show }]) => [node, show]));
   }, [watched, states]);
 
+  const talk = useStudioTalk({ who: scope?.person ?? "", shown, chatOpen, tree, selected, list: bots, bots: shows, onOpen: openTreeBot });
+  // With a conversation open the selection is its bot, and Escape is the conversation's.
+  useEscapeLayers(shown ? { bar: talk.close, preview, selection: chatOpen ? undefined : selection } : {});
+
   const page = useRef<HTMLDivElement>(null), wasOpen = useRef(chatOpen);
   const itemOf = (botId: string) => {
     const place = `/${nodeId("bot", botId)}`;
@@ -170,9 +173,10 @@ function StudioMap({ view, scope, shown, chatOpen, onRetry, hold }: { view: Stud
       return <BotWatch key={bot.id} bot={bot} paused={paused} handed={handed.length ? handed : NOBODY} open={chatOpen && selectedId === bot.id} happenings={happenings} onState={onState} />;
     })}
     <div className="shrink-0 border-b border-hairline max-md:ps-11"><StudioTopBar tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={shows} links={view.links} choice={choice} onChoice={choose} onSelect={select} onGo={setGoTo} /></div>
-    <div className="min-h-0 flex-1">
-      <StudioTreeView view={view} camera={camera} look={look} bots={shows} happenings={happenings} work={work} focus={focus} selected={selected} onPoint={point} person={person} choice={choice} onChoice={choose}
+    <div className="relative min-h-0 flex-1">
+      <StudioTreeView view={view} camera={camera} look={look} bots={talk.bots} happenings={happenings} work={work} focus={focus} selected={selected} onPoint={point} person={person} choice={choice} onChoice={choose}
         onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }) => select(key)} onOpen={(node) => { select(node.key); open(node); }} onRetry={onRetry} goTo={goTo} moves={moves} onBackgroundClick={() => select(null)} />
+      {talk.element}
     </div>
   </div>;
 }

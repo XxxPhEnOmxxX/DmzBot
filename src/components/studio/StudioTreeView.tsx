@@ -16,7 +16,7 @@ import { drawnLinks, linksInUse, type Handed } from "@/lib/studio/lines";
 import { shownBalloons, type Happening, type Happenings } from "@/lib/studio/happenings";
 import { useIdleGesture, type IdleTurn } from "@/lib/studio/idle";
 import type { OpenedChoice } from "@/lib/studio/opened";
-import { buildTree, FAMILY, isStructure, ITEM, WITHHELD, type StudioTree, type TreeNode } from "@/lib/studio/tree";
+import { botsUnder, buildTree, FAMILY, isStructure, ITEM, WITHHELD, type StudioTree, type TreeNode } from "@/lib/studio/tree";
 import { placeInTree } from "@/lib/studio/keys";
 import { MAX_DRAWN } from "@/lib/studio/visible";
 import { BotNode, type BotShow } from "./BotNode";
@@ -74,19 +74,6 @@ const DrawnNode = memo(function DrawnNode({ onChoose, onRetry, state, item, from
     default: return <PlainNode {...placed} onChoose={choose} />;
   }
 });
-
-/** The bots in each branch, once each however many places they have. */
-function botsUnder(tree: StudioTree): ReadonlyMap<string, ReadonlySet<string>> {
-  const found = new Map<string, Set<string>>();
-  for (const [id, keys] of tree.places) for (const key of keys) {
-    if (tree.nodes.get(key)!.kind !== "bot") continue;
-    for (let at: string | null = key; at !== null; at = tree.nodes.get(at)!.parent) {
-      const { kind } = tree.nodes.get(at)!;
-      if (kind === "unit" || at === tree.root) found.set(at, (found.get(at) ?? new Set()).add(id));
-    }
-  }
-  return found;
-}
 
 /** The units' areas, where something of the map is drawn. */
 const Areas = memo(function Areas({ tree, layout, seen }: { tree: StudioTree; layout: StudioLayout; seen: Box }) {

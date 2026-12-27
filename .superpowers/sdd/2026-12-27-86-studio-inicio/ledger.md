@@ -112,6 +112,33 @@
 - **Quebram até a S15:** os e2e que abrem "Team map" e esperam o mapa antigo: `team-canvas-ui`, `team-map-computers-ui`, `team-map-everyone-ui`, `team-computers-ui`, `trust-controls-ui`.
 - Conferido em Chrome 153 com servidor isolado e motor falso: abertura, clique, Enter, expandir, painel do computador, 1440, 1024 e 390 px, Marinho e Marfim, simples e avançado, recarga com e sem chat, falha da leitura com nova tentativa, anexo colado, resposta com o chat fechado (fica não lida) e aberto (é lida). A ligação da S6 (balões) entrou depois e só tem teste em happy-dom.
 
+## S10 — barra de mensagem e resumo do envio
+
+- **Primeira parte, só funções puras** (`send-target.ts` e `send-summary.ts`), adiantada por ordem do Chefe enquanto a S8 não chega à branch de integração. Vermelho: os dois testes falham por módulo inexistente. Depois, verdes. Faltam a barra, o resumo na tela, o rascunho e os textos.
+- **Destino:** só entra bot com quem a pessoa conversa, por menção, seleção ou `@everyone`. Menção a outro bot volta em `unknown`, para a barra avisar, e não conta como menção. Selecionar só um bot que a pessoa apenas vê manda ao principal, com o nome dele em `about`.
+- Com bots e outros nós selecionados juntos, vai aos bots, e os outros nós não entram no texto: a spec só pede os nomes quando a seleção não tem bot.
+- `@everyone` e "parar" seguem `mapDelivery`, sem mudança. Quem diz se é uma parada continua sendo o servidor, por `/api/stop-line`, com `words`.
+- **Resumo:** a linha segue a mensagem pelo `sendId`, que o servidor mantém também quando ela sai da fila. O que o bot diz no meio do turno não é resposta; vale a primeira linha da última fala, quando o turno acaba.
+- **`failed` tem duas causas:** o servidor não aceitou o envio, ou o turno acabou em erro. Só a primeira pode ir de novo (`againTo` devolve `null` na outra), e vai com o mesmo `sendId`, como a barra do chat já faz, para não duplicar o que chegou. Na segunda, a pessoa abre a conversa.
+- O app só guarda as mensagens de uma conversa por bot. Se o bot passou a outra, a linha fica em "enviado".
+- **A mais que o plano escreve:** `lead`, `text`, `words` e `unknown` no destino, e equipes e parada como opção de `sendTarget`; `sendsOf`, `settled` e `againTo`. `replyLine` saiu de `newestReply`, em `happenings.ts`, sem mudar o que ela faz.
+
+**Segunda parte: a barra, o resumo e a ligação na página.**
+
+- Vermelho: `StudioComposer.dom.test.ts` por módulo inexistente; depois, quatro casos vistos falhar antes do código (Esc com a conversa ao lado, destino mantido ao clicar no fundo, e os dois da página).
+- **`useStudioTalk`** (em `StudioComposer.tsx`) dá à página o botão, a barra e o resumo (`element`), os bots com as marcas (`bots`) e a função `close` para `useEscapeLayers`. `use-studio-send.ts`, a mais que o plano, guarda os envios.
+- **Botão:** "Falar com um bot"; com seleção vira "Conversar com {bot}" ou "Conversar sobre {nome}". É o "Conversar" da spec, sempre no mesmo lugar. A seleção do mapa é de um nó por vez; `sendTarget` já aceita vários.
+- **Destino:** clicar no fundo do mapa desfaz a seleção, mas a barra aberta mantém o que estava escolhido, porque clicar fora não pode perder nada. O "×" tira o nome.
+- **"Parar" com nomes:** a frase "Sobre X:" na frente faria o servidor não reconhecer a parada. Com nomes, a barra pergunta `/api/stop-line` antes; se for parada, ou se o servidor não responder, vai só o que a pessoa escreveu.
+- **Grupo marcado com @:** todos os bots abaixo dele, incluindo os dos grupos de dentro. É o que o nó conta no mapa. `botsUnder` passou de `StudioTreeView.tsx` para `tree.ts`, sem mudança.
+- **Um bot só:** abre a conversa na hora. Se o servidor recusar, o resumo aparece com a linha e "Tentar novamente", para o texto não se perder.
+- **Os envios ficam fora do React**, por pessoa: uma falha que chega com outra página aberta ainda está lá na volta. O que falhou fica até ser enviado ou o resumo ser fechado, mesmo com mensagem nova. Recarregar a página perde o resumo, não o que foi enviado.
+- **Rascunho** pelo mesmo mecanismo do chat (`useDraft`), por pessoa; sobrevive a fechar, a trocar de página e a recarregar.
+- **Esc:** com a conversa ao lado, é dela; a barra só fecha com o foco dentro dela.
+- **No mapa:** o bot que vai receber ganha contorno enquanto se escreve, e a borda acende quando o servidor aceita (`animate-sent-border`, já com movimento reduzido).
+- `mapComposer.willSendViaLead` e `mapComposer.andMore` seguem em uso: a S15 não pode apagá-los com o `MapComposer`.
+- Conferido em Chrome com a página inteira e envios simulados: 1440, 1024, 920 e 390 px, Marinho e Marfim, RTL, sem bot principal, falha e novo envio, conversa ao lado. Sem servidor real nem leitor de tela.
+
 ## S4 — foco, visões e linhas
 
 - Vermelho: `focus.test.ts` por módulo inexistente e `notes.test.ts` por módulo inexistente. **Não visto:** `StudioFocus.dom.test.ts` foi escrito antes dos componentes, mas só rodou pela primeira vez com eles prontos. Compensado com onze erros plantados sobre a suíte verde: nove pegos de saída; dois sobreviveram (foco fora de Atividade e a espera do ponteiro), os testes foram reforçados e agora os pegam. Os três testes mudados depois da primeira captura foram vistos falhar.
@@ -140,14 +167,14 @@
 ## S12 — arrumar e mover
 
 - Vermelho visto por módulo inexistente em `drag`, `change-api`, `StudioMove.dom` e `StudioDrag.dom`. Dezessete erros plantados, todos pegos; três sobreviveram na primeira rodada e os testes foram reforçados.
-- **Destino permitido:** a leitura só dizia se o bot pode sair de onde está. O Chefe decidiu acrescentar `receive_bot` a cada setor e à empresa (exec-85b). Enquanto a ação não vem, o destino conta como permitido e a recusa aparece na prévia.
+- **Destino permitido:** a leitura só dizia se o bot pode sair de onde está. O Chefe decidiu acrescentar `receive_bot` a cada setor e à empresa; a exec-85b o fez (#863). Sem a ação na leitura, o destino conta como permitido e a recusa aparece na prévia.
 - **Quem começa o gesto:** quem arruma o ramo ou move o bot. Nos outros nós, e com o dedo, arrastar continua movendo o mapa; o dedo tem o menu.
 - **Soltar:** vale o setor mais interno sob o ponteiro. Na empresa, tira o bot do setor. No vazio, onde já estava ou com Esc, nada acontece. Setor só muda de ordem e de lado; pô-lo dentro de outro é da 88.
 - **Ordem:** pessoas não se arrumam. Nos filhos da empresa a ordem é contada em cada lado, e o menu tem "Passar para o outro lado", para o gesto ter equivalente no teclado.
 - **Uma escrita por vez** em `use-studio-changes`: segundo clique não envia. "Cancelar" não vale enquanto se aplica, porque o pedido já saiu. Resposta de uma pergunta abandonada é descartada.
 - **A prévia** fica embaixo do mapa, sem bloqueá-lo; o fantasma no destino é trazido para a parte livre da tela.
-- **"Desfazer"** fica 10 s e espera enquanto o ponteiro ou o foco estão nele. Recusado, mostra as palavras do servidor.
+- **"Desfazer"** fica no alto do mapa, para não cobrir a barra de mensagem, por 10 s e espera enquanto o ponteiro ou o foco estão nele. Recusado, mostra as palavras do servidor.
 - **`hold`** vai do começo do arraste ao fim, e da pergunta à resposta.
-- **Menu:** botão direito, tecla de menu, Shift+F10 ou o botão "⋯", que aparece no nó selecionado, em foco ou sob o ponteiro. Destino proibido fica alcançável pelo teclado, com o motivo.
+- **Menu:** botão direito, tecla de menu, Shift+F10 ou o botão "⋯", que aparece no nó selecionado, em foco ou sob o ponteiro, e sempre em tela de toque, como pede a guarda de toque. Destino proibido fica alcançável pelo teclado, com o motivo.
 - **Fica de fora:** o mapa não anda sozinho quando o arraste chega à borda; a roda funciona durante o gesto e o menu alcança qualquer setor.
 - **Instável, sem investigar por decisão do Chefe:** `TeamCanvas.gestures.dom.test.ts` (ArrowLeft) falhou uma vez num lote de 48 arquivos, na S4, e passou três vezes sozinho.
