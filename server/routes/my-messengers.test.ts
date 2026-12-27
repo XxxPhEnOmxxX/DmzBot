@@ -37,9 +37,9 @@ describe("/api/me/messengers", () => {
     expect(await call("POST", "/codes/k1/confirm", {})).toMatchObject({ status: 409, body: { needs: "email", until: 5, errorKey: "serverError.messengers.emailFirst" } });
   });
 
-  it("refuses a script token and whoever has no session", async () => {
+  it("refuses a script token and a bot's turn", async () => {
     const { call, deps } = fixture();
-    for (const auth of [as("p_lia", true), { kind: "loopback" } as unknown as RequestAuth]) for (const [method, path] of [["GET", ""], ["POST", "/codes"], ["POST", "/codes/k1/confirm"], ["DELETE", "/l1"]] as const) {
+    for (const auth of [as("p_lia", true), { kind: "turn" } satisfies RequestAuth]) for (const [method, path] of [["GET", ""], ["POST", "/codes"], ["POST", "/codes/k1/confirm"], ["DELETE", "/l1"]] as const) {
       expect((await call(method, path, { channel: "c1" }, auth)).status).toBe(403);
     }
     for (const one of Object.values(deps)) expect(one).not.toHaveBeenCalled();
