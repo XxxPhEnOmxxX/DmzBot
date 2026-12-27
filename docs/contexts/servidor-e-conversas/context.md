@@ -89,7 +89,7 @@ Invariantes:
 
 Possuídos, em `~/.dmzbot` ou `DMZ_DATA_DIR` (`server/data-dir.ts`):
 
-- `messages.db` (SQLite): threads, mensagens, estado de thread, notificações, recibos de comando, lápides e arquivos de memória (`server/message-db.ts` e `server/message-db-*`).
+- `messages.db` (SQLite): threads, mensagens, estado de thread, notificações, recibos de comando (guardados por 30 dias), lápides e arquivos de memória (`server/message-db.ts` e `server/message-db-*`).
 - `conversation-capabilities.json`: ids de capacidade e hora do último pedido, só das conversas do dia.
 - `bots.json` e `groups.json` (`server/registry-store.ts`); `routines.json` (`server/routines.ts`).
 - `~/.dmzbot/events/`, um log NDJSON por thread, escrito pelo barramento (`server/harness/bus.ts`).
