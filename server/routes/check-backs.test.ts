@@ -24,7 +24,7 @@ function ctx(path: string, method: string, body?: unknown) {
 function setup(refusal: string | null = null) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-check-back-routes-"));
   dirs.push(dir);
-  const checkBacks = createCheckBacks({ dataDir: dir, now: () => T0, alive: () => true, busy: () => false, line: (record) => `line-${record.id}`, start: async () => {}, log: () => {} });
+  const checkBacks = createCheckBacks({ dataDir: dir, now: () => T0, alive: () => true, busy: () => false, line: (record) => `line-${record.id}`, start: async () => {}, log: () => {}, personWroteSince: () => false });
   let body: unknown;
   const tool = createCheckBackToolRoutes({
     checkBacks, requireActive: () => {}, botId: () => "scout", threadId: () => "t1", refusal: () => refusal, zone: () => "America/New_York",
