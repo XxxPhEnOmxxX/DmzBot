@@ -268,3 +268,23 @@ Ensaio sobre a `main` em `ac00f7a17d`, sem commit: 26 arquivos.
 - **Goldens:** nenhum muda hoje. Com o P9 mudam os do catálogo (`full`, `bridged`, `profiles`, `bridged.profiles`, `antigravity-cli`), se `lines` e `line_act` estiverem atrás da chave.
 - **A chave também liga a 81:** demandas, bot de recurso do setor com o aviso `no-resource`, horário de silêncio e canal preferido. O plano da S14 só aceita as diferenças que a 82 aprovou, então a 81 precisa estar pronta e aceita antes.
 - **Custo:** o estado curto passa a chamar o modelo auxiliar em turnos de pessoa e de sala, não só de canal. No motor falso, essa chamada sobrescrevia o registro do turno que os e2e leem; a retirada a exclui, como já é feito com as de memória.
+
+## S15 — retirada do mapa antigo, preparada e não aplicada
+
+- **Como aplicar:** `python3 /root/.claude/projects/-root-DmzBot/orquestracao/s15-retirar-mapa-antigo.py` confere sem gravar; com `--aplicar`, grava. Exige árvore limpa e para, sem gravar nada, se uma âncora mudou, se alguém passou a ler um arquivo que sai ou se `s15-e2e.patch` (ao lado) não couber. Só se aplica com S8–S14 na integração, a paridade verde e o aviso do Chefe.
+- **Apaga 15 arquivos,** nenhum lido fora da própria lista: `TeamMapPage`, `TeamCanvas`, `MapComposer` e `NewThreadHeaderButton` em `src/components/`; `team-canvas`, `team-canvas-handoffs` e `group-map` em `src/lib/`; e os oito testes deles. Exclusão autorizada pelo usuário, conforme o plano e a S14.
+- **Ajusta 21 arquivos.** `ComputerNode.tsx` fica só com `ComputerScreen` e `computerLabel`; `team-canvas-computers.ts`, só com o tipo `TeamComputers`; saem `useBotHasThreads`, `botShowsTabs` e a animação `computer-glow`.
+- **Textos:** 45 chaves órfãs de `canvas.*`, `mapComposer.*` e `team.memoryFor`. `mapComposer.willSendViaLead` e `mapComposer.andMore` seguem em uso.
+- **Goldens:** nenhum cita o mapa antigo.
+- **Ensaio** sobre `9e6b756318` e sobre a integração em `d7e8e11b25`: typecheck, lint e i18n:check verdes nas duas; na segunda, 110 arquivos e 1.097 testes. A suíte inteira de `src/components` e `src/lib` não terminou em 500 s; a única reprovação da parte que rodou (`SettingsModal.keys`) passa isolada, com e sem a retirada.
+- **E2e, com servidor real e motor falso, todos já com a retirada menos o último:** verdes `team-canvas`, `team-map-everyone`, `team-computers`, `trust-controls`, `team-template` e `thinking-timer`. `room-feed` só passa com a correção do defeito 1. `automations-journey` rodou sem a retirada e para no defeito 2; o que vem depois desse ponto não rodou. `new-group-chat` e `published-apps` passam sem mudança, também sem a retirada.
+
+### Defeitos da integração achados aqui, não corrigidos
+
+1. **A conversa perde a largura mínima ao lado de um painel.** `computer-panel-resize.ts` procura `:scope > main`, e desde a S12 o `main` está dentro do `StudioShell`. Vale para tela do bot, arquivo, app e conversa de sala. A 900 px a sala fica com 404 px, e o mínimo é 420. Incluir `:scope > [data-studio-shell]` na busca deixa o `room-feed` verde; está em `orquestracao/86-limite-do-painel.patch`, sem teste de unidade.
+2. **Duas setas "Voltar" sobrepostas no celular,** nas páginas com `ToolPageHeader`. O botão do canto passou de 36 para 40 px em `81d0475fcf` e a página reserva 48 px, 4 a menos do que ele ocupa. Os dois fazem quase o mesmo.
+
+### Fora da lista, à espera de decisão
+
+- **Sem uso depois da retirada:** `cross-unit-handoff.ts` e o teste; `teamComputersFor` e `ShownFrame` em `map-computers.ts`, e com eles `team-canvas-computers.ts`; `teamMapStatus`, `teamMapBotCount`, `TeamMapSection` e `TeamMapBot` em `team-map.ts`. `ProviderMark` só seria usado por testes.
+- **Textos que ainda mandam ao "Team map":** `place.action.openTeamMap`, `server/index.ts`, `shared/cloud-computer-recovery.ts` e guias como `take-control.md`.
