@@ -13,7 +13,7 @@ it("reviews a conversation in the background once its tool steps reach the thres
   const scratch = mkdtempSync(join(tmpdir(), "dmz-skill-review-"));
   const routes = join(scratch, "routes.json");
   writeFileSync(routes, JSON.stringify({
-    [SKILL_REVIEW_MARKER]: JSON.stringify({ changes: [{ action: "create", skill_md: SKILL_MD, gist: "Five-bullet weekly report." }], note: "one lesson" }),
+    [SKILL_REVIEW_MARKER]: JSON.stringify({ changes: [{ action: "create", signal: "technique", skill_md: SKILL_MD, gist: "Five-bullet weekly report." }], note: "one lesson" }),
   }));
   const fixture = await launchVerificationServer({
     ...process.env,
@@ -41,7 +41,7 @@ it("reviews a conversation in the background once its tool steps reach the thres
   const messages = async (bot: WireBot) =>
     ((await api<{ bots: Array<WireBot & { messages: WireMessage[] }> }>("/api/bots")).bots.find((candidate) => candidate.id === bot.id)?.messages ?? []);
   try {
-    const config = await api("/api/config", "PATCH", { features: { skillReview: true, skillReviewSteps: 3 } });
+    const config = await api("/api/config", "PATCH", { features: { skillReviewSteps: 3 } });
     expect(config.features).toMatchObject({ skillAuthoring: true, skillReview: true, skillReviewSteps: 3 });
     const { bot } = await api<{ bot: WireBot }>("/api/bots", "POST", { name: "Reporter" }, 201);
 
@@ -61,6 +61,20 @@ it("reviews a conversation in the background once its tool steps reach the thres
     const texts = (await messages(bot)).filter((message) => message.kind === "text").map((message) => message.text ?? "");
     expect(texts.some((text) => text.includes(SKILL_REVIEW_MARKER) || text.includes("one lesson"))).toBe(false);
     await expect.poll(() => JSON.parse(readFileSync(join(fixture.info.dataDir, "skill-review.json"), "utf8")).counters[0].steps).toBe(0);
+
+    // A later review corrects the skill on its own, and Undo restores the text it replaced.
+    const skill = async () => (await api<{ text: string }>(`/api/bots/${bot.id}/skills/weekly-report`)).text;
+    const before = await skill();
+    writeFileSync(routes, JSON.stringify({
+      [SKILL_REVIEW_MARKER]: JSON.stringify({ changes: [{ action: "patch", signal: "correction", skill_name: "weekly-report", old_string: "to five bullets.", new_string: "to three bullets.", gist: "Three bullets." }] }),
+    }));
+    await turn(bot, "Make it three bullets.");
+    await turn(bot, "Yes, three.");
+    const update = async () => (await messages(bot)).find((message) => message.card?.skillRequest?.action === "update")?.card;
+    await expect.poll(update, { timeout: 20_000 }).toMatchObject({ answered: "allow", autoApplied: true });
+    expect(await skill()).toContain("to three bullets.");
+    await api(`/api/threads/${bot.threadId}/undo`, "POST", { requestId: (await update())!.requestId });
+    expect(await skill()).toBe(before);
   } finally {
     await fixture.close();
     rmSync(scratch, { recursive: true, force: true });
@@ -73,7 +87,7 @@ it("reviews a Codex bot's conversation through Codex's own background call", asy
   const routes = join(scratch, "routes.json");
   const textLog = join(scratch, "codex-exec.jsonl");
   writeFileSync(routes, JSON.stringify({
-    [SKILL_REVIEW_MARKER]: JSON.stringify({ changes: [{ action: "create", skill_md: SKILL_MD, gist: "Five-bullet weekly report." }], note: "one lesson" }),
+    [SKILL_REVIEW_MARKER]: JSON.stringify({ changes: [{ action: "create", signal: "technique", skill_md: SKILL_MD, gist: "Five-bullet weekly report." }], note: "one lesson" }),
   }));
   const fixture = await launchVerificationServer({ ...process.env, FAKE_CODEX_TEXT_ROUTES: routes, FAKE_CODEX_TEXT_LOG: textLog }, undefined, undefined, undefined, undefined, ["codex"]);
   const { url } = fixture.info;

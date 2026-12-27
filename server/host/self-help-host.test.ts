@@ -68,7 +68,7 @@ const memberTurn = { botId: "kiwi", threadId: "member-thread", generation: "g2" 
 
 describe("app_settings about and doctor on this server", () => {
   it("about leads with this version and carries the built-in guide", () => {
-    const text = fixture().host.about();
+    const text = fixture({ features: { skillReview: false } }).host.about();
     expect(text).toMatch(/^This is DmzBot 0\.1\.195\./);
     expect(text).toContain("## Where a question goes");
     expect(text).not.toContain("Read config.json.");
@@ -76,7 +76,7 @@ describe("app_settings about and doctor on this server", () => {
   });
 
   it("about names a feature that is on here, in its own one line, and none that is off", () => {
-    const text = fixture({ features: { skillsLibrary: true } }).host.about();
+    const text = fixture({ features: { skillsLibrary: true, skillReview: false } }).host.about();
     expect(text).toContain("Turned on here:\n- Skills library:");
     expect(text).not.toContain("Skill review:");
   });

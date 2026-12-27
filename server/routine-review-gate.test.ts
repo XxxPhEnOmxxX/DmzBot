@@ -61,6 +61,8 @@ describe("routine review gate", () => {
     expect(reviewApplyLevel(null, false, true)).toBe("propose");
     expect(reviewApplyLevel(null, true, true)).toBeNull();
     expect(reviewApplyLevel("self", false, false)).toBe("self");
+    expect(reviewApplyLevel("self", false, false, true)).toBe("propose");
+    expect(reviewApplyLevel(null, false, false, true)).toBeNull();
   });
 
   it("starts no review when the day's claim cannot be saved", () => {

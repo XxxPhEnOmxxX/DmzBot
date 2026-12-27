@@ -91,7 +91,7 @@ describe("skillWriteRequest", () => {
     const skillMd = mdOf(patched);
     expect(holdsPersonRules(skillMd)).toBe(true);
     const skills = [{ name: "meeting-recaps", description: "Use when writing meeting recaps.", editable: true, enabled: true, sha256: "a".repeat(64), body: skillMd }];
-    const rewrite = JSON.stringify({ changes: [{ action: "update", skill_name: "meeting-recaps", skill_md: RECAP.replace("2. Then next steps.\n", "") }] });
+    const rewrite = JSON.stringify({ changes: [{ action: "update", signal: "technique", skill_name: "meeting-recaps", skill_md: RECAP.replace("2. Then next steps.\n", "") }] });
     expect(parseSkillReview(rewrite, skills, shownSkills(skills, "").shown).changes).toEqual([]);
   });
 

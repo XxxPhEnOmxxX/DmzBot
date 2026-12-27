@@ -24,8 +24,8 @@ export const isReviewRun = (run: { prompt?: string; turnText?: string }) =>
  * review of its conversation only proposes a skill change for the owner to confirm and never applies one itself.
  * `markedOutside`: a person's conversation that read outside content applies nothing on its own either, and its person
  * is asked with a card; a routine that may not apply asks no one. */
-export function reviewApplyLevel<Level>(direct: Level | null, routineRun: boolean, markedOutside = false): Level | "propose" | null {
-  if (routineRun) return direct && "propose";
+export function reviewApplyLevel<Level>(direct: Level | null, routineRun: boolean, markedOutside = false, noUndo = false): Level | "propose" | null {
+  if (routineRun || (noUndo && direct)) return direct && "propose";
   return direct ?? (markedOutside ? "propose" : null);
 }
 
