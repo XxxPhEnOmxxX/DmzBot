@@ -4,16 +4,17 @@ export const MAX_DRAWN = 200;
 /** What is drawn past each edge, in pixels of the screen: the width of a phone. */
 export const MARGIN = 390;
 
-/** The places to draw, in the order of the tree. Over the ceiling, those on screen come first, then the nearest to it. */
-export function visibleKeys(layout: { boxes: ReadonlyMap<string, Box> }, view: View, viewport: Size): string[] {
+/** The places to draw, in the order of the tree. Over the ceiling, those on screen come first, then the nearest to it.
+ * `kept` is always drawn, wherever it is: the one the keyboard is on. */
+export function visibleKeys(layout: { boxes: ReadonlyMap<string, Box> }, view: View, viewport: Size, kept?: string): string[] {
   if (!(viewport.width > 0 && viewport.height > 0)) return [];
   const near: { key: string; order: number; outside: number; fromMiddle: number }[] = [];
   for (const [key, box] of layout.boxes) {
     const left = view.x + box.x * view.scale, right = left + box.width * view.scale;
     const top = view.y + box.y * view.scale, bottom = top + box.height * view.scale;
     const outside = Math.max(0, -right, left - viewport.width, -bottom, top - viewport.height);
-    if (outside > MARGIN) continue;
-    near.push({ key, order: near.length, outside, fromMiddle: Math.hypot((left + right - viewport.width) / 2, (top + bottom - viewport.height) / 2) });
+    if (outside > MARGIN && key !== kept) continue;
+    near.push({ key, order: near.length, outside: key === kept ? -1 : outside, fromMiddle: Math.hypot((left + right - viewport.width) / 2, (top + bottom - viewport.height) / 2) });
   }
   if (near.length > MAX_DRAWN) {
     near.sort((a, b) => a.outside - b.outside || a.fromMiddle - b.fromMiddle || a.order - b.order);

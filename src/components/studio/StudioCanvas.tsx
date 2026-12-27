@@ -6,11 +6,11 @@ import { useCameraGestures } from "./use-camera-gestures";
 const NONE: readonly string[] = [];
 
 /** The places in view. The same array until one comes in or goes out, so a move inside the area draws nothing. */
-function useVisibleKeys(camera: Camera, layout: { boxes: ReadonlyMap<string, Box> }): readonly string[] {
+function useVisibleKeys(camera: Camera, layout: { boxes: ReadonlyMap<string, Box> }, kept: string | undefined): readonly string[] {
   const last = useRef(NONE);
   return useSyncExternalStore(camera.subscribe, () => {
     const size = camera.size();
-    const next = size ? visibleKeys(layout, camera.get(), size) : NONE;
+    const next = size ? visibleKeys(layout, camera.get(), size, kept) : NONE;
     const same = next.length === last.current.length && next.every((key, index) => key === last.current[index]);
     if (!same) last.current = next;
     return last.current;
@@ -22,16 +22,18 @@ function useVisibleKeys(camera: Camera, layout: { boxes: ReadonlyMap<string, Box
  * layer, at `left` and `top` of the layout; the outer element of each node carries `data-studio-node`, so that a click
  * in it is not a click on the background.
  */
-export function StudioCanvas({ camera, layout, onBackgroundClick, children }: {
+export function StudioCanvas({ camera, layout, kept, onBackgroundClick, children }: {
   camera: Camera;
   layout: { boxes: ReadonlyMap<string, Box> };
+  /** Drawn even out of view: the place the keyboard is on. */
+  kept?: string;
   onBackgroundClick?: () => void;
   children: (keys: readonly string[]) => ReactNode;
 }) {
   const canvas = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const gestures = useCameraGestures(canvas, camera);
-  const keys = useVisibleKeys(camera, layout);
+  const keys = useVisibleKeys(camera, layout, kept);
 
   useLayoutEffect(() => {
     const element = canvas.current!, layer = world.current!;
