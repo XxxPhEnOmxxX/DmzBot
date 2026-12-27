@@ -96,7 +96,7 @@ beforeAll(async () => {
   server = await startIdentityServer({
     FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_LOG: asides,
     FAKE_CLAUDE_TOOL_CALLS: JSON.stringify([miss, miss, { name: "Glob", input: { pattern: "mango" }, ok: true, output: SAID }, { name: "Read", input: { file_path: "mango" }, ok: true, output: SAID }]),
-  });
+  }, { features: { singleLine: true } });
   owner = server.ownerCookie();
   [operator, stranger, elsewhere] = [server.cookieFor([]), server.cookieFor([]), server.cookieFor([])];
   await ok("PUT", "/api/config", { features: { skillAuthoring: true, skillReview: true, skillReviewSteps: 3 } });

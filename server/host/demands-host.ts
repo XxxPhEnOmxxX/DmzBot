@@ -116,6 +116,7 @@ export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn
     ...(on ? { open } : {}),
     wordsWritten: (threadId: string): void => { life?.wordsWritten(threadId); },
     goalEnded: (threadId: string, runId: string, status: Exclude<GroupGoalRunStatus, "working">): void => { life?.goalEnded(threadId, runId, status); },
+    sessionCancelled: (threadId: string, person: string | null): void => { life?.sessionCancelled(threadId, person); },
     /** The line this execution's work came in by, as the demands of its tree say: null for none, undefined when no demand says it. */
     rootLineOf: (run: string): RootLine | null | undefined => life?.rootLineOf(run),
     /** The demands of the turns running in this conversation. */

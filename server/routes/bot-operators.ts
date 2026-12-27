@@ -13,6 +13,8 @@ const ONE_BOT = /^\/api\/bots\/([\w-]{1,128})\/operators$/;
 const bodySchema = z.object({ operators: z.array(z.custom<OperatorKey>(isOperatorKey)).max(MAX_OPERATORS) }).strict();
 
 export interface BotOperatorsRouteDeps {
+  /** `features.singleLine`: with it off nothing of this is there, and nothing changes for who uses the bots. */
+  on(): boolean;
   bot(botId: string): { name: string; personal: boolean } | null;
   /** Whether this request's sender has the bot at any level, or manages it. */
   sees(auth: RequestAuth, botId: string): boolean;
@@ -37,7 +39,7 @@ export function createBotOperatorsRoutes(deps: BotOperatorsRouteDeps): RouteHand
     const missing = () => json(res, 404, userError("serverError.bot.missing"));
     const ownSession = () => auth.kind === "session" && !auth.session.token;
     const mayChange = () => ownSession() && deps.manages(auth, botId);
-    const bot = deps.bot(botId);
+    const bot = deps.on() ? deps.bot(botId) : null;
     if (!bot || !(deps.sees(auth, botId) || mayChange()) || (method === "PUT" && !mayChange())) return missing();
     if (bot.personal) return json(res, 409, userError("serverError.operators.personal", { bot: bot.name }));
     if (method === "GET") return json(res, 200, viewOf(botId, mayChange()));

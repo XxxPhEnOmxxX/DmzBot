@@ -196,6 +196,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   // Whoever reaches no line is answered 404 by the route, which asks each time (work-lines/access.ts).
   base(["GET"], "/api/bots/:id/lines"),
   base(["GET"], "/api/bots/:id/lines/:id"),
+  base(["POST"], "/api/bots/:id/lines/:id/actions"),
   base(["GET"], "/api/bots/:id/memory/mine"),
   base(["GET", "PUT", "DELETE"], "/api/bots/:id/memory/mine/file"),
   base(["GET"], "/api/bots/:id/memory/mine/journal"),

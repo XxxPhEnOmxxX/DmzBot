@@ -276,3 +276,21 @@ describe("routine bots", () => {
     expect(startup.map((run) => run.botId)).toEqual(["bot-a"]);
   });
 });
+
+describe("a run of a line that is held", () => {
+  it("waits for as long as it lasts, neither late nor missed, and then starts", async () => {
+    const h = harness();
+    let held = true;
+    h.options.lineHeld = (run) => held && run.botId === "bot-a";
+    h.manager.create({ ...base, schedule: { type: "daily", time: "09:00" } as never });
+    h.setNow(h.manager.listRoutines()[0]!.nextRunAt!); await h.manager.tick();
+    await expect.poll(() => h.started.map((start) => start.botId)).toEqual(["bot-b"]);
+    const waiting = h.manager.listRuns().find((run) => run.botId === "bot-a")!;
+    h.setNow(START + 20 * 60 * 60_000); await h.manager.tick();
+    expect(h.manager.listRuns().find((run) => run.id === waiting.id)).toMatchObject({ status: "queued" });
+    expect(h.manager.listRuns().find((run) => run.id === waiting.id)).not.toHaveProperty("deferredAt");
+    held = false;
+    await h.manager.tick();
+    await expect.poll(() => h.started.map((start) => start.botId)).toContain("bot-a");
+  });
+});

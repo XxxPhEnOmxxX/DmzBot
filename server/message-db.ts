@@ -211,7 +211,7 @@ export interface FollowupPayload {
   trigger?: UsageTrigger;
   origin?: WorkOrigin;
   queuedAt?: number; /** Its place in the wait (waiting-order.ts). */ urgent?: boolean; dueAt?: number;
-  rowId?: string; mentions?: string[];
+  rowId?: string; mentions?: string[]; operator?: Message["operator"];
 }
 export type FollowupStatus = "pending" | "dispatching" | "interrupted" | "cancelled";
 export interface ChatFollowup {

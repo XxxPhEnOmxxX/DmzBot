@@ -146,9 +146,11 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
   }
 
   /** At the end of a run for good, nothing an event brought stays in the channels' file. */
+  /** Let go because the person paused its bot, while it was queued: the notice waits for the resume. */
+  const waitsAgain = (run: EndingRun): boolean => run.status === "cancelled" && run.endedBy === "server" && botPaused?.(run.botId) === true && channels.waitAgain(run.id);
+
   function over(run: EndingRun): void {
-    // Let go because the person paused its bot, while it was queued: the notice waits for the resume.
-    if (run.status === "cancelled" && run.endedBy === "server" && botPaused?.(run.botId) && channels.waitAgain(run.id)) { leave(run); return schedule(); }
+    if (waitsAgain(run)) { leave(run); return schedule(); }
     const how = finishOf(run), end = channels.finished(run.id, how);
     if (end && (how === "failed" || run.status === "failed")) failure(end, run.botId);
     leave(run);
@@ -310,7 +312,8 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
       hearAsk(run);
       if (run.status === "queued") asks?.triesAgain(run);
       if (!ENDED.has(run.status)) return;
-      if (started) over(run); else early.push(run);
+      // Before the start a pause counts too: `recover` would take what it let go for a run that is over.
+      if (started) over(run); else { waitsAgain(run); early.push(run); }
     },
     stop(): void { stopped = true; asks?.stop(); clearTimeout(timer); for (const clock of asking.values()) clearTimeout(clock); asking.clear(); },
   };
