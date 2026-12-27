@@ -110,6 +110,9 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Produz:** `createMessengerHost(deps)`, uma linha no `index.ts`; `turnSettled({ bot, threadId, turnId, ok })`, chamado onde `replyVoiceNotes.turnSettled` já é; o corte da D4 em `turn-authority.ts`.
 - **Teste vermelho:** a mensagem da pessoa cai na conversa principal dela e a resposta sai pelo canal; a seguinte, pela web, sai só na web; mensagem que entra no meio do turno por outro canal muda o destino; entrega repetida não abre outro turno; só a mensagem final e os anexos saem; turno interno, falho ou parado não envia texto de erro cru, e sim um aviso fixo; encaminhada marca leitura de fora, e o texto próprio não; com `connectors.manage`, a mesma pessoa pode pela web e não pelo canal, e `bots.trust` continua valendo; trabalho que espera vaga dá um aviso só; bot com 20 trabalhos responde; linha pausada guarda a mensagem; as mensagens do período fora viram um turno por conversa (do P13); na web, prompt e catálogo idênticos aos de hoje, byte a byte.
 
+- **Em duas partes (Chefe, 2026-12-27).** A primeira entra sem esperar a 82: ligação ao servidor, mensagem da pessoa, resposta, corte da D4, marca de leitura de fora e aviso de espera. Para depois do P8 e do P9 da 82 ficam `heldLine`, com o teste da linha pausada, e `registerRoute`, `routeNote` e `replyRoute`. O destino da resposta sai da própria mensagem gravada, cujo `sendId` leva uma referência que só a chave do módulo produz (`server/messenger-lines.ts`). A ligação do P14 (`messengers` em `createStudioHost`, `createMessengerRoutes` e `studioChanged`) também fica de fora: as rotas exigem `block`, `unblock` e `forgetContact`, que são do P10.
+- **Emenda da saída** (Chefe, por delegação): o que a conferência barra falha de vez, com motivo, em vez de ficar guardado; e ela confere se a conta ainda é da pessoa para quem se escreveu.
+
 ### P8 — Contato externo (Q21, L2, I2; LU R4 Q7)
 
 - **Arquivos:** novos `server/host/{messenger-contact,messenger-mandate}.ts` e testes, `server/messenger-contact.e2e.test.ts`; `shared/mandate.ts` (origem `messenger`), `server/host/{automation-authority,mandate}.ts`, `packages/phone-protocol/src/task-provenance.ts` (tipo `contact`), `src/locales/*`.
@@ -124,6 +127,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Consome:** `server/attachments.ts`, `hearingSource`, `connection.media`.
 - **Produz:** `takeMedia(item): Promise<Taken>`; `toWav(file)`, `toVoice(file)`.
 - **Teste vermelho:** imagem, documento e áudio entram como anexos da mensagem; o áudio traz a transcrição, marcada como tal; transcritor que aceita Ogg/Opus recebe o áudio original, e o conversor não roda; o que não aceita recebe o áudio convertido; sem chave de voz, ou sem `ffmpeg` quando era preciso converter, vai como arquivo, e o bot sabe que não foi transcrito; o conversor recusa lista de reprodução disfarçada de áudio e para no tempo limite; sem a permissão de mídia, nada é baixado e a pessoa é informada; arquivo de um contato não é lido por outra linha; a nota de voz sai sempre convertida para o formato da conexão, ou, sem `ffmpeg`, como arquivo.
+- **Primeira parte, sem o P7:** `audio.ts`, `hearingOf` e o `ffmpeg` na imagem. Os três transcritores recebem Ogg/Opus; a lista está no ledger. O resto do passo espera o P7. A nota de voz de saída é convertida em `outbox.ts`, e não em `reply-voice-notes.ts`.
 
 ### P10 — Bloqueio e apagar contato (L3, D8)
 

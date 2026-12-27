@@ -14,6 +14,7 @@ import { LAYOUT_REFUSALS, type FamilyOutcome } from "./studio/apply.ts";
 import { arrangeSchema, type ArrangeFamily } from "./studio/arrange-operations.ts";
 import type { Changes, StoredOperation } from "./studio/changes.ts";
 import { groupOperationSchema, isAlone } from "./studio/group-operations.ts";
+import type { Impact, ImpactMove } from "./studio/impact.ts";
 import { LayoutError } from "./studio/layout.ts";
 import { MAX_OPERATIONS } from "./studio/limits.ts";
 import { createOperations, ORG_REFUSAL_LINES, OrgSetupError, seenMark, type OrgBots, type Outcome } from "./studio/operations.ts";
@@ -43,8 +44,9 @@ export interface OrgSetupRequestsDeps {
   changes: Pick<Changes, "recordChange" | "find" | "undone">;
   /** The id of who has this key. */
   personId(person: string): string;
-  /** Arranging, with the tree as a person reads it; null where there is none. The Studio's host makes it, after this one. */
-  arranging(): { family: ArrangeFamily; viewer(person: string): StudioViewer | null } | null;
+  /** What the Studio's host makes, after this one: arranging, and what a person sees now. Null until then, when no bot is
+   * seen by anyone. */
+  studio(): { family: ArrangeFamily; viewer(person: string): StudioViewer | null; impact(viewer: StudioViewer, move: ImpactMove): Impact } | null;
   /** The language of the person the card is for. */
   language?(person: string): string | undefined;
 }
@@ -63,7 +65,7 @@ interface Submit {
 type Answer = { status: number; body: Record<string, unknown> };
 type Undone = { claimed: false } | { claimed: true; state: "undone" | "already_undone" } | { claimed: true; state: "invalid"; error: string; status: number; stale?: true };
 
-export function createOrgSetupRequests({ org, bots, store, changes, personId, arranging, language }: OrgSetupRequestsDeps) {
+export function createOrgSetupRequests({ org, bots, store, changes, personId, studio, language }: OrgSetupRequestsDeps) {
   const sayTo = (person: string) => {
     const spoken = language?.(person);
     return (key: ServerLineKey, params?: Record<string, string>) => serverLine(spoken, key, params);
@@ -72,7 +74,7 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, ar
 
   /** Arranging with what this person may, its refusals said as the others are. */
   function arrange<T>(person: string, work: (family: ArrangeFamily, viewer: StudioViewer) => T): T {
-    const made = arranging(), viewer = made?.viewer(person);
+    const made = studio(), viewer = made?.viewer(person);
     if (!made || !viewer) throw new OrgError("denied");
     try {
       return work(made.family, viewer);
@@ -82,11 +84,24 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, ar
       throw new OrgSetupError(error.message, status, line);
     }
   }
-  const rehearse = (person: string, operations: readonly Operation[]): FamilyOutcome | Outcome => (operations.some(isArrange)
-    ? arrange(person, (family, viewer) => family.rehearse(viewer, operations, "bot")) : groups.rehearse(person, operations as OrgOperation[], "bot"));
+  /** Security: a bot the person does not see is answered like one that does not exist, as at the screen. */
+  const seenBy = (person: string) => {
+    const visible = studio()?.viewer(person)?.visible;
+    return (botId: string): boolean => visible?.bot(botId) === true;
+  };
+  const rehearse = (person: string, operations: readonly Operation[], moving?: (move: ImpactMove) => void): FamilyOutcome | Outcome => (operations.some(isArrange)
+    ? arrange(person, (family, viewer) => family.rehearse(viewer, operations, "bot")) : groups.rehearse(person, operations as OrgOperation[], "bot", { sees: seenBy(person), moving }));
+  /** What the plan would do, with what its moves give and take as the screen tells it. Security (P4): what the person may
+   * not read is said once, whatever it is and however much. */
+  function look(person: string, operations: readonly Operation[]): { preview: FamilyOutcome | Outcome; brings: string[] } {
+    const made = studio(), viewer = made?.viewer(person), moves: (Impact | null)[] = [];
+    const preview = rehearse(person, operations, (move) => void moves.push(made && viewer ? made.impact(viewer, move) : null));
+    const told = moves.flatMap((one) => [...one?.gains ?? [], ...one?.losses ?? []].map((line) => line.text));
+    return { preview, brings: [...told, ...(moves.some((one) => !one || one.hidden) ? [sayTo(person)("server.studio.impact.hidden")] : [])] };
+  }
   const run = (person: string, operations: readonly Operation[], record: (outcome: FamilyOutcome | Outcome) => void): void => {
     if (operations.some(isArrange)) arrange(person, (family, viewer) => family.run(viewer, operations, record, "bot", personId(person)));
-    else groups.run(person, operations as OrgOperation[], "bot", { record });
+    else groups.run(person, operations as OrgOperation[], "bot", { sees: seenBy(person), record });
   };
   /** Runs them and keeps the change, in one transaction; what was already so leaves none. */
   function apply(person: string, botId: string, operations: readonly Operation[]): { undo?: Operation[]; change?: string } {
@@ -111,7 +126,7 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, ar
       if (!parsed.success) throw new OrgSetupError(`${parsed.error.issues[0]?.path.join(".") ?? ""}: ${parsed.error.issues[0]?.message ?? "invalid plan"}`);
       const { reason, org: operations } = parsed.data;
       if (args.owner && args.owner !== args.person) rehearse(args.owner, operations);
-      const preview = rehearse(args.person, operations);
+      const { preview, brings } = look(args.person, operations);
       const kept = operations.map((one): Operation => {
         if (one.op !== "set_group_context" && one.op !== "undo_group_context" && one.op !== "set_group_defaults") return one;
         const unit = org.units().find((each) => each.id === one.group || each.name.toLocaleLowerCase() === one.group.toLocaleLowerCase())!;
@@ -120,7 +135,7 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, ar
       });
       const request: OrgRequestCard = { requestId: newId(), botId: args.botId, threadId: args.threadId, person: args.person, reason, operations: kept };
       const say = sayTo(args.person);
-      const detail = [say("server.org.why", { reason }), ...preview.lines].join("\n");
+      const detail = [say("server.org.why", { reason }), ...preview.lines, ...brings].join("\n");
       if (preview.confirm) {
         const messageId = append(args, request, { title: say("server.org.changeTitle"), subtitle: [detail, ...preview.shown].join("\n"), options: ["Confirm", "Cancel"], fixedOptions: true });
         return { requestId: request.requestId, messageId, title: say("server.org.changeTitle"), summary: say("server.org.changeTitle"), detail, applied: false, state: "pending" as const };

@@ -43,7 +43,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 | P7 | Leitura através de linhas | P3, P5, P6 | IDX RP |
 | P8 | Orientar, pausar, cancelar, assumir | P7 | IDX |
 | P9 | Frente: quadro e ferramentas | P8 | IDX RP AG |
-| P10 | Linha ocupada: responder na hora | P5, P8 | — |
+| P10 | Linha ocupada: responder na hora | P5, P8; P9 só para orientar a outra sessão | — |
 | P11 | Linha de operação e contagens | P4, P8 | RP |
 | P12 | Procedimento que sobe | P4 | IDX |
 | P13 | Bot como autor na Atividade | — | IDX LOC |
@@ -116,6 +116,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 
 - **Arquivos:** `server/host/{event-channel-wake,event-channel-thread,event-channel-prompt}.ts` e testes.
 - **Teste vermelho:** com `answer`, o evento novo abre uma sessão da mesma linha enquanto a outra trabalha, recebe o estado dela e pode orientá-la; com `wait`, espera; no máximo uma sessão extra por linha, e os demais eventos se juntam a ela; a extra encerra com o turno; ela é um turno `reply` e começa com o bot cheio (I7).
+- **Dependência corrigida em 2026-12-27** (com o Chefe): “pode orientá-la” usa a ferramenta `line_act`, que é do P9. O P10 é entregue depois do P8 sem essa parte, que entra quando o P9 estiver na `main`.
 
 ### P11 — Linha de operação e contagens (R1 Q5, R4 Q6)
 
@@ -132,6 +133,9 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
   - `propose_team_memory` é recusada em toda linha; `skill_manage`, `propose_profile` e `workflow_edit` (editar e desfazer), em linha `contact` e `group`, com `errorKey`. Novo `server/host/line-writes.ts`.
   - `POST /api/threads/:id/undo` aceita o operador só para o recibo de skill aplicado pela revisão numa linha, com 404 no resto e auditoria antes (`agents.line-skill-undone`). Novo `server/host/line-undo.ts`.
   - **Teste:** operador de outro bot, pessoa sem concessão e recibo que não é de revisão recebem 404.
+- **Emenda de 2026-12-27** (decidida pelo usuário, relatada pelo Chefe). Pergunta: “um bot que atende um canal de evento com permissão de gravar deve continuar podendo propor mudança nas próprias instruções a partir do que chegou num evento? Recomendo recusar só essa mudança.” Resposta, a esta e a outra pergunta apresentadas juntas: “todas as recomendações aí.”
+  - `propose_profile` com `soul` é recusada também em linha `item`, com `serverError.line.instructions` (`profile` em `server/host/line-writes.ts`). O resto não muda.
+  - **Teste:** com mandato de gravar, a frase do evento não chega às instruções do bot, nem num pedido que muda também o título; só o título é aceito.
 
 ### P13 — Bot como autor na Atividade
 

@@ -1,0 +1,55 @@
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, expect, it, vi } from "vitest";
+
+import { simulated } from "../messengers/drivers/simulated.ts";
+import { createMessengerHost, type MessengerHostDeps } from "./messenger-host.ts";
+
+afterEach(() => { vi.restoreAllMocks(); });
+
+it("stays shut over a messengers.db it cannot read, says why, leaves it as it is, and lets the server work", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), file = join(dataDir, "messengers.db"), gone: string[] = [];
+  writeFileSync(file, "not a database");
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const host = createMessengerHost({
+    dataDir, store: { bot: () => null, bots: [] },
+    identity: { people: { byKey: () => null }, messengers: { judgeWith() {}, botGone: (id: string) => { gone.push(id); return []; } }, serverName: () => "s" },
+  } as unknown as MessengerHostDeps);
+  expect(String(error.mock.calls[0]![0])).toMatch(/^messengers: not started\. .+/);
+  host.start();
+  host.turnSettled({ bot: { id: "b" }, threadId: "t", turnId: "x", stoppedByPerson: false, internal: false });
+  host.botGone("b", "Bot");
+  expect(gone, "a deleted bot still leaves its channels").toEqual(["b"]);
+  const json = vi.fn();
+  await host.routes({ path: "/api/me/messengers", json, res: {} } as never);
+  expect(json).toHaveBeenCalledWith({}, 503, expect.objectContaining({ errorKey: "serverError.messengers.unavailable" }));
+  await host.routes({ path: "/api/bots", json, res: {} } as never);
+  expect(json).toHaveBeenCalledTimes(1);
+  await host.stop();
+  expect(readFileSync(file, "utf8")).toBe("not a database");
+});
+
+it("closes the connection of a channel that a deleted bot left with nobody", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), channel = { id: "left-alone", kind: "simulated", name: "Office", on: true, owner: null };
+  const host = createMessengerHost({
+    dataDir, store: { bot: () => null, bots: [] }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
+    identity: {
+      people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({ personOf: () => null, offerCode: () => "none", acceptInvite: () => null }),
+      messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel], linksOf: () => [], linkFor: () => null, botOf: () => null, botGone: () => { channel.on = false; return [channel.id]; } },
+    },
+  } as unknown as MessengerHostDeps);
+  const db = new DatabaseSync(join(dataDir, "messengers.db"), { readOnly: true }), stored = () => Number(db.prepare("SELECT count(*) AS n FROM inbox").get()!.n);
+  const writes = () => simulated.service(channel.id).write({ is: "message", conversation: { id: "x", kind: "direct" }, from: { id: "x" }, text: "hi" });
+  host.start();
+  writes();
+  await vi.waitFor(() => { expect(stored()).toBe(1); });
+  host.botGone("b", "Bot");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  writes();
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(stored()).toBe(1);
+  db.close();
+  await host.stop();
+});

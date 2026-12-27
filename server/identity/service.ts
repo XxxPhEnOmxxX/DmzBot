@@ -33,6 +33,8 @@ import { createMailQueue } from "./mail.ts";
 import { createOnboarding } from "./onboarding.ts";
 import { authorityOf, holds } from "./delegation.ts";
 import { createPeopleDirectory } from "./people-directory.ts";
+import { createMessengerPeople, type MessengerPeopleDeps } from "./messenger-people.ts";
+import { createMessengers } from "./messengers.ts";
 import { getPerson } from "./people.ts";
 import { publicIdentityPost } from "./route-permissions.ts";
 import { createReauth, requireSensitive } from "./reauth.ts";
@@ -76,6 +78,8 @@ export interface ServerIdentityOptions {
   /** Tells connected apps to read identity state again; no personal data goes with it. */
   notify: (reason: string) => void;
 }
+
+export type ServerIdentity = ReturnType<typeof createServerIdentity>;
 
 export function createServerIdentity(options: ServerIdentityOptions) {
   const { dataDir, env, environmentId, notify } = options;
@@ -160,6 +164,11 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     agentLinks: agentLinkStore(db),
     /** Which bots may use each resource of the company (ADR 0025). One instance: its subscribers hear only of its writes. */
     resourceGrants: createResourceGrants(db),
+    /** The channels of the messengers, and which bots serve each (ADR 0035). */
+    messengers: createMessengers(db, org.read),
+    /** Whose each messenger account is. It needs what only the channels have: their seal, and what each service calls people. */
+    messengerPeople: (deps: MessengerPeopleDeps) => createMessengerPeople(context, deps),
+    sensitive: services.sensitive,
     /** Where the Studio's nodes were arranged, and the changes made to the structure (2026-12-27-85). */
     studio: { layout: createLayout(db), changes: createChanges(db) },
     /** Who may look and act across a bot's work lines (ADR 0034). */

@@ -7,6 +7,7 @@ import { readAudit } from "./identity/audit.ts";
 import { createManages } from "./identity/manages.ts";
 import { createOrg } from "./identity/org.ts";
 import { createPeopleDirectory } from "./identity/people-directory.ts";
+import { createUnitWork } from "./identity/unit-work.ts";
 import { activePerson, temporaryIdentity } from "./identity/test-fixtures.ts";
 import { createAutomationLog } from "./host/automation-log.ts";
 import { createUnitReach } from "./unit-reach.ts";
@@ -25,6 +26,7 @@ import type { StudioViewer } from "./studio/structure.ts";
 let identity: ReturnType<typeof temporaryIdentity>, dir: string;
 let messages: Message[];
 let host: ReturnType<typeof createOrgHost>;
+let makeHost: (more?: Pick<Parameters<typeof createOrgHost>[0], "work">) => typeof host;
 let requests: ReturnType<typeof createOrgSetupRequests>;
 type Bot = { id: string; name: string; unitId?: string; unitSubgroups?: boolean; defaultBot?: unknown };
 let bots: Bot[];
@@ -42,6 +44,10 @@ const registry = () => ({
   },
 });
 
+/** What a move gives and takes, as this person may read it (server/studio/impact.ts). */
+let impact: (person: string, move: object) => { gains?: string[]; losses?: string[]; hidden?: boolean };
+/** The bots each person does not see. */
+let unseen: Map<string, Set<string>>;
 /** The whole tree, arranged by who holds the structure. */
 const tree = (allowed: boolean) => {
   const units = host.units();
@@ -51,7 +57,10 @@ const tree = (allowed: boolean) => {
 const stored = () => {
   const people = createPeopleDirectory(identity.db), idOf = (key: string) => people.byKey(key)!.id;
   const family = arrangeFamily({ layout: createLayout(identity.db), transaction: (work) => host.transaction(work), tree: (viewer) => tree(host.hasStructure(viewer.person)) });
-  return { changes: createChanges(identity.db), personId: idOf, arranging: () => ({ family, viewer: (key: string) => ({ person: key }) as StudioViewer }) };
+  return { changes: createChanges(identity.db), personId: idOf, studio: () => ({ family, impact: ({ person: who }: StudioViewer, move: object) => {
+    const { gains = [], losses = [], hidden = false } = impact(who, move), line = (text: string) => ({ family: "mcp", meaning: "granted" as const, text });
+    return { gains: gains.map(line), losses: losses.map(line), hidden, stays: "" };
+  }, viewer: (key: string) => ({ person: key, visible: { bot: (id: string) => !unseen.get(key)?.has(id) } }) as unknown as StudioViewer }) };
 };
 const kept = () => identity.db.prepare('SELECT "by", via, bot_id, operations, undone_at FROM org_changes ORDER BY rowid').all().map((row) => ({ by: row.by, via: row.via, bot: row.bot_id, operations: JSON.parse(String(row.operations)), undone: row.undone_at !== null }));
 
@@ -61,10 +70,13 @@ beforeEach(() => {
   messages = [];
   bots = [{ id: "till", name: "Caixa" }, { id: "locked", name: "Cofre" }, { id: "own", name: "DmzBot", defaultBot: { person: "x" } }];
   staged.clear();
+  unseen = new Map();
+  impact = () => ({});
   gains = () => [];
   under = () => [];
   const org = createOrg(identity.db);
-  host = createOrgHost({ contexts: createUnitContexts(join(dir, "unit-contexts.json")), defaults: createUnitDefaults(join(dir, "unit-defaults.json")), org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botUnit: (id) => (staged.has(id) ? staged.get(id) ?? undefined : bots.find((one) => one.id === id)?.unitId), gains: (botId, from, to) => gains(botId, from, to), gainsUnder: (unit, parent) => under(unit, parent), reach: createUnitReach(join(dir, "unit-reach.json")), botsIn: (unit) => bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unit).length, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
+  makeHost = (more = {}) => createOrgHost({ ...more, contexts: createUnitContexts(join(dir, "unit-contexts.json")), defaults: createUnitDefaults(join(dir, "unit-defaults.json")), org, manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), botUnit: (id) => (staged.has(id) ? staged.get(id) ?? undefined : bots.find((one) => one.id === id)?.unitId), gains: (botId, from, to) => gains(botId, from, to), gainsUnder: (unit, parent) => under(unit, parent), reach: createUnitReach(join(dir, "unit-reach.json")), botsIn: (unit) => bots.filter((bot) => (staged.has(bot.id) ? staged.get(bot.id) : bot.unitId) === unit).length, log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {} });
+  host = makeHost();
   const store = {
     messagesFor: () => messages,
     appendMessage: (_threadId: string, message: Partial<Message>) => { const made = { id: `m${messages.length}`, ...message } as Message; messages.push(made); return made; },
@@ -176,8 +188,9 @@ describe("what waits for a yes", () => {
     const boss = person("admin@x.test", "admin");
     const sales = host.createUnit(boss.key, { name: "Vendas" }).id, stock = host.createUnit(boss.key, { name: "Estoque" }).id;
     under = (unit, parent) => (unit === stock && parent === sales ? ["erp"] : []);
+    impact = () => ({ gains: ["Mesa gets erp"] });
     expect(submit(boss, [{ op: "change_group", group: "Estoque", parent: "Vendas" }])).toMatchObject({ state: "pending" });
-    expect(card().subtitle).toContain("also get: erp");
+    expect(card().subtitle).toContain("Mesa gets erp");
     expect(host.units().find((unit) => unit.id === stock)!.parentId).toBeNull();
     requests.respond({ threadId: "t1", requestId: card().requestId!, behavior: "allow", person: boss.key });
     expect(host.units().find((unit) => unit.id === stock)!.parentId).toBe(sales);
@@ -224,8 +237,10 @@ describe("a bot's group", () => {
   it("names on the card each resource the bot gets by entering, and records them with who moved it", () => {
     const { boss, sul } = setUp();
     gains = (_botId, from, to) => (from === null && to === sul ? ["agenda", "gmail"] : []);
+    impact = (_person, asked) => (JSON.stringify(asked) === JSON.stringify({ bot: "till", to: sul, subgroups: false }) ? { gains: ["Caixa gets agenda", "Caixa gets gmail"] } : {});
     submit(boss, [move("Sul")]);
-    expect(card().subtitle).toContain("Caixa also gets: agenda, gmail");
+    expect(card().subtitle).toContain("Caixa gets agenda\nCaixa gets gmail");
+    expect(card().subtitle).not.toContain("something you can't see");
     expect(readAudit(identity.db, { type: "org" }).events.filter((line) => line.event === "org.bot-moved")).toEqual([]);
     requests.respond({ threadId: "t1", requestId: card().requestId!, behavior: "allow", person: boss.key });
     expect(readAudit(identity.db, { type: "org" }).events.find((line) => line.event === "org.bot-moved"))
@@ -525,4 +540,78 @@ it("takes no operation of a channel, of a resource, nor of the person's own bot"
   for (const op of ["create_channel", "bind_channel", "release_resource", "pause", "set_preferences", "app_settings"]) {
     expect(() => submit(boss, [{ op, group: "Sul" }]), op).toThrow(expect.objectContaining({ name: "OrgSetupError", status: 400 }));
   }
+});
+
+describe("a bot the person does not see", () => {
+  /** What the bot is told, for a name that is there and one that is not. */
+  const told = (who: { key: string }, operation: (bot: string) => object, bot: string, owner: string | null = null) => {
+    try { submit(who, [operation(bot)], owner); } catch (error) { const { name, message, code, status } = error as Error & { code?: string; status?: number }; return { name, message, code, status }; }
+    throw new Error("it was not refused");
+  };
+  const operations: [string, (bot: string) => object][] = [
+    ["move_bot", (bot) => ({ op: "move_bot", bot, group: "Sul" })],
+    ["set_coordinator", (bot) => ({ op: "set_coordinator", group: "Sul", bot })],
+  ];
+  it.each(operations)("is answered by %s as one that does not exist, by name or id, for the person and for the bot's owner", (_op, operation) => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    const sul = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, sul, gina.id, "responsible");
+    unseen.set(gina.key, new Set(["till", "locked"]));
+    for (const bot of ["Caixa", "till", "Cofre", "locked"]) expect(told(gina, operation, bot), bot).toEqual(told(gina, operation, "Nada"));
+    expect(told(boss, operation, "Caixa", gina.key)).toEqual(told(boss, operation, "Nada", gina.key));
+    expect([messages, kept()]).toEqual([[], []]);
+  });
+
+  it("is answered the same as a group's resource bot and as one of its kinds of work", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test"), org = createOrg(identity.db), work = createUnitWork(identity.db, org);
+    work.readBotsWith((id) => { const bot = bots.find((one) => one.id === id); return bot && { name: bot.name, unitId: bot.unitId, personal: Boolean(bot.defaultBot) }; });
+    host = makeHost({ work });
+    const sul = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, sul, gina.id, "responsible");
+    bots[0]!.unitId = sul;
+    requests = createOrgSetupRequests({ org: host, store: { messagesFor: () => messages, appendMessage: () => { throw new Error("no card is shown"); }, patchMessage: () => {} } as never, bots: registry(), ...stored() });
+    unseen.set(gina.key, new Set(["till"]));
+    for (const operation of [(bot: string) => ({ op: "set_group_work", group: "Sul", bot }), (bot: string) => ({ op: "set_group_work", group: "Sul", types: [{ type: "Nota", bots: [bot] }] })]) {
+      for (const bot of ["Caixa", "till"]) expect(told(gina, operation, bot)).toEqual(told(gina, operation, "Nada"));
+      expect(() => submit(boss, [operation("Caixa")])).toThrow("no card is shown");
+    }
+  });
+
+  it("does not make the name of one they see ambiguous, and is asked again at the yes", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    host.setPerson(boss.key, host.createUnit(boss.key, { name: "Sul" }).id, gina.id, "responsible");
+    bots.push({ id: "other-till", name: "Caixa" });
+    unseen.set(boss.key, new Set(["other-till"]));
+    const asked = submit(boss, [{ op: "move_bot", bot: "Caixa", group: "Sul" }]);
+    unseen.set(boss.key, new Set(["till", "other-till"]));
+    expect(requests.respond({ threadId: "t1", requestId: asked.requestId, behavior: "allow", person: boss.key })).toMatchObject({ body: { outcome: "rejected" } });
+    expect(bots.map((bot) => bot.unitId)).toEqual([undefined, undefined, undefined, undefined]);
+  });
+});
+
+describe("what a move gives and takes, told by the bot", () => {
+  it("names only what the person may read, and says once, with no count, that something else changes", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test", "admin");
+    const sales = host.createUnit(boss.key, { name: "Vendas" }).id;
+    for (const name of ["Estoque", "Loja"]) host.createUnit(boss.key, { name });
+    under = () => ["erp-secreto"];
+    impact = (who) => (who === boss.key ? { gains: ["Caixa gets erp-secreto"] } : { losses: ["Mesa loses agenda"], hidden: true });
+    const moves = ["Estoque", "Loja"].map((group) => ({ op: "change_group", group, parent: sales }));
+    const told = (who: { key: string }) => { const asked = submit(who, moves); expect(asked.state).toBe("pending"); expect(card().subtitle).toContain(asked.detail); return asked.detail; };
+    expect(told(boss)).toContain("Caixa gets erp-secreto");
+    expect(told(boss)).not.toContain("can't see");
+    const hers = told(gina);
+    expect(hers).toContain("Mesa loses agenda");
+    expect(hers).not.toContain("erp-secreto");
+    expect(hers.match(/something you can't see/g)).toHaveLength(1);
+  });
+
+  it("tells on the receipt what was taken at once", () => {
+    const boss = person("admin@x.test", "admin");
+    const sul = host.createUnit(boss.key, { name: "Sul" }).id;
+    bots[0]!.unitId = sul;
+    impact = () => ({ losses: ["Caixa loses agenda"] });
+    expect(submit(boss, [{ op: "move_bot", bot: "Caixa", group: "none" }])).toMatchObject({ applied: true, detail: expect.stringContaining("Caixa loses agenda") });
+    expect(card().subtitle).toContain("Caixa loses agenda");
+  });
 });

@@ -3,9 +3,10 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import { nameFromEmail } from "../../shared/bot-owner.ts";
-import type { Permission } from "../../shared/identity/permissions.ts";
+import { isAdministrative, type Permission } from "../../shared/identity/permissions.ts";
 import type { PersonState } from "../../shared/identity/types.ts";
 import { personKeyOf } from "../person-key.ts";
+import { narrowedHere } from "../request-context.ts";
 import { getProfile } from "./profiles.ts";
 
 export interface DirectoryPerson {
@@ -26,6 +27,10 @@ export function createPeopleDirectory(db: DatabaseSync) {
   const heldBy = (person: { profileId: string | null } | undefined): ReadonlySet<Permission> | null => {
     const profile = person?.profileId ? getProfile(db, person.profileId) : null;
     return profile && profile.permissions;
+  };
+  const nowOf = (key: string): ReadonlySet<Permission> | null => {
+    const held = heldBy(activeRows().find((person) => person.key === key));
+    return held && narrowedHere(key) ? new Set([...held].filter((one) => one === "bots.trust" || !isAdministrative(one))) : held;
   };
   const manages = (person: { profileId: string | null }) => heldBy(person)?.has("bots.manage") === true;
   /** Anyone with an account, invited and disabled people too: `state` says which, and only "active" is here now. */
@@ -55,14 +60,14 @@ export function createPeopleDirectory(db: DatabaseSync) {
     activeByChosenName: (): Array<{ name: string }> => activeRows().flatMap(({ chosen }) => (chosen ? [{ name: chosen }] : [])),
     /** A disabled person too: they still own their bots. */
     nameOf: (key: string): string | null => byKey(key)?.name ?? null,
-    /** What this person's profile lets them do as it is now; null for anyone unknown, not active or without a profile. */
-    permissionsOf: (key: string): ReadonlySet<Permission> | null => heldBy(activeRows().find((person) => person.key === key)),
+    /** What this person's profile lets them do as it is now, less in a request that is narrowed; null for anyone unknown, not active or without a profile. */
+    permissionsOf: (key: string): ReadonlySet<Permission> | null => nowOf(key),
     /** The keys of the active people who may manage bots, the owner among them. */
     managersOfBots: (): string[] => activeRows().filter(manages).map((person) => person.key),
     /** The keys of the active people who may manage the server's AI providers, the owner among them. */
     managersOfProviders: (): string[] => activeRows().filter((person) => heldBy(person)?.has("providers.manage")).map((person) => person.key),
     /** Whether this person is active and holds bots.manage in their profile as it is now. */
-    canManageBots: (key: string): boolean => activeRows().some((person) => person.key === key && manages(person)),
+    canManageBots: (key: string): boolean => nowOf(key)?.has("bots.manage") === true,
   };
 }
 

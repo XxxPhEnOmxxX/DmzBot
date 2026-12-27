@@ -7,6 +7,7 @@ import type { Permission } from "../../shared/identity/permissions.ts";
 import type { AutomationEvent } from "./automation-notices.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { withWholeAuthority } from "../request-context.ts";
 
 /** Who is making or changing an item: a person themselves, or a bot's turn that person asked for ("" for nobody). */
 export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true; /** The person taking it over (host/take.ts). */ take?: true; /** Only the server restoring a backup: what it makes is off and waits for this person, who need not edit the bot yet. */ restored?: true; /** Undo of a change that had taken it over: it goes back to this person (kept-changes.ts). */ givesBack?: true; /** They see only its summary (ADR 0027): a change that would make it theirs waits for the take over. */ summaryOnly?: true }
@@ -73,7 +74,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
     return area !== undefined && people.permissionsOf(person)?.has(area) === true;
   };
   /** Why the item may not run now; undefined when it may. */
-  const blocked = (kind: AutomationKind, item: { createdBy?: string; botId: string; botIds?: readonly string[]; botGroups?: AutomationItem["botGroups"]; continuation?: true }): AutomationPause | undefined => {
+  const blocked = (kind: AutomationKind, item: { createdBy?: string; botId: string; botIds?: readonly string[]; botGroups?: AutomationItem["botGroups"]; continuation?: true }): AutomationPause | undefined => withWholeAuthority(() => {
     if (!item.createdBy) return "no-author";
     const permissions = people.permissionsOf(item.createdBy);
     if (!permissions) return "author-inactive";
@@ -83,7 +84,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
     const author = item.createdBy, reaches = (botId: string) => !level || atLeast(level(author, botId), "chat");
     const talks = item.botGroups ? item.botGroups.every((group) => !group.length || group.some(reaches)) : (item.botIds ?? [item.botId]).every(reaches);
     return talks ? undefined : "author-lacks-access";
-  };
+  });
   /** Whether this person may become the author of it, over these bots. */
   const mayTake = (kind: AutomationKind, id: string, botIds: readonly string[], person: string) => {
     const home = homeOf?.(kind, id) ?? null;
@@ -117,7 +118,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
   };
   const tell = (items: Change[]) => { if (items.length) report?.({ type: "paused", items }); };
   /** Pauses what lost its authority and resumes what has it back. One item that cannot be saved never stops the rest. */
-  const reconcile = () => {
+  const reconcile = () => withWholeAuthority(() => {
     const paused: Change[] = [];
     for (const source of sources) {
       for (const item of source.list()) {
@@ -128,7 +129,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       try { paused.push(...check()); } catch (error) { console.error("automations: could not check", error); }
     }
     tell(paused);
-  };
+  });
   for (const subscribe of watch ?? []) subscribe(() => reconcile());
   const sharing = new Map<string, string>();
   const work = () => sources.filter((source): source is AutomationSource & { kind: WorkKind } => source.kind !== "bot-api");
