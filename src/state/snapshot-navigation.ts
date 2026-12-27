@@ -3,11 +3,25 @@ import type { AppState, Bot, Group, Message } from "./store";
 
 export function switchBotBranch(state: AppState, botId: string, threadId: string, messageId: string): AppState {
   const panel = state.forkPanel;
+  const messages = panel?.kind === "bot" && panel.ownerId === botId && panel.threadId === threadId
+    ? panel.messages : state.bots.find((bot) => bot.id === botId && bot.threadId === threadId)?.messages;
+  return messages ? setBotBranchLeaf(state, botId, threadId, branchLeafFrom(messages, messageId)) : state;
+}
+
+/** The leaf of the branch a bot's thread shows, in the thread panel when it holds that thread. */
+export function botBranchLeaf(state: AppState, botId: string, threadId: string): string | null | undefined {
+  const panel = state.forkPanel;
+  if (panel?.kind === "bot" && panel.ownerId === botId && panel.threadId === threadId) return panel.activeLeafId;
+  return state.bots.find((bot) => bot.id === botId && bot.threadId === threadId)?.activeLeafId;
+}
+
+export function setBotBranchLeaf(state: AppState, botId: string, threadId: string, leafId: string | null | undefined): AppState {
+  const panel = state.forkPanel;
+  const activeLeafId = leafId ?? undefined;
   if (panel?.kind === "bot" && panel.ownerId === botId && panel.threadId === threadId) {
-    return { ...state, forkPanel: { ...panel, activeLeafId: branchLeafFrom(panel.messages, messageId) } };
+    return { ...state, forkPanel: { ...panel, activeLeafId } };
   }
-  return { ...state, bots: state.bots.map((bot) => bot.id === botId && bot.threadId === threadId
-    ? { ...bot, activeLeafId: branchLeafFrom(bot.messages, messageId) } : bot) };
+  return { ...state, bots: state.bots.map((bot) => bot.id === botId && bot.threadId === threadId ? { ...bot, activeLeafId } : bot) };
 }
 
 // One branch per transcript array and leaf: every sidebar row, the composer and the chat ask for it on each store
