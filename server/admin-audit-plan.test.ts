@@ -12,6 +12,10 @@ describe("what counts as an administrator's change", () => {
     expect(adminAuditPlan("POST", "/api/routines")?.config ?? false).toBe(false);
   });
 
+  it("deleting a secret is planned though its route asks for no permission: the row says whose it was", () => {
+    expect(adminAuditPlan("DELETE", "/api/vault/secrets/s1")).toMatchObject({ config: false, item: { kind: "secret", verb: "delete", id: "s1" } });
+  });
+
   it("reads and the server's own calls are never recorded", () => {
     expect(adminAuditPlan("GET", "/api/usage")).toBeNull();
     expect(adminAuditPlan("POST", "/api/internal/x")).toBeNull();

@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { verificationServerArgs, verificationServerEnvironment } from "../../scripts/control-dmz.ts";
 import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
+import { sessionCookieName } from "../request-auth.ts";
 import { clockPreload, startMailbox, type Mailbox } from "../testing/mailbox.ts";
 import { freePortBlock } from "../testing/ports.ts";
 import { runIdentityCli } from "./cli.ts";
@@ -513,6 +514,21 @@ describe("the life of an installation", () => {
     await until(other.ended, "the stream ended by another process to close");
   });
 
+  it("neither takes nor renews a session under the cookie name without __Host-", async () => {
+    const browser = await signIn(MEMBER, NEXT_PASSWORD);
+    const token = browser.cookies.get("__Host-dmz_session")!;
+    const oldName = sessionCookieName(port, (await browser.get("/api/auth/session")).body.environmentId);
+
+    const old = new Browser();
+    old.cookies.set(oldName, token);
+    expect((await old.get("/api/bots")).status).toBe(401);
+
+    browser.cookies.set(oldName, token);
+    const reply = await browser.get("/api/bots");
+    expect(reply.status).toBe(200);
+    expect(reply.headers["set-cookie"]).toBeUndefined();
+  });
+
   it("ends a session on logout, and clears its cookie", async () => {
     const browser = await signIn(MEMBER, NEXT_PASSWORD);
     const token = browser.cookies.get("__Host-dmz_session")!;
@@ -542,7 +558,8 @@ describe("the life of an installation", () => {
     expect((await signedIn.get("/api/identity/me")).status).toBe(401);
     const from = mailbox.sent.length;
     const reset = await owner.post(`${target}/reset-link`);
-    expect(reset.body.link).toContain(await linkFor(MEMBER, "redefinir", from));
+    await linkFor(MEMBER, "redefinir", from);
+    expect(reset.body).toEqual({});
     expect((await owner.post(`${target}/unlock`)).status).toBe(200);
     expect((await owner.post(`${target}/require-password-change`)).status).toBe(200);
     const forced = await signIn(MEMBER, NEXT_PASSWORD);

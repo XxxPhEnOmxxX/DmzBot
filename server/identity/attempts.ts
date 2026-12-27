@@ -21,7 +21,7 @@ export interface IdentityContext {
   /** DMZ_PUBLIC_URL, which the mailed links open. */
   publicUrl: string;
   now?: () => number;
-  /** How long the answer waits for a code's first try; 10 s. */
+  /** How long the answer waits for the first try of a mail someone is waiting on; 10 s. */
   codeWaitMs?: number;
 }
 
@@ -72,10 +72,11 @@ export function createAttempts(context: IdentityContext) {
   };
 
   /** Waited for, as the person is looking at the screen. False when it could not be sent. */
-  const sendCode = (person: Person, code: string, expiresAt: number): Promise<boolean> => {
-    const message = renderMail("code", person.language || language?.(), { name: person.name, serverName: serverName(), code });
-    return context.mail.sendAwaited({ kind: "code", to: person.email, ...message, expiresAt }, context.codeWaitMs ?? CODE_WAIT_MS);
+  const sendWaited = (kind: MailKind, person: Person, values: Omit<MailValues, "name" | "serverName">, expiresAt: number): Promise<boolean> => {
+    const message = renderMail(kind, person.language || language?.(), { name: person.name, serverName: serverName(), ...values });
+    return context.mail.sendAwaited({ kind, to: person.email, ...message, expiresAt }, context.codeWaitMs ?? CODE_WAIT_MS);
   };
+  const sendCode = (person: Person, code: string, expiresAt: number) => sendWaited("code", person, { code }, expiresAt);
 
   const originThrottle = (client: Client): Throttled | null => {
     const answer = checkThrottle(db, { origin: client.origin }, now());
@@ -98,5 +99,5 @@ export function createAttempts(context: IdentityContext) {
       return () => send("locked", person, { link: linkUrl(publicUrl, "unlock", link.token) }, link.expiresAt);
     });
 
-  return { db, now, publicUrl, serverName, language, send, sendCode, originThrottle, audit, failed };
+  return { db, now, publicUrl, serverName, language, send, sendWaited, sendCode, originThrottle, audit, failed };
 }
