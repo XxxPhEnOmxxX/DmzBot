@@ -2,6 +2,7 @@
 // for where a login saved from the card would fill. GET .../saved-logins?threadId= names the saved logins for the card's
 // site its bot may not use yet, and POST .../use-login with {threadId, loginId} lets it use one and answers the card.
 // A saved password goes into the encrypted store and no route ever returns it.
+import type { CardVaultItem } from "../admin-audit-items.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { SignInVaultChoices } from "../vault/choices.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -9,7 +10,7 @@ import { objectBody } from "../harness/http.ts";
 
 export type SignInOutcome = "done" | "cancelled";
 
-type Answer = { status: number; body: Record<string, unknown> };
+type Answer = { status: number; body: Record<string, unknown>; saved?: CardVaultItem };
 
 export interface SignInCardRouteDeps {
   /** `note`: the person's own words sent with the answer, passed to the bot. */
@@ -20,6 +21,8 @@ export interface SignInCardRouteDeps {
   threadVisible(auth: RequestAuth, threadId: string): boolean;
   /** "Use a saved login". Its paths are an admin's (not in CLIENT_ALLOW), like the Vault itself. */
   vault?: SignInVaultChoices;
+  /** Records in the admin activity what the card saved or lent in Logins. */
+  record?(auth: RequestAuth, botId: string, item: CardVaultItem): void;
 }
 
 const HIDDEN: Answer = { status: 404, body: { error: "no such sign-in request" } };
@@ -50,10 +53,12 @@ export function createSignInCardRoutes(deps: SignInCardRouteDeps): RouteHandler 
       const fields = body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {};
       const threadId = String(fields.threadId ?? "");
       if (m[3] === "use-login") {
-        const used = deps.vault && deps.threadVisible(auth, threadId) ? deps.vault.use(m[1]!, threadId, m[2]!, fields.loginId) : HIDDEN;
+        const used: Answer = deps.vault && deps.threadVisible(auth, threadId) ? deps.vault.use(m[1]!, threadId, m[2]!, fields.loginId) : HIDDEN;
+        if (used.saved) deps.record?.(auth, m[1]!, used.saved);
         return json(res, used.status, used.body);
       }
       const result = deps.threadVisible(auth, threadId) ? await deps.saveLogin(m[1]!, threadId, m[2]!, fields, auth) : HIDDEN;
+      if (result.saved) deps.record?.(auth, m[1]!, result.saved);
       return json(res, result.status, result.body);
     }
     const body = objectBody(await readBody(req));

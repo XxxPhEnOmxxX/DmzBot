@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { itemAuditRows, itemChangeOf, vaultAuditItem } from "./admin-audit-items.ts";
+import { cardVaultRow, itemAuditRows, itemChangeOf, vaultAuditItem, vaultIds } from "./admin-audit-items.ts";
 
 const change = (method: string, path: string) => itemChangeOf(method, path)!;
 
@@ -35,6 +35,13 @@ describe("which requests change the Vault or a bot's setup", () => {
     ["DELETE", "/api/bots/b1/skills/notes", "skill.delete"],
     ["PUT", "/api/bots/b1/skills-library", "skill.update"],
     ["DELETE", "/api/bots/b1/skills-library/notes", "skill.delete"],
+    ["POST", "/api/skills-library", "library-skill.create"],
+    ["PATCH", "/api/skills-library/notes", "library-skill.update"],
+    ["POST", "/api/team-memory", "team-memory.create"],
+    ["PATCH", "/api/team-memory/e1", "team-memory.update"],
+    ["DELETE", "/api/team-memory/e1", "team-memory.delete"],
+    ["POST", "/api/groups/g1/memory/b1/tidy", "memory.update"],
+    ["POST", "/api/groups/g1/memory/b1/journal/j1/revert", "memory.update"],
   ])("%s %s is %s", (method, path, action) => {
     const found = change(method, path);
     expect(found.on === "bot" ? found.action : `${found.kind}.${found.verb}`).toBe(action);
@@ -48,6 +55,9 @@ describe("which requests change the Vault or a bot's setup", () => {
     ["POST", "/api/logins/bitwarden/refresh"],
     ["PUT", "/api/bots/b1/memory/mine/file"],
     ["PUT", "/api/bots/b1/memory/thread/t1"],
+    ["GET", "/api/groups/g1/memory/b1/journal"],
+    ["GET", "/api/skills-library/notes"],
+    ["GET", "/api/team-memory"],
   ])("%s %s is not one", (method, path) => {
     expect(itemChangeOf(method, path)).toBeNull();
   });
@@ -105,5 +115,45 @@ describe("what the row of such a change holds", () => {
     const reader = { person: "p", team: true };
     expect(vaultAuditItem(change("DELETE", "/api/vault/secrets/s1"), store as never, reader)).toEqual({ id: "s1", name: "Stripe", own: true });
     expect(vaultAuditItem(change("DELETE", "/api/logins/l1"), store as never, reader)).toEqual({ id: "l1", name: "example.com" });
+  });
+
+  it("calls a create that replaced an item an update", () => {
+    const store = { listSecrets: () => [{ id: "s1", name: "Stripe" }], list: () => [{ id: "l1", site: "example.com" }] };
+    const reader = { person: null, team: true };
+    for (const [path, kind, saved] of [["/api/vault/secrets", "secret", { id: "s1", name: "Stripe" }], ["/api/logins", "login", { id: "l1", site: "example.com" }]] as const) {
+      const existing = vaultIds(change("POST", path), store as never, reader);
+      expect(itemAuditRows(change("POST", path), { url: path, existing, body: { value: VALUE }, answered: { [kind]: saved } })[0]!.action).toBe(`${kind}.update`);
+      expect(itemAuditRows(change("POST", path), { url: path, existing, answered: { [kind]: { ...saved, id: "new" } } })[0]!.action).toBe(`${kind}.create`);
+    }
+  });
+
+  it("leaves out a login a person creates for themselves", () => {
+    expect(itemAuditRows(change("POST", "/api/logins"), { url: "/api/logins", answered: { login: { id: "l1", site: "example.com", own: true } } })).toEqual([]);
+  });
+
+  it("names a library skill and what changed, never its text", () => {
+    expect(itemAuditRows(change("POST", "/api/skills-library"), { url: "/api/skills-library", body: { text: VALUE }, answered: { skill: { name: "notes", instructions: VALUE } } }))
+      .toEqual([{ category: "config", action: "library-skill.create", target: { kind: "library-skill", id: "notes", name: "notes" } }]);
+    expect(itemAuditRows(change("PATCH", "/api/skills-library/notes"), { url: "/api/skills-library/notes", body: { everyBot: true, extra: VALUE }, answered: {} }))
+      .toEqual([{ category: "config", action: "library-skill.update", target: { kind: "library-skill", id: "notes", name: "notes" }, changed: ["everyBot"] }]);
+  });
+
+  it("names a team memory change by its group and fields, never its text", () => {
+    expect(itemAuditRows(change("POST", "/api/team-memory"), { url: "/api/team-memory?unit=u1", unitName: "Sales", body: { name: VALUE, detail: VALUE }, answered: {} }))
+      .toEqual([{ category: "config", action: "team-memory.create", target: { kind: "team-memory", name: "Sales" } }]);
+    expect(itemAuditRows(change("PATCH", "/api/team-memory/e1"), { url: "/x", body: { detail: VALUE, expectedRevision: "r" }, answered: {} }))
+      .toEqual([{ category: "config", action: "team-memory.update", target: { kind: "team-memory", id: "e1" }, changed: ["detail"] }]);
+  });
+
+  it("names the room beside the bot whose room memory changed", () => {
+    expect(itemAuditRows(change("POST", "/api/groups/g1/memory/b1/tidy"), { url: "/x", botName: "Wren", roomName: "Ops", answered: {} }))
+      .toEqual([{ category: "bot", action: "memory.update", target: { kind: "bot", id: "b1", name: "Wren" }, changed: ["Ops"] }]);
+  });
+
+  it("builds the row of a secret or login saved from a card", () => {
+    expect(cardVaultRow({ kind: "secret", verb: "create", id: "s1", name: "Stripe" }))
+      .toEqual({ category: "config", action: "secret.create", target: { kind: "secret", id: "s1", name: "Stripe" } });
+    expect(cardVaultRow({ kind: "login", verb: "update", id: "l1", name: "example.com", changed: ["bots"] }))
+      .toEqual({ category: "config", action: "login.update", target: { kind: "login", id: "l1", name: "example.com" }, changed: ["bots"] });
   });
 });
