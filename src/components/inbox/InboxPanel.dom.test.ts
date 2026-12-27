@@ -318,3 +318,31 @@ describe("the inbox's bot and status filters", () => {
     expect(titles("data-inbox-active")).toEqual(["Ada asking", "Ada running"]);
   });
 });
+
+describe("the inbox panel when the list cannot be read", () => {
+  it("says it could not be loaded instead of saying there is nothing, and reads again on Try again", async () => {
+    setInboxView(null);
+    const { api } = await import("../../state/api");
+    vi.mocked(api).mockRejectedValueOnce(Object.assign(new Error("boom"), { status: 500 }));
+    server.view = inboxView();
+    openInbox();
+    await mount(createElement(InboxPanel));
+    await settle();
+    expect(document.querySelector("[data-inbox-empty]")).toBeNull();
+    expect(document.querySelector("[data-inbox-panel] [role='alert']")?.textContent).toContain("Couldn't load this.");
+    await act(async () => [...document.querySelectorAll("button")].find((one) => one.textContent === "Try again")!.click());
+    await settle();
+    expect(document.querySelector("[data-inbox-panel] [role='alert']")).toBeNull();
+    expect(document.querySelector("[data-inbox-row]")).not.toBeNull();
+  });
+
+  it("shows that it is loading, not an empty inbox, before the first answer", async () => {
+    setInboxView(null);
+    const { api } = await import("../../state/api");
+    vi.mocked(api).mockReturnValueOnce(new Promise(() => {}));
+    openInbox();
+    await mount(createElement(InboxPanel));
+    expect(document.querySelector("[data-inbox-empty]")).toBeNull();
+    expect(document.querySelector("[data-inbox-loading]")).not.toBeNull();
+  });
+});
