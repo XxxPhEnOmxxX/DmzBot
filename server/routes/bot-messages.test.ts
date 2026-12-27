@@ -171,7 +171,7 @@ async function fixture(over: Partial<Record<keyof BotMessageRouteDeps, unknown>>
     const response = await fetch(`${base}/api/bots/${bot.id}/skill-review`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ threadId, ...body }) });
     return { status: response.status, body: await response.json() as Record<string, any> };
   };
-  return { store, bot, threadId, state, post, respond, edit, cancelQueued, context, reviewSkills, show, row, sent, patches: vi.spyOn(store, "patchMessage") };
+  return { base, store, bot, threadId, state, post, respond, edit, cancelQueued, context, reviewSkills, show, row, sent, patches: vi.spyOn(store, "patchMessage") };
 }
 
 
@@ -1081,5 +1081,17 @@ describe("POST /api/bots/:id/messages with tagged apps", () => {
     expect(refused.status).toBe(400);
     expect(refused.body.error).toBe("apps must be a list of up to 5 app slugs");
     expect(state.accepted).toEqual([]);
+  });
+});
+
+describe("POST /respond, /edit and /active-branch with a body that is no object", () => {
+  it("answers 400, not a 500", async () => {
+    const f = await fixture();
+    expect((await f.respond(null)).status).toBe(400);
+    expect((await f.edit("m1", null)).status).toBe(400);
+    for (const suffix of ["respond", "active-branch"]) {
+      const response = await fetch(`${f.base}/api/bots/${f.bot.id}/${suffix}`, { method: "POST", headers: { "content-type": "application/json" }, body: "null" });
+      expect(response.status, suffix).toBe(400);
+    }
   });
 });

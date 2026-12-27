@@ -7380,6 +7380,7 @@
   "serverError.eventChannel.tooLarge": "This request is too large.",
   "serverError.eventChannel.unreadable": "This request could not be read.",
   "serverError.eventChannel.failed": "The channel could not be read or saved. Try again.",
+  "serverError.server.unexpected": "Something went wrong on the server. The details are in the server log.",
   "chat.emailDraft.title": "Gmail draft",
   "chat.emailDraft.sent": "Sent from Gmail",
   "chat.emailDraft.to": "To",

@@ -173,3 +173,15 @@ describe("POST /api/bots/<bot>/secret-cards/<card>/(provided|resume|dismiss)", (
     expect(vi.mocked(ctx.json).mock.calls[0]?.[1]).toBe(404);
   });
 });
+
+describe("POST .../provided, resume and dismiss with a body that is no object", () => {
+  it.each(["provided", "resume", "dismiss"])("refuses it with a 400 on %s", async (end) => {
+    const handler = createSecretCardRoutes({ cards: {} as SecretCards, threadVisible: () => true, answerContext: () => team("p:ada", "p:ada") });
+    const path = `/api/bots/atlas/secret-cards/card-1/${end}`;
+    const ctx: RouteContext = {
+      req: { headers: {} } as unknown as IncomingMessage, res: {} as ServerResponse, path, method: "POST",
+      url: new URL(path, "http://fixture.invalid"), auth: MEMBER, readBody: vi.fn(async () => null), json: vi.fn(),
+    };
+    await expect(handler(ctx)).rejects.toMatchObject({ status: 400 });
+  });
+});
