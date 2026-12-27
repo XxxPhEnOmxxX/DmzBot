@@ -67,6 +67,9 @@ export interface DeleteLeftoversDeps {
   layers: MemoryLayerRecords;
   /** What removing the data tables needs (data/cleanup.ts). */
   data?: Pick<DataCleanupDeps, "engine" | "sheets" | "env">;
+  /** The lines of work (work-lines-host.ts). `forget`: the key whose things go with this conversation, null while others
+   * have them; `has`: whether a line is there. Without them every conversation is a subject of its own. */
+  lines?: { forget(threadId: string): string | null; has(line: string): boolean };
   /** Closes a memory layer's tables, before its folder goes. */
   closeData?(layer: string): Promise<void>;
   /** Gives the server back the sign-ins an engine renewed in an audience's home, before the home goes; it stays when this throws. */
@@ -255,7 +258,7 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     owners: {
       bot: (id) => deps.store.bots.some((bot) => bot.id === id),
       room: (id) => Boolean(deps.store.groups?.some((group) => group.id === id)),
-      thread: (id) => deps.store.bots.some((bot) => bot.threadId === id || bot.tasks?.some((task) => task.threadId === id))
+      subject: (id) => deps.lines?.has(id) || deps.store.bots.some((bot) => bot.threadId === id || bot.tasks?.some((task) => task.threadId === id))
         || Boolean(deps.store.groups?.some((group) => group.threadId === id || group.tasks?.some((task) => task.threadId === id))),
     },
   });
@@ -361,11 +364,11 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     for (const bot of entries(root)) removeUnder(dataDir, join(root, bot, "memory", "threads", `${threadId}.md`));
   }
 
-  /** What only a channel's subject has: its memory layer, with its notes and tables, and its engine home. No other
-   * conversation has a layer or a home by its own id. */
-  async function removeSubject(threadId: string): Promise<void> {
-    const subject = subjectAudience(threadId), home = audienceHome(dataDir, subject);
-    attempt(`the engine home of ${threadId}`, () => {
+  /** What only a channel's subject has, by its line or by the conversation that has none: its memory layer, with its notes
+   * and tables, and its engine home. */
+  async function removeSubject(line: string): Promise<void> {
+    const subject = subjectAudience(line), home = audienceHome(dataDir, subject);
+    attempt(`the engine home of ${line}`, () => {
       if (!exists(home)) return;
       deps.keepSignIns?.(subject);
       removeUnder(dataDir, home);
@@ -404,14 +407,16 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     attempt("engine sessions", () => removeSessions(new Set([...threads.values()].flatMap((found) => [...found.sessions]))));
     for (const threadId of threads.keys()) attempt(`box uploads of ${threadId}`, () => removeBoxUploads(threadId));
     for (const threadId of threads.keys()) attempt(`notes of ${threadId}`, () => removeThreadNotes(threadId));
-    const subjects = [...threads.keys()].map(removeSubject);
+    const keys: string[] = [];
+    for (const threadId of threads.keys()) attempt(`the line of ${threadId}`, () => { const key = deps.lines ? deps.lines.forget(threadId) : threadId; if (key !== null) keys.push(key); });
+    const subjects = keys.map(removeSubject);
     for (const botId of bots) removeBot(botId);
     if (deps.folders) {
       const folders = deps.folders;
       attempt("conversation folders", () => folders.conversationsGone(threads.keys(), [...threads.values()].flatMap((found) => [...found.folders])));
       for (const botId of bots) if (!isLayerId(botId)) attempt(`conversation folders of ${botId}`, () => folders.botGone(botId));
     }
-    const cleared = tables ? [...bots.map(tables.botGone), ...rooms.map(tables.roomGone), ...[...threads.keys()].map(tables.subjectGone)] : [];
+    const cleared = tables ? [...bots.map(tables.botGone), ...rooms.map(tables.roomGone), ...keys.map(tables.subjectGone)] : [];
     return Promise.all([uploads, ...subjects, ...cleared]).then(() => {});
   }
 

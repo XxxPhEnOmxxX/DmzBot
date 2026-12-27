@@ -55,6 +55,16 @@ describe("the store side of waits", () => {
     host = createWaitHost(deps());
   });
 
+  it("reads only a person's own line as someone writing", () => {
+    const written = (over: Record<string, unknown>) => {
+      store.messages.length = 0;
+      store.appendMessage("t-1", { role: "user", kind: "text", text: "hi", at: NOW + 1, ...over } as never);
+      return host.personWroteSince("t-1", NOW);
+    };
+    expect(written({})).toBe(true);
+    expect(written({ automated: true })).toBe(false);
+  });
+
   it("posts a wait's line once, marks the chat unread and notifies only when it fired", () => {
     expect(host.post(wait, { status: "fired", text: "the build: done. /tmp/x is there now." })).toBe(true);
     expect(host.post(wait, { status: "fired", text: "the build: done. /tmp/x is there now." })).toBe(true);

@@ -16,7 +16,7 @@ import { createTeamBoxScope } from "./team-box-scope.ts";
 const [OWNER, CHATS, VIEWS, MANAGES, NONE] = ["owner", "chats", "views", "manages", "none"].map(personKeyOf) as [string, string, string, string, string];
 const channel = (threadId: string) => ({ threadId, openedBy: { kind: "channel", botId: "support", name: "Support", at: 1 } }) as unknown as TaskRecord;
 
-const setup = () => {
+const setup = (lines?: { keyOf(threadId: string): string | null; botOf(key: string): string | undefined }) => {
   const support = { id: "support", threadId: "main", createdBy: OWNER, visibility: { people: [OWNER, CHATS, VIEWS] }, access: { everyone: "none", people: { [CHATS]: "chat", [VIEWS]: "view" } },
     tasks: [{ threadId: "main" }, { threadId: "private" }, channel("subject-a"), channel("subject-b"),
       { threadId: "work-a", openedBy: { kind: "work", botId: "support", name: "Support", at: 1, threadId: "subject-a" } }] as TaskRecord[] };
@@ -25,7 +25,7 @@ const setup = () => {
   const room = { id: "hall", threadId: "room", memberIds: ["support"] };
   const starters = new Map([["main", OWNER], ["private", CHATS]]);
   const host = createCloudTeamHost({
-    dataDir: mkdtempSync(join(tmpdir(), "dmz-subject-")), starters, markers: new Set(["nobody"]), nobody: "nobody",
+    dataDir: mkdtempSync(join(tmpdir(), "dmz-subject-")), starters, ...(lines ? { lines } : {}), markers: new Set(["nobody"]), nobody: "nobody",
     store: { bots: bots as never, groupByThread: (id) => (id === "room" ? room : undefined), botByThread: (id) => bots.find((bot) => bot.threadId === id || bot.tasks.some((task) => task.threadId === id)) as never },
   });
   const sees = (person: string, extra: { manages?: true } = {}) => {
@@ -90,6 +90,39 @@ describe("what a turn in a subject's conversation reaches", () => {
   it("engine session files of its own subject", () => {
     const { host } = setup();
     expect(audienceHome("/data", host.audienceOf("subject-a"))).not.toBe(audienceHome("/data", host.audienceOf("subject-b")));
+  });
+});
+
+describe("two conversations of one line", () => {
+  const LINE: Record<string, string> = { "subject-a": "line-1", "subject-c": "line-1", "subject-b": "line-2" };
+  const lined = () => {
+    const one = setup({ keyOf: (threadId) => LINE[threadId] ?? threadId, botOf: (key) => (key.startsWith("line-") ? "support" : undefined) });
+    one.support.tasks.push(channel("subject-c"), channel("unlined"));
+    return one;
+  };
+  it("have one audience, memory, tables and engine home, which no other line of the bot shares", () => {
+    const { host } = lined(), data = createDataLayer({ audienceOf: host.audienceOf, nobody: "nobody" });
+    const of = (threadId: string) => [host.audienceOf(threadId), ...host.memoryIds("support", threadId), data.of("support", threadId).id, data.of("support", threadId).scope, audienceHome("/data", host.audienceOf(threadId))];
+    expect(of("subject-c")).toEqual(of("subject-a"));
+    expect(of("subject-a").filter((one) => of("subject-b").includes(one)), "only the bot's shared notes").toEqual(["support"]);
+    expect(host.audienceOf("unlined"), "with no line, it is named by itself").toBe("subject:unlined");
+  });
+  it("read each other, and no other line of the bot", () => {
+    const { host } = lined(), all = ["subject-a", "subject-c", "subject-b", "unlined", "private"];
+    expect(all.filter(host.readableFrom("subject-c"))).toEqual(["subject-a", "subject-c"]);
+    expect(all.filter(host.readableFrom("subject-b"))).toEqual(["subject-b"]);
+  });
+  it("are read by the same people as before lines", () => {
+    const { sees } = lined();
+    for (const threadId of ["subject-a", "subject-c", "unlined"]) {
+      expect([sees(CHATS), sees(OWNER), sees(VIEWS), sees(MANAGES, { manages: true }), sees(NONE)].map((set) => set.thread(threadId)), threadId).toEqual([true, true, false, false, false]);
+    }
+  });
+  it("are nobody's, and take no turn, while the lines cannot be read; every other conversation goes on", () => {
+    const { host, sees } = setup({ keyOf: () => null, botOf: () => undefined });
+    expect([host.audienceOf("subject-a"), sees(OWNER).thread("subject-a")]).toEqual(["member:nobody", false]);
+    expect(["subject-a", "work-a", "private", "main", "room"].filter(host.lineUnread)).toEqual(["subject-a", "work-a"]);
+    expect(["subject-a", "work-a"].filter(lined().host.lineUnread)).toEqual([]);
   });
 });
 

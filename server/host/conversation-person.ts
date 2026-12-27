@@ -21,6 +21,8 @@ export interface ConversationPersonDeps {
   /** Keys that name no person; `nobody` is the one a conversation nobody reads is private to. */
   markers: ReadonlySet<string>;
   nobody: string;
+  /** What names the subject of a conversation an entry channel opened (work-lines-host.ts); null while it cannot be known. */
+  lineOf?(threadId: string): string | null;
 }
 
 const personOf = (owner: string | null | undefined): string | null => (owner && isPersonKey(owner) ? owner : null);
@@ -31,8 +33,9 @@ export function createConversationPerson(deps: ConversationPersonDeps) {
     const opened = taskIn(bot.tasks, threadId)?.openedBy;
     return opened?.threadId ?? opened?.parentThreadId;
   };
-  const audienceOf = (threadId: string): Audience => serverThreadAudience(threadId, {
-    room: deps.roomOf, starter: deps.starters.get.bind(deps.starters), markers: deps.markers, nobody: deps.nobody,
+  const lineOf = (threadId: string): string | null => (deps.lineOf ? deps.lineOf(threadId) : threadId);
+  const audienceOf = (threadId: string, line = lineOf): Audience => serverThreadAudience(threadId, {
+    lineOf: line, room: deps.roomOf, starter: deps.starters.get.bind(deps.starters), markers: deps.markers, nobody: deps.nobody,
     conversation: (id) => {
       const bot = deps.botOf(id);
       if (!bot) return undefined;
@@ -47,7 +50,14 @@ export function createConversationPerson(deps: ConversationPersonDeps) {
     return owner !== null && audienceMember(audienceOf(threadId)) === owner;
   };
   return {
-    audienceOf,
+    audienceOf: (threadId: string): Audience => audienceOf(threadId),
+    /** Whether it is of a subject whose line cannot be known now: no turn may run in it, since what it would read and
+     * write is not known either. */
+    lineUnread(threadId: string): boolean {
+      let unread = false;
+      audienceOf(threadId, (id) => { const line = lineOf(id); unread = line === null; return line; });
+      return unread;
+    },
     ownersChat,
     /** Told of each conversation before anyone else is (store.ts threadStarted). Whoever was already recorded stays. */
     started(bot: Opened, threadId: string, how: ThreadStart): void {
