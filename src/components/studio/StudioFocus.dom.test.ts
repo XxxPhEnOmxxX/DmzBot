@@ -37,11 +37,11 @@ const elementRect = HTMLElement.prototype.getBoundingClientRect;
 
 function Page({ first, start }: { first: StudioLook; start: OpenedChoice }) {
   const [look, setLook] = useState(first), [choice, setChoice] = useState(start), advanced = useAdvancedMode();
-  const { focus, chosen, point, select, preview, selection } = useStudioFocus(tree);
+  const { focus, chosen, point, select, toggle, preview, selection } = useStudioFocus(tree);
   useEscapeLayers({ preview, selection });
   return createElement("div", null,
     createElement(StudioTopBar, { tree, look, onLook: setLook, advanced, focus, bots, links: view.links, choice, onChoice: setChoice, onSelect: select, onGo: (to: StudioTarget) => { went.push(to); } }),
-    createElement(StudioTreeView, { view, camera, look, bots, happenings, work, focus, chosen, onPoint: point, choice, onChoice: setChoice, onChoose: ({ key }) => select(key), onOpen() {}, onRetry() {}, onBackgroundClick: () => select(null) }));
+    createElement(StudioTreeView, { view, camera, look, bots, happenings, work, focus, chosen, onPoint: point, choice, onChoice: setChoice, onChoose: ({ key }) => select(key), onSelect: ({ key }, adds) => (adds ? toggle : select)(key), onOpen() {}, onRetry() {}, onBackgroundClick: () => select(null) }));
 }
 const show = (first: StudioLook = "structure", start: OpenedChoice = new Map()) => flushSync(() => root.render(createElement(Page, { key: Math.random(), first, start })));
 const one = (key: string) => container.querySelector<HTMLElement>(`[data-key="${key}"]`)!;
@@ -243,5 +243,18 @@ describe("the lines", () => {
   it("start where the map does, whatever way the page reads", () => {
     show("links");
     for (const drawing of container.querySelectorAll<SVGElement>("[data-studio-world] > svg")) expect([drawing.style.left, drawing.style.top]).toEqual(["0px", "0px"]);
+  });
+
+  it("tells what a bot has while it is the only one selected, so as not to cover the next ones to choose", () => {
+    show();
+    const space = (key: string) => { flushSync(() => one(key).focus()); flushSync(() => { one(key).dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })); }); };
+    const told = () => [...container.querySelectorAll<HTMLElement>("[data-studio-node][aria-describedby]")].map(({ dataset }) => dataset.key);
+    space(LED);
+    expect(told()).toEqual([LED]);
+    space(REV);
+    expect(told()).toEqual([]);
+    expect(faded()).not.toContain(LED);
+    space(REV);
+    expect(told()).toEqual([LED]);
   });
 });

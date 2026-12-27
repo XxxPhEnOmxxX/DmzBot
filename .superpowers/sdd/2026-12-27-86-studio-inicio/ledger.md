@@ -139,6 +139,17 @@
 - `mapComposer.willSendViaLead` e `mapComposer.andMore` seguem em uso: a S15 não pode apagá-los com o `MapComposer`.
 - Conferido em Chrome com a página inteira e envios simulados: 1440, 1024, 920 e 390 px, Marinho e Marfim, RTL, sem bot principal, falha e novo envio, conversa ao lado. Sem servidor real nem leitor de tela.
 
+**S10b: vários nós selecionados** (correção do Chefe: a spec pede, no exemplo de Lia com três bots).
+
+- **Como se seleciona:** clique com Shift, Ctrl ou ⌘ e Espaço somam e tiram; no celular, toque longo de 500 ms. O clique simples continua escolhendo só aquele nó, e num bot abre a conversa. Esc e clicar no fundo soltam todos.
+- **`use-pick-many.ts`** (novo) fica em volta do mapa e escuta na captura: ignora o clique que encerra um arraste (mais de 5 px) e segura o menu de contexto que o sistema abre no toque longo. O do mouse e o do teclado passam.
+- **`useStudioFocus`** ganhou `chosen` e `toggle`; `selected` é a última escolhida. Combinado com a exec-86a.
+- **`StudioTreeView`** recebe `chosen` no lugar de `selected`. O contorno é o da S4. Selecionado nunca esmaece. Com mais de um, o cartão de recursos não abre sobre eles: cobria os vizinhos a escolher.
+- **Na barra:** uma etiqueta por nó que vai na mensagem; o "×" tira também da seleção do mapa. Com bots e outros nós, vai aos bots e só eles aparecem. Substitui o que a S10 fazia para manter o destino: com a barra aberta, clicar no fundo não solta a seleção.
+- **Botão:** "Conversar com 3 bots" ou "Conversar sobre 2 itens".
+- Vermelho visto no gesto, na barra e no cartão. Os três testes da página falharam por motivo mais largo (propriedade antiga); compensado com quatro erros plantados, todos pegos.
+- Conferido em Chrome com mouse, teclado e toque emulado, nos dois temas. Em aparelho Android ou iPhone real, não.
+
 ## S4 — foco, visões e linhas
 
 - Vermelho: `focus.test.ts` por módulo inexistente e `notes.test.ts` por módulo inexistente. **Não visto:** `StudioFocus.dom.test.ts` foi escrito antes dos componentes, mas só rodou pela primeira vez com eles prontos. Compensado com onze erros plantados sobre a suíte verde: nove pegos de saída; dois sobreviveram (foco fora de Atividade e a espera do ponteiro), os testes foram reforçados e agora os pegam. Os três testes mudados depois da primeira captura foram vistos falhar.

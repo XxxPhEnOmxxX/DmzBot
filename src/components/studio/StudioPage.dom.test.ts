@@ -203,7 +203,7 @@ describe("several selected", () => {
   it("adds and takes away with Shift and with Space, opening nothing, and says to a screen reader that it can", async () => {
     await open();
     expect(find("[role=tree]")!.getAttribute("aria-multiselectable")).toBe("true");
-    pick("bot:led", { shiftKey: true }); pick("bot:rel", { ctrlKey: true }); space("unit:pay");
+    pick("bot:led", { shiftKey: true }); pick("bot:rel", { ctrlKey: true }); pick("unit:pay", { shiftKey: true });
     expect(selected().sort()).toEqual(["bot:led", "bot:rel", "unit:pay"]);
     space("unit:pay"); pick("bot:led", { metaKey: true });
     expect(selected()).toEqual(["bot:rel"]);
