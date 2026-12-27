@@ -17,7 +17,10 @@ import { createOrgSetupRequests } from "./org-setup-requests.ts";
 import "./server-line-packs.ts";
 import { personKeyOf } from "./person-key.ts";
 import type { Message, Store } from "./store.ts";
+import { arrangeFamily } from "./studio/arrange-operations.ts";
+import { createChanges } from "./studio/changes.ts";
 import { createLayout } from "./studio/layout.ts";
+import type { StudioViewer } from "./studio/structure.ts";
 
 let identity: ReturnType<typeof temporaryIdentity>, dir: string;
 let messages: Message[];
@@ -39,6 +42,19 @@ const registry = () => ({
   },
 });
 
+/** The whole tree, arranged by who holds the structure. */
+const tree = (allowed: boolean) => {
+  const units = host.units();
+  const node = (id: string, name: string) => ({ id, kind: id.split(":")[0]!, name, can: [{ op: "arrange", allowed }] });
+  return { nodes: [node("company", "Office"), ...units.map((unit) => node(`unit:${unit.id}`, unit.name))], places: units.map((unit) => ({ node: `unit:${unit.id}`, parent: unit.parentId ? `unit:${unit.parentId}` : "company" })) };
+};
+const stored = () => {
+  const people = createPeopleDirectory(identity.db), idOf = (key: string) => people.byKey(key)!.id;
+  const family = arrangeFamily({ layout: createLayout(identity.db), transaction: (work) => host.transaction(work), tree: (viewer) => tree(host.hasStructure(viewer.person)) });
+  return { changes: createChanges(identity.db), personId: idOf, arranging: () => ({ family, viewer: (key: string) => ({ person: key }) as StudioViewer }) };
+};
+const kept = () => identity.db.prepare('SELECT "by", via, bot_id, operations, undone_at FROM org_changes ORDER BY rowid').all().map((row) => ({ by: row.by, via: row.via, bot: row.bot_id, operations: JSON.parse(String(row.operations)), undone: row.undone_at !== null }));
+
 beforeEach(() => {
   identity = temporaryIdentity();
   dir = mkdtempSync(join(tmpdir(), "dmz-org-requests-"));
@@ -54,7 +70,7 @@ beforeEach(() => {
     appendMessage: (_threadId: string, message: Partial<Message>) => { const made = { id: `m${messages.length}`, ...message } as Message; messages.push(made); return made; },
     patchMessage: (_threadId: string, id: string, patch: Partial<Message>) => { Object.assign(messages.find((one) => one.id === id)!, patch); },
   } as unknown as Pick<Store, "messagesFor" | "appendMessage" | "patchMessage">;
-  requests = createOrgSetupRequests({ org: host, store, bots: registry() });
+  requests = createOrgSetupRequests({ org: host, store, bots: registry(), ...stored() });
 });
 afterEach(() => { identity.close(); rmSync(dir, { recursive: true, force: true }); });
 
@@ -69,7 +85,7 @@ describe("the words of the card", () => {
     const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
     host.createUnit(boss.key, { name: "Sul" });
     const store = { messagesFor: () => messages, appendMessage: (_t: string, message: Omit<Message, "id" | "at">) => { messages.push({ ...message, id: "m", at: 1 } as Message); return messages.at(-1)!; }, patchMessage: () => {} } as unknown as Pick<Store, "messagesFor" | "appendMessage" | "patchMessage">;
-    createOrgSetupRequests({ org: host, store, bots: registry(), language: (key) => (key === boss.key ? "pt-BR" : undefined) })
+    createOrgSetupRequests({ org: host, store, bots: registry(), ...stored(), language: (key) => (key === boss.key ? "pt-BR" : undefined) })
       .submit({ botId: "b1", threadId: "t1", person: boss.key, owner: null, plan: { reason: "Pedido", org: [{ op: "add_person", group: "Sul", person: gina.email }] } });
     expect(card().title).toBe("Mudar os grupos?");
     expect(card().subtitle).toContain("Motivo: Pedido");
@@ -79,7 +95,7 @@ describe("the words of the card", () => {
   it("say why a confirmation could not apply in that language too", () => {
     const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
     host.createUnit(boss.key, { name: "Sul" });
-    const told = createOrgSetupRequests({ org: host, bots: registry(), language: () => "pt-BR",
+    const told = createOrgSetupRequests({ org: host, bots: registry(), ...stored(), language: () => "pt-BR",
       store: { messagesFor: () => messages, appendMessage: (_t: string, message: Omit<Message, "id" | "at">) => { messages.push({ ...message, id: "m", at: 1 } as Message); return messages.at(-1)!; }, patchMessage: (_t: string, _id: string, patch: Partial<Message>) => { Object.assign(messages.at(-1)!, patch); } } as unknown as Pick<Store, "messagesFor" | "appendMessage" | "patchMessage"> });
     const asked = told.submit({ botId: "b1", threadId: "t1", person: boss.key, owner: null, plan: { reason: "Pedido", org: [{ op: "add_person", group: "Sul", person: gina.email }] } });
     identity.db.prepare("UPDATE org_units SET archived_at = 1").run();
@@ -441,4 +457,72 @@ describe("a group's defaults the agent sets", () => {
     expect(() => submit(gina, [set({ mcpServers: ["x"] })])).toThrow();
     expect(() => submit(boss, [set({}), { op: "create_group", name: "Y" }])).toThrow();
   });
+});
+
+describe("what is kept of a change by the bot", () => {
+  it("is the change, by whom and by which bot, and that it was undone", () => {
+    const boss = person("admin@x.test", "admin");
+    submit(boss, [{ op: "create_group", name: "Sul" }]);
+    const id = host.units()[0]!.id;
+    expect(kept()).toEqual([{ by: boss.id, via: "bot", bot: "b1", operations: [{ op: "create_group", name: "Sul", id }], undone: false }]);
+    submit(boss, [{ op: "change_group", group: "Sul", name: "Sul" }]);
+    expect(kept()).toHaveLength(1);
+    submit(boss, [{ op: "change_group", group: "Sul", label: "Loja" }]);
+    requests.undo({ threadId: "t1", requestId: card().requestId!, person: boss.key });
+    expect(kept().map((one) => one.undone)).toEqual([false, true]);
+  });
+
+  it("waits for the yes, when there is one, and keeps nothing of what is refused", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    const { id } = host.createUnit(boss.key, { name: "Sul" });
+    const asked = submit(boss, [{ op: "add_person", group: "Sul", person: gina.email }]);
+    expect(kept()).toEqual([]);
+    requests.respond({ threadId: "t1", requestId: asked.requestId, behavior: "allow", person: boss.key });
+    expect(kept()).toEqual([{ by: boss.id, via: "bot", bot: "b1", operations: [{ op: "add_person", group: id, person: gina.id, role: "member" }], undone: false }]);
+    expect(() => submit(gina, [{ op: "archive_group", group: "Sul" }])).toThrow();
+    expect(kept()).toHaveLength(1);
+  });
+
+  it("is not undone twice, by the conversation and by the screen", () => {
+    const boss = person("admin@x.test", "admin");
+    host.createUnit(boss.key, { name: "Norte" }); host.createUnit(boss.key, { name: "Sul" });
+    submit(boss, [{ op: "arrange", node: `unit:${host.units()[1]!.id}`, parent: "company", after: null }]);
+    createChanges(identity.db).undone(card().orgRequest!.change!, boss.id);
+    expect(requests.undo({ threadId: "t1", requestId: card().requestId!, person: boss.key })).toMatchObject({ claimed: true, state: "already_undone" });
+  });
+});
+
+describe("arranging by the bot", () => {
+  const order = () => { const { nodes, places } = tree(true); return createLayout(identity.db).ordered(places, nodes).map((place) => [nodes.find((node) => node.id === place.node)!.name, place.side]); };
+  const last = () => `unit:${host.units().find((unit) => unit.name === "Sul")!.id}`;
+
+  it("applies at once, first when no place is said, and is undone", () => {
+    const boss = person("admin@x.test", "admin");
+    host.createUnit(boss.key, { name: "Norte" }); host.createUnit(boss.key, { name: "Sul" });
+    expect(submit(boss, [{ op: "arrange", node: last(), parent: "company", side: "left" }])).toMatchObject({ applied: true, detail: expect.stringContaining("Sul") });
+    expect(order()).toEqual([["Sul", "left"], ["Norte", undefined]]);
+    expect(kept()).toMatchObject([{ via: "bot", bot: "b1", operations: [{ op: "arrange", node: last(), parent: "company", after: null, side: "left" }] }]);
+    expect(requests.undo({ threadId: "t1", requestId: card().requestId!, person: boss.key })).toMatchObject({ state: "undone" });
+    expect(order()).toEqual([["Norte", undefined], ["Sul", undefined]]);
+    expect(kept()).toMatchObject([{ undone: true }]);
+  });
+
+  it("is refused to who may not, and does not go past the bot's owner", () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test");
+    host.createUnit(boss.key, { name: "Sul" });
+    const asked = [{ op: "arrange", node: last(), parent: "company", after: null }];
+    expect(() => submit(gina, asked)).toThrow(expect.objectContaining({ name: "OrgSetupError", status: 403 }));
+    expect(() => submit(boss, asked, gina.key)).toThrow(expect.objectContaining({ status: 403 }));
+    expect(() => submit(boss, [{ op: "arrange", node: "unit:gone", parent: "company", after: null }])).toThrow(expect.objectContaining({ status: 404 }));
+    expect(() => submit(boss, [...asked, { op: "create_group", name: "X" }])).toThrow(/alone/);
+    expect([messages, kept()]).toEqual([[], []]);
+  });
+});
+
+it("takes no operation of a channel, of a resource, nor of the person's own bot", () => {
+  const boss = person("admin@x.test", "admin");
+  host.createUnit(boss.key, { name: "Sul" });
+  for (const op of ["create_channel", "bind_channel", "release_resource", "pause", "set_preferences", "app_settings"]) {
+    expect(() => submit(boss, [{ op, group: "Sul" }]), op).toThrow(expect.objectContaining({ name: "OrgSetupError", status: 400 }));
+  }
 });

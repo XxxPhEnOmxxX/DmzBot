@@ -11,6 +11,8 @@ const SERVICES = [...new Set([...kinds, "telegram", "whatsapp"])].join("|");
 const IMPORTS = /^(?:import|export)\b[^;]*?\bfrom\s*["'][^"']+["'];?/gm;
 const NAMED = new RegExp(`(["'\`])(?:(?!\\1)[^\\n])*(?:${SERVICES})(?:(?!\\1)[^\\n])*\\1`, "gi");
 const FROM_A_CONNECTION = /\bfrom\s*["'][^"']*\/drivers\/[^"']+["']/g;
+/** A message handed to a connection, by a call or by taking its `send` out. */
+const SENDS = /\bsend\s*\(|\.send\b|\{[^{}\n]*\bsend\b[^{}\n]*\}\s*=/;
 const BORROWED_NAME = /w[a]ha/i;
 
 const namesAService = (text: string): string[] => text.replace(IMPORTS, "").match(NAMED) ?? [];
@@ -28,6 +30,15 @@ describe("the core of the messengers", () => {
 
   it("reaches a connection only through the registry", () => {
     expect(core.filter((file) => read(file).match(FROM_A_CONNECTION))).toEqual(["registry.ts"]);
+  });
+
+  it("sends only from the outbox, where what may leave is checked", () => {
+    expect(core.filter((file) => file !== "driver.ts" && SENDS.test(read(file)))).toEqual(["outbox.ts"]);
+    const server = join(import.meta.dirname, "..");
+    const outside = readdirSync(server, { recursive: true, encoding: "utf8" }).map((file) => file.replaceAll("\\", "/")).filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts") && !file.startsWith("messengers/"));
+    expect(outside.filter((file) => /\bMessengerConnection\b|\bconnectionOf\([^)]*\)\s*[?!]?\./.test(readFileSync(join(server, file), "utf8")))).toEqual([]);
+    for (const text of ["connection.send(message)", "await send(message)", "const { send } = connection", "connection?.send(one)", "const out = connection.send;"]) expect(SENDS.test(text), text).toBe(true);
+    for (const text of ["sender(message)", "resend", "sending.add(one)", "sendId(x)"]) expect(SENDS.test(text), text).toBe(false);
   });
 
   it("names no trade, connections included", () => {
