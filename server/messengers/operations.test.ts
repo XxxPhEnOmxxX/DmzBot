@@ -1,0 +1,287 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { Mandate } from "../../shared/mandate.ts";
+import { MESSENGER_PERMISSIONS } from "../../shared/messengers.ts";
+import { withTransaction } from "../identity/db.ts";
+import { createMessengers } from "../identity/messengers.ts";
+import { createOrg } from "../identity/org.ts";
+import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
+import { personKeyOf } from "../person-key.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import "../server-line-packs.ts";
+import { createStudioOperations, StudioRefusal } from "../studio/apply.ts";
+import { createChanges } from "../studio/changes.ts";
+import type { StudioViewer } from "../studio/structure.ts";
+import { openMessengers } from "./db.ts";
+import { heldBy, messengerFamily } from "./operations.ts";
+
+const closes: (() => void)[] = [];
+afterEach(() => { for (const close of closes.splice(0)) close(); });
+
+const MANDATE: Mandate = { classes: ["write"], native: "refused", outside: "refuse" };
+const COMPANY = { at: "company" } as const;
+
+function fixture({ language }: { language?: string } = {}) {
+  const { db, close } = temporaryIdentity();
+  closes.push(close);
+  const [admin, lia] = [["admin@acme.test", "admin"], ["lia@acme.test", "member"]].map(([email, profile]) => activePerson(db, email!, profile!).id) as [string, string];
+  const ids = new Map([admin, lia].map((id) => [personKeyOf(id), id]));
+  const bots: Record<string, { name: string; owner: string | null; own: boolean }> = {
+    quotes: { name: "Quotes", owner: admin, own: false }, deliveries: { name: "Deliveries", owner: null, own: false }, "of-lia": { name: "Lia's", owner: lia, own: true },
+  };
+  const hidden = new Set<string>(), owners = new Map<string, number>();
+  const org = createOrg(db), messengers = createMessengers(db, org.read), changes = createChanges(db);
+  messengers.judgeWith({
+    bot: (id) => bots[id] ?? null, ownBotOf: (person) => Object.keys(bots).find((id) => bots[id]!.own && bots[id]!.owner === person) ?? null,
+    gaps: (kind) => kind === "simulated" ? {} : kind === "mute" ? { media: "no-media" } : null,
+  });
+  const disconnect = vi.fn(async (_id: string) => undefined), changed = vi.fn();
+  const service = createStudioOperations({
+    families: [messengerFamily({
+      messengers, disconnect, changed, transaction: (work) => withTransaction(db, work), personId: (key) => ids.get(key)!,
+      held: () => owners, names: { bot: (id) => bots[id]?.name ?? null, unit: () => "Sales team" }, language: () => language,
+    })],
+    changes, version: () => 1, personId: (key) => ids.get(key)!,
+  });
+  const caller = (id: string): StudioViewer => ({
+    person: personKeyOf(id), auth: { kind: "session", session: { id: "s", userId: id } } as unknown as RequestAuth,
+    visible: { bot: (one: string) => !hidden.has(one) } as unknown as StudioViewer["visible"],
+  });
+  const boss = caller(admin), member = caller(lia);
+  /** Previews and applies with the yes of what was shown. */
+  const yes = async (who: StudioViewer, operation: object) => service.apply(who, [operation], (await service.preview(who, [operation])).mark);
+  const shared = (kind = "simulated") => messengers.add(admin, { kind, name: "Front desk", place: COMPANY, default: { bot: "quotes" } });
+  const personal = () => messengers.add(lia, { kind: "simulated", name: "Mine", place: { at: "bot", id: "of-lia" } });
+  const stored = () => ["messenger_channels", "messenger_links", "org_changes", "audit", "settings"].map((table) => JSON.stringify(db.prepare(`SELECT * FROM ${table}`).all()));
+  const only = () => messengers.channels()[0]!;
+  return { db, admin, lia, boss, member, messengers, service, yes, shared, personal, stored, only, hidden, owners, disconnect, changed };
+}
+const refused = async (work: Promise<unknown>) => {
+  try { await work; } catch (error) { if (error instanceof StudioRefusal) return { status: error.status, code: error.code, preview: error.preview }; throw error; }
+  throw new Error("it was not refused");
+};
+
+describe("the path", () => {
+  it("is the screen alone: a bot is refused every operation, whoever it works for", async () => {
+    const { service, shared, boss, member, stored, messengers } = fixture(), channel = shared(), link = messengers.linksOf(channel.id)[0]!.id;
+    const at = { channel: channel.id, revision: 1 }, before = stored();
+    const operations = [
+      { op: "add_channel", kind: "simulated", name: "x", place: COMPANY, bot: { bot: "quotes" } }, { op: "change_channel", ...at, name: "y" }, { op: "remove_channel", ...at },
+      { op: "link_bot", ...at, to: { bot: "deliveries" } }, { op: "change_link", ...at, link, permissions: [] }, { op: "unlink_bot", ...at, link },
+      { op: "set_channel_policy", policy: "forbid", was: "allow" },
+    ];
+    // An automation's turn is of the person it answers for, so it comes as one of these two.
+    for (const who of [boss, member]) for (const operation of operations) {
+      expect(await refused(service.preview(who, [operation], "bot")), operation.op).toMatchObject({ status: 403, code: "wrong-path" });
+      expect(await refused(service.apply(who, [operation], undefined, { via: "bot", botId: "quotes" })), operation.op).toMatchObject({ status: 403, code: "wrong-path" });
+    }
+    expect(stored()).toEqual(before);
+  });
+});
+
+describe("a preview", () => {
+  it("keeps nothing and tells nobody", async () => {
+    const { service, shared, boss, stored, changed, disconnect } = fixture(), channel = shared(), before = stored();
+    await service.preview(boss, [{ op: "add_channel", kind: "simulated", name: "Another", place: COMPANY, bot: { bot: "quotes" } }]);
+    await service.preview(boss, [{ op: "remove_channel", channel: channel.id, revision: 1 }]);
+    await service.preview(boss, [{ op: "set_channel_policy", policy: "forbid", was: "allow" }]);
+    expect(stored()).toEqual(before);
+    expect(changed).not.toHaveBeenCalled();
+    expect(disconnect).not.toHaveBeenCalled();
+  });
+
+  it("speaks the person's language", async () => {
+    const { service, shared, boss } = fixture({ language: "pt-br" }), channel = shared();
+    const { lines } = await service.preview(boss, [{ op: "remove_channel", channel: channel.id, revision: 1 }]);
+    expect(lines.join(" ")).toContain("canal");
+  });
+});
+
+describe("adding and changing a channel", () => {
+  it("asks no yes, and undoing takes the channel away while nobody touched it", async () => {
+    const { service, boss, messengers, only, changed, disconnect } = fixture();
+    const done = await service.apply(boss, [{ op: "add_channel", kind: "simulated", name: "Front desk", place: COMPANY, bot: { bot: "quotes" } }]);
+    expect(done).toEqual({ change: expect.any(String), undoable: true });
+    expect(only()).toMatchObject({ name: "Front desk", on: false });
+    expect(changed).toHaveBeenCalledTimes(1);
+    const { id } = only();
+    await service.undo(boss, done.change!);
+    expect(messengers.channels()).toEqual([]);
+    expect(disconnect.mock.calls).toEqual([[id]]);
+  });
+
+  it("goes back to the name, the place and the default of before", async () => {
+    const { service, boss, admin, shared, messengers, only } = fixture(), { id } = shared();
+    const second = messengers.link(admin, id, 1, { bot: "deliveries" }), before = messengers.channel(id)!, first = messengers.linksOf(id)[0]!.id;
+    const done = await service.apply(boss, [{ op: "change_channel", channel: id, revision: 2, name: "Counter", default: second.id }]);
+    expect(only()).toMatchObject({ name: "Counter", revision: 3 });
+    expect(messengers.linksOf(id).find((link) => link.default)!.id).toBe(second.id);
+    await service.undo(boss, done.change!);
+    expect(only()).toMatchObject({ name: before.name, place: before.place });
+    expect(messengers.linksOf(id).find((link) => link.default)!.id).toBe(first);
+  });
+
+  it("is refused over a channel that changed since, also when it is undone", async () => {
+    const { service, boss, admin, shared, messengers } = fixture(), { id } = shared();
+    const done = await service.apply(boss, [{ op: "change_channel", channel: id, revision: 1, name: "Counter" }]);
+    expect(await refused(service.apply(boss, [{ op: "change_channel", channel: id, revision: 1, name: "Late" }]))).toMatchObject({ status: 409, code: "stale" });
+    messengers.change(admin, id, 2, { name: "Third" });
+    expect(await refused(service.undo(boss, done.change!))).toMatchObject({ status: 409, code: "stale" });
+    expect(messengers.channel(id)!.name).toBe("Third");
+  });
+
+  it("records nothing when it was already so", async () => {
+    const { service, boss, shared } = fixture(), { id, name } = shared();
+    expect(await service.apply(boss, [{ op: "change_channel", channel: id, revision: 1, name }])).toEqual({ change: null, undoable: false });
+  });
+
+  it("goes one at a time, and nothing unknown is taken", async () => {
+    const { service, boss, shared } = fixture(), { id } = shared(), rename = { op: "change_channel", channel: id, revision: 1, name: "A" };
+    expect(await refused(service.apply(boss, [rename, rename]))).toMatchObject({ code: "mixed" });
+    // Turning it on asks for a credential, and has a route of its own.
+    for (const more of [{ on: true }, { settings: { token: "t" } }, { kind: "mute" }]) expect(await refused(service.apply(boss, [{ ...rename, ...more }]))).toMatchObject({ code: "invalid" });
+  });
+});
+
+describe("removing a channel", () => {
+  it("waits for a yes, closes the connection, and has no way back", async () => {
+    const { service, boss, shared, messengers, yes, disconnect } = fixture(), { id } = shared(), operation = { op: "remove_channel", channel: id, revision: 1 };
+    const { preview } = await refused(service.apply(boss, [operation]));
+    expect(preview).toMatchObject({ confirm: true, undoable: false });
+    expect(preview!.lines.join(" ")).toContain("Front desk");
+    expect(messengers.channels()).toHaveLength(1);
+    const done = await yes(boss, operation);
+    expect(done).toEqual({ change: expect.any(String), undoable: false });
+    expect(messengers.channels()).toEqual([]);
+    expect(disconnect.mock.calls).toEqual([[id]]);
+    expect(await refused(service.undo(boss, done.change!))).toMatchObject({ code: "not-undoable" });
+  });
+});
+
+describe("a link", () => {
+  it("is born with no yes when it only answers whom the server knows", async () => {
+    const { service, boss, shared, messengers } = fixture(), { id } = shared();
+    const done = await service.apply(boss, [{ op: "link_bot", channel: id, revision: 1, to: { bot: "deliveries" } }]);
+    expect(messengers.linksOf(id)[1]).toMatchObject({ to: { bot: "deliveries" }, permissions: ["reply-direct"], strangers: false, default: false });
+    await service.undo(boss, done.change!);
+    expect(messengers.linksOf(id)).toHaveLength(1);
+  });
+
+  it("asks a yes to take strangers, over the mandate it shows", async () => {
+    const { service, boss, admin, shared, messengers, yes } = fixture(), { id } = shared(), link = messengers.linksOf(id)[0]!.id;
+    const operation = { op: "change_link", channel: id, revision: 1, link, strangers: true, mandate: MANDATE };
+    const { code, preview } = await refused(service.apply(boss, [operation]));
+    expect(code).toBe("confirm");
+    expect(preview!.shown.join(" ")).toContain("save and change");
+    expect(preview!.shown.join(" ")).not.toContain("delete");
+    const done = await yes(boss, operation);
+    expect(messengers.linksOf(id)[0]).toMatchObject({ strangers: true, mandate: MANDATE, mandateBy: admin });
+    // The mandate of who already takes strangers is a yes again.
+    expect((await service.preview(boss, [{ op: "change_link", channel: id, revision: 2, link, mandate: { ...MANDATE, classes: ["write", "delete"] } }])).confirm).toBe(true);
+    await service.undo(boss, done.change!);
+    expect(messengers.linksOf(id)[0]).toMatchObject({ strangers: false, mandate: null, mandateBy: null });
+  });
+
+  it("asks a yes to widen what the bot may do, and none to narrow it", async () => {
+    const { service, boss, shared, messengers, yes } = fixture(), { id } = shared(), link = messengers.linksOf(id)[0]!.id;
+    const wider = { op: "change_link", channel: id, revision: 1, link, permissions: ["reply-direct", "media"] };
+    expect(await refused(service.apply(boss, [wider]))).toMatchObject({ code: "confirm" });
+    await yes(boss, wider);
+    const done = await service.apply(boss, [{ op: "change_link", channel: id, revision: 2, link, permissions: [] }]);
+    expect(messengers.linksOf(id)[0]!.permissions).toEqual([]);
+    await service.undo(boss, done.change!);
+    expect(messengers.linksOf(id)[0]!.permissions).toEqual(["reply-direct", "media"]);
+    expect(await refused(service.apply(boss, [{ op: "link_bot", channel: id, revision: 4, to: { own: true }, permissions: ["reply-direct", "groups"] }]))).toMatchObject({ code: "confirm" });
+  });
+
+  it("is refused what the kind of channel cannot do", async () => {
+    const { service, boss, shared, messengers } = fixture(), { id } = shared("mute"), link = messengers.linksOf(id)[0]!.id;
+    expect(await refused(service.preview(boss, [{ op: "change_link", channel: id, revision: 1, link, permissions: ["media"] }]))).toMatchObject({ status: 400, code: "permission" });
+  });
+
+  it("comes back whole when unlinking is undone: permissions, strangers, mandate and default", async () => {
+    const { service, boss, admin, shared, messengers, yes } = fixture(), { id } = shared(), first = messengers.linksOf(id)[0]!.id;
+    messengers.changeLink(admin, id, 1, first, { permissions: ["reply-direct", "media"], strangers: true, mandate: MANDATE });
+    const heir = messengers.link(admin, id, 2, { bot: "deliveries" }).id;
+    const done = await yes(boss, { op: "unlink_bot", channel: id, revision: 3, link: first, heir });
+    expect(messengers.linksOf(id)).toMatchObject([{ id: heir, default: true }]);
+    await service.undo(boss, done.change!);
+    expect(messengers.linksOf(id).find(({ to }) => "bot" in to && to.bot === "quotes")).toMatchObject({ permissions: ["reply-direct", "media"], strangers: true, mandate: MANDATE, mandateBy: admin, default: true });
+  });
+
+  it("asks a yes to go when its bot has conversations there", async () => {
+    const { service, boss, admin, shared, messengers, owners } = fixture(), { id } = shared();
+    const link = messengers.link(admin, id, 1, { bot: "deliveries" }).id, own = messengers.link(admin, id, 2, { own: true }).id;
+    const ask = async (one: string) => service.preview(boss, [{ op: "unlink_bot", channel: id, revision: 3, link: one }]);
+    owners.set("quotes", 4);
+    expect((await ask(link)).confirm).toBe(false);
+    expect((await ask(own)).confirm).toBe(false);
+    owners.set("deliveries", 2).set("of-lia", 3);
+    expect(await ask(link)).toMatchObject({ confirm: true, lines: expect.arrayContaining([expect.stringContaining("2")]) });
+    expect(await ask(own)).toMatchObject({ confirm: true, lines: expect.arrayContaining([expect.stringContaining("3")]) });
+  });
+});
+
+describe("the rule of people's own channels", () => {
+  it("asks a yes when it turns channels off, which stay off when it is undone", async () => {
+    const { service, boss, lia, messengers, personal, yes, disconnect } = fixture(), { id } = personal();
+    const forbid = { op: "set_channel_policy", policy: "forbid", was: "allow" };
+    expect((await service.preview(boss, [forbid])).confirm).toBe(false);
+    messengers.change(lia, id, 1, { on: true });
+    const { preview } = await refused(service.apply(boss, [forbid]));
+    expect(preview!.lines.join(" ")).not.toContain("Mine");
+    const done = await yes(boss, forbid);
+    expect(disconnect.mock.calls).toEqual([[id]]);
+    expect(messengers.channel(id)!.on).toBe(false);
+    await service.undo(boss, done.change!);
+    expect(messengers.policy()).toBe("allow");
+    expect(messengers.channel(id)!.on).toBe(false);
+  });
+
+  it("is refused over a rule that changed since", async () => {
+    const { service, boss } = fixture();
+    expect(await refused(service.preview(boss, [{ op: "set_channel_policy", policy: "allow", was: "forbid" }]))).toMatchObject({ status: 409, code: "stale" });
+  });
+});
+
+describe("who may", () => {
+  it("is who manages the channels, and the owner on one of their own", async () => {
+    const { service, boss, member, shared, personal, messengers } = fixture(), { id } = shared(), mine = personal();
+    const rename = (channel: string) => [{ op: "change_channel", channel, revision: 1, name: "New" }];
+    expect(await refused(service.preview(member, rename(id)))).toMatchObject({ status: 404 });
+    expect(await refused(service.preview(boss, rename(mine.id)))).toMatchObject({ status: 404 });
+    expect(await refused(service.preview(member, [{ op: "add_channel", kind: "simulated", name: "x", place: COMPANY, bot: { bot: "quotes" } }]))).toMatchObject({ status: 403 });
+    expect(await refused(service.preview(member, [{ op: "set_channel_policy", policy: "forbid", was: "allow" }]))).toMatchObject({ status: 403 });
+    await service.apply(member, rename(mine.id));
+    expect(messengers.channel(mine.id)!.name).toBe("New");
+    await service.apply(member, [{ op: "add_channel", kind: "simulated", name: "Second", place: { at: "bot", id: "of-lia" } }]);
+    expect(messengers.channels()).toHaveLength(3);
+    expect(messengers.linksOf(messengers.channels()[2]!.id)[0]!.permissions).toEqual(MESSENGER_PERMISSIONS.filter((one) => one !== "manage-group"));
+  });
+
+  it("answers a bot the person does not see like one that is not there", async () => {
+    const { service, boss, admin, shared, hidden, messengers } = fixture(), { id } = shared(), link = messengers.link(admin, id, 1, { bot: "deliveries" }).id;
+    hidden.add("deliveries");
+    const absent = await refused(service.preview(boss, [{ op: "link_bot", channel: id, revision: 2, to: { bot: "nobody" } }]));
+    expect(await refused(service.preview(boss, [{ op: "link_bot", channel: id, revision: 2, to: { bot: "deliveries" } }]))).toEqual(absent);
+    expect(await refused(service.preview(boss, [{ op: "add_channel", kind: "simulated", name: "x", place: COMPANY, bot: { bot: "deliveries" } }]))).toEqual(absent);
+    expect(await refused(service.preview(boss, [{ op: "unlink_bot", channel: id, revision: 2, link }]))).toMatchObject({ status: 404 });
+    const { lines } = await service.preview(boss, [{ op: "unlink_bot", channel: id, revision: 2, link: messengers.linksOf(id)[0]!.id, heir: link }]).catch(() => ({ lines: [] as string[] }));
+    expect(lines.join(" ")).not.toContain("Deliveries");
+  });
+});
+
+describe("who has the conversations of a channel", () => {
+  it("is counted by bot, on that channel alone", () => {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-held-")), store = openMessengers(dir);
+    closes.push(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
+    const add = store.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, owner, last_at) VALUES (?, ?, ?, 'direct', ?, ?, 1)");
+    for (const [at, [channel, owner]] of ([["a", "quotes"], ["a", "quotes"], ["a", null], ["b", "deliveries"]] as const).entries()) {
+      add.run(String(at), channel, store.refOf("one", String(at)), store.seal("conversation", String(at), "x"), owner);
+    }
+    expect([...heldBy(store)("a")]).toEqual([["quotes", 2]]);
+  });
+});

@@ -10,13 +10,14 @@ import { type Viewer, VisibleSet } from "../bot-visibility.ts";
 import { createDataLayer } from "../data/layer.ts";
 import { personKeyOf } from "../person-key.ts";
 import type { TaskRecord } from "../store.ts";
+import type { LineOrigin } from "../work-lines/lines.ts";
 import { createCloudTeamHost } from "./cloud-team-host.ts";
 import { createTeamBoxScope } from "./team-box-scope.ts";
 
 const [OWNER, CHATS, VIEWS, MANAGES, NONE] = ["owner", "chats", "views", "manages", "none"].map(personKeyOf) as [string, string, string, string, string];
 const channel = (threadId: string) => ({ threadId, openedBy: { kind: "channel", botId: "support", name: "Support", at: 1 } }) as unknown as TaskRecord;
 
-const setup = (lines?: { keyOf(threadId: string): string | null; botOf(key: string): string | undefined }) => {
+const setup = (lines?: { keyOf(threadId: string): string | null; botOf(key: string): string | undefined; originOf?(key: string): LineOrigin | undefined }) => {
   const support = { id: "support", threadId: "main", createdBy: OWNER, visibility: { people: [OWNER, CHATS, VIEWS] }, access: { everyone: "none", people: { [CHATS]: "chat", [VIEWS]: "view" } },
     tasks: [{ threadId: "main" }, { threadId: "private" }, channel("subject-a"), channel("subject-b"),
       { threadId: "work-a", openedBy: { kind: "work", botId: "support", name: "Support", at: 1, threadId: "subject-a" } }] as TaskRecord[] };
@@ -36,6 +37,12 @@ const setup = (lines?: { keyOf(threadId: string): string | null; botOf(key: stri
 };
 
 describe("who reads a subject's conversation", () => {
+  it("nobody, by any way that does not record it, when its line is a contact's or a group's", () => {
+    for (const [origin, seen] of [["item", true], ["contact", false], ["group", false]] as const) {
+      const { sees } = setup({ keyOf: (thread) => (thread.startsWith("subject") ? "line" : thread), botOf: () => "support", originOf: () => origin });
+      expect([CHATS, OWNER].map((person) => [sees(person).thread("subject-a"), sees(person).thread("work-a"), sees(person).seesAudience("support", "subject:line")])).toEqual([[seen, seen, seen], [seen, seen, seen]]);
+    }
+  });
   it("whoever chats with the bot or edits it", () => {
     const { sees } = setup();
     expect([CHATS, OWNER].map((person) => sees(person).thread("subject-a"))).toEqual([true, true]);
@@ -151,6 +158,8 @@ describe("a subject's conversation as it starts", () => {
     const sources = ["server", "shared", "packages/phone-protocol/src"].flatMap((folder) => readdirSync(join(root, folder), { recursive: true, encoding: "utf8" }).map((file) => join(root, folder, file)))
       .filter((file) => file.endsWith(".ts") && !/\.(?:test|node-test)\.ts$/.test(file) && !file.includes("node_modules"));
     expect(sources.length).toBeGreaterThan(500);
-    expect(sources.filter((file) => /\bkind: ?["'`]channel["'`]/.test(readFileSync(file, "utf8").replace(/: AutomationSource = \{\s*kind: "channel",/, ""))).map((file) => file.slice(root.length + 1)).sort()).toEqual(["server/channel-queue.ts", "server/host/event-channel-thread.ts"]);
+    expect(sources.filter((file) => /\bkind: ?["'`]channel["'`]/.test(readFileSync(file, "utf8").replace(/: AutomationSource = \{\s*kind: "channel",/, "")
+      // What a demand came from (demands/lifecycle.ts), which opens no conversation.
+      .replace(/line\.session \? \{ kind: "channel", ref: line\.id \}/, ""))).map((file) => file.slice(root.length + 1)).sort()).toEqual(["server/channel-queue.ts", "server/host/event-channel-thread.ts"]);
   });
 });

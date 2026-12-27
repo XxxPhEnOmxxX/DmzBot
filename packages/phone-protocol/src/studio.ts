@@ -11,6 +11,8 @@ export interface StudioNode {
   kind: string;
   name: string;
   state?: string;
+  /** What it is missing, as codes: "no-resource", for who manages the group. */
+  warnings?: string[];
   /** The reader sees the bot and not what it has. */
   items?: "withheld";
   can: StudioAction[];
@@ -53,6 +55,9 @@ export interface StudioView {
   unavailable: string[];
 }
 
+/** "no-resource": the bots of the group have no way to a person. */
+export interface StudioWarning { code: "no-resource"; group: string }
+
 /** One line of what a move gives or takes. */
 export interface StudioImpactLine { family: string; meaning: StudioMeaning; text: string }
 
@@ -71,6 +76,8 @@ export interface StudioPreview {
   hidden: boolean;
   /** That what is the bot's own goes with it. */
   stays?: string;
+  /** What the change leaves missing, said in `lines` too; it stops nothing. */
+  warnings?: StudioWarning[];
   undoable: boolean;
 }
 
@@ -94,7 +101,7 @@ const can = z.array(z.object({ op: id, allowed: z.boolean(), reason: z.string().
 export const studioViewSchema: z.ZodType<StudioView> = z.object({
   version: z.string(),
   root: id,
-  nodes: z.array(z.object({ id, kind: id, name: z.string(), state: z.string().optional(), items: z.literal("withheld").optional(), can })),
+  nodes: z.array(z.object({ id, kind: id, name: z.string(), state: z.string().optional(), warnings: z.array(z.string()).optional(), items: z.literal("withheld").optional(), can })),
   places: z.array(z.object({ node: id, parent: id, role: z.string().optional(), side: z.enum(["left", "right"]).optional(), order: z.number().int().optional() })),
   items: z.array(z.object({
     id, holder: id, family: id, name: z.string(), state: z.string().optional(),

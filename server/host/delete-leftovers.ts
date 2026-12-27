@@ -69,7 +69,7 @@ export interface DeleteLeftoversDeps {
   data?: Pick<DataCleanupDeps, "engine" | "sheets" | "env">;
   /** The lines of work (work-lines-host.ts). `forget`: the key whose things go with this conversation, null while others
    * have them; `has`: whether a line is there. Without them every conversation is a subject of its own. */
-  lines?: { forget(threadId: string): string | null; has(line: string): boolean };
+  lines?: { forget(threadId: string): string | null; has(line: string): boolean; botGone?(botId: string): void };
   /** Closes a memory layer's tables, before its folder goes. */
   closeData?(layer: string): Promise<void>;
   /** Gives the server back the sign-ins an engine renewed in an audience's home, before the home goes; it stays when this throws. */
@@ -410,6 +410,7 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     const keys: string[] = [];
     for (const threadId of threads.keys()) attempt(`the line of ${threadId}`, () => { const key = deps.lines ? deps.lines.forget(threadId) : threadId; if (key !== null) keys.push(key); });
     const subjects = keys.map(removeSubject);
+    for (const botId of bots) attempt(`the lines of ${botId}`, () => deps.lines?.botGone?.(botId));
     for (const botId of bots) removeBot(botId);
     if (deps.folders) {
       const folders = deps.folders;

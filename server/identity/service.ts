@@ -20,6 +20,7 @@ import { createAdministration } from "./administration.ts";
 import type { Client, IdentityContext } from "./attempts.ts";
 import { agentLinkStore } from "./agent-links.ts";
 import { createBotOperators } from "./bot-operators.ts";
+import { createUnitWork } from "./unit-work.ts";
 import { createResourceGrants } from "./resource-grants.ts";
 import { createManages } from "./manages.ts";
 import { createOrg } from "./org.ts";
@@ -153,6 +154,8 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     /** The groups and who manages them (ADR 0014). */
     org,
     manages: createManages(db, org.read),
+    /** Whom each group's blocked work goes to (ADR 0036). */
+    unitWork: createUnitWork(db, org),
     /** The links between agents (ADR 0023). */
     agentLinks: agentLinkStore(db),
     /** Which bots may use each resource of the company (ADR 0025). One instance: its subscribers hear only of its writes. */

@@ -2,12 +2,12 @@
 // and what is open, in the words of one short call of a helper model. The call sees the last turn and the state before it.
 // Security: what comes from outside stays words. An answer that is not exactly the expected shape is dropped, and nothing in
 // an item may open a line, a field or one of our notes.
+import type { BlockedBy, SessionStatus } from "../../shared/work-lines.ts";
 import { ATTRIBUTE_RULE, OUTSIDE_TEXT_RULE } from "../compaction-summary.ts";
 import { defuse } from "../records-block.ts";
 import type { WorkLines } from "./lines.ts";
 
-export type BlockedBy = "question" | "approval" | "limit" | "failure" | "paused";
-export type SessionStatus = "queued" | "working" | "waiting" | "done" | "failed" | "cancelled";
+export type { BlockedBy, SessionStatus } from "../../shared/work-lines.ts";
 export interface StateWords { goal: string; done: string[]; pending: string[] }
 export interface SessionState extends StateWords {
   blocked: BlockedBy | null;

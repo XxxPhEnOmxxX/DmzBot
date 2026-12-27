@@ -14,6 +14,7 @@ import { createConversationPerson, type ConversationPersonDeps, type ThreadStart
 import { createTeamBoxScope, type TeamBoxBots } from "./team-box-scope.ts";
 import type { BoxAudienceScope } from "../bot-box/box.ts";
 import { provideGitAudience } from "../github/git-access.ts";
+import type { LineOrigin } from "../work-lines/lines.ts";
 
 export interface CloudTeamHostDeps {
   /** The name of this person's account, by their key. Null for anyone who has none. */
@@ -31,7 +32,7 @@ export interface CloudTeamHostDeps {
   /** Given the audience rule, for every box (server/host/team-box-scope.ts). */
   box?: { scopeAudiences(scope: BoxAudienceScope | null): void };
   /** The lines of work (work-lines-host.ts); without them each channel's conversation is a subject of its own. */
-  lines?: { keyOf(threadId: string): string | null; botOf(key: string): string | undefined };
+  lines?: { keyOf(threadId: string): string | null; botOf(key: string): string | undefined; originOf?(key: string): LineOrigin | undefined };
   /** Whether this conversation's turn may write its memory layer by file, as of now (memory-write-policy.ts); without it, never. */
   memoryWrites?(botId: string, threadId: string): boolean;
   /** Whether this bot's memory is on, as of now; without it, always. Off, its turns neither see nor are told of any (2026-12-23-13). */
@@ -206,7 +207,7 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     audiencesFor(viewer: Viewer): ThreadAudiences | undefined {
       if (viewer.kind === "all" && viewer.email === undefined) return undefined;
       const person = (viewer.kind === "member" ? viewer.person : undefined) ?? (viewer.email ? personKey({ id: "", email: viewer.email }) : null);
-      return { of: audienceOf, person, ...(deps.lines ? { subjectBot: deps.lines.botOf } : {}) };
+      return { of: audienceOf, person, ...(deps.lines ? { subjectBot: deps.lines.botOf, ...(deps.lines.originOf ? { subjectOrigin: deps.lines.originOf } : {}) } : {}) };
     },
     /** Whose browser a conversation's turns use: its audience's (the member's, the group chat's or the shared one). */
     browserAudience(threadId: string): Audience {

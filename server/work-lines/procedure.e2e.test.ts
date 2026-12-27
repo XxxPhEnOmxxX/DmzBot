@@ -58,8 +58,17 @@ async function tool(path: string, threadId: string, body: Record<string, unknown
   const res = await fetch(`${env.DMZ_HARNESS_URL}/api/internal/${path}`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ fromBotId: bot, fromThreadId: threadId, ...body }) });
   return ((await res.json()) as { errorKey?: string }).errorKey ?? res.status;
 }
-const receipt = async (threadId: string): Promise<{ requestId: string; undone?: boolean }> => until(async () => {
-  const card = ((await ok("GET", `/api/threads/${threadId}/messages`)).messages as { card?: any }[]).find((message) => message.card?.skillRequest)?.card;
+/** The operator's own way in: a contact's or a group's conversation has no other, and nothing else there may apply a card. */
+async function operatorsReceipt(threadId: string) {
+  const db = new DatabaseSync(join(dirname(server.dumpPath), WORK_LINES_DB_FILE));
+  let id: string;
+  try { id = (db.prepare("SELECT line FROM sessions WHERE thread = ?").get(threadId) as { line: string }).line; } finally { db.close(); }
+  const read = await server.answer("GET", `/api/bots/${bot}/lines/${id}`, operator);
+  expect(read.status).toBe(200);
+  return (read.body as { messages: { card?: any }[] }).messages.find((message) => message.card?.autoApplied)?.card;
+}
+const receipt = async (threadId: string, origin: string): Promise<{ requestId: string; undone?: boolean }> => until(async () => {
+  const card = origin === "item" ? ((await ok("GET", `/api/threads/${threadId}/messages`)).messages as { card?: any }[]).find((message) => message.card?.skillRequest)?.card : await operatorsReceipt(threadId);
   expect(card).toMatchObject({ autoApplied: true, answered: "allow" });
   return card;
 });
@@ -94,7 +103,7 @@ it("learns from the steps alone, in a line of any origin, and an operator takes 
       await tool("skill-burgers/edit", threadId, { name: "none", action: "remove_case" }),
     ];
     writeFileSync(gate, "finish");
-    const { requestId } = await receipt(threadId);
+    const { requestId } = await receipt(threadId, origin);
     const { prompt } = JSON.parse(readFileSync(dump, "utf8")) as { prompt: string };
     expect(prompt).toContain("Read: failed (http 404)");
     for (const word of ["Tangerina", "from now on", "mango", "Orders"]) expect([origin, word, prompt.includes(word)]).toEqual([origin, word, false]);
