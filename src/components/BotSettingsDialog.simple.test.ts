@@ -466,7 +466,7 @@ describe("the bot panel in Simple mode", () => {
   });
 
   it.each([
-    ["soul", "instructions"], ["model", "model"], ["voice", "voice"], ["permissions", "access"], ["visibility", "access"], ["links", "links"],
+    ["soul", "instructions"], ["model", "model"], ["voice", "voice"], ["permissions", "access"], ["visibility", "access"], ["operators", "access"], ["links", "links"],
   ] as const)("opens Bot settings with the pop-up that holds a %s link's settings: %s", (section, popup) => {
     expect(ofType(panel(makeBot(), section), PageBody)!.props).toMatchObject({ page: "settings", popup });
   });
@@ -1038,6 +1038,23 @@ describe("the Bot settings page", () => {
     fixture.advanced = true;
     fresh();
     expect(has(dialog(makeBot()), "data-bot-settings-section", "visibility")).toBe(offered);
+  });
+
+  // Whoever uses the bot sees who operates it (2026-12-27-82, D2); what they may change is the server's answer.
+  it.each([
+    ["with the single line on, to who only uses it", true, {}, true],
+    ["with the single line off", false, {}, false],
+    ["on a person's own bot", true, { defaultBot: { person: "p_ada" } }, false],
+  ] as const)("offers Operators in both modes %s", (_name, singleLine, over, offered) => {
+    fixture.permissions = [];
+    fixture.storeState = { ...fixture.storeState, config: { features: { singleLine } } };
+    openPopup = "access";
+    const bot = makeBot({ yourAccess: "chat", ...over } as Partial<Bot>);
+    expect(sectionTitles(settingsPage(bot)).includes("Operators")).toBe(offered);
+    expect(sectionTitles(settingsPage(bot)).includes("Who uses it")).toBe(false);
+    fixture.advanced = true;
+    fresh();
+    expect(has(dialog(bot), "data-bot-settings-section", "operators")).toBe(offered);
   });
 
   // Advanced mode has the simple panel's Links page too, offered by the same rule (2026-12-13-14, L5b and L6h).

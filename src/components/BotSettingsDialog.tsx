@@ -22,6 +22,7 @@ import { useShowsBotVault, VaultSettings } from "./VaultSettings";
 import { BotLinksPage, useBotLinks } from "./agent-links/AgentLinks";
 import { offersBotLinks } from "@/lib/agent-links";
 import { useManagesBot } from "@/lib/use-manages-bot";
+import { OperatorsSection, useShowsOperators } from "./bot-access/OperatorsSection";
 import { PersonAccessSection, useShowsPersonAccess } from "./bot-settings/PersonAccessSection";
 import { BotNetworkAllow, useBotNetwork } from "./bot-settings/BotNetworkAllow";
 import { t } from "@/lib/i18n";
@@ -48,11 +49,12 @@ export function BotSettingsDialog({ bot, overlay = false }: {
   const advanced = useAdvancedMode();
   const simpleView = !advanced;
   const linkedSection = !collapsed && !state.botSettingsExpandRemembered ? section : null;
-  const showsPersonAccess = useShowsPersonAccess(), network = useBotNetwork(bot.id);
+  const showsPersonAccess = useShowsPersonAccess(), showsOperators = useShowsOperators(bot), network = useBotNetwork(bot.id);
   const showsVault = useShowsBotVault();
   const links = useBotLinks(bot, advanced), managesBot = useManagesBot(bot);
   const sections = BOT_SECTIONS
     .filter((entry) => entry.id !== "visibility" || showsPersonAccess)
+    .filter((entry) => entry.id !== "operators" || showsOperators)
     .filter((entry) => entry.id !== "vault" || showsVault)
     .filter((entry) => entry.id !== "links" || offersBotLinks(links, bot, managesBot));
   // Connected apps load only once the person searches; their names find the Access section.
@@ -156,6 +158,8 @@ export function BotSettingsDialog({ bot, overlay = false }: {
         return <VoiceSection bot={bot} derived={derived} />;
       case "visibility":
         return <PersonAccessSection bot={bot} />;
+      case "operators":
+        return <OperatorsSection bot={bot} />;
       case "history":
         return history.rows === null && history.error ? (
           <div className="rounded-xl bg-card p-4 text-[13px] text-ink-secondary">{t("botSettings.historyFailed")}</div>

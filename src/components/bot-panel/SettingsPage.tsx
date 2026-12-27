@@ -30,6 +30,7 @@ import { CapabilitiesCard, capabilitiesOffCount } from "../bot-settings/Capabili
 import { CheckWorkSetting } from "../bot-settings/CheckWorkSetting";
 import { PackageProvenance } from "../bot-settings/PackageProvenance";
 import { REPLY_STYLE_LABELS } from "../bot-settings/ReplyStyleField";
+import { OperatorsSection, useShowsOperators } from "../bot-access/OperatorsSection";
 import { PersonAccessSection, useShowsPersonAccess } from "../bot-settings/PersonAccessSection";
 import { BotGroup } from "@/identity/BotGroups";
 import { BotNetworkAllow, useBotNetwork } from "../bot-settings/BotNetworkAllow";
@@ -71,7 +72,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   const withheld = useBotResources(bot.id);
   const approval = useThreadApproval(currentTaskBot(bot));
   const storedCallMode = useCallMode();
-  const showsPersonAccess = useShowsPersonAccess(), network = useBotNetwork(bot.id);
+  const showsPersonAccess = useShowsPersonAccess(), showsOperators = useShowsOperators(bot), network = useBotNetwork(bot.id);
   const canManageBots = useManagesBot(bot);
   const actions = useBotActions(bot);
   const thread = useShownThread(bot);
@@ -263,6 +264,9 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
             )}
             {showsPersonAccess && (
               <PopupSection data-popup-section="visibility" title={t("botSettings.personAccess.title")}><PersonAccessSection bot={bot} /></PopupSection>
+            )}
+            {showsOperators && (
+              <PopupSection data-popup-section="operators" title={t("botAccess.operators")}><OperatorsSection bot={bot} /></PopupSection>
             )}
             {manages && <BotGroup botId={bot.id} />}
           </>,
