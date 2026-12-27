@@ -70,7 +70,7 @@ describe("a message that ends up nobody's", () => {
 
 describe("what is received", () => {
   it("is delivered to who answers, in the name of who wrote, and then its content is gone", async () => {
-    const { receive, settle, delivered, waiting, dir, store } = fixture(), one = message("the press stopped", { replyTo: "m0", media: [{ ref: "f1", kind: "image" }] });
+    const { receive, settle, delivered, waiting, dir, store } = fixture(), one = message("the press stopped", { id: "id-of-the-message", replyTo: "m0", media: [{ ref: "f1", kind: "image" }] });
     await receive(one);
     await settle();
     expect(delivered).toEqual([{
