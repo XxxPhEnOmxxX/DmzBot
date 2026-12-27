@@ -42,6 +42,9 @@ export interface RoutineFailureFacts {
   /** Every call that failed was refused by the turn's own gate (a safety-floor block, or the person's no on a card),
    * and the reply was sent beside it: such a run completes, partly done, with the failed step kept in its error line. */
   refusedAfterReply?: boolean;
+  /** What the failed attempt's run already did outward, as short labels, asked only when it would start again: it then
+   * fails instead, so nothing is sent, paid or written twice. */
+  acted?: () => string[];
 }
 
 /** On a failed run that only the owner's AI account could have let through: it spent nothing, so it does not count
@@ -232,7 +235,12 @@ export function recoverRun(run: RoutineRun, failure: string, facts: RoutineFailu
     Object.assign(run, line.codes);
     return { queued: false, error: line.text, ...(alert === undefined ? {} : { alert }) };
   };
+  let acted: string[] = [];
+  const actedOutward = () => (acted = facts.acted?.() ?? []).length > 0;
+  const requeue = (cause: RoutineRetryCause, at?: number) => run.target === "bot" && run.retried === undefined && !actedOutward() && requeueOnce(run, cause, failure, now, at);
+  const notAgain = () => failed(codedLine("error", "routines.server.outwardNotRetried", { actions: [...new Set(acted)].slice(0, 4).join(", "), failure }));
   if (verdict.kind === "busy") {
+    if (actedOutward()) return notAgain();
     // A server with no room to start the run's engine is waited for once, 30 s, behind the server's own wait for room; a
     // second refusal fails the run with it. Each recheck is a real spawn, unlike a busy bot's, so a server that stays full
     // is not asked for a process every 30 s for an hour, and the routine's failure spacing counts the run at once.
@@ -249,22 +257,25 @@ export function recoverRun(run: RoutineRun, failure: string, facts: RoutineFailu
     delete run.error;
     return { queued: true };
   }
-  if (verdict.kind === "retry") return requeueOnce(run, verdict.cause, failure, now) ? { queued: true } : failed(again);
+  if (verdict.kind === "retry") return requeue(verdict.cause) ? { queued: true } : acted.length > 0 ? notAgain() : failed(again);
   if (verdict.kind === "final") return failed(again);
-  if (verdict.cause === "usage_limit" && facts.backupReady && requeueOnce(run, "usage_limit", failure, now, now + ROUTINE_RETRY_MS)) {
+  if (verdict.cause === "usage_limit" && facts.backupReady && requeue("usage_limit", now + ROUTINE_RETRY_MS)) {
     attend(run, codedLine("attention", "routines.server.backupAi"));
     return { queued: true };
   }
   // A signed-out AI's run starts again on the backup the person chose; its start there says once that it needs signing in.
-  if (verdict.cause === "signed_out" && facts.backupReady && requeueOnce(run, "failed", failure, now, now + ROUTINE_RETRY_MS)) {
+  if (verdict.cause === "signed_out" && facts.backupReady && requeue("failed", now + ROUTINE_RETRY_MS)) {
     attend(run, codedLine("attention", "routines.server.backupSignedOut"));
     return { queued: true };
   }
-  const first = firstNotice(notices, run.botId, verdict.cause, now);
+  if (acted.length > 0) return notAgain();
   const reset = verdict.resetsAt;
   // A recurring routine's next scheduled run, due within one interval after the reset, does the same work: no start at the reset.
   const nextCovers = reset !== undefined && facts.nextScheduled !== undefined && facts.nextScheduled.at <= reset + facts.nextScheduled.interval;
-  if (reset && !nextCovers && reset > now && reset - now <= LIMIT_WAIT_MS && requeueOnce(run, "usage_limit", failure, now, reset + AFTER_RESET_MS)) {
+  const atReset = Boolean(reset && !nextCovers && reset > now && reset - now <= LIMIT_WAIT_MS && requeue("usage_limit", reset + AFTER_RESET_MS));
+  if (acted.length > 0) return notAgain();
+  const first = firstNotice(notices, run.botId, verdict.cause, now);
+  if (atReset && reset) {
     return { queued: true, ...(first ? { alert: { detail: `This bot's AI reached its usage limit. This run starts again at ${when(reset + AFTER_RESET_MS)}.` } } : {}) };
   }
   run.ownerCause = verdict.cause;
