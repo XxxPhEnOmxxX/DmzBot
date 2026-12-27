@@ -111,3 +111,14 @@
 - **Limites até as próximas fatias:** Espaço sobre um bot também abre o chat e a seleção não tem marca no mapa (S4); o rótulo da lista segue "Team map" (S9); no celular não há expandir nem fechar no cabeçalho (S11); as funções do mapa antigo ficam sem entrada até a S13; `TeamMapPage` fica até a S15. Voltar de uma página lê a estrutura de novo, porque o mapa é desmontado; a posição é mantida.
 - **Quebram até a S15:** os e2e que abrem "Team map" e esperam o mapa antigo: `team-canvas-ui`, `team-map-computers-ui`, `team-map-everyone-ui`, `team-computers-ui`, `trust-controls-ui`.
 - Conferido em Chrome 153 com servidor isolado e motor falso: abertura, clique, Enter, expandir, painel do computador, 1440, 1024 e 390 px, Marinho e Marfim, simples e avançado, recarga com e sem chat, falha da leitura com nova tentativa, anexo colado, resposta com o chat fechado (fica não lida) e aberto (é lida). A ligação da S6 (balões) entrou depois e só tem teste em happy-dom.
+
+## S10 — barra de mensagem e resumo do envio
+
+- **Primeira parte, só funções puras** (`send-target.ts` e `send-summary.ts`), adiantada por ordem do Chefe enquanto a S8 não chega à branch de integração. Vermelho: os dois testes falham por módulo inexistente. Depois, verdes. Faltam a barra, o resumo na tela, o rascunho e os textos.
+- **Destino:** só entra bot com quem a pessoa conversa, por menção, seleção ou `@everyone`. Menção a outro bot volta em `unknown`, para a barra avisar, e não conta como menção. Selecionar só um bot que a pessoa apenas vê manda ao principal, com o nome dele em `about`.
+- Com bots e outros nós selecionados juntos, vai aos bots, e os outros nós não entram no texto: a spec só pede os nomes quando a seleção não tem bot.
+- `@everyone` e "parar" seguem `mapDelivery`, sem mudança. Quem diz se é uma parada continua sendo o servidor, por `/api/stop-line`, com `words`.
+- **Resumo:** a linha segue a mensagem pelo `sendId`, que o servidor mantém também quando ela sai da fila. O que o bot diz no meio do turno não é resposta; vale a primeira linha da última fala, quando o turno acaba.
+- **`failed` tem duas causas:** o servidor não aceitou o envio, ou o turno acabou em erro. Só a primeira pode ir de novo (`againTo` devolve `null` na outra), e vai com o mesmo `sendId`, como a barra do chat já faz, para não duplicar o que chegou. Na segunda, a pessoa abre a conversa.
+- O app só guarda as mensagens de uma conversa por bot. Se o bot passou a outra, a linha fica em "enviado".
+- **A mais que o plano escreve:** `lead`, `text`, `words` e `unknown` no destino, e equipes e parada como opção de `sendTarget`; `sendsOf`, `settled` e `againTo`. `replyLine` saiu de `newestReply`, em `happenings.ts`, sem mudar o que ela faz.
