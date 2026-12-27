@@ -6,8 +6,9 @@ import type { EventChannelHostDeps } from "../host/event-channel-host.ts";
 import type { EventRunInput } from "../routine-events.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { TaskRecord } from "../store.ts";
+import { testLines } from "../work-lines/testing/test-lines.ts";
 
-type Lent = Pick<EventChannelHostDeps, "store" | "runs" | "check" | "authority" | "conversation" | "need" | "members" | "units" | "respondsFor" | "botState" | "tell" | "busy" | "spent" | "waits" | "stopTurn" | "deleteTasks" | "tools" | "mcp" | "parked">;
+type Lent = Pick<EventChannelHostDeps, "lines" | "store" | "runs" | "check" | "authority" | "conversation" | "need" | "members" | "units" | "respondsFor" | "botState" | "tell" | "busy" | "spent" | "waits" | "stopTurn" | "deleteTasks" | "tools" | "mcp" | "parked">;
 type FakeRun = EventRunInput & { id: string; status: RoutineRun["status"] };
 
 export function fakeChannelHost(botIds: readonly string[]) {
@@ -28,7 +29,7 @@ export function fakeChannelHost(botIds: readonly string[]) {
     onChange(listener: typeof listeners[number]) { listeners.push(listener); return () => { listeners.splice(listeners.indexOf(listener), 1); }; },
   };
   const deps = {
-    store,
+    store, lines: testLines(),
     runs: {
       enqueueWebhook(input: EventRunInput) { const run = { ...input, id: `run-${seen.runs.length + 1}`, status: "queued" as const }; seen.runs.push(run); return { id: run.id }; },
       cancelRun: async (id: string) => { const run = seen.runs.find((one) => one.id === id); if (run) run.status = "cancelled"; seen.busy.clear(); },

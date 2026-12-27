@@ -1,7 +1,7 @@
 // The whole life of a subject in an entry channel, on a real server with a fake engine whose bots call the tool through
 // their own MCP server: a bot passes it on, the next one keeps it, a failure and a question nobody answers go back to the
 // flow, two bots passing it to each other stop at the limit, and only a turn of the channel, or the answer to a card one left, can return an event.
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -12,6 +12,8 @@ import { CHANNELS_DB_FILE } from "./event-channels/store.ts";
 import { flowOf } from "./event-channels/testing/inside-world.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { WORK_LINES_DB_FILE } from "./work-lines/db.ts";
+import { STATE_MARKER } from "./work-lines/session-state.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-channel-cycle-e2e-")), at = (name: string) => join(folder, name);
 const pass = (team: string, summary: string) => [{ server: "agents", name: "channel_event", input: { type: "hand_over", fields: { team, summary } } }];
@@ -74,7 +76,7 @@ async function channel(name: string) {
 beforeAll(async () => {
   writeFileSync(at("calls.json"), JSON.stringify(CALLS));
   writeFileSync(at("replies.json"), JSON.stringify(REPLIES));
-  server = await startIdentityServer({ FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_MODEL_PLAYS: at("plays.json"), FAKE_CLAUDE_RELEASE: at("release") });
+  server = await startIdentityServer({ FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_MODEL_PLAYS: at("plays.json"), FAKE_CLAUDE_RELEASE: at("release"), FAKE_CLAUDE_TEXT_ROUTES: at("texts.json"), FAKE_CLAUDE_TEXT_LOG: at("texts.jsonl") });
   owner = server.ownerCookie();
   for (const name of ["North", "South", "Counter", "Clerk"]) bots[name] = (await ok("POST", "/api/bots", { name, visibility: "everyone" })).bot.id;
   await ok("PATCH", `/api/bots/${bots.South}`, { modelSelection: { instanceId: "claude", model: FAILING } });
@@ -93,6 +95,31 @@ it("goes from one bot to the next with what it said, and stays there", async () 
   await one.talk("North");
   expect(one.inside()).toEqual([expect.objectContaining({ signal: "bot", effect: "wake", slot: "south-team" })]);
   expect(server.output()).not.toContain("needs-a-part");
+}, 180_000);
+
+it("hands the next bot the state of the session it came from, and the one before asks for nobody's words when it stops at a question", async () => {
+  const one = await channel("Stated"), dataDir = dirname(server.dumpPath);
+  writeFileSync(at("texts.json"), JSON.stringify({ [STATE_MARKER]: JSON.stringify({ goal: "Sort the papaya crates", done: ["Crates read"], pending: ["ring the depot"] }) }));
+  try {
+    await one.post("mango-8");
+    const south = await one.talk("South"), [told] = await asked(south);
+    expect(told).toContain("Another bot handed this over to you.");
+    expect(told).toContain("Open: ring the depot");
+    const north = await one.talk("North"), lines = new DatabaseSync(join(dataDir, WORK_LINES_DB_FILE));
+    try {
+      expect(lines.prepare("SELECT status, stale FROM states WHERE thread = ?").get(north)).toMatchObject({ status: "done", stale: 0 });
+      expect(lines.prepare("SELECT came_from FROM sessions WHERE thread = ?").get(south)).toMatchObject({ came_from: north });
+      // No text of a turn that ended at a question.
+      const calls = () => readFileSync(at("texts.jsonl"), "utf8").split("\n").filter((line) => line.includes(STATE_MARKER) && line.includes("mango-card-9"));
+      const other = await channel("Asking");
+      await other.post("mango-card-9");
+      const asking = await other.talk("North");
+      await until(() => { expect(lines.prepare("SELECT status, blocked FROM states WHERE thread = ?").get(asking)).toMatchObject({ status: "waiting", blocked: "question" }); });
+      expect(calls()).toEqual([]);
+    } finally { lines.close(); }
+    const booked = readdirSync(dataDir, { recursive: true, encoding: "utf8" }).filter((name) => /usage/.test(name) && name.endsWith(".jsonl")).map((name) => readFileSync(join(dataDir, name), "utf8")).join("\n");
+    expect(booked).toMatch(/"threadId":"line-state-/);
+  } finally { rmSync(at("texts.json"), { force: true }); }
 }, 180_000);
 
 it("goes back to the flow when the next bot fails, and closes when nobody answers what it is asked", async () => {

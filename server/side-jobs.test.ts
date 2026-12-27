@@ -423,6 +423,17 @@ describe("what a helper call is booked as", () => {
     expect(state.booked.every((entry) => entry.tokensReported)).toBe(true);
   });
 
+  it("is a session's short state too, on a text call that never gets tools, or by nobody", async () => {
+    const { jobs, state } = setup();
+    await jobs.text("line-state", "claude")!.generateText("p");
+    await jobs.text("line-state", "codex")!.generateText("p");
+    expect(state.booked.map((entry) => entry.row)).toEqual([
+      expect.objectContaining({ botId: "claude", threadId: expect.stringMatching(/^line-state-/), input: 120, output: 30, trigger: { kind: "bot", botId: "claude" } }),
+      expect.objectContaining({ botId: "codex", instanceId: "claude", trigger: { kind: "helper", botId: "codex", job: "line-state" } }),
+    ]);
+    expect(setup({ helper: null }).jobs.text("line-state", "codex")).toBeNull();
+  });
+
   it("books a helper that reports no tokens as unpriced, not as a free call", async () => {
     const { jobs, state } = setup();
     state.instances.set("claude", { ...state.instances.get("claude")!, generateText: async (_prompt, options) => {
