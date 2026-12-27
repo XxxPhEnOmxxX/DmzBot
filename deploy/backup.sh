@@ -12,8 +12,9 @@
 #  - says how each run ended in /var/lib/dmzbot-backup/status/last (result=ok|failed, at=seconds), which the server
 #    reads through a read-only mount to warn who manages bots; --record-failure writes a failure for a run that was cut
 #    off before it could (the service's OnFailure=).
-# Inside the archive: data/ is the data folder without its SQLite databases, databases/ holds each one as sqlite3
-# .backup copied it from the running server, at the same path; restore.sh lays them back over data/.
+# Inside the archive: data/ is the data folder without its SQLite databases and the bots' DuckDB databases, databases/
+# holds each one as copied from the running server (sqlite3 .backup; dmzbot data snapshot), at the same path;
+# restore.sh lays them back over data/.
 set -euo pipefail
 umask 077
 export LC_ALL=C
@@ -117,16 +118,31 @@ while IFS= read -r -d '' found; do
 done < <(cd "$DATA" && find . -type f -name '*.db' -print0)
 
 printf 'data/lost+found\n' >"$STAGE/excludes"
+# Beside each copy's own owner and mode, the live file and what goes with it stay out of data/.
+copied() { # rel, the suffixes of the files that go with it
+  chown --reference="$DATA/$1" "$STAGE/databases/$1"
+  chmod --reference="$DATA/$1" "$STAGE/databases/$1"
+  local suffix
+  for suffix in '' "${@:2}"; do printf 'data/%s\n' "$1$suffix"; done >>"$STAGE/excludes"
+}
+failed_copy() { # rel, how
+  fail "Could not copy /data/$1 out of the running server ($2). Is it running? cd $INSTALL_DIR && docker compose ps"
+}
 for rel in "${databases[@]}"; do
   mkdir -p "$STAGE/databases/$(dirname "$rel")"
   # shellcheck disable=SC2016
   docker compose exec -T "$SERVICE" sh -c 't=$(mktemp) || exit 1; sqlite3 -bail "$1" ".backup \"$t\"" && cat "$t"; s=$?; rm -f "$t"; exit $s' \
-    dmzbot-backup "/data/$rel" >"$STAGE/databases/$rel" \
-    || fail "Could not copy /data/$rel out of the running server (docker compose exec). Is it running? cd $INSTALL_DIR && docker compose ps"
-  chown --reference="$DATA/$rel" "$STAGE/databases/$rel"
-  chmod --reference="$DATA/$rel" "$STAGE/databases/$rel"
-  printf 'data/%s\n' "$rel" "$rel-wal" "$rel-shm" "$rel-journal" >>"$STAGE/excludes"
+    dmzbot-backup "/data/$rel" >"$STAGE/databases/$rel" || failed_copy "$rel" "docker compose exec"
+  copied "$rel" -wal -shm -journal
 done
+# DuckDB locks what the server has open against every other process: the server itself makes the copy.
+while IFS= read -r -d '' found; do
+  rel=${found#./}
+  mkdir -p "$STAGE/databases/$(dirname "$rel")"
+  docker compose exec -T "$SERVICE" dmzbot data snapshot "/data/$rel" </dev/null >"$STAGE/databases/$rel" || failed_copy "$rel" "dmzbot data snapshot"
+  copied "$rel" .wal
+  databases+=("$rel")
+done < <(cd "$DATA" && find . -mindepth 4 -maxdepth 4 -type f -path './.dmzbot/bots/*/data.duckdb' -print0)
 { printf 'dmzbot-backup 1\nday %s\n' "$DAY"; for rel in "${databases[@]}"; do printf 'database %s\n' "$rel"; done; } >"$STAGE/dmzbot-backup"
 
 members=(dmzbot-backup)

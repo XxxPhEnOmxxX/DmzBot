@@ -17,6 +17,7 @@ import { tableIdentifierParts } from "./identifiers.ts";
 import { CLOSE_DRAIN_MS, drainLanes, EXTENSION_INSTALL_TIMEOUT_MS, Lane, loadExtensions, missingTableName, refusedFile } from "./lane.ts";
 import { preparePageQuery } from "./page-query.ts";
 import { dataSlots, type DataSlots } from "./slots.ts";
+import { closeNames, levenshtein, likePattern } from "./close-names.ts";
 import { copyToFile, createTableAs, quoteIdentifier, quoteLiteral, type TableFileFormat } from "./sql-text.ts";
 import { DATA_STAGE_DIR, lockBotInstance, lockLoader, stageFile, stageRoot, withStage } from "./stage.ts";
 import {
@@ -130,43 +131,7 @@ export function instanceSettings(folder: string, dataDir: string, duckdbVersion:
   };
 }
 
-export { CLOSE_DRAIN_MS, drainLanes, EXTENSION_INSTALL_TIMEOUT_MS, Lane, loadExtensions, quoteIdentifier };
-
-export function likePattern(filter: string): string {
-  return `%${filter.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
-}
-
-export function levenshtein(a: string, b: string): number {
-  if (a === b) return 0;
-  if (!a.length || !b.length) return Math.max(a.length, b.length);
-  let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    const current = [i];
-    for (let j = 1; j <= b.length; j++) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      current[j] = Math.min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost);
-    }
-    previous = current;
-  }
-  return previous[b.length];
-}
-
-export function closeNames(wanted: string, names: readonly string[], max = 5): string[] {
-  const target = wanted.toLowerCase();
-  const budget = Math.max(2, Math.floor(target.length / 3));
-  return names
-    .map((name) => {
-      const folded = name.toLowerCase();
-      const distance = levenshtein(target, folded);
-      const prefix = folded.startsWith(target) || target.startsWith(folded);
-      const related = prefix || folded.includes(target);
-      return { name, distance, prefix, related };
-    })
-    .filter((entry) => entry.related || entry.distance <= budget)
-    .sort((x, y) => Number(y.prefix) - Number(x.prefix) || x.distance - y.distance || x.name.localeCompare(y.name))
-    .slice(0, max)
-    .map((entry) => entry.name);
-}
+export { CLOSE_DRAIN_MS, closeNames, drainLanes, EXTENSION_INSTALL_TIMEOUT_MS, Lane, levenshtein, likePattern, loadExtensions, quoteIdentifier };
 
 const COMPARABLE_TYPE = /^(?!STRUCT|MAP|UNION|JSON|GEOMETRY|VARIANT)[^[\]]*$/;
 const NUMERIC_TYPE = /^(?:U?TINYINT|U?SMALLINT|U?INTEGER|U?BIGINT|U?HUGEINT|FLOAT|DOUBLE|REAL|DECIMAL\(|BIGNUM)/;
@@ -821,6 +786,20 @@ FROM ${from} AS dmz_source, dmz_range WHERE ${finite} GROUP BY 1 ORDER BY bin`;
     try { return await closing; } finally { if (this.closing === closing) this.closing = null; }
   }
 
+  async atRest(work: () => Promise<void>): Promise<boolean> {
+    if (this.barred) throw deleted();
+    // A killed server leaves a WAL: opening replays it, and the close below writes it into the file.
+    if (!this.state && existsSync(join(this.engine.folder(this.botId), `${DATA_DB_FILE}.wal`))) await this.open();
+    // What is running ends by itself; the close interrupts only what outlasts the drain.
+    const lanes = this.state ? (await this.state).lanes : null;
+    if (lanes) await drainLanes(Object.values(lanes), CLOSE_DRAIN_MS);
+    const turn = this.shut().then(async (shut) => { if (shut.closed) await work(); return shut; });
+    // What a reopen waits for (open), set before any statement can run again.
+    const waited = turn.catch((): DataShut => CLOSED);
+    this.closing = waited;
+    try { return (await turn).closed; } finally { if (this.closing === waited) this.closing = null; }
+  }
+
   private async closeOpen(open: Open): Promise<DataShut> {
     // Closing a connection with a statement in flight is undefined: interrupt first, then let the lanes drain.
     for (const lane of Object.values(open.lanes)) { try { lane.interrupt(); } catch { /* the drain below decides */ } }
@@ -938,6 +917,13 @@ class Engine implements DataEngine {
       this.databases.set(botId, db);
     }
     return db;
+  }
+
+  async atRest(botId: string, work: () => Promise<void>): Promise<boolean> {
+    while (this.held.has(botId)) await this.held.get(botId)!.catch(() => {});
+    let db = this.databases.get(botId);
+    if (!db) this.databases.set(botId, (db = new BotDb(botId, this)));
+    return db.atRest(work);
   }
 
   async withClosed(botId: string, work: () => Promise<void>): Promise<boolean> {

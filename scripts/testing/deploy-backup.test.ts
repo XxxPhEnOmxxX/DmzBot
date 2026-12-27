@@ -1,10 +1,13 @@
 // Every key, address and recipient here is made up for the test.
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+
+import { createDataEngine } from "../../server/data/engine.ts";
+import { startDataSnapshots } from "../../server/data/snapshot.ts";
 
 const DEPLOY = join(import.meta.dirname, "..", "..", "deploy");
 const BACKUP = join(DEPLOY, "backup.sh");
@@ -36,6 +39,12 @@ esac
 printf 'sqlite3 %s\\n' "$*" >> "$FAKE_LOG"
 [ "$1" = -bail ] && shift
 case $2 in '.backup "'*'"') out=\${2#.backup \\"}; cp "$1" "\${out%\\"}" ;; *) exit 64 ;; esac
+`,
+  dmzbot: `#!/bin/sh
+printf 'dmzbot %s\\n' "$*" >> "$FAKE_LOG"
+[ "$1 $2" = "data snapshot" ] || exit 64
+[ -z "$FAKE_SNAPSHOT_EXIT" ] || { echo "The database did not close, so it was not copied." >&2; exit "$FAKE_SNAPSHOT_EXIT"; }
+printf 'snapshot of '; cat "$3"
 `,
   age: `#!/bin/sh
 printf 'age %s\\n' "$*" >> "$FAKE_LOG"
@@ -125,6 +134,7 @@ function vm(params: Record<string, string> = {}, copyScript?: string) {
   return {
     root, install, data, backups, key, script,
     status,
+    env: base,
     backup: (extra: Record<string, string> = {}, args: string[] = []) => run(BACKUP, args, extra),
     restore: (args: string[], extra: Record<string, string> = {}, input?: string, cwd?: string) => run(RESTORE, args, extra, input, cwd),
     log: () => readFileSync(log, "utf8").trim().split("\n").filter(Boolean),
@@ -163,6 +173,70 @@ describe.skipIf(!posix)("deploy/backup.sh", () => {
     expect(machine.members(file), "the filesystem's own lost+found stays out").not.toContain("data/lost+found/");
     expect(readdirSync(machine.backups).sort(), "nothing in the clear is left beside the backups").toEqual([".lock", "daily", "weekly"]);
   });
+
+  // DuckDB locks a database the server has open, and a raw copy can catch a write halfway (2026-12-27-08).
+  it("takes each bot's DuckDB database from the running server, never the live file or its WAL", () => {
+    const machine = vm();
+    const db = ".dmzbot/bots/b1/data.duckdb";
+    put(join(machine.data, db), "live");
+    put(join(machine.data, `${db}.wal`), "half a write");
+    put(join(machine.data, "workspace", "data.duckdb"), "a bot's own file, which the server never opens");
+    expect(machine.backup({ DMZ_BACKUP_DAY: "2026-12-15" }).code).toBe(0);
+    expect(machine.log().filter((line) => line.startsWith("dmzbot "))).toEqual([`dmzbot data snapshot ${join(machine.data, db)}`]);
+    const members = machine.members(join(machine.backups, "daily", "dmzbot-2026-12-15.tar.age"));
+    expect(members).toContain(`databases/${db}`);
+    expect(members).toContain("data/workspace/data.duckdb");
+    expect(members.filter((name) => name.startsWith(`data/${db}`))).toEqual([]);
+
+    machine.writeKey();
+    const restored = machine.restore([join(machine.backups, "daily", "dmzbot-2026-12-15.tar.age"), "--identity-file", machine.key]);
+    expect(restored.code, restored.out).toBe(0);
+    expect(readFileSync(join(machine.data, db), "utf8")).toBe("snapshot of live");
+    expect(existsSync(join(machine.data, `${db}.wal`))).toBe(false);
+  });
+
+  it("writes nothing when a DuckDB database cannot be copied", () => {
+    const machine = vm();
+    put(join(machine.data, ".dmzbot", "bots", "b1", "data.duckdb"), "live");
+    const result = machine.backup({ FAKE_SNAPSHOT_EXIT: "1" });
+    expect(result.code).toBe(1);
+    expect(result.out).toContain("did not close");
+    expect(daily(machine)).toEqual([]);
+    expect(readFileSync(join(machine.status, "last"), "utf8")).toContain("result=failed");
+  });
+
+  // The whole way: backup.sh, the real dmzbot command, a server holding the database open, and restore.sh.
+  it("restores a database that was open in the server while it was backed up", async () => {
+    const machine = vm();
+    const dataDir = join(machine.data, ".dmzbot");
+    const botFolder = (id: string) => join(dataDir, "bots", id);
+    const socket = { DMZ_TUNNEL_SOCKET: join(machine.root, "state", "http.sock") };
+    put(join(machine.root, "bin", "dmzbot"), `#!/bin/sh\nprintf 'dmzbot %s\\n' "$*" >> "$FAKE_LOG"\nexec "${process.execPath}" "${join(import.meta.dirname, "..", "..", "server", "dmzbot.ts")}" "$@"\n`);
+    const engine = createDataEngine({ dataDir, botFolder });
+    const server = startDataSnapshots({ engine, dataDir, env: socket })!;
+    try {
+      const open = await engine.forBot("b1");
+      await open.run("CREATE TABLE t AS SELECT 41 AS n", { connection: "bot" });
+      const code = await new Promise<number | null>((done) => {
+        spawn("bash", [BACKUP], { env: { ...machine.env, ...socket, DMZ_BACKUP_DAY: "2026-12-15" }, stdio: ["ignore", "ignore", "inherit"] }).on("close", done);
+      });
+      expect(code).toBe(0);
+      expect(machine.log()).toContain(`dmzbot data snapshot ${join(botFolder("b1"), "data.duckdb")}`);
+      await open.run("UPDATE t SET n = 0", { connection: "bot" });
+    } finally {
+      server.close();
+      await engine.closeAll();
+    }
+    machine.writeKey();
+    const restored = machine.restore([join(machine.backups, "daily", "dmzbot-2026-12-15.tar.age"), "--identity-file", machine.key]);
+    expect(restored.code, restored.out).toBe(0);
+    const after = createDataEngine({ dataDir, botFolder });
+    try {
+      expect((await (await after.forBot("b1")).run("SELECT n FROM t", { connection: "panel" })).rows).toEqual([[41]]);
+    } finally {
+      await after.closeAll();
+    }
+  }, 60_000);
 
   it("keeps 7 daily and 4 weekly backups, the weekly one being the last of its week", () => {
     const machine = vm();
