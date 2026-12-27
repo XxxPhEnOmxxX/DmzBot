@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createWaitRoutes, WAIT_MESSAGES } from "./routes/waits.ts";
 import type { FileStamp, PageResult, ProcessEntry } from "./wait-probes.ts";
-import { describeCondition, WaitManager, waitList, type NewWaitCondition, type WaitManagerOptions, type WaitNotice, type WaitRecord } from "./waits.ts";
+import { describeCondition, WAIT_CHAIN_MAX, WaitManager, waitList, type NewWaitCondition, type WaitManagerOptions, type WaitNotice, type WaitRecord } from "./waits.ts";
 
 const T0 = 1_800_000_000_000;
 const dirs: string[] = [];
@@ -81,6 +81,7 @@ function harness(options: Partial<WaitManagerOptions> = {}) {
       followUp: h.followUp,
       showCard: h.showCard,
       settleCard: h.settleCard,
+      personWroteSince: () => false,
       ...options,
     });
     return h.manager;
@@ -90,6 +91,53 @@ function harness(options: Partial<WaitManagerOptions> = {}) {
 }
 
 describe("WaitManager", () => {
+  describe("a chain of waits, each set by the continuation of the one before", () => {
+    const next = (h: ReturnType<typeof harness>, continuation: boolean, threadId = "t-1") =>
+      h.manager.create({ botId: "bot-1", threadId, label: "the report", condition: { kind: "file_exists", path: "/x" }, followUp: "Wait again.", continuation });
+    async function fire(h: ReturnType<typeof harness>) {
+      h.stamp = { size: 1, mtimeMs: 1 };
+      h.advance(60_000);
+      await h.manager.tick();
+      h.stamp = null;
+    }
+    async function chain(h: ReturnType<typeof harness>, length: number) {
+      for (let link = 0; link < length; link++) {
+        expect((await next(h, link > 0)).state).toBe("created");
+        await fire(h);
+      }
+      expect(h.followUp).toHaveBeenCalledTimes(length);
+    }
+
+    it(`stops after ${WAIT_CHAIN_MAX} with nobody writing, but not in another chat or for a person's own request`, async () => {
+      const h = harness();
+      await chain(h, WAIT_CHAIN_MAX);
+      expect(await next(h, true)).toEqual({ state: "refused", status: 409, error: expect.stringContaining(`more than ${WAIT_CHAIN_MAX} waits in a row`) });
+      expect(h.manager.all()).toEqual([]);
+      expect((await next(h, true, "t-2")).state).toBe("created");
+      expect((await next(h, false)).state).toBe("created");
+    });
+
+    it("counts what the continuation's own tool call asks for", async () => {
+      const h = harness();
+      await chain(h, WAIT_CHAIN_MAX);
+      const json = vi.fn();
+      await createWaitRoutes({ waits: h.manager })({
+        method: "POST", path: "/api/internal/waits", res: {} as never, json, botId: "bot-1", threadId: "t-1",
+        readBody: async () => ({ label: "the report", kind: "file_exists", path: "/x", follow_up: "Wait again." }),
+        sourceRefusal: () => null, continuationAllowed: () => true, hostRefusal: () => null, peer: () => null,
+      });
+      expect(json).toHaveBeenCalledWith(expect.anything(), 409, { error: expect.stringContaining("waits in a row") });
+    });
+
+    it("starts counting again once a person writes", async () => {
+      let wroteAt = 0;
+      const h = harness({ personWroteSince: (_threadId, since) => wroteAt > since });
+      await chain(h, WAIT_CHAIN_MAX);
+      wroteAt = h.now();
+      expect((await next(h, true)).state).toBe("created");
+    });
+  });
+
   it.each([
     ["ended", ""], ["new generation", ""], ["different run", ""],
     ["ended", "done"], ["new generation", "done"], ["different run", "done"],
@@ -234,7 +282,7 @@ describe("WaitManager", () => {
   it("refuses a program wait where this computer can't list its programs, and keeps one whose later listing fails", async () => {
     const h = harness();
     const processes = vi.fn(async (): Promise<ProcessEntry[]> => { throw new Error("spawn ps ENOENT"); });
-    h.manager = new WaitManager({ file: h.file, now: h.now, probes: { processes }, sourceAlive: () => true, botBusy: () => false, post: h.post, followUp: h.followUp, showCard: h.showCard, settleCard: h.settleCard });
+    h.manager = new WaitManager({ file: h.file, now: h.now, probes: { processes }, sourceAlive: () => true, botBusy: () => false, personWroteSince: () => false, post: h.post, followUp: h.followUp, showCard: h.showCard, settleCard: h.settleCard });
     expect(await h.create({ kind: "process_gone", process: "make" })).toEqual({ state: "refused", status: 400, error: "This computer can't list its programs, so a program wait can't work here. Wait for a file or a page instead." });
     expect(h.manager.owners()).toEqual([]);
     processes.mockResolvedValueOnce([{ pid: 1, name: "make" }]);

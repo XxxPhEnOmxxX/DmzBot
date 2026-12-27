@@ -486,6 +486,60 @@ describe("a run left waiting for the person", () => {
     expect(h.interruptedTurns).toEqual([{ botId: "maus-1", threadId: "thread-1" }]);
   });
 
+  it("tells the responsible once, until the question changes, when the next occurrence replaces a run that asked one", async () => {
+    const h = harness(monday);
+    const told: Array<[string | undefined, string | undefined]> = [];
+    h.options.onRunFailed = (run, alert) => told.push([run.threadId, alert?.detail]);
+    let manager = h.manager;
+    const routine = manager.create({ ...daily, schedule: { type: "interval", everyMinutes: 40, anchorAt: monday } });
+    const first = routine.nextRunAt!, replaced = "Stopped: its question was still unanswered when the next run was due";
+    /** One occurrence starts, and its run asks `words` five minutes on; the next one then replaces it, within the hour. */
+    const occurrence = async (n: number, words?: string) => {
+      h.setNow(first + minutes(40 * n)); await manager.tick();
+      await expect.poll(() => h.started.length).toBe(n + 1);
+      if (!words) return;
+      h.setNow(first + minutes(40 * n + 5));
+      manager.handleRuntimeEvent({ ...event(`thread-${n + 1}`), type: "request.opened", requestId: `q${n}`, requestType: "question", tool: "ask_user", summary: words });
+    };
+    await occurrence(0, "Which account should I use?");
+    expect(told).toEqual([]);
+    await occurrence(1, "Which account should I use?");
+    expect(told).toEqual([["thread-1", replaced]]);
+    // The run itself stays as a replaced one: no failure that would space the routine out.
+    expect(realRuns(manager.listRuns()).find((run) => run.threadId === "thread-1")).toMatchObject({ status: "cancelled", error: ROUTINE_SUPERSEDED });
+    await occurrence(2, "Which folder should I use?");
+    expect(told).toHaveLength(1);
+    await occurrence(3);
+    expect(told.at(-1)).toEqual(["thread-3", replaced]);
+    // A run that ends well closes the matter: the same question asked later is news again.
+    manager.handleRuntimeEvent({ ...event("thread-4"), type: "turn.completed", ok: true });
+    await occurrence(4, "Which folder should I use?");
+    await occurrence(5);
+    expect(told.map(([threadId]) => threadId)).toEqual(["thread-1", "thread-3", "thread-5"]);
+    // What was told outlives a restart.
+    manager.handleRuntimeEvent({ ...event("thread-6"), type: "turn.completed", ok: false, stopReason: "refusal" });
+    told.length = 0;
+    manager = new RoutineManager(h.options);
+    await occurrence(6, "Which folder should I use?");
+    await occurrence(7);
+    expect(realRuns(manager.listRuns()).find((run) => run.threadId === "thread-7")).toMatchObject({ status: "cancelled", error: ROUTINE_SUPERSEDED });
+    expect(told).toEqual([]);
+  });
+
+  it.each(["an approval", "a question in a turn a person typed"] as const)("says nothing when the replaced run waited for %s", async (what) => {
+    const h = harness(monday);
+    if (what !== "an approval") h.options.personTurn = () => true;
+    const routine = h.manager.create({ ...daily, schedule: { type: "interval", everyMinutes: 40, anchorAt: monday } });
+    const first = routine.nextRunAt!;
+    h.setNow(first); await h.manager.tick();
+    h.setNow(first + minutes(5));
+    if (what === "an approval") ask(h, "thread-1");
+    else h.manager.handleRuntimeEvent({ ...event("thread-1"), type: "request.opened", requestId: "q1", requestType: "question", tool: "ask_user", summary: "Which account should I use?" });
+    h.setNow(first + minutes(40)); await h.manager.tick();
+    expect(realRuns(h.manager.listRuns()).at(-1)).toMatchObject({ status: "cancelled", error: ROUTINE_SUPERSEDED });
+    expect(h.failed).toEqual([]);
+  });
+
   it.each(["deleted", "paused", "rescheduled"] as const)("starts nothing from a routine %s while its unanswered run is being replaced", async (change) => {
     const h = harness(monday);
     const routine = h.manager.create({ ...daily, schedule: { type: "interval", everyMinutes: 60, anchorAt: monday } });

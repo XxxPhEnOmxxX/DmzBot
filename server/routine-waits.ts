@@ -3,6 +3,8 @@
 // prompts stay the only gates.
 import type { RuntimeEvent } from "../shared/runtime-events.ts";
 import { redactSecretsInText } from "./redact.ts";
+import { ROUTINE_SUPERSEDED } from "./routine-execution.ts";
+import { failureShape } from "./routine-outcomes.ts";
 import type { RoutineRun } from "./routines.ts";
 
 type Opened = RuntimeEvent & { type: "request.opened" };
@@ -100,6 +102,20 @@ export function questionDeadline(run: Pick<RoutineRun, "asked">): number | null 
   const asked = run.asked;
   const times = asked ? [asked, ...(asked.pending ?? [])].flatMap((ask) => (ask.at === undefined ? [] : [ask.at])) : [];
   return times.length ? Math.min(...times) + QUESTION_WAIT_MS : null;
+}
+
+const questionsIn = (run: Pick<RoutineRun, "asked">): string =>
+  run.asked ? [run.asked, ...(run.asked.pending ?? [])].filter((ask) => !ask.approval).map((ask) => failureShape(ask.subject)).sort().join("\n") : "";
+
+/** What its responsible hears of a run that the routine's next occurrence replaced with a question still open. */
+export const QUESTION_REPLACED = "Stopped: its question was still unanswered when the next run was due";
+
+/** False while the last run replaced this way asked the same, with none that ended well since: its responsible knows already. */
+export function replacedQuestionIsNews(runs: readonly RoutineRun[], run: RoutineRun): boolean {
+  const last = runs.filter((other) => other.id !== run.id && other.routineId === run.routineId && other.botId === run.botId
+    && (other.status === "completed" || (other.error === ROUTINE_SUPERSEDED && questionsIn(other) !== "")))
+    .reduce<RoutineRun | undefined>((latest, other) => (latest && (latest.finishedAt ?? 0) > (other.finishedAt ?? 0) ? latest : other), undefined);
+  return last === undefined || last.status === "completed" || questionsIn(last) !== questionsIn(run);
 }
 
 /** Time the run has worked: waiting on the person never counts toward its limit. */
