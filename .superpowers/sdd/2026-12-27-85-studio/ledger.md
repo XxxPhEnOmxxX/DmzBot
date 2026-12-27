@@ -15,3 +15,22 @@
 - Dono desativado: quem gerencia bots vê o bot pessoal dele; se a pessoa não está na leitura, o bot fica sob a empresa e o dono não é nomeado.
 - Grupo pausado aparece como `paused` só para quem o gerencia, a mesma regra de `GET /api/org/units/:id/pause`.
 - `can.reason` leva o nome da permissão que falta, ou `manages-group`, `manages-bot`, `personal`. Em `move_bot` o destino só se julga ao soltar.
+
+## F3 — itens e origem
+
+- Vermelho: `server/studio/items.test.ts` falha por `./items.ts` inexistente. Depois, 14 testes verdes. Os testes de `bot-skills` e `resource-grants` seguem verdes sem alteração.
+- Extraídas das rotas: `botResources` (`resource-grants.ts`), `shownSkills` e `refusedSkills` (`bot-skills.ts`). `bot-memory.ts` não mudou: a rota já usa `memoryOverview`, que a leitura chama direto.
+- `readItems` devolve também `unavailable`, por família: assim uma família que falha não leva as outras.
+- Computador só a quem tem `bots.trust`, que é a permissão de `/api/team-computers`. O dono do bot sem ela não o vê, para a leitura não mostrar mais que as telas.
+- Liberado direto ao bot e deixado de fora por ele sai como próprio, com `state: "off"`; bloqueado é só o herdado.
+- Skill em todos os bots de uma pessoa, ou importada para o servidor, sai herdada sem `from`: não veio de um nó da árvore.
+- Memória é um item por arquivo de memória (o índice e os tópicos), só com o nome; o diário não entra.
+
+## F4 — ligações, automações e canais
+
+- Vermelho: os dois testes falham por módulo inexistente. Depois, 11 testes verdes.
+- `readLinks` e `readAutomations` recebem os nós já lidos: uma linha ou um item só sai com as pontas presentes. Uma ligação com pessoa fora dos grupos de quem lê não sai aqui, embora a lista atual a nomeie: vale "quem não vê uma ponta não recebe a linha".
+- O autor de um canal que perdeu a vista de um dos bots também deixa de vê-lo aqui, embora a lista atual o mostre: a leitura é mais estreita, nunca mais larga.
+- Canal entregue a um grupo dá item no grupo, não em cada bot: quem assume se decide na hora.
+- Quem só conversa com um bot recebe `items: "withheld"` e ainda assim as próprias rotinas nele: o aviso vale para o que o bot tem, não para o que é da pessoa.
+- `can` das ligações e dos canais sai vazio: nenhuma operação desta mudança os altera.
