@@ -4,6 +4,7 @@
 import { useLayoutEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { BotShow } from "./components/studio/BotNode";
+import { useStudioMoves } from "./components/studio/StudioMoves";
 import { StudioTopBar } from "./components/studio/StudioTopBar";
 import { StudioTreeView } from "./components/studio/StudioTreeView";
 import { useEscapeLayers } from "./components/studio/use-escape-layers";
@@ -38,7 +39,20 @@ function fixture() {
   if (scenario === "company") return { ...named, nodes: named.nodes.slice(0, 1), places: [], items: [], links: [] };
   return scenario === "missing" ? { ...named, items: named.items.filter(({ family }) => family !== "skill"), unavailable: ["skill"] } : named;
 }
-const view = fixture();
+const read = fixture();
+/** Whoever looks arranges everything and answers for every unit but the third. */
+const view = { ...read, nodes: read.nodes.map((node, at) => ({ ...node, can: [
+  ...(node.kind === "person" ? [] : [{ op: "arrange", allowed: true }]), ...(node.kind === "bot" ? [{ op: "move_bot", allowed: true }] : []),
+  ...(node.kind === "unit" || node.kind === "company" ? [at === 3 ? { op: "receive_bot", allowed: false, reason: "manages-group" } : { op: "receive_bot", allowed: true }] : []),
+] })) };
+const line = (family: string, text: string) => ({ family, meaning: "granted", text });
+const ANSWERS: Record<string, object> = {
+  "/api/studio/preview": { mark: "m", confirm: true, lines: ["Põe o bot no setor."], shown: [], gains: [line("mcp", "Passa a valer para o bot: as ferramentas de \"Planilha de títulos\"."), line("people", "Quem é do setor passa a conversar com o bot.")], losses: [line("app", "Deixa de valer para o bot: o app \"Agenda compartilhada\".")], hidden: true, stays: "O que foi dado ao próprio bot vai com ele.", undoable: true },
+  "/api/studio/apply": { change: "c1", undoable: true }, "/api/studio/changes/c1/undo": {},
+};
+const network = window.fetch.bind(window);
+window.fetch = (input, init) => (typeof input === "string" && ANSWERS[input] ? Promise.resolve(Response.json(ANSWERS[input])) : network(input, init));
+const still = () => () => {};
 const bots = new Map(view.nodes.filter(({ kind }) => kind === "bot").map(({ id, name }, at): [string, BotShow] => {
   const [state, line] = STATES[at % STATES.length]!;
   return [id, { bot: { id, name, color: MASCOT_COLOR_NAMES[at % MASCOT_COLOR_NAMES.length]!, threadId: id, messages: [], unread: false } as unknown as Bot, state, line }];
@@ -64,6 +78,7 @@ function Preview() {
   const tree = useMemo(() => buildTree(view), []);
   const [goTo, setGoTo] = useState<StudioTarget>();
   const { focus, selected, point, select, preview, selection } = useStudioFocus(tree);
+  const moves = useStudioMoves({ view, hold: still });
   useEscapeLayers({ preview, selection });
   useLayoutEffect(() => {
     Object.assign(window, { studioCamera: camera });
@@ -78,7 +93,7 @@ function Preview() {
       <output className="py-3 text-[12px]">{said}</output>
     </div>
     <div className="min-h-0 flex-1">
-      <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} work={WORK} focus={focus} selected={selected} onPoint={point} choice={choice} onChoice={setChoice} onChoose={({ key }) => select(key)} onOpen={({ name }) => setSaid(`chat: ${name}`)} goTo={goTo} onRetry={() => setSaid("retry")} onBackgroundClick={() => select(null)} />
+      <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} work={WORK} focus={focus} selected={selected} onPoint={point} choice={choice} onChoice={setChoice} onChoose={({ key }) => select(key)} onOpen={({ name }) => setSaid(`chat: ${name}`)} goTo={goTo} moves={moves} onRetry={() => setSaid("retry")} onBackgroundClick={() => select(null)} />
     </div>
   </main>;
 }

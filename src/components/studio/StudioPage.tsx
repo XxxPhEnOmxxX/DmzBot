@@ -25,6 +25,7 @@ import type { BotShow } from "./BotNode";
 import { BotWatch } from "./BotWatch";
 import { useStudioTalk } from "./StudioComposer";
 import { StudioTopBar } from "./StudioTopBar";
+import { useStudioMoves } from "./StudioMoves";
 import { StudioTreeView } from "./StudioTreeView";
 import { useEscapeLayers } from "./use-escape-layers";
 import { useStudioFocus } from "./use-studio-focus";
@@ -51,7 +52,7 @@ function useScope(): OpenedScope | null | undefined {
 /** The organisation, and what its bots are doing. `shown`: the map is on the screen, not under the conversation. */
 export function StudioPage({ shown, chatOpen }: { shown: boolean; chatOpen: boolean }) {
   const studio = useStudio(), scope = useScope();
-  const { view, status, reload } = studio;
+  const { view, status, reload, hold } = studio;
   if (!view) return <div role="region" aria-label={t("studio.map")} className="flex size-full items-center justify-center bg-app p-6">
     {status === "failed" ? <LoadFailed text={t("studio.failed")} onRetry={reload} className="max-w-sm" /> : <Loading data-studio-loading="" />}
   </div>;
@@ -60,7 +61,7 @@ export function StudioPage({ shown, chatOpen }: { shown: boolean; chatOpen: bool
     {!view.nodes.some(({ kind }) => kind === "bot") && <NoBots />}
     <div className="min-h-0 flex-1">
       {scope === undefined ? <div className="flex size-full items-center justify-center"><Loading data-studio-loading="" /></div>
-        : <StudioMap key={scope ? JSON.stringify([scope.environment, scope.person]) : ""} view={view} scope={scope} shown={shown} chatOpen={chatOpen} onRetry={reload} />}
+        : <StudioMap key={scope ? JSON.stringify([scope.environment, scope.person]) : ""} view={view} scope={scope} shown={shown} chatOpen={chatOpen} onRetry={reload} hold={hold} />}
     </div>
   </div>;
 }
@@ -73,7 +74,7 @@ function NoBots() {
   </div>;
 }
 
-function StudioMap({ view, scope, shown, chatOpen, onRetry }: { view: StudioView; scope: OpenedScope | null; shown: boolean; chatOpen: boolean; onRetry: () => void }) {
+function StudioMap({ view, scope, shown, chatOpen, onRetry, hold }: { view: StudioView; scope: OpenedScope | null; shown: boolean; chatOpen: boolean; onRetry: () => void; hold: () => () => void }) {
   const advanced = useAdvancedMode(), me = useViewerEmail(), person = me === undefined ? undefined : nodeId("person", me);
   const { bots, selectedId, connected } = useStoreSelector((state) => ({ bots: state.bots, selectedId: state.selectedId, connected: state.connected }), sameFields);
   const openTreeBot = useOpenTreeBot(), activity = useMapActivity(shown);
@@ -112,6 +113,7 @@ function StudioMap({ view, scope, shown, chatOpen, onRetry }: { view: StudioView
     return () => { leave(); if (timer !== undefined) { clearTimeout(timer); save(); } };
   }, [camera, scope]);
 
+  const moves = useStudioMoves({ view, hold });
   const [happenings] = useState(createHappenings);
   useEffect(() => { happenings.connected(connected); }, [happenings, connected]);
   const [states, setStates] = useState<ReadonlyMap<string, BotState>>(new Map());
@@ -173,7 +175,7 @@ function StudioMap({ view, scope, shown, chatOpen, onRetry }: { view: StudioView
     <div className="shrink-0 border-b border-hairline max-md:ps-11"><StudioTopBar tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={shows} links={view.links} choice={choice} onChoice={choose} onSelect={select} onGo={setGoTo} /></div>
     <div className="relative min-h-0 flex-1">
       <StudioTreeView view={view} camera={camera} look={look} bots={talk.bots} happenings={happenings} work={work} focus={focus} selected={selected} onPoint={point} person={person} choice={choice} onChoice={choose}
-        onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }) => select(key)} onOpen={(node) => { select(node.key); open(node); }} onRetry={onRetry} goTo={goTo} onBackgroundClick={() => select(null)} />
+        onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }) => select(key)} onOpen={(node) => { select(node.key); open(node); }} onRetry={onRetry} goTo={goTo} moves={moves} onBackgroundClick={() => select(null)} />
       {talk.element}
     </div>
   </div>;

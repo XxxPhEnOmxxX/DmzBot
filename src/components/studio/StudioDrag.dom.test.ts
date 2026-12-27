@@ -1,0 +1,179 @@
+// @vitest-environment happy-dom
+import { createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { flushSync } from "react-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { StudioAction, StudioNode, StudioView } from "../../../shared/studio";
+import { setLocale } from "@/lib/i18n";
+import { setAdvancedMode } from "@/lib/interface-mode";
+import { createCamera, type Camera } from "@/lib/studio/camera";
+import { StudioTreeView } from "./StudioTreeView";
+import { useStudioMoves } from "./StudioMoves";
+
+const yes = (op: string): StudioAction => ({ op, allowed: true }), no = (op: string, reason: string): StudioAction => ({ op, allowed: false, reason });
+const node = (id: string, name: string, can: StudioAction[] = []): StudioNode => ({ id, kind: id.split(":")[0]!, name, can });
+const both = [yes("move_bot"), yes("arrange")], NONE: never[] = [];
+const view: StudioView = {
+  version: "1", root: "company", unavailable: [], items: [], links: [],
+  nodes: [node("company", "Aurora", [yes("arrange"), yes("receive_bot")]), node("unit:pay", "Contas a pagar", [yes("arrange"), yes("receive_bot")]), node("unit:tax", "Fiscal", [yes("arrange"), yes("receive_bot")]), node("unit:lab", "Ensaios", [no("arrange", "org.manage"), no("receive_bot", "manages-group")]),
+    node("bot:a", "Ana", both), node("bot:b", "Beto", both), node("bot:t", "Tais", both), node("person:rui", "Rui")],
+  places: [{ node: "unit:pay", parent: "company", side: "left", order: 0 }, { node: "unit:tax", parent: "company", side: "right", order: 1 }, { node: "unit:lab", parent: "company", side: "right", order: 2 },
+    { node: "bot:a", parent: "unit:pay", order: 0 }, { node: "bot:b", parent: "unit:pay", order: 1 }, { node: "person:rui", parent: "unit:pay", order: 2 }, { node: "bot:t", parent: "unit:tax", order: 0 }],
+};
+const PAY = "company/unit:pay", TAX = "company/unit:tax", LAB = "company/unit:lab", A = `${PAY}/bot:a`, B = `${PAY}/bot:b`, T = `${TAX}/bot:t`;
+const PREVIEW = { mark: "m1", confirm: true, lines: ["Puts Ana in Fiscal."], shown: [], gains: [], losses: [], hidden: false, undoable: true };
+
+let container: HTMLDivElement, root: Root, camera: Camera, chosen: string[], held: number, released: number, calls: { path: string; body: { operations?: unknown[] } }[];
+const happenings = { get: () => NONE, subscribe: () => () => {} }, bots = new Map(), choice = new Map(), hold = () => { held++; return () => { released++; }; };
+const elementRect = HTMLElement.prototype.getBoundingClientRect;
+function Page({ plain = false }: { plain?: boolean }) {
+  const moves = useStudioMoves({ view, hold });
+  return createElement("div", null,
+    createElement(StudioTreeView, { view, camera, look: "structure", bots, happenings, choice, onChoice() {}, onChoose: ({ key }) => { chosen.push(key); }, onOpen() {}, onRetry() {}, moves: plain ? undefined : moves }));
+}
+const one = (key: string) => container.querySelector<HTMLElement>(`[data-key="${key}"]`)!;
+/** The middle of a node on the screen. */
+const middle = (key: string, down = 0) => {
+  const { x, y, scale } = camera.get(), { left, top, width, height } = one(key).style;
+  return { clientX: x + (parseFloat(left) + parseFloat(width) / 2) * scale, clientY: y + (parseFloat(top) + parseFloat(height) / 2) * scale + down };
+};
+const settle = async () => { for (let turn = 0; turn < 10; turn++) await new Promise((resolve) => setTimeout(resolve, 0)); flushSync(() => {}); };
+const send = (type: string, on: EventTarget, at: { clientX: number; clientY: number }, more: PointerEventInit = {}) => flushSync(() => { on.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", button: 0, buttons: type === "pointerup" ? 0 : 1, ...at, ...more })); });
+const face = (key: string) => one(key).querySelector("button")!;
+function drag(key: string, to: { clientX: number; clientY: number }, more: PointerEventInit = {}) {
+  const from = middle(key);
+  send("pointerdown", face(key), from, more);
+  send("pointermove", face(key), { clientX: from.clientX + 8, clientY: from.clientY }, more);
+  send("pointermove", face(key), to, more);
+}
+const release = async (key: string, at: { clientX: number; clientY: number }) => { send("pointerup", face(key), at); flushSync(() => face(key).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }))); await settle(); };
+const ghost = () => container.querySelector<HTMLElement>("[data-studio-ghost]");
+const faded = () => [...container.querySelectorAll<HTMLElement>("[data-studio-node][data-dim]")].map(({ dataset }) => dataset.key);
+const menuItems = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+
+beforeEach(() => {
+  setLocale("en");
+  setAdvancedMode(true);
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  calls = [];
+  vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
+    if (path.startsWith("/api/studio/")) calls.push({ path, body: JSON.parse(String(init?.body ?? "{}")) as (typeof calls)[number]["body"] });
+    return new Response(JSON.stringify(path.endsWith("preview") ? PREVIEW : { change: "c1", undoable: true }), { status: 200, headers: { "content-type": "application/json" } });
+  }));
+  HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) { return this.matches("[data-studio-canvas]") ? new DOMRect(0, 0, 4000, 2000) : elementRect.call(this); };
+  camera = createCamera({ x: 2000, y: 1000, scale: 1 });
+  chosen = [];
+  held = released = 0;
+  container = document.body.appendChild(document.createElement("div"));
+  root = createRoot(container);
+  flushSync(() => root.render(createElement(Page)));
+});
+afterEach(() => {
+  flushSync(() => root.unmount());
+  container.remove();
+  HTMLElement.prototype.getBoundingClientRect = elementRect;
+  vi.unstubAllGlobals();
+});
+
+describe("dragging a node", () => {
+  it("between its siblings arranges it, and opens nothing", async () => {
+    const at = middle(B, 8), before = camera.get();
+    drag(A, at);
+    expect(container.querySelector("[data-studio-slot]")).not.toBeNull();
+    expect(calls).toEqual([]);
+    await release(A, at);
+    expect(calls).toEqual([{ path: "/api/studio/apply", body: { operations: [{ op: "arrange", node: "bot:a", parent: "unit:pay", after: "bot:b" }] } }]);
+    expect(chosen).toEqual([]);
+    expect(camera.get()).toEqual(before);
+    expect(ghost()).toBeNull();
+  });
+  it("onto another unit asks first, and shows it where it would go", async () => {
+    const at = middle(TAX);
+    drag(A, at);
+    expect(ghost()!.textContent).toContain("Fiscal");
+    expect(ghost()!.style.transform).toBe(`translate(${at.clientX}px, ${at.clientY}px)`);
+    await release(A, at);
+    expect(calls.map(({ path }) => path)).toEqual(["/api/studio/preview"]);
+    expect(document.querySelector("[role=dialog]")!.textContent).toContain("Move Ana to Fiscal?");
+    const landing = container.querySelector<HTMLElement>("[data-studio-landing]")!, { y, scale } = camera.get();
+    expect(landing.textContent).toBe("Ana");
+    expect(y + (parseFloat(landing.style.top) + parseFloat(landing.style.height)) * scale, "above the question").toBeLessThanOrEqual(2000 - 440);
+  });
+  it("follows the pointer from its first move, even a single one", () => {
+    const at = middle(TAX);
+    send("pointerdown", face(A), middle(A));
+    send("pointermove", face(A), at);
+    expect(ghost()!.style.transform).toBe(`translate(${at.clientX}px, ${at.clientY}px)`);
+    send("pointerup", face(A), at);
+  });
+  it("lights where it may go, and says why not elsewhere", async () => {
+    const at = middle(LAB);
+    drag(A, at);
+    expect(faded()).toContain(LAB);
+    for (const key of [TAX, T, PAY, B, "company"]) expect(faded()).not.toContain(key);
+    expect(ghost()!.textContent).toContain("You don't manage this group");
+    await release(A, at);
+    expect(calls).toEqual([]);
+    expect(faded()).toEqual([]);
+  });
+  it("is given up by Escape, and by letting go over nothing", async () => {
+    drag(A, middle(TAX));
+    const key = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    flushSync(() => { document.body.dispatchEvent(key); });
+    expect(key.defaultPrevented).toBe(true);
+    expect(ghost()).toBeNull();
+    await release(A, middle(TAX));
+    drag(A, { clientX: 3990, clientY: 1990 });
+    await release(A, { clientX: 3990, clientY: 1990 });
+    expect(calls).toEqual([]);
+    expect([held, released]).toEqual([2, 2]);
+  });
+  it("keeps the reading still while it lasts", () => {
+    send("pointerdown", face(A), middle(A));
+    expect(held).toBe(0);
+    send("pointermove", face(A), middle(TAX));
+    expect([held, released]).toEqual([1, 0]);
+    flushSync(() => root.unmount());
+    expect([held, released]).toEqual([1, 1]);
+    root = createRoot(container);
+  });
+  it("is still a click when it hardly moves", async () => {
+    const at = middle(A);
+    send("pointerdown", face(A), at);
+    send("pointermove", face(A), { clientX: at.clientX + 2, clientY: at.clientY });
+    await release(A, at);
+    expect(chosen).toEqual([A]);
+  });
+  it("moves the map instead for a finger, for who may not, and for what does not move", () => {
+    for (const [key, more, plain] of [[A, { pointerType: "touch" }, false], [`${PAY}/person:rui`, {}, false], [A, {}, true]] as const) {
+      flushSync(() => root.render(createElement(Page, { plain })));
+      const before = camera.get(), from = middle(key);
+      drag(key, { clientX: from.clientX + 60, clientY: from.clientY }, more);
+      expect(camera.get().x, key).not.toBe(before.x);
+      expect(ghost()).toBeNull();
+      send("pointerup", face(key), from, more);
+    }
+  });
+});
+
+describe("the menu of a node", () => {
+  const open = (key: string) => flushSync(() => { one(key).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 50, clientY: 50 })); });
+  it("opens by the context menu and by its button, with the same ways", async () => {
+    open(A);
+    expect(menuItems().map((one) => one.textContent)).toEqual(["Move to…", "Move up", "Move down"]);
+    flushSync(() => menuItems()[0]!.click());
+    expect(menuItems().map((one) => one.textContent)).toEqual(["Fiscal", "EnsaiosYou don't manage this group", "No group"]);
+    flushSync(() => menuItems()[0]!.click());
+    await settle();
+    expect(calls).toEqual([{ path: "/api/studio/preview", body: { operations: [{ op: "move_bot", bot: "a", group: "tax" }] } }]);
+    const button = one(PAY).querySelector<HTMLElement>("[data-studio-more]")!;
+    expect(button.tabIndex).toBe(-1);
+    flushSync(() => button.click());
+    expect(menuItems().map((one) => one.textContent)).toEqual(["Move up", "Move down", "Move to the other side"]);
+  });
+  it("is not there for who can do nothing with the node", () => {
+    open(`${PAY}/person:rui`);
+    expect(menuItems()).toEqual([]);
+    expect(one(`${PAY}/person:rui`).querySelector("[data-studio-more]")).toBeNull();
+  });
+});

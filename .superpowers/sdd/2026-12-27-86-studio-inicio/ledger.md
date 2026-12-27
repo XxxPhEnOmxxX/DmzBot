@@ -178,3 +178,18 @@
 - **No calendário** a coluna some junto com a lista, como a barra já fazia.
 - Conferido em Chrome: 1440 simples, 1024 avançado e 390. Foco volta ao botão quando a lista fecha com o foco dentro. Sem equipe na fixture: Arquivos da equipe só tem teste.
 - **Para a S15:** com a lista fechada por padrão, conferir os e2e que clicam nela: `automations-journey`, `new-group-chat-ui`, `published-apps-ui`, `room-feed-ui`, `thinking-timer-ui` e `scripts/verify-live-reply.ts`.
+
+## S12 — arrumar e mover
+
+- Vermelho visto por módulo inexistente em `drag`, `change-api`, `StudioMove.dom` e `StudioDrag.dom`. Dezessete erros plantados, todos pegos; três sobreviveram na primeira rodada e os testes foram reforçados.
+- **Destino permitido:** a leitura só dizia se o bot pode sair de onde está. O Chefe decidiu acrescentar `receive_bot` a cada setor e à empresa; a exec-85b o fez (#863). Sem a ação na leitura, o destino conta como permitido e a recusa aparece na prévia.
+- **Quem começa o gesto:** quem arruma o ramo ou move o bot. Nos outros nós, e com o dedo, arrastar continua movendo o mapa; o dedo tem o menu.
+- **Soltar:** vale o setor mais interno sob o ponteiro. Na empresa, tira o bot do setor. No vazio, onde já estava ou com Esc, nada acontece. Setor só muda de ordem e de lado; pô-lo dentro de outro é da 88.
+- **Ordem:** pessoas não se arrumam. Nos filhos da empresa a ordem é contada em cada lado, e o menu tem "Passar para o outro lado", para o gesto ter equivalente no teclado.
+- **Uma escrita por vez** em `use-studio-changes`: segundo clique não envia. "Cancelar" não vale enquanto se aplica, porque o pedido já saiu. Resposta de uma pergunta abandonada é descartada.
+- **A prévia** fica embaixo do mapa, sem bloqueá-lo; o fantasma no destino é trazido para a parte livre da tela.
+- **"Desfazer"** fica no alto do mapa, para não cobrir a barra de mensagem, por 10 s e espera enquanto o ponteiro ou o foco estão nele. Recusado, mostra as palavras do servidor.
+- **`hold`** vai do começo do arraste ao fim, e da pergunta à resposta.
+- **Menu:** botão direito, tecla de menu, Shift+F10 ou o botão "⋯", que aparece no nó selecionado, em foco ou sob o ponteiro, e sempre em tela de toque, como pede a guarda de toque. Destino proibido fica alcançável pelo teclado, com o motivo.
+- **Fica de fora:** o mapa não anda sozinho quando o arraste chega à borda; a roda funciona durante o gesto e o menu alcança qualquer setor.
+- **Instável, sem investigar por decisão do Chefe:** `TeamCanvas.gestures.dom.test.ts` (ArrowLeft) falhou uma vez num lote de 48 arquivos, na S4, e passou três vezes sozinho.
