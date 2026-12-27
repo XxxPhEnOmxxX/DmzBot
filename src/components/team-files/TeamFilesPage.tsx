@@ -8,7 +8,7 @@ import { relativeTime } from "@/lib/memory";
 import type { LocaleKey } from "@/locales";
 import { api, ApiError } from "@/state/api";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { TOOL_PAGE_TITLE, ToolPage, ToolPageActions, ToolPageHeader } from "../ToolPageShell";
+import { TOOL_PAGE_TITLE, ToolPage, ToolPageActions, ToolPageHeader, useBackFocus } from "../ToolPageShell";
 import { serverFetch } from "@/lib/relay-server";
 import { LoadFailed, Loading } from "../LoadFailed";
 
@@ -86,7 +86,7 @@ export function TeamFilesPage() {
   const [editing, setEditing] = useState<Editing>(null);
   const [name, setName] = useState("");
   const [preview, setPreview] = useState<Preview>(null);
-  const back = useRef<HTMLButtonElement>(null);
+  const back = useBackFocus();
   const picker = useRef<HTMLInputElement>(null);
   const loading = useRef<AbortController | null>(null);
   const lastQuota = useRef({ used: 0, cap: DEFAULT_CAP, uploadMax: DEFAULT_UPLOAD_MAX });
@@ -116,7 +116,6 @@ export function TeamFilesPage() {
   }, []);
   useEffect(() => { void load(folder); }, [folder, load]);
   useEffect(() => () => loading.current?.abort(), []);
-  useEffect(() => { back.current?.focus({ preventScroll: true }); }, []);
 
   const act = async (work: () => Promise<unknown>) => {
     setProblem(null);
@@ -173,7 +172,7 @@ export function TeamFilesPage() {
 
   return (
     <ToolPage label={t("teamFiles.title")}>
-      <ToolPageHeader backLabel={t("automations.back")} onBack={() => dispatch({ type: "leavePage" })} backRef={back}>
+      <ToolPageHeader backLabel={t("automations.back")} onBack={() => dispatch({ type: "leavePage" })} backRef={back} leavesPage>
         <h1 className={TOOL_PAGE_TITLE}>{t("teamFiles.title")}</h1>
         <ToolPageActions>
           <button type="button" className="ui-button" onClick={() => { setName(""); setEditing({ kind: "folder" }); }}><FolderPlus size={15} />{t("teamFiles.newFolder")}</button>

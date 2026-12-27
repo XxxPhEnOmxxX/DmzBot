@@ -38,5 +38,8 @@ export const PANEL_BESIDE_BOARD = "(min-width: 1024px)";
 /** Below Tailwind's md breakpoint: the phone layout, where the sidebar is a full-screen bot list. */
 export const PHONE_LAYOUT = "(max-width: 767.98px)";
 
+/** Where Tailwind's `max-md:` styles apply. It follows the browser's text size, which PHONE_LAYOUT does not. */
+export const BELOW_MD = "(width < 48rem)";
+
 /** A touch screen, the same test as styles.css's `touch:` variant. */
 export const TOUCH_SCREEN = "(hover: none), (pointer: coarse)";

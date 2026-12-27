@@ -240,7 +240,7 @@ it("says when the browser could not keep the draft", async () => {
 
 it("leaves room for the phone's drawer button", async () => {
   await open();
-  expect(button("Back to Automations")!.closest("header")!.className).toContain("pl-12 md:pl-4");
+  expect(button("Back to Automations")!.closest("header")!.className).toContain("pl-14 md:pl-4");
 });
 
 it("tells the board how much of it the panel covers, only where the panel is over it", async () => {

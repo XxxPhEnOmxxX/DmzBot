@@ -11,7 +11,7 @@ import { api, ApiError } from "@/state/api";
 import { useServerGrants } from "@/lib/use-permission";
 import { PublicLinksAdmin } from "../public-links/PublicLinksAdmin";
 import type { AppState } from "@/state/store";
-import { TOOL_PAGE_TITLE, ToolPage, ToolPageHeader } from "../ToolPageShell";
+import { TOOL_PAGE_TITLE, ToolPage, ToolPageHeader, useBackFocus } from "../ToolPageShell";
 import { PublishedAppCard, type DeleteProblem } from "./PublishedAppCard";
 import { chatOfApp, LocalAppsSection, SECTION_TITLE } from "./LocalAppsSection";
 import { LocalAppView } from "./LocalAppView";
@@ -57,7 +57,7 @@ function AppsList() {
   const saved = useLocalApps().apps;
   const nothingYet = apps?.length === 0 && saved?.length === 0;
   const [failed, setFailed] = useState(false);
-  const back = useRef<HTMLButtonElement>(null);
+  const back = useBackFocus();
   const loading = useRef<AbortController | null>(null);
 
   const load = useCallback(async () => {
@@ -76,7 +76,6 @@ function AppsList() {
     }
   }, []);
   useEffect(() => { void load(); return () => loading.current?.abort(); }, [load]);
-  useEffect(() => { back.current?.focus({ preventScroll: true }); }, []);
 
   const openUrl = (url: string) => void openExternalLink(url).catch(() => undefined);
   const openChat = (app: PublishedApp): boolean => {
@@ -103,7 +102,7 @@ function AppsList() {
 
   return (
     <ToolPage label={t("publishedApps.title")}>
-      <ToolPageHeader backLabel={t("automations.back")} onBack={() => dispatch({ type: "leavePage" })} backRef={back}>
+      <ToolPageHeader backLabel={t("automations.back")} onBack={() => dispatch({ type: "leavePage" })} backRef={back} leavesPage>
         <h1 className={TOOL_PAGE_TITLE}>{t("publishedApps.title")}</h1>
       </ToolPageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto" data-published-apps={apps ? apps.length : "loading"}>

@@ -6,7 +6,7 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { renameBurger, runBurgerIn, useSavedBurgers, type SavedWorkflow } from "@/lib/skill-burger";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { SidebarPopoverMenu } from "../SidebarPopoverMenu";
-import { TOOL_PAGE_TITLE, ToolPage, ToolPageHeader } from "../ToolPageShell";
+import { TOOL_PAGE_TITLE, ToolPage, ToolPageHeader, useBackFocus } from "../ToolPageShell";
 import { MiniBurger } from "./MiniBurger";
 import { RunWithInputs } from "./RunInputs";
 import { useBurgerRemoval } from "./SavedWorkflowsCard";
@@ -94,12 +94,11 @@ export function SkillBurgersPage() {
   const dispatch = useStoreDispatch();
   const { skills, error, refresh } = useSavedBurgers();
   const { removed, problem, remove, undo } = useBurgerRemoval();
-  const back = useRef<HTMLButtonElement>(null);
-  useEffect(() => { back.current?.focus({ preventScroll: true }); }, []);
+  const back = useBackFocus();
 
   return (
     <ToolPage label={t("skillBurger.list.title")}>
-      <ToolPageHeader backLabel={t("automations.back")} onBack={() => dispatch({ type: "leavePage" })} backRef={back}>
+      <ToolPageHeader backLabel={t("automations.back")} onBack={() => dispatch({ type: "leavePage" })} backRef={back} leavesPage>
         <h1 className={TOOL_PAGE_TITLE}>{t("skillBurger.list.title")}</h1>
       </ToolPageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto" data-skill-burgers={skills ? skills.length : "loading"}>

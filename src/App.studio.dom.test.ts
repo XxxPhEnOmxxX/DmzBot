@@ -154,3 +154,12 @@ it("on a phone leaves the app from the conversation of someone's only bot, until
   await show({ activeView: "chat" });
   expect(corner()).toBe("Back");
 });
+
+it("on a phone has one way back from a page, the corner's, with the focus on it", async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: /max-width|width </.test(query), addEventListener() {}, removeEventListener() {} }));
+  await show({ activeView: "routines" });
+  await vi.waitFor(() => expect(container.querySelector("[data-tour=automations-page]")).not.toBeNull(), { timeout: 20_000 });
+  const backs = [...container.querySelectorAll("button[aria-label=Back]")];
+  expect(backs).toEqual([container.querySelector("[data-phone-corner]")]);
+  expect(document.activeElement).toBe(backs[0]);
+}, 30_000);
