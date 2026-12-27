@@ -27,7 +27,7 @@ export function studioFixture(size: FixtureSize): StudioView {
   for (let at = 0; at < count; at++) {
     const person = nodeId("person", `p${at}`);
     nodes.push({ id: person, kind: "person", name: named(PEOPLE, at), can: [] });
-    places.push({ node: person, parent: unit(at), role: "manager" });
+    places.push({ node: person, parent: unit(at), role: "responsible" });
     if (at % 3 === 0) places.push({ node: person, parent: unit(at + 1), role: "member" });
   }
   for (let at = 0; nodes.length < size; at++) {

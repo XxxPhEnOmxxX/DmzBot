@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { StudioItem, StudioNode, StudioPlace, StudioView } from "../../../shared/studio";
 import { studioFixture } from "./fixtures";
-import { buildTree, ITEM, FAMILY, type StudioTree } from "./tree";
+import { buildTree, ITEM, FAMILY, isStructure, WITHHELD, type StudioTree } from "./tree";
 
 const node = (id: string, name = id): StudioNode => ({ id, kind: id.split(":")[0]!, name, can: [] });
 const item = (id: string, holder: string, family: string, name = id): StudioItem => ({ id, holder, family, name, meaning: "assigned", origin: { kind: "own" }, can: [] });
@@ -82,8 +82,8 @@ describe("the tree of the Studio", () => {
   it("splits the company's branches between the two sides when none is saved", () => {
     const tree = buildTree(studioFixture(300)), root = tree.nodes.get(tree.root)!;
     const weight = { left: 0, right: 0 };
-    for (const one of tree.nodes.values()) if (one.side && one.kind !== ITEM && one.kind !== FAMILY) weight[one.side]++;
-    const biggest = Math.max(...root.children.map((key) => [...tree.nodes.values()].filter((one) => one.key === key || one.key.startsWith(`${key}/`)).filter(({ kind }) => kind !== ITEM && kind !== FAMILY).length));
+    for (const one of tree.nodes.values()) if (one.side && isStructure(one.kind)) weight[one.side]++;
+    const biggest = Math.max(...root.children.map((key) => [...tree.nodes.values()].filter((one) => one.key === key || one.key.startsWith(`${key}/`)).filter(({ kind }) => isStructure(kind)).length));
     expect(Math.abs(weight.left - weight.right)).toBeLessThanOrEqual(biggest);
   });
 
@@ -103,6 +103,23 @@ describe("the tree of the Studio", () => {
     expect(families.map(({ name }) => name)).toEqual(["mcp", "skill"]);
     expect(families[0]!.children.map((key) => tree.nodes.get(key))).toMatchObject([{ id: "i4", kind: ITEM, name: "Calendar" }, { id: "i3", kind: ITEM, name: "Sheets" }]);
     expect(tree.places.has("i5")).toBe(false);
+  });
+
+  it("says under a bot that its resources are not for this person to see", () => {
+    const secret: StudioNode = { ...node("bot:x"), items: "withheld" };
+    const tree = buildTree({ ...view([secret, node("bot:y")], []), unavailable: ["skill"] });
+    expect(tree.nodes.get("company/bot:x")!.children.map((key) => tree.nodes.get(key)!.kind)).toEqual([WITHHELD]);
+  });
+
+  it("names the families that could not be read, on whoever could have them", () => {
+    const releases: StudioNode = { ...node("unit:a"), can: [{ op: "release_resource", allowed: true }] };
+    const other: StudioNode = { ...node("unit:b"), can: [{ op: "release_resource", allowed: false, reason: "connectors.manage" }] };
+    const tree = buildTree({ ...view([releases, other, node("bot:x"), node("person:rui")], [], [item("i1", "bot:x", "memory", "Notes")]), unavailable: ["event-channel", "link", "mcp", "skill"] });
+    const missing = (key: string) => tree.nodes.get(key)!.children.map((child) => tree.nodes.get(child)!).filter((one) => one.missing).map(({ name }) => name);
+    expect(missing("company/bot:x")).toEqual(["event-channel", "mcp", "skill"]);
+    expect(missing("company/unit:a")).toEqual(["mcp"]);
+    expect([missing("company/unit:b"), missing("company/person:rui")]).toEqual([[], []]);
+    expect(tree.nodes.get("company/bot:x")!.children.map((key) => tree.nodes.get(key)!.name)).toEqual(["event-channel", "mcp", "memory", "skill"]);
   });
 
   it("does not confuse ids that hold the separator", () => {

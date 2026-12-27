@@ -23,3 +23,19 @@
 - A pinça do trackpad no Safari chega por `gesturechange`, não por roda com Ctrl; é tratada à parte, por teste com evento simulado, sem prova em Safari real.
 - O canvas usa `overflow: clip`: com `hidden`, focar um nó fora da tela rolaria a caixa e soltaria o mapa da câmera.
 - Conferido também em Chrome real (página avulsa, fora do repositório): clique, arrasto pelo fundo e por um nó, roda, Ctrl com roda sem zoom da página, um dedo, pinça, soltar um dedo e foco fora da tela. Com 300 e 1.200 nós, 49 e 47 quadros por segundo numa máquina com carga 45 em 16 núcleos: indício, não a medição da S16.
+
+## S3 — nós e níveis de detalhe
+
+- Vermelho: `StudioTreeView.dom.test.ts` falhou por componente inexistente, lido antes de escrever os componentes. `detail.ts` foi escrito junto com o teste dele, antes de ver a falha; em troca, 12 erros plantados em `detail.ts`, `tree.ts` e nos componentes. Um passava (a âncora do nó clicado); o teste foi reforçado e os 12 são pegos.
+- **Texto de 12 px em todo nível:** o nó é escrito no tamanho do `DESIGN.md` e ampliado por `1 / menor zoom do nível`; `sizeAt` devolve o tamanho já ampliado. Perto do limite de cima do nível, o texto aparece até uns 1,9 vez maior.
+- **O que cada nível mostra:** 1, empresa e setores; 2, bots e pessoas por nome; 3, bot com avatar, estado e última linha; 4, os recursos do bot. Recursos soltos num setor só aparecem no nível 4 ou na visão Recursos. Família nunca abre sozinha.
+- **Abertura não depende do zoom entre setores;** o zoom só abre bots. "Seguir o zoom" é a escolha vazia. "Expandir tudo" abre setores, pessoas e bots, não as famílias; "retrair tudo" deixa só a empresa.
+- **Visões Ligações e Atividade não mostram recursos,** nem no avançado: a spec não diz, e ali eles competiriam com as linhas. Tipo desconhecido aparece só no avançado, com nome e ramo.
+- **Contagem no ramo recolhido:** em setor, sempre; em bot, do nível 3 em diante. No nível 2 o botão do bot só aparece com ele aberto.
+- **Teto de 200:** quando é alcançado, o nível desce um e só volta depois de aproximar 15% ou de o zoom pedir esse mesmo nível.
+- **Âncora:** ao trocar de nível, o ponto sob o cursor fica no mesmo lugar do nó mais próximo, ou do ancestral dele que ainda aparece. Ao abrir ou fechar, fica parado o nó clicado.
+- **A mais que o plano escreve:** nó `withheld` e `missing` em `tree.ts`. Família que não carregou aparece nos bots e, para ferramentas e apps, no setor ou na empresa só para quem pode liberar recursos ali. `StudioNodeFrame` e `BranchNote`, comuns aos nós.
+- `BotShow` recebe estado e palavra prontos. Os estados usam os nomes da S6; ligar `mascotOf`, `BotStateMark` e `Balloon` fica para quando ela estiver na `main`.
+- Conferido em Chrome real pela prévia `studio-preview.html`: 30, 300 e 1.200 nós, Marinho e Marfim, simples e avançado, 1440, 1024 e 390 px, português e inglês, nome de 80 letras, recurso oculto, família que não carregou e direção da direita para a esquerda.
+- **Para as próximas fatias:** (S5) "ver tudo" precisa da disposição do nível em que vai cair, pois o tamanho muda com o nível. (S4) as linhas da árvore e as áreas dos setores estão em `Ground`, dentro de `StudioTreeView`.
+- **A decidir pelo Chefe:** bot pessoal fica sob o nó da pessoa, que a spec manda nascer recolhido; o dono não vê o próprio bot de início.
