@@ -1,0 +1,113 @@
+// The one clock of the demands (ADR 0036): when a check is due, the server starts a turn of the bot that has the demand.
+// What is due in one line goes in one turn. The wake is written with the start of its execution (lifecycle.ts), so a stop
+// before it leaves the demand due and a stop after it does not repeat it.
+import type { Demand } from "../../shared/demands.ts";
+import { startDueTimer } from "../due-timer.ts";
+import { compareWaiting } from "../waiting-order.ts";
+import { byUrgency, WAKE_BATCH } from "./rules.ts";
+import type { DemandStore } from "./store.ts";
+import { wakePrompt, type WakeReason } from "./wake-prompt.ts";
+
+/** How long what could not be woken now (its bot is paused, its conversation busy, no place free) waits for another look. */
+export const WAKE_RETRY_MS = 15_000;
+/** A turn the server refused to start is asked for again this often, this many times; then it counts as a failed one. */
+export const WAKE_REFUSED_MS = 60_000;
+export const WAKE_TRIES = 60;
+
+export interface WakePlace { thread: string; room?: string }
+
+export interface DemandClockDeps {
+  demands: Pick<DemandStore, "list" | "nextCheckAfter">;
+  /** No execution of it goes on, and nothing it waits for is open. */
+  free(demand: Demand): boolean;
+  why(demand: string): WakeReason | undefined;
+  now(): number;
+  /** The bot, or a group it is in, is paused. */
+  held(bot: string): boolean;
+  /** The one place that asks whether the line is paused or a person took it over. */
+  heldLine(line: string): "paused" | "taken" | null;
+  /** The person it is for has an account and still reaches the bot. */
+  may(demand: Demand): boolean;
+  /** Where its turn runs: the line's conversation, opened when there is none. Null: it cannot be known now. */
+  place(demand: Demand): WakePlace | null;
+  busy(bot: string, place: WakePlace): boolean;
+  /** Every place the bot has for work is taken. */
+  full(bot: string, place: WakePlace): boolean;
+  /** Told of a line's first demand each time it finds no place. */
+  waiting(demand: Demand, place: WakePlace): void;
+  /** Starts the turn, whose execution carries `demands`; rejects when the server refused it. */
+  start(bot: string, place: WakePlace, prompt: string, demands: readonly Demand[]): Promise<void>;
+  /** The refusal is a pause or a busy conversation, which is waited for however long. */
+  waits(error: unknown): boolean;
+  stop(demand: Demand, reason: "access"): void;
+  failed(demands: string[]): void;
+  log(line: string): void;
+}
+
+export interface DemandClock { poke(): void; stop(): void }
+
+/** Security invariant: one turn acts for one person, and what came from outside shares none with what did not. */
+const whose = ({ person, origin }: Demand): string => JSON.stringify([person, origin.kind, origin.kind === "person" ? "" : origin.source, origin.kind === "routine" ? origin.ref ?? "" : ""]);
+
+const least = (values: readonly (number | null)[]): number | null => values.reduce<number | null>((min, value) => (value === null ? min : min === null ? value : Math.min(min, value)), null);
+
+export function createDemandClock(deps: DemandClockDeps): DemandClock {
+  const { demands, now } = deps;
+  const refused = new Map<string, { tries: number; until: number }>();
+  /** Something changed since the last look, so what is due is looked at now and not at the next retry. */
+  let changed = true, looked = 0;
+
+  async function wake(line: string, due: Demand[]): Promise<void> {
+    const at = now(), held = refused.get(line);
+    if (held && at < held.until) return;
+    const free = due.filter((one) => deps.free(one));
+    const bot = free[0]?.owner;
+    if (!bot || deps.held(bot) || deps.heldLine(line) !== null) return;
+    const reached = free.filter((one) => deps.may(one) || (deps.stop(one, "access"), false));
+    const allowed = reached.filter((one) => whose(one) === whose(reached[0]!)).slice(0, WAKE_BATCH);
+    const [first] = allowed, place = first && deps.place(first);
+    if (!place || deps.busy(bot, place)) return;
+    if (deps.full(bot, place)) return deps.waiting(first, place);
+    try {
+      await deps.start(bot, place, wakePrompt(allowed.map((demand) => { const why = deps.why(demand.id); return why ? { demand, why } : { demand }; })), allowed);
+      refused.delete(line);
+    } catch (error) {
+      if (deps.waits(error)) return;
+      const tries = (held?.tries ?? 0) + 1;
+      // Privacy: the refusal's words may name what the demand is about.
+      if (tries === 1) deps.log(`wake refused: ${error instanceof Error ? error.name : "error"}`);
+      if (tries < WAKE_TRIES) { refused.set(line, { tries, until: at + WAKE_REFUSED_MS }); return; }
+      refused.delete(line);
+      deps.failed(allowed.map(({ id }) => id));
+    }
+  }
+
+  async function look(): Promise<void> {
+    changed = false;
+    looked = now();
+    const lines = new Map<string, Demand[]>();
+    for (const demand of demands.list({ checkBy: looked })) {
+      // One a group has not given to a bot yet has no line to wake.
+      if (demand.line !== null) lines.set(demand.line, [...(lines.get(demand.line) ?? []), demand]);
+    }
+    const waiting = [...lines].map(([line, due]) => {
+      due.sort(byUrgency);
+      const dueAt = least(due.map((one) => one.dueAt));
+      return { line, due, id: due[0]!.id, since: least(due.map((one) => one.nextCheckAt))!, urgent: due.some((one) => one.urgent), ...(dueAt === null ? {} : { dueAt }) };
+    }).sort((a, b) => compareWaiting(a, b, looked));
+    for (const { line, due } of waiting) {
+      try { await wake(line, due); } catch (error) { deps.log(`wake failed: ${error instanceof Error ? error.name : "error"}`); }
+    }
+  }
+
+  const timer = startDueTimer({
+    run: look, now, retryMs: WAKE_RETRY_MS,
+    next: () => {
+      const at = now();
+      if (demands.list({ checkBy: at }, { limit: 1 }).length === 0) return demands.nextCheckAfter(at);
+      return changed ? at : least([looked + WAKE_RETRY_MS, demands.nextCheckAfter(at)]);
+    },
+    onError: (error) => { deps.log(`clock: ${error instanceof Error ? error.name : "error"}`); },
+  });
+  return { poke: () => { changed = true; timer.poke(); }, stop: timer.stop };
+}

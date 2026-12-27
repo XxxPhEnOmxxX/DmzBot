@@ -4,6 +4,7 @@
 import { isOrgPlan, OrgSetupError, type OrgSetupRequests } from "../org-setup-requests.ts";
 import type { OrgHost } from "../host/org-host.ts";
 import { OrgError } from "../identity/org.ts";
+import type { UserError } from "../user-errors.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
 
 export interface OrgTurn {
@@ -26,6 +27,8 @@ export interface InternalOrgDeps {
   turn(): OrgTurn;
   /** The internal block's own reader, which the gate and the routes after this one share: the request is read once. */
   readBody(): Promise<unknown>;
+  /** Why this turn may make no plan at all, whoever is in its conversation (server/host/line-writes.ts). */
+  closed?(plan: unknown): UserError | null;
   /** Records the refusal and tells the responsible (server/host/agent-denials.ts). */
   deny(turn: OrgTurn): void;
   changed(): void;
@@ -52,7 +55,7 @@ export function orgCatalog(org: OrgHost, person: string, bots: readonly { id: st
   });
 }
 
-export function createInternalOrgRoutes({ org, requests, turn, deny, changed, decided, readBody, bots }: InternalOrgDeps): RouteHandler {
+export function createInternalOrgRoutes({ org, requests, turn, closed, deny, changed, decided, readBody, bots }: InternalOrgDeps): RouteHandler {
   /** One group's current text or defaults, for a bot about to propose others (Q788). The bot's owner bounds it too (ADR 0012). */
   function readGroup(now: OrgTurn, reference: string, res: RouteContext["res"], json: RouteContext["json"], read: (person: string, unitId: string) => object) {
     if (!now.actor || now.unattended) {
@@ -82,6 +85,8 @@ export function createInternalOrgRoutes({ org, requests, turn, deny, changed, de
     }
     if (method !== "POST" || path !== "/api/internal/team-setup-requests") return PASS;
     const body = await readBody() as { plan?: unknown } | null;
+    const refused = closed?.(body?.plan);
+    if (refused) return void json(res, 403, refused);
     if (!isOrgPlan(body?.plan)) return PASS;
     const now = turn();
     if (!now.actor || now.unattended) {

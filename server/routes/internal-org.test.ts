@@ -17,7 +17,7 @@ import { createOrgSetupRequests } from "../org-setup-requests.ts";
 import { personKeyOf } from "../person-key.ts";
 import type { Message, Store } from "../store.ts";
 import { createChanges } from "../studio/changes.ts";
-import { createInternalOrgRoutes, type OrgTurn } from "./internal-org.ts";
+import { createInternalOrgRoutes, type InternalOrgDeps, type OrgTurn } from "./internal-org.ts";
 import { PASS, type RouteContext } from "./pass.ts";
 
 let identity: ReturnType<typeof temporaryIdentity>, dir: string;
@@ -31,10 +31,10 @@ function fixture() {
   const store = { messagesFor: () => messages, appendMessage: (_t: string, message: Partial<Message>) => { const made = { id: `m${messages.length}`, ...message } as Message; messages.push(made); return made; }, patchMessage: () => {} } as unknown as Pick<Store, "messagesFor" | "appendMessage" | "patchMessage">;
   const deny = vi.fn(), changed = vi.fn(), logged = vi.fn();
   const person = (email: string, profile = "member") => { const id = activePerson(identity.db, email, profile).id; return { id, key: personKeyOf(id), email }; };
-  const ask = (turn: Partial<OrgTurn> & { actor?: string }) => async (method: string, path: string, body?: unknown) => {
+  const ask = (turn: Partial<OrgTurn> & { actor?: string }, closed?: InternalOrgDeps["closed"]) => async (method: string, path: string, body?: unknown) => {
     const full: OrgTurn = { chief: false, unattended: false, owner: null, thread: "t1", botId: "b1", ...turn };
     const [path_, query] = path.split("?");
-    const handler = createInternalOrgRoutes({ org: host, requests: createOrgSetupRequests({ org: host, store, bots: { all: () => [], may: () => false, stage: () => {}, unstage: () => {}, place: () => {} }, changes: createChanges(identity.db), personId: (key) => createPeopleDirectory(identity.db).byKey(key)!.id, studio: () => null }), bots: () => [], turn: () => full, deny: () => deny(full.actor), changed, decided: logged, readBody: async () => body });
+    const handler = createInternalOrgRoutes({ org: host, requests: createOrgSetupRequests({ org: host, store, bots: { all: () => [], may: () => false, stage: () => {}, unstage: () => {}, place: () => {} }, changes: createChanges(identity.db), personId: (key) => createPeopleDirectory(identity.db).byKey(key)!.id, studio: () => null }), bots: () => [], turn: () => full, closed, deny: () => deny(full.actor), changed, decided: logged, readBody: async () => body });
     let answer: { status: number; body: any } | undefined;
     const out = await handler({ req: {} as IncomingMessage, res: {} as ServerResponse, url: new URL(`http://localhost${path_}${query ? `?${query}` : ""}`), path: path_!, method, auth: { kind: "turn" },
       json: ((_res: ServerResponse, status: number, said: unknown) => { answer = { status, body: said }; }) as RouteContext["json"], readBody: (async () => { throw new Error("the request is read once, by the internal block"); }) as RouteContext["readBody"] });
@@ -104,4 +104,13 @@ it("reads one group's current text to who manages it, with the bot's owner under
   expect((await read({ actor: gina.key }, "nowhere")).status).toBe(404);
   expect((await read({ actor: gina.key, unattended: true }, south)).status).toBe(403);
   expect(messages).toEqual([]);
+});
+
+it("makes no plan, of groups or of bots, where the conversation is closed to them", async () => {
+  const { host, person, ask } = fixture();
+  const boss = person("admin@x.test", "admin"), refusal = { error: "Not from here.", errorKey: "serverError.line.botChange" as const };
+  const bots = { plan: { reason: "asked", operations: [] } };
+  for (const body of [plan({ op: "create_group", name: "Sales" }), bots]) expect(await ask({ actor: boss.key }, () => refusal)("POST", "/api/internal/team-setup-requests", body)).toEqual({ status: 403, body: refusal });
+  expect(host.units()).toEqual([]);
+  expect(await ask({ actor: boss.key }, () => null)("POST", "/api/internal/team-setup-requests", bots), "a lead's plan goes on to its own route").toBe(PASS);
 });

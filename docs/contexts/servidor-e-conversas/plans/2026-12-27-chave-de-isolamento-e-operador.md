@@ -136,6 +136,10 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Emenda de 2026-12-27** (decidida pelo usuário, relatada pelo Chefe). Pergunta: “um bot que atende um canal de evento com permissão de gravar deve continuar podendo propor mudança nas próprias instruções a partir do que chegou num evento? Recomendo recusar só essa mudança.” Resposta, a esta e a outra pergunta apresentadas juntas: “todas as recomendações aí.”
   - `propose_profile` com `soul` é recusada também em linha `item`, com `serverError.line.instructions` (`profile` em `server/host/line-writes.ts`). O resto não muda.
   - **Teste:** com mandato de gravar, a frase do evento não chega às instruções do bot, nem num pedido que muda também o título; só o título é aceito.
+- **Emenda de 2026-12-27** (aprovada pelo Chefe, por delegação do usuário; mesma decisão, outros caminhos):
+  - `POST /api/internal/team-setup-requests` passa por `setup` em `server/host/line-writes.ts`, chamado em `server/routes/internal-org.ts`, antes do plano de grupos e do de bots.
+  - A origem é lida da linha que dá nome ao assunto, e não da conversa, para valer no trabalho repassado a outro bot.
+  - **Teste:** o plano com a frase do evento não muda o colega em `item`, e nada muda em `contact` e `group`; o colega que recebe trabalho de um contato não muda o próprio perfil nem propõe skill.
 
 ### P13 — Bot como autor na Atividade
 

@@ -3,7 +3,8 @@
 // group, or one taken out of its group, is `bots.manage`'s alone.
 // GET /api/org/units/:id/gains?bot=: what of the company the bot (one about to be created, without `bot`) would get by
 // entering that group, so the question asked before a move names it. For whoever may make the move. With `?parent=` the
-// move is of the whole group inside another: what its bots and those of the groups below would get.
+// move is of the whole group inside another: what its bots and those of the groups below would get. Security: `hidden` is all
+// that is said of what a bot gets when whoever asks may not read it (studio/impact.ts).
 import { z } from "zod";
 
 import type { AdminActionRow } from "../admin-activity.ts";
@@ -32,8 +33,9 @@ export interface BotUnitDeps {
   moved(person: string, bot: { id: string; name: string }, to: string | null, from: string | null): void;
   /** The resources, by name, that entering `to` would bring to a bot that is in `from`. */
   gains(botId: string, from: string | null, to: string): string[];
-  /** The same for every bot of `unitId` and of the groups below, were the group inside `parentId`. */
-  gainsUnder(unitId: string, parentId: string): string[];
+  /** The same for every bot of `unitId` and of the groups below, were the group inside `parentId`: by name for the bots
+   * this person reads, and for the others only that there is something. */
+  gainsUnder(auth: RequestAuth & { kind: "session" }, unitId: string, parentId: string): { gains: string[]; hidden: boolean };
   record(auth: RequestAuth, row: Omit<AdminActionRow, "at" | "actor">): void;
   /** Who reads what changed: views are forgotten and members' streams start again. */
   changed(): void;
@@ -59,7 +61,7 @@ export function createBotUnitRoutes(deps: BotUnitDeps): RouteHandler {
     if (parent !== null) {
       // Only who changes the structure moves a group.
       if (auth.kind !== "session" || !may(auth, "org.manage")) return json(res, 403, permissionRefusal("org.manage"));
-      return json(res, 200, { gains: deps.gainsUnder(unitId, parent) });
+      return json(res, 200, deps.gainsUnder(auth, unitId, parent));
     }
     if (id !== null && !bot) return json(res, 404, userError("serverError.bot.missing"));
     const from = bot?.unitId ?? null;
