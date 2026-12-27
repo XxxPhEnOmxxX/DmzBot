@@ -9,6 +9,13 @@ import { outcomesNewestFirst } from "./routine-outcomes.ts";
 import { weekRuns } from "./routine-recovery.ts";
 import { cloneSchedule } from "./routine-schedules.ts";
 import type { Routine, RoutineRun } from "./routines.ts";
+import { compareWaiting, type Waiting } from "./waiting-order.ts";
+
+/** The queued runs, the one to start first ahead. Runs that came at the same moment keep the order they are held in. */
+export function waitingRunIds(runs: readonly RoutineRun[], now: number): string[] {
+  const waiting = (run: RoutineRun): Waiting => ({ urgent: run.urgent, dueAt: run.dueAt, since: run.createdAt, id: "" });
+  return runs.filter((run) => run.status === "queued").sort((a, b) => compareWaiting(waiting(a), waiting(b), now)).map((run) => run.id);
+}
 
 export function cloneRun(run: RoutineRun): RoutineRun {
   return {

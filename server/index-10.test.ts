@@ -6,6 +6,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { api, BASE, drainSharedServer, FAKE_MCP_SERVER, fakeClaudeDump, home, mintTestCapability, readJsonFileWhenReady, releaseTurn, serverFetch, useIndexServer } from "./testing/index-fixture.ts";
 import { releaseMcpServers } from "./testing/mcp-release.ts";
+/** A person's main chat takes no slot: made another conversation, it leaves the bot's others as work that does. */
+const mainChatApart = async (botId: string) => {
+  const main = (await api("POST", `/api/bots/${botId}/tasks`, { title: "Main chat" })).body.task;
+  expect((await api("PATCH", `/api/bots/${botId}`, { mainThreadChoice: main.threadId })).status).toBe(200);
+};
+
 useIndexServer();
 
 describe("harness HTTP API", () => {
@@ -403,9 +409,7 @@ describe("harness HTTP API", () => {
         expect((await api("PATCH", "/api/config", { threads: { maxConcurrentPerBot: 1 } })).status).toBe(200);
         expect((await api("POST", `/api/bots/${bot.id}/setup-request`, { threadId: bot.threadId })).status).toBe(200);
         const holder = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Hold the slot" })).body.task;
-        // The bot's main thread is never at capacity, and it stays on the first conversation: make the holder main so the
-        // greeting's thread waits for the slot.
-        expect((await api("PATCH", `/api/bots/${bot.id}`, { mainThreadChoice: holder.threadId })).status).toBe(200);
+        await mainChatApart(bot.id);
         rmSync(fakeClaudeDump, { force: true });
         expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "hold the one slot", threadId: holder.threadId })).status).toBe(202);
         await readJsonFileWhenReady<Seen>(fakeClaudeDump, 15_000);
@@ -512,7 +516,7 @@ describe("harness HTTP API", () => {
       try {
         expect((await api("PATCH", "/api/config", { threads: { maxConcurrentPerBot: 1 } })).status).toBe(200);
         const holder = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Hold the slot" })).body.task;
-        expect((await api("PATCH", `/api/bots/${bot.id}`, { mainThreadChoice: holder.threadId })).status).toBe(200);
+        await mainChatApart(bot.id);
         rmSync(fakeClaudeDump, { force: true });
         expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "hold the one slot", threadId: holder.threadId })).status).toBe(202);
         await readJsonFileWhenReady(fakeClaudeDump, 15_000);
@@ -568,7 +572,7 @@ describe("harness HTTP API", () => {
         expect((await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).status).toBe(200);
         expect((await api("PATCH", "/api/config", { threads: { maxConcurrentPerBot: 1 } })).status).toBe(200);
         const holder = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Hold the slot" })).body.task;
-        expect((await api("PATCH", `/api/bots/${bot.id}`, { mainThreadChoice: holder.threadId })).status).toBe(200);
+        await mainChatApart(bot.id);
         rmSync(fakeClaudeDump, { force: true });
         expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "hold the one slot", threadId: holder.threadId })).status).toBe(202);
         await readJsonFileWhenReady<Seen>(fakeClaudeDump, 15_000);

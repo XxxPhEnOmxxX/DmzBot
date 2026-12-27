@@ -85,8 +85,15 @@ it("survives a real server crash: queued sends keep receipts, cancellation and u
     ].join("\n"), { mode: 0o700 });
     await api("PATCH", "/api/instances/claude", { cli: wrapper });
     await api("PATCH", "/api/config", { threads: { maxConcurrentPerBot: 1 } });
-    const bot = (await api("POST", "/api/bots", { name: "Durable follow-ups" }, 201)).bot;
-    const uncertain = (await api("POST", "/api/bots", { name: "Uncertain follow-up" }, 201)).bot;
+    // A person's main chat takes no slot: each bot gets one apart, so the first conversation is work that holds or waits.
+    const newBot = async (name: string) => {
+      const made = (await api("POST", "/api/bots", { name }, 201)).bot;
+      const main = (await api("POST", `/api/bots/${made.id}/tasks`, { title: "Main chat" }, 201)).task;
+      await api("PATCH", `/api/bots/${made.id}`, { mainThreadChoice: main.threadId });
+      return made;
+    };
+    const bot = await newBot("Durable follow-ups");
+    const uncertain = await newBot("Uncertain follow-up");
     const later = (await api("POST", `/api/bots/${uncertain.id}/tasks`, { title: "In-flight receipt" }, 201)).task;
     const worker = (await api("POST", "/api/bots", { name: "Channel worker" }, 201)).bot;
     const channel = (await api("POST", "/api/groups", {
@@ -103,9 +110,6 @@ it("survives a real server crash: queued sends keep receipts, cancellation and u
     writeFileSync(join(dataDir, `${bot.threadId}.gate`), "finish the first task");
     expect(await runControlDmz(["wait", "--bot", bot.id, "--task", bot.threadId], { env: fixture.auth!.env })).toMatchObject({ status: "settled" });
     const holder = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Hold the slot" }, 201)).task;
-    // The bot's main thread is never at capacity, and it stays on the first conversation: make the holder main so the
-    // first one waits for the slot.
-    await api("PATCH", `/api/bots/${bot.id}`, { mainThreadChoice: holder.threadId });
     await api("POST", `/api/bots/${bot.id}/messages`, { text: "Hold the slot", threadId: holder.threadId }, 202);
     await expect.poll(() => prompts(holder.threadId).length, { timeout: 15_000 }).toBe(1);
     const attachments = join(dataDir, "attachments");
@@ -129,7 +133,7 @@ it("survives a real server crash: queued sends keep receipts, cancellation and u
 
     // Stop revokes provider credentials before the provider reports completion;
     // it must still retire the already-dispatched queue receipt exactly once.
-    const stopped = (await api("POST", "/api/bots", { name: "Stopped follow-up" }, 201)).bot;
+    const stopped = await newBot("Stopped follow-up");
     const stoppedTask = (await api("POST", `/api/bots/${stopped.id}/tasks`, { title: "Stop this follow-up" }, 201)).task;
     await api("POST", `/api/bots/${stopped.id}/messages`, { threadId: stopped.threadId, text: "Hold capacity before Stop" }, 202);
     const stoppedBody = { threadId: stoppedTask.threadId, text: "Stop this dispatched follow-up", sendId: "stopped_bot_send_123456" };
@@ -172,10 +176,11 @@ it("survives a real server crash: queued sends keep receipts, cancellation and u
     };
     const ADA = { name: "Ada Member", id: personKeyOf(ada.person.id) };
     const adaBot = (await asAda("POST", "/api/bots", { name: "Ada follow-ups" }, 201)).bot;
+    const adaHolder = (await asAda("POST", `/api/bots/${adaBot.id}/tasks`, { title: "Hold the slot" }, 201)).task;
     const adaTask = (await asAda("POST", `/api/bots/${adaBot.id}/tasks`, { title: "Waiting for the slot" }, 201)).task;
-    // Her bot's main thread holds its one slot, so the second conversation's message waits in the durable queue.
-    await asAda("POST", `/api/bots/${adaBot.id}/messages`, { text: "Hold the slot", threadId: adaBot.threadId }, 202);
-    await expect.poll(() => prompts(adaBot.threadId).length, { timeout: 15_000 }).toBe(1);
+    // Work apart from her main chat holds the bot's one slot, so the other conversation's message waits in the durable queue.
+    await asAda("POST", `/api/bots/${adaBot.id}/messages`, { text: "Hold the slot", threadId: adaHolder.threadId }, 202);
+    await expect.poll(() => prompts(adaHolder.threadId).length, { timeout: 15_000 }).toBe(1);
     const adaBody = { text: "Ada's follow-up after the restart", threadId: adaTask.threadId, sendId: "ada_bot_send_123456" };
     const adaQueued = await asAda("POST", `/api/bots/${adaBot.id}/messages`, adaBody, 202);
     expect(adaQueued).toMatchObject({ queued: true, queueId: expect.any(String), reason: "capacity" });

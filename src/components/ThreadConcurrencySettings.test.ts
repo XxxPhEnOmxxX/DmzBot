@@ -10,12 +10,12 @@ vi.mock("@/state/store", () => ({
 }));
 
 describe("ThreadConcurrencySettings", () => {
-  it("shows three until the first answer arrives, and offers one through sixteen", () => {
+  it("shows three until the first answer arrives, and offers one through twenty", () => {
     fixture.limit = undefined;
     const markup = renderToStaticMarkup(createElement(ThreadConcurrencySettings));
     expect(markup).toContain('value="3" selected=""');
-    expect(markup.match(/<option /g)).toHaveLength(16);
-    expect(markup).toContain('value="16"');
+    expect(markup.match(/<option /g)).toHaveLength(20);
+    expect(markup).toContain('value="20"');
     expect(markup).toContain("Extra messages queue until a slot opens.");
     expect(markup).toContain("Maximum running threads per bot");
   });
