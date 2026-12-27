@@ -6,12 +6,12 @@ Contratos usados, sem alteração: a [leitura e as operações da 85](../../serv
 
 ## Decisões tomadas na aprovação
 
-2026-12-27. O grilling não respondia a cinco pontos. O Chefe decidiu todos pela recomendação, por delegação; o usuário não respondeu a cada um, e as decisões são relatadas a ele na entrega.
+2026-12-27. O grilling não respondia a cinco pontos. O Chefe decidiu todos pela recomendação, por delegação; o usuário não respondeu a cada um, e as decisões são relatadas a ele na entrega. A exceção é a P2, que ele confirmou no mesmo dia.
 
 | Nº | Decisão |
 | --- | --- |
 | P1 | A trilha é feature. |
-| P2 | As telas do mapa atual (`TeamMapPage`, `TeamCanvas`, os módulos só delas e os testes; lista no plano, S15) saem na S15, só com a matriz de paridade abaixo cumprida (S13 verde). Dois mapas divergiriam, e a Q1 já diz que o Studio é o mapa evoluído no lugar. |
+| P2 | As telas do mapa atual (`TeamMapPage`, `TeamCanvas`, os módulos só delas e os testes; lista no plano, S15) saem na S15, só com a matriz de paridade abaixo cumprida (S13 verde). Dois mapas divergiriam, e a Q1 já diz que o Studio é o mapa evoluído no lugar. **Confirmada pelo usuário em 2026-12-27.** Pergunta do Chefe: “posso apagar os arquivos do mapa antigo na penúltima fatia da 86, depois que o teste de paridade provar que o Studio cobre tudo o que o mapa faz hoje?” Resposta: “Sim, pode.” |
 | P3 | O texto da seção "Emendas ao DESIGN.md" está aprovado. Ele entra junto com o código, não antes. |
 | P4 | O simples mostra empresa, setores, bots e pessoas, com as visões Estrutura e Atividade; os recursos aparecem como resumo no bot em foco. O avançado mostra tudo, com as quatro visões. |
 | P5 | Com a linha única, o "+" sai do cabeçalho do chat. "Nova conversa" e "Outras conversas" ficam no menu "⋯", nos dois modos; ⌘T continua. Quem ligou as abas de conversa em Recursos continua com elas. |
