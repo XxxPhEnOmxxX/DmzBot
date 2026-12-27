@@ -105,7 +105,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
   });
   const arranging = arrangeFamily({ layout: identity.studio.layout, tree: (viewer) => readStructure(viewer, studio), transaction: host.transaction, language });
   forBots({
-    family: arranging,
+    family: arranging, impact,
     /** Security: a person who asks through a bot has no session here, so what they read and may do is their profile's as it
      * is now. It serves what they read alone, and nobody inactive has one. */
     viewer(key) {

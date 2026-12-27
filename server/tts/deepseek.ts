@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { DEEPSEEK_VOICES, type DeepSeekVoice } from "../../shared/deepseek-voice.ts";
 import type { Audio, Voice } from "./elevenlabs.ts";
+import { oggOpusSeconds } from "./ogg-opus.ts";
 
 const API = (process.env.DMZ_DEEPSEEK_SPEECH_API || "https://api.deepseek.com/v1").replace(/\/+$/, "");
 /** DeepSeek TTS takes at most 10,000 characters; at four UTF-8 bytes each that stays under its 64 KiB body limit. */
@@ -171,14 +172,22 @@ export async function synthesize(text: string, voiceId: string, key: string, sig
   return { bytes, mime: "audio/wav" };
 }
 
+/** The audio as DeepSeek ASR takes it, 16-bit PCM WAV or Ogg Opus, by what the bytes are; undefined for any other. */
+export function asrAudio(audio: Uint8Array): { seconds: number; mime: string; name: string } | undefined {
+  const wav = readWav(audio);
+  if (wav) return wav.format === 1 && wav.bitsPerSample === 16 ? { seconds: wav.seconds, mime: "audio/wav", name: "speech.wav" } : undefined;
+  const seconds = oggOpusSeconds(audio);
+  return seconds === undefined ? undefined : { seconds, mime: "audio/ogg", name: "speech.ogg" };
+}
+
 export async function transcribe(audio: Uint8Array, key: string, signal?: AbortSignal): Promise<string> {
   if (!key) throw new DeepSeekSpeechError("Add a DeepSeek API key in Settings → AI → Other services to dictate with DeepSeek.", 409);
   if (audio.byteLength > ASR_MAX_BYTES) throw new DeepSeekSpeechError("DeepSeek hears at most 8 MiB of audio at once.", 413);
-  const wav = readWav(audio);
-  if (!wav || wav.format !== 1 || wav.bitsPerSample !== 16) throw new DeepSeekSpeechError("DeepSeek needs a 16-bit PCM WAV recording.", 400);
-  if (wav.seconds > ASR_MAX_SECONDS) throw new DeepSeekSpeechError(`DeepSeek hears at most ${ASR_MAX_SECONDS} seconds at once.`, 413);
+  const heard = asrAudio(audio);
+  if (!heard) throw new DeepSeekSpeechError("DeepSeek needs a 16-bit PCM WAV or Ogg Opus recording.", 400);
+  if (heard.seconds > ASR_MAX_SECONDS) throw new DeepSeekSpeechError(`DeepSeek hears at most ${ASR_MAX_SECONDS} seconds at once.`, 413);
   const form = new FormData();
-  form.append("file", new Blob([audio as Uint8Array<ArrayBuffer>], { type: "audio/wav" }), "speech.wav");
+  form.append("file", new Blob([audio as Uint8Array<ArrayBuffer>], { type: heard.mime }), heard.name);
   const response = await request("/tools/asr", {
     method: "POST",
     headers: { authorization: `Bearer ${key}`, accept: "application/json" },

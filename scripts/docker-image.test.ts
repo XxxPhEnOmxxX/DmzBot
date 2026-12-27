@@ -52,6 +52,11 @@ afterEach(() => {
 });
 
 describe("container images", () => {
+  it("gives the server what converts audio, and proves at build that it writes Opus", () => {
+    const step = chain("server").find((each) => each.op === "RUN" && /apt-get install[^&]*\bffmpeg\b/.test(each.args));
+    expect(step?.args).toMatch(/--no-install-recommends ffmpeg .*rm -rf \/var\/lib\/apt\/lists\/\* .*ffmpeg [^&]*-c:a libopus/);
+  });
+
   it("gives the self-hosted server the bots' sandbox and says it is a server", () => {
     const server = chain("server");
     expect(server.some((step) => step.op === "RUN" && /apt-get install[^&]*\bbubblewrap\b[^&]*\bsocat\b/.test(step.args) && step.args.includes("bwrap --version") && step.args.includes("perl -e"))).toBe(true);
