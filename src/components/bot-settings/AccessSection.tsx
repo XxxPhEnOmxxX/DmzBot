@@ -37,6 +37,8 @@ import type { ConnectorScope, ConnectorScopes } from "../../../shared/connector-
 import type { ConnectorAccount } from "@/lib/connector-status";
 import type { useBotSettingsDerived } from "./useBotSettingsDerived";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { useReloadWebhooks } from "@/state/reload-routines";
+import { LoadFailed, Loading } from "../LoadFailed";
 
 /**
  * Claude keeps sessions per project folder, so the server pins each task's folder on its first turn. PATCHed directly,
@@ -583,7 +585,7 @@ export function AccessSection({
   hideToolSelection?: boolean;
 }) {
   const { draft } = useBotEditor();
-  const state = useStoreSelector((s) => ({ config: s.config, instances: s.instances, webhooks: s.webhooks }), sameFields), dispatch = useStoreDispatch();
+  const state = useStoreSelector((s) => ({ config: s.config, instances: s.instances, webhooks: s.webhooks, webhooksLoadState: s.webhooksLoadState }), sameFields), dispatch = useStoreDispatch();
   const {
     patch,
     canUseConnectedApps,
@@ -612,6 +614,7 @@ export function AccessSection({
   const appLabels = Object.fromEntries(apps.apps.map((app) => [app.slug, app.label]));
   const appAccounts = Object.fromEntries(apps.apps.map((app) => [app.slug, app.accounts ?? []]));
 
+  const reloadWebhooks = useReloadWebhooks();
   const webhooks = state.webhooks.filter((webhook) => webhook.botId === bot.id);
   const alwaysAllow = bot.alwaysAllow ?? [];
   const shows = (part: AccessPart) => !parts || parts.includes(part);
@@ -756,7 +759,8 @@ export function AccessSection({
         <div className="text-[15px] font-medium text-ink">{t("botAccess.webhooks.title")}</div>
         <div className="mt-0.5 text-[13px] text-ink-secondary">{t("botAccess.webhooks.description")}</div>
         <ProposalStatus bot={bot} kind="owner" />
-        {webhooks.length === 0 ? (
+        {state.webhooksLoadState === "error" && <LoadFailed onRetry={reloadWebhooks} className="mt-3" />}
+        {webhooks.length === 0 ? state.webhooksLoadState === "error" ? null : state.webhooksLoadState === "loading" ? <Loading className="mt-3" /> : (
           <div className="mt-3 rounded-lg bg-inset px-3 py-2 text-[12px] text-ink-secondary">{t("botAccess.webhooks.empty")}</div>
         ) : (
           <div className="mt-3 divide-y divide-hairline/40 overflow-hidden rounded-lg border border-hairline/40">

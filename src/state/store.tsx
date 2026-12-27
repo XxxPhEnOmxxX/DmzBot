@@ -530,7 +530,7 @@ export interface AppState {
   routineRuns: RoutineRun[];
   routinesLoadState: "loading" | "ready" | "error"; routineRunsSince: number | null;
   routinesFocus: { section?: "schedule" | "logs"; view?: "calendar" | "list"; botId?: string; routineId?: string; runStatus?: RoutineRunStatusFilter; nonce: number };
-  webhooks: WebhookTrigger[];
+  webhooks: WebhookTrigger[]; webhooksLoadState: "loading" | "ready" | "error";
   webhookAttempts: WebhookAttempt[];
   webhookIngress: WebhookIngressStatus | null;
   settingsOpen: boolean;
@@ -600,6 +600,7 @@ export type Action =
   | { type: "showChat" }
   | { type: "peripheralSnapshot"; snapshot: Action; updates: readonly Action[] }
   | { type: "routinesHydrated"; routines: Routine[]; runs: RoutineRun[]; since?: number; runLimits?: RoutineRunLimits }
+  | { type: "webhooksLoadFailed" }
   | { type: "routinesLoadFailed" } | { type: "routineRunsLoaded"; runs: RoutineRun[]; from?: number; to?: number }
   | { type: "routinePatched"; routine: Routine }
   | { type: "routineDeleted"; routineId: string }
@@ -961,7 +962,9 @@ function reduceApp(state: AppState, action: Action): AppState {
     case "routineRunsLoaded":
       return { ...state, routineRuns: withOlderRoutineRuns(state.routineRuns, action.runs), routineRunsSince: olderRunsSince(state.routineRunsSince, action) };
     case "webhooksHydrated":
-      return { ...state, webhooks: action.webhooks, webhookAttempts: action.attempts, webhookIngress: action.ingress };
+      return { ...state, webhooks: action.webhooks, webhooksLoadState: "ready", webhookAttempts: action.attempts, webhookIngress: action.ingress };
+    case "webhooksLoadFailed":
+      return { ...state, webhooksLoadState: "error" };
     case "webhookPatched": {
       const exists = state.webhooks.some((webhook) => webhook.id === action.webhook.id);
       return {
@@ -1052,7 +1055,7 @@ function reduceApp(state: AppState, action: Action): AppState {
       const card = cardMessages(state, action.botId, action.groupId, action.threadId)?.find((message) => message.id === action.messageId)?.card;
       return patchThreadCard(state, action, {
         answered: action.answer,
-        ...(card?.requestId ? { pendingAnswer: action.answer } : action.groupId ? {} : { pendingAnswer: action.answer, dismissed: true }),
+        pendingAnswer: action.answer, ...(card?.requestId || action.groupId ? {} : { dismissed: true }),
       });
     }
     case "answerCardFailed": {
@@ -1745,7 +1748,7 @@ export const initialState: AppState = {
   routineRuns: [], routineRunsSince: null,
   routinesLoadState: "loading",
   routinesFocus: { nonce: 0 },
-  webhooks: [],
+  webhooks: [], webhooksLoadState: "loading",
   webhookAttempts: [],
   webhookIngress: null,
   settingsOpen: false,
@@ -2301,7 +2304,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 });
                 if (answered?.settlementPending && typeof answered.message === "string") showError(new Error(answered.message)); return answered;
               }
-              if (inRoom) return;
+              // A room has no route that records a card: the reply to it is the answer, and the card then reads as settled.
+              if (inRoom) return api(`/api/groups/${action.groupId}/messages`, { method: "POST", body: JSON.stringify({ text: action.answer, replyToId: action.messageId, threadId: action.threadId, mode: "chat" }) });
               // The message first: a card recorded as answered could not be reopened if the answer then failed to arrive.
               await api(`/api/bots/${action.botId}/messages`, {
                 method: "POST",
@@ -2311,7 +2315,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 .catch(showError);
             })
             .catch((error) => {
-              if (host && (card?.requestId || !inRoom)) {
+              if (host) {
                 rawDispatch({ type: "answerCardFailed", botId: action.botId, messageId: action.messageId, answer: action.answer, threadId: action.threadId, groupId: action.groupId });
               }
               showError(error);
@@ -2750,6 +2754,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       if (refresh.timer) return;
       if (error !== undefined) {
         if (part.key === "routines") rawDispatch({ type: "routinesLoadFailed" });
+        if (part.key === "webhooks") rawDispatch({ type: "webhooksLoadFailed" });
         console.warn(`snapshot: ${part.key} refresh failed; retrying`, error);
       }
       const delay = Math.min(30_000, 1_000 * 2 ** Math.min(refresh.attempt, 5));

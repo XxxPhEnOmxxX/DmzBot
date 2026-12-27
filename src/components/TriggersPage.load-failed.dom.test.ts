@@ -12,6 +12,7 @@ vi.mock("@/state/api", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/api")>(),
   api: async (path: string) => {
     fixture.calls.push(path);
+    if (path.startsWith("/api/webhooks")) return { webhooks: [], attempts: [], ingress: { available: true } };
     return path.startsWith("/api/routines") ? { routines: [], runs: [] } : { channels: [], ingress: { available: true } };
   },
 }));
@@ -56,4 +57,21 @@ it("shows the empty state once the read answered with none", async () => {
   await show();
   expect(container.querySelector("[data-automations-empty]")).not.toBeNull();
   expect(container.querySelector("[data-load-failed], [data-automations-loading]")).toBeNull();
+});
+
+it("says the webhooks could not be loaded, not that there are none, and reads them again on Try again", async () => {
+  fixture.state.webhooksLoadState = "error";
+  await show();
+  expect(container.querySelector("[data-load-failed]")?.textContent).toContain("Couldn't load this.");
+  expect(container.querySelector("[data-automations-empty], [data-automations-filter-empty]")).toBeNull();
+  await act(async () => container.querySelector<HTMLButtonElement>("[data-load-failed] button")!.click());
+  expect(fixture.calls).toContain("/api/webhooks");
+  expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "webhooksHydrated", webhooks: [] }));
+});
+
+it("shows that it is loading while the webhooks are still on their way", async () => {
+  fixture.state.webhooksLoadState = "loading";
+  await show();
+  expect(container.querySelector("[data-automations-loading]")).not.toBeNull();
+  expect(container.querySelector("[data-automations-empty]")).toBeNull();
 });

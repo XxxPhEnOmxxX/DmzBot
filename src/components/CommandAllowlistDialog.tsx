@@ -17,6 +17,8 @@ export function CommandAllowlistDialog({ botId, botName, threadId, onClose }: {
   onClose: () => void;
 }) {
   const instances = useStoreSelector((s) => s.instances);
+  // The list is the bot's: the server takes a new rule only from who may edit it.
+  const access = useStoreSelector((s) => s.bots?.find((bot) => bot.id === botId)?.yourAccess);
   const [data, setData] = useState<CommandAllowlistResponse | null>(null);
   const [command, setCommand] = useState("");
   const [cwd, setCwd] = useState("");
@@ -166,7 +168,8 @@ export function CommandAllowlistDialog({ botId, botName, threadId, onClose }: {
                 </button>
               </li>)}
             </ul> : <p className="mt-4 rounded-xl bg-inset px-3 py-4 text-[13px] text-ink-secondary">{t("commandAllowlist.empty")}</p>}
-            {data.supported ? <form className="mt-5 border-t border-hairline/30 pt-4" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+            {access !== undefined && access !== "edit" ? <p className="mt-4 text-[12px] leading-relaxed text-ink-secondary">{t("commandAllowlist.editOnly")}</p>
+            : data.supported ? <form className="mt-5 border-t border-hairline/30 pt-4" onSubmit={(event) => { event.preventDefault(); void save(); }}>
               <p className="text-[12px] text-ink-secondary">{t("commandAllowlist.provider")}: <span className="text-ink">{providerName(data.context.providerInstanceId)}</span></p>
               <label className="mt-3 block text-[12px] text-ink-secondary">{t("commandAllowlist.command")}
                 <textarea value={command} onChange={(event) => setCommand(event.target.value)} disabled={Boolean(saving)} required rows={2} spellCheck={false}
@@ -180,7 +183,7 @@ export function CommandAllowlistDialog({ botId, botName, threadId, onClose }: {
               </label>
               <div className="mt-4 flex justify-end">
                 <button type="submit" disabled={Boolean(saving) || !command.trim() || !cwd.trim()}
-                  className="rounded-lg bg-accent px-3.5 py-2 text-[13px] font-medium text-white hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40">
+                  className="ui-button ui-button-primary">
                   {t(saving === "add" ? "commandAllowlist.adding" : "commandAllowlist.add")}
                 </button>
               </div>

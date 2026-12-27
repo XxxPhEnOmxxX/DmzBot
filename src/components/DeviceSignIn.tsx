@@ -169,7 +169,7 @@ export function DeviceSignInProgress({ auth, browserPkce = false, pasted = false
           {codeCopy === "copied" ? <Check size={15} className="text-success" /> : codeCopy === "failed" ? <X size={15} className="text-danger" /> : <Copy size={15} />}
         </button>
       </div></>}
-      <a href={link} target="_blank" rel="noopener noreferrer" className={browserPkce ? chatgptButton : "flex items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110"}>
+      <a href={link} target="_blank" rel="noopener noreferrer" className={browserPkce ? chatgptButton : "ui-button ui-button-primary flex items-center justify-center gap-2"}>
         {browserPkce && <CodexMark size={16} className="fill-current" />}
         {t(browserPkce ? "engineSetup.chatgpt.start" : copy.open)} <ExternalLink size={13} />
       </a>
@@ -324,7 +324,7 @@ export function DeviceSignIn({ instanceId, browserPkce = false, provider = "code
           <input aria-label={t("engineSetup.chatgpt.paste.label")} placeholder={t("engineSetup.chatgpt.paste.label")} value={address}
             onChange={(event) => setAddress(event.target.value)} autoComplete="off" spellCheck={false}
             className="w-full rounded-lg border border-hairline/50 bg-inset px-3 py-2 text-[13px] text-ink" />
-          <button type="submit" disabled={busy || !address.trim()} className="w-full rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:opacity-50">
+          <button type="submit" disabled={busy || !address.trim()} className="ui-button ui-button-primary w-full">
             {busy ? t("engineSetup.chatgpt.paste.finishing") : t("engineSetup.chatgpt.paste.submit")}
           </button>
         </form>
@@ -334,7 +334,7 @@ export function DeviceSignIn({ instanceId, browserPkce = false, provider = "code
           {busy ? t("engineSetup.device.cancelling") : t("engineSetup.device.cancel")}
         </button>
       ) : auth?.phase !== "succeeded" && (
-        <button type="button" disabled={busy} onClick={() => void start()} className={browserPkce ? chatgptButton : "flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:opacity-50"}>
+        <button type="button" disabled={busy} onClick={() => void start()} className={browserPkce ? chatgptButton : "ui-button ui-button-primary flex w-full items-center justify-center gap-2"}>
           {busy ? <Loader2 size={14} className="animate-spin" /> : browserPkce ? <CodexMark size={16} className="fill-current" /> : <LogIn size={14} />}
           {startLabel}
         </button>

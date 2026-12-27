@@ -121,7 +121,7 @@ export function EngineBrowserSignIn({ instanceId, name, autoStart = false, onDon
         <p role="status" className={auth.phase === "succeeded" ? "text-[12px] text-success" : "text-[12px] text-ink-secondary"}>{label}</p>
         {auth.phase !== "succeeded" && (
           <button type="button" disabled={busy} onClick={() => void start()}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:opacity-50">
+            className="ui-button ui-button-primary flex w-full items-center justify-center gap-2">
             <LogIn size={14} />
             {startLabel}
           </button>
@@ -134,7 +134,7 @@ export function EngineBrowserSignIn({ instanceId, name, autoStart = false, onDon
     <div className="mt-3 space-y-2" data-engine-browser-sign-in>
       {auth?.phase !== "succeeded" && (
         <button type="button" disabled={busy} onClick={() => void start()}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-3 py-2 text-[13px] font-semibold text-white hover:brightness-110 disabled:opacity-50">
+          className="ui-button ui-button-primary flex w-full items-center justify-center gap-2">
           {busy ? <Loader2 size={14} className="animate-spin" /> : <LogIn size={14} />}
           {startLabel}
         </button>
