@@ -76,7 +76,8 @@ export interface LinkSend {
   from: RosterMember;
   target: RosterMember;
   fromThreadId: string;
-  generation: string;
+  /** The root of the work this request comes from, the same across the turns that resume it: what the rounds count by. */
+  rootId: string;
   mode: "consult" | "work" | "notify";
   room: boolean;
   files: number;
@@ -229,7 +230,7 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       if (send.room) throw refuse("server.links.notInRoom");
       if (send.files > 0) throw refuse("server.links.noFiles");
       if (!deps.confinedEngine(send.target.id)) throw refuse("server.links.engine");
-      const request = `${link.id}\n${send.generation}`, done = rounds.get(request) ?? 0;
+      const request = `${link.id}\n${send.rootId}`, done = rounds.get(request) ?? 0;
       if (done >= (link.maxRounds ?? deps.defaultRounds?.() ?? LINK_ROUNDS)) throw refuse("server.links.rounds");
       const opener = link.grantedBy && deps.keyOfPerson(link.grantedBy);
       if (!opener) throw refuse("server.links.notAllowed");
