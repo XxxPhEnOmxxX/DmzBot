@@ -9775,9 +9775,10 @@ async function saveLoginFromCard(botId: string, threadId: string, messageId: str
   return { ...answer, saved: { kind: "login", verb: before.has(kept.id) ? "update" : "create", id: kept.id, name: kept.site, ...(before.has(kept.id) ? { changed: ["username", "password", ...(totp.value ? ["totp"] : [])] } : {}) } };
 }
 
-/** A card answer keeps or lends a Vault item outside the administrative routes that `beginAdminAudit` follows. */
-function recordCardVault(auth: RequestAuth, botId: string, item: CardVaultItem): void {
-  if (store.bot(botId)?.defaultBot?.person || !adminActivityRecording()) return;
+/** A card answer keeps or lends a Vault item outside the administrative routes that `beginAdminAudit` follows. Only the
+ * team's items reach here, so one lent to a person's own DmzBot is recorded too, as in Settings. */
+function recordCardVault(auth: RequestAuth, item: CardVaultItem): void {
+  if (!adminActivityRecording()) return;
   appendAdminAction(DATA_DIR, { ...cardVaultRow(item), actor: decisionActorFor(auth) });
 }
 

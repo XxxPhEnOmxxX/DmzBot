@@ -45,7 +45,7 @@ export interface SecretCardRouteDeps {
   /** Server mode: a mailbox's password is taken only from the person whose private chat the card is in. */
   mailboxSaver?(auth: RequestAuth, threadId: string): boolean;
   /** Records in the admin activity what a card kept or lent in the Vault. */
-  record?(auth: RequestAuth, botId: string, item: CardVaultItem): void;
+  record?(auth: RequestAuth, item: CardVaultItem): void;
 }
 
 export function createSecretCardRoutes(deps: SecretCardRouteDeps): RouteHandler {
@@ -66,7 +66,7 @@ export function createSecretCardRoutes(deps: SecretCardRouteDeps): RouteHandler 
       res.setHeader("cache-control", "no-store");
       if (m[3] === "saved") return json(res, 200, { choices: deps.cards.savedChoices(m[1]!, threadId, m[2]!) });
       const result = await deps.cards.useSavedSecret(m[1]!, threadId, m[2]!, fields.itemId);
-      if (result.saved) deps.record?.(auth, m[1]!, result.saved);
+      if (result.saved) deps.record?.(auth, result.saved);
       return json(res, result.status, result.body);
     }
     m = path.match(/^\/api\/bots\/([\w-]+)\/secret-cards\/([\w-]+)\/save$/);
@@ -86,7 +86,7 @@ export function createSecretCardRoutes(deps: SecretCardRouteDeps): RouteHandler 
       const result: { status: number; body: Record<string, unknown>; saved?: CardVaultItem } = mailbox
         ? await deps.cards.saveEmailSecret(m[1]!, threadId, m[2]!, fields)
         : deps.cards.saveCustomSecret(m[1]!, threadId, m[2]!, fields.value);
-      if (result.saved) deps.record?.(auth, m[1]!, result.saved);
+      if (result.saved) deps.record?.(auth, result.saved);
       return json(res, result.status, result.body);
     }
     // Desktop credential cards never send the credential through this route: Electron saves it to the OS-backed store first.

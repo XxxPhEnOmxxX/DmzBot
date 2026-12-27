@@ -7,6 +7,7 @@ import { VaultStore } from "../vault-store.ts";
 import { createSignInVaultChoices, fittingChoices, nameFit } from "./choices.ts";
 
 const dirs: string[] = [];
+const PERSON = `p_${"a".repeat(22)}`;
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 describe("which saved names could fit what a bot asked for", () => {
@@ -40,10 +41,20 @@ describe("Use a saved login on a sign-in card", () => {
     one.save("example.com", "shared", "all");
     one.save("example.org", "elsewhere", ["quill"]);
     expect(one.choices.list("pepper", "t1", "m1")).toEqual({ status: 200, body: { choices: [{ id: kept.id, name: "ops@example.com" }] } });
-    expect(one.choices.use("pepper", "t1", "m1", kept.id)).toMatchObject({ status: 200, body: { done: true, resumed: true } });
+    expect(one.choices.use("pepper", "t1", "m1", kept.id)).toEqual({
+      status: 200, body: { done: true, resumed: true }, saved: { kind: "login", verb: "update", id: kept.id, name: "example.com", changed: ["bots"] },
+    });
     expect(one.logins.list().find((login) => login.id === kept.id)!.bots).toEqual(["quill", "pepper", "mate"]);
     expect(one.settled).toEqual([["pepper", "t1", "m1", "done", { site: "example.com" }]]);
     expect(JSON.stringify(one.choices.list("pepper", "t1", "m1"))).not.toContain("fake-saved-pass");
+  });
+
+  it("names nothing to record when the login picked is the person's own", () => {
+    const one = fixture();
+    const own = one.logins.create({ site: "example.com", hosts: ["example.com"], exactHost: false, username: "ada", password: "fake-own-pass", source: "card", bots: ["quill"], person: PERSON });
+    const choices = createSignInVaultChoices({ logins: one.logins, reader: () => ({ person: PERSON, team: true }), cardBots: (id) => [id],
+      openCard: () => ({ url: "https://example.com/login" }), settle: () => ({ status: 200, body: { done: true } }) });
+    expect(choices.use("pepper", "t1", "m1", own.id)).toEqual({ status: 200, body: { done: true } });
   });
 
   it("offers nothing once the card is answered, and refuses a login it did not offer", () => {

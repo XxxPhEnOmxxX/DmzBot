@@ -31,11 +31,13 @@ const added = async (from: number, work: () => Promise<unknown>) => {
 };
 const count = async () => (await rows()).length;
 
-async function roomTurn() {
-  const threadId = roomThread;
+const roomTurn = () => turnOf(botId, roomThread, `/api/groups/${roomId}`);
+
+/** A turn left running in a conversation, and its bot's own tools. */
+async function turnOf(botId: string, threadId: string, home: string) {
   const marker = `TURN-${randomUUID()}`;
   rmSync(dump, { force: true });
-  await ok("POST", `/api/groups/${roomId}/messages`, { text: marker, threadId, sendId: randomUUID() });
+  await ok("POST", `${home}/messages`, { text: marker, threadId, sendId: randomUUID() });
   let raw = "";
   await vi.waitFor(() => {
     raw = existsSync(dump) ? readFileSync(dump, "utf8") : "";
@@ -51,7 +53,7 @@ async function roomTurn() {
     const messages = (await ok("GET", `/api/threads/${threadId}/messages`)).messages as Json[];
     return messages.filter((one) => one[kind] && !skip.includes(one.id)).at(-1)!.id as string;
   };
-  const stop = () => server.answer("POST", `/api/groups/${roomId}/interrupt`, owner, {}, { threadId });
+  const stop = () => server.answer("POST", `${home}/interrupt`, owner, {}, { threadId });
   return { threadId, tool, card, stop };
 }
 
@@ -148,5 +150,25 @@ describe("the admin activity log, a card in a shared conversation", () => {
     expect(used).toEqual([expect.objectContaining({ action: "secret.update", changed: ["bots"], target: expect.objectContaining({ id: lent, name: "Lent mail key" }) })]);
     await again.stop();
     expect(JSON.stringify([...saved, ...used])).not.toContain("31415926");
+  }, 120_000);
+});
+
+describe("the admin activity log, a card in a person's own DmzBot", () => {
+  it("records a secret of the company's lent to it, as Settings does, and nothing of the person's own", async () => {
+    const mine = ((await ok("GET", "/api/bots")).bots as Json[]).find((one) => one.defaultBot?.person)!;
+    const lent = ((await ok("POST", "/api/vault/secrets", { name: "Billing portal key", value: "lent-value-2", bots: [otherId] }, 201)).secret as Json).id as string;
+    const turn = await turnOf(mine.id, mine.threadId, `/api/bots/${mine.id}`);
+    await turn.tool("/api/internal/request-credential", { label: "Private diary key", reason: "Fixture.", delivery: "ref" });
+    const first = await turn.card("secret");
+    const own = await added(await count(), () => ok("POST", `/api/bots/${mine.id}/secret-cards/${first}/save`, { threadId: turn.threadId, value: "own-value-57721566" }));
+    expect(own).toEqual([]);
+    await turn.stop();
+
+    const again = await turnOf(mine.id, mine.threadId, `/api/bots/${mine.id}`);
+    await again.tool("/api/internal/request-credential", { label: "Billing portal key", reason: "Fixture.", delivery: "ref" });
+    const second = await again.card("secret", [first]);
+    const used = await added(await count(), () => ok("POST", `/api/bots/${mine.id}/secret-cards/${second}/use`, { threadId: again.threadId, itemId: lent }));
+    expect(used).toEqual([expect.objectContaining({ action: "secret.update", changed: ["bots"], target: { kind: "secret", id: lent, name: "Billing portal key" } })]);
+    await again.stop();
   }, 120_000);
 });

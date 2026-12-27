@@ -153,7 +153,7 @@ function sharedRow(change: Extract<ItemChange, { on: "shared" }>, facts: ItemFac
   const sent = record(facts.body);
   const changed = verb === "update" ? SHARED_FIELDS[kind].filter((field) => sent[field] !== undefined) : [];
   const name = kind === "library-skill" ? text(record(record(facts.answered).skill).name) ?? change.id : facts.unitName;
-  const id = kind === "library-skill" ? name : change.id;
+  const id = change.id ?? (kind === "library-skill" ? name : undefined);
   return {
     category: "config", action: `${kind}.${verb}`, target: { kind, ...(id ? { id } : {}), ...(name ? { name } : {}) },
     ...(changed.length ? { changed } : {}),

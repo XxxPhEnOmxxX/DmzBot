@@ -180,13 +180,14 @@ export function createSecretCards(deps: SecretCardsDeps) {
   const fileHome = (botId: string, threadId: string): SecretFileHome =>
     ({ host: deps.layerFolder(botId, threadId), shown: deps.layerFolder(botId, threadId) });
 
-  /** Saves a custom card's value to the Vault for the asking bot, then hands it over. */
-  function storeCustomSecret(message: Message, botId: string, threadId: string, value: string): CardVaultItem | undefined {
+  /** Keeps a custom card's value in the Vault for the asking bot. `item`: what to record, absent for a person's own. */
+  function keepCustomSecret(message: Message, botId: string, threadId: string, value: string): { id: string; item?: CardVaultItem } {
     const person = deps.vaultKeeper(threadId);
     const before = person ? undefined : new Set(vaultStore.listSecrets(deps.vaultReader(threadId)).map((one) => one.id));
     const saved = vaultStore.saveSecret({ name: message.secret!.label, value, source: "card", bots: [botId], refOnly: message.secret!.delivery !== "file", ...(person ? { person } : {}) });
-    handOver(message, botId, threadId, value, saved.id);
-    return before && { kind: "secret", verb: before.has(saved.id) ? "update" : "create", id: saved.id, name: saved.name };
+    if (!before) return { id: saved.id };
+    const known = { kind: "secret" as const, id: saved.id, name: saved.name };
+    return { id: saved.id, item: before.has(saved.id) ? { ...known, verb: "update", changed: ["value"] } : { ...known, verb: "create" } };
   }
 
   /** Hands a custom card's value over as its delivery says, and marks when; never touches the card's other fields.
@@ -225,10 +226,12 @@ export function createSecretCards(deps: SecretCardsDeps) {
     }
     let kept: CardVaultItem | undefined;
     try {
-      kept = storeCustomSecret(message, botId, threadId, value);
+      const { id, item } = keepCustomSecret(message, botId, threadId, value);
+      kept = item;
+      handOver(message, botId, threadId, value, id);
     } catch (error) {
       console.warn(`secret card: could not keep a secret: ${error instanceof Error ? error.message : String(error)}`);
-      return { status: 500, body: { ...userError("serverError.secret.notKeptSafely") } };
+      return { status: 500, body: { ...userError("serverError.secret.notKeptSafely") }, saved: kept };
     }
     if (!resumeSecretCard(botId, threadId, message.id, "provided")) return { status: 409, body: { ...userError("serverError.secret.unavailableLower") }, saved: kept };
     return { status: 200, body: currentSecretState(botId, threadId, message.id) ?? { provided: true, resumed: false }, saved: kept };
@@ -246,12 +249,12 @@ export function createSecretCards(deps: SecretCardsDeps) {
     const saved = vaultStore.listSecrets(deps.vaultReader(threadId)).filter((one) => !(card.delivery === "file" && one.refOnly) && fresh(one.name, loginUsableBy(one, botId)))
       .map((one) => ({ id: one.id, name: one.name, use: async () => {
         // Picking it is the person letting this bot use it.
-        const grant = one.bots !== "all" && !one.bots.includes(botId);
-        if (one.bots !== "all" && grant) vaultStore.updateSecret(one.id, { bots: [...one.bots, botId] });
+        const bots = one.bots === "all" || one.bots.includes(botId) ? null : [...one.bots, botId];
+        if (bots) vaultStore.updateSecret(one.id, { bots });
         const value = vaultStore.secret(one.id)?.value;
         if (!value) throw new Error(`${one.name} is no longer in the Vault.`);
         vaultStore.markUsed(one.id);
-        const lent: CardVaultItem | undefined = grant && !one.own ? { kind: "secret", verb: "update", id: one.id, name: one.name, changed: ["bots"] } : undefined;
+        const lent: CardVaultItem | undefined = bots && !one.own ? { kind: "secret", verb: "update", id: one.id, name: one.name, changed: ["bots"] } : undefined;
         return { id: one.id, value, lent };
       } }));
     const linked = (botLogins.linkedSecrets?.() ?? []).filter((one) => loginUsableBy(one, botId)).flatMap((one) => linkedSecretNames(one)
@@ -274,12 +277,12 @@ export function createSecretCards(deps: SecretCardsDeps) {
     try { used = await choice.use(); }
     catch (error) { return { status: 502, body: { error: error instanceof Error ? error.message : String(error) } }; }
     const message = openCustomCard(botId, threadId, messageId);
-    if ("status" in message) return message;
+    if ("status" in message) return { ...message, saved: used.lent };
     try {
       handOver(message, botId, threadId, used.value, used.id);
     } catch (error) {
       console.warn(`secret card: could not hand over a saved secret: ${error instanceof Error ? error.message : String(error)}`);
-      return { status: 500, body: { ...userError("serverError.secret.notKeptSafely") } };
+      return { status: 500, body: { ...userError("serverError.secret.notKeptSafely") }, saved: used.lent };
     }
     if (!resumeSecretCard(botId, threadId, message.id, "provided")) return { status: 409, body: { ...userError("serverError.secret.unavailableLower") }, saved: used.lent };
     return { status: 200, body: currentSecretState(botId, threadId, message.id) ?? { provided: true, resumed: false }, saved: used.lent };

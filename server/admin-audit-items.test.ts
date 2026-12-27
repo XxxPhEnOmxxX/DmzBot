@@ -138,6 +138,11 @@ describe("what the row of such a change holds", () => {
       .toEqual([{ category: "config", action: "library-skill.update", target: { kind: "library-skill", id: "notes", name: "notes" }, changed: ["everyBot"] }]);
   });
 
+  it("keeps the old name of a library skill beside the new one when it is renamed", () => {
+    expect(itemAuditRows(change("PATCH", "/api/skills-library/notes"), { url: "/x", body: { rename: "minutes", sha256: "f" }, answered: { skill: { name: "minutes" } } }))
+      .toEqual([{ category: "config", action: "library-skill.update", target: { kind: "library-skill", id: "notes", name: "minutes" }, changed: ["rename"] }]);
+  });
+
   it("names a team memory change by its group and fields, never its text", () => {
     expect(itemAuditRows(change("POST", "/api/team-memory"), { url: "/api/team-memory?unit=u1", unitName: "Sales", body: { name: VALUE, detail: VALUE }, answered: {} }))
       .toEqual([{ category: "config", action: "team-memory.create", target: { kind: "team-memory", name: "Sales" } }]);

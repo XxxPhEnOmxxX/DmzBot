@@ -22,7 +22,7 @@ export interface SignInCardRouteDeps {
   /** "Use a saved login". Its paths are an admin's (not in CLIENT_ALLOW), like the Vault itself. */
   vault?: SignInVaultChoices;
   /** Records in the admin activity what the card saved or lent in Logins. */
-  record?(auth: RequestAuth, botId: string, item: CardVaultItem): void;
+  record?(auth: RequestAuth, item: CardVaultItem): void;
 }
 
 const HIDDEN: Answer = { status: 404, body: { error: "no such sign-in request" } };
@@ -54,11 +54,11 @@ export function createSignInCardRoutes(deps: SignInCardRouteDeps): RouteHandler 
       const threadId = String(fields.threadId ?? "");
       if (m[3] === "use-login") {
         const used: Answer = deps.vault && deps.threadVisible(auth, threadId) ? deps.vault.use(m[1]!, threadId, m[2]!, fields.loginId) : HIDDEN;
-        if (used.saved) deps.record?.(auth, m[1]!, used.saved);
+        if (used.saved) deps.record?.(auth, used.saved);
         return json(res, used.status, used.body);
       }
       const result = deps.threadVisible(auth, threadId) ? await deps.saveLogin(m[1]!, threadId, m[2]!, fields, auth) : HIDDEN;
-      if (result.saved) deps.record?.(auth, m[1]!, result.saved);
+      if (result.saved) deps.record?.(auth, result.saved);
       return json(res, result.status, result.body);
     }
     const body = objectBody(await readBody(req));
