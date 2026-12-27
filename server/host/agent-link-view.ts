@@ -1,6 +1,6 @@
 // What the web's reading of the links between agents (server/routes/agent-links.ts) takes from this server.
 import { agentLinks } from "../agent-links/links.ts";
-import { groupPair } from "../agent-links/policy.ts";
+import { groupPair, linkStatus } from "../agent-links/policy.ts";
 import { LINK_ROUNDS } from "../agent-links/turn.ts";
 import { exchangeOf, type ExchangeLine } from "../agent-links/exchange.ts";
 import { requestsOf, type RequestLine } from "../agent-links/requests.ts";
@@ -148,6 +148,14 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
     return "ok";
   };
 
+  const nameOfPerson = (id: string) => deps.people.everyone().find((person) => person.id === id)?.name ?? null;
+  /** What `linkViews` names the ends of a link by. */
+  const naming = () => ({
+    facts, nameOfPerson,
+    botName: (id: string) => { const one = deps.bots().find((bot) => bot.id === id); return one && !defaultBotPerson(one) ? one.name : null; },
+    groupName: (id: string) => deps.org?.read().units.get(id)?.name ?? null,
+  });
+
   const views = async (auth: RequestAuth): Promise<LinkViews | null> => {
     const viewer = viewerOf(auth);
     if (!viewer) return null;
@@ -156,22 +164,27 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
     for (const granter of granters) if (granter) await deps.readApps?.(granter);
     const answering = conversations(), working = underWay();
     const bot = (id: string) => deps.bots().find((one) => one.id === id);
-    const nameOfPerson = (id: string) => deps.people.everyone().find((person) => person.id === id)?.name ?? null;
     const botName = (id: string) => { const one = bot(id); return one && !one.hidden && !defaultBotPerson(one) ? one.name : null; };
     const outside = outsideEntries(viewer.id, { facts, nameOfPerson, botName, botIds: deps.bots().filter((one) => !one.hidden).map((one) => one.id), apiOn: deps.apiOn, agents: deps.outsiders() });
     return {
       ...(outside.length ? { outside } : {}),
       links: linkViews(links, viewer.id, {
-        facts, policy: settings().policy, rounds: settings().rounds, now: Date.now(),
-        nameOfPerson,
-        botName: (id) => { const one = bot(id); return one && !defaultBotPerson(one) ? one.name : null; },
-        groupName: (id) => deps.org?.read().units.get(id)?.name ?? null,
+        ...naming(), policy: settings().policy, rounds: settings().rounds, now: Date.now(),
         conversation: (link) => answering.get(link.id) ?? null,
         refusals,
         running: (linkId) => working.get(linkId) ?? null,
       }),
       ...(facts.isAdmin(viewer.id) ? { settings: settings() } : {}),
     };
+  };
+
+  /** The links that apply now, for what a move of a bot changes (server/studio/impact.ts). */
+  const active = () => deps.store.list().filter((link) => linkStatus(link, facts, settings().policy, Date.now()).status === "active");
+  /** The names of one link's two ends, as `views` tells this person; null when it is not on their list. */
+  const seen = (auth: RequestAuth, linkId: string): { from: string; to: string } | null => {
+    const viewer = viewerOf(auth), link = viewer && deps.store.get(linkId);
+    const [found] = viewer && link ? linkViews([link], viewer.id, { ...naming(), policy: settings().policy, rounds: settings().rounds, now: Date.now(), conversation: () => null, refusals: () => null }) : [];
+    return found ? { from: found.from.name, to: found.to.name } : null;
   };
 
   const routes: RouteHandler = createAgentLinkRoutes({
@@ -237,7 +250,7 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
     views,
   });
   return {
-    routes, views,
+    routes, views, active, seen,
     /** Between whom a link is; null when there is none. */
     ends: (linkId: string): Pick<AgentLink, "from" | "to"> | null => deps.store.get(linkId),
     personalOwner: facts.personalOwner,

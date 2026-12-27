@@ -1,22 +1,35 @@
-// The structure of the organisation, whole, as one person may see it (2026-12-27-85):
-//   GET /api/studio   → StudioView; its `version` is the ETag, and If-None-Match with it answers 304
-// For a signed-in person in their own browser: a script token is refused.
+// The structure of the organisation, whole, as one person may see it, and its operations (2026-12-27-85):
+//   GET  /api/studio                   → StudioView; its `version` is the ETag, and If-None-Match with it answers 304
+//   POST /api/studio/preview           { operations } → StudioPreview; writes nothing
+//   POST /api/studio/apply             { operations, mark? } → StudioApplied; 409 with the preview when a yes is missing
+//                                      or what it was given to changed
+//   POST /api/studio/changes/:id/undo  → {}
+// For a signed-in person in their own browser: a script token is refused. A refusal says its `code`, and `error` in the
+// person's language.
+import { z } from "zod";
+
 import { studioView, type StudioDeps } from "../studio/view.ts";
+import { StudioRefusal, type StudioOperations } from "../studio/apply.ts";
 import type { StudioViewer } from "../studio/structure.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { serverLine } from "../server-lines.ts";
 import { userError } from "../user-errors.ts";
-import { PASS, type RouteHandler } from "./pass.ts";
+import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
 
 export interface StudioRouteDeps {
   studio: StudioDeps;
+  operations: StudioOperations;
   viewer(auth: Extract<RequestAuth, { kind: "session" }>): StudioViewer;
+  language?(person: string): string | undefined;
 }
 
-export function createStudioRoutes({ studio, viewer }: StudioRouteDeps): RouteHandler {
-  return async ({ req, res, path, method, auth, json }) => {
-    if (path !== "/api/studio" || method !== "GET") return PASS;
-    if (auth.kind !== "session" || auth.session.token || !auth.session.userId) return json(res, 403, userError("serverError.identity.forbidden"));
-    const view = await studioView(viewer(auth), studio);
+const UNDO = /^\/api\/studio\/changes\/([\w-]{1,64})\/undo$/;
+// The operations are read by their families (server/studio/apply.ts).
+const applyBody = z.object({ operations: z.unknown(), mark: z.string().max(128).optional() }).strict();
+
+export function createStudioRoutes({ studio, operations, viewer, language }: StudioRouteDeps): RouteHandler {
+  const read = async ({ req, res, json }: RouteContext, who: StudioViewer) => {
+    const view = await studioView(who, studio);
     const etag = `"${view.version}"`;
     res.setHeader("ETag", etag);
     res.setHeader("Cache-Control", "private, no-cache");
@@ -24,5 +37,29 @@ export function createStudioRoutes({ studio, viewer }: StudioRouteDeps): RouteHa
     if (!held.includes(etag)) return json(res, 200, view);
     res.writeHead(304);
     res.end();
+  };
+
+  return async (ctx) => {
+    const { req, res, path, method, auth, json, readBody } = ctx;
+    const reads = method === "GET" && path === "/api/studio";
+    const asks = method === "POST" && (path === "/api/studio/preview" || path === "/api/studio/apply");
+    const undoes = method === "POST" ? UNDO.exec(path)?.[1] : undefined;
+    if (!reads && !asks && !undoes) return PASS;
+    if (auth.kind !== "session" || auth.session.token || !auth.session.userId) return json(res, 403, userError("serverError.identity.forbidden"));
+    const who = viewer(auth);
+    if (reads) return read(ctx, who);
+    try {
+      if (undoes) {
+        await operations.undo(who, undoes);
+        return json(res, 200, {});
+      }
+      const body = applyBody.safeParse(await readBody(req)).data;
+      if (path === "/api/studio/preview") return json(res, 200, await operations.preview(who, body?.operations));
+      return json(res, 200, await operations.apply(who, body?.operations, body?.mark));
+    } catch (error) {
+      if (!(error instanceof StudioRefusal)) throw error;
+      const words = serverLine(language?.(who.person), error.line);
+      return json(res, error.status, { error: words, code: error.code, ...(error.preview ? { preview: error.preview } : {}) });
+    }
   };
 }

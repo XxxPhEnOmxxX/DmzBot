@@ -36,10 +36,11 @@ export function auditSentence(event: AuditEvent): string {
   const allBots = event.event.startsWith("agents.resource-") && event.details.scope === "all";
   const aGroup = event.event.startsWith("agents.resource-") && event.details.scope === "group";
   const botOperates = event.event.startsWith("agents.operator-") && event.details.scope === "bot";
+  const ownBot = event.event.startsWith("agents.messenger-") && event.details.scope === "own";
   const gained = event.event === "org.bot-moved" && event.details.resources !== undefined;
-  const { from, to, bot, host, count, resource, resources, page } = event.details;
-  return t(`audit.event.${event.event}${own ? ".self" : oneBot || botOperates ? ".bot" : allBots ? ".all" : aGroup ? ".group" : gained ? ".gained" : ""}` as LocaleKey, {
+  const { from, to, bot, host, count, resource, resources, page, channel } = event.details;
+  return t(`audit.event.${event.event}${own ? ".self" : oneBot || botOperates ? ".bot" : allBots ? ".all" : aGroup ? ".group" : ownBot ? ".own" : gained ? ".gained" : ""}` as LocaleKey, {
     actor: actorText(event), target: targetText(event), from: String(from ?? ""), to: String(to ?? ""),
-    bot: String(bot ?? ""), host: String(host ?? ""), count: String(count ?? ""), group: String((aGroup ? event.details.group : event.details.name) ?? ""), resource: String(resource ?? resources ?? ""), page: String(page ?? ""), operator: String((botOperates && event.details.name) || ""),
+    bot: String(bot ?? ""), host: String(host ?? ""), count: String(count ?? ""), group: String((aGroup ? event.details.group : event.details.name) ?? ""), resource: String(resource ?? resources ?? ""), page: String(page ?? ""), channel: String(channel ?? ""), operator: String((botOperates && event.details.name) || ""),
   });
 }
