@@ -93,3 +93,32 @@ Lidos na `main` em #805, sem execução.
 O protótipo é referência de aparência e de comportamento, não de código: o mascote dele é um desenho simplificado, e a base do canvas segue a Q14.
 
 Ficaram de fora do protótipo e seguem para a especificação: soltar uma ferramenta sobre um bot, ramos dos dois lados da empresa, minimapa e busca, desfazer depois de aplicar, criar bot pelo “+”, pedido em linguagem natural (S7), navegação por teclado e emendas ao `DESIGN.md` (calmo por padrão, três lugares, configuração no painel do bot, prévia no lugar de diálogo de confirmação).
+
+## Depois do design
+
+2026-12-27.
+
+**Experimento do canvas (Q14).** Feito fora do repositório, com 30, 300 e 1.200 nós, base própria frente ao React Flow, cinco repetições, em navegador sem placa de vídeo. Confirma a base própria.
+
+| Situação | Base própria | React Flow |
+| --- | --: | --: |
+| 300 nós, navegar (quadros/s) | 60 | 53 |
+| 300 nós, arrastar um nó (quadros/s) | 44 | 17 |
+| 300 nós, abrir um ramo (ms) | 150 | 283 |
+| 1.200 nós, navegar (quadros/s) | 54 | 13 |
+| 1.200 nós, arrastar um nó (quadros/s) | 22 | 4 |
+| 1.200 nós, abrir um ramo (ms) | 431 | 821 |
+
+Com 30 nós as duas empatam; o React Flow acrescenta cerca de 60 KB comprimidos. Ressalvas para o plano da [2026-12-27-86](../../../docs/changes/registro/2026-12-27-86.md): o canvas é novo, não o atual esticado (o de hoje redesenha a cada movimento e não trata pinça); com 1.200 nós nem a base própria é fluida em foco, arrasto e abertura de ramo, o que pede ramos recolhidos por padrão, menos conteúdo de longe e desenho só da área visível de perto; minimapa, pinça, puxar ligação e teclado em árvore ficam por nossa conta. Não medido: computador com placa de vídeo, outros navegadores, leitor de tela, toque em aparelho real.
+
+**Modais.** O usuário: “sempre entendo que vão ter momentos em que vão precisar abrir um modal para configurar algo, selecionar algo. Isso pode ser aberto sem nenhum problema.”
+
+| Nº | Decisão |
+|---|---|
+| D10 | O nó abre no lugar para o que é rápido e visual; configuração com vários campos ou lista longa abre em modal sobre o mapa. O mapa continua visível atrás e o modal nasce do nó ou da ligação que o abriu; modal não abre outro modal; o que ele muda aparece no mapa ao fechar, com prévia em fantasma quando cria ou remove ligações. As três regras são proposta do agente, sem objeção do usuário. |
+
+**Canais.** Números de WhatsApp, bots do Telegram e canais de evento são nós da família “Canais”, configurados só pelo Studio; ver o [grilling dos canais](../2026-12-27-84-canais/grilling.md). A Q16 fica restrita pela Q9 de lá: todo usuário tem e-mail verificado.
+
+**Kinema.** O usuário esclareceu que é um conjunto de ferramentas de vídeo num repositório dele, para motion graphics se necessário; não é o motor de animação do mapa.
+
+**Ordem.** A Q18 é substituída pelo roadmap do grilling dos canais.
