@@ -32,6 +32,14 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
   };
   const termsOf = ({ can, mode, released, maxRounds, expiresAt }: AgentLink): LinkTerms => ({ can, mode, released, maxRounds, expiresAt });
 
+  /** Over by itself, not by a person's choice: the row stays, ended. */
+  const retire = (link: AgentLink, now: number): AgentLink => {
+    const gone: AgentLink = { ...link, state: "ended", endedAt: now, updatedAt: now };
+    store.save(gone);
+    record("system", "agents.link-ended", gone, now);
+    return gone;
+  };
+
   /** Runs `act` on a living link, inside the write transaction. */
   const onLink = (actor: string | null, id: string, act: (link: AgentLink, person: string, now: number) => LinkResult): LinkResult => {
     if (actor === null) return no("no-person");
@@ -73,9 +81,7 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
         for (const old of store.list(ends.from)) {
           if (old.state === "ended" || !sameDirection(old, ends.from, ends.to)) continue;
           if (linkStatus(old, facts, store.policy(), now).status !== "expired") return no("exists");
-          const gone: AgentLink = { ...old, state: "ended", endedAt: now, updatedAt: now };
-          store.save(gone);
-          record("system", "agents.link-ended", gone, now);
+          retire(old, now);
         }
         const link: AgentLink = {
           id: deps.newId?.() ?? randomUUID(), pairId, ...ends, ...terms, state: "pending", requestedBy: actor,
@@ -148,6 +154,12 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
       if (!asking && !controls(facts, person, link.to)) return no("not-yours");
       const refusal = !asking && link.grantedBy === null;
       return write({ ...link, state: "ended", endedBy: person, endedAt: now }, person, refusal ? "agents.link-refused" : "agents.link-ended", now);
+    }),
+
+    /** The bot left the registry: its links end, whoever had them. No authority is asked here, the delete's was. */
+    botGone: (botId: string): AgentLink[] => store.transaction(() => {
+      const now = clock();
+      return store.list({ kind: "bot", id: botId }).filter((link) => link.state !== "ended").map((link) => retire(link, now));
     }),
 
     setPolicy(actor: string | null, policy: LinkPolicy): { ok: true } | { ok: false; reason: LinkRefusal } {

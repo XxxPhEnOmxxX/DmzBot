@@ -47,7 +47,7 @@ export interface EventChannelWakeDeps {
   /** Who is in a slot, as it is now. */
   members(filling: SlotFilling): readonly string[];
   /** What keeps the channel from being turned on in this person's name. */
-  ready(channel: Channel, author: string, to: "on"): ChannelLack[];
+  ready(channel: Channel, author: string, to: "on" | "watching"): ChannelLack[];
   /** What a channel of a group lacks of it, asked right before it wakes anybody. */
   ownerLacks(channel: Channel, author: string): ChannelLack[];
   /** Whether a bot could take a subject of this slot now. */
@@ -100,6 +100,17 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
     void applied(channels.setState(channel.id, "paused", NOT_READY));
     tell({ channel: channel.id, type: "not-ready" });
     return true;
+  }
+
+  /** The bot was deleted: it leaves the destinations. A running channel left with one nobody fills stops. */
+  function botGone(botId: string): void {
+    for (const { id, emptied } of channels.forgetBot(botId)) {
+      const channel = channels.get(id)!;
+      if ((channel.state !== "on" && channel.state !== "watching") || !ready(channel, channel.author, channel.state).some(({ code, slot }) => code === "slot-empty" && emptied.includes(slot!))) continue;
+      void applied(channels.setState(id, "paused", NOT_READY));
+      tell({ channel: id, type: "not-ready" });
+    }
+    schedule();
   }
 
   /** False when the queue did not take it. */
@@ -251,7 +262,7 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
   };
 
   return {
-    source, item, applied, turnedOn,
+    source, item, applied, turnedOn, botGone,
     /** Once the routine queue is there: settles what a stop left behind, and starts the clock. */
     start(): void {
       const failed = channels.recover((id) => { const run = runs.runById(id); return !run ? "gone" : ENDED.has(run.status) ? finishOf(run) : "live"; });

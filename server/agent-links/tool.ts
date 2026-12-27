@@ -149,13 +149,13 @@ export function createLinkTool(deps: LinkToolDeps) {
     if (link.from.kind === "group") return grants(deps.facts, person, link.to) ? link.to : link.from;
     return controls(deps.facts, person, link.from) ? link.from : link.to;
   };
-  /** The people on the side of the link `person` is not on. */
-  const others = (link: AgentLink, person: string): string[] => {
-    const theirs = actsFor(link, person) === link.from ? link.to : link.from;
-    const owner = ownerOf(deps.facts, theirs);
-    const ids = owner ? [owner] : deps.people().filter((one) => controls(deps.facts, one.id, theirs)).map((one) => one.id);
-    return ids.filter((id) => id !== person);
+  const peopleOf = (end: LinkEnd): string[] => {
+    const owner = ownerOf(deps.facts, end);
+    return owner ? [owner] : deps.people().filter((one) => controls(deps.facts, one.id, end)).map((one) => one.id);
   };
+  /** The people on the side of the link `person` is not on. */
+  const others = (link: AgentLink, person: string): string[] =>
+    peopleOf(actsFor(link, person) === link.from ? link.to : link.from).filter((id) => id !== person);
   /** What the other side calls this one. */
   const nameFor = (link: AgentLink, person: string) => {
     const mine = actsFor(link, person);
@@ -325,8 +325,19 @@ export function createLinkTool(deps: LinkToolDeps) {
     for (const person of people) deps.tell(person, said, said === "paused" || said === "ended" ? { name } : { name, can: link.can });
   }
 
+  /** Ends the links of a deleted bot and tells the other side of each; `name` is what the bot was called. */
+  function botGone(botId: string, name: string): boolean {
+    const ended = ops.botGone(botId);
+    for (const link of ended) {
+      const theirs = link.from.kind === "bot" && link.from.id === botId ? link.to : link.from;
+      for (const person of peopleOf(theirs)) deps.tell(person, "ended", { name: peerName(name) });
+    }
+    return ended.length > 0;
+  }
+
   return {
     announce,
+    botGone,
     run(turn: LinkTurn, input: unknown): LinkAnswer {
       const parsed = argsSchema.safeParse(input);
       if (!parsed.success) return { ok: false, text: "agent_link needs action: list, invite, accept, refuse, limit, pause, resume, end or settings." };

@@ -158,6 +158,27 @@ describe("a bot's owner without bots.manage", () => {
     expect(units.find((one) => one.id === unit)).not.toHaveProperty("coordinatorId");
   }, 90_000);
 
+  it("ends the links of a bot whoever manages bots deletes, and keeps the record", async () => {
+    const botId = await botOfAna();
+    const biaId = (await who(bia)).id;
+    link("gone-from", botId, { to: { kind: "person", id: biaId }, requestedBy: biaId, grantedBy: biaId });
+    link("gone-to", botId, { from: { kind: "person", id: biaId }, to: { kind: "bot", id: botId }, requestedBy: biaId, grantedBy: null, state: "pending" });
+    await deleted(gestor, botId);
+    const rows = server.database((db) => agentLinkStore(db).list({ kind: "bot", id: botId }));
+    expect(rows.map(({ id, state }) => `${id} ${state}`).sort()).toEqual(["gone-from ended", "gone-to ended"]);
+  }, 90_000);
+
+  it("takes a bot whoever manages bots deletes out of the destinations of the entry channels, which stay", async () => {
+    const botId = await botOfAna(), other = await botOfAna();
+    const edits = [{ channel: { name: "Gone" } }, ...flow.nodes.map((node) => ({ add: node })), ...flow.links.map((one) => ({ link: one })),
+      { slot: "north-team", to: { bots: [botId] } }, { slot: "south-team", to: { bots: [botId, other] } }];
+    const channel = ((await ok("POST", "/api/event-channels", admin, { edits })).channel as { id: string }).id;
+    await deleted(gestor, botId);
+    const { channel: after } = await ok("GET", `/api/event-channels/${channel}`, admin, undefined) as { channel: { slots: { slot: string; bots?: string[] }[] } };
+    expect(JSON.stringify(after)).not.toContain(botId);
+    expect(after.slots.find((one) => one.slot === "south-team")?.bots).toEqual([other]);
+  }, 90_000);
+
   it("is refused while another person keeps notes with the bot, with no conversation left", async () => {
     const botId = await botOfAna();
     await ok("PUT", `/api/bots/${botId}/memory/mine/file`, bia, { text: "Bia prefers short answers." });

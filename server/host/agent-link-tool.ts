@@ -133,6 +133,7 @@ export function createAgentLinkToolHost(deps: AgentLinkToolHostDeps) {
 
   return {
     announce: tool.announce,
+    botGone: tool.botGone,
     /** Inside index.ts's /api/internal/ block: the bot, the conversation and the turn are the capability's. */
     async internal(ctx: {
       method: string; path: string; res: Parameters<Json>[0]; json: Json; turn: LinkTurn; readBody(): Promise<unknown>;

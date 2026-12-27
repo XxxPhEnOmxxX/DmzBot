@@ -61,7 +61,7 @@ function world({ started = true, of = flow } = {}) {
         cancelRun: (id, reason) => routines.cancelRun(id, reason), runById: (id) => routines.runById(id),
       },
       conversation: (thread) => ({ messages: talk.get(thread) ?? [], said: () => true }),
-      members: (filling) => ("bots" in filling ? filling.bots : []), ready: () => [], botNow: (id) => (at.paused.has(id) ? "off" : "free"), botPaused: (id) => at.paused.has(id),
+      members: (filling) => ("bots" in filling ? filling.bots : []), ready: (channel) => ["north-team", "south-team"].filter((slot) => !channel.slots[slot]).map((slot) => ({ code: "slot-empty" as const, slot })), botNow: (id) => (at.paused.has(id) ? "off" : "free"), botPaused: (id) => at.paused.has(id),
       questions: { store: { activePath: () => [], messagesFor: () => [], patchMessage: () => null, onChange: () => () => {} }, waits: () => false, stopTurn: async () => {} },
     });
     return { channels, threads, routines, wake, stop() { if (!live) return; live = false; wake.stop(); routines.close(); channels.close(); } };
@@ -432,5 +432,31 @@ describe("the clock", () => {
     one.box.wake.stop();
     await one.pass(60_000);
     expect(one.turns).toEqual([]);
+  });
+});
+
+describe("a deleted bot", () => {
+  it("leaves the destinations, and a channel on with nobody in one stops as one that lacks what it needs", async () => {
+    const one = world();
+    one.send(order());
+    one.box.wake.botGone("a");
+    await one.pass();
+    expect(one.box.channels.get(one.at.channel)).toMatchObject({ state: "paused", pausedReason: "not-ready", author: "p_author", slots: { "south-team": { bots: ["b"] } } });
+    expect(one.box.channels.get(one.at.channel)!.slots).not.toHaveProperty("north-team");
+    expect(one.news).toContainEqual({ channel: one.at.channel, type: "not-ready" });
+    expect(one.turns).toEqual([]);
+    expect(one.left()).toBe(0);
+  });
+
+  it("keeps the channel on while somebody still fills each destination", async () => {
+    const one = world();
+    const { flow: saved, revision } = one.box.channels.get(one.at.channel)!;
+    one.box.channels.revise(one.at.channel, revision, { flow: saved, slots: { "north-team": { bots: ["a", "b"] }, "south-team": { bots: ["b"] } }, log: true, by: "p_author" });
+    one.send(order());
+    one.box.wake.botGone("a");
+    await one.pass();
+    expect(one.box.channels.get(one.at.channel)).toMatchObject({ state: "on", slots: { "north-team": { bots: ["b"] } } });
+    expect(one.turns).toMatchObject([{ bot: "b" }]);
+    expect(one.news).not.toContainEqual(expect.objectContaining({ type: "not-ready" }));
   });
 });
