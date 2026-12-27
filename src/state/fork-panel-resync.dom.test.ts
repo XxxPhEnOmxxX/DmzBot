@@ -67,8 +67,9 @@ describe("the thread side panel after a reconnection without replay", () => {
     vi.unstubAllGlobals();
   });
 
-  // `it.fails` marks a confirmed defect: swap for `it` when fixed.
-  it.fails("shows what arrived in the panel's thread while the stream was down", async () => {
+  it("shows what arrived in the panel's thread while the stream was down", async () => {
     await vi.waitFor(() => expect(seen.forkPanel?.messages.map((message) => message.id)).toEqual(["fork-1", "fork-2"]), { timeout: 3_000 });
+    // The panel stays open on its rows, and follows the branch the server shows.
+    expect(seen.forkPanel).toMatchObject({ threadId: "a-fork", loading: false, loadFailed: false, activeLeafId: "fork-2" });
   });
 });
