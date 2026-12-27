@@ -14,6 +14,7 @@ import { pathToFileURL } from "node:url";
 
 import { redactSecretsInText } from "../shared/redact.ts";
 import { BOT_API_UPGRADE, botApiEndpoint, type BotApiAttachment, type BotApiReply } from "../shared/bot-api.ts";
+import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../shared/bot-limit.ts";
 import type { AdminActionRow } from "./admin-activity.ts";
 import { AUTHOR_ONLY, editorOf, refusal as refused, type AutomationAuthority, type AutomationSource } from "./host/automation-authority.ts";
 import { BOT_API_MAX_MESSAGE_CHARS, BOT_API_MAX_PENDING, BotApiManager, botApiOwnerPrompt, botApiPrompt, withoutAttachmentTags, type BotApiAttempt, type BotApiStatus } from "./bot-api.ts";
@@ -103,6 +104,7 @@ function callerWords(error: unknown): string {
 
 const COULD_NOT_ANSWER = "The bot could not answer. Open this thread in the app to see why.";
 const BUSY = "The bot is busy. Try again soon.";
+const PAUSED_BOT = "The bot is paused, so it did not take this call. Send it again after it is resumed.";
 const CAPPED = "This bot has reached a usage cap its owner set, so it takes no new calls for now.";
 const CANNOT_CONFINE = "This bot's AI can't take Bot API calls. Choose another AI for this bot.";
 const NO_LONGER_OWNER = "This thread was opened with a key that acted as the bot's owner, and the key no longer does. Start a new thread.";
@@ -284,6 +286,9 @@ export function createBotApiHost(deps: BotApiHostDeps) {
       if (opened && deps.discard) { deps.discard(botId, threadId); if (recordedImagePath) deleteAttachment(recordedImagePath); }
       const capped = z.object({ code: z.literal("spend_cap"), message: z.string(), resetsAt: z.number().optional() }).safeParse(error);
       if (capped.success) throw Object.assign(new Error(capped.data.resetsAt === undefined ? CAPPED : `${CAPPED} Try again after ${new Date(capped.data.resetsAt).toISOString()}.`), { status: 429, forCaller: true, detail: capped.data.message, retryAt: capped.data.resetsAt });
+      // The turn's own words name the bot and its group, for the person only; the caller gets the code.
+      const paused = z.object({ code: z.enum([BOT_HELD_CODE, BOT_PAUSED_CODE]), message: z.string() }).safeParse(error);
+      if (paused.success) throw Object.assign(new Error(PAUSED_BOT), { status: 409, forCaller: true, detail: paused.data.message, code: paused.data.code });
       const busy = z.object({ code: z.enum(["thread_busy", "thread_limit"]) }).safeParse(error).success;
       fail(busy ? 409 : 502, busy ? BUSY : COULD_NOT_ANSWER, error instanceof Error ? error.message : String(error));
     }
@@ -436,7 +441,8 @@ export function createBotApiHost(deps: BotApiHostDeps) {
       manager.record(botId, { outcome: "rejected", statusCode: statusOf(error), reason: detailOf(error), preview: call.message });
       const retryAt = z.object({ retryAt: z.number() }).safeParse(error).data?.retryAt;
       if (retryAt !== undefined) res.setHeader("retry-after", String(Math.max(1, Math.ceil((retryAt - Date.now()) / 1000))));
-      json(res, statusOf(error), { error: callerWords(error) });
+      const code = z.object({ forCaller: z.literal(true), code: z.string() }).safeParse(error).data?.code;
+      json(res, statusOf(error), { error: callerWords(error), ...(code ? { code } : {}) });
     }
     return true;
   };

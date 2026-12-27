@@ -1,5 +1,6 @@
 import { useSharedClock } from "@/lib/shared-clock";
-import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useKeepFocusInside, useModalDialog } from "@/hooks/use-modal-dialog";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Check, Inbox, Maximize2, Minimize2, Search, X } from "lucide-react";
 import type { InboxRow } from "../../../shared/inbox";
@@ -51,12 +52,16 @@ export const InboxPanel = memo(function InboxPanel() {
   const [showDone, setShowDone] = useState(false);
   const [filter, setFilter] = useState<ThreadFilter>({});
   const [queueTab, setQueueTab] = useState<"all" | "my-work">("all");
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key !== "Escape" || event.defaultPrevented) return;
-    event.preventDefault();
+  const escape = () => {
     if (panel.reading) readInboxLine(null);
     else closeInbox();
   };
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    event.preventDefault();
+    escape();
+  };
+  const sideRef = useReturnFocusFromPanel(!phone);
   const reading = panel.reading ? view?.rows.find((row) => row.id === panel.reading) : undefined;
   const { held, marked, pick, undo } = useInboxHold(view, panel.reading);
   /** An ask waits for an answer here and a message waits for a reply, so those open in the panel; finished work opens
@@ -269,18 +274,10 @@ export const InboxPanel = memo(function InboxPanel() {
     </>
   );
   if (phone) {
-    return createPortal(
-      <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/40" onMouseDown={(event) => { if (event.target === event.currentTarget) closeInbox(); }}>
-        <section role="dialog" aria-modal="true" aria-label={t("inbox.panel.title")} data-inbox-panel="sheet" onKeyDown={onKeyDown}
-          className="animate-pop-in motion-reduce:animate-none flex max-h-[85dvh] min-h-[50dvh] flex-col overflow-hidden rounded-t-2xl border-t border-hairline/50 bg-panel pb-[env(safe-area-inset-bottom)]">
-          {body}
-        </section>
-      </div>,
-      document.body,
-    );
+    return createPortal(<InboxSheet onEscape={escape}>{body}</InboxSheet>, document.body);
   }
   return (
-    <aside aria-label={t("inbox.panel.title")} data-inbox-panel="side" data-look="inbox" data-wide={panel.wide ? "" : undefined} onKeyDown={onKeyDown}
+    <aside ref={sideRef} aria-label={t("inbox.panel.title")} data-inbox-panel="side" data-look="inbox" data-wide={panel.wide ? "" : undefined} onKeyDown={onKeyDown}
       className={cn("animate-panel-in motion-reduce:animate-none flex h-full max-w-full shrink-0 flex-col max-md:absolute max-md:inset-y-0 max-md:right-0 max-md:z-30",
         simple ? "border-l-[0.5px] border-ink/[0.06] bg-app" : "border-l border-hairline/40 bg-panel",
         panel.wide ? "w-[min(640px,60vw)]" : simple ? "w-[320px]" : "w-[380px]")}>
@@ -288,3 +285,32 @@ export const InboxPanel = memo(function InboxPanel() {
     </aside>
   );
 });
+
+function InboxSheet({ onEscape, children }: { onEscape: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  useModalDialog(ref, onEscape);
+  useKeepFocusInside(ref);
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/40" onMouseDown={(event) => { if (event.target === event.currentTarget) closeInbox(); }}>
+      <section ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t("inbox.panel.title")} data-inbox-panel="sheet"
+        className="animate-pop-in motion-reduce:animate-none flex max-h-[85dvh] min-h-[50dvh] flex-col overflow-hidden rounded-t-2xl border-t border-hairline/50 bg-panel pb-[env(safe-area-inset-bottom)] outline-none">
+        {children}
+      </section>
+    </div>
+  );
+}
+
+/** The panel beside the chat is not modal: it traps nothing, and gives focus back only if it still had it. */
+function useReturnFocusFromPanel(shown: boolean) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const aside = ref.current;
+    if (!aside) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      const active = document.activeElement;
+      if (active === document.body || aside.contains(active)) opener?.focus();
+    };
+  }, [shown]);
+  return ref;
+}

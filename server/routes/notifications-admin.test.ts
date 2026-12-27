@@ -10,6 +10,7 @@ import { json, readBody } from "../harness/http.ts";
 import { closeMessageDb, insertNotificationLog, recentNotificationLog } from "../message-db.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { SessionRecord } from "../identity/session-record.ts";
+import { createPersonNotificationListing } from "../host/person-notifications.ts";
 import { createNotificationRoutes, notificationListedFor, readThreadNotifications } from "./notifications.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -88,5 +89,35 @@ describe.each(callers)("$label notification feed", ({ auth, admin }) => {
       .toEqual(admin ? ["done", "spend", "workspace-spend"] : ["done"]);
     expect(recentNotificationLog().filter((entry) => !entry.read).map((entry) => entry.id).sort())
       .toEqual(admin ? [] : ["spend", "workspace-spend"]);
+  });
+});
+
+describe("the data disk's warning", () => {
+  const disk: NotificationLogEntry = { ...sample, id: "disk", kind: "disk", botId: "", botName: "", threadId: "" };
+
+  it.each([
+    { label: "holds server.manage", auth: holding("server.manage"), sees: true },
+    { label: "holds usage.manage and bots.manage only", auth: holding("usage.manage", "bots.manage"), sees: false },
+    { label: "has everyday permissions", auth: testSession(), sees: false },
+  ])("is in the list, read-all and read of who $label only when they administer the server", async ({ auth, sees }) => {
+    insertNotificationLog(disk);
+    const url = await serve(auth);
+    const { notifications } = await (await fetch(url)).json() as { notifications: NotificationLogEntry[] };
+    expect(notifications.some((entry) => entry.id === "disk")).toBe(sees);
+    expect((await fetch(`${url}/read-all`, { method: "POST" })).status).toBe(200);
+    expect((await fetch(`${url}/disk/read`, { method: "POST" })).status).toBe(sees ? 200 : 404);
+    expect(recentNotificationLog().find((entry) => entry.id === "disk")!.read).toBe(sees);
+  });
+
+  it.each([
+    { permissions: ["server.manage"], sees: true },
+    { permissions: ["usage.manage", "bots.manage"], sees: false },
+  ])("follows the same rule in the list a person's own DmzBot reads ($permissions)", ({ permissions, sees }) => {
+    const listing = createPersonNotificationListing({
+      people: { byKey: () => ({ email: "bob@notifications.test" }), permissionsOf: () => new Set(permissions) } as never,
+      visibleTo: () => ({ hides: () => false }),
+      reaches: () => true,
+    })("bob")!;
+    expect(listing(disk)).toBe(sees);
   });
 });

@@ -294,7 +294,7 @@ describe("the life of an installation", () => {
     await reauth(owner, OWNER);
     const after = await owner.post("/api/identity/invites", { email: ADMIN, profileId: "admin" });
     expect(after.status).toBe(200);
-    expect(after.body.link).toContain(`${PUBLIC_URL}/convite#`);
+    expect(after.body).toEqual({ id: expect.any(String) });
   });
 
   it("lets an invited person create the account and enter", async () => {
@@ -302,7 +302,7 @@ describe("the life of an installation", () => {
     await reauth(owner, OWNER);
     const invited = await owner.post("/api/identity/invites", { email: MEMBER, profileId: "member" });
     const token = await linkFor(MEMBER, "convite", from);
-    expect(invited.body.link).toContain(token);
+    expect(invited.body).not.toHaveProperty("link");
     expect((await owner.post("/api/identity/invites", { email: OWNER, profileId: "admin" })).status).toBe(409);
 
     member = new Browser();

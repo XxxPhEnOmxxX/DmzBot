@@ -36,7 +36,7 @@ it("refuses to archive a working conversation, so what the bot does never lands 
   await expect.poll(async () => (await thread()).busy, { timeout: hostTimeout(20_000) }).toBe(true);
 
   const archived = await fixture.api!("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, { archivedAt: Date.now() });
-  expect(archived).toMatchObject({ status: 409, body: { error: "this task is running — stop it first" } });
+  expect(archived).toMatchObject({ status: 409, body: { error: "this task is running — stop it first", errorKey: "serverError.chat.busyDelete" } });
   expect((await thread()).archivedAt).toBeUndefined();
   writeFileSync(gate, "done");
   await expect.poll(async () => (await thread()).busy ?? false, { timeout: hostTimeout(20_000) }).toBe(false);
@@ -54,7 +54,7 @@ it("refuses to archive a working room conversation", async () => {
   await expect.poll(working, { timeout: hostTimeout(20_000) }).toBe(true);
 
   const archived = await fixture.api!("PATCH", `/api/groups/${group.id}/tasks/${group.threadId}`, { archivedAt: Date.now() });
-  expect(archived).toMatchObject({ status: 409, body: { error: "this task is running — stop it first" } });
+  expect(archived).toMatchObject({ status: 409, body: { error: "this task is running — stop it first", errorKey: "serverError.chat.busyDelete" } });
   writeFileSync(gate, "done");
   await expect.poll(working, { timeout: hostTimeout(20_000) }).toBe(false);
   await ok("PATCH", `/api/groups/${group.id}/tasks/${group.threadId}`, { archivedAt: Date.now() });

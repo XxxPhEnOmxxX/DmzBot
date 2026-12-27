@@ -18,6 +18,7 @@ vi.mock("./attachments.ts", async (original) => {
   };
 });
 
+import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../shared/bot-limit.ts";
 import { ownerTestSession, testSession } from "./testing/session.ts";
 import { BotApiManager } from "./bot-api.ts";
 import { deleteAttachment, saveImageUpload } from "./attachments.ts";
@@ -537,6 +538,15 @@ describe("the Bot API door on the webhook receiver", () => {
     h.fake.store.appendMessage(threadId, { role: "user", kind: "text", text: "My private question" });
     h.fake.store.appendMessage(threadId, { role: "bot", kind: "text", text: "My private answer" });
     expect(await h.call("b1", key, undefined, { method: "GET", query: `?thread=${threadId}` })).toEqual({ status: 200, body: { reply: "For the caller", thread: threadId } });
+  });
+
+  it.each([BOT_HELD_CODE, BOT_PAUSED_CODE])("answers a paused bot's refusal (%s) with 409, its code and fixed words", async (code) => {
+    const h = await harness(() => { throw Object.assign(new Error("Scout is paused with its Sales group"), { status: 409, code }); });
+    const key = (await h.app("POST", "/api/bots/b1/bot-api", { enabled: true })).body.key as string;
+    const refused = await h.call("b1", key, { message: "Hi" });
+    expect(refused).toEqual({ status: 409, body: { error: "The bot is paused, so it did not take this call. Send it again after it is resumed.", code } });
+    expect(h.fake.bots.get("b1")!.tasks).toHaveLength(0);
+    expect(h.manager.listAttempts("b1").at(-1)).toMatchObject({ statusCode: 409, reason: "Scout is paused with its Sales group" });
   });
 
   it("answers an unexpected error in fixed words, keeps its text for the person, and removes the thread when the turn never started", async () => {

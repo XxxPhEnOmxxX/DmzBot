@@ -58,7 +58,7 @@ describe("decide", () => {
     expect(ask).toHaveBeenCalledWith("botDecide", "Checkout is down", {
       team: { type: "choice", instructions: "Which team?", options: { billing: "Money", technical: "Outages" } },
       urgent: { type: "yesno", instructions: "Is it urgent?" },
-    }, expect.objectContaining({ careful: true }));
+    }, expect.objectContaining({ careful: true, owner: { botId: "bot-1" } }));
     const [line] = payload!.text!.split("\n");
     expect(JSON.parse(line!)).toEqual({
       answers: { team: { choice: "technical", p: 0.95, probabilities: { technical: 0.95, billing: 0.05 } }, urgent: { yes: 0.93 } },

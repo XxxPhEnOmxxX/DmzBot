@@ -20,7 +20,8 @@ import { roomThreadSummaries } from "../message-db-thread-summaries.ts";
 import type { RoomThreadCloser, RoomThreadOwner, RoomThreadSummariesResponse } from "../../shared/room-threads.ts";
 import { messageTextRefusal } from "../message-text.ts";
 import { prepareRoomPointed, queuedRoomPick, roomPickBots, takeRoomPick, type RoomPick } from "../room-pointed.ts";
-import { refusalBody, userErrorFields } from "../user-errors.ts";
+import { refusalBody, userError, userErrorFields } from "../user-errors.ts";
+import type { ServerErrorBody } from "../../shared/server-text.ts";
 import { personOf, promptWithReply, type PersonName } from "../replies.ts";
 import { clientGroupPatchViolation, may, type RequestAuth } from "../request-auth.ts";
 import type { RoomContextTracker } from "../room-context.ts";
@@ -144,8 +145,8 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
     const reasons = members.map((id) => deps.pausedText(id, threadId));
     return reasons.length && reasons.every((reason) => reason !== null) ? { willReply: false, reason: reasons.join(" ") } : null;
   };
-  const deleteRefusal = (groupId: string, threadId: string): { status: 403 | 404 | 409; error: string } | null => {
-    if (groupThreadIsWorking(groupId, threadId)) return { status: 409, error: "this task is running — stop it first" };
+  const deleteRefusal = (groupId: string, threadId: string): ({ status: 403 | 404 | 409 } & ServerErrorBody) | null => {
+    if (groupThreadIsWorking(groupId, threadId)) return { status: 409, ...userError("serverError.chat.busyDelete") };
     if (!store.groupTaskByThread(groupId, threadId)) return { status: 404, error: "no such channel task" };
     return null;
   };
@@ -233,9 +234,9 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
         else if (parsed.scope === "closed" && outsideClosedScope(store.groupTaskByThread(group.id, threadId))) refused.push({ threadId, reason: "not-closed" });
         else allowed.push(threadId);
       }
-      if (allowed.length >= (group.tasks?.length ?? 1)) return json(res, 400, { error: "a channel keeps at least one task" });
+      if (allowed.length >= (group.tasks?.length ?? 1)) return json(res, 400, userError("serverError.room.keepOne"));
       const result = deleteGroupTasks(group.id, allowed);
-      if (!result) return json(res, 400, { error: "a channel keeps at least one task" });
+      if (!result) return json(res, 400, userError("serverError.room.keepOne"));
       return json(res, 200, { group: own(groupWithThread(result.group)), deleted: result.deleted, refused });
     }
 
@@ -294,7 +295,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
         return json(res, 400, { error: "archivedAt must be a timestamp, or null to unarchive" });
       }
       const archiveRefusal = archiving && body.archivedAt !== null ? deleteRefusal(group.id, m[2]) : null;
-      if (archiveRefusal) return json(res, archiveRefusal.status, { error: archiveRefusal.error });
+      if (archiveRefusal) return json(res, archiveRefusal.status, refusalBody(archiveRefusal));
       let resolvedOwner: RoomThreadOwner | null | undefined;
       if (owning) {
         if (body.owner === null) {
@@ -338,9 +339,9 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       if (!group) return json(res, 404, { error: "no such channel" });
       if (group.dm) return json(res, 400, { error: "bot-to-bot channels keep one canonical conversation" });
       const refusal = deleteRefusal(group.id, m[2]);
-      if (refusal) return json(res, refusal.status, { error: refusal.error });
+      if (refusal) return json(res, refusal.status, refusalBody(refusal));
       const updated = deleteGroupTasks(group.id, [m[2]]);
-      if (!updated?.deleted.length) return json(res, 400, { error: "a channel keeps at least one task" });
+      if (!updated?.deleted.length) return json(res, 400, userError("serverError.room.keepOne"));
       return json(res, 200, { group: own(groupWithThread(updated.group)) });
     }
 
@@ -349,7 +350,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       const body = await readBody(req);
       if (auth.kind === "session" && !may(auth, "bots.manage")) {
         const field = clientGroupPatchViolation(body);
-        if (field) return json(res, 403, { error: `forbidden: this session may rename or mark a room, not change "${field}" (needs the admin scope)` });
+        if (field) return json(res, 403, userError("serverError.room.editForbidden", { field }));
       }
       const renamed = store.group(m[1]);
       if (renamed && body && typeof body === "object" &&
@@ -412,7 +413,7 @@ export function createChannelRoutes(deps: ChannelRouteDeps): RouteHandler {
       const group = store.group(m[1]);
       if (!group) return json(res, 404, { error: "no such room" });
       if (groupIsWorking(group)) {
-        return json(res, 409, { error: "this channel is working — stop that turn first" });
+        return json(res, 409, userError("serverError.room.busy"));
       }
       const threadIds = new Set([group.threadId, ...(group.tasks ?? []).map((task) => task.threadId)]);
       const stagedSkillCleanups = [...threadIds].flatMap(stagedSkillCleanupsForThread);

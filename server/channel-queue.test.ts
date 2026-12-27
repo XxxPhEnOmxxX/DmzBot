@@ -14,6 +14,7 @@ import {
   settleHeldChannelQueueHead,
   type ChannelQueueItem,
 } from "./channel-queue.ts";
+import { QUEUE_MAX_ITEMS } from "./admission.ts";
 import { chatFollowups, saveChatFollowup } from "./message-db.ts";
 
 describe("channel queue batches", () => {
@@ -317,5 +318,19 @@ describe("channel queue", () => {
     expect(_queuedChannelCount("thread-idle")).toBe(0);
 
     cancelChannelMessage("group-multi", item1.id);
+  });
+});
+
+describe("channel queue ceiling", () => {
+  it("refuses the send past the ceiling and keeps what waits", () => {
+    const groupId = "group-ceiling", threadId = "thread-room-ceiling";
+    const ids = Array.from({ length: QUEUE_MAX_ITEMS }, (_, i) => queueChannelMessage(groupId, threadId, `line ${i}`).id);
+    try {
+      expect(() => queueChannelMessage(groupId, threadId, "one too many")).toThrow(expect.objectContaining({ status: 429, message: expect.stringContaining(`limit is ${QUEUE_MAX_ITEMS}`) }));
+      expect(_queuedChannelCount(threadId)).toBe(QUEUE_MAX_ITEMS);
+      expect(chatFollowups("channel").filter((row) => row.threadId === threadId)).toHaveLength(QUEUE_MAX_ITEMS);
+    } finally {
+      for (const id of ids) cancelChannelMessage(groupId, id);
+    }
   });
 });

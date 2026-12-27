@@ -1,4 +1,6 @@
 import type { BrowserProfile } from "./config.ts";
+import type { ServerErrorBody } from "../shared/server-text.ts";
+import { userError } from "./user-errors.ts";
 
 export const TEMPORARY_BROWSER_PROFILE = "guest";
 
@@ -8,7 +10,7 @@ const UNKNOWN_PROFILE = "browserProfile must name an existing browser profile";
 
 export type BrowserProfileChange =
   | { ok: true; profile: string | undefined }
-  | { ok: false; status: 400 | 409; error: string };
+  | ({ ok: false; status: 400 | 409 } & ServerErrorBody);
 
 export interface BrowserProfileGuards {
   profiles(): readonly Pick<BrowserProfile, "id" | "name">[];
@@ -24,7 +26,7 @@ type GuardedBot = { id: string; busy?: boolean; browserProfile?: string };
 export function checkBrowserProfileChange(bot: GuardedBot | null | undefined, requested: unknown, guards: BrowserProfileGuards): BrowserProfileChange {
   const profile = requested === null || requested === "" ? undefined : requested;
   if (bot && (bot.busy || guards.turnRunning?.(bot.id)) && profile !== bot.browserProfile) {
-    return { ok: false, status: 409, error: "stop this bot's turn before changing its browser profile" };
+    return { ok: false, status: 409, ...userError("serverError.bot.busyBrowserProfile") };
   }
   if (bot && profile !== bot.browserProfile && guards.heldBy(guards.currentBrowserSession(bot.id, bot.browserProfile))) {
     return { ok: false, status: 409, error: "Release browser control before changing its profile." };
