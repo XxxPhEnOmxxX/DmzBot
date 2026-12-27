@@ -16,7 +16,7 @@ import { BotAvatar } from "./Avatar";
 import { CALL_ENDPOINT_MS, callSpeechEndFix, callSpeechEndNote, speechBridge } from "@/lib/speech";
 import { isRoutineApproval, isSkillApproval, pendingApprovals, spokenApprovalPrompt } from "./PendingApproval";
 import { titledCard } from "./ApprovalCard";
-import { chineseConsent, NO, YES } from "../../shared/call-consent";
+import { chineseConsent, NO, portugueseConsent, YES } from "../../shared/call-consent";
 import { TurnsCallBar } from "./TurnsCallBar";
 import type { KeyId } from "./keys/key-catalog";
 
@@ -209,8 +209,8 @@ export default function GroupCall({ group, members }: { group: Group; members: B
           hush();
           return;
         }
-        // English is read exactly as before; chineseConsent only adds the Chinese answers.
-        const decision = YES.test(said) ? "allow" : NO.test(said) ? "deny" : chineseConsent(said);
+        // English is read as before; chineseConsent and portugueseConsent add whole answers in those languages.
+        const decision = portugueseConsent(said) ?? (YES.test(said) ? "allow" : NO.test(said) ? "deny" : chineseConsent(said));
         if (decision) {
           const allow = decision === "allow";
           if (allow && openApproval.skill) {

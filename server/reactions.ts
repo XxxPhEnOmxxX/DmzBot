@@ -19,6 +19,12 @@ type CardReply = { behavior: "allow" | "deny" | "answer"; message?: string };
 type ReactionReply = { auth: RequestAuth; threadId: string; owner: BotRecord; target: ReplyTarget; answer: string; sendId: string };
 type Entry = NonNullable<Message["reactions"]>[number];
 
+/** An option's label opens with its yes or no, in English or Portuguese. */
+const OPTION_WORDS = {
+  yes: [YES, /^(?:sim|aprovar|aprovo|permitir|autorizar)(?![\p{L}\p{N}])/iu],
+  no: [NO, /^(?:n[ãa]o|negar|recusar|cancelar)(?![\p{L}\p{N}])/iu],
+};
+
 export interface ReactionDeps {
   store: Pick<Store, "bot" | "botByThread" | "groupByThread" | "messagesFor" | "setReaction">;
   /** A person's reaction set or cleared on a message, after it is stored. */
@@ -40,15 +46,15 @@ export function cardReply(card: OptionCardData, answer: "yes" | "no"): CardReply
   const kind = liveCardKind(card);
   if (kind === "approval") return { behavior: answer === "yes" ? "allow" : "deny" };
   if (kind !== "question") return null;
-  const said = answer === "yes" ? YES : NO;
+  const said = (label: string) => OPTION_WORDS[answer].some((words) => words.test(label));
   const plain = answer === "yes" ? "Yes" : "No";
   const questions = card.questionRequest?.questions;
   if (!questions) {
-    const label = card.options.length ? card.options.find((option) => said.test(option)) : plain;
+    const label = card.options.length ? card.options.find(said) : plain;
     return label ? { behavior: "answer", message: label } : null;
   }
   const only = questions.length === 1 && !questions[0]!.multiSelect ? questions[0]! : null;
-  const label = !only ? undefined : only.options.length ? only.options.find((option) => said.test(option.label))?.label : plain;
+  const label = !only ? undefined : only.options.length ? only.options.find((option) => said(option.label))?.label : plain;
   return label ? { behavior: "answer", message: formatQuestionAnswers(questions, [[label]]) } : null;
 }
 
