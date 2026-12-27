@@ -31,7 +31,7 @@ const base: StudioView = {
 const at: Record<Detail, number> = { 1: 0.4, 2: 0.6, 3: 1, 4: 1.3 };
 
 let container: HTMLDivElement, root: Root, camera: Camera, choice: OpenedChoice, retry: Mock<() => void>, chosen: Mock<(node: TreeNode) => void>;
-let props: { view: StudioView; look: StudioLook; bots: ReadonlyMap<string, BotShow> };
+let props: { person?: string; view: StudioView; look: StudioLook; bots: ReadonlyMap<string, BotShow> };
 const SIZE = { width: 4000, height: 2000 };
 const elementRect = HTMLElement.prototype.getBoundingClientRect;
 
@@ -184,6 +184,17 @@ describe("opening and closing", () => {
     expect(text(`${LED}/family:bot:led:mcp/bot:led%2Fmcp%2FBanco`)).toContain("Banco");
     expect(chosen).toHaveBeenCalledTimes(1);
   });
+});
+
+it("shows a person their own bot from the start, and closes it when they do", () => {
+  const view: StudioView = { ...base, nodes: [...base.nodes, node("bot:own", "Assistente do Rui")], places: [...base.places, { node: "bot:own", parent: "person:rui" }] };
+  const own = "company/unit:pay/person:rui/bot:own";
+  draw({ view });
+  expect(one(own)).toBeNull();
+  draw({ person: "person:rui" });
+  expect(one(own)).not.toBeNull();
+  press("Close Rui Teles");
+  expect(one(own)).toBeNull();
 });
 
 describe("what a bot has", () => {

@@ -79,9 +79,9 @@ export function treeAt(tree: StudioTree, { detail, look, advanced }: Showing): S
 }
 
 /** What is open: the units that fit at first, the bots once close enough or in the look of resources, and over both
- * what the person chose. With nothing chosen, the zoom decides. `tree` is the whole one. */
-export function openedAt(tree: StudioTree, { detail, look, advanced, choice }: Showing & { choice: OpenedChoice }): ReadonlySet<string> {
-  const opened = new Set(openedByDefault(treeAt(tree, { detail: 3, look: "structure", advanced })));
+ * what the person chose. With nothing chosen, the zoom decides. `tree` is the whole one, `person` the node of who looks. */
+export function openedAt(tree: StudioTree, { detail, look, advanced, choice, person }: Showing & { choice: OpenedChoice; person?: string }): ReadonlySet<string> {
+  const opened = new Set(openedByDefault(treeAt(tree, { detail: 3, look: "structure", advanced }), undefined, person));
   if (detail === 4 || look === "resources") for (const { key, kind, children } of tree.nodes.values()) if (kind === "bot" && children.length) opened.add(key);
   return openedWith(opened, choice);
 }

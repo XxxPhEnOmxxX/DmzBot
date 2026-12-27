@@ -38,7 +38,8 @@
 - `BotShow` recebe estado e palavra prontos. Os estados usam os nomes da S6; ligar `mascotOf`, `BotStateMark` e `Balloon` fica para quando ela estiver na `main`.
 - Conferido em Chrome real pela prévia `studio-preview.html`: 30, 300 e 1.200 nós, Marinho e Marfim, simples e avançado, 1440, 1024 e 390 px, português e inglês, nome de 80 letras, recurso oculto, família que não carregou e direção da direita para a esquerda.
 - **Para as próximas fatias:** (S5) "ver tudo" precisa da disposição do nível em que vai cair, pois o tamanho muda com o nível. (S4) as linhas da árvore e as áreas dos setores estão em `Ground`, dentro de `StudioTreeView`.
-- **A decidir pelo Chefe:** bot pessoal fica sob o nó da pessoa, que a spec manda nascer recolhido; o dono não vê o próprio bot de início.
+- **Abertura do nó da própria pessoa,** ajuste aprovado pelo Chefe em 2026-12-27, com emenda na spec: o bot pessoal fica sob o nó da pessoa, que nascia recolhido, e o dono não via o próprio bot. Abre só o lugar mais próximo da empresa, e o caminho até ele tem preferência dentro dos 60; sem bot sob a pessoa, nada muda. `StudioTreeView` recebe `person`, o id do nó de quem olha (`person:<chave>`), que a S8 passa.
+- O Chefe também aceitou, na mesma data, as visões Ligações e Atividade sem recursos.
 
 ## S6 — estado, balões e gestos do mascote
 

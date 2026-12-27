@@ -100,12 +100,14 @@ const Ground = memo(function Ground({ tree, layout, keys }: { tree: StudioTree; 
 const NO_BOTS: ReadonlySet<string> = new Set();
 
 /** The organisation as a tree on the map, with the detail the zoom allows. */
-export function StudioTreeView({ view, camera, look, bots, choice, onChoice, onChoose, onRetry, onBackgroundClick }: {
+export function StudioTreeView({ view, camera, look, bots, person, choice, onChoice, onChoose, onRetry, onBackgroundClick }: {
   view: StudioView;
   camera: Camera;
   look: StudioLook;
   /** By node id. A bot left out shows only what the reading says of it. */
   bots: ReadonlyMap<string, BotShow>;
+  /** The node id of the person who looks, whose own bots show from the start. */
+  person?: string;
   /** What the person opened and closed. An empty one follows the zoom. */
   choice: OpenedChoice;
   onChoice: (choice: OpenedChoice) => void;
@@ -119,7 +121,7 @@ export function StudioTreeView({ view, camera, look, bots, choice, onChoice, onC
 
   const whole = useMemo(() => buildTree(view), [view]);
   const tree = useMemo(() => treeAt(whole, { detail, look, advanced }), [whole, detail, look, advanced]);
-  const opened = useMemo(() => openedAt(whole, { detail, look, advanced, choice }), [whole, detail, look, advanced, choice]);
+  const opened = useMemo(() => openedAt(whole, { detail, look, advanced, choice, person }), [whole, detail, look, advanced, choice, person]);
   const layout = useMemo(() => layoutTree(tree, opened, sizeAt(detail)), [tree, opened, detail]);
   const nodes = useMemo(() => new Map<string, StudioNode>(view.nodes.map((node) => [node.id, node])), [view]);
   const items = useMemo(() => new Map(view.items.map((item) => [item.id, item])), [view]);

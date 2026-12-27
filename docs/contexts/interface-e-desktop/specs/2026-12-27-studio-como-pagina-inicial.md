@@ -70,7 +70,7 @@ Novo, em `src/components/studio/` e `src/lib/studio/`. O de hoje (`src/component
 - **Câmera fora do React.** Mover e aproximar mudam só a transformação de uma camada. O React redesenha quando muda o conjunto de nós visíveis ou o nível de detalhe.
 - **Árvore automática** (Q6). Função pura: da leitura e do que está aberto saem posições e linhas. Os filhos da empresa ficam dos dois lados; sem lado gravado, vão para o lado mais curto. Um nó com vários lugares (pessoa em dois setores) aparece em cada um e acende em todos.
 - **Só o que se vê.** Entra no DOM o nó dentro da área visível, com margem de uma tela pequena. Nunca mais de 200 nós ao mesmo tempo; passou disso, o nível de detalhe desce.
-- **Abertura.** A empresa e os setores abrem até somar 60 nós; os demais ramos vêm recolhidos, com a contagem. Itens de bot vêm sempre recolhidos. O que a pessoa abre ou fecha prevalece sobre o zoom (Q8) e fica no navegador, com a área e o zoom (Q7b).
+- **Abertura.** A empresa e os setores abrem até somar 60 nós; os demais ramos vêm recolhidos, com a contagem. O nó da própria pessoa também abre, num só dos lugares dela e com o caminho até ele, para o dono ver o próprio bot (emenda de 2026-12-27, ajuste aprovado pelo Chefe na entrega da S3). Itens de bot vêm sempre recolhidos. O que a pessoa abre ou fecha prevalece sobre o zoom (Q8) e fica no navegador, com a área e o zoom (Q7b).
 - **Gestos.** Arrastar o fundo, roda, pinça, dois dedos; zoom de 0,26 a 1,7. "Ver tudo", "Expandir tudo", "Retrair tudo" e "Seguir o zoom", que esquece o aberto à mão.
 
 ### Detalhe por zoom (Q8, D4)
