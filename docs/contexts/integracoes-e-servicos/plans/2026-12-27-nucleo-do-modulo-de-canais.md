@@ -152,6 +152,8 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Produz:** `simpleAsk(card): Simple | null`; `readAnswer(ask, message): Answer | null`; a autoridade de quem respondeu pelo canal, sem sessão da web, conferida como a dela.
 - **Teste vermelho:** a segunda pergunta espera a primeira e sai quando ela é respondida ali, na web ou vence; toque, “2”, o texto da opção, “sim”, “pode” e “yes” respondem; “sim, mas troca o prazo” não aprova: segue como mensagem, e a pergunta fica; a ambígua entre duas opções não escolhe nenhuma; revisão de skill, perfil ou texto sai como link e não ocupa a vez; aprovação que pede permissão administrativa sai como link; quem não pode responder na web não pode pelo canal; pergunta de duas conversas não se cruza; reinício conserva a vez.
 
+- **Correção de 2026-12-27** (aceita pelo Chefe): o módulo ouve as mudanças do `store`, em vez dos ganchos de `request.opened` e `request.resolved`. Cartões nascem e se resolvem também por outros caminhos, que esses dois eventos não veem. Entra também `server/host/messenger-authority.ts`, com a autoridade de quem responde pelo canal.
+
 ### P13 — Supervisor: estado, queda e pareamento (Q36)
 
 - **Correção de 2026-12-27** (Chefe): `server/index.ts` sai deste passo, e quem liga o supervisor é o P7, porque ninguém abre o `messengers.db` em execução antes dele. O teste de um turno por conversa vai para o P7; aqui se prova a ordem e a marca `missed`, com que o P5 junta as mensagens.
