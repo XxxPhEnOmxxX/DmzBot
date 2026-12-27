@@ -197,6 +197,7 @@ export function createOrg(db: DatabaseSync) {
         if (bots > 0 || childrenOf(snapshot, id).length > 0) throw new OrgError("not-empty");
         db.prepare("UPDATE org_units SET archived_at = ?, updated_at = ? WHERE id = ?").run(now, now, id);
         db.prepare("DELETE FROM org_coordinators WHERE unit_id = ?").run(id);
+        db.prepare("DELETE FROM org_unit_work WHERE unit_id = ?").run(id);
         record(actor, "org.unit-archived", id, { name: unit.name }, now);
       });
     },
@@ -229,6 +230,18 @@ export function createOrg(db: DatabaseSync) {
         mayManage(authorityOf(db, actor), snapshot, unitId);
         const fields = write();
         if (fields.length) appendAudit(db, { actor, event: "org.defaults-changed", target: unitId, details: { name: unit.name, fields: fields.join(",") } }, now);
+      });
+    },
+
+    /** Runs `write`, whom the group's blocked work goes to (unit-work.ts), only for who manages the living group. What it
+     * returns is the audit's; null when nothing changed. */
+    workChange(actor: string, unitId: string, write: () => AuditEntry["details"] | null, now: number = Date.now()): void {
+      withTransaction(db, () => {
+        const snapshot = read();
+        const unit = livingUnit(snapshot, unitId);
+        mayManage(authorityOf(db, actor), snapshot, unitId);
+        const details = write();
+        if (details) record(actor, "org.work-changed", unitId, { name: unit.name, ...details }, now);
       });
     },
 

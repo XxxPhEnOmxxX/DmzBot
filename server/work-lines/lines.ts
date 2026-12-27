@@ -2,11 +2,12 @@
 // is isolated belongs to the line, so this registry is what says which conversations share it.
 import { randomUUID } from "node:crypto";
 
+import type { LineOrigin, LineOutcome } from "../../shared/work-lines.ts";
 import { openWorkLinesDb } from "./db.ts";
 import type { SessionState, StateWords } from "./session-state.ts";
 
-export type LineOrigin = "person" | "room" | "item" | "contact" | "group";
-export type Outcome = "done" | "handed-over" | "failed" | "cancelled";
+export type { LineOrigin } from "../../shared/work-lines.ts";
+export type Outcome = LineOutcome;
 
 export interface LineKey {
   bot: string;
@@ -44,7 +45,9 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
     label: db.prepare("UPDATE lines SET label = ? WHERE id = ?"),
     ofThread: db.prepare(`SELECT ${LINE.replace("id,", "lines.id,")} FROM lines JOIN sessions ON sessions.line = lines.id WHERE sessions.thread = ?`),
     ofBot: db.prepare(`SELECT ${LINE} FROM lines WHERE bot = ? ORDER BY rowid`),
-    drop: db.prepare("DELETE FROM lines WHERE id = ? AND NOT EXISTS (SELECT 1 FROM sessions WHERE sessions.line = lines.id)"),
+    // A person's and a room's stay for as long as the bot does: they still exist, and what names the line would lose it.
+    drop: db.prepare("DELETE FROM lines WHERE id = ? AND origin NOT IN ('person', 'room') AND NOT EXISTS (SELECT 1 FROM sessions WHERE sessions.line = lines.id)"),
+    dropBot: db.prepare("DELETE FROM lines WHERE bot = ? AND NOT EXISTS (SELECT 1 FROM sessions WHERE sessions.line = lines.id)"),
     open: db.prepare("INSERT INTO sessions (thread, line, came_from, opened_at) VALUES (?, ?, ?, ?)"),
     end: db.prepare("UPDATE sessions SET ended_at = ?, outcome = ?, to_line = ? WHERE thread = ? AND ended_at IS NULL"),
     forget: db.prepare("DELETE FROM sessions WHERE thread = ? RETURNING line"),
@@ -124,6 +127,8 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
         return { lineGone: row && rows.drop.run(row.line).changes ? row.line : null };
       });
     },
+    /** A deleted bot, once its conversations were forgotten. */
+    forgetBot(bot: string): void { rows.dropBot.run(bot); },
     close(): void { if (db.isOpen) db.close(); },
   };
 }

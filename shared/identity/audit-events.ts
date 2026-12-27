@@ -21,12 +21,12 @@ export const AUDIT_EVENTS = {
     "agents.link-created", "agents.link-accepted", "agents.link-approved", "agents.link-changed", "agents.link-paused", "agents.link-resumed",
     "agents.link-refused", "agents.link-ended", "agents.link-policy", "agents.link-rounds", "agents.link-wrote", "agents.denied", "agents.mandate-refused", "agents.mandate-changed", "agents.network-changed", "agents.network-denied",
     "agents.external-registered", "agents.external-responsible", "agents.external-revoked",
-    "agents.resource-granted", "agents.resource-revoked", "agents.operator-granted", "agents.operator-revoked", "agents.line-skill-undone",
+    "agents.resource-granted", "agents.resource-revoked", "agents.operator-granted", "agents.operator-revoked", "agents.line-read", "agents.line-skill-undone",
     "agents.messenger-added", "agents.messenger-changed", "agents.messenger-removed", "agents.messenger-linked", "agents.messenger-link-changed", "agents.messenger-unlinked", "agents.messenger-policy", "agents.messenger-person-linked", "agents.messenger-person-unlinked", "agents.messenger-invited",
     "agents.provider-declared", "agents.provider-removed", "agents.provider-key-saved", "agents.provider-key-removed",
     "agents.internal-endpoint-declared", "agents.internal-endpoint-removed",
   ],
-  org: ["org.unit-created", "org.unit-changed", "org.unit-archived", "org.person-set", "org.person-removed", "org.coordinator-changed", "org.bot-moved", "org.context-changed", "org.reach-changed", "org.defaults-changed"],
+  org: ["org.unit-created", "org.unit-changed", "org.unit-archived", "org.person-set", "org.person-removed", "org.coordinator-changed", "org.bot-moved", "org.context-changed", "org.reach-changed", "org.defaults-changed", "org.work-changed"],
 } as const satisfies Record<AuditGroup, readonly string[]>;
 
 export type AuditEventName = (typeof AUDIT_EVENTS)[AuditGroup][number];

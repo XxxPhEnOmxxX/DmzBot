@@ -16,26 +16,26 @@ afterEach(() => setTeamChats(null));
 describe("what a bot's row or tile is marked for", () => {
   it("is what waits on the person first, then an unread reply, then work under way", () => {
     const working = { threadId: "work", busy: true }, unread = { threadId: "reply", unread: true }, waiting = { threadId: "ask", activity: "waiting-on-you" };
-    expect(markedThread(chief([working]), false)).toBe("work");
-    expect(markedThread(chief([working, unread]), false)).toBe("reply");
-    expect(markedThread(chief([working, unread, waiting]), false)).toBe("ask");
+    expect(markedThread(chief([working]))).toBe("work");
+    expect(markedThread(chief([working, unread]))).toBe("reply");
+    expect(markedThread(chief([working, unread, waiting]))).toBe("ask");
   });
 
   it("is the newest of equals, unless the thread the bot opens to is one of them", () => {
     const older = { threadId: "older", unread: true, updatedAt: 5 }, newer = { threadId: "newer", unread: true, updatedAt: 9 };
-    expect(markedThread(chief([older, newer]), false)).toBe("newer");
-    expect(markedThread({ ...chief([older, newer]), tasks: [{ threadId: "main", unread: true, createdAt: 1 }, older, newer] }, false)).toBe("main");
+    expect(markedThread(chief([older, newer]))).toBe("newer");
+    expect(markedThread({ ...chief([older, newer]), tasks: [{ threadId: "main", unread: true, createdAt: 1 }, older, newer] })).toBe("main");
   });
 
   it("is never a routine's run, nor an archived thread unless it waits on the person, as the row's own dot reads them", () => {
-    expect(markedThread(chief([{ threadId: "run", busy: true, routineRunId: "r" }]), false)).toBeNull();
-    expect(markedThread(chief([{ threadId: "put-away", unread: true, archivedAt: 1 }]), false)).toBeNull();
-    expect(markedThread(chief([{ threadId: "put-away", activity: "waiting-on-you", archivedAt: 0 }]), false)).toBe("put-away");
+    expect(markedThread(chief([{ threadId: "run", busy: true, routineRunId: "r" }]))).toBeNull();
+    expect(markedThread(chief([{ threadId: "put-away", unread: true, archivedAt: 1 }]))).toBeNull();
+    expect(markedThread(chief([{ threadId: "put-away", activity: "waiting-on-you", archivedAt: 0 }]))).toBe("put-away");
   });
 
   it("is nothing on a quiet bot", () => {
-    expect(markedThread(chief([{ threadId: "quiet" }]), false)).toBeNull();
-    expect(markedThread({ id: "x", threadId: "t" } as unknown as ReturnType<typeof chief>, false)).toBeNull();
+    expect(markedThread(chief([{ threadId: "quiet" }]))).toBeNull();
+    expect(markedThread({ id: "x", threadId: "t" } as unknown as ReturnType<typeof chief>)).toBeNull();
   });
 });
 

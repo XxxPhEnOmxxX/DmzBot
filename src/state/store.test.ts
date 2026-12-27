@@ -755,8 +755,10 @@ describe("notification routing", () => {
       return dispatch.mock.calls.map(([action]) => action);
     };
 
-    it("opens the thread it was on while threads are shown", () => {
-      expect(opened(bot, true)).toEqual([{ type: "select", id: "bot-1" }]);
+    it("opens the bot's main thread while threads are shown too, leaving the reply it was left on unread", () => {
+      expect(opened(bot, true)).toEqual([{ type: "switchTask", botId: "bot-1", threadId: "later-chat" }]);
+      const switched = (opened(bot, true) as Action[]).reduce<AppState>(reducer, { ...initialState, bots: [bot], selectedId: "other", activeView: "chat" });
+      expect(switched.bots[0]!.tasks!.find((task) => task.threadId === "routine-report")!.unread).toBe(true);
     });
 
     it("opens the bot's main thread while threads are hidden, the way its row would", () => {
@@ -787,16 +789,19 @@ describe("notification routing", () => {
       ]);
     });
 
-    it("opens a thread a notification names as before while threads are shown", () => {
-      expect(followed("later-chat", true)).toEqual([
+    it("opens the other thread a notification names while threads are shown, whatever the main one is", () => {
+      const dispatch = vi.fn();
+      openThread(dispatch, { botId: "bot-1", threadId: "routine-report" }, { bots: [{ ...bot, threadId: "later-chat" }], groups: [] }, true);
+      expect(dispatch.mock.calls.map(([action]) => action)).toEqual([
         { type: "select", id: "bot-1" },
-        { type: "switchTask", botId: "bot-1", threadId: "later-chat" },
+        { type: "switchTask", botId: "bot-1", threadId: "routine-report" },
+        { type: "revealThread", threadId: "routine-report" },
       ]);
     });
 
-    it("falls back from a thread it cannot place to the bot itself, its main thread with threads hidden", () => {
+    it("falls back from a thread it cannot place to the bot itself, its main thread in both modes", () => {
       expect(followed("deleted-thread", false)).toEqual([{ type: "switchTask", botId: "bot-1", threadId: "later-chat" }]);
-      expect(followed("deleted-thread", true)).toEqual([{ type: "select", id: "bot-1" }]);
+      expect(followed("deleted-thread", true)).toEqual([{ type: "switchTask", botId: "bot-1", threadId: "later-chat" }]);
       const named = [{ ...bot, name: "Scout" }];
       const dispatch = vi.fn();
       expect(openThread(dispatch, { botId: "bot-1", threadId: "deleted-thread" }, { bots: named, groups: [] }, false)).toBe(false);

@@ -89,7 +89,7 @@ export function openChatLink(dispatch: (action: Action) => void, link: string, s
     const bot = state.bots.find((candidate) => candidate.id === id);
     if (bot) {
       openBot(dispatch, bot, threadsShown);
-      return { name: bot.name, threadId: botOpensTo(bot, threadsShown) };
+      return { name: bot.name, threadId: botOpensTo(bot) };
     }
     const room = state.groups.find((group) => group.id === id && !group.dm);
     if (room) dispatch({ type: "select", id: room.id });

@@ -1,0 +1,230 @@
+// The channels people talk to bots through (2026-12-27-84): what they are and how they are doing, and what is not
+// structure. Adding, linking and removing go by the Studio's operations (server/messengers/operations.ts).
+//   GET    /api/messengers                                the channels this person sees, and the rule of people's own
+//   GET    /api/messengers/kinds                          what each kind can do, and the fields it asks for
+//   GET    /api/messengers/<id>
+//   POST   /api/messengers/<id>/connect                   { revision, fields } → the channel; a new credential goes whole
+//   POST   /api/messengers/<id>/disconnect                { revision } → the channel
+//   GET    /api/messengers/<id>/pairing                   { state, step }
+//   GET    /api/messengers/<id>/contacts                  ?after=<next> → { contacts, next }, the last to write first
+//   POST   /api/messengers/<id>/contacts/<c>/block|unblock
+//   POST   /api/messengers/<id>/contacts/<c>/bind         { person }
+//   DELETE /api/messengers/<id>/contacts/<c>
+//   POST   /api/messengers/<id>/invites                   { person, bot? } → { until }
+//   POST   /api/messengers/<id>/simulate                  { as: "me" | "contact", name?, text } → { id, from }
+// Security invariants: only a person's own session, never a script token or a turn; a channel out of the person's sight
+// is answered like one that is not there; no answer has a credential, and only the contacts have a name or a phone's end.
+import { z } from "zod";
+
+import { presetOf, type LinkTarget, type MessengerView } from "../../shared/messengers.ts";
+import type { MessengerPeople } from "../identity/messenger-people.ts";
+import { MessengerError, type MessengerChannel, type Messengers } from "../identity/messengers.ts";
+import { permissionGaps } from "../messengers/abilities.ts";
+import type { MessengerDb } from "../messengers/db.ts";
+import type { MessengerDriver } from "../messengers/driver.ts";
+import type { SimulatedDriver } from "../messengers/drivers/simulated.ts";
+import { messengerRefusal } from "../messengers/refusal-lines.ts";
+import type { createRegistry } from "../messengers/registry.ts";
+import { settingFields } from "../messengers/secrets.ts";
+import { openSender } from "../messengers/sender.ts";
+import type { Supervisor } from "../messengers/supervisor.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import { serverLine, type ServerLineKey } from "../server-lines.ts";
+import { userError } from "../user-errors.ts";
+import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
+
+type Block = (channel: string, contact: string, why: "admin", by: string) => void;
+
+export interface MessengerRouteDeps {
+  messengers: Pick<Messengers, "channel" | "channels" | "linksOf" | "linkFor" | "maySee" | "mayManage" | "policy" | "connect" | "change">;
+  connections: Pick<Supervisor, "connect" | "disconnect" | "stateOf" | "pairingOf">;
+  registry: ReturnType<typeof createRegistry>;
+  store: Pick<MessengerDb, "db" | "open" | "refOf">;
+  /** On the database of the messengers' registry. */
+  transaction<T>(work: () => T): T;
+  people: Pick<MessengerPeople, "invite" | "personOf">;
+  bindByHand(by: string, contact: string, person: string): void;
+  block: Block;
+  unblock: Block;
+  forgetContact(by: string, contact: string): void;
+  names: { bot(id: string): string | null; person(id: string): string | null };
+  seesBot(auth: RequestAuth, botId: string): boolean;
+  language(person: string): string | undefined;
+  /** The Studio's reading changed. */
+  changed(): void;
+}
+
+const ONE = /^\/api\/messengers\/([\w-]{1,128})$/;
+const READS = /^\/api\/messengers\/([\w-]{1,128})\/(pairing|contacts)$/;
+const ACTS = /^\/api\/messengers\/([\w-]{1,128})\/(connect|disconnect|invites|simulate)$/;
+const CONTACT = /^\/api\/messengers\/([\w-]{1,128})\/contacts\/([\w-]{1,128})$/;
+const CONTACT_ACTS = /^\/api\/messengers\/([\w-]{1,128})\/contacts\/([\w-]{1,128})\/(block|unblock|bind)$/;
+
+type Asked = { list: true } | { kinds: true } | { id: string; part?: string; contact?: string };
+
+function askedOf(method: string, path: string): Asked | null {
+  if (method === "GET") {
+    if (path === "/api/messengers") return { list: true };
+    if (path === "/api/messengers/kinds") return { kinds: true };
+    const found = ONE.exec(path) ?? READS.exec(path);
+    return found && { id: found[1]!, part: found[2] };
+  }
+  if (method === "POST") {
+    const act = ACTS.exec(path), contact = CONTACT_ACTS.exec(path);
+    return act ? { id: act[1]!, part: act[2] } : contact && { id: contact[1]!, contact: contact[2], part: contact[3] };
+  }
+  const gone = method === "DELETE" ? CONTACT.exec(path) : null;
+  return gone && { id: gone[1]!, contact: gone[2], part: "delete" };
+}
+const PAGE = 100;
+const CURSOR = /^(\d{1,16})\.([\w-]{1,128})$/;
+
+const revision = z.number().int().positive();
+const connectSchema = z.strictObject({ revision, fields: z.record(z.string().max(64), z.string().max(8_192)) });
+const disconnectSchema = z.strictObject({ revision });
+const bindSchema = z.object({ person: z.string().min(1).max(128) });
+const inviteSchema = z.object({ person: z.string().min(1).max(128), bot: z.string().min(1).max(128).optional() });
+const simulateSchema = z.discriminatedUnion("as", [
+  z.object({ as: z.literal("me"), text: z.string().min(1) }), z.object({ as: z.literal("contact"), name: z.string().trim().min(1).max(80), text: z.string().min(1) }),
+]);
+
+class Refused extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly line: ServerLineKey;
+  constructor(status: number, code: string, line: ServerLineKey) { super(code); this.status = status; this.code = code; this.line = line; }
+}
+const invalid = () => new Refused(400, "invalid", "server.messengers.refused.invalid");
+const isSimulated = (driver: MessengerDriver | null): driver is SimulatedDriver => driver !== null && "service" in driver;
+
+export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
+  const { messengers, connections, registry, store, people, names } = deps;
+
+  function viewOf(auth: RequestAuth, me: string, channel: MessengerChannel): MessengerView {
+    const all = messengers.linksOf(channel.id), links = all.filter(({ to }) => !("bot" in to) || deps.seesBot(auth, to.bot));
+    const state = connections.stateOf(channel.id), driver = registry.driverOf(channel.kind), manages = messengers.mayManage(me, channel.id);
+    const target = (to: LinkTarget) => ("bot" in to ? { bot: to.bot, name: names.bot(to.bot) ?? "" } : { own: true as const });
+    return {
+      id: channel.id, kind: channel.kind, name: channel.name, place: channel.place, own: channel.owner !== null, on: channel.on, state: state.is, ...(state.is === "refused" ? { why: state.why } : {}),
+      revision: channel.revision, manages, ...(manages ? { settings: channel.settings } : {}), gaps: driver ? permissionGaps(driver.can) : {}, hidden: links.length < all.length,
+      links: links.map((link) => ({
+        id: link.id, to: target(link.to), permissions: link.permissions, preset: presetOf(link.permissions), strangers: link.strangers, mandate: link.mandate,
+        mandateBy: link.mandateBy === null ? null : names.person(link.mandateBy), default: link.default, serves: !("bot" in link.to) || messengers.linkFor(channel.id, link.to.bot) !== null,
+      })),
+    };
+  }
+
+  function contactsOf(channel: MessengerChannel, manages: boolean, after: string | null) {
+    const from = after === null ? null : CURSOR.exec(after);
+    if (after !== null && !from) throw invalid();
+    const at = from ? Number(from[1]) : Number.MAX_SAFE_INTEGER;
+    const rows = store.db.prepare("SELECT id, ref, sealed, first_at, last_at FROM contacts WHERE channel = ? AND (last_at < ? OR (last_at = ? AND id > ?)) ORDER BY last_at DESC, id LIMIT ?").all(channel.id, at, at, from?.[2] ?? "", PAGE + 1);
+    const blocks = store.db.prepare("SELECT why FROM blocks WHERE channel = ? AND ref = ? ORDER BY why"), space = registry.driverOf(channel.kind)?.identitySpace(channel);
+    const page = rows.slice(0, PAGE), last = page.at(-1);
+    return {
+      contacts: page.map((row) => {
+        const sender = openSender(store, "contact", String(row.id), row.sealed as Uint8Array), person = space === undefined ? null : people.personOf(space, String(row.ref));
+        return {
+          id: String(row.id), name: sender?.name ?? null, phoneEnd: sender?.phone?.slice(-4) ?? null, firstAt: Number(row.first_at), lastAt: Number(row.last_at), linked: person !== null,
+          // Who answers for a group is not told of people outside it.
+          person: person !== null && manages ? { id: person, name: names.person(person) ?? "" } : null, blocked: blocks.all(channel.id, String(row.ref)).map(({ why }) => String(why)),
+        };
+      }),
+      next: rows.length > PAGE && last ? `${Number(last.last_at)}.${String(last.id)}` : null,
+    };
+  }
+
+  async function connect(me: string, channel: MessengerChannel, body: unknown): Promise<void> {
+    const asked = connectSchema.safeParse(body);
+    if (!asked.success) throw invalid();
+    const { fields } = asked.data, driver = registry.driverOf(channel.kind);
+    if (!driver) throw new MessengerError("kind");
+    const settings = settingFields(driver.setup, fields, channel.settings);
+    // The connection refuses at once what it cannot open with, and then the registry keeps nothing.
+    const opening = deps.transaction(() => {
+      messengers.connect(me, channel.id, asked.data.revision, settings);
+      return connections.connect(channel.id, fields);
+    });
+    deps.changed();
+    await opening;
+  }
+
+  function simulate(me: string, channel: MessengerChannel, body: unknown): { id: string; from: string } {
+    const driver = registry.driverOf(channel.kind);
+    if (!isSimulated(driver)) throw new Refused(400, "simulated", "server.messengers.refused.simulated");
+    const asked = simulateSchema.safeParse(body);
+    if (!asked.success || asked.data.text.length > driver.can.text.max) throw invalid();
+    if (connections.stateOf(channel.id).is !== "on") throw new MessengerError("off");
+    const { data } = asked, name = data.as === "me" ? names.person(me) : data.name, from = data.as === "me" ? `person:${me}` : `contact:${channel.id}:${data.name}`;
+    // Security: a made-up contact may have been linked to someone since, and would speak as them.
+    const space = driver.identitySpace(channel), person = people.personOf(space, store.refOf(space, from));
+    if (person !== null && person !== me) throw new Refused(403, "other-person", "server.messengers.refused.otherPerson");
+    const id = driver.service(channel.id).write({ is: "message", text: data.text, conversation: { id: from, kind: "direct" }, from: { id: from, ...(name ? { name } : {}) } });
+    return { id, from };
+  }
+
+  async function answer({ url, auth, readBody, req }: RouteContext, me: string, asked: Asked): Promise<{ status: number; body: unknown }> {
+    const ok = (body: unknown, status = 200) => ({ status, body });
+    if ("list" in asked) return ok({ channels: messengers.channels().filter((one) => messengers.maySee(me, one.id)).map((one) => viewOf(auth, me, one)), policy: messengers.policy() });
+    if ("kinds" in asked) {
+      return ok({ kinds: registry.kinds.map((kind) => { const driver = registry.driverOf(kind)!; return { kind, can: driver.can, gaps: permissionGaps(driver.can), fields: driver.setup, simulated: isSimulated(driver) }; }) });
+    }
+
+    const { id, part, contact } = asked, channel = messengers.channel(id);
+    if (!channel || !messengers.maySee(me, id)) throw new MessengerError("missing");
+    const manages = messengers.mayManage(me, id), view = () => ok(viewOf(auth, me, messengers.channel(id) ?? channel));
+    if (part === undefined) return view();
+    if (part === "contacts") return ok(contactsOf(channel, manages, url.searchParams.get("after")));
+    if (!manages) throw new MessengerError("denied");
+    if (part === "pairing") return ok({ state: connections.stateOf(id).is, step: connections.pairingOf(id, me) });
+
+    if (contact !== undefined) {
+      if (!store.db.prepare("SELECT 1 FROM contacts WHERE id = ? AND channel = ?").get(contact, id)) throw new MessengerError("missing");
+      if (part === "block") deps.block(id, contact, "admin", me);
+      else if (part === "unblock") deps.unblock(id, contact, "admin", me);
+      else if (part === "delete") deps.forgetContact(me, contact);
+      else {
+        const body = bindSchema.safeParse(await readBody(req));
+        if (!body.success) throw invalid();
+        deps.bindByHand(me, contact, body.data.person);
+      }
+      return ok({ ok: true });
+    }
+
+    const body = await readBody(req);
+    if (part === "simulate") return ok(simulate(me, channel, body), 201);
+    if (part === "invites") {
+      const wanted = inviteSchema.safeParse(body);
+      if (!wanted.success) throw invalid();
+      const { person, bot } = wanted.data;
+      if (bot !== undefined && !deps.seesBot(auth, bot)) throw new MessengerError("target");
+      return ok(await people.invite(me, person, id, bot), 201);
+    }
+    if (part === "connect") await connect(me, channel, body);
+    else {
+      const wanted = disconnectSchema.safeParse(body);
+      if (!wanted.success) throw invalid();
+      messengers.change(me, id, wanted.data.revision, { on: false });
+      deps.changed();
+      await connections.disconnect(id);
+    }
+    return view();
+  }
+
+  return async (ctx) => {
+    const { res, path, method, auth, json } = ctx, asked = askedOf(method, path);
+    if (!asked) return PASS;
+    if (auth.kind !== "session" || auth.session.token || !auth.session.userId) return json(res, 403, userError("serverError.identity.forbidden"));
+    const me = auth.session.userId;
+    res.setHeader("cache-control", "no-store");
+    try {
+      const done = await answer(ctx, me, asked);
+      return json(res, done.status, done.body);
+    } catch (error) {
+      const refused = error instanceof Refused ? error : messengerRefusal(error);
+      if (!refused) throw error;
+      const field = "field" in refused ? refused.field : undefined;
+      return json(res, refused.status, { error: serverLine(deps.language(me), refused.line, field === undefined ? undefined : { field }), code: refused.code, ...(field === undefined ? {} : { field }) });
+    }
+  };
+}

@@ -1,0 +1,272 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { withTransaction } from "../identity/db.ts";
+import { readAudit } from "../identity/audit.ts";
+import { createMessengers, MessengerError } from "../identity/messengers.ts";
+import { createOrg } from "../identity/org.ts";
+import { findRoute } from "../identity/route-gate.ts";
+import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
+import { permissionGaps } from "../messengers/abilities.ts";
+import { openMessengers } from "../messengers/db.ts";
+import type { MessengerDriver, Sender } from "../messengers/driver.ts";
+import { createSimulated } from "../messengers/drivers/simulated.ts";
+import { createRegistry } from "../messengers/registry.ts";
+import { sealSender } from "../messengers/sender.ts";
+import { createSupervisor } from "../messengers/supervisor.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import { callRoute } from "./call-route.ts";
+import { createMessengerRoutes, type MessengerRouteDeps } from "./messengers.ts";
+
+const closes: (() => void | Promise<void>)[] = [];
+afterEach(async () => { for (const close of closes.splice(0).reverse()) await close(); });
+
+const TOKEN = "123:very-secret-token", PHONE = "+5511987654321";
+const as = (id: string, token = false) => ({ kind: "session", session: { id: `s_${id}`, userId: id, ...(token ? { token: true } : {}) } }) as unknown as RequestAuth;
+
+function fixture() {
+  const { db, close } = temporaryIdentity(), dir = mkdtempSync(join(tmpdir(), "dmz-messenger-routes-")), store = openMessengers(dir);
+  closes.push(close, () => { store.close(); rmSync(dir, { recursive: true, force: true }); });
+  const [admin, gina, lia, bo] = [["admin@acme.test", "admin"], ["gina@acme.test", "member"], ["lia@acme.test", "member"], ["bo@acme.test", "member"]].map(([email, profile]) => activePerson(db, email!, profile!).id) as [string, string, string, string];
+  const org = createOrg(db), desk = org.createUnit(admin, { name: "Desk" }).id;
+  org.setPerson(admin, desk, gina, "responsible");
+  const simulated = createSimulated(), plain = createSimulated({ space: "wired" });
+  /** A service with a credential and a public setting, and no other side here. */
+  const wired: MessengerDriver = { kind: "wired", can: { ...plain.can, groups: "none" }, setup: [{ name: "token", secret: true }, { name: "region", secret: false }, { name: "note", secret: false, optional: true }], identitySpace: plain.identitySpace, link: plain.link, open: plain.open };
+  const registry = createRegistry([simulated, wired]);
+  const bots: Record<string, { name: string; owner: string | null; own: boolean }> = { quotes: { name: "Quotes", owner: null, own: false }, deliveries: { name: "Deliveries", owner: null, own: false }, "of-lia": { name: "Lia's", owner: lia, own: true } };
+  const messengers = createMessengers(db, org.read), hidden = new Set<string>(), linked = new Map<string, string>();
+  messengers.judgeWith({ bot: (id) => bots[id] ?? null, ownBotOf: () => null, gaps: (kind) => { const driver = registry.driverOf(kind); return driver && permissionGaps(driver.can); } });
+  const connections = createSupervisor({ store, channels: messengers, driverOf: registry.driverOf, receive: async () => undefined, out: () => undefined, over: () => undefined });
+  closes.push(() => connections.stop());
+  const changed = vi.fn();
+  const deps: MessengerRouteDeps = {
+    messengers, connections, registry, store, changed, transaction: (work) => withTransaction(db, work),
+    people: { invite: vi.fn(async () => ({ until: 9 })), personOf: (space, ref) => linked.get(`${space}/${ref}`) ?? null },
+    bindByHand: vi.fn(), block: vi.fn(), unblock: vi.fn(), forgetContact: vi.fn(),
+    names: { bot: (id) => bots[id]?.name ?? null, person: (id) => ({ [admin]: "Admin", [lia]: "Lia" })[id] ?? null }, seesBot: (_auth, id) => !hidden.has(id), language: () => undefined,
+  };
+  const route = createMessengerRoutes(deps);
+  const call = (who: string | RequestAuth, method: string, path = "", body?: unknown) => callRoute(route, { method, path: `/api/messengers${path}`, body, auth: typeof who === "string" ? as(who) : who });
+  const shared = (kind = "simulated", place: Parameters<typeof messengers.add>[1]["place"] = { at: "company" }) => messengers.add(admin, { kind, name: "Front desk", place, default: { bot: "quotes" } });
+  const personal = () => messengers.add(lia, { kind: "simulated", name: "Mine", place: { at: "bot", id: "of-lia" } });
+  const wrote = (channel: string, sender: Sender, at = 1) => {
+    const id = `k-${sender.id}`, space = registry.driverOf(messengers.channel(channel)!.kind)!.identitySpace(messengers.channel(channel)!), ref = store.refOf(space, sender.id);
+    store.db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, channel, ref, sealSender(store, "contact", id, sender), at, at);
+    return { id, link: (person: string) => linked.set(`${space}/${ref}`, person) };
+  };
+  const on = async (kind = "simulated") => {
+    const { id } = shared(kind);
+    await call(admin, "POST", `/${id}/connect`, { revision: 1, fields: kind === "wired" ? { token: TOKEN, region: "south" } : {} });
+    await vi.waitFor(() => expect(connections.stateOf(id).is).toBe("on"));
+    return id;
+  };
+  return { db, store, admin, gina, lia, bo, desk, simulated, messengers, connections, deps, hidden, linked, changed, call, shared, personal, wrote, on };
+}
+const ROUTES = [["GET", ""], ["GET", "/kinds"], ["GET", "/c1"], ["POST", "/c1/connect"], ["POST", "/c1/disconnect"], ["GET", "/c1/pairing"], ["GET", "/c1/contacts"], ["POST", "/c1/contacts/k1/block"], ["POST", "/c1/contacts/k1/unblock"],
+  ["POST", "/c1/contacts/k1/bind"], ["DELETE", "/c1/contacts/k1"], ["POST", "/c1/invites"], ["POST", "/c1/simulate"]] as const;
+
+describe("/api/messengers", () => {
+  it("is for a person's own session: a script token and a bot's turn are refused, and the table has every route", async () => {
+    const { call, admin } = fixture();
+    for (const [method, path] of ROUTES) {
+      for (const auth of [as(admin, true), { kind: "turn" } satisfies RequestAuth]) expect((await call(auth, method, path, {})).status, `${method} ${path}`).toBe(403);
+      expect(findRoute(method, `/api/messengers${path}`)?.rule, `${method} ${path}`).toBe("base");
+    }
+  });
+
+  it("answers a channel out of sight like one that is not there, on every route", async () => {
+    const { call, bo, shared, wrote } = fixture(), { id } = shared();
+    wrote(id, { id: "ana" });
+    expect((await call(bo, "GET")).body).toEqual({ channels: [], policy: "allow" });
+    for (const [method, path] of ROUTES.filter(([, one]) => one.startsWith("/c1"))) {
+      const body = { revision: 1, fields: {}, person: bo, as: "me", text: "x" };
+      const there = await call(bo, method, path.replace("c1", id).replace("k1", "k-ana"), body);
+      expect(there.status, `${method} ${path}`).toBe(404);
+      expect(there, `${method} ${path}`).toEqual(await call(bo, method, path, body));
+    }
+  });
+
+  it("shows a channel to who manages channels, who answers for its group and its owner; only the first and the last change it", async () => {
+    const { call, admin, gina, lia, desk, shared, personal } = fixture();
+    shared();
+    const group = shared("simulated", { at: "unit", id: desk }), mine = personal();
+    const seen = async (who: string) => ((await call(who, "GET")).body.channels as { id: string; manages: boolean }[]).map(({ id, manages }) => [id, manages]);
+    expect(await seen(admin)).toHaveLength(2);
+    expect(await seen(gina)).toEqual([[group.id, false]]);
+    expect(await seen(lia)).toEqual([[mine.id, true]]);
+    for (const [method, path, body] of [["POST", "connect", { revision: 1, fields: {} }], ["POST", "disconnect", { revision: 1 }], ["GET", "pairing", undefined], ["POST", "invites", { person: lia }], ["POST", "simulate", { as: "me", text: "x" }]] as const) {
+      expect((await call(gina, method, `/${group.id}/${path}`, body)).status, path).toBe(403);
+    }
+  });
+
+  it("says of each link what it may do, and hides a bot out of sight", async () => {
+    const { call, admin, messengers, shared, hidden } = fixture(), { id } = shared("wired");
+    messengers.link(admin, id, 1, { bot: "deliveries" });
+    const { body } = await call(admin, "GET", `/${id}`);
+    expect(body).toMatchObject({ id, kind: "wired", name: "Front desk", place: { at: "company" }, own: false, on: false, state: "off", revision: 2, manages: true, hidden: false, gaps: { groups: "no-groups" } });
+    expect(body.links).toMatchObject([{ to: { bot: "quotes", name: "Quotes" }, permissions: ["reply-direct"], preset: "replies", strangers: false, default: true, serves: true }, { to: { bot: "deliveries" } }]);
+    hidden.add("deliveries");
+    const less = (await call(admin, "GET", `/${id}`)).body;
+    expect(less).toMatchObject({ hidden: true });
+    expect(less.links).toHaveLength(1);
+    expect(JSON.stringify(less)).not.toContain("eliveries");
+  });
+
+  it("tells the kinds with what each can do, what it cannot and the fields it asks for", async () => {
+    const { call, bo } = fixture(), { kinds } = (await call(bo, "GET", "/kinds")).body as { kinds: { kind: string }[] };
+    expect(kinds.map(({ kind }) => kind)).toEqual(["simulated", "wired"]);
+    expect(kinds[1]).toMatchObject({ can: { groups: "none" }, gaps: { groups: "no-groups" }, fields: [{ name: "token", secret: true }, { name: "region", secret: false }, { name: "note", optional: true }], simulated: false });
+    expect(kinds[0]).toMatchObject({ simulated: true });
+  });
+});
+
+describe("connecting", () => {
+  it("turns the channel on with its credential, which no answer and no audit ever has", async () => {
+    const { call, admin, on, db, messengers, store, changed } = fixture(), id = await on("wired");
+    expect(messengers.channel(id)).toMatchObject({ on: true, settings: { region: "south" } });
+    expect(changed).toHaveBeenCalled();
+    const answers = JSON.stringify([await call(admin, "GET"), await call(admin, "GET", `/${id}`), await call(admin, "GET", `/${id}/pairing`), await call(admin, "GET", `/${id}/contacts`)]);
+    expect(answers).not.toContain(TOKEN);
+    expect(answers).toContain("south");
+    expect(JSON.stringify(readAudit(db, { limit: 50 }))).not.toMatch(/very-secret|south/);
+    expect(JSON.stringify(db.prepare("SELECT * FROM messenger_channels").all())).not.toContain(TOKEN);
+    expect(store.db.prepare("SELECT name FROM secrets WHERE channel = ?").all(id)).toEqual([{ name: "token" }]);
+  });
+
+  it("leaves everything as it was when a field is missing, unknown or the revision is old", async () => {
+    const { call, admin, shared, messengers, connections } = fixture(), { id } = shared("wired");
+    const connect = (fields: object, revision = 1) => call(admin, "POST", `/${id}/connect`, { revision, fields });
+    expect(await connect({ region: "south" })).toMatchObject({ status: 400, body: { code: "field-missing", field: "token" } });
+    expect(await connect({ token: TOKEN })).toMatchObject({ status: 400, body: { code: "field-missing", field: "region" } });
+    const unknown = await connect({ token: TOKEN, region: "south", other: "o-value" });
+    expect(unknown).toMatchObject({ status: 400, body: { code: "field-unknown", field: "other" } });
+    expect(JSON.stringify(unknown)).not.toMatch(/very-secret|o-value/);
+    expect(await connect({ token: TOKEN, region: "south" }, 7)).toMatchObject({ status: 409, body: { code: "stale" } });
+    expect(await connect({ token: 5 })).toMatchObject({ status: 400 });
+    expect(messengers.channel(id)).toMatchObject({ on: false, settings: {}, revision: 1 });
+    expect(connections.stateOf(id)).toEqual({ is: "off" });
+  });
+
+  it("again keeps the settings nobody typed, and is in the audit each time", async () => {
+    const { call, admin, on, messengers, db } = fixture(), id = await on("wired");
+    const before = messengers.channel(id)!.revision;
+    expect((await call(admin, "POST", `/${id}/connect`, { revision: before, fields: { token: "456:other" } })).status).toBe(200);
+    expect(messengers.channel(id)).toMatchObject({ settings: { region: "south" }, revision: before + 1 });
+    expect(readAudit(db, { limit: 50 }).events.filter(({ event, details }) => event === "agents.messenger-changed" && String(details.changed).includes("connection"))).toHaveLength(2);
+  });
+
+  it("is refused by the rule of people's own channels", async () => {
+    const { call, admin, lia, personal, messengers } = fixture(), { id } = personal();
+    messengers.setPolicy(admin, "forbid");
+    expect(await call(lia, "POST", `/${id}/connect`, { revision: 1, fields: {} })).toMatchObject({ status: 403, body: { code: "policy" } });
+    expect(messengers.channel(id)!.on).toBe(false);
+  });
+
+  it("is undone by disconnecting, which keeps the credential", async () => {
+    const { call, admin, on, messengers, connections, store } = fixture(), id = await on("wired");
+    expect(await call(admin, "POST", `/${id}/disconnect`, { revision: messengers.channel(id)!.revision })).toMatchObject({ status: 200, body: { on: false, state: "off" } });
+    expect(connections.connectionOf(id)).toBeNull();
+    expect(store.db.prepare("SELECT count(*) AS n FROM secrets").get()).toEqual({ n: 1 });
+  });
+
+  it("shows the pairing step while it waits", async () => {
+    const { call, admin, simulated, shared, connections } = fixture(), { id } = shared(), until = Date.now() + 60_000;
+    simulated.service(id).askToPair({ show: "code", value: "ABCD", until });
+    await call(admin, "POST", `/${id}/connect`, { revision: 1, fields: {} });
+    await vi.waitFor(() => expect(connections.stateOf(id).is).toBe("pairing"));
+    expect((await call(admin, "GET", `/${id}/pairing`)).body).toEqual({ state: "pairing", step: { show: "code", value: "ABCD", until } });
+  });
+});
+
+describe("the contacts of a channel", () => {
+  it("bring the name and the end of the phone, and nothing else does", async () => {
+    const { call, admin, lia, shared, wrote, store } = fixture(), { id } = shared();
+    wrote(id, { id: "hidden-id", name: "Ana", phone: PHONE }, 5).link(lia);
+    wrote(id, { id: "second" }, 9);
+    store.db.prepare("INSERT INTO blocks (channel, ref, why, at) SELECT channel, ref, 'asked', 1 FROM contacts WHERE id = 'k-second'").run();
+    const { body } = await call(admin, "GET", `/${id}/contacts`);
+    expect(body).toEqual({ contacts: [
+      { id: "k-second", name: null, phoneEnd: null, firstAt: 9, lastAt: 9, linked: false, person: null, blocked: ["asked"] },
+      { id: "k-hidden-id", name: "Ana", phoneEnd: "4321", firstAt: 5, lastAt: 5, linked: true, person: { id: lia, name: "Lia" }, blocked: [] },
+    ], next: null });
+    expect(JSON.stringify(await Promise.all(["", `/${id}`, `/${id}/pairing`].map((path) => call(admin, "GET", path))))).not.toMatch(/Ana|4321/);
+  });
+
+  it("say to who answers for the group that one is linked, and not to whom", async () => {
+    const { call, gina, lia, desk, shared, wrote } = fixture(), { id } = shared("simulated", { at: "unit", id: desk });
+    wrote(id, { id: "ana", name: "Ana" }).link(lia);
+    expect((await call(gina, "GET", `/${id}/contacts`)).body).toMatchObject({ contacts: [{ name: "Ana", linked: true, person: null }] });
+  });
+
+  it("come a page at a time, each once", async () => {
+    const { call, admin, shared, wrote } = fixture(), { id } = shared();
+    for (let at = 0; at < 130; at++) wrote(id, { id: `c${at}` }, Math.floor(at / 7));
+    const first = (await call(admin, "GET", `/${id}/contacts`)).body as { contacts: { id: string }[]; next: string }, second = (await call(admin, "GET", `/${id}/contacts?after=${encodeURIComponent(first.next)}`)).body as typeof first;
+    expect([first.contacts.length, second.contacts.length, second.next]).toEqual([100, 30, null]);
+    expect(new Set([...first.contacts, ...second.contacts].map((one) => one.id)).size).toBe(130);
+    expect((await call(admin, "GET", `/${id}/contacts?after=junk`)).status).toBe(400);
+  });
+
+  it("are blocked, freed, linked and deleted only on their own channel, by who manages it", async () => {
+    const { call, admin, gina, lia, desk, shared, wrote, deps } = fixture(), { id } = shared("simulated", { at: "unit", id: desk }), other = shared();
+    wrote(id, { id: "ana" });
+    const at = (channel: string) => `/${channel}/contacts/k-ana`, all = [["POST", "/block"], ["POST", "/unblock"], ["POST", "/bind"], ["DELETE", ""]] as const;
+    for (const [method, end] of all) {
+      expect((await call(admin, method, `${at(other.id)}${end}`, { person: lia })).status).toBe(404);
+      expect((await call(gina, method, `${at(id)}${end}`, { person: lia })).status).toBe(403);
+    }
+    for (const done of [deps.block, deps.unblock, deps.bindByHand, deps.forgetContact]) expect(done).not.toHaveBeenCalled();
+    for (const [method, end] of all) expect((await call(admin, method, `${at(id)}${end}`, { person: lia })).status).toBe(200);
+    expect(vi.mocked(deps.block).mock.calls).toEqual([[id, "k-ana", "admin", admin]]);
+    expect(vi.mocked(deps.unblock).mock.calls).toEqual([[id, "k-ana", "admin", admin]]);
+    expect(vi.mocked(deps.bindByHand).mock.calls).toEqual([[admin, "k-ana", lia]]);
+    expect(vi.mocked(deps.forgetContact).mock.calls).toEqual([[admin, "k-ana"]]);
+  });
+});
+
+describe("an invitation", () => {
+  it("is sent for the bot asked, and says until when", async () => {
+    const { call, admin, lia, shared, deps, hidden } = fixture(), { id } = shared();
+    expect(await call(admin, "POST", `/${id}/invites`, { person: lia, bot: "quotes" })).toEqual({ status: 201, body: { until: 9 } });
+    expect(vi.mocked(deps.people.invite).mock.calls).toEqual([[admin, lia, id, "quotes"]]);
+    hidden.add("quotes");
+    expect(await call(admin, "POST", `/${id}/invites`, { person: lia, bot: "quotes" })).toMatchObject({ status: 400, body: { code: "target" } });
+    vi.mocked(deps.people.invite).mockRejectedValueOnce(new MessengerError("mail"));
+    expect(await call(admin, "POST", `/${id}/invites`, { person: lia })).toMatchObject({ status: 502, body: { code: "mail", error: expect.stringContaining("e-mail") } });
+  });
+});
+
+describe("the simulated channel", () => {
+  it("takes a message of a made-up contact or of the person's own, once it is on", async () => {
+    const { call, admin, on, shared, simulated } = fixture(), off = shared(), write = vi.spyOn(simulated.service(off.id), "write");
+    expect(await call(admin, "POST", `/${off.id}/simulate`, { as: "me", text: "hi" })).toMatchObject({ status: 409, body: { code: "off" } });
+    expect(write).not.toHaveBeenCalled();
+    const id = await on(), wrote = vi.spyOn(simulated.service(id), "write");
+    expect((await call(admin, "POST", `/${id}/simulate`, { as: "contact", name: "Ana", text: "hi" })).status).toBe(201);
+    expect((await call(admin, "POST", `/${id}/simulate`, { as: "me", text: "hello" })).status).toBe(201);
+    const [contact, me] = wrote.mock.calls.map(([news]) => news);
+    expect(contact).toMatchObject({ is: "message", text: "hi", from: { name: "Ana" }, conversation: { kind: "direct" } });
+    expect(me).toMatchObject({ text: "hello", from: { id: `person:${admin}`, name: "Admin" } });
+    // A made-up name never reaches the identity a person writes with.
+    await call(admin, "POST", `/${id}/simulate`, { as: "contact", name: `person:${admin}`, text: "hi" });
+    expect(wrote.mock.calls[2]![0].from.id).not.toBe(`person:${admin}`);
+    for (const body of [{ as: "contact", text: "x" }, { as: "me", text: "" }, { as: "me", text: "x".repeat(5_000) }, { as: "lia", text: "x" }]) expect((await call(admin, "POST", `/${id}/simulate`, body)).status).toBe(400);
+  });
+
+  it("never writes as another person", async () => {
+    const { call, admin, lia, on, linked, store } = fixture(), id = await on(), ask = () => call(admin, "POST", `/${id}/simulate`, { as: "contact", name: "Ana", text: "hi" });
+    const { from } = (await ask()).body as { from: string };
+    linked.set(`simulated/${store.refOf("simulated", from)}`, lia);
+    expect(await ask()).toMatchObject({ status: 403, body: { code: "other-person" } });
+    linked.set(`simulated/${store.refOf("simulated", from)}`, admin);
+    expect((await ask()).status).toBe(201);
+  });
+
+  it("is the only kind that takes one", async () => {
+    const { call, admin, on } = fixture(), id = await on("wired");
+    expect(await call(admin, "POST", `/${id}/simulate`, { as: "me", text: "hi" })).toMatchObject({ status: 400, body: { code: "simulated" } });
+  });
+});

@@ -1,6 +1,8 @@
 // The channels people talk to bots through: where each one is, which bots answer on it and what each may do there (ADR
 // 0035). In code a channel is a messenger: "channel" already names the rooms and the event channels.
 
+import type { Mandate } from "./mandate.ts";
+
 /** What a link between a bot and a channel may allow, in the order the screen shows. */
 export const MESSENGER_PERMISSIONS = ["reply-direct", "start-user", "write-contact", "groups", "media", "manage-group"] as const;
 export type MessengerPermission = (typeof MESSENGER_PERMISSIONS)[number];
@@ -29,3 +31,39 @@ export type Place = { at: "company" } | { at: "unit"; id: string } | { at: "bot"
 export type LinkTarget = { bot: string } | { own: true };
 /** Whether people may have channels of their own: any, only of these kinds, or none. */
 export type PersonalPolicy = "allow" | "forbid" | { only: string[] };
+
+export interface MessengerLinkView {
+  id: string;
+  to: { bot: string; name: string } | { own: true };
+  permissions: MessengerPermission[];
+  /** Null: no shortcut gives exactly these. */
+  preset: PresetId | null;
+  strangers: boolean;
+  mandate: Mandate | null;
+  /** The name of who answers for it. */
+  mandateBy: string | null;
+  default: boolean;
+  /** False once its bot may no longer serve the channel. */
+  serves: boolean;
+}
+/** A channel as `GET /api/messengers` answers it, to one person. */
+export interface MessengerView {
+  id: string;
+  kind: string;
+  name: string;
+  place: Place;
+  own: boolean;
+  /** Whether it is wanted on; `state` is how its connection is doing, and `why` the reason the service refused it. */
+  on: boolean;
+  state: string;
+  why?: string;
+  /** Sent back with each change. */
+  revision: number;
+  manages: boolean;
+  /** The setup fields that are not secret, for who manages it. */
+  settings?: Record<string, string>;
+  gaps: PermissionGaps;
+  links: MessengerLinkView[];
+  /** It has links to bots the reader does not see. */
+  hidden: boolean;
+}

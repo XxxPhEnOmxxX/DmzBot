@@ -34,10 +34,11 @@ beforeEach(() => {
 describe("a team map hand-off", () => {
   it("opens the bot it went to as its row would", () => {
     const edge = { sourceBotId: "clive", targetBotId: "ada", state: "connected" as const };
-    expect(click(edge)).toEqual([{ type: "select", id: "ada" }]);
-    fixture.dispatch.mockClear();
-    fixture.showThreads = false;
-    expect(click(edge)).toEqual([{ type: "switchTask", botId: "ada", threadId: "ada-chat" }]);
+    for (const shown of [true, false]) {
+      fixture.dispatch.mockClear();
+      fixture.showThreads = shown;
+      expect(click(edge)).toEqual([{ type: "switchTask", botId: "ada", threadId: "ada-chat" }]);
+    }
   });
 
   it("opens the thread doing the work, or the room it ran in", () => {

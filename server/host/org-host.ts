@@ -4,6 +4,7 @@ import type { OrgBot, OrgReach, OrgRole, OrgUnitView, OrgView, UnitDefaults } fr
 import type { createManages } from "../identity/manages.ts";
 import { OrgError, type Org, type Unit, type UnitInput } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
+import type { GroupWork, UnitWork } from "../identity/unit-work.ts";
 import { UNIT_CONTEXT_MAX_BYTES, type UnitContexts } from "../unit-context.ts";
 import type { UnitReachStore } from "../unit-reach.ts";
 import type { UnitDefaultsStore } from "../unit-defaults.ts";
@@ -35,6 +36,8 @@ export interface OrgHostDeps {
   reach: UnitReachStore;
   /** The bots this person may move between groups. */
   movable?(person: string): OrgBot[];
+  /** Whom each group's blocked work goes to; absent while the single line is off. */
+  work?: Pick<UnitWork, "change" | "current" | "resourceOf">;
   log: AutomationLog;
   /** The notice to one person who can fix a group left with no responsible. */
   tell(person: string, news: { unit: string; name: string }): void;
@@ -88,6 +91,7 @@ export function createOrgHost(deps: OrgHostDeps) {
         id: unit.id, parentId: unit.parentId, name: unit.name, label: unit.label, defaultLevel: unit.defaultLevel, manages: mine,
         ...(coordinator ? { coordinatorId: coordinator } : {}),
         ...(deps.roomFor?.(key, unit.id) ? { room: true as const } : {}),
+        ...(mine && deps.work ? { work: { ...deps.work.current(unit.id), resource: deps.work.resourceOf(unit.id) !== null } } : {}),
         ...(mine || list.has(me) ? {
           people: [...list].map(([id, role]) => ({ id, role, name: byId.get(id)?.name ?? "", active: byId.get(id)?.state === "active" })),
         } : {}),
@@ -156,6 +160,11 @@ export function createOrgHost(deps: OrgHostDeps) {
       return { unitId, former, next: botId };
     },
     coordinatorTold: (unitId: string, former: string | null, next: string | null): void => deps.coordinatorChanged?.(unitId, former, next),
+    /** Absent while the single line is off. */
+    work: deps.work && {
+      change: (key: string, unitId: string, patch: Partial<GroupWork>) => deps.work!.change(idOf(key), unitId, patch, deps.now?.()),
+      resourceOf: deps.work.resourceOf,
+    },
     /** What this group sets, and what a new bot here starts with once the groups above are counted. */
     defaults(key: string, id: string) {
       managed(key, id);

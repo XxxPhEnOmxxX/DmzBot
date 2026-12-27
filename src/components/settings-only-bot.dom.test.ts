@@ -64,6 +64,7 @@ const menu = (target: Bot) => createElement(BotContextMenu, {
 
 const SURFACES: Array<[name: string, screen: (target: Bot) => ReturnType<typeof createElement>, offer: string]> = [
   ["the chat header's new thread", (target) => createElement(NewThreadHeaderButton, { botId: target.id }), "data-new-thread"],
+  ["the chat menu's new thread", (target) => createElement(ChatMoreKeys, { target }), "new-thread"],
   ["the sidebar row's new thread", (target) => createElement(ThreadFoldChevron, { bot: target, dispatch: noop }), "data-bot-new-thread"],
   ["the thread menu's new thread", (target) => createElement(FolderNewThreadButton, { bot: target }), "New thread"],
   ["the bot panel's new thread", (target) => createElement(PanelNewThreadButton, { bot: target, className: "", iconSize: 14 }), "data-conversations-new"],
