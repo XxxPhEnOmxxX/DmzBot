@@ -70,3 +70,38 @@ it("prefers a live patch over an older fetched copy while loading", () => {
   expect(loaded.forkPanel).toMatchObject({ loading: false, activeLeafId: source.id });
   expect(loaded.forkPanel?.messages[0]?.text).toBe("Updated");
 });
+
+const reply = (id: string, at: number, parentId: string | null): Message => ({ id, role: "bot", kind: "text", text: id, at, parentId });
+const resyncing = (forkPanel = panel()) => reduceForkPanel(state(forkPanel), { type: "forkPanelResync" });
+const loaded = (from: AppState, messages: Message[], activeLeafId: string, olderPending = false) =>
+  reduceForkPanel(from, { type: "forkPanelLoaded", threadId: "fork", loadId: "load-1", messages, activeLeafId, olderPending });
+
+it("reads a thread again over the stale rows in one step, following the server's branch", () => {
+  const start = resyncing();
+  const edited = { ...source, text: "Edited while away" };
+  const missed = reply("missed", 2, source.id);
+  expect(loaded(start, [missed], missed.id, true)).toBe(start);
+  const done = loaded(start, [edited, missed], missed.id);
+  expect(done.forkPanel).toMatchObject({ messages: [edited, missed], activeLeafId: missed.id, loading: false });
+  expect(done.forkPanel?.resync).toBeUndefined();
+});
+
+it("keeps what arrived or was sent after the second read began", () => {
+  const sent = addForkOptimistic(resyncing(), { type: "send", botId: "bot", threadId: "fork", text: "Continue", sendId: "send-1" });
+  const patched = reduceForkPanel(sent, { type: "forkPanelMessage", threadId: "fork", message: { ...source, text: "Newer" }, patch: true });
+  const done = loaded(patched, [source], source.id);
+  expect(done.forkPanel?.messages.map((message) => message.text)).toEqual(["Newer", "Continue"]);
+  expect(done.forkPanel?.activeLeafId).toBe("optimistic-send-1");
+});
+
+it("keeps the earlier rows when the second read stops part way", () => {
+  const tail = reply("tail", 2, source.id);
+  const start = resyncing({ ...panel(), messages: [source, tail], activeLeafId: tail.id });
+  const missed = reply("missed", 3, tail.id);
+  expect(loaded(start, [tail, missed], missed.id).forkPanel?.messages).toEqual([source, tail, missed]);
+});
+
+it("keeps the shown rows when the second read fails", () => {
+  const failed = reduceForkPanel(resyncing(), { type: "forkPanelLoadFailed", threadId: "fork", loadId: "load-1" });
+  expect(failed.forkPanel).toMatchObject({ messages: [source], loadFailed: false });
+});

@@ -8,7 +8,7 @@ import { openAfterFirstSnapshot } from "./first-snapshot";
 import { appendPeripheralUpdate, peripheralUpdate } from "./peripheral-snapshot";
 import { followHeldTails, noteAppPagePatch } from "./held-tails";
 export { MESSAGE_PAGE_SIZE } from "./message-history";
-import { addForkOptimistic, reduceForkPanel, removeForkOptimistic, runForkEffect, type ForkPanelAction, type ForkPanelState } from "./fork-panel";
+import { addForkOptimistic, reduceForkPanel, removeForkOptimistic, runForkEffect, type ForkPanelAction, type ForkPanelState, resyncForkPanel } from "./fork-panel";
 import { use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createAppStore } from "./app-store"; import { readOneBot } from "./bot-read"; import { sameJson } from "./same-json"; import { forgetSharedSession } from "@/lib/session-reuse"; import { StoreContext, StoreSourceContext } from "./store-context";
 import { flushSync } from "react-dom";
@@ -922,7 +922,7 @@ function reduceApp(state: AppState, action: Action): AppState {
     case "showChat":
       return state.activeView === "chat" ? state : { ...state, activeView: "chat" };
     case "forkMessage": case "openForkPanel": case "forkPanelLoaded": case "forkPanelLoadFailed":
-    case "forkPanelMessage": case "forkPanelActive": case "closeForkPanel":
+    case "forkPanelMessage": case "forkPanelActive": case "forkPanelResync": case "closeForkPanel":
       return reduceForkPanel(state, action);
     case "showTeamMap":
     case "showWebPanel": case "showPublishedApps": case "showSkillBurgers": case "showTeamFiles": case "showAnnouncements":
@@ -3019,7 +3019,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           // Frames buffered before a non-resumable stream belong to an abandoned generation, and so do the turns they named.
           pendingFrames.splice(0);
           forgetLiveTurns();
-          return hydrate();
+          return hydrate().then((loaded) => {
+            if (loaded) resyncForkPanel(store.getState().forkPanel, rawDispatch,
+              (error) => rawDispatch({ type: "error", message: error instanceof Error ? error.message : String(error) }));
+            return loaded;
+          });
         },
         onFrame: (frame) => {
           publishLiveFrame(frame as ServerFrame);
