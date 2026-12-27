@@ -4,7 +4,7 @@ import { studioFixture } from "./fixtures";
 import { layoutTree, type Box, type Size, type StudioLayout } from "./layout";
 import { buildTree, type StudioTree, type TreeNode } from "./tree";
 
-const SIZES: Record<string, Size> = { company: { width: 220, height: 66 }, unit: { width: 212, height: 60 }, bot: { width: 232, height: 76 }, person: { width: 208, height: 42 }, family: { width: 172, height: 34 }, item: { width: 232, height: 40 } };
+const SIZES: Record<string, Size> = { company: { width: 220, height: 66 }, unit: { width: 212, height: 60 }, bot: { width: 232, height: 76 }, person: { width: 208, height: 42 }, family: { width: 172, height: 34 }, item: { width: 232, height: 40 }, withheld: { width: 232, height: 40 } };
 const sizeOf = ({ kind }: TreeNode): Size => SIZES[kind]!;
 const everything = (tree: StudioTree) => new Set(tree.nodes.keys());
 /** Pairs that touch, by a sweep: comparing thousands of boxes two by two would take longer than the layout. */

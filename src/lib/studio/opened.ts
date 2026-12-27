@@ -4,16 +4,21 @@ import { STUDIO_ROOT } from "../../../shared/studio";
 import type { StudioTree } from "./tree";
 
 /** The company and its units, the nearest first, until `limit` nodes are drawn; one that does not fit stays closed and
- * the next still may open. The company always opens. Nothing else opens by itself. */
-export function openedByDefault(tree: StudioTree, limit = 60): ReadonlySet<string> {
-  const opened = new Set<string>(), waiting = [tree.root];
+ * the next still may open. The company always opens, and so does the way to the bots of `own`, the node of the person who
+ * looks: in the nearest of its places, and before the room is given to others. Nothing else opens by itself. */
+export function openedByDefault(tree: StudioTree, limit = 60, own?: string): ReadonlySet<string> {
+  const opened = new Set<string>(), waiting = [tree.root], way = new Set<string>();
+  const mine = (own === undefined ? [] : tree.places.get(own) ?? []).map((key) => tree.nodes.get(key)!).filter(({ children }) => children.length);
+  const nearest = mine.length ? mine.reduce((one, other) => (other.level < one.level ? other : one)) : undefined;
+  for (let at = nearest?.key ?? null; at !== null; at = tree.nodes.get(at)!.parent) way.add(at);
   let drawn = 1;
+  for (const key of way) drawn += tree.nodes.get(key)!.children.length;
   for (const key of waiting) {
     const { kind, children } = tree.nodes.get(key)!;
-    if (key !== tree.root && ((kind !== "unit" && kind !== STUDIO_ROOT) || drawn + children.length > limit)) continue;
+    if (key !== tree.root && !way.has(key) && ((kind !== "unit" && kind !== STUDIO_ROOT) || drawn + children.length > limit)) continue;
     if (!children.length) continue;
     opened.add(key);
-    drawn += children.length;
+    if (!way.has(key)) drawn += children.length;
     waiting.push(...children);
   }
   return opened;
