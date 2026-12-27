@@ -2,6 +2,7 @@
 // lines as the person's, other people's and other bots' under narrower
 // rules (the background review Hermes Agent runs in group threads, MIT).
 import { baseBotId } from "./audience.ts";
+import { foldAccents } from "./fold-accents.ts";
 import { factIdentity, foldForMatch, isMemoryDate, notebookIdentities } from "./memory-entries.ts";
 
 export type CandidateKind = "preference" | "fact" | "decision" | "outcome";
@@ -218,6 +219,9 @@ export function parseCandidates(text: string, today: string, max = MAX_CANDIDATE
 const SENTENCE_END = /[.!?\n\u3002\uff01\uff1f\u061f]/u;
 const QUESTION = /[?\uff1f\u061f]/u;
 const HYPOTHETICAL = /\b(?:suppose|supposing|imagine|pretend|hypothetical(?:ly)?|let'?s say|let us say|what if)\b/i;
+/** The same in Portuguese, on folded accents. "e se" opens a supposition only at the start of a sentence, and a bare
+ * "imagina" is small talk ("you're welcome"), so it counts only as "imagina que". */
+const HYPOTHETICAL_PT = /\b(?:suponha(?:mos)?|supondo|supor|imagine(?:mos)?|imagina(?:r)? que|imaginando|finja(?:mos)?|fa(?:z|ca|camos) de conta|hipotetic\w*|digamos)\b|^\W*(?:mas )?e se\b/i;
 
 /** Whether `evidence` sits in `said` as a statement: not inside a question, not in a "suppose…" sentence. */
 function statedIn(said: string, evidence: string): boolean {
@@ -230,7 +234,7 @@ function statedIn(said: string, evidence: string): boolean {
     const rest = text.slice(at + quote.length);
     const stop = rest.search(SENTENCE_END);
     const sentence = text.slice(start, at + quote.length + (stop < 0 ? rest.length : stop + 1));
-    if (!QUESTION.test(sentence.slice(-1)) && !HYPOTHETICAL.test(sentence)) return true;
+    if (!QUESTION.test(sentence.slice(-1)) && !HYPOTHETICAL.test(sentence) && !HYPOTHETICAL_PT.test(foldAccents(sentence).trimStart())) return true;
   }
   return false;
 }
