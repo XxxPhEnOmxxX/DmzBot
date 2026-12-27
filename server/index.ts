@@ -3964,7 +3964,7 @@ const watchdog = new TurnWatchdog({
     // A settler still pending means no completion booked this turn; settling retires it, so a late one is ignored.
     if (bot && !store.groupByThread(turn.threadId) && stalledGeneration && directFollowupSettlers.has(stalledGeneration) &&
       (runningTurnEngines.has(turn.threadId) || stalledProviderTurn?.turnId)) {
-      bookDirectTurnUsage({ bot, threadId: turn.threadId, turnId: stalledProviderTurn?.turnId, tokens: turnUsage.get(turn.threadId),
+      bookDirectTurnUsage({ bot, threadId: turn.threadId, turnId: stalledProviderTurn?.turnId ?? undefined, tokens: turnUsage.get(turn.threadId),
         context: turnContext.get(turn.threadId), cost: null, routineRun, internal: isInternalTurn(turn.threadId) });
     }
     settleDirectFollowup(stalledGeneration, { ok: false, text: stalled, stalled: true });
