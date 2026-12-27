@@ -1,0 +1,181 @@
+# Plano — Chave de isolamento contínua, frente única e operador (2026-12-27-82)
+
+Estado: **proposto**, à espera do sim do usuário. Spec: [2026-12-27-chave-de-isolamento-e-operador](../specs/2026-12-27-chave-de-isolamento-e-operador.md). ADR: [0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md), proposta.
+
+**Objetivo:** a memória isolada passa a ser da chave, com uma frente que conhece o trabalho e operadores que agem através das chaves.
+
+**Arquitetura:** um registro de linhas em SQLite (`server/work-lines/`) nomeia o público dos assuntos. A concessão de operador fica no `identity.db`, com auditoria na mesma transação. Toda leitura entre linhas passa por um serviço só. **Stack:** a do projeto, sem dependência nova.
+
+## Restrições globais
+
+- TDD: teste vermelho, implementação mínima, verde, commit. Motor falso; nenhum provedor real.
+- `server/index.ts` não cresce: cada passo que o toca extrai pelo menos o que acrescenta. Arquivo novo tem até 1.000 linhas.
+- Código e comentários em inglês; documentos em PT-BR; textos de tela em todos os idiomas de `src/locales`.
+- Nenhuma palavra de processo específico no código, nos testes ou nos textos. Os testes usam um pedido e um lote.
+- Não tocar em agentes externos. Nenhuma ferramenta concede permissão.
+- Valores: 20 sessões por bot; quadro com 20 linhas e 1.500 bytes; estado com 1.200 bytes; 3 estados finais herdados; rótulo com 40 caracteres; `lines` e `line_act` com 1.100 bytes juntas.
+
+Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `tc` e `vaga pnpm lint`. Cada passo termina com os testes dele verdes e `tc` limpo.
+
+## Pontos de atenção da revisão
+
+| Falha provável | Resultado esperado | Passo |
+| --- | --- | --- |
+| dois eventos da mesma chave nova chegam juntos | uma linha só | P2 |
+| apagar uma conversa de uma linha que tem outras | a memória da linha fica | P3 |
+| operador retirado no meio de um turno | a próxima chamada é recusada | P7 |
+| servidor reinicia com linha pausada ou assumida | continua pausada ou assumida, e o que chegou espera | P8 |
+| texto de uma linha tenta se passar por instrução na frente do operador | chega como dado, com a marca de fora | P9 |
+
+## Passos
+
+Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de rota; **LOC** `src/locales/*`; **AG** catálogo de ferramentas e goldens.
+
+| Passo | Em uma linha | Depende | Marcas |
+| --- | --- | --- | --- |
+| P1 | Vinte sessões e ordem da fila | — | IDX |
+| P2 | Registro de linhas | — | — |
+| P3 | Público do assunto pela linha | P2 | IDX |
+| P4 | Opções do canal, sessões e herança | P3 | LOC |
+| P5 | Estado curto por sessão | P4 | IDX |
+| P6 | Concessão de operador | — | IDX RP |
+| P7 | Leitura através de linhas | P3, P5, P6 | IDX RP |
+| P8 | Orientar, pausar, cancelar, assumir | P7 | IDX |
+| P9 | Frente: quadro e ferramentas | P8 | IDX RP AG |
+| P10 | Linha ocupada: responder na hora | P5, P8 | — |
+| P11 | Linha de operação e contagens | P4, P8 | RP |
+| P12 | Procedimento que sobe | P4 | IDX |
+| P13 | Bot como autor na Atividade | — | IDX LOC |
+| P14 | Tela de operadores e autor bot | P6, P13 | LOC |
+| P15 | Provas de ponta a ponta e documentos | todos | — |
+
+**Em paralelo:** P1, P2, P6 e P13 começam juntos. Depois do P4, P5 e P12 correm lado a lado; depois do P8, P9, P10 e P11. P14 anda ao lado do P7. O caminho mais longo é P2 → P3 → P4 → P5 → P7 → P8 → P9 → P15. Quem toca IDX, LOC ou AG junta uma por vez.
+
+### P1 — Vinte sessões e ordem da fila (R6 Q5)
+
+- **Arquivos:** `server/bot-thread-limits.ts`, novo `server/waiting-order.ts` e teste, `server/routines.ts`, `server/steer-queue.ts`, `server/index.ts` (`drainQueuedSendsNow`); testes `server/{bot-thread-limits,config,bot-limit,thread-capacity-api}.test.ts`.
+- **Produz:** `MAX_CONCURRENT_BOT_THREADS = 20`; `compareWaiting(a: Waiting, b: Waiting, now: number): number`, com `Waiting = { urgent?: boolean; dueAt?: number; since: number; id: string }`.
+- **Teste vermelho:** `threads.maxConcurrentPerBot` aceita 20 e recusa 21; sem porta de memória, 64 GB dão 20 e 4 GB dão 3; urgente antes de prazo, prazo antes de chegada; quem espera há mais de 60 minutos conta como urgente; empate pelo `id`; a conversa principal da pessoa começa com o bot cheio.
+
+### P2 — Registro de linhas (R1 Q2)
+
+- **Arquivos:** novos `server/work-lines/{db,lines}.ts` e testes; `server/bot-box/brokered-spawn.ts` (`PROTECTED_SERVER_FILES`), `server/doctor/checks/secret-modes.ts`.
+- **Produz:** `openWorkLines(dataDir)`, com arquivo `work-lines.db` (0600) e tabelas `lines`, `sessions` e `line_events`; e:
+  - `lineFor(input: { bot: string; origin: LineOrigin; source: string; ref: string | null; label?: string }): Line`; `ref: null` cria sempre uma linha nova;
+  - `lineOfThread(thread: string): Line | null`, `openSession(line, thread)`, `endSession(thread, outcome)`, `forgetThread(thread): { lineGone: string | null }`, `linesOf(bot)`;
+  - `type LineOrigin = "person" | "room" | "item" | "contact" | "group"`.
+- **Teste vermelho:** a mesma chave devolve a mesma linha, também em duas chamadas simultâneas; bots diferentes têm linhas diferentes; o arquivo não contém o valor da chave; arquivo ilegível ou de versão mais nova lança erro com o motivo e não é recriado.
+
+### P3 — Público do assunto pela linha (R1 Q3, Q4)
+
+- **Arquivos:** `server/audience.ts`, `server/host/{cloud-team-host,conversation-person,delete-leftovers}.ts`, `server/bot-visibility.ts`, `server/memory-layers.ts`, `server/thread-notes.ts`, `server/data/{layer,cleanup}.ts`, `server/engine-homes/layout.ts`, `server/browser/audience.ts`, `server/ask-routing.ts`, `server/index.ts`.
+- **Consome:** `lineOfThread`, `forgetThread`.
+- **Produz:** `subjectAudience(line: string)`; `lineKeyOf(thread: string): string`, que devolve a linha ou, sem linha gravada, a própria conversa. As notas de um assunto passam a ser um arquivo por linha.
+- **Teste vermelho:** duas conversas da mesma linha têm o mesmo público, as mesmas notas e tabelas; duas linhas do mesmo bot não se leem por prompt, busca, memória ou tabela; apagar uma de duas conversas mantém a memória, e apagar a última a remove; conversa sem linha se comporta como hoje. `server/host/subject-audience.e2e.test.ts` segue verde.
+- **Refatoração:** nenhum outro lugar monta `subject:` à mão; um teste de guarda varre `server/`.
+
+### P4 — Opções do canal, sessões e herança (R1 Q3, R6 Q2)
+
+- **Arquivos:** `server/event-channels/registry/nodes/subject.ts`, `server/event-channels/{conversations,store}.ts`, `shared/event-channel.ts`, `server/host/event-channel-thread.ts`, `server/turn-context.ts`, `src/locales/*`; testes `server/event-channel-{cycle,wake}.e2e.test.ts`.
+- **Produz:** opções `memory`, `about`, `label` e `onBusy`, com os padrões da spec; `lineIntro(thread: string): string`, com notas e até três estados finais, só na abertura da sessão.
+- **Teste vermelho:** assunto que encerra e volta abre outra conversa com as notas anteriores; descartável começa vazio; canal sem assunto dá uma linha por evento; `label` com 41 caracteres é recusado; `label` não aceita campo do evento; repetir o mesmo aviso não abre segunda sessão.
+
+### P5 — Estado curto por sessão (R2 Q4)
+
+- **Arquivos:** novo `server/work-lines/session-state.ts` e teste, `server/side-jobs.ts` (trabalho `line-state`), `server/compaction-summary.ts` (partilhar as regras de texto), `server/index.ts`.
+- **Produz:** `interface SessionState { goal: string; done: string[]; pending: string[]; blocked: BlockedBy | null; status: SessionStatus; stale: boolean; at: number }`; `BlockedBy = "question" | "approval" | "limit" | "failure" | "paused"`; `SessionStatus = "queued" | "working" | "waiting" | "done" | "failed" | "cancelled"`; `noteTurn(thread, turnId): Promise<void>`; `closeState(thread, outcome)`.
+- **Teste vermelho:** o turno que para numa pergunta grava `question` sem chamar o modelo; turno sem ferramenta e sem pedido novo não chama; a entrada da chamada leva só o último turno e o estado anterior; falha mantém o texto e marca `stale`; 1.200 bytes no máximo; a chamada entra no livro de uso; texto de fora que imita um campo não vira campo.
+
+### P6 — Concessão de operador (R2 Q3)
+
+- **Arquivos:** novos `shared/bot-operators.ts`, `server/identity/bot-operators.ts`, `server/routes/bot-operators.ts` e testes; `server/identity/{db,route-permissions}.ts` (próxima versão livre do esquema), `shared/identity/audit-events.ts`, `server/index.ts`.
+- **Produz:** `OperatorKey = "person:<id>" | "bot:<id>"`; `isOperator(botId: string, who: OperatorKey): boolean`; `setOperators(botId, next: OperatorKey[], by)`; `GET` e `PUT /api/bots/:id/operators`; eventos `agents.operator-granted` e `agents.operator-revoked`.
+- **Teste vermelho:** concede quem tem `bots.manage` e quem responde pelo grupo do bot, só no próprio ramo; nível editar não concede; bot pessoal responde 409; pessoa desativada e ligação desfeita deixam de valer sem nova escrita; bot sem ligação ativa é recusado; a auditoria está na mesma transação; quem usa o bot lê a lista e não a muda; nenhuma ferramenta chega à rota.
+
+### P7 — Leitura através de linhas (R2 Q3)
+
+- **Arquivos:** novos `server/work-lines/access.ts`, `server/routes/work-lines.ts` e testes; `server/identity/route-permissions.ts`, `server/index.ts`.
+- **Consome:** `isOperator`, `linesOf`, `SessionState`.
+- **Produz:** `reachLine(who: Asker, line: string, action: LineAction): Reach`, com `Asker = { person?: string; bot?: string; thread?: string }`, `LineAction = "read" | "guide" | "pause" | "resume" | "cancel" | "take" | "return"` e `Reach = { ok: true } | { ok: false }`; as rotas de lista e de uma linha. É a única porta entre linhas.
+- **Teste vermelho:** operador lê estado, notas e mensagens, com `agents.line-read` gravado antes; se a auditoria falha, não lê; administrador sem concessão recebe 404; retirada vale na chamada seguinte; turno sem pessoa nem bot conectado é recusado; busca, avisos e atualização ao vivo do operador não mudam.
+
+### P8 — Orientar, pausar, cancelar, assumir (R2 Q5, L9)
+
+- **Arquivos:** novos `server/work-lines/{actions,hold}.ts` e testes; `server/host/{person-stop,event-channel-wake}.ts`, `server/routines.ts`, `server/routes/{work-lines,bot-messages}.ts`, `server/index.ts`.
+- **Produz:** `act(who: Asker, line: string, action: LineAction, text?: string): Promise<ActResult>`; `heldLine(thread: string): "paused" | "taken" | null`, consultado onde todo turno começa.
+- **Teste vermelho:** pausada, nenhum turno começa por mensagem, evento, rotina ou espera, e nada se perde; a pausa do bot e a da linha valem juntas; cancelar para o turno e o próximo evento abre sessão nova; assumida, a mensagem entra na conversa e o bot não responde; ao devolver, o turno recebe o que houve; só um operador assume por vez; se quem assumiu perde a permissão, a linha volta ao bot; as três situações resistem ao reinício; repetir a ação não muda nada.
+
+### P9 — Frente: quadro e ferramentas (R2 Q1, Q2; R1 Q6; L5)
+
+- **Arquivos:** novos `server/work-lines/board.ts`, `server/drivers/agents-lines-tool.ts`, `server/routes/internal-lines.ts` e testes; `server/drivers/{agents-catalog,agents-catalog-profile,agents-call}.ts` e goldens, `server/action-class.ts`, `server/turn-context.ts`, `server/turn-taint.ts`, `server/identity/internal-route-permissions.ts`, `server/index.ts`.
+- **Produz:** `boardFor(thread: string, asker: Asker): string`, vazio sem trabalho em andamento; `lines({ action: "list" | "read", line?, page? })`; `line_act({ action: "guide" | "pause" | "resume" | "cancel", line, text? })`; `replyRoute(line: string): string`, com `"web"` como única origem ligada.
+- **Teste vermelho:** o quadro vai na parte variável do prompt e não muda a parte estável; não contém título, pedido nem resposta; respeita 20 linhas e 1.500 bytes; quem não é operador vê só a própria linha; o operador só vê as outras na conversa privada dele ou na da ligação; na sala, só a sala; ler outra linha marca o turno como leitura de fora e impede memória e skill; o que vem de uma linha chega cercado como dado; assumir não existe na ferramenta; teto de bytes do catálogo.
+
+### P10 — Linha ocupada: responder na hora (R1 Q6)
+
+- **Arquivos:** `server/host/{event-channel-wake,event-channel-thread,event-channel-prompt}.ts` e testes.
+- **Teste vermelho:** com `answer`, o evento novo abre uma sessão da mesma linha enquanto a outra trabalha, recebe o estado dela e pode orientá-la; com `queue`, espera; no máximo uma sessão extra por linha, e os demais eventos se juntam a ela; a extra encerra com o turno; ela conta no limite do bot.
+
+### P11 — Linha de operação e contagens (R1 Q5, R4 Q6)
+
+- **Arquivos:** novo `server/work-lines/operation.ts` e teste, `server/routes/work-lines.ts`, `server/identity/route-permissions.ts`.
+- **Produz:** `recordLine(event: LineEvent): void`; `LineEventKind = "opened" | "working" | "done" | "handed-over" | "failed" | "cancelled" | "paused" | "resumed" | "taken" | "returned" | "guided"`; `countsOf(botId, since): LineCounts`.
+- **Teste vermelho:** campo desconhecido é recusado, então conteúdo não entra; as contagens batem por tipo, situação, duração e custo com o livro de uso; quem administra sem ser operador não recebe nome de pessoa; a retenção é a dos registros de decisão.
+
+### P12 — Procedimento que sobe (R4 Q5, L2)
+
+- **Arquivos:** novos `server/work-lines/{procedure,key-guard}.ts` e testes; `server/{skill-review,routine-review-gate}.ts`, `server/memory-layers.ts`, `server/index.ts`.
+- **Produz:** `procedureOf(thread: string): ProcedureStep[]`, com ferramenta, ação, resultado e código de erro, sem argumentos nem textos; `mentionsKey(text: string, seen: SeenValues): boolean`.
+- **Teste vermelho:** só linha `item` chega à revisão; `contact` e `group` nunca; a entrada da revisão não contém valor do evento; a guarda recusa valor da chave, e-mail, telefone, endereço web e número com seis dígitos ou mais visto na sessão; aplicada na hora, com Desfazer que o operador pode usar; mudança em skill de todos os bots continua só proposta; a guarda contra perda de conteúdo segue valendo.
+
+### P13 — Bot como autor na Atividade
+
+- **Arquivos:** `server/{admin-activity,decision-log,memory-journal}.ts`, novo `server/host/bot-authored.ts` e teste, `server/index.ts` (`applyOwnStagedSkill`), `server/skill-review.ts`, o serviço de `workflow_edit`, `src/components/ActivitySection.tsx`, `src/locales/*`.
+- **Produz:** `AdminActor` ganha `{ kind: "bot"; botId: string; name: string; for?: { userId?: string; automation?: string } }`; `recordBotChange(input: { botId; threadId; tool; action; skill?; layer? }): void`; ações `memory.update`, `skill.update` e `workflow.update`.
+- **Teste vermelho:** cada item da tabela da spec gera linha com o bot e quem estava por trás; confirmado em cartão tem a pessoa como autor; dez gravações da mesma ferramenta num turno dão uma linha com contagem 10; memória não traz caminho nem texto; o texto da skill não aparece; `app_settings` não duplica linha; falha ao gravar não desfaz a mudança; o CSV exporta o autor.
+
+### P14 — Tela de operadores e autor bot
+
+- **Arquivos:** novo `src/components/bot-access/OperatorsSection.tsx` e teste, `src/components/bot-access/ShareBotDialog.tsx`, `src/components/ActivitySection.tsx`, `src/locales/*`.
+- **Teste vermelho:** quem pode conceder adiciona e retira pessoa e bot conectado; quem só usa o bot vê a lista sem controles; o bot pessoal não mostra a seção; erro do servidor aparece e a lista volta ao que era; teclado e nome acessível.
+- **Conferência:** 1440 e 390 px, claro e escuro.
+
+### P15 — Provas de ponta a ponta e documentos
+
+- **Arquivos:** novos `server/work-lines.e2e.test.ts` e `server/identity/bot-operators.e2e.test.ts`; charters dos quatro contextos tocados; notas de emenda nas ADRs 0011 e 0020; estado da ADR 0034; `docs/pausing-bots.md`; registro, ledger e relatório da mudança.
+- **Prova:** dois processos sem relação (um pedido e um lote) com o mesmo bot. Cada um encerra, volta e se lembra; nenhum lê o outro; um operador lê, orienta, pausa, assume e devolve; um administrador sem concessão não lê; reinício no meio; a Atividade mostra o bot como autor.
+
+## Efeitos e segurança
+
+- **Dados:** arquivo novo `work-lines.db` e uma tabela no `identity.db`, só acréscimo. Conversas existentes não são migradas.
+- **Dependências, serviços e plugins:** nenhum novo. **Provedores reais:** nenhum.
+- **Git:** commits locais por passo; push e PR conforme o `AGENTS.md`.
+- **O que muda para quem usa:** assunto de canal que volta passa a se lembrar, por padrão. `disposable` mantém o comportamento atual.
+
+## Verificação e entrega
+
+Testes focados de cada passo, `tc` e lint. O gate completo só roda quando o usuário pedir. Conferência na tela do P14 e do autor bot. A prova com modelo real, sobre a qualidade do estado curto e da revisão sem dados, fica para o ambiente funcional.
+
+## Escolhas técnicas da executora
+
+| Escolha | Motivo |
+| --- | --- |
+| Descartável é uma linha por sessão | reaproveita a limpeza de hoje e não cria um segundo ciclo de vida |
+| Registro de linhas em arquivo próprio | o dos canais é recomeçado ao mudar de versão, e a memória contínua não pode depender dele |
+| Operador no `identity.db` | concessão e auditoria na mesma transação |
+| Operador lê por rota própria, sem ampliar a visibilidade geral | busca, avisos e atualização ao vivo não se abrem por engano, e toda leitura passa pelo registro |
+| Situação pelo servidor, texto por modelo auxiliar | o quadro não depende de modelo e não carrega conteúdo |
+| Sessão extra quando a linha está ocupada | responde sem interromper o trabalho, em qualquer motor |
+| Revisão recebe só passos, sem dados | o dado não vaza porque não entra; a guarda é a segunda barreira |
+| Espera de uma hora vira urgente | sem isso, um fluxo de urgentes deixaria os outros sem vez |
+| Atividade mostra só a camada da memória | o caminho de um arquivo pode revelar o assunto de uma pessoa |
+
+## Riscos
+
+- **Mistura de chaves** por erro no público. Resposta: função única, guarda que varre o código e prova com dois processos.
+- **Texto de terceiro na frente do operador**, que tem poder de agir. Resposta: dado cercado, marca de fora e as confirmações da ADR 0022.
+- **Referência da chave presa ao segredo dos canais.** Se `event-channels-key` se perde, as linhas não são reencontradas e a memória recomeça. A cópia de dados precisa levar os dois.
+- **Custo do estado curto:** uma chamada por turno com trabalho. Medir no P5.
+- **Memória da máquina com 20 sessões por bot.** Sem a porta de memória, o padrão continua limitado pela RAM.
+- **Revisão pobre:** só com os passos, pode aprender pouco. Medir com modelo real antes de ampliar a entrada.
+- **Colisões:** número da ADR (a 85 corre em paralelo), versão do `identity.db`, `server/index.ts`, catálogo e idiomas.
