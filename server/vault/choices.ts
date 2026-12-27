@@ -1,6 +1,7 @@
 // What a secure card offers under "Use a saved one": Vault items whose names could fit what the bot asked for, by name
 // only. Picking one lets the asking bot use it from then on and answers the card, so nobody types it again.
 import { loginMatchesHost, loginUsableBy, type LoginSummary } from "../../shared/logins.ts";
+import type { CardVaultItem } from "../admin-audit-items.ts";
 import { vaultNameKey, type VaultChoice } from "../../shared/vault.ts";
 import type { VaultReader, VaultStore } from "../vault-store.ts";
 
@@ -28,7 +29,7 @@ export function fittingChoices<T extends { name: string }>(asked: string, items:
     .sort((a, b) => b.fit - a.fit || a.item.name.localeCompare(b.item.name)).slice(0, CHOICES_MAX).map(({ item }) => item);
 }
 
-type Answer = { status: number; body: Record<string, unknown> };
+type Answer = { status: number; body: Record<string, unknown>; saved?: CardVaultItem };
 
 export interface SignInVaultDeps {
   /** The sign-in card while it still waits in the bot's own browser, else null. */
@@ -60,7 +61,8 @@ export function createSignInVaultChoices(deps: SignInVaultDeps) {
       const login = choices(botId, threadId, messageId).find((one) => one.id === loginId);
       if (!login) return { status: 404, body: { error: "That saved login is gone, or this sign-in request was already answered." } };
       if (login.bots !== "all") deps.logins.update(login.id, { bots: [...new Set([...login.bots, ...deps.cardBots(botId)])] });
-      return deps.settle(botId, threadId, messageId, "done", { site: login.site });
+      const answer = deps.settle(botId, threadId, messageId, "done", { site: login.site });
+      return login.bots === "all" || login.own ? answer : { ...answer, saved: { kind: "login", verb: "update", id: login.id, name: login.site, changed: ["bots"] } };
     },
   };
 }

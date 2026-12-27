@@ -1,5 +1,7 @@
 # ADR 0014 — Grupos de pessoas e de bots
 
+> **Emendada pela [ADR 0035](0035-conversa-por-mensageiro-e-caminho-de-saida.md)** (2026-12-27, mudança 2026-12-27-84): a configuração de canal de mensageiro é exceção ao item 4.1 e se faz só pela web, por quem tem permissão. Vale a partir da entrega que a implementa. O texto original não muda.
+
 > Revista e aceita em 2026-12-24 (mudança 2026-12-13-11). Substitui o texto de 2026-12-14, que nunca foi aceito: aquele falava em empresa, filiais e setores, contava com o modo local e usava a migração v3 do `identity.db`. O texto anterior está no histórico do git. O usuário respondeu “Prossiga com as recomendações” às perguntas da revisão ([grilling](../../../.superpowers/sdd/2026-12-13-11-estrutura-da-empresa/grilling.md)).
 
 | Campo | Valor |
