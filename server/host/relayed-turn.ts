@@ -23,13 +23,15 @@ export function relayedTurn(deps: RelayedTurnDeps) {
     const who = relay.name ?? "someone";
     const prompt = `${fromNote(relay.kind === "assistant" ? `${who}'s assistant (bot)` : personWho(who), "answer", AUTHORITY.info)}\n${escapeNotes(text)}`;
     const decision = admit("direct", {}, deps.state(botId, threadId));
+    const couldNotContinue = (error: unknown) => {
+      deps.store.appendMessage(threadId, { role: "bot", kind: "activity", tool: failedTurnTool(`this conversation could not carry on — ${error instanceof Error ? error.message : String(error)}`, { text: { key: "chat.notice.relayCouldNotContinue", params: { error: error instanceof Error ? error.message : String(error) } } }) });
+    };
     if (decision.action === "queue") {
-      queueSteeredMessage(botId, threadId, text, { prompt, ...(decision.reason ? { reason: decision.reason } : {}), peerAsk, origin: OUTSIDE, relay });
+      try { queueSteeredMessage(botId, threadId, text, { prompt, ...(decision.reason ? { reason: decision.reason } : {}), peerAsk, origin: OUTSIDE, relay }); }
+      catch (error) { couldNotContinue(error); }
       return;
     }
     const userMessage = deps.store.appendMessage(threadId, { role: "user", kind: "text", text, peerAsk, relay });
-    void deps.startTurn(botId, prompt, { threadId, peerAsk, origin: OUTSIDE, userMessage }).catch((error: unknown) => {
-      deps.store.appendMessage(threadId, { role: "bot", kind: "activity", tool: failedTurnTool(`this conversation could not carry on — ${error instanceof Error ? error.message : String(error)}`, { text: { key: "chat.notice.relayCouldNotContinue", params: { error: error instanceof Error ? error.message : String(error) } } }) });
-    });
+    void deps.startTurn(botId, prompt, { threadId, peerAsk, origin: OUTSIDE, userMessage }).catch(couldNotContinue);
   };
 }
