@@ -1,5 +1,6 @@
 // A conversation's own notes: the facts of the matter it is about (a client, the parties, terms, deadlines), kept in
-// memory/threads/<thread>.md beside the bot's memory and loaded into that conversation only. The bot's MEMORY.md and
+// memory/threads/<thread>.md beside the bot's memory and loaded into that conversation only. The conversations of one line of
+// work (ADR 0034) share theirs, in memory/threads/<line>.md of the line's layer. The bot's MEMORY.md and
 // topics keep what holds in every conversation. The bot picks the scope of each save; the person is never asked.
 //
 // Security: thread notes never reach the bot-wide memory by themselves. They are not listed with the topics, not
@@ -11,7 +12,7 @@ import { memoryHomeThread } from "./main-thread.ts";
 import { passageMatcher, withoutExpired } from "./memory-entries.ts";
 import { botMemoryUpdate, withoutMentions, type BotMemoryResult } from "./memory-forget.ts";
 import { clearForgotten } from "./profile-learned.ts";
-import { MemoryStoreError, readMemoryDoc, threadNotesPath, writeMemoryDoc } from "./memory-store.ts";
+import { layerNotesPath, MemoryStoreError, readMemoryDoc, writeMemoryDoc } from "./memory-store.ts";
 import { editMemoryText, isSubjectLayer, MEMORY_MATCH_CONFLICT, memoryDate, workspaceDir, type MemoryUpdate, type MemoryUpdateOptions, type MemoryUpdateResult } from "./workspace.ts";
 import { join } from "node:path";
 
@@ -92,7 +93,7 @@ export function threadSaveTarget(home: string | null, threadId: string, scoped: 
 
 export function readThreadNotes(botId: string, threadId: string): string {
   try {
-    return readMemoryDoc(botId, threadNotesPath(threadId)).text;
+    return readMemoryDoc(botId, layerNotesPath(botId, threadId)).text;
   } catch (error) {
     if (error instanceof MemoryStoreError) return "";
     throw error;
@@ -122,7 +123,7 @@ export type ThreadNotesResult = (MemoryUpdateResult & { ok: true; scope: "thread
 
 /** One memory_update applied to this conversation's notes. Nothing moves out when they fill: the tool says they are full. */
 export function updateThreadNotes(botId: string, threadId: string, update: MemoryUpdate, opts: MemoryUpdateOptions = {}): ThreadNotesResult {
-  const path = threadNotesPath(threadId);
+  const path = layerNotesPath(botId, threadId);
   const current = readMemoryDoc(botId, path).text;
   const edit = editMemoryText(current, update, opts, botId);
   if (!edit.ok) {
@@ -139,7 +140,7 @@ export function forgetInThreadNotes(botId: string, threadId: string, mentions: (
   const current = readThreadNotes(botId, threadId);
   if (!current) return [];
   const kept = withoutMentions(current, mentions);
-  if (kept.removed.length) writeMemoryDoc(botId, threadNotesPath(threadId), kept.text);
+  if (kept.removed.length) writeMemoryDoc(botId, layerNotesPath(botId, threadId), kept.text);
   return kept.removed;
 }
 
@@ -194,7 +195,7 @@ export function threadNotesPrompt(
   if (!notes.text && !canWrite) return "";
   const rules = !canWrite || isSubjectLayer(botId) ? "" : opts.consult ? consultRules(opts.managedWrites) : opts.managedWrites
     ? SCOPE_RULES
-    : ` This is one of several conversations you keep with the person. Keep facts about the matter it is about (the client, the parties, terms, deadlines, what was decided) in ${JSON.stringify(join(workspaceDir(botId), threadNotesPath(threadId)))} with your file tools, as dated bullet lines; that file loads here and in no other conversation. Facts about the person and how they like to work still go to MEMORY.md. Choose yourself; never ask the person which.`;
+    : ` This is one of several conversations you keep with the person. Keep facts about the matter it is about (the client, the parties, terms, deadlines, what was decided) in ${JSON.stringify(join(workspaceDir(botId), layerNotesPath(botId, threadId)))} with your file tools, as dated bullet lines; that file loads here and in no other conversation. Facts about the person and how they like to work still go to MEMORY.md. Choose yourself; never ask the person which.`;
   if (opts.consult && !notes.text) return rules;
   const cut = notes.truncated ? ` [Only the first ${THREAD_NOTES_MAX_LINES} lines / ${THREAD_NOTES_MAX_BYTES} bytes are shown.]` : "";
   return `${rules}\n\nThis conversation's notes:\n${notes.text || "(none yet)"}${cut}`;
