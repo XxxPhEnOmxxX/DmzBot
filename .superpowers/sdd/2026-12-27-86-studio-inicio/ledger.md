@@ -226,9 +226,22 @@
 - **Conferência que a fatia manda fazer primeiro:** a rota do P7 devolve a linha da pessoa junto com itens, salas e, a quem opera o bot, as linhas de outras pessoas. Pedido e aceito: `mine` em `LineView`, calculado no servidor. A web só abre a linha com `mine`, porque abrir a de outro fica na auditoria.
 - **"Em andamento"** é sessão aberta em `queued` ou `working`, ou com bloqueio, menos a principal e a da tela. Toda conversa da pessoa é sessão e fica `waiting` entre turnos; sem a regra a faixa nunca sumiria. O quadro do P9 usa a mesma (aceito pelo Chefe e pela exec-82a).
 - **Leitura:** ao abrir, quando uma conversa começa ou para, e a cada 10 s só enquanto há trabalho. Um 404 encerra as leituras até abrir o bot de novo; outra falha mantém o que estava na tela.
-- **`botOpensTo(bot)`** abre a principal nos dois modos, também ao recarregar a página e em link só do bot. A troca vai sozinha, sem `select` antes: senão a conversa que ficou para trás seria marcada como lida sem ninguém ver. A linha marcada do bot continua a abrir a conversa do aviso.
+- **`botOpensTo(bot)`** abre a principal nos dois modos, também ao recarregar a página e em link só do bot. A troca vai sozinha, sem `select` antes: senão a conversa que ficou para trás seria marcada como lida sem ninguém ver. 
 - **Menu ⋯:** "Nova conversa" e "Outras conversas" nos dois modos, inclusive no do painel do bot, o único do modo Simples no computador, que não tinha nenhum. "Outras conversas" não lista a que está na tela.
 - **O seletor de conversas na pílula do modo Simples continua:** a spec só tira o "+".
-- **`NewThreadHeaderButton.tsx` ficou sem uso, mas não foi apagado:** o plano só autoriza excluir os arquivos da S15.
+- **`NewThreadHeaderButton.tsx` ficou sem uso, mas não foi apagado:** o plano só autoriza excluir os arquivos da S15. Sai na S15, não antes. Autorização do usuário em 2026-12-27, repassada pelo Chefe. Pergunta: “Posso apagar o arquivo do botão ‘+’ do cabeçalho, que ficou sem uso? É o NewThreadHeaderButton.tsx, mais o que só ele usa. […] Com o seu sim, ele entra na mesma fatia de retirada. Recomendo sim.” Resposta, a esta e a outra pergunta apresentadas juntas: “todas as recomendações aí.”
 - `store.tsx`: uma troca de argumento, combinada com a exec-86c.
 - Chrome real, com o `ChatView` inteiro e respostas simuladas: 1440 e 390 px, dois modos, duas aparências, direita para esquerda, 15 sessões com rolagem e nenhuma sessão.
+- **Correção depois da primeira entrega (achado da exec-86c com servidor real):** o bot abria na conversa mais recente. `openOwnTeamChat` decide antes de `botOpensTo`, e no app ela está sempre ligada; meus testes não a ligavam. Agora `ownChatOf` prefere a principal, se for da própria pessoa; depois a caixa de entrada; depois a mais nova. O servidor já manda a cada pessoa a principal dela. Antes a caixa de entrada vinha primeiro: a spec manda abrir sempre a principal, e o que chega na caixa continua a abrir pelo aviso.
+- **Limite que já existia:** com servidor, clicar na linha do bot não segue a marca dela (`openBotRow` ignora a marca quando `teamChats()` está ligado). O aviso e o link seguem.
+
+### Retirada de `features.singleLine`, preparada e não aplicada
+
+Ensaio sobre a `main` em `ac00f7a17d`, sem commit: 26 arquivos.
+
+- **Leitores no código:** `server/config.ts` (campo e `singleLineEnabled`); `server/index.ts` em cinco pontos (importação, `createOrgSetupHost`, `createDemandsHost`, `createLineStates` e `GET /api/config`), e mais dois que só acompanham a assinatura (`demands` e `preferenceSettings`); `registry-preferences.ts`, `demands-host.ts`, `line-states-host.ts` e `org-setup-host.ts`; na web, `feature-flags.ts`, `config-status.ts` e `OperatorsSection.tsx`.
+- **Configuração antiga:** `features` não é estrito, então a chave salva é ignorada ao carregar, sem código novo. Há teste para isso.
+- **`GET /api/config`:** `singleLine` sai das três listas exatas de `index-10.test.ts`.
+- **Goldens:** nenhum muda hoje. Com o P9 mudam os do catálogo (`full`, `bridged`, `profiles`, `bridged.profiles`, `antigravity-cli`), se `lines` e `line_act` estiverem atrás da chave.
+- **A chave também liga a 81:** demandas, bot de recurso do setor com o aviso `no-resource`, horário de silêncio e canal preferido. O plano da S14 só aceita as diferenças que a 82 aprovou, então a 81 precisa estar pronta e aceita antes.
+- **Custo:** o estado curto passa a chamar o modelo auxiliar em turnos de pessoa e de sala, não só de canal. No motor falso, essa chamada sobrescrevia o registro do turno que os e2e leem; a retirada a exclui, como já é feito com as de memória.

@@ -132,7 +132,7 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[store]
 ### S15 — Retirada do mapa antigo [app] [store] [loc]
 
 - **Só com a S13 verde (P2).** Refazer `git grep` antes de apagar; o que tiver outro uso fica.
-- **Apaga:** `src/components/{TeamMapPage,TeamCanvas,MapComposer}.tsx`, `src/lib/{team-canvas,team-canvas-handoffs,group-map}.ts`, os testes só deles (`TeamMapPage.{edges,groups.dom,unread.dom}`, `TeamCanvas.{gestures,settle}.dom`, `team-canvas`, `team-canvas-handoffs`, `group-map`) e os textos `canvas.*` sem uso.
+- **Apaga:** `src/components/{TeamMapPage,TeamCanvas,MapComposer}.tsx`, `src/lib/{team-canvas,team-canvas-handoffs,group-map}.ts`, os testes só deles (`TeamMapPage.{edges,groups.dom,unread.dom}`, `TeamCanvas.{gestures,settle}.dom`, `team-canvas`, `team-canvas-handoffs`, `group-map`) e os textos `canvas.*` sem uso. Também `src/components/NewThreadHeaderButton.tsx`, sem uso desde a S14, com o que só ele usa: `useBotHasThreads` (`HeaderThreadTabs.tsx`), `botShowsTabs` (`thread-tabs.ts`) e os casos de teste deles.
 - **Fica:** `team-map.ts`, `map-composer.ts`, `map-computers.ts`, `map-browsing.ts`, `CanvasComputers.tsx`, `ComputerNode.tsx`, `GroupTree.tsx` e `node-canvas/`. De `team-canvas-computers.ts` ficam o tipo `TeamComputers` e as medidas da tela que `ComputerNode.tsx` usa; a geometria e os testes dela saem.
 - **Ajusta:** `src/components/BotIdentityAvatars.test.ts`, `src/lib/faded-text.test.ts`, `lazy-screens.test.ts`, `scripts/ci-scope.mjs`, `scripts/testing/{ui-smoke-weights,vitest-shard-weights}.json`, `department-removal-ratchet.test.ts`, `team-canvas-ui.e2e.test.ts` e `team-map-everyone-ui.e2e.test.ts` (passam a abrir o Studio), `docs/verification/teams.md`.
 - **Teste vermelho:** nenhuma importação dos arquivos apagados; `pnpm i18n:check` sem chave órfã; os e2e adaptados passam.
@@ -155,7 +155,7 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[store]
 ## Efeitos e segurança
 
 - **Migração, dependências, serviços, provedores reais e subagentes:** nenhum.
-- **Exclusão de arquivos:** só os da S15, com a S13 verde (P2). Confirmada pelo usuário em 2026-12-27. Pergunta do Chefe: “posso apagar os arquivos do mapa antigo na penúltima fatia da 86, depois que o teste de paridade provar que o Studio cobre tudo o que o mapa faz hoje?” Resposta: “Sim, pode.”
+- **Exclusão de arquivos:** só os da S15, com a S13 verde (P2). Confirmada pelo usuário em 2026-12-27. Pergunta do Chefe: “posso apagar os arquivos do mapa antigo na penúltima fatia da 86, depois que o teste de paridade provar que o Studio cobre tudo o que o mapa faz hoje?” Resposta: “Sim, pode.” `NewThreadHeaderButton.tsx` foi confirmado à parte, na mesma data. Pergunta do Chefe: “Posso apagar o arquivo do botão ‘+’ do cabeçalho, que ficou sem uso? É o NewThreadHeaderButton.tsx, mais o que só ele usa. […] Com o seu sim, ele entra na mesma fatia de retirada. Recomendo sim.” Resposta, a esta e a outra pergunta apresentadas juntas: “todas as recomendações aí.”
 - **O que muda para quem usa:** a página inicial, a barra lateral, o "+" do chat e a linha única, tudo na entrega. A ordem de bots guardada no navegador deixa de valer no mapa.
 - **Git:** branch da mudança; push e pull request conforme o `AGENTS.md`. S1 a S7 podem entrar na `main` aos poucos. S8 a S14 mudam o que o usuário vê e entram juntas: separadas, a `main` perderia função do mapa entre uma e outra.
 
