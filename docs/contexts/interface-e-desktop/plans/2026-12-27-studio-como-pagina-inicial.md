@@ -1,6 +1,6 @@
 # Plano — Studio como página inicial (2026-12-27-86)
 
-Mudança [2026-12-27-86](../../../changes/registro/2026-12-27-86.md). [Spec](../specs/2026-12-27-studio-como-pagina-inicial.md). **Proposta: espera a aprovação do usuário.** Nenhum código antes dela.
+Mudança [2026-12-27-86](../../../changes/registro/2026-12-27-86.md). [Spec](../specs/2026-12-27-studio-como-pagina-inicial.md). **Aprovado em 2026-12-27 pelo Chefe, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** As decisões P1 a P5 estão na spec.
 
 **Objetivo:** a organização como árvore navegável na página inicial, com o chat ao lado e a linha única ligada.
 
@@ -28,7 +28,7 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[store]
 | S12 arrumar e mover | S4, S8; F10 da 85 na `main` | loc |
 | S13 paridade do mapa atual | S4, S8 | loc |
 | S14 linha única | S8; P9, P14 e P15 da 82 na `main` | srv chat loc |
-| S15 retirada do mapa antigo | S9 a S13; P2 aprovada | app store loc |
+| S15 retirada do mapa antigo | S9 a S13 (P2) | app store loc |
 | S16 medição, `DESIGN.md` e fechamento | todas | ds |
 
 **Em paralelo:** S1 e S2 no primeiro dia. Depois da S3, S4, S5 e S6 têm arquivos próprios; só os catálogos se tocam, e uma delas por vez os junta. Depois da S8, S10, S12, S13 e S14 rodam juntas com a mesma regra; S9, S11 e S15 dividem `App.tsx` e vão em sequência. Todas ficam na branch até a S14, porque só com a S12 e a S13 nada do mapa atual falta.
@@ -131,7 +131,7 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[store]
 
 ### S15 — Retirada do mapa antigo [app] [store] [loc]
 
-- **Só com a P2 aprovada e a S13 verde.** Refazer `git grep` antes de apagar; o que tiver outro uso fica.
+- **Só com a S13 verde (P2).** Refazer `git grep` antes de apagar; o que tiver outro uso fica.
 - **Apaga:** `src/components/{TeamMapPage,TeamCanvas,MapComposer}.tsx`, `src/lib/{team-canvas,team-canvas-handoffs,group-map}.ts`, os testes só deles (`TeamMapPage.{edges,groups.dom,unread.dom}`, `TeamCanvas.{gestures,settle}.dom`, `team-canvas`, `team-canvas-handoffs`, `group-map`) e os textos `canvas.*` sem uso.
 - **Fica:** `team-map.ts`, `map-composer.ts`, `map-computers.ts`, `map-browsing.ts`, `CanvasComputers.tsx`, `ComputerNode.tsx`, `GroupTree.tsx` e `node-canvas/`. De `team-canvas-computers.ts` ficam o tipo `TeamComputers` e as medidas da tela que `ComputerNode.tsx` usa; a geometria e os testes dela saem.
 - **Ajusta:** `src/components/BotIdentityAvatars.test.ts`, `src/lib/faded-text.test.ts`, `lazy-screens.test.ts`, `scripts/ci-scope.mjs`, `scripts/testing/{ui-smoke-weights,vitest-shard-weights}.json`, `department-removal-ratchet.test.ts`, `team-canvas-ui.e2e.test.ts` e `team-map-everyone-ui.e2e.test.ts` (passam a abrir o Studio), `docs/verification/teams.md`.
@@ -155,7 +155,7 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[store]
 ## Efeitos e segurança
 
 - **Migração, dependências, serviços, provedores reais e subagentes:** nenhum.
-- **Exclusão de arquivos:** só os da S15, com a P2 aprovada.
+- **Exclusão de arquivos:** só os da S15, com a S13 verde (P2).
 - **O que muda para quem usa:** a página inicial, a barra lateral, o "+" do chat e a linha única, tudo na entrega. A ordem de bots guardada no navegador deixa de valer no mapa.
 - **Git:** branch da mudança; push e pull request conforme o `AGENTS.md`. S1 a S7 podem entrar na `main` aos poucos. S8 a S14 mudam o que o usuário vê e entram juntas: separadas, a `main` perderia função do mapa entre uma e outra.
 

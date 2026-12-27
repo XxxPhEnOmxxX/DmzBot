@@ -1,20 +1,20 @@
 # Spec — Studio como página inicial (2026-12-27-86)
 
-Mudança [2026-12-27-86](../../../changes/registro/2026-12-27-86.md), Studio S2. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D), [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (I, L e N) e [grilling da linha única](../../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/grilling.md) (R). [Plano](../plans/2026-12-27-studio-como-pagina-inicial.md). **Proposta: espera a aprovação do usuário.**
+Mudança [2026-12-27-86](../../../changes/registro/2026-12-27-86.md), Studio S2. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D), [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (I, L e N) e [grilling da linha única](../../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/grilling.md) (R). [Plano](../plans/2026-12-27-studio-como-pagina-inicial.md). **Aprovada em 2026-12-27 pelo Chefe, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).**
 
 Contratos usados, sem alteração: a [leitura e as operações da 85](../../servidor-e-conversas/specs/2026-12-27-leitura-unica-da-estrutura.md) e as [linhas da 82](../../servidor-e-conversas/specs/2026-12-27-chave-de-isolamento-e-operador.md).
 
-## Só o usuário decide
+## Decisões tomadas na aprovação
 
-O grilling não responde a estes cinco pontos.
+2026-12-27. O grilling não respondia a cinco pontos. O Chefe decidiu todos pela recomendação, por delegação; o usuário não respondeu a cada um, e as decisões são relatadas a ele na entrega.
 
-| Nº | Ponto | Recomendação |
-| --- | --- | --- |
-| P1 | A trilha da mudança. | Feature. |
-| P2 | Apagar as telas do mapa atual (`TeamMapPage`, `TeamCanvas`, os módulos só delas e os testes; lista no plano, S15). Exclusão de arquivo pede autorização. | Autorizar, na última fatia de código e só com a matriz de paridade abaixo cumprida. Dois mapas divergiriam. |
-| P3 | O texto das emendas ao `DESIGN.md`. O grilling decidiu que haveria emendas (D1), não as palavras. | Aprovar o texto da seção "Emendas ao DESIGN.md". Ele entra junto com o código, não antes. |
-| P4 | Que nós o modo simples mostra. A D2 diz só "menos tipos". | Simples: empresa, setores, bots e pessoas, com as visões Estrutura e Atividade; os recursos aparecem como resumo no bot em foco. Avançado: tudo, com as quatro visões. |
-| P5 | Onde fica a conversa manual quando a linha única ligar. A R2 Q6 diz que ela deixa de ser o padrão e continua disponível. | O "+" sai do cabeçalho do chat. "Nova conversa" e "Outras conversas" ficam no menu "⋯", nos dois modos; ⌘T continua. Quem ligou as abas de conversa em Recursos continua com elas. |
+| Nº | Decisão |
+| --- | --- |
+| P1 | A trilha é feature. |
+| P2 | As telas do mapa atual (`TeamMapPage`, `TeamCanvas`, os módulos só delas e os testes; lista no plano, S15) saem na S15, só com a matriz de paridade abaixo cumprida (S13 verde). Dois mapas divergiriam, e a Q1 já diz que o Studio é o mapa evoluído no lugar. |
+| P3 | O texto da seção "Emendas ao DESIGN.md" está aprovado. Ele entra junto com o código, não antes. |
+| P4 | O simples mostra empresa, setores, bots e pessoas, com as visões Estrutura e Atividade; os recursos aparecem como resumo no bot em foco. O avançado mostra tudo, com as quatro visões. |
+| P5 | Com a linha única, o "+" sai do cabeçalho do chat. "Nova conversa" e "Outras conversas" ficam no menu "⋯", nos dois modos; ⌘T continua. Quem ligou as abas de conversa em Recursos continua com elas. |
 
 ## Objetivo e experiência
 
@@ -173,9 +173,9 @@ Fora das 16 seções do bot, que são da 87.
 
 ## Emendas ao DESIGN.md
 
-Texto proposto, no idioma do arquivo. Só entra com o código (P3).
+Texto aprovado, no idioma do arquivo. Só entra com o código (P3).
 
-| Seção | Proposta |
+| Seção | Emenda |
 | --- | --- |
 | §1.1 | Acrescentar: "In the Studio, life comes from real work. At rest one visible mascot at a time may make a small idle gesture, 20 to 40 seconds apart." |
 | §2, abertura | "The app has four places: the **Studio** (the organisation, and home), the **bot list**, the **chat** and the **bot panel**." |
