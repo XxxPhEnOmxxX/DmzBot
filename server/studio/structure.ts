@@ -45,7 +45,9 @@ export function readStructure(viewer: StudioViewer, deps: StructureDeps): Pick<S
   };
   const needs = (permission: Permission, ops: readonly string[]) => ops.map((op) => action(op, holds(permission), permission));
 
-  const nodes: StudioNode[] = [{ id: STUDIO_ROOT, kind: "company", name: deps.company(), can: needs("org.manage", ["create_group", "arrange"]).concat(action("release_resource", releases, "connectors.manage")) }];
+  const nodes: StudioNode[] = [{ id: STUDIO_ROOT, kind: "company", name: deps.company(), can: [
+    ...needs("org.manage", ["create_group", "arrange"]), action("release_resource", releases, "connectors.manage"), action("receive_bot", everyBot, "bots.manage"),
+  ] }];
   const places: StudioPlace[] = [];
   const people = new Map<string, StudioNode>();
   const addPerson = (id: string, name: string, active: boolean): string => {
@@ -62,6 +64,8 @@ export function readStructure(viewer: StudioViewer, deps: StructureDeps): Pick<S
         ...needs("org.manage", ["create_group", "change_group", "archive_group"]),
         ...["add_person", "remove_person", "set_coordinator", "set_group_context", "set_group_defaults", "pause"].map((op) => action(op, unit.manages, "manages-group")),
         action("release_resource", releases, "connectors.manage"),
+        // The other end of `move_bot`, for the screen to light where a bot may go: no operation has this name.
+        action("receive_bot", everyBot || unit.manages, "manages-group"),
         action("arrange", structure || answers(unit.id), "org.manage"),
       ],
     });

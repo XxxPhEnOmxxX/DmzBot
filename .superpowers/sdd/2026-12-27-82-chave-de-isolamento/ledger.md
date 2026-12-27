@@ -79,6 +79,7 @@ Branch `dev/2026-12-27-82-operador`. O P13 passou para a exec-82c.
 | --- | --- | --- |
 | P1 | feito | `server/{waiting-order,host/turn-places,bot-thread-limits,config,steer-queue,routines}.test.ts` e `src/components/ThreadConcurrencySettings.test.ts` (módulos ausentes, 16 em vez de 20, ordem da fila) |
 | P6 | feito | `server/identity/{bot-operators,db}.test.ts` (tabela ausente, esquema 7). O módulo e a rota foram escritos antes da primeira execução vermelha; ela provou a falta da tabela, não a da rota |
+| P14 | feito | `src/components/bot-access/OperatorsSection.dom.test.ts` (módulo ausente; depois, lista vazia sem texto) e `src/components/BotSettingsDialog.simple.test.ts` (seção ausente nos dois modos) |
 
 ### Decisões dentro do plano
 
@@ -96,3 +97,8 @@ Branch `dev/2026-12-27-82-operador`. O P13 passou para a exec-82c.
 - P6: a troca aceita só a sessão da própria pessoa; token de script e turno de bot recebem 404.
 - P6: a resposta traz `connectable`, os bots com ligação ativa que podem ser escolhidos, para a tela do P14.
 - P6: apagar um bot tira as concessões dele e as que ele tinha em outros, com registro.
+- P14: a seção fica nas configurações do bot (Simples: Acesso; Avançado: seção própria), logo depois do acesso das pessoas, e não no `ShareBotDialog`, que não abre no modo servidor. Decisão do Chefe em 27/12, com o plano corrigido no mesmo commit.
+- P14: a seção aparece a quem usa o bot, sem exigir `bots.manage`; o servidor diz, em `mayChange`, quem vê os controles. Lista vazia para quem só vê diz “Nenhum operador”.
+- P14: o campo de busca do `ShareBotDialog` virou `SuggestField`, usado pelos dois; o diálogo se comporta como antes.
+- P14: `features.singleLine` passou a ir no estado de configuração lido pela web. Desligada, a seção não aparece nem consulta o servidor.
+- P14: o bot como autor na Atividade já tinha entrado com o P13; não faltou nada em `ActivitySection.tsx`.

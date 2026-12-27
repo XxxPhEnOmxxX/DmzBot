@@ -153,7 +153,7 @@ import {
   saveConfig,
   showToolCallsEnabled,
   claudeUserMcpEnabled,
-  skillAuthoringEnabled,
+  singleLineEnabled, skillAuthoringEnabled,
   skillReviewEnabled,
   skillReviewSteps,
   autoRecallEnabled,
@@ -9863,7 +9863,7 @@ function configStatus() {
       ...(eventLogRetentionDays !== null ? { eventLogRetentionDays } : {}),
     },
     features: {
-      skillAuthoring: skillAuthoringEnabled(cfg), dataCleanup: dataCleanupOn(),
+      skillAuthoring: skillAuthoringEnabled(cfg), dataCleanup: dataCleanupOn(), singleLine: singleLineEnabled(cfg),
       skillReview: cfg.features?.skillReview !== false,
       skillReviewSteps: skillReviewSteps(cfg),
       skillsLibrary: skillsLibraryEnabled(cfg),
