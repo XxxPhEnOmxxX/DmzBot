@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 
 import { openWorkLinesDb } from "./db.ts";
+import type { SessionState, StateWords } from "./session-state.ts";
 
 export type LineOrigin = "person" | "room" | "item" | "contact" | "group";
 export type Outcome = "done" | "handed-over" | "failed" | "cancelled";
@@ -47,6 +48,12 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
     open: db.prepare("INSERT INTO sessions (thread, line, came_from, opened_at) VALUES (?, ?, ?, ?)"),
     end: db.prepare("UPDATE sessions SET ended_at = ?, outcome = ?, to_line = ? WHERE thread = ? AND ended_at IS NULL"),
     forget: db.prepare("DELETE FROM sessions WHERE thread = ? RETURNING line"),
+    state: db.prepare("SELECT status, blocked, stale, words, at FROM states WHERE thread = ?"),
+    // One that ended keeps how it ended.
+    facts: db.prepare("INSERT INTO states (thread, status, blocked, stale, at) SELECT thread, ?2, ?3, coalesce(?4, 0), ?5 FROM sessions WHERE thread = ?1 AND ended_at IS NULL ON CONFLICT (thread) DO UPDATE SET status = excluded.status, blocked = excluded.blocked, stale = coalesce(?4, stale), at = excluded.at"),
+    words: db.prepare("UPDATE states SET words = ?, stale = 0, at = ? WHERE thread = ?"),
+    closeState: db.prepare("UPDATE states SET status = ?, blocked = NULL, at = ? WHERE thread = ?"),
+    stopped: db.prepare("UPDATE states SET status = 'waiting', stale = 1 WHERE status = 'working'"),
     sessions: db.prepare("SELECT thread, came_from AS \"from\", opened_at AS openedAt, ended_at AS endedAt, outcome, to_line AS \"to\" FROM sessions WHERE line = ? ORDER BY rowid"),
   };
   const lineOf = (row: unknown): Line | null => row ? { ...(row as Line) } : null;
@@ -95,8 +102,21 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
     /** `to`: the line that goes on, when it is handed over. The first outcome of a session stays. */
     endSession(thread: string, outcome: Outcome, to?: string): void {
       if ((outcome === "handed-over") !== (to !== undefined)) throw new Error("Only a session that is handed over has a destination line, and it always has one.");
-      rows.end.run(now(), outcome, to ?? null, thread);
+      transaction(() => { if (rows.end.run(now(), outcome, to ?? null, thread).changes) rows.closeState.run(outcome === "handed-over" ? "done" : outcome, now(), thread); });
     },
+    /** Null before its first turn, and in a conversation of no line. */
+    stateOf(thread: string): SessionState | null {
+      const row = rows.state.get(thread) as { status: SessionState["status"]; blocked: SessionState["blocked"]; stale: number; words: string; at: number } | undefined;
+      return row ? { ...(JSON.parse(row.words) as StateWords), status: row.status, blocked: row.blocked, stale: row.stale === 1, at: row.at } : null;
+    },
+    /** Where an open session stands. `stale` left out: as it was. */
+    stateFacts(thread: string, { status, blocked, stale }: Pick<SessionState, "status" | "blocked"> & { stale?: boolean }): void {
+      rows.facts.run(thread, status, blocked, stale === undefined ? null : Number(stale), now());
+    },
+    /** Its words, up to date again; also of a session that ended meanwhile. */
+    stateWords(thread: string, { goal, done, pending }: StateWords): void { rows.words.run(JSON.stringify({ goal, done, pending }), now(), thread); },
+    /** At a start: no turn runs, and what one cut by the stop did is in no state. */
+    stoppedStates(): void { rows.stopped.run(); },
     /** A deleted conversation. `lineGone`: the line that had no other, and went with it. */
     forgetThread(thread: string): { lineGone: string | null } {
       return transaction(() => {

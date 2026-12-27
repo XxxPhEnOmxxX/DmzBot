@@ -147,6 +147,30 @@ describe("event runs by subject", () => {
     expect([first, second].map(({ id }) => run(h.manager, id).status)).toEqual(["waiting", "queued"]);
   });
 
+  it("holds a subject for another bot until the state of the session before it is written, and not for the same bot", async () => {
+    const h = harness();
+    let writing = true;
+    h.options.stateWriting = (threadId) => writing && threadId === "thread-1";
+    h.manager = h.reopen();
+    subject(h, "subject-a");
+    await h.manager.tick();
+    done(h, "thread-1");
+    const next = h.manager.enqueueWebhook({ ...base, botId: "bot-2", prompt: "Handle it", subjectRef: "subject-a", deliveryId: "to-another-bot" });
+    await h.manager.tick();
+    expect(run(h.manager, next.id).status).toBe("queued");
+    writing = false;
+    await h.manager.tick();
+    expect(run(h.manager, next.id).status).toBe("running");
+    done(h, run(h.manager, next.id).threadId!);
+    h.options.stateWriting = () => true;
+    const same = h.manager.enqueueWebhook({ ...base, botId: "bot-2", prompt: "Handle it", subjectRef: "subject-b", deliveryId: "one" });
+    await h.manager.tick();
+    done(h, run(h.manager, same.id).threadId!);
+    const again = h.manager.enqueueWebhook({ ...base, botId: "bot-2", prompt: "Handle it", subjectRef: "subject-b", deliveryId: "two" });
+    await h.manager.tick();
+    expect(run(h.manager, again.id).status).toBe("running");
+  });
+
   it("holds a subject while the conversation of its finished run still has a turn", async () => {
     const h = harness();
     let live = true;
