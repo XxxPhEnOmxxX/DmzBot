@@ -377,3 +377,37 @@ describe("whose connections serve a turn a routine began (2026-12-17-21)", () =>
     expect(people.openedOrigin(turn, userOrigin(ADA))).toEqual(userOrigin(ADA));
   });
 });
+
+describe("work handed on by a turn with words from a messenger in it", () => {
+  const made = () => {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-acting-person-")), file = join(dir, "handed-people.json");
+    const people = createActingPeople({
+      store: { groupByThread: (threadId) => threadId === "room" || undefined, messagesFor: (threadId) => (threadId === "room" ? [] : [said("m1", 10, ADA)]) },
+      direct: (threadId) => (threadId === "room" ? undefined : request(threadId === "far" ? "g-far" : "g-web", { messageId: "m1" })),
+      roomRun: () => undefined, handed: new HandedPeople(file), asker: () => ADA,
+      throughMessenger: (_threadId, generation) => generation.endsWith("far"),
+    });
+    people.handOn({ threadId: "far", generation: "g-far" }, { id: "work-far", rootId: "r" });
+    people.handOn({ threadId: "web", generation: "g-web" }, { id: "work-web", rootId: "r" });
+    people.handOn({ threadId: "room", generation: "step-far" }, { id: "step-far", rootId: "r" });
+    return { people, file };
+  };
+
+  it("is known as such after a restart, for the person or only for who asked, and other work is not", () => {
+    const { people, file } = made();
+    const reread = new HandedPeople(file);
+    for (const id of ["work-far", "step-far"]) {
+      expect(people.handedByMessenger(id), id).toBe(true);
+      expect(reread.byMessenger(id), id).toBe(true);
+    }
+    for (const id of ["work-web", "never"]) expect(reread.byMessenger(id), id).toBe(false);
+    expect(reread.get("work-far")?.person).toBe(ADA);
+  });
+
+  it("says so in the origin of what it starts, a routine's too", () => {
+    const { people } = made();
+    expect(people.handedOrigin(userOrigin(), "work-far")).toEqual({ ...userOrigin(ADA), messenger: true });
+    expect(people.handedOrigin(userOrigin(), "work-web")).toEqual(userOrigin(ADA));
+    expect(people.handedOrigin(OUTSIDE, "work-far")).toEqual({ ...OUTSIDE, messenger: true });
+  });
+});

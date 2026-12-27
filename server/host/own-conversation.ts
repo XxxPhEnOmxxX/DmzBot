@@ -17,11 +17,11 @@ export interface OwnConversationDeps {
   startable(selection: ModelSelection): boolean;
 }
 
-export function createOwnConversation(deps: OwnConversationDeps) {
-  /** Undefined: the bot's selected conversation is the sender's to write in. */
-  return (auth: RequestAuth, bot: BotRecord): string | undefined => {
-    if (auth.kind !== "session" || deps.sees(auth, bot.threadId)) return undefined;
-    const person = deps.actorKey(auth);
+export type PersonConversationDeps = Omit<OwnConversationDeps, "sees" | "actorKey">;
+
+/** The person's own conversation with the bot, by their key: the main one of theirs, or a new one. */
+export function createPersonConversation(deps: PersonConversationDeps) {
+  return (person: string, bot: BotRecord): string => {
     const own = mainThread(deps.store.tasks(bot.id).filter((task) => deps.privateTo(task.threadId) === person));
     if (own) return own;
     const start = deps.startsOn(bot), model = start.modelSelection && deps.startable(start.modelSelection) ? start.modelSelection : undefined;
@@ -31,4 +31,11 @@ export function createOwnConversation(deps: OwnConversationDeps) {
     madeThread(bot.id, task.threadId);
     return task.threadId;
   };
+}
+
+export function createOwnConversation(deps: OwnConversationDeps) {
+  const conversationOf = createPersonConversation(deps);
+  /** Undefined: the bot's selected conversation is the sender's to write in. */
+  return (auth: RequestAuth, bot: BotRecord): string | undefined =>
+    (auth.kind !== "session" || deps.sees(auth, bot.threadId) ? undefined : conversationOf(deps.actorKey(auth), bot));
 }

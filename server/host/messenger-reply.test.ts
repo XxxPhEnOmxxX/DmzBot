@@ -1,0 +1,110 @@
+import { beforeEach, describe, expect, it } from "vitest";
+
+import { failedTurnTool } from "../../shared/failed-turn.ts";
+import { messengerSendId } from "../messenger-lines.ts";
+import type { OutItem } from "../messengers/outbox.ts";
+import { personKeyOf } from "../person-key.ts";
+import type { Message } from "../store.ts";
+import { createMessengerReply, type SettledReply } from "./messenger-reply.ts";
+
+const ANA = personKeyOf("ana"), KEY = "a".repeat(43), OTHER = "b".repeat(43);
+const line = (id: string, more: Partial<Message>): Message => ({ id, at: 0, role: "bot", kind: "text", text: id, ...more }) as Message;
+const far = (id: string, key = KEY, more: Partial<Message> = {}) => line(id, { role: "user", sendId: messengerSendId(key), sender: { name: "Ana", id: ANA }, ...more });
+const web = (id: string) => line(id, { role: "user", sendId: "web-0123456789abcdef", sender: { name: "Ana", id: ANA } });
+const last = (id: string, more: Partial<Message> = {}) => line(id, { turnId: "t", turnTerminal: true, ...more });
+
+let path: Message[], out: OutItem[], told: string[], sent: string[];
+const settle = (more: Partial<SettledReply> = {}) => createMessengerReply({
+  store: { activePath: () => path },
+  conversationOf: (key) => ({ [KEY]: "talk", [OTHER]: "elsewhere" })[key] ?? null,
+  personId: (key) => (key === ANA ? "ana" : null),
+  alreadyOut: (_thread, message) => sent.includes(message),
+  file: (at) => (at === "/gone" ? null : { ref: at.slice(1), bytes: 7 }),
+  enqueue: (item) => { out.push(item); return "id"; },
+  say: (conversation, bot, what) => { told.push(`${conversation} ${bot} ${what}`); },
+}).turnSettled({ bot: { id: "bot" }, threadId: "main", turnId: "t", stoppedByPerson: false, internal: false, ...more });
+const failed = (more: object = {}) => ({ ending: { stop: undefined, cause: "Error: secret path /x", interrupted: false, ...more } });
+
+beforeEach(() => { path = []; out = []; told = []; sent = []; });
+
+describe("the answer of a turn", () => {
+  it("leaves by the messenger the last message read came by: only the final text", () => {
+    path = [web("w"), last("old", { turnId: "before" }), far("q"), line("thinking aloud", { turnId: "t" }), last("Done.")];
+    settle();
+    expect(out).toEqual([{ conversation: "talk", purpose: "reply", bot: "bot", person: "ana", text: "Done.", from: { thread: "main", message: "Done." } }]);
+  });
+
+  it("stays on the web when the last message read was written there, and follows one that came by another channel", () => {
+    path = [far("q"), web("w"), last("Done.")];
+    settle();
+    expect(out).toEqual([]);
+    path = [far("q"), far("q2", OTHER, { steered: true }), last("Done."), web("after")];
+    settle();
+    expect(out.map(({ conversation }) => conversation)).toEqual(["elsewhere"]);
+  });
+
+  it("is not another bot's, nor for a key nobody can place, nor for someone unknown", () => {
+    for (const asked of [line("ask", { role: "user", peerAsk: { botId: "b", name: "B" } }), far("forged", "c".repeat(43)), far("who", KEY, { sender: { name: "X" } })]) {
+      path = [far("q"), asked, last("Done.")];
+      settle();
+    }
+    expect(out).toEqual([]);
+  });
+
+  it("leaves once, however often the end of the turn is told", () => {
+    path = [far("q"), last("Done.")];
+    sent = ["Done."];
+    settle();
+    expect(out).toEqual([]);
+  });
+
+  it("takes the files of the turn, wherever in it they were attached, and not the ones that are gone", () => {
+    path = [far("q"),
+      line("f", { text: "", sentInTurn: "t", attachments: [{ kind: "file", path: "/plan.pdf", mime: "application/pdf", name: "plan.pdf" }, { kind: "file", path: "/gone", mime: "x/y", name: "gone" }] } as Partial<Message>),
+      line("before", { sentInTurn: "z", attachments: [{ kind: "image", path: "/no.png", mime: "image/png" }] } as Partial<Message>),
+      last("Here.", { attachments: [{ kind: "image", path: "/a.png", mime: "image/png" }, { kind: "audio", path: "/n.mp3", mime: "audio/mpeg" }] })];
+    settle();
+    expect(out[0]!.files).toEqual([
+      { ref: "plan.pdf", kind: "document", name: "plan.pdf", mime: "application/pdf", bytes: 7 },
+      { ref: "a.png", kind: "image", name: "a.png", mime: "image/png", bytes: 7 },
+      { ref: "n.mp3", kind: "audio", name: "n.mp3", mime: "audio/mpeg", bytes: 7 },
+    ]);
+    path = [far("q"), line("f", { text: "", turnId: "t", attachments: [{ kind: "image", path: "/a.png", mime: "image/png" }] })];
+    settle();
+    expect(out[1]).toMatchObject({ files: [{ ref: "a.png" }] });
+    expect(out[1]!.text).toBeUndefined();
+  });
+
+  it("with nothing said sends nothing", () => {
+    path = [far("q"), last("  ")];
+    settle();
+    settle({ turnId: undefined });
+    expect([out, told]).toEqual([[], []]);
+  });
+});
+
+describe("a turn that did not get there", () => {
+  it("says so in fixed words, never the error or half an answer", () => {
+    path = [far("q"), line("half", { turnId: "t" }), line("e", { kind: "activity", text: undefined, tool: failedTurnTool("Error: secret path /x") })];
+    settle(failed());
+    settle({ stoppedByPerson: true, ...failed({ interrupted: true }) });
+    expect(out).toEqual([]);
+    expect(told).toEqual(["talk bot failed", "talk bot stopped"]);
+  });
+
+  it("says nothing when it goes on by itself, gave way to a newer message, is internal, or was asked for on the web", () => {
+    path = [far("q")];
+    settle(failed({ stop: { handoffPath: "/h", cause: "steps" } }));
+    settle(failed({ interrupted: true }));
+    settle({ internal: true, ...failed() });
+    path = [web("w")];
+    settle(failed());
+    expect(told).toEqual([]);
+  });
+
+  it("of its own accord still answers after other bots' work came back", () => {
+    path = [far("q"), last("On it.", { turnId: "first" }), last("All done.")];
+    settle({ internal: true });
+    expect(out.map(({ text }) => text)).toEqual(["All done."]);
+  });
+});

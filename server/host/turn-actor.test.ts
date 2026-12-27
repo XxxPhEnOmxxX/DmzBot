@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { WorkOrigin } from "../peer-provenance.ts";
 import { personKeyOf } from "../person-key.ts";
+import { messengerSendId } from "../messenger-lines.ts";
 import { actorOf, authorOrigin, createTurnActors, personOrigin, type TurnOrigin, type TurnRecords } from "./turn-actor.ts";
 
 const ANA = personKeyOf("ana"), DIEGO = personKeyOf("diego");
@@ -9,11 +10,12 @@ type Line = ReturnType<TurnRecords["lines"]>[number];
 const said = (id: string, person?: string, more: Partial<Line> = {}): Line => ({ id, role: "user", ...(person ? { sender: { id: person } } : {}), ...more });
 const handedFor = (person?: string): WorkOrigin => ({ kind: "user", request: "File the notes", ...(person ? { person } : {}) });
 
-function world(records: { threads?: Record<string, Line[]>; nodes?: Record<string, { id: string; rootId: string; root: string }>; handed?: Record<string, string>; routines?: Record<string, string>; authors?: Record<string, string>; runs?: Record<string, string>; items?: Record<string, string>; external?: Record<string, { id: string; person: string; beyond: string[] }>; reach?: Record<string, string> } = {}) {
+function world(records: { threads?: Record<string, Line[]>; nodes?: Record<string, { id: string; rootId: string; root: string }>; handed?: Record<string, string>; routines?: Record<string, string>; far?: readonly string[]; authors?: Record<string, string>; runs?: Record<string, string>; items?: Record<string, string>; external?: Record<string, { id: string; person: string; beyond: string[] }>; reach?: Record<string, string> } = {}) {
   return createTurnActors({
     lines: (threadId) => records.threads?.[threadId] ?? [],
     root: (workId) => { const node = records.nodes?.[workId]; return node && { id: node.rootId, threadId: node.root }; },
     handedFor: (workId) => records.handed?.[workId],
+    handedByMessenger: (workId) => records.far?.includes(workId) === true,
     routineOfWork: (workId) => records.routines?.[workId],
     routineAuthor: (routineId) => records.authors?.[routineId],
     runAuthor: (runId) => records.runs?.[runId],
@@ -307,5 +309,57 @@ describe("work handed on by an agent from outside", () => {
     expect(turns.turnActorOf("t", "g1")).toBeNull();
     reach.xa_one = ANA;
     expect(turns.turnActorOf("t", "g1")).toBe(ANA);
+  });
+});
+
+describe("a turn asked for through a messenger", () => {
+  const FAR = messengerSendId("k".repeat(43));
+  const far = (id: string) => said(id, ANA, { sendId: FAR });
+
+  it("is known by any line it began with, still the person's, and one written on the web is not", () => {
+    const turns = world({ threads: { t: [said("web", ANA), far("far")] } });
+    turns.directTurn("t", "g1", request("g1", { messageId: "web" }), {});
+    turns.directTurn("t", "g2", request("g2", { messageId: "far" }), {});
+    turns.directTurn("t", "g3", request("g3", { messageId: "web" }), { joined: ["far"] });
+    expect(["g1", "g2", "g3", "none"].map((turn) => turns.throughMessenger("t", turn))).toEqual([false, true, true, false]);
+    expect(turns.turnActorOf("t", "g2")).toBe(ANA);
+  });
+
+  it("goes on in what continues it and in the work it hands on, however many bots later and after a restart", () => {
+    const threads = { t: [far("far")] }, nodes = { w: { id: "w", rootId: "g", root: "t" }, x: { id: "x", rootId: "gone", root: "t" } };
+    const turns = world({ threads, nodes, handed: { x: ANA }, far: ["x"] });
+    turns.directTurn("t", "g", request("g", { messageId: "far" }), {});
+    turns.directTurn("t", "g+", request("g+", { generations: ["g"] }), {});
+    turns.directTurn("other", "h", undefined, { workId: "w" });
+    turns.directTurn("other", "after", undefined, { workId: "x" });
+    turns.directTurn("opened", "o", request("o", { origin: { kind: "user", request: "do it", person: ANA, messenger: true } }), {});
+    for (const [thread, turn] of [["t", "g+"], ["other", "h"], ["other", "after"], ["opened", "o"]] as const) {
+      expect(turns.throughMessenger(thread, turn), turn).toBe(true);
+      expect(turns.turnActorOf(thread, turn), turn).toBe(ANA);
+    }
+  });
+
+  it("is also one a messenger's line joined while it ran, until it is known that it did not join", () => {
+    const turns = world({ threads: { t: [said("web", ANA)] } });
+    turns.directTurn("t", "g", request("g", { messageId: "web" }), {});
+    const leave = turns.messengerJoins("t");
+    expect(turns.throughMessenger("t", "g")).toBe(true);
+    leave();
+    expect(turns.throughMessenger("t", "g")).toBe(false);
+    turns.messengerJoins("t");
+    turns.messengerJoins("t")();
+    expect(turns.throughMessenger("t", "g"), "the first one did join").toBe(true);
+    turns.directTurn("t", "h", request("h", { messageId: "web" }), {});
+    expect(turns.throughMessenger("t", "h")).toBe(false);
+    expect(() => turns.messengerJoins("nowhere")()).not.toThrow();
+  });
+
+  it("goes on in what continues a request joined after its first turn", () => {
+    const turns = world({ threads: { t: [said("web", ANA)] } });
+    turns.directTurn("t", "g", request("g", { messageId: "web" }), {});
+    turns.directTurn("t", "g+", request("g+", { generations: ["g"] }), {});
+    turns.messengerJoins("t");
+    turns.directTurn("t", "g++", request("g++", { generations: ["g", "g+"] }), {});
+    expect(["g", "g+", "g++"].map((turn) => turns.throughMessenger("t", turn))).toEqual([false, true, true]);
   });
 });

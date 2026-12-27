@@ -10,8 +10,9 @@ import { ASK_SERVER } from "./drivers/claude-asks.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { eventOrigin, type WorkOrigin } from "./peer-provenance.ts";
 
-/** `link`: text that arrived through a link between agents (ADR 0023). `unknown`: the mark could not be read. */
-const KINDS = ["connector", "mcp", "email", "browser", "data", "web-search", "attachment", "event", "script", "link", "unknown"] as const;
+/** `link`: text that arrived through a link between agents (ADR 0023). `messenger`: what a person forwarded
+ * from one (host/messenger-person.ts). `unknown`: the mark could not be read. */
+const KINDS = ["connector", "mcp", "email", "browser", "data", "web-search", "attachment", "event", "script", "link", "messenger", "unknown"] as const;
 const sourceSchema = z.object({ kind: z.enum(KINDS), name: z.string().optional() });
 export type OutsideSource = z.infer<typeof sourceSchema>;
 
