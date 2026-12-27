@@ -53,4 +53,27 @@ describe("older routine runs on demand", () => {
     expect(fixture.api.mock.calls).toEqual([["/api/routines?thread=t"]]);
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "routineRunsLoaded", runs: [run] });
   });
+
+  it("says a view's older dates could not be loaded, and loads them again on retry", async () => {
+    fixture.api.mockRejectedValueOnce(new Error("offline"));
+    let seen!: ReturnType<typeof useRoutineRunsFrom>;
+    mount(() => { seen = useRoutineRunsFrom(400); });
+    expect(seen).toMatchObject({ loading: true, failed: false });
+    await vi.waitFor(() => expect(seen).toMatchObject({ loading: false, failed: true }));
+    seen.retry();
+    await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(seen.failed).toBe(false));
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "routineRunsLoaded", runs: [run], from: 400, to: 1_000 });
+  });
+
+  it("says an old run's chat could not load its run, and loads it again on retry", async () => {
+    fixture.state.bots = [{ id: "b", tasks: [{ threadId: "t", routineRunId: "old" }] }];
+    fixture.api.mockRejectedValueOnce(new Error("offline"));
+    let seen!: ReturnType<typeof useThreadRoutineRun>;
+    mount(() => { seen = useThreadRoutineRun("b", "t"); });
+    await vi.waitFor(() => expect(seen.failed).toBe(true));
+    seen.retry();
+    await vi.waitFor(() => expect(fixture.api).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(seen.failed).toBe(false));
+  });
 });

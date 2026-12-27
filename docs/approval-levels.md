@@ -405,8 +405,10 @@ its explicit Auto (full access) grant. It does not enable Auto on any other bot.
 
 Every engine except Grok Build can stop and ask, and no approval level ever
 answers a question for you: Ask, Auto-accept edits, Auto, and Full access all
-leave a question card for a person. What differs per engine is only how the ask
-travels:
+leave a question card for a person. In a conversation with a person the card has
+no deadline. In a routine, webhook or event channel run it waits one hour, then
+the run fails and its responsible is told ([schedules](routine-schedules.md)).
+What differs per engine is only how the ask travels:
 
 | Engine family | How an ask travels | Multiple questions at once |
 | --- | --- | --- |

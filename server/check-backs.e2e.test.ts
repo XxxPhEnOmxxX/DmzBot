@@ -91,8 +91,8 @@ it("wakes the same bot in the same conversation at its time with no human action
     expect(again.text).toContain("You will be woken here");
     writeFileSync(gate, "finish");
     await expect.poll(busy, { timeout: 15_000 }).toBe(false);
-    expect(JSON.parse(readFileSync(join(fixture.info.dataDir, "check-backs.json"), "utf8")).checkBacks.map((c: any) => [c.threadId, c.note]))
-      .toEqual([[bot.threadId, "look at CI once more"]]);
+    expect(JSON.parse(readFileSync(join(fixture.info.dataDir, "check-backs.json"), "utf8")).checkBacks.map((c: any) => [c.threadId, c.note, c.depth]))
+      .toEqual([[bot.threadId, "look at CI once more", 1]]);
   } finally {
     writeFileSync(`${fixture.info.logPath}.check-backs.json`, JSON.stringify(evidence, null, 2));
     await fixture.close();

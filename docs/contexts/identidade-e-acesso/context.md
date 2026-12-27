@@ -77,6 +77,7 @@ Destino dos módulos deixados pela [ADR 0005](../../architecture/decisions/0005-
 Invariantes:
 
 - Sessões e códigos guardam só o sha256 do token (`server/identity/sessions.ts`).
+- O único cookie que abre uma sessão de pessoa é `__Host-dmz_session` (`server/request-auth.ts`); o mesmo token sob outro nome não vale nada. O servidor só o grava na entrada, com a validade máxima da sessão, e não o renova a cada pedido.
 - Ninguém recebe confiança por vir de loopback: um navegador nunca a recebe.
 - Uma sessão da extensão do Chrome (a que está presa a uma instalação) nunca é admin: `server/request-auth.ts` a reduz ao escopo `client`.
 - A remoção de uma cópia de DmzBot persiste; só um login novo a desfaz (`shared/session-end.ts`, `server/identity/sessions.ts`).

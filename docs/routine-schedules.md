@@ -41,6 +41,11 @@ which becomes "Checked back Fri 9:00" once it runs. Cancel is optional.
   Cloud guest get a one-line refusal, and the bot finishes in its turn.
 - **Limits:** at least a minute and at most 90 days ahead; 10 waiting per
   conversation and 50 per bot. Over a limit the bot is told why in one line.
+- **In a row:** at most 10 check-backs may follow one another, each set by the
+  turn the one before woke, while nobody writes in the conversation
+  (`CHECK_BACK_CHAIN_MAX`). The next is refused, and the bot is told to make a
+  routine if it needs to keep repeating. A message from a person starts the
+  count over; a routine's, another bot's or an app's line does not.
 - **Reliable:** each check-back is kept in `check-backs.json`. A self-hosted
   server runs them only while it is running; a check-back that came due while
   the server was off or asleep runs once, late, when it is back, and
@@ -284,6 +289,15 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
   nobody's answer, the run stops with "Stopped: nobody answered the approval to
   use …" and the routine-failed notification. A run still waiting when its
   routine's next occurrence is due gives way to that occurrence.
+- A question waits one hour. A run nobody answers by then ends as failed
+  ("Stopped: nobody answered its question within 1 hour"), its turn is stopped,
+  so the bot never goes on with a guess, and it is not started again. The
+  responsible person hears as with any failed run; with no active responsible,
+  whoever manages bots does, in their inbox. An event channel that withdraws
+  what nobody answers keeps its own time, longer or shorter, instead of the
+  hour. Work handed to a teammate keeps its own limit (three days), and a
+  question in a turn a person typed has none. A run superseded by the next
+  occurrence before the hour is up ends that way, with no notice.
 - An unattended run (scheduled, webhook or Run now) recovers from a passing
   failure by itself, the same on a self-hosted server and a Cloud
   home (`server/routine-recovery.ts`):

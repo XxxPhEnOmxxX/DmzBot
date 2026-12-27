@@ -65,8 +65,9 @@ export function nextDueOf<R extends Due>(routines: readonly R[], runs: readonly 
 
 type Started = Run & Pick<RoutineRun, "startedAt" | "timeoutMinutes" | "waitedMs" | "workedMs" | "asked" | "target">;
 /** When this process's scheduler next has work: a routine's next run, or its checks once `checksFrom` has passed; a queued
- * run (now, or its retry); a started run reaching its limit (routine-bounds.ts). `skip` leaves out routines whose target is gone. */
-export function schedulerDueOf<R extends Due>(routines: readonly R[], runs: readonly Started[], now: number, checksFrom: number, skip: (routine: R) => boolean = () => false): number | null {
+ * run (now, or its retry); a started run reaching its limit (routine-bounds.ts) or its question's deadline (`questionDue`).
+ * `skip` leaves out routines whose target is gone. */
+export function schedulerDueOf<R extends Due>(routines: readonly R[], runs: readonly Started[], now: number, checksFrom: number, skip: (routine: R) => boolean = () => false, questionDue: (run: Started) => number | null = () => null): number | null {
   let at = Infinity;
   for (const routine of routines) {
     if (!routine.enabled || skip(routine)) continue;
@@ -75,7 +76,7 @@ export function schedulerDueOf<R extends Due>(routines: readonly R[], runs: read
   }
   for (const run of runs) {
     if (run.status === "queued") at = Math.min(at, run.retryAt ?? now);
-    else at = Math.min(at, runLimitAt(run, now) ?? Infinity);
+    else at = Math.min(at, runLimitAt(run, now) ?? Infinity, questionDue(run) ?? Infinity);
   }
   return at === Infinity ? null : at;
 }

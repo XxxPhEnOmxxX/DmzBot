@@ -186,3 +186,13 @@ describe("the chat card a wait with a follow-up leaves", () => {
     expect(document.querySelector("[role=alert]")).toBeNull();
   });
 });
+
+describe("a scheduled automation's card when the routines could not be read", () => {
+  it("says it could not load them, with Try again, instead of saying the automation no longer exists", () => {
+    fixture.state = { ...fixture.state, routines: [], routinesLoadState: "error" };
+    const html = render(scheduleCard);
+    expect(html).toContain("refresh routines");
+    expect(html).toContain("Try again</button>");
+    expect(html).not.toContain("no longer exists");
+  });
+});
