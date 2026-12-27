@@ -1,8 +1,6 @@
+import type { PermissionGaps } from "../../shared/messengers.ts";
 import type { MediaKind, MediaLimits, MessengerAbilities, Outgoing, RefusedSend } from "./driver.ts";
 
-/** What a link between a bot and a channel may allow. */
-export type MessengerPermission = "reply-direct" | "start-user" | "write-contact" | "groups" | "media" | "manage-group";
-export type GapReason = "cannot-start" | "no-groups" | "no-media";
 
 type Rule = (value: unknown) => boolean;
 const oneOf = (...values: string[]): Rule => (value) => values.includes(value as string);
@@ -40,7 +38,7 @@ const takesNone = (sizes: MediaLimits) => MEDIA_KINDS.every((kind) => sizes[kind
 
 /** The permissions a connection cannot meet, and why. A linked person has written at least once, so a service that never
  * writes first still reaches them, unless it closes the answer after a while; a contact may never have written. */
-export function permissionGaps(can: MessengerAbilities): Partial<Record<MessengerPermission, GapReason>> {
+export function permissionGaps(can: MessengerAbilities): PermissionGaps {
   return {
     ...(can.starts === "never" ? { "write-contact": "cannot-start" } : {}),
     ...(can.starts === "never" && can.replyWindowMs !== null ? { "start-user": "cannot-start" } : {}),

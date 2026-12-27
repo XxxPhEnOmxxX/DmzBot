@@ -1,0 +1,303 @@
+// Whose identity at a messaging service is whose (ADR 0035): the only module that opens `messenger_people` and
+// `messenger_codes`. An identity becomes a person's by a code they asked for on the web and confirm there, by an
+// invitation mailed to them, or by the hand of who manages the channels.
+// Security invariants: six digits can be guessed by whoever writes to the channel, so a code sent links nobody until its
+// person says yes to the name shown; nobody is linked without having proven their e-mail; an identity is one person's,
+// and who asks is not told whose; codes, tokens, ids, phones and names are kept only as keyed references or sealed.
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
+
+import type { MessengerRef, Sender } from "../messengers/driver.ts";
+import type { Seal } from "../messengers/seal.ts";
+import { openSender, sealSender } from "../messengers/sender.ts";
+import { appendAudit } from "./audit.ts";
+import { createAttempts, type IdentityContext } from "./attempts.ts";
+import { withTransaction } from "./db.ts";
+import { authorityOf, holds } from "./delegation.ts";
+import { emailProven, proveEmail } from "./email-proofs.ts";
+import { channelNamed, MessengerError, type MessengerChannel, type MessengerRefusal, type Messengers } from "./messengers.ts";
+import { getPerson, refusalOn } from "./people.ts";
+
+const CODE_TTL_MS = 10 * 60_000;
+const INVITE_TTL_MS = 72 * 3_600_000;
+const WINDOW_MS = 10 * 60_000;
+const SENDER_TRIES = 5;
+const CHANNEL_TRIES = 30;
+const EMAIL_TRIES = 5;
+const EMAIL_WAIT_MS = 60_000;
+/** What stands where a channel does in the reference of a code sent by e-mail. */
+const BY_EMAIL = "e-mail";
+
+export interface MessengerPeopleDeps extends Seal {
+  messengers: Pick<Messengers, "channel" | "channels" | "linksOf" | "linkFor" | "botOf" | "mayManage" | "maySee">;
+  /** What the connection of a channel says of it: where its people's ids are theirs alone, and the address that opens the
+   * conversation with a code or token ready, when it knows one. */
+  service(channel: MessengerRef): { space: string; link(code: string): string | null };
+  /** Whether the person may use the bot now. */
+  uses(personId: string, botId: string): boolean;
+  /** Tells the person, on the web, that an account was linked to them. */
+  tell?(personId: string, news: { how: LinkedHow; channel: string }): void;
+}
+
+export type LinkedHow = "code" | "invite" | "hand";
+/** `none`: it is no code of this channel, so it is an ordinary message. */
+export type Offer = "offered" | "limit" | "none";
+/** `bot`: whom the invitation gives the conversation to. `ref`: the sender, in their identity space. */
+export type Accepted = { is: "linked"; person: string; bot: string | null; ref: string } | { is: "taken" };
+/** `email`: a code went to the person's address, and has to come with the next try. */
+export type Confirmed = { is: "linked"; id: string } | { is: "email"; until: number };
+
+export interface MyMessengers {
+  linked: { id: string; name: string | null; how: LinkedHow; at: number; channels: string[] }[];
+  /** The codes still open. `from` is who sent one, for the person to say whether it was them. */
+  codes: { id: string; channel: string; until: number; from: { name: string | null; phoneEnd: string | null } | null }[];
+  channels: { id: string; name: string; kind: string; linked: boolean }[];
+}
+
+const refuse = (code: MessengerRefusal): never => { throw new MessengerError(code); };
+const sixDigits = () => String(randomInt(0, 1_000_000)).padStart(6, "0");
+/** People copy a code with a space in the middle. */
+const codeIn = (text: string): string | null => {
+  const found = /^(\d{3})[ -]?(\d{3})$/.exec(text.trim());
+  return found && `${found[1]}${found[2]}`;
+};
+
+type Row = Record<string, unknown>;
+
+export function createMessengerPeople(context: IdentityContext, deps: MessengerPeopleDeps) {
+  const { db, now, send, sendWaited } = createAttempts(context);
+  const { messengers, service, uses, refOf } = deps;
+
+  const active = (personId: string) => {
+    const person = getPerson(db, personId);
+    return person?.state === "active" ? person : null;
+  };
+  const holder = (space: string, ref: string): string | null =>
+    (db.prepare("SELECT person_id FROM messenger_people WHERE space = ? AND ref = ?").get(space, ref)?.person_id as string | undefined) ?? null;
+  const codeRef = (scope: string, code: string) => refOf(`code/${scope}`, code);
+
+  /** Whether some bot on the channel answers this person. */
+  const serves = (channel: MessengerChannel, personId: string): boolean => (channel.owner === null || channel.owner === personId)
+    && messengers.linksOf(channel.id).some((link) => {
+      const bot = messengers.botOf(link, personId);
+      return bot !== null && uses(personId, bot) && messengers.linkFor(channel.id, bot, personId) !== null;
+    });
+
+  /** One more try inside ten minutes. False when they are spent. */
+  function spend(key: string, limit: number): boolean {
+    const at = now(), row = db.prepare("SELECT failures, window_started_at AS since FROM throttles WHERE key = ?").get(key);
+    const live = row !== undefined && at - Number(row.since) < WINDOW_MS, tries = live ? Number(row.failures) : 0;
+    if (tries >= limit) return false;
+    db.prepare(`INSERT INTO throttles (key, failures, window_started_at, last_failure_at, blocked_until) VALUES (?, ?, ?, ?, NULL)
+      ON CONFLICT(key) DO UPDATE SET failures = excluded.failures, window_started_at = excluded.window_started_at, last_failure_at = excluded.last_failure_at`)
+      .run(key, tries + 1, live ? Number(row.since) : at, at);
+    return true;
+  }
+
+  function newCode(row: { kind: "link" | "invite" | "email"; person: string; channel: string | null; bot?: string; by: string; ttl: number; attempts?: number }, make: () => string) {
+    const at = now(), id = randomUUID(), until = at + row.ttl;
+    db.prepare("DELETE FROM messenger_codes WHERE expires_at <= ? OR (used_at IS NULL AND person_id = ? AND kind = ? AND channel IS ?)").run(at, row.person, row.kind, row.channel);
+    const taken = db.prepare("SELECT 1 FROM messenger_codes WHERE channel IS ? AND code_ref = ? AND used_at IS NULL");
+    let code: string, ref: string;
+    do {
+      code = make();
+      // By e-mail it is looked up by its person, so two people may have the same one.
+      ref = codeRef(row.channel ?? `${BY_EMAIL}/${id}`, code);
+    } while (taken.get(row.channel, ref));
+    db.prepare("INSERT INTO messenger_codes (id, kind, person_id, channel, bot_id, code_ref, attempts, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, row.kind, row.person, row.channel, row.bot ?? null, ref, row.attempts ?? 0, row.by, at, until);
+    return { id, code, until };
+  }
+
+  /** The person's identity from here on. Says the id of the link, the same one when it was theirs already. */
+  function bind(by: string, personId: string, space: string, sender: Sender, how: LinkedHow, channel: MessengerChannel): { id: string; tell(): void } {
+    const ref = refOf(space, sender.id), had = db.prepare("SELECT id, person_id FROM messenger_people WHERE space = ? AND ref = ?").get(space, ref);
+    if (had) return had.person_id === personId ? { id: String(had.id), tell: () => undefined } : refuse("taken");
+    const id = randomUUID();
+    db.prepare("INSERT INTO messenger_people (id, space, ref, person_id, sealed, how, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(id, space, ref, personId, sealSender(deps, "person", id, sender), how, by, now());
+    appendAudit(db, { actor: by, event: "agents.messenger-person-linked", target: personId, details: { ...channelNamed(channel), how } }, now());
+    return {
+      id,
+      tell() {
+        send("messenger-linked", getPerson(db, personId)!, { channel: channel.name });
+        deps.tell?.(personId, { how, channel: channel.name });
+      },
+    };
+  }
+
+  /** What the person has to do about their e-mail first, or null when it is proven. */
+  async function askEmail(personId: string): Promise<Confirmed & { is: "email" }> {
+    const person = active(personId) ?? refuse("missing"), at = now();
+    const last = db.prepare("SELECT id, attempts, created_at AS sent, expires_at AS until FROM messenger_codes WHERE person_id = ? AND kind = 'email' AND used_at IS NULL AND expires_at > ?").get(personId, at);
+    if (last && Number(last.attempts) >= EMAIL_TRIES) refuse("limit");
+    if (last && at - Number(last.sent) < EMAIL_WAIT_MS) return { is: "email", until: Number(last.until) };
+    // The tries go on: asking for another code must not buy more guesses.
+    const made = withTransaction(db, () => newCode({ kind: "email", person: personId, channel: null, by: personId, ttl: CODE_TTL_MS, attempts: Number(last?.attempts ?? 0) }, sixDigits));
+    if (await sendWaited("messenger-code", person, { code: made.code }, made.until)) return { is: "email", until: made.until };
+    // Back-dated rather than deleted, so the tries stand and another can go at once.
+    db.prepare("UPDATE messenger_codes SET created_at = ? WHERE id = ?").run(at - EMAIL_WAIT_MS, made.id);
+    return refuse("mail");
+  }
+
+  /** The try is counted before the code is looked at. */
+  function checkEmail(personId: string, code: string): "ok" | MessengerRefusal {
+    return withTransaction(db, () => {
+      const row = db.prepare("UPDATE messenger_codes SET attempts = attempts + 1 WHERE person_id = ? AND kind = 'email' AND used_at IS NULL AND expires_at > ? RETURNING id, attempts, code_ref AS ref").get(personId, now());
+      if (!row) return "code";
+      if (Number(row.attempts) > EMAIL_TRIES) return "limit";
+      if (row.ref !== codeRef(`${BY_EMAIL}/${String(row.id)}`, code)) return "wrong";
+      db.prepare("UPDATE messenger_codes SET used_at = ? WHERE id = ?").run(now(), String(row.id));
+      proveEmail(db, personId, "code", now());
+      return "ok";
+    });
+  }
+
+  const openCode = (personId: string, codeId: string): Row | null =>
+    db.prepare("SELECT * FROM messenger_codes WHERE id = ? AND person_id = ? AND kind = 'link' AND used_at IS NULL AND offered_at IS NOT NULL AND expires_at > ?").get(codeId, personId, now()) ?? null;
+
+  return {
+    /** Read at every message: a disabled person is nobody at once. */
+    personOf(space: string, ref: string): string | null {
+      const found = holder(space, ref);
+      return found !== null && active(found) ? found : null;
+    },
+
+    emailProven: (personId: string): boolean => emailProven(db, personId),
+
+    startCode(personId: string, channelId: string): { id: string; code: string; link: string | null; until: number } {
+      const channel = messengers.channel(channelId);
+      if (!channel || !active(personId) || !serves(channel, personId)) return refuse("missing");
+      if (!channel.on) refuse("off");
+      const made = withTransaction(db, () => newCode({ kind: "link", person: personId, channel: channelId, by: personId, ttl: CODE_TTL_MS }, sixDigits));
+      return { id: made.id, code: made.code, link: service(channel).link(made.code), until: made.until };
+    },
+
+    /** A message that may be a code. The first to send the right one is who its person is asked about: a second never
+     * takes their place, or the yes could be to someone else than was shown. */
+    offerCode(channelId: string, sender: Sender, text: string): Offer {
+      const code = codeIn(text), channel = messengers.channel(channelId);
+      if (code === null || !channel) return "none";
+      const { space } = service(channel), ref = refOf(space, sender.id);
+      return withTransaction(db, () => {
+        // With no code open there is nothing to guess, and six digits are an ordinary answer.
+        if (!db.prepare("SELECT 1 FROM messenger_codes WHERE channel = ? AND kind = 'link' AND used_at IS NULL AND expires_at > ?").get(channelId, now())) return "none";
+        if (!spend(`messenger-sender:${channelId}:${ref}`, SENDER_TRIES) || !spend(`messenger-channel:${channelId}`, CHANNEL_TRIES)) return "limit";
+        const row = db.prepare("SELECT id, sender_ref, sender_space FROM messenger_codes WHERE channel = ? AND code_ref = ? AND kind = 'link' AND used_at IS NULL AND expires_at > ?")
+          .get(channelId, codeRef(channelId, code), now());
+        if (!row || (row.sender_ref !== null && (row.sender_ref !== ref || row.sender_space !== space))) return "none";
+        db.prepare("UPDATE messenger_codes SET sender_space = ?, sender_ref = ?, sender_sealed = ?, offered_at = ? WHERE id = ?")
+          .run(space, ref, sealSender(deps, "person", String(row.id), sender), now(), String(row.id));
+        return "offered";
+      });
+    },
+
+    async confirmCode(personId: string, codeId: string, emailCode?: string): Promise<Confirmed> {
+      if (!active(personId) || !openCode(personId, codeId)) return refuse("code");
+      if (!emailProven(db, personId)) {
+        if (emailCode === undefined) return askEmail(personId);
+        const checked = checkEmail(personId, emailCode);
+        if (checked !== "ok") refuse(checked);
+      }
+      const done = withTransaction(db, () => {
+        const row = openCode(personId, codeId) ?? refuse("code");
+        const channel = messengers.channel(String(row.channel)) ?? refuse("code");
+        const sender = openSender(deps, "person", codeId, row.sender_sealed as Uint8Array) ?? refuse("code");
+        const made = bind(personId, personId, String(row.sender_space), sender, "code", channel);
+        db.prepare("UPDATE messenger_codes SET used_at = ? WHERE id = ?").run(now(), codeId);
+        return made;
+      });
+      done.tell();
+      return { is: "linked", id: done.id };
+    },
+
+    /** Goes only by e-mail: whoever has the link becomes the person, so not even who invites gets to see it. */
+    async invite(by: string, personId: string, channelId: string, botId?: string): Promise<{ until: number }> {
+      const channel = messengers.channel(channelId);
+      if (!channel || !messengers.maySee(by, channelId)) return refuse("missing");
+      if (!messengers.mayManage(by, channelId)) refuse("denied");
+      const person = active(personId) ?? refuse("person");
+      if (!serves(channel, personId)) refuse("person");
+      if (botId !== undefined && !(uses(personId, botId) && messengers.linkFor(channelId, botId, personId))) refuse("target");
+      if (!channel.on) refuse("off");
+      const made = withTransaction(db, () => {
+        const code = newCode({ kind: "invite", person: personId, channel: channelId, bot: botId, by, ttl: INVITE_TTL_MS }, () => randomBytes(16).toString("base64url"));
+        appendAudit(db, { actor: by, event: "agents.messenger-invited", target: personId, details: channelNamed(channel) }, now());
+        return { ...code, link: service(channel).link(code.code) ?? refuse("off") };
+      });
+      const maker = getPerson(db, by)!;
+      if (!await sendWaited("messenger-invite", person, { link: made.link, other: maker.name || maker.email, channel: channel.name }, made.until)) {
+        db.prepare("DELETE FROM messenger_codes WHERE id = ?").run(made.id);
+        refuse("mail");
+      }
+      return { until: made.until };
+    },
+
+    /** Null: it is no invitation of this channel. The same sender gets the same answer again, since a message may be
+     * delivered twice; anyone else finds it used. */
+    acceptInvite(channelId: string, sender: Sender, token: string): Accepted | null {
+      const channel = messengers.channel(channelId);
+      if (!channel) return null;
+      const { space } = service(channel), ref = refOf(space, sender.id);
+      const result = withTransaction(db, (): { answer: Accepted | null; tell?(): void } => {
+        const row = db.prepare("SELECT id, person_id, bot_id, created_by, used_at, sender_ref, sender_space FROM messenger_codes WHERE channel = ? AND code_ref = ? AND kind = 'invite' AND expires_at > ?")
+          .get(channelId, codeRef(channelId, token), now());
+        const personId = String(row?.person_id);
+        if (!row || !active(personId)) return { answer: null };
+        const linked = { is: "linked" as const, person: personId, bot: row.bot_id as string | null, ref };
+        if (row.used_at !== null) return { answer: row.sender_ref === ref && row.sender_space === space && holder(space, ref) === personId ? linked : null };
+        // Asked again: who sent it may have lost the channel since.
+        if (!messengers.mayManage(String(row.created_by), channelId)) return { answer: null };
+        const held = holder(space, ref);
+        if (held !== null && held !== personId) return { answer: { is: "taken" } };
+        // A change of address drops the invitations before it, so this one was read at the address of now.
+        proveEmail(db, personId, "invite", now());
+        const made = bind(personId, personId, space, sender, "invite", channel);
+        db.prepare("UPDATE messenger_codes SET used_at = ?, sender_space = ?, sender_ref = ? WHERE id = ?").run(now(), space, ref, String(row.id));
+        return { answer: linked, tell: made.tell };
+      });
+      result.tell?.();
+      return result.answer;
+    },
+
+    /** Security: who is linked speaks as the person, so nobody links an account to someone with a permission above their
+     * own, and nobody does it from a channel of their own. */
+    bindByHand(by: string, channelId: string, sender: Sender, personId: string): void {
+      const channel = messengers.channel(channelId);
+      if (!channel || !messengers.maySee(by, channelId)) return refuse("missing");
+      if (!messengers.mayManage(by, channelId) || channel.owner !== null) refuse("denied");
+      if (!active(personId)) refuse("person");
+      if (by !== personId && refusalOn(db, by, personId) !== null) refuse("denied");
+      if (!emailProven(db, personId)) refuse("email");
+      withTransaction(db, () => bind(by, personId, service(channel).space, sender, "hand", channel)).tell();
+    },
+
+    unbind(by: string, id: string): void {
+      withTransaction(db, () => {
+        const personId = db.prepare("SELECT person_id FROM messenger_people WHERE id = ?").get(id)?.person_id as string | undefined;
+        if (personId === undefined || !active(by) || (by !== personId && !holds(authorityOf(db, by), "connectors.manage"))) return refuse("missing");
+        db.prepare("DELETE FROM messenger_people WHERE id = ?").run(id);
+        appendAudit(db, { actor: by, event: "agents.messenger-person-unlinked", target: personId }, now());
+      });
+    },
+
+    /** What the person sees of their own. */
+    of(personId: string): MyMessengers {
+      const mine = messengers.channels().filter((channel) => channel.on && serves(channel, personId)).map((channel) => ({ channel, space: service(channel).space }));
+      const rows = db.prepare("SELECT id, space, sealed, how, created_at FROM messenger_people WHERE person_id = ? ORDER BY created_at, rowid").all(personId);
+      const codes = db.prepare("SELECT id, channel, expires_at, sender_sealed FROM messenger_codes WHERE person_id = ? AND kind = 'link' AND used_at IS NULL AND expires_at > ? ORDER BY created_at, rowid").all(personId, now());
+      const who = (id: unknown, sealed: unknown) => sealed === null ? null : openSender(deps, "person", String(id), sealed as Uint8Array);
+      return {
+        linked: rows.map((row) => ({
+          id: String(row.id), name: who(row.id, row.sealed)?.name ?? null, how: row.how as LinkedHow, at: Number(row.created_at),
+          channels: mine.filter(({ space }) => space === row.space).map(({ channel }) => channel.name),
+        })),
+        codes: codes.map((row) => {
+          const from = who(row.id, row.sender_sealed);
+          return { id: String(row.id), channel: String(row.channel), until: Number(row.expires_at), from: from && { name: from.name ?? null, phoneEnd: from.phone?.slice(-4) ?? null } };
+        }),
+        channels: mine.map(({ channel, space }) => ({ id: channel.id, name: channel.name, kind: channel.kind, linked: rows.some((row) => row.space === space) })),
+      };
+    },
+  };
+}
+export type MessengerPeople = ReturnType<typeof createMessengerPeople>;

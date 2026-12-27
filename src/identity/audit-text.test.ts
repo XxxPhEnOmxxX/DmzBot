@@ -143,3 +143,25 @@ describe("a refused action", () => {
     expect(auditSentence(line("agents.denied"))).toBe("Um bot que trabalhava para Ada Synthetic teve uma ação recusada por falta de permissão");
   });
 });
+
+describe("the messenger channels", () => {
+  const sales = { channel: "Sales", bot: "Orders", botId: "b1" };
+
+  it("say which channel and bot, and tell the own bot of whoever writes apart", () => {
+    setLocale("en");
+    expect(auditSentence(line("agents.messenger-added", { target: null, details: { channel: "Sales" } }))).toBe("Ada Synthetic added the channel Sales");
+    expect(auditSentence(line("agents.messenger-linked", { target: null, details: { ...sales, scope: "bot" } }))).toBe("Ada Synthetic linked the bot Orders to the channel Sales");
+    expect(auditSentence(line("agents.messenger-linked", { target: null, details: { channel: "Sales", scope: "own" } }))).toBe("Ada Synthetic linked each person's own bot to the channel Sales");
+    setLocale("pt-br");
+    expect(auditSentence(line("agents.messenger-unlinked", { target: null, details: { ...sales, scope: "bot" } }))).toBe("Ada Synthetic desligou o bot Orders do canal Sales");
+    expect(auditSentence(line("agents.messenger-link-changed", { target: null, details: { channel: "Sales", scope: "own" } }))).toBe("Ada Synthetic mudou o que o bot pessoal de cada pessoa pode fazer no canal Sales");
+  });
+
+  it("say whose messenger account was linked, and who was invited", () => {
+    setLocale("en");
+    expect(auditSentence(line("agents.messenger-person-linked", { targetName: "Bo Synthetic", details: { channel: "Sales" } }))).toBe("Ada Synthetic linked a messenger account to Bo Synthetic");
+    setLocale("pt-br");
+    expect(auditSentence(line("agents.messenger-person-unlinked", { targetName: "Bo Synthetic" }))).toBe("Ada Synthetic desfez o vínculo de um mensageiro com Bo Synthetic");
+    expect(auditSentence(line("agents.messenger-invited", { targetName: "Bo Synthetic", details: { channel: "Sales" } }))).toBe("Ada Synthetic convidou Bo Synthetic para conversar pelo canal Sales");
+  });
+});
