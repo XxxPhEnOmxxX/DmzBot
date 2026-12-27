@@ -70,7 +70,7 @@ it("shows the same flow as a board or as a list, and only the list where there i
   expect(steps()).toEqual(board);
   await act(async () => [...container.querySelectorAll<HTMLElement>("[role=radio]")].find(({ textContent }) => textContent === "Board")!.click());
   expect(container.querySelector("[data-flow-canvas]")).toBeTruthy();
-  media.width = 924; await open();
+  media.width = 980; await open();
   expect(container.querySelector("[data-flow-canvas]"), "a step and its panel just fit").toBeTruthy();
   media.width = 923; await open();
   expect(container.querySelector("[data-flow-canvas]"), "the panel would cover part of the step").toBeNull();

@@ -58,14 +58,13 @@ import { Sidebar, TeamMenuItems } from "./Sidebar";
 import type { BotRowDrag } from "./SidebarBotDrag";
 const drawSidebar = (Sidebar as unknown as { type: (props: import("react").ComponentProps<typeof Sidebar>) => import("react").ReactNode }).type;
 import { PinnedBotRoster } from "./PinnedCircleThreads";
-import { SidebarFooter } from "./SidebarFooter";
 import { SidebarResizeHandle } from "./SidebarResizeHandle";
 import { SidebarTileGrid } from "./SidebarTiles";
 import { GlassBar, GlassScrollFrame, GlassScroller } from "./GlassScrollFrame";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { SidebarInboxButton } from "./SidebarInboxRow";
 import { SidebarSearchPill, SidebarSearchToggle } from "./SidebarSimpleTop";
-import { SidebarRailSeparator, SidebarRailTop, SimpleRailFooter } from "./SidebarSimpleRail";
+import { SidebarRailSeparator, SidebarRailTop } from "./SidebarSimpleRail";
 
 const WORK = userSectionId(folderMarker("Work"));
 
@@ -191,17 +190,14 @@ describe("Simple-mode sidebar layout", () => {
     expect(headers(tree).map((header) => header.props.name)).toContain("Pinned");
   });
 
-  it("draws the same faint edge in both modes, with the Simple footer in Simple mode and Advanced's footer in Advanced", () => {
-    const footer = (tree: ReactElement<Props>[]) => (tree.find((node) => node.type === SidebarFooter)!.props as Parameters<typeof SidebarFooter>[0]).simple;
+  it("draws the same faint edge in both modes", () => {
     const simple = render();
     expect(simple.root.props.className).toContain("border-r-[0.5px] border-edge");
     expect(simple.root.props.className).not.toContain("border-hairline");
-    expect(footer(simple.tree)).toBe(true);
     fixture.values = [];
     fixture.advanced = true;
     const advanced = render();
     expect(advanced.root.props.className).toContain("border-r-[0.5px] border-edge");
-    expect(footer(advanced.tree)).toBe(false);
   });
 
 
@@ -310,7 +306,7 @@ describe("Simple-mode sidebar layout", () => {
       const handle = nodes(root.props.children).find((node) => node.type === SidebarResizeHandle)!.props as Parameters<typeof SidebarResizeHandle>[0];
       return { max: root.props.style!["--sidebar-max"], value: handle.sizing.valueNow, className: String(root.props.className) };
     };
-    expect(beside(false)).toMatchObject({ max: "calc(100vw - 320px)", value: 400 });
+    expect(beside(false)).toMatchObject({ max: "calc(100vw - 320px - var(--rail-beside, 0px))", value: 400 });
     const open = beside(true);
     expect(open).toMatchObject({ max: "280px", value: 280 });
     expect(open.className).toContain("md:max-w-[var(--sidebar-max)]");
@@ -376,7 +372,7 @@ describe("Simple-mode sidebar layout", () => {
     expect(item("Templates")).toBeDefined();
     edge(render().tree)!.onAvatars(false);
     expect(fixture.storage.get(SIDEBAR_DENSITY_KEY)).toBe("comfortable");
-    expect(render().tree.some((node) => node.type === SimpleRailFooter)).toBe(false);
+    expect(render().tree.some((node) => node.type === SidebarRailTop)).toBe(false);
   });
 
   it("New bot makes a bot at once in both modes; both keep Templates and offer no new department", () => {
@@ -408,7 +404,7 @@ describe("Simple-mode sidebar layout", () => {
     expect(render().tree.some((node) => node.type === SidebarSearchPill)).toBe(false);
     railSearch(render().tree)();
     const { tree } = render();
-    expect(tree.some((node) => node.type === SimpleRailFooter)).toBe(false);
+    expect(tree.some((node) => node.type === SidebarRailTop)).toBe(false);
     expect(tree.some((node) => node.type === SidebarSearchPill)).toBe(true);
   });
 
@@ -419,7 +415,7 @@ describe("Simple-mode sidebar layout", () => {
     expect(edge(render(true).tree), "no edge to drag while a side panel holds it collapsed").toBeUndefined();
     search();
     expect(opened).toHaveBeenCalledOnce();
-    expect(render(true).tree.some((node) => node.type === SimpleRailFooter)).toBe(true);
+    expect(render(true).tree.some((node) => node.type === SidebarRailTop)).toBe(true);
   });
 });
 

@@ -151,22 +151,17 @@ export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, o
 }
 
 /** The account button's name: the person, then whatever its dot is raised for. */
-export function accountLabel(name: string, { automationsNeedYou, update, announcements = false }: {
-  automationsNeedYou: boolean; update: string | null; announcements?: boolean;
-}): string {
-  const needsYou = automationsNeedYou ? t("sidebar.account.automationsNeedYou") : "";
-  return [name, needsYou, update ?? "", announcements ? t("announcements.new") : ""].filter(Boolean).join(" · ");
+export function accountLabel(name: string, { update, announcements = false }: { update: string | null; announcements?: boolean }): string {
+  return [name, update ?? "", announcements ? t("announcements.new") : ""].filter(Boolean).join(" · ");
 }
 
 export type AccountDot = "danger" | "accent";
 const DOT_COLOR: Record<AccountDot, string> = { danger: "bg-danger", accent: "bg-accent" };
 
-/** The avatar's dot: red while automations or a failed update need the person, or while an announcement is new to
- * them; the accent for an update. */
-export function accountDot({ automationsNeedYou, update, announcements = false }: {
-  automationsNeedYou: boolean; update: "failed" | "news" | null; announcements?: boolean;
-}): AccountDot | null {
-  if (automationsNeedYou || update === "failed" || announcements) return "danger";
+/** The avatar's dot: red while a failed update needs the person or an announcement is new to them; the accent for an
+ * update. Automations wear their own, in the rail. */
+export function accountDot({ update, announcements = false }: { update: "failed" | "news" | null; announcements?: boolean }): AccountDot | null {
+  if (update === "failed" || announcements) return "danger";
   return update ? "accent" : null;
 }
 
@@ -293,16 +288,6 @@ export interface ArchivedBots {
   open: () => void;
 }
 
-export interface SimpleAccount {
-  owner: string | null;
-  automationsNeedYou: boolean;
-  archived?: ArchivedBots;
-}
-
-export function useSimpleAccount(owner: string | null, archived?: ArchivedBots): SimpleAccount {
-  return { owner, automationsNeedYou: useAutomationsNeedYou(), archived };
-}
-
 export function useSessionState(): SessionState | null {
   const [session, setSession] = useState<SessionState | null>(null);
   useEffect(() => {
@@ -339,14 +324,11 @@ export function useHelpActions(refocus: () => void): { actions: HelpActions; dia
   };
 }
 
-/** `circle` is the phone's round avatar button at the top of the bot list. */
-export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = false, simple: account }: {
-  iconOnly?: boolean; rail?: boolean; circle?: boolean; simple?: SimpleAccount;
-} = {}) {
+/** The account's round button: in the rail, or with `circle` at the top of the phone's bot list. */
+export function SidebarProfileMenu({ circle = false, archived }: { circle?: boolean; archived?: ArchivedBots } = {}) {
   const { configProfile, teamName, activeView } = useStoreSelector((state) => ({ configProfile: state.config?.profile, teamName: state.config?.team?.name ?? null, activeView: state.activeView }), sameFields);
   const hasTeam = teamName !== null;
   const dispatch = useStoreDispatch();
-  const simple = account !== undefined;
   const advancedMode = useAdvancedMode(), skillBurger = useFeature("skillBurger");
   const automationsNeedYou = useAutomationsNeedYou();
   const hasDevicesPage = useHasDevicesPage();
@@ -380,18 +362,18 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
       avatar: <InitialsAvatar initials={profileInitials(profile)} avatarUrl={profile?.avatarUrl} size={32} fontSize={13} className="bg-ink/[0.08]" />,
       onOpen: () => openSettings("account"),
     },
-    // Simple's own places to go, at every width: the phone's round avatar has them too.
-    ...(account || (circle && !advancedMode) ? { simple: {
+    // The places to go; on an Advanced phone they are rows of the list instead.
+    ...(!circle || !advancedMode ? { simple: {
       tools: toolMenuItems({
         activeView: activeView,
-        automationsNeedYou: account?.automationsNeedYou ?? automationsNeedYou,
+        automationsNeedYou,
         onAutomations: () => dispatch({ type: "showRoutines", view: "list" }),
         // Every place has its bots and groups to see on the map, with or without a team.
         onTeamMap: () => dispatch({ type: "showStudio" }),
         onPublishedApps: () => dispatch({ type: "showPublishedApps" }),
         onSkillBurgers: skillBurger ? () => dispatch({ type: "showSkillBurgers" }) : undefined,
         onTeamFiles: hasTeam ? () => dispatch({ type: "showTeamFiles" }) : undefined,
-        archived: account?.archived,
+        archived,
       }),
     } } : {}),
     onSettings: () => openSettings("overview"),
@@ -400,16 +382,10 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     // Every Sign out asks first: "Sign out of DmzBot?" and what keeps running.
     signOut: session?.kind === "session" ? () => setSigningOut(true) : null,
   });
-  // The rail's Announcements button wears its own dot.
-  const newsDot = news.unread;
   const noteworthy = update && updateNoteworthy(update.phase, update.pending);
-  const needsYou = account?.automationsNeedYou === true;
   const initials = profileInitials(profile);
-  const nameless = simple && initials === "?" ? <UserRound size={16} aria-hidden /> : undefined;
-  const label = accountLabel(name, { automationsNeedYou: needsYou, update: simple && noteworthy && update ? update.label : null, announcements: newsDot });
-  const dot = accountDot({ automationsNeedYou: needsYou, update: noteworthy ? (update.phase === "error" ? "failed" : "news") : null, announcements: newsDot });
-  // Advanced's full row has its own update badge: its avatar's dot is the announcements' alone.
-  const avatarDot = accountDot({ automationsNeedYou: false, update: null, announcements: newsDot });
+  const label = accountLabel(name, { update: !circle && noteworthy ? update.label : null, announcements: news.unread });
+  const dot = accountDot({ update: noteworthy ? (update.phase === "error" ? "failed" : "news") : null, announcements: news.unread });
 
   return (
     <>
@@ -417,58 +393,25 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
         width={272}
         items={items}
         ariaLabel={name}
-        triggerClassName={iconOnly || simple ? cn("shrink-0", circle || simple ? "rounded-full" : "rounded-xl") : "w-full"}
-        triggerTitle={iconOnly || simple ? label : undefined}
+        triggerClassName="shrink-0 rounded-full"
+        triggerTitle={label}
         triggerLabel={label}
-        renderTrigger={({ open }) => simple ? (
+        renderTrigger={({ open }) => circle ? (
           <span
             ref={triggerRef}
-            data-sidebar-account=""
-            className={cn("relative flex size-9 items-center justify-center rounded-full ring-2 transition-shadow", open ? "ring-ink/15" : "ring-transparent hover:ring-ink/10")}
+            className={cn("relative flex size-10 items-center justify-center rounded-full border border-hairline bg-card transition-colors", open ? "bg-raised" : "hover:bg-raised/50")}
           >
-            <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={36} fallback={nameless} fontSize={14} className="ring-1 ring-inset ring-ink/[0.04]" />
-            {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute -right-0.5 -top-0.5 size-2.5 rounded-full ring-2 ring-panel", DOT_COLOR[dot])} />}
-          </span>
-        ) : iconOnly ? (
-          <span
-            ref={triggerRef}
-            className={cn(
-              "relative flex items-center justify-center rounded-xl transition-colors",
-              rail ? "size-10" : "size-[46px]",
-              circle && "size-10 rounded-full border border-hairline bg-card",
-              open ? "bg-raised" : "hover:bg-raised/50",
-            )}
-          >
-            <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={rail ? 30 : circle ? 26 : 28} />
+            <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={26} />
             {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute end-1 top-1 size-2.5 rounded-full ring-2 ring-app", DOT_COLOR[dot])} />}
           </span>
         ) : (
           <span
             ref={triggerRef}
-            className={cn(
-              "flex min-h-[46px] w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors",
-              open ? "bg-raised" : "hover:bg-raised/50",
-            )}
+            data-sidebar-account=""
+            className={cn("relative flex size-9 items-center justify-center rounded-full ring-2 transition-shadow", open ? "ring-ink/15" : "ring-transparent hover:ring-ink/10")}
           >
-            <span className="relative flex shrink-0">
-              <InitialsAvatar initials={profileInitials(profile)} avatarUrl={profile?.avatarUrl} size={28} />
-              {avatarDot && <span aria-hidden data-account-dot={avatarDot} className={cn("absolute -right-0.5 -top-0.5 size-2 rounded-full ring-2 ring-app", DOT_COLOR[avatarDot])} />}
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-[14px] font-medium leading-5 text-ink">{name}</span>
-            </span>
-            {noteworthy && (
-              <span
-                title={update.label}
-                aria-label={update.label}
-                className={cn(
-                  "flex size-6 shrink-0 items-center justify-center rounded-full",
-                  update.phase === "error" ? "bg-danger/15 text-danger" : "bg-accent/15 text-accent",
-                )}
-              >
-                <UpdateIcon phase={update.phase} pending={update.pending} size={14} />
-              </span>
-            )}
+            <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={36} fallback={initials === "?" ? <UserRound size={16} aria-hidden /> : undefined} fontSize={14} className="ring-1 ring-inset ring-ink/[0.04]" />
+            {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute -end-0.5 -top-0.5 size-2.5 rounded-full ring-2 ring-panel", DOT_COLOR[dot])} />}
           </span>
         )}
       />

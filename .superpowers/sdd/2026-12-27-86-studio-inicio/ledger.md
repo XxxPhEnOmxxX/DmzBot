@@ -178,3 +178,18 @@
 - **Menu:** botão direito, tecla de menu, Shift+F10 ou o botão "⋯", que aparece no nó selecionado, em foco ou sob o ponteiro, e sempre em tela de toque, como pede a guarda de toque. Destino proibido fica alcançável pelo teclado, com o motivo.
 - **Fica de fora:** o mapa não anda sozinho quando o arraste chega à borda; a roda funciona durante o gesto e o menu alcança qualquer setor.
 - **Instável, sem investigar por decisão do Chefe:** `TeamCanvas.gestures.dom.test.ts` (ArrowLeft) falhou uma vez num lote de 48 arquivos, na S4, e passou três vezes sozinho.
+
+## S9 — coluna de ícones e lista sob demanda (branch de integração)
+
+- Vermelho: `bot-list-open` e `StudioRail` por módulo inexistente. O teste de ⌘1 a ⌘9 na `App` falhou depois do código por causa do dublê (numa equipe, abrir um bot espera a resposta do servidor); corrigido no teste. **Não vistos falhar por comportamento:** os casos da coluna, escritos antes dela.
+- **A lista fechada continua montada**, com o conteúdo escondido. Por isso ⌘1 a ⌘9 seguem a ordem dela mesmo antes da primeira abertura, e `sidebar-shortcut-order.ts` não precisou mudar, ao contrário do que o plano previa. Os avisos com Desfazer e as janelas da lista também seguem aparecendo.
+- **Foi da lista para a coluna:** conta, aviso de disco (só o ícone, com a frase no nome) e chamada em curso. Na lista fechada eles sumiriam, e o de disco se daria por visto.
+- **Menu da conta:** as ferramentas aparecem nos dois modos; no avançado elas também seguem na lista. Bots arquivados abre pela coluna (`askArchivedBots`).
+- **Ponto do botão da lista:** vermelho quando algo espera a pessoa, na cor de destaque quando só há não lido; conta bots, grupos e a Caixa de entrada. O das Automações fica no botão delas, e não mais no avatar.
+- **⌘\\** abre e fecha a lista; antes a reduzia a avatares. Os avatares seguem pela borda arrastada e quando um painel aperta a janela.
+- **Larguras:** os limites que contavam a lista aberta ganharam os 56 px (1040→1096, 970→1026, 924→980). O de 1280 já tinha folga.
+- `--rail-beside` voltou a ser escrita: avisos e menus começam ao lado da coluna.
+- **Ficou:** o botão "Conectar apps" do simples no pé da lista, ao lado de Apps na coluna, porque a spec manda abrir a lista atual.
+- **No calendário** a coluna some junto com a lista, como a barra já fazia.
+- Conferido em Chrome: 1440 simples, 1024 avançado e 390. Foco volta ao botão quando a lista fecha com o foco dentro. Sem equipe na fixture: Arquivos da equipe só tem teste.
+- **Para a S15:** com a lista fechada por padrão, conferir os e2e que clicam nela: `automations-journey`, `new-group-chat-ui`, `published-apps-ui`, `room-feed-ui`, `thinking-timer-ui` e `scripts/verify-live-reply.ts`.

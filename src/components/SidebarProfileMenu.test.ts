@@ -208,11 +208,11 @@ describe("Announcements in the profile menu", () => {
   });
 
   it("raises the avatar's dot red, and names it on the button, while an announcement is new", () => {
-    expect(accountDot({ automationsNeedYou: false, update: null, announcements: true })).toBe("danger");
-    expect(accountDot({ automationsNeedYou: false, update: "news", announcements: true })).toBe("danger");
-    expect(accountDot({ automationsNeedYou: false, update: null, announcements: false })).toBeNull();
-    expect(accountLabel("Ada", { automationsNeedYou: false, update: null, announcements: true })).toBe("Ada · New announcements");
-    expect(accountLabel("Ada", { automationsNeedYou: false, update: null })).toBe("Ada");
+    expect(accountDot({ update: null, announcements: true })).toBe("danger");
+    expect(accountDot({ update: "news", announcements: true })).toBe("danger");
+    expect(accountDot({ update: null, announcements: false })).toBeNull();
+    expect(accountLabel("Ada", { update: null, announcements: true })).toBe("Ada · New announcements");
+    expect(accountLabel("Ada", { update: null })).toBe("Ada");
   });
 });
 
@@ -284,15 +284,14 @@ describe("Simple mode's account menu", () => {
   });
 
   it("names the account button after the person and whatever its dot is raised for", () => {
-    expect(accountLabel("You", { automationsNeedYou: false, update: null })).toBe("You");
-    expect(accountLabel("Ada", { automationsNeedYou: true, update: "Update failed. Try again." })).toBe("Ada · Automations need you · Update failed. Try again.");
+    expect(accountLabel("You", { update: null })).toBe("You");
+    expect(accountLabel("Ada", { update: "Update failed. Try again." })).toBe("Ada · Update failed. Try again.");
   });
 
-  it("raises the avatar's dot red for automations or a failed update, and the accent for news", () => {
-    expect(accountDot({ automationsNeedYou: false, update: null })).toBeNull();
-    expect(accountDot({ automationsNeedYou: true, update: null })).toBe("danger");
-    expect(accountDot({ automationsNeedYou: false, update: "failed" })).toBe("danger");
-    expect(accountDot({ automationsNeedYou: false, update: "news" })).toBe("accent");
+  it("raises the avatar's dot red for a failed update, and the accent for news", () => {
+    expect(accountDot({ update: null })).toBeNull();
+    expect(accountDot({ update: "failed" })).toBe("danger");
+    expect(accountDot({ update: "news" })).toBe("accent");
   });
 
   it("draws a person instead of a question mark for someone with no name, at the trigger's own size", () => {
