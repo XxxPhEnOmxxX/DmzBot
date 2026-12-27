@@ -91,10 +91,20 @@ describe("dragging a node", () => {
     const at = middle(TAX);
     drag(A, at);
     expect(ghost()!.textContent).toContain("Fiscal");
+    expect(ghost()!.style.transform).toBe(`translate(${at.clientX}px, ${at.clientY}px)`);
     await release(A, at);
     expect(calls.map(({ path }) => path)).toEqual(["/api/studio/preview"]);
     expect(document.querySelector("[role=dialog]")!.textContent).toContain("Move Ana to Fiscal?");
-    expect(container.querySelector("[data-studio-landing]")!.textContent).toBe("Ana");
+    const landing = container.querySelector<HTMLElement>("[data-studio-landing]")!, { y, scale } = camera.get();
+    expect(landing.textContent).toBe("Ana");
+    expect(y + (parseFloat(landing.style.top) + parseFloat(landing.style.height)) * scale, "above the question").toBeLessThanOrEqual(2000 - 440);
+  });
+  it("follows the pointer from its first move, even a single one", () => {
+    const at = middle(TAX);
+    send("pointerdown", face(A), middle(A));
+    send("pointermove", face(A), at);
+    expect(ghost()!.style.transform).toBe(`translate(${at.clientX}px, ${at.clientY}px)`);
+    send("pointerup", face(A), at);
   });
   it("lights where it may go, and says why not elsewhere", async () => {
     const at = middle(LAB);

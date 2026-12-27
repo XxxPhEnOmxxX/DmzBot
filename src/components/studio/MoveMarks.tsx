@@ -35,7 +35,7 @@ export function Landing({ tree, layout, camera, detail, node, unit }: { tree: St
   useLayoutEffect(() => {
     const size = camera.size();
     if (!box || !size) return;
-    const view = camera.get(), next = brought(view, box, { width: size.width, height: size.height * 0.5 });
+    const view = camera.get(), next = brought(view, box, { width: size.width, height: size.height - Math.min(size.height * 0.7, 440) - 16 });
     if (next !== view) camera.set(next);
     // Once for each destination: afterwards the map is the person's to move.
     // eslint-disable-next-line react-hooks/exhaustive-deps

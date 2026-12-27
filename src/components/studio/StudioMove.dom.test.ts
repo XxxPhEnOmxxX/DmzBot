@@ -24,7 +24,7 @@ function Page() {
     changes.asking && createElement(MovePreview, { ...changes.asking, name: "Ana", to: "Tax", onApply: changes.apply, onCancel: changes.cancel }),
     changes.notice && createElement(UndoNotice, { ...changes.notice, onUndo: changes.undo, onDone: changes.dismiss }));
 }
-const settle = async () => { for (let turn = 0; turn < 8; turn++) await Promise.resolve(); await vi.advanceTimersByTimeAsync(0); flushSync(() => {}); };
+const settle = async () => { for (let turn = 0; turn < 40; turn++) await Promise.resolve(); await vi.advanceTimersByTimeAsync(0); flushSync(() => {}); };
 const act = async (work: () => void) => { flushSync(work); await settle(); };
 const button = (name: string) => [...document.querySelectorAll<HTMLElement>("button, [role=menuitem]")].find((one) => (one.getAttribute("aria-label") ?? one.textContent) === name);
 const dialog = () => document.querySelector<HTMLElement>("[role=dialog]");
@@ -146,6 +146,7 @@ describe("undoing", () => {
     expect(button("Undo")).toBeDefined();
     flushSync(() => button("Undo")!.focus());
     await vi.advanceTimersByTimeAsync(20_000);
+    await settle();
     expect(button("Undo")).toBeDefined();
     flushSync(() => button("Undo")!.blur());
     await settle();

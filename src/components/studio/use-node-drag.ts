@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import type { StudioView } from "../../../shared/studio";
 import type { Camera } from "@/lib/studio/camera";
 import { destinationsOf, dropAt, movingOf, type Drop, type Moving } from "@/lib/studio/drag";
@@ -11,8 +11,6 @@ const DRAG_FROM = 5;
 export interface NodeDrag {
   moving: Moving;
   drop: Drop | null;
-  /** Where the pointer was when it began, in the map's box; `ghost` follows it from there. */
-  from: { x: number; y: number };
 }
 
 /** What stays lit while this is dragged: where it is, and where it may go. Null leaves everything as it is. */
@@ -33,8 +31,11 @@ export function useNodeDrag({ camera, view, tree, layout, moves }: { camera: Cam
   const [drag, setDrag] = useState<NodeDrag | null>(null);
   const latest = useRef({ view, tree, layout, moves });
   latest.current = { view, tree, layout, moves };
-  const ghost = useRef<HTMLDivElement>(null), stop = useRef<(() => void) | null>(null), swallow = useRef(false);
+  const ghost = useRef<HTMLDivElement>(null), where = useRef({ x: 0, y: 0 }), stop = useRef<(() => void) | null>(null), swallow = useRef(false);
   useEffect(() => () => stop.current?.(), []);
+  // Straight to the element: a move that changes nothing else draws nothing.
+  const follow = () => { if (ghost.current) ghost.current.style.transform = `translate(${where.current.x}px, ${where.current.y}px)`; };
+  useLayoutEffect(follow, [drag]);
 
   const props = useMemo(() => ({
     onPointerDownCapture: (event: PointerEvent<HTMLElement>) => {
@@ -61,8 +62,9 @@ export function useNodeDrag({ camera, view, tree, layout, moves }: { camera: Cam
         const { x, y, scale } = camera.get(), next = dropAt(latest.current.tree, latest.current.layout, moving, { x: (at.x - x) / scale, y: (at.y - y) / scale });
         const same = JSON.stringify(next) === JSON.stringify(drop);
         drop = next;
-        setDrag((held) => (held && same ? held : { moving, drop: next, from: held?.from ?? at }));
-        if (ghost.current) ghost.current.style.transform = `translate(${at.x}px, ${at.y}px)`;
+        setDrag((held) => (held && same ? held : { moving, drop: next }));
+        where.current = at;
+        follow();
       };
       const end = () => {
         window.removeEventListener("pointermove", move);

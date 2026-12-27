@@ -136,3 +136,18 @@
 - **Com o chat aberto** a seleção acompanha o bot da conversa e fica quando ele fecha. Esc, aí, é da conversa. Também não vale quando vem de uma janela ou de um menu sobre o mapa.
 - A visão escolhida não é lembrada entre visitas: a spec guarda só nós abertos, zoom e área.
 - Fecha o limite da S8 sobre Espaço e a marca da seleção.
+
+## S12 — arrumar e mover
+
+- Vermelho visto por módulo inexistente em `drag`, `change-api`, `StudioMove.dom` e `StudioDrag.dom`. Dezessete erros plantados, todos pegos; três sobreviveram na primeira rodada e os testes foram reforçados.
+- **Destino permitido:** a leitura só dizia se o bot pode sair de onde está. O Chefe decidiu acrescentar `receive_bot` a cada setor e à empresa (exec-85b). Enquanto a ação não vem, o destino conta como permitido e a recusa aparece na prévia.
+- **Quem começa o gesto:** quem arruma o ramo ou move o bot. Nos outros nós, e com o dedo, arrastar continua movendo o mapa; o dedo tem o menu.
+- **Soltar:** vale o setor mais interno sob o ponteiro. Na empresa, tira o bot do setor. No vazio, onde já estava ou com Esc, nada acontece. Setor só muda de ordem e de lado; pô-lo dentro de outro é da 88.
+- **Ordem:** pessoas não se arrumam. Nos filhos da empresa a ordem é contada em cada lado, e o menu tem "Passar para o outro lado", para o gesto ter equivalente no teclado.
+- **Uma escrita por vez** em `use-studio-changes`: segundo clique não envia. "Cancelar" não vale enquanto se aplica, porque o pedido já saiu. Resposta de uma pergunta abandonada é descartada.
+- **A prévia** fica embaixo do mapa, sem bloqueá-lo; o fantasma no destino é trazido para a parte livre da tela.
+- **"Desfazer"** fica 10 s e espera enquanto o ponteiro ou o foco estão nele. Recusado, mostra as palavras do servidor.
+- **`hold`** vai do começo do arraste ao fim, e da pergunta à resposta.
+- **Menu:** botão direito, tecla de menu, Shift+F10 ou o botão "⋯", que aparece no nó selecionado, em foco ou sob o ponteiro. Destino proibido fica alcançável pelo teclado, com o motivo.
+- **Fica de fora:** o mapa não anda sozinho quando o arraste chega à borda; a roda funciona durante o gesto e o menu alcança qualquer setor.
+- **Instável, sem investigar por decisão do Chefe:** `TeamCanvas.gestures.dom.test.ts` (ArrowLeft) falhou uma vez num lote de 48 arquivos, na S4, e passou três vezes sozinho.

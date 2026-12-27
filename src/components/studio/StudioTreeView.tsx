@@ -241,9 +241,9 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
 }
 
 /** What is being taken, under the pointer, and what letting go would do. */
-function DragGhost({ element, tree, drag: { moving, drop, from } }: { element: RefObject<HTMLDivElement | null>; tree: StudioTree; drag: NodeDrag }) {
+function DragGhost({ element, tree, drag: { moving, drop } }: { element: RefObject<HTMLDivElement | null>; tree: StudioTree; drag: NodeDrag }) {
   const text = dropText(drop, (unit) => tree.nodes.get(tree.places.get(unit)![0]!)!.name), refused = drop?.kind === "move" && !drop.allowed;
-  return <div ref={element} aria-hidden data-studio-ghost className="pointer-events-none absolute z-20" style={{ left: 0, top: 0, transform: `translate(${from.x}px, ${from.y}px)` }}>
+  return <div ref={element} aria-hidden data-studio-ghost className="pointer-events-none absolute z-20" style={{ left: 0, top: 0 }}>
     <div className="ms-3 mt-3 max-w-[260px] rounded-xl border border-hairline bg-menu px-3 py-2 text-[13px] leading-[18px] text-ink shadow-lg">
       <p className="truncate font-medium"><bdi>{tree.nodes.get(moving.key)!.name}</bdi></p>
       {text && <p className="text-ink-secondary">{text}</p>}
