@@ -1051,6 +1051,7 @@
   "server.notify.wait": "{who}'s wait is over",
   "server.notify.done": "{who} finished",
   "server.notify.inRoom": "{bot} in {room}",
+  "server.notify.everyone": "Everyone",
   "server.notify.assistantAnswered": "{title} · your assistant answered",
   "server.notify.resultsFrom": "Results in from {who}",
   "server.notify.openToSignIn": "Open DmzBot to sign in to {site}.",

@@ -1,5 +1,11 @@
 const ALIASES: Record<string, string> = { pt: "pt-br" };
 
+/** A tag as the app's language list writes it ("pt-BR" and "pt" → "pt-br"); empty stays empty. */
+export function canonicalLanguage(language: string): string {
+  const tag = language.trim().toLowerCase();
+  return ALIASES[tag] ?? tag;
+}
+
 /** The entry for the language set in Settings, else for its parent ("pt-br" → "pt"), else English. */
 export function byLanguage<T>(table: { en: T } & Partial<Record<string, T>>, language: string | undefined): T {
   let candidate = language?.trim().toLowerCase() || "en";

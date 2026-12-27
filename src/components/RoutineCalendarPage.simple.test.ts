@@ -1,7 +1,7 @@
 import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppState, Bot } from "@/state/store";
+import type { AppState, Bot, Group } from "@/state/store";
 import type { Routine, RoutineRun } from "@/lib/routines";
 
 // Hook-by-call-order harness: the page's own state survives between captures, so a click then a fresh capture shows
@@ -36,7 +36,8 @@ vi.mock("@/state/store", async (importOriginal) => {
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 const { initialState } = await import("@/state/store");
-const { EventDetails, EventEditor, RoutineEditor } = await import("./RoutineCalendarPage");
+const { loadLocale, setLocale } = await import("@/lib/i18n");
+const { EventDetails, EventEditor, PausedList, RoutineEditor } = await import("./RoutineCalendarPage");
 const { TriggersPage: RoutinesPage } = await import("./TriggersPage");
 const { scheduleLabel } = await import("@/lib/schedule-label");
 
@@ -349,6 +350,23 @@ describe("routine editor", () => {
     click(buttons(capture(() => EventEditor(props))).get("Save"));
     const [, init] = fixture.api.mock.calls.at(-1) as unknown as [string, { body: string }];
     expect(JSON.parse(init.body)).toMatchObject({ target: "room-goal", botId: bot.id, groupId: null });
+  });
+
+  it("names the all-team group in the viewer's language wherever a team goal shows it", async () => {
+    await loadLocale("pt-br");
+    const team = { id: "team", threadId: "team-main", name: "Everyone", defaultKind: "team", memberIds: [bot.id], messages: [] } as unknown as Group;
+    const goal: Routine = { ...routine, target: "room-goal", groupId: team.id, resultsThreadId: "team-main" };
+    fixture.state = { ...initialState, bots: [bot], groups: [team] };
+    for (const html of [
+      editor(goal),
+      details(routineItem(goal)).html,
+      markup(createElement(PausedList, { routines: [goal], bots: [bot], groups: [team], onClose: vi.fn(), onEdit: vi.fn(), onOpenRoom: vi.fn() })),
+    ]) {
+      expect(html).toContain("Todos");
+      expect(html).not.toContain("Everyone");
+    }
+    fixture.state = undefined;
+    setLocale("en");
   });
 
   it("hides Remember the last run for a one-time routine", () => {

@@ -4,6 +4,7 @@ import { Video } from "lucide-react";
 import { BotAvatar } from "@/components/Avatar";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { groupDisplayName } from "@/lib/group-name";
 import { MASCOT_COLORS, type MascotState } from "@/lib/mascot";
 import { CALENDAR_SLOT_MINUTES } from "@/lib/routine-calendar";
 import { partlyDone, routineHeldNote, routineRunLabel } from "@/lib/routine-display";
@@ -74,7 +75,7 @@ export const CalendarEventCard = memo(function CalendarEventCard({
   const intervalCadence = schedule?.type === "interval" ? intervalLabel(schedule.everyMinutes) : null;
   const height = Math.max(16, (previewDuration / 60) * HOUR_HEIGHT);
   const fit = cardLayout(height);
-  const who = timeOnly ? undefined : isCall ? t(ownerBots.length === 1 ? "routines.botCountOne" : "routines.botCountMany", { count: ownerBots.length }) : room ? room.name : primary?.name;
+  const who = timeOnly ? undefined : isCall ? t(ownerBots.length === 1 ? "routines.botCountOne" : "routines.botCountMany", { count: ownerBots.length }) : room ? groupDisplayName(room) : primary?.name;
   const details = [name, niceTime(item.at), who, intervalCadence, paused ? (routine && routineHeldNote(routine)) ?? t("routines.pausedSchedule") : statusLabel].filter(Boolean).join(" · ");
   const cronHint = routine?.schedule.type === "cron" ? t("routines.event.cronMoveHint") : "";
 

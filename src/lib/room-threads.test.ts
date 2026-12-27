@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { busyPlaceOf, roomQueueLabel, roomSpeakerIds, roomThreadQueue, roomThreadSpeakerId, roomThreadWorking, roomThreadsWorkingElsewhere } from "./room-threads";
 import type { Group } from "@/state/store";
+import { loadLocale, setLocale } from "@/lib/i18n";
 
 type Room = Pick<Group, "threadId" | "working" | "busyBotId" | "tasks">;
 
@@ -81,6 +82,13 @@ describe("room queue labels", () => {
     expect(roomQueueLabel({ ...inRoom, busyIn: { groupId: "private-room", threadId: "p" } }, () => "Scout", placeOf))
       .toBe("Busy in another conversation · queued (1 of 2), starts when it finishes");
     expect(roomQueueLabel(inRoom, () => "Scout")).toBe("Busy in another conversation · queued (1 of 2), starts when it finishes");
+  });
+
+  it("names the all-team room in the viewer's language", async () => {
+    await loadLocale("pt-br");
+    const placeOf = busyPlaceOf([{ id: "team", name: "Everyone", defaultKind: "team" }], []);
+    expect(placeOf({ botId: "coder", threadId: "open", state: "queued", position: 1, of: 1, busyIn: { groupId: "team", threadId: "g1" } })).toBe("Todos");
+    setLocale("en");
   });
 
   it("keeps who a busy-elsewhere member also waits for in this room", () => {

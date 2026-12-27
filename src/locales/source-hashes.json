@@ -427,6 +427,7 @@
       "server.notify.wait": "3af37be523e92c34afae28b7f2434ae3a8fa5e61fa31700978733cd636ac45fe",
       "server.notify.done": "93901405fb4e5a1c4419c3249f572628d1d8c855f7c2296987271f986bd56bca",
       "server.notify.inRoom": "3aee7aa9d5d465464629e0c4963368c2f7db9c70919ac2b45bda52686a2fc2be",
+      "server.notify.everyone": "da2e5dc515b188dcac1afa88c93f859834ad57dfd921581172c9a74ab190e9f1",
       "server.notify.assistantAnswered": "4e10ce2a5786f8b083c0b150b0469d20fac74ed0941ea08b49b89a2e1ba8bead",
       "server.notify.resultsFrom": "d85a756c9a8ef3a60b969c0824706a91424fc6ef361f1d6518362eb03d12edd5",
       "server.notify.openToSignIn": "ca5464387961d36f0442f585caa282b34993de5964c67409796d8c147c6c0d4d",

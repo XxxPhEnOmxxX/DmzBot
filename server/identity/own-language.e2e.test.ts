@@ -35,6 +35,14 @@ describe("a person's own language on a server", () => {
     expect(await languageOf(server, ana)).toEqual(["", ""]);
   });
 
+  it("keeps the pick under the code the app's language list uses, whatever case it came in", async () => {
+    for (const [sent, kept] of [["pt-BR", "pt-br"], ["pt", "pt-br"], ["en", "en"]]) {
+      expect((await choose(server, ana, { language: sent })).body.language, sent).toBe(kept);
+      expect(await languageOf(server, ana)).toEqual([kept, kept]);
+    }
+    expect((await choose(server, ana, { language: "" })).status).toBe(200);
+  });
+
   it("refuses what is not a language tag, another person's id, and nobody", async () => {
     for (const body of [{ language: "português" }, { language: "x".repeat(17) }, { language: 7 }, {}, { language: "en", personId: "other" }]) {
       expect((await choose(server, ana, body)).status, JSON.stringify(body)).toBe(400);
