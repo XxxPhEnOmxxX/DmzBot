@@ -1,0 +1,168 @@
+import { useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
+import { t } from "@/lib/i18n";
+import { brought, centred, type Camera } from "@/lib/studio/camera";
+import type { Detail, Showing } from "@/lib/studio/detail";
+import { nextKey, shownKey } from "@/lib/studio/keys";
+import type { StudioLayout } from "@/lib/studio/layout";
+import type { OpenedChoice } from "@/lib/studio/opened";
+import { branchTo } from "@/lib/studio/search";
+import { detailFor, scaleFor, wholeView } from "@/lib/studio/travel";
+import { isStructure, type StudioTree, type TreeNode } from "@/lib/studio/tree";
+
+/** A place to show and give the focus to, or everything. */
+export type StudioTarget = { key: string } | { all: true };
+
+const ZOOM_STEP = 1.25;
+const ITEM = "[role=treeitem]";
+
+interface TreeKeys {
+  camera: Camera;
+  /** Everything there is, and what this level draws of it. */
+  whole: StudioTree;
+  tree: StudioTree;
+  opened: ReadonlySet<string>;
+  layout: StudioLayout;
+  showing: Showing;
+  person?: string;
+  choice: OpenedChoice;
+  goTo?: StudioTarget;
+  onChoice: (choice: OpenedChoice) => void;
+  onToggle: (node: TreeNode) => void;
+  onChoose: (node: TreeNode) => void;
+  onOpen: (node: TreeNode) => void;
+  onRetry: () => void;
+}
+
+/**
+ * The tree under the keyboard: one stop of Tab, which is always drawn, and the keys that go from it. `props` go on the
+ * element around the canvas; `land` is asked at each new layout, before anything else holds the map still.
+ */
+export function useTreeKeys({ camera, whole, tree, opened, layout, showing, person, choice, goTo, onChoice, onToggle, onChoose, onOpen, onRetry }: TreeKeys) {
+  const [current, setCurrent] = useState(tree.root);
+  const [focused, setFocused] = useState(false);
+  const stop = shownKey(tree, opened, current);
+  const element = useRef<HTMLDivElement>(null);
+  /** The focus is in the tree, also after the node that had it is gone. */
+  const inside = useRef(false);
+  const asked = useRef(false), moving = useRef(false);
+  const landing = useRef<{ key: string } | { level: Detail } | null>(null);
+
+  const reveal = (key: string) => {
+    const box = layout.boxes.get(key), size = camera.size();
+    if (!box || !size) return;
+    const view = camera.get(), next = brought(view, box, size);
+    if (next !== view) camera.set(next);
+  };
+  const seeAll = () => {
+    const size = camera.size();
+    if (!size) { camera.fit(layout.bounds); return; }
+    const { view, detail } = wholeView(whole, showing, choice, person, size);
+    landing.current = detail === showing.detail ? null : { level: detail };
+    camera.set(view);
+  };
+  const land = (): boolean => {
+    const to = landing.current, size = camera.size();
+    if (!to || !size) return false;
+    if ("level" in to) {
+      landing.current = null;
+      if (to.level !== showing.detail) return false;
+      camera.set(wholeView(whole, showing, choice, person, size).view);
+      return true;
+    }
+    const box = layout.boxes.get(to.key);
+    if (!box) return false;
+    landing.current = null;
+    camera.set(centred(box, size, camera.get().scale));
+    asked.current = true;
+    setCurrent(to.key);
+    return true;
+  };
+
+  useLayoutEffect(() => {
+    if (!goTo) return;
+    if ("all" in goTo) { seeAll(); return; }
+    const { key } = goTo;
+    if (!whole.nodes.has(key)) return;
+    landing.current = { key };
+    const closed = branchTo(whole, key).filter((one) => !opened.has(one)), level = detailFor(whole, key, showing), size = camera.size();
+    if (closed.length) onChoice(new Map([...choice, ...closed.map((one) => [one, true] as const)]));
+    if (level !== showing.detail && size) camera.zoomAt({ x: size.width / 2, y: size.height / 2 }, scaleFor(level) / camera.get().scale);
+    land();
+    // Only a new target takes the map anywhere.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goTo]);
+
+  useLayoutEffect(() => {
+    const lost = inside.current && (document.activeElement === null || document.activeElement === document.body);
+    if (!asked.current && !lost) return;
+    const item = [...element.current!.querySelectorAll<HTMLElement>(ITEM)].find(({ dataset }) => dataset.key === stop);
+    if (!item) return;
+    asked.current = false;
+    if (lost) reveal(stop);
+    moving.current = true;
+    item.focus({ preventScroll: true });
+    moving.current = false;
+  });
+
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || (event.target as Element).closest("input, textarea, select, [contenteditable]")) return;
+    const node = tree.nodes.get(stop)!, branch = node.children.length > 0;
+    const zoom = (factor: number) => {
+      const size = camera.size(), box = layout.boxes.get(stop), { x, y, scale } = camera.get();
+      if (!size) return;
+      const at = box && { x: x + (box.x + box.width / 2) * scale, y: y + (box.y + box.height / 2) * scale };
+      const seen = at && at.x >= 0 && at.y >= 0 && at.x <= size.width && at.y <= size.height;
+      camera.zoomAt(seen ? at : { x: size.width / 2, y: size.height / 2 }, factor, { animate: true });
+    };
+    const act = (): boolean => {
+      switch (event.key) {
+        case "+": zoom(ZOOM_STEP); return true;
+        case "-": zoom(1 / ZOOM_STEP); return true;
+        case "0": seeAll(); return true;
+        case " ": if (!event.repeat && isStructure(node.kind)) onChoose(node); return true;
+        case "Enter":
+          if (event.repeat) return true;
+          if (event.shiftKey) { if (branch && node.key !== tree.root) onToggle(node); }
+          else if (node.missing) onRetry();
+          else if (node.kind === "bot") onOpen(node);
+          else if (branch && node.key !== tree.root) onToggle(node);
+          else if (isStructure(node.kind)) onChoose(node);
+          return true;
+        case "ArrowUp": case "ArrowDown": case "ArrowLeft": case "ArrowRight": case "Home": case "End": {
+          const next = nextKey(tree, opened, stop, event.key);
+          const outward = event.key === "ArrowLeft" ? "left" : event.key === "ArrowRight" ? "right" : null;
+          if (next !== null) { reveal(next); asked.current = true; setCurrent(next); }
+          else if (branch && !opened.has(stop) && outward && (!node.side || node.side === outward)) onToggle(node);
+          return true;
+        }
+        default: return false;
+      }
+    };
+    landing.current = null;
+    if (act()) event.preventDefault();
+  };
+
+  const onFocus = (event: FocusEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement, item = target.closest<HTMLElement>(ITEM), key = item?.dataset.key;
+    if (!item || key === undefined) return;
+    inside.current = true;
+    setFocused(true);
+    setCurrent(key);
+    // A click lands on a button of the node: the keys go on from the node itself.
+    if (target !== item) { item.focus({ preventScroll: true }); return; }
+    if (!moving.current && item.matches(":focus-visible")) reveal(key);
+  };
+  const onBlur = (event: FocusEvent<HTMLElement>) => {
+    // A node that is gone takes the focus with it; that is not leaving the tree.
+    if (!event.target.isConnected || event.currentTarget.contains(event.relatedTarget)) return;
+    inside.current = false;
+    setFocused(false);
+  };
+
+  return {
+    stop, land,
+    /** The place in focus, or null while the focus is elsewhere. */
+    focused: focused ? stop : null,
+    props: { ref: element, role: "tree", "aria-label": t("studio.tree"), onKeyDown, onFocus, onBlur, onPointerDownCapture: () => { landing.current = null; } },
+  };
+}
