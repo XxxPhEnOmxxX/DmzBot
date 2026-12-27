@@ -10,7 +10,7 @@ import { MESSENGER_PERMISSIONS, type LinkTarget, type MessengerPermission, type 
 import { personKeyOf } from "../person-key.ts";
 import { appendAudit, type AuditEntry } from "./audit.ts";
 import { withTransaction } from "./db.ts";
-import { authorityOf, holds } from "./delegation.ts";
+import { authorityOf, holds, peopleWith } from "./delegation.ts";
 import { createManages } from "./manages.ts";
 import type { OrgSnapshot } from "./org.ts";
 import { getPerson } from "./people.ts";
@@ -231,6 +231,15 @@ export function createMessengers(db: DatabaseSync, readOrg: () => OrgSnapshot, n
     policy,
 
     botOf,
+
+    /** Who has to look when this channel is out: whoever registered it, or every administrator of channels when that person
+     * may no longer see it. Nobody else learns of a channel of someone's own. */
+    toTell(id: string): string[] {
+      const found = channel(id);
+      if (!found) return [];
+      if (maySee(found.createdBy, id)) return [found.createdBy];
+      return peopleWith(db, "connectors.manage").map((person) => person.id).filter((person) => maySee(person, id));
+    },
 
     /** The link by which this bot serves the channel now, for `person` when it is their own bot. */
     linkFor(id: string, botId: string, person?: string): MessengerLink | null {

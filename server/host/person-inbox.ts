@@ -58,6 +58,8 @@ const itemSchema = z.object({
   seen: z.boolean().optional(),
   /** The person marked it done: news they need nothing more from. */
   done: z.boolean().optional(),
+  /** What this notice is about, while it still goes on. */
+  about: z.string().max(200).optional(),
 });
 const fileSchema = z.object({ version: z.literal(1), homes: z.record(person, z.object({ botId: id, threadId: id })), items: z.array(itemSchema).max(MAX_ITEMS) });
 
@@ -501,6 +503,21 @@ export function createPersonInbox(deps: PersonInboxDeps) {
       touch(open.threadId);
       store.patchTask(open.botId, open.threadId, { unread: true });
       return { item: open, created: false };
+    },
+    /** A notice of something that goes on by itself: told once until `over`, whatever the person does with the line. */
+    tellOnce(to: string, about: string, delivery: Delivery): Item | null {
+      if (items.some((item) => item.person === to && item.about === about)) return null;
+      const item = deliver(to, delivery);
+      if (item) { item.about = about; save(); }
+      return item;
+    },
+    /** What these notices were about has ended: they are done, and nobody is told. */
+    over(about: string): void {
+      const ended = items.filter((item) => item.about === about);
+      if (!ended.length) return;
+      for (const item of ended) { delete item.about; item.done = true; item.seen = true; }
+      save();
+      for (const inbox of new Set(ended.map((item) => item.threadId))) touch(inbox);
     },
     /** The line in this inbox that `messageId` is, when it waits on an answer. */
     replyable(threadId: string, messageId: string): Item | undefined {

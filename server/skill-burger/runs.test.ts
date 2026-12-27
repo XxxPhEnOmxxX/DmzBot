@@ -35,8 +35,9 @@ async function serve() {
     ],
   });
   saveWorkflowSkill({ workflow, origin: bot, botIds: [bot], root });
+  let refusal: { error: string; errorKey: string } | null = null;
   const runs = createSkillBurgerRuns({
-    dataDir: root, root,
+    dataDir: root, root, refusesEdit: (threadId) => (threadId === "t1" ? refusal : null),
     executors: () => ({
       app: async (input) => { calls.push(`${input.tool} ${JSON.stringify(input.args)}`); return { ok: true, output: { rows: [[1]] } }; },
       shell: async () => ({ ok: true, output: "" }), browser: async () => ({ ok: true, output: "" }), file: async () => ({ ok: true, output: "" }),
@@ -53,7 +54,7 @@ async function serve() {
   await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const post = async (path: string, body: unknown) => (await fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })).json() as Promise<Record<string, any>>;
-  return { post, events, calls, bot, actAs: (id: string) => { as = id; }, teamCloud: () => { mayEdit = false; } };
+  return { post, events, calls, bot, actAs: (id: string) => { as = id; }, teamCloud: () => { mayEdit = false; }, refuse: (next: typeof refusal) => { refusal = next; } };
 }
 
 it("runs a bot's Skill Burger, hands its AI step back, and goes on once the bot resumes it", async () => {
@@ -114,4 +115,17 @@ it("puts each saved change, and its undo, in the activity with the bot as the au
     bindBotAuthored(null);
     rmSync(dataDir, { recursive: true, force: true });
   }
+});
+
+it("changes no Skill Burger from a conversation that may not, and still runs one there", async () => {
+  const h = await serve();
+  const { undo } = await h.post("/api/internal/skill-burgers/edit", { name: "email-the-sheet", action: "set_when", step: "s3", when: { $step: "s1", path: "rows.0", op: "exists" } });
+  expect(undo).toEqual(expect.any(String));
+  h.refuse({ error: "Not from here.", errorKey: "serverError.line.botChange" });
+  for (const [path, body] of [["edit", { name: "email-the-sheet", action: "set_when", step: "s3", when: { $step: "s1", path: "rows.0", op: "exists" } }], ["undo", { undo }]] as const) {
+    expect([path, await h.post(`/api/internal/skill-burgers/${path}`, body)]).toEqual([path, { error: "Not from here.", errorKey: "serverError.line.botChange" }]);
+  }
+  expect(await h.post("/api/internal/skill-burgers/run", { name: "email-the-sheet" })).toMatchObject({ ok: true });
+  h.refuse(null);
+  expect(await h.post("/api/internal/skill-burgers/undo", { undo })).toHaveProperty("skill");
 });

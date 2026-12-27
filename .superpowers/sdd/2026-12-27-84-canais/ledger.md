@@ -2,7 +2,7 @@
 
 [Spec](../../../docs/contexts/integracoes-e-servicos/specs/2026-12-27-nucleo-do-modulo-de-canais.md) · [Plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-27-nucleo-do-modulo-de-canais.md) · [ADR 0035](../../../docs/architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [registro](../../../docs/changes/registro/2026-12-27-84.md)
 
-## Passos da exec-84a (P1 a P4)
+## Passos da exec-84a (P1 a P5)
 
 Branch `dev/2026-12-27-84-contrato`.
 
@@ -12,6 +12,7 @@ Branch `dev/2026-12-27-84-contrato`.
 | P2 | feito | `server/messengers/{db,seal}.test.ts` e `server/doctor/checks/secret-modes.test.ts` (módulos ausentes); `server/bot-box/credential-ratchet.test.ts` (a caixa mostrava `messengers-key`, `messengers.db` e o `-wal`); depois, o caso do diário sem banco, que abria sem recusar |
 | P3 | feito | `server/identity/messengers.test.ts` (módulo ausente), `db.test.ts` (sem as tabelas, versão 9), `src/identity/audit-text.test.ts` (evento sem frase) e a versão fixada em `bot-operators.test.ts` e `resource-grants.test.ts` |
 | P4 | feito | `server/identity/messenger-people.test.ts`, `server/messengers/invites.test.ts` e `server/routes/my-messengers.test.ts` (módulos ausentes), a bateria da conexão (sem `link`), `mail-templates.test.ts` (três e-mails a mais) e `audit-text.test.ts`; depois, o convite que voltava a valer com a pessoa reativada. Treze defeitos plantados em cópias: doze derrubaram um teste na primeira vez, e o que passou (convite usado, reapresentado por outra conta da mesma pessoa) ganhou o teste dele |
+| P5 | feito | `server/messengers/{attend,intake}.test.ts` (módulos ausentes); depois, a mudança contada a um bot que nunca teve a mensagem e o nome que vira o texto. Onze defeitos plantados em cópias, cada um derrubou um teste |
 
 ### Decisões dentro do plano
 
@@ -46,5 +47,39 @@ Branch `dev/2026-12-27-84-contrato`.
 - P4: vínculo à mão é recusado sobre o dono ou quem tem permissão acima da de quem vincula, em canal pessoal e para pessoa sem e-mail provado. Sem isso, um administrador falaria como o dono.
 - P4: todo vínculo novo avisa a pessoa por e-mail, e não só o feito à mão (risco “celular perdido” da spec). O aviso na web sai por `tell`, que o P7 liga.
 - P4: o mesmo remetente que reapresenta o convite já usado recebe a mesma resposta, porque uma mensagem pode ser entregue duas vezes. É o que conserta uma queda entre os dois bancos.
-- P4: pedir vínculo não pede a senha de novo. A spec não diz; quem usa um navegador aberto conseguiria vincular o próprio mensageiro, e o e-mail avisa.
+- P4, emenda aprovada pelo Chefe: pedir o código e confirmar o vínculo exigem reautenticação (`messenger.link` no catálogo de ações sensíveis), pelo mesmo mecanismo do token de script. Teste vermelho em `my-messengers.test.ts` e `shared/identity/types.test.ts`. O convite e o vínculo à mão, do administrador, são rotas do P14: convidar pessoa já é ação sensível, e o P14 decide se estes também são.
 - P4: as rotas de `my-messengers.ts` não estão ligadas ao servidor; o P7 as liga com o banco do módulo.
+- P5: `inbox` ganhou a coluna `batch`. Sem ela, uma queda no meio da entrega de várias mensagens juntas voltaria com outra divisão, e o P7 não reconheceria a repetida. Rejeitar a entrega desfaz o grupo; cair a mantém.
+- P5: “mais de 20 por minuto se juntam” conta entregas por conversa. Passadas 20, a conversa espera a mais antiga completar um minuto e entrega tudo o que juntou de uma vez.
+- P5: partes de um álbum, e o que chegou com o canal fora, esperam 1,5 s umas pelas outras, até 30 s. O formato `receive(channel, message, { missed })` foi combinado com a exec-84b.
+- P5: a edição ou exclusão de mensagem já entregue vai à parte, em `changes`, para a conversa mostrar, e só ao bot que a teve.
+- P5: a ordem dono, nome, padrão vale também quando um candidato recusa: passa ao seguinte. Dois bots citados na mesma mensagem não escolhem nenhum.
+- P5: em canal pessoal só o dono é pessoa; qualquer outro é desconhecido, mesmo vinculado.
+- P5: `whoIs` do plano virou `linkedTo` (`who.ts`) mais o `as` de `Attend`, porque a mesma pessoa pode ser conhecida para um bot e desconhecida para outro.
+- P5: o contato é gravado também para quem é vinculado, porque é dele que sai o vínculo à mão e a hora da última recusa.
+- P5: `intake` não confere bloqueio. O P10 o põe no começo de `handle`, antes de código e convite.
+- P5: canal desligado com mensagem à espera ainda entrega; é a saída (P6) que segura a resposta.
+
+## Passo da exec-84b (P13)
+
+Branch `dev/2026-12-27-84-supervisor`.
+
+| Passo | Estado | Teste que falhou primeiro |
+| --- | --- | --- |
+| P13 | feito | `server/messengers/{secrets,pairing,supervisor}.test.ts` e `server/host/messenger-outage.test.ts` (módulos ausentes); `person-inbox.test.ts` (sem `tellOnce` e `over`); `identity/messengers.test.ts` (sem `toTell`); depois, o relógio que ficava armado quando um canal caía junto com a parada do servidor. Dez defeitos plantados em cópias do supervisor derrubaram cada um o seu teste. |
+
+### Decisões dentro do plano
+
+- P13, **correção do plano, decidida pelo Chefe em 2026-12-27:** `server/index.ts` sai do passo, e o P7 liga o supervisor, porque até lá ninguém abre o `messengers.db` em execução. O supervisor entrega cada mensagem com `{ missed }`, verdadeiro quando ela foi escrita antes de a conexão ficar ligada; o P5 junta as marcadas da mesma conversa, e o P7 prova o turno único.
+- P13: a tabela `refusals` guarda a recusa do serviço, também aprovada pelo Chefe. Sem ela, reiniciar o servidor religaria sozinho uma conta banida. Só `connect` a apaga.
+- P13: `connect` só abre canal já ligado no cadastro. Direito, política e campos que não são segredo são do cadastro, e quem chama (P14) os grava antes. A política que desliga canais, a remoção e o bot apagado pedem `disconnect` de cada canal desligado; se ninguém chamar, a conexão aberta segue até cair.
+- P13: credencial nova apaga, de uma vez, a antiga, a sessão, o ponto de busca e a recusa, porque pode ser de outra conta. Ela troca inteira: metade nova com metade antiga é recusada. `connect` sem campo secreto reabre com o que já está guardado.
+- P13: sessão encerrada pelo serviço apaga a sessão e o ponto, e deixa o que alguém digitou.
+- P13: a espera volta a 1 segundo só depois de um minuto ligado. Sem isso, uma conexão que liga e cai na hora seria reaberta a cada segundo.
+- P13: conexão já fechada não alcança mais segredo, ponto nem entrada, para não gravar a sessão velha por cima da credencial nova.
+- P13: o log leva só o tipo do erro e o id do canal, porque o texto do erro pode citar um endereço com o token.
+- P13: `pairingOf` mostra o passo a quem pode conectar o canal (`mayManage`). O passo fica só em memória e é apagado quando vence.
+- P13: os dez minutos contam desde a queda ou desde a abertura, incluído o pareamento que ninguém terminou.
+- P13: a recusa depois do aviso de queda gera um aviso novo e encerra o anterior, porque pede outra ação da pessoa.
+- P13: “avisa uma vez” vale também depois de reiniciar o servidor e depois de a pessoa marcar o aviso como feito: a linha da caixa guarda de que se trata (`about`) até o canal voltar.
+- P13: recebe o aviso quem cadastrou, se ainda pode ver o canal; se não, quem administra canais e o vê. A spec diz “se essa pessoa não está ativa”; quem perdeu a permissão também não poderia agir. De canal pessoal com o dono desativado ninguém é avisado, porque a existência dele é só do dono.
