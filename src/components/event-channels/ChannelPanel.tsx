@@ -4,6 +4,7 @@ import { Pause, Pencil, Play, Trash2, Workflow, X } from "lucide-react";
 
 import type { ChannelLack, ChannelTarget, ChannelView } from "../../../shared/event-channel-view";
 import { StatusMark } from "@/components/automations/parts";
+import { UnconfirmedNotice } from "@/components/automations/UnconfirmedNotice";
 import { cn } from "@/lib/cn";
 import { channelNotes, channelStatus, channelWho, lackText, lastEventLine } from "@/lib/event-channels";
 import { t } from "@/lib/i18n";
@@ -78,6 +79,7 @@ export function ChannelPanel({ channel, advanced, mayExport, botName, asked, onA
           ))}
         </div>
 
+        {channel.unconfirmed && <UnconfirmedNotice id={channel.id} seen={revision} onConfirmed={onChanged} />}
         <button type="button" onClick={onFlow} className="ui-button ui-button-md">{canChange ? <Pencil size={14} aria-hidden="true" /> : <Workflow size={14} aria-hidden="true" />}{t(canChange ? "eventChannels.edit.open" : "eventChannels.edit.look")}</button>
 
         {(mayExport || canChange) && <div className="flex flex-wrap items-start gap-2">

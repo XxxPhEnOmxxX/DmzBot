@@ -39,6 +39,8 @@ export interface AppTrigger {
   /** Server mode: the key of the person it belongs to. */
   createdBy?: string;
   pausedReason?: AutomationPause;
+  /** Server mode: its words came through a messenger or from outside, and its author has not confirmed them on the web. */
+  unconfirmed?: true;
   id: string;
   name: string;
   prompt: string;

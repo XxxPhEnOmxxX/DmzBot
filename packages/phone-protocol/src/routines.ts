@@ -191,6 +191,8 @@ export interface Routine {
   /** Server mode: the key of the person it belongs to. */
   createdBy?: string;
   pausedReason?: AutomationPause;
+  /** Server mode: its words came through a messenger or from outside, and its author has not confirmed them on the web. */
+  unconfirmed?: true;
   /** Server mode: the rest of a person's stopped turn, which the server set up; it takes no routines.create. */
   continuation?: true;
   id: string;

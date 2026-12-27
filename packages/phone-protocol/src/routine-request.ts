@@ -104,6 +104,8 @@ export interface RoutineRequestSnapshot extends RoutineRequestDefinition {
   target?: "room-goal";
   groupId?: string;
   resultsThreadId?: string;
+  /** Its words waited for its author, and do again once restored. */
+  unconfirmed?: true;
 }
 
 /** Written on a card whose change applied without a person (the bot's own
@@ -134,6 +136,8 @@ export interface RoutineRequestCardData {
   operation: RoutineRequestOperation;
   /** Server mode: the key of who asked for the turn that proposed it, whose a routine it makes is. */
   askedBy?: string;
+  /** Server mode: words that came through a messenger or from outside asked for it, so its author confirms it on the web. */
+  unconfirmed?: true;
   /** Server mode: the server itself set this up to finish a stopped turn. */
   continuation?: true;
   /** The conversation had read outside content, so the change waits on this card (server/risk-gate.ts). */

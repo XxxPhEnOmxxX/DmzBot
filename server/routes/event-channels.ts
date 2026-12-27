@@ -95,10 +95,11 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
   }
 
   const card = (channel: Channel, asks: RequestedChange, lines: ApprovalLine[], leftOut: ChannelLack[] = []) => channelCard({ asks, lines }, channel, names, { sharing: sharingWith(channels, channel.id), leftOut });
-  /** Whoever says yes says it to this revision. */
-  function approved(channel: Channel, asks: RequestedChange, yes: boolean | undefined, without: ChannelLack[] = []): void {
+  /** Whoever says yes says it to this revision. True when there was something to say yes to. */
+  function approved(channel: Channel, asks: RequestedChange, yes: boolean | undefined, without: ChannelLack[] = []): boolean {
     const lines = needsCard(channel, asks);
     if (lines.length && yes !== true) throw conflict({ confirm: card(channel, asks, lines, without), ...(without.length ? { leftOut: withSteps(channel.flow, without) } : {}) });
+    return lines.length > 0;
   }
 
   function turn(channel: Channel, to: ChannelTarget, person: string, yes: boolean | undefined): void {
@@ -110,8 +111,9 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
     }
     const lacks = ready(channel, person, to);
     if (lacks.length) throw conflict({ lacks: withSteps(channel.flow, lacks) });
-    approved(channel, { turnOn: to === "on" ? "on" : "watch" }, yes, to === "on" ? leftOut(channel, person) : []);
+    const shown = approved(channel, { turnOn: to === "on" ? "on" : "watch" }, yes, to === "on" ? leftOut(channel, person) : []);
     void wake.applied(channels.setState(channel.id, to, undefined, to === "on" ? person : undefined));
+    if (shown && to === "on") channels.confirm(channel.id, channel.revision, person);
     if (to === "on") wake.turnedOn(channel.id);
     const tool = mcpToolOf(channel);
     if (tool) toolTaken(channel.id, tool);
@@ -127,7 +129,7 @@ export function createEventChannelRoutes({ channels, query, ready, leftOut, ingr
   /** The one way a change of content is written: over the revision `channel` was read at. The yes is the caller's to ask. */
   function save(channel: Channel, after: ChannelContent, person: string): void {
     holds(channel, after, person);
-    channels.revise(channel.id, channel.revision, { ...after, by: person });
+    channels.revise(channel.id, channel.revision, { ...after, by: person, unconfirmed: false });
     void wake.applied({ cancelled: [] });
     const tool = channel.state === "on" || channel.state === "watching" ? mcpToolOf(after) : null;
     if (tool && !isDeepStrictEqual(tool, mcpToolOf(channel))) toolTaken(channel.id, tool);

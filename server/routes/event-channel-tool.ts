@@ -13,6 +13,7 @@ import { joinSamples, type Sample, sampleOf } from "../event-channels/sample.ts"
 import type { EventChannels } from "../event-channels/store.ts";
 import type { ChannelTurn, EventChannelCards } from "../host/event-channel-cards.ts";
 import type { ChannelAsker, ChannelViews } from "../host/event-channel-view.ts";
+import { WAITS_FOR_CONFIRMATION } from "../host/unconfirmed-words.ts";
 import { PASS, type RouteHandler } from "./pass.ts";
 
 export const EVENT_CHANNEL_TOOL_PATH = "/api/internal/event-channel";
@@ -32,6 +33,8 @@ export interface EventChannelToolTurn {
   thread: string;
   room: boolean;
   outside: boolean;
+  /** What it writes waits for that person on the web. */
+  unconfirmed?: boolean;
   /** Whether it is still running. */
   active(): boolean;
   readBody(): Promise<unknown>;
@@ -127,7 +130,8 @@ export function createEventChannelTool({ channels, requests, views, cards }: Eve
 
   async function run(sent: z.infer<typeof shape>, turn: EventChannelToolTurn): Promise<string> {
     const who = { person: turn.person, thread: turn.thread }, { action, edits = [], events = [] } = sent;
-    const asker: ChannelTurn = { person: turn.person, bot: turn.bot.id, thread: turn.thread, outside: turn.outside, ...(turn.room ? { from: { botId: turn.bot.id, name: turn.bot.name, color: turn.bot.color } } : {}) };
+    const waits = turn.unconfirmed ? ` ${WAITS_FOR_CONFIRMATION}` : "";
+    const asker: ChannelTurn = { person: turn.person, bot: turn.bot.id, thread: turn.thread, outside: turn.outside, ...(turn.unconfirmed ? { unconfirmed: true as const } : {}), ...(turn.room ? { from: { botId: turn.bot.id, name: turn.bot.name, color: turn.bot.color } } : {}) };
     /** The channel asked about, or null without an id. */
     const seen = (): Channel | null => {
       if (sent.channel_id === undefined) return null;
@@ -189,12 +193,12 @@ export function createEventChannelTool({ channels, requests, views, cards }: Eve
         if (!edits.length) throw new Refused(400, "action=change needs edits. Use action=guide to see how they are written.");
         if (channel) {
           const revision = at(channel), outcome = await cards.ask(asker, channel.id, { change: channel }, () => requests.change(asker, { channel: channel.id, revision, edits: wanted }), touched(edits));
-          return told(outcome, outcome.is === "done" ? `Saved. The channel is at revision ${outcome.revision}.` : "");
+          return told(outcome, outcome.is === "done" ? `Saved. The channel is at revision ${outcome.revision}.${waits}` : "");
         }
         const outcome = requests.change(asker, { edits: wanted });
         const made = outcome.is === "done" ? channels.get(outcome.channel) : null;
         if (made) cards.receipt(asker, made, "create", { revision: made.revision }, "");
-        return told(outcome, made ? `Made channel ${made.id}, at revision ${made.revision}. It is off: try it with action=test, then ask with action=turn_on.` : "");
+        return told(outcome, made ? `Made channel ${made.id}, at revision ${made.revision}. It is off: try it with action=test, then ask with action=turn_on.${waits}` : "");
       }
       case "turn_on": {
         const channel = needed(), { mode } = sent;
