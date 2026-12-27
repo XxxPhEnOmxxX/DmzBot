@@ -63,12 +63,12 @@ describe("GET /api/studio", () => {
   });
 
   it("refuses a script token and whoever is no person", async () => {
-    for (const auth of [session({ token: { scopes: [] } }), session({ userId: undefined }), { kind: "turn" } as unknown as RequestAuth]) expect(await setup().get(auth)).toMatchObject({ status: 403 });
+    for (const auth of [session({ token: { scopes: [] } }), session({ userId: undefined }), { kind: "turn" } as unknown as RequestAuth]) expect(await setup().get(auth)).toMatchObject({ status: 403, body: { errorKey: "serverError.identity.forbidden" } });
   });
 
   it("answers its own path and method alone", async () => {
     expect(await setup().raw(session(), {}, "/api/studio/else")).toBe(PASS);
-    expect(await setup().raw(session(), {}, "/api/studio", "PUT")).toMatchObject({ status: 405 });
+    expect(await setup().raw(session(), {}, "/api/studio", "PUT")).toBe(PASS);
   });
 
   it("names each family that could not be read, and gives the rest", async () => {
