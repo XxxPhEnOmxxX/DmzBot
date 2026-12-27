@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { LOCAL_APP_ID } from "../../shared/local-apps.ts";
 import type { AppDocs } from "../app-docs.ts";
 import { writeFileAtomic } from "../atomic.ts";
+import { shownError } from "../user-errors.ts";
 import type { LocalAppRecord, LocalAppsStore } from "./store.ts";
 
 /** A sample app every computer and Cloud starts with. Its id never changes: removing it is remembered by that id. */
@@ -67,7 +68,7 @@ export function readRemovedStarters(dataDir: string): Set<string> | null {
  * removals): a removal that isn't remembered would come back at the next start. */
 export function rememberRemovedStarter(dataDir: string, id: string): void {
   const removed = readRemovedStarters(dataDir);
-  if (!removed) throw new Error("The removed starter apps can't be read, so this one can't be removed for good.");
+  if (!removed) throw shownError("The removed starter apps can't be read, so this one can't be removed for good.");
   if (removed.has(id)) return;
   mkdirSync(dataDir, { recursive: true });
   writeFileAtomic(removedStartersFile(dataDir), JSON.stringify({ version: 1, ids: [...removed, id] }), { mode: 0o600 });
