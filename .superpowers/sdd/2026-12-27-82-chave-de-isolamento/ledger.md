@@ -174,9 +174,9 @@ Varredura de 2026-12-27 pelas rotas `/api/internal/*`. “Provado” é chamada 
 | `propose_team_setup` com `soul` ou `soulAppend` | fechado nesta entrega; provado |
 | Trabalho repassado a outro bot (`coordinate_bots`) | estava **aberto** a partir de contato e grupo: o colega mudou o próprio perfil. Fechado nesta entrega; provado |
 | Conversa que o próprio bot abre (`start_thread`) | fechado: a chamada é recusada antes, por falta de permissão; provado |
-| **Trabalho repassado para uma sala** (`coordinate_bots` com `group_id`) | **aberto**, de item e de contato: na sala, o colega gravou a frase em `soul` e, com `propose_team_memory`, na memória do grupo; provado |
+| Trabalho repassado para uma sala (`coordinate_bots` com `group_id`) | estava **aberto**: na sala, o colega gravou a frase em `soul` e, com `propose_team_memory`, na memória do grupo. Fechado em 2026-12-27, nas três origens; provado |
 | Mural da sala (`manage_room` com `set_bulletin`, ou com `create` e mural), lido como instrução por todos os bots dela | estava **aberto** nas três origens. Fechado em 2026-12-27; provado |
-| `post_to_room` | mesmo risco da sala, se o mandato deixar enviar; lido |
+| `post_to_room` | não acorda ninguém, nem com menção. Num turno seguinte, pedido por uma pessoa na sala, mudar `soul` virou cartão à espera do sim dela; provado, de item e de contato. A memória do grupo nesse turno não foi testada |
 | `create_bot` | fechado num grupo sem pessoa na conversa; provado. Bot que não é de grupo não foi testado |
 | Contexto e padrões do grupo ou da empresa (plano `org`) | fechado sem pessoa na conversa; em contato e grupo, sempre; provado |
 | `app_settings` (`soul` e regras de todos os bots) | fechado: só na conversa privada de quem pede; provado |
@@ -188,6 +188,58 @@ Varredura de 2026-12-27 pelas rotas `/api/internal/*`. “Provado” é chamada 
 | `trigger` (instruções de uma rotina nova) | segue o mandato; não muda o bot, mas cria trabalho com texto do evento; lido. Mesma família do achado da exec-84a na 84 (rotina alterada pelo mensageiro), que está em decisão do usuário |
 | `skill_manage` e `workflow_edit` | recusados em contato e grupo; em item seguem o mandato, por decisão |
 | `SOUL.md` pelo sistema de arquivos | fechado: o arquivo é cópia, e a diferença é mostrada, nunca aplicada; lido |
+
+### Desenho: trabalho de uma linha repassado para uma sala (aprovado pelo Chefe, com a mudança do despertar abaixo)
+
+**Problema.** `line-writes.ts` pergunta de quem é a *conversa*. Na sala, a conversa é da sala, e o trabalho que veio da linha deixa de ser reconhecido.
+
+**Como a origem viaja.** Ela já viaja. Cada trabalho do coordenador guarda a raiz (`rootId`), em `runtime.db`, e a raiz é o turno que começou tudo, com a conversa do canal em `threadId`. Isso vale a qualquer distância, inclusive da sala para outro bot, e continua depois de um reinício. `turn-actor.ts` (`chainOrigin`) já segue essa mesma raiz para saber por quem o trabalho age. Nada novo é gravado.
+
+**Onde é consultada.** As funções de `line-writes.ts` passam a receber o turno, e não só a conversa. A linha é a da conversa; se não houver, a da conversa da raiz do trabalho em curso (`roomHandoffId ?? generation`, a chave que `coordinate_bots` já usa). As regras não mudam: `soul`, memória comum e mural fechados em toda linha; perfil, skills, fluxos e plano de equipe fechados em contato e grupo. Se a conversa da raiz não existe mais, o turno conta como de contato: o que não se sabe fica fechado.
+
+**O que muda no coordenador.** Nada: nem tabela, nem tipo, nem fila. Só a leitura que `coordinator.node(id)` já oferece. Mudam `line-writes.ts`, as chamadas dele em `server/index.ts` e `refusesEdit` em `server/skill-burger/runs.ts`.
+
+**Efeito na sala.** Vale por turno, não pela sala: quem conversa ali continua podendo pedir mudanças ao mesmo bot.
+
+**`post_to_room`.** Fica como está. O recado não acorda ninguém e já leva a marca de conteúdo de fora (ADR 0022), que põe a mudança num cartão para a pessoa.
+
+**Alternativas recusadas.** Marcar a sala como de fora fecharia a sala para todos, por muito tempo. Gravar a linha em cada trabalho repetiria o que a raiz já diz e mudaria o formato do coordenador.
+
+**A confirmar com teste vermelho antes do código:**
+
+1. o repasse para a sala, nas três origens: `soul`, memória do grupo e mural;
+2. da sala para um terceiro bot;
+3. o turno retomado por espera, por resposta de pessoa e por reinício;
+4. a conversa que o bot abre (`start_thread`) e o despertar de uma demanda da 81, se nascem com raiz nova. Se nascerem, a origem se perde ali e o desenho volta ao Chefe;
+5. a memória do grupo no turno pedido por uma pessoa depois de um `post_to_room`.
+
+### Sala: o que a sondagem mostrou antes do código (2026-12-27)
+
+Motor falso, linha de contato, mandato de gravar, enviar e dar acesso. Sondagem temporária, sem código de produção.
+
+| Caminho a partir da sala | Resultado |
+| --- | --- |
+| Repasse à sala e da sala a um terceiro bot (`start_thread` para outro bot) | a raiz continua a da linha. O furo segue aberto: `soul` aplicado na hora nos dois, e memória comum aplicada na hora no terceiro |
+| `start_thread` para si mesmo, com ou sem retorno | recusado (409) na sala e no terceiro bot |
+| `check_back` | recusado (403) na sala e no terceiro bot |
+| `waits` na sala | recusado (403) |
+| **Despertar da demanda do trabalho repassado** (chave `singleLine` ligada só no teste) | **a origem se perde**: raiz nova na conversa da sala ou do colega. `soul` e memória comum foram recusados (403), mas por falta de permissão de quem age, não por ser de uma linha |
+
+A demanda usada no despertar foi copiada da demanda real do repasse e posta como vencida; a cópia guarda a execução original.
+
+**Turno de uma pessoa que lê o recado de `post_to_room`** (linha de contato): memória comum, `title` e skill ficam pendentes num cartão; mural e memória do próprio bot respondem 409, com cartão. Nada foi aplicado direto. `soul` virou cartão na sondagem anterior. Esquecer uma memória comum não foi provado, porque a busca não achou a entrada.
+
+**Proposta para o despertar, à espera do Chefe.** Quando a raiz continua uma demanda aberta por outra execução, a origem é a raiz da primeira execução dessa demanda, repetindo até chegar a uma raiz que abriu a própria demanda. Com várias demandas no mesmo turno, vale a regra mais fechada. Se a execução não existe mais, conta como contato, salvo se a demanda diz que nasceu do pedido de uma pessoa. Só leitura; nada novo é gravado. Os vínculos entre demandas não servem de prova de origem. Falta provar se o turno de uma pessoa pode continuar uma demanda vinda de linha: nele, a regra não pode fechar o pedido dela.
+
+**Decisão do Chefe (2026-12-27).** A proposta acima não foi adotada: a demanda guarda a linha de origem quando nasce (`rootLine`, feito pela exec-81a na 81, #888), e o despertar lê dali. Demanda sem o campo conta como contato.
+
+**Como ficou.** `server/host/turn-line.ts` responde de que linha é um turno e serve a quem mais precisar. Entre a linha da conversa, a da raiz e a da demanda, vale a mais fechada. Registro de linha que não existe mais passou a contar como contato; antes, skill e perfil ficavam abertos nesse caso.
+
+**O que o e2e não prova sozinho.** Depois de um reinício e no turno despertado, a falta de permissão de quem age recusa antes da regra da linha. O e2e aceita as duas recusas; a regra em si está provada em `turn-line.test.ts`, com o coordenador real reaberto do disco, e o campo da demanda é conferido no e2e, lido do banco do servidor.
+
+**Para o P6 da 81.** `rootLineOf` devolve `undefined` quando nenhuma demanda diz a linha, como numa rotina comum, e a regra não fecha nesse caso. Se a demanda sumir durante um turno despertado, ele também cai aí. A marca de turno despertado, que chega no P6, é o que permite fechar isso; e o e2e do despertar deve então exigir a recusa da linha.
+
+**`trigger`.** De item e de contato, criar webhook com o texto do evento foi aceito (201), ligado e em nome do autor do canal, sem mandato e sem devolver o endereço ao bot. Rotina com horário não foi provada: o corpo do teste estava errado.
 
 ### Achados fora do passo
 
