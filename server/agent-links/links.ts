@@ -118,14 +118,20 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
       return write({ ...next, state: stateOf(next) }, person, "agents.link-approved", now);
     }),
 
-    /** Narrowing is either side's, at once. Anything else is the granting side's, and the admin looks again. */
+    /** Narrowing is either side's, at once. Anything else is the granting side's, and the admin looks again. On a link
+     * whose grantor lost the authority, another who widens it starts from nothing that one released, as in `accept`. */
     change: (actor: string | null, id: string, over: Partial<LinkTermsInput>): LinkResult => onLink(actor, id, (link, person, now) => {
       const granting = grants(facts, person, link.to);
       if (!granting && !controls(facts, person, link.from)) return no("not-yours");
-      const terms = termsFrom({ ...termsOf(link), ...over }, now);
+      let terms = termsFrom({ ...termsOf(link), ...over }, now);
       if (!terms) return no("invalid");
       let next: AgentLink = { ...link, ...terms };
       if (!onlyNarrows(link, next)) {
+        if (link.grantedBy !== person && lostGrant(link, facts)) {
+          terms = termsFrom({ ...termsOf(link), mode: "requester", released: {}, ...over }, now);
+          if (!terms) return no("invalid");
+          next = { ...link, ...terms };
+        }
         if (!granting) return no("not-yours");
         if (forbidden(link)) return no("policy");
         if (!facts.holds(person, terms.released)) return no("not-held");
