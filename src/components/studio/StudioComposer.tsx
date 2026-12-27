@@ -27,7 +27,7 @@ const NOBODY: readonly string[] = [];
 
 /** The button, the message bar and the summary of what was sent, over the map. `bots` are those given, with the ones the
  * message goes to marked; `close` is there while the bar is, for useEscapeLayers. */
-export function useStudioTalk({ who, shown, chatOpen, tree, selected, list, bots, onOpen }: {
+export function useStudioTalk({ who, shown, chatOpen, tree, chosen, onTake, list, bots, onOpen }: {
   /** Whose the draft and the messages are. */
   who: string;
   /** The map is on the screen, not under the conversation. */
@@ -35,20 +35,18 @@ export function useStudioTalk({ who, shown, chatOpen, tree, selected, list, bots
   /** A conversation is open beside it: Escape is that conversation's, but for the bar's own field. */
   chatOpen: boolean;
   tree: StudioTree;
-  /** The key of the place selected. */
-  selected: string | null;
+  /** The keys of the places selected. */
+  chosen: readonly string[];
+  /** Takes a place out of the selection, by node id. */
+  onTake: (id: string) => void;
   list: readonly Bot[];
   bots: ReadonlyMap<string, BotShow>;
   onOpen: (botId: string) => void;
 }) {
   const [open, setOpen] = useState(false), [targets, setTargets] = useState(NOBODY);
   const sent = useStudioSend(who), opener = useRef<HTMLButtonElement>(null), back = useRef(false);
-  const node = selected === null ? undefined : tree.nodes.get(selected), id = node?.id, name = node?.name;
-  const at = useMemo(() => (id === undefined || name === undefined ? null : { id, name }), [id, name]);
-  // A click on the map that lets go of the selection takes nothing from what is being written.
-  const [kept, setKept] = useState(at);
-  if (kept !== at && (at || !open)) setKept(at);
-  const place = at ?? (open ? kept : null);
+  // A node can be selected in more than one place.
+  const places = useMemo(() => [...new Map(chosen.flatMap((key) => { const node = tree.nodes.get(key); return node ? [[node.id, { id: node.id, name: node.name }] as const] : []; })).values()], [tree, chosen]);
   const teams = useMemo(() => [...botsUnder(tree)].flatMap(([key, held]): Team[] => {
     const unit = tree.nodes.get(key)!;
     return unit.kind === "unit" ? [{ key, name: unit.name, botIds: [...held].flatMap((one) => parseNodeId(one)?.id ?? []) }] : [];
@@ -71,17 +69,27 @@ export function useStudioTalk({ who, shown, chatOpen, tree, selected, list, bots
     return next;
   }, [bots, targets, lit]);
 
-  const chosen = place && parseNodeId(place.id), talks = chosen?.kind === "bot" && list.some((bot) => bot.id === chosen.id && !bot.hidden && canChat(bot));
+  const talking = useMemo(() => { const talks = talkable(list); return places.filter(({ id }) => talks(id)); }, [places, list]);
+  const [one, another] = talking.length ? talking : places;
+  const label = !one ? t("studio.talk.open")
+    : !another ? t(talking.length ? "studio.talk.to" : "studio.talk.about", { name: one.name })
+    : talking.length ? t("studio.talk.toMany", { count: talking.length }) : t("studio.talk.aboutMany", { count: places.length });
   const element = <div className="pointer-events-none absolute inset-x-3.5 bottom-[18px] z-20 flex flex-col items-center gap-2 *:pointer-events-auto">
     {sent.told && <div className="w-full max-w-[560px]"><SendSummary sends={sent.sends} bots={list} onAgain={sent.again} onOpen={onOpen} onClose={sent.close} /></div>}
-    {open ? <StudioComposer draftId={`studio:${who}`} place={place} list={list} teams={teams} onTargets={setTargets} onClose={() => setOpen(false)} onLeave={close}
+    {open ? <StudioComposer draftId={`studio:${who}`} places={places} onTake={onTake} list={list} teams={teams} onTargets={setTargets} onClose={() => setOpen(false)} onLeave={close}
       onSend={(botIds, text) => { sent.send(botIds, list, text); if (botIds.length === 1) onOpen(botIds[0]!); }} />
       : <button ref={opener} type="button" data-studio-talk onClick={() => setOpen(true)} className="popover-surface flex h-10 max-w-[min(320px,100%)] items-center gap-2 rounded-full border border-hairline bg-menu px-4 text-[13px] font-medium text-ink hover:bg-menu-hover">
         <MessageCircle size={16} aria-hidden className="shrink-0" />
-        <span className="truncate">{!place ? t("studio.talk.open") : t(talks ? "studio.talk.to" : "studio.talk.about", { name: place.name })}</span>
+        <span className="truncate">{label}</span>
       </button>}
   </div>;
-  return { bots: marked, close: open && shown && !chatOpen ? close : undefined, element };
+  return { bots: marked, open, close: open && shown && !chatOpen ? close : undefined, element };
+}
+
+/** Whether a node is a bot the person talks to. */
+function talkable(list: readonly Bot[]): (id: string) => boolean {
+  const ids = new Set(list.filter((bot) => !bot.hidden && canChat(bot)).map((bot) => nodeId("bot", bot.id)));
+  return (id) => ids.has(id);
 }
 
 const listed = (names: readonly string[]) => new Intl.ListFormat(activeLocale(), { type: "conjunction" }).format(names);
@@ -96,9 +104,10 @@ function whereTo({ botIds, why, lead }: SendTarget, list: readonly Bot[]): strin
   return t("studio.talk.goesToMany", { names: some.join(", ") + (more ? ` ${t("mapComposer.andMore", { count: more })}` : "") });
 }
 
-function StudioComposer({ draftId, place, list, teams, onTargets, onClose, onLeave, onSend }: {
+function StudioComposer({ draftId, places, onTake, list, teams, onTargets, onClose, onLeave, onSend }: {
   draftId: string;
-  place: Place | null;
+  places: readonly Place[];
+  onTake: (id: string) => void;
   list: readonly Bot[];
   teams: readonly Team[];
   /** The bots it goes to as it is written. */
@@ -111,11 +120,9 @@ function StudioComposer({ draftId, place, list, teams, onTargets, onClose, onLea
   const viewer = useViewerEmail(), sendKey = useSendKey();
   const [text, setText] = useDraft(draftId), [caret, setCaret] = useState(text.length);
   const [dismissedAt, setDismissedAt] = useState<number | null>(null), [highlight, setHighlight] = useState(0);
-  const [taken, setTaken] = useState<ReadonlySet<string>>(new Set());
   const root = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), menu = useRef<HTMLDivElement>(null);
 
-  const selection = useMemo(() => (place && !taken.has(place.id) ? [place] : []), [place, taken]);
-  const target = useMemo(() => sendTarget(text, selection, list, viewer, { teams }), [text, selection, list, viewer, teams]);
+  const target = useMemo(() => sendTarget(text, places, list, viewer, { teams }), [text, places, list, viewer, teams]);
   const going = target.botIds.join(",");
   useEffect(() => { onTargets(going ? going.split(",") : NOBODY); }, [going, onTargets]);
   useEffect(() => () => onTargets(NOBODY), [onTargets]);
@@ -162,23 +169,24 @@ function StudioComposer({ draftId, place, list, teams, onTargets, onClose, onLea
       ? await api<{ stop?: unknown }>("/api/stop-line", { method: "POST", body: JSON.stringify({ text: words }) }).then((answer) => answer.stop === true, () => null)
       : false;
     if (stop === false) return onSend(target.botIds, about.length ? `${t("studio.talk.aboutText", { names: listed(about) })}\n${message}` : message);
-    const each = sendTarget(text, selection, list, viewer, { teams, stop: true });
+    const each = sendTarget(text, places, list, viewer, { teams, stop: true });
     onSend(each.botIds, stop && each.text ? each.text : message);
   };
 
-  const untake = (id: string) => { setTaken(new Set(taken).add(id)); input.current?.focus(); };
+  const take = (id: string) => { onTake(id); input.current?.focus(); };
+  const chips = target.why === "tagged" ? [] : target.why === "main" ? places : places.filter(({ id }) => target.botIds.includes(parseNodeId(id)?.id ?? ""));
   const moved = (event: { target: EventTarget }) => setCaret((event.target as HTMLTextAreaElement).selectionStart ?? 0);
   const [stranger] = picking || unmatched !== null ? [] : target.unknown;
   return <div ref={root} data-studio-composer onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented && !imeComposing(event.nativeEvent)) { event.preventDefault(); onLeave(); } }}
     className="popover-surface relative w-full max-w-[560px] rounded-2xl border border-hairline bg-composer px-3 py-2">
     <MentionMenu listRef={menu} motion={motion} choices={choices} highlight={highlight} onPick={pick} onHighlight={setHighlight} unmatched={unmatched} />
-    {place && !taken.has(place.id) && target.why !== "tagged" && <div data-studio-about className="flex items-center gap-1.5 px-1 pb-1 text-[12px] leading-4 text-ink-secondary">
+    {chips.length > 0 && <div data-studio-about className="flex max-h-[104px] flex-wrap items-center gap-1.5 overflow-y-auto px-1 pb-1 text-[12px] leading-4 text-ink-secondary">
       {t(target.why === "selected" ? "studio.talk.chipTo" : "studio.talk.chipAbout")}
-      <span className="flex min-w-0 items-center rounded-full bg-ink/[0.08] ps-2.5 text-ink">
-        <span title={place.name} className="truncate"><bdi>{place.name}</bdi></span>
-        <button type="button" aria-label={t("studio.talk.takeOff", { name: place.name })} title={t("studio.talk.takeOff", { name: place.name })} onClick={() => untake(place.id)}
+      {chips.map(({ id, name }) => <span key={id} className="flex min-w-0 max-w-full items-center rounded-full bg-ink/[0.08] ps-2.5 text-ink">
+        <span title={name} className="truncate"><bdi>{name}</bdi></span>
+        <button type="button" aria-label={t("studio.talk.takeOff", { name })} title={t("studio.talk.takeOff", { name })} onClick={() => take(id)}
           className="flex size-6 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:text-ink touch:size-10"><X size={12} aria-hidden /></button>
-      </span>
+      </span>)}
     </div>}
     <div className="flex items-end gap-2">
       <MentionTextarea inputRef={input} peers={peers} everyone aria-label={t("studio.talk.label")} placeholder={t("studio.talk.placeholder")} dir="auto" rows={1} value={text}

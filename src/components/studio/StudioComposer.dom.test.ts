@@ -29,10 +29,10 @@ const keyOf = (id: string) => tree.places.get(id)![0]!;
 const bot = (id: string, name: string, more: Partial<Bot> = {}) => ({ id, name, threadId: `${id}-1`, color: "green", unread: false, busy: false, title: "", description: "", notifications: true, messages: [], modelSelection: { instanceId: "t", model: "m" }, ...more }) as Bot;
 const mine = bot("mine", "Assistente", { defaultBot: { person: "p_ana" } } as Partial<Bot>);
 
-let container: HTMLDivElement, root: Root, selected: string | null, shown: boolean, chatOpen: boolean, who: string, marked: ReadonlyMap<string, BotShow>;
+let container: HTMLDivElement, root: Root, chosen: string[], shown: boolean, chatOpen: boolean, who: string, marked: ReadonlyMap<string, BotShow>;
 const opened = vi.fn(), unselected = vi.fn();
 function Page() {
-  const talk = useStudioTalk({ who, shown, chatOpen, tree, selected, list: state.bots, bots: new Map(state.bots.map((one) => [`bot:${one.id}`, { bot: one, state: "ready" as const }])), onOpen: opened });
+  const talk = useStudioTalk({ who, shown, chatOpen, tree, chosen, onTake: (id: string) => { chosen = chosen.filter((key) => tree.nodes.get(key)!.id !== id); draw(); }, list: state.bots, bots: new Map(state.bots.map((one) => [`bot:${one.id}`, { bot: one, state: "ready" as const }])), onOpen: opened });
   marked = talk.bots;
   useEscapeLayers({ bar: talk.close, selection: unselected });
   return h("div", null, h("button", { id: "map" }), talk.element);
@@ -50,9 +50,11 @@ const type = (text: string) => flushSync(() => {
   field().setSelectionRange(text.length, text.length);
   field().dispatchEvent(new Event("input", { bubbles: true }));
 });
-const open = (id: string | null = null) => { selected = id && keyOf(id); draw(); click(opener()); };
+const choose = (...ids: string[]) => { chosen = ids.map(keyOf); draw(); };
+const open = (...ids: string[]) => { choose(...ids); click(opener()); };
 type Sent = Extract<Action, { type: "send" }>;
 const sends = () => dispatch.mock.calls.map(([action]) => action).filter((action): action is Sent => action.type === "send");
+const chips = () => [...container.querySelectorAll("[data-studio-about] bdi")].map((chip) => chip.textContent);
 const lines = () => [...container.querySelectorAll<HTMLElement>("[data-studio-send-line]")].map((line) => [line.dataset.studioSendLine, line.dataset.state]);
 const go = async (text: string) => { type(text); click(sendButton()); await settle(); };
 
@@ -60,7 +62,7 @@ let person = 0;
 beforeEach(() => {
   setLocale("en");
   localStorage.clear();
-  who = `ana-${++person}`; viewer = "p_ana"; selected = null; shown = true; chatOpen = false;
+  who = `ana-${++person}`; viewer = "p_ana"; chosen = []; shown = true; chatOpen = false;
   stopLine = async () => ({ stop: false });
   for (const mock of [dispatch, opened, unselected, asked]) mock.mockReset();
   state = { ...initialState, bots: [mine, bot("led", "Conciliador"), bot("rev", "Revisora"), bot("shop", "Oficina"), bot("aud", "Auditor", { yourAccess: "view" } as Partial<Bot>)] };
@@ -83,7 +85,7 @@ describe("opening and closing", () => {
 
   it("names what is selected on the button", () => {
     for (const [id, label] of [["bot:led", "Talk to Conciliador"], ["unit:pay", "Talk about Contas a pagar"], ["bot:aud", "Talk about Auditor"]] as const) {
-      selected = keyOf(id); draw();
+      choose(id);
       expect(opener()!.textContent).toBe(label);
     }
   });
@@ -132,7 +134,7 @@ describe("who it goes to", () => {
   it("says it before it is sent: the person's own, then the selected, then the tagged", async () => {
     open();
     expect(goesTo()).toBe("Goes to Assistente, your main bot");
-    selected = keyOf("bot:led"); draw();
+    choose("bot:led");
     expect(goesTo()).toBe("Goes to Conciliador");
     type("@Revisora e @Oficina ");
     expect(goesTo()).toBe("Goes to Revisora, Oficina, each in its own chat");
@@ -145,18 +147,46 @@ describe("who it goes to", () => {
     expect($("[data-studio-about]")!.textContent).toContain("Contas a pagar");
     await go("O que falta?");
     expect(sends()).toMatchObject([{ botId: "mine", text: "About Contas a pagar:\nO que falta?" }]);
-    click(opener()); click($("[data-studio-about] button"));
+    open("unit:pay"); click($("[data-studio-about] button"));
     expect($("[data-studio-about]")).toBeNull();
     expect(document.activeElement).toBe(field());
     await go("E agora?");
     expect(sends()[1]).toMatchObject({ botId: "mine", text: "E agora?" });
   });
 
-  it("keeps what it is about when a click on the map lets go of the selection, until it closes", () => {
-    open("unit:pay"); type("O que falta?"); selected = null; draw();
-    expect($("[data-studio-about]")!.textContent).toContain("Contas a pagar");
-    press("Escape");
-    expect(opener()!.textContent).toBe("Talk to a bot");
+  it("goes to every bot selected, and one taken off gets nothing", async () => {
+    choose("bot:led", "bot:rev", "bot:shop");
+    expect(opener()!.textContent).toBe("Talk to 3 bots");
+    click(opener());
+    expect(goesTo()).toBe("Goes to Conciliador, Revisora, Oficina, each in its own chat");
+    expect(chips()).toEqual(["Conciliador", "Revisora", "Oficina"]);
+    click($("[aria-label='Take Revisora off']"));
+    expect(chips()).toEqual(["Conciliador", "Oficina"]);
+    expect(document.activeElement).toBe(field());
+    await go("Qual o estado da versão?");
+    expect(sends().map(({ botId, text }) => [botId, text])).toEqual([["led", "Qual o estado da versão?"], ["shop", "Qual o estado da versão?"]]);
+    expect(lines().map(([id]) => id)).toEqual(["led", "shop"]);
+  });
+
+  it("goes to the tagged, over all that is selected", async () => {
+    open("bot:led", "bot:rev"); await go("@Oficina bom dia");
+    expect(sends().map(({ botId }) => botId)).toEqual(["shop"]);
+  });
+
+  it("with bots and other things selected goes to the bots, and shows only them", () => {
+    choose("unit:pay", "bot:led", "bot:aud", "bot:rev");
+    expect(opener()!.textContent).toBe("Talk to 2 bots");
+    click(opener());
+    expect(chips()).toEqual(["Conciliador", "Revisora"]);
+  });
+
+  it("with several things that are no bots takes all their names, each once", async () => {
+    choose("unit:pay", "bot:aud", "unit:pay");
+    expect(opener()!.textContent).toBe("Talk about 2 items");
+    click(opener());
+    expect(chips()).toEqual(["Contas a pagar", "Auditor"]);
+    await go("O que falta?");
+    expect(sends()).toMatchObject([{ botId: "mine", text: "About Contas a pagar and Auditor:\nO que falta?" }]);
   });
 
   it("sends a stop as it was written, without the names, so that it still stops", async () => {
