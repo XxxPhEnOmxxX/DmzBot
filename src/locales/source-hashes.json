@@ -7640,7 +7640,7 @@
       "audit.event.agents.operator-revoked.bot": "f3369693ba857c5ff0d74c3a707584c49c06e52e454e32df78866e9112698452",
       "audit.event.agents.line-skill-undone": "1b08decd7127d1e757bddd2af7397f22a55e6dab17c2d53b8d43ea8d0142a5d4",
       "serverError.line.commonMemory": "09b521f832848b09b52499ce52a0e7ce24c112c58cec7da820e42a5aae4f80a1",
-      "serverError.line.botChange": "c27eb2e81077ca594b23ffc35c977098f2a910ae14b05ce84aad0ca7ddf2a12c",
+      "serverError.line.botChange": "a876cc859ecbf9a4d1fd44a54fc1ef2e0a5c5493e46397be92c439a658bc1e1f",
       "serverError.line.instructions": "2bfab9f5b72dc27dc49d75a299b15efe371f2c9bd3282529819f01c7791c6a04",
       "serverError.operators.personal": "6c9925e67bb009c0b76138e1fe6b097938ac8133918ef4879adb09e6789f2db2",
       "serverError.operators.notActive": "25c03a2d19c98376554aa701e3cd56114c42f30b09a72d295e09088538dfbfb3",
