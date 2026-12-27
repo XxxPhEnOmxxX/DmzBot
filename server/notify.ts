@@ -62,18 +62,27 @@ const TITLE: Partial<Record<NotifyKind, ServerLineKey>> = {
   wait: "server.notify.wait",
 };
 
+/** The all-team room is stored as "Everyone" (or "Everyone Group" / "Everyone N"); a title names it in the reader's
+ * language unless someone renamed it, as the app's screens do (src/lib/group-name.ts). */
+function roomName(language: string | undefined, room: { name: string; defaultKind?: "team" | "unit" }): string {
+  const factory = room.defaultKind === "team" ? /^Everyone(?: Group| (\d+))?$/.exec(room.name) : null;
+  if (!factory) return room.name;
+  const everyone = serverLine(language, "server.notify.everyone");
+  return factory[1] ? `${everyone} ${factory[1]}` : everyone;
+}
+
 export function buildNotification(
   kind: NotifyKind,
   bot: Omit<NotifyBot, "threadId"> & { threadId?: string },
   threadId: string,
   detail: string,
-  extra?: { avatarUrl?: string; group?: { id: string; name: string }; site?: string; label?: string; app?: string; handoff?: boolean; routine?: boolean },
+  extra?: { avatarUrl?: string; group?: { id: string; name: string; defaultKind?: "team" | "unit" }; site?: string; label?: string; app?: string; handoff?: boolean; routine?: boolean },
 ): Notification | null {
   if (bot.notifications === false) return null;
 
   const body = summarize(detail);
   const language = conversationLanguage(threadId);
-  const who = extra?.group ? serverLine(language, "server.notify.inRoom", { bot: bot.name, room: extra.group.name }) : bot.name;
+  const who = extra?.group ? serverLine(language, "server.notify.inRoom", { bot: bot.name, room: roomName(language, extra.group) }) : bot.name;
   const title = kind === "secret" ? serverLine(language, "server.notify.secret", { who, label: extra?.label ?? "" })
     : kind === "sign-in"
       ? extra?.handoff ? serverLine(language, "server.notify.handoff", { who })
@@ -109,7 +118,7 @@ type MentionSource = {
 export function buildMentionNotification(
   source: MentionSource,
   bot: Omit<NotifyBot, "threadId"> & { avatarUrl?: string },
-  room: { id: string; name: string; dm?: boolean; memberIds: readonly string[] },
+  room: { id: string; name: string; defaultKind?: "team" | "unit"; dm?: boolean; memberIds: readonly string[] },
   turn: { threadId: string; turnId?: string; reply: string; profileName?: string },
 ): Notification | null {
   if (room.dm) return null;

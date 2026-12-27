@@ -1,6 +1,7 @@
 import { useRef, useState, type Dispatch, type DragEvent, type KeyboardEvent, type PointerEvent, type ReactElement } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { groupDisplayName } from "@/lib/group-name";
 import { stepKey } from "@/lib/sidebar-bot-drop";
 import { planRoomDrop, ROOM_ROW_DRAG_TYPE, roomDropPlace, stepRoom, type RoomDropPlace } from "@/lib/sidebar-room-drop";
 import { api, type Action, type Group } from "@/state/store";
@@ -85,7 +86,8 @@ export function useSidebarRoomDrag({ dispatch, announce, enabled, groups }: {
       if (!order || !latest.current.enabled) return;
       saveRoomOrder(actions.current.dispatch, latest.current.groups, order);
       if (!keyboard) return;
-      const name = latest.current.groups.find((group) => group.id === groupId)?.name ?? "";
+      const moved = latest.current.groups.find((group) => group.id === groupId);
+      const name = moved ? groupDisplayName(moved) : "";
       actions.current.announce(t("sidebar.section.moved", { name, position: order.indexOf(groupId) + 1, count: order.length }));
       requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-sidebar-group-row="${CSS.escape(groupId)}"]`)?.focus());
     };

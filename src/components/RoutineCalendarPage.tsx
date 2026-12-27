@@ -34,7 +34,7 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { commonLead } from "@/lib/group-routing";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { openRoomThreadThen } from "@/lib/room-feed";
-import { intlLocale, t } from "@/lib/i18n";
+import { intlLocale, t } from "@/lib/i18n"; import { groupDisplayName } from "@/lib/group-name"; import { localizedTaskTitle } from "@/lib/task-title";
 import { intakeFilesWithNotice } from "@/lib/attach-notice";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import type { CalendarCall, CalendarCallAttachment, CalendarCallInput } from "@/lib/calendar-calls";
@@ -909,7 +909,7 @@ export function EventEditor({
                     <label htmlFor="routine-goal-room" className="mb-2 block text-[13px] font-medium text-ink">{t("routines.editor.goalWhere")}</label>
                     <Select id="routine-goal-room" value={groupId} onChange={(event) => selectRoom(event.target.value)} className="w-full">
                       {groupId && !selectedRoom && <option value={groupId} disabled>{t("routines.editor.roomMissing")}</option>}<option value="">{t("routines.editor.goalOneOnOne")}</option>
-                      {rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
+                      {rooms.map((room) => <option key={room.id} value={room.id}>{groupDisplayName(room)}</option>)}
                     </Select>
                   </div>
                   <div>
@@ -917,7 +917,7 @@ export function EventEditor({
                     {roomMembers.length > 0 ? (
                       <>
                         <BotPicker bots={roomMembers} selected={botIds} multiple={false} onChange={selectBots} />
-                        <div className="mt-2 text-[12px] text-ink-secondary">{selectedRoom ? t("routines.goal.leadHelp", { name: selectedRoom.name }) : t("routines.editor.goalOneOnOneHelp")}</div>
+                        <div className="mt-2 text-[12px] text-ink-secondary">{selectedRoom ? t("routines.goal.leadHelp", { name: groupDisplayName(selectedRoom) }) : t("routines.editor.goalOneOnOneHelp")}</div>
                       </>
                     ) : (
                       <div className="rounded-xl border border-warning/30 bg-warning/10 px-3.5 py-3 text-[12px] text-warning">{t("routines.goal.noMembers")}</div>
@@ -1283,7 +1283,7 @@ export function EventDetails({
     : undefined;
   const resultsTitle = !resultsThreadId
     ? t("routines.results.main")
-    : resultsOwner?.tasks?.find((task) => task.threadId === resultsThreadId)?.title ?? resultsOwner?.name ?? t("routines.results.missing");
+    : localizedTaskTitle(resultsOwner?.tasks?.find((task) => task.threadId === resultsThreadId)?.title ?? "") || (resultsOwner ? groupDisplayName(resultsOwner) : t("routines.results.missing"));
 
   return (
     <aside aria-label={t("routines.drawer.label")} className="flex h-full w-[min(310px,100vw)] shrink-0 flex-col border-l border-hairline/40 bg-panel">
@@ -1314,7 +1314,7 @@ export function EventDetails({
             {invited.length === 0 && <span className="text-[13px] text-ink-secondary">{t("routines.unavailableBot")}</span>}
           </div>
         </DrawerField>}
-        {isRoomGoal && goalGroupId && <DrawerField label={t("routines.drawer.group")}><div className="text-[13px] text-ink">{goalGroup?.name ?? t("routines.drawer.groupUnavailable")}</div></DrawerField>}
+        {isRoomGoal && goalGroupId && <DrawerField label={t("routines.drawer.group")}><div className="text-[13px] text-ink">{goalGroup ? groupDisplayName(goalGroup) : t("routines.drawer.groupUnavailable")}</div></DrawerField>}
         {(routine || call) && (
           <DrawerField label={t("routines.drawer.schedule")}>
             <div className="text-[13px] text-ink">{scheduleLabel((routine ?? call)!.schedule)}</div>
@@ -1415,7 +1415,7 @@ export function PausedList({
                 {room ? <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent/12 text-accent"><UsersRound size={17} /></span> : bot && <BotAvatar bot={bot} state="sleeping" size={36} animated={false} />}
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px] font-medium text-ink">{routine.name}</div>
-                  <div className="mt-0.5 truncate text-[11px] text-ink-secondary">{room ? `${t("routines.editor.teamGoal")} · ${room.name} · ` : ""}{scheduleLabel(routine.schedule)}</div>
+                  <div className="mt-0.5 truncate text-[11px] text-ink-secondary">{room ? `${t("routines.editor.teamGoal")} · ${groupDisplayName(room)} · ` : ""}{scheduleLabel(routine.schedule)}</div>
                 </div>
                 {room && <button onClick={() => { onOpenRoom(room.id); onClose(); }} className="rounded-lg px-2 py-1.5 text-[11px] text-ink-secondary hover:bg-inset">{t("routines.group")}</button>}
                 <button onClick={() => void turnOnWithMandate(routine.id, routine.name, () => dispatch({ type: "updateRoutine", routineId: routine.id, patch: { enabled: true } }))} className="rounded-lg bg-accent/15 px-2.5 py-1.5 text-[11px] font-medium text-accent">{t("routines.resume")}</button>

@@ -5,6 +5,8 @@ import { useStoreRef } from "@/state/store-ref";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { groupDisplayName } from "@/lib/group-name";
+import { localizedTaskTitle } from "@/lib/task-title";
 import { setNotificationTrayPinned } from "@/lib/notification-preferences";
 import { useShowThreads } from "@/lib/thread-preferences";
 import type { LocaleKey } from "@/locales";
@@ -37,7 +39,7 @@ const KIND_LOOK: Record<NotifyKind, { Icon: LucideIcon; className: string; statu
 interface TitledThread { threadId: string; title: string }
 interface ThreadLookupState {
   bots: Array<{ id: string; threadId: string; tasks?: TitledThread[] }>;
-  groups: Array<{ threadId: string; name: string; tasks?: TitledThread[] }>;
+  groups: Array<{ threadId: string; name: string; defaultKind?: "team" | "unit"; tasks?: TitledThread[] }>;
 }
 
 export function notificationBotForAvatar<T extends { id: string }>(entry: { botId: string }, bots: T[]): T | null {
@@ -52,11 +54,11 @@ export function notificationThreadName(entry: { botId: string; threadId: string 
   );
   if (group) {
     const task = (group.tasks ?? []).find((candidate) => candidate.threadId === entry.threadId);
-    return task?.title || group.name || null;
+    return (task?.title ? localizedTaskTitle(task.title) : groupDisplayName(group)) || null;
   }
   const bot = state.bots.find((candidate) => candidate.threadId === entry.threadId || candidate.tasks?.some((task) => task.threadId === entry.threadId));
   const task = bot?.tasks?.find((candidate) => candidate.threadId === entry.threadId);
-  return task?.title || null;
+  return task?.title ? localizedTaskTitle(task.title) : null;
 }
 
 export const ALL_BOTS = "all";

@@ -2,7 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import type { Bot } from "@/state/store";
+import type { Bot, Group } from "@/state/store";
+import { loadLocale, setLocale } from "@/lib/i18n";
 import type { CalendarEventItem } from "../RoutineCalendarPage";
 import { CalendarEventCard, cardLayout, HOUR_HEIGHT } from "./CalendarEventCard";
 
@@ -53,4 +54,15 @@ describe("a calendar card's fit", () => {
     expect(quarter).toContain('data-event-fit="tiny"');
     expect(visibleText(quarter)).toBe("Weekly planning");
   });
+});
+
+it("names the all-team room in the viewer's language", async () => {
+  await loadLocale("pt-br");
+  const goal = { ...commitCheck, routine: { ...(commitCheck as { routine: object }).routine, target: "room-goal", groupId: "team" } } as CalendarEventItem;
+  const html = renderToStaticMarkup(createElement(CalendarEventCard, {
+    item: goal, bots: [hazel], groups: [{ id: "team", name: "Everyone", defaultKind: "team" } as Group], compact: true, layout: { column: 0, columns: 1 }, onOpen: () => {}, onResize: () => {},
+  }));
+  expect(html).toContain("· Todos ·");
+  expect(html).not.toContain("Everyone");
+  setLocale("en");
 });

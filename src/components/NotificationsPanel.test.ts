@@ -5,6 +5,7 @@ import { initialState, StoreContext, type Bot } from "@/state/store";
 import type { NotificationLogEntry } from "../../shared/notification";
 import { ALL_BOTS, filterNotifications, notificationBots, notificationBotForAvatar, notificationThreadName, NotificationsPanel } from "./NotificationsPanel";
 import { postNotificationRead } from "@/state/notification-click";
+import { loadLocale, setLocale } from "@/lib/i18n";
 
 const state = {
   bots: [{ id: "b1", threadId: "t-main", tasks: [{ threadId: "t-main", title: "Notification Pane" }, { threadId: "t-2", title: "Hotpatches" }] }],
@@ -78,6 +79,13 @@ describe("notificationThreadName", () => {
   it("finds a room task title, else the room name", () => {
     expect(notificationThreadName({ botId: "b1", threadId: "g-task" }, state)).toBe("Skill rollout");
     expect(notificationThreadName({ botId: "b1", threadId: "g-main" }, state)).toBe("Mantis-email & co.");
+  });
+  it("names the all-team room and an untitled conversation in the viewer's language", async () => {
+    const groups = [{ threadId: "g-main", name: "Everyone", defaultKind: "team" as const, tasks: [{ threadId: "g-task", title: "New task" }] }];
+    await loadLocale("pt-br");
+    expect(notificationThreadName({ botId: "b1", threadId: "g-main" }, { bots: [], groups })).toBe("Todos");
+    expect(notificationThreadName({ botId: "b1", threadId: "g-task" }, { bots: [], groups })).toBe("Conversa sem título");
+    setLocale("en");
   });
   it("does not match empty thread ids on rooms or bots", () => {
     const entry = { botId: "b1", threadId: "" };
