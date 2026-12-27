@@ -4,6 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { FlowDocument } from "../../shared/event-channel.ts";
 import type { ChannelRevision } from "./diff.ts";
 import { validateFlow } from "./format.ts";
+import { studioChanged } from "../studio/live.ts";
 
 /** "watching": it decides, remembers and logs as if on, and wakes nobody. */
 export type ChannelState = "draft" | "on" | "watching" | "paused";
@@ -90,6 +91,7 @@ export function channelRows(db: DatabaseSync) {
     const checked = validateFlow(flow);
     if (!checked.ok) refuse(400, checked.problems[0]?.message ?? "This flow is not valid.");
     rows.addRevision.run(id, number, JSON.stringify(flow), JSON.stringify(slots), log ? 1 : 0, unit ?? null, by, card ?? null, now);
+    studioChanged();
   }
 
   return {
@@ -113,10 +115,10 @@ export function channelRows(db: DatabaseSync) {
       return row ? { flow: JSON.parse(row.flow) as FlowDocument, slots: JSON.parse(row.slots) as Channel["slots"], log: row.log === 1, ...ownedBy(row.unit) } : null;
     },
     revisions: (id: string) => (rows.revisions.all(id) as { number: number; by: string; at: number; card: string | null }[]).map((row) => ({ ...row })),
-    setState: (id: string, state: ChannelState, reason: string | null) => { rows.state.run(state, reason, id); },
+    setState: (id: string, state: ChannelState, reason: string | null) => { rows.state.run(state, reason, id); studioChanged(); },
     setAuthor: (id: string, person: string) => { rows.author.run(person, id); },
     connect: (id: string) => { rows.connect.run(id); },
-    remove(id: string) { rows.remove.run(id); current.delete(id); },
+    remove(id: string) { rows.remove.run(id); current.delete(id); studioChanged(); },
     sealed: (id: string, kind: SecretKind): Uint8Array | null => (rows.secrets.get(id) as Record<SecretKind, Uint8Array | null> | undefined)?.[kind] ?? null,
     setSealed(id: string, kind: SecretKind, sealed: Uint8Array) { (kind === "secret" ? rows.setSecret : rows.setToken).run(sealed, id); },
     forgetSecrets: () => { db.exec("UPDATE channels SET secret = NULL, token = NULL"); },

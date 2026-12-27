@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { writeFileAtomic } from "./atomic.ts";
+import { studioChanged } from "./studio/live.ts";
 import { isSkillName } from "../shared/skill-md.ts";
 
 /** What each group gives its bots, by group id. */
@@ -78,5 +79,6 @@ export function setSkillGroups(
   }
   mkdirSync(root, { recursive: true, mode: 0o700 });
   writeFileAtomic(join(root, GROUP_SKILLS_FILE), `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
+  studioChanged();
   return { groups: [...wanted] };
 }

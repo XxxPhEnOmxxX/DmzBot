@@ -5,6 +5,7 @@
 import { join } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
+import { studioChanged } from "../studio/live.ts";
 import { assertKeptAside, readKeptFile } from "../unreadable-aside.ts";
 
 export interface PausedState {
@@ -80,6 +81,7 @@ export function createBotHolds(deps: {
     unreadable = false;
     state = next;
     deps.changed();
+    studioChanged();
   };
   const bot = (botId: string) => deps.bots().find((candidate) => candidate.id === botId);
   /** The paused group this bot is under, its own first: its name. */

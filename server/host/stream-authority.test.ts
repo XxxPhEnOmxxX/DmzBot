@@ -27,5 +27,6 @@ describe("what a stream is shown", () => {
     expect(receivesFrame({ person: { token: true } }, "org")).toBe(false);
     expect(receivesFrame({}, "org")).toBe(false);
     expect(receivesFrame({ person: { token: true } }, "bot")).toBe(true);
+    expect([{ person: {} }, { person: { token: true as const } }, {}].map((client) => receivesFrame(client, "studio"))).toEqual([true, false, false]);
   });
 });
