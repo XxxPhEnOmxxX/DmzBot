@@ -334,7 +334,7 @@ it("says what the server says in the language of who reads it, a stranger includ
   const box = fixture(), notices = createNotices({ enqueue: box.outbox.enqueue, personIn: (conversation) => conversation === box.lia ? "lia" : null, language: (person) => person === "lia" ? "pt-br" : "en" });
   for (const what of ["offered", "linked", "taken", "limit", "refused"] as const) notices.say(box.lia, what);
   notices.say(box.eve, "refused");
-  notices.waiting(box.lia, "orders");
+  notices.work(box.lia, "orders", "waits");
   await box.settle();
   expect(box.sent).toHaveLength(7);
   expect(new Set(box.texts()).size).toBe(7);
