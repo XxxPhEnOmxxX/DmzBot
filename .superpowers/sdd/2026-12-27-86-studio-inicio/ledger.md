@@ -148,6 +148,7 @@
 - **Na barra:** uma etiqueta por nó que vai na mensagem; o "×" tira também da seleção do mapa. Com bots e outros nós, vai aos bots e só eles aparecem. Substitui o que a S10 fazia para manter o destino: com a barra aberta, clicar no fundo não solta a seleção.
 - **Botão:** "Conversar com 3 bots" ou "Conversar sobre 2 itens".
 - Vermelho visto no gesto, na barra e no cartão. Os três testes da página falharam por motivo mais largo (propriedade antiga); compensado com quatro erros plantados, todos pegos.
+- **Com a S12 junta** (7a27d7971f): arrastar com vários selecionados leva só o nó arrastado e não muda a seleção; durante o arraste, vale o que a S12 acende, também para os selecionados. No toque longo, o menu fica no botão "⋯".
 - Conferido em Chrome com mouse, teclado e toque emulado, nos dois temas. Em aparelho Android ou iPhone real, não.
 
 ## S4 — foco, visões e linhas
