@@ -32,6 +32,8 @@ beforeEach(() => {
   dispatched = [];
   localStorage.clear();
   forgetBotListOpen();
+  // The phone's back counts on from the history a page finds, as after a reload.
+  window.history.replaceState(null, "", window.location.href);
   vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } })));
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() => new DOMRect(0, 0, 1100, 800));
