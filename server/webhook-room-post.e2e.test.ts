@@ -64,6 +64,7 @@ it("posts text, a voice note and an image into a room as one bot message, with n
     const lines = await roomLines();
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatchObject({ role: "bot", kind: "text", text, webhookPost: true, from: { botId: herald.id, name: "Herald" } });
+    expect(lines[0].sendId).toMatch(/^[A-Za-z0-9_-]{43}$/u);
     expect(lines[0].attachments.map((attachment: any) => [attachment.kind, attachment.mime])).toEqual([["audio", "audio/mpeg"], ["image", "image/png"]]);
     expect(lines[0].attachments[0].text).toBe("Good morning. It is clear and sixty four.");
     for (const attachment of lines[0].attachments) {

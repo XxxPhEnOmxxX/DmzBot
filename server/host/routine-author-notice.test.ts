@@ -1,7 +1,7 @@
 // Who else is told that a routine failed (2026-12-17-07): its author, once, and only what they may read.
 import { describe, expect, it } from "vitest";
 
-import { tellDeferredRun, tellRoutineAuthor } from "./routine-author-notice.ts";
+import { tellBotManagers, tellDeferredRun, tellRoutineAuthor } from "./routine-author-notice.ts";
 
 const AUTHOR = "p_anaanaanaanaanaanaanaa", OWNER = "p_oliveoliveoliveoliveo";
 
@@ -48,5 +48,27 @@ describe("a deferred run", () => {
 
   it("of one's own is told as before", () => {
     expect(defer(false)).toEqual({ notified: [expect.objectContaining({ kind: "routine-deferred", body: "digest: target busy for 30 minutes" })], delivered: [] });
+  });
+});
+
+describe("a question that expired with nobody responsible", () => {
+  function expire(options: { createdBy?: string; active?: boolean; private?: boolean } = {}) {
+    const delivered: unknown[] = [];
+    tellBotManagers({ isActive: () => options.active ?? true, deliver: (to, delivery) => delivered.push({ to, ...delivery }) }, {
+      routine: { name: "digest", createdBy: "createdBy" in options ? options.createdBy : AUTHOR },
+      bot: { id: "fox", name: "Fox" } as never, managers: [OWNER], private: options.private ?? false,
+    });
+    return delivered;
+  }
+
+  it("reaches who manages bots when the responsible is gone or unknown", () => {
+    for (const options of [{ active: false }, { createdBy: undefined }]) {
+      expect(expire(options), JSON.stringify(options)).toEqual([expect.objectContaining({ to: OWNER, kind: "notice", notify: "routine-failed", text: expect.stringContaining("digest") })]);
+    }
+  });
+
+  it("stays with an active responsible, and keeps the name of a private routine", () => {
+    expect(expire()).toEqual([]);
+    expect(JSON.stringify(expire({ active: false, private: true }))).not.toContain("digest");
   });
 });

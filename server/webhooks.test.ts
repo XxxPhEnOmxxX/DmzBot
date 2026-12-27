@@ -847,45 +847,51 @@ describe("webhook that keeps one conversation", () => {
   });
 });
 
-// Proof of 2026-12-27-32, item 5: the process dies after the message is durable and before the delivery receipt is.
-// `it.fails` marks a confirmed defect: swap for `it` when fixed.
+// 2026-12-27-44: the process dies after the message is durable and before the delivery receipt is. The host keeps the
+// delivery's identity on the message (server/host/webhook-post.ts) and `findPost` reads it back.
 describe("a post delivery sent again after the process died between the message and its receipt", () => {
-  it.fails("does not write the chat message a second time", async () => {
+  it("does not write the chat message a second time", async () => {
     const h = harness();
     let diskAtPost: Buffer | undefined;
+    const written = new Map<string, { threadId: string; text: string }>();
     const posted: string[] = [];
-    const options: WebhookManagerOptions = { ...h.options, post: (_botId, _threadId, text) => {
+    const options: WebhookManagerOptions = { ...h.options, post: (_botId, threadId, text, postId = "") => {
       posted.push(text);
+      written.set(postId, { threadId, text });
       diskAtPost ??= readFileSync(h.file);
-    } };
+    }, findPost: (_trigger, postId) => written.get(postId) ?? null };
     const first = new WebhookManager(options);
     const { webhook, secret } = first.create({ name: "Orders", botId: "sales", prompt: "", delivery: "post" });
     const delivery = { payload: { text: "Order 7 paid" }, deliveryId: "evt-7" };
     await first.receive(webhook.endpointId, secret, delivery);
     writeFileSync(h.file, diskAtPost!);
 
-    await new WebhookManager(options).receive(webhook.endpointId, secret, delivery);
+    const retried = await new WebhookManager(options).receive(webhook.endpointId, secret, delivery);
 
     expect(posted).toEqual(["Order 7 paid"]);
+    expect(retried).toEqual({ runId: "post", deliveryId: "evt-7", duplicate: true });
   });
 
-  it.fails("does not write the room message a second time", async () => {
+  it("does not write the room message a second time", async () => {
     const h = harness();
     let diskAtPost: Buffer | undefined;
+    const written = new Map<string, { threadId: string }>();
     const posted: unknown[] = [];
-    const options: WebhookManagerOptions = { ...h.options, roomPost: async (trigger, payload) => {
+    const options: WebhookManagerOptions = { ...h.options, roomPost: async (trigger, payload, postId = "") => {
       posted.push(payload);
+      written.set(postId, { threadId: `${trigger.groupId}-thread` });
       diskAtPost ??= readFileSync(h.file);
       return { posted: true as const, attachments: 0, threadId: `${trigger.groupId}-thread` };
-    } };
+    }, findPost: (_trigger, postId) => written.get(postId) ?? null };
     const first = new WebhookManager(options);
     const { webhook, secret } = first.create({ name: "Room brief", botId: "maus-1", prompt: "", delivery: "post", groupId: "room-1" });
     const delivery = { payload: { text: "Deploy done" }, deliveryId: "evt-8" };
     await first.receive(webhook.endpointId, secret, delivery);
     writeFileSync(h.file, diskAtPost!);
 
-    await new WebhookManager(options).receive(webhook.endpointId, secret, delivery);
+    const retried = await new WebhookManager(options).receive(webhook.endpointId, secret, delivery);
 
     expect(posted).toHaveLength(1);
+    expect(retried).toEqual({ threadId: "room-1-thread", deliveryId: "evt-8", duplicate: true });
   });
 });
