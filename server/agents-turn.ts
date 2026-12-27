@@ -24,7 +24,7 @@ export interface AgentsConversation {
   /** `x`: a research credential is held (a treg key or a plan's); `research`: research works for it too; `appHosting`:
    * the plan's included app hosting reaches this server; `teammateSkills`: the server's setting, "off" leaving the
    * lead's teammates action out. */
-  host: { skillAuthoring: boolean; skillBurger?: boolean; sharedComputers: boolean; team: boolean; voiceNotes: boolean; speech?: boolean; x: boolean; research: boolean; imageGeneration: boolean; videoGeneration?: boolean; meetings?: boolean; appHosting?: boolean; localVm: boolean; teammateSkills?: TeammateSkillsMode; mcpServers?: Readonly<Record<string, unknown>> };
+  host: { skillAuthoring: boolean; skillBurger?: boolean; sharedComputers: boolean; team: boolean; voiceNotes: boolean; speech?: boolean; x: boolean; research: boolean; imageGeneration: boolean; videoGeneration?: boolean; meetings?: boolean; appHosting?: boolean; appEvents?: boolean; localVm: boolean; teammateSkills?: TeammateSkillsMode; mcpServers?: Readonly<Record<string, unknown>> };
 }
 
 /** What one turn may do. Its bearer carries this to the harness, which checks it on every call. */
@@ -62,6 +62,7 @@ export function agentsServerEnv(conversation: AgentsConversation, turn: AgentsTu
     DMZ_VIDEO_GENERATION: flag(host.videoGeneration === true),
     DMZ_MEETINGS: flag(host.meetings === true && !conversation.room),
     DMZ_APP_HOSTING: flag(host.appHosting === true),
+    DMZ_APP_EVENTS: flag(host.appEvents !== false),
     DMZ_OWN_MCP: flag(Object.values(host.mcpServers ?? {}).some((server) => mcpServerServes(server as { bot?: string }, bot.id))),
     DMZ_COMPUTER_SELECTION: flag(!conversation.room && bot.computer !== "off" && !conversation.teamComputer && !conversation.botDriven),
     DMZ_LOCAL_VM: flag(host.localVm),

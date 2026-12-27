@@ -77,16 +77,18 @@ export interface InternalTriggerContext {
   by?: Editor;
 }
 
+/** Whether events of the person's apps can be watched: no event service is connected. The prompt, the bot's tools and the web follow it. */
+export function appEventService(mode: "self-hosted" | "unavailable"): { available: true } | { available: false; reason: "self-hosted" | "unavailable" } {
+  return { available: false, reason: mode === "self-hosted" ? "self-hosted" : "unavailable" };
+}
+
 function status(error: unknown): number {
   return error instanceof AppTriggerError ? error.status : typeof (error as { status?: unknown }).status === "number" ? (error as { status: number }).status : 400;
 }
 
 export function createAppTriggerHost(deps: AppTriggerHostDeps) {
   const broker = deps.broker ?? noEventService;
-  const service = () => {
-    const mode = deps.connectionMode();
-    return { available: false as const, reason: mode === "self-hosted" ? "self-hosted" as const : "unavailable" as const };
-  };
+  const service = () => appEventService(deps.connectionMode());
   const manager = new AppTriggerManager({
     file: deps.file, authority: deps.authority,
     broker,
@@ -106,8 +108,8 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
   const requests = new AppTriggerRequestService({ store: deps.store, triggers: manager, botName: (botId) => deps.store.bot(botId)?.name ?? "the bot", whole: deps.whole, kept: deps.kept });
 
   const unavailableText = (reason: "self-hosted" | "unavailable" | "off") => reason === "self-hosted"
-    ? "App events need DmzBot's connected apps. This server uses its own Composio key, so a bot cannot watch apps here yet: use a schedule that checks the app, or a webhook."
-    : "Connected apps are not set up here, so a bot cannot watch apps yet.";
+    ? "App events need DmzBot's connected apps. This server uses its own Composio key, so a bot cannot watch apps here yet: use a schedule that checks the app, a webhook or a channel."
+    : "Connected apps are not set up here, so a bot cannot watch apps yet: use a schedule that checks the app, a webhook or a channel.";
 
   async function catalog(bot: Bot, app?: string, search?: string): Promise<AppEventCatalog> {
     const current = service();
@@ -239,6 +241,8 @@ export function createAppTriggerHost(deps: AppTriggerHostDeps) {
     sender?: { botId: string; name: string; color: string };
   }): Promise<void> {
     const owner = deps.store.bot(input.forBot?.botId ?? input.from.id);
+    const current = service();
+    if (input.operation.action === "create" && !current.available) return json(res, 409, { error: unavailableText(current.reason) });
     const app = input.operation.action === "create" && input.operation.trigger && typeof input.operation.trigger === "object"
       ? String((input.operation.trigger as { app?: unknown }).app ?? "").toLowerCase() : "";
     if (owner && app && !botMayWatchApp(owner, app)) {

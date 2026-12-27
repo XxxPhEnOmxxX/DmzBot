@@ -17,9 +17,11 @@ DmzBot validates the key before saving it. The key is kept in the server's `conf
 ## App events
 
 App-event automations (a new Gmail message, a Slack message in a channel, a HubSpot deal changing stage) used
-Composio triggers through DmzBot's managed connection service, which was retired (change 2026-12-09-10). A
-server with your own Composio project key cannot watch apps: `trigger_info` (`action: "events"`) and the editor say
-so, and a schedule that checks the app, or a webhook, does the job instead.
+Composio triggers through DmzBot's managed connection service, which was retired (change 2026-12-09-10). No
+event service exists today, with or without your own Composio key, so app events are not offered: the bot is told
+so, `trigger` has no `app_event`, and **Set it up yourself** has no app option. Use a schedule that checks the app,
+a webhook or a channel instead. Automations created earlier stay listed and are shown as not running on their own
+(change 2026-12-27-12).
 
 ## Scoped key permissions
 

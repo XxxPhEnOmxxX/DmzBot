@@ -100,14 +100,7 @@ Bearer authentication is preferred because it keeps the secret out of URLs and m
 
 ### GitHub events
 
-Ask your bot: "When a pull request opens in acme/widgets, review it."
-The bot first checks its connected-app events with `trigger_info action=events app=github`.
-Connect GitHub and allow the bot to use it under **Access**.
-Use the event and repository settings returned by that catalog.
-Available events and branch settings depend on Composio's event type.
-App events require DmzBot's managed connected apps; they do not support your own Composio key.
-
-Use a repository webhook when the catalog does not offer the event you need:
+App events are not offered today: no event service watches connected apps, so the bot cannot create an app-event automation and neither can **Set it up yourself**. Ask for a schedule that checks GitHub, or use a repository webhook:
 
 1. Ask the bot to create a webhook automation for the work.
    Include the repository, action, and branch conditions in its instructions.

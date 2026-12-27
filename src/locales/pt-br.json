@@ -4855,6 +4855,7 @@
   "automations.source.named": "{name}",
   "automations.does.default": "faz o que pedirem",
   "automations.reason.answer": "Está esperando sua resposta.",
+  "automations.reason.noAppEvents": "Eventos de app não estão disponíveis aqui, então isto não roda sozinho.",
   "automations.reason.signIn": "Está sem login. Entre novamente para que a automação possa rodar.",
   "automations.reason.usage": "Ficou sem crédito ou atingiu um limite de uso.",
   "automations.reason.timeLimit": "O tempo acabou antes de terminar.",
