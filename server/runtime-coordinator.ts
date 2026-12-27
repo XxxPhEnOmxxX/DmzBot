@@ -408,6 +408,7 @@ export class RuntimeCoordinator implements Coordinator {
     if (existing) return this.project(existing);
     const { address, opener } = req;
     if (req.demand !== undefined) this.demands?.goesOn(req.id, req.demand);
+    if (req.wakes !== undefined) this.demands?.wakes(req.id, req.wakes);
     const row = this.runtime.begin({
       id: req.id,
       origin: opener?.origin ?? runtimeOrigin(req.origin, address),
