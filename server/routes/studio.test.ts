@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { STUDIO_ROOT, studioViewSchema, type StudioView } from "../../shared/studio.ts";
 import { VisibleSet, type VisibilityBot } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import "../server-line-packs.ts";
+import { StudioRefusal, type StudioOperations } from "../studio/apply.ts";
 import type { StudioDeps } from "../studio/view.ts";
 import { PASS, type RouteContext } from "./pass.ts";
 import { createStudioRoutes } from "./studio.ts";
@@ -10,7 +12,7 @@ import { createStudioRoutes } from "./studio.ts";
 const session = (more: object = {}) => ({ kind: "session", via: "cookie", session: { id: "s", userId: "lia", identityPerson: true, ...more }, principal: { permissions: new Set() } }) as unknown as RequestAuth;
 afterEach(() => { vi.restoreAllMocks(); });
 
-function setup(over: Partial<StudioDeps> = {}) {
+function setup(over: Partial<StudioDeps> = {}, operations: Partial<StudioOperations> = {}) {
   const bots: (VisibilityBot & { name: string })[] = [{ id: "a", name: "Till", threadId: "t-a", visibility: "everyone" }];
   const deps: StudioDeps = {
     company: () => "Office", org: { view: () => ({ units: [] }) as never }, person: () => ({ id: "lia", name: "Lia" }),
@@ -19,16 +21,17 @@ function setup(over: Partial<StudioDeps> = {}) {
     items: { servers: () => [], appReleased: () => false, grants: { list: () => [], granted: () => false }, lineOf: () => [], units: () => [], skills: () => ({ skills: [] }), memory: () => ({ topics: [] }), computer: () => undefined },
     automations: () => ({ routines: () => [], webhooks: () => [], appTriggers: () => [], channels: () => [], hasBot: () => true }),
     links: async () => ({ links: [], ends: () => null, personalOwner: () => null }),
+    layout: { ordered: (places) => [...places] },
     ...over,
   };
   const routes = createStudioRoutes({
-    studio: deps,
+    studio: deps, operations: operations as StudioOperations, language: () => "pt-BR",
     viewer: (auth) => ({ person: "p_lia", auth, visible: new VisibleSet(bots, [], { kind: "member", person: "p_lia", org: true }, undefined, { of: () => undefined, person: "p_lia", ownerActive: () => true }) }),
   });
-  const get = async (auth: RequestAuth = session(), headers: Record<string, string> = {}, path = "/api/studio", method = "GET") => {
+  const get = async (auth: RequestAuth = session(), headers: Record<string, string> = {}, path = "/api/studio", method = "GET", sentBody: unknown = {}) => {
     const sent: { status?: number; body?: any; headers: Record<string, string> } = { headers: {} };
     const res = { setHeader: (name: string, value: string) => { sent.headers[name.toLowerCase()] = value; }, writeHead: (status: number) => { sent.status = status; return res; }, end: () => res };
-    const answer = await routes({ method, path, auth, req: { headers }, res, url: new URL(`http://x${path}`), readBody: async () => ({}), json: (_res: unknown, status: number, body: unknown) => { sent.status = status; sent.body = body; } } as unknown as RouteContext);
+    const answer = await routes({ method, path, auth, req: { headers }, res, url: new URL(`http://x${path}`), readBody: async () => sentBody, json: (_res: unknown, status: number, body: unknown) => { sent.status = status; sent.body = body; } } as unknown as RouteContext);
     return answer === PASS ? PASS : sent;
   };
   return { bots, get: get as (...args: Parameters<typeof get>) => Promise<{ status?: number; body?: any; headers: Record<string, string> }>, raw: get };
@@ -92,5 +95,37 @@ describe("GET /api/studio", () => {
       await vi.advanceTimersByTimeAsync(3_000);
       expect((await asked).body.unavailable).toEqual(["app"]);
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("the operations", () => {
+  const PATHS = ["/api/studio/preview", "/api/studio/apply", "/api/studio/changes/c1/undo"];
+  const recording = () => {
+    const calls: unknown[][] = [];
+    const ran = (name: string, answer: unknown) => async ({ person }: { person: string }, ...rest: unknown[]) => { calls.push([name, person, ...rest]); return answer as never; };
+    return { calls, operations: { preview: ran("preview", { mark: "m" }), apply: ran("apply", { change: "c1", undoable: true }), undo: ran("undo", undefined) } };
+  };
+
+  it("hand each call to its operation, for who is signed in", async () => {
+    const { calls, operations } = recording(), { get } = setup({}, operations), asked = [{ op: "create_group", name: "Sul" }];
+    const answers = [];
+    for (const [path, body] of [[PATHS[0]!, { operations: asked }], [PATHS[1]!, { operations: asked, mark: "m" }], [PATHS[2]!, {}]] as const) answers.push(await get(session(), {}, path, "POST", body));
+    expect(answers.map(({ status, body }) => [status, body])).toEqual([[200, { mark: "m" }], [200, { change: "c1", undoable: true }], [200, {}]]);
+    expect(calls).toEqual([["preview", "p_lia", asked], ["apply", "p_lia", asked, "m"], ["undo", "p_lia", "c1"]]);
+  });
+
+  it("are refused to a script token, and answer no other method", async () => {
+    const { calls, operations } = recording(), { get, raw } = setup({}, operations);
+    for (const path of PATHS) {
+      expect(await get(session({ token: { scopes: [] } }), {}, path, "POST")).toMatchObject({ status: 403 });
+      expect(await raw(session(), {}, path, "GET")).toBe(PASS);
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("answer a refusal with its code, the person's words and what there is to confirm", async () => {
+    const preview = { mark: "n" } as never;
+    const { get } = setup({}, { apply: async () => { throw new StudioRefusal(409, "changed", "server.studio.refused.changed", preview); } });
+    expect(await get(session(), {}, PATHS[1], "POST", {})).toMatchObject({ status: 409, body: { code: "changed", error: "Algo mudou desde que você viu isto. Confira de novo.", preview } });
   });
 });

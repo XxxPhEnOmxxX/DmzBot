@@ -1,4 +1,5 @@
 // What the Studio's reading (server/studio/view.ts) takes from this server: the functions its other screens ask.
+import { readGeneralContext } from "../general-context.ts";
 import { createResourceRelease, type ResourceReleaseDeps } from "../resource-release.ts";
 import type { ResourceGrants } from "../identity/resource-grants.ts";
 import type { Org } from "../identity/org.ts";
@@ -12,6 +13,19 @@ import { shownSkills, type BotSkillsRouteDeps } from "../routes/bot-skills.ts";
 import type { RouteHandler } from "../routes/pass.ts";
 import { createStudioRoutes } from "../routes/studio.ts";
 import type { Store } from "../store.ts";
+import { createStudioOperations } from "../studio/apply.ts";
+import { arrangeFamily } from "../studio/arrange-operations.ts";
+import type { Changes } from "../studio/changes.ts";
+import { groupFamily } from "../studio/group-operations.ts";
+import { createImpact } from "../studio/impact.ts";
+import type { Layout } from "../studio/layout.ts";
+import { createOperations } from "../studio/operations.ts";
+import { readStructure } from "../studio/structure.ts";
+import { listBotSkillsWithOrigin } from "../skills.ts";
+import { skillsLibraryEnabled } from "../skill-library.ts";
+import { mayManageUnit } from "../unit-audience.ts";
+import type { createManages } from "../identity/manages.ts";
+import type { createOrgSetupHost } from "./org-setup-host.ts";
 import type { StudioDeps } from "../studio/view.ts";
 import type { AutomationsDeps } from "../studio/automations.ts";
 import type { TeamComputers } from "../team-computers.ts";
@@ -23,13 +37,14 @@ import { studioChanged } from "../studio/live.ts";
 /** Of the settings, what the reading shows: the servers, the switch of the skills library and the company's name. */
 const OF_CONFIG = ["mcpServers", "features", "computerName"] as const;
 
-export interface StudioHostDeps extends Pick<StudioDeps, "company" | "org" | "holds">, Pick<BotSkillsRouteDeps, "cfg" | "listBotSkills"> {
+export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, Pick<BotSkillsRouteDeps, "cfg" | "listBotSkills"> {
   store: Pick<Store, "bot" | "bots">;
-  identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey"> };
+  identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
+  org: Pick<ReturnType<typeof createOrgSetupHost>, "view" | "studio">;
   visible(auth: RequestAuth): VisibleSet;
-  resources: ResourceReleaseDeps & { grants: Pick<ResourceGrants, "list" | "granted">; appReleased(botId: string, slug: string): boolean };
+  resources: ResourceReleaseDeps & { grants: Pick<ResourceGrants, "list" | "granted" | "gains" | "losses">; appReleased(botId: string, slug: string): boolean };
   computers: Pick<TeamComputers, "forBot">;
-  links: Pick<ReturnType<typeof createAgentLinkViewHost>, "views" | "ends" | "personalOwner">;
+  links: Pick<ReturnType<typeof createAgentLinkViewHost>, "views" | "ends" | "personalOwner" | "active" | "seen">;
   channels: Pick<EventChannelHost, "channels" | "views">;
   automations: Pick<AutomationsDeps, "routines" | "webhooks" | "appTriggers">;
 }
@@ -41,7 +56,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
   });
   const person = (auth: RequestAuth) => (auth.kind === "session" ? personKey(auth.session) : null);
   const studio: StudioDeps = {
-    company, org, holds,
+    company, org, holds, layout: identity.studio.layout,
     person: (key) => identity.people.byKey(key),
     bots: () => store.bots,
     apps: release.companyApps,
@@ -60,5 +75,27 @@ export function createStudioHost({ store, identity, visible, resources, computer
     }),
     links: async (auth) => ({ links: (await links.views(auth))?.links ?? [], ends: links.ends, personalOwner: links.personalOwner }),
   };
-  return createStudioRoutes({ studio, viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) });
+  const { host, bots, language, changed, placed, hasContext } = org.studio;
+  const impact = createImpact({
+    units: () => identity.org.read().units,
+    bots: placed,
+    coordinatorOf: (unitId) => identity.org.read().coordinators.get(unitId),
+    grants: resources.grants,
+    skills: (bot) => (skillsLibraryEnabled(cfg) ? listBotSkillsWithOrigin(bot, bot.assignedSkills).skills.map((skill) => skill.name) : []),
+    computer: (bot) => computers.forBot(bot),
+    hasContext: (unitId) => (unitId === null ? Boolean(readGeneralContext()?.text.trim()) : hasContext(unitId)),
+    pausedByName: (unitId) => holds.groupPause(unitId).paused,
+    manages: (viewer, unitId) => (unitId === null ? mayManageUnit(viewer.auth) : identity.manages.managesUnit(viewer.person, unitId)),
+    activeLinks: links.active,
+    seenLink: (viewer, id) => links.seen(viewer.auth, id),
+    language,
+  });
+  const operations = createStudioOperations({
+    families: [
+      groupFamily({ operations: createOperations({ org: host, bots, language }), impact, changed }),
+      arrangeFamily({ layout: identity.studio.layout, tree: (viewer) => readStructure(viewer, studio), transaction: host.transaction, language }),
+    ],
+    changes: identity.studio.changes, version: host.version, personId: (key) => identity.people.byKey(key)!.id,
+  });
+  return createStudioRoutes({ studio, operations, language, viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) });
 }

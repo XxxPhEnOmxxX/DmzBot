@@ -79,3 +79,17 @@
 - Só se arruma nó que traz `arrange` em `can`: pessoa pode estar em dois grupos e a tabela guarda um pai por nó; o bot pessoal também fica fora. Eles vêm depois dos arrumados, por nome.
 - Gravação sem `side` mantém o lado de antes. Nó que volta ao pai em que foi arrumado volta ao lugar que tinha (é o que se quer ao desfazer um mover).
 - `org_changes` nasce sem quem a grave: é da F10. A leitura e a rota ligam o arranjo também na F10; hoje `GET /api/studio` ainda não leva `order` nem `side`.
+
+## F10 — rotas de operação e desfazer
+
+- `changes.test.ts` foi escrito antes do código, mas não o rodei sem ele: a primeira rodada já foi com o código. No lugar do vermelho, desfiz quatro proteções, uma por vez, e o teste de cada uma falhou (ver a entrega).
+- Registro aberto (`server/studio/apply.ts`): as operações vêm de famílias (`OperationFamily`), cada uma com nomes, caminhos, esquema e se vai sozinha. Família nova (canais) entra na lista de `server/host/studio-host.ts`, sem mexer nas outras. `rehearse` e `run` podem ser assíncronos.
+- Fora do plano: `apply.ts`, `group-operations.ts`, `arrange-operations.ts` e `limits.ts`. `arrange` já entra aqui, por ser da tabela de operações da spec e a tela precisar dele.
+- **Defeito que já existia:** ensaiar `set_coordinator` trocava na hora quem responde nas salas, mesmo com o ensaio desfeito; no bot, o cartão pendente já mudava as salas. Agora as salas só mudam depois que a mudança vale.
+- Mover grava o grupo do bot dentro da mesma transação da estrutura e da linha de `org_changes`. Se a gravação de um bot falha, os que já tinham sido gravados voltam, e nada fica registrado.
+- Bot que a pessoa não vê responde como inexistente. Quem não gerencia o grupo recebe a recusa antes de o endereço ser procurado, pela tela e pelo bot: antes dava para descobrir quem tem conta.
+- O sim da tela é mais amplo que o do bot: pede também para tirar pessoa, baixar o nível de acesso, tirar um bot do grupo e mover grupo que muda algo. O do bot segue como estava.
+- Na tela, as linhas `botGains` e `groupGains` não saem: `gains` e `losses` dizem o mesmo sem nomear o que a pessoa não pode ler (P4).
+- A prévia traz além do plano `shown` (os textos de contexto ou padrões, só a quem os gerencia) e `stays`.
+- `org_changes` guarda ids, nunca endereço nem texto. O que já era assim não grava linha: `change: null`.
+- Desfazer não cria linha nova: marca `undone_at` e `undone_by`.
