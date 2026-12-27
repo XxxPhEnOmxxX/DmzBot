@@ -13,7 +13,7 @@ Mudança [2026-12-27-81](../../../changes/registro/2026-12-27-81.md). Spec: [202
 - TDD: teste vermelho com a saída lida, implementação mínima, verde, commit. Motor falso e relógio falso; nenhum provedor real.
 - `server/index.ts` não cresce: cada passo que o toca extrai pelo menos o que acrescenta. `server/runtime/runtime.ts` está em 987 linhas e também não cresce. Arquivo novo tem até 1.000 linhas.
 - `Assignment` e o esquema dele não mudam. Migração só acrescenta.
-- Tudo atrás de `features.singleLine`, da 82. Desligada: nenhuma demanda gravada, prompt e catálogo idênticos aos de hoje. Os testes a ligam.
+- Tudo atrás de `features.singleLine`, da 82. Desligada: nenhuma demanda gravada, prompt e catálogo idênticos aos de hoje. Os testes a ligam. Ela fica desligada até o último passo do roadmap, depois do P15 da 82 e do P15 desta ([decisão do usuário](../../../changes/decisions/2026-12-27-chave-da-linha-unica.md), 2026-12-27).
 - Código e comentários em inglês; documentos em PT-BR; textos em todos os idiomas de `src/locales`.
 - Nenhuma palavra de processo específico. Os testes usam um pedido e um lote.
 - Não tocar em agentes externos. Nenhuma ferramenta autoriza nem concede.
@@ -187,4 +187,4 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 
 ## Verificação e entrega
 
-Testes focados de cada passo, `tc` e lint. O gate completo só roda quando o usuário pedir. A 81 entra na `main` com a chave desligada, e o teste pelo usuário acontece com a [86](../../../changes/registro/2026-12-27-86.md); as telas do quadro chegam na [87](../../../changes/registro/2026-12-27-87.md). A qualidade com modelo real (declarar o passo, reconhecer promessa e compromisso, não cobrar demais) fica para o ambiente funcional, com as medidas dos riscos da spec.
+Testes focados de cada passo, `tc` e lint. O gate completo só roda quando o usuário pedir. A 81 entra na `main` com a chave desligada, e o teste pelo usuário acontece quando ela for ligada, no último passo do roadmap; as telas do quadro chegam na [87](../../../changes/registro/2026-12-27-87.md). A qualidade com modelo real (declarar o passo, reconhecer promessa e compromisso, não cobrar demais) fica para o ambiente funcional, com as medidas dos riscos da spec.

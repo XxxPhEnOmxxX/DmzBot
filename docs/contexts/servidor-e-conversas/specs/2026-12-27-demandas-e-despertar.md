@@ -35,7 +35,7 @@ Depois desta mudança:
 
 **Fica fora:** telas do quadro, que são da [87](../../../changes/registro/2026-12-27-87.md) (I12); envio por mensageiro ([84](../../../changes/registro/2026-12-27-84.md) e [97](../../../changes/registro/2026-12-27-97.md)); modelo de mensagem do canal oficial (I9, [98](../../../changes/registro/2026-12-27-98.md)); juiz de término; estimativa e etapas; teto de gasto; política nova de retenção; agente externo. Conversas existentes não são migradas.
 
-**Quando aparece.** A linha única chega ao usuário com a [86](../../../changes/registro/2026-12-27-86.md) (I11). A 81 fica atrás da mesma chave da 82, `features.singleLine`. Desligada, nada é gravado nem despertado, e o prompt e as ferramentas são os de hoje. Assim a 86 liga tudo de uma vez, sem uma pilha de demandas velhas para acordar.
+**Quando aparece.** A linha única chega ao usuário no último passo do roadmap, depois do P15 da 82 e do P15 da 81; a [86](../../../changes/registro/2026-12-27-86.md) entra na `main` com a chave desligada ([decisão do usuário](../../../changes/decisions/2026-12-27-chave-da-linha-unica.md) de 2026-12-27, que emenda o I11). A 81 fica atrás da mesma chave da 82, `features.singleLine`. Desligada, nada é gravado nem despertado, e o prompt e as ferramentas são os de hoje. Assim esse último passo liga tudo de uma vez, sem uma pilha de demandas velhas para acordar.
 
 ## Design
 
