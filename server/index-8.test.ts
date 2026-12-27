@@ -343,6 +343,7 @@ describe("harness HTTP API", () => {
       const refused = await api("PATCH", `/api/bots/${codex.id}/tasks/${codex.threadId}`, { approvalMode: "edits" });
       expect(refused.status).toBe(400);
       expect(refused.body.error).toMatch(/This provider does not support the selected approval level/);
+      expect(refused.body.errorKey).toBe("serverError.approval.unsupported");
     } finally {
       await api("DELETE", `/api/bots/${codex.id}`);
     }

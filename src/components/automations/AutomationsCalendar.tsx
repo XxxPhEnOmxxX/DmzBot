@@ -13,6 +13,7 @@ import { api, type Bot } from "@/state/store";
 import { useBotsApartFromTurns, useGroupsApartFromTurns } from "@/state/apart-from-turns";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useRoutineRunsFrom } from "@/state/older-routine-runs";
+import { useReloadRoutines } from "@/state/reload-routines";
 import { LoadFailed, Loading } from "../LoadFailed";
 import { schedulableBots } from "@/state/team-people";
 import { CalendarGrid, EventDetails, EventEditor, QuickComposer, type CalendarEventItem, type EventKind, type EventSeed } from "../RoutineCalendarPage";
@@ -46,6 +47,8 @@ export function AutomationsCalendar({ botFilter, within, selectedAutomationId, o
   const rangeStart = days === 7 ? startOfWeek(anchor) : startOfDay(anchor);
   const rangeEnd = addDays(rangeStart, days);
   const olderRuns = useRoutineRunsFrom(rangeStart);
+  // The period on screen comes from the app's own read of the routines: unread is not an empty week.
+  const routinesLoadState = useStoreSelector((state) => state.routinesLoadState), reloadRoutines = useReloadRoutines();
   const markers = resetMarkers(useEngineLimits(), rangeStart, rangeEnd);
 
   const loadCalls = useCallback(async () => {
@@ -152,7 +155,8 @@ export function AutomationsCalendar({ botFilter, within, selectedAutomationId, o
         </div>
         {error && <button type="button" onClick={() => setError("")} className="w-full text-left text-[12px] text-danger">{error}</button>}
         {olderRuns.failed && <LoadFailed onRetry={olderRuns.retry} className="w-full" />}
-        {olderRuns.loading && <Loading data-calendar-loading="" className="w-full" />}
+        {routinesLoadState === "error" && <LoadFailed text={t("routines.loadError")} onRetry={reloadRoutines} className="w-full" />}
+        {(olderRuns.loading || routinesLoadState === "loading") && <Loading data-calendar-loading="" className="w-full" />}
       </div>
       <div className="relative flex min-h-0 flex-1">
         {!liveSelected && <div className="hidden shrink-0 @min-[1040px]/routines:block"><CalendarSidebar bots={visibleBots} anchor={anchor} onSelectDate={selectDate} locale={activeLocale()} /></div>}

@@ -213,7 +213,7 @@ it("does not start again a restart-cut run that had already pushed, and tells it
 
   await expect.poll(async () => (await s.run(id))?.status, { timeout: hostTimeout(30_000) }).toBe("failed");
   const failed = await s.run(id);
-  expect(failed.error).toBe("Interrupted by a DmzBot restart after it already pushed (git push); not resumed, so nothing is done twice.");
+  expect(failed.error).toBe("Interrupted by a DmzBot restart after it already acted outward (git push); not resumed, so nothing is done twice.");
   expect(failed.retried).toBeUndefined();
   // Well past the second a second start would have waited under the retry clock.
   await new Promise((resolve) => setTimeout(resolve, 3_000));

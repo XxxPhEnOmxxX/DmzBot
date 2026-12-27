@@ -65,6 +65,20 @@ beforeEach(() => {
   fixture.state = { bots: [bot], routines: [routine], webhooks: [webhook], routineRuns: [], routinesLoadState: "ready" };
 });
 
+describe("a webhook card while the webhooks were not read", () => {
+  it("does not call the trigger gone when the read failed", () => {
+    Object.assign(fixture.state, { webhooks: [], webhooksLoadState: "error" });
+    const html = render(webhookCard);
+    expect(html).toContain("Couldn&#x27;t load this.");
+    expect(html).not.toContain("no longer exists");
+  });
+
+  it("says nothing while the first read is on its way", () => {
+    Object.assign(fixture.state, { webhooks: [], webhooksLoadState: "loading" });
+    expect(render(webhookCard)).not.toContain("data-trigger-card");
+  });
+});
+
 describe("the chat card a bot-made automation leaves", () => {
   const sentence = "Every weekday at 9 AM, Scout summarizes the inbox and posts the three priorities";
 

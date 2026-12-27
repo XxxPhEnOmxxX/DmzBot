@@ -12,7 +12,7 @@ import { appWaitingLine } from "@/lib/app-automations";
 import { useAppTriggers } from "@/lib/app-triggers";
 import { useMinuteTick } from "@/lib/minute-tick";
 import { useAllAutomationActions } from "./automations/app-actions";
-import { useReloadRoutines } from "@/state/reload-routines";
+import { useReloadRoutines, useReloadWebhooks } from "@/state/reload-routines";
 import { LoadFailed } from "./LoadFailed";
 import { wirableBots } from "@/state/team-people";
 
@@ -27,7 +27,7 @@ const ACTION = "rounded-md px-1.5 py-0.5 font-medium hover:bg-inset focus-visibl
 export function TriggerCard({ card, threadId }: { card: OptionCardData; threadId?: string }) {
   const dispatch = useStoreDispatch();
   const actions = useAllAutomationActions();
-  const reloadRoutines = useReloadRoutines();
+  const reloadRoutines = useReloadRoutines(), reloadWebhooks = useReloadWebhooks();
   useMinuteTick();
   const appTriggers = useAppTriggers();
   const [editing, setEditing] = useState(false);
@@ -35,8 +35,8 @@ export function TriggerCard({ card, threadId }: { card: OptionCardData; threadId
   const [error, setError] = useState<string>();
   const ref = cardAutomation(card);
   const appTrigger = ref?.kind === "app" ? appTriggers.triggers.find((trigger) => trigger.id === ref.id) : undefined;
-  const { routine, webhook, routineRuns, routinesLoadState, botExists, targetBotName, visibleBots } = useStoreSelector((state) => {
-    if (!ref) return { routine: undefined, webhook: undefined, routineRuns: state.routineRuns, routinesLoadState: state.routinesLoadState, botExists: false, targetBotName: undefined, visibleBots: undefined };
+  const { routine, webhook, routineRuns, routinesLoadState, webhooksLoadState, botExists, targetBotName, visibleBots } = useStoreSelector((state) => {
+    if (!ref) return { routine: undefined, webhook: undefined, routineRuns: state.routineRuns, routinesLoadState: state.routinesLoadState, webhooksLoadState: state.webhooksLoadState, botExists: false, targetBotName: undefined, visibleBots: undefined };
     const foundRoutine = ref.kind === "schedule" ? state.routines.find((entry) => entry.id === ref.id) : undefined;
     const foundWebhook = ref.kind === "webhook" ? state.webhooks.find((entry) => entry.id === ref.id) : undefined;
     const targetBotId = foundRoutine?.botId ?? foundWebhook?.botId ?? appTrigger?.botId;
@@ -46,6 +46,7 @@ export function TriggerCard({ card, threadId }: { card: OptionCardData; threadId
       webhook: foundWebhook,
       routineRuns: state.routineRuns,
       routinesLoadState: state.routinesLoadState,
+      webhooksLoadState: state.webhooksLoadState,
       botExists: Boolean(targetBot),
       targetBotName: targetBot?.name,
       visibleBots: editing ? state.bots.filter((bot) => !bot.hidden) : undefined,
@@ -65,10 +66,14 @@ export function TriggerCard({ card, threadId }: { card: OptionCardData; threadId
 
   if (card.undone || !automation) {
     if (!card.undone && ref.kind === "schedule" && routinesLoadState === "loading") return null;
+    if (!card.undone && ref.kind === "webhook" && webhooksLoadState === "loading") return null;
     if (!card.undone && ref.kind === "app" && !appTriggers.loaded) return null;
     // A read that failed says nothing about the automation: it is not shown as gone.
     if (!card.undone && ref.kind === "schedule" && routinesLoadState === "error") {
       return <div data-trigger-card={ref.id} className="w-full max-w-[640px]"><LoadFailed text={`${t("routines.loadError")} · ${card.routineRequest?.undo?.name ?? card.title}`} onRetry={reloadRoutines} /></div>;
+    }
+    if (!card.undone && ref.kind === "webhook" && webhooksLoadState === "error") {
+      return <div data-trigger-card={ref.id} className="w-full max-w-[640px]"><LoadFailed text={`${t("common.loadFailed")} · ${card.webhookRequest?.undo?.name ?? card.title}`} onRetry={reloadWebhooks} /></div>;
     }
     return (
       <div data-trigger-card={ref.id} className="flex w-full max-w-[840px] items-center gap-2 text-[13px] text-ink-tertiary">

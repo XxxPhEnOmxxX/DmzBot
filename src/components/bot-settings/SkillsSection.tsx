@@ -320,7 +320,7 @@ export function SkillReviewDialog({
             type="button"
             disabled={working}
             onClick={onEnable}
-            className="rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-white disabled:opacity-40"
+            className="ui-button ui-button-primary"
           >
             {t("skills.enableReviewed")}
           </button>

@@ -30,7 +30,7 @@ export function createAutomationReport(deps: AutomationReportDeps): (event: Auto
       const owner = event.type === "taken" ? item.previous : item.author ?? item.previous;
       const target = owner ? deps.people.byKey(owner)?.id : undefined;
       deps.audit({
-        actor: (event.by && deps.people.byKey(event.by)?.id) || "system", event: `agents.work-${event.type}`, ...(target ? { target } : {}),
+        actor: (event.by && deps.people.byKey(event.by)?.id) || "system", event: item.kind === "agent-link" && event.type === "paused" ? "agents.link-paused" : `agents.work-${event.type}`, ...(target ? { target } : {}),
         details: { kind: item.kind, item: item.id, ...(item.reason ? { reason: item.reason } : {}) },
       });
     }

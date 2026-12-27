@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import englishCatalog from "../src/locales/en.json" with { type: "json" };
-import { clipRunOutput, codedLine, fittedLine, ROUTINE_LINE, routineLine } from "./routine-lines.ts";
+import { clipRunOutput, codedLine, fittedLine, outwardList, ROUTINE_LINE, routineLine } from "./routine-lines.ts";
 
 it("the catalog's routine lines are exactly the ones the server stores", () => {
   const catalog = Object.fromEntries(Object.entries(englishCatalog).filter(([key]) => key.startsWith("routines.server.")));
@@ -47,6 +47,12 @@ describe("a long line", () => {
       text: "Did not start: still busy after 60 minutes (busy)", codes: { errorCode: "routines.server.stillBusy", errorParams: { minutes: 60, failure: "busy" } },
     });
   });
+});
+
+it("names what a run did outward once each, on one short line, and counts what it leaves out", () => {
+  expect(outwardList(["git push", "git  push\n", "", "GMAIL_SEND_EMAIL"])).toBe("git push, GMAIL_SEND_EMAIL");
+  expect(outwardList(["a", "b", "c", "d", "e", "f"])).toBe("a, b, c, d, +2");
+  expect(outwardList([`git push ${"origin/".repeat(20)}`])).toHaveLength(48);
 });
 
 describe("clipRunOutput", () => {
