@@ -7,15 +7,20 @@ import type { RoomHold, RoomHeldMessage } from "../shared/wire.ts";
 import { isServerLine, serverLine } from "./server-lines.ts";
 
 const STOP_WINDOW = 2;
-const STOP_WORDS = new Set(["stop", "halt", "pause"]);
+const STOP_WORDS = new Set(["stop", "halt", "pause", "pare", "parem"]);
 const OBJECT_STARTERS = new Set(["this", "that", "these", "those", "the", "a", "an", "my", "our", "your", "his", "her", "their", "its"]);
-const OWN_WORK_OR_URGENCY = new Set(["now", "please", "right", "immediately", "asap", "work", "task", "job", "turn", "run", "reply"]);
+// Kept apart so "as" or "um" never change what an English or German stop means.
+const PT_STOP_WORDS = new Set(["pare", "parem"]);
+const PT_OBJECT_STARTERS = new Set(["o", "os", "a", "as", "um", "uma", "meu", "minha", "nosso", "nossa", "seu", "sua", "esse", "essa", "este", "esta", "isso"]);
+const OWN_WORK_OR_URGENCY = new Set(["now", "please", "right", "immediately", "asap", "work", "task", "job", "turn", "run", "reply",
+  "agora", "já", "ja", "imediatamente", "por", "trabalho", "tarefa", "resposta", "execução", "turno", "pouco"]);
+const NEGATIONS = new Set(["não", "nao"]);
 // Beyond English: the words of the app's own Stop buttons in its language packs ("chat.stop", "room.holds.stop").
 const STOP_COMMANDS = new Set(["stop", "halt", "cancel", "abort", "stopp", "stoppen", "detener", "arrêter", "रोकें", "interrompi", "ferma", "停止",
-  "중지", "멈추기", "zatrzymaj", "parar", "стоп", "остановить", "durdur", "зупинити", "dừng"]);
+  "중지", "멈추기", "zatrzymaj", "parar", "pare", "parem", "стоп", "остановить", "durdur", "зупинити", "dừng"]);
 const STOP_FILLERS = new Set(["now", "please", "right", "immediately", "asap", "it", "that", "this", "everything", "all", "alles", "bitte", "sofort", "jetzt",
   "todo", "ahora", "tout", "maintenant", "tutto", "ora", "subito", "tudo", "agora", "wszystko", "teraz", "всё", "все", "сейчас", "пожалуйста", "зараз",
-  "hepsini", "şimdi", "lütfen"]);
+  "hepsini", "şimdi", "lütfen", "por", "favor", "isso", "já", "ja", "imediatamente"]);
 export const MAX_HELD_MESSAGES = 20;
 
 export type HoldDirective = {
@@ -58,11 +63,12 @@ export function stopWordPlacement(text: string): "adjacent" | "distant" | null {
   const takesObject = (index: number) => {
     const next = tokens[index + 1];
     const after = tokens[index + 2];
-    return next !== undefined && OBJECT_STARTERS.has(next) && after !== undefined && !after.startsWith("@") && !OWN_WORK_OR_URGENCY.has(after);
+    const starters = PT_STOP_WORDS.has(tokens[index]!) ? PT_OBJECT_STARTERS : OBJECT_STARTERS;
+    return next !== undefined && starters.has(next) && after !== undefined && !after.startsWith("@") && !OWN_WORK_OR_URGENCY.has(after);
   };
   tokens.forEach((token, index) => {
     if (token.startsWith("@")) mentions.push(index);
-    else if (STOP_WORDS.has(token) && !takesObject(index)) stops.push(index);
+    else if (STOP_WORDS.has(token) && !NEGATIONS.has(tokens[index - 1] ?? "") && !takesObject(index)) stops.push(index);
   });
   if (stops.some((stop) => mentions.some((mention) => Math.abs(stop - mention) <= STOP_WINDOW))) return "adjacent";
   return stops.length ? "distant" : null;

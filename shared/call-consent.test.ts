@@ -87,6 +87,34 @@ describe("spokenConsent", () => {
   }
 });
 
+describe("Portuguese consent", () => {
+  for (const mode of ["turns", "live"] as const) {
+    it(`accepts a whole Portuguese approval or refusal in ${mode} mode`, () => {
+      for (const said of ["sim", "Sim.", "sim, pode", "sim, pode executar", "pode sim", "pode fazer", "pode executar", "faça", "faça isso",
+        "autorizo", "autorizado", "aprovo", "aprovado", "permito", "confirmo", "manda ver", "claro que sim", "tá bom, sim", "ok, sim",
+        "hum... sim, por favor", "sim, pode fazer isso"]) {
+        expect.soft(spokenConsent(said, mode), said).toBe("allow");
+      }
+      for (const said of ["não", "Não.", "nao", "não pode", "não faça", "não faça isso", "negado", "nego", "recuso", "cancela", "cancele",
+        "nunca", "nem pensar", "de jeito nenhum", "não, obrigado", "ok, não", "tá, não pode"]) {
+        expect.soft(spokenConsent(said, mode), said).toBe("deny");
+      }
+    });
+
+    it(`leaves Portuguese hedges, questions and conditions undecided in ${mode} mode`, () => {
+      for (const said of ["tá", "tá bom", "beleza", "certo", "então", "sim?", "pode apagar o quê?", "sim, mas faça um backup antes",
+        "sim, só o primeiro", "não sei", "não, pode fazer", "simples assim", "pode me explicar", "ele disse sim"]) {
+        expect.soft(spokenConsent(said, mode), said).toBeNull();
+      }
+    });
+  }
+
+  it("takes a bare 'pode' only when the microphone is closed while the bot talks", () => {
+    expect(spokenConsent("pode", "turns")).toBe("allow");
+    expect(spokenConsent("pode", "live")).toBeNull();
+  });
+});
+
 describe("chineseConsent", () => {
   it("accepts a whole Chinese approval or refusal", () => {
     for (const said of ["同意", "好的，同意。", "可以执行", "允許"]) {

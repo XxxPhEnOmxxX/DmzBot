@@ -100,6 +100,27 @@ describe("room member holds", () => {
   });
 });
 
+describe("Portuguese room holds", () => {
+  it("holds the bot told to 'pare'", () => {
+    for (const text of ["pare @Scout", "@Scout, pare", "@Scout pare agora", "@Scout pare a tarefa", "@Scout pare um pouco"]) {
+      expect.soft(classifyHoldDirective(text, ["scout"]).hold, text).toEqual(["scout"]);
+    }
+    expect(classifyHoldDirective("@all parem", []).holdAll).toBe(true);
+  });
+
+  it("holds as 'stop posting' does, and leaves English 'stop' as it was", () => {
+    for (const text of ["@Scout pare de postar", "@Scout stop as soon as you can"]) {
+      expect.soft(classifyHoldDirective(text, ["scout"]).hold, text).toEqual(["scout"]);
+    }
+  });
+
+  it("does not hold for 'pare' on something else, or negated", () => {
+    for (const text of ["@Scout pare o render aos 10s", "@Scout não pare", "@Scout nao pare agora"]) {
+      expect.soft(classifyHoldDirective(text, ["scout"]).hold, text).toEqual([]);
+    }
+  });
+});
+
 describe("isStopCommand", () => {
   it("reads a message made only of stop words and fillers as a stop", () => {
     for (const text of ["stop", "Stop now!", "please stop", "STOP STOP", "cancel that", "abort", "halt it", "stop everything"]) {
@@ -166,6 +187,15 @@ describe("isStopCommand", () => {
     ["@all stop", "Ada"],
   ])("keeps a complete allowed name usable: %s", (text, name) => {
     expect(isStopCommand(text, name)).toBe(true);
+  });
+
+  it("reads a Portuguese 'pare' as a stop, with its usual fillers", () => {
+    for (const text of ["pare", "Pare!", "parem", "pare, por favor", "pare isso agora", "pare já", "pare tudo imediatamente"]) {
+      expect.soft(isStopCommand(text), text).toBe(true);
+    }
+    for (const text of ["pare o servidor", "não pare", "pare de compartilhar", "por favor", "já"]) {
+      expect.soft(isStopCommand(text), text).toBe(false);
+    }
   });
 
   it("reads any other message as a message, including a quoted or coded stop", () => {
