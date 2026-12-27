@@ -57,6 +57,24 @@
 - Conferido em Chrome real, com página temporária não versionada, em Marinho e Marfim, em pt-br, nos níveis 2 e 3: marcas, balões e rostos. Em repouso, zero quadros nos seis estados parados; um gesto desenha de 4 a 19 quadros e para.
 - **Para quem liga (S3 e S8):** `<BotAvatar {...mascotOf(bot, state)} surface="map" rest gesture={turno.id === bot.id ? turno.gesture : undefined} />`; um `BotWatch` por bot da leitura; `happenings.connected(state.connected)`; `useIdleGesture` recebe só os bots prontos e à vista, do nível 3 em diante.
 
+## S5 — teclado, busca e minimapa
+
+- Vermelho: `keys`, `search`, `travel` e os três testes de tela falham por módulo inexistente; `visible` falha porque não guardava o nó do teclado. O foco perdido no minimapa e o nó fora do lugar em RTL, achados no navegador, ganharam teste visto falhar antes da correção.
+- **Setas seguem o desenho**, e não o sentido da leitura: a disposição não espelha em RTL, então a seta para a direita vai sempre para a direita da tela. Um teste compara cada passo com as posições de `layoutTree` e confere que todo nó é alcançável.
+- Para cima e para baixo andam só entre irmãos, como diz a spec. Os filhos da empresa andam dentro do próprio lado; passa-se ao outro pela empresa.
+- **Ramo fechado:** a seta para fora o abre (aceito pelo Chefe em 2026-12-27). Shift+Enter abre e fecha o ramo de qualquer nó, porque no bot o Enter abre o chat e a seta para dentro só volta ao pai. É a única tecla que a spec não prevê, e vai em `aria-keyshortcuts`.
+- **Nó que saiu do desenho** (sumiu da leitura ou o ramo fechou): a tecla leva ao lugar desenhado mais próximo acima dele (`shownKey`).
+- **Busca:** devolve lugares, então quem está em dois setores aparece duas vezes. Ignora acento e caixa dos dois lados e pede todas as palavras. Ordem: nome inteiro, começo do nome, começo de palavra, resto; no empate, a estrutura antes dos recursos. O nome de família não entra, porque é código.
+- **A mais que o plano escreve:** `shownKey`, `placeInTree` (nível, posição e total pela árvore) e `branchTo` (o que abrir para o nó aparecer).
+- **Uma parada de Tab:** cada nó é `treeitem`, e os botões dentro dele saem da ordem de Tab. O nó do teclado é sempre desenhado, mesmo fora da vista e dentro do teto de 200, para o foco não se perder ao mover o mapa.
+- **Foco:** a seta move o mapa só o necessário e sem animação, para o nó estar na tela antes de receber o foco. Clicar num botão do nó deixa o foco no nó. Se o nó some, o foco vai ao mais próximo acima; se a pessoa já saiu da árvore, nada rouba o foco.
+- **`+` e `-`** seguram parado o nó em foco. **`0`** e "ver tudo" escolhem o nível mais próximo em que tudo cabe (`wholeView`), já com a disposição dele. Árvore que não cabe nem no menor zoom fica centralizada.
+- **Mudança de estado** só é dita do bot em foco, por uma região `aria-live` única. O nome do nó vem do que está escrito nele, com estado e pendência.
+- **Achado na S3, corrigido aqui:** em RTL o conteúdo do nó ficava fora do lugar, longe da área do setor. Ele agora parte sempre do canto esquerdo.
+- **Pendente em RTL, com a S4:** as linhas da árvore ainda saem do lugar, porque o `svg` em `Ground` usa `start-0` e precisa de `left: 0`. Não corrigido aqui, porque `Ground` muda de arquivo na S4.
+- **Para quem liga (S4, S8 e S10):** `onOpen(node)` é obrigatório em `StudioTreeView`; `goTo` recebe um objeto novo por pedido, `{ key }` ou `{ all: true }`; `StudioSearch` recebe `treeAt(árvore, { detail: 4, look, advanced })`; `useEscapeLayers({ bar, preview, selection })` recebe a função de fechar de cada um enquanto está aberto. A S4 e a S10 ainda precisam passar as delas.
+- Conferido em Chrome real pela prévia, com teclas e mouse: 30, 300 e 1.200 nós, Marinho e Marfim, simples e avançado, 1440, 1024 e 390 px, e direção da direita para a esquerda. Sem leitor de tela real.
+
 ## S7 — leitura ao vivo
 
 - Vermelho: os dois testes falham por `./use-studio` e `./use-map-activity` inexistentes. Depois, 32 testes verdes.

@@ -29,6 +29,8 @@ export interface Camera {
 export const MIN_SCALE = 0.26, MAX_SCALE = 1.7;
 export const MOVE_MS = 240;
 const FIT_MARGIN = 40;
+/** The room left beside a box brought in from past the edge. */
+const EDGE_MARGIN = 24;
 
 const clampScale = (scale: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
 const isView = (view: View) => Number.isFinite(view.x) && Number.isFinite(view.y) && Number.isFinite(view.scale);
@@ -43,10 +45,29 @@ function zoomed(view: View, point: Point, factor: number): View {
   return { x: point.x - (point.x - view.x) * ratio, y: point.y - (point.y - view.y) * ratio, scale };
 }
 
-function fitted(box: Box, size: Size): View {
+/** The zoom that shows the whole box, never larger than life. */
+export function fitScale(box: Box, size: Size): number {
   const room = (length: number) => Math.max(1, length - FIT_MARGIN * 2);
-  const scale = Math.max(MIN_SCALE, Math.min(1, room(size.width) / Math.max(1, box.width), room(size.height) / Math.max(1, box.height)));
-  return { x: size.width / 2 - (box.x + box.width / 2) * scale, y: size.height / 2 - (box.y + box.height / 2) * scale, scale };
+  return Math.max(MIN_SCALE, Math.min(1, room(size.width) / Math.max(1, box.width), room(size.height) / Math.max(1, box.height)));
+}
+
+/** The view with the middle of the box in the middle of the canvas. */
+export const centred = (box: Box, size: Size, scale: number): View =>
+  ({ x: size.width / 2 - (box.x + box.width / 2) * scale, y: size.height / 2 - (box.y + box.height / 2) * scale, scale });
+
+const fitted = (box: Box, size: Size) => centred(box, size, fitScale(box, size));
+
+/** The view moved by no more than it takes for the box to be in it: the same one when it already is. */
+export function brought(view: View, box: Box, size: Size): View {
+  const along = (start: number, length: number, room: number) => {
+    if (start < 0 || length > room - EDGE_MARGIN * 2) return EDGE_MARGIN - start;
+    return Math.min(0, room - EDGE_MARGIN - length - start);
+  };
+  const left = view.x + box.x * view.scale, top = view.y + box.y * view.scale, width = box.width * view.scale, height = box.height * view.scale;
+  const inside = left >= 0 && top >= 0 && left + width <= size.width && top + height <= size.height;
+  if (inside) return view;
+  const x = left >= 0 && left + width <= size.width ? 0 : along(left, width, size.width), y = top >= 0 && top + height <= size.height ? 0 : along(top, height, size.height);
+  return moved(view, { x, y });
 }
 
 /** Lives outside React: whoever draws subscribes and moves one layer. */

@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { STUDIO_ROOT, type StudioItem, type StudioNode, type StudioView } from "../../../shared/studio";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import type { Camera } from "@/lib/studio/camera";
@@ -6,6 +6,7 @@ import { carried, createDetail, openedAt, sizeAt, treeAt, type Detail, type Stud
 import { around, layoutTree, type Box, type StudioLayout } from "@/lib/studio/layout";
 import type { OpenedChoice } from "@/lib/studio/opened";
 import { buildTree, FAMILY, ITEM, WITHHELD, type StudioTree, type TreeNode } from "@/lib/studio/tree";
+import { placeInTree } from "@/lib/studio/keys";
 import { MAX_DRAWN } from "@/lib/studio/visible";
 import { BotNode, type BotShow } from "./BotNode";
 import { CompanyNode } from "./CompanyNode";
@@ -13,13 +14,18 @@ import { FamilyNode, ItemNode, WithheldNode } from "./ItemNode";
 import { PersonNode } from "./PersonNode";
 import { PlainNode } from "./PlainNode";
 import { StudioCanvas } from "./StudioCanvas";
+import { StudioMinimap } from "./StudioMinimap";
 import { UnitNode } from "./UnitNode";
+import { useTreeKeys, type StudioTarget } from "./use-tree-keys";
 
 interface Drawn {
   node: TreeNode;
   box: Box;
   detail: Detail;
   open: boolean;
+  stop: boolean;
+  position: number;
+  count: number;
   onToggle: (node: TreeNode) => void;
   onChoose: (node: TreeNode) => void;
   onRetry: () => void;
@@ -100,7 +106,7 @@ const Ground = memo(function Ground({ tree, layout, keys }: { tree: StudioTree; 
 const NO_BOTS: ReadonlySet<string> = new Set();
 
 /** The organisation as a tree on the map, with the detail the zoom allows. */
-export function StudioTreeView({ view, camera, look, bots, person, choice, onChoice, onChoose, onRetry, onBackgroundClick }: {
+export function StudioTreeView({ view, camera, look, bots, person, choice, onChoice, onChoose, onOpen, onRetry, goTo, onBackgroundClick }: {
   view: StudioView;
   camera: Camera;
   look: StudioLook;
@@ -112,7 +118,11 @@ export function StudioTreeView({ view, camera, look, bots, person, choice, onCho
   choice: OpenedChoice;
   onChoice: (choice: OpenedChoice) => void;
   onChoose: (node: TreeNode) => void;
+  /** Enter on a bot: its chat. */
+  onOpen: (node: TreeNode) => void;
   onRetry: () => void;
+  /** Where to take the map, once for each new object. */
+  goTo?: StudioTarget;
   onBackgroundClick?: () => void;
 }) {
   const advanced = useAdvancedMode();
@@ -127,21 +137,6 @@ export function StudioTreeView({ view, camera, look, bots, person, choice, onCho
   const items = useMemo(() => new Map(view.items.map((item) => [item.id, item])), [view]);
   const inside = useMemo(() => botsUnder(whole), [whole]);
 
-  const pressed = useRef<string | null>(null);
-  const drawn = useRef(layout);
-  // Before the frame is painted: what the person looks at, or the branch just opened, stays where it was.
-  useLayoutEffect(() => {
-    const before = drawn.current, held = pressed.current;
-    drawn.current = layout;
-    pressed.current = null;
-    if (before === layout || !camera.size()) return;
-    const { x, y, scale } = camera.get(), pivot = camera.pivot();
-    const from = held === null ? undefined : before.boxes.get(held), to = held === null ? undefined : layout.boxes.get(held);
-    const point = from && to ? from : { x: (pivot.x - x) / scale, y: (pivot.y - y) / scale };
-    const next = from && to ? to : carried(before, layout, point);
-    camera.shift({ x: (point.x - next.x) * scale, y: (point.y - next.y) * scale });
-  }, [layout, camera]);
-
   const latest = useRef({ choice, opened, onChoice, onChoose, onRetry });
   useLayoutEffect(() => { latest.current = { choice, opened, onChoice, onChoose, onRetry }; });
   const toggle = useCallback(({ key }: TreeNode) => {
@@ -151,8 +146,26 @@ export function StudioTreeView({ view, camera, look, bots, person, choice, onCho
   }, []);
   const choose = useCallback((node: TreeNode) => latest.current.onChoose(node), []);
   const retry = useCallback(() => latest.current.onRetry(), []);
+  const keyboard = useTreeKeys({ camera, whole, tree, opened, layout, showing: { detail, look, advanced }, person, choice, goTo, onChoice, onToggle: toggle, onChoose, onOpen, onRetry });
 
-  return <StudioCanvas camera={camera} layout={layout} onBackgroundClick={onBackgroundClick}>
+  const pressed = useRef<string | null>(null);
+  const drawn = useRef(layout);
+  // Before the frame is painted: what the person looks at, or the branch just opened, stays where it was.
+  useLayoutEffect(() => {
+    const before = drawn.current, held = pressed.current;
+    drawn.current = layout;
+    pressed.current = null;
+    if (keyboard.land()) return;
+    if (before === layout || !camera.size()) return;
+    const { x, y, scale } = camera.get(), pivot = camera.pivot();
+    const from = held === null ? undefined : before.boxes.get(held), to = held === null ? undefined : layout.boxes.get(held);
+    const point = from && to ? from : { x: (pivot.x - x) / scale, y: (pivot.y - y) / scale };
+    const next = from && to ? to : carried(before, layout, point);
+    camera.shift({ x: (point.x - next.x) * scale, y: (point.y - next.y) * scale });
+  }, [layout, camera]);
+
+  return <div className="relative size-full">
+    <div {...keyboard.props} className="size-full"><StudioCanvas camera={camera} layout={layout} kept={keyboard.stop} onBackgroundClick={onBackgroundClick}>
     {(keys) => <>
       <Ground tree={tree} layout={layout} keys={keys} />
       {keys.map((key) => {
@@ -160,13 +173,29 @@ export function StudioTreeView({ view, camera, look, bots, person, choice, onCho
         const held = inside.get(key) ?? NO_BOTS;
         let needing = 0;
         for (const id of held) if (bots.get(id)?.state === "needs-you") needing++;
-        return <DrawnNode key={key} node={node} box={layout.boxes.get(key)!} detail={detail} open={opened.has(key)} state={nodes.get(node.id)?.state}
+        return <DrawnNode key={key} node={node} box={layout.boxes.get(key)!} detail={detail} open={opened.has(key)} stop={key === keyboard.stop} {...countIn(tree, key)} state={nodes.get(node.id)?.state}
           item={item} from={item?.origin.from === undefined ? undefined : nodes.get(item.origin.from)?.name} show={bots.get(node.id)} bots={held.size} needing={needing}
           onToggle={toggle} onChoose={choose} onRetry={retry} />;
       })}
       <Ceiling reached={keys.length >= MAX_DRAWN} detail={detail} onReached={store.crowded} />
     </>}
-  </StudioCanvas>;
+  </StudioCanvas></div>
+    <StudioMinimap camera={camera} tree={tree} layout={layout} />
+    <FocusedState bot={keyboard.focused === null ? undefined : tree.nodes.get(keyboard.focused)} show={bots.get(tree.nodes.get(keyboard.focused ?? "")?.id ?? "")} />
+  </div>;
+}
+
+function countIn(tree: StudioTree, key: string): { position: number; count: number } {
+  const { position, count } = placeInTree(tree, key);
+  return { position, count };
+}
+
+/** Reads out a change of state of the bot in focus, and of no other. */
+function FocusedState({ bot, show }: { bot?: TreeNode; show?: BotShow }) {
+  const [known, setKnown] = useState<{ key?: string; word?: string; said: string }>({ said: "" });
+  if (known.key !== bot?.key) setKnown({ key: bot?.key, word: show?.word, said: "" });
+  else if (known.word !== show?.word) setKnown({ key: bot?.key, word: show?.word, said: bot && show ? `${bot.name}, ${show.word}` : "" });
+  return <span aria-live="polite" className="sr-only">{known.said}</span>;
 }
 
 /** With as many nodes as may be drawn at once, each shows less. */
