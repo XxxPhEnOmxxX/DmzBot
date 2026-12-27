@@ -20,17 +20,12 @@ You'll get a response as soon as possible, normally within a few days.
   a local *unprivileged other user* drive it is a vulnerability. A session-less caller on
   loopback — which includes every bot's shell — is a stranger to every route that asks for a person
   (`server/identity/route-gate.ts`); reaching an admin route or approving a card that way is a
-  vulnerability. Known and documented, not yet closed: that caller keeps the Slack worker's
-  guarded routes, so a bot's shell can post into an existing Full-access thread, or open one while
-  shared Full access is on, and get Full-access work done without a card. A worker-only relay token
-  is the planned fix.
-- `dmzbot login` asks through `POST /api/auth/cli-login`, which needs no session and grants
-  nothing: only Allow in the owner's or an admin's window (an admin route behind the same gate)
-  mints a session, and the terminal collects it once with a secret only it holds. A way to get a
-  session from that route without a person pressing Allow is a vulnerability. Any program here,
-  a bot's shell included, can ask, so the matching code on the card is the person's check. The
-  saved session is in the macOS Keychain or a 0600 file, which a bot with Full access, running as
-  the person, can read like any of their files.
+  vulnerability.
+- The command line has no sign-in of its own (`dmzbot login` is retired and `/api/auth/cli-login`
+  is off). It uses a script token a signed-in person creates, read from `DMZBOT_TOKEN` or
+  `--token-file`, or, for a few commands run inside the server container with `--as EMAIL`, an
+  operator credential (`docs/headless-cli.md`). A way to get either without that person or that
+  container is a vulnerability.
 - API keys live in `~/.dmzbot/config.json` and are write-only through the API (`configured`
   booleans out, never values). The desktop app, which kept AI provider and service keys in an
   OS-encrypted store (`credentials.bin`), was retired by change 2026-12-14-26, step 6; OpenCode provider keys, per-engine `environment`

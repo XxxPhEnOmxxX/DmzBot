@@ -70,7 +70,7 @@ answers a card it asked, or one a restart picks up again.
 Settings → Usage turns amber with "At 81% of the cap". Nothing else: no
 notification, no card.
 
-**When a cap is reached:** one notice in the owner's notifications for that
+**When a cap is reached:** one notice to everyone with Usage and limits for that
 cap and that period ("Usage cap reached: Unattended work is skipped until
 Nov 17, 5:30 AM (Asia/Kolkata): the daily usage cap for all bots ($10.00) is
 reached. Your own messages still run."), one line in the server log, and the bar turns red

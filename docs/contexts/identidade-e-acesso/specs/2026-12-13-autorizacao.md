@@ -122,7 +122,7 @@ Um convite ou link de redefinição pendente só funciona se quem o criou contin
 | Permissões de um perfil | Valem na próxima requisição de cada pessoa. Os streams de eventos abertos dessas pessoas são cortados e reconectam com as permissões novas. |
 | Perfil passa a exigir código | Encerra as sessões abertas sem código de quem está nele. Uma pessoa com exceção “Nunca pedir” só é afetada se o perfil ganhou permissão administrativa. |
 | Perfil de uma pessoa | Encerra as sessões, os tokens de script, os códigos e os links de redefinição dela (Q27, Q60). |
-| Pessoa desativada | Como na 07. Nada é apagado (Q71). Rotinas e webhooks pausam a partir da 2026-12-13-05. |
+| Pessoa desativada | Como na 07. Conta, conversas e memória ficam (Q71); as conexões pessoais (apps, chaves e logins MCP), o login do GitHub e as caixas de e-mail da pessoa são apagados (`revoke` em `server/host/team-connections-host.ts`). Rotinas e webhooks pausam a partir da 2026-12-13-05. |
 
 ### O principal da requisição
 
