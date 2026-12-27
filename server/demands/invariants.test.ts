@@ -48,7 +48,7 @@ describe("demand invariants", () => {
     runtime.db.prepare("INSERT INTO demand_links (from_id, to_id, kind) VALUES (?, ?, 'depends')").run(second.id, first.id);
     runtime.db.prepare("INSERT INTO demand_links (from_id, to_id, kind) VALUES (?, 'dgone22222', 'part')").run(first.id);
     const problems = checkDemands(store).join("\n");
-    expect(problems).toMatch(/depends.*cycle/);
+    expect(problems).toMatch(/wait for each other in a cycle/);
     expect(problems).toMatch(/dgone22222/);
   });
 });

@@ -1,17 +1,6 @@
 import type { DemandLink } from "../../shared/demands.ts";
+import { hasCycle } from "./links.ts";
 import { demandProblems, type DemandStore } from "./store.ts";
-
-function hasCycle(links: DemandLink[], start: string): boolean {
-  const seen = new Set<string>();
-  const next = links.filter(link => link.from === start).map(link => link.to);
-  for (let id = next.pop(); id !== undefined; id = next.pop()) {
-    if (id === start) return true;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    for (const link of links) if (link.from === id) next.push(link.to);
-  }
-  return false;
-}
 
 /** Every rule the registry must hold after any scenario; empty when it does. */
 export function checkDemands(store: DemandStore): string[] {
@@ -34,9 +23,6 @@ export function checkDemands(store: DemandStore): string[] {
       if (missing !== undefined) problems.push(`${label}: linked to ${missing}, which is missing`);
     }
   }
-  for (const kind of ["part", "depends"] as const) {
-    const ofKind = [...links.values()].filter(link => link.kind === kind);
-    if (demands.some(d => hasCycle(ofKind, d.id))) problems.push(`links: ${kind} has a cycle`);
-  }
+  if (hasCycle([...links.values()])) problems.push("links: demands wait for each other in a cycle");
   return problems;
 }
