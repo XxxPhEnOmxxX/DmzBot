@@ -159,8 +159,7 @@ Varredura de 2026-12-27 pelas rotas `/api/internal/*`. “Provado” é chamada 
 | Trabalho repassado a outro bot (`coordinate_bots`) | estava **aberto** a partir de contato e grupo: o colega mudou o próprio perfil. Fechado nesta entrega; provado |
 | Conversa que o próprio bot abre (`start_thread`) | fechado: a chamada é recusada antes, por falta de permissão; provado |
 | **Trabalho repassado para uma sala** (`coordinate_bots` com `group_id`) | **aberto**, de item e de contato: na sala, o colega gravou a frase em `soul` e, com `propose_team_memory`, na memória do grupo; provado |
-| **Mural da sala** (`manage_room` com `set_bulletin`), lido como instrução por todos os bots dela | **aberto**, de item e de contato; provado |
-| `manage_room` com `create` e mural | aberto se o mandato também der acesso; lido |
+| Mural da sala (`manage_room` com `set_bulletin`, ou com `create` e mural), lido como instrução por todos os bots dela | estava **aberto** nas três origens. Fechado em 2026-12-27; provado |
 | `post_to_room` | mesmo risco da sala, se o mandato deixar enviar; lido |
 | `create_bot` | fechado num grupo sem pessoa na conversa; provado. Bot que não é de grupo não foi testado |
 | Contexto e padrões do grupo ou da empresa (plano `org`) | fechado sem pessoa na conversa; em contato e grupo, sempre; provado |
@@ -170,7 +169,7 @@ Varredura de 2026-12-27 pelas rotas `/api/internal/*`. “Provado” é chamada 
 | `memory_update` e `memory_log` fora das notas da linha | fechado; provado |
 | Captura e linha diária da memória | fechado por `memory-write-policy.ts`; lido |
 | `event_flow` (instruções do canal) | fechado em turno iniciado por evento; lido |
-| `trigger` (instruções de uma rotina nova) | segue o mandato; não muda o bot, mas cria trabalho com texto do evento; lido |
+| `trigger` (instruções de uma rotina nova) | segue o mandato; não muda o bot, mas cria trabalho com texto do evento; lido. Mesma família do achado da exec-84a na 84 (rotina alterada pelo mensageiro), que está em decisão do usuário |
 | `skill_manage` e `workflow_edit` | recusados em contato e grupo; em item seguem o mandato, por decisão |
 | `SOUL.md` pelo sistema de arquivos | fechado: o arquivo é cópia, e a diferença é mostrada, nunca aplicada; lido |
 

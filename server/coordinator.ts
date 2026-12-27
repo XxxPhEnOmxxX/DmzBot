@@ -94,6 +94,8 @@ export interface BeginTurnRequest {
   goalRunId?: string;
   /** The demand this turn goes on with, when the caller knows it. */
   demand?: string;
+  /** The demands the server woke the bot for with this turn (demands/clock.ts). */
+  wakes?: readonly string[];
 }
 
 /** `cap` continues the same node in place (a step cap, a seat it could not get); `cards` parks it on the person. */

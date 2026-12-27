@@ -127,7 +127,8 @@ Linhas `contact` e `group` também alimentam a revisão, porque ela não recebe 
 
 - **`propose_team_setup`:** em linha `item`, é recusado o plano que muda `soul` ou `soulAppend` de bot que já existe. Bot novo e os outros campos seguem como estavam. Em `contact` e `group`, o plano inteiro é recusado, de bots ou de grupos. A regra é a de `server/host/line-writes.ts`, a mesma de `propose_profile`.
 - **Trabalho repassado a outro bot:** a conversa que nasce de uma linha segue a regra dessa linha, também quando é de outro bot. Antes, o repasse a partir de contato ou grupo era tratado como item.
-- **Ainda aberto:** o trabalho repassado para uma sala e o mural da sala. Os vereditos de todos os caminhos estão no ledger.
+- **Mural da sala:** nenhuma linha, de origem alguma, escreve nem limpa o mural de uma sala (`set_bulletin`), nem cria sala já com mural, porque todos os bots da sala o leem como instrução. Criar sala sem mural e as outras ações seguem como estavam.
+- **Ainda aberto:** o trabalho repassado para uma sala. Os vereditos de todos os caminhos estão no ledger.
 
 ### 7. Capacidade (R6 Q5)
 

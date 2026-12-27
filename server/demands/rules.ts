@@ -5,6 +5,11 @@ import { clip } from "../host/text-clip.ts";
 /** When the bot names no date. */
 export const DEFAULT_CHECK_MS = 24 * 60 * 60_000;
 
+/** The demands one turn is woken for, at most. */
+export const WAKE_BATCH = 10;
+/** Wakes in a row that change nothing before the demand stalls. */
+export const WAKE_LIMIT = 3;
+
 /** What only the bot knows: who owes the next step, what is missing and when to look again. */
 export interface Declared { owes: DemandOwer; need?: string; checkAt?: number }
 
@@ -61,6 +66,15 @@ export function afterTurn(d: Demand, end: TurnEnd, now: number): DemandPatch {
       if (d.status !== "active") return { reason: d.reason === "failure" ? waitReason(d) : d.reason, nextCheckAt };
       return end.pending ? { reason: null, nextCheckAt } : { status: "done", reason: null, nextCheckAt: null };
   }
+}
+
+/** The same, for a turn the server woke the bot for: one that leaves the demand as it was counts, and the third in a row
+ * stalls it. A failure is counted by its own rule. */
+export function afterWake(d: Demand, end: TurnEnd, now: number): DemandPatch {
+  const patch = afterTurn(d, end, now);
+  if (Object.keys(patch).length === 0 || end.kind === "failed") return patch;
+  if (end.kind !== "answered" || end.declared || (patch.status ?? d.status) !== d.status) return { ...patch, idleWakes: 0 };
+  return d.idleWakes >= WAKE_LIMIT ? { status: "stalled", reason: "limit", nextCheckAt: null } : patch;
 }
 
 /** Only who owes the step closes it. The server does for what it saw happen, whoever owes it. */

@@ -8788,6 +8788,7 @@
   "serverError.lines.unreadable": "O trabalho deste bot não pode ser lido agora. Peça a quem cuida do servidor para olhar o registro dele.",
   "serverError.line.commonMemory": "Esta conversa é de uma linha de trabalho só, por isso nada dela vira memória do grupo inteiro. Guarde nas suas notas desta linha com memory_update e não peça de novo.",
   "serverError.line.botChange": "Alguém de fora escreve nesta conversa, por isso ela não pode mudar skills nem instruções, nem criar ou mudar bots. Guarde o que esta linha precisa nas notas dela com memory_update e não peça de novo.",
+  "serverError.line.bulletin": "Um evento de fora abriu esta conversa, por isso nada nela escreve o mural de uma sala, que todos os bots de lá seguem. Se precisar da sala, crie sem mural, e não peça de novo.",
   "serverError.line.instructions": "Um evento de fora abriu esta conversa, por isso nada nela muda instruções permanentes (soul), suas ou de outro bot. Envie os outros campos do perfil sem soul e não peça de novo.",
   "serverError.messengers.missing": "Esse canal, vínculo ou código não existe.",
   "serverError.messengers.unavailable": "Os mensageiros não estão funcionando neste servidor. Avise quem cuida dele.",
