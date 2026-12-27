@@ -39,6 +39,7 @@ import type { AgentDenials } from "./agent-denials.ts";
 import { readBotResponsibilityWith, respondsForBot } from "../bot-responsibility.ts";
 import { askerOf } from "./event-channel-view.ts";
 import { createOrgHost } from "./org-host.ts";
+import { studioChanged } from "../studio/live.ts";
 
 export interface OrgSetupHostDeps {
   dataDir: string;
@@ -76,7 +77,10 @@ export interface OrgCall {
 
 export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   /** Tells the open screens to read the groups again (src/lib/org-events.ts). */
-  const announce = (unitId?: string) => deps.announce({ kind: "org", version: deps.identity.org.read().version, ...(unitId ? { unitId } : {}) });
+  const announce = (unitId?: string) => {
+    deps.announce({ kind: "org", version: deps.identity.org.read().version, ...(unitId ? { unitId } : {}) });
+    studioChanged();
+  };
   /** Where a plan being run would put bots (org-setup-requests.ts), for whoever counts a group's bots meanwhile. */
   const staged = new Map<string, string | null>();
   const place = (botId: string, at: { unitId: string | null; subgroups: boolean }) =>
@@ -197,6 +201,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     readPeople();
     accessChanged();
     host.noticeOrphans();
+    studioChanged();
   });
   /** A check of a plan runs and rolls back (org-setup-requests.ts): only a version that moved changed anything. */
   let version = host.version();

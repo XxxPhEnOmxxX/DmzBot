@@ -45,6 +45,15 @@
 - O resumo ignora a ordem em que as listas foram lidas.
 - Depois da entrada na `main`: a catraca `unkeyed-server-error` acusou as duas recusas da rota sem `errorKey`; ela não estava na lista de catracas do plano e não a rodei antes de entregar. O 403 usa `serverError.identity.forbidden`; o 405 saiu.
 
+## F6 — ao vivo
+
+- Vermelho: `live.test.ts` por módulo inexistente; `stream-authority.test.ts` por o quadro chegar a script; `studio-live.e2e` por falta do quadro. Depois, verdes.
+- `studioChanged()` é chamado nas próprias gravações: estrutura (`org-setup-host.ts`), concessões, ligações, canais, pausas, skills (de grupo, da biblioteca, do bot, recusadas), computadores de equipe e arquivo de memória criado ou apagado. `index.ts` liga só bots, automações e pessoas.
+- Bot e automação são gravados a cada turno e a cada rodada: o aviso sai só quando muda um campo que a leitura mostra ou que decide quem vê. A lista de campos está em `server/studio/live.ts`; campo novo na leitura precisa entrar nela.
+- Das configurações, avisam `mcpServers`, `features` e `computerName`.
+- Quando muda quem vê o quê, o servidor já fecha as conexões e recusa retomar do cursor antigo. A tela relê tudo por esse caminho, com ou sem o quadro; o teste aceita os dois.
+- Sem aviso: app conectado ou desligado no serviço de fora, e arquivo que o próprio bot escreve no disco (memória, skill da pasta). Aparecem na releitura seguinte.
+
 ## F7 — executor extraído
 
 - Antes de mover: `server/org-setup-requests.test.ts`, `server/routes/internal-org.test.ts` e `server/host/org-setup-move.test.ts` com 36 testes verdes. Depois, os mesmos 36 verdes, sem alteração nos arquivos de teste.

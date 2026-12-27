@@ -4,6 +4,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { AgentLink, LinkEnd, LinkPolicy } from "../../shared/agent-link.ts";
 import { appendAudit, type AuditEntry } from "./audit.ts";
 import { withTransaction } from "./db.ts";
+import { studioChanged } from "../studio/live.ts";
 
 const POLICY_KEY = "agent_links_policy";
 const ROUNDS_KEY = "agent_links_rounds";
@@ -81,10 +82,12 @@ export function agentLinkStore(db: DatabaseSync) {
       const row = columnsOf(link);
       const names = Object.keys(row);
       db.prepare(`INSERT INTO agent_links (${names.join(", ")}) VALUES (${names.map(() => "?").join(", ")})`).run(...Object.values(row));
+      studioChanged();
     },
     save(link: AgentLink): void {
       const { id, ...row } = columnsOf(link);
       db.prepare(`UPDATE agent_links SET ${Object.keys(row).map((name) => `${name} = ?`).join(", ")} WHERE id = ?`).run(...Object.values(row), id);
+      studioChanged();
     },
     policy: (): LinkPolicy => (db.prepare("SELECT value FROM settings WHERE key = ?").get(POLICY_KEY)?.value as LinkPolicy | undefined) ?? "owners",
     setPolicy(policy: LinkPolicy): void {
