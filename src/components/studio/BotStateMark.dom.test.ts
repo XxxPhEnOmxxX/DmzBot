@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Bot, Message } from "@/state/store";
 import { STUDIO_BOT_STATES, stateWord } from "@/lib/studio/bot-state";
+import { enlargement, smallestScale } from "@/lib/studio/detail";
 import { createHappenings, QUIET_AFTER_CONNECTING_MS, type Happening } from "@/lib/studio/happenings";
 import { noteTurnEvent, resetTurnLive } from "@/state/turn-status";
 import { interruptIpe, resetIpe } from "@/state/ipe-activity";
@@ -71,10 +72,9 @@ it("comes in with no movement when motion is reduced, dots included", () => {
   for (const element of moving) expect(element.className).toContain("motion-reduce:animate-none");
 });
 
-it("keeps 12 px on screen at the smallest zoom of its level", () => {
-  const size = (detail: 3 | 4) => parseFloat(draw(createElement(Balloon, { happening: happening("done"), detail })).querySelector<HTMLElement>("[data-balloon]")!.style.fontSize);
-  expect(size(3) * (0.78 - 0.03)).toBeGreaterThanOrEqual(12);
-  expect(size(4) * (1.16 - 0.03)).toBeGreaterThanOrEqual(12);
+it("keeps 12 px on screen at the smallest zoom of its level, in a node drawn larger", () => {
+  const size = (detail: 3 | 4) => parseFloat(draw(createElement(Balloon, { happening: happening("done"), detail })).querySelector("[data-balloon]")!.className.match(/text-\[(\d+)px\]/)![1]!);
+  for (const detail of [3, 4] as const) expect(size(detail) * enlargement(detail) * smallestScale(detail)).toBeCloseTo(12, 6);
 });
 
 it("follows a turn from the live frames to the balloon", () => {

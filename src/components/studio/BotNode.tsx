@@ -1,47 +1,44 @@
-import { BotAvatar, type BotAvatarProps } from "@/components/Avatar";
+import { BotAvatar } from "@/components/Avatar";
 import { cn } from "@/lib/cn";
-import { t } from "@/lib/i18n";
+import type { Gesture } from "@/lib/ipe-motion/types";
+import { mascotOf, stateWord, type BotState } from "@/lib/studio/bot-state";
+import type { Happening } from "@/lib/studio/happenings";
+import type { Bot } from "@/state/store";
+import { Balloon } from "./Balloon";
+import { BotStateMark } from "./BotStateMark";
 import { NODE_NOTE, NodeFace, StudioNodeFrame, type PlacedNode } from "./StudioNodeFrame";
-
-export type ShownState = "ready" | "thinking" | "writing" | "working" | "waiting-bot" | "needs-you" | "done" | "failed" | "paused";
 
 /** What the app knows of a bot besides the reading of the structure. */
 export interface BotShow {
-  avatar?: BotAvatarProps["bot"];
-  state: ShownState;
-  /** The state in words. */
-  word: string;
+  /** Left out for a bot the reading has and the list does not. */
+  bot?: Bot;
+  state: BotState;
   /** The last line of the person's conversation with it. */
   line?: string;
 }
 
-const DOT: Record<ShownState, string> = {
-  ready: "bg-ink-tertiary", thinking: "bg-success", writing: "bg-success", working: "bg-success", "waiting-bot": "border border-success",
-  "needs-you": "bg-warning", done: "bg-accent", failed: "bg-danger", paused: "border border-ink-tertiary",
-};
-
-export function BotNode({ show, paused, onChoose, ...placed }: PlacedNode & { show?: BotShow; paused: boolean; onChoose: () => void }) {
-  const { name, id } = placed.node, color = show?.avatar?.color ?? "silver";
-  const { state, word, line }: BotShow = show ?? (paused ? { state: "paused", word: t("studio.state.paused") } : { state: "ready", word: t("studio.state.ready") });
-  const dot = <span aria-hidden data-bot-dot={state} className={cn("size-2 shrink-0 rounded-full", DOT[state])} />;
+export function BotNode({ show, paused, balloon, gesture, onChoose, ...placed }: PlacedNode & { show?: BotShow; paused: boolean; balloon?: Happening; gesture?: Gesture; onChoose: () => void }) {
+  const { name, id } = placed.node, color = show?.bot?.color ?? "silver";
+  const { bot, state, line }: BotShow = show ?? { state: paused ? "paused" : "ready" };
   const small = placed.detail < 3;
-  return <StudioNodeFrame {...placed} name={name} toggles={placed.node.children.length > 0 && (!small || placed.open)}>
+  return <StudioNodeFrame {...placed} name={name} toggles={placed.node.children.length > 0 && (!small || placed.open)} raised={balloon !== undefined}>
     {/* The bot's own colour is the current one here: the border and the mark take it, and the text sets its ink. */}
     <div data-bot-color={color} className={cn("bot-identity size-full border border-current/55 bg-card", small ? "rounded-full" : "rounded-xl")}>
       {small
-        ? <NodeFace onClick={onChoose} title={name} label={`${name}, ${word}`} className="gap-2 rounded-full px-4 hover:bg-ink/[0.06]">
+        ? <NodeFace onClick={onChoose} title={name} label={`${name}, ${stateWord(state)}`} className="gap-2 rounded-full px-4 hover:bg-ink/[0.06]">
           <span data-bot-color={color} aria-hidden className="bot-identity size-4 shrink-0 rounded-full bg-current" />
           <span className="min-w-0 flex-1 truncate text-[13px] font-medium leading-[18px]"><bdi>{name}</bdi></span>
-          {dot}
+          <BotStateMark state={state} word={false} className="shrink-0 text-[14px]" />
         </NodeFace>
         : <NodeFace onClick={onChoose} title={name} className="gap-3 rounded-xl px-5 hover:bg-ink/[0.06]">
-          <BotAvatar bot={show?.avatar ?? { id, name, color }} label="" size={40} surface="map" />
+          <BotAvatar {...(bot ? mascotOf(bot, state) : { bot: { id, name, color } })} label="" size={40} surface="map" rest gesture={gesture} />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13px] font-medium leading-[18px]"><bdi>{name}</bdi></span>
-            <span className={cn("flex items-center gap-1.5 text-ink-secondary", NODE_NOTE)}>{dot}<span className="truncate">{word}</span></span>
+            <BotStateMark state={state} word className={cn("flex", NODE_NOTE)} />
             {line && <span className={cn("block truncate text-ink-tertiary", NODE_NOTE)}><bdi>{line}</bdi></span>}
           </span>
         </NodeFace>}
     </div>
+    {balloon && <Balloon happening={balloon} detail={placed.detail} />}
   </StudioNodeFrame>;
 }

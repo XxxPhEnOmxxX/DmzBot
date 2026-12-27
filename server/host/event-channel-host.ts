@@ -30,6 +30,7 @@ const STOPPING_MS = 10_000, LOOK_MS = 50;
 
 export interface EventChannelHostDeps extends Pick<EventChannelWakeDeps, "runs" | "check" | "conversation" | "members" | "tell">, Pick<QuestionHost, "waits" | "stopTurn">, Pick<ReadinessDeps, "need">, Pick<EventChannelCardsDeps, "parked">, Pick<ChannelPollDeps, "tools">, Pick<ReadinessDeps, "units" | "respondsFor"> {
   dataDir: string;
+  lines: EventChannelThreadsDeps["lines"];
   mcp: ChannelMcp;
   ingress(): { available: boolean; baseUrl: string };
   visible(auth: RequestAuth): SeenBots;
@@ -79,7 +80,7 @@ export function channelParties(bots: ServerBots, org?: ChannelOrg): Pick<EventCh
 
 export type EventChannelHost = ReturnType<typeof createEventChannelHost>;
 
-export function createEventChannelHost({ dataDir, ingress, visible, people, level, bot, units, respondsFor, need, tools, mcp, store, busy, botState, spent, waits, stopTurn, deleteTasks, authority, parked, ...lent }: EventChannelHostDeps) {
+export function createEventChannelHost({ dataDir, ingress, visible, people, level, bot, units, respondsFor, need, tools, mcp, store, busy, botState, spent, waits, stopTurn, deleteTasks, authority, parked, lines, ...lent }: EventChannelHostDeps) {
   const channels = openEventChannels(dataDir, { authorship: {
     taking(channel, { slots }, by) {
       // The bots named and still there; who may put a team in it is asked by whoever takes the change.
@@ -93,7 +94,7 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
   }, answers: (channel, slot) => {
     const filling = channel.slots[slot];
     return filling !== undefined && lent.members(filling).some((id) => botState(id) !== "missing" && !spent(id) && takes(id, channel, slot));
-  } }), threads = createEventChannelThreads({ channels, store });
+  } }), threads = createEventChannelThreads({ channels, store, lines });
   const { lacks: ready, ownerLacks, leftOut, takes } = createChannelReadiness({ channels, people, level, bot, need, tool: mcp.state, members: lent.members, units, respondsFor });
   const wake = createEventChannelWake({
     channels, threads, ready, ownerLacks, ...lent, questions: { store, waits, stopTurn },

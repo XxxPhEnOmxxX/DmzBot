@@ -1,28 +1,32 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
 import { decide } from "../event-channels/engine.ts";
 import { type EventChannels, openEventChannels } from "../event-channels/store.ts";
 import type { TaskRecord } from "../store.ts";
+import { WORK_LINES_DB_FILE } from "../work-lines/db.ts";
 import { createEventChannelThreads } from "./event-channel-thread.ts";
+import { createWorkLinesHost } from "./work-lines-host.ts";
 
 const HOUR = 3_600_000;
 const flowOf = (name: string): FlowDocument => JSON.parse(readFileSync(new URL(`../testing/fixtures/event-flows/format-1/${name}.json`, import.meta.url), "utf8")) as FlowDocument;
 const cleanups: Array<() => void> = [];
-afterEach(() => { for (const clean of cleanups.splice(0).reverse()) clean(); });
+afterEach(() => { vi.restoreAllMocks(); for (const clean of cleanups.splice(0).reverse()) clean(); });
 
 let tick = 0;
 const order = (more: object = {}) => ({ event: "OrderChanged", eventId: `t${++tick}`, sentAt: "2026-12-22T12:00:00Z", order: { id: 7, status: "new", assigneeId: null, region: "north", updatedAt: "2026-12-22T12:00:00Z", ...more } });
 
-function world(edit?: (flow: FlowDocument) => void) {
+function world(edit?: (flow: FlowDocument) => void, damaged = false) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-thread-")), clock = { now: Date.UTC(2026, 11, 22, 12) };
   const flow = flowOf("work-orders");
   edit?.(flow);
   const channels: EventChannels = openEventChannels(dir, { now: () => clock.now });
-  cleanups.push(() => { channels.close(); rmSync(dir, { recursive: true, force: true }); });
+  if (damaged) writeFileSync(join(dir, WORK_LINES_DB_FILE), "damaged");
+  const lines = createWorkLinesHost({ dataDir: dir });
+  cleanups.push(() => { lines.close(); channels.close(); rmSync(dir, { recursive: true, force: true }); });
   const channel = channels.create({ flow, slots: { "north-team": { bots: ["a"] } }, log: true, by: "p_author" }).id;
   channels.newSecret(channel, "secret");
   channels.setState(channel, "on");
@@ -43,7 +47,7 @@ function world(edit?: (flow: FlowDocument) => void) {
       return task ?? null;
     },
   };
-  const threads = createEventChannelThreads({ channels, store: store as never, now: () => clock.now });
+  const threads = createEventChannelThreads({ channels, store: store as never, lines, now: () => clock.now });
   const send = (body: unknown) => channels.apply(channel, (known) => decide(channels.get(channel)!.flow, { body, header: () => undefined }, known));
   /** One notice, up to its batch. */
   const wake = (more: object = {}) => {
@@ -53,7 +57,7 @@ function world(edit?: (flow: FlowDocument) => void) {
     return batch!;
   };
   const done = (batch: { id: string }) => { channels.queued(batch.id, batch.id); channels.start(batch.id); channels.finished(batch.id); };
-  return { channels, channel, clock, bots, store, threads, send, wake, done };
+  return { channels, channel, clock, bots, store, threads, lines, send, wake, done };
 }
 
 describe("the conversation of a subject", () => {
@@ -197,5 +201,88 @@ describe("whose the asks of a subject's conversation are", () => {
     const { threads, wake } = world(), thread = threads.open(wake(), "a");
     threads.deleted(thread);
     expect(threads.authorOf(thread)).toBeNull();
+  });
+});
+
+describe("the line of work a conversation is a session of", () => {
+  const subject = (options: object) => (flow: FlowDocument) => { Object.assign(flow.nodes.find(({ id }) => id === "order")!, options); };
+  const closing = (one: ReturnType<typeof world>, thread: string, batch: { id: string }) => { one.done(batch); one.send(order({ status: "closed" })); one.threads.settle(); expect(one.store.taskByThread("a", thread)!.closedBy).toBeDefined(); };
+  const lineOf = (one: ReturnType<typeof world>, thread: string) => one.lines.registry()!.lineOfThread(thread);
+  const sessions = (one: ReturnType<typeof world>, thread: string) => one.lines.registry()!.sessionsOf(lineOf(one, thread)!.id);
+
+  it("goes on when the subject ends and comes back: two sessions, one line", () => {
+    const one = world(), batch = one.wake(), first = one.threads.open(batch, "a");
+    closing(one, first, batch);
+    const second = one.threads.open(one.wake(), "a");
+    expect(second).not.toBe(first);
+    expect(lineOf(one, second)).toEqual(lineOf(one, first));
+    expect(sessions(one, second)).toMatchObject([{ thread: first, outcome: "done" }, { thread: second, outcome: null, endedAt: null }]);
+    expect(lineOf(one, first)).toMatchObject({ bot: "a", origin: "item", source: one.channel, ref: batch.subject, label: null });
+  });
+
+  it("is each session's own when the flow keeps nothing", () => {
+    const one = world(subject({ memory: "disposable" })), batch = one.wake(), first = one.threads.open(batch, "a");
+    closing(one, first, batch);
+    const second = one.threads.open(one.wake(), "a");
+    expect(lineOf(one, second)!.id).not.toBe(lineOf(one, first)!.id);
+    expect([lineOf(one, first)!.ref, one.threads.intro(second)]).toEqual([null, ""]);
+  });
+
+  it("is one for each event in a channel without a subject", () => {
+    const one = world(), notice = (id: string) => ({ id, channel: one.channel, subject: null });
+    const [first, second] = [one.threads.open(notice("x"), "a"), one.threads.open(notice("y"), "a")];
+    expect(lineOf(one, first)!.id).not.toBe(lineOf(one, second)!.id);
+    expect(lineOf(one, first)).toMatchObject({ origin: "item", ref: null });
+  });
+
+  it("is still the subject's when each event has a conversation of its own", () => {
+    const one = world(subject({ conversation: "per-event" })), batch = one.wake(), first = one.threads.open(batch, "a");
+    one.done(batch);
+    one.threads.turnEnded(first, "failed");
+    const second = one.threads.open(one.wake(), "a");
+    expect(sessions(one, second)).toMatchObject([{ thread: first, outcome: "failed" }, { thread: second, outcome: null }]);
+  });
+
+  it("is of what the configuration says it is about, under the name it gives", () => {
+    const one = world(subject({ about: "contact", label: "Pedido" }));
+    expect(lineOf(one, one.threads.open(one.wake(), "a"))).toMatchObject({ origin: "contact", label: "Pedido" });
+  });
+
+  it("gets no second session from the same notice asked again, also after a stop halfway", () => {
+    const one = world(), batch = one.wake(), thread = one.threads.open(batch, "a");
+    one.threads.open(batch, "a");
+    one.channels.conversations.forget(thread);
+    one.threads.open(batch, "a");
+    expect(sessions(one, thread)).toHaveLength(1);
+    // Stopped right after the conversation was made, before its line was written.
+    one.channels.conversations.forget(thread);
+    one.lines.registry()!.forgetThread(thread);
+    expect(one.threads.open(batch, "a")).toBe(thread);
+    expect(sessions(one, thread)).toHaveLength(1);
+  });
+
+  it("hands over to the other bot's line, which opens with how the first one ended", () => {
+    const one = world(), batch = one.wake(), first = one.threads.open(batch, "a");
+    one.done(batch);
+    const second = one.threads.open(one.wake(), "b"), to = lineOf(one, second)!;
+    expect(to).toMatchObject({ bot: "b", ref: batch.subject });
+    expect(to.id).not.toBe(lineOf(one, first)!.id);
+    expect(sessions(one, first)).toMatchObject([{ outcome: "handed-over", to: to.id }]);
+    expect(sessions(one, second)).toMatchObject([{ from: first }]);
+    expect(one.threads.intro(second)).toContain("handed over");
+    expect(one.threads.intro(first)).toBe("");
+  });
+
+  it("opens nothing and closes nothing while the registry cannot be read", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const one = world(undefined, true), batch = one.wake();
+    expect(() => one.threads.open(batch, "a")).toThrow(/work-lines/);
+    expect(one.bots[0]!.tasks).toEqual([]);
+    one.store.createTask("a", "Old", false, undefined, undefined, undefined, undefined, undefined, undefined, "old");
+    one.channels.conversations.opened({ thread: "a-1", bot: "a", channel: one.channel, subject: batch.subject });
+    one.channels.conversations.end("a-1");
+    one.threads.settle();
+    expect(one.store.taskByThread("a", "a-1")!.closedBy).toBeUndefined();
+    expect(one.channels.conversations.ended()).toHaveLength(1);
   });
 });
