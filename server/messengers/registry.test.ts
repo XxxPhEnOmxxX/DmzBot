@@ -5,7 +5,7 @@ import { createRegistry, driverOf } from "./registry.ts";
 import { PROFILES } from "./testing/profiles.ts";
 
 const driver = (more: Partial<MessengerDriver> = {}): MessengerDriver => ({
-  kind: "some-service", can: PROFILES.free, setup: [], identitySpace: () => "some-service", open: () => Promise.reject(new Error("not here")), ...more,
+  kind: "some-service", can: PROFILES.free, setup: [], identitySpace: () => "some-service", link: () => null, open: () => Promise.reject(new Error("not here")), ...more,
 });
 
 describe("the registry of connections", () => {

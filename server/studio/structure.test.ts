@@ -121,6 +121,15 @@ describe("what the reader may do", () => {
     expect(canOf(view, "bot:a", "move_bot")).toEqual({ op: "move_bot", allowed: false, reason: "manages-bot" });
   });
 
+  it("says which places may receive a bot: a group for who manages it, and the company for who manages every bot", () => {
+    const units = [unit("ops", { manages: true }), unit("tax")];
+    const receives = (view: ReturnType<typeof readStructure>) => ["company", "unit:ops", "unit:tax"].map((node) => canOf(view, node, "receive_bot"));
+    const op = "receive_bot", yes = { op, allowed: true }, everyBots = { op, allowed: false, reason: "bots.manage" }, managers = { op, allowed: false, reason: "manages-group" };
+    expect(receives(readAs(LIA, { bots: [], units, permissions: ["bots.manage"] }))).toEqual([yes, yes, yes]);
+    expect(receives(readAs(LIA, { bots: [], units }))).toEqual([everyBots, yes, managers]);
+    expect(receives(readAs(LIA, { bots: [], units: [unit("ops"), unit("tax")], permissions: ["connectors.manage"] }))).toEqual([everyBots, managers, managers]);
+  });
+
   it("keeps the structure for org.manage, and the arrangement of a branch also for who answers for it", () => {
     const units = [unit("ops", { manages: true, people: responsible }), unit("desk", { parentId: "ops", manages: true }), unit("tax")];
     const answering = readAs(LIA, { units });
