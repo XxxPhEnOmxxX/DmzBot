@@ -15,6 +15,7 @@ function harness() {
   let bot: "ready" | "busy" | "missing" = "ready";
   let run = 0;
   let pending = 0;
+  let held = false;
   const queued: Array<Record<string, unknown>> = [];
   const cancelled: Array<{ id: string; message: string }> = [];
   const emitted: unknown[] = [];
@@ -30,6 +31,7 @@ function harness() {
     now: () => now,
     emit: (event) => emitted.push(event),
     botState: () => bot,
+    held: () => held,
     enqueue: (input) => {
       queued.push(input);
       return { id: `run-${++run}` };
@@ -69,6 +71,7 @@ function harness() {
     postThreadCreations,
     setNow: (value: number) => (now = value),
     setBot: (value: typeof bot) => (bot = value),
+    setHeld: (value: boolean) => (held = value),
     setPending: (value: number) => (pending = value),
     setRoomPostError: (error: Error | null) => (roomPostError = error),
     setRoomMemberFails: (value: boolean) => (roomMemberFails = value),
@@ -757,6 +760,33 @@ describe("turning a webhook back on, Run now, and a deleted bot's webhooks", () 
     const saved = JSON.parse(readFileSync(h.file, "utf8"));
     expect(saved.webhooks.map((trigger: { id: string }) => trigger.id)).toEqual([other.webhook.id]);
     expect(saved.deleted).toEqual([]);
+  });
+});
+
+describe("a paused bot's webhook", () => {
+  const event = { payload: {}, deliveryId: "evt-1" };
+
+  it("refuses the event with the bot's code, keeps nothing, and takes the same delivery once resumed", () => {
+    const h = harness();
+    const { webhook, secret } = create(h.manager);
+    h.setHeld(true);
+    expect(() => h.manager.receive(webhook.endpointId, secret, event)).toThrow(expect.objectContaining({ status: 409, code: "bot_held" }));
+    expect(h.queued).toEqual([]);
+    expect(h.manager.listAttempts()[0]).toMatchObject({ outcome: "rejected", statusCode: 409 });
+    h.setHeld(false);
+    expect(h.manager.receive(webhook.endpointId, secret, event)).toMatchObject({ duplicate: false, runId: "run-1" });
+  });
+
+  it("still runs the person's test, answers a retry of what it took before, and posts a text that needs no turn", () => {
+    const h = harness();
+    const { webhook, secret } = create(h.manager);
+    h.manager.receive(webhook.endpointId, secret, event);
+    h.setHeld(true);
+    expect(h.manager.receive(webhook.endpointId, secret, event)).toMatchObject({ duplicate: true });
+    expect(h.manager.test(webhook.id)).toMatchObject({ runId: "run-2" });
+    h.manager.update(webhook.id, { delivery: "post" });
+    expect(h.manager.receive(webhook.endpointId, secret, { payload: { text: "hi" } })).toMatchObject({ duplicate: false });
+    expect(h.posted).toHaveLength(1);
   });
 });
 

@@ -211,7 +211,11 @@ which only narrows what its responsible may do. With no mandate it reads and
 replies. Where the mandate says to wait, the run waits for its responsible and
 no card is shown. Such a turn runs at Ask when the server has to see each
 request (commands and files refused, or a custom MCP server mounted). Refusing the engine's own commands depends on the engine asking for
-permission; Antigravity does not ask.
+permission; Antigravity does not ask, and what an engine runs inside its own
+sandbox without asking (see [Provider mappings](#provider-mappings)) never
+reaches DMZ. Pi never asks on its own: when the mandate does not free commands
+and files, DMZ's Pi extension asks before every native tool that acts, and only
+`read`, `grep`, `find` and `ls` run without the question.
 
 ### Approvals relayed by another bot, a webhook or an outside page
 
@@ -445,7 +449,7 @@ multi-question card renders its structured form on current apps instead.
 | Kimi | Its `default` session mode, sent on every session (kimi-code otherwise runs the `default_permission_mode` of its config.toml) | not offered | Ask (no reviewer) | Its `default` session mode; approve individual ACP permission requests, never task questions |
 | Mistral Vibe | Its `ask` session mode, sent on every session (Vibe otherwise runs the `default_agent` of its config.toml, which writes files without asking) | not offered | Ask (no reviewer) | Its `ask` session mode; approve individual ACP permission requests, never task questions |
 | Custom ACP agents | The agent's own default | not offered | Ask (no reviewer) | Approve individual ACP permission requests, never task questions |
-| Pi | Pi's own tools run; computer control and custom MCP tools ask | not offered | Ask (no reviewer) | Custom MCP tools run without asking; computer-control confirms are approved |
+| Pi | Pi's own tools run (in a turn nobody watches, only as the automation's mandate allows); computer control and custom MCP tools ask | not offered | Ask (no reviewer) | Custom MCP tools run without asking; computer-control confirms are approved |
 | API engines (OpenAI-compatible, Grok API, MiniMax, Mistral, Cerebras, Groq, Greenference, ModelGo, Meta) | DMZ's tool gate asks | not offered | Ask (no reviewer) | DMZ's tool gate approves each call |
 
 These settings apply on each turn, including resumed conversations. Switching

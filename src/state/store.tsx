@@ -27,7 +27,7 @@ import type { EngineInstall } from "./engine-install"; import { holdRestoredUnre
 import { leafAfterOptimisticRollback, optimisticMessageId, optimisticUserMessage, sendArrived, sendReconciled } from "./optimistic-send";
 import { patchedGroups, roomAnswers, snapshotPatch } from "./room-frames";
 import { savedStateAction, type SavedOwner, type SavedSnapshot } from "./saved-state";
-import { hydratedSelectedId, keepBotNavigation, keepGroupNavigation, navigatedSince, switchBotBranch, visibleMessages } from "./snapshot-navigation";
+import { hydratedSelectedId, keepBotNavigation, keepGroupNavigation, navigatedSince, botBranchLeaf, setBotBranchLeaf, switchBotBranch, visibleMessages } from "./snapshot-navigation";
 export { visibleMessages } from "./snapshot-navigation";
 export { awayFromMainThread, botOpensTo, markedThread, openBot, openBotRow, openBotThread, openRoomThread, openThread, visibleNotificationThread, type ThreadTarget } from "./thread-navigation";
 import type { TurnDigest } from "../../shared/digest";
@@ -57,6 +57,7 @@ import { duplicateBotProfile, restrictedCopyRequest } from "@/lib/bot-duplicate"
 import { serverDenies, serverGrants } from "@/lib/use-permission";
 import { holdMarkedUnread, launchTagged, markVisibleBotThreadsRead, markVisibleGroupThreadsRead, type ReadReason } from "./read-visible"; import { feedThreadAction, roomFeedShows } from "@/lib/room-feed";
 import { applyWindowPref } from "@/lib/window-prefs"; import { applyThemeFrame } from "@/lib/theme/runtime"; import { appCatalogAnnounced } from "@/lib/app-catalog-signal";
+import { botShowsUnread } from "@/lib/bot-unread";
 import { placeUnreadDivider, threadOpensUnread, threadReadCursor, unreadDividerFor, type UnreadDivider } from "@/lib/unread-divider";
 import type { ComputerStart } from "@/lib/computer-start";
 import { parseComputerHelp } from "@/lib/computer-control";
@@ -92,6 +93,7 @@ export interface OptionCardData extends Pick<WireOptionCard, "fixedOptions" | "l
   answeredText?: string;
   answeredBy?: CardAnswerer;
   pendingAnswer?: string;
+  pendingDismiss?: boolean;
   dismissed?: boolean;
   requestId?: string;
   tool?: string;
@@ -679,12 +681,14 @@ export type Action =
   | { type: "steerGroupQueued"; groupId: string; queueId: string; threadId?: string; quiet?: boolean; onError?: () => void; onSettled?: () => void }
   | { type: "editMessage"; botId: string; messageId: string; text: string; threadId?: string; sendId?: string }
   | { type: "switchBranch"; botId: string; messageId: string; threadId?: string }
+  | { type: "switchBranchFailed"; botId: string; threadId: string; appliedLeafId?: string | null; restoreLeafId?: string | null }
   | { type: "threadActive"; threadId: string; activeLeafId: string }
   | { type: "loadOlderMessages"; threadId: string } | { type: "trimHeldMessages"; threadId: string; keepFromId?: string }
   | { type: "olderMessages"; threadId: string; generation: number; before?: string; messages: Message[]; hasMore: boolean }
   | ({ type: "answerCard"; botId: string; messageId: string; answer: string; threadId?: string; groupId?: string } & SkillDecisions)
   | { type: "answerCardFailed"; botId: string; messageId: string; answer: string; threadId?: string; groupId?: string }
   | { type: "dismissCard"; botId: string; messageId: string; threadId?: string; groupId?: string }
+  | { type: "dismissCardFailed"; botId: string; messageId: string; threadId?: string; groupId?: string }
   | ({
       type: "decideRequest";
       threadId: string;
@@ -718,6 +722,7 @@ export type Action =
   | { type: "botDeletionPending"; botId: string; on: boolean }
   | { type: "duplicateBot"; botId: string }
   | { type: "markUnread"; botId: string }
+  | { type: "markUnreadFailed"; botId: string }
   | { type: "botPatched"; bot: BotAnnouncement; tasksPartial?: true }
   | { type: "messageAdded"; threadId: string; message: Message }
   | { type: "messagePatched"; threadId: string; message: Message }
@@ -838,7 +843,7 @@ function openOnboardingCard(bot: Bot): Message | undefined {
 function dismissOnboardingCard(state: AppState, botId: string): AppState {
   const bot = state.bots.find((candidate) => candidate.id === botId);
   const quiz = bot ? openOnboardingCard(bot) : undefined;
-  return quiz ? patchCard(state, botId, quiz.id, { dismissed: true }) : state;
+  return quiz ? patchCard(state, botId, quiz.id, { dismissed: true, pendingDismiss: true }) : state;
 }
 
 export function reducer(state: AppState, action: Action): AppState { return olderThanHeld(state, action) ? state : capHeldInBackground(reduceApp(state, action), action); }
@@ -1047,17 +1052,22 @@ function reduceApp(state: AppState, action: Action): AppState {
       const card = cardMessages(state, action.botId, action.groupId, action.threadId)?.find((message) => message.id === action.messageId)?.card;
       return patchThreadCard(state, action, {
         answered: action.answer,
-        ...(card?.requestId ? { pendingAnswer: action.answer } : action.groupId ? {} : { dismissed: true }),
+        ...(card?.requestId ? { pendingAnswer: action.answer } : action.groupId ? {} : { pendingAnswer: action.answer, dismissed: true }),
       });
     }
     case "answerCardFailed": {
       const card = cardMessages(state, action.botId, action.groupId, action.threadId)?.find((message) => message.id === action.messageId)?.card;
       if (card?.pendingAnswer !== action.answer) return state;
-      const reopened = { answered: undefined, pendingAnswer: undefined };
+      const reopened = { answered: undefined, pendingAnswer: undefined, ...(card.requestId ? {} : { dismissed: undefined }) };
       return patchThreadCard(state, action, reopened);
     }
     case "dismissCard":
-      return patchThreadCard(state, action, { dismissed: true });
+      return patchThreadCard(state, action, { dismissed: true, pendingDismiss: true });
+    case "dismissCardFailed": {
+      const card = cardMessages(state, action.botId, action.groupId, action.threadId)?.find((message) => message.id === action.messageId)?.card;
+      // A card the server sent again meanwhile has no pending mark: its own word wins.
+      return card?.pendingDismiss ? patchThreadCard(state, action, { dismissed: undefined, pendingDismiss: undefined }) : state;
+    }
     case "decideRequest":
       return state;
     case "botAdded":
@@ -1085,6 +1095,8 @@ function reduceApp(state: AppState, action: Action): AppState {
     }
     case "markUnread":
       return updateBot(state, action.botId, (b) => ({ ...b, unread: true }));
+    case "markUnreadFailed":
+      return updateBot(state, action.botId, (b) => ({ ...b, unread: Boolean(b.tasks?.length) && botShowsUnread(b) }));
     case "botPatched": {
       const before = state.bots.find((b) => b.id === action.bot.id);
       if (action.tasksPartial) return before ? reducer(state, { type: "botPatched", bot: wholeBotFrame(before, action.bot) }) : state;
@@ -1487,6 +1499,11 @@ function reduceApp(state: AppState, action: Action): AppState {
     case "switchBranch": {
       const threadId = action.threadId ?? state.bots.find((bot) => bot.id === action.botId)?.threadId;
       return threadId ? switchBotBranch(bumpTranscriptGeneration(state, threadId), action.botId, threadId, action.messageId) : state;
+    }
+    case "switchBranchFailed": {
+      const { botId, threadId, appliedLeafId, restoreLeafId } = action;
+      if (botBranchLeaf(state, botId, threadId) !== appliedLeafId) return state;
+      return setBotBranchLeaf(bumpTranscriptGeneration(state, threadId), botId, threadId, restoreLeafId);
     }
     case "patchGroup":
       return {
@@ -1905,6 +1922,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const navigation = new Map<string, number>();
     const roomAnswer = roomAnswers(() => stateRef.current, rawDispatch);
     const olderPagesInFlight = new Set<string>();
+    // Per thread with a branch switch in flight: the branch the server last confirmed.
+    const branchSwitches = new Map<string, { confirmed: string | null | undefined; pending: number }>();
     const newTaskOnce = createNewTaskOnce(), runNewChat = createNewChat({ state: () => store.getState(), rawDispatch, dispatch: (action) => wrapped(action), showError: (error) => showError(error),
       settled: (botId, threadId) => waitForExecutionSettings(stateRef.current.bots.filter((bot) => bot.id === botId), threadId), navigated: (botId) => navigation.set(botId, (navigation.get(botId) ?? 0) + 1), create: (botId, projectId, sendId) => botPatchQueue.flush(botId).then(() => api<{ bot: Bot }>(`/api/bots/${botId}/tasks`, { method: "POST", body: JSON.stringify({ projectId, sendId }) })), prepare: (botId, projectId, sendId) => botPatchQueue.flush(botId).then(() => api<{ prepared?: string | null }>(`/api/bots/${botId}/tasks`, { method: "POST", body: JSON.stringify({ projectId, sendId, select: false, prepare: true }) })), discard: (botId, threadId) => api(`/api/bots/${botId}/prepared-tasks/${threadId}`, { method: "DELETE" }) });
     let creatingBot = false;
@@ -1924,12 +1943,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         : stateRef.current.bots.find((b) => b.id === action.botId);
       return { host, card: cardMessages(stateRef.current, action.botId, action.groupId, action.threadId)?.find((m) => m.id === action.messageId)?.card, inRoom: !!action.groupId };
     };
-    const persistCard = (botId: string, messageId: string, patch: Partial<OptionCardData>, threadId?: string) => {
-      serverFetch(`/api/bots/${botId}/cards/${messageId}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...patch, threadId }),
-      }).catch(() => {});
+    const persistCard = (botId: string, messageId: string, patch: Partial<OptionCardData>, threadId?: string) =>
+      api(`/api/bots/${botId}/cards/${messageId}`, { method: "PATCH", body: JSON.stringify({ ...patch, threadId }) });
+    const cardDismissalFailed = (target: { botId: string; messageId: string; threadId?: string; groupId?: string }) => (error: unknown) => {
+      rawDispatch({ type: "dismissCardFailed", ...target });
+      showError(error);
     };
 
     const waitForExecutionSettings = async (expectedBots: Bot[], threadId?: string) => {
@@ -2018,6 +2036,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           : undefined;
       const botBeforeSend = action.type === "send" ? stateRef.current.bots.find((candidate) => candidate.id === action.botId) : undefined;
       const leafBeforeEdit = action.type === "editMessage" ? stateRef.current.bots.find((candidate) => candidate.id === action.botId)?.activeLeafId ?? null : null;
+      const switchThreadId = action.type === "switchBranch"
+        ? action.threadId ?? stateRef.current.bots.find((candidate) => candidate.id === action.botId)?.threadId : undefined;
+      const leafBeforeSwitch = action.type === "switchBranch" && switchThreadId ? botBranchLeaf(stateRef.current, action.botId, switchThreadId) : undefined;
+      const unreadBeforeMark = action.type === "markUnread" ? stateRef.current.bots.find((candidate) => candidate.id === action.botId)?.unread : undefined;
       const executionBotsBeforeAction = (() => {
         if (action.type === "editMessage" || action.type === "answerCard") {
           const bot = stateRef.current.bots.find((candidate) => candidate.id === action.botId);
@@ -2138,7 +2160,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           steerGroupQueued(action, { dispatch: rawDispatch, notice: wrapped, showError });
           break;
         case "send": {
-          if (quizBeforeSend) persistCard(action.botId, quizBeforeSend.id, { dismissed: true });
+          if (quizBeforeSend) {
+            void persistCard(action.botId, quizBeforeSend.id, { dismissed: true })
+              .catch(cardDismissalFailed({ botId: action.botId, messageId: quizBeforeSend.id }));
+          }
           const threadId =
             action.threadId ?? stateRef.current.bots.find((bot) => bot.id === action.botId)?.threadId;
           const sendId = action.sendId ?? randomUuid();
@@ -2203,12 +2228,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             });
           break;
         }
-        case "switchBranch":
-          api(`/api/bots/${action.botId}/active-branch`, {
+        case "switchBranch": {
+          const { botId } = action, threadId = switchThreadId;
+          const key = `${botId}:${threadId}`, applied = threadId ? botBranchLeaf(store.getState(), botId, threadId) : undefined;
+          const held = branchSwitches.get(key) ?? { confirmed: leafBeforeSwitch, pending: 0 };
+          held.pending++;
+          branchSwitches.set(key, held);
+          api(`/api/bots/${botId}/active-branch`, {
             method: "POST",
             body: JSON.stringify({ messageId: action.messageId, threadId: action.threadId }),
-          }).catch(showError);
+          }).then(() => { held.confirmed = applied; }, (error) => {
+            if (threadId) rawDispatch({ type: "switchBranchFailed", botId, threadId, appliedLeafId: applied, restoreLeafId: held.confirmed });
+            showError(error);
+          }).finally(() => { if (--held.pending === 0) branchSwitches.delete(key); });
           break;
+        }
         case "decideRequest": {
           const respond = () =>
             api(`/api/threads/${action.threadId}/respond`, {
@@ -2268,14 +2302,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
                 if (answered?.settlementPending && typeof answered.message === "string") showError(new Error(answered.message)); return answered;
               }
               if (inRoom) return;
-              persistCard(action.botId, action.messageId, { answered: action.answer, dismissed: true }, action.threadId);
-              return api(`/api/bots/${action.botId}/messages`, {
+              // The message first: a card recorded as answered could not be reopened if the answer then failed to arrive.
+              await api(`/api/bots/${action.botId}/messages`, {
                 method: "POST",
                 body: JSON.stringify({ text: action.answer, threadId: action.threadId }),
               });
+              void persistCard(action.botId, action.messageId, { answered: action.answer, dismissed: true }, action.threadId)
+                .catch(showError);
             })
             .catch((error) => {
-              if (card?.requestId && host) {
+              if (host && (card?.requestId || !inRoom)) {
                 rawDispatch({ type: "answerCardFailed", botId: action.botId, messageId: action.messageId, answer: action.answer, threadId: action.threadId, groupId: action.groupId });
               }
               showError(error);
@@ -2284,13 +2320,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
         case "dismissCard": {
           const { host, card, inRoom } = cardTarget(action);
+          const failed = cardDismissalFailed({ botId: action.botId, messageId: action.messageId, threadId: action.threadId, groupId: action.groupId });
           if (card?.requestId && host) {
             api(`/api/threads/${action.threadId ?? host.threadId}/respond`, {
               method: "POST",
               body: JSON.stringify({ requestId: card.requestId, ...dismissResponse(card) }),
-            }).catch(() => {});
+            }).catch(failed);
           } else if (!inRoom) {
-            persistCard(action.botId, action.messageId, { dismissed: true }, action.threadId);
+            void persistCard(action.botId, action.messageId, { dismissed: true }, action.threadId).catch(failed);
           }
           break;
         }
@@ -2348,7 +2385,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             .finally(() => rawDispatch({ type: "botDeletionPending", botId: action.botId, on: false }));
           break;
         case "markUnread":
-          api(`/api/bots/${action.botId}`, { method: "PATCH", body: JSON.stringify({ unread: true }) }).catch(() => {});
+          api(`/api/bots/${action.botId}`, { method: "PATCH", body: JSON.stringify({ unread: true }) }).catch((error) => {
+            if (!unreadBeforeMark) rawDispatch({ type: "markUnreadFailed", botId: action.botId });
+            showError(error);
+          });
           break;
         case "openDataResult":
         case "select": {

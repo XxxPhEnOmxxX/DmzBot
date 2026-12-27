@@ -992,6 +992,21 @@ describe("PiDriver turns (fake CLI)", () => {
     await removeTempDir(dir);
   });
 
+  it("tells the extension to ask before Pi's own tools only on a turn marked so", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-pi-native-asks-"));
+    const dump = join(dir, "dump.jsonl");
+    await create(undefined, { FAKE_PI_DUMP: dump });
+    for (const [threadId, mark] of [["t-native-asks", { nativeAsks: true as const }], ["t-native-free", {}]] as const) {
+      const { turnId } = await instance.adapter.sendTurn({ threadId, text: "hi", approvalMode: "ask", ...mark });
+      await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId);
+    }
+    const rows = readFileSync(dump, "utf8").trim().split("\n")
+      .map((line) => JSON.parse(line) as { argv?: string[]; mcpConfig?: { nativeAsks?: boolean } | null })
+      .filter((row) => row.argv?.includes("-e"));
+    expect(rows.map((row) => row.mcpConfig?.nativeAsks)).toEqual([true, undefined]);
+    await removeTempDir(dir);
+  });
+
   it("mounts integrations as stdio MCP servers and loads the pi-mcp-extension", async () => {
     const dir = mkdtempSync(join(tmpdir(), "dmz-pi-mcp-dump-"));
     const dump = join(dir, "dump.jsonl");

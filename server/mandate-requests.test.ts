@@ -42,7 +42,7 @@ function door(opts: { person?: boolean; level?: "full" | "ask"; native?: "free" 
     return { taken, answer: answered.pop()?.behavior };
   };
   const open = async (tool: string) => requests.answers({ type: "request.opened", requestType: "permission", requestId: "r1", threadId: "t1", turnId: "u1", tool, summary: tool } as never, { id: "b1", name: "Clive", modelSelection: { instanceId: "claude" } }, () => {});
-  return { send, open, held, answered, asked, decided, level: () => requests.engineLevel("b1", "t1", opts.level ?? "full") };
+  return { send, open, held, answered, asked, decided, turn: () => requests.engineTurn("b1", "t1", opts.level ?? "full"), level: () => requests.engineTurn("b1", "t1", opts.level ?? "full").approvalMode };
 }
 
 describe("a permission request in a turn nobody watches", () => {
@@ -150,5 +150,20 @@ describe("the level the engine runs at", () => {
     expect(door({ native: "free" }).level()).toBe("ask"); // an own MCP server still has to ask
     expect(door({ native: "free", noServers: true }).level()).toBe("full");
     expect(door({ person: true }).level()).toBe("full");
+  });
+});
+
+describe("an engine that does not ask for its own tools", () => {
+  it("is told to ask when nobody watches and the mandate does not free them", () => {
+    expect(door().turn()).toEqual({ approvalMode: "ask", nativeAsks: true });
+    expect(door({ native: "free" }).turn()).toEqual({ approvalMode: "ask" }); // only the own MCP server asks
+    expect(door({ native: "free", noServers: true }).turn()).toEqual({ approvalMode: "full" });
+    expect(door({ person: true }).turn()).toEqual({ approvalMode: "full" });
+  });
+
+  it("has the request it then raises judged as native", async () => {
+    const { send, asked } = door();
+    expect((await send("bash [0123456789abcdef]: cat mcp__crm__x")).answer).toBe("deny");
+    expect(asked.map((one) => one.cls)).toEqual(["native"]);
   });
 });

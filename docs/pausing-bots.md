@@ -17,8 +17,13 @@ Right away, for every bot it pauses:
 Until it is resumed, a paused bot takes no new work:
 
 - a message to it is refused with a line saying it is paused and how to resume it;
-- its routines and webhooks don't run: each run that comes due is let go quietly, with the same line in its run log,
+- its routines don't run: each run that comes due is let go quietly, with the same line in its run log,
   so nothing lands under To review; the routine's card says its bot is paused. A run started by hand fails with the line;
+- an event that reaches one of its webhooks is refused with `409` and code `bot_held`, and nothing is kept: the sender
+  has to send it again after the resume. A webhook that only posts the text to the chat, which starts no turn, still
+  takes it, and the person's own **Run now** test still runs;
+- what an event channel has for it waits, sealed, and goes out once it is resumed, as it does for a group. After the
+  wait the channel allows, its author is told;
 - another bot that tries to hand it work is told it is paused, and not to route around it;
 - in a room it is skipped, and the room goes on with its other members;
 - the bot API and the headless CLI get `409` with code `bot_held`.

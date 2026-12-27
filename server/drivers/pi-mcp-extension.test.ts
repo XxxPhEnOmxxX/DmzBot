@@ -393,10 +393,10 @@ describe("Pi MCP extension registration", () => {
   const scopedApi = (initial: string[]) => {
     let active = initial;
     const tools: RegisteredTool[] = [];
-    const handlers = new Map<string, (event?: any) => any>();
+    const handlers = new Map<string, (event?: any, context?: any) => any>();
     return { tools, handlers, current: () => active, restore: (names: string[]) => { active = names; }, api: {
       registerTool(tool: RegisteredTool) { tools.push(tool); },
-      on(event: string, handler: (event?: any) => any) { handlers.set(event, handler); },
+      on(event: string, handler: (event?: any, context?: any) => any) { handlers.set(event, handler); },
       getActiveTools: () => [...active], setActiveTools: (names: string[]) => { active = names; },
     } };
   };
@@ -441,6 +441,54 @@ describe("Pi MCP extension registration", () => {
     const input = { path: "fixture.txt" };
     expect(await f.handlers.get("tool_call")?.({ toolName: "read", input })).toBeUndefined();
     expect(input).toEqual({ path: "fixture.txt" });
+  });
+
+  const asking = async (answer: boolean, other: object = { nativeAsks: true }) => {
+    scopeConfig(undefined, other);
+    const f = scopedApi(["bash", "write", "edit", "read"]);
+    await extension(f.api);
+    const titles: string[] = [];
+    const call = (toolName: string, input: object) => f.handlers.get("tool_call")?.({ toolName, input },
+      { ui: { confirm: async (title: string) => { titles.push(title); return answer; } } });
+    return { call, titles };
+  };
+
+  it("asks the server before a native tool that acts in a turn nobody watches, and blocks what it refuses", async () => {
+    const refused = await asking(false);
+    for (const [toolName, input] of [["bash", { command: "rm -rf ./old" }], ["powershell", { command: "del old" }], ["write", { path: "a.txt", content: "x" }], ["edit", { path: "a.txt" }], ["a_tool_nobody_knows", {}]] as const) {
+      expect(await refused.call(toolName, input), toolName).toMatchObject({ block: true });
+    }
+    expect(refused.titles).toHaveLength(5);
+    expect(refused.titles[0]).toContain("rm -rf ./old");
+    const allowed = await asking(true);
+    expect(await allowed.call("bash", { command: "ls" })).toBeUndefined();
+    expect(allowed.titles).toHaveLength(1);
+  });
+
+  it("asks nothing before a native tool that only reads, or in a turn that is not marked", async () => {
+    const marked = await asking(false);
+    for (const toolName of ["read", "grep", "find", "ls"]) expect(await marked.call(toolName, { path: "a.txt" })).toBeUndefined();
+    expect(marked.titles).toEqual([]);
+    const attended = await asking(false, { approvalMode: "ask" });
+    for (const toolName of ["bash", "write", "edit"]) expect(await attended.call(toolName, { command: "ls" })).toBeUndefined();
+    expect(attended.titles).toEqual([]);
+  });
+
+  it("tells apart two calls that only differ past what the card shows", async () => {
+    const { call, titles } = await asking(false);
+    const long = "echo " + "a".repeat(300);
+    await call("bash", { command: `${long}; keep` });
+    await call("bash", { command: `${long}; remove` });
+    expect(titles[0].slice(0, 200)).not.toBe(titles[1].slice(0, 200));
+  });
+
+  it("blocks a native tool it could not ask about", async () => {
+    scopeConfig(undefined, { nativeAsks: true });
+    const f = scopedApi(["bash"]);
+    await extension(f.api);
+    const event = { toolName: "bash", input: { command: "ls" } };
+    expect(await f.handlers.get("tool_call")?.(event)).toMatchObject({ block: true });
+    expect(await f.handlers.get("tool_call")?.(event, { ui: { confirm: async () => { throw new Error("gone"); } } })).toMatchObject({ block: true });
   });
 
   it.each([0, -1, NaN, Infinity, null, "90"])("rejects invalid shell timeout %s", async (timeout) => {

@@ -58,6 +58,7 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
     next: db.prepare("SELECT min(batches.due_at) AS at FROM batches JOIN channels ON channels.id = batches.channel WHERE batches.status IN ('waiting', 'held', 'unassigned') AND channels.state = 'on'"),
     ready: db.prepare("SELECT id, channel, subject, node, slot, round, bot FROM batches WHERE status = 'ready' ORDER BY first_at, rowid"),
     counts: db.prepare("SELECT batches.channel, count(batch_events.id) AS events FROM batches LEFT JOIN batch_events ON batch_events.batch = batches.id GROUP BY batches.channel"),
+    waitAgain: db.prepare("UPDATE batches SET status = 'waiting', due_at = ?, round = round + 1, run = NULL, bot = NULL WHERE run = ? AND status = 'queued'"),
     release: db.prepare("UPDATE batches SET status = 'ready', due_at = ?, bot = ? WHERE id = ?"),
     hold: db.prepare("UPDATE batches SET status = 'held', due_at = ?, unassigned_at = NULL, told = 0 WHERE id = ?"),
     unassign: db.prepare("UPDATE batches SET status = 'unassigned', due_at = ?, unassigned_at = coalesce(unassigned_at, ?) WHERE id = ?"),
@@ -142,6 +143,7 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
     /** The bots a group gave a batch that has not ended. */
     working: () => (rows.working.all() as { bot: string }[]).map(({ bot }) => bot),
     recheck: (channel: string, now: number) => { rows.recheck.run(now, channel); },
+    waitAgain: (run: string, now: number) => rows.waitAgain.run(now, run).changes === 1,
     queued: (id: string, run: string) => rows.assign.run(run, id).changes === 1,
     /** Those let go before the server stopped, which nobody queued. */
     unqueued: () => (rows.ready.all() as unknown as Row[]).map(plain),
