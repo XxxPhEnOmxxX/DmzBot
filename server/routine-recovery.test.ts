@@ -516,6 +516,41 @@ describe("a run that DmzBot's shutdown cuts off", () => {
     expect(h.started[1]!.prompt).toContain(retryNote("restarted"));
     expect(h.runs()).toHaveLength(1);
   });
+
+  it("is not started again once it acted outward: it fails, says what it did, and its owner hears", async () => {
+    const asked: Array<[string | undefined, number | undefined]> = [];
+    const h = harness({ outward: (run) => { asked.push([run.threadId, run.startedAt]); return ["GMAIL_SEND_EMAIL"]; } });
+    const run = await h.start(h.routine().id);
+    h.manager.close();
+
+    h.restart();
+    const error = "Interrupted by a DmzBot restart after it already sent an email (GMAIL_SEND_EMAIL); not resumed, so nothing is done twice.";
+    expect(asked).toEqual([["thread-1", START]]);
+    expect(h.run(run.id)).toMatchObject({ status: "failed", error, threadId: "thread-1" });
+    expect(h.run(run.id).retried).toBeUndefined();
+    expect(h.failed).toMatchObject([{ run: { id: run.id, status: "failed", error } }]);
+    await h.advance(MINUTE);
+    expect(h.started.map((turn) => turn.threadId)).toEqual(["thread-1"]);
+  });
+
+  it("starts again as before when nothing is known to have gone outward", async () => {
+    const h = harness({ outward: () => [] });
+    const run = await h.start(h.routine().id);
+    h.manager.close();
+    h.restart();
+    expect(h.run(run.id)).toMatchObject({ status: "queued", retried: "restarted" });
+    expect(h.failed).toEqual([]);
+  });
+
+  it("keeps waiting on teammates without asking what it did outward", async () => {
+    let asked = 0;
+    const h = harness({ outward: () => { asked += 1; return ["git push"]; }, hasPendingDelegations: () => true });
+    const run = await h.start(h.routine().id);
+    h.manager.close();
+    h.restart();
+    expect(h.run(run.id)).toMatchObject({ status: "waiting" });
+    expect(asked).toBe(0);
+  });
 });
 
 describe("weekRuns", () => {

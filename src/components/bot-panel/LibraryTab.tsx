@@ -7,6 +7,7 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { SIDEBAR_INLINE, useMediaQuery } from "@/lib/use-media-query";
 import { openBotThread, type Bot } from "@/state/store";
 import { AttachedFileChip } from "../AttachmentPreview";
+import { LoadFailed, Loading } from "../LoadFailed";
 import { Card, CardLabel, NavRow, panelTabStackCls } from "./rows";
 import { useStoreDispatch } from "@/state/store-select";
 import { LibraryThumbnail } from "./LibraryThumbnail";
@@ -34,7 +35,7 @@ export function LibraryTab({ bot, onOpened }: { bot: Bot; onOpened?: () => void 
   const openPage = usePageOpener();
   const phone = !useMediaQuery(SIDEBAR_INLINE, true);
   const showThreads = useShowThreads();
-  const remote = useBotLibrary(bot);
+  const { library: remote, failed, retry } = useBotLibrary(bot);
   const local = useMemo(() => libraryItems(bot), [bot]);
   const { pages, apps, shared, unshared } = useMemo(() => allLibraryItems(bot, local, remote), [bot, local, remote]);
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
@@ -54,14 +55,17 @@ export function LibraryTab({ bot, onOpened }: { bot: Bot; onOpened?: () => void 
   if (pages.length + apps.length + shared.length + unshared.length === 0) {
     return (
       <div data-panel-tabpanel="library" className={panelTabStackCls}>
-        <p data-panel-empty="library" className="px-3 py-7 text-center text-[13px] leading-[18px] text-ink-tertiary">
-          {t("botPanel.library.empty")}
-        </p>
+        {failed ? <LoadFailed onRetry={retry} className="px-3 py-7" />
+          : !remote ? <Loading data-library-loading="" className="px-3 py-7 text-center" />
+          : <p data-panel-empty="library" className="px-3 py-7 text-center text-[13px] leading-[18px] text-ink-tertiary">
+            {t("botPanel.library.empty")}
+          </p>}
       </div>
     );
   }
   return (
     <div data-panel-tabpanel="library" className={panelTabStackCls}>
+      {failed && <LoadFailed onRetry={retry} className="px-3" />}
       {/* A card and its Show all are one item of the stack, so the button stays right under its card. */}
       {pages.length > 0 && (
         <div>

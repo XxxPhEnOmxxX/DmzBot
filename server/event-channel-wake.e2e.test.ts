@@ -111,6 +111,18 @@ it("wakes nobody for a subject that is silenced or closed, or while it is paused
   await until(async () => { expect((await one.threads())[0]!.closedBy).toBeTruthy(); });
 }, 180_000);
 
+it("keeps what arrives for a paused bot, and wakes it once it is resumed", async () => {
+  const one = await channel("Held");
+  await ok("POST", "/api/paused", { kind: "bot", id: bot, paused: true });
+  try {
+    await one.post("h1", { id: "fig-1" });
+    await quiet();
+    expect(await one.threads()).toEqual([]);
+  } finally { await ok("POST", "/api/paused", { kind: "bot", id: bot, paused: false }); }
+  const [thread] = await idle(one, 1);
+  expect(await asked(thread!.threadId)).toEqual([expect.stringContaining("fig-1")]);
+}, 180_000);
+
 it("finishes after a restart what a stop cut, in the same conversation", async () => {
   const one = await channel("Cut");
   finish(false);

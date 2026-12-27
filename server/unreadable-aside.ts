@@ -20,3 +20,33 @@ export function keepUnreadableAside(file: string): string | null {
     return null;
   }
 }
+
+export interface KeptFile<T> {
+  state: "ok" | "missing" | "unreadable";
+  /** What the file says; undefined unless the state is "ok". */
+  value?: T;
+}
+
+/** Reads a JSON file whose loss changes what may run, so one that is there and cannot be understood is never taken for
+ * one that was never written: it is logged and copied aside. `parse` returns undefined for a shape it does not know;
+ * `consequence` says in the log what that means meanwhile. The line never quotes the file. */
+export function readKeptFile<T>(file: string, parse: (data: unknown) => T | undefined, consequence: string): KeptFile<T> {
+  let reason = "not the expected shape";
+  try {
+    const value = parse(JSON.parse(readFileSync(file, "utf8")));
+    if (value !== undefined) return { state: "ok", value };
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return { state: "missing" };
+    reason = error instanceof SyntaxError ? "invalid JSON" : (code ?? "unable to read");
+  }
+  console.error(`${file} cannot be read (${reason}), so ${consequence}; a copy is at ${keepUnreadableAside(file) ?? "no path (the copy failed)"}`);
+  return { state: "unreadable" };
+}
+
+/** Called before writing over a file that read as unreadable. Security invariant: its bytes are copied first, or it is
+ * not written at all. */
+export function assertKeptAside(file: string): void {
+  if (!existsSync(file) || keepUnreadableAside(file) !== null) return;
+  throw Object.assign(new Error(`${basename(file)} could not be read or copied, so it was not changed. Repair it on the server first.`), { status: 503 });
+}

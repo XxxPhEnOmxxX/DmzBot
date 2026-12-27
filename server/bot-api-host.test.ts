@@ -21,6 +21,11 @@ vi.mock("./attachments.ts", async (original) => {
 import { ownerTestSession, testSession } from "./testing/session.ts";
 import { BotApiManager } from "./bot-api.ts";
 import { deleteAttachment, saveImageUpload } from "./attachments.ts";
+import { createAutomationAuthority } from "./host/automation-authority.ts";
+import type { AutomationEvent } from "./host/automation-notices.ts";
+import type { Permission } from "../shared/identity/permissions.ts";
+import type { BotAccessLevel } from "../shared/bot-access.ts";
+import { personKey } from "./person-key.ts";
 import { BOT_API_DEFAULT_WAIT_MS, createBotApiHost, type BotApiHostDeps, type BotApiTurnOptions } from "./bot-api-host.ts";
 import { may, type RequestAuth } from "./request-auth.ts";
 import type { Message } from "./store.ts";
@@ -96,7 +101,7 @@ const replies = (text: string): Script => (fake, _botId, _prompt, opts) => {
   }, 30);
 };
 
-async function harness(script: Script, options: { waitMs?: number; full?: boolean; included?: () => boolean; noConfine?: boolean; owner?: { available(): boolean } } = {}) {
+async function harness(script: Script, options: { waitMs?: number; full?: boolean; included?: () => boolean; noConfine?: boolean; owner?: { available(): boolean }; authority?: BotApiHostDeps["authority"] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-bot-api-host-"));
   dirs.push(dir);
   const fake = fakeStore();
@@ -123,6 +128,7 @@ async function harness(script: Script, options: { waitMs?: number; full?: boolea
     hooksBaseUrl: () => "https://bots.example.test",
     manageRefusal: (auth) => (may(auth, "bots.manage") ? null : "Only people who can edit Scout can change this."),
     record: (_auth, row) => recorded.push(row),
+    ...(options.authority ? { authority: options.authority } : {}),
     ...(options.owner ? { actsAsOwner: { available: () => options.owner!.available(), refusal: (auth: RequestAuth) => !options.owner!.available() ? "Not on this server." : may(auth, "bots.manage") ? null : "Only the owner." } } : {}),
   });
   const webhooks = { authorize: () => false, recordUnauthorized: () => null } as unknown as WebhookManager;
@@ -142,17 +148,17 @@ async function harness(script: Script, options: { waitMs?: number; full?: boolea
   };
   const auth = (admin: boolean): RequestAuth => (admin ? ownerTestSession() : testSession());
   /** The app's own route, called as index.ts's table would. */
-  const app = async (method: string, path: string, body?: unknown, admin = true) => {
+  const app = async (method: string, path: string, body?: unknown, admin: boolean | RequestAuth = true) => {
     let answered: { status: number; body: Record<string, any> } | undefined;
     const res = { headersSent: false, writableEnded: false } as never;
     const out = await host.routes({
-      req: {} as never, res, url: new URL(`http://x${path}`), path, method, auth: auth(admin),
+      req: {} as never, res, url: new URL(`http://x${path}`), path, method, auth: typeof admin === "boolean" ? auth(admin) : admin,
       json: ((_res: unknown, status: number, value: Record<string, any>) => { answered = { status, body: value }; }) as never,
       readBody: (async () => body) as never,
     });
     return { out, ...answered! };
   };
-  return { fake, host, manager, turns, recorded, base, call, app };
+  return { fake, host, manager, turns, recorded, base, call, app, file: join(dir, "bot-api.json") };
 }
 
 describe("the Bot API door on the webhook receiver", () => {
@@ -750,5 +756,72 @@ describe("Retry in the app on a line a caller sent", () => {
     expect(h.fake.store.activeLeaf(threadId)).toBe(leaf);
     expect(h.fake.bots.get("b1")!.tasks[0]!).not.toHaveProperty("rewound", true);
     expect(await h.call("b1", key, undefined, { method: "GET", query: `?thread=${threadId}` })).toEqual({ status: 200, body: { reply: "", thread: threadId } });
+  });
+});
+
+/** ADR 0012, item 6: a key belongs to whoever made it, and pauses while they may not have it (2026-12-27-02). */
+describe("a key whose maker left or lost the permission", () => {
+  const maker = ownerTestSession("maker@acme.test");
+  const heir = ownerTestSession("heir@acme.test");
+  const keyOf = (auth: RequestAuth) => personKey((auth as Extract<RequestAuth, { kind: "session" }>).session);
+  const URL_ = "/api/bots/b1/bot-api";
+
+  async function team() {
+    const held = new Map<string, Set<Permission>>([[keyOf(maker), new Set(["webhooks.create"])], [keyOf(heir), new Set(["webhooks.create"])]]);
+    const levels = new Map<string, BotAccessLevel>();
+    const events: AutomationEvent[] = [];
+    const authority = createAutomationAuthority({ people: { permissionsOf: (key) => held.get(key) ?? null }, level: (person) => levels.get(person) ?? "edit", report: (event) => events.push(event) });
+    const h = await harness(replies("hello"), { authority });
+    const key = (await h.app("POST", URL_, { enabled: true }, maker)).body.key as string;
+    return { ...h, key, held, levels, events, authority };
+  }
+
+  it("is paused, kept and reported once its maker is deactivated", async () => {
+    const h = await team();
+    h.held.delete(keyOf(maker));
+    h.authority.reconcile();
+    expect(h.events).toEqual([{ type: "paused", items: [{ kind: "bot-api", id: "bot-api:b1", name: "Bot API (Scout)", botId: "b1", author: keyOf(maker), reason: "author-inactive" }] }]);
+    const refused = await h.call("b1", h.key, { message: "hi" });
+    expect(refused).toEqual({ status: 423, body: { error: "This key is paused until someone takes it over." } });
+    expect((await h.call("b1", h.key, {}, { method: "GET", query: "?thread=t1" })).status).toBe(423);
+    expect(h.turns).toHaveLength(0);
+    expect(h.manager.authorize("b1", h.key)).toBe(true);
+    expect((await h.app("GET", URL_, undefined, heir)).body).toMatchObject({ enabled: true, paused: true });
+    // The pause is saved with the key: a restart does not lift it.
+    expect(new BotApiManager({ file: h.file }).pausedReason("b1")).toBe("author-inactive");
+    // Whoever does not hold the key learns nothing about it.
+    expect((await h.call("b1", "bak_wrong", { message: "hi" })).status).toBe(401);
+  });
+
+  it("is refused at the call when the permission went with nothing watching, and comes back with it", async () => {
+    const h = await team();
+    h.held.set(keyOf(maker), new Set());
+    expect((await h.call("b1", h.key, { message: "hi" })).status).toBe(423);
+    expect(h.events.map((event) => event.type)).toEqual(["paused"]);
+    h.held.set(keyOf(maker), new Set(["webhooks.create"]));
+    expect((await h.call("b1", h.key, { message: "hi" })).status).toBe(200);
+  });
+
+  it("works again, the same key, once someone takes it over, and then belongs to them", async () => {
+    const h = await team();
+    h.held.delete(keyOf(maker));
+    h.authority.reconcile();
+    const taken = await h.app("POST", URL_, { enabled: true }, heir);
+    expect(taken.status).toBe(200);
+    expect(taken.body.key).toBeUndefined();
+    expect(taken.body.paused).toBeUndefined();
+    expect((await h.call("b1", h.key, { message: "hi" })).status).toBe(200);
+    expect(h.events.at(-1)).toMatchObject({ type: "taken", by: keyOf(heir), items: [{ id: "bot-api:b1", previous: keyOf(maker) }] });
+    h.held.delete(keyOf(heir));
+    expect((await h.call("b1", h.key, { message: "hi" })).status).toBe(423);
+  });
+
+  it("is not taken over by someone who may not edit the bot", async () => {
+    const h = await team();
+    h.held.delete(keyOf(maker));
+    h.authority.reconcile();
+    h.levels.set(keyOf(heir), "chat");
+    expect((await h.app("POST", URL_, { enabled: true }, heir)).status).toBe(403);
+    expect((await h.call("b1", h.key, { message: "hi" })).status).toBe(423);
   });
 });
