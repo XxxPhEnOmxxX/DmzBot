@@ -185,7 +185,7 @@ import { adminAuditPlan, type AuditPlan } from "./admin-audit-plan.ts"; import {
 import { onKeyRejectionChange } from "./key-rejections.ts";
 import { assertWithinBudget, noteSpend, spendAlertText, spendState, takeSpendAlert } from "./spend.ts"; import { personWaiting, personWaitingInRoom, type ThreadStanding } from "./usage-caps.ts"; import { createUsageCapGate, USAGE_CAP_CODE } from "./host/usage-cap-gate.ts"; import { createUsageCapRoutes } from "./routes/usage-caps.ts";
 import { cliProbeEnvironment, testCliBinary } from "./cli-probe.ts";
-import { buildDiskNotification, buildMentionNotification, buildNoticeNotification, buildNotification, buildSpendNotification, type Notification, unaskedBotThread } from "./notify.ts";
+import { buildBackupNotification, buildDiskNotification, buildMentionNotification, buildNoticeNotification, buildNotification, buildSpendNotification, type Notification, unaskedBotThread } from "./notify.ts";
 import {
   isModelVariant,
   TurnNotStartedError, TurnAuthenticationRefusedError, TurnUsageLimitRefusedError,
@@ -541,7 +541,7 @@ import { createBotSkillsRoutes } from "./routes/bot-skills.ts"; import { createS
 import { createSkillShareRoutes } from "./routes/skill-share.ts";
 import { createTeamContextRoutes } from "./routes/team-context.ts";
 import { createAppSuggestions } from "./host/app-suggestions.ts"; import { createAppFindRoute, createAppSuggestionRoutes } from "./routes/app-suggestions.ts"; import { appPickAvailable } from "./decider/app-picks.ts"; import { managedConnectorUnavailableReason } from "../shared/connector-availability.ts"; import { createDeciderRoutes } from "./routes/decider.ts";
-import { createUpdateCheckRoutes, updateRouteDeps } from "./routes/update-check.ts"; import { createSeatsRoutes } from "./routes/seats.ts"; import { createTimeZoneRoutes } from "./routes/time-zone.ts"; import { createDataQuota, createDataQuotaRoutes, refuseUploadOnFullDisk } from "./data-quota.ts"; import { listenEdgeSocket } from "./edge-socket.ts"; import { testDiskReading } from "./data-quota-test-hook.ts";
+import { createUpdateCheckRoutes, updateRouteDeps } from "./routes/update-check.ts"; import { createSeatsRoutes } from "./routes/seats.ts"; import { createTimeZoneRoutes } from "./routes/time-zone.ts"; import { createDataQuota, createDataQuotaRoutes, refuseUploadOnFullDisk } from "./data-quota.ts"; import { BACKUP_STATUS_DIR, BACKUP_STATUS_DIR_ENV, createBackupAlert } from "./server-backup-alert.ts"; import { listenEdgeSocket } from "./edge-socket.ts"; import { startDataSnapshots } from "./data/snapshot.ts"; import { testDiskReading } from "./data-quota-test-hook.ts";
 import { createBrowserSiteRoutes } from "./routes/browser-sites.ts";
 import { createInternalSignInRoutes } from "./routes/sign-in.ts";
 import { createInternalMcpRoutes } from "./routes/internal-mcp.ts"; import { createInternalSkillReadRoutes } from "./routes/skill-read.ts";
@@ -658,6 +658,7 @@ const THREAD_STARTERS_REFUSAL = threadStarters.refusal();
 if (THREAD_STARTERS_REFUSAL) { console.error(`DmzBot startup failed: ${THREAD_STARTERS_REFUSAL}`); process.exit(1); }
 // Server mode's identity answers for sessions in place of the local registry (server/identity/service.ts).
 const identity = createServerIdentity({ dataDir: DATA_DIR, env: process.env, environmentId: ENVIRONMENT_ID, notify: (reason) => { broadcast({ kind: "identity", type: "identity", reason }); if (reason === "people") broadcast({ kind: "config", ...configStatus() }); } });
+const backupAlert = createBackupAlert({ dir: process.env[BACKUP_STATUS_DIR_ENV] || BACKUP_STATUS_DIR, dataDir: DATA_DIR, managers: () => identity.people.managersOfBots(), notify: (forPerson) => broadcast({ kind: "notify", notification: logNotification({ ...buildBackupNotification(personLanguages.forPlace()), forPerson }) }) });
 identity.takeOverSessions(sessions);
 const FALLBACK_PUBLIC_URL = process.env.DMZ_PUBLIC_URL?.trim().replace(/\/+$/, "") || null;
 const cfg = loadConfig();
@@ -12559,7 +12560,7 @@ restoreChannelMessages();
 store.onChange((change) => { if (change.type === "bot.deleted") botHolds.forget(change.botId); });
 raiseListenFailure(server); server.listen(PORT, listenHost(server), async () => {
 
-  dataQuota?.start(); console.log(`dmzbot server on http://127.0.0.1:${PORT}`); publishListenUrl(server, DATA_DIR); launchListening(); startThreadRows(); // thread rows (registry-dual.ts): after listening, never on the way to it
+  dataQuota?.start(); backupAlert.start(); startDataSnapshots({ engine: dataEngine, dataDir: DATA_DIR }); console.log(`dmzbot server on http://127.0.0.1:${PORT}`); publishListenUrl(server, DATA_DIR); launchListening(); startThreadRows(); // thread rows (registry-dual.ts): after listening, never on the way to it
   personWaits.boot(); capabilityUsage.loadCapabilityUsage(); handoffRequests.boot(); browserSweep.start(); appTriggers.start();
   void afterFirstEngineRead().then(() => { if (builtInBrowserEnabled(cfg)) chromeLauncher.start(); checkpointSeeds.start(); });
   followupsReady = true; afterLaunchSettles(() => engineUpdates.start()); void mandateWait.sweep();

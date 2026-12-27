@@ -836,6 +836,8 @@
   "server.disk.warnBody": "New files are refused from 95%. An admin can make room by deleting files or chats.",
   "server.disk.fullTitle": "This server's disk is full ({percent}%)",
   "server.disk.fullBody": "It takes no new files until an admin makes room by deleting files or chats.",
+  "server.backup.failedTitle": "This server's backup failed",
+  "server.backup.failedBody": "No new backup was saved, or it did not get off this server. On the server, see: journalctl -u dmzbot-backup.service",
   "server.fileComments.one": "1 comment on {file}",
   "server.fileComments.many": "{count} comments on {file}",
   "code.plainText": "Shown as plain text: this file is too long to colour.",

@@ -44,6 +44,16 @@ export function buildDiskNotification(status: { level: "warn" | "full" | "ok"; u
   };
 }
 
+/** The host's failed backup (server/server-backup-alert.ts), in the place's language. It goes as "disk", the kind that
+ * names no bot and no conversation, to each person it is for (`forPerson`, set by the caller). */
+export function buildBackupNotification(language: string | undefined): Notification {
+  return {
+    kind: "disk", botId: "", botName: "", threadId: "",
+    title: serverLine(language, "server.backup.failedTitle"),
+    body: serverLine(language, "server.backup.failedBody"),
+  };
+}
+
 /** Something DmzBot did on its own about `bot` that the person hears once, in one plain line. */
 export function buildNoticeNotification(bot: Pick<NotifyBot, "id" | "name">, threadId: string, text: string): Notification {
   return { kind: "notice", botId: bot.id, botName: bot.name, threadId, title: bot.name, body: summarize(text, 240) };

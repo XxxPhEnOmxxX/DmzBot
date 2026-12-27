@@ -201,10 +201,12 @@ The installer puts `backup.sh` and `restore.sh` in `/opt/dmzbot`, installs `age`
 Every day, `backup.sh` copies the company's data to `/var/backups/dmzbot`, readable only by root, encrypted to the `age` public key you gave at install:
 
 - **SQLite databases:** it copies each one with `sqlite3 .backup` from the running server, so the copy is whole even while people use it. It copies the other files as they are.
+- **The bots' data tables (`data.duckdb`):** the running server makes each copy (`dmzbot data snapshot`): it closes that database for the moment of the copy, so the copy is whole. A request for that table waits and goes on after it. A query still running after 10 seconds is cancelled, and a conversation's temporary tables are dropped.
 - **Encryption:** it encrypts the archive with `age` before the archive touches the disk. The VM cannot read its own backups.
 - **What it keeps:** **7 daily** copies and, for each of the last **4 weeks**, the last copy of that week.
 - **Disk space:** before writing, it checks that the backups' partition has free space for at least what the data uses, plus 5 GB. If not, it writes nothing, keeps the copies it has, and fails with a message in the journal (`journalctl -u dmzbot-backup.service`).
 - **A copy off the VM:** with `--backup-copy-command-file FILE`, the installer keeps what the file says, byte for byte, as a script of root's alone, `/opt/dmzbot/backup-copy.sh`. After each backup, `backup.sh` runs it with the new file's path as `$1`, for example an `rclone copy "$1"` to the company's storage. A credential goes in a file the commands name, such as rclone's `--config`, never on their command line, where `ps` would show it. If the copy fails, the local file stays, and the run fails so you see it.
+- **A failed backup:** whoever manages bots is told in the app, in their notifications, once for each failed run, the copy off the VM included. `backup.sh` records how each run ended in `/var/lib/dmzbot-backup/status`, which the server reads; `dmzbot-backup-failed.service` records a run that was cut off. An install made before this needs the installer run once more.
 
 To run a backup by hand at any time:
 

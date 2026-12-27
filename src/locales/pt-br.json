@@ -35,6 +35,8 @@
   "server.disk.warnBody": "A partir de 95%, arquivos novos são recusados. Um admin pode liberar espaço apagando arquivos ou conversas.",
   "server.disk.fullTitle": "O disco deste servidor está cheio ({percent}%)",
   "server.disk.fullBody": "Ele não aceita arquivos novos até um admin liberar espaço apagando arquivos ou conversas.",
+  "server.backup.failedTitle": "O backup deste servidor falhou",
+  "server.backup.failedBody": "Nenhum backup novo foi salvo, ou ele não saiu deste servidor. No servidor, veja: journalctl -u dmzbot-backup.service",
   "server.emailDraft.saved": "Rascunho salvo no Gmail: \"{subject}\" para {to}.",
   "server.emailDraft.sent": "E-mail enviado: \"{subject}\" para {to}.",
   "server.emailDraft.noRecipient": "nenhum destinatário ainda",
