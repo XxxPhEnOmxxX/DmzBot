@@ -52,6 +52,7 @@ vi.mock("./ModelPicker", () => ({ ModelPicker: (props: ComponentProps<typeof Mod
 } }));
 
 const { ChatView, ErrorRow, FailedTurnRow } = await import("./ChatView");
+const { ChatPaneContext } = await import("./studio/chat-pane");
 const { claudeUpdateTarget } = await import("@/lib/failed-turn");
 const { activityPreview } = await import("@/lib/failed-turn");
 afterAll(() => vi.unstubAllGlobals());
@@ -120,6 +121,20 @@ describe("the header's right side", () => {
     const inspector = more.items.find((item) => item.key === "inspector")!;
     expect(inspector.disabled).toBeFalsy();
     expect(inspector.heading).toBeUndefined();
+  });
+});
+
+describe("the header beside the map", () => {
+  it("leaves the row to the bot and its controls, with the chat's activity under it", () => {
+    fixture.advanced = true;
+    const order = (beside: boolean) => {
+      const markup = renderToStaticMarkup(createElement(ChatPaneContext, { value: { beside, onClose: () => {} } }, createElement(ChatView, { bot })));
+      const at = { activity: markup.indexOf(`aria-label="${en["chat.automation.activity"]}"`), bot: markup.indexOf("data-chathead-identity"), close: markup.indexOf("data-chat-pane-close") };
+      expect(Math.min(...Object.values(at))).toBeGreaterThan(-1);
+      return Object.entries(at).sort(([, one], [, other]) => one - other).map(([name]) => name);
+    };
+    expect(order(false)).toEqual(["activity", "bot", "close"]);
+    expect(order(true)).toEqual(["bot", "close", "activity"]);
   });
 });
 

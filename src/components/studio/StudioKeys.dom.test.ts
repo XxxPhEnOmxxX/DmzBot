@@ -79,6 +79,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("opens with everything in view when the map is asked for that from the start, at the level it takes", () => {
+  flushSync(() => root.unmount());
+  root = createRoot(container);
+  camera = createCamera({ x: 0, y: 0, scale: 1 });
+  target = { all: true };
+  choice = new Map();
+  shown = { ...view, nodes: [...view.nodes, node("unit:tires", "Borracharia")], places: [...view.places, { node: "unit:tires", parent: "unit:shop" }] };
+  draw();
+  expect(camera.get().scale).toBeLessThan(0.5);
+  for (const key of items().map(({ dataset }) => dataset.key!)) expect(inView(key), key).toBe(true);
+  expect(items()).toHaveLength(5);
+});
+
 describe("the tree for a keyboard and a screen reader", () => {
   it("is one stop of Tab, wherever the map is", () => {
     const stops = () => [...container.querySelectorAll<HTMLElement>("*")].filter((found) => found.tabIndex >= 0).map((found) => found.dataset.key);

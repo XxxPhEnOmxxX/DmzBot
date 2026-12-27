@@ -45,7 +45,7 @@ export function useTreeKeys({ camera, whole, tree, opened, layout, showing, pers
   /** The focus is in the tree, also after the node that had it is gone. */
   const inside = useRef(false);
   const asked = useRef(false), moving = useRef(false);
-  const landing = useRef<{ key: string } | { level: Detail } | null>(null);
+  const landing = useRef<{ key: string } | { level: Detail; from: Detail } | null>(null);
 
   const reveal = (key: string) => {
     const box = layout.boxes.get(key), size = camera.size();
@@ -57,13 +57,15 @@ export function useTreeKeys({ camera, whole, tree, opened, layout, showing, pers
     const size = camera.size();
     if (!size) { camera.fit(layout.bounds); return; }
     const { view, detail } = wholeView(whole, showing, choice, person, size);
-    landing.current = detail === showing.detail ? null : { level: detail };
+    landing.current = detail === showing.detail ? null : { level: detail, from: showing.detail };
     camera.set(view);
   };
   const land = (): boolean => {
     const to = landing.current, size = camera.size();
     if (!to || !size) return false;
     if ("level" in to) {
+      // The level it was asked at is still drawn, as where the map opens.
+      if (to.level !== showing.detail && to.from === showing.detail) return false;
       landing.current = null;
       if (to.level !== showing.detail) return false;
       camera.set(wholeView(whole, showing, choice, person, size).view);
