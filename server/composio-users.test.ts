@@ -1,6 +1,7 @@
 // A person's own Composio project already holds connected apps under Composio users this app did not make (the dashboard's
 // `default`, the CLI's `pg-test-…`, their own ids). This computer uses them without connecting each app again, never on a
 // server several people share, and never deletes or revokes the person's own accounts.
+import { errorReply } from "./host/error-reply.ts";
 import { createServer, type Server } from "node:http";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
@@ -531,7 +532,8 @@ describe("removing an app that belongs to the person's own Composio user", () =>
     accounts = [account("default", "gmail"), account("default", "slack")];
     const cfg = await installed("default");
     refuseLimits = true;
-    await expect(composio.removeService(cfg, "slack")).rejects.toThrow(/would not leave slack out of this computer's Session, so it is still in use here/u);
+    const refused = await composio.removeService(cfg, "slack").then(() => null, (error: unknown) => error);
+    expect(errorReply(refused, { method: "POST", path: "/api/x" }, () => undefined).body.error).toMatch(/would not leave slack out of this computer's Session, so it is still in use here/u);
     expect(deletes).toEqual([]);
     const inventory = await composio.connectedServicesInventory(cfg);
     expect(Object.keys(inventory.services).sort()).toEqual(["gmail", "slack"]);

@@ -216,6 +216,26 @@ describe("malformed requests", () => {
   });
 });
 
+describe("a failure nobody planned", () => {
+  it("is logged and answered with the fixed phrase, never with its own text", async () => {
+    const failing = {
+      authorize: () => true,
+      receive: async () => { throw new Error("ENOSPC: no space left on device, write '/srv/data/webhooks.json'"); },
+    } as unknown as WebhookManager;
+    const receiver = await listenWebhookIngress(failing, { port: 0 });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await fetch(`${receiver.baseUrl}/hooks/wh_failing`, { method: "POST", body: "{}" });
+      expect(response.status).toBe(500);
+      expect(await response.text()).not.toContain("/srv/data");
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining("ENOSPC"));
+    } finally {
+      logged.mockRestore();
+      await new Promise<void>((resolve) => receiver.server.close(() => resolve()));
+    }
+  });
+});
+
 describe("requests with a wrong secret", () => {
   it("answers a malformed escape in the URL secret with 401, not 500", async () => {
     const response = await fetch(`${ingress.baseUrl}/hooks/${endpointId}/%E0%A4%A`, { method: "POST", body: "{}" });
