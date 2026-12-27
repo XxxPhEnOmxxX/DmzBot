@@ -315,6 +315,12 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
         else ended(demand, run, { kind: status === "needs-input" ? "asked" : status !== "completed" ? "failed" : partsOpen(demand.id) ? "handed-on" : "answered" });
       });
     },
+    /** Someone cancelled this session of work: nothing is owed in it any more. */
+    sessionCancelled(thread: string, person: string | null): void {
+      attempt("cancel", () => {
+        for (const demand of demands.openIn(thread)) change(demand, { status: "cancelled", reason: null, nextCheckAt: null }, "cancelled", person === null ? SERVER : { kind: "person", ref: person });
+      });
+    },
     threadGone(thread: string): void { answered.delete(thread); attempt("forget", () => demands.forgetThread(thread)); },
     botGone(botId: string): void { attempt("forget", () => demands.forgetBot(botId)); },
   };

@@ -116,6 +116,9 @@ export function QueuedComposerMessages({
       {items.some((item) => item.reason === "group-turn") && (
         <p className="px-3 pt-2 text-[12px] text-ink-secondary">{t("composer.queued.groupTurn")}</p>
       )}
+      {items.some((item) => item.reason === "line-paused") && (
+        <p className="px-3 pt-2 text-[12px] text-ink-secondary">{t("server.queued.linePaused")}</p>
+      )}
       {items.some((item) => item.reason === "capacity") && (
         <p className="px-3 pt-2 text-[12px] text-ink-secondary">
           {t(oneThreadPerBot ? "composer.queued.capacityStarter" : "composer.queued.capacity")}

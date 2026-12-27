@@ -43,25 +43,28 @@ export function createLineAccess({ line, ofThread, uses, isOperator, privateTo, 
     return use === "act" && !ON_THE_WEB.has(action) ? "own" : use === "read" && action === "read" ? "item" : null;
   }
 
+  /** As what they may do this, with nothing recorded: for what is refused or changes nothing. */
+  function allows(who: Asker, id: string, action: LineAction): "own" | "item" | "operator" | null {
+    const one = line(id), plain = one && within(who, one, action);
+    if (!one || plain === "own") return plain;
+    return operates(who, one.bot) && !(ON_THE_WEB.has(action) && who.thread !== undefined) ? "operator" : plain;
+  }
+
   function reachLine(who: Asker, id: string, action: LineAction): Reach {
-    const one = line(id);
-    if (!one) return { ok: false };
-    const plain = within(who, one, action);
-    if (plain === "own") return { ok: true };
-    if (operates(who, one.bot) && !(ON_THE_WEB.has(action) && who.thread !== undefined)) {
-      try {
-        record(keyOf(who)!, one, action);
-        return { ok: true };
-      } catch (error) {
-        log(`a line of work was not reached, since its use could not be recorded: ${error instanceof Error ? error.message : String(error)}`);
-        return { ok: false };
-      }
+    const as = allows(who, id, action);
+    if (as !== "operator") return { ok: as !== null };
+    try {
+      record(keyOf(who)!, line(id)!, action);
+      return { ok: true };
+    } catch (error) {
+      log(`a line of work was not reached, since its use could not be recorded: ${error instanceof Error ? error.message : String(error)}`);
+      return { ok: false };
     }
-    return { ok: plain !== null };
   }
 
   return {
     reachLine,
+    allows,
     operates,
     /** Whether a list may tell them this line is there, and where it stands. */
     shows: (who: Asker, one: Line): boolean => within(who, one, "read") !== null || operates(who, one.bot),

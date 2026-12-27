@@ -166,6 +166,23 @@ describe("a notice of an entry channel", () => {
 });
 
 describe("a paused bot alone in its slot", () => {
+  it("keeps a notice the queue lets go of after a restart, before the channels began", async () => {
+    const one = world();
+    one.at.busy = true;
+    one.send(order());
+    await one.pass();
+    expect([one.turns.length, one.left()]).toEqual([0, 1]);
+    one.restart();
+    one.at.paused.add("a");
+    one.at.busy = false;
+    await one.box.routines.tick();
+    one.box.wake.start();
+    expect(one.left()).toBe(1);
+    one.at.paused.clear();
+    await one.pass(20_000);
+    expect(one.turns).toMatchObject([{ bot: "a", prompt: expect.stringContaining("7") }]);
+  });
+
   it("gets what came meanwhile once it is resumed, and its author hears of no failure", async () => {
     const one = world();
     one.at.paused.add("a");

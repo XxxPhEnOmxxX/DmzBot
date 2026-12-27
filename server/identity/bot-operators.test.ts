@@ -101,14 +101,14 @@ describe("who operates a bot", () => {
 
   it("records each line an operator reads, whose it is, and what they are; a failure is the caller's to hear", () => {
     const { db, operators, audited } = fixture();
-    operators.recordRead("shared", ANA, { id: "l1", origin: "person", ref: "p_bia" });
-    operators.recordRead("shared", HELPER, { id: "l2", origin: "item", ref: null });
+    operators.recordUse("shared", ANA, { id: "l1", origin: "person", ref: "p_bia" }, "read");
+    operators.recordUse("shared", HELPER, { id: "l2", origin: "item", ref: null }, "read");
     expect(audited()).toEqual([
       ["agents.line-read", "system", null, { bot: "Orders", botId: "shared", scope: "bot", name: "Helper", line: "l2", origin: "item" }],
       ["agents.line-read", "ana", "bia", { bot: "Orders", botId: "shared", scope: "person", line: "l1", origin: "person" }],
     ]);
     db.exec("CREATE TRIGGER no_audit BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT, 'no record'); END");
-    expect(() => operators.recordRead("shared", ANA, { id: "l1", origin: "item", ref: null })).toThrow("no record");
+    expect(() => operators.recordUse("shared", ANA, { id: "l1", origin: "item", ref: null }, "read")).toThrow("no record");
   });
 
   it("goes with a deleted bot, as the operated and as the operator", () => {

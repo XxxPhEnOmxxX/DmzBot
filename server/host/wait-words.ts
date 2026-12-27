@@ -28,7 +28,7 @@ export function createWaitWords(deps: WaitWordsDeps): EngineWaits & { queued(thr
     changed: deps.changed,
     queued(threadId, reason) {
       if (!reason) return undefined;
-      return serverLine(deps.language(threadId), reason === "group-turn" ? "server.queued.groupTurn" : "server.queued.capacity");
+      return serverLine(deps.language(threadId), reason === "group-turn" ? "server.queued.groupTurn" : reason === "line-paused" ? "server.queued.linePaused" : "server.queued.capacity");
     },
   };
 }

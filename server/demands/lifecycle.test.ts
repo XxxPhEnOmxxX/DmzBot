@@ -344,3 +344,19 @@ describe("what is deleted", () => {
     expect(fx.all().map((d) => d.title)).toEqual(["Open"]);
   });
 });
+
+describe("a session someone cancelled", () => {
+  it("owes nothing any more, though nothing was running in it", async () => {
+    const fx = fixture();
+    fx.sessions.add("t-kiwi");
+    await fx.end(fx.begin("Order 7", { outside: true }), cards());
+    expect(fx.only()).toMatchObject({ status: "waiting" });
+    fx.life().sessionCancelled("t-kiwi", "p_op");
+    await flush();
+    expect(fx.only()).toMatchObject({ status: "cancelled", nextCheckAt: null });
+    expect(fx.life().demands.events(fx.only().id).at(-1)).toMatchObject({ kind: "cancelled", by: { kind: "person", ref: "p_op" } });
+    fx.life().sessionCancelled("t-kiwi", "p_op");
+    expect(fx.ended).toEqual(["t-kiwi"]);
+    fx.sound();
+  });
+});

@@ -527,7 +527,7 @@ export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCard
   /** A user line an external interface relayed through the guarded send
    * route (the Slack worker): nobody typed it in one of this workspace's
    * clients. A Live call never reads it back as what the caller typed. */
-  relayed?: boolean;
+  relayed?: boolean; /** Written by whoever operates the bot in a conversation that is not theirs (ADR 0034), and what they are. Always `relayed` too. */ operator?: "person" | "bot";
   /** A user line a routine, webhook, room coordination or another bot's
    * message started a turn with: the person did not write it. */
   automated?: boolean;
@@ -921,8 +921,8 @@ export interface RoomHeldMessage {
 }
 
 /** Why a steer-queue entry waits: a shared thread slot, or the bot's room
- * turn (which runs one at a time per bot). */
-export type SteerQueueReason = "capacity" | "group-turn";
+ * turn (which runs one at a time per bot), or someone paused its line of work. */
+export type SteerQueueReason = "capacity" | "group-turn" | "line-paused";
 
 /** Pending steer-queue chips, as `queuedSteerSnapshot` emits them and the `bot.queued` frame carries them: threadId → queued items. */
 export type BotQueuedMessages = Record<string, Array<{ queueId: string; text: string; reason?: SteerQueueReason; /** The reason in plain words, shown as it is. */ why?: string;

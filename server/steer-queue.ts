@@ -46,6 +46,8 @@ interface QueueEntry {
     pointedRefs?: Message["pointed"];
     reaction?: string;
     relay?: Message["relay"];
+    /** Whoever operates the bot wrote it (work-lines/actions.ts). */
+    operator?: Message["operator"];
     /** The person's row already in the transcript, steered into a turn that was stopped before it read it: it runs as
      * it is, never as a second copy. */
     rowId?: string;
@@ -138,7 +140,7 @@ export function queueSteeredMessage(
   botId: string,
   threadId: string,
   text: string,
-  options: { urgent?: boolean; dueAt?: number; prompt?: string; replyToId?: string; sendId?: string; blockedBy?: "images"; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; callId?: string; via?: "call"; reaction?: string; fromApp?: Message["fromApp"]; pointedRefs?: Message["pointed"]; relay?: Message["relay"]; rowId?: string; first?: boolean; queuedAt?: number; mentions?: string[]; aheadOfOthers?: string } = {},
+  options: { operator?: Message["operator"]; urgent?: boolean; dueAt?: number; prompt?: string; replyToId?: string; sendId?: string; blockedBy?: "images"; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; callId?: string; via?: "call"; reaction?: string; fromApp?: Message["fromApp"]; pointedRefs?: Message["pointed"]; relay?: Message["relay"]; rowId?: string; first?: boolean; queuedAt?: number; mentions?: string[]; aheadOfOthers?: string } = {},
 ): QueuedSteer {
   const id = newId();
   const entry = queues.get(threadId) ?? { botId, items: [] };
@@ -167,6 +169,7 @@ export function queueSteeredMessage(
     ...(options.pointedRefs?.length ? { pointedRefs: options.pointedRefs } : {}),
     ...(options.reaction ? { reaction: options.reaction } : {}),
     ...(options.relay ? { relay: options.relay } : {}),
+    ...(options.operator ? { operator: options.operator } : {}),
     ...(options.rowId ? { rowId: options.rowId } : {}),
     ...(options.mentions?.length ? { mentions: options.mentions } : {}),
   };
@@ -207,12 +210,60 @@ export function hasQueuedSteeredMessages(botId: string, threadId: string): boole
 /** A message the person typed waits to run next, not a teammate's ask, an incident report, a relay or unattended work. */
 export function hasQueuedPersonMessage(botId: string, threadId: string): boolean {
   const entry = queues.get(threadId);
-  return entry?.botId === botId && entry.items.some((item) => !item.peerAsk && !item.unattended && !item.relay && !item.fromApp);
+  return entry?.botId === botId && entry.items.some((item) => !item.peerAsk && !item.unattended && !item.relay && !item.operator && !item.fromApp);
 }
 
 export function isSteeredMessageQueued(botId: string, threadId: string, queueId: string): boolean {
   const entry = queues.get(threadId);
   return entry?.botId === botId && entry.items.some((item) => item.messageId === queueId);
+}
+
+/** The line of a message that waited, in the conversation. */
+function rowOf(store: Pick<SteerStore, "appendMessage" | "messagesFor">, threadId: string, item: QueueEntry["items"][number]): Message {
+  const recorded = item.rowId ? store.messagesFor?.(threadId).find((message) => message.id === item.rowId) : undefined;
+  return recorded ?? store.appendMessage(threadId, {
+    role: "user",
+    kind: "text",
+    text: item.text,
+    replyToId: item.replyToId,
+    sendId: item.sendId,
+    ...(item.dataContext ? { dataContext: item.dataContext } : {}),
+    queueId: item.messageId,
+    peerAsk: item.peerAsk,
+    sender: item.sender,
+    ...spokenLineFields(item.via, item.callId),
+    ...(item.fromApp ? { fromApp: item.fromApp } : {}),
+    ...(item.pointedRefs?.length ? { pointed: item.pointedRefs } : {}),
+    ...(item.relay ? { relay: item.relay } : {}),
+    ...(item.operator ? { operator: item.operator, relayed: true } : {}),
+    ...(item.reaction ? { reaction: item.reaction } : {}),
+  });
+}
+
+/** What people wrote and still waits goes into the conversation with no turn: someone answers there in place of the bot.
+ * Work of teammates, and what nobody typed, goes on waiting. Whether there was any. */
+export function appendQueuedMessages(store: Pick<SteerStore, "appendMessage" | "messagesFor">, botId: string, threadId: string): boolean {
+  const entry = queues.get(threadId);
+  if (entry?.botId !== botId) return false;
+  const said = entry.items.filter((item) => !item.peerAsk && !item.unattended);
+  if (!said.length) return false;
+  const rest = entry.items.filter((item) => !said.includes(item));
+  if (rest.length) queues.set(threadId, { botId, items: rest }); else queues.delete(threadId);
+  const ids = said.map((item) => item.messageId);
+  settleChatFollowups(ids, "dispatching");
+  for (const item of said) rowOf(store, threadId, item);
+  settleChatFollowups(ids, null);
+  changed();
+  return true;
+}
+
+/** The conversation is over: nothing waits to be said in it. */
+export function dropQueuedMessages(threadId: string): void {
+  const entry = queues.get(threadId);
+  if (!entry) return;
+  queues.delete(threadId);
+  settleChatFollowups(entry.items.map((item) => item.messageId), "cancelled");
+  changed();
 }
 
 /** Entries leave the map before running, so racing settles never fire one queue twice; one coalesced group drains per settle. */
@@ -253,25 +304,7 @@ export function drainSteeredMessages(
     changed();
     const appended: Message[] = [];
     for (const item of group) {
-      const recorded = item.rowId ? store.messagesFor?.(threadId).find((message) => message.id === item.rowId) : undefined;
-      appended.push(
-        recorded ?? store.appendMessage(threadId, {
-          role: "user",
-          kind: "text",
-          text: item.text,
-          replyToId: item.replyToId,
-          sendId: item.sendId,
-          ...(item.dataContext ? { dataContext: item.dataContext } : {}),
-          queueId: item.messageId,
-          peerAsk: item.peerAsk,
-          sender: item.sender,
-          ...spokenLineFields(item.via, item.callId),
-          ...(item.fromApp ? { fromApp: item.fromApp } : {}),
-          ...(item.pointedRefs?.length ? { pointed: item.pointedRefs } : {}),
-          ...(item.relay ? { relay: item.relay } : {}),
-          ...(item.reaction ? { reaction: item.reaction } : {}),
-        }),
-      );
+      appended.push(rowOf(store, threadId, item));
     }
     const last = appended.at(-1);
     if (!last) continue;
@@ -303,6 +336,7 @@ function coalesceIdentity(item: QueueEntry["items"][number]): string {
   if (item.peerAsk?.incident) return "incident";
   if (item.peerAsk) return `peer:${item.peerAsk.botId}:${item.unattended === true ? "unattended" : "attended"}:${JSON.stringify(item.origin ?? null)}`;
   if (item.unattended === true) return "unattended";
+  if (item.operator) return `operator:${item.operator}:${item.sender?.id ?? item.sender?.name ?? ""}`;
   const person = item.sender ? `person:${item.sender.id ?? item.sender.name}` : "person:local";
   return item.via === "call" ? `call:${item.callId ?? ""}|${person}` : person;
 }

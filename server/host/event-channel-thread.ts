@@ -7,13 +7,15 @@ import type { EventChannels } from "../event-channels/store.ts";
 import type { Store } from "../store.ts";
 import { besideNote } from "../work-lines/busy-line.ts";
 import { lineIntro } from "../work-lines/line-intro.ts";
-import type { Outcome } from "../work-lines/lines.ts";
+import type { NamedKey, Outcome } from "../work-lines/lines.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
 
 export interface EventChannelThreadsDeps {
   channels: Pick<EventChannels, "get" | "conversations" | "questions" | "lineKey">;
   lines: Pick<WorkLinesHost, "registry" | "refusal">;
   store: Pick<Store, "bot" | "tasks" | "taskByThread" | "createTask" | "setTaskClosedBy">;
+  /** Someone took this conversation over: its work ending does not end it, since they still answer in it. */
+  kept?(threadId: string): boolean;
   now?(): number;
 }
 
@@ -23,7 +25,7 @@ const keyOf = (batch: string) => `event-channel:${batch}`;
 /** A title is cut at 80 characters (task-record.ts), and what follows the name tells one conversation from another. */
 const NAME_MAX = 54;
 
-export function createEventChannelThreads({ channels, store, lines, now = Date.now }: EventChannelThreadsDeps) {
+export function createEventChannelThreads({ channels, store, lines, kept = () => false, now = Date.now }: EventChannelThreadsDeps) {
   const { conversations } = channels;
   const listeners: ((thread: string) => void)[] = [];
 
@@ -117,7 +119,7 @@ export function createEventChannelThreads({ channels, store, lines, now = Date.n
     },
     /** A conversation of one notice alone ends with its turn, or with the last question that turn left; a subject's goes on. */
     turnEnded(threadId: string, outcome: Exclude<Outcome, "handed-over"> = "done"): void {
-      if (!conversations.single(threadId) || channels.questions.of(threadId).length) return;
+      if (!conversations.single(threadId) || channels.questions.of(threadId).length || kept(threadId)) return;
       lines.registry()?.endSession(threadId, outcome);
       conversations.end(threadId);
       settle();
@@ -125,10 +127,23 @@ export function createEventChannelThreads({ channels, store, lines, now = Date.n
     /** Nothing is owed in this session of work any more (demands-host.ts): it ends, and the next notice of its subject opens
      * another. A question still open keeps it. */
     workDone(threadId: string, outcome: "done" | "cancelled"): void {
-      if (channels.questions.of(threadId).length) return;
+      if (channels.questions.of(threadId).length || kept(threadId)) return;
       lines.registry()?.endSession(threadId, outcome);
       conversations.end(threadId);
       settle();
+    },
+    /** Someone cancelled it: it ends now, with what it still asks. */
+    cancel(threadId: string): void {
+      lines.registry()?.endSession(threadId, "cancelled");
+      conversations.end(threadId);
+      settle();
+    },
+    /** What a notice of this subject would wake the bot in, with nothing opened: its open conversation, or the key of the
+     * line the new one would be of. */
+    whereTo({ channel, subject }: Pick<ReadyBatch, "channel" | "subject">, botId: string): { thread: string } | { key: NamedKey } | null {
+      if (!channels.get(channel)) return null;
+      const thread = own({ channel, subject }, botId);
+      return thread !== null ? { thread } : { key: { bot: botId, ...channels.lineKey(channel, subject) } };
     },
     /** What its first notice tells of the sessions before it, and of the one it is beside. */
     intro(threadId: string): string {
