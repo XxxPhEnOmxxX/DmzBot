@@ -9,6 +9,7 @@ import { createDetail, openedAt, sizeAt, treeAt, type StudioLook } from "@/lib/s
 import { createHappenings, handedTo, newestReply } from "@/lib/studio/happenings";
 import { areaOf, loadArea, saveArea, showsAny, viewOf } from "@/lib/studio/kept-area";
 import { layoutTree } from "@/lib/studio/layout";
+import { handedNow } from "@/lib/studio/lines";
 import { loadOpened, saveOpened, type OpenedChoice, type OpenedScope } from "@/lib/studio/opened";
 import { buildTree, type TreeNode } from "@/lib/studio/tree";
 import { useMapActivity } from "@/lib/studio/use-map-activity";
@@ -22,10 +23,13 @@ import { LoadFailed, Loading } from "../LoadFailed";
 import { useOpenTreeBot } from "../SidebarGroups";
 import type { BotShow } from "./BotNode";
 import { BotWatch } from "./BotWatch";
+import { StudioTopBar } from "./StudioTopBar";
 import { StudioTreeView } from "./StudioTreeView";
+import { useEscapeLayers } from "./use-escape-layers";
+import { useStudioFocus } from "./use-studio-focus";
 import type { StudioTarget } from "./use-tree-keys";
 
-const LOOK: StudioLook = "structure";
+const OPENS_WITH: StudioLook = "structure";
 const NOBODY: readonly { id: string; name: string }[] = [];
 const SAVE_MS = 300;
 
@@ -77,12 +81,23 @@ function StudioMap({ view, scope, shown, chatOpen, onRetry }: { view: StudioView
   const [choice, setChoice] = useState<OpenedChoice>(() => (scope ? loadOpened(scope) : new Map()));
   const [goTo, setGoTo] = useState<StudioTarget | undefined>(() => (kept ? undefined : { all: true }));
   const choose = (next: OpenedChoice) => { setChoice(next); if (scope) saveOpened(scope, next); };
+  const [look, setLook] = useState(OPENS_WITH);
+  const tree = useMemo(() => buildTree(view), [view]), work = useMemo(() => handedNow(activity), [activity]);
+  const { focus, selected, point, select, preview, selection } = useStudioFocus(tree);
+  // With a conversation open the selection is its bot, and Escape is the conversation's.
+  useEscapeLayers(shown ? { preview, selection: chatOpen ? undefined : selection } : {});
+  useEffect(() => {
+    const places = chatOpen ? tree.places.get(nodeId("bot", selectedId)) : undefined;
+    if (places?.length && !places.some((key) => key === selected)) select(places[0]!);
+    // Only another conversation moves it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatOpen, selectedId]);
 
   // Back to where the person left the map, unless nothing of it is there any more.
   useLayoutEffect(() => {
     const size = camera.size();
     if (!kept || !size) return;
-    const whole = buildTree(view), showing = { detail: createDetail(camera).get(), look: LOOK, advanced };
+    const whole = tree, showing = { detail: createDetail(camera).get(), look: OPENS_WITH, advanced };
     const { boxes } = layoutTree(treeAt(whole, showing), openedAt(whole, { ...showing, choice, person }), sizeAt(showing.detail));
     if (showsAny(boxes.values(), kept, size)) camera.set(viewOf(kept, size));
     else setGoTo({ all: true });
@@ -147,11 +162,15 @@ function StudioMap({ view, scope, shown, chatOpen, onRetry }: { view: StudioView
   }, [chatOpen, selectedId]);
 
   const open = ({ kind, id }: TreeNode) => { if (kind === "bot") openTreeBot(parseNodeId(id)?.id ?? ""); };
-  return <div ref={page} className="size-full">
+  return <div ref={page} className="flex size-full flex-col">
     {watched.map(({ bot, paused }) => {
       const handed = handedTo(activity, bot.id, bots);
       return <BotWatch key={bot.id} bot={bot} paused={paused} handed={handed.length ? handed : NOBODY} open={chatOpen && selectedId === bot.id} happenings={happenings} onState={onState} />;
     })}
-    <StudioTreeView view={view} camera={camera} look={LOOK} bots={shows} happenings={happenings} person={person} choice={choice} onChoice={choose} onChoose={open} onOpen={open} onRetry={onRetry} goTo={goTo} />
+    <div className="shrink-0 border-b border-hairline max-md:ps-11"><StudioTopBar tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={shows} links={view.links} choice={choice} onChoice={choose} onSelect={select} onGo={setGoTo} /></div>
+    <div className="min-h-0 flex-1">
+      <StudioTreeView view={view} camera={camera} look={look} bots={shows} happenings={happenings} work={work} focus={focus} selected={selected} onPoint={point} person={person} choice={choice} onChoice={choose}
+        onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }) => select(key)} onOpen={(node) => { select(node.key); open(node); }} onRetry={onRetry} goTo={goTo} onBackgroundClick={() => select(null)} />
+    </div>
   </div>;
 }

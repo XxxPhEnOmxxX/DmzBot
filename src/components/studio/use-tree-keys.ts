@@ -28,7 +28,7 @@ interface TreeKeys {
   goTo?: StudioTarget;
   onChoice: (choice: OpenedChoice) => void;
   onToggle: (node: TreeNode) => void;
-  onChoose: (node: TreeNode) => void;
+  onSelect: (node: TreeNode) => void;
   onOpen: (node: TreeNode) => void;
   onRetry: () => void;
 }
@@ -37,7 +37,7 @@ interface TreeKeys {
  * The tree under the keyboard: one stop of Tab, which is always drawn, and the keys that go from it. `props` go on the
  * element around the canvas; `land` is asked at each new layout, before anything else holds the map still.
  */
-export function useTreeKeys({ camera, whole, tree, opened, layout, showing, person, choice, goTo, onChoice, onToggle, onChoose, onOpen, onRetry }: TreeKeys) {
+export function useTreeKeys({ camera, whole, tree, opened, layout, showing, person, choice, goTo, onChoice, onToggle, onSelect, onOpen, onRetry }: TreeKeys) {
   const [current, setCurrent] = useState(tree.root);
   const [focused, setFocused] = useState(false);
   const stop = shownKey(tree, opened, current);
@@ -121,14 +121,14 @@ export function useTreeKeys({ camera, whole, tree, opened, layout, showing, pers
         case "+": zoom(ZOOM_STEP); return true;
         case "-": zoom(1 / ZOOM_STEP); return true;
         case "0": seeAll(); return true;
-        case " ": if (!event.repeat && isStructure(node.kind)) onChoose(node); return true;
+        case " ": if (!event.repeat && isStructure(node.kind)) onSelect(node); return true;
         case "Enter":
           if (event.repeat) return true;
           if (event.shiftKey) { if (branch && node.key !== tree.root) onToggle(node); }
           else if (node.missing) onRetry();
           else if (node.kind === "bot") onOpen(node);
           else if (branch && node.key !== tree.root) onToggle(node);
-          else if (isStructure(node.kind)) onChoose(node);
+          else if (isStructure(node.kind)) onSelect(node);
           return true;
         case "ArrowUp": case "ArrowDown": case "ArrowLeft": case "ArrowRight": case "Home": case "End": {
           const next = nextKey(tree, opened, stop, event.key);
