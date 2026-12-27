@@ -12,7 +12,7 @@ import { appendDecision } from "../decision-log.ts";
 import type { createManages } from "../identity/manages.ts";
 import { ORG_LIMITS, OrgError, type Org } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
-import { createOrgSetupRequests } from "../org-setup-requests.ts";
+import { createOrgSetupRequests, type OrgBots } from "../org-setup-requests.ts";
 import { personKey } from "../person-key.ts";
 import { teamBackupStructure } from "../team-backup-structure.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
@@ -158,24 +158,25 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     },
   });
   readUnitReachWith({ read: () => reach.read(), write: (person, next) => { host.setReach(person, next); changed(); } });
+  const orgBots: OrgBots = {
+    all: () => deps.store().bots,
+    may: (person, botId, from, to) => {
+      const everyBot = holdsEveryBot(person);
+      const managesUnit = (unit: string) => deps.identity.manages.managesUnit(person, unit);
+      return mayMoveBot({ everyBot, managesBot: everyBot || respondsForBot(person, botId), managesUnit }, from, to);
+    },
+    stage: (botId, unitId) => void (guardMove(botId, unitId), staged.set(botId, unitId)),
+    unstage: () => staged.clear(),
+    place: (person, botId, at) => {
+      const bot = deps.store().bot(botId);
+      const before = bot && { unitId: bot.unitId ?? null, subgroups: bot.unitSubgroups === true };
+      place(botId, at);
+      if (bot && before && (before.unitId !== at.unitId || before.subgroups !== at.subgroups)) recordByAgent(person, bot, before, at);
+    },
+  };
   const requests = createOrgSetupRequests({
     org: host,
-    bots: {
-      all: () => deps.store().bots,
-      may: (person, botId, from, to) => {
-        const everyBot = holdsEveryBot(person);
-        const managesUnit = (unit: string) => deps.identity.manages.managesUnit(person, unit);
-        return mayMoveBot({ everyBot, managesBot: everyBot || respondsForBot(person, botId), managesUnit }, from, to);
-      },
-      stage: (botId, unitId) => void (guardMove(botId, unitId), staged.set(botId, unitId)),
-      unstage: () => staged.clear(),
-      place: (person, botId, at) => {
-        const bot = deps.store().bot(botId);
-        const before = bot && { unitId: bot.unitId ?? null, subgroups: bot.unitSubgroups === true };
-        place(botId, at);
-        if (bot && before && (before.unitId !== at.unitId || before.subgroups !== at.subgroups)) recordByAgent(person, bot, before, at);
-      },
-    },
+    bots: orgBots,
     language: deps.language,
     store: {
       messagesFor: (threadId) => deps.store().messagesFor(threadId),
@@ -410,6 +411,13 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     syncRooms: () => void rooms.sync(),
     /** What a person is shown of the groups (`GET /api/org`). */
     view: host.view,
+    /** What the Studio's operations (studio-host.ts) take from here. */
+    studio: {
+      host, bots: orgBots, language: deps.language, changed: told,
+      /** Every bot, where the plan being run would leave it. */
+      placed: () => deps.store().bots.map((bot) => (staged.has(bot.id) ? { ...bot, unitId: staged.get(bot.id) ?? undefined } : bot)),
+      hasContext: (unitId: string) => Boolean(contexts.read(unitId)?.text.trim()),
+    },
     openRoom: rooms.open,
     mayOpenRoom: (auth: RequestAuth, unitId: string): boolean => auth.kind === "session" && unitReaders(unitId).includes(personKey(auth.session)),
     routes: async (ctx: RouteContext) => {

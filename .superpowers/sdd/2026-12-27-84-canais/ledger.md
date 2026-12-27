@@ -2,7 +2,7 @@
 
 [Spec](../../../docs/contexts/integracoes-e-servicos/specs/2026-12-27-nucleo-do-modulo-de-canais.md) · [Plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-27-nucleo-do-modulo-de-canais.md) · [ADR 0035](../../../docs/architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [registro](../../../docs/changes/registro/2026-12-27-84.md)
 
-## Passos da exec-84a (P1, P2)
+## Passos da exec-84a (P1, P2, P3)
 
 Branch `dev/2026-12-27-84-contrato`.
 
@@ -10,6 +10,7 @@ Branch `dev/2026-12-27-84-contrato`.
 | --- | --- | --- |
 | P1 | feito | `server/messengers/{abilities,registry}.test.ts`, `core.guard.test.ts` e `drivers/simulated.test.ts` (módulos ausentes). A bateria foi conferida contra nove defeitos plantados numa cópia do canal simulado: cada um derrubou o teste dele. |
 | P2 | feito | `server/messengers/{db,seal}.test.ts` e `server/doctor/checks/secret-modes.test.ts` (módulos ausentes); `server/bot-box/credential-ratchet.test.ts` (a caixa mostrava `messengers-key`, `messengers.db` e o `-wal`); depois, o caso do diário sem banco, que abria sem recusar |
+| P3 | feito | `server/identity/messengers.test.ts` (módulo ausente), `db.test.ts` (sem as tabelas, versão 9), `src/identity/audit-text.test.ts` (evento sem frase) e a versão fixada em `bot-operators.test.ts` e `resource-grants.test.ts` |
 
 ### Decisões dentro do plano
 
@@ -24,3 +25,13 @@ Branch `dev/2026-12-27-84-contrato`.
 - P2: `open` devolve bytes, porque segredo de conexão não é sempre texto, e `null` para o que não abre.
 - P2: some só o banco e a chave fica: o banco nasce de novo com a mesma chave, porque os vínculos do `identity.db` dependem dela. Some o banco e fica o diário (`-wal`): recusado, porque o SQLite aplicaria o diário velho sobre o arquivo novo.
 - P2: até o P7 ninguém abre o banco em execução. Os passos P5 a P13 ainda podem ajustar as tabelas sem versão nova; a partir do P7, mudança de tabela pede versão e conversão, porque o arquivo nunca recomeça vazio.
+- P3: cada evento novo da auditoria exige frase nos dois catálogos e o nome do canal em `src/identity/audit-text.ts`. O plano não marca o P3 como passo de catálogo; a mexida é só essa.
+- P3: a auditoria leva o nome do canal sem o que possa ser telefone (sete dígitos ou mais), porque há quem chame o canal pelo número. Os campos de cadastro nunca vão; a linha só diz que mudaram.
+- P3: o módulo recebe do servidor os bots, o bot pessoal de cada pessoa e as permissões que o tipo não cumpre (`judgeWith`). Sem isso, nada se cadastra e nenhuma ligação serve. Quem liga isso, e quem chama `botGone`, é o P7.
+- P3: o bot pessoal de alguém não se liga pelo nome a um canal da organização; ele entra só pela ligação “bot pessoal de cada um”. Sem essa recusa, o canal da empresa entregaria a conversa de todos ao bot de uma pessoa.
+- P3: aceitar desconhecidos vale só na ligação com um bot em canal da organização. A ligação “bot pessoal de cada um” não tem bot para um desconhecido, e o canal pessoal não atende por mandato.
+- P3: quem abre a ligação a desconhecidos ou muda o mandato passa a responder por ela; mudar só as permissões não troca o responsável.
+- P3: ligação que servia deixa de servir na leitura, sem escrita, se o bot muda de dono, se o dono do canal pessoal é desativado ou se o bot some.
+- P3: bot apagado leva as ligações. O canal que fica sem nenhuma é desligado; o que perde só o padrão segue ligado e espera alguém escolher outro.
+- P3: política ilegível no banco vale como “proibir”. Canal desligado pela política não religa sozinho quando ela abre.
+- P3: `messenger_people`, `messenger_codes` e `person_email_proofs` nascem sem quem as grave; o P4 e o P5 as usam.

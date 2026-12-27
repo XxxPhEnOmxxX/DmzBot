@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { EVERYDAY_PERMISSIONS, PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { noteWrite } from "../request-context.ts";
 
-export const IDENTITY_SCHEMA_VERSION = 9;
+export const IDENTITY_SCHEMA_VERSION = 10;
 
 /** The schema of version 1, as the 07 shipped it. A new file is born with it and then migrated like an old one. */
 export const SCHEMA_V1 = `
@@ -292,6 +292,90 @@ CREATE INDEX IF NOT EXISTS org_changes_at ON org_changes (at);
 `);
 }
 
+/** Version 9 to 10 (2026-12-27-84, ADR 0035): the channels people talk to bots through, the bots linked to each, whose
+ * identity at a service is whose, the codes that prove it, and whose e-mail was ever proven. Additive.
+ * messenger_links: `bot_id` null is the own bot of whoever writes, and `mandate_by` who answers for the strangers it takes.
+ * messenger_people: one identity, by its keyed reference in its space, is one person's; `sealed` is what the service
+ * tells of it (server/messengers/seal.ts). messenger_codes: `code_ref` never is the code, and `sender_*` is who sent it. */
+function migrateToV10(db: DatabaseSync): void {
+  db.exec(`
+CREATE TABLE IF NOT EXISTS messenger_channels (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind <> ''),
+  name TEXT NOT NULL CHECK (name <> ''),
+  place TEXT NOT NULL CHECK (place IN ('company', 'unit', 'bot')),
+  place_id TEXT,
+  owner TEXT REFERENCES people (id),
+  settings TEXT NOT NULL DEFAULT '{}',
+  is_on INTEGER NOT NULL DEFAULT 0 CHECK (is_on IN (0, 1)),
+  revision INTEGER NOT NULL DEFAULT 1,
+  created_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK ((place = 'company') = (place_id IS NULL)),
+  CHECK ((place = 'bot') = (owner IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS messenger_channels_owner ON messenger_channels (owner);
+CREATE TABLE IF NOT EXISTS messenger_links (
+  id TEXT PRIMARY KEY,
+  channel TEXT NOT NULL REFERENCES messenger_channels (id) ON DELETE CASCADE,
+  bot_id TEXT CHECK (bot_id <> ''),
+  permissions TEXT NOT NULL,
+  strangers INTEGER NOT NULL DEFAULT 0 CHECK (strangers IN (0, 1)),
+  mandate TEXT,
+  mandate_by TEXT,
+  is_default INTEGER NOT NULL DEFAULT 0 CHECK (is_default IN (0, 1)),
+  created_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK ((mandate IS NULL) = (mandate_by IS NULL)),
+  CHECK (strangers = 0 OR (mandate IS NOT NULL AND bot_id IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS messenger_links_target ON messenger_links (channel, ifnull(bot_id, ''));
+CREATE UNIQUE INDEX IF NOT EXISTS messenger_links_default ON messenger_links (channel) WHERE is_default = 1;
+CREATE INDEX IF NOT EXISTS messenger_links_bot ON messenger_links (bot_id);
+CREATE TABLE IF NOT EXISTS messenger_people (
+  id TEXT PRIMARY KEY,
+  space TEXT NOT NULL CHECK (space <> ''),
+  ref TEXT NOT NULL CHECK (length(ref) = 43),
+  person_id TEXT NOT NULL REFERENCES people (id),
+  sealed BLOB,
+  how TEXT NOT NULL CHECK (how IN ('code', 'invite', 'hand')),
+  created_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  UNIQUE (space, ref)
+);
+CREATE INDEX IF NOT EXISTS messenger_people_person ON messenger_people (person_id);
+CREATE TABLE IF NOT EXISTS messenger_codes (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('link', 'invite', 'email')),
+  person_id TEXT NOT NULL REFERENCES people (id),
+  channel TEXT REFERENCES messenger_channels (id) ON DELETE CASCADE,
+  bot_id TEXT,
+  code_ref TEXT NOT NULL CHECK (code_ref <> ''),
+  attempts INTEGER NOT NULL DEFAULT 0,
+  sender_space TEXT,
+  sender_ref TEXT CHECK (length(sender_ref) = 43),
+  sender_sealed BLOB,
+  offered_at INTEGER,
+  created_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at INTEGER,
+  CHECK ((kind = 'email') = (channel IS NULL)),
+  CHECK ((sender_ref IS NULL) = (sender_space IS NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS messenger_codes_live ON messenger_codes (channel, code_ref) WHERE used_at IS NULL;
+CREATE INDEX IF NOT EXISTS messenger_codes_person ON messenger_codes (person_id, kind);
+CREATE TABLE IF NOT EXISTS person_email_proofs (
+  person_id TEXT PRIMARY KEY REFERENCES people (id),
+  email TEXT NOT NULL,
+  how TEXT NOT NULL CHECK (how IN ('sign-in', 'invite', 'code')),
+  at INTEGER NOT NULL
+);
+`);
+}
+
 /** The administrative permissions as they stood before `org.manage`: whoever held all of them runs the server. */
 const ADMINISTRATIVE_BEFORE_V5 = [
   "people.manage", "profiles.manage", "security.manage", "audit.view", "agents.network", "providers.manage",
@@ -458,6 +542,15 @@ export function openIdentityDb(dataDir: string): DatabaseSync {
           throw new Error(`identity.db could not be upgraded to schema 9 (${file}); it stays at schema 8: ${error instanceof Error ? error.message : String(error)}`);
         }
         db.exec("PRAGMA user_version = 9");
+        at = 9;
+      }
+      if (at === 9) {
+        try {
+          migrateToV10(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 10 (${file}); it stays at schema 9: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 10");
       }
     });
     guardWrites(db);
