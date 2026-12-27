@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { botFolder } from "./bot-folder.ts";
 import { BUILT_IN_DATA_SYSTEM_PROMPT } from "./data/instructions.ts";
 import { DATA_DB_FILE } from "./data/engine.ts";
+import { foldAccents } from "./fold-accents.ts";
 import { SHEET_FILE } from "./data/sheet.ts";
 
 /** Where the guide is not sent: enough for the bot to know the tools are there. */
@@ -19,10 +20,13 @@ export const DATA_WORK_TERMS = [
   "database", "table", "query", "chart", "graph", "plot", "pivot", "analy", "dashboard",
 ] as const;
 
+/** The same in Portuguese, as whole words on folded accents ("tabela" but not "tabelião", "analisar" but not "analista"). */
+const DATA_WORK_PT = /\b(?:planilhas?|tabelas?|graficos?|dados|analis(?:e|es|a|ar|em|ando|ado))\b/i;
+
 /** Whether the person's words, with any Data context they attached, ask for Data work. */
 export function mentionsDataWork(text: string): boolean {
   const lower = text.toLowerCase();
-  return DATA_WORK_TERMS.some((term) => lower.includes(term));
+  return DATA_WORK_TERMS.some((term) => lower.includes(term)) || DATA_WORK_PT.test(foldAccents(lower));
 }
 
 /** The words a turn is judged by: for handed-over work its request and the answer it was resumed with, never the envelope

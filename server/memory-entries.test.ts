@@ -4,12 +4,51 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { DATA_DIR } from "./config.ts";
 import { addHeldSecretScrubber, HELD_SECRET_MASK } from "../shared/redact.ts";
-import { factIdentity, isExpired, isMemoryDate, isRetired, lastChanged, lineFactIdentity, notebookIdentities, parseMemoryEntries, withoutExpired } from "./memory-entries.ts";
+import { alwaysCore, factIdentity, isExpired, isMemoryDate, isRetired, lastChanged, lineFactIdentity, notebookIdentities, parseMemoryEntries, withoutExpired } from "./memory-entries.ts";
 import { parseTopicHeader, renderTopicIndex, TOPIC_INDEX_MAX_TOPICS } from "./memory-topics.ts";
 import { closeMessageDb } from "./message-db.ts";
 import { ensureWorkspace, loadMemory, memorySystemPrompt, searchMemoryFiles, updateMemory, writeMemoryFile, writeMemoryTopic, WORKSPACES_DIR } from "./workspace.ts";
 
 const BOT = "bot-memory-entries";
+
+describe("facts that always stay in the core", () => {
+  it.each([
+    "Is allergic to peanuts",
+    "Alérgico a amendoim",
+    "alergico a amendoim",
+    "Tem alergia a dipirona",
+    "Já teve anafilaxia",
+    "Intolerante à lactose",
+    "É vegetariana",
+    "É vegano",
+    "Não come glúten",
+    "Tem doença celíaca",
+    "É diabético",
+    "diabetes tipo 2",
+    "Tem asma",
+    "É asmática",
+    "Tem epilepsia",
+    "Está grávida",
+    "Gravidez de risco",
+    "É gestante",
+    "Toma medicação para pressão",
+    "Toma um medicamento controlado",
+    "Toma remédio todo dia",
+    "Tem consulta com o médico",
+    "Tem deficiência visual",
+    "Usa cadeira de rodas",
+    "É cadeirante",
+    "É cego de um olho",
+    "É surda",
+    "Cuida da saúde do pai",
+  ])("is kept: %s", (body) => {
+    expect(alwaysCore(body)).toBe(true);
+  });
+
+  it.each(["Prefers short answers", "Prefere respostas curtas", "Trabalha em Recife", "A reunião é às segundas", "Gosta de café"])("is not: %s", (body) => {
+    expect(alwaysCore(body)).toBe(false);
+  });
+});
 
 describe("memory entry grammar", () => {
   it.each(["\n", "\r\n"])("parses dates, sources, until marks and strike-throughs with %j line endings", (newline) => {
