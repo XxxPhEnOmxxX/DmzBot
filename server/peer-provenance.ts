@@ -4,6 +4,7 @@ import { z } from "zod";
 import { redactSecretsInText } from "../shared/redact.ts";
 import type { RoutineRunTrigger } from "../shared/routines.ts";
 import type { WireMessage as Message } from "../shared/wire.ts";
+import { cameByMessenger } from "./messenger-lines.ts";
 import { peerName } from "./peer-roster.ts";
 import { AUTHORITY, botWho, fromNoteWith, informationOnly, lineNote, type LineLabels, type ProvenanceLine } from "./provenance-label.ts";
 
@@ -11,14 +12,15 @@ const REQUEST_QUOTE_MAX = 400;
 
 /** From the harness's records, never from model text; work handed on keeps the origin it came from. `person`: on work
  * handed on, whom it acts for (server/host/acting-person.ts), so it may use that person's own apps. `lends`: the turn that
- * handed it on could itself use their lent computer when it did (server/cloud-lending.ts handedOnForOwner). */
+ * handed it on could itself use their lent computer when it did (server/cloud-lending.ts handedOnForOwner). `messenger`:
+ * words that came through a messenger are in it (host/turn-actor.ts), so the work holds nothing administrative. */
 export const workOriginSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("user"), request: z.string().min(1).max(REQUEST_QUOTE_MAX), person: z.string().regex(/^p_[\w-]{22}$/).optional(), lends: z.literal(true).optional() }),
+  z.object({ kind: z.literal("user"), request: z.string().min(1).max(REQUEST_QUOTE_MAX), person: z.string().regex(/^p_[\w-]{22}$/).optional(), lends: z.literal(true).optional(), messenger: z.literal(true).optional() }),
   /** `event`: an outside event (a webhook, an app event, an outside agent, a meeting) started this work, not a person. */
   /** `routine`: the routine whose run began this work, kept with it so a restart still knows it is that routine's.
    * `run`: on work its own author's routine handed on, the run to ask host/own-routine.ts about. Neither lends anything
    * by itself. */
-  z.object({ kind: z.literal("outside"), event: z.literal(true).optional(), routine: z.string().min(1).max(512).optional(), run: z.string().min(1).max(512).optional() }),
+  z.object({ kind: z.literal("outside"), event: z.literal(true).optional(), routine: z.string().min(1).max(512).optional(), run: z.string().min(1).max(512).optional(), messenger: z.literal(true).optional() }),
 ]);
 export type WorkOrigin = z.infer<typeof workOriginSchema>;
 export const OUTSIDE: WorkOrigin = { kind: "outside" };
@@ -30,13 +32,13 @@ export function quoteInNote(text: string, max: number): string {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
 
-type RequestLine = Pick<Message, "role" | "kind" | "text" | "peerAsk" | "relayed" | "aside" | "via">;
+type RequestLine = Pick<Message, "role" | "kind" | "text" | "peerAsk" | "relayed" | "aside" | "via" | "sendId">;
 
 /** Only a person's own line, typed or spoken in a client, is the user's request. */
 export function workOrigin(line: RequestLine | undefined): WorkOrigin {
   if (line?.role !== "user" || line.kind !== "text" || line.peerAsk || line.relayed || line.aside || line.via === "api") return OUTSIDE;
   const request = quoteInNote(line.text ?? "", REQUEST_QUOTE_MAX);
-  return request ? { kind: "user", request } : OUTSIDE;
+  return request ? { kind: "user", request, ...(cameByMessenger(line) ? { messenger: true as const } : {}) } : OUTSIDE;
 }
 
 /** A routine's or webhook's run, or a Cloud guest's turn, is never the user's; a continuation passes no line, since a stored line cannot prove who wrote it. */

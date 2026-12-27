@@ -227,7 +227,7 @@ Mais de 20 mensagens por minuto de um mesmo remetente se juntam no turno seguint
 
 ### 9. O caminho de saída
 
-Tudo o que sai é uma linha na fila de saída, com **finalidade**: resposta, pergunta, aviso do servidor, aviso a usuário, mensagem a contato ou grupo. A cada envio, e não só ao entrar na fila, a saída confere nesta ordem: canal ligado, ligação viva, permissão da finalidade, bloqueio, dono da conversa. As três últimas finalidades já têm regra e teste, e ninguém as usa até a 96 e a 97.
+Tudo o que sai é uma linha na fila de saída, com **finalidade**: resposta, pergunta, aviso do servidor, aviso a usuário, mensagem a contato ou grupo. A cada envio, e não só ao entrar na fila, a saída confere nesta ordem: canal ligado, ligação viva, permissão da finalidade, conta ainda vinculada à pessoa para quem se escreveu, bloqueio, dono da conversa. O que não passa falha de vez, com o motivo na web: guardar e soltar depois faria sair respostas velhas quando alguém religasse o canal. Conexão caída é outra coisa, e a mensagem espera a volta. (Emenda de 2026-12-27, aprovada pelo Chefe por delegação.) As três últimas finalidades já têm regra e teste, e ninguém as usa até a 96 e a 97.
 
 - **O que sai de um turno:** a mensagem final e os anexos que o bot entregou. Passos, raciocínio e ferramentas ficam na web. O texto passa pela mesma retirada de segredos da API do bot (`redactSecretsInText`).
 - **Por onde sai:** pelo canal da última mensagem que o turno leu (L5). A web mostra tudo, com a marca de por onde entrou e saiu e o estado da entrega.
@@ -338,6 +338,8 @@ Do agente, dentro do que foi decidido.
 | Capacidades declaradas, sem perguntar o tipo | as três conexões têm limites diferentes, e um `if` por tipo se espalharia pelo núcleo |
 | `receive` só resolve depois de gravar | é o que deixa a busca avançar o ponto e a chamada HTTPS responder 200 sem perder mensagem |
 | Acesso no `identity.db`, operação em arquivo próprio | permissão e auditoria na mesma transação; o conteúdo e a sessão regravada a toda hora não pesam no banco de identidade |
+| Mensagem barrada falha, não espera | religar um canal ou devolver uma permissão dias depois não pode soltar respostas que ninguém mais espera |
+| A saída confere de quem é a conta agora | o número pode ter mudado de mãos entre escrever e enviar, e a resposta iria a outra pessoa |
 | Segredo do canal no selo do módulo, não no cofre dos bots | o cofre concede a bots, e nenhum bot pode ter essa credencial; a sessão do QR Code muda a cada mensagem |
 | Vínculo por espaço de identidade | “um identificador pertence a um usuário só” (ST Q16) só se garante assim, e confirmar de novo não provaria nada novo |
 | Confirmar na web o código de 6 dígitos | fecha a adivinhação sem alongar o código que a Q31 fixou |

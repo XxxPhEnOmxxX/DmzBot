@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import { peerLine } from "../src/lib/peer-message.ts";
 import { continuedOrigin,
   CONSENT_RULE, escapeNotes, OUTSIDE, peerLineText, peerProvenanceAuthor, peerProvenanceNote, reportNote, requestWorkOrigin,
-  withPeerProvenance, workOrigin, type PeerProvenance, type WorkOrigin,
+  withPeerProvenance, workOrigin, workOriginSchema, type PeerProvenance, type WorkOrigin,
 } from "./peer-provenance.ts";
+import { messengerSendId } from "./messenger-lines.ts";
 
 const user: WorkOrigin = { kind: "user", request: "Ship the CSV export and push it" };
 const work = ["coordinate_bots", "delegate_bot", "start_thread", "send_to_bot"] as const;
@@ -338,5 +339,15 @@ describe("the origin a continuation keeps", () => {
   it("a stopped request or none keeps nothing", () => {
     expect(continuedOrigin({ origin: lending, messageId: "m1", stopped: true }, "m1", true)).toBeUndefined();
     expect(continuedOrigin(undefined, "m1", true)).toBeUndefined();
+  });
+});
+
+describe("a request that came through a messenger", () => {
+  it("says so in the origin, and what continues or hands on that work keeps it", () => {
+    const line = { role: "user" as const, kind: "text" as const, text: "do it", sendId: messengerSendId("k".repeat(43)) }, origin = workOrigin(line);
+    expect(origin).toEqual({ kind: "user", request: "do it", messenger: true });
+    expect(workOriginSchema.parse(origin)).toEqual(origin);
+    expect(continuedOrigin({ origin, messageId: "m" }, undefined, true)).toEqual(origin);
+    expect(workOrigin({ ...line, sendId: "web-0123456789abcdef" })).toEqual({ kind: "user", request: "do it" });
   });
 });

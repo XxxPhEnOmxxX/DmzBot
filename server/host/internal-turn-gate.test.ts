@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { PERMISSIONS, type Permission } from "../../shared/identity/permissions.ts";
 import { INTERNAL_ROUTES } from "../identity/internal-route-permissions.ts";
 import { createInternalTurnGate } from "./internal-turn-gate.ts";
+import { enterRequest, narrowedHere, narrowRequest } from "../request-context.ts";
 import { createLateToolResults } from "./late-tool-results.ts";
 import { turnRecordOf } from "./session-bearer.ts";
 
@@ -133,5 +134,24 @@ describe("what a refused call leaves behind", () => {
       { actor: ANA, permission: "publish.create", reason: "actor-lacks", route: "POST /api/internal/pages/publish" },
       { actor: undefined, permission: "publish.create", reason: "no-actor", route: "POST /api/internal/pages/publish" },
     ]);
+  });
+});
+
+describe("a turn asked for through a messenger", () => {
+  it("is told to send the person to the web for what they hold only there, and plainly refused the rest", async () => {
+    const turns = createInternalTurnGate({
+      people: { permissionsOf: (key) => new Set<Permission>(key === ANA && !narrowedHere(ANA) ? ["bots.manage"] : key === DIEGO ? PERMISSIONS : []) },
+      bot: () => ({ reportsTo: DIEGO }), body: BODY_DEPS, web: () => "https://dmz.example.test",
+    });
+    await Promise.resolve().then(async () => {
+      enterRequest("POST", "/api/internal/x");
+      narrowRequest(ANA, () => {});
+      expect(await ask(turns, "POST team-memory", { botId: "b", actor: ANA })).toMatchObject({
+        code: "agent_permission", permission: "bots.manage", errorKey: "serverError.agents.permissionOnWeb", errorParams: { permission: "bots.manage", link: "https://dmz.example.test" },
+      });
+      for (const [route, actor] of [["POST pages/publish", ANA], ["POST team-memory", GONE]] as const) {
+        expect(await ask(turns, route, { botId: "b", actor })).toMatchObject({ errorKey: "serverError.agents.permission" });
+      }
+    });
   });
 });

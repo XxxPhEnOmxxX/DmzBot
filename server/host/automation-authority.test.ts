@@ -577,3 +577,21 @@ describe("what else loses its authority", () => {
     expect(reports).toEqual([{ type: "paused", items: [expect.objectContaining({ kind: "agent-link", id: "l1" })] }]);
   });
 });
+
+describe("a check that a turn asked for through a messenger sets off", () => {
+  it("sees what the author holds, not the little that turn may do", async () => {
+    const { enterRequest, narrowedHere, narrowRequest } = await import("../request-context.ts");
+    const authority = createAutomationAuthority({ people: { permissionsOf: () => new Set(["routines.create", "webhooks.create"] as const) }, level: (person) => (narrowedHere(person) ? "none" : "edit") });
+    const routines = new RoutineManager({ file: join(folder, `narrow-${++files}.json`), authority, botState: () => "ready", createTask: () => null, startTurn: async () => {} });
+    const { id } = routines.create({ ...input, enabled: true, schedule: { type: "once", at: Date.now() + 86_400_000 } }, undefined, { person: DIEGO });
+    await Promise.resolve().then(() => {
+      enterRequest("POST", "/api/internal/x");
+      narrowRequest(DIEGO, () => {});
+      authority.reconcile();
+      expect(authority.check("routine", id)).toBeUndefined();
+      expect(narrowedHere(DIEGO), "the turn itself stays narrowed").toBe(true);
+    });
+    expect(routines.routineById(id)).toMatchObject({ enabled: true });
+    expect(routines.routineById(id)?.pausedReason).toBeUndefined();
+  });
+});
