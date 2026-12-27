@@ -98,6 +98,23 @@
 - A leitura some com a tela que a pediu. Para o mapa voltar sem carregar de novo, a S8 deve manter `useStudio` montado com o chat por cima.
 - Conferido em Chrome 153, com servidor avulso: um pedido com `If-None-Match` entrega o 304 ao código, sem o cache do navegador trocá-lo por 200.
 
+## S4 — foco, visões e linhas
+
+- Vermelho: `focus.test.ts` por módulo inexistente e `notes.test.ts` por módulo inexistente. **Não visto:** `StudioFocus.dom.test.ts` foi escrito antes dos componentes, mas só rodou pela primeira vez com eles prontos. Compensado com onze erros plantados sobre a suíte verde: nove pegos de saída; dois sobreviveram (foco fora de Atividade e a espera do ponteiro), os testes foram reforçados e agora os pegam. Os três testes mudados depois da primeira captura foram vistos falhar.
+- **O que acende:** o caminho até a empresa, o ramo inteiro abaixo (não só os filhos diretos) e as outras pontas das ligações. Ponta escondida num ramo fechado acende no nó que a representa. O esmaecido é só opacidade: o nó continua na leitura, no teclado e no clique.
+- **Prévia e seleção:** o foco é o apontado ou, sem ele, o selecionado. O ponteiro precisa parar 120 ms; arrastar e o dedo não contam. Chegar pelo teclado também mostra a prévia. Esc fecha a prévia e depois a seleção.
+- **Resumo de recursos (P4):** bot em foco com o ramo fechado mostra o que tem, por tipo e quantidade, nos dois modos. É o único lugar do simples que o conta.
+- **Linhas:** entre os mesmos dois nós desenhados há uma só, sem sentido no agrupamento; duas pontas de seta quando há os dois sentidos. Estados diferentes juntos viram "Situações diferentes". Encerrada não é desenhada. `drawnLinks` recebe o que está desenhado, e não o que está aberto, porque o nível 1 também esconde nós.
+- **Estado em palavra:** na visão Ligações, a legenda diz o que é cada traço e a linha só leva a contagem; escrever a palavra em todas cobria o mapa com 300 nós. As linhas do nó em foco levam a palavra. A lista só para leitor de tela tem uma frase por ligação.
+- **Em uso:** só ligação ativa por onde passa trabalho. Trabalho sem ligação não desenha linha, porque linha é sempre permissão. A S8 passa `work={handedNow(atividade)}`.
+- **Etiqueta da linha** (`notes.ts`, a mais que o plano): procura na linha um lugar livre de nós e de outras etiquetas; sem ele, fica logo acima ou abaixo do que a cobre.
+- **Atividade:** aceso é pensando, escrevendo, trabalhando, esperando outro bot ou precisando da pessoa. Sem nada em andamento nada esmaece, e o topo o diz.
+- **Achados no navegador, corrigidos:** `vector-effect` não vê a escala feita por CSS, e os traços afinavam de longe; agora são escritos maiores por nível. O rótulo do setor passou a ser opaco, na cor exata da área, para a linha passar por trás do nome.
+- **`link-flow`** (`styles.css`) aceita `--link-flow-scale`, com padrão 1; o mapa atual não muda.
+- **Linhas em RTL:** o `svg` parte de `left: 0`. Pendência da S5 fechada.
+- **Emenda da spec:** Shift+Enter abre e fecha o ramo de qualquer nó, aprovada pelo Chefe em 2026-12-27.
+- **Para quem liga (S8, S10):** `useStudioFocus(árvore)` dá `focus`, `selected`, `point`, `select`, `preview` e `selection`; os dois últimos vão a `useEscapeLayers`, com a `bar` da S10. `StudioTopBar` já contém a busca.
+
 ## S8 — página inicial e chat ao lado
 
 - Vermelho visto antes do código: `home`, `panes` e `studio-home.dom` (módulos ausentes), o enquadramento inicial e o balão. **`StudioShell` e `StudioPage` foram escritos antes dos testes deles.** Para compensar, dez erros plantados: todos pegos, dois só depois de ganhar teste (bot mantido à vista quando o mapa estreita; posição guardada ao sair logo depois de mover). O teste do cabeçalho estreito também veio depois do código.
