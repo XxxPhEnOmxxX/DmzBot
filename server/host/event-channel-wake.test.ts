@@ -11,6 +11,7 @@ import { CHANNELS_DB_FILE, openEventChannels } from "../event-channels/store.ts"
 import { RoutineManager } from "../routines.ts";
 import type { TaskRecord } from "../store.ts";
 import type { HeardMessage } from "./event-channel-prompt.ts";
+import { testLines } from "../work-lines/testing/test-lines.ts";
 import { createEventChannelThreads } from "./event-channel-thread.ts";
 import { type ChannelNews, createEventChannelWake } from "./event-channel-wake.ts";
 
@@ -47,7 +48,7 @@ function world({ started = true, of = flow } = {}) {
     },
   };
   const open = () => {
-    const channels = openEventChannels(dir), threads = createEventChannelThreads({ channels, store: store as never });
+    const channels = openEventChannels(dir), threads = createEventChannelThreads({ channels, store: store as never, lines: testLines() });
     let live = true;
     const routines: RoutineManager = new RoutineManager({
       file: join(dir, "routines.json"), botState: () => (at.busy ? "busy" : "ready"), pausedText: (id) => (at.paused.has(id) ? "paused" : null), held: (id) => at.paused.has(id), createTask: () => null, joinConversation: (run) => wake.threadOf(run),

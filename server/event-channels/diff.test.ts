@@ -74,6 +74,8 @@ const free: [what: string, flow: string, edit: Edit][] = [
   ["a wait", "work-orders", (node) => { node("gather").ms = 0; }],
   ["when a subject closes by itself, or its conversation", "work-orders", (node) => { node("order").idleHours = "never"; node("order").conversation = "per-event"; }],
   ["a shorter life for subjects nothing silences", "alarms", (node) => { node("alarm").idleHours = 1; }],
+  ["what a subject keeps, its label and what a busy one does", "work-orders", (node) => { Object.assign(node("order"), { memory: "disposable", label: "Pedido", onBusy: "wait" }); }],
+  ["a subject fewer people read, or the default written out", "work-orders", (node) => { node("order").about = "group"; }],
   ["the default life written out", "work-orders", (node) => { delete node("order").idleHours; }],
   ["one destination less", "work-orders", (node) => { node("call").to.pop(); }],
   ["a field less, or a plain one more, in the notice", "work-orders", (node) => { node("call").fields = ["order", "status", "region"]; }],
@@ -93,6 +95,13 @@ describe("a change to a connected channel", () => {
 
   it.each(free)("does not ask for %s", (_what, flow, edit) => {
     expect(change(flow, edit)).toEqual([]);
+  });
+
+  it("asks when what a contact or a group says would be read by whoever uses the bot", () => {
+    const about = (what?: string): FlowDocument => { const flow = load("work-orders"); Object.assign(flow.nodes.find(({ id }) => id === "order")!, what && { about: what }); expect(validateFlow(flow)).toMatchObject({ ok: true }); return flow; };
+    const lines = (before?: string, after?: string) => approvalCases(revision(about(before)), { to: revision(about(after)) });
+    for (const from of ["contact", "group"]) for (const to of ["item", undefined]) expect(lines(from, to)).toEqual([{ case: "loosen", node: "order", option: "about" }]);
+    expect([lines("contact", "group"), lines(undefined, "contact"), lines("item", undefined)]).toEqual([[], [], []]);
   });
 
   describe("the limit of each subject is the one that holds at the bot woken, whichever step says it", () => {

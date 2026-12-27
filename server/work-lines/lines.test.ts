@@ -156,3 +156,18 @@ describe("the file of lines", () => {
     expect(existsSync(`${file()}.new`)).toBe(false);
   });
 });
+
+describe("a session opened by its key", () => {
+  const item = (ref: string | null) => ({ bot: "b1", origin: "item" as const, source: "orders", ref, label: "order" });
+
+  it("is made with its line, and asked again it is the same, also with a line of its own", () => {
+    const lines = open(), ref = key("order 1");
+    const first = lines.startSession(item(ref), "t1");
+    expect(lines.startSession(item(ref), "t2")).toEqual(first);
+    expect(lines.sessionsOf(first.id).map(({ thread }) => thread)).toEqual(["t1", "t2"]);
+    const alone = lines.startSession(item(null), "t3", "t1");
+    expect(lines.startSession(item(null), "t3")).toEqual(alone);
+    expect(lines.linesOf("b1")).toHaveLength(2);
+    expect(lines.sessionsOf(alone.id)).toMatchObject([{ thread: "t3", from: "t1" }]);
+  });
+});
