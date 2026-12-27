@@ -55,3 +55,12 @@ export function useModalDialog(dialogRef: RefObject<HTMLElement | null>, onClose
     };
   }, [dialogRef]);
 }
+
+/** For a dialog whose content can drop or disable the focused control: focus would fall to the page, out of the
+ * reach of the trap and of Escape. */
+export function useKeepFocusInside(dialogRef: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const active = document.activeElement;
+    if (!active || active === document.body || (dialogRef.current?.contains(active) && active.matches(":disabled"))) dialogRef.current?.focus();
+  });
+}

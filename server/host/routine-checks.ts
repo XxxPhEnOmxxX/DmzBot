@@ -442,7 +442,7 @@ export function createRoutineChecks(deps: RoutineChecksDeps): RoutineChecks & {
           const advanced = waiting || more || mailFailed || skippedMail ? undefined : at;
           const helpers = brief && deps.inbox?.ready() === true;
           if (helpers) report.helpersSort = true;
-          const picked = helpers && plan.batch.length ? await deps.inbox!.triage(plan.batch, dismissedFrom()) : null;
+          const picked = helpers && plan.batch.length ? await deps.inbox!.triage(plan.batch, dismissedFrom(), { botId: routine.botId }) : null;
           if (picked) {
             // Sorted with no AI turn: every email of the batch is judged, and the picks become brief rows.
             report.picked = picked.flatMap((pick) => {
