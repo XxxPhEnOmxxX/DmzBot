@@ -22,3 +22,26 @@ export const MPEG1_HEADER = [0xff, 0xfb, 0x90, 0x00] as const;
 
 /** `count` frames of MP3, count * 1152 / 44100 seconds long. */
 export const mp3Bytes = (count: number) => mpegFrames(MPEG1_HEADER, 417, count);
+
+function oggPage(granule: bigint, sequence: number, type: number, payload: Buffer): Buffer {
+  const head = Buffer.alloc(28);
+  head.write("OggS", 0, "latin1");
+  head[5] = type;
+  head.writeBigInt64LE(granule, 6);
+  head.writeUInt32LE(1, 14);
+  head.writeUInt32LE(sequence, 18);
+  head[26] = 1;
+  head[27] = payload.byteLength;
+  return Buffer.concat([head, payload]);
+}
+
+/** A tiny Ogg file with real page headers and no sound that decodes: enough for what reads its container. */
+export function oggBytes(seconds: number, codec: "opus" | "vorbis" = "opus"): Buffer {
+  const first = Buffer.alloc(19), skip = 312;
+  first.write(codec === "opus" ? "OpusHead" : "\x01vorbis", 0, "latin1");
+  first[8] = 1;
+  first[9] = 1;
+  first.writeUInt16LE(skip, 10);
+  first.writeUInt32LE(48_000, 12);
+  return Buffer.concat([oggPage(0n, 0, 2, first), oggPage(0n, 1, 0, Buffer.from("OpusTags")), oggPage(BigInt(Math.round(seconds * 48_000) + skip), 2, 4, Buffer.from([0xf8, 0xff, 0xfe]))]);
+}
