@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { writeFileAtomic } from "./atomic.ts";
+import type { DirectApply } from "./direct-apply.ts";
 import { SKILL_REVIEW_MARKER } from "./skill-review.ts";
 
 export interface RoutineReviewGate {
@@ -27,6 +28,13 @@ export const isReviewRun = (run: { prompt?: string; turnText?: string }) =>
 export function reviewApplyLevel<Level>(direct: Level | null, routineRun: boolean, markedOutside = false, noUndo = false): Level | "propose" | null {
   if (routineRun || (noUndo && direct)) return direct && "propose";
   return direct ?? (markedOutside ? "propose" : null);
+}
+
+/** The same for a line of work (ADR 0034): its review never saw what came from outside, so its change applies at once even
+ * where a turn that read outside content may not. It is only proposed where it cannot be undone, or where other bots use
+ * the skill too. */
+export function lineApplyLevel(direct: DirectApply | null, { shared, noUndo }: { shared: boolean; noUndo: boolean }): DirectApply | "propose" {
+  return shared || noUndo ? "propose" : direct ?? "level";
 }
 
 export function createRoutineReviewGate(deps: { statePath: string; now?: () => number }): RoutineReviewGate {
