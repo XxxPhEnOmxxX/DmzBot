@@ -76,7 +76,7 @@ import { groupTurnCwd } from "./room-cwd.ts";
 import { RoomTurnDeadline, RoomTurnStallRegistry, effectiveRoomTurnTimeoutMinutes, parseConversationTurnTimeout, roomTurnTimeoutMessage } from "./room-turn-timeout.ts";
 import { roomTurnEnd, type RoomClaimEnd } from "./room-turn-end.ts";
 import { applyHoldDirective, classifyHoldDirective, heldMemberLine, rememberHeldMessage, stopWordPlacement } from "./room-holds.ts";
-import { missingInstanceRefusal, refusalBody, USER_ERROR, userError, userErrorFields } from "./user-errors.ts";
+import { missingInstanceRefusal, refusalBody, refusalText, USER_ERROR, userError, userErrorFields, userErrorThrown } from "./user-errors.ts";
 import { chatNotice, failedNoticeTool, noticeTool, runtimeNoticeTool } from "./chat-notices.ts";
 import type { ServerErrorBody } from "../shared/server-text.ts";
 
@@ -112,7 +112,7 @@ import { vpsLeftBehindNotice, vpsNotChosenReason } from "./cloud-backend.ts";
 import * as composio from "./composio.ts"; import { createResourceGrantRoutes } from "./routes/resource-grants.ts"; import { watchResourceRevocations } from "./host/resource-revoked-news.ts"; import { appResource } from "../shared/resource-grants.ts"; import { createConnectorListingRoutes } from "./routes/connectors-listing.ts"; import { createConnectorRoutes } from "./routes/connectors.ts"; import { createRoutineRoutes } from "./routes/routines.ts"; import { createBotSoulHistoryRoutes } from "./routes/bot-soul-history.ts"; import { createCapabilitiesRoutes } from "./routes/capabilities.ts"; import { createCapabilityProfileRoutes } from "./routes/capability-profiles.ts"; import { createCapabilityProfiles } from "./capability-profiles.ts"; import { createComposioUserRoutes } from "./routes/composio-users.ts"; import { createComposioSignIn } from "./composio-sign-in.ts"; import { choosePersonalOrganization as choosePersonalComposioOrganization, personalOrganizations as personalComposioOrganizations, rediscoverUser as rediscoverComposioUser, sharedProject as sharedComposioProject, switchUser as switchComposioUser, usersState as composioUsersState } from "./composio-users.ts"; import { createGhTools } from "./github/gh-cli.ts"; import { createGithubHost } from "./host/person-github-host.ts"; import { gitActor } from "./github/git-access.ts"; import { createGithubSignInRoutes, githubAudience } from "./routes/github-sign-in.ts"; import { createGithubSignInCards } from "./host/github-sign-in-cards.ts"; import { provideGithubSignInCards } from "./github/sign-in-card.ts"; import { githubSignedIn } from "./github/token.ts"; import { personalConnectionsAvailable } from "./personal-connections.ts";
 import { appSandboxRule, connectorCallFromFrame, connectorRefusalText, connectorScopeRefusalText, connectorUnrecognizedText, evaluateConnectorTools } from "./connector-verdict.ts";
 import { signInCardText } from "./connector-card-text.ts";
-import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../shared/bot-limit.ts"; import { createBotHolds, holdGroups } from "./host/bot-holds.ts"; import { createBotHoldRoutes } from "./routes/bot-holds.ts"; import { heldKind } from "./perf/turn-record.ts"; import { teamLeadPrompt, teamLeadSystemPrompt } from "./team-lead-prompt.ts"; import { coordinateMessageMax, coordinateTooLong, reportBackTooLong } from "./too-long.ts"; import { coordinatorAbsentFrom, createCoordinatorRooms } from "./host/coordinator-rooms.ts"; import { teamPowers, readPersonPowersWith } from "./team-powers.ts"; import { createOwnDmzBot } from "./host/own-dmzbot.ts"; import { isPersonKey } from "../shared/bot-access.ts"; import { defaultBotRefusal, ensureDefaultBot } from "./default-bot.ts";
+import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../shared/bot-limit.ts"; import { createBotHolds, holdGroups } from "./host/bot-holds.ts"; import { createBotHoldRoutes } from "./routes/bot-holds.ts"; import { heldKind } from "./perf/turn-record.ts"; import { teamLeadPrompt, teamLeadSystemPrompt } from "./team-lead-prompt.ts"; import { coordinateMessageMax, coordinateTooLong, reportBackTooLong } from "./too-long.ts"; import { coordinatorAbsentFrom, createCoordinatorRooms } from "./host/coordinator-rooms.ts"; import { teamPowers, readPersonPowersWith } from "./team-powers.ts"; import { createOwnDmzBot } from "./host/own-dmzbot.ts"; import { isPersonKey } from "../shared/bot-access.ts"; import { ensureDefaultBot } from "./default-bot.ts";
 import { buildRecall, recallRooms, recallThreadIds, withRecalled } from "./recall.ts";
 import { hostTimeZone, takesTurnClock, turnClockLine, withTurnClock } from "./turn-clock.ts";
 import { createMemoryUpkeep, dreamConversations, upkeepEnabled } from "./memory-upkeep.ts"; import { createMemoryLayers } from "./memory-layers.ts";
@@ -547,7 +547,7 @@ import { createInternalSignInRoutes } from "./routes/sign-in.ts";
 import { createInternalMcpRoutes } from "./routes/internal-mcp.ts"; import { createInternalSkillReadRoutes } from "./routes/skill-read.ts";
 import { createInternalAppSettingsRoutes, createWindowPrefs } from "./routes/app-settings.ts"; import { createCustomDomainRoutes } from "./routes/custom-domain.ts"; import { createThemeRoutes } from "./themes/routes.ts"; import { createThemeStore } from "./themes/store.ts"; import { createThemeTool } from "./themes/tool.ts";
 import { createAppSettings } from "./app-settings/host.ts"; import { createServerTurn } from "./host/server-turn.ts"; import { createPictureFiles } from "./app-settings/picture-file.ts";
-import { routeBackedRegistry } from "./app-settings/registry.ts"; import { folderSettings } from "./app-settings/registry-folders.ts"; import { createOwnProfile } from "./host/own-profile.ts";
+import { routeBackedRegistry } from "./app-settings/registry.ts"; import { folderSettings } from "./app-settings/registry-folders.ts"; import { preferenceSettings } from "./app-settings/registry-preferences.ts"; import { createOwnProfile } from "./host/own-profile.ts";
 import { createTrustAnswers } from "./host/trust-answers.ts";
 import { createInternalThreadRoutes } from "./routes/internal-threads.ts";
 import { createBrowserEvidenceRoutes } from "./routes/browser-evidence.ts";
@@ -2083,7 +2083,7 @@ function checkedModelSelection(
     // Free-form model ids: custom engines accept ids outside their catalog, and some drivers learn the catalog only at turn start.
   if (requireAvailableModel) {
     if (!target) {
-      return { ok: false, status: 400, error: `model instance "${selection.instanceId}" is unavailable` };
+      return { ok: false, status: 400, ...userError("serverError.model.instanceUnavailable", { instance: selection.instanceId }) };
     }
     const offered =
       selection.model === target.models.default ||
@@ -2092,16 +2092,16 @@ function checkedModelSelection(
       return {
         ok: false,
         status: 400,
-        error: `model "${selection.model}" is not offered by instance "${selection.instanceId}"`,
+        ...userError("serverError.model.notOffered", { model: selection.model, instance: selection.instanceId }),
       };
     }
   }
   const allowed: readonly string[] = offeredEffortLevels(target, selection.model);
   if (target && selection.effort !== undefined && !allowed.includes(selection.effort)) {
-    return { ok: false, status: 400, error: `effort "${selection.effort}" is not offered by this bot's engine` };
+    return { ok: false, status: 400, ...userError("serverError.model.effortUnsupported", { effort: selection.effort }) };
   }
   if (target && selection.variant !== undefined && !target.adapter.capabilities.modelVariants) {
-    return { ok: false, status: 400, error: "model variants are not offered by this bot's engine" };
+    return { ok: false, status: 400, ...userError("serverError.model.variantsUnsupported") };
   }
   return { ok: true, selection };
 }
@@ -2112,7 +2112,7 @@ function engineSwitchNeedsAsk(mode: ApprovalMode, from: ModelSelection, to: Mode
 
 function checkedTaskModelSwitch(current: BotRecord, raw: unknown, updateBotDefault: boolean,
   resetApprovalToAsk: boolean, requireAvailableModel = false, trusted = false) {
-  if (current.approvalGrant) return { ok: false as const, status: 409, error: "Wait for the approval change to finish before switching models" };
+  if (current.approvalGrant) return { ok: false as const, status: 409, ...userError("serverError.model.approvalWait") };
   const checked = checkedModelSelection(raw, {
     selection: current.modelSelection, busy: threadBusy(current.id, current.threadId),
   }, requireAvailableModel);
@@ -2132,7 +2132,7 @@ function checkedTaskModelSwitch(current: BotRecord, raw: unknown, updateBotDefau
     if (!resetApprovalToAsk && modelSwitchNeedsAsk(mode,
       registry.cliTarget(target.modelSelection.instanceId)?.driverKind,
       registry.cliTarget(checked.selection.instanceId)?.driverKind)) {
-      return { ok: false as const, status: 400, error: "Confirm switching this model with Ask permissions first (resetApprovalToAsk)" };
+      return { ok: false as const, status: 400, ...userError("serverError.model.askFirst") };
     }
   }
   if (resetApprovalToAsk && (threadBusy(current.id, current.threadId) ||
@@ -3925,6 +3925,37 @@ function bookDirectTurnUsage({ bot, threadId, turnId, tokens, context, cost, rou
   return selection;
 }
 
+/** The ledger row of one room member's turn, written once: by its completion, or by the watchdog or time limit that cut it. */
+function bookRoomTurnUsage({ groupId, speaker, threadId, turnId, tokens, cost }: {
+  groupId: string; speaker: { botId: string; name: string }; threadId: string; turnId?: string;
+  tokens?: { input?: number; output?: number; cachedInput?: number }; cost: number | null;
+}) {
+  const selection = roomLimits.selectionOf(threadId) ?? store.bot(speaker.botId)?.modelSelection;
+  const routineRun = activeRoutineRunForThread(threadId);
+  const measured = turnMeasures.take(threadId, turnId);
+  bookTurnUsage({
+    botId: speaker.botId, botName: speaker.name,
+    threadId,
+    instanceId: selection?.instanceId ?? "unknown",
+    driverKind: (selection && registry.get(selection.instanceId)?.driverKind) ?? "unknown",
+    model: selection?.model ?? "unknown",
+    input: tokens?.input ?? 0,
+    output: tokens?.output ?? 0,
+    ...(typeof tokens?.cachedInput === "number" ? { cachedInput: tokens.cachedInput } : {}),
+    ...measured,
+    costUsd: cost,
+    trigger: routineRun
+      ? { kind: "routine", routineId: routineRun.routineId, label: routineRun.routineName, runId: routineRun.id }
+      : turnTriggers.get(threadId) ?? { kind: "owner" },
+  }, Boolean(tokens));
+  void flushUsageLedger(DATA_DIR).then(() => {
+    groupUsageReader.refresh();
+    const current = store.group(groupId);
+    if (current) broadcast({ kind: "group", group: publicGroupState(current) });
+  }).catch(() => {});
+  return selection;
+}
+
 const TURN_STALL_MS = Math.max(60_000, stallLimitMs(process.env.DMZ_TURN_STALL_MS, 20 * 60_000));
 const TOOL_STALL_MS = Math.max(TURN_STALL_MS, stallLimitMs(process.env.DMZ_TOOL_STALL_MS, 2 * 60 * 60_000));
 const COMPUTER_WAIT_MAX_MS = Math.max(1_000, Number(process.env.DMZ_COMPUTER_WAIT_MAX_MS) || 30 * 60_000);
@@ -3973,9 +4004,10 @@ const watchdog = new TurnWatchdog({
         context: turnContext.get(turn.threadId), cost: null, routineRun, internal: isInternalTurn(turn.threadId) });
     }
     settleDirectFollowup(stalledGeneration, { ok: false, text: stalled, stalled: true });
+    // A room turn books from here, so its counts are cleared only after.
+    roomStallCompletions.stall(turn.threadId, cause);
     turnUsage.delete(turn.threadId);
     turnContext.delete(turn.threadId);
-    roomStallCompletions.stall(turn.threadId, cause);
     // ACP interruption settles within five seconds: keep ownership meanwhile so another turn cannot overlap the process being stopped.
     const releaseOwnership = () => {
       if (stalledGeneration && directTurnGenerationByThread.get(turn.threadId) !== stalledGeneration) return;
@@ -4020,7 +4052,7 @@ bus.subscribe((event: RuntimeEvent) => {
   if (shouldIgnoreProviderEvent(event)) return;
   turnStops.note(event);
   if (event.type === "request.opened") watchdog.setWaitingOnHuman(event.threadId, true);
-  else if (event.type === "request.resolved") watchdog.setWaitingOnHuman(event.threadId, false);
+  else if (event.type === "request.resolved") { watchdog.setWaitingOnHuman(event.threadId, false); mandateRequests.resolved(event); }
   else if (event.type === "turn.wait_started") watchdog.setWaitingOnComputer(event.threadId, true);
   else if (event.type === "turn.wait_ended") watchdog.setWaitingOnComputer(event.threadId, false);
   else if (event.type === "turn.completed") {
@@ -5537,29 +5569,8 @@ bus.subscribe((event: RuntimeEvent) => {
       } else if (group && speaker) {
         const tokens = event.usage ?? lastReported;
         const speakingBot = store.bot(speaker.botId);
-        const selection = roomLimits.selectionOf(event.threadId) ?? speakingBot?.modelSelection;
+        const selection = bookRoomTurnUsage({ groupId: group.id, speaker, threadId: event.threadId, turnId: event.turnId, tokens, cost: event.cost ?? null });
         roomMemberContexts.record(event.threadId, speaker.botId, compactionReading(registry.get(event.providerInstanceId ?? selection?.instanceId ?? "")?.adapter.capabilities, lastContext), selection?.model, selection && registry.get(selection.instanceId)?.models);
-        const measured = turnMeasures.take(event.threadId, event.turnId);
-        bookTurnUsage({
-          botId: speaker.botId, botName: speaker.name,
-          threadId: event.threadId,
-          instanceId: selection?.instanceId ?? "unknown",
-          driverKind: (selection && registry.get(selection.instanceId)?.driverKind) ?? "unknown",
-          model: selection?.model ?? "unknown",
-          input: tokens?.input ?? 0,
-          output: tokens?.output ?? 0,
-          ...(typeof tokens?.cachedInput === "number" ? { cachedInput: tokens.cachedInput } : {}),
-          ...measured,
-          costUsd: event.cost ?? null,
-          trigger: routineRun
-            ? { kind: "routine", routineId: routineRun.routineId, label: routineRun.routineName, runId: routineRun.id }
-            : turnTriggers.get(event.threadId) ?? { kind: "owner" },
-        }, Boolean(tokens));
-        void flushUsageLedger(DATA_DIR).then(() => {
-          groupUsageReader.refresh();
-          const current = store.group(group.id);
-          if (current) broadcast({ kind: "group", group: publicGroupState(current) });
-        }).catch(() => {});
         if (completedTurnId) {
           void scheduleTurnDigest({
             botId: speaker.botId, botName: speaker.name,
@@ -5856,7 +5867,7 @@ function directSendRefusal(botId: string, threadId: string): DirectSendRefused |
     return new DirectSendRefused(409, { error: error instanceof Error ? error.message : String(error), code: "spend_cap", ...userErrorFields(error) });
   }
   if (!store.taskByThread(botId, threadId)) {
-    return new DirectSendRefused(409, { error: "the bot switched tasks before it could receive the message" });
+    return new DirectSendRefused(409, userError("serverError.send.threadChanged"));
   }
   return null;
 }
@@ -5871,11 +5882,11 @@ async function acceptDirectSend(input: DirectSendInput): Promise<DirectSendRecei
     async (): Promise<DirectSendReceipt> => {
       if (sendId) {
         if (cancelledChatFollowup("bot", botId, threadId, sendId)) {
-          throw Object.assign(new Error("this queued sendId was cancelled; send a new message to try again"), { status: 409 });
+          throw Object.assign(userErrorThrown("serverError.send.cancelled"), { status: 409 });
         }
         const accepted = acceptedSendMatch(store.messagesFor(threadId), sendId, text, replyTo?.id);
         if (accepted.kind === "conflict") {
-          throw Object.assign(new Error("sendId already belongs to another message"), { status: 409 });
+          throw Object.assign(userErrorThrown("serverError.send.idReused"), { status: 409 });
         }
         if (accepted.kind === "match") {
           const canonical = {
@@ -5890,7 +5901,7 @@ async function acceptDirectSend(input: DirectSendInput): Promise<DirectSendRecei
         const queued = queuedSteeredMessage(botId, threadId, sendId);
         if (queued) {
           if (queued.text !== text || queued.replyToId !== replyTo?.id) {
-            throw Object.assign(new Error("sendId already belongs to another message"), { status: 409 });
+            throw Object.assign(userErrorThrown("serverError.send.idReused"), { status: 409 });
           }
           return { ok: true as const, queued: true as const, queueId: queued.id, threadId, at: queued.queuedAt, reason: queued.reason, why: waitWords.queued(threadId, queued.reason), ...(queued.blockedBy === "images" ? { blockedBy: "images" as const } : {}) };
         }
@@ -5907,7 +5918,7 @@ async function acceptDirectSend(input: DirectSendInput): Promise<DirectSendRecei
       const currentAtStart = store.projectBotForTask(botId, threadId);
       if (!currentAtStart) throw Object.assign(new Error("no such bot"), { status: 404 });
       if (!store.taskByThread(currentAtStart.id, threadId)) {
-        throw Object.assign(new Error("the target task no longer exists"), { status: 409 });
+        throw Object.assign(userErrorThrown("serverError.send.threadGone"), { status: 409 });
       }
 
       const typedStop = await stopOnTypedCommand({ botId, threadId, text, trigger, personPresent, fromApp: Boolean(app) && !app?.onlyTab, busy: currentAtStart.busy === true, row: { replyToId: replyTo?.id, sendId, sender, ...spokenLineFields(via, callId) }, by: { ...(sender?.id ? { person: sender.id } : {}), admin: admin === true } });
@@ -5939,13 +5950,13 @@ async function acceptDirectSend(input: DirectSendInput): Promise<DirectSendRecei
         const current = store.projectBotForTask(botId, threadId);
         if (!current) throw Object.assign(new Error("no such bot"), { status: 404 });
         if (!store.taskByThread(botId, threadId)) {
-          throw Object.assign(new Error("the target task no longer exists"), { status: 409 });
+          throw Object.assign(userErrorThrown("serverError.send.threadGone"), { status: 409 });
         }
         const delivered = steered !== "refused";
         if (delivered) {
           if (steered === "steered" && !current.busy) {
             throw Object.assign(
-              new Error("the running turn ended before the steered message could be recorded"),
+              userErrorThrown("serverError.send.turnEnded"),
               { status: 409 },
             );
           }
@@ -6219,20 +6230,20 @@ async function beginTurn(
   const bot = store.projectBotForTask(botId, threadId);
   if (!bot) throw Object.assign(new Error("no such task"), { status: 404 });
   if (bot.approvalGrant) {
-    throw Object.assign(new Error("this bot's approval level is still being confirmed — try again"), { status: 409, code: "settling" });
+    throw Object.assign(new Error("this bot's approval level is still being confirmed — try again"), userErrorFields(userError("serverError.bot.approvalConfirming")), { status: 409, code: "settling" });
   }
   const answer = turnAnswers(threadId, opts);
   let computerSkipped: string | undefined;
   const transitionError = providerTransitionForTurn(bot, opts?.runOn, threadId);
-  if (transitionError && !answer.incident) throw Object.assign(new Error(transitionError), { status: 409 });
+  if (transitionError && !answer.incident) throw Object.assign(new Error(transitionError), userErrorFields(refusalText(transitionError)), { status: 409 });
   if (transitionError) computerSkipped = transitionError;
   if (providerInstancesChanging.has(bot.modelSelection.instanceId)) {
-    throw Object.assign(new Error("this provider account is being updated — try again shortly"), { status: 409, code: "settling" });
+    throw Object.assign(userErrorThrown("serverError.model.accountUpdating"), { status: 409, code: "settling" });
   }
   assertWithinBudget(cfg, DATA_DIR, undefined, threadLanguage(threadId)); if (!opts?.continuesRun) usageCapGate.assertTurn(botId, personWaiting({ ...opts, peerAsk: opts?.peerAsk ?? opts?.userMessage?.peerAsk }, threadStanding(botId, threadId)) || activeRoutineRunForThread(threadId)?.byPerson === true, threadLanguage(threadId));
   if (boatLifecycleBusyBots.has(botId)) {
     const changing = "this bot's cloud computer is being changed — wait for it to finish";
-    if (!answer.incident) throw Object.assign(new Error(changing), { status: 409, code: "settling" });
+    if (!answer.incident) throw Object.assign(new Error(changing), userErrorFields(refusalText(changing)), { status: 409, code: "settling" });
     computerSkipped ??= changing;
   }
   if (threadBusy(botId, threadId)) throw turnBusyRefusal("thread");
@@ -7418,10 +7429,10 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
   const deletionResponse = (status: number, body: { error?: string; errorKey?: string; errorParams?: Record<string, string | number>; ok?: boolean; notice?: string }) => ({ status, body });
       revalidate();
       const bot = store.bot(botId);
-      if (!bot) return deletionResponse( 404, { error: "no such bot" }); if (bot.defaultBot) return deletionResponse(409, { error: defaultBotRefusal(bot.name) });
-      const heldRefusal = sharedVm.deletionRefusal(bot.id); if (heldRefusal) return deletionResponse(409, { error: heldRefusal });
+      if (!bot) return deletionResponse( 404, { error: "no such bot" }); if (bot.defaultBot) return deletionResponse(409, userError("serverError.bot.defaultStays", { name: bot.name }));
+      const heldRefusal = sharedVm.deletionRefusal(bot.id); if (heldRefusal) return deletionResponse(409, refusalText(heldRefusal));
       if (computerProviderConfigTransitions.size > 0) {
-        return deletionResponse( 409, { error: "computer provider settings are being updated — wait before deleting this bot" });
+        return deletionResponse( 409, userError("serverError.bot.computerSettingsChanging"));
       }
       if (boatLifecycleBusyBots.has(bot.id)) {
         return deletionResponse( 409, userError("serverError.bot.cloudActionRunning"));
@@ -7445,7 +7456,7 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
       const botBoatDeletions = boatDeletionSnapshot().filter((entry) => entry.ownerBotId === bot.id);
       if (botBoatRecovery.some((entry) => !entry.resolved)) {
         return deletionResponse( 409, {
-          error: "finish reconciling this bot's pending cloud computer creation before deleting it — check boat.dev, then retry Boat setup",
+          ...userError("serverError.bot.cloudCreationPending"),
         });
       }
       // Claim the bot, its channels and its computer lifecycle before the first await, so a save cannot begin halfway through teardown.
@@ -7458,7 +7469,7 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
 
         if ((botBoatRecovery.length > 0 || botBoatDeletions.length > 0) && !boat.boatConfigured(cfg)) {
           return deletionResponse(409, {
-            error: "Reconnect the Boat account that owns this bot's remembered cloud computer, then retry deletion",
+            ...userError("serverError.bot.cloudReconnect"),
           });
         }
         const cloudInventory = await boat.listManagedBoats(cfg, managedBoatOwners());
@@ -7470,14 +7481,14 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
         const ownedBoatComputers = cloudInventory.instances.filter((instance) => instance.ownerBotId === bot.id);
 
         // Revalidate, re-check a person's holds (one may have come through another bot meanwhile) and record the browser cleanup intent before the first irreversible provider mutation.
-        revalidate(); const heldNow = sharedVm.deletionRefusal(bot.id); if (heldNow) return deletionResponse(409, { error: heldNow });
+        revalidate(); const heldNow = sharedVm.deletionRefusal(bot.id); if (heldNow) return deletionResponse(409, refusalText(heldNow));
         const browserCleanupRequest = browserCleanup.prepare("bot", bot.id);
         try {
           for (const instance of ownedBoatComputers) {
             const removed = await boat.deleteManagedBoat(cfg, managedBoatOwners(), instance.boxId, instance.name);
             if (removed.pending) {
               throw Object.assign(
-                new Error("The cloud computer deletion has started but is still finishing. The bot was kept; retry in a moment"),
+                userErrorThrown("serverError.bot.cloudDeleting"),
                 { status: 409 },
               );
             }
@@ -8452,6 +8463,9 @@ async function runClaimedGroupMemberTurn(
     if (abandoned) return;
     abandoned = true;
     watchdog.settle(threadId);
+    // Retiring the turn drops its completion, so this is the only place left to book it.
+    bookRoomTurnUsage({ groupId, speaker: roomSpeaker!, threadId, turnId: providerTurnId, tokens: turnUsage.get(threadId), cost: null });
+    turnUsage.delete(threadId);
     if (providerTurnId) retireProviderTurn(providerTurnId);
     else markCancelledProviderHandshake(threadId, retirementOwner);
   };
@@ -10307,7 +10321,7 @@ const instanceRoutes = createInstanceRoutes({
   providerConfigBusy: { get: () => providerConfigBusy, set: (busy) => { providerConfigBusy = busy; } },
   providerInstancesChanging, describeInstances, persistProviderInstance, configStatus, broadcast, testCliBinary,
   cliProbeEnvironment, threadBusy, botForThread, activeGroupTurnForBot, checkInstance: testedAi.check, visibleFor: (auth) => visibleTo(viewerFor(auth)), providerCredentials: createProviderCredentialDeps({ dataDir: DATA_DIR, port: PORT, record: (entry) => identity.recordAudit(entry), refusals: providerRefusals }),
-}); ROUTES.push(createCustomDomainRoutes({ status: customDomainStatus, verify: (domain) => customDomainVerifier.verify(domain), save: (origin) => { saveConfig({ customDomain: origin }); cfg.customDomain = origin; }, sessionEnded: (auth) => auth.kind === "session" && !sessions.isLive(auth.session.id) })); const windowPrefs = createWindowPrefs({ broadcast, windowOpen: () => [...sseClients].some((client) => client.admin && client.appWindow) }); const themeStore = createThemeStore({ dataDir: DATA_DIR }); const themeChanged = (_person: string, skin?: string) => broadcast({ kind: "theme", ...(skin ? { skin } : {}) }, { permission: "server.manage" as const }); ROUTES.push(createThemeRoutes({ store: themeStore, changed: themeChanged, person: (auth) => (may(auth, "server.manage") ? "owner" : null) })); const themeTool = createThemeTool({ store: themeStore, changed: themeChanged, person: (turn) => (serverTurn.may(turn) ? "owner" : null), sources: (turn) => ({ roots: messageFileRootsForThread(turn.botId, turn.threadId).filter((root) => root !== ATTACHMENTS_DIR), attachmentsDir: ATTACHMENTS_DIR, attachments: conversationAttachments(store.messagesFor(turn.threadId)) }) }); const selfHelpHost = createSelfHelpHost({ cfg: () => cfg, dataDir: DATA_DIR, version: serverVersion(), bots: () => store.bots, turnEngine: (turn) => runningTurnEngines.get(turn.threadId)?.instanceId ?? turnSelection(turn.botId, turn.threadId)?.instanceId, instances: () => registry.instances(), snapshot: (id) => registry.knownSnapshot(id), hint: (id) => engineHints.hint(id), latest: serverUpdateChecker({ managed: false }), guide: () => availableSkills().find((skill) => skill.manifest.id === "dmzbot-docs")?.instructions ?? null, docsDir: aboutDocsDir(import.meta.dirname), owner: (turn) => (serverTurn.may(turn) ?? false) }); const appSettings = createAppSettings({ selfHelp: selfHelpHost, themes: themeTool, store, dataDir: DATA_DIR, entries: routeBackedRegistry({ cfg: () => cfg, store, profileOff: capabilityProfiles.profileOff, routes: { config: configRoutes, botOrder: botOrderRoutes, botPatch: botPatchRoutes, instances: instanceRoutes, skills: skillsRoutes }, network: agentNetwork.settings, externalAgents: externalRuntime.settings, folders: folderSettings(DATA_DIR, store, personView), order: botOrders && { list: botOrders, told: (person, botIds) => broadcast({ kind: "bots.order", botIds }, { person }) }, profiles: createOwnProfile({ person: (key) => identity.people.byKey(key), rename: (id, name) => identity.rename(id, name), profile: teamHost.memberProfile, save: teamHost.saveMemberProfile, changed: () => broadcast({ kind: "config", ...configStatus() }) }), providers: registry, credentials: () => botLogins.credentialConfig(cfg), window: windowPrefs }), turnOwner: () => null, readOutside: (threadId) => turnTaint.turnReadOutside(threadId), ...(serverTurn ? { server: serverTurn } : {}), requestCredential: (bot, threadId, body) => secretCards.requestCredential(bot, threadId, body), connectorThread, language: threadLanguage, pictures: createPictureFiles({ attachmentsDir: ATTACHMENTS_DIR, ownFolders: (turn) => messageFileRootsForThread(turn.botId, turn.threadId).filter((root) => root !== ATTACHMENTS_DIR), inConversation: (turn, name) => threadsReferencing(name).includes(turn.threadId), save: (bytes, mime) => saveImage(bytes, mime).path, remove: deleteAttachment }) }); ROUTES.push(instanceRoutes, windowPrefs.routes);
+}); ROUTES.push(createCustomDomainRoutes({ status: customDomainStatus, verify: (domain) => customDomainVerifier.verify(domain), save: (origin) => { saveConfig({ customDomain: origin }); cfg.customDomain = origin; }, sessionEnded: (auth) => auth.kind === "session" && !sessions.isLive(auth.session.id) })); const windowPrefs = createWindowPrefs({ broadcast, windowOpen: () => [...sseClients].some((client) => client.admin && client.appWindow) }); const themeStore = createThemeStore({ dataDir: DATA_DIR }); const themeChanged = (_person: string, skin?: string) => broadcast({ kind: "theme", ...(skin ? { skin } : {}) }, { permission: "server.manage" as const }); ROUTES.push(createThemeRoutes({ store: themeStore, changed: themeChanged, person: (auth) => (may(auth, "server.manage") ? "owner" : null) })); const themeTool = createThemeTool({ store: themeStore, changed: themeChanged, person: (turn) => (serverTurn.may(turn) ? "owner" : null), sources: (turn) => ({ roots: messageFileRootsForThread(turn.botId, turn.threadId).filter((root) => root !== ATTACHMENTS_DIR), attachmentsDir: ATTACHMENTS_DIR, attachments: conversationAttachments(store.messagesFor(turn.threadId)) }) }); const selfHelpHost = createSelfHelpHost({ cfg: () => cfg, dataDir: DATA_DIR, version: serverVersion(), bots: () => store.bots, turnEngine: (turn) => runningTurnEngines.get(turn.threadId)?.instanceId ?? turnSelection(turn.botId, turn.threadId)?.instanceId, instances: () => registry.instances(), snapshot: (id) => registry.knownSnapshot(id), hint: (id) => engineHints.hint(id), latest: serverUpdateChecker({ managed: false }), guide: () => availableSkills().find((skill) => skill.manifest.id === "dmzbot-docs")?.instructions ?? null, docsDir: aboutDocsDir(import.meta.dirname), owner: (turn) => (serverTurn.may(turn) ?? false) }); const appSettings = createAppSettings({ selfHelp: selfHelpHost, themes: themeTool, store, dataDir: DATA_DIR, entries: routeBackedRegistry({ cfg: () => cfg, store, profileOff: capabilityProfiles.profileOff, routes: { config: configRoutes, botOrder: botOrderRoutes, botPatch: botPatchRoutes, instances: instanceRoutes, skills: skillsRoutes }, network: agentNetwork.settings, externalAgents: externalRuntime.settings, folders: folderSettings(DATA_DIR, store, personView), preferences: preferenceSettings(cfg, DATA_DIR, (person) => proactive.people?.timeZone(person)), order: botOrders && { list: botOrders, told: (person, botIds) => broadcast({ kind: "bots.order", botIds }, { person }) }, profiles: createOwnProfile({ person: (key) => identity.people.byKey(key), rename: (id, name) => identity.rename(id, name), profile: teamHost.memberProfile, save: teamHost.saveMemberProfile, changed: () => broadcast({ kind: "config", ...configStatus() }) }), providers: registry, credentials: () => botLogins.credentialConfig(cfg), window: windowPrefs }), turnOwner: () => null, readOutside: (threadId) => turnTaint.turnReadOutside(threadId), ...(serverTurn ? { server: serverTurn } : {}), requestCredential: (bot, threadId, body) => secretCards.requestCredential(bot, threadId, body), connectorThread, language: threadLanguage, pictures: createPictureFiles({ attachmentsDir: ATTACHMENTS_DIR, ownFolders: (turn) => messageFileRootsForThread(turn.botId, turn.threadId).filter((root) => root !== ATTACHMENTS_DIR), inConversation: (turn, name) => threadsReferencing(name).includes(turn.threadId), save: (bytes, mime) => saveImage(bytes, mime).path, remove: deleteAttachment }) }); ROUTES.push(instanceRoutes, windowPrefs.routes);
 ROUTES.push(createMcpServerRoutes({
   cfg, bot: (id) => store.bot(id), sessions, mcpOAuth, teamConnections,
   fallbackPublicUrl: FALLBACK_PUBLIC_URL,

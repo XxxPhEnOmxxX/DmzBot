@@ -69,7 +69,7 @@ export function AvatarImageGenerator({
             if (!busy && ready) void onGenerate(direction.trim());
           }}
           disabled={busy || !ready}
-          className="flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-50"
+          className="ui-button ui-button-primary flex items-center gap-1.5"
         >
           {generating ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
           {generating ? t("botIdentity.ai.generating") : t("botIdentity.ai.generate")}

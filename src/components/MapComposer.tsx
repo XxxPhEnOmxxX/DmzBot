@@ -139,7 +139,7 @@ export function MapComposer({ bots, teams, onTagged, onSent }: {
             }} />
           <button onClick={() => void send()} disabled={!canSend} aria-label={t("mapComposer.send")}
             title={!canSend ? t("mapComposer.tagHint") : preview.botIds.length === 1 ? t("mapComposer.sendToOne") : t("mapComposer.sendTo", { count: preview.botIds.length })}
-            className={cn("mb-0.5 flex size-8 shrink-0 items-center justify-center rounded-full text-white transition-opacity", canSend ? "bg-accent hover:brightness-110" : "bg-ink-secondary/30")}>
+            className={cn("mb-0.5 flex size-8 shrink-0 items-center justify-center rounded-full transition-opacity", canSend ? "bg-accent text-accent-ink hover:brightness-110" : "bg-ink-secondary/30 text-white")}>
             <ArrowUp size={16} />
           </button>
         </div>

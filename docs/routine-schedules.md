@@ -313,7 +313,7 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
     starts again; the same run, never a copy. A run whose cut turn had already
     acted outward (sent, posted, pushed, paid, read from the conversation's own
     activity rows) is not started again: it fails with "Interrupted by a DmzBot
-    restart after it already …; not resumed, so nothing is done twice." and the
+    restart after it already acted outward (…); not resumed, so nothing is done twice." and the
     routine-failed notification (the same rule as handed-off work, §5 of
     [the runtime contract](runtime-contract.md)).
   - Its bot or conversation was busy when it started: it waits there,

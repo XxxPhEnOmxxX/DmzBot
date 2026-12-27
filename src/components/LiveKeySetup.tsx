@@ -80,7 +80,7 @@ export function LiveKeySetup({ onSaved, onSaving, locked = false, compact = fals
       <button
         type="submit"
         disabled={!key.trim() || saving || locked}
-        className="self-start rounded-lg bg-accent px-3 py-1.5 text-[13px] font-medium text-white hover:brightness-110 disabled:opacity-50"
+        className="ui-button ui-button-primary self-start"
       >
         {saving ? t("call.live.keySaving") : compact ? t("common.save") : t("call.live.keySaveAndCall")}
       </button>

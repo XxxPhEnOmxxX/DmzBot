@@ -54,6 +54,10 @@ export interface MandateRequestsDeps {
 }
 
 export function createMandateRequests(deps: MandateRequestsDeps) {
+  /** Requests parked on a wait; one the engine gave up meanwhile (its own approval deadline) leaves the map. */
+  const parked = new Map<string, object>();
+  const parkedKey = (event: { threadId: string; requestId?: string }) => `${event.threadId}\0${event.requestId}`;
+
   /** What the engine runs this turn with: "ask" where the server has to see each request, so it can refuse it. */
   function engineTurn(botId: string, threadId: string, level: ApprovalMode): { approvalMode: ApprovalMode; nativeAsks?: true } {
     try {
@@ -79,8 +83,8 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
     const own = named && !computer;
     const cls = own ? mcpCallClass(named.server, named.tool, undefined, unattended.override(named.tool, named.server) ?? deps.savedToolClass([named.server], named.tool)) : "native";
     if (cls === null) return null;
-    // The command or call as the engine describes it tells one request from another.
-    const action: ActionAsk = { ...turn, cls, tool: named?.tool ?? event.tool, args: { command: event.summary }, ...(named ? { server: named.server } : {}) };
+    // The call as the engine describes it, with the whole command line where that is shortened, tells one from another.
+    const action: ActionAsk = { ...turn, cls, tool: named?.tool ?? event.tool, args: { command: event.summary, ...(event.commandLine === undefined ? {} : { line: event.commandLine }) }, ...(named ? { server: named.server } : {}) };
     const answer = deps.mandates.ask(action);
     if (answer.kind === "refuse") return answer.message;
     if (answer.kind === "wait") return { pendingId: answer.pendingId, action };
@@ -92,6 +96,10 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
 
   return {
     engineTurn,
+    /** The engine closed a request: one still parked here can no longer take the answer. */
+    resolved(event: { threadId: string; requestId?: string }): void {
+      parked.delete(parkedKey(event));
+    },
     /** True when the turn is nobody's to watch, and the request was answered here. */
     answers(event: RequestOpened, asker: Bot, say: Say): boolean {
       // A question keeps its own card: its answer is words for the bot, and whatever it does next meets the doors.
@@ -105,10 +113,14 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
         message = UNSURE;
       }
       if (message && typeof message !== "string") {
-        const { pendingId, action } = message, release = deps.claim(pendingId);
+        const { pendingId, action } = message, release = deps.claim(pendingId), key = parkedKey(event), wait = {};
+        parked.set(key, wait);
         void deps.settled(pendingId).then(async () => {
-          // A turn gone meanwhile hears it in the run's next turn.
-          if (deps.stale(event)) return;
+          const givenUp = parked.get(key) !== wait;
+          if (!givenUp) parked.delete(key);
+          // A turn gone meanwhile, or an engine that stopped waiting, hears it in the run's next turn: the yes is not
+          // spent here, so it still goes through once there.
+          if (givenUp || deps.stale(event)) return;
           const after = deps.mandates.ask({ ...action, pendingId });
           if (await respond(event, asker, say, after.kind === "refuse" ? after.message : null)) deps.told(pendingId);
         }).catch((error: unknown) => console.error("[mandate] Could not answer a waiting request.", error)).finally(release);

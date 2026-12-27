@@ -132,7 +132,7 @@ export function DraftSteps({ steps, skipped, onSkip, disabled }: {
             <span className="flex min-h-7 min-w-0 items-center gap-2">
               <label className="flex shrink-0 cursor-pointer items-center" title={t("skillBurger.draft.keep", { step: line })}>
                 <input type="checkbox" className="peer sr-only" checked={kept} disabled={disabled} onChange={() => toggle(step)} aria-label={t("skillBurger.draft.keep", { step: line })} />
-                <span aria-hidden="true" className="flex size-4 items-center justify-center rounded-[5px] border border-hairline bg-raised text-ink peer-checked:border-accent peer-checked:bg-accent peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-accent/60">
+                <span aria-hidden="true" className="flex size-4 items-center justify-center rounded-[5px] border border-hairline bg-raised text-ink peer-checked:border-accent peer-checked:bg-accent peer-checked:text-accent-ink peer-focus-visible:ring-2 peer-focus-visible:ring-accent/60">
                   {kept && <Check size={11} strokeWidth={3} />}
                 </span>
               </label>
