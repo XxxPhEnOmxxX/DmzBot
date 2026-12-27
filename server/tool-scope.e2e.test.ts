@@ -77,6 +77,9 @@ it.each(["explicit", "inherited"] as const)("persists the %s tool selection befo
       const name = `Interrupted ${source} scope fixture`;
       const result = await api("POST", "/api/bots", { name, ...(source === "explicit" ? { settings: { toolScope } } : {}) });
       expect(result.status).toBe(500);
+      // The database's own words stay on the server: the caller gets the stable sentence.
+      expect(result.body.errorKey).toBe("serverError.server.unexpected");
+      expect(JSON.stringify(result.body)).not.toContain("fixture greeting failure");
       const saved = JSON.parse(readFileSync(join(dataDir, "bots.json"), "utf8"));
       expect(saved.find((bot: { name: string }) => bot.name === name)?.toolScope).toEqual(toolScope);
       const live = await api("GET", "/api/bots?messages=0");
