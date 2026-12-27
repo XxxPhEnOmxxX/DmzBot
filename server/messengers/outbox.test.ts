@@ -1,0 +1,342 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { MessengerPermission } from "../../shared/messengers.ts";
+import type { MessengerChannel, MessengerLink } from "../identity/messengers.ts";
+import { openMessengers } from "./db.ts";
+import type { MessengerAbilities, MessengerConnection, Outgoing, Sent } from "./driver.ts";
+import { createGate, type Purpose } from "./gate.ts";
+import { createNotices } from "./notices.ts";
+import { createOutbox, type Outcome, type OutItem } from "./outbox.ts";
+import { signatureOf } from "./sign.ts";
+import { PROFILES } from "./testing/profiles.ts";
+import { createWho } from "./who.ts";
+import "../server-line-packs.ts";
+
+const MINUTE = 60_000, DAY = 86_400_000, WEB = "https://dmz.example/c/1";
+const ends: (() => void)[] = [];
+beforeEach(() => { vi.useFakeTimers({ now: 1_800_000_000_000 }); });
+afterEach(() => { for (const end of ends.splice(0)) end(); vi.useRealTimers(); });
+
+function fixture({ can = PROFILES.replies as MessengerAbilities, permissions = ["reply-direct", "start-user", "write-contact", "media"] as MessengerPermission[] } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "dmz-outbox-"));
+  let store = openMessengers(dir), ids = 0;
+  const who = createWho({ store, spaceOf: () => "one", personOf: () => null });
+  const conversationWith = (id: string, owner: string | null = "orders") => {
+    const made = who.conversationOf("c", { is: "delete", of: "x", id: "n", at: 1, conversation: { id: `v-${id}`, kind: "direct" }, from: { id } });
+    store.db.prepare("UPDATE conversations SET owner = ? WHERE id = ?").run(owner, made);
+    return made;
+  };
+  const lia = conversationWith("lia"), eve = conversationWith("eve");
+  const link = (bot: string): MessengerLink => ({ id: bot, channel: "c", to: { bot }, permissions, strangers: true, mandate: null, mandateBy: null, default: bot === "orders" });
+  const now = { on: true, up: true, links: [link("orders")], files: { f1: "bytes" } as Record<string, string> };
+  const sent: Outgoing[] = [], answers: (Sent | Promise<Sent>)[] = [], outcomes: Outcome[] = [], logged: string[] = [];
+  const connection = { send: async (message: Outgoing) => { sent.push(message); return answers.shift() ?? { is: "sent", id: `s${++ids}` }; } } as unknown as MessengerConnection;
+  const messengers = { channel: () => ({ id: "c", on: now.on } as MessengerChannel), linksOf: () => now.links, linkFor: (_channel: string, bot: string) => now.links.find((one) => "bot" in one.to && one.to.bot === bot) ?? null };
+  const make = () => {
+    const service = () => ({ space: "one", can }), gate = createGate({ store, service, messengers, personOf: (_space, ref) => ref === store.refOf("one", "lia") ? "lia" : null });
+    const outbox = createOutbox({
+      store, gate, service, connectionOf: () => now.up ? connection : null, signatureOf: (channel, bot) => signatureOf({ messengers, nameOf: (one) => `Bot ${one}` }, channel, bot),
+      webOf: () => WEB, language: () => "en", log: (line) => { logged.push(line); },
+      fileOf: (ref) => now.files[ref] === undefined ? null : async function* () { yield Buffer.from(now.files[ref]!); },
+    });
+    outbox.onOutcome((one) => { outcomes.push(one); });
+    return outbox;
+  };
+  let outbox = make();
+  ends.push(() => { void outbox.close(); store.close(); rmSync(dir, { recursive: true, force: true }); });
+  return {
+    dir, now, link, sent, answers, outcomes, logged, lia, eve, get outbox() { return outbox; }, get store() { return store; },
+    send: (text: string, more: Partial<OutItem> = {}) => outbox.enqueue({ conversation: lia, purpose: "reply", bot: "orders", person: "lia", text, ...more }),
+    texts: () => sent.map(({ text }) => text), whys: () => outcomes.map((one) => one.why ?? one.state), settle: (ms = 0) => vi.advanceTimersByTimeAsync(ms),
+    restart() { void outbox.close(); store.close(); store = openMessengers(dir); outbox = make(); outbox.resume(); },
+    left: () => Number(store.db.prepare("SELECT count(*) AS n FROM outbox WHERE sealed IS NOT NULL").get()!.n),
+  };
+}
+const held = () => { let open!: (sent: Sent) => void; const promise = new Promise<Sent>((resolve) => { open = resolve; }); return { promise, open }; };
+
+describe("what leaves", () => {
+  it("goes to the conversation by its service's id, is told, and its content is gone", async () => {
+    const box = fixture(), id = box.send("the press is back", { from: { thread: "t1", message: "m1" } });
+    await box.settle();
+    expect(box.sent).toEqual([{ conversation: "v-lia", id: expect.stringContaining(id), reply: true, text: "the press is back" }]);
+    expect(box.outcomes).toEqual([{ id, conversation: box.lia, purpose: "reply", state: "sent", thread: "t1", message: "m1" }]);
+    expect(box.left()).toBe(0);
+    expect(box.store.db.prepare("SELECT sent_ref AS ref FROM outbox").get()!.ref).toBe(box.store.refOf(`message/${box.lia}`, "s1"));
+    box.store.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+    expect(readFileSync(join(box.dir, "messengers.db")).toString("latin1")).not.toContain("the press");
+  });
+
+  it("is an answer only when someone wrote", async () => {
+    const box = fixture();
+    for (const purpose of ["reply", "question", "notice", "notify-user"] as const) box.send(purpose, { purpose });
+    await box.settle();
+    expect(box.sent.map(({ reply }) => reply)).toEqual([true, true, true, false]);
+  });
+
+  it("has no secret in it", async () => {
+    const box = fixture(), secret = `sk-ant-api03-${"a1B2".repeat(12)}`;
+    box.send(`the key is ${secret}`);
+    await box.settle();
+    expect(box.texts()[0]).toContain("the key is");
+    expect(box.texts()[0]).not.toContain(secret);
+  });
+
+  it("carries a file of the conversation, read from the start at each try", async () => {
+    const box = fixture();
+    box.send("", { files: [{ ref: "f1", kind: "document", name: "a.txt", mime: "text/plain", bytes: 5 }] });
+    await box.settle();
+    const media = box.sent[0]!.media!;
+    for (let n = 0; n < 2; n++) {
+      const parts: Uint8Array[] = [];
+      for await (const part of media.read()) parts.push(part);
+      expect(Buffer.concat(parts).toString()).toBe("bytes");
+    }
+    delete box.now.files.f1;
+    box.send("", { files: [{ ref: "f1", kind: "document", name: "a.txt", mime: "text/plain", bytes: 5 }] });
+    await box.settle();
+    expect(box.whys()).toEqual(["sent", "no-file"]);
+  });
+
+  it("to who has no account never has an address of the web", async () => {
+    const box = fixture({ permissions: ["reply-direct"] }), files = [{ ref: "f1", kind: "document" as const, name: "a.txt", mime: "text/plain", bytes: 5 }];
+    box.send("", { files });
+    box.send("", { files, conversation: box.eve, person: undefined });
+    await box.settle();
+    expect(box.texts()[0]).toContain(WEB);
+    expect(box.texts()[1]).toContain("a.txt");
+    expect(box.texts()[1]).not.toContain("https://");
+  });
+
+  it("is refused when there is nothing to say, or nowhere to say it", () => {
+    const box = fixture();
+    expect(() => box.send(" ")).toThrow();
+    expect(() => box.send("hi", { conversation: "none" })).toThrow();
+    expect(() => box.send("hi", { purpose: "to-group" })).toThrow();
+  });
+});
+
+describe("the check is made when it leaves", () => {
+  it.each([
+    ["the permission", "no-permission", (box: ReturnType<typeof fixture>) => { box.now.links = [{ ...box.link("orders"), permissions: [] }]; }],
+    ["the channel", "channel-off", (box: ReturnType<typeof fixture>) => { box.now.on = false; }],
+    ["the conversation", "not-owner", (box: ReturnType<typeof fixture>) => { box.store.db.exec("UPDATE conversations SET owner = 'press'"); }],
+  ])("and %s taken since holds it, with why", async (_what, why, take) => {
+    const box = fixture(), first = held();
+    box.answers.push(first.promise);
+    box.send("one");
+    box.send("two", { from: { thread: "t", message: "m2" } });
+    await box.settle();
+    take(box);
+    first.open({ is: "sent", id: "x" });
+    await box.settle();
+    expect(box.texts()).toEqual(["one"]);
+    expect(box.outcomes[1]).toMatchObject({ state: "failed", why, message: "m2" });
+    expect(box.left()).toBe(0);
+  });
+
+  it("between the parts of one message too", async () => {
+    const box = fixture({ can: { ...PROFILES.replies, text: { max: 20, style: "plain" } } }), first = held();
+    box.answers.push(first.promise);
+    box.send("the first part\n\nthe second part");
+    await box.settle();
+    box.now.on = false;
+    first.open({ is: "sent", id: "x" });
+    await box.settle();
+    expect(box.texts()).toEqual(["the first part"]);
+    expect(box.whys()).toEqual(["channel-off"]);
+  });
+});
+
+describe("the order", () => {
+  it("is one at a time in a conversation, and one that waits holds no other", async () => {
+    const box = fixture(), first = held();
+    box.answers.push(first.promise);
+    box.send("l1");
+    box.send("l2");
+    await box.settle();
+    box.send("e1", { conversation: box.eve, person: undefined });
+    await box.settle();
+    expect(box.texts()).toEqual(["l1", "e1"]);
+    first.open({ is: "sent", id: "x" });
+    await box.settle();
+    expect(box.texts()).toEqual(["l1", "e1", "l2"]);
+  });
+
+  it("waits while the channel is out, and goes on when it is back", async () => {
+    const box = fixture();
+    box.now.up = false;
+    box.send("one");
+    box.send("two");
+    await box.settle(10 * MINUTE);
+    expect(box.sent).toEqual([]);
+    box.now.up = true;
+    box.outbox.changed("c");
+    await box.settle();
+    expect(box.texts()).toEqual(["one", "two"]);
+  });
+});
+
+describe("the watch over a conversation", () => {
+  it("misses nothing said, and no channel back, at the very moment it ends", async () => {
+    for (let ticks = 0; ticks < 12; ticks++) {
+      const box = fixture();
+      box.send("one");
+      await box.settle();
+      box.send("two");
+      for (let n = 0; n < ticks; n++) await Promise.resolve();
+      box.send("three");
+      await box.settle();
+      expect(box.texts(), `after ${ticks}`).toEqual(["one", "two", "three"]);
+      box.now.up = false;
+      box.send("four");
+      for (let n = 0; n < ticks; n++) await Promise.resolve();
+      box.now.up = true;
+      box.outbox.changed("c");
+      await box.settle();
+      expect(box.texts(), `back after ${ticks}`).toHaveLength(4);
+    }
+  });
+
+  it("goes on after an error of its own, which is logged without the content", async () => {
+    const box = fixture();
+    box.store.db.exec("CREATE TRIGGER broken BEFORE UPDATE ON outbox BEGIN SELECT RAISE(ABORT, 'secret-text'); END");
+    box.send("secret-text");
+    await box.settle();
+    box.store.db.exec("DROP TRIGGER broken");
+    await box.settle(MINUTE);
+    expect(box.texts()).toEqual(["secret-text"]);
+    expect(box.logged.length).toBeGreaterThan(0);
+    expect(box.logged.join()).not.toContain("secret-text");
+  });
+});
+
+describe("when it does not go", () => {
+  it("waits as long as the service says, and those behind it too", async () => {
+    const box = fixture();
+    box.answers.push({ is: "later", afterMs: 5 * MINUTE });
+    box.send("one");
+    box.send("two");
+    await box.settle(5 * MINUTE - 1);
+    expect(box.texts()).toEqual(["one"]);
+    await box.settle(1);
+    expect(box.texts()).toEqual(["one", "one", "two"]);
+    expect(box.sent[1]!.id).toBe(box.sent[0]!.id);
+  });
+
+  it("gives up after six tries, says why, and lets the next go", async () => {
+    const box = fixture();
+    for (let n = 0; n < 6; n++) box.answers.push({ is: "later", afterMs: 1 });
+    box.send("one");
+    box.send("two");
+    await box.settle(60 * MINUTE);
+    expect(box.texts()).toEqual([...Array.from({ length: 6 }, () => "one"), "two"]);
+    expect(box.whys()).toEqual(["too-many", "sent"]);
+  });
+
+  it("is over at once when the service refuses", async () => {
+    const box = fixture();
+    box.answers.push({ is: "refused", why: "window" });
+    box.send("one");
+    await box.settle(60 * MINUTE);
+    expect(box.sent).toHaveLength(1);
+    expect(box.whys()).toEqual(["window"]);
+  });
+
+  it.each([["reply", 2], ["question", 2], ["notice", 2], ["notify-user", 1], ["to-contact", 1]] as const)("in doubt, a %s is tried %i time(s)", async (purpose: Purpose, times) => {
+    const box = fixture({ can: { ...PROFILES.replies, starts: "free" } });
+    for (let n = 0; n < 6; n++) box.answers.push({ is: "unknown" });
+    box.send("one", { purpose });
+    await box.settle(60 * MINUTE);
+    expect(box.sent).toHaveLength(times);
+    expect(box.whys()).toEqual(["in-doubt"]);
+  });
+
+  it("in doubt, where the same id never doubles, is tried like any other, with that id", async () => {
+    const box = fixture({ can: PROFILES.free });
+    for (let n = 0; n < 6; n++) box.answers.push({ is: "unknown" });
+    box.send("one", { purpose: "notify-user" });
+    await box.settle(60 * MINUTE);
+    expect(box.sent).toHaveLength(6);
+    expect(new Set(box.sent.map(({ id }) => id)).size).toBe(1);
+  });
+
+  it("counts a stop of the server while sending as a doubt", async () => {
+    for (const [purpose, sent] of [["reply", 2], ["notify-user", 1]] as const) {
+      const box = fixture();
+      box.answers.push(new Promise(() => {}));
+      box.send("one", { purpose });
+      await box.settle();
+      box.restart();
+      await box.settle(60 * MINUTE);
+      expect(box.sent, purpose).toHaveLength(sent);
+      expect(box.whys(), purpose).toEqual([sent === 2 ? "sent" : "in-doubt"]);
+    }
+  });
+
+  it("does not send again the parts that went", async () => {
+    const box = fixture({ can: { ...PROFILES.replies, text: { max: 20, style: "plain" } } });
+    box.answers.push({ is: "sent", id: "a" }, { is: "later", afterMs: 1 });
+    box.send("the first part\n\nthe second part");
+    await box.settle();
+    box.restart();
+    await box.settle(MINUTE);
+    expect(box.texts()).toEqual(["the first part", "the second part", "the second part"]);
+    expect(new Set(box.sent.map(({ id }) => id)).size).toBe(2);
+    expect(box.whys()).toEqual(["sent"]);
+  });
+});
+
+describe("the signature", () => {
+  it("is there only with two bots or more on the channel, as it is when the message leaves", async () => {
+    const box = fixture();
+    box.send("one");
+    await box.settle();
+    box.answers.push({ is: "later", afterMs: 1 });
+    box.send("two");
+    await box.settle();
+    box.now.links = [box.link("orders"), box.link("press")];
+    await box.settle(MINUTE);
+    expect(box.texts()).toEqual(["one", "two", "**Bot orders**\ntwo"]);
+  });
+
+  it("is not on what the server says", async () => {
+    const box = fixture();
+    box.now.links = [box.link("orders"), box.link("press")];
+    box.send("wait", { purpose: "notice" });
+    await box.settle();
+    expect(box.texts()).toEqual(["wait"]);
+  });
+
+  it("is a name with no mark and no second line in it", () => {
+    const messengers = { linksOf: () => [{ to: { bot: "a" } }, { to: { own: true } }] as MessengerLink[], linkFor: () => ({}) as MessengerLink };
+    expect(signatureOf({ messengers, nameOf: () => "*Or_ders*\n`x`" }, "c", "a")).toBe("Orders x");
+    expect(signatureOf({ messengers: { ...messengers, linkFor: () => null }, nameOf: () => "A" }, "c", "a"), "a bot that serves no more does not count").toBeNull();
+  });
+});
+
+it("forgets what left thirty days before, and never what waits", async () => {
+  const box = fixture();
+  box.send("gone");
+  await box.settle();
+  box.now.up = false;
+  box.send("waits");
+  await box.settle();
+  vi.setSystemTime(Date.now() + 31 * DAY);
+  box.restart();
+  expect(box.store.db.prepare("SELECT count(*) AS n FROM outbox").get()!.n).toBe(1);
+  expect(box.left()).toBe(1);
+});
+
+it("says what the server says in the language of who reads it, a stranger included", async () => {
+  const box = fixture(), notices = createNotices({ enqueue: box.outbox.enqueue, personIn: (conversation) => conversation === box.lia ? "lia" : null, language: (person) => person === "lia" ? "pt-br" : "en" });
+  for (const what of ["offered", "linked", "taken", "limit", "refused"] as const) notices.say(box.lia, what);
+  notices.say(box.eve, "refused");
+  notices.waiting(box.lia, "orders");
+  await box.settle();
+  expect(box.sent).toHaveLength(7);
+  expect(new Set(box.texts()).size).toBe(7);
+  for (const text of box.texts()) expect(text).not.toMatch(/server\.|\{/);
+});
