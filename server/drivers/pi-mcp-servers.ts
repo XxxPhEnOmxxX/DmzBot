@@ -46,10 +46,11 @@ export function buildMcpServers(turn: SendTurnInput): Record<string, unknown> | 
   if (turn.integrations?.composio) servers.composio = { ...turn.integrations.composio }; if (turn.integrations?.composioOwn) servers[OWN_APPS_SERVER] = { ...turn.integrations.composioOwn };
   if (turn.integrations?.localComputer) {
     const local = turn.integrations.localComputer;
-    // Security: only a computer served by the harness proxy passes a route where the mandate decides. One mounted
-    // straight into pi has no such door, so in a turn marked so its other tools ask first (pi-mcp-extension.ts).
+    // Its tools other than the looks ask first (pi-mcp-extension.ts): a person who watches the turn, and in a turn
+    // marked so the server. Security: there only a computer served by the harness proxy passes a route where the
+    // mandate decides, so one mounted straight into pi is the one that has to ask.
     servers.computer = { command: local.command, args: local.args, env: local.env,
-      ...(turn.nativeAsks && !local.env?.DMZ_HARNESS_URL ? { looks: [...COMPUTER_READS] } : {}) };
+      ...(turn.watched || (turn.nativeAsks && !local.env?.DMZ_HARNESS_URL) ? { looks: [...COMPUTER_READS] } : {}) };
   }
   if (turn.integrations?.agents) servers.agents = { ...turn.integrations.agents };
   if (turn.integrations?.dweb) {

@@ -32,7 +32,7 @@ import { fetchPiModels, PI_DRIVER_KIND, PI_EFFORT_LEVELS, PI_NEGOTIATE_FRAME, pi
 import { planPiLaunch, piScopeReadyPath, type PiLaunch } from "./pi-launch.ts";
 import { PiProcess, PiRpcRefusalError, type PiEvent, type PiTurnLink } from "./pi-process.ts";
 import { piTurnMessage } from "./pi-prompt.ts";
-import { readPiPromptImages } from "./pi-rpc.ts";
+import { piConfirmSummary, readPiPromptImages } from "./pi-rpc.ts";
 import { piMessageUsage, PiRunUsage, type TurnUsage } from "./pi-usage.ts";
 import { piWarmProcesses } from "./pi-warm.ts";
 import { appendNative } from "./native.ts";
@@ -349,7 +349,8 @@ export const PiDriver: ProviderDriver<PiConfig> = {
               const isQuestion = isSelect || evt.method === "input";
               const selectOptions: string[] = isSelect && Array.isArray(evt.options)
                 ? evt.options.filter((option): option is string => typeof option === "string") : [];
-              const summary = String(evt.title ?? (isQuestion ? "pi has a question" : "pi wants confirmation")).slice(0, isQuestion ? MAX_QUESTION_TEXT : 200);
+              const summary = isQuestion ? String(evt.title ?? "pi has a question").slice(0, MAX_QUESTION_TEXT)
+                : piConfirmSummary(String(evt.title ?? "pi wants confirmation"), evt.message);
               const question = isSelect
                 ? (parseAskQuestions({
                     questions: [{ question: summary, options: selectOptions }],

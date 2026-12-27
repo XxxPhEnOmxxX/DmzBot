@@ -1,8 +1,8 @@
 # Plano — Demanda com ciclo de vida, despertar pelo servidor e quadros (2026-12-27-81)
 
-**Aprovado pelo Chefe em 2026-12-27, por delegação do usuário** ([decisão](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md)). **Reserva:** a U1 da spec, que emenda uma ADR aceita, aguarda o usuário. Até a resposta, o P6 e o que depende dele (P8 e P10 a P15) ficam bloqueados. P1 a P5 e P7 estão liberados, conforme as dependências da 82 e da 85. O P9 não depende do P6, mas ainda não foi liberado.
+**Aprovado pelo Chefe em 2026-12-27, por delegação do usuário** ([decisão](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md)). A U1 da spec foi decidida no mesmo dia, depois da resposta do usuário, e nenhum passo fica bloqueado por ela. P1 a P8 e P10 a P15 estão liberados, conforme as dependências entre os passos, da 82 e da 85. O P9 não depende do P6, mas ainda não foi liberado.
 
-Mudança [2026-12-27-81](../../../changes/registro/2026-12-27-81.md). Spec: [2026-12-27-demandas-e-despertar](../specs/2026-12-27-demandas-e-despertar.md). ADR: [0036](../../../architecture/decisions/0036-demanda-retomada-pelo-servidor.md), proposta. Segue as decisões U2 a U5 da spec e a recomendação da U1; o fim deste plano diz quais passos mudam se a resposta for outra.
+Mudança [2026-12-27-81](../../../changes/registro/2026-12-27-81.md). Spec: [2026-12-27-demandas-e-despertar](../specs/2026-12-27-demandas-e-despertar.md). ADR: [0036](../../../architecture/decisions/0036-demanda-retomada-pelo-servidor.md), aceita. Segue as decisões U1 a U5 da spec; o fim deste plano diz quais passos mudam se uma delas for revista.
 
 **Objetivo:** todo pedido vira uma demanda que o servidor faz o bot retomar, com quadros que são visões de um registro só.
 
@@ -175,7 +175,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Git:** commits locais por passo; push e PR conforme o `AGENTS.md`.
 - **Se for preciso voltar:** desligar `features.singleLine` para tudo; as tabelas ficam, sem uso.
 
-## O que muda se a resposta for outra
+## O que muda se uma decisão for revista
 
 | Pergunta da spec | Passos afetados |
 | --- | --- |
