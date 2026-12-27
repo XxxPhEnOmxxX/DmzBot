@@ -32,10 +32,8 @@ export function createAsks({ db, transaction, seal, open }: Pick<MessengerDb, "d
         .run(thread, request, conversation, bot, Date.now(), seal("ask", place(thread, request), JSON.stringify({ message, person })));
     },
     openIn,
-    /** The one whose turn it is, opened if none was. */
+    /** The one whose turn it is, opened if none was: the oldest, which is the open one while there is one. */
     next: (conversation: string): Ask | null => transaction(() => {
-      const current = openIn(conversation);
-      if (current) return current;
       db.prepare("UPDATE asks SET state = 'open' WHERE number = (SELECT min(number) FROM asks WHERE conversation = ?)").run(conversation);
       return openIn(conversation);
     }),
