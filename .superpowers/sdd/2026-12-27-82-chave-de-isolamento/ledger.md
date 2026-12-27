@@ -86,3 +86,37 @@ Branch `dev/2026-12-27-82-operador`. O P13 passou para a exec-82c.
 - P6: a troca aceita só a sessão da própria pessoa; token de script e turno de bot recebem 404.
 - P6: a resposta traz `connectable`, os bots com ligação ativa que podem ser escolhidos, para a tela do P14.
 - P6: apagar um bot tira as concessões dele e as que ele tinha em outros, com registro.
+
+## Passos da exec-82d (P12, P11)
+
+Branch `dev/2026-12-27-82-procedimento`. O P11 espera o P8.
+
+| Passo | Estado | Teste que falhou primeiro |
+| --- | --- | --- |
+| P12 | feito | `server/work-lines/{key-guard,procedure}.test.ts` (módulos ausentes). Os testes de `line-review`, `line-undo` e `line-writes` e o e2e foram escritos depois do código; não houve execução vermelha deles |
+
+### Emenda aprovada pelo Chefe em 2026-12-27, por delegação
+
+- `propose_team_memory` recusada em toda linha.
+- `skill_manage` e `propose_profile` recusadas em linha `contact` e `group`, mantidas em `item`.
+- `POST /api/threads/:id/undo` aberto ao operador só para o recibo de skill que a revisão aplicou numa linha; 404 no resto; auditoria `agents.line-skill-undone` antes de desfazer.
+
+### Decisões dentro do plano
+
+- P12: `procedureOf` recebe as mensagens da conversa, e não o `id` dela, para o módulo não depender do servidor. Quem lê a conversa é `server/host/line-review.ts`.
+- P12: o nome de uma ferramenta que nunca funcionou na sessão não é repetido, porque pode ser um nome inventado a partir do texto lido. O título que é um comando vira `shell`.
+- P12: a ação só aparece quando está na lista da própria ferramenta, é uma chamada de app conectado ou é uma skill do bot. O código de erro sai de formas fechadas (saída, HTTP 4xx e 5xx, códigos do sistema, tempo esgotado).
+- P12: `memory-layers.ts` não mudou: `memory-write-policy.ts` já fecha as conversas de assunto. O que faltava era a memória comum, fechada em `line-writes.ts`.
+- P12: o pedido de revisão escrito na conversa (`/refine`) não conta numa linha, e o foco dele não chega ao modelo. Só conta a ferramenta que falhou e depois funcionou.
+- P12: a cadência segue a das rotinas: uma revisão por dia por canal. Linha aberta sem canal conta por bot.
+- P12: com o registro das linhas ilegível, nada é revisado; nunca se cai na transcrição inteira.
+- P12: a guarda compara a chave pelos campos que o assunto do canal usa. Se eles não são conhecidos, vale todo valor do evento. O que já estava nas instruções ou na skill pode ficar.
+- P12: skill nova que nasce de uma linha não vai sozinha para a biblioteca, mesmo com o compartilhamento automático.
+- P12: a montagem da revisão saiu de `server/index.ts` para `server/host/skill-review-host.ts`.
+
+### Achados fora do passo
+
+- Mudança proposta pela revisão em skill compartilhada da biblioteca não vira cartão: `stageSkillWrite` só aceita skill do próprio bot, e a proposta é recusada. Já era assim nas rotinas. Numa linha, o efeito é que essa skill não muda.
+- Em linha `item` com mandato de gravar, `propose_profile` ainda pode levar às instruções do bot o que veio num evento, e a revisão lê as instruções. É consequência de manter `item` como está na emenda.
+- `workflow_edit` ainda pode mudar um fluxo a partir de um turno de linha `contact` ou `group`; a emenda não o cita.
+- Rodando como root, 7 testes de `skill-library` e `skill-rename-recovery` falham porque `chmod 0500` não vale para root; um de `skill-wrap-api` falha com `TMPDIR` longo, que corta a mensagem.

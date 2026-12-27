@@ -110,6 +110,13 @@ Só procedimento, de linha de qualquer origem: o que o bot **fez** pode virar pr
 
 Linhas `contact` e `group` também alimentam a revisão, porque ela não recebe mensagens. Continuam sem alimentar memória de pessoa nem a memória comum: o que veio de um contato ou grupo só fica nas notas da própria linha (L2).
 
+**Emenda de 2026-12-27** (aprovada pelo Chefe, por delegação do usuário): a mesma regra vale dentro do próprio turno da linha, e não só para a revisão.
+
+- **Memória comum:** nenhuma linha, de origem alguma, grava nem apaga memória da organização (`propose_team_memory`).
+- **Skills e instruções do bot:** em linha `contact` e `group`, `skill_manage` e `propose_profile` são recusadas. Em linha `item` continuam como estão, porque quem configurou o canal deu o mandato.
+- **A recusa** diz o motivo ao bot em uma frase, com `errorKey`, para ele não insistir.
+- **Desfazer pelo operador:** `POST /api/threads/:id/undo` aceita o operador que não lê a conversa ou não edita o bot, só para o recibo da skill que a revisão aplicou sozinha naquela linha. Qualquer outro caso é 404. A auditoria (`agents.line-skill-undone`) é gravada antes de desfazer; sem ela, nada é desfeito.
+
 ### 7. Capacidade (R6 Q5)
 
 O limite passa de 16 para 20 sessões simultâneas por bot. O excedente espera por urgência, depois prazo, depois chegada; a 81 preenche urgência e prazo. Quem espera há mais de uma hora sobe para urgente, para nada ficar para trás. Com a porta de memória ligada, a máquina continua decidindo quantas cabem. **A resposta de conversa não entra nessa fila (I7).** Ficam fora da conta a conversa principal da pessoa, a mensagem de um contato ou grupo e a sessão curta de `answer`, em qualquer linha. A conta é das sessões de trabalho. Só a porta de memória da máquina ainda pode segurar uma resposta.
