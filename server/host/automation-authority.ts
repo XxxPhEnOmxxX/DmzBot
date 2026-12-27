@@ -26,6 +26,8 @@ export interface AutomationSource {
   resume(id: string): void | false;
   /** Drops the runs that did not start of an item that is already off. */
   cancelQueued(id: string): void;
+  /** Ends the runs already at work for the item, whichever source it is of: only the queue that holds runs has this. */
+  stopRunning?(id: string): void;
   runs?(): ReadonlyArray<{ id: string; routineId: string }>;
 }
 
@@ -105,6 +107,8 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
         source.pause(item.id, reason);
         if (news) paused.push(news);
       }
+      // Its turns act for a person who may not have them now, on or off.
+      for (const one of sources) one.stopRunning?.(item.id);
     } else if (item.pausedReason && item.pausedReason !== "no-author") {
       if (source.resume(item.id) === false) return;
       report?.({ type: "resumed", items: [about(source.kind, item)] });
