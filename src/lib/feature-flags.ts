@@ -1,7 +1,7 @@
 import { t } from "./i18n";
 
 export interface FeatureFlagConfig {
-  features?: { skillAuthoring?: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; continueAfterLimit?: boolean; skillsLibrary?: boolean; shareLearnedSkills?: "off" | "ask" | "auto"; roomMemoryCapture?: boolean; savedSteps?: boolean; savedStepsHere?: boolean; skillBurger?: boolean; threadTabs?: boolean; roomFeed?: boolean; roomFeedSince?: number; suggestedReplies?: boolean; promotions?: boolean; allPlaces?: boolean; placesWorkTogether?: boolean; moveBetweenPlaces?: boolean };
+  features?: { singleLine?: boolean; skillAuthoring?: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; sharedComputers?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; continueAfterLimit?: boolean; skillsLibrary?: boolean; shareLearnedSkills?: "off" | "ask" | "auto"; roomMemoryCapture?: boolean; savedSteps?: boolean; savedStepsHere?: boolean; skillBurger?: boolean; threadTabs?: boolean; roomFeed?: boolean; roomFeedSince?: number; suggestedReplies?: boolean; promotions?: boolean; allPlaces?: boolean; placesWorkTogether?: boolean; moveBetweenPlaces?: boolean };
   browserEngine?: { kind: "engine" | "unavailable"; reason?: string; installable?: boolean; installing?: boolean; installError?: string };
 }
 
@@ -122,6 +122,11 @@ export function allPlacesEnabled(config: FeatureFlagConfig | null | undefined): 
  * commands on which). Needs the one list too, which is what proves a server is theirs. */
 export function placesWorkTogetherEnabled(config: FeatureFlagConfig | null | undefined): boolean {
   return config?.features?.allPlaces === true && config.features.placesWorkTogether === true;
+}
+
+/** One conversation in front of all of a bot's work, and what only makes sense with it. Off until the home that shows it. */
+export function singleLineEnabled(config: FeatureFlagConfig | null | undefined): boolean {
+  return config?.features?.singleLine === true;
 }
 
 export function threadTabsEnabled(config: FeatureFlagConfig | null | undefined): boolean {
