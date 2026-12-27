@@ -9,7 +9,7 @@ import { ipPrefix } from "./devices.ts";
 import { renderMail } from "./mail-templates.ts";
 import { asciiDomain, inviteDomain } from "./onboarding.ts";
 import { authorityOf, mayActOn, mayAssign, mayEdit, peopleWith } from "./delegation.ts";
-import { changePerson, getPerson, isOwner, PeopleError, refusalOn, type PeopleRefusal } from "./people.ts";
+import { changePerson, getPerson, isOwner, PeopleError, refusalOn, revokeScriptTokens, type PeopleRefusal } from "./people.ts";
 import { changeProfile, createProfile, deleteProfile, getProfile, listProfiles, ProfileError, type ProfileRefusal } from "./profiles.ts";
 import { endPersonSessions } from "./sessions.ts";
 import { describeSmtp, saveSmtp } from "./smtp-config.ts";
@@ -139,6 +139,7 @@ export function createAdministration(context: IdentityContext, env: NodeJS.Proce
         const refusal = refusalOn(db, adminId, personId);
         if (refusal === "above" || refusal === "self") return { status: refusal };
         const ended = endPersonSessions(db, personId, "session_revoked", now());
+        revokeScriptTokens(db, personId, now());
         audit("sessions.ended", personId, client, adminId);
         return { status: "done" as const, ended };
       });

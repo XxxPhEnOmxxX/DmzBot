@@ -154,12 +154,16 @@ describe("forgotten password", () => {
     expect(requireSensitive(db, session(owner), "token.create", clock.now())).toEqual({ status: "blocked", until: clock.now() + 24 * HOUR });
   });
 
-  it("can require a new password at the next entry, which ends the person's sessions", () => {
+  it("can require a new password at the next entry, which ends the person's sessions and script tokens", () => {
     const service = createRecovery(context());
     session(member);
+    addToken(member);
+    addToken(admin);
     expect(service.requirePasswordChange(admin.id, member.id, client)).toEqual({ status: "done" });
     expect(db.prepare("SELECT ip_prefix FROM audit WHERE event = 'password.change-required'").get()!.ip_prefix).toBe("203.0.113.0/24");
     expect(live()).toBe(0);
+    expect(openTokens()).toBe(1);
+    expect(db.prepare("SELECT revoked_at FROM script_tokens WHERE person_id = ?").get(member.id)!.revoked_at).toBe(clock.now());
     expect(db.prepare("SELECT must_change_password FROM people WHERE id = ?").get(member.id)!.must_change_password).toBe(1);
   });
 });

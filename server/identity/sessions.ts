@@ -133,7 +133,7 @@ export function createIdentityGate(db: DatabaseSync, now: () => number = Date.no
     scriptToken(token) {
       const row = db.prepare(`SELECT t.id, t.created_at AS createdAt, coalesce(t.last_used_at, t.created_at) AS lastSeenAt, t.expires_at AS expiresAt, t.permissions AS carried, ${PERSON}
         FROM script_tokens t JOIN people p ON p.id = t.person_id
-        WHERE t.token_hash = ? AND t.revoked_at IS NULL AND t.expires_at > ? AND p.state = 'active'`).get(hashOf(token), now());
+        WHERE t.token_hash = ? AND t.revoked_at IS NULL AND t.expires_at > ? AND p.state = 'active' AND p.must_change_password = 0`).get(hashOf(token), now());
       if (!row) return null;
       db.prepare("UPDATE script_tokens SET last_used_at = ? WHERE id = ? AND coalesce(last_used_at, 0) <= ?")
         .run(now(), String(row.id), now() - RENEW_EVERY_MS);
