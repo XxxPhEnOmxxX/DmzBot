@@ -6,6 +6,7 @@ import {
   readdirSync,
   rmSync,
   statSync,
+  symlinkSync,
   truncateSync,
   unlinkSync,
   utimesSync,
@@ -65,6 +66,7 @@ const {
   parseAudioRange,
   attachmentExistsAsync,
   openAttachment,
+  openStoredFile,
   readAttachment,
   readAttachmentAsync,
   sanitizeSharedFileName,
@@ -515,6 +517,16 @@ describe("readAttachment name lock", () => {
     expect(await attachmentExistsAsync("../config.json")).toBe(false);
     expect(await readAttachmentAsync("..%2F..%2Fconfig.json")).toBeNull();
     expect(await readAttachmentAsync("uuid.jpeg")).toBeNull();
+  });
+
+  it("openStoredFile opens any kind of file kept here, by its own name and nothing else", async () => {
+    const saved = await saveFile((async function* () { yield Buffer.from("%PDF"); })(), "note.pdf", "application/pdf"), name = saved.path.split("/").at(-1)!;
+    const found = openStoredFile(name)!, parts: Buffer[] = [];
+    expect(found.size).toBe(4);
+    for await (const part of found.stream()) parts.push(part as Buffer);
+    expect(Buffer.concat(parts).toString()).toBe("%PDF");
+    symlinkSync(saved.path, join(ATTACHMENTS_DIR, `00000000-0000-4000-8000-000000000001.pdf`));
+    for (const other of ["../config.json", "config.json", `x/${name}`, "00000000-0000-4000-8000-000000000001.pdf", "00000000-0000-4000-8000-000000000000.pdf"]) expect(openStoredFile(other), other).toBeNull();
   });
 
   it("openAttachment streams the whole file, and only the slice a ranged read asks for", async () => {

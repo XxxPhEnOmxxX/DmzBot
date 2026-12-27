@@ -14,7 +14,7 @@ const web = (id: string) => line(id, { role: "user", sendId: "web-0123456789abcd
 const last = (id: string, more: Partial<Message> = {}) => line(id, { turnId: "t", turnTerminal: true, ...more });
 
 let path: Message[], out: OutItem[], told: string[], sent: string[];
-const settle = (more: Partial<SettledReply> = {}) => createMessengerReply({
+const make = () => createMessengerReply({
   store: { activePath: () => path },
   conversationOf: (key) => ({ [KEY]: "talk", [OTHER]: "elsewhere" })[key] ?? null,
   personId: (key) => (key === ANA ? "ana" : null),
@@ -22,10 +22,29 @@ const settle = (more: Partial<SettledReply> = {}) => createMessengerReply({
   file: (at) => (at === "/gone" ? null : { ref: at.slice(1), bytes: 7 }),
   enqueue: (item) => { out.push(item); return "id"; },
   say: (conversation, bot, what) => { told.push(`${conversation} ${bot} ${what}`); },
-}).turnSettled({ bot: { id: "bot" }, threadId: "main", turnId: "t", stoppedByPerson: false, internal: false, ...more });
+});
+const turn = { bot: { id: "bot" }, threadId: "main", turnId: "t", stoppedByPerson: false, internal: false };
+const settle = (more: Partial<SettledReply> = {}) => make().turnSettled({ ...turn, ...more });
 const failed = (more: object = {}) => ({ ending: { stop: undefined, cause: "Error: secret path /x", interrupted: false, ...more } });
 
 beforeEach(() => { path = []; out = []; told = []; sent = []; });
+
+describe("the voice note made of an answer, which is ready after it", () => {
+  const note = { path: "/note", mime: "audio/mpeg" };
+  it("follows the answer to where it went, alone", () => {
+    path = [far("q"), last("Done.")];
+    make().noteLanded(turn, note);
+    expect(out).toEqual([{ conversation: "talk", purpose: "reply", bot: "bot", person: "ana", files: [{ ref: "note", bytes: 7, kind: "audio", name: "note", mime: "audio/mpeg" }], from: { thread: "main", message: "Done." } }]);
+  });
+
+  it("stays on the web when the answer did, and when the turn failed", () => {
+    path = [far("q"), web("w"), last("Done.")];
+    make().noteLanded(turn, note);
+    path = [far("q"), last("Half.")];
+    make().noteLanded({ ...turn, ...failed() }, note);
+    expect(out).toEqual([]);
+  });
+});
 
 describe("the answer of a turn", () => {
   it("leaves by the messenger the last message read came by: only the final text", () => {

@@ -1,7 +1,7 @@
 // Loaded with --import in fixtures when DMZ_TEST_SIMULATED_MESSENGER is a folder: another process plays the people of the
 // simulated messenger (server/messengers/drivers/simulated.ts) of the server under test. Each line {channel, news} of
 // <folder>/in.jsonl is written there once in each run of the server, and what the bots sent is kept in <folder>/out.jsonl,
-// one {channel, conversation, text, files} a line. Nothing of the module itself changes. A process that is not the server
+// one {channel, conversation, text, files, kinds} a line. A file of `news.media` brings its bytes in `base64`. Nothing of the module itself changes. A process that is not the server
 // loads it as a no-op, since it never loads the registry.
 import { registerHooks } from "node:module";
 
@@ -22,13 +22,14 @@ import { appendFileSync as testAppend, existsSync as testExists, readFileSync as
     const lines = testRead(folder + "/in.jsonl", "utf8").split("\\n").slice(0, -1);
     for (const line of lines.slice(read)) {
       const { channel, news } = JSON.parse(line);
-      simulated.service(channel).write(news);
+      const media = news.media?.map(({ base64, ...one }: { base64: string }) => ({ ...one, ref: simulated.service(channel).offer(Buffer.from(base64, "base64")) }));
+      simulated.service(channel).write({ ...news, ...(media ? { media } : {}) });
       if (!seen.has(channel)) seen.set(channel, 0);
     }
     read = lines.length;
     for (const [channel, had] of seen) {
       const sent = simulated.service(channel).sent();
-      for (const { conversation, text, media } of sent.slice(had)) testAppend(folder + "/out.jsonl", JSON.stringify({ channel, conversation, text, files: media ? [media.name] : [] }) + "\\n");
+      for (const { conversation, text, media } of sent.slice(had)) testAppend(folder + "/out.jsonl", JSON.stringify({ channel, conversation, text, files: media ? [media.name] : [], kinds: media ? [media.kind] : [] }) + "\\n");
       seen.set(channel, sent.length);
     }
   }, 50).unref();

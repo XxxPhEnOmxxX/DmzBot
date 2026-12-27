@@ -42,6 +42,16 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
   });
 
   return {
+    /** The voice note made of an answer, ready after it left: it goes where the answer went. */
+    noteLanded({ bot, threadId, turnId, stoppedByPerson, internal, ending }: SettledReply, note: { path: string; mime: string }): void {
+      if (!turnId || ending || stoppedByPerson || internal) return;
+      const path = deps.store.activePath(threadId), final = path.findLastIndex((line) => line.role === "bot" && line.kind === "text" && line.turnId === turnId);
+      const from = final < 0 ? null : asked(path.slice(0, final).findLast((line) => line.role === "user")), found = from && deps.file(note.path);
+      if (!from || !found) return;
+      const files: OutFile[] = [{ ...found, kind: "audio", name: basename(note.path), mime: note.mime }];
+      deps.enqueue({ conversation: from.conversation, purpose: "reply", bot: bot.id, person: from.person, files, from: { thread: threadId, message: path[final]!.id } });
+    },
+
     turnSettled({ bot, threadId, turnId, stoppedByPerson, internal, ending }: SettledReply): void {
       if (!turnId) return;
       const path = deps.store.activePath(threadId);

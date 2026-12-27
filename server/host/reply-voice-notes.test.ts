@@ -53,6 +53,14 @@ function harness(messages: Message[], cfg: AppConfig = { tts: { everyReply: true
 const bot = { id: "b1", name: "Bot" } as BotRecord;
 const reply = (text: string, extra: Partial<Message> = {}): Message => ({ id: "m1", at: 1, role: "bot", kind: "text", text, turnId: "t1", turnTerminal: true, ...extra });
 
+it("says which note landed on which turn, and nothing when none did", async () => {
+  const { deps } = harness([reply("Hi.")]), landed = vi.fn(), turn = { bot, threadId: "th", turnId: "t1", stoppedByPerson: false, internal: false };
+  await createReplyVoiceNotes({ ...deps, landed } as any).turnSettled(turn);
+  expect(landed.mock.calls).toEqual([[turn, { path: "/a/note.mp3", mime: "audio/mpeg" }]]);
+  await createReplyVoiceNotes({ ...deps, landed } as any).turnSettled(turn);
+  expect(landed).toHaveBeenCalledTimes(1);
+});
+
 it("skips a turn the person stopped, an internal or note-carrying turn and an empty reply", async () => {
   for (const [turn, messages] of [
     [{ stoppedByPerson: true, internal: false, ending: { stop: undefined, cause: "stopped", interrupted: true } }, [reply("Hi.")]],

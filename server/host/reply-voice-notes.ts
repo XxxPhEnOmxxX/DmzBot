@@ -43,6 +43,8 @@ export interface ReplyVoiceNoteDeps {
   save(bytes: Buffer, mime: string): { path: string; mime: string };
   remove(path: string): void;
   redact(text: string, botId?: string): string;
+  /** The note is on the turn's reply. */
+  landed?(turn: SettledTurn, note: { path: string; mime: string }): void;
   /** The language a line in this conversation is written in. */
   language(threadId: string): string | undefined;
 }
@@ -109,6 +111,7 @@ export function createReplyVoiceNotes(deps: ReplyVoiceNoteDeps) {
     if (lines().some(audio)) return deps.remove(saved.path);
     landTurnFiles(deps.store, { threadId: turn.threadId, turnId: turn.turnId }, [{ kind: "audio", path: saved.path, mime: saved.mime, text: deps.redact(words, turn.bot.id) }],
       (line) => deps.store.appendMessage(turn.threadId, line));
+    deps.landed?.(turn, saved);
   }
 
   return { turnSettled };

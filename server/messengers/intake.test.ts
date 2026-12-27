@@ -48,6 +48,26 @@ function fixture(more: Partial<IntakeDeps> = {}) {
   };
 }
 
+describe("a message that ends up nobody's", () => {
+  it("is said, for what was fetched for it to go: taken back while it waited, or with nobody left to answer", async () => {
+    const unwanted = vi.fn(), full = fixture({ unwanted, deliver: async () => { throw new Error("paused"); } }), one = message("a file");
+    await full.receive(one);
+    await full.settle();
+    expect(unwanted).not.toHaveBeenCalled();
+    await full.receive(after(one, { is: "delete" }));
+    await full.settle(MINUTE);
+    const key = full.store.refOf(`message/${full.store.db.prepare("SELECT id FROM conversations").get()!.id}`, one.id);
+    expect(unwanted.mock.calls).toEqual([[expect.any(String), [key]]]);
+    const two = message("another");
+    await full.receive(two);
+    await full.settle();
+    delete full.persons["id-lia"];
+    await full.settle(5 * MINUTE);
+    expect(unwanted).toHaveBeenCalledTimes(2);
+    expect(full.waiting()).toBe(0);
+  });
+});
+
 describe("what is received", () => {
   it("is delivered to who answers, in the name of who wrote, and then its content is gone", async () => {
     const { receive, settle, delivered, waiting, dir, store } = fixture(), one = message("the press stopped", { replyTo: "m0", media: [{ ref: "f1", kind: "image" }] });

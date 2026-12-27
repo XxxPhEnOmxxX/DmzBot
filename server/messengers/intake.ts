@@ -54,6 +54,8 @@ export interface IntakeDeps {
   brought(channel: string, sender: Sender, message: { text?: string; startToken?: string }): Brought;
   deliver: Deliver;
   notice(conversation: string, what: IntakeNotice): void;
+  /** These messages will not be delivered: what was fetched for them can go. Said before they are forgotten. */
+  unwanted?(conversation: string, keys: readonly string[]): void;
   log?(line: string): void;
 }
 
@@ -186,11 +188,14 @@ export function createIntake(deps: IntakeDeps) {
       notice(conversation, found.is);
     }
     const rows = entries.flatMap((entry) => entry.rows);
+    const taken = entries.flatMap(({ first, gone }) => (gone && first.news.is === "message" ? first.ref : []));
+    if (taken.length) deps.unwanted?.(conversation, taken);
     if (!left.length && !changes.length) return forget(rows);
 
     const person = who.linkedTo(channel, sender);
     const attend = attends({ channel, owner: place.owner as string | null }, person, left.map(({ text }) => text ?? "").join("\n"));
     if ("refuse" in attend) {
+      if (left.length) deps.unwanted?.(conversation, left.map(({ first }) => first.ref));
       forget(rows);
       if (left.length) refuse(conversation, contact);
       return;
