@@ -25,6 +25,22 @@ export interface OrgUnitView {
   coordinatorId?: string;
   /** This person may open the group\'s room. */
   room?: true;
+  /** Whom its blocked work goes to and how it gives out demands, for who manages it (2026-12-27-81). */
+  work?: GroupWorkView;
+}
+
+/** How a group gives out a demand with no owner: the least loaded, whoever waited longest, or the bots of its kind. */
+export type GroupWorkPick = "load" | "order" | "type";
+export interface GroupWorkType { type: string; bots: string[] }
+export interface GroupWorkView {
+  /** The group's own resource bot; null uses the one of the group above. */
+  bot: string | null;
+  /** The id of whom it turns to; null is who answers for the group. */
+  person: string | null;
+  pick: GroupWorkPick;
+  types: GroupWorkType[];
+  /** Whether the group has a way to a person, its own or from above. */
+  resource: boolean;
 }
 
 export interface OrgView {
@@ -55,7 +71,12 @@ export type OrgOperation =
   | { op: "set_group_context"; group: string; text: string; before?: string }
   /** `group` is where the bot goes, or "none" to take it out; `subgroups` opens it to the groups under that one. */
   | { op: "set_coordinator"; group: string; bot: string }
+  /** What is left out stays as it is; "none" clears `bot` or `person`. */
+  | { op: "set_group_work"; group: string; bot?: string; person?: string; pick?: GroupWorkPick; types?: GroupWorkType[] }
   | { op: "move_bot"; bot: string; group: string; subgroups?: boolean };
+
+/** Where a node of the Studio goes among those of its parent: right after `after`, or first. Ids as in `StudioNode`. */
+export interface ArrangeOperation { op: "arrange"; node: string; parent: string; after: string | null; side?: "left" | "right" | null }
 
 /** A bot's card about the groups: waiting for the yes of who asked, or the receipt of what applied at once. */
 export interface OrgRequestCard {
@@ -65,10 +86,12 @@ export interface OrgRequestCard {
   /** The key of the person who asked, the only one who answers or undoes. */
   person: string;
   reason: string;
-  operations: OrgOperation[];
+  operations: (OrgOperation | ArrangeOperation)[];
   /** What Undo runs, while the structure is still at `version`. */
-  undo?: OrgOperation[];
+  undo?: (OrgOperation | ArrangeOperation)[];
   version?: number;
+  /** The change it made, as `/api/studio/changes/:id/undo` takes it. */
+  change?: string;
   result?: { state: "applied" | "denied" | "failed"; error?: string };
 }
 

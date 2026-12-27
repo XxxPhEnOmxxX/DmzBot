@@ -2,7 +2,7 @@
 // write ask: identity.db and `server/atomic.ts`. Outside server mode nothing enters a request, so nothing is asked.
 import { AsyncLocalStorage } from "node:async_hooks";
 
-const requests = new AsyncLocalStorage<{ reads: boolean; route: string; purpose?: WritePurpose }>();
+const requests = new AsyncLocalStorage<{ reads: boolean; route: string; purpose?: WritePurpose; narrowed?: string }>();
 
 /** What a GET may write, each with why. */
 const ALLOWED: ReadonlyArray<{ write: RegExp; why: string }> = [
@@ -38,7 +38,7 @@ const AREAS = new Set(`
   browser-sites bursts caches calendar-calls capability-profiles check-backs cli-candidates cli-test cloud
   computers config connectors decider decisions decisions.csv desktop-viewer diagnostics email event-channels
   events external-agents files general-context groups health helpers identity images inbox instances internal keys limit-resets live
-  local-app-files local-apps logins mcp me media needs-you network-connectors notifications opencode org
+  local-app-files local-apps logins mcp me media messengers needs-you network-connectors notifications opencode org
   org-library owner-page-files page-files pair paused plan-usage postiz presence profile public-links
   published-apps published-pages resource-grants routine-runs routines search seats server
   settings setup-import share side-question skill-burger-draft skill-burger-summary
@@ -57,6 +57,25 @@ export const routeOf = (path: string) => path.split("/").map((part, at, all) =>
 export function enterRequest(method: string, path: string): void {
   requests.enterWith({ reads: method === "GET" || method === "HEAD", route: routeOf(path) });
 }
+
+/** From here to the end of this request, `person` holds nothing administrative but the trust in their bot: a turn asked
+ * for through a messenger is making it (spec 2026-12-27-84, D4). `until` is given what ends it. Security invariant: it
+ * throws where there is no request, since going on would leave them with everything. */
+export function narrowRequest(person: string, until: (end: () => void) => void): void {
+  const request = requests.getStore();
+  if (!request) throw new Error("no request to narrow");
+  request.narrowed = person;
+  until(() => { delete request.narrowed; });
+}
+
+/** Runs the server's own upkeep that a narrowed request set off (what a person's automations may do from now on), with
+ * what people really hold. Never for what the turn itself asked for. */
+export function withWholeAuthority<T>(work: () => T): T {
+  const request = requests.getStore();
+  return request?.narrowed === undefined ? work() : requests.run({ ...request, narrowed: undefined }, work);
+}
+
+export const narrowedHere = (person: string): boolean => requests.getStore()?.narrowed === person;
 
 /** Called before a write. `what` names the statement or the kind of file, never what goes into it. It throws where
  * `DMZ_GET_WRITES=throw`, as the tests set; elsewhere the write goes on and is logged once. */

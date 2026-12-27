@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { nameFromEmail } from "../../shared/bot-owner.ts";
 import { personKeyOf } from "../person-key.ts";
+import { enterRequest, narrowRequest } from "../request-context.ts";
 import { createPeopleDirectory } from "./people-directory.ts";
 import { createPerson, type Person } from "./people.ts";
 import { createProfile } from "./profiles.ts";
@@ -100,5 +101,32 @@ describe("the people of this server, for the other contexts", () => {
     expect(directory.canManageBots(personKeyOf(bia.id)), "after losing the permission").toBe(false);
     disable(owner);
     expect(directory.canManageBots(personKeyOf(owner.id)), "a disabled person has none").toBe(false);
+  });
+});
+
+describe("a request of a turn asked for through a messenger", () => {
+  it("has nothing of that person that asks for a code at sign-in, but the trust in their bot, and only while it lasts", async () => {
+    const directory = createPeopleDirectory(db), key = personKeyOf(carla.id), other = personKeyOf(owner.id), all = directory.permissionsOf(key)!;
+    expect(all.has("connectors.manage") && all.has("bots.trust")).toBe(true);
+    let close = () => {};
+    await Promise.resolve().then(async () => {
+      enterRequest("POST", "/api/internal/x");
+      narrowRequest(key, (ended) => { close = ended; });
+      await Promise.resolve();
+      const held = directory.permissionsOf(key)!;
+      expect(["connectors.manage", "bots.manage", "org.manage", "people.manage"].filter((one) => held.has(one as "bots.manage"))).toEqual([]);
+      expect(["bots.trust", "bots.create", "routines.create"].filter((one) => !held.has(one as "bots.trust"))).toEqual([]);
+      expect(directory.canManageBots(key)).toBe(false);
+      expect(directory.canManageBots(other), "someone else").toBe(true);
+      close();
+      expect(directory.canManageBots(key), "what goes on after the request").toBe(true);
+    });
+    expect(directory.permissionsOf(key)).toEqual(all);
+  });
+
+  it("is refused where there is no request to narrow", async () => {
+    const { AsyncResource } = await import("node:async_hooks");
+    const outside = new AsyncResource("outside");
+    expect(() => outside.runInAsyncScope(() => narrowRequest(personKeyOf(carla.id), () => {}))).toThrow();
   });
 });

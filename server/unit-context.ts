@@ -106,7 +106,7 @@ export function createUnitContexts(file: string = UNIT_CONTEXTS_FILE, historyFil
 
 export type UnitContexts = ReturnType<typeof createUnitContexts>;
 
-let source: { contexts: UnitContexts; units(): Units } | null = null;
+let source: { contexts: UnitContexts; units(): Units; /** What a bot is told of its group's resource bot (identity/unit-work.ts). */ workLine?(botId: string): string } | null = null;
 
 /** Set once by the server (host/org-setup-host.ts). */
 export function configureUnitContext(next: typeof source): void {
@@ -114,11 +114,11 @@ export function configureUnitContext(next: typeof source): void {
 }
 
 /** The shared text one bot reads: its groups', or for a bot in no group the server's General one. */
-export function teamContextPrompt(bot: { unitId?: string; defaultBot?: unknown }): string {
+export function teamContextPrompt(bot: { id?: string; unitId?: string; defaultBot?: unknown }): string {
   if (!bot.unitId) return generalContextPrompt();
   if (!source || bot.defaultBot) return "";
   try {
-    return source.contexts.prompt(source.units(), bot.unitId);
+    return source.contexts.prompt(source.units(), bot.unitId) + (bot.id === undefined ? "" : source.workLine?.(bot.id) ?? "");
   } catch (error) {
     console.warn(`[groups] The groups' context could not be read and was left out: ${(error as Error).message}`);
     return "";

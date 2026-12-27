@@ -2,7 +2,7 @@
 
 [Spec](../../../docs/contexts/integracoes-e-servicos/specs/2026-12-27-nucleo-do-modulo-de-canais.md) · [Plano](../../../docs/contexts/integracoes-e-servicos/plans/2026-12-27-nucleo-do-modulo-de-canais.md) · [ADR 0035](../../../docs/architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [registro](../../../docs/changes/registro/2026-12-27-84.md)
 
-## Passos da exec-84a (P1 a P5)
+## Passos da exec-84a (P1 a P7, primeira parte)
 
 Branch `dev/2026-12-27-84-contrato`.
 
@@ -13,6 +13,7 @@ Branch `dev/2026-12-27-84-contrato`.
 | P3 | feito | `server/identity/messengers.test.ts` (módulo ausente), `db.test.ts` (sem as tabelas, versão 9), `src/identity/audit-text.test.ts` (evento sem frase) e a versão fixada em `bot-operators.test.ts` e `resource-grants.test.ts` |
 | P4 | feito | `server/identity/messenger-people.test.ts`, `server/messengers/invites.test.ts` e `server/routes/my-messengers.test.ts` (módulos ausentes), a bateria da conexão (sem `link`), `mail-templates.test.ts` (três e-mails a mais) e `audit-text.test.ts`; depois, o convite que voltava a valer com a pessoa reativada. Treze defeitos plantados em cópias: doze derrubaram um teste na primeira vez, e o que passou (convite usado, reapresentado por outra conta da mesma pessoa) ganhou o teste dele |
 | P5 | feito | `server/messengers/{attend,intake}.test.ts` (módulos ausentes); depois, a mudança contada a um bot que nunca teve a mensagem e o nome que vira o texto. Onze defeitos plantados em cópias, cada um derrubou um teste |
+| P6 | feito | `server/messengers/{convert,gate,outbox}.test.ts` (módulos ausentes) e a guarda do envio em `core.guard.test.ts`; depois, a mensagem posta no instante em que a conversa termina, a conversa que parava após um erro próprio e textos feitos para demorar. Vinte e um defeitos plantados em cópias, cada um derrubou um teste |
 
 ### Decisões dentro do plano
 
@@ -59,14 +60,41 @@ Branch `dev/2026-12-27-84-contrato`.
 - P5: o contato é gravado também para quem é vinculado, porque é dele que sai o vínculo à mão e a hora da última recusa.
 - P5: `intake` não confere bloqueio. O P10 o põe no começo de `handle`, antes de código e convite.
 - P5: canal desligado com mensagem à espera ainda entrega; é a saída (P6) que segura a resposta.
+- P6: “seguram o envio” é falha definitiva, com motivo. Canal desligado por alguém falha; canal ligado e com a conexão caída espera. Religar um canal dias depois não solta respostas velhas.
+- P6: além da ordem da spec, a saída confere que a conversa ainda é da pessoa para quem se escreveu (`not-linked`) e que a ligação ainda aceita desconhecidos, quando quem lê é contato.
+- P6: aviso do servidor sem bot só exige canal ligado e que o administrador não tenha bloqueado. Sem isso, a recusa e o “código recebido” não sairiam, porque ainda não há quem atenda.
+- P6: pergunta e aviso contam como resposta na dúvida (repetem uma vez). Só o que o bot inicia não se repete.
+- P6: a conversão é guardada quando a mensagem começa a sair, e refeita enquanto nada dela saiu. Cada parte tem id próprio e é conferida de novo; a que já saiu não se repete.
+- P6: espera entre tentativas de 2, 6, 18, 54 e 162 segundos, ou o prazo do serviço, se maior.
+- P6: `convert(message, can, to)`: o `link` do plano veio junto da permissão de mídia, da assinatura e das palavras. `link: null` é quem não tem web, e recebe tudo em texto.
+- P6: tabela grande vira CSV; texto acima de três mensagens vira um `.md` com a resposta inteira, tabelas incluídas. Célula que uma planilha leria como fórmula ganha apóstrofo.
+- P6: o servidor traduz negrito, itálico, riscado, título e link para o estilo declarado pela conexão. A spec não diz quem faz; aqui, cada conexão nova não precisa refazer.
+- P6: imagem acima do limite de imagem vai como documento, se couber.
+- P6: o que saiu ou falhou fica 30 dias em `outbox`, sem conteúdo, como na entrada.
+- P6, para o P7: ligar `connectionOf`, `changed` do supervisor em `outbox.changed`, `notices.say` no `notice` da entrada, `webOf`, `fileOf`; na parada, chamar `outbox.close()` antes de `supervisor.stop()` e esperar as duas. O bloqueio do P10 usa em `blocks.ref` a mesma referência de `contacts.ref`.
 
-## Passo da exec-84b (P13)
+- P7, primeira parte: feito sem a 82. Vermelhos primeiro: `turn-actor`, `acting-person`, `people-directory`, `peer-provenance`, `automation-authority`, `internal-turn-gate`, `messenger-person` e `messenger-reply` (função ausente ou resposta errada). Treze defeitos plantados: dez caíram logo; dois sobreviveram e ganharam teste; o do servidor real caiu na prova de ponta a ponta. `turn-origin`, `messenger-host` e a prova de ponta a ponta foram escritos depois do código e nasceram verdes.
+- P7: o corte da D4 vale por pedido interno (`narrowRequest`), e não em `turn-authority.ts`, porque outras rotas leem as permissões da pessoa sem passar por ele. A conferência das automações da pessoa ignora o corte: sem isso, um turno do canal pausaria rotinas dela.
+- P7: o turno conta como vindo do canal se qualquer mensagem do canal o abriu ou entrou nele, e isso segue no que o continua e no trabalho repassado, também depois de reiniciar (`handed-people.json`, `messenger: true`).
+- P7: a recusa ao bot diz para mandar a pessoa à web, com o endereço, só para o que ela teria na web.
+- P7: até o P8, quem não está vinculado recebe a recusa mesmo em ligação que aceita desconhecidos.
+- P7: até o P9, arquivo recebido vira uma frase que diz que veio e não pôde ser aberto.
+- P7: bot pausado e reinício seguram a mensagem, a pausa com um aviso só; teto de gasto falha na hora; outro erro, na terceira tentativa.
+- P7: mudança ou exclusão depois de entregue vira uma linha de aviso na conversa, e nada se refaz.
+- P7: `messengers.db` ilegível deixa o módulo fechado, com o motivo no log e 503 nas rotas; o servidor segue.
+- P7: bot apagado fecha a conexão do canal que ficou sem ninguém. Teste vermelho em `messenger-host.test.ts`: a conexão seguia recebendo mensagens.
+- P7: `/api/messengers` faltava em `AREAS` de `server/request-context.ts` desde o P14, e `request-context.test.ts` ficava vermelho com a `main` junta.
+- P7, falta: a ligação do P14. As rotas exigem `block`, `unblock` e `forgetContact`, que são do P10; perguntado ao Chefe.
+- P7, em aberto: rotina criada num turno do canal roda depois com a autoridade inteira do autor. Decidir no P12, quando o cartão puder ser respondido pelo canal.
+
+## Passos da exec-84b (P13 e P14)
 
 Branch `dev/2026-12-27-84-supervisor`.
 
 | Passo | Estado | Teste que falhou primeiro |
 | --- | --- | --- |
 | P13 | feito | `server/messengers/{secrets,pairing,supervisor}.test.ts` e `server/host/messenger-outage.test.ts` (módulos ausentes); `person-inbox.test.ts` (sem `tellOnce` e `over`); `identity/messengers.test.ts` (sem `toTell`); depois, o relógio que ficava armado quando um canal caía junto com a parada do servidor. Dez defeitos plantados em cópias do supervisor derrubaram cada um o seu teste. |
+| P14 | feito | `server/messengers/operations.test.ts`, `server/studio/channels.test.ts` e `server/routes/messengers.test.ts` (módulos ausentes); depois, o fechamento da conexão que recebia argumentos a mais. Dezessete defeitos plantados em cópias derrubaram cada um o seu teste. |
 
 ### Decisões dentro do plano
 
@@ -83,3 +111,17 @@ Branch `dev/2026-12-27-84-supervisor`.
 - P13: a recusa depois do aviso de queda gera um aviso novo e encerra o anterior, porque pede outra ação da pessoa.
 - P13: “avisa uma vez” vale também depois de reiniciar o servidor e depois de a pessoa marcar o aviso como feito: a linha da caixa guarda de que se trata (`about`) até o canal voltar.
 - P13: recebe o aviso quem cadastrou, se ainda pode ver o canal; se não, quem administra canais e o vê. A spec diz “se essa pessoa não está ativa”; quem perdeu a permissão também não poderia agir. De canal pessoal com o dono desativado ninguém é avisado, porque a existência dele é só do dono.
+- P14: as sete operações são uma família própria do executor (`messengerFamily`), com `paths: ["screen"]`. O plano citava `OPERATION_PATHS`, mas aquela tabela é só das operações de grupo; cada família declara os seus caminhos, como a de arrumar já fazia. A spec lista sete nomes, e o plano dizia seis.
+- P14: cada operação vai sozinha na chamada e leva a `revision` que a pessoa viu (a política leva `was`). O desfazer guarda a revisão de depois da mudança: se alguém mexeu no canal desde então, é recusado como `stale`.
+- P14: a prévia roda a operação numa transação e a desfaz. Por isso ela mostra exatamente o que aplicar faria, com as mesmas recusas.
+- P14: ligar e desligar o canal, e os campos que não são segredo, ficam nas rotas `connect` e `disconnect`, junto da credencial. `change_channel` só muda nome, lugar e bot padrão.
+- P14: `Messengers.connect` é novo. Grava os campos e liga na mesma transação em que o supervisor confere a credencial, então campo errado não deixa o canal ligado sem conexão. Credencial nova em canal já ligado também gera auditoria e revisão.
+- P14: quem desfaz o fim de uma ligação que aceitava desconhecidos passa a responder pelo mandato (`mandateBy`), pela regra do P3.
+- P14: não têm desfazer: remover canal, a primeira ligação de um canal que ficou sem nenhuma, e a troca de padrão num canal que estava sem padrão. Desfazer a política não religa os canais que ela desligou, e a prévia diz isso.
+- P14: a prévia da política diz quantos canais pessoais desliga, e não quais, porque só o dono sabe do dele.
+- P14: bot fora da vista de quem pede responde como bot que não existe. Na leitura, a ligação com ele some; na rota, `hidden: true` avisa que há mais, sem contar.
+- P14: no Studio, a ligação “bot pessoal de quem escreve” é uma linha do canal para a empresa, do tipo `channel-own`, porque não há nó de um bot só. As seis permissões vêm sempre como itens, com `on`, `off` ou `unavailable` e o motivo.
+- P14: em `contacts`, o responsável do grupo vê nome e fim do telefone e que há vínculo, mas não de quem, para não saber de pessoas de outro grupo.
+- P14: `simulate` recusa o contato fictício que já esteja vinculado a outra pessoa; senão, quem administra o canal escreveria como ela. A rota só escreve: a resposta do bot é lida na linha.
+- P14: as rotas de bloquear, liberar e apagar contato chamam `block`, `unblock` e `forgetContact`, com as assinaturas do plano. Quem as cumpre é o P10. Pela rota, o motivo é sempre `admin`, e liberar não desfaz o pedido da própria pessoa.
+- P14: nada está ligado ao servidor. O P7 passa `messengers` a `createStudioHost`, monta `createMessengerRoutes` e dá `studioChanged` ao `changed` do supervisor.

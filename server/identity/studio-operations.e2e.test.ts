@@ -1,10 +1,16 @@
 // The Studio's operations on the real server in server mode (2026-12-27-85): previewed, applied with a yes and undone by
 // a person at the screen.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { studioViewSchema, type StudioView } from "../../shared/studio.ts";
+import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
+const folder = mkdtempSync(join(tmpdir(), "dmz-studio-operations-")), dump = join(folder, "spawn.json");
 let server: IdentityServer;
 let owner: string, rui: string, lia: string, pay: string, tax: string, bot: string;
 
@@ -23,7 +29,7 @@ const texts = (lines: { text: string }[]) => lines.map((line) => line.text).join
 const move = (group: string) => [{ op: "move_bot", bot, group }];
 
 beforeAll(async () => {
-  server = await startIdentityServer();
+  server = await startIdentityServer({ FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: join(folder, "release") });
   owner = server.ownerCookie();
   rui = server.cookieFor([]);
   lia = server.cookieFor([]);
@@ -39,7 +45,7 @@ beforeAll(async () => {
   }
   await ok(owner, "PUT", "/api/resource-grants/mcp/planilha", { scope: "bots", bots: [], groups: [pay] });
 }, 120_000);
-afterAll(async () => { await server?.stop(); });
+afterAll(async () => { await server?.stop(); await removeTempDir(folder); });
 
 describe("moving a bot from the screen", () => {
   it("shows the responsible what it gives and takes, waits for their yes, and is undone", async () => {
@@ -79,4 +85,108 @@ describe("arranging from the screen", () => {
     for (const cookie of [owner, lia]) expect(await order(cookie)).toEqual([[`unit:${tax}`, "left"], [`unit:${pay}`, undefined]]);
     await ok(rui, "POST", "/api/studio/apply", { operations: [{ op: "arrange", node: `bot:${bot}`, parent: `unit:${pay}`, after: null }] });
   });
+});
+
+describe("resources, tools left out and pauses from the screen", () => {
+  const apply = async (cookie: string, operation: object) => {
+    const { mark } = await ok(cookie, "POST", "/api/studio/preview", { operations: [operation] });
+    return ok(cookie, "POST", "/api/studio/apply", { operations: [operation], mark });
+  };
+  const tool = async (name: string) => (await studio(owner)).items.find((item) => item.holder === `bot:${bot}` && item.family === "mcp" && item.name === name);
+  const state = async (node: string) => (await studio(owner)).nodes.find((one) => one.id === node)?.state;
+
+  it("releases to a group, blocks in the bot without touching the release, and unblocks", async () => {
+    const release = { op: "release_resource", family: "mcp", name: "notas", node: `unit:${pay}` };
+    expect(await call(rui, "POST", "/api/studio/preview", { operations: [release] })).toMatchObject({ status: 403 });
+    expect(await call(owner, "POST", "/api/studio/apply", { operations: [release] })).toMatchObject({ status: 409, body: { code: "confirm" } });
+    expect(await call(owner, "POST", "/api/studio/apply", { operations: [release, ...move(tax)] })).toMatchObject({ status: 400, body: { code: "mixed" } });
+    await apply(owner, release);
+    expect((await tool("notas"))?.origin).toEqual({ kind: "inherited", from: `unit:${pay}` });
+
+    const block = { op: "set_bot_servers", bot, server: "notas", blocked: true };
+    await ok(rui, "POST", "/api/studio/apply", { operations: [block] });
+    expect((await tool("notas"))?.origin.kind).toBe("blocked");
+    expect((await tool("planilha"))?.origin.kind).toBe("inherited");
+    expect((await ok(owner, "GET", "/api/resource-grants")).grants["mcp:notas"].groups).toContain(pay);
+    await apply(rui, { ...block, blocked: false });
+    expect((await tool("notas"))?.origin.kind).toBe("inherited");
+    const rows = (await ok(owner, "GET", "/api/admin-activity")).entries as { action: string; changed?: string[] }[];
+    expect(rows.filter((row) => row.action === "bot.update" && row.changed?.includes("mcpServers"))).toHaveLength(2);
+  }, 60_000);
+
+  it("pauses a group, which shows on the bots below", async () => {
+    const pause = { op: "pause", node: `unit:${pay}`, paused: true };
+    expect(await call(lia, "POST", "/api/studio/apply", { operations: [pause] })).toMatchObject({ status: 403 });
+    const { change } = await ok(rui, "POST", "/api/studio/apply", { operations: [pause] });
+    expect([await state(`unit:${pay}`), await state(`bot:${bot}`)]).toEqual(["paused", "paused"]);
+    await ok(rui, "POST", `/api/studio/changes/${change}/undo`);
+    expect([await state(`unit:${pay}`), await state(`bot:${bot}`)]).toEqual([undefined, undefined]);
+  }, 60_000);
+});
+
+describe("the same operation by the screen and by the bot", () => {
+  /** The person's own DmzBot in a turn they asked for, and what it proposes there. */
+  async function turnOf(cookie: string, marker: string) {
+    const botId = ((await ok(cookie, "GET", "/api/bots")).bots as { id: string; defaultBot?: unknown }[]).find((one) => one.defaultBot)!.id;
+    const { threadId } = (await ok(cookie, "POST", `/api/bots/${botId}/tasks`, { title: marker })).task;
+    rmSync(dump, { force: true });
+    await ok(cookie, "POST", `/api/bots/${botId}/messages`, { text: marker, threadId });
+    let raw = "";
+    await vi.waitFor(() => {
+      raw = existsSync(dump) ? readFileSync(dump, "utf8") : "";
+      expect(raw).toContain(marker);
+      expect(raw).toContain("DMZ_COMMS_TOKEN");
+    }, { timeout: 30_000, interval: 100 });
+    const authorization = `Bearer ${JSON.parse(raw).mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN}`;
+    const propose = async (...org: object[]) => {
+      const { status, body } = await server.answer("POST", "/api/internal/team-setup-requests", undefined, { authorization }, { fromBotId: botId, fromThreadId: threadId, plan: { reason: "Asked", org } });
+      return { status, body: body as any };
+    };
+    return { botId, propose };
+  }
+  const stored = <T>(read: (db: DatabaseSync) => T): T => {
+    const db = new DatabaseSync(join(dirname(server.dumpPath), "identity.db"), { readOnly: true });
+    try { return read(db); } finally { db.close(); }
+  };
+  const lastChange = () => stored((db) => ({ ...db.prepare('SELECT "by", via, bot_id, operations, undo FROM org_changes ORDER BY rowid DESC LIMIT 1').get() })) as Record<string, string | null>;
+  const lastAudit = () => stored((db) => ({ ...db.prepare("SELECT * FROM audit ORDER BY rowid DESC LIMIT 1").get() })) as Record<string, unknown>;
+
+  it("leaves the same structure, change and audit, telling only the way it came", async () => {
+    const { botId, propose } = await turnOf(owner, "same operation");
+    const seen = async (by: "screen" | "bot", group: string) => {
+      const operation = { op: "change_group", group, label: "Loja", name: `Setor ${group.slice(0, 4)}` };
+      if (by === "screen") await ok(owner, "POST", "/api/studio/apply", { operations: [operation] });
+      else expect(await propose(operation)).toMatchObject({ status: 201, body: { applied: true } });
+      const unit = ((await ok(owner, "GET", "/api/org")).units as { id: string; label: string }[]).find((one) => one.id === group);
+      const { via, bot_id, ...change } = lastChange(), { actor, event, target, details } = lastAudit();
+      const plain = (value: unknown) => JSON.parse(JSON.stringify(value).replaceAll(group, "GROUP").replaceAll(group.slice(0, 4), "GROU"));
+      return { label: unit?.label, via, bot: bot_id, same: plain({ change, audit: { actor, event, target, details } }) };
+    };
+    const made = async () => (await ok(owner, "POST", "/api/org/units", { name: "Igual" })).unit.id as string;
+    const one = await made(), first = await seen("screen", one);
+    await ok(owner, "DELETE", `/api/org/units/${one}`);
+    const second = await seen("bot", await made());
+    expect([first.via, first.bot, second.via, second.bot]).toEqual(["screen", null, "bot", botId]);
+    expect([first.label, second.label]).toEqual(["Loja", "Loja"]);
+    expect(second.same).toEqual(first.same);
+  }, 90_000);
+
+  it("arranges for everyone, telling the open map", async () => {
+    const { propose } = await turnOf(owner, "arrange for me");
+    const stream = server.stream(lia);
+    await stream.waitFor((one) => one.event === "hello");
+    expect(await propose({ op: "arrange", node: `unit:${pay}`, parent: "company", side: "right" })).toMatchObject({ status: 201, body: { applied: true } });
+    await stream.waitFor((one) => one.event === "studio", 10_000);
+    stream.close();
+    expect((await studio(lia)).places.find((place) => place.node === `unit:${pay}`)).toMatchObject({ order: 0, side: "right" });
+    expect(lastChange()).toMatchObject({ via: "bot" });
+  }, 90_000);
+
+  it("is refused by both to who may not", async () => {
+    const { propose } = await turnOf(rui, "not mine to do");
+    for (const operation of [{ op: "create_group", name: "Sul" }, { op: "arrange", node: `unit:${pay}`, parent: "company", after: null }]) {
+      expect((await call(rui, "POST", "/api/studio/apply", { operations: [operation] })).status).toBe(403);
+      expect((await propose(operation)).status).toBe(403);
+    }
+  }, 90_000);
 });

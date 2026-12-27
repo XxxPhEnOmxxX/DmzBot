@@ -67,6 +67,10 @@ const TALK = {
   view: { gain: "server.studio.impact.peopleView", loss: "server.studio.impact.peopleNoView" },
 } as const;
 
+/** The bots of a line: the first few by name, and how many more. */
+export const namesOf = (names: readonly string[], say: Say): string => (names.length <= NAMED ? names.join(", ")
+  : say("server.studio.impact.more", { names: names.slice(0, NAMED).join(", "), count: names.length - NAMED }));
+
 const only = <T>(these: readonly T[], those: readonly T[]): T[] => these.filter((one) => !those.includes(one));
 
 export function createImpact<Bot extends ImpactBot>(deps: ImpactDeps<Bot>) {
@@ -181,11 +185,9 @@ export function createImpact<Bot extends ImpactBot>(deps: ImpactDeps<Bot>) {
         lines.set(key, line);
       }
     }
-    const who = (names: readonly string[]) => (names.length <= NAMED ? names.join(", ")
-      : say("server.studio.impact.more", { names: names.slice(0, NAMED).join(", "), count: names.length - NAMED }));
     const sorted = [...lines.values()].sort((a, b) => FAMILIES.indexOf(a.effect.family) - FAMILIES.indexOf(b.effect.family));
     const side = (gain: boolean) => sorted.filter(({ effect }) => effect.gain === gain)
-      .map(({ effect: { family, meaning, text }, bots }): ImpactLine => ({ family, meaning, text: text(who(bots)) }));
+      .map(({ effect: { family, meaning, text }, bots }): ImpactLine => ({ family, meaning, text: text(namesOf(bots, say)) }));
     return { gains: side(true), losses: side(false), hidden, stays: say("server.studio.impact.stays") };
   };
 }

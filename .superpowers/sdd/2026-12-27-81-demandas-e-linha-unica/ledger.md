@@ -50,3 +50,32 @@ Criada aqui, desligada, em commit próprio, a pedido do Chefe (2026-12-27): nem 
 - **`followUps` no contrato do cliente** (`WireBot`), como `checkWork`: é configuração do bot, e a tela poderá mostrá-la. O dono do bot muda, e a mudança entra na Atividade.
 - **`days`** tem no máximo um número por pergunta, de 1 a 30, e o último se repete. `max: 0` nunca pergunta.
 - **`src/locales`** ganha só a recusa da rota do bot. Os nomes das configurações da ferramenta não são traduzidos hoje, e o P4 não tem tela.
+
+### P3
+
+- **O gancho fica no registro das execuções**, não em `onBegin`/`onEnd` chamados à mão. `openDemandLifecycle(runtime).watch(store)` embrulha `insert` e `update`, e a demanda muda na mesma transação do Assignment. Assim cobre todo jeito de um turno acabar (fim, parada, prazo, reinício, recusa) sem tocar `server/runtime/runtime.ts`. O que os passos seguintes consomem: `demands`, `demandsOfTurn(thread)`, `goesOn(run, demand)` (ou `BeginTurnRequest.demand`), `wordsWritten`, `goalEnded`. Custa pouco se errado: é um embrulho.
+- **A demanda segue a execução e nunca a decide.** Se a transação da execução falha, não há demanda. Se só a demanda falha, ela volta sozinha ao ponto de antes, o nome do erro vai para o log (nunca o texto) e o turno segue.
+- **`demand_runs` guarda a execução e a conversa** (`run_id`, `thread_id`, `at`), não só a raiz: a filha roda na mesma raiz da mãe e precisa ser achada. Mudei a tabela sem migração porque nada na `main` abria esse registro.
+- **O que continua a mesma demanda:** a que o chamador indica, a da meta, a mesma mensagem tentada de novo após falha e a pergunta que ficou sem cartão vivo. Enquanto o cartão está aberto, mensagem nova é demanda nova: quem responde ao cartão é o cartão.
+- **Linha:** a da conversa, se ela for sessão. Senão `lineFor` com `source: ""`, sem label e sem abrir sessão: `room` com o id do grupo, `person` com a chave `p_…`. As chaves-marcador não têm linha. Combinado com a exec-82a. Sem linha não há demanda: caso de quem começa sem pessoa conhecida, das raízes de credencial (`standInRoots`) e do agente externo fora de uma sessão.
+- **Estado curto:** em sessão de trabalho, a resposta só fecha a demanda depois que o estado é escrito. Com algo em `pending` ela fica aberta e volta em 24 h. Essa espera vive na memória: um reinício no meio deixa a demanda aberta, e o P5 a revê.
+- **Fim da sessão:** `event-channel-thread.ts` ganha `workDone`, que encerra a sessão e a conversa do canal juntas. Só a sessão deixaria o próximo aviso cair numa conversa encerrada. Pergunta aberta do canal segura o fim. Rotina ainda ativa na conversa também: confere de novo em 1 s, e quem começou nesse meio-tempo encerra depois. Parada da pessoa encerra com `cancelled`.
+- **Prazo de 72 h, e espera desfeita pelo sistema** (cartão trocado, conversa arquivada): a execução acaba e a demanda continua esperando.
+- **Metas:** `goalCards.finish` avisa o fim. Uma meta cortada por reinício não passa por ali; a demanda fica aberta com a conferência de 24 h, para o P5.
+- **Aviso sem volta** (`reply: "none"`) liga por `related`, não `part`: quem avisou não espera.
+- **Motivo `accept`:** o P3 não o usa. Fica para o P6.
+- **Recado para o P7** (Chefe e exec-84a, 2026-12-27): a versão 11 do `identity.db` é da 81. O bloco da versão 10 em `server/identity/db.ts` termina sem `at = 10`: acrescentar. A versão está fixada em `db.test.ts`, `bot-operators.test.ts` e `resource-grants.test.ts`. Usar `IF NOT EXISTS`. Depende também da F10 da 85; o Chefe avisa.
+
+### P7
+
+- **Só com a chave ligada.** Com `features.singleLine` desligada, `set_group_work` é recusada pelos dois caminhos (`wrong-path`), e a visão do grupo, o Studio, a ferramenta de grupos e o prompt ficam como eram. A tabela é criada de todo modo, porque a versão do banco não depende da chave.
+- **Ferramenta de grupos:** o esquema das operações é resposta de `group_setup`, não catálogo. Por isso só muda quando o servidor manda `work` nos grupos, e nenhum golden de catálogo muda no P7.
+- **"Bot de fora do ramo"** é o que não está no grupo nem abaixo dele. O bot de recurso de um grupo de cima não se nomeia no de baixo: já vale por herança.
+- **O que vale é julgado na leitura.** Bot apagado, movido ou de pessoa, e pessoa desativada, deixam de contar sem nada escrito; se voltam, voltam a contar. Conta apagada vira "quem responde pelo grupo" (`ON DELETE SET NULL`). Arquivar o grupo apaga a linha.
+- **Sem pessoa nenhuma, não há recurso.** Se não há humano indicado nem quem responda pelo grupo ou por um acima, `resourceOf` dá `null` e o aviso aparece: um bot que não alcança ninguém não é saída. O tipo do plano (`person: string`) já pedia isso.
+- **Regra e tipos não se herdam:** o plano só prevê herança para o bot de recurso. Grupo sem regra usa a carga.
+- **Aviso `no-resource`:** sai no fim do plano inteiro, uma vez por grupo, para o grupo criado, o que recebe bot e o que tinha saída e a perdeu (bot tirado, grupo mudado de lugar). Vai em `warnings` e também em `lines`, que é o que o cartão e o recibo mostram. Na leitura do Studio, só quem gerencia vê, e só em grupo com bots.
+- **Sem pedido de confirmação.** Nomear o bot de recurso não dá alcance nem permissão; aplica na hora, com desfazer. O desfazer devolve o que valia, não um bot que já não contava.
+- **Privacidade:** a linha das instruções diz o bot e nunca a pessoa. O próprio bot de recurso recebe outra linha.
+- **Fora do P7:** a cópia de segurança da equipe (`server/team-backup-structure.ts`) não leva o bot de recurso nem a regra, e não há controle na tela. O plano não os prevê neste passo.
+- **O que os passos seguintes consomem:** `identity.unitWork.resourceOf(unitId)`, `rule(unitId)` e `workLine(botId)`.

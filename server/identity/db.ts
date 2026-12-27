@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { EVERYDAY_PERMISSIONS, PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { noteWrite } from "../request-context.ts";
 
-export const IDENTITY_SCHEMA_VERSION = 10;
+export const IDENTITY_SCHEMA_VERSION = 11;
 
 /** The schema of version 1, as the 07 shipped it. A new file is born with it and then migrated like an old one. */
 export const SCHEMA_V1 = `
@@ -376,6 +376,19 @@ CREATE TABLE IF NOT EXISTS person_email_proofs (
 `);
 }
 
+/** Version 10 to 11 (2026-12-27-81, ADR 0036): the resource bot of a group and how it gives out its demands. Additive. */
+function migrateToV11(db: DatabaseSync): void {
+  db.exec(`
+CREATE TABLE IF NOT EXISTS org_unit_work (
+  unit_id TEXT PRIMARY KEY REFERENCES org_units (id),
+  resource_bot_id TEXT CHECK (resource_bot_id <> ''),
+  resource_person_id TEXT REFERENCES people (id) ON DELETE SET NULL,
+  pick TEXT NOT NULL DEFAULT 'load' CHECK (pick IN ('load', 'order', 'type')),
+  types TEXT NOT NULL DEFAULT '[]'
+);
+`);
+}
+
 /** The administrative permissions as they stood before `org.manage`: whoever held all of them runs the server. */
 const ADMINISTRATIVE_BEFORE_V5 = [
   "people.manage", "profiles.manage", "security.manage", "audit.view", "agents.network", "providers.manage",
@@ -551,6 +564,15 @@ export function openIdentityDb(dataDir: string): DatabaseSync {
           throw new Error(`identity.db could not be upgraded to schema 10 (${file}); it stays at schema 9: ${error instanceof Error ? error.message : String(error)}`);
         }
         db.exec("PRAGMA user_version = 10");
+        at = 10;
+      }
+      if (at === 10) {
+        try {
+          migrateToV11(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 11 (${file}); it stays at schema 10: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 11");
       }
     });
     guardWrites(db);

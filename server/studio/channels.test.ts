@@ -1,0 +1,141 @@
+import { afterEach, describe, expect, it } from "vitest";
+
+import type { Permission } from "../../shared/identity/permissions.ts";
+import { MESSENGER_PERMISSIONS } from "../../shared/messengers.ts";
+import { studioViewSchema } from "../../shared/studio.ts";
+import { createMessengers } from "../identity/messengers.ts";
+import { createOrg } from "../identity/org.ts";
+import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
+import { personKeyOf } from "../person-key.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import { readChannels, type ChannelsDeps } from "./channels.ts";
+import type { StudioViewer } from "./structure.ts";
+import { studioView, type StudioDeps } from "./view.ts";
+
+const closes: (() => void)[] = [];
+afterEach(() => { for (const close of closes.splice(0)) close(); });
+
+function fixture() {
+  const { db, close } = temporaryIdentity();
+  closes.push(close);
+  const [admin, gina, lia] = [["admin@acme.test", "admin"], ["gina@acme.test", "member"], ["lia@acme.test", "member"]].map(([email, profile]) => activePerson(db, email!, profile!).id) as [string, string, string];
+  const org = createOrg(db), desk = org.createUnit(admin, { name: "Desk" }).id, other = org.createUnit(admin, { name: "Other" }).id;
+  org.setPerson(admin, desk, gina, "responsible");
+  const bots: Record<string, { name: string; owner: string | null; own: boolean }> = { quotes: { name: "Quotes", owner: null, own: false }, deliveries: { name: "Deliveries", owner: null, own: false }, "of-lia": { name: "Lia's", owner: lia, own: true } };
+  const messengers = createMessengers(db, org.read), gaps = { "write-contact": "cannot-start" } as const;
+  messengers.judgeWith({ bot: (id) => bots[id] ?? null, ownBotOf: () => "of-lia", gaps: () => gaps });
+  const states = new Map<string, string>(), ids = new Map([admin, gina, lia].map((id) => [personKeyOf(id), id]));
+  const deps: ChannelsDeps = { messengers, stateOf: (id) => states.get(id) ?? "off", gaps: () => gaps, ownerOf: (bot) => bots[bot]?.owner ?? null, personId: (key) => ids.get(key)! };
+  const viewer = (id: string, ...permissions: Permission[]): StudioViewer => ({
+    person: personKeyOf(id), auth: { kind: "session", session: { id: "s", userId: id }, principal: { permissions: new Set(permissions) } } as unknown as RequestAuth, visible: {} as StudioViewer["visible"],
+  });
+  const ANA = viewer(admin, "connectors.manage", "connections.own"), GINA = viewer(gina, "connections.own"), LIA = viewer(lia, "connections.own");
+  const all = new Set(["company", `unit:${desk}`, `unit:${other}`, "bot:quotes", "bot:deliveries", "bot:of-lia"]);
+  const read = (who: StudioViewer, present: ReadonlySet<string> = all) => readChannels(who, deps, present);
+  const add = (place: Parameters<typeof messengers.add>[1]["place"], name = "Front desk") => messengers.add(admin, { kind: "simulated", name, place, default: { bot: "quotes" } });
+  const personal = () => messengers.add(lia, { kind: "simulated", name: "Mine", place: { at: "bot", id: "of-lia" } });
+  return { admin, gina, lia, desk, other, bots, messengers, states, deps, ANA, GINA, LIA, all, read, add, personal };
+}
+const names = ({ nodes }: ReturnType<typeof readChannels>) => nodes.map(({ name }) => name).sort();
+
+describe("a channel in the Studio", () => {
+  it("is a node under the company, its group or its owner's bot, in the state of its connection", () => {
+    const { add, personal, read, states, desk, ANA, LIA } = fixture(), front = add({ at: "company" }), group = add({ at: "unit", id: desk }, "Desk line"), mine = personal();
+    states.set(front.id, "down");
+    const seen = read(ANA);
+    expect(seen.nodes.map(({ id, kind, state }) => ({ id, kind, state }))).toEqual([{ id: `channel:${front.id}`, kind: "channel", state: "down" }, { id: `channel:${group.id}`, kind: "channel", state: "off" }]);
+    expect(seen.places).toEqual([{ node: `channel:${front.id}`, parent: "company" }, { node: `channel:${group.id}`, parent: `unit:${desk}` }]);
+    expect(read(LIA).places).toEqual([{ node: `channel:${mine.id}`, parent: "bot:of-lia" }]);
+  });
+
+  it("hangs from the company when its place is not in the reading", () => {
+    const { add, read, desk, ANA } = fixture(), { id } = add({ at: "unit", id: desk });
+    expect(read(ANA, new Set(["company"])).places).toEqual([{ node: `channel:${id}`, parent: "company" }]);
+  });
+
+  it("is seen by who manages channels, who answers for its group and the owner, and changed by the first and the last", () => {
+    const { add, personal, read, desk, other, ANA, GINA, LIA } = fixture();
+    add({ at: "company" }); add({ at: "unit", id: desk }, "Desk line"); add({ at: "unit", id: other }, "Other line"); personal();
+    expect(names(read(ANA))).toEqual(["Desk line", "Front desk", "Other line"]);
+    expect(names(read(GINA))).toEqual(["Desk line"]);
+    expect(names(read(LIA))).toEqual(["Mine"]);
+    const may = (who: StudioViewer) => read(who).nodes[0]!.can.map(({ op, allowed }) => [op, allowed]);
+    for (const who of [ANA, LIA]) expect(may(who)).toEqual([["change_channel", true], ["remove_channel", true], ["link_bot", true]]);
+    expect(read(GINA).nodes[0]!.can).toEqual(["change_channel", "remove_channel", "link_bot"].map((op) => ({ op, allowed: false, reason: "connectors.manage" })));
+    expect(read(GINA).links[0]!.can.every(({ allowed }) => !allowed)).toBe(true);
+  });
+});
+
+describe("a link in the Studio", () => {
+  it("is a line to its bot, or to the company when it is each person's own, with every permission as an item of it", () => {
+    const { add, read, messengers, admin, ANA } = fixture(), { id } = add({ at: "company" }), own = messengers.link(admin, id, 1, { own: true }), [first] = messengers.linksOf(id);
+    const { links, items } = read(ANA);
+    expect(links.map(({ id: link, from, to, kind, state }) => ({ link, from, to, kind, state }))).toEqual([
+      { link: `channel-link:${first!.id}`, from: `channel:${id}`, to: "bot:quotes", kind: "channel", state: "active" },
+      { link: `channel-link:${own.id}`, from: `channel:${id}`, to: "company", kind: "channel-own", state: "active" },
+    ]);
+    const of = items.filter(({ holder }) => holder === `channel-link:${first!.id}`);
+    expect(of.map(({ name }) => name)).toEqual([...MESSENGER_PERMISSIONS]);
+    expect(of.find(({ name }) => name === "reply-direct")).toMatchObject({ family: "channel-permission", state: "on", can: [{ op: "change_link", allowed: true }] });
+    expect(of.find(({ name }) => name === "media")).toMatchObject({ state: "off" });
+    expect(of.find(({ name }) => name === "write-contact")).toMatchObject({ state: "unavailable", can: [{ op: "change_link", allowed: false, reason: "cannot-start" }] });
+  });
+
+  it("stops when its bot no longer fits, and is left out with its items when the bot is out of sight", () => {
+    const { add, read, all, bots, messengers, admin, ANA } = fixture(), { id } = add({ at: "company" });
+    messengers.link(admin, id, 1, { bot: "deliveries" });
+    bots.quotes!.own = true;
+    expect(read(ANA).links.map(({ state }) => state)).toEqual(["stopped", "active"]);
+    const less = read(ANA, new Set([...all].filter((node) => node !== "bot:deliveries")));
+    expect(less.links.map(({ to }) => to)).toEqual(["bot:quotes"]);
+    expect(new Set(less.items.map(({ holder }) => holder))).toEqual(new Set([less.links[0]!.id]));
+    expect(JSON.stringify(less)).not.toContain("eliveries");
+  });
+});
+
+describe("what may be added where", () => {
+  it("is said on the company, the groups and the person's own bots", () => {
+    const { read, messengers, admin, desk, ANA, LIA } = fixture();
+    expect(read(ANA).actions.get("company")).toEqual([{ op: "add_channel", allowed: true }, { op: "set_channel_policy", allowed: true }]);
+    expect(read(ANA).actions.get(`unit:${desk}`)).toEqual([{ op: "add_channel", allowed: true }]);
+    expect(read(LIA).actions.get("company")![0]).toEqual({ op: "add_channel", allowed: false, reason: "connectors.manage" });
+    expect(read(LIA).actions.get("bot:of-lia")).toEqual([{ op: "add_channel", allowed: true }]);
+    expect(read(ANA).actions.has("bot:of-lia")).toBe(false);
+    messengers.setPolicy(admin, "forbid");
+    expect(read(LIA).actions.get("bot:of-lia")).toEqual([{ op: "add_channel", allowed: false, reason: "policy" }]);
+  });
+});
+
+describe("the whole reading", () => {
+  const whole = (deps: ChannelsDeps | null, who: StudioViewer) => {
+    const visible = { bot: () => false, responsibleFor: () => false, groupOf: () => undefined, leadsOf: () => [] } as unknown as StudioViewer["visible"];
+    const studio = {
+      company: () => "Acme", org: { view: () => ({ version: 1, structure: false, units: [], reach: "open" }) }, person: () => null, bots: () => [], holds: { heldBots: () => [], groupPause: () => ({ paused: false }) },
+      apps: async () => [], items: { servers: () => [], grants: { list: () => [], granted: () => false }, appReleased: () => false, lineOf: () => [], units: () => [], skills: () => ({ skills: [] }), memory: () => ({ topics: [] }), computer: () => undefined },
+      automations: () => ({ routines: () => [], webhooks: () => [], appTriggers: () => [], channels: () => [], hasBot: () => false }), links: async () => ({ links: [], ends: () => null, personalOwner: () => null }),
+      layout: { ordered: (places: unknown[]) => places }, ...(deps ? { channels: () => deps } : {}),
+    } as unknown as StudioDeps;
+    return studioView({ ...who, visible }, studio);
+  };
+
+  it("brings the channels in the format it had, and gives who sees none the same version whatever they do", async () => {
+    const { add, deps, states, messengers, admin, ANA, LIA } = fixture(), before = await whole(deps, LIA), { id } = add({ at: "company" });
+    messengers.link(admin, id, 1, { own: true });
+    const boss = await whole(deps, ANA);
+    expect(studioViewSchema.parse(boss)).toEqual(boss);
+    expect(boss.nodes.map((node) => node.kind)).toContain("channel");
+    expect(boss.nodes[0]!.can.map(({ op }) => op)).toContain("add_channel");
+    expect(boss.links.map(({ kind }) => kind)).toEqual(["channel-own"]);
+    expect(boss.items).toHaveLength(MESSENGER_PERMISSIONS.length);
+    states.set(id, "refused");
+    expect((await whole(deps, ANA)).version).not.toBe(boss.version);
+    expect(await whole(deps, LIA)).toEqual(before);
+  });
+
+  it("names the channels as missing when they could not be read", async () => {
+    const { deps, ANA } = fixture();
+    const broken = await whole({ ...deps, messengers: { ...deps.messengers, channels: () => { throw new Error("no"); } } }, ANA);
+    expect(broken.unavailable).toEqual(["channel"]);
+    expect((await whole(null, ANA)).unavailable).toEqual([]);
+  });
+});

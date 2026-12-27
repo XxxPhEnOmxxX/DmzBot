@@ -27,6 +27,7 @@ export interface GoalCardDeps {
   notify(notification: Notification | null): void;
   routineSourceOwner(run: RoutineRun): { bot: BotRecord } | null;
   routineSourceThread(run: RoutineRun): string | null;
+  ended?(threadId: string, runId: string, status: Exclude<GroupGoalRunStatus, "working">): void;
 }
 
 function detailFields(detail: string, text?: ServerText) {
@@ -93,6 +94,7 @@ export function createGoalCards(deps: GoalCardDeps) {
   ): void {
     if (!run || run.finished) return;
     run.finished = true;
+    deps.ended?.(threadId, run.runId, status);
     const finishedAt = Date.now();
     const safeDetail = redactSecretsInText(detail.trim()).slice(0, 500);
     const card: GroupGoalRunCardData = {

@@ -15,7 +15,7 @@ export const GROUP_SETUP_TOOL = {
 
 /** Answered, not listed: what a call without operations hands over. */
 export const GROUP_OPERATIONS_SCHEMA = { type: "array", minItems: 1, maxItems: 40, items: { type: "object", additionalProperties: false, properties: {
-  op: { type: "string", enum: ["create_group", "change_group", "archive_group", "add_person", "remove_person", "move_bot", "set_coordinator", "get_group_context", "set_group_context", "undo_group_context", "get_group_defaults", "set_group_defaults", "create_bot"] },
+  op: { type: "string", enum: ["create_group", "change_group", "archive_group", "add_person", "remove_person", "move_bot", "set_coordinator", "get_group_context", "set_group_context", "undo_group_context", "get_group_defaults", "set_group_defaults", "create_bot", "arrange"] },
   group: { type: "string", description: "Group id or name; none takes a bot out." }, name: { type: "string" },
   parent: { type: "string", description: "Group to sit inside, or top." }, label: { type: "string" }, level: { type: "string", enum: ["view", "chat"] },
   person: { type: "string", description: "Email or id." }, role: { type: "string", enum: ["member", "responsible"] },
@@ -25,10 +25,22 @@ export const GROUP_OPERATIONS_SCHEMA = { type: "array", minItems: 1, maxItems: 4
     modelSelection: { type: "object", additionalProperties: false, properties: { instanceId: { type: "string" }, model: { type: "string" }, effort: { type: "string" } }, required: ["instanceId", "model"] },
     approvalMode: { type: "string", enum: ["ask", "auto"] }, soul: { type: "string" }, capabilityProfile: { type: "string", enum: ["support", "analyst", "chief"] },
   } },
+  node: { type: "string", description: "arrange: unit:<group id> or bot:<bot id>; parent is then company or unit:<group id>, where it already is." },
+  after: { type: "string", description: "arrange: the node beside it to go right after; omit to go first." },
+  side: { type: "string", enum: ["left", "right"], description: "arrange: side of the map, only directly under company." },
   title: { type: "string", description: "create_bot: its role." }, instructions: { type: "string", description: "create_bot: becomes its soul." },
   modelSelection: { type: "object", description: "create_bot: omit for the group's or the workspace default." },
 }, required: ["op"] } };
-const HOW = "Send reason and operations, applied together. Giving access or archiving waits for the person's yes. A group's context is read by every bot in it and below: get_group_context first, then set_group_context; undo_group_context goes back to the text the last change replaced. Each goes alone in its call; the person confirms the whole text. Defaults work the same way: get_group_defaults, then set_group_defaults. create_bot (leads only; name, title, instructions, group) makes one bot in a group with its defaults, alone in its call, four a turn at most.";
+const HOW = "Send reason and operations, applied together. Giving access or archiving waits for the person's yes. A group's context is read by every bot in it and below: get_group_context first, then set_group_context; undo_group_context goes back to the text the last change replaced. Each goes alone in its call; the person confirms the whole text. Defaults work the same way: get_group_defaults, then set_group_defaults. create_bot (leads only; name, title, instructions, group) makes one bot in a group with its defaults, alone in its call, four a turn at most. arrange sets the order everyone sees on the map, moves nothing between groups, and goes alone in its call.";
+
+const { properties } = GROUP_OPERATIONS_SCHEMA.items;
+/** The same, where the server keeps whom a group's blocked work goes to (features.singleLine): its groups then carry `work`. */
+const WITH_WORK = { ...GROUP_OPERATIONS_SCHEMA, items: { ...GROUP_OPERATIONS_SCHEMA.items, properties: { ...properties,
+  op: { ...properties.op, enum: [...properties.op.enum, "set_group_work"] },
+  pick: { type: "string", enum: ["load", "order", "type"], description: "set_group_work: who gets a demand with no owner: the least loaded, whoever waited longest, or the bots of its type." },
+  types: { type: "array", description: "set_group_work: the bots of each type, all of them; [] clears it.", items: { type: "object", additionalProperties: false, properties: { type: { type: "string" }, bots: { type: "array", items: { type: "string" } } }, required: ["type", "bots"] } },
+} } };
+const WORK_HOW = " set_group_work names the group's resource bot (bot, in the group or below it), the one that can reach a person for what the others cannot settle, and that person (person; none is who answers for the group). A group without one uses the group above's; resource false means it has none, so tell the person.";
 
 export async function callGroupSetup(args: Json, context: Pick<ToolCallContext, "botId" | "threadId" | "client">,
   createBot: (args: Json, group: string) => Promise<{ text: string; isError?: boolean }>): Promise<{ text: string; isError?: boolean }> {
@@ -37,7 +49,8 @@ export async function callGroupSetup(args: Json, context: Pick<ToolCallContext, 
   if (!operations.length) {
     const catalog = await api("/api/internal/team-setup-catalog");
     if (catalog.error) return { text: String(catalog.error), isError: true };
-    return { text: JSON.stringify({ how: HOW, operations: GROUP_OPERATIONS_SCHEMA, groups: catalog.groups ?? [] }) };
+    const groups = (catalog.groups ?? []) as Array<{ work?: unknown }>, work = groups.some((group) => group.work !== undefined);
+    return { text: JSON.stringify({ how: work ? HOW + WORK_HOW : HOW, operations: work ? WITH_WORK : GROUP_OPERATIONS_SCHEMA, groups }) };
   }
   const [first] = operations as Array<{ op?: unknown; group?: unknown } | null>;
   if ((operations as Array<{ op?: unknown } | null>).some((one) => one?.op === "create_bot")) {

@@ -1,0 +1,59 @@
+// The lines of work of a bot (ADR 0034) as `/api/bots/:id/lines` tells them.
+export type LineOrigin = "person" | "room" | "item" | "contact" | "group";
+export type LineOutcome = "done" | "handed-over" | "failed" | "cancelled";
+export type BlockedBy = "question" | "approval" | "limit" | "failure" | "paused";
+export type SessionStatus = "queued" | "working" | "waiting" | "done" | "failed" | "cancelled";
+
+/** Where a line stands, with nothing of what is said in it. */
+export interface LineView {
+  id: string;
+  origin: LineOrigin;
+  /** What the configuration calls this kind of line. */
+  label: string | null;
+  /** The person or the room, when it is of one. */
+  name: string | null;
+  /** It is the one of the person who asks, with this bot. */
+  mine: boolean;
+  sessions: number;
+  /** Null: no turn of it was followed yet. */
+  status: SessionStatus | null;
+  blocked: BlockedBy | null;
+  since: number;
+}
+/** `GET /api/bots/:id/lines?page=`: the latest first. */
+export interface LinesPage { lines: LineView[]; total: number }
+
+export interface LineSessionView {
+  thread: string;
+  openedAt: number;
+  endedAt: number | null;
+  outcome: LineOutcome | null;
+  /** `stale`: its words miss what happened since. */
+  state: { goal: string; done: string[]; pending: string[]; blocked: BlockedBy | null; status: SessionStatus; stale: boolean; at: number } | null;
+}
+/** A row of a conversation as whoever operates the bot reads it: of a tool only its name and whether it worked, of a file only its name. */
+export interface LineMessage {
+  id: string;
+  at: number;
+  role: "bot" | "user";
+  kind: string;
+  text?: string;
+  /** The teammate that wrote it. */
+  by?: string;
+  tool?: { name: string; ok?: boolean };
+  /** `requestId`: what answers or undoes it. */
+  card?: { title: string; subtitle?: string; requestId?: string; answered?: string; autoApplied?: true };
+  files?: string[];
+}
+/** `GET /api/bots/:id/lines/:line?session=&before=&limit=`. */
+export interface LineDetail {
+  line: LineView;
+  /** The latest first. */
+  sessions: LineSessionView[];
+  notes: string;
+  /** The session whose messages these are, oldest first; null for a line with none. */
+  session: string | null;
+  messages: LineMessage[];
+  /** What `before` takes for the page before this one. */
+  earlier: string | null;
+}

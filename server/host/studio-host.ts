@@ -5,21 +5,26 @@ import type { ResourceGrants } from "../identity/resource-grants.ts";
 import type { Org } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
+import { botChangeRows } from "../admin-activity.ts";
 import { onConfigSaved } from "../config.ts";
+import { messengerFamily, type MessengerFamilyDeps } from "../messengers/operations.ts";
 import { memoryOverview } from "../memory-store.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { applyPause, type BotHoldRouteDeps } from "../routes/bot-holds.ts";
 import { shownSkills, type BotSkillsRouteDeps } from "../routes/bot-skills.ts";
 import type { RouteHandler } from "../routes/pass.ts";
 import { createStudioRoutes } from "../routes/studio.ts";
 import type { Store } from "../store.ts";
 import { createStudioOperations } from "../studio/apply.ts";
+import type { ChannelsDeps } from "../studio/channels.ts";
 import { arrangeFamily } from "../studio/arrange-operations.ts";
 import type { Changes } from "../studio/changes.ts";
 import { groupFamily } from "../studio/group-operations.ts";
 import { createImpact } from "../studio/impact.ts";
 import type { Layout } from "../studio/layout.ts";
 import { createOperations } from "../studio/operations.ts";
+import { resourceFamily } from "../studio/resource-operations.ts";
 import { readStructure } from "../studio/structure.ts";
 import { listBotSkillsWithOrigin } from "../skills.ts";
 import { skillsLibraryEnabled } from "../skill-library.ts";
@@ -38,8 +43,8 @@ import { studioChanged } from "../studio/live.ts";
 const OF_CONFIG = ["mcpServers", "features", "computerName"] as const;
 
 export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, Pick<BotSkillsRouteDeps, "cfg" | "listBotSkills"> {
-  store: Pick<Store, "bot" | "bots">;
-  identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
+  store: Pick<Store, "bot" | "bots" | "patchBot">;
+  identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey" | "permissionsOf">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
   org: Pick<ReturnType<typeof createOrgSetupHost>, "view" | "studio">;
   visible(auth: RequestAuth): VisibleSet;
   resources: ResourceReleaseDeps & { grants: Pick<ResourceGrants, "list" | "granted" | "gains" | "losses">; appReleased(botId: string, slug: string): boolean };
@@ -47,14 +52,21 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   links: Pick<ReturnType<typeof createAgentLinkViewHost>, "views" | "ends" | "personalOwner" | "active" | "seen">;
   channels: Pick<EventChannelHost, "channels" | "views">;
   automations: Pick<AutomationsDeps, "routines" | "webhooks" | "appTriggers">;
+  /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
+  messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf">;
+  /** The pauses as their own route makes them. */
+  pauses: Pick<BotHoldRouteDeps, "holds" | "groups" | "stop" | "audit">;
+  /** A row of the admin activity log. */
+  record(auth: RequestAuth, row: ReturnType<typeof botChangeRows>[number]): void;
 }
 
-export function createStudioHost({ store, identity, visible, resources, computers, links, channels, automations, cfg, listBotSkills, company, org, holds }: StudioHostDeps): RouteHandler {
+export function createStudioHost({ store, identity, visible, resources, computers, links, channels, automations, cfg, listBotSkills, company, org, holds, pauses, record, messengers }: StudioHostDeps): RouteHandler {
   const release = createResourceRelease(resources);
   onConfigSaved((before, after) => {
     if (OF_CONFIG.some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))) studioChanged();
   });
   const person = (auth: RequestAuth) => (auth.kind === "session" ? personKey(auth.session) : null);
+  const personId = (key: string) => identity.people.byKey(key)!.id;
   const studio: StudioDeps = {
     company, org, holds, layout: identity.studio.layout,
     person: (key) => identity.people.byKey(key),
@@ -73,9 +85,10 @@ export function createStudioHost({ store, identity, visible, resources, computer
       channels: () => channels.channels.list().filter((channel) => channels.views.sees(auth, channel)).map((channel) => channels.views.view(auth, channel)),
       hasBot: (id) => Boolean(store.bot(id)),
     }),
+    ...(messengers ? { channels: () => ({ ...messengers, personId }) } : {}),
     links: async (auth) => ({ links: (await links.views(auth))?.links ?? [], ends: links.ends, personalOwner: links.personalOwner }),
   };
-  const { host, bots, language, changed, placed, hasContext } = org.studio;
+  const { host, bots, language, changed, placed, hasContext, arrangeWith } = org.studio;
   const impact = createImpact({
     units: () => identity.org.read().units,
     bots: placed,
@@ -90,12 +103,41 @@ export function createStudioHost({ store, identity, visible, resources, computer
     seenLink: (viewer, id) => links.seen(viewer.auth, id),
     language,
   });
+  const arranging = arrangeFamily({ layout: identity.studio.layout, tree: (viewer) => readStructure(viewer, studio), transaction: host.transaction, language });
+  arrangeWith({
+    family: arranging,
+    /** Security: a person who asks through a bot has no session here, so what they read and may do is their profile's as it
+     * is now. It serves the reading of the tree alone, and nobody inactive has one. */
+    viewer(key) {
+      const who = identity.people.byKey(key), permissions = identity.people.permissionsOf(key);
+      if (!who || !permissions) return null;
+      const auth = { kind: "session", via: "cookie", session: { id: "", userId: who.id, email: who.email, identityPerson: true }, principal: { permissions } } as unknown as RequestAuth;
+      return { person: key, auth, visible: visible(auth) };
+    },
+  });
   const operations = createStudioOperations({
     families: [
       groupFamily({ operations: createOperations({ org: host, bots, language }), impact, changed }),
-      arrangeFamily({ layout: identity.studio.layout, tree: (viewer) => readStructure(viewer, studio), transaction: host.transaction, language }),
+      arranging,
+      ...(messengers ? [messengerFamily({
+        ...messengers, transaction: host.transaction, personId, language, changed,
+        names: { bot: (id) => store.bot(id)?.name ?? null, unit: (id) => identity.org.read().units.get(id)?.name ?? null },
+      })] : []),
+      resourceFamily({
+        release, bots: () => store.bots, units: () => identity.org.read().units, cutTakesEffect: resources.cutTakesEffect, language,
+        saveServers({ auth }, { id, mcpServers }, next) {
+          const saved = store.patchBot(id, { mcpServers: next });
+          // A person's own bot is not the team's: what they do with it is never an admin's to read.
+          if (saved && !saved.defaultBot?.person) for (const row of botChangeRows(saved, { mcpServers }, { mcpServers: next })) record(auth, row);
+        },
+        pauses: {
+          paused: (kind, id) => (kind === "unit" ? holds.groupPause(id).paused : pauses.holds.state().bots.includes(id)),
+          manages: pauses.groups.manages,
+          set: ({ auth }, pause) => applyPause(pauses, pause, auth).stopped,
+        },
+      }),
     ],
-    changes: identity.studio.changes, version: host.version, personId: (key) => identity.people.byKey(key)!.id,
+    changes: identity.studio.changes, version: host.version, personId,
   });
   return createStudioRoutes({ studio, operations, language, viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) });
 }

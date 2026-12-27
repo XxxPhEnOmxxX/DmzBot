@@ -12,7 +12,7 @@ import { appendDecision } from "../decision-log.ts";
 import type { createManages } from "../identity/manages.ts";
 import { ORG_LIMITS, OrgError, type Org } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
-import { createOrgSetupRequests, type OrgBots } from "../org-setup-requests.ts";
+import { createOrgSetupRequests, type OrgBots, type OrgSetupRequestsDeps } from "../org-setup-requests.ts";
 import { personKey } from "../person-key.ts";
 import { teamBackupStructure } from "../team-backup-structure.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
@@ -28,6 +28,7 @@ import type { BotRecord, Store } from "../store.ts";
 import { configureUnitAccess, unitReaders } from "../unit-access.ts";
 import { createUnitRooms } from "../unit-rooms.ts";
 import type { ResourceGrants } from "../identity/resource-grants.ts";
+import type { UnitWork } from "../identity/unit-work.ts";
 import { unitLine } from "../unit-grants.ts";
 import { createUnitReach, readUnitReachWith } from "../unit-reach.ts";
 import { createUnitWall } from "../unit-wall.ts";
@@ -39,6 +40,7 @@ import type { AgentDenials } from "./agent-denials.ts";
 import { readBotResponsibilityWith, respondsForBot } from "../bot-responsibility.ts";
 import { askerOf } from "./event-channel-view.ts";
 import { createOrgHost } from "./org-host.ts";
+import type { Changes } from "../studio/changes.ts";
 import { studioChanged } from "../studio/live.ts";
 
 export interface OrgSetupHostDeps {
@@ -49,6 +51,8 @@ export interface OrgSetupHostDeps {
     people: PeopleDirectory;
     onPersonChanged(listener: (personIds: string[]) => void): () => void;
     resourceGrants: ResourceGrants;
+    unitWork: UnitWork;
+    studio: { changes: Changes };
   };
   store(): Pick<Store, "bot" | "bots" | "groups" | "createGroup" | "patchGroup" | "patchBot" | "groupByThread" | "messagesFor" | "appendMessage" | "patchMessage">;
   log: AutomationLog;
@@ -61,6 +65,8 @@ export interface OrgSetupHostDeps {
   assertIdle(before: BotRecord, after: BotRecord): void;
   /** Who reads which bot changed: views are forgotten and members' streams start again. */
   accessChanged(): void;
+  /** `features.singleLine`, as it was at the start. */
+  singleLine?: boolean;
   announce(frame: { kind: "org"; version: number; unitId?: string }): void;
 }
 
@@ -92,7 +98,12 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   const holdsEveryBot = (person: string) => deps.identity.people.permissionsOf(person)?.has("bots.manage") === true;
   const contexts = createUnitContexts();
   const defaults = createUnitDefaults();
-  configureUnitContext({ contexts, units: () => deps.identity.org.read().units });
+  const work = deps.singleLine ? deps.identity.unitWork : undefined;
+  work?.readBotsWith((id) => {
+    const bot = deps.store().bot(id);
+    return bot ? { name: bot.name, unitId: staged.has(id) ? staged.get(id) ?? undefined : bot.unitId, personal: Boolean(bot.defaultBot) } : undefined;
+  });
+  configureUnitContext({ contexts, units: () => deps.identity.org.read().units, ...(work ? { workLine: work.workLine } : {}) });
   const reach = createUnitReach();
   const rooms = createUnitRooms({ store: deps.store, units: () => deps.identity.org.read().units });
   /** The rooms follow their groups before anyone's view is built again. */
@@ -133,6 +144,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     gainsUnder,
     contexts,
     defaults,
+    ...(work ? { work } : {}),
     contextWritten: announce,
     coordinatorChanged: deps.coordinatorChanged,
     org: deps.identity.org,
@@ -174,8 +186,16 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
       if (bot && before && (before.unitId !== at.unitId || before.subgroups !== at.subgroups)) recordByAgent(person, bot, before, at);
     },
   };
+  let arranging: ReturnType<OrgSetupRequestsDeps["arranging"]> = null;
   const requests = createOrgSetupRequests({
     org: host,
+    changes: {
+      recordChange: (change) => deps.identity.studio.changes.recordChange(change),
+      find: (id) => deps.identity.studio.changes.find(id),
+      undone: (id, by) => deps.identity.studio.changes.undone(id, by),
+    },
+    personId: (person) => deps.identity.people.byKey(person)!.id,
+    arranging: () => arranging,
     bots: orgBots,
     language: deps.language,
     store: {
@@ -414,6 +434,8 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
     /** What the Studio's operations (studio-host.ts) take from here. */
     studio: {
       host, bots: orgBots, language: deps.language, changed: told,
+      /** Once, by the Studio's host: from then on a bot arranges too. */
+      arrangeWith: (next: NonNullable<typeof arranging>) => { arranging = next; },
       /** Every bot, where the plan being run would leave it. */
       placed: () => deps.store().bots.map((bot) => (staged.has(bot.id) ? { ...bot, unitId: staged.get(bot.id) ?? undefined } : bot)),
       hasContext: (unitId: string) => Boolean(contexts.read(unitId)?.text.trim()),
