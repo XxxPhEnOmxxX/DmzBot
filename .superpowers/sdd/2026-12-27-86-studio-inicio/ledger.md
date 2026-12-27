@@ -98,6 +98,20 @@
 - A leitura some com a tela que a pediu. Para o mapa voltar sem carregar de novo, a S8 deve manter `useStudio` montado com o chat por cima.
 - Conferido em Chrome 153, com servidor avulso: um pedido com `If-None-Match` entrega o 304 ao código, sem o cache do navegador trocá-lo por 200.
 
+## S8 — página inicial e chat ao lado
+
+- Vermelho visto antes do código: `home`, `panes` e `studio-home.dom` (módulos ausentes), o enquadramento inicial e o balão. **`StudioShell` e `StudioPage` foram escritos antes dos testes deles.** Para compensar, dez erros plantados: todos pegos, dois só depois de ganhar teste (bot mantido à vista quando o mapa estreita; posição guardada ao sair logo depois de mover). O teste do cabeçalho estreito também veio depois do código.
+- **`panesFor(width, { chat, expanded, sidePanel })`**, sem `rail` nem `list` do plano: a largura medida já é a da região que sobra da lista.
+- **O que a aba tinha** fica em `src/lib/studio/place.ts`, separado de `home.ts`, porque a leitura antecipada da abertura (`first-snapshot`) também o usa e não pode trazer o resto do app. Sem isso, duas abas faziam a abertura ler tudo duas vezes.
+- **`behind`** no estado: o que a página cobre (mapa ou conversa). `leavePage` volta a ele; os botões "Voltar" das páginas passaram a usá-lo.
+- **Lido e presença:** no mapa, com o chat fechado, `openChat` é indefinido e nada é marcado como lido, ainda que haja bot selecionado.
+- **Boas-vindas:** a primeira vez da pessoa continua terminando na conversa com um bot (`WelcomeGate`), agora com o mapa atrás.
+- **Achado na S5, corrigido aqui:** pedir "ver tudo" na montagem perdia o destino, porque `land()` rodava ainda no nível antigo. O mapa abria com metade da organização fora da tela.
+- **Cabeçalho em 440 px:** no avançado o nome do bot sumia. Ao lado do mapa, "Chat activity" desce para uma linha própria e o cargo não aparece.
+- **Limites até as próximas fatias:** Espaço sobre um bot também abre o chat e a seleção não tem marca no mapa (S4); o rótulo da lista segue "Team map" (S9); no celular não há expandir nem fechar no cabeçalho (S11); as funções do mapa antigo ficam sem entrada até a S13; `TeamMapPage` fica até a S15. Voltar de uma página lê a estrutura de novo, porque o mapa é desmontado; a posição é mantida.
+- **Quebram até a S15:** os e2e que abrem "Team map" e esperam o mapa antigo: `team-canvas-ui`, `team-map-computers-ui`, `team-map-everyone-ui`, `team-computers-ui`, `trust-controls-ui`.
+- Conferido em Chrome 153 com servidor isolado e motor falso: abertura, clique, Enter, expandir, painel do computador, 1440, 1024 e 390 px, Marinho e Marfim, simples e avançado, recarga com e sem chat, falha da leitura com nova tentativa, anexo colado, resposta com o chat fechado (fica não lida) e aberto (é lida). A ligação da S6 (balões) entrou depois e só tem teste em happy-dom.
+
 ## S4 — foco, visões e linhas
 
 - Vermelho: `focus.test.ts` por módulo inexistente e `notes.test.ts` por módulo inexistente. **Não visto:** `StudioFocus.dom.test.ts` foi escrito antes dos componentes, mas só rodou pela primeira vez com eles prontos. Compensado com onze erros plantados sobre a suíte verde: nove pegos de saída; dois sobreviveram (foco fora de Atividade e a espera do ponteiro), os testes foram reforçados e agora os pegam. Os três testes mudados depois da primeira captura foram vistos falhar.
@@ -115,16 +129,10 @@
 - **Emenda da spec:** Shift+Enter abre e fecha o ramo de qualquer nó, aprovada pelo Chefe em 2026-12-27.
 - **Para quem liga (S8, S10):** `useStudioFocus(árvore)` dá `focus`, `selected`, `point`, `select`, `preview` e `selection`; os dois últimos vão a `useEscapeLayers`, com a `bar` da S10. `StudioTopBar` já contém a busca.
 
-## S8 — página inicial e chat ao lado
+## Ligação da S4 na página inicial (branch de integração)
 
-- Vermelho visto antes do código: `home`, `panes` e `studio-home.dom` (módulos ausentes), o enquadramento inicial e o balão. **`StudioShell` e `StudioPage` foram escritos antes dos testes deles.** Para compensar, dez erros plantados: todos pegos, dois só depois de ganhar teste (bot mantido à vista quando o mapa estreita; posição guardada ao sair logo depois de mover). O teste do cabeçalho estreito também veio depois do código.
-- **`panesFor(width, { chat, expanded, sidePanel })`**, sem `rail` nem `list` do plano: a largura medida já é a da região que sobra da lista.
-- **O que a aba tinha** fica em `src/lib/studio/place.ts`, separado de `home.ts`, porque a leitura antecipada da abertura (`first-snapshot`) também o usa e não pode trazer o resto do app. Sem isso, duas abas faziam a abertura ler tudo duas vezes.
-- **`behind`** no estado: o que a página cobre (mapa ou conversa). `leavePage` volta a ele; os botões "Voltar" das páginas passaram a usá-lo.
-- **Lido e presença:** no mapa, com o chat fechado, `openChat` é indefinido e nada é marcado como lido, ainda que haja bot selecionado.
-- **Boas-vindas:** a primeira vez da pessoa continua terminando na conversa com um bot (`WelcomeGate`), agora com o mapa atrás.
-- **Achado na S5, corrigido aqui:** pedir "ver tudo" na montagem perdia o destino, porque `land()` rodava ainda no nível antigo. O mapa abria com metade da organização fora da tela.
-- **Cabeçalho em 440 px:** no avançado o nome do bot sumia. Ao lado do mapa, "Chat activity" desce para uma linha própria e o cargo não aparece.
-- **Limites até as próximas fatias:** Espaço sobre um bot também abre o chat e a seleção não tem marca no mapa (S4); o rótulo da lista segue "Team map" (S9); no celular não há expandir nem fechar no cabeçalho (S11); as funções do mapa antigo ficam sem entrada até a S13; `TeamMapPage` fica até a S15. Voltar de uma página lê a estrutura de novo, porque o mapa é desmontado; a posição é mantida.
-- **Quebram até a S15:** os e2e que abrem "Team map" e esperam o mapa antigo: `team-canvas-ui`, `team-map-computers-ui`, `team-map-everyone-ui`, `team-computers-ui`, `trust-controls-ui`.
-- Conferido em Chrome 153 com servidor isolado e motor falso: abertura, clique, Enter, expandir, painel do computador, 1440, 1024 e 390 px, Marinho e Marfim, simples e avançado, recarga com e sem chat, falha da leitura com nova tentativa, anexo colado, resposta com o chat fechado (fica não lida) e aberto (é lida). A ligação da S6 (balões) entrou depois e só tem teste em happy-dom.
+- `StudioMap` liga `StudioTopBar`, `useStudioFocus`, `useEscapeLayers` e `work`. Três testes vistos falhar antes.
+- **Clique e Enter** num bot selecionam e abrem o chat; **Espaço** só seleciona. Para isso `StudioTreeView` ganhou `onSelect`, opcional.
+- **Com o chat aberto** a seleção acompanha o bot da conversa e fica quando ele fecha. Esc, aí, é da conversa. Também não vale quando vem de uma janela ou de um menu sobre o mapa.
+- A visão escolhida não é lembrada entre visitas: a spec guarda só nós abertos, zoom e área.
+- Fecha o limite da S8 sobre Espaço e a marca da seleção.

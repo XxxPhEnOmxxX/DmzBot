@@ -9,6 +9,7 @@ import { createDetail, openedAt, sizeAt, treeAt, type StudioLook } from "@/lib/s
 import { createHappenings, handedTo, newestReply } from "@/lib/studio/happenings";
 import { areaOf, loadArea, saveArea, showsAny, viewOf } from "@/lib/studio/kept-area";
 import { layoutTree } from "@/lib/studio/layout";
+import { handedNow } from "@/lib/studio/lines";
 import { loadOpened, saveOpened, type OpenedChoice, type OpenedScope } from "@/lib/studio/opened";
 import { buildTree, type TreeNode } from "@/lib/studio/tree";
 import { useMapActivity } from "@/lib/studio/use-map-activity";
@@ -22,10 +23,14 @@ import { LoadFailed, Loading } from "../LoadFailed";
 import { useOpenTreeBot } from "../SidebarGroups";
 import type { BotShow } from "./BotNode";
 import { BotWatch } from "./BotWatch";
+import { StudioTopBar } from "./StudioTopBar";
+import { useStudioMoves } from "./StudioMoves";
 import { StudioTreeView } from "./StudioTreeView";
+import { useEscapeLayers } from "./use-escape-layers";
+import { useStudioFocus } from "./use-studio-focus";
 import type { StudioTarget } from "./use-tree-keys";
 
-const LOOK: StudioLook = "structure";
+const OPENS_WITH: StudioLook = "structure";
 const NOBODY: readonly { id: string; name: string }[] = [];
 const SAVE_MS = 300;
 
@@ -46,7 +51,7 @@ function useScope(): OpenedScope | null | undefined {
 /** The organisation, and what its bots are doing. `shown`: the map is on the screen, not under the conversation. */
 export function StudioPage({ shown, chatOpen }: { shown: boolean; chatOpen: boolean }) {
   const studio = useStudio(), scope = useScope();
-  const { view, status, reload } = studio;
+  const { view, status, reload, hold } = studio;
   if (!view) return <div role="region" aria-label={t("studio.map")} className="flex size-full items-center justify-center bg-app p-6">
     {status === "failed" ? <LoadFailed text={t("studio.failed")} onRetry={reload} className="max-w-sm" /> : <Loading data-studio-loading="" />}
   </div>;
@@ -55,7 +60,7 @@ export function StudioPage({ shown, chatOpen }: { shown: boolean; chatOpen: bool
     {!view.nodes.some(({ kind }) => kind === "bot") && <NoBots />}
     <div className="min-h-0 flex-1">
       {scope === undefined ? <div className="flex size-full items-center justify-center"><Loading data-studio-loading="" /></div>
-        : <StudioMap key={scope ? JSON.stringify([scope.environment, scope.person]) : ""} view={view} scope={scope} shown={shown} chatOpen={chatOpen} onRetry={reload} />}
+        : <StudioMap key={scope ? JSON.stringify([scope.environment, scope.person]) : ""} view={view} scope={scope} shown={shown} chatOpen={chatOpen} onRetry={reload} hold={hold} />}
     </div>
   </div>;
 }
@@ -68,7 +73,7 @@ function NoBots() {
   </div>;
 }
 
-function StudioMap({ view, scope, shown, chatOpen, onRetry }: { view: StudioView; scope: OpenedScope | null; shown: boolean; chatOpen: boolean; onRetry: () => void }) {
+function StudioMap({ view, scope, shown, chatOpen, onRetry, hold }: { view: StudioView; scope: OpenedScope | null; shown: boolean; chatOpen: boolean; onRetry: () => void; hold: () => () => void }) {
   const advanced = useAdvancedMode(), me = useViewerEmail(), person = me === undefined ? undefined : nodeId("person", me);
   const { bots, selectedId, connected } = useStoreSelector((state) => ({ bots: state.bots, selectedId: state.selectedId, connected: state.connected }), sameFields);
   const openTreeBot = useOpenTreeBot(), activity = useMapActivity(shown);
@@ -77,12 +82,23 @@ function StudioMap({ view, scope, shown, chatOpen, onRetry }: { view: StudioView
   const [choice, setChoice] = useState<OpenedChoice>(() => (scope ? loadOpened(scope) : new Map()));
   const [goTo, setGoTo] = useState<StudioTarget | undefined>(() => (kept ? undefined : { all: true }));
   const choose = (next: OpenedChoice) => { setChoice(next); if (scope) saveOpened(scope, next); };
+  const [look, setLook] = useState(OPENS_WITH);
+  const tree = useMemo(() => buildTree(view), [view]), work = useMemo(() => handedNow(activity), [activity]);
+  const { focus, selected, point, select, preview, selection } = useStudioFocus(tree);
+  // With a conversation open the selection is its bot, and Escape is the conversation's.
+  useEscapeLayers(shown ? { preview, selection: chatOpen ? undefined : selection } : {});
+  useEffect(() => {
+    const places = chatOpen ? tree.places.get(nodeId("bot", selectedId)) : undefined;
+    if (places?.length && !places.some((key) => key === selected)) select(places[0]!);
+    // Only another conversation moves it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatOpen, selectedId]);
 
   // Back to where the person left the map, unless nothing of it is there any more.
   useLayoutEffect(() => {
     const size = camera.size();
     if (!kept || !size) return;
-    const whole = buildTree(view), showing = { detail: createDetail(camera).get(), look: LOOK, advanced };
+    const whole = tree, showing = { detail: createDetail(camera).get(), look: OPENS_WITH, advanced };
     const { boxes } = layoutTree(treeAt(whole, showing), openedAt(whole, { ...showing, choice, person }), sizeAt(showing.detail));
     if (showsAny(boxes.values(), kept, size)) camera.set(viewOf(kept, size));
     else setGoTo({ all: true });
@@ -98,6 +114,7 @@ function StudioMap({ view, scope, shown, chatOpen, onRetry }: { view: StudioView
     return () => { leave(); if (timer !== undefined) { clearTimeout(timer); save(); } };
   }, [camera, scope]);
 
+  const moves = useStudioMoves({ view, hold });
   const [happenings] = useState(createHappenings);
   useEffect(() => { happenings.connected(connected); }, [happenings, connected]);
   const [states, setStates] = useState<ReadonlyMap<string, BotState>>(new Map());
@@ -147,11 +164,15 @@ function StudioMap({ view, scope, shown, chatOpen, onRetry }: { view: StudioView
   }, [chatOpen, selectedId]);
 
   const open = ({ kind, id }: TreeNode) => { if (kind === "bot") openTreeBot(parseNodeId(id)?.id ?? ""); };
-  return <div ref={page} className="size-full">
+  return <div ref={page} className="flex size-full flex-col">
     {watched.map(({ bot, paused }) => {
       const handed = handedTo(activity, bot.id, bots);
       return <BotWatch key={bot.id} bot={bot} paused={paused} handed={handed.length ? handed : NOBODY} open={chatOpen && selectedId === bot.id} happenings={happenings} onState={onState} />;
     })}
-    <StudioTreeView view={view} camera={camera} look={LOOK} bots={shows} happenings={happenings} person={person} choice={choice} onChoice={choose} onChoose={open} onOpen={open} onRetry={onRetry} goTo={goTo} />
+    <div className="shrink-0 border-b border-hairline max-md:ps-11"><StudioTopBar tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={shows} links={view.links} choice={choice} onChoice={choose} onSelect={select} onGo={setGoTo} /></div>
+    <div className="min-h-0 flex-1">
+      <StudioTreeView view={view} camera={camera} look={look} bots={shows} happenings={happenings} work={work} focus={focus} selected={selected} onPoint={point} person={person} choice={choice} onChoice={choose}
+        onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }) => select(key)} onOpen={(node) => { select(node.key); open(node); }} onRetry={onRetry} goTo={goTo} moves={moves} onBackgroundClick={() => select(null)} />
+    </div>
   </div>;
 }

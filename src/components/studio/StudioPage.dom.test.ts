@@ -155,6 +155,44 @@ describe("a bot", () => {
   });
 });
 
+describe("the selection", () => {
+  const press = (key: string, on: Element = document.activeElement!) => flushSync(() => { on.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+  const selected = () => [...container.querySelectorAll<HTMLElement>("[role=treeitem][aria-selected=true]")].map(({ dataset }) => dataset.key!.split("/").at(-1));
+
+  it("is made with Space without opening anything, and Escape lets go of it", async () => {
+    await open();
+    flushSync(() => item("bot:led")!.focus());
+    press(" ");
+    expect(selected()).toEqual(["bot:led"]);
+    expect(dispatch).not.toHaveBeenCalled();
+    press("Escape", document.body);
+    expect(selected()).toEqual([]);
+  });
+
+  it("goes to the bot whose conversation is open, stays when it closes, and Escape in the chat or in a window leaves it", async () => {
+    await open();
+    draw({ chatOpen: true }); await settle();
+    expect(selected()).toEqual(["bot:led"]);
+    press("Escape", document.body);
+    draw({ chatOpen: false }); await settle();
+    expect(selected()).toEqual(["bot:led"]);
+    const dialog = document.body.appendChild(document.createElement("div"));
+    dialog.setAttribute("role", "dialog");
+    press("Escape", dialog);
+    dialog.remove();
+    expect(selected()).toEqual(["bot:led"]);
+  });
+
+  it("has the looks, the search and what is going on above the map", async () => {
+    await open();
+    state = { ...state, bots: state.bots.map((one) => (one.id === "led" ? { ...one, busy: true } : one)) };
+    draw(); await settle();
+    flushSync(() => container.querySelector<HTMLButtonElement>("[data-studio-look=activity]")!.click());
+    expect(container.querySelector("[data-studio-look=activity]")!.getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent).toContain("1 bot in progress");
+  });
+});
+
 describe("the camera", () => {
   it("is where it was after the conversation takes the map's place", async () => {
     await open();
@@ -224,5 +262,14 @@ describe("the camera", () => {
     expect(item("bot:led")).toBeDefined();
     flushSync(() => container.querySelector<HTMLButtonElement>("[aria-label^='Close Contas']")!.click());
     expect(Object.keys({ ...localStorage }).filter((key) => key.startsWith("dmz-studio"))).toEqual([]);
+  });
+});
+
+describe("putting things elsewhere", () => {
+  it("is offered on the map for what the reading lets this person arrange", async () => {
+    const can = [{ op: "arrange", allowed: true }];
+    await open({ view: { ...view, nodes: view.nodes.map((one) => (["company", "unit:pay", "bot:rel"].includes(one.id) ? { ...one, can } : one)) } });
+    expect(item("bot:rel")!.querySelector("[data-studio-more]")).not.toBeNull();
+    expect(item("bot:led")!.querySelector("[data-studio-more]")).toBeNull();
   });
 });
