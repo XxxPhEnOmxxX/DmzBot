@@ -190,6 +190,37 @@ it("picks a run that a restart cut off up again once on the next start, and neve
   expect(roots.map((node) => node.status)).toEqual(["cancelled", "completed"]);
 }, hostTimeout(120_000));
 
+it("does not start again a restart-cut run that had already pushed, and tells its owner what it did", async () => {
+  const s = await server();
+  const frames = join(s.dataDir, "frames.json");
+  writeFileSync(frames, JSON.stringify({ before: [
+    { type: "assistant", message: { content: [{ type: "tool_use", id: "push-1", name: "Bash", input: { command: "git push origin main" } }] } },
+    { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "push-1", content: "done" }] } },
+  ] }));
+  s.engine("hang", { FAKE_CLAUDE_EXTRA_FRAMES: frames });
+  const { id } = await s.runNow((await s.routine()).id);
+  await expect.poll(async () => (await s.run(id))?.status, { timeout: hostTimeout(15_000) }).toBe("running");
+  const { threadId } = await s.run(id);
+  await expect.poll(async () => JSON.stringify(await s.api("GET", `/api/threads/${threadId}/messages?limit=200`)).includes("git push"),
+    { timeout: hostTimeout(30_000) }).toBe(true);
+
+  await waitForExit(fixture!.child, { signal: "SIGTERM" });
+  s.engine("happy");
+  const log = openSync(s.logPath, "a", 0o600);
+  const env = verificationServerEnvironment(RETRY_CLOCK, s.dataDir, Number(new URL(s.url).port));
+  restarted = spawn(process.execPath, verificationServerArgs(env), { cwd: process.cwd(), env, stdio: ["ignore", log, log] });
+  closeSync(log);
+
+  await expect.poll(async () => (await s.run(id))?.status, { timeout: hostTimeout(30_000) }).toBe("failed");
+  const failed = await s.run(id);
+  expect(failed.error).toBe("Interrupted by a DmzBot restart after it already pushed (git push); not resumed, so nothing is done twice.");
+  expect(failed.retried).toBeUndefined();
+  // Well past the second a second start would have waited under the retry clock.
+  await new Promise((resolve) => setTimeout(resolve, 3_000));
+  expect((await s.prompts(threadId)).filter((text) => text.includes(ROUTINE_HEADER))).toHaveLength(1);
+  expect(await s.runs()).toMatchObject([{ id, status: "failed" }]);
+}, hostTimeout(120_000));
+
 it("keeps an ACP engine's run that a graceful shutdown cut off, and starts it once more on the next start", async () => {
   fixture = await launchVerificationServer(RETRY_CLOCK, undefined, undefined, undefined, undefined, ["cline"]);
   const { url, dataDir, logPath } = fixture.info;

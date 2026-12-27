@@ -13,6 +13,8 @@ export interface ChannelGroups {
   /** The bots in this slot now; null when it is one bot's alone, and nothing is chosen. */
   members(channel: Channel, slot: string): readonly string[] | null;
   now(bot: string, channel: Channel, slot: string): BotNow;
+  /** One bot alone in the slot, and the person paused it: its notices wait, as a group's do. */
+  paused?(channel: Channel, slot: string): boolean;
 }
 export interface Joined { channel: string; slot: string; bots: string[] }
 

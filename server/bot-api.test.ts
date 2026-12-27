@@ -145,18 +145,6 @@ describe("how it keeps its records", () => {
     expect(row!.reason).not.toContain(key);
     manager.flush();
   });
-
-  it("takes a teammate's keys when they leave, and only theirs", () => {
-    const { manager } = harness();
-    const theirs = manager.enable("b1", "p_dan").key, admins = manager.enable("b2", "p_ada").key, nobody = manager.enable("b3").key;
-    expect(manager.revokeMintedBy("p_dan")).toEqual(["b1"]);
-    expect(manager.authorize("b1", theirs)).toBe(false);
-    expect(manager.enabled("b1")).toBe(false);
-    expect(manager.authorize("b2", admins)).toBe(true);
-    expect(manager.authorize("b3", nobody)).toBe(true);
-    manager.enable("b2");
-    expect(manager.revokeMintedBy("p_ada")).toEqual([]);
-  });
 });
 
 describe("a caller's image tags", () => {

@@ -38,6 +38,7 @@ export function watchResourceRevocations({ grants, items, bot, log, now = Date.n
       const reason = of.some((one) => one.reason === "resource-removed") ? "resource-removed" : "release-withdrawn";
       const lost = (botId: string) => (targets.has("all") || targets.has(`bot:${botId}`)) && !grants.granted(botId, resource) && had(botId, resource);
       for (const { kind, item } of all) {
+        if (kind === "bot-api") continue;
         if (!botsOf(item).some(lost)) continue;
         log.record({
           at: now(), type: "resource-revoked", subject: { kind, id: item.id }, source: resource, reason, needsAttention: true,

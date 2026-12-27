@@ -505,3 +505,32 @@ describe("wiring a way in from outside to a bot", () => {
     expect(webhooks.update(made.id, { name: "Renamed" }, person)!.name).toBe("Renamed");
   });
 });
+
+describe("deactivating the author while a turn of theirs is running", () => {
+  // Proof of 2026-12-27-32, item 1. `it.fails` marks a confirmed defect: swap for `it` when fixed.
+  it.fails("interrupts the routine turn already running in their name", async () => {
+    let active = true;
+    const changes: Array<() => void> = [];
+    const interrupted: string[] = [];
+    const authority = createAutomationAuthority({
+      people: { permissionsOf: () => (active ? new Set(["routines.create"] as const) : null) },
+      level: () => "edit",
+      watch: [(listener) => changes.push(listener)],
+    });
+    const routines = new RoutineManager({ file: join(folder, `running-${++files}.json`), authority, botState: () => "ready",
+      createTask: () => ({ threadId: "t-running" }) as never, startTurn: async () => {},
+      interruptTurn: async (_botId, threadId) => { interrupted.push(threadId); } });
+    authority.register({ kind: "routine", list: () => routines.listRoutines(), pause: (id, reason) => routines.pauseForAuthority(id, reason),
+      resume: (id) => routines.pauseForAuthority(id, undefined), cancelQueued: () => {} });
+    const made = routines.create({ ...input, enabled: true }, undefined, { person: DIEGO });
+    routines.runNow(made.id, undefined, { person: DIEGO });
+    await routines.tick();
+    expect(routines.listRuns()[0]).toMatchObject({ status: "running", threadId: "t-running" });
+
+    active = false;
+    for (const listener of changes) listener();
+
+    expect(routines.listRoutines()[0]).toMatchObject({ enabled: false, pausedReason: "author-inactive" });
+    expect(interrupted).toEqual(["t-running"]);
+  });
+});

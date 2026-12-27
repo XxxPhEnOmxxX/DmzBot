@@ -12,7 +12,9 @@ import type { RequestAuth } from "../request-auth.ts";
 export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true; /** The person taking it over (host/take.ts). */ take?: true; /** Only the server restoring a backup: what it makes is off and waits for this person, who need not edit the bot yet. */ restored?: true; /** Undo of a change that had taken it over: it goes back to this person (kept-changes.ts). */ givesBack?: true; /** They see only its summary (ADR 0027): a change that would make it theirs waits for the take over. */ summaryOnly?: true }
 /** `external-agent` (host/external-agents.ts) is not made by a person: it takes no permission of an area, only a responsible
  * who reaches its bot. */
-export type AutomationKind = "routine" | "webhook" | "app" | "channel" | "external-agent";
+export type AutomationKind = "routine" | "webhook" | "app" | "channel" | "external-agent" | "bot-api";
+/** A bot's API key pauses and is taken over like the rest, and runs nothing of its own: it is not among the work listed. */
+type WorkKind = Exclude<AutomationKind, "bot-api">;
 export interface AutomationItem { id: string; name: string; botId: string; botIds?: readonly string[]; /** Where any one bot of each group will do, instead of every one of `botIds`. */ botGroups?: readonly (readonly string[])[]; createdBy?: string; enabled: boolean; pausedReason?: AutomationPause; continuation?: true }
 /** How a manager lets its items be paused and resumed. */
 export interface AutomationSource {
@@ -27,7 +29,7 @@ export interface AutomationSource {
   runs?(): ReadonlyArray<{ id: string; routineId: string }>;
 }
 
-const AREA: Record<Exclude<AutomationKind, "external-agent">, Permission> & { "external-agent"?: undefined } = { routine: "routines.create", webhook: "webhooks.create", app: "webhooks.create", channel: "webhooks.create" };
+const AREA: Record<Exclude<AutomationKind, "external-agent">, Permission> & { "external-agent"?: undefined } = { routine: "routines.create", webhook: "webhooks.create", app: "webhooks.create", channel: "webhooks.create", "bot-api": "webhooks.create" };
 const PERSON = /^p_[\w-]{22}$/;
 
 export const editorOf = (auth: RequestAuth): Editor | undefined =>
@@ -121,6 +123,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
   };
   for (const subscribe of watch ?? []) subscribe(() => reconcile());
   const sharing = new Map<string, string>();
+  const work = () => sources.filter((source): source is AutomationSource & { kind: WorkKind } => source.kind !== "bot-api");
   return {
     /** A bot changed: checked again only when who may use it did, since bots change with every turn. */
     botChanged(bot: { id: string; access?: unknown; visibility?: unknown } | null | undefined): void {
@@ -135,7 +138,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
     awaiting(items: readonly AutomationItem[], kind: AutomationKind = "routine"): void { tell(items.map((item) => about(kind, item, "awaiting-author"))); },
     register(source: AutomationSource): void { sources.push(source); },
     /** Every automation the sources have. */
-    items: (): { kind: AutomationKind; item: AutomationItem }[] => sources.flatMap((source) => source.list().map((item) => ({ kind: source.kind, item }))),
+    items: (): { kind: WorkKind; item: AutomationItem }[] => work().flatMap((source) => source.list().map((item) => ({ kind: source.kind, item }))),
     blocked,
     /** Running it, or reading its address, is its author's, or a room's for who could take it over. It stays the
      * author's. Who only sees another's summary takes it over first (Q897); a room's is whole to who reads it. */
@@ -240,8 +243,8 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
     onRemoved(listener: (id: string) => void): void { removed.push(listener); },
     removed: tellRemoved,
     /** What kind of thing this automation is. */
-    subjectOf(id: string): { kind: AutomationKind; id: string } | undefined {
-      const source = sources.find((one) => one.list().some((item) => item.id === id));
+    subjectOf(id: string): { kind: WorkKind; id: string } | undefined {
+      const source = work().find((one) => one.list().some((item) => item.id === id));
       return source && { kind: source.kind, id };
     },
     /** The routine, webhook or app trigger with this id, as it is now. */
@@ -249,9 +252,9 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       return sources.flatMap((source) => source.list()).find((one) => one.id === id);
     },
     /** The routine, webhook, app event or channel a run belongs to. */
-    subjectOfRun(runId: string): { kind: AutomationKind; id: string } | undefined {
+    subjectOfRun(runId: string): { kind: WorkKind; id: string } | undefined {
       const run = sources.flatMap((source) => source.runs?.() ?? []).find((one) => one.id === runId);
-      const source = run && sources.find((one) => one.list().some((item) => item.id === run.routineId));
+      const source = run && work().find((one) => one.list().some((item) => item.id === run.routineId));
       return source && { kind: source.kind, id: run!.routineId };
     },
     /** Whose the item behind this run is now, read when its turn begins. */

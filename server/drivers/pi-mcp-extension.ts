@@ -3,6 +3,7 @@
 // JSON-RPC 2.0 over stdio, one frame per line, without Content-Length framing.
 import { Type, type TObjectOptions, type TSchema, type TSchemaOptions } from "typebox";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { allowsTool, canUseMcpServer, parseToolScope, type ToolIdentity } from "../../shared/tool-scope.ts";
 import { ASK_USER_TOOL, formatQuestionAnswers, MAX_OPTIONS, MAX_QUESTIONS, parseAskQuestions } from "../../shared/ask-question.ts";
@@ -38,6 +39,8 @@ interface McpConfig {
   approvalMode?: string;
   /** Register the ask_user tool: the driver sets it when the turn may ask. */
   askUser?: boolean;
+  /** Security: nobody watches the turn and its mandate frees no native action: Pi's own tools that act ask first. */
+  nativeAsks?: boolean;
   /** Lists the tools that fit up front and reaches the rest through one tool search; without it every tool is listed. */
   menu?: MenuOptions;
 }
@@ -95,7 +98,7 @@ interface PiToolDefinition {
 /** The slice of Pi 0.84's ExtensionAPI this standalone file uses; the user's installed Pi supplies it. */
 interface PiExtensionApi {
   registerTool(definition: PiToolDefinition): void;
-  on(event: string, handler: (event?: Record<string, unknown>, context?: { abort?(): void }) => unknown): void;
+  on(event: string, handler: (event?: Record<string, unknown>, context?: { abort?(): void; ui?: PiToolContext["ui"] }) => unknown): void;
   getActiveTools?(): string[];
   setActiveTools?(names: string[]): void;
 }
@@ -557,6 +560,22 @@ function summarizeParams(params: unknown): string {
   }
 }
 
+/** Pi's own tools that only read; any other native one acts, a package's or a future one included. */
+const PI_READ_TOOLS: ReadonlySet<string> = new Set(["read", "grep", "find", "ls"]);
+const NATIVE_NOT_ALLOWED = "Not done: nobody is watching this turn and DmzBot did not allow it. Go on with what you can.";
+
+/** The server reads this dialog's title alone, cut short: the digest of the whole input goes first, so a yes for one
+ * call never stands for another. */
+async function askNative(name: string, input: unknown, ui: PiToolContext["ui"] | undefined): Promise<{ block: true; reason: string } | undefined> {
+  const command = (input as { command?: unknown } | null | undefined)?.command;
+  const whole = JSON.stringify(input ?? {});
+  const title = `${name} [${createHash("sha256").update(whole).digest("hex").slice(0, 16)}]: ${typeof command === "string" ? command : whole}`;
+  try {
+    if (await ui?.confirm(title, whole)) return undefined;
+  } catch { /* A dialog that failed allows nothing. */ }
+  return { block: true, reason: NATIVE_NOT_ALLOWED };
+}
+
 const ASK_USER_NOT_ANSWERED = "The person did not answer this question. Do not guess an answer; ask again later or proceed without it.";
 
 /** The shared ask_user tool over Pi's own dialogs: in RPC mode each select is one question card, asked in turn.
@@ -637,10 +656,7 @@ export default async function (pi: PiExtensionApi): Promise<void> {
     ? canUseMcpServer(scope, directoryTools.get(name)!)
     : allowsTool(scope, identities.get(name) ?? { kind: "native", name }));
 
-  pi.on("tool_call", (event) => {
-    if (scope !== undefined && (enforcementFailed || typeof event?.toolName !== "string" || !allowed(event.toolName))) {
-      return { block: true, reason: "Tool selection excludes this tool" };
-    }
+  const shellLimit = (event: Record<string, unknown> | undefined) => {
     if (event?.toolName !== "bash" && event?.toolName !== "powershell") return;
     const input = event.input;
     if (!input || typeof input !== "object" || Array.isArray(input)) return;
@@ -650,6 +666,18 @@ export default async function (pi: PiExtensionApi): Promise<void> {
     if (typeof args.timeout !== "number" || !Number.isFinite(args.timeout) || args.timeout <= 0 || args.timeout > SHELL_MAX_TIMEOUT_SECONDS) {
       return { block: true, reason: `Shell timeout must be in seconds, greater than 0 and at most ${SHELL_MAX_TIMEOUT_SECONDS}. Use 90 for 90 seconds, not 90000. Run longer services in the background and check them with bounded commands.` };
     }
+  };
+
+  pi.on("tool_call", (event, context) => {
+    if (scope !== undefined && (enforcementFailed || typeof event?.toolName !== "string" || !allowed(event.toolName))) {
+      return { block: true, reason: "Tool selection excludes this tool" };
+    }
+    const refused = shellLimit(event);
+    if (refused || config.nativeAsks !== true) return refused;
+    const name = String(event?.toolName);
+    // What this extension registers (MCP tools, the search, ask_user) has its own doors.
+    if (PI_READ_TOOLS.has(name) || used.has(name)) return;
+    return askNative(name, event?.input, context?.ui);
   });
 
   if (scope !== undefined) {

@@ -1,10 +1,19 @@
-import { accessFromVisibility, type BotAccess, type BotAccessLevel, type GrantedLevel } from "../../../shared/bot-access";
+import { accessFromVisibility, entryMatches, higherLevel, type BotAccess, type BotAccessLevel, type GrantedLevel } from "../../../shared/bot-access";
 import { api, type Bot } from "@/state/store";
-import type { TeamPeople, TeamPerson } from "@/state/team-people";
+import { sameId, type TeamPeople, type TeamPerson } from "@/state/team-people";
 
 /** The sharing this copy of the bot carries; an admin's copy from an older server carries only its visibility. */
 export function accessOfBot(bot: Pick<Bot, "access" | "visibility">): BotAccess {
   return bot.access ?? accessFromVisibility(bot.visibility);
+}
+
+/** What the sharing gives one person besides `everyone`, matched as the server does: by their key or address, or by an
+ * `@domain` entry. The level they have is the higher of this and `everyone` (server/bot-visibility.ts, memberLevel). */
+export function ownLevel(access: BotAccess, id: string, email: string): BotAccessLevel {
+  const address = email.trim().toLowerCase();
+  return Object.entries(access.people)
+    .filter(([entry]) => (entry.startsWith("@") ? entryMatches(entry, address) : sameId(entry, id)))
+    .reduce<BotAccessLevel>((level, [, granted]) => higherLevel(level, granted), "none");
 }
 
 /** Whether this person may change the bot's sharing; off a team nobody shares a bot. */

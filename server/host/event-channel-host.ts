@@ -41,6 +41,7 @@ export interface EventChannelHostDeps extends Pick<EventChannelWakeDeps, "runs" 
   authority: Pick<AutomationAuthority, "editing" | "claim">;
   /** Whether the bot could start a turn nobody waits for; `missing`: gone or paused. */
   botState(botId: string): "ready" | "busy" | "missing";
+  botPaused?(botId: string): boolean;
   /** A usage limit keeps the bot from any turn nobody waits for. */
   spent(botId: string): boolean;
   /** A turn still runs or settles in this conversation. */

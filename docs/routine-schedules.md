@@ -293,7 +293,12 @@ use an appropriate event/webhook workflow instead of a fake weekly schedule.
     limit), told to check what its first start already did. A second failure
     fails it: "Failed after one automatic retry: …".
   - A run that a shutdown or crash cut off is picked up once when DmzBot
-    starts again; the same run, never a copy.
+    starts again; the same run, never a copy. A run whose cut turn had already
+    acted outward (sent, posted, pushed, paid, read from the conversation's own
+    activity rows) is not started again: it fails with "Interrupted by a DmzBot
+    restart after it already …; not resumed, so nothing is done twice." and the
+    routine-failed notification (the same rule as handed-off work, §5 of
+    [the runtime contract](runtime-contract.md)).
   - Its bot or conversation was busy when it started: it waits there,
     checking every 30 s, for up to an hour.
   - A usage limit with a chosen backup AI that can carry on, or a signed-out AI with a
