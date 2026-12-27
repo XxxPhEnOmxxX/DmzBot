@@ -90,6 +90,7 @@
 //     claude.ai link and writes it from the pasted code (`alice-…` signs in alice@example.com, `bad-…` is refused),
 //     `auth logout` removes it
 //   FAKE_CLAUDE_AUTO_UNAVAILABLE_MODELS  --model values where `--permission-mode auto` runs "default" (2.1.266)
+//   FAKE_CLAUDE_INTERRUPT_USAGE  JSON usage of an interrupted turn's result (unset: that result has none)
 //   FAKE_CLAUDE_STEER_LOG  JSON-lines file every steered line's text is appended to
 //   FAKE_CLAUDE_LATE_STEER_GATE  path: a late steer runs as the next native turn (2.1.282), replying once it exists
 //   FAKE_CLAUDE_LATE_STEER_INIT_GATE  path: that late turn's `init` also waits for it
@@ -1703,7 +1704,8 @@ function answerSdkControl(control: { request_id: unknown; request: Record<string
         turnTimers.clear();
         if (process.env.FAKE_CLAUDE_INTERRUPT_LOG) appendFileSync(process.env.FAKE_CLAUDE_INTERRUPT_LOG, `${process.pid}\n`);
         interrupts++;
-        out({ type: "result", subtype: "error_during_execution", is_error: true, stop_reason: null, terminal_reason: "aborted_streaming", session_id: sessionId, total_cost_usd: runningCost.total, result: "" });
+        out({ type: "result", subtype: "error_during_execution", is_error: true, stop_reason: null, terminal_reason: "aborted_streaming", session_id: sessionId, total_cost_usd: runningCost.total, result: "",
+          ...(process.env.FAKE_CLAUDE_INTERRUPT_USAGE ? { usage: JSON.parse(process.env.FAKE_CLAUDE_INTERRUPT_USAGE) } : {}) });
         turnRunning = false;
       }
       ok();

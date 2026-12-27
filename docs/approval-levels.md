@@ -309,6 +309,13 @@ another server, and a bridge into a VM or a Boat is new each turn) for the
 rest of the conversation, in memory until the server restarts. Another bot in
 the same room asks again.
 
+What is saved on the bot, a tool under **Always allow** or an exact command rule,
+answers everyone's turns, so only who can edit the bot saves it; saving a command
+rule also takes `bots.trust`. Someone who can only chat with a shared bot is not
+offered **Always allow**, and an "always" sent anyway allows that one request and
+saves nothing. A server each person connects themselves is the exception: that
+grant is the person's own and never the bot's.
+
 For an MCP tool that sends nothing, from a configured custom MCP server or one
 of DmzBot's own bridges (apps, browser, data, email, the phone app's
 tools), the card also offers **Always allow**, on Claude, ACP agents and API
