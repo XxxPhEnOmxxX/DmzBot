@@ -1,8 +1,10 @@
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { simulated } from "../messengers/drivers/simulated.ts";
 import { createMessengerHost, type MessengerHostDeps } from "./messenger-host.ts";
 
 afterEach(() => { vi.restoreAllMocks(); });
@@ -27,4 +29,27 @@ it("stays shut over a messengers.db it cannot read, says why, leaves it as it is
   expect(json).toHaveBeenCalledTimes(1);
   await host.stop();
   expect(readFileSync(file, "utf8")).toBe("not a database");
+});
+
+it("closes the connection of a channel that a deleted bot left with nobody", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), channel = { id: "left-alone", kind: "simulated", name: "Office", on: true, owner: null };
+  const host = createMessengerHost({
+    dataDir, store: { bot: () => null, bots: [] }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
+    identity: {
+      people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({ personOf: () => null, offerCode: () => "none", acceptInvite: () => null }),
+      messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel], linksOf: () => [], linkFor: () => null, botOf: () => null, botGone: () => { channel.on = false; return [channel.id]; } },
+    },
+  } as unknown as MessengerHostDeps);
+  const db = new DatabaseSync(join(dataDir, "messengers.db"), { readOnly: true }), stored = () => Number(db.prepare("SELECT count(*) AS n FROM inbox").get()!.n);
+  const writes = () => simulated.service(channel.id).write({ is: "message", conversation: { id: "x", kind: "direct" }, from: { id: "x" }, text: "hi" });
+  host.start();
+  writes();
+  await vi.waitFor(() => { expect(stored()).toBe(1); });
+  host.botGone("b", "Bot");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  writes();
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(stored()).toBe(1);
+  db.close();
+  await host.stop();
 });

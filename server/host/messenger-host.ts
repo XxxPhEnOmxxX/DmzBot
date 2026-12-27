@@ -80,13 +80,12 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     ownBotOf,
     gaps: (kind) => { const driver = driverOf(kind); return driver && permissionGaps(driver.can); },
   });
-  const botGone = (botId: string, name: string): void => { messengers.botGone(botId, name); };
 
   let db: ReturnType<typeof openMessengers>;
   try { db = openMessengers(deps.dataDir); }
   catch (error) {
     console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
-    return { routes: NOT_WORKING, start() {}, async stop() {}, turnSettled() {}, botGone };
+    return { routes: NOT_WORKING, start() {}, async stop() {}, turnSettled() {}, botGone(botId, name) { messengers.botGone(botId, name); } };
   }
 
   const ofChannel = (channel: MessengerRef) => {
@@ -165,6 +164,9 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       try { reply.turnSettled(turn); }
       catch (error) { console.error(`messengers: an answer was not handed over (${error instanceof Error ? error.name : "unknown"})`); }
     },
-    botGone,
+    /** A channel it left with nobody is off, and so is its connection. */
+    botGone(botId, name) {
+      for (const channel of messengers.botGone(botId, name)) void supervisor.disconnect(channel).catch((error: unknown) => console.error(`messengers: a channel did not close (${error instanceof Error ? error.name : "unknown"})`));
+    },
   };
 }
