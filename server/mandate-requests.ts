@@ -26,6 +26,13 @@ const ROUTED: ReadonlySet<string> = new Set(["agents", "browser", "data", "email
 /** The computer can be mounted straight into the engine, so its calls are decided here: these two only look. */
 export const COMPUTER_READS: ReadonlySet<string> = new Set(["screenshot", "get_screen_size"]);
 
+/** Pi names the person's own server only in its question's title, `Allow <server>:<tool>?` (pi-mcp-extension.ts).
+ * Security: read for Pi alone, whose other question is a native tool's and starts with that tool's name. */
+function piServerAsk(event: RequestOpened, ownServers: Record<string, unknown>): { server: string; tool: string } | null {
+  const asked = event.provider === "pi" ? /^Allow ([^:]+):(.+)\?$/s.exec(event.tool) : null;
+  return asked && Object.hasOwn(ownServers, asked[1]!) ? { server: asked[1]!, tool: asked[2]! } : null;
+}
+
 export interface MandateRequestsDeps {
   mandates: Pick<MandateHost, "unattended" | "ask" | "nativeFree">;
   generationOf(threadId: string): string | undefined;
@@ -63,9 +70,11 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
   function refusal(event: RequestOpened, asker: Bot): string | null | { pendingId: string; action: ActionAsk } {
     const turn = { botId: asker.id, threadId: event.threadId, generation: deps.generationOf(event.threadId) ?? "" };
     const unattended = deps.mandates.unattended(turn)!;
-    const named = providerRequestTool(event.tool, event.summary, deps.ownServers(asker.id));
-    if (named && ROUTED.has(named.server)) return null;
-    const computer = named?.server === "computer";
+    const servers = deps.ownServers(asker.id);
+    const piOwn = piServerAsk(event, servers);
+    const named = piOwn ?? providerRequestTool(event.tool, event.summary, servers);
+    if (!piOwn && named && ROUTED.has(named.server)) return null;
+    const computer = !piOwn && named?.server === "computer";
     if (computer && COMPUTER_READS.has(named.tool)) return null;
     const own = named && !computer;
     const cls = own ? mcpCallClass(named.server, named.tool, undefined, unattended.override(named.tool, named.server) ?? deps.savedToolClass([named.server], named.tool)) : "native";
