@@ -99,7 +99,7 @@ it("mounts a company server only while it is released, and only who manages conn
     await api("PUT", "/api/resource-grants/mcp/notes", { scope: "bots", bots: [], groups: [sales] });
     await move(desk);
     await api("PATCH", `/api/org/units/${desk}`, { parentId: stock });
-    expect(await api("GET", `/api/org/units/${desk}/gains?parent=${sales}`)).toEqual({ gains: ["notes"] });
+    expect(await api("GET", `/api/org/units/${desk}/gains?parent=${sales}`)).toEqual({ gains: ["notes"], hidden: false });
     expect((await member.api("GET", `/api/org/units/${desk}/gains?parent=${sales}`)).status).toBe(403);
     // An export carries no release, so what comes back from it has only what is for every bot.
     const importedCopies = async () => {
