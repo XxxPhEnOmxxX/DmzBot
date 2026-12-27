@@ -14,6 +14,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import { holdsTeamTools } from "../unit-lead.ts";
 import { TEAMMATE_SKILLS_OFF, type TeammateSkillsMode } from "../config-switches.ts";
 import { appendDecision } from "../decision-log.ts";
+import { recordBotChange } from "./bot-authored.ts";
 import { UNDO_STALE, type DirectApply } from "../direct-apply.ts";
 import { setupChangeCovered } from "../peer-roster.ts";
 import { conversationLanguage, serverLine } from "../server-lines.ts";
@@ -170,6 +171,7 @@ export function createTeammateSkillsHost(deps: TeammateSkillsHostDeps) {
       }
       const done = appendCard({ requestId, from, threadId, changes: asked.changes, applied: true });
       appendDecision(deps.dataDir, { threadId, requestId, botId: from.id, botName: from.name, tool: "stage_skill", summary: done, decision: "auto-approved", source: applies });
+      for (const { name } of asked.changes) recordBotChange({ botId: from.id, threadId, tool: "skill_manage", action: "skill.update", skill: name });
       deps.noteSkillChange(from.id, threadId);
       return { status: 201, body: { state: "applied", changes: asked.changes.length, summary: `${done}.` } };
     }

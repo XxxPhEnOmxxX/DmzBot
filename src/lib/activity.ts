@@ -31,6 +31,8 @@ export type ActivityEntry =
       changed?: string[];
       before?: Record<string, unknown>;
       after?: Record<string, unknown>;
+      /** Set when a bot made the change itself: `count` of them with one tool in one turn. */
+      author?: { kind: "bot"; tool: string; layer?: string; count: number; for?: { person: string } | { automation: string } };
     };
 
 export interface ActivityFilters {
@@ -57,6 +59,23 @@ export function whoLabel(who: string): string {
   return who || "—";
 }
 
+/** Who the row names: a bot is said to be one, so it never reads as a person of the same name. */
+export function entryWho(entry: ActivityEntry): string {
+  return entry.type === "admin" && entry.author ? t("activity.actor.bot", { name: entry.who }) : whoLabel(entry.who);
+}
+
+/** For a bot's own change: with what, how many times, and for whom. */
+export function authorLine(entry: ActivityEntry): string | null {
+  if (entry.type !== "admin" || !entry.author) return null;
+  const { tool, count, for: behind } = entry.author;
+  const toolKey = `activity.botTool.${tool}`;
+  return [
+    known(toolKey) ? t(toolKey) : tool,
+    ...(count > 1 ? [t("activity.botChanges", { count: String(count) })] : []),
+    ...(behind ? ["person" in behind ? t("activity.botFor", { person: behind.person }) : t("activity.botForAutomation")] : []),
+  ].filter(Boolean).join(" · ");
+}
+
 function known(key: string): key is LocaleKey {
   return Object.hasOwn(en, key);
 }
@@ -68,8 +87,10 @@ export function describeEntry(entry: ActivityEntry): string {
     const line = entry.tool ? t("activity.approvalLine", { decision, tool: entry.tool }) : decision;
     return entry.bot ? `${line} ${t("activity.approvalIn", { bot: entry.bot })}` : line;
   }
-  const actionKey = `activity.action.${entry.action}`;
+  const actionKey = `activity.${entry.author ? "botAction" : "action"}.${entry.action}`;
   const action = known(actionKey) ? t(actionKey) : entry.action;
+  const layerKey = `activity.memoryLayer.${entry.author?.layer}`;
+  if (entry.author?.layer) return `${action}: ${known(layerKey) ? t(layerKey) : entry.author.layer}`;
   // A profile is recorded by its English name; the app has its own for the ones it knows.
   const target = entry.target?.kind === "capability-profile" && isCapabilityProfileId(entry.target.id)
     ? t(`botAccess.profile.${entry.target.id}`) : entry.target?.name ?? entry.target?.id;

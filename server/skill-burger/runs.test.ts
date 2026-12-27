@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -7,8 +7,10 @@ import { afterEach, expect, it } from "vitest";
 
 import { workflowSchema } from "../../shared/skill-burger/format.ts";
 import { RUN_STEP_MARK } from "../../shared/skill-burger/layers.ts";
+import { flushAdminActivity, readAdminActivityRange } from "../admin-activity.ts";
 import { runText } from "../drivers/agents-workflow-tool.ts";
 import { json, readBody } from "../harness/http.ts";
+import { bindBotAuthored } from "../host/bot-authored.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { dispatchRoutes } from "../routes/table.ts";
 import { createSkillBurgerRuns, type BurgerTurn, type StepEvent } from "./runs.ts";
@@ -92,4 +94,24 @@ it("runs a burger saved from one bot from any other bot, and on a Team Cloud a b
   expect(await h.post("/api/internal/skill-burgers/resume", { run: paused.run, response: "Fine." })).toMatchObject({ ok: true, status: "ok" });
   h.teamCloud();
   expect((await h.post("/api/internal/skill-burgers/edit", { name: "email-the-sheet", action: "set_when", step: "s3", when: { $step: "s1", op: "exists" } })).error).toMatch(/whoever saved it/);
+});
+
+it("puts each saved change, and its undo, in the activity with the bot as the author, and a refused one nowhere", async () => {
+  const h = await serve(), dataDir = mkdtempSync(join(tmpdir(), "burger-activity-"));
+  bindBotAuthored({ dataDir, bot: () => ({ name: "Nova", personal: false }), turn: () => ({ key: "k", person: null, automation: "r1" }), room: () => false });
+  try {
+    const change = { action: "set_when", step: "s3", when: { $step: "s1", path: "rows.0", op: "exists" } };
+    const changed = await h.post("/api/internal/skill-burgers/edit", { name: "email-the-sheet", ...change });
+    await h.post("/api/internal/skill-burgers/undo", { undo: changed.undo });
+    await h.post("/api/internal/skill-burgers/edit", { name: "nope", ...change });
+    h.teamCloud();
+    await h.post("/api/internal/skill-burgers/edit", { name: "email-the-sheet", ...change });
+    await flushAdminActivity(dataDir);
+    const rows = readAdminActivityRange(dataDir, { from: new Date(Date.now() - 60_000), to: new Date(Date.now() + 60_000) });
+    expect(rows.map((row) => [row.action, row.tool, row.target])).toEqual(Array(2).fill(["workflow.update", "workflow_edit", { kind: "skill", name: "email-the-sheet" }]));
+    expect(rows[0]!.actor).toEqual({ kind: "bot", botId: h.bot, name: "Nova", for: { automation: "r1" } });
+  } finally {
+    bindBotAuthored(null);
+    rmSync(dataDir, { recursive: true, force: true });
+  }
 });
