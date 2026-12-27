@@ -5,6 +5,7 @@ import { useStoreRef } from "@/state/store-ref";
 import { useStoreSelector } from "@/state/store-select";
 import { BotAvatar } from "./Avatar";
 import { cn } from "@/lib/cn";
+import { searchHitPlace } from "@/lib/group-name";
 import { MIN_QUERY, type SearchHit } from "@/lib/search-hit";
 import { landOnSearchHit } from "@/lib/focus-message";
 import { readAheadIntent } from "@/state/use-thread-prefetch";
@@ -15,6 +16,7 @@ const DEBOUNCE_MS = 250;
 
 export function SearchResults({ query, onLanded }: { query: string; onLanded: () => void }) {
   const bots = useStoreSelector((state) => state.bots);
+  const groups = useStoreSelector((state) => state.groups);
   const store = useStoreRef();
   const showThreads = useShowThreads();
   const [hits, setHits] = useState<SearchHit[] | null>(null);
@@ -64,6 +66,7 @@ export function SearchResults({ query, onLanded }: { query: string; onLanded: ()
         const before = hit.snippet.slice(0, hit.matchStart);
         const match = hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength);
         const after = hit.snippet.slice(hit.matchStart + hit.matchLength);
+        const place = searchHitPlace(hit, groups);
         return (
           <button
             key={`${hit.threadId}:${hit.messageId}`}
@@ -77,8 +80,8 @@ export function SearchResults({ query, onLanded }: { query: string; onLanded: ()
             )}
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline gap-1.5 text-[12px] text-ink-secondary">
-                <span className="truncate font-medium text-ink">{hit.from ?? hit.name}</span>
-                {hit.task ? <span className="truncate">· {hit.task}</span> : null}
+                <span className="truncate font-medium text-ink">{hit.from ?? place.name}</span>
+                {place.task ? <span className="truncate">· {place.task}</span> : null}
                 <span className="ml-auto shrink-0 tabular-nums">{formatTime(hit.at)}</span>
               </span>
               <span dir="auto" className={cn("mt-0.5 line-clamp-2 text-[13px] leading-snug", hit.role === "user" ? "text-ink" : "text-ink-secondary")}>

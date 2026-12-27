@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { loadLocale } from "@/lib/i18n";
+import { loadLocale, resolveLocale } from "@/lib/i18n";
+import { localeChoices, localePacks } from "@/locales";
 
 export const LANGUAGE_KEY = "dmz-language";
 
@@ -22,9 +23,18 @@ function storedChoice(): string | null {
   }
 }
 
+/** A held tag as the language list writes it ("pt-BR" and "pt" → "pt-br"), so the list marks it; a language the app
+ * has no words for stays as it is. */
+function listedLanguage(language: string): string {
+  const tag = language.toLowerCase();
+  const shown = resolveLocale(tag, new Set(Object.keys(localePacks)));
+  if (shown === "en" && tag.split("-")[0] !== "en") return tag;
+  return localeChoices.find((choice) => localePacks[choice.code] === localePacks[shown])?.code ?? tag;
+}
+
 export function languageChoice(): string | null {
-  if (sessionChoice !== undefined) return sessionChoice;
-  return storedChoice();
+  const held = sessionChoice !== undefined ? sessionChoice : storedChoice();
+  return held === null ? null : listedLanguage(held);
 }
 
 export function effectiveLanguage(choice: string | null, serverDefault: string | undefined): string {
@@ -78,7 +88,7 @@ export function setLanguageChoice(language: string): void {
  * answers. Empty is automatic: no choice here, so the server's language, else the browser's. */
 export function followAccountLanguage(language: string): void {
   if (language) {
-    if (language !== languageChoice()) setLanguageChoice(language);
+    if (listedLanguage(language) !== languageChoice()) setLanguageChoice(listedLanguage(language));
     return;
   }
   if (languageChoice() === null) return;

@@ -1,4 +1,6 @@
 import { t } from "@/lib/i18n";
+import { groupDisplayName } from "@/lib/group-name";
+import { localizedTaskTitle } from "@/lib/task-title";
 import type { Bot, Group, GroupTask } from "@/state/store";
 import type { RoomQueueEntry } from "../../shared/wire";
 
@@ -49,12 +51,12 @@ export function roomThreadQueue(group: Pick<Group, "queue">, threadId: string): 
 }
 
 /** The room or thread a queued member is busy in, by the name this viewer knows it by; undefined when it can't see it. */
-export function busyPlaceOf(groups: Pick<Group, "id" | "name">[], bots: Pick<Bot, "id" | "tasks">[]) {
+export function busyPlaceOf(groups: Pick<Group, "id" | "name" | "defaultKind">[], bots: Pick<Bot, "id" | "tasks">[]) {
   return ({ botId, busyIn }: RoomQueueEntry): string | undefined => {
     if (!busyIn) return undefined;
-    const place = busyIn.groupId
-      ? groups.find((group) => group.id === busyIn.groupId)?.name
-      : bots.find((bot) => bot.id === botId)?.tasks?.find((task) => task.threadId === busyIn.threadId)?.title;
+    const room = busyIn.groupId ? groups.find((group) => group.id === busyIn.groupId) : undefined;
+    const title = busyIn.groupId ? undefined : bots.find((bot) => bot.id === botId)?.tasks?.find((task) => task.threadId === busyIn.threadId)?.title;
+    const place = room ? groupDisplayName(room) : title && localizedTaskTitle(title);
     return place?.trim() || undefined;
   };
 }

@@ -1,4 +1,4 @@
-import { groupDisplayName } from "@/lib/group-name";
+import { groupDisplayName, searchHitPlace } from "@/lib/group-name";
 import { t } from "@/lib/i18n";
 import { memo, useEffect, useRef, useState } from "react";
 import { MessageSquare, Search, SunMoon, Users } from "lucide-react";
@@ -255,6 +255,7 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
               const before = hit.snippet.slice(0, hit.matchStart);
               const match = hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength);
               const after = hit.snippet.slice(hit.matchStart + hit.matchLength);
+              const place = searchHitPlace(hit, groups);
               return row(
                 `msg:${hit.threadId}:${hit.messageId}`,
                 messageOffset + i,
@@ -262,8 +263,8 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
                 <>
                   <span className="flex items-center gap-2 truncate text-[13px] font-medium text-ink">
                     <MessageSquare size={13} className="shrink-0 text-ink-secondary" />
-                    {hit.name}
-                    {hit.task ? <span className="font-normal text-ink-secondary"> · {hit.task}</span> : null}
+                    {place.name}
+                    {place.task ? <span className="font-normal text-ink-secondary"> · {place.task}</span> : null}
                   </span>
                   <span className="line-clamp-2 text-[13px] text-ink-secondary">
                     {before}<mark className="rounded-sm bg-accent/25 px-0.5 text-ink">{match}</mark>{after}

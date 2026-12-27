@@ -222,3 +222,17 @@ describe("buildSpendNotification on a server", () => {
     });
   });
 });
+
+describe("the all-team room in a notification title", () => {
+  afterEach(() => setConversationLanguage(() => undefined));
+  const worker = { id: "b", name: "Scout", threadId: "t" } as Parameters<typeof buildNotification>[1];
+  const title = (group: { id: string; name: string; defaultKind?: "team" | "unit" }) => buildNotification("mention", worker, "t", "@you look", { group })!.title;
+
+  it("is written in the conversation's language until someone renames the room", () => {
+    setConversationLanguage(() => "pt-br");
+    expect(title({ id: "g", name: "Everyone", defaultKind: "team" })).toContain("Scout em Todos");
+    expect(title({ id: "g", name: "Everyone 2", defaultKind: "team" })).toContain("Scout em Todos 2");
+    expect(title({ id: "g", name: "Launch", defaultKind: "team" })).toContain("Scout em Launch");
+    expect(title({ id: "g", name: "Everyone" })).toContain("Scout em Everyone");
+  });
+});

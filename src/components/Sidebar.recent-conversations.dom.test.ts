@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { PHONE_LAYOUT } from "@/lib/use-media-query";
-import { setLocale } from "@/lib/i18n";
+import { loadLocale, setLocale } from "@/lib/i18n";
 import { BotEditorStore, initialState, type Bot, type Group } from "@/state/store";
 import { Sidebar } from "./Sidebar";
 
@@ -140,4 +140,16 @@ it("keeps every working conversation in the list, ahead of newer finished ones",
   scout.tasks = scout.tasks!.map((task) => ({ ...task, busy: false, activity: undefined }));
   await render([scout]);
   expect(order()).toEqual(["done-6", "done-5", "done-4", "done-3", "done-2", "done-1"]);
+});
+
+it("names the all-team room and an untitled conversation in the page's language, without a reload", async () => {
+  const team: Group = { ...room, name: "Everyone", defaultKind: "team", tasks: [{ threadId: "team-plan", title: "New task", createdAt: 2, updatedAt: 20 }] };
+  const bare: Group = { ...team, id: "bare", threadId: "bare-main", tasks: undefined };
+  const shown = () => rows().map((row) => [...row.querySelectorAll("span")].filter((span) => !span.classList.contains("sr-only")).map((span) => span.textContent));
+  await render([], { groups: [team, bare] });
+  expect(shown()).toEqual([["Untitled chat", "Everyone"], ["Everyone", "Everyone"]]);
+  await act(async () => { await loadLocale("pt-br"); });
+  await render([], { groups: [team, bare] });
+  expect(shown()).toEqual([["Conversa sem título", "Todos"], ["Todos", "Todos"]]);
+  expect(rows()[0]!.title).toBe("Conversa sem título · Todos · Concluído");
 });

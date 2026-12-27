@@ -1113,6 +1113,7 @@
   "server.notify.wait": "A espera de {who} terminou",
   "server.notify.done": "{who} terminou",
   "server.notify.inRoom": "{bot} em {room}",
+  "server.notify.everyone": "Todos",
   "server.notify.assistantAnswered": "{title} · seu assistente respondeu",
   "server.notify.resultsFrom": "Chegaram os resultados de {who}",
   "server.notify.openToSignIn": "Abra o DmzBot para fazer login em {site}.",

@@ -3,6 +3,7 @@ import { useStoreSelector } from "@/state/store-select";
 import { CheckCircle2, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { hiddenFromSidebar } from "@/lib/default-bot";
+import { groupDisplayName } from "@/lib/group-name";
 import { t } from "@/lib/i18n";
 import { isPlaceId } from "../../shared/place-ids";
 import { threadRowCloser } from "@/lib/room-thread-close";
@@ -60,20 +61,22 @@ export function SidebarRecentConversations({ bots, groups, routineRuns, viewerEm
     </button>
     {expanded && entries.map(({ owner, task }) => {
       const current = selectedId === owner.id && task.threadId === (openRoomThread ?? owner.threadId);
-      const title = task.title ? localizedTaskTitle(task.title) : t("task.untitledChat");
+      const place = groupDisplayName(owner);
+      // A room with no thread list is titled by its own stored name.
+      const title = task.title === owner.name ? place : task.title ? localizedTaskTitle(task.title) : t("task.untitledChat");
       const live = { ...task, queued: Boolean(queued[task.threadId]?.length) };
       const status = threadStatus(live);
       const { Icon, colorClass, label } = status === "finished"
         ? { Icon: CheckCircle2, colorClass: "text-ink-tertiary", label: t("inbox.filter.finished") }
         : attentionRowStatus(live);
       return <button key={`${owner.id}:${task.threadId}`} type="button" data-sidebar-recent-thread={task.threadId} data-sidebar-recent-status={status}
-        aria-current={current ? "page" : undefined} title={`${title} · ${owner.name} · ${label}`}
+        aria-current={current ? "page" : undefined} title={`${title} · ${place} · ${label}`}
         onClick={() => onOpen({ botId: owner.id, threadId: task.threadId })} {...readAheadIntent(owner.id, task.threadId)}
         className={cn(ROW_CLASS, "ps-6 text-[13px] text-ink", current && rowSelectedSurface)}>
         <Icon size={12} aria-hidden="true" className={cn("shrink-0", colorClass)} />
         <span className="min-w-0 flex-1 truncate">{title}</span>
         <span className="sr-only">{label}</span>
-        <span className="max-w-[40%] truncate text-[12px] text-ink-secondary">{owner.name}</span>
+        <span className="max-w-[40%] truncate text-[12px] text-ink-secondary">{place}</span>
       </button>;
     })}
   </section>;
