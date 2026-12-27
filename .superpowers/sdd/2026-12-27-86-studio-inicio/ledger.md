@@ -128,3 +128,11 @@
 - **Linhas em RTL:** o `svg` parte de `left: 0`. Pendência da S5 fechada.
 - **Emenda da spec:** Shift+Enter abre e fecha o ramo de qualquer nó, aprovada pelo Chefe em 2026-12-27.
 - **Para quem liga (S8, S10):** `useStudioFocus(árvore)` dá `focus`, `selected`, `point`, `select`, `preview` e `selection`; os dois últimos vão a `useEscapeLayers`, com a `bar` da S10. `StudioTopBar` já contém a busca.
+
+## Ligação da S4 na página inicial (branch de integração)
+
+- `StudioMap` liga `StudioTopBar`, `useStudioFocus`, `useEscapeLayers` e `work`. Três testes vistos falhar antes.
+- **Clique e Enter** num bot selecionam e abrem o chat; **Espaço** só seleciona. Para isso `StudioTreeView` ganhou `onSelect`, opcional.
+- **Com o chat aberto** a seleção acompanha o bot da conversa e fica quando ele fecha. Esc, aí, é da conversa. Também não vale quando vem de uma janela ou de um menu sobre o mapa.
+- A visão escolhida não é lembrada entre visitas: a spec guarda só nós abertos, zoom e área.
+- Fecha o limite da S8 sobre Espaço e a marca da seleção.

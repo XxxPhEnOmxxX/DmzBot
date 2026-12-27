@@ -96,7 +96,7 @@ const NO_WORK: readonly Handed[] = [], NO_WAY: ReadonlySet<string> = new Set();
 const NO_BOTS: ReadonlySet<string> = new Set();
 
 /** The organisation as a tree on the map, with the detail the zoom allows. */
-export function StudioTreeView({ view, camera, look, bots, happenings, work = NO_WORK, focus = null, selected = null, onPoint, person, choice, onChoice, onChoose, onOpen, onRetry, goTo, onBackgroundClick }: {
+export function StudioTreeView({ view, camera, look, bots, happenings, work = NO_WORK, focus = null, selected = null, onPoint, person, choice, onChoice, onChoose, onSelect = onChoose, onOpen, onRetry, goTo, onBackgroundClick }: {
   view: StudioView;
   camera: Camera;
   look: StudioLook;
@@ -116,7 +116,10 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
   /** What the person opened and closed. An empty one follows the zoom. */
   choice: OpenedChoice;
   onChoice: (choice: OpenedChoice) => void;
+  /** A click on a node. */
   onChoose: (node: TreeNode) => void;
+  /** The keyboard selects a node: as a click where left out. */
+  onSelect?: (node: TreeNode) => void;
   /** Enter on a bot: its chat. */
   onOpen: (node: TreeNode) => void;
   onRetry: () => void;
@@ -161,7 +164,7 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
     return going.length ? new Set([...going, ...links.flatMap(({ from, to }) => [from, to])].flatMap((key) => wayTo(whole, key))) : null;
   }, [whole, view, looked, links, look, bots]);
   const pointAt = (target: EventTarget) => onPoint?.((target as Element).closest<HTMLElement>("[data-studio-node]")?.dataset.key ?? null);
-  const keyboard = useTreeKeys({ camera, whole, tree, opened, layout, showing: { detail, look, advanced }, person, choice, goTo, onChoice, onToggle: toggle, onChoose, onOpen, onRetry });
+  const keyboard = useTreeKeys({ camera, whole, tree, opened, layout, showing: { detail, look, advanced }, person, choice, goTo, onChoice, onToggle: toggle, onSelect, onOpen, onRetry });
 
   const pressed = useRef<string | null>(null);
   const drawn = useRef(layout);
