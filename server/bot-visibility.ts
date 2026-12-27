@@ -10,6 +10,7 @@ import { z } from "zod";
 import { accessFromVisibility, entryMatches, higherLevel, isPersonKey, personEntry, type BotAccess, type BotAccessLevel } from "../shared/bot-access.ts";
 import { botOwner, type OwnedBot } from "../shared/bot-owner.ts";
 import { defaultBotPerson } from "../shared/default-bot.ts";
+import type { LineOrigin } from "../shared/work-lines.ts";
 import type { BotVisibility } from "../shared/wire.ts";
 import { audienceIncludes, audienceSubject, BOT_MANAGERS_KEY, memberAudience, type Audience } from "./audience.ts";
 import { mainThread } from "./main-thread.ts";
@@ -25,6 +26,8 @@ export interface ThreadAudiences {
   person: string | null;
   /** The bot a subject's line is of; undefined when a conversation names the subject. */
   subjectBot?(subject: string): string | undefined;
+  /** What a subject's line is of; undefined as above. */
+  subjectOrigin?(subject: string): LineOrigin | undefined;
   /** Whether this person is active in the directory now, read on each call: a deactivated person's own DmzBot is then
    * configured, never read, by whoever manages bots. Absent: every person counts as active. */
   ownerActive?(person: string): boolean;
@@ -301,8 +304,11 @@ export class VisibleSet {
   }
 
   /** Security invariant: a subject's conversation is read by who uses the bot it was given to: seeing the bot, or
-   * managing bots, is not enough, since it carries an outsider's data (ADR 0020, item 7). */
+   * managing bots, is not enough, since it carries an outsider's data (ADR 0020, item 7). An outside contact's or group's
+   * is read by operators alone, on their own route, which records it (ADR 0034). */
   private usesSubject(subject: string): boolean {
+    const origin = this.audiences?.subjectOrigin?.(subject);
+    if (origin !== undefined && origin !== "item") return false;
     const id = this.audiences?.subjectBot?.(subject) ?? this.ownerOf(subject)?.bot, bot = id === undefined ? undefined : this.bots.get(id);
     if (!bot || !this.reads(bot.id)) return false;
     const { email } = this.viewer, person = this.viewer.kind === "member" ? this.viewer.person : undefined;
@@ -532,6 +538,8 @@ export type PathSubject =
   | { kind: "attachment"; name: string };
 
 export function pathSubject(path: string): PathSubject | null {
+  // Who reaches a bot's lines of work is not who sees the bot: the route itself says (routes/work-lines.ts).
+  if (/^\/api\/bots\/[\w-]+\/lines(?:\/|$)/.test(path)) return null;
   let m = /^\/api\/bots\/([\w-]+)(?:\/|$)/.exec(path);
   if (m && m[1] !== "order") return { kind: "bot", id: m[1]! };
   m = /^\/api\/threads\/([\w-]+)(?:\/|$)/.exec(path);

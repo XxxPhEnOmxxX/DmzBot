@@ -294,6 +294,18 @@ export function createMessengers(db: DatabaseSync, readOrg: () => OrgSnapshot, n
       });
     },
 
+    /** Wanted on, with these settings. Written also when it was on already, since a new credential comes with it. */
+    connect(by: string, id: string, revision: number, settings: Record<string, string>): MessengerChannel {
+      return changing(by, id, revision, (at) => {
+        if (at.owner !== null && !allows(policy(), at.kind)) refuse("policy");
+        if (!linksOf(id).some((link) => link.default)) refuse("default");
+        db.prepare("UPDATE messenger_channels SET settings = ?, is_on = 1 WHERE id = ?").run(JSON.stringify(settings), id);
+        bump(id);
+        record(by, "agents.messenger-changed", at, { changed: ["connection", ...(same(settings, at.settings) ? [] : ["settings"]), ...(at.on ? [] : ["on"])].join(", ") });
+        return channel(id)!;
+      });
+    },
+
     /** The channel goes, and with it its links and open codes. Whom it linked stays linked in its space. */
     remove(by: string, id: string, revision: number): void {
       changing(by, id, revision, (at) => {
