@@ -217,16 +217,6 @@ export function sessionCookieName(port: number, environmentId: string): string {
   return `dmz_session_${port}_${environmentId.replace(/[^a-z0-9]/gi, "").slice(0, 12)}`;
 }
 
-export function serializeSessionCookie(
-  name: string,
-  token: string,
-  options: { secure: boolean; maxAgeSeconds: number },
-): string {
-  const parts = [`${name}=${token}`, "Path=/", "HttpOnly", "SameSite=Lax", `Max-Age=${options.maxAgeSeconds}`];
-  if (options.secure) parts.push("Secure");
-  return parts.join("; ");
-}
-
 export function clearSessionCookie(name: string): string {
   return `${name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 }
@@ -411,7 +401,7 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     return verdict.status === 401 ? deny(401, "unauthorized") : denyRoute(verdict, method, path);
   }
   const cookies = parseCookies(headerValue(req.headers.cookie));
-  const cookie = (cookies.get(IDENTITY_SESSION_COOKIE)) ?? cookies.get(options.cookieName);
+  const cookie = cookies.get(IDENTITY_SESSION_COOKIE);
   const ticket = path === options.streamPath ? options.url.searchParams.get("ticket") : null;
   let session: (SessionRecord & { principal?: Principal }) | null = null;
   let principal: Principal | undefined;

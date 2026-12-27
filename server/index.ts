@@ -22,7 +22,7 @@ import { createOwnHome, oneOwner, selfHostedPersonName } from "./own-home.ts"; i
 
 import { STATUS_REPLY_TIMEOUT_MS } from "./runtime/status-reply.ts"; import { createCoordinator, sameTurnReturns, type ComposedTurn, type CoordinateBotsCall, type Coordinator, type HandoffOpener, type HandoffOptions, type HandoffView, type HostTurnResult } from "./coordinator.ts"; import { handoffReply } from "./runtime-coordinator.ts";
 import { queuedBehindPersonText, turnWaitedOnPerson, UnansweredApprovals } from "./waiting-on-person.ts";
-import { createPersonWaits } from "./host/person-waits.ts"; import { createChannelTurns } from "./host/channel-turns.ts"; import { channelRunOf } from "./routes/channel-event.ts"; import { askToolName, asksInChat, createAskCards, settleRequestCard } from "./host/ask-cards.ts"; import { createQuestionRouting } from "./host/question-routing.ts"; import { besideBusy, workThreadFor } from "./host/work-thread.ts"; import { createHandedClose, keepHandedThread, reopenHandedThread, SYSTEM_STOP } from "./host/finished-work.ts"; import { leaveThreadPost, postToThread, threadWaitsOn, unreadThreadPosts } from "./host/thread-posts.ts"; import { anyCardLive, closedByStop, resumableCards as cardsWaitedOn } from "./host/resumable-cards.ts"; import { createMcpChat } from "./host/mcp-chat.ts"; import { isCardOwnerLive, isMcpSignInCard } from "./host/mcp-sign-in-cards.ts"; import { createConnectCardSettle } from "./host/connect-card-settle.ts"; import { tellRoomStartFailure } from "./host/room-start-failure.ts"; import { tellDeferredRun, tellRoutineAuthor } from "./host/routine-author-notice.ts";
+import { createPersonWaits } from "./host/person-waits.ts"; import { createChannelTurns } from "./host/channel-turns.ts"; import { channelRunOf } from "./routes/channel-event.ts"; import { askToolName, asksInChat, createAskCards, settleRequestCard } from "./host/ask-cards.ts"; import { createQuestionRouting } from "./host/question-routing.ts"; import { besideBusy, workThreadFor } from "./host/work-thread.ts"; import { createHandedClose, keepHandedThread, reopenHandedThread, SYSTEM_STOP } from "./host/finished-work.ts"; import { leaveThreadPost, postToThread, threadWaitsOn, unreadThreadPosts } from "./host/thread-posts.ts"; import { anyCardLive, closedByStop, resumableCards as cardsWaitedOn } from "./host/resumable-cards.ts"; import { createMcpChat } from "./host/mcp-chat.ts"; import { isCardOwnerLive, isMcpSignInCard } from "./host/mcp-sign-in-cards.ts"; import { createConnectCardSettle } from "./host/connect-card-settle.ts"; import { tellRoomStartFailure } from "./host/room-start-failure.ts"; import { tellBotManagers, tellDeferredRun, tellRoutineAuthor } from "./host/routine-author-notice.ts";
 import { requestNeedsInput } from "./request-needs-input.ts";
 import { botAvatarUrlFromStoredPath } from "../shared/bot-avatar.ts"; import { botOwner } from "../shared/bot-owner.ts"; import { saverOf } from "./skill-burger/store.ts";
 import { BOT_PROFILE_LIMITS } from "../shared/bot-profile.ts";
@@ -274,6 +274,7 @@ import { peerDeliveryReceipt, refusalsOnlyInstructions, type PeerDeliveryReceipt
 import { createRoomAccess, PRIVATE_CHAT_ROOM_WRITE, ROOM_UNREAD_BY_ASKER } from "./host/room-access.ts";
 import { outsideRoomNote, refusedRow, sentRow, teammateResultRow, WAIT_CARD_CLOSED_REASON } from "./host/handoff-sent.ts"; import { startArchivedWaits } from "./host/archived-waits.ts"; import { createHandoffFiles, HANDOFF_FILES_PER_MESSAGE, handoffFilesSchema, inboxRead, turnsRunInOwnFolder } from "./host/handoff-files.ts"; import { conversationAttachments } from "./conversation-attachments.ts";
 import { createWebhookRoomPost } from "./host/webhook-room-deps.ts";
+import { createWebhookChatPost } from "./host/webhook-post.ts";
 import { createRoomJobs, parallelRoomJobsEnabled, type RoomRoundLine } from "./host/room-jobs.ts";
 import { markGroupThreadUnreadAfterTurn } from "./group-task-state.ts";
 import { createDelegatedLevel } from "./host/delegated-level.ts";
@@ -483,13 +484,11 @@ import {
   requestOrigin,
   resolveRequestAuth,
   may,
-  parseCookies,
-  serializeSessionCookie,
   sessionCookieName,
 } from "./request-auth.ts";
 import type { Permission } from "../shared/identity/permissions.ts"; import { startRefusal } from "./identity/server-mode.ts"; import { findRoute } from "./identity/route-gate.ts"; import { CONFIG_AREAS } from "./config-permissions.ts";
 import { createServerIdentity } from "./identity/service.ts";
-import { cookieMaxAgeSeconds, createSessionShell, type SessionRecord } from "./identity/session-record.ts";
+import { createSessionShell, type SessionRecord } from "./identity/session-record.ts";
 import { ThreadStarters } from "./thread-starters.ts";
 import {
   adminActorScope,
@@ -7204,7 +7203,7 @@ routines = new RoutineManager({ authority: automationAuthority,
   limitBackup: (botId, scope) => { const bot = store.bot(botId); return quotaSwitchEnabled() ? Boolean(bot && limitTakeover.backups(botId, bot.modelSelection, scope, approvalModeFor(bot)).length) : Boolean(bot && startupBackups(bot, cfg.automaticRecovery).length); },
   launchId: undefined,
   prepareRun: (run, signal) => runComputers.prepare(run, signal), preparing: RUN_COMPUTER_LINES.waking,
-  hasPendingDelegations: runtimeWorkPending, waitsOnResponsible: (run) => mandateWait.holds(run), refusedHandoff: takeRefusedRun, handedOffWorkLive: (threadId) => coordinator.outstandingFor(threadId).length > 0,
+  hasPendingDelegations: runtimeWorkPending, waitsOnResponsible: (run) => mandateWait.holds(run), ownQuestionClock: (run) => run.batchRef !== undefined && run.subjectRef !== undefined && eventChannels.wake.withdraws(run.webhookId!), refusedHandoff: takeRefusedRun, handedOffWorkLive: (threadId) => coordinator.outstandingFor(threadId).length > 0,
   routineTurn: (threadId) => directRequestOwners.get(threadId)?.automation !== undefined, personTurn: (threadId) => directRequestOwners.get(threadId)?.origin?.kind === "user", turnLive: (run) => runTurnLive(run, (threadId) => ({ busy: threadBusy(run.botId, threadId), settling: settlingTurns.has(threadId), queued: queuedThreadPosition(run.botId, threadId) !== null, pending: runtimeWorkPending(threadId), parked: store.taskByThread(run.botId, threadId)?.activity === "parked.computer" })),
   botState: unattendedDispatchState, teamComputer: (botId) => { const bot = store.bot(botId); return Boolean(bot && inheritedTeamComputer(bot)); }, pausedText: (botId, run) => botHolds.text(botId, threadLanguage(store.bot(botId)?.threadId ?? "")) ?? (run ? appTriggers.runRefusal(run) : null), held: (botId) => botHolds.held(botId), capSkip: (botId, routineId) => usageCapGate.routineSkip(botId, routineId), capText: (botId, trigger) => usageCapGate.runText(botId, trigger, threadLanguage(store.bot(botId)?.threadId ?? "")),
   goalState: (groupId, coordinatorBotId) => {
@@ -7275,7 +7274,7 @@ routines = new RoutineManager({ authority: automationAuthority,
   onRunCut: (run) => run.groupId ? coordinator.cancelRoom(run.groupId, run.threadId!, ROUTINE_RESTARTED) : coordinator.cancelDirect(run.threadId!, ROUTINE_RESTARTED),
   onRunFailed: (run, alert) => {
     const bot = store.bot(run.botId);
-    if (!bot || alert === null) return; const authorsRun = (automationAuthority.item(run.routineId) !== undefined) && !teamRoutines.homeOf(run.routineId) && !ownersChat(bot.id, run.threadId ?? bot.threadId) || runAudience.keptFromOwner(run, (routineSourceOwner(run)?.bot ?? bot).id, routineSourceThread(run) ?? run.threadId ?? bot.threadId); tellRoutineAuthor(routineAuthorDeps(), { routine: routines?.routineById(run.routineId) ?? automationAuthority.item(run.routineId), bot: routineSourceOwner(run)?.bot ?? bot, threadId: routineSourceThread(run) ?? run.threadId ?? bot.threadId, told: authorsRun ? null : teamOwners.noticeRouting.askedPerson((routineSourceOwner(run)?.bot ?? bot).id, routineSourceThread(run) ?? run.threadId ?? bot.threadId) }); if (run.deliver === "brief") return; // a brief tells its own person in its card
+    if (!bot || alert === null) return; const authorsRun = (automationAuthority.item(run.routineId) !== undefined) && !teamRoutines.homeOf(run.routineId) && !ownersChat(bot.id, run.threadId ?? bot.threadId) || runAudience.keptFromOwner(run, (routineSourceOwner(run)?.bot ?? bot).id, routineSourceThread(run) ?? run.threadId ?? bot.threadId); tellRoutineAuthor(routineAuthorDeps(), { routine: routines?.routineById(run.routineId) ?? automationAuthority.item(run.routineId), bot: routineSourceOwner(run)?.bot ?? bot, threadId: routineSourceThread(run) ?? run.threadId ?? bot.threadId, told: authorsRun ? null : teamOwners.noticeRouting.askedPerson((routineSourceOwner(run)?.bot ?? bot).id, routineSourceThread(run) ?? run.threadId ?? bot.threadId) }); if (run.errorCode === "routines.server.questionExpired") tellBotManagers(routineAuthorDeps(), { routine: routines?.routineById(run.routineId) ?? automationAuthority.item(run.routineId), bot, managers: identity.people.managersOfBots(), private: teamRoutines.homeOf(run.routineId) !== null }); if (run.deliver === "brief") return; // a brief tells its own person in its card
     const said = alert?.detail ?? run.error, detail = said ? (run.lendingRefused ? said : `${run.routineName}: ${said}`) : run.routineName; // a refused lent computer's sentence names the routine itself
     automationReports.runFailed(run, said ?? "");
     const notificationBot = routineSourceOwner(run)?.bot ?? bot;
@@ -7794,12 +7793,7 @@ const webhooks = new WebhookManager({ authority: automationAuthority,
   findRun: (webhookId, deliveryId) => routines!.webhookRunReceipt(webhookId, deliveryId),
   cancelQueued: (webhookId, message) => routines!.cancelQueuedWebhook(webhookId, message),
   pendingRuns: (webhookId) => routines!.activeWebhookRunCount(webhookId),
-  // delivery:"post" lands in a dedicated "Updates" task, never bot.threadId, the bot's live selection.
-  post: (botId, threadId, text) => {
-    if (!store.bot(botId)) return;
-    store.appendMessage(threadId, { role: "bot", kind: "text", text, webhookPost: true });
-    store.patchTask(botId, threadId, { unread: true });
-  },
+  ...createWebhookChatPost(store),
   resolvePostThread: automationDestinations.postThread, ...createWebhookRoomPost({ store, cfg, roomTalks }) });
 const webhookRequests = new WebhookRequestService({ kept: keptChanges, store, webhooks, botName: (botId) => store.bot(botId)?.name ?? "the bot", whole: (webhook, threadId) => teamRoutines.seesWhole(webhook, threadId) }); const botApi = createBotApiHost({ store, manager: botApiManager, authority: automationAuthority, actsAsOwner: { available: botApiAsOwnerAvailable, refusal: (auth) => !botApiAsOwnerAvailable() ? "A key can act as the owner only on a server one person uses (no members and at most one admin, named by address), not on a team's Cloud or a shared or hosted workspace." : ownHome.owner(auth) ? null : "Only this server's owner can let a key act as them." }, startTurn, threadBusy, canStart: canAdmitDirectTurn, canConfine: (botId) => registry.get(store.bot(botId)?.modelSelection.instanceId ?? "")?.adapter.capabilities.guestTurns === "confined", discard: (botId, threadId) => { store.deleteTask(botId, threadId); }, hooksBaseUrl: () => webhookIngressStatus().baseUrl, manageRefusal: (auth, botId) => may(auth, "bots.manage") || ((levelOf(auth, botId) === "edit")) ? null : refusalFor(store.bot(botId)?.name ?? "this bot", "edit").error, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) }) });
 const appTriggers = createAppTriggerHost({ kept: keptChanges, authority: automationAuthority, whole: (trigger, threadId) => teamRoutines.seesWhole(trigger, threadId), store, webhooks, canChooseEventThread: automationDestinations.canChooseEventThread, webhookBase: () => webhookIngressStatus().baseUrl, routines: () => routines!, botState: unattendedDispatchState, timeZone: routineTimeZone, emit: (frame) => broadcast(frame), connectionMode: () => composio.connectionMode(cfg),
@@ -10573,14 +10567,6 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       features: { sharedComputers: false, perBotLocalVm: false },
       turnBearer: (header, m, p) => authorizedInternalCapability(header) !== null || (m === "POST" && p === "/api/internal/hook" && lateToolResults.holder(header) !== null),
     });
-    // The session term slides on use, so re-issue the cookie on every cookie request; handlers that clear it later overwrite this header.
-    if (gate.auth?.kind === "session" && gate.auth.via === "cookie") {
-      const presented = parseCookies(req.headers.cookie).get(SESSION_COOKIE);
-      if (presented) {
-        const secure = requestOrigin(req)?.startsWith("https://") === true;
-        res.setHeader("set-cookie", serializeSessionCookie(SESSION_COOKIE, presented, { secure, maxAgeSeconds: cookieMaxAgeSeconds(gate.auth.session) }));
-      }
-    }
     // Public reachability probe: a stranger learns only the app name; pid and the static flag stay behind the gate.
     if (method === "GET" && path === "/api/health" && !gate.auth) return json(res, 200, { app: "dmzbot" });
     // Public: the sign-in page needs the deployment's name and icon, and it holds nothing secret.

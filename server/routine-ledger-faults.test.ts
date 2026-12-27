@@ -555,7 +555,7 @@ describe("a run that waits on the person for more than a day", () => {
     const h = harness();
     h.manager.create(every(24 * 60));
     await h.tickAt(START + DAY);
-    h.event("thread-1", "request.opened", { requestId: "ask-1", requestType: "question", tool: "ask", summary: "Which branch?" });
+    h.event("thread-1", "request.opened", { requestId: "ask-1", requestType: "permission", tool: "shell", summary: "git push" });
     await h.passTo(START + DAY + 23 * HOUR, HOUR);
     expect(h.report()).toMatchObject({ nextDueAt: START + 2 * DAY, oldestUnconfirmed: null, lastConfirmed: { dueAt: START + DAY, startedAt: START + DAY, state: "running" } });
 
