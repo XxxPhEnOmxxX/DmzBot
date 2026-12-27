@@ -193,3 +193,19 @@ Substitui a ordem da Q18 do grilling do Studio e a da R6 Q6 do grilling da linha
 | L12 | Toda mudança de estrutura fica registrada com autor e pode ser desfeita, uma a uma. | 88 |
 
 Dois ajustes que o agente resolve nas especificações: aplicar o limite de 20 conversas simultâneas por bot já decidido (linha única, R6 Q5; o código tem 16), na 82; e os modelos de mensagem aprovados como item do nó do canal oficial, na C6 (98).
+
+## Premissa “No UI” para o bot pessoal
+
+2026-12-27. O usuário: “qualquer tipo de configuração que o usuário com bot pessoal deve fazer sempre deve ser por meio de interação com o bot, seguindo a premissa No UI.”
+
+| Nº | Decisão |
+| --- | --- |
+| N1 | O dono de um bot pessoal configura tudo conversando com o bot. O Studio mostra a ele o bot e o que o bot tem; quem muda é o bot, a pedido. O administrador da organização continua configurando pelo Studio. |
+| N2 | Passam a ser feitos pela conversa, no bot pessoal: conectar canal próprio (Q27, Q39; o QR Code, o código de pareamento ou o pedido do token aparecem na conversa), vincular o próprio número (Q31), ligar o bot a um grupo e escolher o modo (Q19), a apresentação a terceiros (Q39), canal preferido e horário de silêncio (L6). |
+| N3 | Cada mudança que dá ao dono algo a configurar entrega junto a operação que o bot executa; não espera a S7 ([2026-12-27-91](../../../docs/changes/registro/2026-12-27-91.md)), que fica com a configuração da organização por linguagem natural. Interpretação do agente, a partir da premissa. |
+
+Confirma a regra de 2026-12-24 de que a conexão entre agentes de pessoas é feita só pelo agente.
+
+## Perguntas ao dono das correções 70 a 75
+
+2026-12-27. Às seis perguntas dos registros e à auditoria das ferramentas do bot, o usuário respondeu: “Vamos prosseguir com todas as recomendações”. As decisões estão no registro de cada mudança ([70](../../../docs/changes/registro/2026-12-27-70.md) a [75](../../../docs/changes/registro/2026-12-27-75.md)). A auditoria do que o próprio bot muda pelas ferramentas, que ficou fora da [2026-12-27-63](../../../docs/changes/registro/2026-12-27-63.md), é tratada junto da [2026-12-27-82](../../../docs/changes/registro/2026-12-27-82.md).
