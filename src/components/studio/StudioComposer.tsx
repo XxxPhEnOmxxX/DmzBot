@@ -27,11 +27,13 @@ const NOBODY: readonly string[] = [];
 
 /** The button, the message bar and the summary of what was sent, over the map. `bots` are those given, with the ones the
  * message goes to marked; `close` is there while the bar is, for useEscapeLayers. */
-export function useStudioTalk({ who, shown, tree, selected, list, bots, onOpen }: {
+export function useStudioTalk({ who, shown, chatOpen, tree, selected, list, bots, onOpen }: {
   /** Whose the draft and the messages are. */
   who: string;
   /** The map is on the screen, not under the conversation. */
   shown: boolean;
+  /** A conversation is open beside it: Escape is that conversation's, but for the bar's own field. */
+  chatOpen: boolean;
   tree: StudioTree;
   /** The key of the place selected. */
   selected: string | null;
@@ -42,7 +44,11 @@ export function useStudioTalk({ who, shown, tree, selected, list, bots, onOpen }
   const [open, setOpen] = useState(false), [targets, setTargets] = useState(NOBODY);
   const sent = useStudioSend(who), opener = useRef<HTMLButtonElement>(null), back = useRef(false);
   const node = selected === null ? undefined : tree.nodes.get(selected), id = node?.id, name = node?.name;
-  const place = useMemo(() => (id === undefined || name === undefined ? null : { id, name }), [id, name]);
+  const at = useMemo(() => (id === undefined || name === undefined ? null : { id, name }), [id, name]);
+  // A click on the map that lets go of the selection takes nothing from what is being written.
+  const [kept, setKept] = useState(at);
+  if (kept !== at && (at || !open)) setKept(at);
+  const place = at ?? (open ? kept : null);
   const teams = useMemo(() => [...botsUnder(tree)].flatMap(([key, held]): Team[] => {
     const unit = tree.nodes.get(key)!;
     return unit.kind === "unit" ? [{ key, name: unit.name, botIds: [...held].flatMap((one) => parseNodeId(one)?.id ?? []) }] : [];
@@ -68,14 +74,14 @@ export function useStudioTalk({ who, shown, tree, selected, list, bots, onOpen }
   const chosen = place && parseNodeId(place.id), talks = chosen?.kind === "bot" && list.some((bot) => bot.id === chosen.id && !bot.hidden && canChat(bot));
   const element = <div className="pointer-events-none absolute inset-x-3.5 bottom-[18px] z-20 flex flex-col items-center gap-2 *:pointer-events-auto">
     {sent.told && <div className="w-full max-w-[560px]"><SendSummary sends={sent.sends} bots={list} onAgain={sent.again} onOpen={onOpen} onClose={sent.close} /></div>}
-    {open ? <StudioComposer draftId={`studio:${who}`} place={place} list={list} teams={teams} onTargets={setTargets} onClose={() => setOpen(false)}
+    {open ? <StudioComposer draftId={`studio:${who}`} place={place} list={list} teams={teams} onTargets={setTargets} onClose={() => setOpen(false)} onLeave={close}
       onSend={(botIds, text) => { sent.send(botIds, list, text); if (botIds.length === 1) onOpen(botIds[0]!); }} />
       : <button ref={opener} type="button" data-studio-talk onClick={() => setOpen(true)} className="popover-surface flex h-10 max-w-[min(320px,100%)] items-center gap-2 rounded-full border border-hairline bg-menu px-4 text-[13px] font-medium text-ink hover:bg-menu-hover">
         <MessageCircle size={16} aria-hidden className="shrink-0" />
         <span className="truncate">{!place ? t("studio.talk.open") : t(talks ? "studio.talk.to" : "studio.talk.about", { name: place.name })}</span>
       </button>}
   </div>;
-  return { bots: marked, close: open && shown ? close : undefined, element };
+  return { bots: marked, close: open && shown && !chatOpen ? close : undefined, element };
 }
 
 const listed = (names: readonly string[]) => new Intl.ListFormat(activeLocale(), { type: "conjunction" }).format(names);
@@ -90,7 +96,7 @@ function whereTo({ botIds, why, lead }: SendTarget, list: readonly Bot[]): strin
   return t("studio.talk.goesToMany", { names: some.join(", ") + (more ? ` ${t("mapComposer.andMore", { count: more })}` : "") });
 }
 
-function StudioComposer({ draftId, place, list, teams, onTargets, onClose, onSend }: {
+function StudioComposer({ draftId, place, list, teams, onTargets, onClose, onLeave, onSend }: {
   draftId: string;
   place: Place | null;
   list: readonly Bot[];
@@ -98,6 +104,8 @@ function StudioComposer({ draftId, place, list, teams, onTargets, onClose, onSen
   /** The bots it goes to as it is written. */
   onTargets: (botIds: readonly string[]) => void;
   onClose: () => void;
+  /** Closes it by the keyboard, which goes back to the button. */
+  onLeave: () => void;
   onSend: (botIds: readonly string[], text: string) => void;
 }) {
   const viewer = useViewerEmail(), sendKey = useSendKey();
@@ -161,7 +169,8 @@ function StudioComposer({ draftId, place, list, teams, onTargets, onClose, onSen
   const untake = (id: string) => { setTaken(new Set(taken).add(id)); input.current?.focus(); };
   const moved = (event: { target: EventTarget }) => setCaret((event.target as HTMLTextAreaElement).selectionStart ?? 0);
   const [stranger] = picking || unmatched !== null ? [] : target.unknown;
-  return <div ref={root} data-studio-composer className="popover-surface relative w-full max-w-[560px] rounded-2xl border border-hairline bg-composer px-3 py-2">
+  return <div ref={root} data-studio-composer onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented && !imeComposing(event.nativeEvent)) { event.preventDefault(); onLeave(); } }}
+    className="popover-surface relative w-full max-w-[560px] rounded-2xl border border-hairline bg-composer px-3 py-2">
     <MentionMenu listRef={menu} motion={motion} choices={choices} highlight={highlight} onPick={pick} onHighlight={setHighlight} unmatched={unmatched} />
     {place && !taken.has(place.id) && target.why !== "tagged" && <div data-studio-about className="flex items-center gap-1.5 px-1 pb-1 text-[12px] leading-4 text-ink-secondary">
       {t(target.why === "selected" ? "studio.talk.chipTo" : "studio.talk.chipAbout")}

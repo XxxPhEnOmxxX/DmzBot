@@ -123,6 +123,22 @@
 - O app só guarda as mensagens de uma conversa por bot. Se o bot passou a outra, a linha fica em "enviado".
 - **A mais que o plano escreve:** `lead`, `text`, `words` e `unknown` no destino, e equipes e parada como opção de `sendTarget`; `sendsOf`, `settled` e `againTo`. `replyLine` saiu de `newestReply`, em `happenings.ts`, sem mudar o que ela faz.
 
+**Segunda parte: a barra, o resumo e a ligação na página.**
+
+- Vermelho: `StudioComposer.dom.test.ts` por módulo inexistente; depois, quatro casos vistos falhar antes do código (Esc com a conversa ao lado, destino mantido ao clicar no fundo, e os dois da página).
+- **`useStudioTalk`** (em `StudioComposer.tsx`) dá à página o botão, a barra e o resumo (`element`), os bots com as marcas (`bots`) e a função `close` para `useEscapeLayers`. `use-studio-send.ts`, a mais que o plano, guarda os envios.
+- **Botão:** "Falar com um bot"; com seleção vira "Conversar com {bot}" ou "Conversar sobre {nome}". É o "Conversar" da spec, sempre no mesmo lugar. A seleção do mapa é de um nó por vez; `sendTarget` já aceita vários.
+- **Destino:** clicar no fundo do mapa desfaz a seleção, mas a barra aberta mantém o que estava escolhido, porque clicar fora não pode perder nada. O "×" tira o nome.
+- **"Parar" com nomes:** a frase "Sobre X:" na frente faria o servidor não reconhecer a parada. Com nomes, a barra pergunta `/api/stop-line` antes; se for parada, ou se o servidor não responder, vai só o que a pessoa escreveu.
+- **Grupo marcado com @:** todos os bots abaixo dele, incluindo os dos grupos de dentro. É o que o nó conta no mapa. `botsUnder` passou de `StudioTreeView.tsx` para `tree.ts`, sem mudança.
+- **Um bot só:** abre a conversa na hora. Se o servidor recusar, o resumo aparece com a linha e "Tentar novamente", para o texto não se perder.
+- **Os envios ficam fora do React**, por pessoa: uma falha que chega com outra página aberta ainda está lá na volta. O que falhou fica até ser enviado ou o resumo ser fechado, mesmo com mensagem nova. Recarregar a página perde o resumo, não o que foi enviado.
+- **Rascunho** pelo mesmo mecanismo do chat (`useDraft`), por pessoa; sobrevive a fechar, a trocar de página e a recarregar.
+- **Esc:** com a conversa ao lado, é dela; a barra só fecha com o foco dentro dela.
+- **No mapa:** o bot que vai receber ganha contorno enquanto se escreve, e a borda acende quando o servidor aceita (`animate-sent-border`, já com movimento reduzido).
+- `mapComposer.willSendViaLead` e `mapComposer.andMore` seguem em uso: a S15 não pode apagá-los com o `MapComposer`.
+- Conferido em Chrome com a página inteira e envios simulados: 1440, 1024, 920 e 390 px, Marinho e Marfim, RTL, sem bot principal, falha e novo envio, conversa ao lado. Sem servidor real nem leitor de tela.
+
 ## S4 — foco, visões e linhas
 
 - Vermelho: `focus.test.ts` por módulo inexistente e `notes.test.ts` por módulo inexistente. **Não visto:** `StudioFocus.dom.test.ts` foi escrito antes dos componentes, mas só rodou pela primeira vez com eles prontos. Compensado com onze erros plantados sobre a suíte verde: nove pegos de saída; dois sobreviveram (foco fora de Atividade e a espera do ponteiro), os testes foram reforçados e agora os pegam. Os três testes mudados depois da primeira captura foram vistos falhar.

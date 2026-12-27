@@ -29,10 +29,10 @@ const keyOf = (id: string) => tree.places.get(id)![0]!;
 const bot = (id: string, name: string, more: Partial<Bot> = {}) => ({ id, name, threadId: `${id}-1`, color: "green", unread: false, busy: false, title: "", description: "", notifications: true, messages: [], modelSelection: { instanceId: "t", model: "m" }, ...more }) as Bot;
 const mine = bot("mine", "Assistente", { defaultBot: { person: "p_ana" } } as Partial<Bot>);
 
-let container: HTMLDivElement, root: Root, selected: string | null, shown: boolean, who: string, marked: ReadonlyMap<string, BotShow>;
+let container: HTMLDivElement, root: Root, selected: string | null, shown: boolean, chatOpen: boolean, who: string, marked: ReadonlyMap<string, BotShow>;
 const opened = vi.fn(), unselected = vi.fn();
 function Page() {
-  const talk = useStudioTalk({ who, shown, tree, selected, list: state.bots, bots: new Map(state.bots.map((one) => [`bot:${one.id}`, { bot: one, state: "ready" as const }])), onOpen: opened });
+  const talk = useStudioTalk({ who, shown, chatOpen, tree, selected, list: state.bots, bots: new Map(state.bots.map((one) => [`bot:${one.id}`, { bot: one, state: "ready" as const }])), onOpen: opened });
   marked = talk.bots;
   useEscapeLayers({ bar: talk.close, selection: unselected });
   return h("div", null, h("button", { id: "map" }), talk.element);
@@ -60,7 +60,7 @@ let person = 0;
 beforeEach(() => {
   setLocale("en");
   localStorage.clear();
-  who = `ana-${++person}`; viewer = "p_ana"; selected = null; shown = true;
+  who = `ana-${++person}`; viewer = "p_ana"; selected = null; shown = true; chatOpen = false;
   stopLine = async () => ({ stop: false });
   for (const mock of [dispatch, opened, unselected, asked]) mock.mockReset();
   state = { ...initialState, bots: [mine, bot("led", "Conciliador"), bot("rev", "Revisora"), bot("shop", "Oficina"), bot("aud", "Auditor", { yourAccess: "view" } as Partial<Bot>)] };
@@ -119,6 +119,13 @@ describe("opening and closing", () => {
     shown = true; draw();
     expect(field().value).toBe("Falta a nota");
   });
+
+  it("leaves Escape to a conversation open beside it, and closes from its own field", () => {
+    chatOpen = true; open(); press("Escape", $("#map")!);
+    expect(bar()).not.toBeNull();
+    press("Escape", field());
+    expect(bar()).toBeNull();
+  });
 });
 
 describe("who it goes to", () => {
@@ -143,6 +150,13 @@ describe("who it goes to", () => {
     expect(document.activeElement).toBe(field());
     await go("E agora?");
     expect(sends()[1]).toMatchObject({ botId: "mine", text: "E agora?" });
+  });
+
+  it("keeps what it is about when a click on the map lets go of the selection, until it closes", () => {
+    open("unit:pay"); type("O que falta?"); selected = null; draw();
+    expect($("[data-studio-about]")!.textContent).toContain("Contas a pagar");
+    press("Escape");
+    expect(opener()!.textContent).toBe("Talk to a bot");
   });
 
   it("sends a stop as it was written, without the names, so that it still stops", async () => {
