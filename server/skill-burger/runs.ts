@@ -4,6 +4,7 @@
 import { join } from "node:path";
 import { z } from "zod";
 
+import type { LineTurn } from "../host/turn-line.ts";
 import { RUN_STEP_MARK } from "../../shared/skill-burger/layers.ts";
 import type { WorkflowStep } from "../../shared/skill-burger/format.ts";
 import { PASS, type RouteHandler } from "../routes/table.ts";
@@ -97,8 +98,8 @@ export type ScriptLookup = (botId: string, name: string) => { source: string; sh
 export function createSkillBurgerRuns(deps: {
   dataDir: string; root?: string; host?: BurgerHostDeps; executors?: (turn: BurgerTurn) => StepExecutors; scripts?: ScriptLookup;
   ran?: (use: { name: string; botId: string; threadId: string }) => void;
-  /** Why a turn of this conversation may change no Skill Burger, whoever saved it (host/line-writes.ts). */
-  refusesEdit?: (threadId: string) => { error: string; errorKey?: string } | null;
+  /** Why this turn may change no Skill Burger, whoever saved it (host/line-writes.ts). */
+  refusesEdit?: (turn: LineTurn) => { error: string; errorKey?: string } | null;
 }) {
   const states = createRunStates(join(deps.dataDir, "skill-burger-runs"));
   const scriptRuns = createScriptRuns(join(deps.dataDir, "skill-burger-scripts"));
@@ -119,12 +120,12 @@ export function createSkillBurgerRuns(deps: {
     return envelope;
   };
 
-  const internalRoutes = (turn: BurgerTurn): RouteHandler => async ({ req, res, path, method, json, readBody }) => {
+  const internalRoutes = (turn: BurgerTurn, calling: LineTurn = turn): RouteHandler => async ({ req, res, path, method, json, readBody }) => {
     if (method !== "POST" || ![RUN_PATH, RESUME_PATH, EDIT_PATH, UNDO_PATH].includes(path)) return PASS;
     const controller = new AbortController();
     res.once("close", () => { if (!res.writableEnded) controller.abort(); });
     if (res.destroyed) controller.abort();
-    const body = await readBody(req), closed = path === EDIT_PATH || path === UNDO_PATH ? deps.refusesEdit?.(turn.threadId) : null;
+    const body = await readBody(req), closed = path === EDIT_PATH || path === UNDO_PATH ? deps.refusesEdit?.(calling) : null;
     if (closed) return json(res, 403, closed);
     if (path === RUN_PATH) {
       const parsed = runBody.safeParse(body);
@@ -203,7 +204,7 @@ export function createSkillBurgerRuns(deps: {
   /** The routes for one agents tool call: `authorization` is the bearer it came with. */
   const routesFor = (calling: CallingTurn, authorization: string | undefined): RouteHandler => (ctx) =>
     ctx.method === "POST" && [RUN_PATH, RESUME_PATH, EDIT_PATH, UNDO_PATH].includes(ctx.path) && deps.host
-      ? internalRoutes(burgerTurn(deps.host, calling, authorization))(ctx)
+      ? internalRoutes(burgerTurn(deps.host, calling, authorization), calling)(ctx)
       : Promise.resolve(PASS);
 
   /** For a turn the teammates' replies resume: the line that sends it back into the run it paused for them. */
