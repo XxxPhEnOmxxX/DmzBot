@@ -79,8 +79,8 @@ describe("importing a whole team", () => {
     });
     expect(lead.avatarId).toBe("estacao-ipe.lupi.neve");
     expect(lead.avatarUrl).toMatch(/^\/api\/attachments\/[\w-]+\.png$/);
-    expect(lead).not.toHaveProperty("approvalMode");
-    expect(lead).not.toHaveProperty("autoApprove");
+    // The file says nothing of limits: the bot asks, and the level its author suggests stays a suggestion.
+    expect(lead).toMatchObject({ approvalMode: "ask", autoApprove: false, computer: "off", browser: false });
     expect(lead.installedPackage?.installId).toMatch(/^[0-9a-f-]{36}$/);
     expect(new Set(result.bots.map((bot) => bot.installedPackage?.installId)).size).toBe(1);
     expect(app.sections.readGeneralContext()).toBeNull();

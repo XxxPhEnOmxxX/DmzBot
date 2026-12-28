@@ -5,7 +5,7 @@ import type { Editor } from "./host/automation-authority.ts";
 
 import { mcpServerNameError, mcpServerRoom, parseStoredMcpServer } from "./mcp-registry.ts";
 import {
-  AGENT_PARTS, agentReleaseValues, connectionLocalValue, connectionReleaseValue, pair, pairs, playbookValues,
+  AGENT_PARTS, agentLimits, agentReleaseValues, connectionLocalValue, connectionReleaseValue, pair, pairs, playbookValues,
   ROOM_PARTS, roomReleaseValues, ROUTINE_PARTS, routineReleaseValues, scheduleValue, sha256Hex,
   type AgentPart,
 } from "./package-parts.ts";
@@ -13,6 +13,7 @@ import type { PresetRegistry } from "./presets.ts";
 import type { Routine, RoutineInput, RoutineManager } from "./routines.ts";
 import type { SkillListing, SkillPackageStamp } from "./skills.ts";
 import type { BotRecord, GroupRecord, InstalledPackageMetadata, Store } from "./store.ts";
+import { importedLimits } from "./team-backup-fields.ts";
 import { importedMemberProfile, type ParsedTeamManifest, type TeamManifestMember } from "./team-manifest.ts";
 import { decodeBase64, type PackageAgent, type PackageDocument, type PackageTrust } from "../shared/package-format.ts";
 import type { BotVisibility, ModelSelection } from "../shared/wire.ts";
@@ -113,6 +114,8 @@ export interface PackageImportResult {
   skipped: ImportSkip[];
   notes: number;
   presets?: Array<{ id: string; key: string; name: string }>;
+  /** The bots that reached only a list of places, which did not travel: they reach none until someone writes one. */
+  networkClosed?: string[];
 }
 
 export type ImportResult = PackageImportResult | { alreadyAdded: true; installId: string };
@@ -233,6 +236,7 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
   const createdRoutines: Routine[] = [];
   const createdServers: string[] = [];
   const createdPresets: string[] = [];
+  const networkClosed: string[] = [];
   const skipped: ImportSkip[] = [];
   const orgIndex: OrgInstallIndex = { kind: "team", bots: {}, rooms: {}, routines: {}, connections: {} };
   const takenNames = new Set(store.bots.map((bot) => bot.name.trim().toLowerCase()));
@@ -284,12 +288,12 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
           ...(options.visibility ? { visibility: options.visibility } : {}),
           ...(deps.createdBy ? { createdBy: deps.createdBy } : {}),
         },
-        // No connected apps and no MCP servers before its first save (absence would mean allowed); its own connections come below.
-        { seedMessages: false, settle: (made) => void store.patchBot(made.id, { composio: false, connectorTools: {}, mcpServers: [],
-          ...(agent?.tools?.off.length ? { toolsOff: agent.tools.off } : {}) }) },
+        // Its limits before its first save, and closed what they leave out (absence would mean allowed); its own connections come below.
+        { seedMessages: false, settle: (made) => void store.patchBot(made.id, importedLimits(agent ?? { name: member.name })) },
       );
       importedBots.push(created);
       botIds.set(member.key, created.id);
+      if (agent?.limits?.network) networkClosed.push(created.name);
       const playbooks = (agent?.playbooks ?? []).flatMap((key) => {
         const playbook = playbookByKey.get(key);
         return playbook ? [{ ...playbook }] : [];
@@ -315,7 +319,6 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
             ...(org ? { publisher: { ...org.publisher }, ref: org.ref, sha256: org.sha256 } : {}),
           }
         : undefined;
-      // No approval level: an imported bot starts at the defaults.
       store.patchBot(created.id, {
         // The publisher's choice, with no card: recording only keeps evidence in this workspace.
         ...(agent?.recordBrowserSteps === true ? { recordBrowserSteps: true } : {}),
@@ -359,6 +362,7 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
           skills: [...(agent.skills ?? [])].sort(),
           connections: [...(written.mcpServers ?? [])].sort(),
           approval: "ask",
+          limits: agentLimits(agent),
         };
         store.patchBot(created.id, { packageBase: pairs(AGENT_PARTS, agentReleaseValues(agent, playbookByKey), local) });
         orgIndex.bots[member.key] = created.id;
@@ -466,6 +470,7 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
       skipped,
       notes,
       ...(presets ? { presets } : {}),
+      ...(networkClosed.length ? { networkClosed } : {}),
     };
   } catch (error) {
     for (const routine of createdRoutines) deps.routines.remove(routine.id);
