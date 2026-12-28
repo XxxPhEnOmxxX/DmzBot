@@ -2,7 +2,7 @@
 // `messenger_codes`. An identity becomes a person's by a code they asked for on the web and confirm there, by an
 // invitation mailed to them, or by the hand of who manages the channels.
 // Security invariants: six digits can be guessed by whoever writes to the channel, so a code sent links nobody until its
-// person says yes to the name shown; nobody is linked without having proven their e-mail; an identity is one person's,
+// person says yes to the name shown, and neither does an invitation opened, since a link can be forwarded; nobody is linked without having proven their e-mail; an identity is one person's,
 // and who asks is not told whose; codes, tokens, ids, phones and names are kept only as keyed references or sealed.
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 
@@ -19,6 +19,8 @@ import { getPerson, refusalOn } from "./people.ts";
 
 const CODE_TTL_MS = 10 * 60_000;
 const INVITE_TTL_MS = 72 * 3_600_000;
+/** How long an invitation someone opened waits for the yes on the web. */
+const YES_TTL_MS = 24 * 3_600_000;
 const WINDOW_MS = 10 * 60_000;
 const SENDER_TRIES = 5;
 const CHANNEL_TRIES = 30;
@@ -36,20 +38,25 @@ export interface MessengerPeopleDeps extends Seal {
   uses(personId: string, botId: string): boolean;
   /** Tells the person, on the web, that an account was linked to them. */
   tell?(personId: string, news: { how: LinkedHow; channel: string }): void;
+  /** Tells the person, on the web, that someone opened their invitation and waits for their yes. */
+  ask?(personId: string, news: { channel: string }): void;
+  /** Gives the sender's conversation on the channel to the bot of the invitation. */
+  give?(channelId: string, ref: string, bot: string): void;
 }
 
 export type LinkedHow = "code" | "invite" | "hand";
 /** `none`: it is no code of this channel, so it is an ordinary message. */
 export type Offer = "offered" | "limit" | "none";
-/** `bot`: whom the invitation gives the conversation to. `ref`: the sender, in their identity space. */
-export type Accepted = { is: "linked"; person: string; bot: string | null; ref: string } | { is: "taken" };
+/** `invited`: it waits for its person's yes on the web. `bot`: whom the invitation gives the conversation to. `ref`: the sender, in their identity space. */
+export type Accepted = { is: "linked"; person: string; bot: string | null; ref: string } | { is: "invited" } | { is: "taken" };
 /** `email`: a code went to the person's address, and has to come with the next try. */
 export type Confirmed = { is: "linked"; id: string } | { is: "email"; until: number };
 
 export interface MyMessengers {
   linked: { id: string; name: string | null; how: LinkedHow; at: number; channels: string[] }[];
-  /** The codes still open. `from` is who sent one, for the person to say whether it was them. */
-  codes: { id: string; channel: string; until: number; from: { name: string | null; phoneEnd: string | null } | null }[];
+  /** The codes still open, and the invitations someone opened. `from` is who sent it, for the person to say whether it
+   * was them; `by` who invited them; `at` when it was asked for or opened; `kind` and `name` of the channel. */
+  codes: { id: string; channel: string; kind: string | null; name: string | null; at: number; until: number; how: "code" | "invite"; by?: string; from: { name: string | null; phoneEnd: string | null } | null }[];
   channels: { id: string; name: string; kind: string; linked: boolean }[];
 }
 
@@ -153,7 +160,7 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
   }
 
   const openCode = (personId: string, codeId: string): Row | null =>
-    db.prepare("SELECT * FROM messenger_codes WHERE id = ? AND person_id = ? AND kind = 'link' AND used_at IS NULL AND offered_at IS NOT NULL AND expires_at > ?").get(codeId, personId, now()) ?? null;
+    db.prepare("SELECT * FROM messenger_codes WHERE id = ? AND person_id = ? AND kind IN ('link', 'invite') AND used_at IS NULL AND offered_at IS NOT NULL AND expires_at > ?").get(codeId, personId, now()) ?? null;
 
   return {
     /** Read at every message: a disabled person is nobody at once. */
@@ -192,8 +199,15 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
     },
 
     async confirmCode(personId: string, codeId: string, emailCode?: string): Promise<Confirmed> {
-      if (!active(personId) || !openCode(personId, codeId)) return refuse("code");
-      if (!emailProven(db, personId)) {
+      if (!active(personId)) return refuse("code");
+      const asked = openCode(personId, codeId);
+      if (!asked) {
+        // Said yes to already, perhaps in another tab: the same answer while the link stands.
+        const linked = db.prepare("SELECT p.id FROM messenger_codes c JOIN messenger_people p ON p.space = c.sender_space AND p.ref = c.sender_ref AND p.person_id = c.person_id WHERE c.id = ? AND c.person_id = ? AND c.kind IN ('link', 'invite') AND c.used_at IS NOT NULL").get(codeId, personId);
+        return linked ? { is: "linked", id: String(linked.id) } : refuse("code");
+      }
+      // An invitation was read at the address: a change of it drops the invitations before.
+      if (asked.kind === "link" && !emailProven(db, personId)) {
         if (emailCode === undefined) return askEmail(personId);
         const checked = checkEmail(personId, emailCode);
         if (checked !== "ok") refuse(checked);
@@ -201,8 +215,13 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
       const done = withTransaction(db, () => {
         const row = openCode(personId, codeId) ?? refuse("code");
         const channel = messengers.channel(String(row.channel)) ?? refuse("code");
+        const invited = row.kind === "invite";
+        // Asked again: who sent it may have lost the channel since.
+        if (invited && !messengers.mayManage(String(row.created_by), channel.id)) refuse("code");
         const sender = openSender(deps, "person", codeId, row.sender_sealed as Uint8Array) ?? refuse("code");
-        const made = bind(personId, personId, String(row.sender_space), sender, "code", channel);
+        if (invited) proveEmail(db, personId, "invite", now());
+        const made = bind(personId, personId, String(row.sender_space), sender, invited ? "invite" : "code", channel);
+        if (row.bot_id !== null) deps.give?.(channel.id, String(row.sender_ref), String(row.bot_id));
         db.prepare("UPDATE messenger_codes SET used_at = ? WHERE id = ?").run(now(), codeId);
         return made;
       });
@@ -210,7 +229,17 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
       return { is: "linked", id: done.id };
     },
 
-    /** Goes only by e-mail: whoever has the link becomes the person, so not even who invites gets to see it. */
+    /** The no: that code or invitation serves nobody any more. */
+    refuseCode(personId: string, codeId: string): void {
+      withTransaction(db, () => {
+        const row = db.prepare("DELETE FROM messenger_codes WHERE id = ? AND person_id = ? AND used_at IS NULL AND expires_at > ? AND (kind = 'link' OR (kind = 'invite' AND offered_at IS NOT NULL)) RETURNING kind, channel")
+          .get(codeId, personId, now()) ?? refuse("code");
+        const channel = messengers.channel(String(row.channel));
+        if (row.kind === "invite" && channel) appendAudit(db, { actor: personId, event: "agents.messenger-invite-refused", target: personId, details: channelNamed(channel) }, now());
+      });
+    },
+
+    /** Goes only by e-mail: whoever has the link may ask to be the person, so not even who invites gets to see it. */
     async invite(by: string, personId: string, channelId: string, botId?: string): Promise<{ until: number }> {
       const channel = messengers.channel(channelId);
       if (!channel || !messengers.maySee(by, channelId)) return refuse("missing");
@@ -232,31 +261,43 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
       return { until: made.until };
     },
 
-    /** Null: it is no invitation of this channel. The same sender gets the same answer again, since a message may be
-     * delivered twice; anyone else finds it used. */
+    /** Null: it is no invitation of this channel. The first to open it is who its person is asked about on the web, and a
+     * second never takes their place. The same sender gets the same answer again, since a message may be delivered twice. */
     acceptInvite(channelId: string, sender: Sender, token: string): Accepted | null {
       const channel = messengers.channel(channelId);
       if (!channel) return null;
       const { space } = service(channel), ref = refOf(space, sender.id);
       const result = withTransaction(db, (): { answer: Accepted | null; tell?(): void } => {
-        const row = db.prepare("SELECT id, person_id, bot_id, created_by, used_at, sender_ref, sender_space FROM messenger_codes WHERE channel = ? AND code_ref = ? AND kind = 'invite' AND expires_at > ?")
+        const row = db.prepare("SELECT id, person_id, bot_id, created_by, used_at, sender_ref, sender_space, offered_at FROM messenger_codes WHERE channel = ? AND code_ref = ? AND kind = 'invite' AND expires_at > ?")
           .get(channelId, codeRef(channelId, token), now());
         const personId = String(row?.person_id);
         if (!row || !active(personId)) return { answer: null };
         const linked = { is: "linked" as const, person: personId, bot: row.bot_id as string | null, ref };
         if (row.used_at !== null) return { answer: row.sender_ref === ref && row.sender_space === space && holder(space, ref) === personId ? linked : null };
-        // Asked again: who sent it may have lost the channel since.
         if (!messengers.mayManage(String(row.created_by), channelId)) return { answer: null };
         const held = holder(space, ref);
         if (held !== null && held !== personId) return { answer: { is: "taken" } };
-        // A change of address drops the invitations before it, so this one was read at the address of now.
-        proveEmail(db, personId, "invite", now());
-        const made = bind(personId, personId, space, sender, "invite", channel);
-        db.prepare("UPDATE messenger_codes SET used_at = ?, sender_space = ?, sender_ref = ? WHERE id = ?").run(now(), space, ref, String(row.id));
-        return { answer: linked, tell: made.tell };
+        if (row.offered_at !== null) return { answer: { is: row.sender_ref === ref && row.sender_space === space ? "invited" : "taken" } };
+        if (held === personId) {
+          db.prepare("UPDATE messenger_codes SET used_at = ?, sender_space = ?, sender_ref = ? WHERE id = ?").run(now(), space, ref, String(row.id));
+          if (linked.bot !== null) deps.give?.(channelId, ref, linked.bot);
+          return { answer: linked };
+        }
+        db.prepare("UPDATE messenger_codes SET sender_space = ?, sender_ref = ?, sender_sealed = ?, offered_at = ?, expires_at = ? WHERE id = ?")
+          .run(space, ref, sealSender(deps, "person", String(row.id), sender), now(), now() + YES_TTL_MS, String(row.id));
+        return { answer: { is: "invited" }, tell: () => deps.ask?.(personId, { channel: channel.name }) };
       });
       result.tell?.();
       return result.answer;
+    },
+
+    /** Whether this sender opened an invitation that waits for its person's yes: until then they are nobody. */
+    waitsForYes(channelId: string, sender: Sender): boolean {
+      const channel = messengers.channel(channelId);
+      if (!channel) return false;
+      const { space } = service(channel);
+      return db.prepare("SELECT 1 FROM messenger_codes WHERE channel = ? AND kind = 'invite' AND used_at IS NULL AND offered_at IS NOT NULL AND sender_space = ? AND sender_ref = ? AND expires_at > ?")
+        .get(channelId, space, refOf(space, sender.id), now()) !== undefined;
     },
 
     /** Security: who is linked speaks as the person, so nobody links an account to someone with a permission above their
@@ -284,7 +325,7 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
     of(personId: string): MyMessengers {
       const mine = messengers.channels().filter((channel) => channel.on && serves(channel, personId)).map((channel) => ({ channel, space: service(channel).space }));
       const rows = db.prepare("SELECT id, space, sealed, how, created_at FROM messenger_people WHERE person_id = ? ORDER BY created_at, rowid").all(personId);
-      const codes = db.prepare("SELECT id, channel, expires_at, sender_sealed FROM messenger_codes WHERE person_id = ? AND kind = 'link' AND used_at IS NULL AND expires_at > ? ORDER BY created_at, rowid").all(personId, now());
+      const codes = db.prepare("SELECT id, kind, channel, created_by, created_at, offered_at, expires_at, sender_sealed FROM messenger_codes WHERE person_id = ? AND (kind = 'link' OR (kind = 'invite' AND offered_at IS NOT NULL)) AND used_at IS NULL AND expires_at > ? ORDER BY created_at, rowid").all(personId, now());
       const who = (id: unknown, sealed: unknown) => sealed === null ? null : openSender(deps, "person", String(id), sealed as Uint8Array);
       return {
         linked: rows.map((row) => ({
@@ -292,8 +333,8 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
           channels: mine.filter(({ space }) => space === row.space).map(({ channel }) => channel.name),
         })),
         codes: codes.map((row) => {
-          const from = who(row.id, row.sender_sealed);
-          return { id: String(row.id), channel: String(row.channel), until: Number(row.expires_at), from: from && { name: from.name ?? null, phoneEnd: from.phone?.slice(-4) ?? null } };
+          const from = who(row.id, row.sender_sealed), maker = row.kind === "invite" ? getPerson(db, String(row.created_by)) : null, channel = messengers.channel(String(row.channel));
+          return { id: String(row.id), channel: String(row.channel), kind: channel?.kind ?? null, name: channel?.name ?? null, at: Number(maker ? row.offered_at : row.created_at), until: Number(row.expires_at), how: row.kind === "invite" ? "invite" : "code", ...(maker ? { by: maker.name || maker.email } : {}), from: from && { name: from.name ?? null, phoneEnd: from.phone?.slice(-4) ?? null } };
         }),
         channels: mine.map(({ channel, space }) => ({ id: channel.id, name: channel.name, kind: channel.kind, linked: rows.some((row) => row.space === space) })),
       };

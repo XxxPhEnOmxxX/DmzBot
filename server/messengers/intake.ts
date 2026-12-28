@@ -41,9 +41,9 @@ export interface Received {
 /** Resolves once the conversation has it. When it rejects nothing was opened, and it comes again. A stop of the server
  * brings the same messages again, with the same keys. */
 export type Deliver = (item: Received) => Promise<void>;
-/** What the server itself says there: a code came and waits for the yes on the web, an account was linked or is someone
+/** What the server itself says there: a code came or an invitation was opened and waits for the yes on the web, an account was linked or is someone
  * else's, there were too many tries, or nobody here answers this sender. */
-export type IntakeNotice = "offered" | "linked" | "taken" | "limit" | "refused";
+export type IntakeNotice = "offered" | "invited" | "linked" | "taken" | "limit" | "refused";
 
 export interface IntakeDeps {
   store: Pick<MessengerDb, "db" | "transaction" | "seal" | "open" | "refOf">;
@@ -52,6 +52,8 @@ export interface IntakeDeps {
   attends(conversation: { channel: string; owner: string | null }, person: string | null, text: string): Attend;
   /** An invitation or a code in the message (invites.ts). */
   brought(channel: string, sender: Sender, message: { text?: string; startToken?: string }): Brought;
+  /** Whether this sender opened an invitation that its person has not said yes to. */
+  waitsForYes(channel: string, sender: Sender): boolean;
   deliver: Deliver;
   notice(conversation: string, what: IntakeNotice): void;
   /** These messages will not be delivered: what was fetched for them can go. Said before they are forgotten. */
@@ -167,9 +169,9 @@ export function createIntake(deps: IntakeDeps) {
   };
 
   /** Once a day to each. */
-  function refuse(conversation: string, contact: string): void {
+  function refuse(conversation: string, contact: string, why: "refused" | "invited" = "refused"): void {
     const told = db.prepare("UPDATE contacts SET refused_at = ? WHERE id = ? AND (refused_at IS NULL OR refused_at <= ?)").run(Date.now(), contact, Date.now() - DAY).changes > 0;
-    if (told) notice(conversation, "refused");
+    if (told) notice(conversation, why);
   }
 
   async function handle(conversation: string, entries: readonly Entry[]): Promise<void> {
@@ -185,6 +187,7 @@ export function createIntake(deps: IntakeDeps) {
       // Someone already linked has no code to send here: six digits are what they meant to say.
       if (found === null || (found.is === "limit" && who.linkedTo(channel, news.from) !== null)) { left.push(entry); continue; }
       forget(entry.rows);
+      if (found.is === "invited") db.prepare("UPDATE contacts SET refused_at = ? WHERE id = ?").run(Date.now(), contact);
       notice(conversation, found.is);
     }
     const rows = entries.flatMap((entry) => entry.rows);
@@ -193,11 +196,13 @@ export function createIntake(deps: IntakeDeps) {
     if (!left.length && !changes.length) return forget(rows);
 
     const person = who.linkedTo(channel, sender);
-    const attend = attends({ channel, owner: place.owner as string | null }, person, left.map(({ text }) => text ?? "").join("\n"));
+    // Not even as someone unknown, or who opened an invitation that is not theirs would get a turn out of it.
+    const waits = person === null && deps.waitsForYes(channel, sender);
+    const attend: Attend = waits ? { refuse: "strangers" } : attends({ channel, owner: place.owner as string | null }, person, left.map(({ text }) => text ?? "").join("\n"));
     if ("refuse" in attend) {
       if (left.length) deps.unwanted?.(conversation, left.map(({ first }) => first.ref));
       forget(rows);
-      if (left.length) refuse(conversation, contact);
+      if (left.length) refuse(conversation, contact, waits ? "invited" : "refused");
       return;
     }
     const { bot, link, by, as } = attend, name = shownName(sender.name ?? "");

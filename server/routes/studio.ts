@@ -3,7 +3,7 @@
 //   POST /api/studio/preview           { operations } → StudioPreview; writes nothing
 //   POST /api/studio/apply             { operations, mark? } → StudioApplied; 409 with the preview when a yes is missing
 //                                      or what it was given to changed
-//   POST /api/studio/changes/:id/undo  → {}
+//   POST /api/studio/changes/:id/undo  → { notice? }: what it could not put back, shown in place of a plain "undone"
 // For a signed-in person in their own browser: a script token is refused. A refusal says its `code`, and `error` in the
 // person's language.
 import { z } from "zod";
@@ -50,8 +50,7 @@ export function createStudioRoutes({ studio, operations, viewer, language }: Stu
     if (reads) return read(ctx, who);
     try {
       if (undoes) {
-        await operations.undo(who, undoes);
-        return json(res, 200, {});
+        return json(res, 200, await operations.undo(who, undoes));
       }
       const body = applyBody.safeParse(await readBody(req)).data;
       if (path === "/api/studio/preview") return json(res, 200, await operations.preview(who, body?.operations));
