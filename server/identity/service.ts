@@ -36,6 +36,7 @@ import { createOnboarding } from "./onboarding.ts";
 import { authorityOf, holds } from "./delegation.ts";
 import { createPeopleDirectory } from "./people-directory.ts";
 import { createMessengerPeople, type MessengerPeopleDeps } from "./messenger-people.ts";
+import { createMessengerGroups } from "./messenger-groups.ts";
 import { createMessengers } from "./messengers.ts";
 import { getPerson } from "./people.ts";
 import { publicIdentityPost } from "./route-permissions.ts";
@@ -152,6 +153,8 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     createAdminIdentityRoutes(services, (ctx) => clientOf(ctx.req), changed, options.auditShown),
   ];
 
+  const messengers = createMessengers(db, org.read);
+
   return {
     routes,
     /** The name its sign-in page shows. */
@@ -169,7 +172,9 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     /** Which bots may use each resource of the company (ADR 0025). One instance: its subscribers hear only of its writes. */
     resourceGrants: createResourceGrants(db),
     /** The channels of the messengers, and which bots serve each (ADR 0035). */
-    messengers: createMessengers(db, org.read),
+    messengers,
+    /** The groups they were let into, and how they take part in each (2026-12-27-96). */
+    messengerGroups: createMessengerGroups(db, messengers),
     /** Whose each messenger account is. It needs what only the channels have: their seal, and what each service calls people. */
     messengerPeople: (deps: MessengerPeopleDeps) => createMessengerPeople(context, deps),
     sensitive: services.sensitive,

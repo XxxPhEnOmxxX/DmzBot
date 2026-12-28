@@ -13,7 +13,7 @@ const far = (id: string, key = KEY, more: Partial<Message> = {}) => line(id, { r
 const web = (id: string) => line(id, { role: "user", sendId: "web-0123456789abcdef", sender: { name: "Ana", id: ANA } });
 const last = (id: string, more: Partial<Message> = {}) => line(id, { turnId: "t", turnTerminal: true, ...more });
 
-let undone = false, since: number[] = [], path: Message[], out: OutItem[], finished: unknown[][], owner: string, told: string[], toldOf: (string | null | undefined)[], sent: string[], contact = false;
+let undone = false, since: number[] = [], path: Message[], out: OutItem[], finished: unknown[][], owner: string | undefined, told: string[], toldOf: (string | null | undefined)[], sent: string[], contact = false;
 const make = () => createMessengerReply({
   store: { activePath: () => path },
   conversationOf: (key) => ({ [KEY]: "talk", [OTHER]: "elsewhere" })[key] ?? null,
@@ -51,6 +51,20 @@ describe("the voice note made of an answer, which is ready after it", () => {
     path = [far("q"), last("Half.")];
     make().noteLanded({ ...turn, ...failed() }, note);
     expect(out).toEqual([]);
+  });
+});
+
+describe("a group, which no bot has for itself", () => {
+  it("is where a turn that nobody's call began still says what it has to say, and that it failed", () => {
+    contact = true; owner = undefined;
+    path = [far("q", KEY, { sender: undefined }), last("I will look.", { turnId: "before" }), last("It is done.")];
+    settle();
+    expect(out).toMatchObject([{ conversation: "talk", purpose: "reply", bot: "bot", answering: null, text: "It is done." }]);
+    expect(out[0]).not.toHaveProperty("person");
+    path = path.slice(0, 2);
+    settle(failed());
+    make().workLost({ id: "bot" }, "main");
+    expect([told, finished]).toEqual([["talk bot failed"], []]);
   });
 });
 

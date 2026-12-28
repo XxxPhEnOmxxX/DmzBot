@@ -25,8 +25,8 @@ export interface MessengerReplyDeps {
   personId(key: string): string | null;
   /** Whether someone linked to nobody writes in this conversation: what is said to them is for no person here. */
   contact(threadId: string): boolean;
-  /** The bot that has the conversation. */
-  ownerOf(conversation: string): string | null;
+  /** The bot that has the conversation; undefined for a group, which is no bot's own and is not passed on. */
+  ownerOf(conversation: string): string | null | undefined;
   /** What this bot finished for a contact that another has now. `key`: of the message it goes back to. `failed`: some or all of it did not get done. */
   finished(conversation: string, key: string, botId: string, text: string, failed: boolean): void;
   /** Whether some of what the turn now ending there had handed on did not get done. */
@@ -67,8 +67,9 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
 
   // Whose work ended with nothing done, told once: a turn cut short and the request it belonged to both end.
   const lost = new Set<string>();
+  const anothers = (conversation: string, botId: string): boolean => { const owner = deps.ownerOf(conversation); return owner !== undefined && owner !== botId; };
   /** The bot answered them before it passed them on, so what ends now is the work it had handed on. */
-  const passedOn = (from: NonNullable<ReturnType<typeof asked>>, botId: string) => from.person === undefined && from.answering === null && deps.ownerOf(from.conversation) !== botId;
+  const passedOn = (from: NonNullable<ReturnType<typeof asked>>, botId: string) => from.person === undefined && from.answering === null && anothers(from.conversation, botId);
   function sayLost(from: NonNullable<ReturnType<typeof asked>>, botId: string): void {
     const id = `${botId}/${from.key}`;
     if (lost.has(id)) return;
@@ -122,7 +123,7 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
     /** Work this conversation had handed on is over, with no turn there to read what came of it. */
     workLost(bot: { id: string }, threadId: string): void {
       const from = asked(threadId, deps.store.activePath(threadId));
-      if (from && from.person === undefined && deps.ownerOf(from.conversation) !== bot.id) sayLost(from, bot.id);
+      if (from && from.person === undefined && anothers(from.conversation, bot.id)) sayLost(from, bot.id);
     },
     /** The answer of the last turn that ended in this conversation, when the server stopped before handing it over. */
     takeUp(bot: { id: string }, threadId: string): void {

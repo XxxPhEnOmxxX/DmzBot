@@ -109,6 +109,7 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
   return {
     hooks,
     of: talk.of,
+    openThread: talk.openThread,
     nameOf,
     /** Whose call this was; null when it is not known. */
     reachOf: (key: string): Reach | null => reaches.get(key) ?? null,

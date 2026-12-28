@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { allowsTool, canUseMcpServer } from "../../shared/tool-scope.ts";
 import { assertToolScopeSupported } from "../../shared/tool-scope-support.ts";
-import { groupTurn } from "./messenger-group-turn.ts";
+import { confinesGroups, groupTurn } from "./messenger-group-turn.ts";
 
 describe("what a turn of a group may use, of what its bot may", () => {
   const agents = (scope: unknown, name: string) => allowsTool(groupTurn(scope, "claudeAgent").toolScope, { kind: "mcp", server: "agents", name });
@@ -26,5 +26,15 @@ describe("what a turn of a group may use, of what its bot may", () => {
     expect(groupTurn(scope, "codex").toolScope).toEqual({ allow: ["native:*"], deny: [] });
     expect(assertToolScopeSupported("codex", groupTurn(undefined, "codex").toolScope)).toBeDefined();
     expect(groupTurn(scope, "claudeAgent").toolScope).toEqual({ allow: [], deny: [] });
+  });
+});
+
+describe("whether a bot can be in a group", () => {
+  const can = (guestTurns: string | undefined, env = {}, kind = "claudeAgent") => confinesGroups({ engineOf: (bot) => (bot === "b" ? { driverKind: kind, adapter: { capabilities: { guestTurns } } } : undefined), env })("b");
+  it("is whether its engine confines a turn, with none of the machine's own setup in it", () => {
+    expect([can("confined"), can("refused"), can(undefined)]).toEqual([true, false, false]);
+    expect(can("confined", { DMZ_CLAUDE_INHERIT_USER_CONFIG: "1" })).toBe(false);
+    expect(can("confined", { DMZ_CLAUDE_INHERIT_USER_CONFIG: "1" }, "codex")).toBe(true);
+    expect(confinesGroups({ engineOf: () => undefined, env: {} })("b")).toBe(false);
   });
 });

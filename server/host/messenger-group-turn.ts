@@ -21,3 +21,14 @@ export function groupTurn(scope: unknown, driverKind: string): typeof CONFINED &
   const allow = [...(driverKind === TAKES_ALL_ITS_OWN ? ["native:*"] : []), ...(parsed.ok ? own(parsed.scope?.allow ?? [`${OWN}*`]) : [])];
   return { ...CONFINED, toolScope: { allow, deny: parsed.ok ? own(parsed.scope?.deny ?? []) : [] } };
 }
+
+export interface ConfinesDeps {
+  engineOf(bot: string): { driverKind: string; adapter: { capabilities: { guestTurns?: string } } } | undefined;
+  env?: NodeJS.ProcessEnv;
+}
+/** Whether this bot's engine runs a turn with nothing of its own. A Claude that loads this machine's own setup refuses the
+ * selection of `groupTurn`, so it is told as one decides on the group and not at the first call. */
+export const confinesGroups = ({ engineOf, env = process.env }: ConfinesDeps) => (bot: string): boolean => {
+  const engine = engineOf(bot);
+  return engine?.adapter.capabilities.guestTurns === "confined" && !(engine.driverKind === "claudeAgent" && env.DMZ_CLAUDE_INHERIT_USER_CONFIG === "1");
+};
