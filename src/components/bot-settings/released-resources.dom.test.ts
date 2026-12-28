@@ -26,7 +26,7 @@ vi.mock("./ToolBudgetLine", () => ({ ToolBudgetLine: () => null }));
 vi.mock("./useBotApps", async (original) => ({ ...await original<typeof import("./useBotApps")>(), useBotApps: () => fixture.apps }));
 
 import { AppsPage } from "../bot-panel/pages";
-import { McpServersCard } from "./AccessSection";
+import { McpServersCard } from "./McpServersCard";
 
 const bot = { id: "scout", name: "Scout" } as Bot;
 let host: HTMLDivElement;

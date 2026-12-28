@@ -225,6 +225,14 @@ Hoje o bot limitado a uma conta que saiu ou entrou de novo fica sem o app em sil
 - **Na tela:** Chrome, duas contas de Slack: a ficha explica, pede as contas e grava só a escolhida.
 - **Não mudou:** no Avançado, ligar um app sem lembrança pelo nível ainda o liga em todas as contas, marcadas à vista logo abaixo.
 
+## Seções de acesso, memória e skills divididas (2026-12-28)
+
+- **Para quê:** a parte de T6, T7 e T8 que tira os controles de dentro das seções, para os nós do mapa os usarem. Sem mudar comportamento.
+- **Acesso:** `WorkingFolder`, `AppsCard`, `ConnectorScopesControl`, `ConnectorToolsGrants`, `McpServersCard`. **Memória:** `MemoryEditor`, `MemoryFileRows`, `MemoryJournalList`, `MemoryUpkeepCard`. **Skills:** `use-managed-skills.ts`, `SkillList`, `SkillReading`, `AddSkill`.
+- **Conferido:** as linhas que saíram e as que entraram, comparadas em conjunto: só mudam as costuras (propriedades e chamadas).
+- **Única diferença de execução:** a lista de apps é lida pelo cartão de apps, e não mais pela seção inteira; quem abre uma parte sem apps deixa de pedi-la.
+- **Testes:** mesmas asserções. Mudam os caminhos importados e dois percursos de árvore sem renderização, que agora entram em `AppsCard` e em `SkillList`.
+
 ## T5 — moldura, item, cartão e modal (2026-12-28)
 
 - **Trilhas** (Chefe, 2026-12-28): A = T10, T11, T12 (exec-86a); B = T6, T8, T7, T9 (exec-86b); T13–T16 em sequência. Catálogos, uma entrega por vez: o que a exec-86b tinha pronto, T5, T10, T6, T8, T11, T7, T12, T9; a tela de “restringir sim, ampliar não” entra depois da T5, conforme ficar pronta. As divisões de `AccessSection`, `MemorySection` e `SkillsSection` ficam com a exec-86b.
