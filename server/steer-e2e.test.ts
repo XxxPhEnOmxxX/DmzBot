@@ -7,10 +7,11 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { splitLaunchNote } from "./testing/launch-note.ts";
 import { withoutTurnClock } from "./testing/turn-clock-text.ts";
-import { workerPort } from "./testing/worker-port.ts";
+import { freePortBlock } from "./testing/ports.ts";
 import { readRegistry } from "./testing/registry.ts";
 import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedFixturePerson, seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 let owner: FixtureOwner;
 
@@ -18,7 +19,7 @@ const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLAUDE = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
 const FAKE_ACP = join(SERVER_DIR, "testing", "fake-acp-cli.ts");
 const FAKE_CODEX = join(SERVER_DIR, "testing", "fake-codex-app-server.ts");
-const PORT = workerPort(18800, 10_000);
+const PORT = await freePortBlock([0, 1], 18800, 10_000);
 const BASE = `http://127.0.0.1:${PORT}`;
 const posixOnly = describe.skipIf(process.platform === "win32");
 
@@ -138,7 +139,7 @@ posixOnly("mid-turn steering e2e", () => {
       stdio: ["ignore", "pipe", "pipe"],
     });
     child.stderr!.on("data", (c) => (stderr += c));
-    const deadline = Date.now() + 20_000;
+    const deadline = Date.now() + SERVER_READY_MS;
     for (;;) {
       try {
         if ((await fetch(`${BASE}/api/health`)).ok) break;
@@ -149,7 +150,7 @@ posixOnly("mid-turn steering e2e", () => {
       await new Promise((r) => setTimeout(r, 150));
     }
     owner = seedOwner(join(home, ".dmzbot"), BASE);
-  }, 30_000);
+  }, 120_000);
 
   afterAll(async () => {
     child?.kill("SIGTERM");

@@ -1,6 +1,7 @@
 // What a person turned off for a bot, as the bot's prompt and the app's Settings see it.
-import { CAPABILITIES, CAPABILITY_IDS, type CapabilityId } from "../shared/capabilities.ts";
+import { CAPABILITIES, CAPABILITY_IDS, leavesOut, type CapabilityId } from "../shared/capabilities.ts";
 import { isToolGroup, type ToolGroup } from "../shared/tool-groups.ts";
+import type { SendTurnInput } from "./contracts.ts";
 
 type SwitchedBot = { toolsOff?: readonly string[]; memoryEnabled?: boolean; xResearch?: boolean } | null | undefined;
 
@@ -10,17 +11,17 @@ export function capabilitiesOff(bot: SwitchedBot): CapabilityId[] {
   return CAPABILITY_IDS.filter((id) => id === "memory" ? bot?.memoryEnabled === false : isToolGroup(id) && bot?.toolsOff?.includes(id));
 }
 
-/** The part of `off` that says something on this AI: Claude's own tools are nobody else's to lose. */
+/** The part of `off` that says something on this AI: it loses no tool of its own that it cannot leave out. */
 export const offOnEngine = (off: readonly CapabilityId[], driverKind: string | undefined): CapabilityId[] =>
-  off.filter((id) => driverKind === "claudeAgent" || !CAPABILITIES[id].natives);
+  off.filter((id) => leavesOut(driverKind, id));
 
 /** Whether a turn on this AI goes without the engine's own terminal and file tools. */
 export const filesOff = (off: readonly CapabilityId[], driverKind: string | undefined): boolean => offOnEngine(off, driverKind).includes("files");
 
 /** What a turn tells its driver to leave out of the engine's own tools; nothing at all when none is off. */
-export function builtInsOff(off: readonly CapabilityId[], driverKind: string | undefined): { builtInsOff?: readonly string[] } {
-  const names = offOnEngine(off, driverKind).flatMap((id) => CAPABILITIES[id].natives ?? []);
-  return names.length ? { builtInsOff: names } : {};
+export function builtInsOff(off: readonly CapabilityId[], driverKind: string | undefined): Pick<SendTurnInput, "builtInsOff"> {
+  const ids = offOnEngine(off, driverKind).filter((id) => CAPABILITIES[id].natives);
+  return ids.length ? { builtInsOff: ids } : {};
 }
 
 /** What `bot` goes without in a new conversation: what is trimmed, and Research when its permission was taken away. */

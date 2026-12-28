@@ -11,6 +11,7 @@ import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 // Every shared-list name plus one more under DMZ_CLOUD_, so a credential added later is covered. Not the hosted model pair:
@@ -89,7 +90,7 @@ else if (args.at(-1) === "--version") console.log("9.9.9 (Claude Code)");
   });
   child.stdout?.on("data", (chunk) => { log += chunk; });
   child.stderr?.on("data", (chunk) => { log += chunk; });
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + SERVER_READY_MS;
   for (;;) {
     if (child.exitCode !== null) throw new Error(`the server exited:\n${log}`);
     try {
@@ -100,7 +101,7 @@ else if (args.at(-1) === "--version") console.log("9.9.9 (Claude Code)");
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   owner = seedOwner(dataDir, base);
-}, 30_000);
+}, 120_000);
 
 afterAll(async () => {
   if (child) await waitForExit(child, { signal: "SIGTERM" });

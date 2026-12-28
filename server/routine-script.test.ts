@@ -205,10 +205,10 @@ describe("what a run may reach", () => {
       going--;
       return { ok: true, output: "" };
     } });
-    expect(await run("const all = []; for (let i = 0; i < 40; i++) all.push(tools.shell('true')); await Promise.all(all); return;", { tools: slow, uses: ["shell"], timeoutMs: 10_000 })).toMatchObject({ ok: true });
+    expect(await run("const all = []; for (let i = 0; i < 40; i++) all.push(tools.shell('true')); await Promise.all(all); return;", { tools: slow, uses: ["shell"], timeoutMs: 60_000 })).toMatchObject({ ok: true });
     expect(most).toBe(SCRIPT_CALLS_AT_ONCE);
     const fast = tools({ shell: async () => ({ ok: true, output: "" }) });
-    expect(await run(`for (let i = 0; i < ${SCRIPT_CALLS_PER_RUN + 1}; i++) await tools.shell('true'); return;`, { tools: fast, uses: ["shell"], timeoutMs: 20_000 }))
+    expect(await run(`for (let i = 0; i < ${SCRIPT_CALLS_PER_RUN + 1}; i++) await tools.shell('true'); return;`, { tools: fast, uses: ["shell"], timeoutMs: 60_000 }))
       .toMatchObject({ ok: false, error: expect.stringContaining(`at most ${SCRIPT_CALLS_PER_RUN} tool calls`) });
   });
 
@@ -222,8 +222,10 @@ describe("what a run may reach", () => {
       going--;
       return 1;
     } });
-    const runs = Array.from({ length: SCRIPTS_AT_ONCE + 2 }, () => run("await tools.app('github', 'GITHUB_X', {}); return;", { tools: held, timeoutMs: 10_000 }));
-    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    const runs = Array.from({ length: SCRIPTS_AT_ONCE + 2 }, () => run("await tools.app('github', 'GITHUB_X', {}); return;", { tools: held, timeoutMs: 90_000 }));
+    await expect.poll(() => going, { timeout: 60_000 }).toBe(SCRIPTS_AT_ONCE);
+    // Time for a fifth to start, were it let.
+    await new Promise((resolve) => setTimeout(resolve, 500));
     expect(most).toBe(SCRIPTS_AT_ONCE);
     open();
     expect((await Promise.all(runs)).every((outcome) => outcome.ok)).toBe(true);

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { safeFetch } from "../safe-fetch.ts";
 import type { MessengerDriver } from "./driver.ts";
-import { createRegistry, driverOf } from "./registry.ts";
+import { simulated } from "./drivers/simulated.ts";
+import { createTelegram } from "./drivers/telegram.ts";
+import { createRegistry, driverOf, kinds } from "./registry.ts";
 import { PROFILES } from "./testing/profiles.ts";
 
 const driver = (more: Partial<MessengerDriver> = {}): MessengerDriver => ({
@@ -16,6 +19,13 @@ describe("the registry of connections", () => {
     expect(createRegistry([one]).kinds).toEqual(["some-service"]);
     expect(driverOf("simulated")?.kind).toBe("simulated");
     expect(driverOf("constructor")).toBeNull();
+  });
+
+  // Telegram's terms ask for data encrypted at rest. Before its line enters the registry, whoever runs the server has
+  // checked how its disk is protected and the user has said yes (U3 of 2026-12-27-94). Only then does this test change.
+  it("ships without Telegram, whose line is ready", () => {
+    expect(kinds).toEqual(["simulated"]);
+    expect(createRegistry([simulated, createTelegram({ fetch: safeFetch })]).kinds).toEqual(["simulated", "telegram"]);
   });
 
   it("refuses one that leaves an ability undeclared, and names it", () => {

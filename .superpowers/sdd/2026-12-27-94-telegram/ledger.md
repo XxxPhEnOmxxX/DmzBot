@@ -14,7 +14,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-telegram.
 | P6 | feito: texto, arquivo, ritmo, respostas; bateria comum inteira contra o falso |
 | P7 | feito: botões; seis proteções de P5 a P7 retiradas uma a uma, e os testes pegaram todas |
 | P8a | feito: conectar, convidar, convite vencido, bloquear, apagar e canal pessoal, só pelas rotas; seis proteções retiradas uma a uma, e os testes pegaram todas |
-| P8b | espera o P11 da 84 |
+| P8b | feito: transferência pelo Telegram falso, linha do registro pronta e fora dele |
 
 ## Decisões e riscos
 
@@ -42,3 +42,5 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-telegram.
 - P8a: os testes são de código que já existia, então passaram sem vermelho de falta. A prova de que mordem são as mutações: convite sem prazo, bloqueio ignorado, regra do canal pessoal não conferida ao conectar, conexão recusada que ficava gravada, dois canais no mesmo bot e link do convite na resposta da rota.
 - Sobra (P8a), sem código: quem tem conta e nunca abriu a web ainda não tem o próprio DmzBot, e o convite para ela é recusado com “Não há uma pessoa ativa assim que este canal atenda.”. A frase não diz o motivo. Raro, porque aceitar a conta já abre a web.
 - P8b: acertar também o cabeçalho de `server/messenger-telegram.e2e.test.ts`, que ainda diz que faltam as rotas. Não foi mexido no P8a para não chocar com a exec-84b.
+- P8b: a transferência está em `server/messenger-telegram-routes.e2e.test.ts`, junto do que se faz pela web. Prova o que é do Telegram: o nome do bot sai em negrito como marcação, a pergunta do bot pessoal vira dois botões, e o toque passa a conversa sem o resumo. O resto da transferência já é provado em `server/messenger-transfer.e2e.test.ts`. Os testes passaram de primeira, porque o código é da 84. Três mutações os derrubaram: Telegram no registro, passar sem perguntar e mandar o resumo apesar do não.
+- Ruling (P8b), acertado antes com o Chefe: nenhuma chave de configuração. O registro segue só com o canal simulado, e `registry.test.ts` falha se o Telegram entrar, dizendo a condição (U3). O mesmo teste monta a linha pronta, para que ela não envelheça. O T20 da 87 e os e2e veem o Telegram por `server/messengers/testing/telegram-hooks.mjs`. Custo se errado: ligar o Telegram exige mudar código, e não só configurar.

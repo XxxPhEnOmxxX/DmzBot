@@ -20,4 +20,6 @@ export function createRegistry(drivers: readonly MessengerDriver[]) {
   return { kinds: [...byKind.keys()] as readonly string[], driverOf: (kind: string): MessengerDriver | null => byKind.get(kind) ?? null };
 }
 
+// Telegram is ready, and left out until the disk of the server that runs it is checked (U3 of 2026-12-27-94). Its line is
+// `createTelegram({ fetch: safeFetch })`, which registry.test.ts mounts.
 export const { kinds, driverOf } = createRegistry([simulated]);
