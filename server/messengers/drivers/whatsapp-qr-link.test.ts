@@ -16,6 +16,7 @@ import { withJournal } from "./whatsapp-qr-store.ts";
 
 const TEST_THREAD = new URL("../testing/whatsapp-qr-test.worker.ts", import.meta.url);
 type Session = DriverContext["session"];
+const nothingSent = { keep: () => {}, copy: () => null };
 const WAIT = { timeout: 40_000, interval: 10 };
 
 const clean: (() => Promise<unknown> | void)[] = [];
@@ -34,7 +35,7 @@ async function fixture() {
     const received: string[] = [], session = wrap(vault.sessionOf(channel), () => link);
     const journal = createJournal({ session, stuck: () => {}, deliver: async (value) => { received.push(JSON.parse(value.toString()).key.id); } });
     const left = journal.empty();
-    const link: Link = openLink({ session, journal, said: (what) => said.push(what), thread: { file: TEST_THREAD, data: { url: fake.url, root: fake.root, ...thread } satisfies TestThread } });
+    const link: Link = openLink({ session, journal, sending: nothingSent, said: (what) => said.push(what), thread: { file: TEST_THREAD, data: { url: fake.url, root: fake.root, ...thread } satisfies TestThread } });
     clean.push(() => link.kill());
     return { link, received, left };
   }
@@ -60,7 +61,7 @@ describe("the thread of the WhatsApp connection, with a message on its way to di
     // It says something and asks for a write, one after the other.
     const file = new URL(`data:text/javascript,${encodeURIComponent('import { parentPort } from "node:worker_threads"; parentPort.postMessage({ say: "connection", is: "open" }); parentPort.postMessage({ id: 1, ask: "commit", write: [], remove: [] }); setInterval(() => {}, 1000);')}`);
     const journal = createJournal({ session, stuck: () => {}, deliver: async () => {} });
-    const link: Link = openLink({ session: { ...session, commit }, journal, thread: { file, data: null }, said: () => { void link.kill(); } });
+    const link: Link = openLink({ session: { ...session, commit }, journal, sending: nothingSent, thread: { file, data: null }, said: () => { void link.kill(); } });
     await link.ended;
     expect(commit).not.toHaveBeenCalled();
   });
@@ -103,7 +104,7 @@ describe("the thread of the WhatsApp connection", () => {
   it("knows no variable of the server", async () => {
     const { session } = await fixture(), said = vi.fn();
     const file = new URL(`data:text/javascript,${encodeURIComponent('import { parentPort } from "node:worker_threads"; parentPort.postMessage({ say: "log", level: "warn", code: JSON.stringify([process.env, process.execArgv]) });')}`);
-    await openLink({ session, journal: createJournal({ session, stuck: () => {}, deliver: async () => {} }), thread: { file, data: null }, said }).ended;
+    await openLink({ session, sending: nothingSent, journal: createJournal({ session, stuck: () => {}, deliver: async () => {} }), thread: { file, data: null }, said }).ended;
     expect(said.mock.calls).toEqual([[{ say: "log", level: "warn", code: "[{},[]]" }]]);
   });
 
