@@ -18,7 +18,7 @@ const BOARD = "Still open, as DmzBot keeps it", RULE = "Your answer closes what 
 let server: IdentityServer, owner: string, ana: string, op: string, bot: string, opKey: string;
 const own = { ana: "", op: "" };
 
-const ok = async (cookie: string, method: string, path: string, body?: unknown) => { const { status, body: said } = await server.answer(method, path, cookie, {}, body); expect(status, `${method} ${path}: ${JSON.stringify(said)}`).toBeLessThan(300); return said; };
+const ok = async (cookie: string, method: string, path: string, body?: unknown) => { const { status, body: said } = await server.answer(method, path, cookie, {}, body); expect(status, `${method} ${path}: ${JSON.stringify(said)}`).toBeLessThan(300); return said as Record<string, any>; };
 const until = <T>(look: () => T | Promise<T>) => vi.waitFor(look, { timeout: 60_000, interval: 100 });
 const finish = (yes: boolean) => { if (yes) writeFileSync(gate, "finish"); else rmSync(gate, { force: true }); };
 const dumps = () => readdirSync(folder).filter((name) => name.startsWith("spawn.json.")).map((name) => join(folder, name)).sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs).flatMap((file) => { try { return [JSON.parse(readFileSync(file, "utf8")) as Dump]; } catch { return []; } });
