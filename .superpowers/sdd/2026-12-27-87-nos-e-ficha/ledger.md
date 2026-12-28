@@ -178,6 +178,10 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 
 Falta a tela do prazo das conversas paradas, por ligação entre canal e bot (decisão do Chefe). O servidor está pronto: `GET /api/messengers` traz `links[].idleHours` (número de horas, `"never"`, ou nulo para o padrão de 168), e as operações `link_bot` e `change_link` do Studio aceitam `idleHours`. De 1 a 8.760 horas; mudar não pede confirmação. Só tem efeito com `features.singleLine` ligada.
 
+### Pedido da 94 (exec-82d, 2026-12-28)
+
+Emenda de ordem do Chefe: a T20 depende só do P8b da 94, e não da 94 inteira. Ela passa a incluir a conferência do modal no Chrome contra o Telegram falso, com captura. O P9 da 94, com bot real, vem depois da T20.
+
 ## Religar app (2026-12-28)
 
 - **Ruling: uma lembrança só, no próprio bot** (`connectorScopes.off`), em vez de procurar a última mudança do Studio: só o Studio gravava lá, e quem desligava pela janela não deixava nada para devolver. `changes.last` saiu.
@@ -271,3 +275,28 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Sem mudança:** e-mail do servidor e app que cada pessoa liga com a própria conta, que não têm conta da empresa a escolher.
 - **Consequência:** ligar o interruptor de limite tira todos os apps sem guardar o que tinham, como já fazia; ao religá-los um a um, cada um pede as contas.
 - **Depois desta:** a exec-85b recusa na rota o pedido que ligaria um app assim sem dizer as contas.
+
+## T6, primeira fatia: o que a ficha também usa (2026-12-28, exec-86b)
+
+- **Controles de um app** (`AppLevel`, `AppAccounts`, `AppTools`) saíram das telas de hoje para arquivos próprios, sem mudar comportamento.
+- **`useBotField`** (`open/use-bot-field.tsx`): grava campos de um bot pela rota dele, com Desfazer de 10 s, recusa no próprio campo e um envio por vez em cada campo. O texto digitado fica em `config.drafts` quando o servidor recusa, e também quando a pessoa digitou mais durante o envio.
+- **Ruling: `manage_bot` no `can` do nó do bot.** Não é operação, como `receive_bot`. Sem isso, a tela não sabe quem gere o bot e mostraria aberto um campo que a rota recusa a quem só edita. A regra é a da rota (`bots.manage`, ou responder pelo setor do bot); o e2e compara os nove perfis com a linha da pasta na matriz. O menu e a barra de seleção não devem mostrá-la.
+- **Texto falso corrigido:** com a chave geral de apps desligada, o motivo no lugar da chave dizia “Você não tem permissão para isto”. Agora diz que os apps do bot estão desligados.
+
+## T5 — lacuna de tela achada nos roteiros: destino vazio enquanto carrega (2026-12-28)
+
+- **Lacuna, sem correção agora (Chefe, 2026-12-28):** uma tela carregada na hora devolve `null` até o código chegar (`lazyScreen`, em `src/components/lazy-screens.tsx`). Quem toca em Automações no celular vê a área vazia, sem “carregando”, e o canto já virou “Voltar”. Se tocar nele, a lista de bots volta por cima da página, que abre por baixo sem aviso.
+- **Medida:** 4,0 s do toque até o título, a 390 px; 11 a 12 s do clique até o painel do computador, dos quais 9,4 s só do código. Tudo com a VM em carga de cerca de 40 e o Vite de desenvolvimento. O número com o build e a VM livre falta; está no roteiro de medição.
+- **Quem alcança:** pela rede o app só adianta essas telas 5 s depois de abrir; um toque antes disso espera.
+- **Nos roteiros:** `automations-journey.ui` apertava o canto a cada volta até a página responder, e assim desfazia a própria navegação. Agora espera quando o canto já diz “Voltar”.
+
+## T6 — nós Ferramentas e Pastas (2026-12-28)
+
+- **O que há:** `nodes/ToolsNode.tsx`, `nodes/AppModal.tsx`, `nodes/FoldersNode.tsx`, com `NodeBody` em `nodes/body.ts`. Nenhuma página os monta ainda: isso é da T13 (P4).
+- **Ruling: a pasta só se edita com `manage_bot` e `bots.trust`,** como na rota. Os demais que a leem veem o caminho e o motivo. Se errado, custa um campo que o servidor recusaria.
+- **Ruling: um aviso por item.** O que se faz no interruptor tira o aviso das contas, e o contrário o cobre.
+- **Achado no Chrome, corrigido (85):** o servidor não avisava o mapa quando só `connectorScopes` mudava; o app religado seguia “Bloqueado aqui” até outra escrita. O campo faltava em `OF_BOT` (`server/studio/live.ts`).
+- **Achado no Chrome, corrigido:** lista de MCP, limites de app, pasta e comandos sempre permitidos limpos no servidor continuavam na tela, porque o quadro os omite e a fusão guardava o valor velho (`src/lib/bot-config-seen.ts`).
+- **Sem vermelho prévio:** os testes dos nós nasceram junto com o código. As duas correções acima tiveram vermelho antes; o aviso único por item, não.
+- **Provado no Chrome** (servidor real, motor e Composio falsos, página ligada só para a prova): dono e pessoa dona do bot sem permissões; inglês e português. **Não provado:** largura de celular, onde a abertura cai na conversa, sem mapa; ver na T13.
+- **Falta, com a regra “restringir sim, ampliar não”:** para quem não gere conexões o nó ainda oferece “Usar todos” e “Leitura e escrita”. Entra com a ficha, depois de `GET /api/bots/:id/resources`.

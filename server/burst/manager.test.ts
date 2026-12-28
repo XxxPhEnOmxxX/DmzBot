@@ -391,3 +391,30 @@ describe("a child's start", () => {
     }
   });
 });
+
+describe("a deleted conversation", () => {
+  it("takes its bursts with it, stops their parts, and posts nothing there", async () => {
+    const h = fresh(), proposal = h.propose(["one", "two"]);
+    h.manager.run(proposal.burstId);
+    await vi.waitFor(() => { expect(h.started).toHaveLength(2); });
+    const drawn = h.drawn.length, threadId = h.store.get(proposal.burstId)!.threadId;
+    h.manager.forgetThreads([threadId]);
+    expect([h.store.get(proposal.burstId), h.store.children(proposal.burstId)]).toEqual([undefined, []]);
+    expect(h.stopped).toEqual(["thread-1", "thread-2"]);
+    for (const { done } of h.started) done({ ok: false, text: "stopped" });
+    expect([h.drawn.length, h.merges, h.delivered, h.posted]).toEqual([drawn, [], [], []]);
+    expect(h.manager.runningCount()).toBe(0);
+  });
+
+  it("of a part takes the result, and the burst goes on with the others", async () => {
+    const h = fresh(), proposal = h.propose(["one", "two"]);
+    h.manager.run(proposal.burstId);
+    await vi.waitFor(() => { expect(h.started).toHaveLength(2); });
+    h.started[0]!.done({ ok: true, text: "heliotrope" });
+    h.manager.forgetThreads(["thread-1"]);
+    expect(JSON.stringify(h.store.children(proposal.burstId))).not.toMatch(/heliotrope|thread-1/);
+    h.started[1]!.done({ ok: true, text: "second" });
+    await vi.waitFor(() => { expect(h.merges).toHaveLength(1); });
+    expect(h.merges[0]!.text).toContain("1 more were cancelled");
+  });
+});
