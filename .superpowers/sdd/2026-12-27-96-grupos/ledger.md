@@ -53,3 +53,9 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md
 - Ruling: `group_notices (channel, at, owed)` entra já na versão 5, para o P5 cumprir a decisão do Chefe sem outra versão.
 - Risco para o P10: apagar um contato não alcança a referência da mesma pessoa em grupos; é outra referência, de propósito.
 - `memberOf`, `groupIs` e `groupReads` ainda não têm quem os chame: a entrada passa a usá-los no P5.
+
+## Telegram sem grupos até o P6 (Chefe, 2026-12-28)
+
+- A conexão do Telegram declarava grupos desde o P6 da 94. Ligada assim, quem administra canais poderia dar a permissão antes de existir a regra do que um turno de grupo alcança. Agora ela declara “none”, e só os testes ligam grupos (`createTelegram({ groups: true })`). **O P6 desta mudança decide quando o produto passa a declarar.**
+- Prova em servidor real, com o Telegram falso, a conexão declarando grupos e a permissão dada (`server/messenger-telegram-groups.e2e.test.ts`): entrada do bot, menção, comando, resposta ao bot, foto, edição e toque em botão num grupo sem decisão não abrem turno, não gravam nada na fila e não baixam o arquivo. Fica uma linha do grupo em `conversations`, selada, como no P1.
+- O que se guarda é selado, então procurar a palavra em bruto não bastava: um mutante que guardava as mensagens só foi pego depois que o teste passou a contar as linhas da fila.

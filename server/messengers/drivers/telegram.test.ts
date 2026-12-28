@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../server-line-packs.ts";
-import { undeclared } from "../abilities.ts";
+import { permissionGaps, undeclared } from "../abilities.ts";
 import type { ConnectionState, DriverContext, Incoming, MessengerConnection, MessengerDriver } from "../driver.ts";
 import { memorySession, messengerContract, type ContractRig } from "../testing/contract.ts";
 import { createFakeTelegram, type FakeAnswer, type FakeTelegram } from "../testing/fake-telegram.ts";
@@ -54,8 +54,13 @@ describe("what it is", () => {
   it("declares what Telegram gives a bot", () => {
     expect(undeclared(driver.can)).toBeNull();
     expect(driver).toMatchObject({ kind: "telegram", setup: [{ name: "token", secret: true }] });
-    expect(driver.can).toMatchObject({ starts: "never", replyWindowMs: null, groups: "existing", groupReads: "by-role", choices: 10, text: { max: 4096, style: "markdown" }, signals: { read: false, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: false, opensBy: "start-link" });
+    expect(driver.can).toMatchObject({ starts: "never", replyWindowMs: null, groups: "none", groupReads: "by-role", choices: 10, text: { max: 4096, style: "markdown" }, signals: { read: false, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: false, opensBy: "start-link" });
     expect(driver.identitySpace(channel("a").ref())).toBe(driver.identitySpace(channel("b").ref()));
+  });
+
+  it("takes part in no group, so nobody can give that permission, unless whoever makes it says so", () => {
+    expect(permissionGaps(driver.can)).toEqual({ groups: "no-groups", "manage-group": "no-groups" });
+    expect(permissionGaps(createTelegram({ fetch: fake.fetch, groups: true }).can)).toEqual({});
   });
 
   it("has a start link once it knows the bot's name, and only for what a link can carry", async () => {
@@ -354,7 +359,7 @@ messengerContract("telegram", () => {
     return answer;
   });
   return {
-    driver: createTelegram({ fetch: service.fetch, times: { conversationMs: 5, busyMs: 20, busyRetryMs: 5 } }),
+    driver: createTelegram({ fetch: service.fetch, groups: true, times: { conversationMs: 5, busyMs: 20, busyRetryMs: 5 } }),
     channel: { id: "ch_1", kind: "telegram", settings: {} }, secrets: { token: TOKEN },
     ids: { conversation: (name) => `123456789:${number(name)}`, sender: (name) => String(number(name)) },
     write: ({ conversation, sender, text }) => tell(conversation, sender, { text }),
