@@ -13,11 +13,12 @@ const far = (id: string, key = KEY, more: Partial<Message> = {}) => line(id, { r
 const web = (id: string) => line(id, { role: "user", sendId: "web-0123456789abcdef", sender: { name: "Ana", id: ANA } });
 const last = (id: string, more: Partial<Message> = {}) => line(id, { turnId: "t", turnTerminal: true, ...more });
 
-let path: Message[], out: OutItem[], told: string[], toldOf: (string | null | undefined)[], sent: string[];
+let path: Message[], out: OutItem[], told: string[], toldOf: (string | null | undefined)[], sent: string[], contact = false;
 const make = () => createMessengerReply({
   store: { activePath: () => path },
   conversationOf: (key) => ({ [KEY]: "talk", [OTHER]: "elsewhere" })[key] ?? null,
   personId: (key) => (key === ANA ? "ana" : null),
+  contact: () => contact,
   alreadyOut: (_thread, message) => sent.includes(message),
   file: (at) => (at === "/gone" ? null : { ref: at.slice(1), bytes: 7 }),
   enqueue: (item) => { out.push(item); return "id"; },
@@ -27,7 +28,7 @@ const turn = { bot: { id: "bot" }, threadId: "main", turnId: "t", stoppedByPerso
 const settle = (more: Partial<SettledReply> = {}) => make().turnSettled({ ...turn, ...more });
 const failed = (more: object = {}) => ({ ending: { stop: undefined, cause: "Error: secret path /x", interrupted: false, ...more } });
 
-beforeEach(() => { path = []; out = []; told = []; toldOf = []; sent = []; });
+beforeEach(() => { path = []; out = []; told = []; toldOf = []; sent = []; contact = false; });
 
 describe("the voice note made of an answer, which is ready after it", () => {
   const note = { path: "/note", mime: "audio/mpeg" };
@@ -65,6 +66,25 @@ describe("a turn that nobody's message began", () => {
     path = [far("q")];
     settle(failed());
     expect(toldOf).toEqual([KEY]);
+  });
+});
+
+describe("the answer to an outside contact", () => {
+  const theirs = (id: string) => line(id, { role: "user", sendId: messengerSendId(KEY) });
+  it("leaves for nobody in particular, and only in a contact's conversation", () => {
+    path = [theirs("q"), last("Yes, we have it.")];
+    settle();
+    expect(out, "a line without its person elsewhere").toEqual([]);
+    contact = true;
+    settle();
+    expect(out).toEqual([{ conversation: "talk", purpose: "reply", bot: "bot", answering: KEY, text: "Yes, we have it.", from: { thread: "main", message: "Yes, we have it." } }]);
+  });
+
+  it("is not what the bot tells an operator who guides it on the web", () => {
+    contact = true;
+    path = [theirs("q"), last("Yes."), web("Offer them ten."), last("Understood.")];
+    settle();
+    expect(out).toEqual([]);
   });
 });
 

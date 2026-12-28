@@ -1,6 +1,6 @@
 # Plano — Demanda com ciclo de vida, despertar pelo servidor e quadros (2026-12-27-81)
 
-**Aprovado pelo Chefe em 2026-12-27, por delegação do usuário** ([decisão](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md)). A U1 da spec foi decidida no mesmo dia, depois da resposta do usuário, e nenhum passo fica bloqueado por ela. Todos os passos estão liberados, conforme as dependências entre eles, da 82 e da 85; o P9, desde 2026-12-28.
+**Aprovado pelo Chefe em 2026-12-27, por delegação do usuário** ([decisão](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md)). A U1 da spec foi decidida no mesmo dia, depois da resposta do usuário, e nenhum passo fica bloqueado por ela. Todos os passos estão liberados, conforme as dependências entre eles, da 82 e da 85. O P9 foi liberado pelo Chefe em 2026-12-28: esperava o corte nas automações criadas ou alteradas pelo mensageiro, que entrou no #892 e foi provado regra a regra no #912.
 
 Mudança [2026-12-27-81](../../../changes/registro/2026-12-27-81.md). Spec: [2026-12-27-demandas-e-despertar](../specs/2026-12-27-demandas-e-despertar.md). ADR: [0036](../../../architecture/decisions/0036-demanda-retomada-pelo-servidor.md), aceita. Segue as decisões U1 a U5 da spec; o fim deste plano diz quais passos mudam se uma delas for revista.
 
@@ -136,7 +136,6 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 ### P10 — Comandos, leitura e rotas (R4 Q3, Q6; R5 Q1, Q4, Q7) [IDX] [RP]
 
 - **Arquivos:** novos `server/demands/{commands,view,counts}.ts`, `server/routes/demands.ts` e testes; `server/bot-visibility.ts`, `server/identity/route-permissions.ts`, `shared/identity/audit-events.ts`, `packages/phone-protocol/src/demands.ts` e uma linha existente de `wire.ts`; `server/index.ts`.
-- **Contagens à parte** (Chefe, 2026-12-28): `demandCounts`, `counts.ts` e `GET /api/bots/:id/demands/counts` dependem de `recordLine` e `countsOf`, do P11 da 82, que ainda não está na `main`. O P10 é entregue sem elas, e elas vêm numa entrega curta quando o P11 da 82 entrar.
 - **Produz:** `runDemand(who: Asker, command: DemandCommand): Result`, o único caminho de mudança; `seen(who: Asker, demand): "all" | "outline" | null`, a única porta de leitura; `boardOf(who, scope: { kind: "me" | "bot" | "unit"; id? }, page)`; `demandCounts(botId, since)`; as rotas da spec.
 - **Teste vermelho:** tela e bot, pelo mesmo comando, deixam o mesmo registro; matriz de leitura com dono, operador, membro do grupo, responsável, administrador e pessoa sem relação, em cada rota: nenhum título em `outline`, e 404 no nada; demanda de bot pessoal não existe para mais ninguém, nem nas contagens do setor; vínculo entre chaves sem operar é recusado; ler o conteúdo de outra chave grava antes, como na 82; duas mudanças com a mesma versão, uma vence e a outra recebe 409; desfazer volta o estado anterior; o quadro ao vivo só tem `kind`; as contagens batem com o livro de uso; catracas de rota, de efeito em leitura e de tamanho verdes.
 

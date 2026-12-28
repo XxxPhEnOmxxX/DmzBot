@@ -156,6 +156,8 @@ export function openChannelsDb(dataDir: string) {
     if (!db.prepare("SELECT 1 FROM pragma_table_info('revisions') WHERE name = 'unit'").get()) db.exec("ALTER TABLE revisions ADD COLUMN unit TEXT");
     // The same: what a bot wrote from a messenger's words, until its author confirms it on the web.
     if (!db.prepare("SELECT 1 FROM pragma_table_info('channels') WHERE name = 'unconfirmed'").get()) db.exec("ALTER TABLE channels ADD COLUMN unconfirmed INTEGER NOT NULL DEFAULT 0");
+    // The type, as the flow names it, of the event that ended a conversation's subject; null: something else ended it.
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('conversations') WHERE name = 'ended_by'").get()) db.exec("ALTER TABLE conversations ADD COLUMN ended_by TEXT");
     if (!db.prepare("SELECT 1 FROM pragma_table_info('requests') WHERE name = 'unconfirmed'").get()) db.exec("ALTER TABLE requests ADD COLUMN unconfirmed INTEGER NOT NULL DEFAULT 0");
   } catch (error) {
     db.close();

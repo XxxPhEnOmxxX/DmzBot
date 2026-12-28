@@ -5,8 +5,8 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-bot-que-escreve-pr
 | Passo | Estado |
 | --- | --- |
 | P1 | feito nesta branch; **a primeira prova passou** |
-| P2 | pode começar; a ligação em `messenger-host.ts` espera o P8 da 84 |
-| P3 em diante | esperam o P8 e o P10 da 84 |
+| P2 | pode começar |
+| P3 em diante | esperam o P10 da 84 |
 
 ## Resultado do P1
 

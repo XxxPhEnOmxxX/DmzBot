@@ -7,7 +7,7 @@ import { createMandateRequests } from "./mandate-requests.ts";
 type Asked = { cls: string; tool: string; server?: string };
 type Opened = Extract<RuntimeEvent, { type: "request.opened" }>;
 
-function door(opts: { person?: boolean; level?: "full" | "ask"; native?: "free" | "refused"; classes?: string[]; fails?: boolean; noServers?: boolean; saved?: Record<string, "read" | "write" | "delete">; automation?: "read" | "delete"; waits?: { settled: Promise<unknown>; again: "allow" | "refuse" }; gone?: () => boolean } = {}) {
+function door(opts: { person?: boolean; /** Nobody sees its cards. */ alone?: true; level?: "full" | "ask"; native?: "free" | "refused"; classes?: string[]; fails?: boolean; noServers?: boolean; saved?: Record<string, "read" | "write" | "delete">; automation?: "read" | "delete"; waits?: { settled: Promise<unknown>; again: "allow" | "refuse" }; gone?: () => boolean } = {}) {
   const asked: Asked[] = [], answered: Array<{ behavior: string; message?: string }> = [], said: string[] = [], interrupted: string[] = [], held: string[] = [], decided: unknown[] = [], calls: unknown[] = [];
   const requests = createMandateRequests({
     mandates: {
@@ -29,7 +29,7 @@ function door(opts: { person?: boolean; level?: "full" | "ask"; native?: "free" 
     settled: () => (opts.waits?.settled ?? Promise.resolve()) as Promise<never>,
     told: (id) => { held.push(`told ${id}`); },
     claim: (id) => { held.push(`claim ${id}`); return () => { held.push(`release ${id}`); }; },
-    generationOf: () => "g1",
+    generationOf: () => "g1", unseen: () => opts.alone === true,
     level: () => opts.level ?? "full",
     ownServers: () => (opts.noServers ? {} : { crm: {} }),
     savedToolClass: (names, tool) => (names.join() === "crm" ? opts.saved?.[tool] : undefined),
@@ -104,6 +104,14 @@ describe("a permission request in a turn nobody watches", () => {
     expect(asked).toEqual([]);
     expect((await send("mcp__computer__click")).answer).toBe("deny");
     expect(asked).toEqual([{ cls: "native", tool: "click", server: "computer" }]);
+  });
+
+  it("puts no question to anyone where nobody would see it: the bot is told to ask in its answer", async () => {
+    const { requests, send, answered } = door({ alone: true });
+    expect(requests).toBeDefined();
+    expect(await send("ask_user", { requestType: "question" })).toEqual({ taken: true, answer: "answer" });
+    expect(await send("AskUserQuestion", { questions: [{ question: "Which?" }] })).toEqual({ taken: true, answer: "answer" });
+    expect(answered).toEqual([]);
   });
 
   it("leaves a question to the person's answer, as before: answering one is not an action", async () => {
