@@ -34,7 +34,7 @@ it("stays shut over a messengers.db it cannot read, says why, leaves it as it is
 it("closes the connection of a channel that a deleted bot left with nobody", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), channel = { id: "left-alone", kind: "simulated", name: "Office", on: true, owner: null };
   const host = createMessengerHost({
-    dataDir, store: { bot: () => null, bots: [] }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
+    dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
     identity: {
       people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({ personOf: () => null, offerCode: () => "none", acceptInvite: () => null }),
       messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel], linksOf: () => [], linkFor: () => null, botOf: () => null, botGone: () => { channel.on = false; return [channel.id]; } },

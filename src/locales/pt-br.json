@@ -8112,6 +8112,7 @@
   "attach.unsupported": "Não foi possível anexar {names}. Escolha um arquivo compatível: imagem, documento ou áudio.",
   "attach.uploadFailed": "{name}: não foi possível enviar. Motivo: {reason}",
   "botSettings.overviewFailed": "Não foi possível carregar a visão geral. Feche as configurações do bot e abra novamente.",
+  "botSettings.onlyEditors": "Só quem pode editar este bot vê isto.",
   "botSettings.historyFailed": "Não foi possível carregar o histórico. Feche as configurações do bot e abra novamente.",
   "browser.panel.temporary": "Navegador temporário",
   "browser.panel.ownBrowser": "Navegador próprio de {name}",

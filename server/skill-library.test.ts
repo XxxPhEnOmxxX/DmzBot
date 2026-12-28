@@ -361,7 +361,7 @@ describe("renaming a library skill", () => {
     expect(readLibrarySkillFile("a-much-longer-skill-name", root)).toContain("\n# a-much-longer-skill-name\n");
   });
 
-  it.skipIf(process.platform === "win32")("puts the original back when the index cannot be written", () => {
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("puts the original back when the index cannot be written", () => {
     const { root } = scratchRoot();
     const installed = installLibrarySkill({ name: "old-name", instructions: renameSkillMd("old-name"), source: "learn:test", reviewState: "approved", root });
     if ("error" in installed) throw new Error(installed.error);
@@ -399,7 +399,7 @@ describe("renaming a library skill", () => {
     expect(existsSync(librarySkillDirectory(root, "new-name"))).toBe(true);
   });
 
-  it.skipIf(process.platform === "win32")("keeps the old name when an opt-out file cannot be migrated", () => {
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("keeps the old name when an opt-out file cannot be migrated", () => {
     const { root, dataDir } = scratchRoot();
     const installed = installLibrarySkill({ name: "old-name", instructions: renameSkillMd("old-name"), source: "learn:test", reviewState: "approved", root });
     if ("error" in installed) throw new Error(installed.error);
@@ -455,7 +455,7 @@ describe("renaming a library skill", () => {
     expect(readSkillLibraryIndex(root)["old-name"]?.sha256).toBe(installed.sha256);
   });
 
-  it.skipIf(process.platform === "win32")("keeps assignments on the committed new name when the index rollback fails", () => {
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("keeps assignments on the committed new name when the index rollback fails", () => {
     const { root } = scratchRoot();
     const installed = installLibrarySkill({ name: "old-name", instructions: renameSkillMd("old-name"), source: "learn:test", reviewState: "approved", root });
     if ("error" in installed) throw new Error(installed.error);
@@ -488,7 +488,7 @@ describe("renaming a library skill", () => {
     expect(calls).toBe(2);
   });
 
-  it.skipIf(process.platform === "win32")("lets an undo reclaim a source folder a failed archive left behind", () => {
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("lets an undo reclaim a source folder a failed archive left behind", () => {
     const { root } = scratchRoot();
     const installed = installLibrarySkill({ name: "old-name", instructions: renameSkillMd("old-name"), source: "learn:test", reviewState: "approved", root });
     if ("error" in installed) throw new Error(installed.error);
@@ -509,7 +509,7 @@ describe("renaming a library skill", () => {
     expect(readLibrarySkillFile("old-name", root)).toContain("\n# old-name\n");
     expect(existsSync(librarySkillDirectory(root, "new-name"))).toBe(false);
   });
-  it.skipIf(process.platform === "win32").each(["index rollback", "opt-out migration"])("keeps an every-bot skill hidden from a bot whose %s failed", (failure) => {
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0).each(["index rollback", "opt-out migration"])("keeps an every-bot skill hidden from a bot whose %s failed", (failure) => {
     const dataDir = mkdtempSync(join(tmpdir(), "dmz-skill-rename-exposure-"));
     const root = skillsLibraryRoot(dataDir);
     const installed = installLibrarySkill({ name: "old-name", instructions: renameSkillMd("old-name"), source: "learn:test", reviewState: "approved", root });

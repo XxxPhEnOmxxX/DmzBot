@@ -86,6 +86,9 @@ describe("the setup card under a new bot's greeting", () => {
     expect(renderOffer(offered).html).toBe("");
     fixture.bots = [bot({ description: "Files bugs." })];
     expect(renderOffer(offered).html).toBe("");
+    // Not sent the instructions, it cannot tell a blank bot from one with a role.
+    fixture.bots = [bot({ soul: undefined, yourAccess: "chat" })];
+    expect(renderOffer(offered).html).toBe("");
     fixture.bots = [bot()];
     fixture.instances = [{ instanceId: "claude", capabilities: { agentsMcp: false } }];
     expect(renderOffer(offered).html).toBe("");
