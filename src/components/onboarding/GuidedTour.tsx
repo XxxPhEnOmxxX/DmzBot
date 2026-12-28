@@ -94,7 +94,7 @@ export function GuidedTour() {
           if (!press("nav-automations") && readAdvancedMode()) dispatch({ type: "showRoutines" });
           return;
         case "backToChat":
-          dispatch({ type: "showChat" });
+          dispatch({ type: "leavePage" });
           return;
         default:
           return;

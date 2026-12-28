@@ -38,7 +38,7 @@ describe("identity.db", () => {
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
       .all()
       .map((row) => row.name);
-    expect(tables).toEqual(["agent_links", "audit", "bot_operators", "challenges", "devices", "links", "messenger_channels", "messenger_codes", "messenger_links", "messenger_people", "operator_credentials", "org_changes", "org_coordinators", "org_layout", "org_unit_people", "org_unit_work", "org_units", "org_version", "passwords", "people", "person_email_proofs", "profile_permissions", "profiles", "resource_grants", "script_tokens", "sessions", "settings", "throttles"]);
+    expect(tables).toEqual(["agent_links", "audit", "bot_operators", "challenges", "devices", "links", "messenger_channels", "messenger_codes", "messenger_group_bots", "messenger_group_tools", "messenger_groups", "messenger_links", "messenger_people", "operator_credentials", "org_changes", "org_coordinators", "org_layout", "org_unit_people", "org_unit_work", "org_units", "org_version", "passwords", "people", "person_email_proofs", "profile_permissions", "profiles", "resource_grants", "script_tokens", "sessions", "settings", "throttles"]);
     expect(statSync(join(dir, "identity.db")).isFile()).toBe(true);
   });
 
@@ -293,6 +293,56 @@ describe("org_layout and org_changes, schema 9", () => {
     ["an undone change without who undid it", `INSERT INTO org_changes (id, at, "by", via, operations, org_version, undone_at) VALUES ('c', 1, 'p', 'screen', '[]', 1, 2)`],
   ])("refuse %s", (_name, sql) => {
     expect(() => openAt().exec(sql)).toThrow(/CHECK/);
+  });
+});
+
+describe("the groups of the messengers, schema 12", () => {
+  const TABLES = ["messenger_group_tools", "messenger_group_bots", "messenger_groups"], TIMES = "created_at, updated_at";
+  const atSchema11 = () => {
+    const old = openAt();
+    old.exec(`${TABLES.map((table) => `DROP TABLE ${table}`).join("; ")}; PRAGMA user_version = 11`);
+    old.exec(`INSERT INTO messenger_channels (id, kind, name, place, created_by, ${TIMES}) VALUES ('c', 'simulated', 'Sales', 'company', 'p', 1, 1)`);
+    return old;
+  };
+  const filled = () => {
+    const db = openAt();
+    db.exec(`
+      INSERT INTO messenger_channels (id, kind, name, place, created_by, ${TIMES}) VALUES ('c', 'simulated', 'Sales', 'company', 'p', 1, 1);
+      INSERT INTO messenger_groups (id, channel, conversation, state, mode, responsible, ${TIMES}) VALUES ('g', 'c', 'v', 'active', 'called', 'p', 1, 1);
+      INSERT INTO messenger_group_bots (group_id, bot, main) VALUES ('g', 'b', 1);
+      INSERT INTO messenger_group_tools (group_id, bot, connection, mark, reads) VALUES ('g', 'b', 'crm', 'act', '[]');
+    `);
+    return db;
+  };
+
+  it("are added empty to a file at schema 11, which keeps its data", () => {
+    atSchema11();
+    const db = openAt();
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 12 });
+    for (const table of TABLES) expect(db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n, table).toBe(0);
+    expect(db.prepare("SELECT name FROM messenger_channels").all()).toEqual([{ name: "Sales" }]);
+  });
+
+  it("leave the file whole at version 11, and say why, when the migration fails midway", () => {
+    atSchema11().exec("CREATE TABLE messenger_group_bots (stray TEXT)");
+    expect(() => openIdentityDb(dir)).toThrow(/could not be upgraded to schema 12.*stays at schema 11/);
+    const again = new DatabaseSync(join(dir, "identity.db"));
+    open.push(again);
+    expect(again.prepare("PRAGMA user_version").get()).toEqual({ user_version: 11 });
+    expect(again.prepare("SELECT name FROM sqlite_master WHERE name = 'messenger_groups'").all()).toEqual([]);
+    expect(again.prepare("SELECT name FROM messenger_channels").all()).toEqual([{ name: "Sales" }]);
+  });
+
+  it.each([
+    ["a second main bot", "INSERT INTO messenger_group_bots (group_id, bot, main) VALUES ('g', 'b2', 1)", /UNIQUE/],
+    ["a conversation decided twice", `INSERT INTO messenger_groups (id, channel, conversation, state, ${TIMES}) VALUES ('g2', 'c', 'v', 'pending', 1, 1)`, /UNIQUE/],
+    ["an active group with no mode", "UPDATE messenger_groups SET mode = NULL", /CHECK/],
+    ["an active group nobody answers for", "UPDATE messenger_groups SET responsible = NULL", /CHECK/],
+    ["a mode there is not", "UPDATE messenger_groups SET mode = 'everything'", /CHECK/],
+    ["a mark there is not", "UPDATE messenger_group_tools SET mark = 'read'", /CHECK/],
+    ["a mark for a bot that is not in the group", "INSERT INTO messenger_group_tools (group_id, bot, connection, mark, reads) VALUES ('g', 'b2', 'crm', 'act', '[]')", /FOREIGN KEY/],
+  ])("refuse %s", (_name, sql, why) => {
+    expect(() => filled().exec(sql)).toThrow(why);
   });
 });
 

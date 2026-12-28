@@ -1,9 +1,9 @@
-# Groups on the Team map, team computers and the General instructions
+# Groups on the Studio, team computers and the General instructions
 
 A group is who answers for a set of bots: its people, its coordinator and its context. A bot in a group reads that
 context, and any other bot reads the server's General instructions. Who may reach whom across groups is set on the
-Groups page. The Team map draws one card per group, plus a "No group" card. Group chats are conversations, and
-Templates is the catalog that creates new teams and bots.
+Groups page. The Studio, the first page, draws the organisation as a tree: its groups, the bots in each, and beside
+them the bots in no group. Group chats are conversations, and Templates is the catalog that creates new teams and bots.
 
 Run the isolated checks:
 
@@ -20,18 +20,16 @@ The lifecycle renderer check confirms that the sidebar lists the bots together,
 with no team headings, and that the room deletion and confirmation dialogs focus
 Cancel and return it. The template check covers the new group an import makes.
 
-The canvas renderer check uses `control-dmz ui launch` as an isolated full app. It
+The Studio check (`team-canvas-ui`) uses `control-dmz ui launch` as an isolated full app. It
 makes groups with the owner as responsible, puts bots in them with different model
 defaults, names coordinators, and holds a real conversation with the fake engine.
-Opening a bot's settings or model section keeps Team map mounted. Moving a bot to
-another group's card asks first, through the same question Settings › Groups asks,
-and preserves the bot's identity, conversation and model default; cancelling writes
-nothing. Moving it out of every group goes to the "No group" card. The General
-instructions stay as they were.
-Same-group pointer reordering and Alt + Up/Down change only personal card order;
-arranging a group's card likewise stores its canvas position without changing
-membership. Both orders and positions survive reload. Panning, zoom controls, and
-**Fit groups to view** are checked against the rendered layout.
+A bot's settings and model open from its menu, over the map. Letting a bot go on
+another group shows what the move changes before it is applied: cancelling writes
+nothing, **Undo** puts it back, and the bot's identity, conversation and model default
+stay. The same move is made from the menu, without the mouse. Let go on the company,
+a bot leaves its group. The General instructions stay as they were.
+**Move down** changes only the order drawn, never membership, and survives reload.
+Panning, zooming and **See everything** are checked against the rendered layout.
 The computer controls explain provider charges and cannot create a machine while
 this credential-free fixture is disconnected. Opening and cancelling them leaves
 the server's computer inventory unchanged.
@@ -55,9 +53,9 @@ checks prove server routing and ownership, not actual Boat provisioning or
 remote desktop operation.
 
 The separate `team-computers-ui` test uses a real DMZ server and renderer with
-an owned loopback HTTP Boat provider. It creates a named machine through **Add →
-Boat computer**, verifies opening the shelf never provisions a machine, cancels
-and confirms a pointer drop, explicitly unassigns before moving to another team,
+an owned loopback HTTP Boat provider. It creates a named machine through **Desktops →
+New cloud desktop**, in the look of activity, verifies opening the shelf never provisions a machine, cancels
+and confirms a pointer drop on the company, explicitly unassigns before moving to another team,
 and preserves bot settings and the computer registry across a browser reload.
 It also checks an Auto bot's **Computer** panel names the shared team machine
 without offering a second private computer, then takes/releases human control,

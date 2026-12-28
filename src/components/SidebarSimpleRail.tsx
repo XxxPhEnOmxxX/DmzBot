@@ -3,9 +3,7 @@ import type { ReactNode } from "react";
 
 import { t } from "@/lib/i18n";
 
-import { SidebarConnectApps } from "./SidebarConnectApps";
 import { SidebarInboxButton } from "./SidebarInboxRow";
-import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
 import { SIMPLE_TOP_BUTTON } from "./SidebarSimpleTop";
 
 export function SidebarRailSeparator() {
@@ -21,19 +19,6 @@ export function SidebarRailTop({ onSearch, plus, running }: { onSearch: () => vo
         <Search size={16} aria-hidden="true" />
       </button>
       <div className="relative flex">{plus}</div>
-    </div>
-  );
-}
-
-export function SimpleRailFooter({ owner = null, archived }: {
-  owner?: string | null;
-  archived?: ArchivedBots;
-}) {
-  const account = useSimpleAccount(owner, archived);
-  return (
-    <div data-sidebar-rail-footer="" className="relative flex flex-col items-center gap-2 px-2 pb-4 pt-2">
-      <SidebarConnectApps circle />
-      <SidebarProfileMenu iconOnly rail simple={account} />
     </div>
   );
 }

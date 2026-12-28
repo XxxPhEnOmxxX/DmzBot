@@ -104,7 +104,7 @@ describe("a pinned web panel's page", () => {
   it("goes back to the chat when its panel was removed", () => {
     fixture.panels = [];
     act(() => root.render(createElement(WebPanelPage)));
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showChat" });
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "leavePage" });
   });
 
   it("shows a pinned chat page from the server, framed like the chat frames it", async () => {

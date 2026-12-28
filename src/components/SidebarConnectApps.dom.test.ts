@@ -15,13 +15,13 @@ import { SidebarConnectApps } from "./SidebarConnectApps";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-async function pill(services: Record<string, { connected: boolean }>, circle = false) {
+async function pill(services: Record<string, { connected: boolean }>) {
   inventory.services = services;
   const root = createRoot(document.body.appendChild(document.createElement("div")));
-  await act(async () => { root.render(createElement(SidebarConnectApps, { circle })); });
+  await act(async () => { root.render(createElement(SidebarConnectApps)); });
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
   const button = document.querySelector<HTMLButtonElement>('[data-sidebar-nav="apps"]')!;
-  const seen = { label: circle ? button.getAttribute("aria-label") : button.firstElementChild!.textContent, faces: [...button.querySelectorAll("[data-app-face]")].map((face) => face.getAttribute("data-app-face")) };
+  const seen = { label: button.firstElementChild!.textContent, faces: [...button.querySelectorAll("[data-app-face]")].map((face) => face.getAttribute("data-app-face")) };
   act(() => root.unmount());
   document.body.innerHTML = "";
   return seen;
@@ -31,5 +31,4 @@ it("asks to connect apps until one is connected, then is simply the way into App
   expect(await pill({})).toEqual({ label: "Connect apps", faces: ["gmail", "slack", "notion"] });
   expect(await pill({ github: { connected: false } }), "an app that is only listed is not connected").toEqual({ label: "Connect apps", faces: ["gmail", "slack", "notion"] });
   expect(await pill({ github: { connected: true } })).toEqual({ label: "Apps", faces: ["github", "gmail", "slack"] });
-  expect((await pill({ github: { connected: true } }, true)).label, "and on the collapsed rail").toBe("Apps");
 });

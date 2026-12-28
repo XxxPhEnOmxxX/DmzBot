@@ -33,6 +33,42 @@ export type LinkTarget = { bot: string } | { own: true };
 /** Whether people may have channels of their own: any, only of these kinds, or none. */
 export type PersonalPolicy = "allow" | "forbid" | { only: string[] };
 
+/** "called": it reads what calls it. "follows": it reads everything, and speaks when called. "acts": it also speaks first. */
+export const GROUP_MODES = ["called", "follows", "acts"] as const;
+export type GroupMode = (typeof GROUP_MODES)[number];
+/** "pending": nobody decided on it. "refused": the bot leaves, and says nothing if it is put back. "out": it is not there. */
+export type GroupState = "pending" | "active" | "stopped" | "refused" | "out";
+/** What a connection of the bot may do in a group. "act": only act, and nothing it answers is told. "read-act": what it
+ * reads may be seen by everyone there. One with no mark is not used. */
+export const GROUP_MARKS = ["act", "read-act"] as const;
+export type GroupMark = (typeof GROUP_MARKS)[number];
+
+/** A group as the Studio shows it, under its channel; never what was written there. */
+export interface MessengerGroupView {
+  /** The channels' own id of it, never the service's. */
+  id: string;
+  /** As whoever made the group wrote it. */
+  name: string | null;
+  state: GroupState;
+  /** In a pending group, the one it had before. */
+  mode: GroupMode | null;
+  /** The first is who answers when nobody else was asked. */
+  bots: string[];
+  tools: { bot: string; connection: string; mark: GroupMark }[];
+  /** The name of who answers for it. */
+  responsible: string | null;
+  /** Whether the service lets the bot read all of it, and write there; absent while it did not say. */
+  readsAll?: boolean;
+  writes?: boolean;
+  /** How many messages wait to be read together. */
+  waiting?: number;
+  lastAt: number;
+  initiativePaused: boolean;
+  batch: { size: number; minutes: number };
+  /** Sent back with each change. */
+  revision: number;
+}
+
 export interface MessengerLinkView {
   id: string;
   to: { bot: string; name: string } | { own: true };

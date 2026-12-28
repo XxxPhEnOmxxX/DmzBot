@@ -109,7 +109,7 @@ export function SidebarThreadLabels({ bot, selected, drafting = false, rowThread
   const hideable = (row: LabelRow) => !row.main && !row.task.sharedChat && !isWorking(row.task);
   const hide = (row: LabelRow) => {
     if (!hideable(row)) return;
-    if (row.current) open(botOpensTo(bot, false));
+    if (row.current) open(botOpensTo(bot));
     dispatch({ type: "updateTask", botId: bot.id, threadId: row.task.threadId, patch: { archivedAt: Date.now() } });
     setToast({ text: t("sidebar.threads.hidden"), undo: () => dispatch({ type: "updateTask", botId: bot.id, threadId: row.task.threadId, patch: { archivedAt: null } }) });
   };

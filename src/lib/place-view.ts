@@ -121,7 +121,7 @@ export function openPlaceAction(
       window.sessionStorage?.setItem("dmzbot.settings.section", "computer");
       appSettings("computer");
       return true;
-    case "open-team-map": dispatch({ type: "showTeamMap" }); return true;
+    case "open-team-map": dispatch({ type: "showStudio" }); return true;
     case "see-plan": {
       appSettings("cloudAccount");
       return true;

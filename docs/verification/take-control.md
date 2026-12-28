@@ -31,7 +31,7 @@ only the live desktop itself is a stand-in. They prove:
 The server checks run the real routes against a stub Boat relay that holds every
 screen capture. They prove that a screen preview in flight never blocks taking
 control or the desktop link, for a bot's own cloud computer, a team's shared one
-and the Team map's take, while putting the computer to sleep still waits for the
+and the Studio's take, while putting the computer to sleep still waits for the
 capture, and two viewers share one capture. Each request for a desktop link is
 bounded, so a provider that never answers cannot leave the bot waiting. A VPS
 desktop gets a process cap of 4096; one made under the old 512 cap is

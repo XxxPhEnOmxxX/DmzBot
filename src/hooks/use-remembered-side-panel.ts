@@ -29,7 +29,8 @@ export type SidePanelPlace = Pick<AppState, "activeView" | "computerOpen" | "ins
 /**
  * Keeps the bot's screen or bot info panel open across restarts and views that close it (routines,
  * files, Settings): whenever the chat view appears it opens the remembered panel, and it remembers
- * what the person leaves open there. Off in the phone layout, where a panel covers the chat.
+ * what the person leaves open there. A conversation opened from the Studio's map comes without it: the panel would take
+ * the map's place at each bot chosen. Off in the phone layout, where a panel covers the chat.
  */
 export function useRememberedSidePanel(
   place: SidePanelPlace,
@@ -38,11 +39,12 @@ export function useRememberedSidePanel(
 ): void {
   const { activeView, computerOpen, inspectorOpen, appSettingsOpen } = place;
   const { enabled, inspector } = options;
-  const wasShown = useRef(false);
+  const wasShown = useRef(false), before = useRef<string>(null);
   const lastOpen = useRef<RememberedSidePanel | null>(null);
   useEffect(() => {
     const shown = enabled && activeView === "chat" && !appSettingsOpen;
-    const arrived = shown && !wasShown.current;
+    const arrived = shown && !wasShown.current, fromMap = before.current === "studio";
+    before.current = activeView;
     wasShown.current = shown;
     const open = computerOpen ? "computer" : inspectorOpen ? "inspector" : null;
     if (!shown) {
@@ -50,6 +52,7 @@ export function useRememberedSidePanel(
       return;
     }
     if (arrived && !open) {
+      if (fromMap) return;
       const panel = rememberedSidePanel();
       if (panel === "computer") dispatch({ type: "toggleComputer", open: true });
       else if (panel === "inspector" && inspector) dispatch({ type: "toggleInspector", open: true });

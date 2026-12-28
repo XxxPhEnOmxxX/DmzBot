@@ -1,6 +1,7 @@
 // A teammate's hand-off, read in place of the asker's chat: the two bots' exchange, live, with no message box.
 import { createContext, Fragment, use, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { ArrowLeftRight, ChevronLeft } from "lucide-react";
+import { ChatPaneButtons } from "./studio/chat-pane";
 import { BotAvatar, InitialsAvatar } from "./Avatar";
 import { BotExchangeStatus } from "./BotExchangeLine";
 import { ChatMarkdown } from "./ChatMarkdown";
@@ -151,6 +152,7 @@ export function HandoffExchangeView({ exchange: { asker, helper, threadId, id, e
                   <span dir="auto" className="min-w-0 truncate text-[14px] font-medium leading-5">{helper.name}</span>
                 </span>
               </div>
+              <ChatPaneButtons className="justify-self-end" />
             </div>
           </div>
         </GlassBar>

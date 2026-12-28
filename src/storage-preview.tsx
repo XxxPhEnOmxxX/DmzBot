@@ -72,8 +72,8 @@ try {
   localStorage.setItem("dmz-advanced-mode", params.get("mode") === "advanced" ? "1" : "0");
 } catch { /* blocked storage */ }
 
-const [{ StoreProvider }, { useStoreDispatch, useStoreSelector }, { SettingsModal }, { SidebarFooter }, { applySkin, readSkin, SKIN_IDS }, { loadLocale }] = await Promise.all([
-  import("@/state/store"), import("@/state/store-select"), import("@/components/SettingsModal"), import("@/components/SidebarFooter"), import("@/lib/skins"), import("@/lib/i18n"),
+const [{ StoreProvider }, { useStoreDispatch, useStoreSelector }, { SettingsModal }, { StudioRail }, { applySkin, readSkin, SKIN_IDS }, { loadLocale }] = await Promise.all([
+  import("@/state/store"), import("@/state/store-select"), import("@/components/SettingsModal"), import("@/components/studio/StudioRail"), import("@/lib/skins"), import("@/lib/i18n"),
 ]);
 
 function SettingsView() {
@@ -84,9 +84,7 @@ function SettingsView() {
 
 function SidebarView() {
   return <div className="flex h-screen bg-app text-ink">
-    <aside className="flex w-[280px] shrink-0 flex-col justify-end border-e border-hairline/40 bg-panel">
-      <SidebarFooter density="comfortable" simple toolsCollapsed={false} />
-    </aside>
+    <StudioRail />
     <main className="flex-1" />
   </div>;
 }

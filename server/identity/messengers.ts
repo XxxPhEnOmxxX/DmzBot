@@ -82,6 +82,13 @@ const REFUSALS = {
   idle: [400, "a quiet conversation ends after 1 to 8760 hours, or never"],
   mandate: [400, "taking strangers needs a valid mandate"],
   off: [409, "the channel is not on"],
+  state: [409, "the group is not where this can be done"],
+  whole: [409, "no bot can read a whole group yet"],
+  "one-bot": [400, "a group that is read has one bot"],
+  groups: [400, "this bot may not take part in groups on this channel"],
+  connection: [400, "the bot has no such connection, or it was named twice"],
+  unreadable: [409, "what this connection reads could not be told"],
+  batch: [400, "a batch cannot be of that size"],
   person: [400, "there is no such active person this channel serves"],
   taken: [409, "this messenger account is already linked to someone"],
   code: [410, "the code no longer works; ask for another"],
@@ -200,6 +207,8 @@ export function createMessengers(db: DatabaseSync, readOrg: () => OrgSnapshot, n
   };
   const gapsOf = (kind: string): PermissionGaps => facts?.gaps(kind) ?? refuse("kind");
   const bump = (id: string) => db.prepare("UPDATE messenger_channels SET revision = revision + 1, updated_at = ? WHERE id = ?").run(now(), id);
+  /** What was written in its groups while the channel was off is never read. */
+  const cameOn = (id: string) => db.prepare("UPDATE messenger_groups SET reads_since = ? WHERE channel = ? AND reads_since IS NOT NULL").run(now(), id);
   const makeDefault = (id: string, link: string) => {
     db.prepare("UPDATE messenger_links SET is_default = 0 WHERE channel = ? AND is_default = 1").run(id);
     db.prepare("UPDATE messenger_links SET is_default = 1 WHERE id = ?").run(link);
@@ -292,6 +301,7 @@ export function createMessengers(db: DatabaseSync, readOrg: () => OrgSnapshot, n
         if (!changed.length) return at;
         db.prepare("UPDATE messenger_channels SET name = ?, place = ?, place_id = ?, settings = ?, is_on = ? WHERE id = ?")
           .run(next.name, next.place.at, next.place.at === "company" ? null : next.place.id, JSON.stringify(next.settings), next.on ? 1 : 0, id);
+        if (next.on && !at.on) cameOn(id);
         if (wanted !== undefined && wanted !== current) makeDefault(id, wanted);
         bump(id);
         record(by, "agents.messenger-changed", { id, name: next.name }, { changed: changed.join(", ") });
@@ -305,6 +315,7 @@ export function createMessengers(db: DatabaseSync, readOrg: () => OrgSnapshot, n
         if (at.owner !== null && !allows(policy(), at.kind)) refuse("policy");
         if (!linksOf(id).some((link) => link.default)) refuse("default");
         db.prepare("UPDATE messenger_channels SET settings = ?, is_on = 1 WHERE id = ?").run(JSON.stringify(settings), id);
+        if (!at.on) cameOn(id);
         bump(id);
         record(by, "agents.messenger-changed", at, { changed: ["connection", ...(same(settings, at.settings) ? [] : ["settings"]), ...(at.on ? [] : ["on"])].join(", ") });
         return channel(id)!;

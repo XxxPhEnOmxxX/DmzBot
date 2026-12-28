@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { Permission } from "../../shared/identity/permissions.ts";
-import { MESSENGER_PERMISSIONS } from "../../shared/messengers.ts";
+import { MESSENGER_PERMISSIONS, type MessengerGroupView } from "../../shared/messengers.ts";
 import { studioViewSchema } from "../../shared/studio.ts";
 import { createMessengers } from "../identity/messengers.ts";
 import { createOrg } from "../identity/org.ts";
@@ -90,6 +90,59 @@ describe("a link in the Studio", () => {
     expect(less.links.map(({ to }) => to)).toEqual(["bot:quotes"]);
     expect(new Set(less.items.map(({ holder }) => holder))).toEqual(new Set([less.links[0]!.id]));
     expect(JSON.stringify(less)).not.toContain("eliveries");
+  });
+});
+
+describe("a group in the Studio", () => {
+  const view = (more: Partial<MessengerGroupView> = {}): MessengerGroupView => ({
+    id: "g", name: "Vendas", state: "active", mode: "called", bots: ["quotes", "deliveries"], tools: [{ bot: "quotes", connection: "crm", mark: "act" }, { bot: "deliveries", connection: "routes", mark: "read-act" }],
+    responsible: "Ana", lastAt: 1, initiativePaused: false, batch: { size: 50, minutes: 30 }, revision: 1, ...more,
+  });
+
+  it("is a node under its channel, with its mode, a line to each bot and the marks on that line", () => {
+    const { add, deps, read, ANA } = fixture(), { id } = add({ at: "company" });
+    deps.groups = (channel) => (channel === id ? [view()] : []);
+    const seen = read(ANA), node = "channel-group:g";
+    expect(seen.nodes.find((one) => one.id === node)).toMatchObject({ kind: "channel-group", name: "Vendas", state: "active" });
+    expect(seen.places).toContainEqual({ node, parent: `channel:${id}` });
+    expect(seen.links.filter(({ from }) => from === node).map(({ id: link, to, kind, state }) => [link, to, kind, state])).toEqual([
+      ["channel-group-bot:g/quotes", "bot:quotes", "channel-group", "stopped"], ["channel-group-bot:g/deliveries", "bot:deliveries", "channel-group", "stopped"],
+    ]);
+    expect(seen.items.filter(({ family }) => family === "group-mode").map(({ holder, name, state }) => [holder, name, state])).toEqual([[node, "called", "on"]]);
+    expect(seen.items.filter(({ family }) => family === "group-connection").map(({ holder, name, state }) => [holder, name, state])).toEqual([["channel-group-bot:g/quotes", "crm", "act"], ["channel-group-bot:g/deliveries", "routes", "read-act"]]);
+  });
+
+  it("has a live line where the link of its bot takes groups", () => {
+    const { add, deps, read, messengers, admin, ANA } = fixture(), { id } = add({ at: "company" });
+    messengers.changeLink(admin, id, 1, messengers.linksOf(id)[0]!.id, { permissions: ["groups"] });
+    deps.groups = () => [view({ bots: ["quotes"] })];
+    const state = () => read(ANA).links.find(({ kind }) => kind === "channel-group")!.state;
+    expect(state()).toBe("active");
+    deps.groups = () => [view({ bots: ["quotes"], state: "stopped" })];
+    expect(state()).toBe("stopped");
+  });
+
+  it("offers what can be done where it stands, to who may, and is only seen by the responsible of the group of people", () => {
+    const { add, deps, read, desk, ANA, GINA, LIA } = fixture(), { id } = add({ at: "unit", id: desk }), ops = (more: Partial<MessengerGroupView>, who = ANA) => {
+      deps.groups = (channel) => (channel === id ? [view(more)] : []);
+      return read(who).nodes.find(({ kind }) => kind === "channel-group")?.can.map(({ op, allowed }) => (allowed ? op : `not ${op}`));
+    };
+    expect(ops({ state: "pending" })).toEqual(["activate_group", "refuse_group"]);
+    expect(ops({ state: "active" })).toEqual(["change_group", "stop_group", "take_out_group", "refuse_group"]);
+    expect(ops({ state: "active", initiativePaused: true })).toEqual(["change_group", "stop_group", "take_out_group", "refuse_group", "resume_initiative"]);
+    expect(ops({ state: "stopped" })).toEqual(["activate_group", "take_out_group", "refuse_group"]);
+    expect(ops({ state: "refused" })).toEqual(["activate_group"]);
+    expect(ops({ state: "out" })).toEqual([]);
+    expect(ops({ state: "pending" }, GINA)).toEqual(["not activate_group", "not refuse_group"]);
+    expect(ops({ state: "pending" }, LIA)).toBeUndefined();
+  });
+
+  it("leaves out whole a bot out of sight", () => {
+    const { add, deps, read, all, ANA } = fixture();
+    add({ at: "company" });
+    deps.groups = () => [view()];
+    const less = read(ANA, new Set([...all].filter((node) => node !== "bot:deliveries")));
+    expect(JSON.stringify(less)).not.toMatch(/eliveries|routes/);
   });
 });
 
