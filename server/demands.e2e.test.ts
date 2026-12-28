@@ -80,7 +80,8 @@ it("carries a person's request and a routine's lot to their end in one bot, with
     const about = (need: string) => files.demands().find((demand) => demand.raised && demand.need.includes(need))!;
     for (const [need, words, demand, other] of [["SHIRT-SIZE", "It is medium", hers!, lots!], ["LOT-SHELF", "It is shelf nine", lots!, hers!]] as const) {
       const { id, thread } = about(need), before = files.demands().find((one) => one.id === other.id)!.version;
-      writeFileSync(calls, JSON.stringify({ "brought back": base["brought back"], [words]: agents({ action: "same", id }), ...base }));
+      const { "brought back": back, ...rest } = base;
+      writeFileSync(calls, JSON.stringify({ "brought back": back, [words]: agents({ action: "same", id }), ...rest }));
       await ok(gina, "POST", `/api/bots/${helper.id}/messages`, { text: words, threadId: thread, sendId: randomUUID() });
       await until(() => files.demands().find((one) => one.id === demand.id)).toMatchObject({ status: "done", evidence: "Done with what the group said." });
       expect(files.demands().find((one) => one.id === other.id)!.version, "the other is not touched").toBe(before);
