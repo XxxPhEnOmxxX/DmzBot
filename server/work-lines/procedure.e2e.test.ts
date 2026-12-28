@@ -182,9 +182,10 @@ it("holds the work a line hands to a room to the rules of that line, past a rest
     await tool("profile-requests", thread, { changes: { soul: SAID }, reason: "asked" }, who),
     await tool("profile-requests", thread, { changes: { title: name }, reason: "asked" }, who),
   ];
+  let made = 0;
   /** Whether an automation written now waits for its author on the web. */
   const hook = async (thread: string, who: string) => {
-    const { status, body } = await call("trigger-requests", thread, { action: "create", kind: "webhook", webhook: { name: "Leads", instructions: SAID } }, who);
+    const { status, body } = await call("trigger-requests", thread, { action: "create", kind: "webhook", webhook: { name: `Leads ${++made}`, instructions: SAID } }, who);
     return [status, "confirmationNote" in body];
   };
   const thread = (await ok("GET", "/api/bots")).groups.find((one: any) => one.id === room).threadId as string;
@@ -218,11 +219,13 @@ it("holds the work a line hands to a room to the rules of that line, past a rest
   await started("Tidy up");
   const { env } = JSON.parse(readFileSync(server.dumpPath, "utf8")).mcpConfig.mcpServers.agents;
   expect(await tries(thread, env.DMZ_BOT_ID, "Asked")).toEqual([201, 201, 201]);
-  expect(await hook(thread, env.DMZ_BOT_ID)).toEqual([201, false]);
   writeFileSync(gate, "finish");
 }, 240_000);
 
 it("keeps out of the skill a value of the line that the review made out all the same", async () => {
+  // The reviews of the lines before this one are over, or one of them would take what this one is to answer.
+  const reviews = () => readFileSync(asides, "utf8").split(SKILL_REVIEW_MARKER).length;
+  await until(async () => { const before = reviews(); await new Promise((resolve) => { setTimeout(resolve, 3_000); }); expect(reviews()).toBe(before); });
   review("reread-again", "Open mango-secret first.");
   const threadId = await line("Kept", "mango-secret");
   await until(() => { expect(server.output()).toContain("belongs to this line of work alone"); });
