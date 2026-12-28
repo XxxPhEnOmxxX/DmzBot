@@ -133,7 +133,10 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
   function heardIn({ thread }: DemandAsker, { id, line, owner }: Demand): void {
     if (thread === undefined) return;
     if (owner === null || deps.ofThread(thread, owner)?.id === line) return write.saidIn(id, thread);
-    for (const to of demands.threadsOf(id)) if (to !== thread) deps.inherit(thread, to);
+    const threads = demands.threadsOf(id);
+    // Its first conversation, not there yet, takes that in when it opens.
+    if (threads.length === 0) demands.addHeard(id, thread);
+    for (const to of threads) if (to !== thread) deps.inherit(thread, to);
   }
   const later = (checkAt: number | undefined): number => (checkAt !== undefined && checkAt > now() ? checkAt : now() + DEFAULT_CHECK_MS);
   function kept(who: DemandAsker, before: Demand | null, after: Demand, link?: DemandLink): Demand {

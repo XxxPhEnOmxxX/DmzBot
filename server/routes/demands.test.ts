@@ -10,7 +10,7 @@ import { createDemandsRoutes } from "./demands.ts";
 const as = (id: string, token = false) => ({ kind: "session", session: { id, userId: id, ...(token ? { token: true } : {}) } }) as unknown as RequestAuth;
 function world() {
   const fx = boardWorld(), set = { on: true };
-  const route = createDemandsRoutes({ on: () => set.on, person: (auth) => (auth.kind === "session" ? (auth.session as unknown as { id: string }).id : null), view: fx.view, runDemand: fx.runDemand, may: fx.may, get: (id) => fx.life.demands.get(id) });
+  const route = createDemandsRoutes({ on: () => set.on, person: (auth) => (auth.kind === "session" ? (auth.session as unknown as { id: string }).id : null), view: fx.view, runDemand: fx.runDemand, may: fx.may, counts: { countsOf: fx.countsOf, sees: (auth, bot) => { const { id } = (auth as unknown as { session: { id: string } }).session; return bot === "own" ? id === ANA : bot === "kiwi" && [OPERATOR, HEAD, ADMIN].includes(id); } }, get: (id) => fx.life.demands.get(id) });
   const get = (who: string | RequestAuth, path: string) => callRoute(route, { method: "GET", path, auth: typeof who === "string" ? as(who) : who });
   const post = (who: string | RequestAuth, path: string, body: unknown) => callRoute(route, { method: "POST", path, auth: typeof who === "string" ? as(who) : who, body });
   return { ...fx, set, get, post };
@@ -45,6 +45,34 @@ describe("who is answered", () => {
     for (let i = 0; i < 51; i++) fx.add("ana");
     expect([(await fx.get(ANA, "/api/bots/kiwi/demands?page=1")).body, (await fx.get(ANA, "/api/demands/mine?page=-3")).body].map((body) => [(body.demands as unknown[]).length, body.total])).toEqual([[1, 51], [50, 51]]);
     expect((await fx.get(ANA, "/api/demands/mine?closed=1")).body).toMatchObject({ total: 1, demands: [{ id: ended.id }] });
+  });
+});
+
+describe("the counts of a bot", () => {
+  const PATH = "/api/bots/kiwi/demands/counts";
+  it("are for who operates or manages it, say no title, and are of no one's own bot but theirs", async () => {
+    const fx = world();
+    fx.clock.now = Date.now(); fx.add("ana"); fx.add("own");
+    for (const who of [OPERATOR, HEAD, ADMIN]) {
+      const { status, body } = await fx.get(who, PATH);
+      expect([status, (body.total as { demands: number }).demands]).toEqual([200, 1]);
+      expect(JSON.stringify(body)).not.toContain("Secret");
+      expect((await fx.get(who, "/api/bots/own/demands/counts")).status).toBe(404);
+    }
+    expect((await fx.get(ANA, "/api/bots/own/demands/counts")).body).toMatchObject({ total: { demands: 1 } });
+    for (const who of [ANA, MEMBER, NOBODY, as(OPERATOR, true)]) expect(await fx.get(who, PATH)).toMatchObject({ status: 404, body: { errorKey: "serverError.demands.missing" } });
+    expect((await fx.get(OPERATOR, "/api/bots/gone/demands/counts")).status).toBe(404);
+    expect((await fx.post(OPERATOR, PATH, {})).status).not.toBe(200);
+    fx.set.on = false;
+    expect((await fx.get(OPERATOR, PATH)).status).toBe(404);
+  });
+
+  it("go as far back as what ended is kept, and refuse a period that is none", async () => {
+    const fx = world(), DAY = 86_400_000, since = async (query: string) => (await fx.get(OPERATOR, `${PATH}${query}`)).body.since as number;
+    const day = Date.now() - DAY;
+    expect(await since(`?since=${day}`)).toBe(day);
+    for (const query of ["", "?since=0"]) expect(Math.abs(await since(query) - (Date.now() - 30 * DAY))).toBeLessThan(60_000);
+    for (const bad of ["soon", "-1", "1.5"]) expect(await fx.get(OPERATOR, `${PATH}?since=${bad}`), bad).toMatchObject({ status: 400, body: { errorKey: "serverError.lines.badWindow" } });
   });
 });
 

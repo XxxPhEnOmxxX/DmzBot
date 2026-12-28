@@ -8,7 +8,7 @@ import type { Bot, Tap } from "./telegram-updates.ts";
 
 const MB = 1024 * 1024;
 export const TELEGRAM: MessengerAbilities = {
-  starts: "never", replyWindowMs: null, groups: "existing", groupReads: "by-role", choices: 10, text: { max: 4_096, style: "markdown" },
+  starts: "never", replyWindowMs: null, groups: "none", groupReads: "by-role", choices: 10, text: { max: 4_096, style: "markdown" },
   media: { in: { image: 20 * MB, document: 20 * MB, audio: 20 * MB, voice: 20 * MB }, out: { image: 10 * MB, document: 50 * MB, audio: 50 * MB, voice: 50 * MB } },
   signals: { read: false, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: false, opensBy: "start-link",
 };

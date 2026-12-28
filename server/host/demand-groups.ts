@@ -28,7 +28,8 @@ export interface DemandGroupsDeps {
 export function createDemandGroups({ life, lines, demands, give, rule, leaderOf, bots, uses, seen }: DemandGroupsDeps) {
   function textFor({ id, title, need, rootLine }: Demand): { title: string; need: string } | null {
     if (rootLine === undefined || (rootLine !== null && rootLine.origin !== "person" && rootLine.origin !== "room")) return null;
-    for (const thread of life.demands.threadsOf(id)) { const values = seen(thread); if (!values || mentionsKey(`${title}\n${need}`, values, "")) return null; }
+    if (life.wordsLost(id)) return null;
+    for (const thread of life.writtenIn(id)) { const values = seen(thread); if (!values || mentionsKey(`${title}\n${need}`, values, "")) return null; }
     return { title, need };
   }
   return createGroupWork({

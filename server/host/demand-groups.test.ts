@@ -20,7 +20,7 @@ function world(more: Partial<DemandGroupsDeps> = {}) {
     await groups.due(demand);
     return fx.get(demand.id);
   };
-  return { ...fx, told, lines, held, ask };
+  return { ...fx, told, lines, held, ask, due: groups.due };
 }
 
 it("tells the leader what it is about, in a line of its own that is a group's", async () => {
@@ -55,4 +55,18 @@ it("gives it to nobody paused, nor out of reach of who asked, and to someone as 
   expect((await fx.ask({ person: ANA })).owner).toBe("plum");
   fx.held.add("plum");
   expect(await fx.ask({ person: ANA })).toMatchObject({ owner: null, status: "unassigned" });
+});
+
+it("tells the leader only its kind when its words were changed in another conversation that repeats them, or that is gone", async () => {
+  const say = async (seen: DemandGroupsDeps["seen"], gone = false) => {
+    const fx = world({ seen });
+    if (gone) fx.lost.add("t-heard");
+    const demand = fx.add(null, { title: "Call ana@shop.test", need: "" });
+    fx.life.demands.addHeard(demand.id, "t-heard");
+    await fx.due(demand);
+    return fx.told[0]!;
+  };
+  expect(await say(() => seenValues(["write to ana@shop.test"], []))).not.toContain("ana@shop.test");
+  expect(await say(() => seenValues(["hello"], []), true), "gone").not.toContain("ana@shop.test");
+  expect(await say(() => seenValues(["hello"], []))).toContain("ana@shop.test");
 });

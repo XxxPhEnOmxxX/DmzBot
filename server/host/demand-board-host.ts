@@ -5,16 +5,19 @@ import { defaultBotPerson } from "../../shared/default-bot.ts";
 import { audienceMember, type Audience } from "../audience.ts";
 import type { GroupRule } from "../demands/assign.ts";
 import { createDemandCommands } from "../demands/commands.ts";
+import { createDemandCounts } from "../demands/counts.ts";
 import { createDemandPrompt } from "../demands/prompt.ts";
 import { createDemandView, type DemandBot } from "../demands/view.ts";
 import type { createManages } from "../identity/manages.ts";
 import type { Org } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { personKey } from "../person-key.ts";
+import type { RequestAuth } from "../request-auth.ts";
 import { createInternalDemandsRoutes } from "../routes/internal-demands.ts";
 import type { RouteHandler } from "../routes/table.ts";
 import { createDemandsRoutes } from "../routes/demands.ts";
 import type { BotRecord, Store } from "../store.ts";
+import type { UsageRow } from "../usage-ledger.ts";
 import type { LineAccess } from "../work-lines/access.ts";
 import type { SeenValues } from "../work-lines/key-guard.ts";
 import { createDemandGroups } from "./demand-groups.ts";
@@ -34,6 +37,8 @@ export interface DemandBoardHostDeps {
   lines: Pick<WorkLinesHost, "registry">;
   places: Pick<LinePlaces, "ofThread">;
   access: LineAccess;
+  /** Whom the counts of a bot's work are for, and the usage ledger (line-access-host.ts). */
+  counted: { sees(auth: RequestAuth, botId: string): boolean; usage(from: number): UsageRow[] };
   store: Pick<Store, "bot" | "groupByThread" | "messagesFor"> & { readonly bots: readonly BotRecord[] };
   people: Pick<PeopleDirectory, "byKey" | "permissionsOf">;
   org: Pick<Org, "read">;
@@ -43,7 +48,7 @@ export interface DemandBoardHostDeps {
   personName(key: string): string | null | undefined;
   stopThread(bot: string, thread: string, person?: string): Promise<void>;
   /** turn-taint.ts. */
-  taint: { inherit(from: string, to: string): void; covers(to: string, from: string): boolean };
+  taint: { inherit(from: string, to: string): void; covers(to: string, from: string): boolean; markRead(threadId: string, source: { kind: "unknown" }): void };
   readAcross(thread: string): void;
   zone(): string;
   /** Hands the turns' side to the front of the bot's work. */
@@ -58,7 +63,7 @@ export function createDemandBoardHost(deps: DemandBoardHostDeps): RouteHandler {
   const { on, demands, lines, places, access, store, people, org, manages } = deps;
   const life = demands.life();
   // Off, the demands were never opened, and nothing of this is there.
-  if (!life) return createDemandsRoutes({ on: () => false, person: () => null, view: { open: () => null, boardOf: () => null }, runDemand: () => ({ ok: false, refused: "missing" }), may: () => [], get: () => undefined });
+  if (!life) return createDemandsRoutes({ on: () => false, person: () => null, view: { open: () => null, boardOf: () => null }, runDemand: () => ({ ok: false, refused: "missing" }), may: () => [], get: () => undefined, counts: { sees: () => false, countsOf: () => { throw new Error("there are no demands"); } } });
   let timer: ReturnType<typeof setTimeout> | undefined;
   demands.onChange(() => { timer ??= setTimeout(() => { timer = undefined; deps.announce(); }, WAIT_MS); timer.unref?.(); });
 
@@ -106,14 +111,14 @@ export function createDemandBoardHost(deps: DemandBoardHostDeps): RouteHandler {
     bots: () => store.bots.flatMap((bot) => { const one = botOf(bot); return one ? [{ id: bot.id, ...one }] : []; }),
   });
   demands.onUnassigned(groups.due);
-  const prompt = createDemandPrompt({ view, life, clean: (demand, thread) => thread !== undefined && life.demands.threadsOf(demand).every((from) => deps.taint.covers(thread, from)) });
+  const prompt = createDemandPrompt({ view, life, clean: (demand, thread) => thread !== undefined && !life.wordsLost(demand) && life.writtenIn(demand).every((from) => deps.taint.covers(thread, from)) });
   deps.front({
     demandBoard: prompt.demandBoard,
-    internal: createInternalDemandsRoutes({ on, view, runDemand: commands.runDemand, listed: prompt.listed, life, zone: deps.zone, now: Date.now, readAcross: deps.readAcross, inherit: deps.taint.inherit }),
+    internal: createInternalDemandsRoutes({ on, view, runDemand: commands.runDemand, listed: prompt.listed, life, zone: deps.zone, now: Date.now, readAcross: deps.readAcross, inherit: deps.taint.inherit, markUnknown: (thread) => { deps.taint.markRead(thread, { kind: "unknown" }); } }),
     crosses(who, id) { const demand = life.demands.get(id); return demand !== undefined && view.crosses(who, demand); },
   });
   return createDemandsRoutes({
-    on, view, ...commands, get: life.demands.get,
+    on, view, ...commands, get: life.demands.get, counts: { sees: deps.counted.sees, countsOf: createDemandCounts({ demands: life.demands, usage: deps.counted.usage }) },
     person: (auth) => { const key = auth.kind === "session" ? personKey(auth.session) : null; return key !== null && active(key) ? key : null; },
   });
 }

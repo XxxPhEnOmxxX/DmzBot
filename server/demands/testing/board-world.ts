@@ -4,11 +4,13 @@ import { onTestFinished } from "vitest";
 import type { NewDemand } from "../../../shared/demands.ts";
 import type { Assignment } from "../../runtime/types.ts";
 import { openRuntimeStore } from "../../runtime/store.ts";
+import type { UsageRow } from "../../usage-ledger.ts";
 import { createLineAccess, type LineAction } from "../../work-lines/access.ts";
 import type { NamedKey } from "../../work-lines/lines.ts";
 import { testLines } from "../../work-lines/testing/test-lines.ts";
 import { createDemandCommands } from "../commands.ts";
 import { openDemandLifecycle } from "../lifecycle.ts";
+import { createDemandCounts } from "../counts.ts";
 import { createDemandPrompt } from "../prompt.ts";
 import { createDemandView } from "../view.ts";
 
@@ -24,10 +26,13 @@ const ITEM = "k".repeat(43), CONTACT = "c".repeat(43);
 
 export function boardWorld() {
   const runtime = openRuntimeStore(":memory:"), registry = testLines().registry()!;
-  const clock = { now: 1_000 }, broken = { audit: false }, off = new Set<string>(), handed = new Set<string>();
+  const clock = { now: 1_000 }, broken = { audit: false }, off = new Set<string>(), handed = new Set<string>(), lost = new Set<string>();
+  const spent: UsageRow[] = [];
+  /** The ledger has it as of now. */
+  const spend = (threadId: string, costUsd: number | null, botId = "kiwi", startedAt?: number): void => { spent.push({ at: new Date(clock.now).toISOString(), botId, threadId, costUsd, ...(startedAt === undefined ? {} : { startedAt: new Date(startedAt).toISOString() }) } as UsageRow); };
   const recorded: [string, string, LineAction][] = [], stopped: [string, string][] = [], inherited: [string, string][] = [], authorized: unknown[][] = [], wrote: [string, string, string][] = [];
   const life = openDemandLifecycle(runtime, {
-    now: () => clock.now, who: () => ({ person: ANA }), rootLine: () => null, words: { writing: () => false, pending: () => false }, sessionDone: () => {}, handedByMessenger: (run) => handed.has(run), log: (line) => { throw new Error(line); },
+    now: () => clock.now, who: () => ({ person: ANA }), rootLine: () => null, words: { writing: () => false, pending: () => false }, sessionDone: () => {}, handedByMessenger: (run) => handed.has(run), conversationLost: (thread) => lost.has(thread), log: (line) => { throw new Error(line); },
     lineOf: ({ bot, thread, person: of }) => { const line = registry.lineOfThread(thread) ?? (of === null ? null : registry.lineFor({ bot, origin: "person", source: "", ref: of })); return line && { id: line.id, label: line.label ?? "", session: false }; },
   });
   onTestFinished(() => { runtime.close(); });
@@ -51,7 +56,7 @@ export function boardWorld() {
     privateTo: (thread, who) => thread === "t-own" && who === ANA,
     leadsHere: (bot, thread) => (bot === "plum" && thread === "t-room" ? "g1" : null),
   });
-  const outside = new Set<string>(), prompt = createDemandPrompt({ view, life, clean: (demand) => !life.demands.threadsOf(demand).some((thread) => outside.has(thread)) });
+  const outside = new Set<string>(), prompt = createDemandPrompt({ view, life, clean: (demand) => !life.wordsLost(demand) && !life.writtenIn(demand).some((thread) => outside.has(thread)) });
   const commands = createDemandCommands({
     life, access, view, now: () => clock.now, uses, reaches: uses,
     ofThread: (thread, bot) => { const line = registry.lineOfThread(thread); return line?.bot === bot ? { id: line.id, label: line.label ?? "", origin: line.origin } : null; },
@@ -78,8 +83,8 @@ export function boardWorld() {
     const one = { id: `r-${thread}`, rootId: `r-${thread}`, depth: 0, origin: { kind: "person", source: "chat", ref: thread, quote: "Order shirts" }, requester: { kind: "person", threadId: thread },
       assignee: { botId: bot, destination: { kind: "standing_thread", threadId: thread } }, mode: "work", reply: "resume", brief: "Order shirts", status: "running", level: "ask", levelSource: "own", executions: 1, restarts: 0,
       createdAt: 1, lastActivityAt: 1, result: "", rework: false, version: 1, ...more } as Assignment;
-    watched.insert(one, { assignmentId: one.id, at: 1, kind: "started" } as never);
-    return { demand: life.demands.demandsOfRun(one.id)[0]!, end: () => { watched.update({ ...one, status: "completed" }, { assignmentId: one.id, at: 2, kind: "settled" } as never); } };
+    watched.insert(one, { assignmentId: one.id, at: clock.now, kind: "started" } as never);
+    return { demand: life.demands.demandsOfRun(one.id)[0]!, /** Its next turn. */ again: () => { watched.update(one, { assignmentId: one.id, at: clock.now, kind: "started" } as never); }, end: () => { watched.update({ ...one, status: "completed" }, { assignmentId: one.id, at: 2, kind: "settled" } as never); } };
   };
-  return { life, registry, view, prompt, outside, ...commands, lines, add, run, clock, broken, off, handed, recorded, stopped, inherited, authorized, wrote, get: (id: string) => life.demands.get(id)! };
+  return { life, registry, view, prompt, outside, ...commands, lines, add, run, spend, countsOf: createDemandCounts({ demands: life.demands, usage: (from) => spent.filter(({ at }) => Date.parse(at) >= from) }), clock, broken, off, handed, lost, recorded, stopped, inherited, authorized, wrote, get: (id: string) => life.demands.get(id)! };
 }
