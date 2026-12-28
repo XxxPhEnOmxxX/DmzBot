@@ -5,7 +5,7 @@
 // to the checked address, so neither a name that points at a blocked address, nor a redirect to one, nor a DNS rebind
 // between the check and the connection reaches it. Every redirect is checked the same way.
 import { lookup } from "node:dns/promises";
-import { request as httpRequest, type IncomingMessage, type OutgoingHttpHeaders } from "node:http";
+import { request as httpRequest, type ClientRequest, type IncomingMessage, type OutgoingHttpHeaders } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP, type BlockList, type LookupFunction } from "node:net";
 import { Readable } from "node:stream";
@@ -56,7 +56,18 @@ export type Release = (url: URL, addresses: readonly ResolvedAddress[]) => boole
 /** A caller's own say on each hop, after the blocks: it can only refuse, by throwing. A name with no address comes too. */
 export type Admit = (url: URL, addresses: readonly ResolvedAddress[]) => void;
 
-export type SafeFetchInit = RequestInit & { maxRedirects?: number; connector?: Connector; release?: Release; admit?: Admit };
+/** A body sent part by part, never whole in memory. `bytes` is what it has, no more and no less. */
+export interface StreamedBody {
+  bytes: number;
+  read(): AsyncIterable<Uint8Array>;
+  /** The longest with nothing moving, until the answer begins. */
+  idleMs: number;
+  /** From the lookup of the name to the end of the answer. */
+  totalMs: number;
+}
+
+/** `stream` goes in place of `body`, and follows no redirect: its parts may be read once. */
+export type SafeFetchInit = RequestInit & { maxRedirects?: number; connector?: Connector; release?: Release; admit?: Admit; stream?: StreamedBody };
 export type SafeFetch = (input: string | URL | Request, init?: SafeFetchInit) => Promise<Response>;
 
 export interface SafeFetchOptions {
@@ -77,6 +88,29 @@ export async function resolveName(host: string): Promise<ResolvedAddress[]> {
 
 /** A failure as fetch reports one: a TypeError whose cause carries the code. */
 const failed = (message: string, code: string): TypeError => new TypeError("fetch failed", { cause: Object.assign(new Error(message), { code }) });
+
+/** Writes `body` to a request as the other side takes it, and ends it only when all of it went, no byte more. `halt`
+ * stops it: the request is over, or was answered already. */
+async function pour(body: StreamedBody, request: ClientRequest, halt: Promise<void>, moved: () => void): Promise<void> {
+  const parts = body.read()[Symbol.asyncIterator]();
+  let left = body.bytes;
+  try {
+    for (;;) {
+      const next = await Promise.race([parts.next(), halt]);
+      if (!next) return;
+      if (next.done) break;
+      if (next.value.length > left) throw failed("The body is longer than it was said to be.", "ERR_BODY_LENGTH");
+      left -= next.value.length;
+      if (next.value.length) await Promise.race([new Promise<void>((done) => { request.write(next.value, () => done()); }), halt]);
+      moved();
+    }
+    if (left) throw failed("The body is shorter than it was said to be.", "ERR_BODY_LENGTH");
+    request.end();
+  } finally {
+    // Not waited for: a source that is stuck would hold it.
+    void Promise.resolve(parts.return?.()).catch(() => undefined);
+  }
+}
 
 const pinned = (addresses: readonly ResolvedAddress[]): LookupFunction => (_host, options, callback) =>
   options.all ? callback(null, addresses.map(({ address, family }) => ({ address, family }))) : callback(null, addresses[0]!.address, addresses[0]!.family);
@@ -109,15 +143,53 @@ export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
     return addresses;
   };
 
-  const send = (url: URL, addresses: readonly ResolvedAddress[], method: string, headers: Headers, body: Buffer | undefined, signal: AbortSignal | undefined) =>
+  const send = (url: URL, addresses: readonly ResolvedAddress[], method: string, headers: Headers, body: Buffer | undefined, signal: AbortSignal | undefined, write?: (request: ClientRequest) => void) =>
     new Promise<IncomingMessage>((done, fail) => {
       const outgoing: OutgoingHttpHeaders = {};
       headers.forEach((value, name) => { outgoing[name] = value; });
       if (body) outgoing["content-length"] = String(body.length);
       const request = (url.protocol === "https:" ? httpsRequest : httpRequest)(url, { method, headers: outgoing, lookup: pinned(addresses), agent: false, ...(signal ? { signal } : {}) }, done);
       request.on("error", (error) => fail(signal?.aborted ? signal.reason : new TypeError("fetch failed", { cause: error })));
-      request.end(body);
+      if (write) write(request);
+      else request.end(body);
     });
+
+  /** One request, never two: what was read of the body cannot be sent again. */
+  async function sendStreamed(url: URL, method: string, headers: Headers, body: StreamedBody, caller: AbortSignal | undefined, init: SafeFetchInit): Promise<Response> {
+    if (init.body != null) throw new TypeError("A request has one body.");
+    if (method === "GET" || method === "HEAD") throw new TypeError(`A ${method} has no body.`);
+    if (!Number.isSafeInteger(body.bytes) || body.bytes < 0) throw new TypeError("The size of the body is not a number of bytes.");
+    const own = new AbortController(), signal = caller ? AbortSignal.any([caller, own.signal]) : own.signal;
+    let halt!: () => void, idle: NodeJS.Timeout | undefined, sent: ClientRequest | undefined;
+    const halted = new Promise<void>((resolve) => { halt = resolve; });
+    const total = setTimeout(() => own.abort(failed("The request took longer than it may.", "ERR_TOTAL_TIMEOUT")), body.totalMs);
+    const moved = () => {
+      clearTimeout(idle);
+      idle = setTimeout(() => own.abort(failed("Nothing moved for longer than it may.", "ERR_IDLE_TIMEOUT")), body.idleMs);
+    };
+    const over = () => { clearTimeout(total); clearTimeout(idle); halt(); sent?.destroy(); };
+    try {
+      signal.throwIfAborted();
+      signal.addEventListener("abort", halt, { once: true });
+      const addresses = await Promise.race([checked(url, init), halted]);
+      signal.throwIfAborted();
+      headers.delete("transfer-encoding");
+      headers.set("content-length", String(body.bytes));
+      moved();
+      const answer = await send(url, addresses!, method, headers, undefined, signal, (request) => {
+        sent = request;
+        pour(body, request, halted, () => { if (!signal.aborted) moved(); }).catch((error: unknown) => own.abort(error));
+      });
+      clearTimeout(idle);
+      halt();
+      answer.on("close", over);
+      if (REDIRECTS.has(answer.statusCode ?? 0) && answer.headers.location && init.redirect !== "manual") throw failed("The address redirected, which this request does not follow.", "ERR_REDIRECT");
+      return responseOf(answer, method, url, false);
+    } catch (error) {
+      over();
+      throw error;
+    } finally { signal.removeEventListener("abort", halt); }
+  }
 
   return async (input, init = {}) => {
     const source = input instanceof Request ? input : null;
@@ -125,6 +197,11 @@ export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
     let method = (init.method ?? source?.method ?? "GET").toUpperCase();
     let headers = new Headers(init.headers ?? source?.headers);
     const signal = init.signal ?? source?.signal ?? undefined;
+    if (init.stream) {
+      if (url.protocol !== "http:" && url.protocol !== "https:") throw failed("Only http and https addresses are fetched.", "ERR_INVALID_PROTOCOL");
+      if (url.username || url.password) throw new TypeError("Request cannot be constructed from a URL that includes credentials.");
+      return sendStreamed(url, method, headers, init.stream, signal, init);
+    }
     const given = init.body ?? (source?.body ? await source.arrayBuffer() : undefined);
     let body: Buffer | undefined;
     if (given != null) {
