@@ -99,6 +99,12 @@ export function needsInputQuestion(text: string): string | undefined {
   return question || undefined;
 }
 
+/** What was refused goes first: a list of rows shows only the first line. */
+const deniedText = (denied: readonly string[], text: string): string => {
+  const last = denied.at(-1)!, before = denied.slice(0, -1).join(", ");
+  return `Not all of it was done: ${before ? `${before} and ${last} were` : `${last} was`} refused, because this work is not authorised for ${before ? "them" : "it"}.${text.trim() ? ` What it answered: ${text}` : ""}`;
+};
+
 export function handoffReply(text: string): Pick<HostTurnResult, "text" | "question"> {
   return { text: text.slice(0, BRIEF_MAX), question: needsInputQuestion(text) ?? null };
 }
@@ -788,6 +794,7 @@ export class RuntimeCoordinator implements Coordinator {
     const question = root ? undefined : handoffQuestion(result);
     if (!root && a.origin.kind === "person" && result.approvalAsk && !result.stalled && question === undefined) return { kind: "needs_input", question: result.approvalAsk, ...evidence(result) };
     if (!result.ok) return { kind: "failed", outcome: result.stalled ? "stalled" : "provider_error", text: result.text, ...(result.failure ? { failure: result.failure } : {}), ...evidence(result) };
+    if (!root && question === undefined && result.denied?.length) return { kind: "failed", outcome: "denied", text: deniedText(result.denied, result.text), ...evidence(result) };
     if (question === undefined) return { kind: "completed", text: result.text, ...(await this.statusOnly(a, parent, input.turn, result, signal) ? { statusOnly: true } : {}), ...evidence(result) };
     const named = withDefault(question);
     const decide = requesterDecides(a) && !result.privateQuestion && !personOnly(named.question) ? { decide: named.default ? { default: named.default } : {} } : {};

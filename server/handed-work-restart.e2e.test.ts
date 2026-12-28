@@ -1,5 +1,5 @@
 // Work an automation handed on to another bot, when the server restarts before it ends: a real server with a fake engine.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
@@ -9,7 +9,7 @@ import { startIdentityServer, type IdentityServer } from "./testing/identity-ser
 
 const WAIT = { timeout: 90_000, interval: 150 };
 type Answer = { status: number; body: Record<string, any> };
-let folder: string, server: IdentityServer, ana: string;
+let folder: string, server: IdentityServer, ana: string, works = 0;
 const at = (name: string) => join(folder, name);
 const tokenNow = (): string => (JSON.parse(readFileSync(server.dumpPath, "utf8")) as any).mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN;
 const asTurn = async (token: string, path: string, body: object): Promise<Answer> => {
@@ -32,14 +32,23 @@ beforeAll(async () => {
 }, 240_000);
 afterAll(async () => { await server?.stop(); rmSync(folder, { recursive: true, force: true }); });
 
-/** CURRENT BEHAVIOUR, and a finding (ledger of 2026-12-27-97): only a routine is kept with the work it hands on, so that of
- * a webhook comes back as nobody's. What its author authorised is then refused, and they are not told. */
-it.each([["routine", 201], ["webhook", 403]] as const)("handed on by a %s, does after the restart what it did before: %i", async (kind, after) => {
+/** Something done to the automation while the server is off, in the file that keeps it. */
+const inFile = (name: string, change: (saved: any, id: string) => void) => (dataDir: string, id: string) => {
+  const file = join(dataDir, name), saved = JSON.parse(readFileSync(file, "utf8"));
+  change(saved, id);
+  writeFileSync(file, JSON.stringify(saved));
+};
+const DELETED = inFile("webhooks.json", (saved, id) => { saved.webhooks = saved.webhooks.filter((one: { id: string }) => one.id !== id); });
+const LESS = inFile("mandates.json", (saved, id) => { saved.mandates[id].mandate.classes = []; });
+
+/** Has an automation hand work on, the first bot end its turn, and the server restart while the second is at it. */
+async function handedOn(hook: boolean, meanwhile?: (dataDir: string, id: string) => void) {
   rmSync(at("release"), { force: true });
-  const make = async (name: string) => (await server.answer("POST", "/api/bots", ana, {}, { name })).body.bot as { id: string; threadId: string };
-  const chief = await make(`Chief ${kind}`), peer = await make(`Peer ${kind}`), hook = kind === "webhook";
+  const kind = `${++works}x`;
+  const make = async (called: string) => (await server.answer("POST", "/api/bots", ana, {}, { name: called })).body.bot as { id: string; threadId: string };
+  const chief = await make(`Chief ${kind}`), peer = await make(`Peer ${kind}`);
   const made = await server.answer("POST", hook ? "/api/webhooks" : "/api/routines", ana, {}, {
-    name: "Orders", prompt: `hold-parent-${kind}`, botId: chief.id, ...(hook ? {} : { schedule: { type: "interval", everyMinutes: 1440, anchorAt: Date.now() + 86_400_000 } }),
+    name: `Orders ${kind}`, prompt: `hold-parent-${kind}`, botId: chief.id, ...(hook ? {} : { schedule: { type: "interval", everyMinutes: 1440, anchorAt: Date.now() + 86_400_000 } }),
   });
   expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
   const { id } = (made.body.webhook ?? made.body.routine) as { id: string };
@@ -49,18 +58,38 @@ it.each([["routine", 201], ["webhook", 403]] as const)("handed on by a %s, does 
   const first = await turnWith(`hold-parent-${kind}`), sent = await asTurn(first, "coordinate-bots", { botIds: [peer.id], message: `hold-child-${kind}` });
   const { requestId, threadId } = sent.body.receipts[0];
   expect((await add(await turnWith(`hold-child-${kind}`), `before-${kind}`)).status).toBe(201);
-  // With its turn cut too, the first bot may come back first, and its work then has its author again.
+  // With its turn cut too, the first bot could come back first, and its turn would say whose work it is.
   writeFileSync(at("release"), "");
   await vi.waitFor(async () => { expect((await asTurn(first, "mcp-servers", { action: "list" })).status).toBe(401); }, WAIT);
   rmSync(at("release"), { force: true });
   rmSync(server.dumpPath, { force: true });
-  await server.restart();
+  await server.restart((dataDir) => meanwhile?.(dataDir, id));
+  const row = () => readHandoffs(dirname(server.dumpPath)).find((one) => one.id === requestId);
+  return { kind, threadId, status: () => row()?.status, result: () => row()?.result };
+}
+
+it.each([
+  ["a routine", 201, undefined], ["a webhook", 201, undefined],
+  ["a webhook deleted meanwhile", 403, DELETED], ["a webhook given less meanwhile", 409, LESS],
+] as const)("handed on by %s, goes on after a restart with what that automation may do now: %i", async (name, after, meanwhile) => {
+  const { kind, threadId, status, result } = await handedOn(name.includes("webhook"), meanwhile);
   expect((await add(await turnWith(`hold-child-${kind}`), `after-${kind}`)).status).toBe(after);
 
   writeFileSync(at("release"), "");
-  await vi.waitFor(() => { expect(readHandoffs(dirname(server.dumpPath)).find((row) => row.id === requestId)?.status).toBe("completed"); }, WAIT);
-  const lines = async (thread: string) => JSON.stringify((await server.answer("GET", `/api/threads/${thread}/messages?limit=100`, ana)).body.messages);
-  expect((await lines(threadId)).includes("chat.notice.agentPermission"), "a line where the other bot works").toBe(hook);
-  const own = ((await server.answer("GET", "/api/bots", ana)).body.bots as { defaultBot?: object; threadId: string }[]).find((bot) => bot.defaultBot)!;
-  expect(await lines(own.threadId), "nothing to its author").not.toMatch(/connectors\.manage|not authorised/);
+  await vi.waitFor(() => { expect(status()).toBe(meanwhile ? "failed" : "completed"); }, WAIT);
+  // Whoever handed it on reads what was refused, and whoever answers for it hears of it once.
+  if (meanwhile) expect(result()).toMatch(/^Not all of it was done: \S+ was refused, because this work is not authorised for it\./);
+  const told = ((await server.answer("GET", "/api/inbox", ana)).body.rows as { text: string }[]).filter(({ text }) => text.includes("refused for lack of permission") && text.startsWith(meanwhile === DELETED ? `Peer ${kind}: ` : `Orders ${kind}: `));
+  expect(told, JSON.stringify(told)).toHaveLength(meanwhile ? 1 : 0);
+  const lines = JSON.stringify((await server.answer("GET", `/api/threads/${threadId}/messages?limit=100`, ana)).body.messages);
+  expect(lines.includes("chat.notice.agentPermission"), lines).toBe(meanwhile === DELETED);
+}, 400_000);
+
+// The last: its author makes no webhook after it.
+it("handed on by a webhook its author may not have any more, ends as the server starts", async () => {
+  const { kind, status } = await handedOn(true, () => server.database((db) => {
+    db.exec("DELETE FROM profile_permissions WHERE permission = 'webhooks.create' AND profile_id = (SELECT profile_id FROM people WHERE email = 'person1@example.test')");
+  }));
+  await vi.waitFor(() => { expect(status()).toBe("cancelled"); }, WAIT);
+  expect(existsSync(server.dumpPath) && readFileSync(server.dumpPath, "utf8").includes(`hold-child-${kind}`), "it did not go on").toBe(false);
 }, 400_000);
