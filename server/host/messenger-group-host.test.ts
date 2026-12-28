@@ -16,13 +16,13 @@ import { openWorkLines, type WorkLines } from "../work-lines/lines.ts";
 import { createMessengerGroupHost } from "./messenger-group-host.ts";
 
 let dir: string, lines: WorkLines, channels: MessengerDb, facts: GroupFacts, standing: Standing | null, sent: DirectSendInput[], failing: unknown[], busy: Set<string>, queue: Set<string>, said: Record<string, Message[]>;
-let kept: unknown[][];
+let kept: unknown[][], left: unknown[][];
 let files: Record<string, TakenFile[]>, whileFetching: () => void, users: Set<string>, outside: string[], told: string[], inbox: { to: string; title: string; text: string }[], host: ReturnType<typeof createMessengerGroupHost>;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-group-host-")); lines = openWorkLines(dir); channels = openMessengers(dir);
   channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES ('sales', 'office', ?, 'group', ?, 1), ('lia', 'office', ?, 'direct', x'00', 1)").run(channels.refOf("c", "sales"), channels.seal("conversation", "sales", JSON.stringify({ id: "-100", name: "Vendas" })), channels.refOf("c", "lia"));
-  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; failing = []; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = [];
+  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; failing = []; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = [];
   const tasks: (TaskRecord & { bot: string })[] = [];
   host = createMessengerGroupHost({
     store: channels, callers: { keep: (...one) => { kept.push(one); } }, channel: (id) => (id === "office" ? { id, name: "Office" } : null), nameOf: (bot) => ({ orders: "Orders" })[bot] ?? null,
@@ -47,7 +47,7 @@ beforeEach(() => {
       (said[input.threadId] ??= []).push(message);
       return { ok: true, threadId: input.threadId, message };
     },
-    readOutside: (thread) => { outside.push(thread); },
+    leaves: async (...one) => { left.push(one); return true; }, readOutside: (thread) => { outside.push(thread); },
     async files({ messages }) { whileFetching(); return new Map(messages.flatMap(({ key }) => (files[key] ? [[key, files[key]] as const] : []))); },
     drop: (_group, keys) => { told.push(`drop ${keys.join()}`); }, waits: (group, bot) => { told.push(`waits ${group} ${bot}`); }, failed: (group, bot) => { told.push(`failed ${group} ${bot}`); },
   });
@@ -56,6 +56,19 @@ afterEach(() => { host.close(); lines.close(); channels.close(); rmSync(dir, { r
 
 const say = (key: string, text: string, more: Partial<CalledInGroup> = {}): CalledInGroup => ({ key, id: `id-${key}`, at: 60_000, member: 1, name: "Eve", linked: false, text, forwarded: false, ...more });
 const called = (messages: CalledInGroup[], reach: ReceivedInGroup["reach"] = { outsider: true }) => host.hooks.deliver({ channel: "office", conversation: "sales", bot: "orders", reach, messages });
+
+it("lists the groups of a channel by their name, with what the service said the bot may do there", () => {
+  expect(host.found("office")).toEqual([expect.objectContaining({ id: "sales", name: expect.any(String), lastAt: expect.any(Number) })]);
+  expect(host.found("office")[0]).not.toHaveProperty("readsAll");
+  channels.db.exec("INSERT INTO group_reads (conversation, reads, writes) VALUES ('sales', 'mentioned', 1)");
+  expect(host.found("office")).toEqual([expect.objectContaining({ id: "sales", readsAll: false, writes: true })]);
+  expect(host.found("elsewhere")).toEqual([]);
+});
+
+it("leaves a group by the id the service gave it, and none it does not know", async () => {
+  expect([await host.leave("sales"), await host.leave("nowhere")]).toEqual([true, false]);
+  expect(left).toEqual([["office", expect.any(String)]]);
+});
 
 describe("a call in a group", () => {
   it("is sent to the group's own conversation as words from outside, with nobody as its sender and never into a turn that runs", async () => {

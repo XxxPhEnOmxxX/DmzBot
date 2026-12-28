@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { GroupBot } from "../../shared/messengers.ts";
 import { withTransaction } from "../identity/db.ts";
 import { readAudit } from "../identity/audit.ts";
 import { createMessengers, MessengerError } from "../identity/messengers.ts";
@@ -42,8 +43,9 @@ function fixture() {
   messengers.judgeWith({ bot: (id) => bots[id] ?? null, ownBotOf: () => null, gaps: (kind) => { const driver = registry.driverOf(kind); return driver && permissionGaps(driver.can); } });
   const connections = createSupervisor({ store, channels: messengers, driverOf: registry.driverOf, receive: async () => undefined, mayResend: () => false, out: () => undefined, over: () => undefined, accountChanged: () => undefined, bannedSessionEnded: () => undefined });
   closes.push(() => connections.stop());
-  const changed = vi.fn();
+  const changed = vi.fn(), groupBots: GroupBot[] = [];
   const deps: MessengerRouteDeps = {
+    groups: { botsFor: () => groupBots, views: () => (groupBots.length ? [{ id: "g", name: "Site", state: "active", mode: "called", bots: ["quotes", "deliveries"], tools: [{ bot: "deliveries", connection: "crm", mark: "act" }], responsible: "Admin", lastAt: 1, initiativePaused: false, batch: { size: 20, minutes: 10 }, revision: 2 }] : []) },
     messengers, connections, registry, store, changed, blocks: createBlocks(store, () => "org/one"), transaction: (work) => withTransaction(db, work),
     starting: { limits: { today: (link) => started.get(link) ?? 0, held: (link) => (started.has(link) ? "same-text" : null) }, heldAfterRestore: () => started.has("backup") },
     people: { invite: vi.fn(async () => ({ until: 9 })), personOf: (space, ref) => linked.get(`${space}/${ref}`) ?? null },
@@ -65,7 +67,7 @@ function fixture() {
     await vi.waitFor(() => expect(connections.stateOf(id).is).toBe("on"));
     return id;
   };
-  return { db, store, admin, gina, lia, bo, desk, simulated, messengers, connections, deps, hidden, started, linked, changed, call, shared, personal, wrote, on };
+  return { db, store, admin, gina, lia, bo, desk, simulated, messengers, connections, deps, hidden, started, linked, changed, groupBots, call, shared, personal, wrote, on };
 }
 const ROUTES = [["GET", ""], ["GET", "/kinds"], ["GET", "/c1"], ["POST", "/c1/connect"], ["POST", "/c1/disconnect"], ["GET", "/c1/pairing"], ["GET", "/c1/contacts"], ["POST", "/c1/contacts/k1/block"], ["POST", "/c1/contacts/k1/unblock"],
   ["POST", "/c1/contacts/k1/bind"], ["DELETE", "/c1/contacts/k1"], ["POST", "/c1/invites"], ["POST", "/c1/simulate"]] as const;
@@ -109,6 +111,19 @@ describe("/api/messengers", () => {
     for (const [method, path, body] of [["POST", "connect", { revision: 1, fields: {} }], ["POST", "disconnect", { revision: 1 }], ["GET", "pairing", undefined], ["POST", "invites", { person: lia }], ["POST", "simulate", { as: "me", text: "x" }]] as const) {
       expect((await call(gina, method, `/${group.id}/${path}`, body)).status, path).toBe(403);
     }
+  });
+
+  it("shows its groups, and which bots may go to one, only to who manages it, and no bot out of sight", async () => {
+    const { call, admin, gina, shared, hidden, desk, groupBots } = fixture(), { id } = shared("simulated", { at: "unit", id: desk });
+    groupBots.push({ bot: "quotes" }, { bot: "deliveries", why: "engine" });
+    const { body } = await call(admin, "GET", `/${id}`);
+    expect([body.groupBots, body.groups]).toEqual([groupBots, [expect.objectContaining({ id: "g", bots: ["quotes", "deliveries"] })]]);
+    const seen = (await call(gina, "GET", `/${id}`)).body;
+    expect(seen).toMatchObject({ id, manages: false });
+    expect(seen).not.toHaveProperty("groups"); expect(seen).not.toHaveProperty("groupBots");
+    hidden.add("deliveries");
+    const less = (await call(admin, "GET", `/${id}`)).body;
+    expect([less.groupBots, less.groups]).toEqual([[{ bot: "quotes" }], [expect.objectContaining({ bots: ["quotes"], tools: [], hidden: true })]]);
   });
 
   it("says of each link what it may do, and hides a bot out of sight", async () => {

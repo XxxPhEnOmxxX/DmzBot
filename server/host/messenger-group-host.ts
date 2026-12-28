@@ -5,6 +5,7 @@ import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
 import type { GroupFacts, MessengerGroups } from "../identity/messenger-groups.ts";
 import { messengerSendId } from "../messenger-lines.ts";
 import type { MessengerDb } from "../messengers/db.ts";
+import type { FoundGroup } from "../messengers/group-view.ts";
 import type { GroupCallers } from "../messengers/group-callers.ts";
 import type { CalledInGroup, GroupHooks, ReceivedInGroup } from "../messengers/group-rounds.ts";
 import type { Taken, TakenFile, WithFiles } from "../messengers/media.ts";
@@ -29,6 +30,8 @@ export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines"
   queued(bot: string, threadId: string): boolean;
   send(input: DirectSendInput): Promise<DirectSendReceipt>;
   readOutside(threadId: string): void;
+  /** Has the account leave, by the service's own id of the group. */
+  leaves(channel: string, id: string): Promise<boolean>;
   /** Rejects for the message to come again. */
   files(item: WithFiles): Promise<Taken>;
 }
@@ -40,12 +43,19 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     const found = db.prepare("SELECT channel FROM conversations WHERE id = ? AND kind = 'group'").get(group)?.channel;
     return typeof found === "string" ? found : null;
   };
-  function nameOf(group: string): string | null {
+  function kept(group: string): { id?: unknown; name?: unknown } | null {
     const sealed = db.prepare("SELECT sealed FROM conversations WHERE id = ? AND kind = 'group'").get(group)?.sealed, opened = sealed && open("conversation", group, sealed as Uint8Array);
-    const name = opened ? (JSON.parse(opened.toString("utf8")) as { name?: unknown }).name : undefined;
+    return opened ? JSON.parse(opened.toString("utf8")) as { id?: unknown; name?: unknown } : null;
+  }
+  function nameOf(group: string): string | null {
+    const name = kept(group)?.name;
     return typeof name === "string" ? name : null;
   }
   const groupsOf = (id: string): string[] => db.prepare("SELECT id FROM conversations WHERE channel = ? AND kind = 'group' ORDER BY rowid").all(id).map((row) => String(row.id));
+  /** The groups of a channel, for the Studio. */
+  const found = (id: string): FoundGroup[] => db.prepare("SELECT c.id, c.last_at, r.reads, r.writes FROM conversations c LEFT JOIN group_reads r ON r.conversation = c.id WHERE c.channel = ? AND c.kind = 'group' ORDER BY c.rowid").all(id).map((row) => ({
+    id: String(row.id), name: nameOf(String(row.id)), lastAt: Number(row.last_at ?? 0), ...(row.reads === null ? {} : { readsAll: row.reads === "all", writes: row.writes === 1 }),
+  }));
   const notices = createMessengerGroupNotices({
     db, inbox: deps.inbox, language: deps.language, nameOf, toTell: groups.toTellOfGroup, channelOf: (group) => { const id = channelOf(group); return id === null ? null : channel(id); },
     pendingIn: (id) => groupsOf(id).filter((group) => groups.group(group)?.state === "pending"),
@@ -103,6 +113,12 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     hooks,
     of: talk.of,
     groupOf: talk.groupOf,
+    found,
+    /** Has the bot leave the group; false when the service did not let it, or the channel is not connected. */
+    async leave(group: string): Promise<boolean> {
+      const from = channelOf(group), id = from === null ? undefined : kept(group)?.id;
+      return typeof id === "string" && await deps.leaves(from!, id);
+    },
     openThread: talk.openThread,
     nameOf,
     /** Work in this conversation found every place taken. */

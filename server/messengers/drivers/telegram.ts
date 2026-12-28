@@ -72,9 +72,8 @@ async function read({ api, bot, context, stop, now, times, tapped }: Reading): P
   return null;
 }
 
-/** `groups`: takes part in those that exist. Only the tests say so, until what a group's turn may reach is decided in the
- * core (2026-12-27-96, P6): declared before that, whoever manages channels could give the permission. */
-export function createTelegram({ fetch, now = Date.now, times: given, groups = false }: { fetch: SafeFetch; now?: () => number; times?: Partial<Times>; groups?: boolean }): MessengerDriver {
+/** `groups`: takes part in those that exist. */
+export function createTelegram({ fetch, now = Date.now, times: given, groups = true }: { fetch: SafeFetch; now?: () => number; times?: Partial<Times>; groups?: boolean }): MessengerDriver {
   const times = { ...TIMES, ...given };
   /** The bots being read, by id: Telegram gives each message to one reader alone. */
   const reading = new Set<number>();

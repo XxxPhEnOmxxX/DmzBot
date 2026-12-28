@@ -8,6 +8,7 @@ import type { VisibleSet } from "../bot-visibility.ts";
 import { botChangeRows } from "../admin-activity.ts";
 import { onConfigSaved } from "../config.ts";
 import { messengerFamily, type MessengerFamilyDeps } from "../messengers/operations.ts";
+import { messengerGroupFamily, type MessengerGroupFamilyDeps } from "../messengers/group-operations.ts";
 import { memoryOverview } from "../memory-store.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -59,7 +60,7 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   channels: Pick<EventChannelHost, "channels" | "views">;
   automations: Pick<AutomationsDeps, "routines" | "webhooks" | "appTriggers">;
   /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
-  messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf">;
+  messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf" | "groups"> & { grouped: Pick<MessengerGroupFamilyDeps, "groups" | "connectionView" | "leave"> & { group: MessengerGroupFamilyDeps["names"]["group"] } };
   /** The pauses as their own route makes them. */
   pauses: Pick<BotHoldRouteDeps, "holds" | "groups" | "stop" | "audit">;
   /** A row of the admin activity log. */
@@ -138,7 +139,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
       ...(messengers ? [messengerFamily({
         ...messengers, transaction: host.transaction, personId, language, changed,
         names: { bot: (id) => store.bot(id)?.name ?? null, unit: (id) => identity.org.read().units.get(id)?.name ?? null },
-      })] : []),
+      }), messengerGroupFamily({ ...messengers.grouped, transaction: host.transaction, personId, language, changed, names: { bot: (id) => store.bot(id)?.name ?? null, group: messengers.grouped.group } })] : []),
       choiceFamily({
         bots: () => store.bots, language,
         apps: {

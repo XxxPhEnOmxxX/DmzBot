@@ -127,4 +127,7 @@ export interface MessengerView {
   links: MessengerLinkView[];
   /** It has links to bots the reader does not see. */
   hidden: boolean;
+  /** Its groups, and which of its bots may go to one, for who manages it. `hidden`: one has bots the reader does not see. */
+  groups?: (MessengerGroupView & { hidden?: true })[];
+  groupBots?: GroupBot[];
 }
