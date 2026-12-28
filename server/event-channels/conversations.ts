@@ -18,12 +18,12 @@ export function conversationRows(db: DatabaseSync, now: () => number) {
     single: db.prepare("SELECT 1 FROM conversations WHERE thread = ? AND subject IS NULL"),
     author: db.prepare("SELECT coalesce(channels.author, conversations.author) AS author FROM conversations LEFT JOIN channels ON channels.id = conversations.channel WHERE thread = ?"),
     end: db.prepare("UPDATE conversations SET ended = ? WHERE thread = ? AND ended IS NULL"),
-    endSubject: db.prepare("UPDATE conversations SET ended = ? WHERE channel = ? AND subject = ? AND ended IS NULL"),
+    endSubject: db.prepare("UPDATE conversations SET ended = ?, ended_by = ? WHERE channel = ? AND subject = ? AND ended IS NULL"),
     endChannel: db.prepare("UPDATE conversations SET ended = ? WHERE channel = ? AND ended IS NULL"),
     endAll: db.prepare("UPDATE conversations SET ended = ? WHERE ended IS NULL"),
     turn: db.prepare("UPDATE conversations SET slot = ? WHERE channel = ? AND subject = ? AND ended IS NULL"),
     slot: db.prepare("SELECT slot FROM conversations WHERE thread = ? AND ended IS NULL"),
-    ended: db.prepare("SELECT thread, bot FROM conversations WHERE ended IS NOT NULL AND settled = 0 ORDER BY rowid"),
+    ended: db.prepare("SELECT thread, bot, ended_by AS event FROM conversations WHERE ended IS NOT NULL AND settled = 0 ORDER BY rowid"),
     settle: db.prepare("UPDATE conversations SET settled = 1 WHERE thread = ?"),
     forget: db.prepare("DELETE FROM conversations WHERE thread = ?"),
     forgetQuestions: db.prepare("DELETE FROM questions WHERE thread = ?"),
@@ -57,14 +57,15 @@ export function conversationRows(db: DatabaseSync, now: () => number) {
       single: (thread: string): boolean => rows.single.get(thread) !== undefined,
       author: (thread: string): string | null => (rows.author.get(thread) as { author: string } | undefined)?.author ?? null,
       end(thread: string): void { rows.end.run(now(), thread); },
-      /** Those that ended and are still to be closed. */
-      ended: (): SubjectConversation[] => plain(rows.ended.all()),
+      /** Those that ended and are still to be closed. `event`: the type of the event that ended the subject, if one did. */
+      ended: (): (SubjectConversation & { event?: string })[] =>
+        (rows.ended.all() as unknown as (SubjectConversation & { event: string | null })[]).map(({ event, ...row }) => ({ ...row, ...(event === null ? {} : { event }) })),
       settled(thread: string): void { rows.settle.run(thread); },
       forget(thread: string): void { rows.forgetQuestions.run(thread); rows.forget.run(thread); },
     },
     /** A turn of the subject starts, for this destination. Its batch goes with the turn, and this stays with the conversation. */
     turn(channel: string, subject: string, slot: string): void { rows.turn.run(slot, channel, subject); },
-    endSubject(channel: string, subject: string): void { rows.endSubject.run(now(), channel, subject); },
+    endSubject(channel: string, subject: string, event: string | null = null): void { rows.endSubject.run(now(), event, channel, subject); },
     endChannel(channel: string): void { rows.endChannel.run(now(), channel); },
     endAll(): void { rows.endAll.run(now()); },
   };

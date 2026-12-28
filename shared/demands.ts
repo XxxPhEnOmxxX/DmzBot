@@ -23,6 +23,10 @@ export interface DemandRequester { kind: (typeof REQUESTER_KINDS)[number]; ref: 
 /** The line of work a request came in by, whatever conversation it is done in. `id` is null when it cannot be told which. */
 export interface RootLine { origin: LineOrigin; id: string | null }
 
+/** The automation's run a demand came by, or its notice. `thread`: the conversation opened for that run alone.
+ * Security: `unconfirmed` stays once the automation is confirmed: the words this run was given were not. */
+export interface DemandRun { id: string; thread?: string; unconfirmed?: true }
+
 export const DEMAND_LIMITS = { title: 120, need: 400, quote: 400, evidence: 200, label: 40 } as const;
 
 export interface Demand {
@@ -39,6 +43,8 @@ export interface Demand {
   /** Security: what its turns may change follows this line, also once the work was handed on. Null when it came by none;
    * absent only in a demand older than this field. */
   rootLine?: RootLine | null;
+  /** Absent when no automation began it. */
+  run?: DemandRun;
   owes: DemandOwer;
   /** The person who answers for it: always set while a person owes the next step. */
   person: string | null;

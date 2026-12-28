@@ -12,6 +12,7 @@ const needs = createBodyNeeds({
   conversationOwner: (threadId) => (threadId === "anas" ? ANA : null),
   automationTurn: (turn) => turn.threadId === "run",
   ownBot: (turn) => (turn.threadId === "own" ? ANA : null),
+  contact: (threadId) => threadId === "talk",
   teamSkill: (_botId, name) => name === "shared-filing",
 });
 const asked = (route: string, body: unknown, turn: { threadId?: string; actor?: string } = {}) =>
@@ -173,6 +174,12 @@ describe("memory", () => {
         expect([route, turn, asked(route, { action: "append", text: "x" }, turn)]).toEqual([route, turn, ["bots.manage"]]);
       }
     }
+  });
+
+  it("is open to the notes of an outside contact's own line, where what a messenger cannot do keeps bots.manage out", () => {
+    // What it may write there is memory-write-policy.ts's to say: those notes and nothing else.
+    expect(asked("memory", { action: "append", text: "x", scope: "thread" }, { threadId: "talk" })).toEqual([]);
+    expect(asked("memory/log", { text: "x" }, { threadId: "talk" })).toEqual(["bots.manage"]);
   });
 
   it("takes a preference of the asker's own from any conversation, and only by that action", () => {

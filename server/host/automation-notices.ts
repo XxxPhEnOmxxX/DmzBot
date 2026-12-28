@@ -62,10 +62,12 @@ export function createAutomationReport(deps: AutomationReportDeps): (event: Auto
       }
       // A link is taken over by conversation, never on a screen, so it has its own line.
       const links = named.filter((item) => item.kind === "agent-link").map((item) => item.name);
+      const strangers = named.filter((item) => item.kind === "messenger").map((item) => item.name);
       const lines = [
+        ...(strangers.length ? [serverLine(language, "server.automations.strangersPausedNotice", { name: strangers.join(", ") })] : []),
         ...(links.length ? [serverLine(language, "server.automations.linkPausedNotice", { name: links.join(", ") })] : []),
         ...(["no-author", "other"] as const).flatMap((group) => {
-          const names = named.filter((item) => item.kind !== "agent-link" && (item.reason === "no-author") === (group === "no-author")).map((item) => item.name);
+          const names = named.filter((item) => item.kind !== "agent-link" && item.kind !== "messenger" && (item.reason === "no-author") === (group === "no-author")).map((item) => item.name);
           return names.length ? [serverLine(language, group === "no-author" ? "server.automations.noAuthorNotice" : "server.automations.pausedNotice", { name: names.join(", ") })] : [];
         }),
         ...[...homes].map((home) => serverLine(language, "server.automations.privatePausedNotice", { person: deps.people.byKey(home)?.name ?? "" })),

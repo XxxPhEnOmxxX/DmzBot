@@ -6,9 +6,11 @@ import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../../shared/bot-limit.ts";
 import { BOT_MANAGERS_KEY } from "../audience.ts";
 import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "../cloud-sharing.ts";
 import { createDemandAuthority, type CardRules, type DemandAuthority } from "../demands/authority.ts";
+import { createAutomationSource, type AutomationSourceDeps } from "../demands/automation-source.ts";
 import { createDemandClock, type DemandClock, type DemandClockDeps } from "../demands/clock.ts";
 import { type DemandLifecycle, type DemandLine, openDemandLifecycle } from "../demands/lifecycle.ts";
 import type { RuntimeStore } from "../runtime/store.ts";
+import type { RoutineRun } from "../routines.ts";
 import type { Store } from "../store.ts";
 import { noteWorkWaiting } from "../waiting-order.ts";
 import { createDemandWakes, type DemandWakesDeps } from "./demand-wakes.ts";
@@ -31,6 +33,8 @@ export interface DemandsHostDeps {
   writing(threadId: string): boolean;
   /** Whether a run of the queue goes on in this conversation, one that is ending included. */
   active(threadId: string): boolean;
+  /** The run at work in this conversation, or its last one. */
+  runFor?: AutomationSourceDeps["forThread"];
   workDone: EventChannelThreads["workDone"];
   /** What waking a bot takes; without it nothing is woken. */
   wakes?: Omit<DemandWakesDeps, "lines" | "demands" | "handedByMessenger" | "automationOf"> & Pick<DemandClockDeps, "held" | "heldLine" | "busy" | "full"> & { handedByMessenger(run: string): boolean };
@@ -53,7 +57,7 @@ const PERSON = /^p_[\w-]{22}$/;
 const NOBODY: ReadonlySet<string> = new Set([CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY, BOT_MANAGERS_KEY]);
 const known = (person: string | null): person is string => person !== null && PERSON.test(person) && !NOBODY.has(person);
 
-export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn, writing, active, workDone, wakes, authority: gate }: DemandsHostDeps) {
+export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn, writing, active, runFor, workDone, wakes, authority: gate }: DemandsHostDeps) {
   let life: DemandLifecycle | undefined, clock: DemandClock | undefined, runs: RuntimeStore | undefined, turn: ReturnType<typeof createDemandWakes> | undefined;
   const authority: DemandAuthority | undefined = on && gate ? createDemandAuthority({
     life: () => life, rootOf: (run) => runs?.get(run)?.rootId, sourceOf: (line) => lines.registry()?.line(line)?.source || null,
@@ -78,6 +82,8 @@ export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn
   }
 
   function sessionDone(thread: string, outcome: "done" | "cancelled", again = true): void {
+    // A contact's is a conversation, not an event: what they write next follows from what was just said.
+    if (lines.registry()?.lineOfThread(thread)?.origin === "contact") return;
     if (active(thread)) {
       // One that began meanwhile has a demand of its own, which ends the session when it closes.
       if (again) setTimeout(() => {
@@ -90,7 +96,7 @@ export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn
 
   const open = (runtime: RuntimeStore): DemandLifecycle => {
     const opened = openDemandLifecycle(runtime, {
-      now: Date.now, lineOf, rootLine, sessionDone, changed: () => { clock?.poke(); }, log: (line) => { console.error(`demands: ${line}`); },
+      now: Date.now, lineOf, rootLine, sessionDone, ...(runFor ? { automations: createAutomationSource({ forThread: runFor }) } : {}), changed: () => { clock?.poke(); }, log: (line) => { console.error(`demands: ${line}`); },
       who({ id, assignee: { destination: { threadId } } }) {
         if (standIn(id)) return null;
         const person = actors.turnActorOf(threadId, id), automation = actors.automationOf(threadId, id);
@@ -115,7 +121,7 @@ export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn
   function start(): void {
     if (!life || !wakes || clock) return;
     const { demands, free, why, halt, wakeFailed } = life, wake = createDemandWakes({
-      ...wakes, lines, demands: () => demands, handedByMessenger: (demand) => demands.runsOf(demand.id).some((run) => wakes.handedByMessenger(run)),
+      ...wakes, lines, demands: () => demands, handedByMessenger: (demand) => demand.run?.unconfirmed === true || demands.runsOf(demand.id).some((run) => wakes.handedByMessenger(run)),
       automationOf: (demand) => authority?.automationOf(demand),
     });
     turn = wake;
@@ -134,6 +140,8 @@ export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn
     wordsWritten: (threadId: string): void => { life?.wordsWritten(threadId); },
     goalEnded: (threadId: string, runId: string, status: Exclude<GroupGoalRunStatus, "working">): void => { life?.goalEnded(threadId, runId, status); },
     sessionCancelled: (threadId: string, person: string | null): void => { life?.sessionCancelled(threadId, person); },
+    runChanged: (run: RoutineRun): void => { life?.runChanged(run); },
+    subjectClosed: (threadId: string, event: string): void => { life?.subjectClosed(threadId, event); },
     /** The person's yes or no to what a demand waits for. */
     authorize: (demand: string, by: string, answer: "yes" | "no"): ReturnType<DemandAuthority["authorize"]> => authority?.authorize(demand, by, answer) ?? { ok: false, refused: "not-waiting" },
     wokenWork: (work: string): ReturnType<DemandAuthority["wokenWork"]> => authority?.wokenWork(work),

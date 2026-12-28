@@ -7,7 +7,7 @@ import { createOutsideLineage, outsideBorn, outsideEvent } from "./outside-linea
 function world() {
   const runs = new Map<string, RoutineRun>();
   const requests = new Map<string, WorkOrigin>();
-  const lineage = createOutsideLineage({ activeRun: (threadId) => runs.get(threadId) ?? null, requestOrigin: (threadId) => requests.get(threadId) });
+  const lineage = createOutsideLineage({ activeRun: (threadId) => runs.get(threadId) ?? null, requestOrigin: (threadId) => requests.get(threadId), contact: (threadId) => threadId === "contact" });
   return { lineage, runs, requests };
 }
 const webhookRun = (threadId: string, more: Partial<RoutineRun> = {}) => ({ id: "run-1", routineId: "hook", routineName: "Inbox", botId: "bot", threadId, status: "running", triggerSource: "webhook", ...more }) as RoutineRun;
@@ -24,6 +24,14 @@ describe("which turns an outside event drives", () => {
     w.requests.set("person", { kind: "user", request: "hi" });
     expect(w.lineage.eventTurn("person")).toBe(false);
   });
+});
+
+it("counts every turn of an outside contact's conversation, which is born having read their messenger", () => {
+  const { lineage, requests } = world();
+  requests.set("contact", { kind: "user", request: "hi" });
+  expect([lineage.eventRun("contact"), lineage.eventTurn("contact")]).toEqual([true, true]);
+  expect(lineage.bornRead("contact")).toEqual({ kind: "messenger" });
+  expect(outsideBorn("contact", () => ({ openedBy: { botId: "b", name: "B", at: 1, kind: "contact" } }))).toBe(true);
 });
 
 describe("the follow-up of a wait a person's own turn set", () => {

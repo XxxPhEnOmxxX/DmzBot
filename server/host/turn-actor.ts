@@ -13,6 +13,7 @@ export type TurnOrigin = (
   | { kind: "person"; person: string }
   /** `live`: an agent from outside, whose responsible is asked again on every read (host/external-agents.ts). It holds the
    * bots its work was handed on to, besides the agent's own. */
+  /** An outside contact's turn is one of these too, with nobody beyond. */
   | { kind: "author"; person: string | null; item?: string; live?: readonly string[] }
   | { kind: "handoff"; from: TurnOrigin }
   /** `among`: the people whose own lines opened a turn that is no single person's (askersOf). */
@@ -84,7 +85,9 @@ export interface TurnRecords {
   routineAuthor?(routineId: string): string | undefined;
   /** The agent from outside whose hand-off began this work, with its responsible; `beyond`: the other bots it went through. */
   externalOfWork?(workId: string): { id: string; person: string; beyond: readonly string[] } | undefined;
-  /** That agent's responsible, while they may still act through it. */
+  /** Of an outside contact's conversation: the link it came by, and who answers for it now. */
+  contactOf?(threadId: string): { person: string | null; item?: string } | undefined;
+  /** The responsible of that agent or link, while they may still act through it. */
   externalPerson?(id: string): string | undefined;
   /** Whether that person can chat with every one of these bots now. */
   externalReaches?(person: string, botIds: readonly string[]): boolean;
@@ -127,6 +130,13 @@ export function createTurnActors(records: TurnRecords) {
   const itemOf = (origin: TurnOrigin | undefined): string | undefined =>
     origin?.kind === "handoff" ? itemOf(origin.from) : origin?.kind === "author" ? origin.item : undefined;
 
+  /** Security invariant: every turn of an outside contact's conversation is its link's work, whoever wrote the line, so
+   * nobody's authority but what that link was given is in reach of what the contact says. */
+  const ofContact = (threadId: string): TurnOrigin | undefined => {
+    const link = records.contactOf?.(threadId);
+    return link && { kind: "author", person: link.person, ...(link.item === undefined ? {} : { item: link.item }), live: [], messenger: true };
+  };
+
   /** Security invariant: work in a chain acts for whoever the chain's first turn acted for, whatever its own conversation says. */
   function chainOrigin(workId: string): TurnOrigin {
     const outsider = records.externalOfWork?.(workId);
@@ -134,8 +144,11 @@ export function createTurnActors(records: TurnRecords) {
     const root = records.root(workId);
     const from = root && inherited(keyOf(root.threadId, root.id));
     if (!from) {
+      const contact = root && ofContact(root.threadId);
+      const wake = records.wokenWork?.(workId);
+      if (contact) return { kind: "handoff", from: contact, ...(wake ? { woken: true as const } : {}) };
       // A routine's work stays its routine's after a restart, whatever person was saved with it (2026-12-17-30).
-      const wake = records.wokenWork?.(workId), routine = wake?.automation ?? records.routineOfWork?.(workId), origin = routine ? ofRoutine(routine) : handedOn(records.handedFor(workId));
+      const routine = wake?.automation ?? records.routineOfWork?.(workId), origin = routine ? ofRoutine(routine) : handedOn(records.handedFor(workId));
       return marked(wake ? { ...origin, woken: true } : origin, records.handedByMessenger?.(workId));
     }
     return root.id === workId ? from : { kind: "handoff", from };
@@ -267,7 +280,7 @@ export function createTurnActors(records: TurnRecords) {
     },
     /** A one-on-one turn that has just begun. `joined`: the queued lines it opened with besides its request's own. */
     directTurn(threadId: string, generation: string, request: DirectRequest | undefined, { workId, joined = [], wake }: { workId?: string; joined?: readonly string[]; wake?: Wake }): void {
-      const origin = workId ? chainOrigin(workId) : request ? directOrigin(threadId, request, joined, wake) : NOBODY;
+      const origin = workId ? chainOrigin(workId) : ofContact(threadId) ?? (request ? directOrigin(threadId, request, joined, wake) : NOBODY);
       registerTurnActor(threadId, generation, wake ? { ...origin, woken: true } : origin);
     },
     /** A room member's turn that has just begun, for the person's line its run answers or the goal that line set; a routine's

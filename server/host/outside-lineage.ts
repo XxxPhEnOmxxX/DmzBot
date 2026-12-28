@@ -15,24 +15,27 @@ export interface OutsideLineageDeps {
   activeRun(threadId: string): RoutineRun | null;
   /** The origin of the request this conversation works on, as the harness recorded it when its turn started. */
   requestOrigin(threadId: string): WorkOrigin | undefined;
+  /** Someone outside, linked to nobody, writes in this conversation by a messenger. */
+  contact?(threadId: string): boolean;
 }
 
 export function createOutsideLineage(deps: OutsideLineageDeps) {
-  const eventRun = (threadId: string): boolean => { const run = deps.activeRun(threadId); return run !== null && outsideEvent(run); };
+  const contact = (threadId: string): boolean => deps.contact?.(threadId) === true;
+  const eventRun = (threadId: string): boolean => { if (contact(threadId)) return true; const run = deps.activeRun(threadId); return run !== null && outsideEvent(run); };
 
   /** An outside event drove the work this conversation's turn is doing: its run, or the request that turn started with.
    * Asked while that turn runs: between turns the request is the one before. */
   const eventTurn = (threadId: string): boolean => eventRun(threadId) || eventOrigin(deps.requestOrigin(threadId));
 
   /** What this conversation's run has read before its turn starts: its event, or what its script was woken with. */
-  const bornRead = (threadId: string): OutsideSource | null => (eventRun(threadId) ? { kind: "event" } : deps.activeRun(threadId)?.outside ? { kind: "script" } : null);
+  const bornRead = (threadId: string): OutsideSource | null => (contact(threadId) ? { kind: "messenger" } : eventRun(threadId) ? { kind: "event" } : deps.activeRun(threadId)?.outside ? { kind: "script" } : null);
 
   return { eventRun, eventTurn, bornRead };
 }
 
 type Born = Pick<TaskRecord, "outside" | "botApi" | "openedBy" | "origin" | "sideOf">;
 
-/** This conversation was opened by a webhook's delivery or an entry channel, or came out of one that was. A fact of the
+/** This conversation was opened by a webhook's delivery, an entry channel or an outside contact, or came out of one that was. A fact of the
  * conversation, whoever writes in it, so what its bot is told by it never changes from turn to turn. Not the Bot API's. */
 export function outsideBorn(threadId: string, task: (threadId: string) => Born | undefined): boolean {
   const seen = new Set<string>();
@@ -40,7 +43,7 @@ export function outsideBorn(threadId: string, task: (threadId: string) => Born |
     seen.add(at);
     const born = task(at);
     if (!born) return false;
-    if (born.outside ? !born.botApi : born.openedBy?.kind === "channel") return true;
+    if (born.outside ? !born.botApi : born.openedBy?.kind === "channel" || born.openedBy?.kind === "contact") return true;
     at = born.openedBy?.threadId ?? born.openedBy?.parentThreadId ?? born.origin?.threadId ?? born.sideOf;
   }
   return false;
