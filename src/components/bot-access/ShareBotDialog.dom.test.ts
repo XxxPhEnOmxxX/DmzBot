@@ -8,13 +8,18 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 
-const server = vi.hoisted(() => ({ calls: [] as Array<{ path: string; body: unknown }>, team: true, refuse: "" }));
+const server = vi.hoisted(() => ({ calls: [] as Array<{ path: string; body: unknown }>, team: true, refuse: "", unread: false, bot: null as null | { id: string; access?: unknown } }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === "/api/bots?messages=0") {
+      if (server.unread) throw new Error("The server did not answer.");
+      return { bots: server.bot ? [server.bot] : [] };
+    }
     server.calls.push({ path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     if (server.refuse) throw new Error(server.refuse);
-    return { bot: {} };
+    if (path.endsWith("/access")) server.bot = { ...server.bot!, access: JSON.parse(String(init!.body)) };
+    return { bot: server.bot ?? {} };
   }),
   useStore: () => ({ state: { config: server.team ? { team: { id: "team-acme", name: "Acme" } } : {} }, dispatch: vi.fn() }),
 }));
@@ -22,7 +27,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
 const { setTeamPeople } = await import("@/state/team-people");
 const { setGroupNames } = await import("@/state/group-names");
 const { UndoToast } = await import("./ShareBotButton");
-const { saveAccess } = await import("./access");
+const { undoAccess } = await import("./access");
 const { ShareBotDialog } = await import("../lazy-screens");
 await ShareBotDialog.preload();
 type AccessChange = import("./ShareBotDialog").AccessChange;
@@ -35,7 +40,7 @@ function Opener({ bot, headerMenu }: { bot: Bot; headerMenu?: ReactNode }) {
     createElement("button", { type: "button", "data-share-bot-button": true, onClick: () => setOpen(true) }),
     open && createElement(ShareBotDialog, { bot, teamName: "Acme", onClose: () => setOpen(false), onChanged: setChange, headerMenu }),
     change && createElement(UndoToast, { key: `${change.text}:${JSON.stringify(change.after)}`, text: change.text,
-      onUndo: () => saveAccess(bot.id, change.before), onDone: () => setChange(null) }));
+      onUndo: () => undoAccess(bot.id, change), onDone: () => setChange(null) }));
 }
 
 const ADA = { email: "ada@acme.test", name: "Ada", role: "admin" };
@@ -55,6 +60,7 @@ const settle = async () => { for (let i = 0; i < 4; i++) await new Promise((reso
 const render = (bot: Bot, more?: object) => flushSync(() => root.render(createElement(Opener, { bot, ...more })));
 const dialog = () => document.querySelector<HTMLElement>("[data-share-bot]");
 const open = async (bot: Bot, more?: object) => {
+  server.bot = bot;
   render(bot, more);
   host.querySelector<HTMLButtonElement>("[data-share-bot-button]")!.click();
   await settle();
@@ -80,6 +86,7 @@ beforeEach(() => {
   server.calls.length = 0;
   server.team = true;
   server.refuse = "";
+  server.unread = false;
   setTeamPeople({ people: [{ ...ADA, you: true }, BOB, CARA, DAN, EVE], me: { ...ADA, you: true }, admin: true, needsYou: [] });
   host = document.createElement("div");
   document.body.append(host);
@@ -127,6 +134,34 @@ it("removes a person at once, says so with Undo, and Undo puts the sharing back 
   await settle();
   expect(server.calls[1]).toEqual({ path: "/api/bots/payroll/access", body: editable.access });
   expect(document.querySelector("[data-access-toast]")).toBeNull();
+});
+
+it("keeps what someone else took away while this dialog was open, in the change and in its Undo", async () => {
+  await open(editable);
+  server.bot = { ...editable, access: { everyone: "none", people: { [BOB.email]: "view" } } };
+  await choose("Bob's access", "remove");
+  expect(server.calls.at(-1)!.body, "Cara was taken off by someone else").toEqual({ everyone: "none", people: {} });
+  server.bot = { ...editable, access: { everyone: "none", people: { [DAN.email]: "chat" } } };
+  document.querySelector<HTMLElement>("[data-access-toast] button")!.click();
+  await settle();
+  expect(server.calls.at(-1)!.body, "Undo brings back Bob alone, and keeps Dan").toEqual({ everyone: "none", people: { [DAN.email]: "chat", [BOB.email]: "view" } });
+});
+
+it("does not undo over what someone else set for the same person since", async () => {
+  await open(editable);
+  await choose("Bob's access", "remove");
+  server.bot = { ...editable, access: { everyone: "none", people: { [CARA.email]: "chat", [BOB.email]: "edit" } } };
+  document.querySelector<HTMLElement>("[data-access-toast] button")!.click();
+  await settle();
+  expect((server.bot.access as { people: object }).people).toEqual({ [CARA.email]: "chat", [BOB.email]: "edit" });
+});
+
+it("saves nothing, and says why, when what the server has now cannot be read", async () => {
+  await open(editable);
+  server.unread = true;
+  await choose("Bob's access", "remove");
+  expect(server.calls).toEqual([]);
+  expect(dialog()!.querySelector('[role="alert"]')!.textContent).toBe("The server did not answer.");
 });
 
 it("suggests teammates not yet added, and arrow keys and Enter add one at Can chat with Undo", async () => {
@@ -185,7 +220,7 @@ it("removes a person, and switches between everyone in the team using it and onl
   await choose("Cara's access", "remove");
   expect(server.calls.at(-1)!.body).toEqual({ everyone: "none", people: { [BOB.email]: "view" } });
   await choose("General access", "everyone");
-  expect(server.calls.at(-1)!.body).toEqual({ everyone: "chat", people: editable.access!.people });
+  expect(server.calls.at(-1)!.body, "over the list with Cara already off it").toEqual({ everyone: "chat", people: { [BOB.email]: "view" } });
   expect(document.querySelector("[data-access-toast]")!.textContent).toContain("Everyone in Acme can use it now");
   flushSync(() => root.unmount());
   document.body.innerHTML = "";

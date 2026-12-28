@@ -73,6 +73,21 @@ it("adds a person and a connected bot from the keyboard, and removes one", async
   expect(document.activeElement).toBe(field());
 });
 
+it("adds and takes off over what someone else did while this list was open", async () => {
+  await show({ operators: [ADA, BOB], mayChange: true, connectable: [{ id: "helper", name: "Helper" }] });
+  server.view = { ...server.view as BotOperatorsView, operators: [ADA] };
+  field()!.focus();
+  await settle();
+  await press("ArrowDown");
+  await press("Enter");
+  expect(server.calls.at(-1)!.body, "Bob was taken off by someone else").toEqual({ operators: [ADA.key, HELPER.key] });
+  server.view = { ...server.view as BotOperatorsView, operators: [HELPER] };
+  remove("Helper")!.click();
+  await settle();
+  expect(server.calls.at(-1)!.body).toEqual({ operators: [] });
+  expect(shown()).toEqual([]);
+});
+
 it("shows who only uses the bot the list with nothing to change it, and says so when it is empty", async () => {
   await show({ operators: [ADA, HELPER], mayChange: false });
   expect(shown()).toEqual([ADA.key, HELPER.key]);

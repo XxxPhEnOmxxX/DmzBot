@@ -9,7 +9,7 @@ import { useCan } from "@/lib/use-permission";
 import { api } from "@/state/api";
 import type { Bot } from "@/state/store";
 import { personId, sameId, useTeamPeople } from "@/state/team-people";
-import { accessOfBot, saveAccess } from "../../bot-access/access";
+import { accessOfBot, readAccess, saveAccess, type AccessChange } from "../../bot-access/access";
 import { OperatorsList, useShowsOperators } from "../../bot-access/OperatorsSection";
 import { LEVEL_KEYS, PersonAccessSection, type AccessChoice } from "../../bot-settings/PersonAccessSection";
 import { LoadFailed } from "../../LoadFailed";
@@ -48,20 +48,13 @@ function PeopleRow() {
   </>;
 }
 
-type AccessChange = (access: BotAccess) => BotAccess;
-
 /** Giving someone more is shown first; giving less holds at once. */
 function ChangePeople() {
   const { bot, write, saving, below } = useCard(), [asked, setAsked] = useState<{ change: AccessChange; choice: AccessChoice; sending: boolean } | null>(null);
   const spot = (at: string) => `people:${at}`;
-  const read = async () => {
-    const kept = (await api<{ bots: Bot[] }>("/api/bots?messages=0")).bots.find(({ id }) => id === bot.id);
-    if (!kept) throw new Error(t("studio.field.gone"));
-    return accessOfBot(kept);
-  };
   // The list goes whole: over what is there now, for a change made while the question waited to stand.
   const keep = async (change: AccessChange, at: string) => write<BotAccess>({
-    field: `${bot.id}:access`, to: change(await read().catch(() => accessOfBot(bot))), read,
+    field: `${bot.id}:access`, to: change, read: () => readAccess(bot.id),
     write: async (access) => accessOfBot(await saveAccess(bot.id, access)),
   }, { at: spot(at), said: t("common.saved") });
   const take = (change: AccessChange, choice: AccessChoice) => {
@@ -134,7 +127,7 @@ function OperatorsRow() {
   if (list === "failed") return <CardRow id="operators" label={label}><LoadFailed onRetry={load} className="mt-1" /></CardRow>;
   const keysOf = ({ operators }: BotOperatorsView) => operators.map(({ key }) => key);
   const keep = async (change: (now: OperatorKey[]) => OperatorKey[]) => write<OperatorKey[]>({
-    field: `${bot.id}:operators`, to: change(keysOf(await read().catch(() => list))),
+    field: `${bot.id}:operators`, to: change,
     read: async () => { const now = await read(); setList(now); return keysOf(now); },
     write: async (next) => { const now = await api<BotOperatorsView>(path, { method: "PUT", body: JSON.stringify({ operators: next }) }); setList(now); return keysOf(now); },
   }, { at: "operators", said: t("common.saved") });

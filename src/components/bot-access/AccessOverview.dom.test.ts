@@ -7,13 +7,17 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 
-const server = vi.hoisted(() => ({ calls: [] as Array<{ path: string; body: unknown }>, bots: [] as unknown[], answer: {} as unknown,
+const server = vi.hoisted(() => ({ calls: [] as Array<{ path: string; body: unknown }>, bots: [] as unknown[], /** What the server has, when it is not what the screen last heard. */ kept: null as unknown[] | null, answer: {} as unknown,
   team: { id: "team-acme", name: "Acme" } as { id: string; name: string; cloudPage?: string }, opened: [] as string[] }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: vi.fn(async (path: string, init?: RequestInit) => {
+    if (path === "/api/bots?messages=0") return { bots: server.kept ?? server.bots };
     server.calls.push({ path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
-    return server.answer;
+    const changed = /^\/api\/bots\/(\w+)\/access$/.exec(path)?.[1];
+    if (!changed) return server.answer;
+    server.kept = ((server.kept ?? server.bots) as Bot[]).map((one) => (one.id === changed ? { ...one, access: JSON.parse(String(init!.body)) } : one));
+    return { bot: (server.kept as Bot[]).find((one) => one.id === changed) };
   }),
   useStore: () => ({ state: { config: { team: server.team }, bots: server.bots }, dispatch: vi.fn() }),
 }));
@@ -67,6 +71,7 @@ beforeEach(() => {
   server.calls.length = 0;
   server.bots = [payroll, helpdesk, bobsOwn];
   server.answer = {};
+  server.kept = null;
   server.team = { id: "team-acme", name: "Acme" };
   server.opened.length = 0;
   setTeamPeople({ people: [{ ...ADA, you: true }, BOB, CARA, DAN], me: { ...ADA, you: true }, admin: true, needsYou: [] });
@@ -163,6 +168,20 @@ it("shows a person's bots with a Remove on each they were added to, Undo after i
   document.querySelector<HTMLElement>("[data-access-back]")!.click();
   await settle();
   expect(document.activeElement).toBe(document.querySelector(`[data-access-person="${BOB.email}"]`));
+});
+
+it("takes one person off without giving back what someone else took away, and undoes that alone", async () => {
+  server.bots = [{ ...payroll, access: { everyone: "none", people: { [BOB.email]: "view", [DAN.email]: "edit" } } }];
+  await overview();
+  await byPerson();
+  await openPerson(BOB.email);
+  server.kept = [payroll];
+  document.querySelector<HTMLElement>('button[aria-label="Remove Bob from Payroll"]')!.click();
+  await settle();
+  expect(server.calls.at(-1)!.body).toEqual({ everyone: "none", people: {} });
+  document.querySelector<HTMLElement>("[data-access-toast] button")!.click();
+  await settle();
+  expect(server.calls.at(-1)!.body).toEqual(payroll.access);
 });
 
 it("offers no Remove for access that comes from everyone, and marks the bots they own", async () => {

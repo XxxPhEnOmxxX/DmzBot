@@ -11,7 +11,7 @@ import { ownerOf, useCloudTeamPeople, type TeamPeople, type TeamPerson } from "@
 import { BotAvatar } from "../Avatar";
 import { useTeamInviteLink } from "../InvitePeople";
 import { PersonFace } from "../TeamOwner";
-import { accessOfBot, saveAccess, withPerson } from "./access";
+import { accessOfBot, changeAccess, undoAccess, withPerson, type AccessChange } from "./access";
 import { UndoToast, useTeamName } from "./ShareBotButton";
 import { ShareBotDialog } from "./ShareBotDialog";
 import { PeopleStack } from "./PeopleStack";
@@ -63,12 +63,10 @@ export function AccessOverview() {
   const person = personEmail ? members.find((member) => member.email === personEmail) : undefined;
   const wanted = query.trim().toLowerCase();
 
-  const apply = async (bot: Bot, after: BotAccess, text: string) => {
+  const apply = async (bot: Bot, change: AccessChange, text: string) => {
     setError("");
-    const before = accessOfBot(bot);
     try {
-      await saveAccess(bot.id, after);
-      setChange({ botId: bot.id, before, after, text });
+      setChange({ botId: bot.id, ...await changeAccess(bot.id, change), text });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     }
@@ -108,7 +106,7 @@ export function AccessOverview() {
       {sharing && <ShareBotDialog bot={sharing} teamName={teamName} onClose={() => setSharingId(null)}
         onChanged={(next) => setChange({ botId: sharing.id, ...next })} />}
       {change && <UndoToast key={`${change.botId}:${change.text}:${JSON.stringify(change.after)}`} text={change.text}
-        onUndo={() => saveAccess(change.botId, change.before)} onDone={settled} />}
+        onUndo={() => undoAccess(change.botId, change)} onDone={settled} />}
     </div>
   );
 }
@@ -180,7 +178,7 @@ function PeopleList({ people, anyPeople, bots, onOpen }: { people: TeamPerson[];
 
 function PersonBots({ person, bots, team, teamName, apply, onBack }: {
   person: TeamPerson; bots: Bot[]; team: TeamPeople; teamName: string;
-  apply: (bot: Bot, after: BotAccess, text: string) => Promise<void>; onBack: () => void;
+  apply: (bot: Bot, change: AccessChange, text: string) => Promise<void>; onBack: () => void;
 }) {
   return (
     <>
@@ -206,7 +204,7 @@ function PersonBots({ person, bots, team, teamName, apply, onBack }: {
 }
 
 function PersonBotRow({ bot, person, team, teamName, apply }: {
-  bot: Bot; person: TeamPerson; team: TeamPeople; teamName: string; apply: (bot: Bot, after: BotAccess, text: string) => Promise<void>;
+  bot: Bot; person: TeamPerson; team: TeamPeople; teamName: string; apply: (bot: Bot, change: AccessChange, text: string) => Promise<void>;
 }) {
   const access = accessOfBot(bot);
   const owns = botOwner(bot) === person.email;
@@ -222,7 +220,7 @@ function PersonBotRow({ bot, person, team, teamName, apply }: {
       <span className="min-w-0 shrink-0 text-[13px] text-ink-secondary">
         {owns ? <span className="px-2">{t("lookedAfter.owner")}</span> : own ? (
           <button type="button" data-access-remove={bot.id} aria-label={t("botAccess.overview.removeFrom", { name: person.name, bot: bot.name })}
-            onClick={() => void apply(bot, withPerson(access, person.email, null), t("botAccess.overview.toastRemoved", { name: person.name, bot: bot.name }))}
+            onClick={() => void apply(bot, (now) => withPerson(now, person.email, null), t("botAccess.overview.toastRemoved", { name: person.name, bot: bot.name }))}
             className="rounded-md px-2 py-1 hover:bg-ink/[0.06] hover:text-ink">{t("botAccess.remove")}</button>
         ) : null}
       </span>

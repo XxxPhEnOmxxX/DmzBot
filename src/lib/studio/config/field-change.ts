@@ -13,7 +13,8 @@ export interface FieldChange<T> {
   read(): Promise<T>;
   /** May answer the value as the server kept it, when it is not the one sent. */
   write(value: T): Promise<T | void>;
-  to: T;
+  /** The value, or how to work it out from what the server has now, for a list that goes whole. */
+  to: T | ((now: T) => T);
 }
 
 const words = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -38,9 +39,9 @@ function inTurn<R>(field: string, work: () => Promise<R>): Promise<R> {
 
 export function changeField<T>({ field, read, write, to }: FieldChange<T>): Promise<Changed<T>> {
   return inTurn(field, async (): Promise<Changed<T>> => {
-    let before: T, put: T;
-    try { before = await read(); } catch (error) { return { refused: words(error) }; }
-    try { put = (await write(to)) ?? to; } catch (error) {
+    let before: T, put: T, next: T;
+    try { before = await read(); next = typeof to === "function" ? (to as (now: T) => T)(before) : to; } catch (error) { return { refused: words(error) }; }
+    try { put = (await write(next)) ?? next; } catch (error) {
       try { return { refused: words(error), value: await read() }; } catch { return { refused: words(error) }; }
     }
     let undone = false, asked: Promise<Undone> | null = null;
