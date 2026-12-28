@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import type { MessengerDb } from "./db.ts";
 import type { Incoming, Sender } from "./driver.ts";
-import { sealSender, shownName } from "./sender.ts";
+import { openSender, sealSender, shownName } from "./sender.ts";
 
 export interface WhoDeps {
   store: Pick<MessengerDb, "db" | "seal" | "open" | "refOf">;
@@ -31,6 +31,28 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
     return id;
   }
 
+  /** Who was known only by `alias` until now turns out to be `contact`: one contact, with all that was of the other. Their
+   * conversation of then goes on under them, and what comes late to it finds it. `born`: the conversation where they write
+   * now, when it is new, which the bot that had the other has too.
+   * Security: only someone the service had not said who was, or an alias would take over a contact it knows. */
+  function join(channel: string, contact: string, sender: Sender, alias: string, born: string | null): void {
+    const space = spaceOf(channel), to = refOf(space, sender.id), ref = refOf(space, alias);
+    const row = db.prepare("SELECT id, sealed FROM contacts WHERE channel = ? AND ref = ?").get(channel, ref), was = String(row?.id);
+    if (!row || was === contact || !openSender(store, "contact", was, row.sealed as Uint8Array)?.passing) return;
+    if (born !== null) {
+      db.prepare("UPDATE conversations SET (owner, owner_since) = (SELECT owner, owner_since FROM conversations WHERE contact = ?2 AND kind = 'direct' ORDER BY owner_since DESC LIMIT 1) WHERE id = ?1").run(born, was);
+      db.prepare("UPDATE asks SET conversation = ? WHERE conversation IN (SELECT id FROM conversations WHERE contact = ?)").run(born, was);
+    }
+    db.prepare("UPDATE conversations SET contact = ? WHERE contact = ?").run(contact, was);
+    db.prepare("UPDATE starts SET contact = ? WHERE contact = ?").run(contact, was);
+    db.prepare("UPDATE messages_left SET ref = ? WHERE channel = ? AND ref = ?").run(to, channel, ref);
+    db.prepare("INSERT OR IGNORE INTO blocks (channel, ref, why, by, at) SELECT channel, ?, why, by, at FROM blocks WHERE channel = ? AND ref = ?").run(to, channel, ref);
+    db.prepare(`UPDATE contacts SET first_at = min(contacts.first_at, was.first_at), last_at = max(ifnull(contacts.last_at, 0), ifnull(was.last_at, 0)), refused_at = nullif(max(ifnull(contacts.refused_at, 0), ifnull(was.refused_at, 0)), 0)
+      FROM (SELECT first_at, last_at, refused_at FROM contacts WHERE id = ?) AS was WHERE contacts.id = ?`).run(was, contact);
+    db.prepare("INSERT INTO contact_refs (channel, ref, contact) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET contact = excluded.contact").run(channel, ref, contact);
+    db.prepare("DELETE FROM contacts WHERE id = ?").run(was);
+  }
+
   /** A group, by any id that ever pointed to it. */
   function groupBy(channel: string, ref: string): { id: string; by: string } | null {
     const row = db.prepare("SELECT c.id, c.ref FROM group_ids g JOIN conversations c ON c.id = g.conversation WHERE g.channel = ? AND g.ref = ?").get(channel, ref);
@@ -50,6 +72,7 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
     const contact = kind === "direct" ? contactOf(channel, from, at) : null;
     if (had) db.prepare("UPDATE conversations SET sealed = ?, contact = ?, last_at = max(ifnull(last_at, 0), ?) WHERE id = ?").run(sealed, contact, at, id);
     else db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed, pending, last_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(id, channel, ref, kind, contact, sealed, kind === "group" ? 1 : 0, at);
+    if (contact !== null && !from.passing) for (const alias of from.aliases ?? []) join(channel, contact, from, alias, had ? null : id);
     if (kind === "group") db.prepare("INSERT OR IGNORE INTO group_ids (channel, ref, conversation) VALUES (?, ?, ?)").run(channel, ref, id);
     return id;
   }

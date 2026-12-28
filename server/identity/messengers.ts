@@ -94,6 +94,7 @@ const REFUSALS = {
   unreadable: [409, "what this connection reads could not be told"],
   batch: [400, "a batch cannot be of that size"],
   person: [400, "there is no such active person this channel serves"],
+  passing: [409, "the service has not said who this is"],
   taken: [409, "this messenger account is already linked to someone"],
   code: [410, "the code no longer works; ask for another"],
   wrong: [400, "that is not the code that was sent"],
