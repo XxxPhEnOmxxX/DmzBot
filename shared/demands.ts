@@ -164,6 +164,21 @@ export type DemandOpened = (DemandOutline | DemandDetail) & { asks?: DemandAsk[]
 
 /** `GET /api/demands/mine`, `/api/bots/:id/demands` and `/api/org/units/:id/demands`: `?page=`, and `?closed=1` for what ended. */
 export interface DemandsPage { demands: DemandSeen[]; total: number }
+export interface DemandSpend {
+  demands: number;
+  /** Turns of their executions, as the usage ledger has them. A turn that was for several demands counts once in each sum,
+   * so sums of the parts may come to more than the whole. */
+  turns: number;
+  /** From opened to closed, of those that ended. */
+  durationMs: number;
+  /** Null: none of the turns has a known cost. `unpriced`: how many have none. */
+  costUsd: number | null;
+  unpriced: number;
+}
+export interface DemandTally extends DemandSpend { statuses: (DemandSpend & { status: DemandStatus })[] }
+/** `GET /api/bots/:id/demands/counts?since=`: a bot's open demands and those that ended since then, also what was settled in
+ * the turn it was asked in and is on no board. `label`: the kind of work, "" when it has none. */
+export interface DemandCounts { since: number; total: DemandTally; kinds: (DemandTally & { label: string })[] }
 export const DEMAND_ACTIONS = ["update", "assign", "take", "link", "answer", "authorize", "close", "cancel", "reopen", "undo"] as const;
 export type DemandAction = (typeof DEMAND_ACTIONS)[number];
 /** `GET /api/demands/:id`, `POST /api/demands` and `POST /api/demands/:id/actions`. `can`: what the reader may do now; each asks again. `demand`

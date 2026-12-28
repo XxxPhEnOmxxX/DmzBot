@@ -34,7 +34,7 @@ function make(from = "sales") {
     store: { activePath: () => thread, messagesFor: () => thread, appendMessage: (_thread, one) => { const made = { id: `m${thread.length}`, at: 0, ...one } as Message; thread.push(made); return made; }, patchMessage: (_thread, id, patch) => { Object.assign(thread.find((one) => one.id === id)!, patch); return undefined as never; } },
     personId: (key) => (key === ANA ? "ana" : null), contacts: { has: () => contact, unframed: (text) => text.replace("<<", "").replace(">>", ""), handOver: (...asked) => { handed.push(asked); } },
     personal: (bot) => bot === "mine", takeQueued: () => queued.splice(0), heldBy: () => held, giveBack: (threadId) => { returned.push(threadId); }, readOf: () => outside,
-    wake: (conversation) => { woken.push(conversation); }, record: (...entry) => { audits.push(entry); }, language: () => undefined,
+    wake: (conversation) => { woken.push(conversation); }, putOnRecord: (...entry) => { audits.push(entry); }, language: () => undefined,
   };
   return createMessengerTransfer(deps);
 }

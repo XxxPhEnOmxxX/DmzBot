@@ -73,6 +73,8 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
   const named = new Map<string, string>();
   /** The demands a turn about to begin was woken for. */
   const waking = new Map<string, readonly string[]>();
+  /** The conversations its own words were written in, whoever goes on with it there. */
+  const writtenIn = (id: string): string[] => [...new Set([...demands.threadsOf(id), ...demands.heardIn(id)])];
   /** Why a demand is due before its date; a stop of the server forgets it, and the demand is still due. */
   const reasons = new Map<string, WakeReason>();
   /** What was said of a demand while a turn of it ran, which that turn's end keeps to. */
@@ -479,8 +481,9 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
      * has read what was read in them. */
     wordsFrom(id: string): string[] {
       const demand = demands.get(id);
-      return demand ? [...new Set([demand, ...(up?.quotedIn(demand) ?? [])].flatMap((one) => demands.threadsOf(one.id)))] : [];
+      return demand ? [...new Set([demand, ...(up?.quotedIn(demand) ?? [])].flatMap((one) => writtenIn(one.id)))] : [];
     },
+    writtenIn,
     halt(demand: Demand, reason: DemandReason): void { attempt("halt", () => { change(demand, { status: "stalled", reason, nextCheckAt: null }, "stalled"); }); },
     /** The server never got to start their turn. */
     wakeFailed(ids: readonly string[]): void {

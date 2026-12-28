@@ -225,6 +225,16 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **`open` aceita `owes: person`.** A regra da frase literal para compromisso é do P12.
 - **Teste da 82 ajustado** (`work-lines-front.e2e.test.ts`): esperava a sessão em andamento no quadro das linhas. Agora a demanda a representa, então o teste confere o quadro das demandas, sem título para o operador, e pega o id da linha pela lista. A linha pausada continua no quadro da 82.
 
+### Contagens do P10 (2026-12-28)
+
+- **Rota:** `GET /api/bots/:id/demands/counts?since=`, para quem vê as contagens das linhas (`counted.sees` em `line-access-host.ts`: quem opera ou gere o bot; o DmzBot próprio, só a pessoa). Período inválido: o mesmo erro da 82. Nunca mais longe que 30 dias, o tempo que uma demanda fechada é guardada.
+- **Conta também o que fechou no próprio turno.** O quadro não mostra essas demandas, mas houve trabalho e custo. O número de fechadas é maior que o do quadro.
+- **Custo pela execução:** a linha do livro não diz a execução. Vale o último turno iniciado naquela conversa, por aquele bot, até o `startedAt` da linha. Usar a hora de gravação erra: o livro às vezes grava depois do fim do turno.
+- **Um turno de várias demandas** entra uma vez em cada soma; as partes podem somar mais que o total.
+- **Demanda que mudou de bot** leva as execuções que já teve.
+- **Fora da conta:** o resumo de estado da linha (`line-state`), que é de um modelo auxiliar e de nenhuma execução.
+- **Achado no servidor real:** `pathSubject` (`bot-visibility.ts`) só deixava passar `demands` exato, e quem opera sem conversar com o bot recebia 404.
+
 ### Correção depois do P8: a marca de leitura de fora vai com as palavras (2026-12-28)
 
 - **Defeito achado pela exec-81a e provado em servidor real:** a filha que o bot de recurso fechava voltava à original sem a marca do que ele tinha lido de fora. O bot que esperava agia sem pedir o sim.
@@ -233,3 +243,10 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Filha cancelada ou aberta não marca a original:** nada dela foi dito ali.
 - **Cuidado com o motor falso:** a resposta da pessoa volta no texto do despertar, então o marcador dela casa também no turno do outro bot. O marcador desse turno vem antes no arquivo de chamadas.
 - **Outros caminhos, por leitura:** trabalho repassado marca nos dois sentidos; a resposta do quadro são palavras da própria pessoa; o cartão é lido por pessoas. Ficam dois casos: `heardIn` (`commands.ts`), quando um operador muda, de outra linha, uma demanda que ainda não teve conversa; e a transferência da 84, que troca a marca `line` por `messenger`.
+
+### Correção: a marca de quem muda uma demanda sem conversa (2026-12-28)
+
+- **Defeito achado na revisão da marca:** quem opera o bot muda, de outra linha, uma demanda que ainda não teve conversa. Não havia para onde passar a marca do que ele tinha lido, e ela se perdia.
+- **Tabela nova `demand_heard`**, só acréscimo: guarda a conversa em que as palavras foram escritas. Fica fora de `demand_runs`, que decide onde a demanda acorda, o que conta como trabalho e o que sai com a conversa.
+- **`writtenIn`** junta as duas. Usam: o despertar e o `read` (por `wordsFrom`), o título no quadro do prompt e a guarda do que sobe ao bot de recurso.
+- **Limite:** a tabela guarda qual conversa, não o que ela leu. Se a pessoa apagar essa conversa ou começar do zero nela antes de a demanda acordar, a marca se perde.

@@ -58,7 +58,7 @@ export interface MessengerTransferDeps {
   readOf(threadId: string): readonly OutsideSource[];
   wake(conversation: string): void;
   /** Throws when it cannot be written. */
-  record(by: PassedBy, channel: string, from: string, to: string): void;
+  putOnRecord(by: PassedBy, channel: string, from: string, to: string): void;
   language: LineLanguage;
 }
 
@@ -111,7 +111,7 @@ export function createMessengerTransfer(deps: MessengerTransferDeps) {
       key: asked, what: "message", by: bot, text: person === null ? contacts.unframed(text) : text, ...(at === 0 && told !== undefined ? { summary: told } : {}), ...marks,
     } satisfies { key: string } & PassedOn));
     // On record before it happens: what cannot be written down is not done.
-    deps.record(by, place.channel, bot, other);
+    deps.putOnRecord(by, place.channel, bot, other);
     const moved = owners.move({ conversation, from: bot, to: other, by: kind, passed });
     if (moved !== "moved") return { ok: false, why: moved };
     if (person === null) contacts.handOver(place.channel, place.contact, bot, other, by);

@@ -9243,7 +9243,7 @@
   "server.messengers.passAsk": "{name} vai responder a você aqui a partir de agora. Quer que receba um resumo curto do que conversamos ou só a sua última mensagem?",
   "server.messengers.passWith": "Com um resumo",
   "server.messengers.passWithout": "Só a minha mensagem",
-  "server.messengers.passFailed": "Não foi possível passar esta conversa para {name}.",
+  "server.messengers.passFailed": "Não foi possível passar esta conversa para {name}. Continue por aqui.",
   "server.messengers.askYes": "Sim",
   "server.messengers.askNo": "Não",
   "server.messengers.askOnWeb": "Preciso de uma resposta sua, que é dada na web: {link}",

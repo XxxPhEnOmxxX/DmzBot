@@ -209,6 +209,8 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["POST"], "/api/demands"),
   base(["POST"], "/api/demands/:id/actions"),
   base(["GET"], "/api/bots/:id/demands"),
+  // For whom the counts of its lines are; the route answers 404 to anyone else.
+  base(["GET"], "/api/bots/:id/demands/counts"),
   base(["GET"], "/api/org/units/:id/demands"),
   base(["GET"], "/api/bots/:id/memory/mine"),
   base(["GET", "PUT", "DELETE"], "/api/bots/:id/memory/mine/file"),

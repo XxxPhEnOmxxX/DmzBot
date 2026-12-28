@@ -9736,7 +9736,7 @@
   "server.messengers.passAsk": "{name} will answer you here from now on. Should it get a short summary of what we said, or only your last message?",
   "server.messengers.passWith": "With a summary",
   "server.messengers.passWithout": "Only my message",
-  "server.messengers.passFailed": "This conversation could not be passed to {name}.",
+  "server.messengers.passFailed": "This conversation could not be passed to {name}. Go on here.",
   "server.messengers.askYes": "Yes",
   "server.messengers.askNo": "No",
   "server.messengers.askOnWeb": "I need an answer from you that is given on the web: {link}",

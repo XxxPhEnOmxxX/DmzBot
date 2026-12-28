@@ -277,7 +277,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     owners, conversationOf: trace.conversationOf, placeOf: trace.placeOf, messengers, attends, takesStrangers: strangers.takes, nameOf, personId: idOf, store, contacts,
     personal: (bot) => store.bot(bot)?.defaultBot?.person !== undefined, heldBy: deps.heldBy, giveBack: deps.giveBack, readOf: deps.readOf, wake: (conversation) => intake.wake(conversation), language: languageOf,
     takeQueued: (bot, threadId) => deps.takeQueued(bot, threadId, ({ sendId, text }) => { const key = messengerKeyOf(sendId); return key === null ? null : { key, text }; }),
-    record: (by, channel, from, to) => identity.recordAudit({
+    putOnRecord: (by, channel, from, to) => identity.recordAudit({
       actor: "person" in by ? idOf(by.person) ?? "system" : "system", event: "agents.messenger-transferred",
       details: { ...channelNamed(messengers.channel(channel) ?? { id: channel, name: "" }), bot: nameOf(from) ?? from, botId: from, to: nameOf(to) ?? to, toId: to },
     }),

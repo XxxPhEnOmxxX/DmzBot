@@ -11,6 +11,9 @@ import {
 import { timeBlocking } from "../perf/loop-stalls.ts";
 import type { RuntimeStore } from "../runtime/store.ts";
 
+/** How long a closed demand is kept, like the executions it had (runtime-coordinator.ts). */
+export const CLOSED_KEPT_MS = 30 * 24 * 60 * 60_000;
+
 const time = z.number().int().nonnegative();
 
 const demandSchema = z.object({
@@ -106,6 +109,8 @@ export interface DemandFilter {
 /** What the last change someone made replaced. `before` null: it made the demand. */
 export interface DemandUndo { version: number; by: DemandActor; before: Demand | null; link?: DemandLink }
 
+export interface WorkedDemand extends Pick<Demand, "id" | "label" | "status" | "createdAt" | "closedAt"> { runs: string[] }
+
 export interface DemandStore {
   /** The caller names no id, version or stamp: the event's time is the demand's. */
   insert(demand: NewDemand, event: DemandEventInput): Demand;
@@ -137,6 +142,13 @@ export interface DemandStore {
   runsOf(id: string): string[];
   /** The conversations its executions ran in, the latest first. */
   threadsOf(id: string): string[];
+  /** Its words were changed in this conversation, of another line: no execution of it runs there. */
+  addHeard(id: string, thread: string): void;
+  heardIn(id: string): string[];
+  /** A bot's open demands and those closed since then, each with its executions. */
+  worked(owner: string, since: number): WorkedDemand[];
+  /** Every turn begun in the conversations of those, by whatever execution, in order. */
+  turnsBeside(owner: string, since: number): { run: string; bot: string; thread: string; at: number }[];
   /** Open and worked on in this conversation, the newest first. */
   openIn(thread: string): Demand[];
   /** Worked on in this conversation, which another bot took over, and gone on with by no demand yet. */
@@ -214,6 +226,11 @@ const SCHEMA = `
     PRIMARY KEY (run_id, demand_id)
   ) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS demand_wakes_demand ON demand_wakes(demand_id);
+  CREATE TABLE IF NOT EXISTS demand_heard (
+    demand_id TEXT NOT NULL,
+    thread_id TEXT NOT NULL,
+    PRIMARY KEY (demand_id, thread_id)
+  ) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS demand_undo (
     demand_id TEXT PRIMARY KEY,
     json TEXT NOT NULL
@@ -294,8 +311,17 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     closedBefore: db.prepare("SELECT id FROM demands WHERE closed_at < ?"),
     ofLine: db.prepare("SELECT id FROM demands WHERE line = ?"),
     ofBot: db.prepare("SELECT id FROM demands WHERE owner = ?"),
+    worked: db.prepare(`SELECT d.id, d.status, d.created_at, d.closed_at, json_extract(d.json, '$.label') AS label,
+      (SELECT json_group_array(run_id) FROM demand_runs WHERE demand_id = d.id) AS runs
+      FROM demands d WHERE d.owner = ? AND (d.closed_at IS NULL OR d.closed_at >= ?) ORDER BY d.created_at, d.rowid`),
+    turnsBeside: db.prepare(`SELECT a.id AS run, a.assignee_bot_id AS bot, a.assignee_thread_id AS thread, e.at FROM assignments a
+      JOIN assignment_events e ON e.assignment_id = a.id AND e.kind = 'started'
+      WHERE a.assignee_thread_id IN (SELECT r.thread_id FROM demand_runs r JOIN demands d ON d.id = r.demand_id
+        WHERE d.owner = ? AND (d.closed_at IS NULL OR d.closed_at >= ?)) ORDER BY e.at, e.id`),
+    addHeard: db.prepare("INSERT OR IGNORE INTO demand_heard (demand_id, thread_id) VALUES (?, ?)"),
+    heardIn: db.prepare("SELECT thread_id FROM demand_heard WHERE demand_id = ? ORDER BY thread_id"),
     remove: ["DELETE FROM demand_events WHERE demand_id = ?1", "DELETE FROM demand_links WHERE from_id = ?1 OR to_id = ?1",
-      "DELETE FROM demand_runs WHERE demand_id = ?1", "DELETE FROM demand_wakes WHERE demand_id = ?1", "DELETE FROM demand_undo WHERE demand_id = ?1", "DELETE FROM demands WHERE id = ?1"].map(sql => db.prepare(sql)),
+      "DELETE FROM demand_runs WHERE demand_id = ?1", "DELETE FROM demand_wakes WHERE demand_id = ?1", "DELETE FROM demand_undo WHERE demand_id = ?1", "DELETE FROM demand_heard WHERE demand_id = ?1", "DELETE FROM demands WHERE id = ?1"].map(sql => db.prepare(sql)),
   };
 
   const columns = (d: Demand): SQLInputValue[] => [
@@ -427,6 +453,23 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     },
     threadsOf(id) {
       return (statements.threads.all(id) as Row[]).map(row => String(row.thread_id));
+    },
+    addHeard(id, thread) {
+      existing(id);
+      statements.addHeard.run(id, thread);
+    },
+    heardIn(id) {
+      return (statements.heardIn.all(id) as Row[]).map(row => String(row.thread_id));
+    },
+    worked(owner, since) {
+      return timeBlocking("runtimeReads", () => (statements.worked.all(owner, since) as Row[]).map((row) => ({
+        id: String(row.id), label: String(row.label), status: row.status as Demand["status"], createdAt: Number(row.created_at),
+        closedAt: row.closed_at === null ? null : Number(row.closed_at), runs: JSON.parse(String(row.runs)) as string[],
+      })));
+    },
+    turnsBeside(owner, since) {
+      return timeBlocking("runtimeReads", () => (statements.turnsBeside.all(owner, since) as Row[]).map((row) =>
+        ({ run: String(row.run), bot: String(row.bot), thread: String(row.thread), at: Number(row.at) })));
     },
     openIn(thread) {
       return (statements.openIn.all(thread) as Row[]).map(readDemand);
