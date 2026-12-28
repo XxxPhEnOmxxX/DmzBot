@@ -101,7 +101,8 @@ export interface MessengerConnection {
   send(message: Outgoing): Promise<Sent>;
   /** Lets go of a signal the service does not have. */
   show(conversation: string, what: "read" | "typing"): Promise<void>;
-  /** Writes the file to `to` part by part, and stops at once when `to` rejects, with its error. */
+  /** Writes the file to `to` part by part, and stops at once when `to` rejects, with its error. Rejects
+   * with a `status` when asking for it again would change nothing. */
   media(ref: string, to: MediaSink): Promise<void>;
   /** Who has this phone, in full international form, and the conversation with them; null when nobody at the service does.
    * Only where the service tells. Rejects when it could not ask. Privacy: it writes to nobody, and the core asks it only of
