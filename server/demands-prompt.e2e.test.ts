@@ -1,6 +1,6 @@
 // The demands a turn is told of and the tool it changes them with (2026-12-27-81, P11), on the real server with a fake engine.
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -111,3 +111,25 @@ it("tells an operator that another line has something open and no more, until th
   expect((await detail(open!.id)).need).toBe("two quotes");
   await done();
 }, 180_000);
+
+it("wakes the bot as if it had read outside when the conversation that changed the words is deleted or started fresh", async () => {
+  await ok(owner, "PUT", `/api/bots/${bot}/operators`, { operators: [`person:${opKey}`] });
+  const marks = join(server.dumpPath, "..", "turn-taint.json");
+  const reads = (thread: string) => existsSync(marks) ? (JSON.parse(readFileSync(marks, "utf8")) as { threads: Record<string, { kind: string }[]> }).threads[thread]?.map(({ kind }) => kind) ?? [] : [];
+  for (const [then, title] of [["stays", "Buy violets"], ["is deleted", "Buy tulips"], ["is started fresh", "Buy daisies"]] as const) {
+    const made = (await ok(ana, "POST", "/api/demands", { bot, title, checkAt: Date.now() + 86_400_000 })).demand as DemandRow;
+    const thread = (await ok(op, "POST", `/api/bots/${bot}/tasks`, { title: "Beside" })).task.threadId as string;
+    const turn = await say(op, thread, `About ${made.id}, ${title}`);
+    expect(await turn.demands({ action: "update", id: made.id, need: "the colour", check: "tomorrow" })).toMatchObject({ status: 200 });
+    await done();
+    if (then === "is deleted") await ok(op, "DELETE", `/api/bots/${bot}/tasks/${thread}`);
+    if (then === "is started fresh") await ok(op, "POST", `/api/bots/${bot}/start-fresh`, { threadId: thread });
+    const { version } = await detail(made.id);
+    await ok(ana, "POST", `/api/demands/${made.id}/actions`, { action: "update", version, urgent: true });
+    const woken = await until(() => { const found = dumps().findLast((one) => { const text = JSON.stringify(one.prompt); return text.includes("DmzBot woke you") && text.includes(title); }); expect(found, `not woken for ${title}`).toBeDefined(); return found!; });
+    const where = woken.mcpConfig!.mcpServers.agents!.env.DMZ_THREAD_ID!;
+    expect([then, reads(where)]).toEqual([then, then === "stays" ? [] : ["unknown"]]);
+    await done();
+    await ok(ana, "POST", `/api/bots/${bot}/start-fresh`, { threadId: where });
+  }
+}, 240_000);

@@ -7,7 +7,10 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 | P0a | feito nesta branch: testes vermelhos antes; quatro proteções retiradas uma a uma, e os testes pegaram todas |
 | P0b | feito nesta branch: testes vermelhos antes; cinco proteções retiradas uma a uma, e os testes pegaram todas |
 | P0c | feito nesta branch: testes vermelhos antes; dez proteções retiradas uma a uma, e os testes pegaram todas |
-| P1 em diante | espera U1 |
+| P1 | feito nesta branch: a prova de queda sustentou o desenho (abaixo) |
+| P2 | feito nesta branch: teste vermelho antes; vinte proteções retiradas uma a uma, todas pegas (uma só depois de o teste ganhar a citação de visualização única) |
+| P3 | feito nesta branch, antes do P1: testes vermelhos antes; doze proteções retiradas, todas pegas (uma só depois de o teste ganhar a virada do dia) |
+| P4 em diante | a fazer |
 
 ## Decisões e riscos
 
@@ -33,3 +36,31 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 - A primeira conta que o canal diz ter não é troca: canal ligado antes desta mudança não pede nada a ninguém.
 - P1/P4: a conexão chama `account` antes de `open` resolver, uma vez por abertura, sempre com o mesmo id; a bateria comum cobra.
 - Falta para a 87: a tela de perfil dos mensageiros, que mostra convites e confirmações. Até ela existir, o sim só se dá pela rota.
+- P1, rede (feita antes da biblioteca, a pedido do Chefe): `whatsapp-qr-net.ts`, testes vermelhos antes; dez proteções retiradas uma a uma, e os testes pegaram todas.
+- Achado (P1): o Baileys recebe o agente em **três** opções: `agent` (WebSocket), `fetchAgent` (arquivos e sincronização) e, desde a 7.3.0, `options.agent` (o resto). A linha própria passa o mesmo agente nas três; faltando uma, há saída sem conferência.
+- Ruling (P1, rede): só a porta 443, e consulta de nome desistida em 10 s. O Node só encerra um pedido cancelado quando o agente responde. Custo se errado: rede muito lenta cai e religa.
+- Dependências (P1): Baileys 7.3.1 e mais 33 pacotes novos, nenhum trocado nem removido; integridade conferida com o registro do npm. As indiretas saíram com a trava de sete dias do pnpm, só para gerar o lockfile.
+- **Prova de queda (P1, item 1): sustentou.** Biblioteca de verdade contra o falso, processo morto com `SIGKILL` 20 vezes em cada uma das quatro linhas da tabela da spec (80 mortes, 311 s). Tudo chegou uma vez, o falso nunca recebeu confirmação do que não estava em disco, e ninguém foi chamado a reenviar. No conjunto de testes ficam 2 voltas por linha; as 20 rodam com `DMZ_CRASH_ROUNDS=20`.
+- **Falhas com o pedido em voo (P1, item 2): sustentaram** as cinco. Erro fatal e memória esgotada na linha (item 3) derrubam só aquele canal.
+- Ruling (P1, diário): a entrada vai **dentro** da transação em que a biblioteca abre a mensagem, e não numa transação por fora, como a spec dizia. Por fora, a biblioteca solta a trava da sessão quando a de dentro acaba, antes da gravação, e outro passo leria a sessão antiga. O encaixe lê o `plaintext` que a transação do `libsignal` devolve, que não é documentado: se mudar numa versão nova, a linha se encerra sem confirmar, e um teste cobre isso. Conferir a cada atualização.
+- Ruling (P1): peças a mais que as do plano: `whatsapp-qr-journal.ts` (o diário, no servidor, sem a biblioteca) e `whatsapp-qr-line.ts` (o corpo da linha). Assim `whatsapp-qr.worker.ts` não tem opção nenhuma, e a de outro endereço e outra raiz de confiança só existe na linha dos testes.
+- Ruling (P1): o diário guarda a mensagem já decodificada pela linha, em JSON, com a chave e o nome; o servidor não carrega a biblioteca para lê-la. O P2 traduz a partir daí.
+- Ruling (P1): sem o cache de chaves da biblioteca. Cada leitura vai ao servidor. Custo se errado: mais idas; o cache pode entrar depois.
+- Catorze proteções retiradas uma a uma no P1: treze pegas. A que passou, “não atender linha encerrada”, é segunda barreira: o Node já não entrega mensagem de linha terminada. Ficou no código.
+- Medido na VM com carga perto de 45, memória do processo além da base: 1 linha, 88 MB parada e 96 trabalhando; 5 linhas, 398 e 433; 10 linhas, 776 e 833. Abertura: 1,9 s com 1, 4,4 s com 10 abrindo juntas. Parada, a linha quase não usa CPU. Com 14 GB livres nesta VM, 10 cabem com folga; W1 se mantém.
+- Medido com a biblioteca real: a reposição de 812 chaves segura o servidor por 0,17 a 0,19 s, no pareamento e quando o WhatsApp avisa que restam poucas.
+- Licenças (P1): 34 pacotes, todos MIT, BSD-3, Apache-2.0 ou BlueOak; no Rust compilado do `baileys-core`, também Unicode-3.0 e Zlib. Textos em `third_party/baileys/`.
+- Ruling (P3): `may` já conta a mensagem ao liberá-la, sem `sent` à parte: uma queda entre os dois deixaria passar mais que o limite. Custo se errado: mensagem que falhou gasta a vez.
+- Ruling (P3): `limits` e `knows` são funções, para valer na hora; relógio que volta desloca o passado; cota de nível 2 sem data é perguntada de novo em 1 h; quem recebeu há mais de 30 dias e nunca escreveu volta a contar como novo.
+- Para o P4: a biblioteca responde ao pareamento sem esperar a gravação das credenciais. Uma queda nesse instante deixaria o celular pareado com uma sessão que não existe aqui; resolver lá.
+- Para o P5: mensagem recuperada pelo celular, quando a original não abre, chega dentro de uma mensagem da própria conta, que o diário não guarda. Guardar também. A conversa da entrada é o LID; trocar pela conversa do contrato (conta mais LID), para sumir com ela.
+- Para o P8: a linha própria entra em `scripts/bundle-server.mjs`, com os arquivos WebAssembly.
+- Emenda no P9 (Chefe, 2026-12-28, relatada pela exec-82d): a conferência do modal no Chrome passa à T20 da 87, e o P9 não espera mais o modal. O P9 ganha o texto para quem ainda não abriu a web.
+- Regra (Chefe, 2026-12-28): toda troca de versão do Baileys ou do `libsignal` repete as 80 mortes antes de entrar. Conferido até aqui: Baileys 7.3.1, `libsignal` 7.0.1, `baileys-core` 0.6.1.
+- Revisão do Chefe (P1): encaixe dentro da transação e os dois arquivos a mais, aceitos; a emenda do P9 é dele. Pendente: repetir as 80 mortes sobre a `main` com o P1 dentro, em hora de carga baixa.
+- Ruling (P2, W6): quem chega só com telefone tem uma identidade nova a cada mensagem. Um vínculo feito nela não vale para a seguinte, e quem herdar o número não herda nada. O telefone vai como auxiliar, para bloqueio e “parar”. Custo se errado: um contato por mensagem nesses casos, que devem ser raros depois que o P5 procurar o LID.
+- Ruling (P2): reação, voto, fixar, chamada e avisos do protocolo não geram o aviso de “não lida”. Visualização única gera, e nem a legenda dela é lida.
+- Ruling (P2): edição ou exclusão só vale para mensagem de quem a mandou, pela chave que veio nela.
+- Ruling (P2): a mesma foto ou vídeo em segunda qualidade é ignorada, porque a principal chega à parte.
+- Para o P5: edição que chega com uma segunda cifra (`secretEncryptedMessage`) sai como `unreadable: sealed`; a linha precisa abri-la com o segredo da mensagem original antes do diário. `readNews` descarta grupos, que são da 96.
+- Para o P7: a referência da mídia (`FileRef`) leva a chave do arquivo e o que é preciso para pedi-lo de novo ao celular.

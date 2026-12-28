@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../server-line-packs.ts";
-import { undeclared } from "../abilities.ts";
+import { permissionGaps, undeclared } from "../abilities.ts";
 import type { ConnectionState, DriverContext, Incoming, MessengerConnection, MessengerDriver } from "../driver.ts";
 import { memorySession, messengerContract, type ContractRig } from "../testing/contract.ts";
 import { createFakeTelegram, type FakeAnswer, type FakeTelegram } from "../testing/fake-telegram.ts";
@@ -11,7 +11,7 @@ import { createTelegram } from "./telegram.ts";
 
 const tokenOf = (bot: number) => [String(bot), "Ab_9-".repeat(7)].join(":");
 const TOKEN = tokenOf(123456789);
-const CHANGES_THE_BOT = /^(?:set|delete|log|close|promote|leave|ban|create|edit(?!MessageReplyMarkup))/i;
+const CHANGES_THE_BOT = /^(?:set|delete|log|close|promote|ban|create|edit(?!MessageReplyMarkup))/i;
 
 /** How much later than now the connection believes it is. */
 let ahead = 0;
@@ -54,8 +54,13 @@ describe("what it is", () => {
   it("declares what Telegram gives a bot", () => {
     expect(undeclared(driver.can)).toBeNull();
     expect(driver).toMatchObject({ kind: "telegram", setup: [{ name: "token", secret: true }] });
-    expect(driver.can).toMatchObject({ starts: "never", replyWindowMs: null, groups: "existing", groupReads: "by-role", choices: 10, text: { max: 4096, style: "markdown" }, signals: { read: false, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: false, opensBy: "start-link" });
+    expect(driver.can).toMatchObject({ starts: "never", replyWindowMs: null, groups: "none", groupReads: "by-role", choices: 10, text: { max: 4096, style: "markdown" }, signals: { read: false, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: false, opensBy: "start-link" });
     expect(driver.identitySpace(channel("a").ref())).toBe(driver.identitySpace(channel("b").ref()));
+  });
+
+  it("takes part in no group, so nobody can give that permission, unless whoever makes it says so", () => {
+    expect(permissionGaps(driver.can)).toEqual({ groups: "no-groups", "manage-group": "no-groups" });
+    expect(permissionGaps(createTelegram({ fetch: fake.fetch, groups: true }).can)).toEqual({});
   });
 
   it("has a start link once it knows the bot's name, and only for what a link can carry", async () => {
@@ -342,8 +347,9 @@ describe("falling", () => {
 
 /** The common battery, against the fake: a person is a number, and a conversation the bot and that number. */
 messengerContract("telegram", () => {
-  const service = createFakeTelegram({ token: TOKEN }), texts: string[] = [], number = (name: string) => Number.parseInt(name.replace(/^of-/, ""), 36);
+  const service = createFakeTelegram({ token: TOKEN, readsAll: true }), texts: string[] = [], number = (name: string) => Number.parseInt(name.replace(/^of-/, ""), 36);
   const where = `123456789:${number("c1")}`, from = (id: number | string) => ({ id: Number(id), is_bot: false, first_name: "Lia" });
+  const chatOf = (conversation: string) => Number(conversation.split(":")[1]);
   let last = 0, files = 0, next: FakeAnswer | null = null, held: Promise<unknown> | null = null;
   const tell = (chat: string, sender: string, more: object) => { service.tell({ message: { message_id: ++last, date: Math.floor(Date.now() / 1000), chat: { id: Number(chat.split(":")[1]), type: "private" }, from: from(sender), ...more } }); return String(last); };
   service.on("sendMessage", async ({ params }) => {
@@ -354,9 +360,9 @@ messengerContract("telegram", () => {
     return answer;
   });
   return {
-    driver: createTelegram({ fetch: service.fetch, times: { conversationMs: 5, busyMs: 20, busyRetryMs: 5 } }),
+    driver: createTelegram({ fetch: service.fetch, groups: true, times: { conversationMs: 5, busyMs: 20, busyRetryMs: 5 } }),
     channel: { id: "ch_1", kind: "telegram", settings: {} }, secrets: { token: TOKEN },
-    ids: { conversation: (name) => `123456789:${number(name)}`, sender: (name) => String(number(name)) },
+    ids: { conversation: (name) => `123456789:${/^g\d/.test(name) ? "-" : ""}${number(name)}`, sender: (name) => String(number(name)) },
     write: ({ conversation, sender, text }) => tell(conversation, sender, { text }),
     sound(how) {
       if (how === "unclear") return false;
@@ -370,8 +376,94 @@ messengerContract("telegram", () => {
     arrived: () => [...texts],
     answerNext(answer) { next = answer === "later" ? { code: 429, description: "Too Many Requests", parameters: { retry_after: 1 } } : answer === "refused" ? { code: 403, description: "Forbidden: bot was blocked by the user" } : { code: 502, description: "Bad Gateway" }; },
     hold() { let release!: () => void; held = new Promise<void>((resolve) => { release = resolve; }); return () => { held = null; release(); }; },
+    groups: {
+      account: "@caixa_bot",
+      put: (group) => service.puts(chatOf(group), { status: "member" }),
+      takeOut: (group) => service.puts(chatOf(group), { status: "kicked" }),
+      move(group, to) { service.becomes(chatOf(group), chatOf(to)); return true; },
+      let(group, { reads, writes }) {
+        if (reads === "all") service.puts(chatOf(group), writes ? { status: "member" } : { status: "restricted", is_member: true, can_send_messages: false });
+        return reads === "all";
+      },
+      write({ group, sender, text, calls, quoted }) {
+        const called = `@caixa_bot ${text}`, reply = quoted && { message_id: ++last, date: 1_798_400_000, chat: { id: chatOf(group), type: "group" }, from: from(quoted.sender), text: quoted.text };
+        service.says(chatOf(group), { message_id: ++last, from: from(sender), ...(calls ? { text: called, entities: [{ type: "mention", offset: 0, length: 10 }] } : { text }), ...(reply ? { reply_to_message: reply } : {}) });
+        return String(last);
+      },
+    },
     end: () => service.check(),
   } satisfies ContractRig;
+});
+
+describe("in groups", () => {
+  const GROUP = -55, SUPER = -100_123, there = `123456789:${GROUP}`;
+  const word = (text: string, more: object = {}) => fake.says(GROUP, { message_id: 9, from: lia, text, ...more });
+  const grouped = () => createTelegram({ fetch: fake.fetch, groups: true, times: { storeMs: 5, conversationMs: 0 } });
+  const kinds = (got: Incoming[]) => got.map((news) => (news.is === "message" ? news.text : news.is));
+
+  it("gets, with its privacy mode on, only what is said to it, and all once it is an administrator, with no new connection", async () => {
+    const one = channel();
+    await one.connect(undefined, grouped());
+    fake.puts(GROUP, { status: "member" });
+    expect(word("between ourselves")).toBe(false);
+    expect(word("/ask@outro_bot", { entities: [{ type: "bot_command", offset: 0, length: 14 }] })).toBe(false);
+    expect(word("/ask@caixa_bot", { entities: [{ type: "bot_command", offset: 0, length: 14 }] })).toBe(true);
+    expect(word("and this?", { reply_to_message: { message_id: 3, from: { id: 123456789, is_bot: true }, text: "earlier" } })).toBe(true);
+    await vi.waitFor(() => expect(kinds(one.got)).toEqual(["joined", "group", "/ask@caixa_bot", "and this?"]));
+    expect(one.got[1]).toMatchObject({ reads: "mentioned", writes: true });
+    expect(one.got.map((news) => news.is === "message" && news.mentioned)).toEqual([false, false, true, false]);
+    fake.puts(GROUP, { status: "administrator" });
+    expect(word("between ourselves")).toBe(true);
+    await vi.waitFor(() => expect(one.got).toHaveLength(6));
+    expect(one.got[4]).toMatchObject({ is: "group", reads: "all" });
+    expect(one.got[5]).toMatchObject({ text: "between ourselves", mentioned: false });
+    expect(called().filter((method) => method === "getMe")).toHaveLength(1);
+  });
+
+  it("asks at each opening whether the bot's privacy mode is off", async () => {
+    const one = channel(), first = await one.connect(undefined, grouped());
+    fake.puts(GROUP, { status: "member" });
+    await vi.waitFor(() => expect(one.got.at(-1)).toMatchObject({ is: "group", reads: "mentioned" }));
+    await first.close();
+    fake.on("getMe", () => ({ result: { id: 123456789, is_bot: true, username: "caixa_bot", can_read_all_group_messages: true } }));
+    await one.connect(undefined, grouped());
+    fake.puts(GROUP, { status: "member" });
+    await vi.waitFor(() => expect(one.got.at(-1)).toMatchObject({ is: "group", reads: "all" }));
+  });
+
+  it("stores that the bot came in and what it may do there before it goes on, or both come again", async () => {
+    let fails = 0;
+    const one = channel("ch_1", { receive: async (message) => { if (message.is === "group" && (fails += 1) === 1) throw new Error("full"); one.got.push(message); } });
+    await one.connect(undefined, grouped());
+    fake.puts(GROUP, { status: "member" });
+    await vi.waitFor(() => expect(fake.waiting()).toBe(0));
+    expect(one.got.map(({ is, id }) => [is, id])).toEqual([["joined", "j1"], ["joined", "j1"], ["group", "g1"]]);
+  });
+
+  it("learns from a refused message that the group has another id, and goes on there once the core says so", async () => {
+    const one = channel(), connection = await one.connect(undefined, grouped()), answer = (conversation: string) => connection.send({ conversation, id: "m1", reply: true, text: "oi" });
+    fake.puts(GROUP, { status: "member" });
+    await vi.waitFor(() => expect(one.got).toHaveLength(2));
+    // What Telegram tells of it by itself has not come yet.
+    const quiet = new Promise<never>(() => {});
+    fake.on("getUpdates", () => quiet);
+    fake.becomes(GROUP, SUPER);
+    expect(await answer(there)).toMatchObject({ is: "later" });
+    expect(one.got.at(-1)).toEqual({ is: "moved", id: `v${SUPER}`, to: `123456789:${SUPER}`, at: expect.any(Number), conversation: { id: there, kind: "group" }, from: { id: "123456789" } });
+    expect(await answer(`123456789:${SUPER}`)).toMatchObject({ is: "sent" });
+  });
+
+  it("is left by its own hand alone, and nothing else is changed", async () => {
+    const one = channel(), connection = await one.connect(undefined, grouped());
+    fake.puts(GROUP, { status: "member" });
+    await vi.waitFor(() => expect(one.got).toHaveLength(2));
+    expect(called()).not.toContain("leaveChat");
+    expect(await connection.leave!(there)).toBe(true);
+    await vi.waitFor(() => expect(one.got.at(-1)).toMatchObject({ is: "left", from: { id: "123456789" } }));
+    expect(await connection.leave!(there), "again").toBe(true);
+    expect(await connection.send({ conversation: there, id: "m1", reply: true, text: "oi" })).toEqual({ is: "refused", why: "blocked" });
+    expect((await channel("ch_2").connect(undefined, createTelegram({ fetch: createFakeTelegram({ token: TOKEN }).fetch }))).leave, "as it ships, it is in none").toBeUndefined();
+  });
 });
 
 describe("sending through the connection", () => {

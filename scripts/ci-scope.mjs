@@ -224,6 +224,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/messenger-automation.e2e.test.ts",
   "server/messenger-asks.e2e.test.ts",
   "server/messenger-person.e2e.test.ts",
+  "server/messenger-telegram-routes.e2e.test.ts",
   "server/messenger-telegram.e2e.test.ts",
   "server/messenger-group-discard.e2e.test.ts",
   "server/messengers.e2e.test.ts",
@@ -232,11 +233,13 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/work-lines-actions.e2e.test.ts",
   "server/work-lines-front.e2e.test.ts",
   "server/work-lines-idle.e2e.test.ts",
+  "server/messenger-telegram-groups.e2e.test.ts",
   "server/mandate-yes-once.e2e.test.ts",
   "server/demands-board.e2e.test.ts",
   "server/demands-prompt.e2e.test.ts",
   "server/demands-restart.e2e.test.ts",
   "server/demands-follow-up.e2e.test.ts",
+  "server/demands-group.e2e.test.ts",
   "server/work-lines.e2e.test.ts",
 ];
 

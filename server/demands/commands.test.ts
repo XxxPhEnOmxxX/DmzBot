@@ -20,7 +20,7 @@ describe("making one", () => {
 
   it("for a group waits for someone to have it, from who is of the group", () => {
     const fx = boardWorld();
-    expect(ok(fx.runDemand({ person: MEMBER }, { do: "create", unit: "g1", title: "Anyone" }))).toMatchObject({ owner: null, line: null, unit: "g1", status: "unassigned", person: MEMBER });
+    expect(ok(fx.runDemand({ person: MEMBER }, { do: "create", unit: "g1", title: "Anyone" }))).toMatchObject({ owner: null, line: null, unit: "g1", status: "unassigned", person: MEMBER, nextCheckAt: 1_000 });
     expect(fx.runDemand({ person: ANA }, { do: "create", unit: "g1", title: "Anyone" })).toEqual({ ok: false, refused: "missing" });
     expect(fx.runDemand({ person: MEMBER }, { do: "create", title: "Nowhere" })).toEqual({ ok: false, refused: "bad" });
   });
@@ -132,6 +132,17 @@ describe("who has it", () => {
     expect([give({ person: HEAD }, "lime"), give({ person: HEAD }, "own"), give({ person: HEAD }, "gone"), give({ person: HEAD }, "kiwi", { person: NOBODY })]).toEqual(Array(4).fill({ ok: false, refused: "unreachable" }));
   });
 
+  it("for no person has a line of its own that no conversation is read by, the same however it came to have a bot", () => {
+    const fx = boardWorld(), asked = fx.add(null, { label: "Order" }), other = fx.add(null);
+    fx.give(asked, "kiwi"); fx.give(other, "kiwi");
+    const line = fx.registry.line(fx.get(asked.id).line!)!;
+    expect([line.origin, line.bot, line.label, fx.get(other.id).line === line.id]).toEqual(["group", "kiwi", "Order", false]);
+    expect(JSON.stringify(line), "the id of what was asked is no key to look for").not.toContain(asked.id);
+    expect(fx.get(asked.id)).toMatchObject({ owner: "kiwi", status: "active", nextCheckAt: 1_000 });
+    expect(kinds(fx, asked.id).at(-1)).toEqual(["assigned", { kind: "server" }]);
+    expect(fx.view.open({ person: ANA }, asked.id), "a person of the bot").toMatchObject({ view: "outline" });
+  });
+
   it("goes from a person's line to theirs with another bot, and from a contact's to the same contact's, for who operates both", () => {
     const fx = boardWorld(), mine = fx.add("ana"), contact = fx.add("contact", { person: ANA });
     expect(ok(fx.runDemand({ person: ANA }, { do: "assign", id: mine.id, to: "plum" }))).toMatchObject({ owner: "plum", line: fx.lines.plum });
@@ -226,7 +237,7 @@ describe("answering and ending", () => {
       expect([kinds(fx, id).at(-1)![0], fx.life.why(id)]).toEqual(["reopened", "resumed"]);
     }
     expect(fx.runDemand({ person: ANA }, { do: "reopen", id: closed.id })).toEqual({ ok: false, refused: "open" });
-    expect(ok(fx.runDemand({ person: HEAD }, { do: "reopen", id: fx.add(null, { status: "cancelled", nextCheckAt: null }).id }))).toMatchObject({ status: "unassigned", owner: null });
+    expect(ok(fx.runDemand({ person: HEAD }, { do: "reopen", id: fx.add(null, { status: "cancelled", nextCheckAt: null }).id }))).toMatchObject({ status: "unassigned", owner: null, nextCheckAt: 1_000 });
   });
 });
 
@@ -342,4 +353,29 @@ describe("what a turn says of its own demand", () => {
     for (const words of [undefined, "", "mandei a lista", "mande", "."]) expect([words, close(words)]).toEqual([words, { ok: false, refused: "not-yours" }]);
     expect(ok(close("já mandei a planilha"))).toMatchObject({ status: "done", evidence: "já mandei a planilha" });
   });
+});
+
+it("changed from another line before it ever had a conversation, still has what was read where its words were written", () => {
+  const fx = boardWorld(), made = ok(fx.runDemand({ person: ANA }, { do: "create", bot: "kiwi", title: "Order shirts", checkAt: 5_000 }));
+  ok(fx.runDemand({ person: OPERATOR, thread: "t-operator", self: "kiwi" }, { do: "update", id: made.id, need: "The size in the file" }));
+  expect(fx.life.wordsFrom(made.id), "its next turn reads as read what the operator's conversation did").toEqual(["t-operator"]);
+  expect(fx.life.demands.threadsOf(made.id), "and it is no place for that turn").toEqual([]);
+  fx.outside.add("t-operator");
+  fx.registry.openSession(fx.lines.ana, "t-ana");
+  const owed = fx.prompt.demandBoard({ person: ANA, thread: "t-ana", self: "kiwi" }).text;
+  expect([owed.includes(made.id), owed.includes("Order shirts")], "on the bot's board, without words that may come from outside").toEqual([true, false]);
+  fx.life.demands.forgetThread("t-operator");
+  expect(fx.life.demands.get(made.id)?.id, "the demand is not that conversation's, and does not go with it").toBe(made.id);
+});
+
+it("counts as read outside when the conversation its words were written in is gone, for that is no longer known", () => {
+  const fx = boardWorld(), made = ok(fx.runDemand({ person: ANA }, { do: "create", bot: "kiwi", title: "Order shirts", checkAt: 5_000 })), own = ok(fx.runDemand({ person: ANA }, { do: "create", bot: "kiwi", title: "Call Bob", checkAt: 5_000 }));
+  ok(fx.runDemand({ person: OPERATOR, thread: "t-operator", self: "kiwi" }, { do: "update", id: made.id, title: "From the file" }));
+  expect(fx.life.wordsLost(made.id)).toBe(false);
+  fx.life.demands.forgetThread("t-operator");
+  expect(fx.life.wordsFrom(made.id), "no conversation to take it from").toEqual([]);
+  expect([fx.life.wordsLost(made.id), fx.life.wordsLost(own.id)]).toEqual([true, false]);
+  fx.registry.openSession(fx.lines.ana, "t-ana");
+  const owed = fx.prompt.demandBoard({ person: ANA, thread: "t-ana", self: "kiwi" }).text;
+  expect([owed.includes(made.id), owed.includes("From the file"), owed.includes("Call Bob")]).toEqual([true, false, true]);
 });

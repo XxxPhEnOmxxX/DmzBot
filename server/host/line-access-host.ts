@@ -83,20 +83,24 @@ export function createLineAccessHost({ on, lines, places, store, operators, peop
     return work.map(({ botId, groupId }) => ({ bot: (visible.bot(botId) && store.bot(botId)?.name) || null, room: (groupId !== undefined && visible.group(groupId) && store.group(groupId)?.name) || null }));
   }
   const operation = createLineOperation({ registry: lines.registry, linesOf: places.linesOf, sessionsOf: places.sessionsOf, usage });
+  const operates = (person: string, botId: string): boolean => access.operates({ person }, botId);
+  // Someone's own DmzBot is nobody else's to look at, whoever manages the bots.
+  const manages = (auth: RequestAuth, botId: string): boolean => { const bot = store.bot(botId), own = bot && defaultBotPerson(bot); return own ? auth.kind === "session" && personKey(auth.session) === own : mayManageBot(auth, botId); };
+  const person = (auth: RequestAuth): string | null => { const key = auth.kind === "session" ? personKey(auth.session) : null; return key !== null && people.byKey(key)?.state === "active" ? key : null; };
+  const listed = (id: string): boolean => { const bot = store.bot(id); return Boolean(bot && !bot.hidden); };
   const routes: RouteHandler = createWorkLinesRoutes({
     on, stateOf, nameOf, notes, page, operation,
-    operates: (person, botId) => access.operates({ person }, botId),
-    // Someone's own DmzBot is nobody else's to look at, whoever manages the bots.
-    manages(auth, botId) { const bot = store.bot(botId), own = bot && defaultBotPerson(bot); return own ? auth.kind === "session" && personKey(auth.session) === own : mayManageBot(auth, botId); },
+    operates, manages, person,
     nameOfActor(who) {
       const key = who.slice(who.indexOf(":") + 1);
       return (who.startsWith("bot:") ? store.bot(key)?.name : personName(key) ?? people.byKey(key)?.name) || null;
     },
     act, holdOf: ({ id }) => ({ paused: actions.held.holds.paused(id), takenBy: actions.held.holds.takenBy(id) }), personName: (key) => personName(key) ?? "",
-    registry: lines.registry, bot: (id) => { const bot = store.bot(id); return Boolean(bot && !bot.hidden); }, sees,
-    person: (auth) => { const key = auth.kind === "session" ? personKey(auth.session) : null; return key !== null && people.byKey(key)?.state === "active" ? key : null; },
+    registry: lines.registry, bot: listed, sees,
     linesOf: places.linesOf, sessionsOf: places.sessionsOf, handedOn: (person, _line, sessions) => handedOn(person, sessions),
     shows: (person, line) => access.shows({ person }, line), reachLine: access.reachLine,
   });
-  return { access, act, routes, nameOf, notes, page };
+  /** Whom the counts of a bot's work are for: its operators, and who manages it. */
+  const seesCounts = (auth: RequestAuth, botId: string): boolean => { const key = person(auth); return key !== null && listed(botId) && (operates(key, botId) || manages(auth, botId)); };
+  return { access, act, routes, nameOf, notes, page, counted: { sees: seesCounts, usage } };
 }

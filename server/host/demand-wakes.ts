@@ -5,6 +5,7 @@ import type { WakePlace } from "../demands/clock.ts";
 import type { DemandStore } from "../demands/store.ts";
 import { eventOrigin, OUTSIDE, OUTSIDE_EVENT, quoteInNote, type WorkOrigin } from "../peer-provenance.ts";
 import type { BotRecord, Store } from "../store.ts";
+import type { Line } from "../work-lines/lines.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
 
 export interface WakeTurn {
@@ -38,6 +39,9 @@ export interface DemandWakesDeps {
   automationOf(demand: Demand): string | undefined;
   /** The conversations its words were written in (demands/lifecycle.ts). */
   wordsFrom(demand: string): string[];
+  /** What one of them had read cannot be told any more. */
+  wordsLost(demand: string): boolean;
+  markUnknown(thread: string): void;
   /** What one conversation read from outside counts as read in the other. */
   inherit(from: string, to: string): void;
   markOutside(thread: string): void;
@@ -69,6 +73,12 @@ export function createDemandWakes(deps: DemandWakesDeps) {
     const last = threadsOf(demand).find((thread) => openChat(bot.id, thread));
     if (last !== undefined) return { thread: last };
     if (line.origin === "person") return line.ref === null ? null : { thread: deps.conversationOf(line.ref, bot) };
+    return session(bot, line);
+  }
+  /** The open conversation of a line that is neither a person's nor a room's, or a new one. */
+  function session(bot: BotRecord, line: Line): WakePlace | null {
+    const registry = deps.lines.registry();
+    if (!registry) return null;
     const sessions = registry.sessionsOf(line.id).reverse(), open = sessions.find(({ thread, endedAt }) => endedAt === null && openChat(bot.id, thread) && !deps.answers(thread));
     if (open) return { thread: open.thread };
     const before = sessions.map(({ thread }) => store.taskByThread(bot.id, thread)?.openedBy).find((by) => by !== undefined);
@@ -83,7 +93,7 @@ export function createDemandWakes(deps: DemandWakesDeps) {
   function originOf(demand: Demand, room: boolean): WorkOrigin {
     const { origin, person } = demand;
     // Security: what the resource bot brings back is in the words of its person, who may have written them there.
-    const far = deps.wordsFrom(demand.id).some((thread) => deps.fromMessenger(thread)) || deps.handedByMessenger(demand), marked = far ? { messenger: true as const } : {};
+    const far = deps.wordsLost(demand.id) || deps.wordsFrom(demand.id).some((thread) => deps.fromMessenger(thread)) || deps.handedByMessenger(demand), marked = far ? { messenger: true as const } : {};
     if (origin.kind === "routine") return { ...(origin.ref ? { kind: "outside" as const, routine: origin.ref } : OUTSIDE), ...marked };
     if (origin.kind === "outside") return { ...(origin.source === "webhook" ? OUTSIDE_EVENT : OUTSIDE), ...marked };
     const request = quoteInNote(origin.quote || demand.title, 400);
@@ -93,6 +103,7 @@ export function createDemandWakes(deps: DemandWakesDeps) {
 
   return {
     place,
+    session,
     may(demand: Demand): boolean {
       const bot = demand.owner ?? "", line = demand.line === null ? null : deps.lines.registry()?.line(demand.line);
       if (line?.origin === "room") {
@@ -103,13 +114,15 @@ export function createDemandWakes(deps: DemandWakesDeps) {
     },
     /** Resolves once the execution began; what ends it after that is the execution's own to tell. */
     async start(bot: string, at: WakePlace, prompt: string, demands: readonly Demand[]): Promise<void> {
-      const origin = originOf(demands[0]!, at.room !== undefined);
+      // Security: whoever gives out a group's work does it for nobody, so with nobody's authority.
+      const leads = demands[0]!.owner === null, origin = originOf(leads ? { ...demands[0]!, origin: { kind: "outside", source: demands[0]!.origin.source === "webhook" ? "webhook" : "peer" } } : demands[0]!, at.room !== undefined);
       for (const from of new Set(demands.flatMap(({ id }) => deps.wordsFrom(id)))) if (from !== at.thread) deps.inherit(from, at.thread);
+      if (demands.some(({ id }) => deps.wordsLost(id))) deps.markUnknown(at.thread);
       if (eventOrigin(origin)) deps.markOutside(at.thread);
       let begun = false, tell = (): void => {};
       const began = new Promise<void>((resolve) => { tell = () => { begun = true; resolve(); }; });
       const ids = demands.map(({ id }) => id);
-      const automation = deps.automationOf(demands[0]!), person = demands[0]!.person;
+      const automation = leads ? undefined : deps.automationOf(demands[0]!), person = leads ? null : demands[0]!.person;
       const wake: WakeTurn = { ...(automation === undefined ? {} : { automation }), ...(person === null ? {} : { person }), origin, unattended: origin.kind !== "user", take: () => { tell(); return ids.splice(0); }, began: () => tell() };
       const turn = at.room !== undefined ? deps.startRoom(bot, { ...at, room: at.room }, prompt, wake) : deps.startDirect(bot, at, prompt, wake);
       await Promise.race([began, turn]);
