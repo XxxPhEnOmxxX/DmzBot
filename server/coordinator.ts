@@ -244,6 +244,11 @@ export interface Coordinator {
   /** `only`: of the work there, what this stop reaches; all of it when absent. */
   cancelRoom(groupId: string, threadId?: string, reason?: string, status?: "failed" | "cancelled", only?: (id: string) => boolean): void;
   cancelDirect(threadId: string, reason?: string): void;
+  /** These conversations are being deleted: what they wait for is stopped. Returns where work of another bot was. */
+  stopWaitedFor(threadIds: readonly string[]): { botId: string; threadId: string }[];
+  /** Stops the same, and no record of what ran keeps their words or their ids. Throws when it cannot, and then they must
+   * not be deleted. */
+  forgetThreads(threadIds: readonly string[]): { botId: string; threadId: string }[];
   /** besidesQuestions: leave out work parked on a question or a card for the person. */
   activeDirect(threadId: string, besidesQuestions?: boolean): boolean;
   assignerOf(threadId: string): HandoffView | undefined;

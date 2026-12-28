@@ -19,7 +19,8 @@ export interface TelegramServer {
   close(): Promise<void>;
 }
 
-export async function startTelegram(token: string): Promise<TelegramServer> {
+/** `groups`: the connection takes part in groups, which it does not as it ships. */
+export async function startTelegram(token: string, { groups = false }: { groups?: boolean } = {}): Promise<TelegramServer> {
   const fake = createFakeTelegram({ token, pollMs: 300 });
   let trap: { at: Death; method: string; when(asked: Record<string, unknown>, answered: unknown): boolean; sprung(): void } | null = null, dead = false;
   const server = createServer((req, res) => void (async () => {
@@ -50,7 +51,7 @@ export async function startTelegram(token: string): Promise<TelegramServer> {
   const hooks = pathToFileURL(`${import.meta.dirname}/telegram-hooks.mjs`).href;
   return {
     fake,
-    env: { NODE_OPTIONS: `--import=${hooks}`, DMZ_TEST_TELEGRAM: `http://127.0.0.1:${(server.address() as AddressInfo).port}` },
+    env: { NODE_OPTIONS: `--import=${hooks}`, DMZ_TEST_TELEGRAM: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, ...(groups ? { DMZ_TEST_TELEGRAM_GROUPS: "1" } : {}) },
     dies: (at, method, when) => new Promise((sprung) => { trap = { at, method, when, sprung }; }),
     close: () => new Promise((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }),
   };

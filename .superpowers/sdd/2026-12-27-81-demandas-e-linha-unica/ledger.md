@@ -243,3 +243,10 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Filha cancelada ou aberta não marca a original:** nada dela foi dito ali.
 - **Cuidado com o motor falso:** a resposta da pessoa volta no texto do despertar, então o marcador dela casa também no turno do outro bot. O marcador desse turno vem antes no arquivo de chamadas.
 - **Outros caminhos, por leitura:** trabalho repassado marca nos dois sentidos; a resposta do quadro são palavras da própria pessoa; o cartão é lido por pessoas. Ficam dois casos: `heardIn` (`commands.ts`), quando um operador muda, de outra linha, uma demanda que ainda não teve conversa; e a transferência da 84, que troca a marca `line` por `messenger`.
+
+### Correção: a marca de quem muda uma demanda sem conversa (2026-12-28)
+
+- **Defeito achado na revisão da marca:** quem opera o bot muda, de outra linha, uma demanda que ainda não teve conversa. Não havia para onde passar a marca do que ele tinha lido, e ela se perdia.
+- **Tabela nova `demand_heard`**, só acréscimo: guarda a conversa em que as palavras foram escritas. Fica fora de `demand_runs`, que decide onde a demanda acorda, o que conta como trabalho e o que sai com a conversa.
+- **`writtenIn`** junta as duas. Usam: o despertar e o `read` (por `wordsFrom`), o título no quadro do prompt e a guarda do que sobe ao bot de recurso.
+- **Limite:** a tabela guarda qual conversa, não o que ela leu. Se a pessoa apagar essa conversa ou começar do zero nela antes de a demanda acordar, a marca se perde.
