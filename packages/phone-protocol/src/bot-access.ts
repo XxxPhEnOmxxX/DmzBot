@@ -37,6 +37,12 @@ export interface BotAccessFields {
   settingsOnly?: true;
 }
 
+/** What a bot is set up with: sent only to who may edit it, which who manages it always may (2026-12-27-87). A
+ * conversation's own `alwaysAllow` is a copy of its bot's list, and goes with it. */
+export const CONFIG_ONLY_FIELDS = [
+  "soul", "soulHash", "soulDrift", "cwd", "alwaysAllow", "mcpServers", "connectorTools", "connectorScopes", "toolScope", "toolsOff", "toolsOn", "capabilityProfile",
+] as const;
+
 export const levelRank = (level: BotAccessLevel | undefined): number => BOT_ACCESS_LEVELS.indexOf(level ?? "none");
 export const atLeast = (level: BotAccessLevel | undefined, wanted: BotAccessLevel): boolean => levelRank(level) >= levelRank(wanted);
 export const higherLevel = (a: BotAccessLevel, b: BotAccessLevel): BotAccessLevel => (atLeast(a, b) ? a : b);
