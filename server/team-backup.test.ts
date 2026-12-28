@@ -87,6 +87,18 @@ describe("additive portable team backups", () => {
     expect(warnings.join(" ")).not.toContain("Therapy");
   });
 
+  it("gives back waiting for its author a routine whose words nobody confirmed", () => {
+    const { store, routines, scout } = fixture();
+    const { id } = routines.create({ name: "Far", prompt: "x", botId: scout.id, enabled: true, schedule: { type: "daily", time: "09:00", weekdays: [1] } });
+    const marked = routines.listRoutines().map((routine) => (routine.id === id ? { ...routine, unconfirmed: true as const } : routine));
+    const backup = parseTeamBackup(JSON.parse(JSON.stringify(createTeamBackup(store, marked, "Marked"))));
+    expect(backup.routines.filter((routine) => routine.unconfirmed).map(({ name }) => name)).toEqual(["Far"]);
+    const create = vi.spyOn(routines, "create");
+    importTeamBackup(store, routines, backup, selection(), { author: { person: "ana" } });
+    expect(create.mock.calls.map(([made, , by]) => [made.name, by?.unconfirmed])).toContainEqual(["Far", true]);
+    expect(create.mock.calls.filter(([, , by]) => by?.unconfirmed)).toHaveLength(1);
+  });
+
   it("keeps every bot a routine runs for through a backup", () => {
     const { store, routines, chief, scout } = fixture();
     routines.create({ name: "Sweep", prompt: "Sweep", botId: chief.id, botIds: [chief.id, scout.id], enabled: true, schedule: { type: "daily", time: "09:00", weekdays: [1] } });
