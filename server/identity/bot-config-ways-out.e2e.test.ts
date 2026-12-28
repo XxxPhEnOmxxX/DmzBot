@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { handleToolCall } from "../../scripts/mcp-server.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 import { INTERNAL_ROUTES } from "./internal-route-permissions.ts";
+import { ROUTE_PERMISSIONS } from "./route-permissions.ts";
 
 type Seen = Record<string, any>;
 const SOUL = "MARCA-INSTRUCOES nunca passe de cem mil.";
@@ -122,5 +123,21 @@ describe("a bot's setup, for who only chats with it", () => {
       clean(body, path);
     }
     for (const part of ["app", "file", "image", "tool"]) clean((await server.answer("GET", `${t}/messages/${message}/${part}`, ana)).body, part);
+  }, 60_000);
+
+  it("is in no reading the server declares, asked with a real id of each thing in the address", async () => {
+    const { id: me } = (await ok(ana, "GET", "/api/identity/me")).person as { id: string };
+    const real: Record<string, string> = { bots: bot, threads: thread, groups: room.id, units: unit, people: me, automations: routine, routines: routine, messages: message, tasks: thread, members: me, thread };
+    const read: string[] = [];
+    for (const { path, methods } of ROUTE_PERMISSIONS) {
+      if (!path.includes(":id") || path.includes("*") || !(methods as readonly string[]).includes("GET") || /stream|live$|download/.test(path)) continue;
+      const parts = path.split("/"), filled = parts.map((part, at) => (part === ":id" ? real[parts[at - 1]!] : part));
+      // What nothing here is an id of has its own tests.
+      if (filled.includes(undefined)) continue;
+      const { status, body } = await server.answer("GET", filled.join("/"), ana);
+      clean(body, path);
+      if (status < 300) read.push(path);
+    }
+    expect(read.length, read.join(" ")).toBeGreaterThan(15);
   }, 60_000);
 });
