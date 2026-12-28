@@ -2,6 +2,8 @@
 import type { VisibleSet } from "../bot-visibility.ts";
 import { atLeast } from "../../shared/bot-access.ts";
 import { defaultBotPerson } from "../../shared/default-bot.ts";
+import { audienceMember, type Audience } from "../audience.ts";
+import type { GroupRule } from "../demands/assign.ts";
 import { createDemandCommands } from "../demands/commands.ts";
 import { createDemandPrompt } from "../demands/prompt.ts";
 import { createDemandView, type DemandBot } from "../demands/view.ts";
@@ -14,6 +16,8 @@ import type { RouteHandler } from "../routes/table.ts";
 import { createDemandsRoutes } from "../routes/demands.ts";
 import type { BotRecord, Store } from "../store.ts";
 import type { LineAccess } from "../work-lines/access.ts";
+import type { SeenValues } from "../work-lines/key-guard.ts";
+import { createDemandGroups } from "./demand-groups.ts";
 import type { DemandsHost } from "./demands-host.ts";
 import type { FrontDemands } from "./line-front.ts";
 import type { LinePlaces } from "./line-places.ts";
@@ -22,7 +26,11 @@ import type { WorkLinesHost } from "./work-lines-host.ts";
 
 export interface DemandBoardHostDeps {
   on(): boolean;
-  demands: Pick<DemandsHost, "life" | "asks" | "authorize" | "onChange">;
+  demands: Pick<DemandsHost, "life" | "asks" | "authorize" | "onChange" | "onUnassigned" | "lead" | "held">;
+  /** How a group gives out what it is asked (identity/unit-work.ts). */
+  rule(unit: string): GroupRule;
+  seen(thread: string): SeenValues | null;
+  audienceOf(threadId: string): Audience;
   lines: Pick<WorkLinesHost, "registry">;
   places: Pick<LinePlaces, "ofThread">;
   access: LineAccess;
@@ -80,6 +88,7 @@ export function createDemandBoardHost(deps: DemandBoardHostDeps): RouteHandler {
       return [...found];
     },
     leadsHere(bot, thread) { const unit = store.groupByThread(thread)?.unitId; return unit !== undefined && leads(bot, unit) ? unit : null; },
+    privateTo: (thread, person) => audienceMember(deps.audienceOf(thread)) === person,
     personName: (key) => deps.personName(key) ?? "", asks: demands.asks,
   });
   const commands = createDemandCommands({
@@ -91,6 +100,12 @@ export function createDemandBoardHost(deps: DemandBoardHostDeps): RouteHandler {
     wordsOf: (thread, person, since) => store.messagesFor(thread).flatMap((message) => { const by = message.kind === "text" && message.at >= since ? personOrigin([message]) : null; return by?.kind === "person" && by.person === person && message.text ? [message.text] : []; }),
     stop(bot, thread, person) { deps.stopThread(bot, thread, person).catch((error: unknown) => { console.error(`demands: a cancelled one's turn was not stopped (${error instanceof Error ? error.name : "error"})`); }); },
   });
+  const groups = createDemandGroups({
+    life, lines, demands, give: commands.give, rule: deps.rule, uses, seen: deps.seen,
+    leaderOf: (unit) => { const bot = org.read().coordinators.get(unit); return bot !== undefined && leads(bot, unit) ? bot : null; },
+    bots: () => store.bots.flatMap((bot) => { const one = botOf(bot); return one ? [{ id: bot.id, ...one }] : []; }),
+  });
+  demands.onUnassigned(groups.due);
   const prompt = createDemandPrompt({ view, life, clean: (demand, thread) => thread !== undefined && life.demands.threadsOf(demand).every((from) => deps.taint.covers(thread, from)) });
   deps.front({
     demandBoard: prompt.demandBoard,

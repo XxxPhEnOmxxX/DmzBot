@@ -5,6 +5,7 @@
 import type { Demand, DemandActor, DemandAsk, DemandDetail, DemandOpened, DemandOutline, DemandParty, DemandRequester, DemandRow, DemandSeen, DemandsPage } from "../../shared/demands.ts";
 import { isFollowed } from "../../shared/demands.ts";
 import type { Asker, LineAccess } from "../work-lines/access.ts";
+import { byUrgency } from "./rules.ts";
 import type { DemandFilter, DemandStore } from "./store.ts";
 
 export const DEMANDS_PAGE = 50;
@@ -27,6 +28,8 @@ export interface DemandViewDeps {
   group(person: string, unit: string): "manages" | "member" | null;
   /** The group and the living ones below it. */
   below(unit: string): string[];
+  /** Whether nobody but this person reads this conversation. */
+  privateTo(thread: string, person: string): boolean;
   /** The group whose room this conversation is of, when this bot leads it. */
   leadsHere(bot: string, thread: string): string | null;
   personName(key: string): string;
@@ -54,8 +57,16 @@ export function createDemandView(deps: DemandViewDeps) {
     return led !== null && (unit === led || (has !== null && has.personal === null && has.unit === led));
   }
 
+  /** Security: a person's own bot tells them what is theirs with any bot, in a conversation that only they read. */
+  function ownBotOf({ self, bot, thread, person }: DemandAsker): string | null {
+    return self !== undefined && bot === undefined && thread !== undefined && person !== undefined && deps.bot(self)?.personal === person && deps.privateTo(thread, person) ? person : null;
+  }
+
   function reading(who: DemandAsker, demand: Demand): "own" | "operator" | "outline" | null {
-    const { owner, line, unit } = demand, person = atScreen(who), bot = owner === null ? null : deps.bot(owner);
+    const { owner, line, unit } = demand, mine = who.self !== owner ? ownBotOf(who) : null;
+    // As they would read it on their own board, and nothing of who only happens to operate that bot.
+    if (mine !== null && (askedBy(demand) === mine || demand.person === mine)) { const as = reading({ person: mine }, demand); return as === "operator" ? "outline" : as; }
+    const person = atScreen(who), bot = owner === null ? null : deps.bot(owner);
     if (owner === null || line === null) {
       if (person !== undefined) return askedBy(demand) === person ? "own" : unit !== null && deps.group(person, unit) !== null ? "outline" : null;
       return who.self !== undefined && who.bot === undefined && unit !== null && (deps.bot(who.self)?.unit === unit || ledHere(who, demand)) ? "outline" : null;
@@ -117,6 +128,8 @@ export function createDemandView(deps: DemandViewDeps) {
       if (self === undefined) return [];
       const led = thread === undefined || who.bot !== undefined ? null : deps.leadsHere(self, thread), own = { open: true, owner: self } as const;
       const all = led === null ? demands.list(own) : demands.list({ open: true, among: { units: [led], bots: [self, ...deps.bots().filter(({ id, unit, personal }) => id !== self && personal === null && unit === led).map(({ id }) => id)] } });
+      const mine = ownBotOf(who);
+      if (mine !== null) all.push(...demands.list({ open: true, person: mine }).filter(({ owner }) => owner !== self)), all.sort(byUrgency);
       return all.flatMap((demand) => { const seen = listed(who, demand); return seen ? [{ demand, seen }] : []; });
     },
     /** Null: no such board for them. `closed`: what ended, in place of what is open. */

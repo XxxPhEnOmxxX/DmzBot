@@ -118,6 +118,21 @@ describe("whose turn it is", () => {
     }
   });
 
+  it("is nobody's when a leader gives out what a group was asked, whoever asked, and marked when it came from outside", async () => {
+    for (const from of ["person", "outside"] as const) {
+      const marked: string[] = [], fx = world({ markOutside: (thread) => { marked.push(thread); } }), registry = fx.lines.registry()!;
+      const line = registry.lineFor({ bot: "kiwi", origin: "group", source: "demands:give-out", ref: KEYED }), at = fx.wakes.session({ id: "kiwi", name: "Kiwi" } as never, line)!;
+      expect(fx.tasks.get(at.thread)).toMatchObject({ openedBy: { kind: "channel" } });
+      const asked = fx.open(line.id, from === "outside" ? { origin: { kind: "outside", source: "webhook" } } : {}, "t-read");
+      await fx.wakes.start("kiwi", at, "wake", [{ ...asked, owner: null, line: null }]);
+      const wake = fx.direct[0]![3] as { origin: { kind: string }; person?: string; unattended: boolean };
+      expect([wake.origin.kind, wake.unattended, wake.person], from).toEqual(["outside", true, undefined]);
+      expect(JSON.stringify(wake.origin)).not.toContain(ANA);
+      expect(marked).toEqual(from === "outside" ? [at.thread] : []);
+      expect(fx.inherited, "what was read where it was written goes with it").toEqual([["t-read", at.thread]]);
+    }
+  });
+
   it("is nobody's in a room, where others write too", async () => {
     const fx = world(), [, , , wake] = await started(fx, fx.open(fx.line("room", "g-1")), "r-1", "g-1");
     expect((wake as { origin: object }).origin).toEqual({ kind: "user", request: "Order shirts" });

@@ -1,6 +1,6 @@
 // The demands of this server's work (demands/lifecycle.ts): whose line each is owed in, whom it is for, and what ends or
 // goes with it. Nothing is opened nor written while the single line is off.
-import type { RootLine } from "../../shared/demands.ts";
+import type { Demand, RootLine } from "../../shared/demands.ts";
 import type { FollowUps } from "../../shared/follow-ups.ts";
 import type { GroupGoalRunStatus } from "../../shared/group-goal-run.ts";
 import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../../shared/bot-limit.ts";
@@ -19,6 +19,7 @@ import { createDemandWakes, type DemandWakesDeps } from "./demand-wakes.ts";
 import type { MandateHost } from "./mandate.ts";
 import type { EventChannelThreads } from "./event-channel-thread.ts";
 import type { createTurnActors } from "./turn-actor.ts";
+import type { Line } from "../work-lines/lines.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
 
 export interface DemandsHostDeps {
@@ -69,7 +70,7 @@ const NOBODY: ReadonlySet<string> = new Set([CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY
 const known = (person: string | null): person is string => person !== null && PERSON.test(person) && !NOBODY.has(person);
 
 export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn, writing, active, runFor, workDone, wakes, followUps, quietUntil, raises, authority: gate }: DemandsHostDeps) {
-  let life: DemandLifecycle | undefined, clock: DemandClock | undefined, runs: RuntimeStore | undefined, turn: ReturnType<typeof createDemandWakes> | undefined, heard: (() => void) | undefined;
+  let life: DemandLifecycle | undefined, clock: DemandClock | undefined, runs: RuntimeStore | undefined, turn: ReturnType<typeof createDemandWakes> | undefined, heard: (() => void) | undefined, giveOut: ((demand: Demand) => Promise<void>) | undefined;
   const authority: DemandAuthority | undefined = on && gate ? createDemandAuthority({
     life: () => life, rootOf: (run) => runs?.get(run)?.rootId, sourceOf: (line) => lines.registry()?.line(line)?.source || null,
     automation: gate.automation, woken: gate.woken, may: (demand) => turn?.may(demand) === true, mandates: gate.mandates,
@@ -141,7 +142,7 @@ export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn
     clock = createDemandClock({
       demands, free, why, nextAsk, postpone, told: toldFromAbove, stop: halt,
       oneAtATime: ({ id }) => { const thread = demands.threadsOf(id)[0]; return thread !== undefined && wakes.answersByMessenger?.(thread) === true; },
-      failed: wakeFailed, now: Date.now, held: wakes.held, heldLine: wakes.heldLine, busy: wakes.busy, full: wakes.full,
+      unassigned: async (demand) => { await giveOut?.(demand); }, failed: wakeFailed, now: Date.now, held: wakes.held, heldLine: wakes.heldLine, busy: wakes.busy, full: wakes.full,
       may: wake.may, place: wake.place, start: wake.start, ...(authority ? { answers: authority.answers, heard: authority.heard } : {}), waiting: ({ id, line }, { thread }) => { noteWorkWaiting(id, { thread, line }); },
       waits: (error) => WAITS.has(String((error as { code?: unknown } | null)?.code)), log: (line) => { console.error(`demands: ${line}`); },
     });
@@ -158,6 +159,22 @@ export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn
     /** For the boards (demand-board-host.ts). Undefined with the single line off. */
     life: (): DemandLifecycle | undefined => life,
     onChange(listener: () => void): void { heard = listener; },
+    /** What a group was asked goes to whoever says who does it (demand-groups.ts). */
+    onUnassigned(give: (demand: Demand) => Promise<void>): void { giveOut = give; },
+    held: (bot: string): boolean => wakes?.held(bot) === true,
+    /** Wakes whoever leads a group, in a conversation of this line. True once the turn began, null while the bot or its
+     * conversation is busy, false when it cannot be. */
+    async lead(bot: string, line: Line, prompt: string, demand: Demand): Promise<boolean | null> {
+      const record = wakes?.store.bot(bot);
+      if (!wakes || !turn || !record || wakes.held(bot) || wakes.heldLine(line.id) !== null) return false;
+      const place = turn.session(record, line);
+      if (!place) return false;
+      if (wakes.busy(bot, place)) return null;
+      if (wakes.full(bot, place)) { noteWorkWaiting(demand.id, { thread: place.thread, line: line.id }); return null; }
+      try { await turn.start(bot, place, prompt, [demand]); return true; } catch (error) {
+        return WAITS.has(String((error as { code?: unknown } | null)?.code)) ? null : false;
+      }
+    },
     asks: (demand: string, person: string): ReturnType<DemandAuthority["asks"]> => authority?.asks(demand, person) ?? [],
     runChanged: (run: RoutineRun): void => { life?.runChanged(run); },
     subjectClosed: (threadId: string, event: string): void => { life?.subjectClosed(threadId, event); },

@@ -233,3 +233,16 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Filha cancelada ou aberta não marca a original:** nada dela foi dito ali.
 - **Cuidado com o motor falso:** a resposta da pessoa volta no texto do despertar, então o marcador dela casa também no turno do outro bot. O marcador desse turno vem antes no arquivo de chamadas.
 - **Outros caminhos, por leitura:** trabalho repassado marca nos dois sentidos; a resposta do quadro são palavras da própria pessoa; o cartão é lido por pessoas. Ficam dois casos: `heardIn` (`commands.ts`), quando um operador muda, de outra linha, uma demanda que ainda não teve conversa; e a transferência da 84, que troca a marca `line` por `messenger`.
+
+### P13 — Demanda de grupo e quadro da pessoa (2026-12-28)
+
+- **Sessão do líder:** linha de origem `group` com fonte própria (`demands:give-out`), uma por demanda, fechada sem mecanismo novo. Provado em servidor real com quem só conversa com o bot, quem administra bots, o dono do servidor e quem opera: listas, mensagens, exportação da conversa, memória, busca, avisos, Studio e fluxo de eventos. Contraprova: com origem `item`, quem conversa com o líder passa a ler.
+- **O servidor recusa as outras ferramentas nessa sessão**, na porta das rotas internas (`internal-turn-gate.ts`). Passam a leitura, o transporte do motor e, de `demands`, `list`, `read`, `assign` e `take`. As ferramentas do próprio motor (arquivos, terminal) não passam por ali.
+- **O líder tem uma chance:** o evento `woken` da demanda diz que ele já foi chamado; reabrir dá outra. Líder pausado, a regra decide na hora; ocupado, espera.
+- **O turno do líder não é execução da demanda**, então o fim dele não a fecha.
+- **Demanda sem pessoa** ganha linha fechada própria com o novo dono. Antes a atribuição era recusada (`unreachable`); o teste da rota mudou.
+- **Pedido ao grupo desperta na hora.** O e2e achou que ele esperava 24 h.
+- **Sem bot apto,** segue vencida e o relógio tenta de novo na próxima rodada; não foi preciso ouvir a mudança do grupo.
+- **`create` só aceita quem é do grupo ou responde por ele,** então não há demanda de pessoa de fora por esse caminho.
+- **Marca de leitura de fora:** provada em servidor real da conversa de origem ao líder e dele a quem recebe. Trabalho repassado, ida e volta, também com a chave ligada (`turn-taint.e2e`).
+- **Pendente:** `heardIn` perde a marca quando um operador muda, de outra linha, uma demanda sem conversa. Teste vermelho escrito; espera a vez em `demands/store.ts`, depois das contagens.

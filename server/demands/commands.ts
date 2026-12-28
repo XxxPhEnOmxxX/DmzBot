@@ -9,6 +9,7 @@ import type { Line, NamedKey } from "../work-lines/lines.ts";
 import type { DemandLifecycle } from "./lifecycle.ts";
 import { canLink } from "./links.ts";
 import { saysLiterally } from "./quoted.ts";
+import { groupWorkKey } from "./group-line.ts";
 import { close, DEFAULT_CHECK_MS } from "./rules.ts";
 import { DemandConflictError } from "./store.ts";
 import type { DemandAsker, DemandView } from "./view.ts";
@@ -144,7 +145,7 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
   function lineWith(bot: string, demand: Demand): string | null {
     const from = demand.line === null ? null : deps.line(demand.line), person = personOf(demand);
     if (from && from.origin !== "person" && from.origin !== "room") return deps.lineFor({ bot, origin: from.origin, source: from.source, ref: from.ref, ...(from.label === null ? {} : { label: from.label }) }).id;
-    return person === null ? null : deps.lineFor({ bot, origin: "person", source: "", ref: person }).id;
+    return person === null ? (demand.line === null ? deps.lineFor(groupWorkKey(bot, demand)).id : null) : deps.lineFor({ bot, origin: "person", source: "", ref: person }).id;
   }
 
   function create(who: DemandAsker, { title, need = "", bot, unit, owes = "bot", dueAt, checkAt, urgent = false }: DemandCommand & { do: "create" }): Demand {
@@ -160,8 +161,8 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
     const from = screen !== undefined ? { origin: { kind: "person", source: "chat", quote: name } as const, rootLine: null } : life.cameFrom(who.thread!) ?? refuse("missing");
     const input: NewDemand = {
       ...from, line: line?.id ?? null, owner: line === null ? null : bot ?? self!, unit: unit ?? null, requester: by.kind === "server" ? refuse("missing") : by, owes, person,
-      title: name, need: said(need, DEMAND_LIMITS.need), label: clip(line?.label ?? "", DEMAND_LIMITS.label), status: line === null ? "unassigned" : owes === "bot" ? "active" : "waiting", reason: null, urgent,
-      dueAt: dueAt ?? null, nextCheckAt: checkAt === undefined && screen !== undefined && line !== null && owes === "bot" ? now() : later(checkAt), asked: 0, askedAt: null, idleWakes: 0, quote: screen !== undefined ? name : "", evidence: "",
+      title: name, need: said(need, DEMAND_LIMITS.need), label: clip((line ?? (screen === undefined ? deps.ofThread(who.thread!, self!) : null))?.label ?? "", DEMAND_LIMITS.label), status: line === null ? "unassigned" : owes === "bot" ? "active" : "waiting", reason: null, urgent,
+      dueAt: dueAt ?? null, nextCheckAt: checkAt === undefined && (line === null || (screen !== undefined && owes === "bot")) ? now() : later(checkAt), asked: 0, askedAt: null, idleWakes: 0, quote: screen !== undefined ? name : "", evidence: "",
     };
     const made = kept(who, null, write.make(input, by));
     heardIn(who, made);
@@ -248,7 +249,7 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
   function reopen(who: DemandAsker, demand: Demand): Demand {
     entered(who, demand);
     const free = demand.owner === null, woken = !free && who.self === undefined;
-    return kept(who, demand, write.change(demand, { ...TO_THE_BOT, ...(free ? { status: "unassigned" as const } : {}), nextCheckAt: woken ? now() : later(undefined) }, "reopened", actorOf(who), woken ? "resumed" : undefined));
+    return kept(who, demand, write.change(demand, { ...TO_THE_BOT, ...(free ? { status: "unassigned" as const } : {}), nextCheckAt: woken || free ? now() : later(undefined) }, "reopened", actorOf(who), woken ? "resumed" : undefined));
   }
 
   function undo(who: DemandAsker, demand: Demand): Demand {
@@ -303,6 +304,11 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
         if (error instanceof DemandConflictError) return { ok: false, refused: "changed" };
         throw error;
       }
+    },
+    /** By the group's own rule (assign.ts), which asks nobody. */
+    give(demand: Demand, bot: string): void {
+      const line = lineWith(bot, demand);
+      if (line !== null) write.together(() => write.change(demand, { ...TO_THE_BOT, owner: bot, line, nextCheckAt: now() }, "assigned", { kind: "server" }, "edited"));
     },
     /** What they may do with it now, for a screen to offer. */
     may: (who: DemandAsker, demand: Demand): DemandAction[] => DEMAND_ACTIONS.filter((action) => against(who, demand, action) === null),
