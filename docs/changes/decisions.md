@@ -2587,6 +2587,7 @@ O PR #22 usou 2026-12-12-22 para os idiomas da interface. A futura identidade in
   - a ordem dos bots pedida na conversa passa a ser a de quem pediu;
   - `xResearch` segue em `bots.manage`, por gastar chave paga da empresa;
   - não mudam: modo de aprovação, pasta, computador e `autoStartVps` (`bots.trust`), departamentos e apagar bot pela conversa (Q196).
+- **Substituída em parte em 2026-12-28:** o dono continua mudando esses campos, mas não abre além do limite posto por quem gerencia o bot, e não acrescenta exceções a um perfil de capacidades posto por quem gerencia ([2026-12-28-04](registro/2026-12-28-04.md)).
 
 <a id="cli-e-avisos-do-chief"></a>
 

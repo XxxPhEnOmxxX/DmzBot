@@ -257,7 +257,8 @@ describe("a bot's configuration beside its routes", () => {
     expect(await flip("github", true, ["ca_9"])).toMatchObject({ apps: { github: "read" }, accounts: { gmail: ["ca_1"], github: ["ca_9"] } });
     // What was before is the server's to say, not the request's.
     await set({ connectorScopes: { apps: {}, off: { discord: { level: "write" }, gmail: { level: "write" } } } });
-    expect(await flip("discord", true)).toMatchObject({ apps: { discord: "read" } });
+    expect((await send(root, "PATCH", `/api/bots/${bot.id}`, appSwitchPatch(await sent(), connected, "discord", true))).body, "nor does it stand for the accounts").toMatchObject({ errorKey: "serverError.bot.pickAccounts" });
+    expect(await flip("discord", true, ["ca_7"])).toMatchObject({ apps: { discord: "read" }, accounts: { discord: ["ca_7"] } });
     expect(await flip("gmail", true)).toMatchObject({ apps: { gmail: "read" }, accounts: { gmail: ["ca_1"] } });
     // A bot nobody limited had everything.
     await set({ connectorScopes: null });
