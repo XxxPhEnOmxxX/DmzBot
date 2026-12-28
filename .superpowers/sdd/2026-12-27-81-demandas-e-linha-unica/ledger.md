@@ -146,3 +146,5 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Título** é o nome da automação, nunca o texto dela, que pode trazer conteúdo de evento. **Rótulo** só o da configuração do canal; rotina fica sem.
 - **Fim do assunto:** só o evento que o fluxo manda fechar fecha as demandas, com o tipo do evento como evidência. Vencer por falta de movimento, apagar o canal e passar a outro bot não fecham. O tipo fica na coluna nova `ended_by` de `conversations`, gravada junto com o fim, para uma parada no meio não o perder.
 - **O relógio** não junta num turno execuções que têm conversa própria.
+- **Turno cortado por reinício** (achado da exec-82a no P3): a execução recomeçada vinha com outro texto e abria uma segunda demanda; a primeira e a sessão ficavam abertas. Acontecia no canal e na rotina. Agora continua a da mesma execução; provado em `demands-restart.e2e.test.ts`, vermelho na `main` pura.
+- **Instabilidade anterior ao P9:** `event-channel-wake.e2e.test.ts:368` falhou 1 vez em 3 na `main` pura e 1 em 3 aqui. A conversa do assunto encerra 1 s depois da demanda, e o teste posta o aviso seguinte nessa janela.
