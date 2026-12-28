@@ -12,6 +12,7 @@ import type { Demand, NewDemand } from "../shared/demands.ts";
 import { openDemands } from "./demands/store.ts";
 import { createMessengers } from "./identity/messengers.ts";
 import { createOrg } from "./identity/org.ts";
+import { reachOf } from "./messengers/blocks.ts";
 import { openMessengers } from "./messengers/db.ts";
 import { readSeal } from "./messengers/seal.ts";
 import { sealSender } from "./messengers/sender.ts";
@@ -131,7 +132,7 @@ it("asks again by the messenger the person wrote by, but not one who asked there
     const like = files.demands();
     await server.restart((dir) => {
       const messengers = openMessengers(dir);
-      try { messengers.db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES (?, ?, 'asked', NULL, ?)").run(channel, readSeal(dir)!.refOf("simulated", "rui-phone"), Date.now()); } finally { messengers.close(); }
+      try { messengers.db.prepare("INSERT INTO stops (scope, ref, at) VALUES (?, ?, ?)").run(reachOf({ kind: "simulated", owner: null }), readSeal(dir)!.refOf("simulated", "rui-phone"), Date.now()); } finally { messengers.close(); }
       files.noQuiet(...like.map(({ person }) => person!));
       for (const one of like) files.owe(one, 1);
     });
