@@ -292,7 +292,11 @@ Nenhuma rota nova. Conectar usa `POST /api/messengers/:id/connect`, com as permi
 - **Em uso:** “Este bot já está ligado a outro sistema. Crie um bot só para o DmzBot.”
 - **Tipo não aceito,** a quem escreveu: “Ainda não consigo ler este tipo de mensagem. Pode escrever ou mandar como arquivo?”
 
-O campo do token nunca volta preenchido.
+O campo do token nunca volta preenchido. Os textos do modal ficam em `messengers.kind.<tipo>.<parte>` (`name`, `how`, `note`, `connected`, `field.<campo>`, `refused.<motivo>`), para o modal da 87 achá-los pelo tipo e pelos campos que `kinds` declara, sem conhecer serviço nenhum.
+
+**Fechar com um envio no ar.** Ao desligar o canal ou parar o servidor, a leitura para na hora e nada novo sai, mas a mensagem que já está a caminho tem até 3 segundos para terminar. Cortada, ninguém saberia se chegou, e o núcleo a mandaria de novo.
+
+**Arquivo que não vem.** Se o Telegram recusa de vez um arquivo (400), a conexão diz isso ao núcleo, que segue sem ele. Sem essa distinção, o núcleo tentaria por três minutos e seguraria as mensagens seguintes da pessoa.
 
 ## Segurança e operação
 
