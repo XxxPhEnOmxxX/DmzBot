@@ -25,6 +25,10 @@ export type { BotVisibility };
 export interface ThreadAudiences {
   of(threadId: string): Audience | undefined;
   person: string | null;
+  /** Whose the work done there is: another line's, for what was handed on from it. */
+  source?(threadId: string): Audience;
+  /** The lines whose work a subject's line has some of. */
+  roots?(subject: string): string[];
   /** The bot a subject's line is of; undefined when a conversation names the subject. */
   subjectBot?(subject: string): string | undefined;
   /** What a subject's line is of; undefined as above. */
@@ -411,6 +415,9 @@ export class VisibleSet {
   private audienceShows(threadId: string, ofBot = false): boolean {
     const audience = this.audiences?.of(threadId);
     if (audience === undefined) return true;
+    // What was handed on from a line is read by who reads that one too.
+    const source = this.audiences!.source?.(threadId) ?? audience;
+    if (source !== audience && !this.includedIn(source, ofBot)) return false;
     const person = this.audiences!.person;
     return this.includedIn(audience, ofBot) || (audience !== LOST_PERSON && audienceSubject(audience) === null && person !== null && this.audiences!.readers?.(threadId)?.includes(person) === true);
   }
@@ -420,9 +427,11 @@ export class VisibleSet {
     return audienceIncludes(audience, { admin: this.viewer.kind === "all", person: this.audiences?.person ?? null, seesRoom: (groupId) => this.group(groupId), usesSubject: (id) => this.usesSubject(id) });
   }
 
-  /** Whether something of a bot kept for one audience, and tied to no one conversation, is the viewer's to see. */
-  seesAudience(botId: string, audience: Audience): boolean {
-    return this.everything || (this.reads(botId) && this.includedIn(audience, true));
+  /** Whether something of a bot kept for one audience, and tied to no one conversation, is the viewer's to see. `whole` false: whether
+   * any of it may be, for who asks of each conversation after. */
+  seesAudience(botId: string, audience: Audience, whole = true): boolean {
+    const subject = whole ? audienceSubject(audience) : null;
+    return this.everything || (this.reads(botId) && this.includedIn(audience, true) && (subject === null || (this.audiences?.roots?.(subject) ?? []).every((root) => this.usesSubject(root))));
   }
 
   private indexedOwner(threadId: string): ThreadOwner | undefined {

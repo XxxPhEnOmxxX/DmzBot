@@ -202,13 +202,18 @@ describe("work handed on from a line", () => {
     expect(lines.sessionsFrom(first.id)).toEqual([{ thread: "chat", line: null, work: "work-3" }]);
   });
 
-  it("names the lines that hold nothing but what came from one, whose memory goes with it", () => {
-    const lines = open(), first = lines.startSession({ bot: "b1", origin: "item", source: "orders", ref: ref("order 1") }, "t1");
-    const only = lines.startSession({ bot: "b2", origin: "item", source: "orders", ref: ref("order 1") }, "t2", undefined, first.id);
-    const mixed = lines.startSession({ bot: "b3", origin: "item", source: "orders", ref: ref("order 1") }, "t3", undefined, first.id);
-    lines.openSession(mixed.id, "t4");
-    expect(lines.onlyFrom(first.id)).toEqual([only.id]);
-    expect([lines.rootsOf(only.id), lines.rootsOf(mixed.id), lines.rootsOf(first.id)]).toEqual([[first.id], [first.id], []]);
+  it("names, once it is gone, the lines that hold nothing but what came from lines that are gone, whose memory goes with it", () => {
+    const lines = open(), item = (bot: string) => ({ bot, origin: "item" as const, source: "orders", ref: ref("order 1") });
+    const first = lines.startSession(item("b1"), "t1"), second = lines.startSession(item("b5"), "t5");
+    const only = lines.startSession(item("b2"), "t2", undefined, first.id), mixed = lines.startSession(item("b3"), "t3", undefined, first.id), both = lines.startSession(item("b4"), "t4", undefined, first.id);
+    lines.openSession(mixed.id, "t3b");
+    lines.openSession(both.id, "t4b", undefined, second.id);
+    expect([lines.rootsOf(only.id), lines.rootsOf(both.id), lines.rootsOf(first.id)]).toEqual([[first.id], [first.id, second.id], []]);
+    expect(lines.leftBy(first.id), "still there").toEqual([]);
+    lines.forgetThread("t1");
+    expect(lines.leftBy(first.id)).toEqual([only.id]);
+    lines.forgetThread("t5");
+    expect(lines.leftBy(second.id)).toEqual([both.id]);
   });
 
   it("opens a file that was made before it was kept", () => {

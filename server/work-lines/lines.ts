@@ -63,7 +63,7 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
     forget: db.prepare("DELETE FROM sessions WHERE thread = ? RETURNING line"),
     from: db.prepare("SELECT thread, line FROM sessions WHERE root_line = ? ORDER BY rowid"),
     roots: db.prepare("SELECT DISTINCT root_line AS root FROM sessions WHERE line = ? AND root_line IS NOT NULL AND root_line <> line"),
-    onlyFrom: db.prepare("SELECT DISTINCT line FROM sessions WHERE root_line = ?1 AND line <> ?1 AND NOT EXISTS (SELECT 1 FROM sessions AS other WHERE other.line = sessions.line AND other.root_line IS NOT ?1)"),
+    left: db.prepare("SELECT DISTINCT line FROM sessions WHERE root_line = ? AND NOT EXISTS (SELECT 1 FROM sessions AS other WHERE other.line = sessions.line AND (other.root_line IS NULL OR other.root_line IN (SELECT id FROM lines)))"),
     into: db.prepare("INSERT OR IGNORE INTO handed_into (root_line, thread, work, room, at) VALUES (?, ?, ?, ?, ?)"),
     intoFrom: db.prepare("SELECT thread, work, room FROM handed_into WHERE root_line = ? ORDER BY rowid"),
     forgetInto: db.prepare("DELETE FROM handed_into WHERE thread = ?"),
@@ -145,8 +145,8 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
     handedInto(root: string, thread: string, work: string, room: boolean): void { rows.into.run(root, thread, work, Number(room), now()); },
     /** The other lines whose work this one has some of. */
     rootsOf: (line: string): string[] => rows.roots.all(line).map(({ root }) => String(root)),
-    /** The lines with nothing but work that came from this one. */
-    onlyFrom: (root: string): string[] => rows.onlyFrom.all(root).map(({ line }) => String(line)),
+    /** Once this one is gone: the lines with nothing but work handed on from lines that are gone too. */
+    leftBy: (root: string): string[] => rows.left.all(root).map(({ line }) => String(line)),
     /** `from`: the session, of another bot, that passed the conversation to this one. `root`: the line where its work entered. Asked again for the same line, it changes nothing. */
     openSession(line: string, thread: string, from?: string, root?: string): void {
       transaction(() => {
