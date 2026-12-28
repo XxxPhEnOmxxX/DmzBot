@@ -53,6 +53,7 @@ export function boardWorld() {
     group: (who, unit) => (!(unit in units) ? null : who === ORG || (who === HEAD && unit !== "g3") ? "manages" : who === MEMBER && unit === "g1" ? "member" : null),
     below: (unit) => Object.keys(units).filter((id) => id === unit || units[id] === unit),
     personName: (key) => key.slice(2).replace(/x+$/u, ""), asks: () => [],
+    privateTo: (thread, who) => thread === "t-own" && who === ANA,
     leadsHere: (bot, thread) => (bot === "plum" && thread === "t-room" ? "g1" : null),
   });
   const outside = new Set<string>(), prompt = createDemandPrompt({ view, life, clean: (demand) => !life.wordsLost(demand) && !life.writtenIn(demand).some((thread) => outside.has(thread)) });

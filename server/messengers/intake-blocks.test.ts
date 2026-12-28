@@ -8,10 +8,11 @@ import { createBlocks } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
 import type { Incoming, Sender } from "./driver.ts";
 import { createIntake, type IntakeDeps, type Received } from "./intake.ts";
+import { goBy, stillClock } from "./testing/clock.ts";
 
 const LIA: Sender = { id: "lia" }, EVE: Sender = { id: "eve" };
 const ends: (() => void)[] = [];
-beforeEach(() => { vi.useFakeTimers({ now: 1_800_000_000_000 }); });
+beforeEach(() => { stillClock(1_800_000_000_000); });
 afterEach(() => { for (const end of ends.splice(0)) end(); vi.useRealTimers(); });
 
 let ids = 0;
@@ -33,9 +34,9 @@ function fixture(more: Partial<IntakeDeps> = {}) {
     store, blocks, notices, ended, unwanted, brought, delivered, contactOf,
     async writes(text: string | undefined, { from = EVE, channel = "c", missed = false, ...rest }: Partial<Text> & { channel?: string; missed?: boolean } = {}) {
       await intake.receive(channel, { is: "message", id: `m${++ids}`, at: Date.now() - 7_000, conversation: { id: `v-${from.id}`, kind: "direct" }, from, text, forwarded: false, mentioned: false, ownNumber: false, ...rest }, { missed });
-      await vi.advanceTimersByTimeAsync(0);
+      await goBy();
     },
-    settle: (ms: number) => vi.advanceTimersByTimeAsync(ms),
+    settle: goBy,
     texts: () => delivered.flatMap((item) => item.messages.map(({ text }) => text)),
     standing: (from: Sender = EVE, channel = "c") => blocks.standing(channel, contactOf(from, channel)),
     waiting: () => Number(store.db.prepare("SELECT count(*) AS n FROM inbox WHERE sealed IS NOT NULL").get()!.n),
