@@ -56,7 +56,7 @@ it("opens no turn and keeps nothing of a group nobody decided on, and goes on wi
   // Whoever is linked to nobody is told so: by then everything before it was dealt with.
   const other = { id: 42, is_bot: false, first_name: "Someone", last_name: "Else" };
   writes({ text: "is anyone there" }, { id: other.id, type: "private" }, other);
-  const sent = () => telegram.fake.calls.filter(({ method }) => /^send/.test(method)).map(({ method, params }) => [method, params.chat_id, params.text]);
+  const sent = () => telegram.fake.calls.filter(({ method }) => method.startsWith("send")).map(({ method, params }) => [method, params.chat_id, params.text]);
   await vi.waitFor(() => { expect(sent(), server.output().slice(-2_000)).toEqual([["sendMessage", other.id, serverLine("en", "server.messengers.nobodyAnswers")]]); }, WAIT);
   await vi.waitFor(() => { expect(telegram.fake.waiting()).toBe(0); }, WAIT);
   await new Promise((resolve) => setTimeout(resolve, 2_000));
