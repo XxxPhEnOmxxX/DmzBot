@@ -397,6 +397,22 @@ describe("an invitation", () => {
     expect(people.acceptInvite(at, EVE, tokenOf(mail))).toEqual({ is: "invited" });
   });
 
+  it("says that a person never came in only when that is what is missing, and only to who manages the channel", async () => {
+    const { people, messengers, reach, db, admin, lia, bo } = fixture();
+    const only = messengers.add(admin, { kind: "simulated", name: "Own bots", place: { at: "company" }, default: { own: true } }), at = messengers.change(admin, only.id, 1, { on: true }).id;
+    const other = messengers.change(admin, messengers.add(admin, { kind: "simulated", name: "Orders", place: { at: "company" }, default: { bot: "orders" } }).id, 1, { on: true }).id;
+    expect(await refusal(() => people.invite(admin, bo, at)), "with no bot of their own yet").toBe("never-in");
+    expect(await refusal(() => people.invite(admin, lia, at))).toBe("done");
+    expect(await refusal(() => people.invite(lia, bo, at)), "Security: nobody else learns of it").not.toBe("never-in");
+    reach.delete(bo);
+    expect(await refusal(() => people.invite(admin, bo, other)), "coming in would change nothing").toBe("person");
+    changePerson(db, admin, bo, { state: "disabled" });
+    expect(await refusal(() => people.invite(admin, bo, at))).toBe("person");
+    expect(await refusal(() => people.invite(admin, "nobody", at))).toBe("person");
+    const mine = messengers.change(lia, messengers.add(lia, { kind: "simulated", name: "Mine", place: { at: "bot", id: "of-lia" } }).id, 1, { on: true });
+    expect(await refusal(() => people.invite(lia, admin, mine.id))).toBe("person");
+  });
+
   it("is only for who manages the channel, to an active person it serves, and leaves nothing when it cannot be sent", async () => {
     const { people, channel, messengers, mail, db, admin, lia, bo } = fixture(), at = channel().id;
     const mine = messengers.change(lia, messengers.add(lia, { kind: "simulated", name: "Mine", place: { at: "bot", id: "of-lia" } }).id, 1, { on: true });

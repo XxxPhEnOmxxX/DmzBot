@@ -154,6 +154,14 @@ describe("\"stop\" from someone linked", () => {
 });
 
 describe("someone an admin blocked", () => {
+  it("is let go without a word, and so is who has their phone now and is not named by the service", async () => {
+    const box = fixture(), phone = "+5511987654321", heir: Sender = { id: "day-9", passing: true, phone };
+    await box.writes("hello", { from: { ...EVE, phone } });
+    box.blocks.block("c", box.contactOf(EVE), "admin", "p_admin");
+    for (const from of [{ ...EVE, phone }, heir]) for (const text of ["let me in", "stop"]) await box.writes(text, { from });
+    expect([box.texts(), box.notices, box.ended, box.waiting()], "Security: nothing tells them apart").toEqual([["hello"], [], [], 0]);
+  });
+
   it("opens no turn, is told nothing and brings no code, and what was fetched for them goes", async () => {
     const box = fixture();
     await box.writes("hello");
