@@ -15,7 +15,8 @@ const ANSWER_BYTES = 16 * 1024 * 1024;
 type Lost = "not-sent" | "in-doubt";
 export type Answer<T> =
   | { ok: true; result: T }
-  | { ok: false; code: number; retryAfterMs?: number; wrong?: "chat" | "formatting" | "size" }
+  /** `movedTo`: the group goes on under this id. */
+  | { ok: false; code: number; retryAfterMs?: number; movedTo?: number; wrong?: "chat" | "formatting" | "size" }
   | { ok: false; code: Lost };
 
 export class TelegramCallError extends Error {
@@ -63,14 +64,14 @@ async function textOf(response: Response): Promise<string> {
 }
 
 function answerOf<T>(status: number, text: string): Answer<T> {
-  let said: { ok?: unknown; result?: unknown; error_code?: unknown; description?: unknown; parameters?: { retry_after?: unknown } } | null = null;
+  let said: { ok?: unknown; result?: unknown; error_code?: unknown; description?: unknown; parameters?: { retry_after?: unknown; migrate_to_chat_id?: unknown } } | null = null;
   try { said = JSON.parse(text); } catch { /* A gateway's page, not Telegram's answer. */ }
   if (said?.ok === true) return { ok: true, result: said.result as T };
   const code = typeof said?.error_code === "number" ? said.error_code : status;
   if (code < 400) return { ok: false, code: "in-doubt" };
-  const wait = said?.parameters?.retry_after, why = code === 400 ? String(said?.description ?? "") : "";
+  const wait = said?.parameters?.retry_after, movedTo = said?.parameters?.migrate_to_chat_id, why = code === 400 ? String(said?.description ?? "") : "";
   const wrong = /chat not found/i.test(why) ? "chat" : /can't parse|entit/i.test(why) ? "formatting" : /too big/i.test(why) ? "size" : undefined;
-  return { ok: false, code, ...(typeof wait === "number" && wait > 0 ? { retryAfterMs: Math.ceil(wait * 1000) } : {}), ...(wrong ? { wrong } : {}) };
+  return { ok: false, code, ...(typeof wait === "number" && wait > 0 ? { retryAfterMs: Math.ceil(wait * 1000) } : {}), ...(Number.isSafeInteger(movedTo) ? { movedTo: movedTo as number } : {}), ...(wrong ? { wrong } : {}) };
 }
 
 /** A form with the fields and then the file, which is read only as it goes. */

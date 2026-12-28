@@ -116,6 +116,12 @@ export function mayRename(bot: { yourAccess?: string; defaultBot?: { person?: st
   return Boolean(person && team.me) && sameId(person!, personId(team.me!));
 }
 
+/** Whether the bot is this person's own, as its server tells who that is. */
+export function useYourBot(bot: { createdBy?: string; reportsTo?: string; defaultBot?: { person?: string } }): boolean {
+  const me = useTeamPeople()?.me;
+  return Boolean(me && sameId(botOwner(bot) ?? "", personId(me)));
+}
+
 /** Whether this person may hand a bot to another owner: only who manages bots, never its owner. */
 export function mayChangeOwner(bot: { createdBy?: string; reportsTo?: string; defaultBot?: { person?: string } }, team: Pick<TeamPeople, "admin"> | null): boolean {
   return Boolean(team?.admin && !bot.defaultBot?.person);

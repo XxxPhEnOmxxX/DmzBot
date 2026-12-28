@@ -36,6 +36,8 @@ export interface DemandLifecycleDeps {
   lineOf(of: { bot: string; thread: string; room?: string; person: string | null }): DemandLine | null;
   /** The line that this conversation is of, also one that a line's conversation opened; null for any other. */
   rootLine(thread: string): RootLine | null;
+  /** The conversation, of another bot, that this one took over from; null for any other. */
+  passedFrom?(thread: string): string | null;
   /** The short state of a session of work: whether its words are being written, and whether they list something to do. */
   words: { writing(thread: string): boolean; pending(thread: string): boolean };
   /** The runs of routines, webhooks and channels; without it a run is read as its turn alone. */
@@ -46,6 +48,8 @@ export interface DemandLifecycleDeps {
   /** The way up to a resource bot; without it nothing goes up. */
   raise?: EscalateDeps;
   sessionDone(thread: string, outcome: "done" | "cancelled"): void;
+  /** Nothing tells any more what this conversation had read since then (fresh-start.ts). */
+  conversationLost(thread: string, since: number): boolean;
   /** The work of this execution was handed over from a messenger. */
   handedByMessenger?(run: string): boolean;
   log(line: string): void;
@@ -71,6 +75,12 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
   const named = new Map<string, string>();
   /** The demands a turn about to begin was woken for. */
   const waking = new Map<string, readonly string[]>();
+  /** The turns that give out what a group was asked, by their conversation, which ends with them. */
+  const leading = new Map<string, string>();
+  /** It, and those whose words another demand brought to it. */
+  const sources = (id: string): Demand[] => { const demand = demands.get(id); return demand ? [demand, ...(up?.quotedIn(demand) ?? [])] : []; };
+  /** The conversations its own words were written in, whoever goes on with it there. */
+  const writtenIn = (id: string): string[] => [...new Set([...demands.threadsOf(id), ...demands.heardIn(id).filter((thread) => thread !== "")])];
   /** Why a demand is due before its date; a stop of the server forgets it, and the demand is still due. */
   const reasons = new Map<string, WakeReason>();
   /** What was said of a demand while a turn of it ran, which that turn's end keeps to. */
@@ -210,6 +220,8 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     if (woken) {
       for (const id of woken) {
         const demand = demands.get(id);
+        // Whoever leads a group gives it out and does not work on it: their turn is none of its executions.
+        if (demand?.status === "unassigned") { leading.set(run.id, thread); change(demand, { nextCheckAt: now() + DEFAULT_CHECK_MS }, "woken"); continue; }
         if (!demand || !isFollowed(demand.status) || demand.owner !== botId || runs(id)) continue;
         demands.addRun(id, run.id, thread, true);
         change(demand, { idleWakes: demand.idleWakes + 1, nextCheckAt: now() + DEFAULT_CHECK_MS }, "woken");
@@ -240,12 +252,15 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
       if (going.status !== "active") change(going, { ...takeUp(), ...next }, going.owes === "person" && requester.kind === "person" ? "answered" : "updated", requester.kind === "person" ? { kind: "person", ref: requester.ref } : SERVER);
       return;
     }
+    const from = requester.kind === "channel" ? deps.passedFrom?.(thread) ?? null : null, before = from === null ? [] : demands.passedOnIn(from);
+    const dates = before.flatMap(({ dueAt }) => dueAt ?? []), most = before.reduce<Demand | null>((one, next) => (one === null || next.asked > one.asked ? next : one), null);
     const demand = demands.insert({
       line: line.id, owner: botId, unit: null, requester, origin: run.origin.quote === undefined ? run.origin : { ...run.origin, quote: shown(run.origin.quote, DEMAND_LIMITS.quote) },
-      rootLine: cameBy(run, above), ...(by ? { run: by.run } : {}), owes: "bot", person, title, need: "", label: clip(line.label, DEMAND_LIMITS.label), status: "active", reason: null, urgent: false, dueAt: null,
-      nextCheckAt: now() + DEFAULT_CHECK_MS, asked: 0, askedAt: null, idleWakes: 0, quote: shown(quote, DEMAND_LIMITS.quote), evidence: "",
+      rootLine: cameBy(run, above), ...(by ? { run: by.run } : {}), owes: "bot", person, title, need: "", label: clip(line.label, DEMAND_LIMITS.label), status: "active", reason: null, urgent: before.some(({ urgent }) => urgent), dueAt: dates.length ? Math.min(...dates) : null,
+      nextCheckAt: now() + DEFAULT_CHECK_MS, asked: most?.asked ?? 0, askedAt: most?.askedAt ?? null, idleWakes: 0, quote: shown(quote, DEMAND_LIMITS.quote), evidence: "",
     }, { kind: "opened", at: now(), by: requester.kind === "person" || requester.kind === "bot" ? { kind: requester.kind, ref: requester.ref } : SERVER });
     demands.addRun(demand.id, run.id, thread);
+    for (const { id } of before) demands.link(demand.id, id, "continues", { kind: "linked", at: now(), by: SERVER });
     deps.changed?.();
     // A turn woken for several says not which one this is for, so each step the bot owes waits for it.
     const owed = above.filter((one) => one.status === "active");
@@ -299,6 +314,8 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
   }
 
   function moved(run: Assignment, kind: EventKind): void {
+    const led = isTerminal(run) ? leading.get(run.id) : undefined;
+    if (led !== undefined) { leading.delete(run.id); queueMicrotask(() => { try { deps.sessionDone(led, "done"); } catch (error) { deps.log(`session not ended: ${error instanceof Error ? error.name : "error"}`); } }); }
     for (const demand of demands.demandsOfRun(run.id)) if (!isClosed(demand.status)) moveOne(demand, run, kind);
   }
   function moveOne(demand: Demand, run: Assignment, kind: EventKind): void {
@@ -470,8 +487,13 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
         return [child.answer?.text, child.evidence].filter((words) => words !== undefined && words !== "") as string[];
       });
     },
-    /** What went up for it, answered or not. */
-    raisedFor: (id: string): Demand[] => up?.childrenOf(id) ?? [],
+    /** The conversations its words were written in, also those another demand brought to it. Security: whoever is told of it
+     * has read what was read in them. */
+    wordsFrom: (id: string): string[] => [...new Set(sources(id).flatMap((one) => writtenIn(one.id)))],
+    /** Security: what they had read cannot be told of one of them, so whoever is told of it counts as having read outside
+     * content. Asked at each use, so a stop of the server between the two leaves nothing unmarked. */
+    wordsLost: (id: string): boolean => sources(id).some((one) => [...demands.heardIn(one.id), ...demands.threadsOf(one.id)].some((thread) => thread === "" || deps.conversationLost(thread, one.createdAt))),
+    writtenIn,
     halt(demand: Demand, reason: DemandReason): void { attempt("halt", () => { change(demand, { status: "stalled", reason, nextCheckAt: null }, "stalled"); }); },
     /** The server never got to start their turn. */
     wakeFailed(ids: readonly string[]): void {
@@ -504,6 +526,12 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
         for (const demand of demands.openIn(thread)) change(demand, { status: "cancelled", reason: null, nextCheckAt: null }, "cancelled", person === null ? SERVER : { kind: "person", ref: person });
       });
     },
+    /** Another bot has this conversation now. What waits for work handed on goes on here until its result. */
+    sessionPassed(thread: string, by: DemandActor): void {
+      attempt("pass", () => {
+        for (const demand of demands.openIn(thread)) if (!blocked(demand)) change(demand, { status: "transferred", reason: null, nextCheckAt: null }, "transferred", by);
+      });
+    },
     /** A person stopped the run while no turn of it went on: with one, the turn's own end says so. */
     runChanged(run: RoutineRun): void {
       const stopped = deps.automations?.stoppedByPerson(run);
@@ -516,6 +544,12 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
       attempt("subject", () => {
         for (const demand of demands.openIn(thread)) { const patch = close(demand, "server", event); if (!("refused" in patch)) change(demand, patch, "closed"); }
       });
+    },
+    /** Before these conversations are deleted. Throws when it cannot: they are not deleted then. */
+    forgetThreads(threads: readonly string[]): void {
+      let gone = 0;
+      for (const thread of threads) { answered.delete(thread); gone += demands.forgetThread(thread); }
+      if (gone > 0) up?.forgotten();
     },
     threadGone(thread: string): void { answered.delete(thread); attempt("forget", () => { if (demands.forgetThread(thread) > 0) up?.forgotten(); }); },
     botGone(botId: string): void { attempt("forget", () => { if (demands.forgetBot(botId) > 0) up?.forgotten(); }); },

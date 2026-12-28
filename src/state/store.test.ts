@@ -192,6 +192,29 @@ describe("independent bot threads", () => {
     }
   });
 
+  it("a frame that says the person edits the bot clears the lists, the limits and the folder it comes without", () => {
+    const set = { cwd: "/work", alwaysAllow: ["Bash"], mcpServers: ["stock"], connectorTools: {}, connectorScopes: { apps: {} } } as Partial<Bot>;
+    const slim = Object.fromEntries(Object.entries({ ...bot, yourAccess: "edit" }).filter(([field]) => !(field in set))) as unknown as Bot;
+    const edited = reducer(start(), { type: "botPatched", bot: { ...slim, ...set, soulHash: "h" } as Bot });
+    expect(edited.bots[0]).toMatchObject(set);
+    for (const type of ["botPatched", "taskSwitched"] as const) {
+      const [cleared] = reducer(edited, { type, bot: slim } as Action).bots;
+      for (const field of Object.keys(set)) expect(cleared![field as keyof Bot], `${type} ${field}`).toBeUndefined();
+      // The digest of the instructions does not come in every frame.
+      expect(cleared).toMatchObject({ soulHash: "h" });
+    }
+  });
+
+  it.each(["edit", "view"] as const)("a frame for who has %s access clears the choices anyone sees that it comes without", (yourAccess) => {
+    const set = { checkWork: {}, imageModelSelection: { instanceId: "claude", model: "opus" }, cacheKeepWarm: true } as Partial<Bot>, seen = { ...bot, yourAccess } as Bot;
+    const chosen = reducer(start(), { type: "botPatched", bot: { ...seen, ...set } });
+    expect(chosen.bots[0]).toMatchObject(set);
+    for (const type of ["botPatched", "taskSwitched"] as const) {
+      const [cleared] = reducer(chosen, { type, bot: seen } as Action).bots;
+      for (const field of Object.keys(set)) expect(cleared![field as keyof Bot], `${type} ${field}`).toBeUndefined();
+    }
+  });
+
   it("a frame without yourManage clears it: whoever answered for the bot's group no longer does", () => {
     const answering = reducer(start(), { type: "botPatched", bot: { ...bot, yourManage: true } });
     expect(answering.bots[0]?.yourManage).toBe(true);

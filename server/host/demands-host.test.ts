@@ -24,7 +24,7 @@ function world(more: Partial<DemandsHostDeps> = {}) {
   let changed: (change: StoreChange) => void = () => {};
   const active = new Set<string>(), closed: string[][] = [], standIns = new Set<string>();
   const host = createDemandsHost({
-    on: true, lines, store: { onChange: (listener) => { changed = listener; return () => {}; } }, standIn: (id) => standIns.has(id),
+    on: true, lines, conversationLost: () => false, store: { onChange: (listener) => { changed = listener; return () => {}; } }, standIn: (id) => standIns.has(id),
     actors: { turnActorOf: () => ANA, automationOf: () => undefined }, writing: () => false, subjectOf: (thread) => lines.keyOf(thread) === thread ? null : lines.keyOf(thread),
     active: (thread) => active.has(thread), workDone: (thread, outcome) => { closed.push([thread, outcome]); }, ...more,
   });
@@ -151,7 +151,7 @@ it.each([
   const origins: unknown[] = [], routine = { id: "run-1", routineId: "r-9", routineName: "Morning check", target: "bot", status: "running", threadId: "t-7", ...mark } as RoutineRun;
   const fx = world({ runFor: (thread) => (thread === "t-7" ? routine : null), actors: { turnActorOf: () => ANA, automationOf: () => "r-9" }, wakes: {
     store: { bot: (id: string) => ({ id, name: "Kiwi" }), taskByThread: (_bot: string, threadId: string) => ({ threadId }), groupByThread: () => undefined, createTask: () => null } as never,
-    answers: () => false, conversationOf: () => "t-1", reaches: () => true, readsRoom: () => true, fromMessenger: () => false, handedByMessenger: (run) => (handed as readonly string[]).includes(run), inherit: () => {}, markOutside: () => {},
+    answers: () => false, conversationOf: () => "t-1", reaches: () => true, readsRoom: () => true, fromMessenger: () => false, handedByMessenger: (run) => (handed as readonly string[]).includes(run), inherit: () => {}, markOutside: () => {}, markUnknown: () => {},
     held: () => false, busy: () => false, full: () => false, heldLine: () => null,
     startDirect: async (_bot, _where, _prompt, wake) => { origins.push((wake as { origin?: { messenger?: true } }).origin?.messenger); wake.began(); }, startRoom: async () => {},
   } });
@@ -170,7 +170,7 @@ it.each(["paused", "taken"] as const)("wakes nobody in a line that is %s, and do
   const began: string[] = [], asked: string[] = [];
   const fx = world({ wakes: {
     store: { bot: (id: string) => ({ id, name: "Kiwi" }), taskByThread: (_bot: string, threadId: string) => ({ threadId }), groupByThread: () => undefined, createTask: () => null } as never,
-    answers: () => false, conversationOf: () => "t-1", reaches: () => true, readsRoom: () => true, fromMessenger: () => false, handedByMessenger: () => false, inherit: () => {}, markOutside: () => {},
+    answers: () => false, conversationOf: () => "t-1", reaches: () => true, readsRoom: () => true, fromMessenger: () => false, handedByMessenger: () => false, inherit: () => {}, markOutside: () => {}, markUnknown: () => {},
     held: () => false, busy: () => false, full: () => false, heldLine: (id) => { asked.push(id); return hold; },
     startDirect: async (_bot, { thread }, _prompt, wake) => { began.push(thread); wake.began(); }, startRoom: async () => {},
   } });
@@ -191,14 +191,14 @@ it.each(["paused", "taken"] as const)("wakes nobody in a line that is %s, and do
 
 it("sends up what failed to the resource bot, and what its person says by a messenger comes back marked so", async () => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
-  const BEA = personKeyOf("bea"), messenger = new Set<string>(), started: { bot: string; thread: string; prompt: string; messenger: boolean }[] = [];
+  const BEA = personKeyOf("bea"), carried: [string, string][] = [], messenger = new Set<string>(), started: { bot: string; thread: string; prompt: string; messenger: boolean }[] = [];
   let fx: ReturnType<typeof world>;
   fx = world({
     raises: { bot: (id) => ({ name: id, unitId: "u-1" }), resourceOf: () => ({ bot: "helper", person: BEA }), seen: () => null, readOutside: () => false, language: () => undefined },
     actors: { turnActorOf: (thread) => (thread === "t-bea" ? BEA : ANA), automationOf: () => undefined },
     wakes: {
       store: { bot: (id: string) => ({ id, name: id }), taskByThread: () => ({}), groupByThread: () => undefined, createTask: () => null } as never, conversationOf: () => "t-bea", answers: () => false,
-      reaches: () => true, readsRoom: () => true, fromMessenger: (thread) => messenger.has(thread), handedByMessenger: () => false, inherit: () => {}, markOutside: () => {},
+      reaches: () => true, readsRoom: () => true, fromMessenger: (thread) => messenger.has(thread), handedByMessenger: () => false, inherit: (from, to) => { carried.push([from, to]); }, markOutside: () => {}, markUnknown: () => {},
       held: () => false, busy: () => false, full: () => false, heldLine: () => null,
       startDirect: async (bot, { thread }, prompt, wake) => {
         const id = `w-${started.length}`;
@@ -224,6 +224,7 @@ it("sends up what failed to the resource bot, and what its person says by a mess
   await vi.advanceTimersByTimeAsync(60_000);
   expect(started[1]).toMatchObject({ bot: "kiwi", thread: "t-1", messenger: true });
   expect(started[1]!.prompt).toContain("Use the old price");
+  expect(carried, "what was read where those words were written goes with them, and what nobody quoted does not").toEqual([["t-bea", "t-1"]]);
   fx.host.stop();
 });
 

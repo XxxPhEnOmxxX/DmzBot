@@ -45,7 +45,7 @@ export interface BotAccessFields {
  * conversation's own `alwaysAllow` is a copy of its bot's list, and goes with it. */
 export const CONFIG_ONLY_FIELDS = [
   "soul", "soulHash", "soulDrift", "cwd", "alwaysAllow", "mcpServers", "connectorTools", "connectorScopes", "toolScope", "toolsOff", "toolsOn", "capabilityProfile",
-  "managerLimits",
+  "managerLimits", "connections",
 ] as const;
 
 export const levelRank = (level: BotAccessLevel | undefined): number => BOT_ACCESS_LEVELS.indexOf(level ?? "none");

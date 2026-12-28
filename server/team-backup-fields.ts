@@ -28,7 +28,7 @@ export const BACKUP_TREATMENT = {
   approvalMode: "limit", autoApprove: "limit", toolScope: "limit", toolsOff: "limit", outbound: "limit", phoneApps: "limit", networkAllow: "limit",
   memoryEnabled: "limit", memoryUpkeep: "limit", memoryLearnAboutMe: "limit", helperModel: "limit", voiceNotes: "limit", xResearch: "limit", browserProfile: "limit", managerLimits: "limit",
   capabilityProfile: "effect", toolsOn: "effect",
-  composio: "closed", connectorTools: "closed", connectorScopes: "closed", mcpServers: "closed", browser: "closed", computer: "closed",
+  connections: "closed", composio: "closed", connectorTools: "closed", connectorScopes: "closed", mcpServers: "closed", browser: "closed", computer: "closed",
   cloudBackend: "closed", autoStartVps: "closed", vpsAlias: "closed", localVm: "closed", cwd: "closed", alwaysAllow: "closed", approvalGrant: "closed", teamFilesEdit: "closed",
   id: "new", createdAt: "new", createdBy: "new", visibility: "new", access: "new", modelSelection: "new", notifications: "new", unread: "new", resumeCursors: "new",
   onlyPeopleAdded: "left", yourAccess: "left", yourManage: "left", unitShared: "left", unitPlusPeople: "left", settingsOnly: "left", reportsTo: "left",

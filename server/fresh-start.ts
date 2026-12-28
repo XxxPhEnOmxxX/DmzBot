@@ -1,6 +1,7 @@
 // Start fresh: the next turn of a conversation opens a new engine session, with no earlier message. The messages stay on
 // screen; a provider reads only what comes after the newest divider row, which lives on the active path so it survives a
 // restart and an engine switch. The bot's instructions, skills, memory and settings are not touched.
+import { prepared } from "./message-db.ts";
 import type { Message, Store } from "./store.ts";
 
 export function isFreshStart(message: Pick<Message, "kind" | "compaction">): boolean {
@@ -11,6 +12,17 @@ export function isFreshStart(message: Pick<Message, "kind" | "compaction">): boo
 export function sinceFreshStart<T extends Pick<Message, "kind" | "compaction">>(path: readonly T[]): T[] {
   return path.slice(path.findLastIndex(isFreshStart) + 1);
 }
+
+/** Whether nothing tells any more what this conversation had read by then: it was deleted, cannot be read, or was started
+ * fresh since, which cleared it (turn-taint.ts). Security: whoever asks takes that as having read outside content. */
+export function readingLost(store: Pick<Store, "botByThread" | "groupByThread">, threadId: string, since: number, startedFresh: (threadId: string, since: number) => boolean): boolean {
+  if (!store.botByThread(threadId) && !store.groupByThread(threadId)) return true;
+  try { return startedFresh(threadId, since); } catch { return true; }
+}
+
+/** Asked of the saved rows, by their index: loading a conversation for it would hold each one a demand ever ran in. */
+export const startedFreshSince = (threadId: string, since: number): boolean =>
+  prepared("SELECT 1 FROM messages WHERE thread_id = ? AND at >= ? AND kind = 'compaction' AND json_extract(json, '$.compaction.fresh') = 1 LIMIT 1").get(threadId, since) !== undefined;
 
 type FreshStartStore = Pick<Store, "activePath" | "appendMessage" | "patchTask" | "taskByThread">;
 

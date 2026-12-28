@@ -21,7 +21,7 @@ function fixture(more: Partial<EscalateDeps> = {}, quietUntil: (person: string, 
     demands: (runtime) => (life = openDemandLifecycle(runtime, {
       now: () => now, who: ({ origin, assignee }) => ({ person: origin.kind !== "person" ? null : assignee.botId === "helper" ? "p_bea" : "p_ana", ...(origin.kind === "routine" ? { automation: origin.ref! } : {}) }),
       lineOf: ({ bot, thread }) => ({ id: `line-${bot}-${thread}`, label: "Order", session: false }), rootLine: () => ({ origin: "item", id: "line-x" }),
-      words: { writing: () => false, pending: () => false }, sessionDone: () => {}, log: (line) => { logged.push(line); }, quietUntil,
+      words: { writing: () => false, pending: () => false }, conversationLost: () => false, sessionDone: () => {}, log: (line) => { logged.push(line); }, quietUntil,
       raise: {
         resourceOf: (bot) => (bot === "alone" ? null : { bot: "helper", person: "p_bea", line: "line-helper-t-bea" }),
         automationOf: ({ requester }) => (requester.kind === "routine" ? requester.ref : undefined),
@@ -80,6 +80,17 @@ describe("what a bot cannot settle", () => {
     await fx.fail("Order shirts"); await bare.fail("Order shirts");
     expect(fx.raised()[0]).toMatchObject({ need: "the new price", origin: { kind: "outside", source: "webhook" } });
     expect(bare.raised()[0]).toMatchObject({ need: "", origin: { kind: "outside", source: "peer" } });
+  });
+
+  it("is told with what was read where its words were written, both up and back, and nowhere they were not said", async () => {
+    const words = (fx: ReturnType<typeof fixture>, { id }: Demand) => fx.life().wordsFrom(id).sort();
+    const fx = fixture({ need: () => ({ text: "the new price", outside: false }) }), bare = fixture();
+    await fx.fail("Order shirts"); await bare.fail("Order shirts");
+    expect([words(fx, fx.raised()[0]!), words(bare, bare.raised()[0]!)], "what is missing goes up only when it was said").toEqual([["t-kiwi"], []]);
+    expect(words(fx, fx.of("kiwi")[0]!), "nothing came back yet").toEqual(["t-kiwi"]);
+    await fx.settle("Use the old price");
+    expect(fx.get(fx.raised()[0]!).status).toBe("done");
+    expect(words(fx, fx.of("kiwi")[0]!)).toEqual(["t-bea", "t-kiwi"]);
   });
 
   it("waits for the end of the quiet hours of the person it asks", async () => {

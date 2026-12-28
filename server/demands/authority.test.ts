@@ -31,14 +31,15 @@ describe("what would open a card with the person there", () => {
 });
 
 function world() {
-  const runtime = openRuntimeStore(":memory:");
-  const life = openDemandLifecycle(runtime, { now: () => 1_000, who: () => null, lineOf: () => null, rootLine: () => null, words: { writing: () => false, pending: () => false }, sessionDone: () => {}, log: () => {} });
+  const runtime = openRuntimeStore(":memory:"), lost = new Set<string>();
+  const life = openDemandLifecycle(runtime, { now: () => 1_000, who: () => null, lineOf: () => null, rootLine: () => null, words: { writing: () => false, pending: () => false }, conversationLost: (thread) => lost.has(thread), sessionDone: () => {}, log: () => {} });
+  const shown: unknown[] = [], where: { outside: boolean; fullAccess: boolean } = { ...at };
   const pendings: any[] = [], answers: unknown[] = [], roots = new Map<string, string>(), woken = new Set<string>(["g"]), gone = new Set<string>();
   let running: string[] = [], heard: (one: any) => void = () => {};
   const authority = createDemandAuthority({
     life: () => ({ ...life, demandsOfTurn: () => running }), rootOf: (run) => roots.get(run), sourceOf: (line) => (line === "l-item" ? "c1" : null),
     automation: (id) => (id === "c1" || id === "r1"), woken: (_thread, generation) => woken.has(generation), may: ({ person }) => !gone.has(person ?? ""),
-    where: () => at, show: () => {},
+    where: () => where, show: (_turn, what, unknown) => { shown.push([what, unknown]); },
     mandates: {
       pendings: () => pendings, told: (id) => { pendings.find((one) => one.id === id).told = true; }, onSettled: (listener) => { heard = listener; },
       answer: (id, allow, person) => { answers.push([id, allow, person]); const one = pendings.find((p) => p.id === id); one.state = allow ? "allowed" : "refused"; heard(one); return true; },
@@ -51,7 +52,7 @@ function world() {
     return demand;
   };
   const waits = (id: string, person = ANA) => { pendings.push({ id: `p-${id}`, subject: { kind: "demand", id }, demands: [id], responsible: person, state: "waiting", tool: "send_mail", target: "to: x" }); life.askedYes([id], person); };
-  return { authority, life, open, waits, pendings, answers, roots, gone, turn: { botId: "kiwi", threadId: "t", generation: "g" }, run: (...ids: string[]) => { running = ids; } };
+  return { lost, shown, where, authority, life, open, waits, pendings, answers, roots, gone, turn: { botId: "kiwi", threadId: "t", generation: "g" }, run: (...ids: string[]) => { running = ids; } };
 }
 
 describe("whose authority it has", () => {
@@ -123,4 +124,18 @@ describe("the yes", () => {
     authority.heard([id]);
     expect(authority.answers(id)).toEqual([]);
   });
+});
+
+it("says that it asks because what was read before a restart cannot be told, and only then", () => {
+  const { authority, open, turn, run, lost, shown, where } = world(), note = { ...turn, ...call("write", "memory_log", "agents"), args: {} } as ActionAsk;
+  const demand = open({}, "r-1");
+  run(demand.id);
+  const asks = (action: ActionAsk) => { const work = authority.source(turn)!; if (work.opensCard(action)) work.held(work.ids, ANA, action.tool); return shown.splice(0); };
+  expect(asks(note)).toEqual([]);
+  where.outside = true;
+  expect(asks(note), "it read something, and is known to have").toEqual([["memory_log", false]]);
+  lost.add("t");
+  expect(asks(note)).toEqual([["memory_log", true]]);
+  where.fullAccess = false;
+  expect(asks({ ...note, ...call("send-pay", "GMAIL_SEND_EMAIL", "composio") }), "the level asks for it anyway").toEqual([["GMAIL_SEND_EMAIL", false]]);
 });

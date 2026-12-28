@@ -3,7 +3,8 @@
 import type { Incoming, IncomingMedia, MediaKind, Sender } from "../driver.ts";
 import { fromTelegram } from "./telegram-text.ts";
 
-export interface Bot { id: number; username: string }
+/** `readsAll`: its privacy mode is off, so it gets all that is said in its groups. */
+export interface Bot { id: number; username: string; readsAll?: boolean }
 /** A button someone tapped, whose app shows it as loading until it is answered. */
 export interface Tap {
   query: string;
@@ -13,7 +14,8 @@ export interface Tap {
   chosen?: { text: string; chat: number; message: number; alone: boolean };
 }
 export type Read =
-  | { is: "news"; message: Incoming; tap?: Tap }
+  /** `besides`: what the same update says too, stored after it. */
+  | { is: "news"; message: Incoming; besides?: Incoming; tap?: Tap }
   /** Nobody's word: another bot, a channel, or what the group itself tells. With `tap`, a button that chooses nothing. */
   | { is: "nothing"; tap?: Tap }
   /** Security: only its type, one of ours: it goes to the log. */
@@ -78,8 +80,29 @@ function called(text: string, entities: unknown, bot: Bot): boolean {
 
 const NOTHING: Read = { is: "nothing" };
 
+/** The group `chat` goes on as `to`. Telegram tells it on both sides, and may tell it once more to who writes to the old one. */
+export function movedNews(bot: Bot, chat: unknown, to: unknown, at: number): Incoming | null {
+  const conversation = placeOf(chat, bot), id = whole(fields(chat).id), next = whole(to);
+  // Every group is below zero, and everyone above it.
+  if (!conversation || conversation === "channel" || conversation.kind !== "group" || id === undefined || id >= 0 || next === undefined || next >= 0 || next === id) return null;
+  return { is: "moved", id: `v${next}`, to: `${bot.id}:${next}`, at, conversation, from: { id: String(bot.id) } };
+}
+function migrated(message: Fields, bot: Bot): Read {
+  const { chat, migrate_to_chat_id: to, migrate_from_chat_id: from } = message;
+  const news = to !== undefined ? movedNews(bot, chat, to, timeOf(message.date)) : movedNews(bot, { ...fields(chat), id: from }, fields(chat).id, timeOf(message.date));
+  return news ? { is: "news", message: news } : NOTHING;
+}
+
+/** What a message in a group answers, as Telegram brings it along. */
+function quotedOf(reply: Fields): NonNullable<Extract<Incoming, { is: "message" }>["quoted"]> | null {
+  const said = words(reply.text) ?? words(reply.caption), media = mediaOf(reply), from = reply.sender_chat ? null : senderOf(reply.from);
+  if (said === undefined && !media.length) return null;
+  return { ...(from ? { from } : {}), ...(said === undefined ? {} : { text: fromTelegram(said, reply.text ? reply.entities : reply.caption_entities) }), ...(media.length ? { media } : {}) };
+}
+
 function written(message: Fields, bot: Bot, edit: string | null): Read | null {
   const conversation = placeOf(message.chat, bot), id = whole(message.message_id);
+  if (edit === null && (message.migrate_to_chat_id !== undefined || message.migrate_from_chat_id !== undefined)) return migrated(message, bot);
   // In the name of a group or a channel, nobody says who it was.
   if (conversation === "channel" || message.sender_chat || fields(message.from).is_bot === true) return NOTHING;
   const from = senderOf(message.from);
@@ -94,13 +117,15 @@ function written(message: Fields, bot: Bot, edit: string | null): Read | null {
   const media = mediaOf(message), unread = NOT_READ.find(([field]) => message[field])?.[1], empty = text === undefined && !media.length;
   if (empty && !unread && Object.keys(message).some((field) => SERVICE.test(field))) return NOTHING;
   const startToken = conversation.kind === "direct" ? /^\/start ([A-Za-z0-9_-]{1,64})$/.exec(text ?? "")?.[1] : undefined;
-  const replyTo = whole(fields(message.reply_to_message).message_id), album = words(message.media_group_id);
+  // In a topic, what answers nobody comes as an answer to the message that began the topic.
+  const reply = fields(message.reply_to_message), replyTo = reply.forum_topic_created ? undefined : whole(reply.message_id), album = words(message.media_group_id);
+  const quoted = conversation.kind === "group" && replyTo !== undefined ? quotedOf(reply) : null;
   return {
     is: "news",
     message: {
       is: "message", id: String(id), at: timeOf(message.date), conversation, from,
       ...(startToken ? { startToken } : text === undefined ? {} : { text }), ...(media.length ? { media } : {}), ...(album ? { album } : {}),
-      ...(replyTo === undefined ? {} : { replyTo: String(replyTo) }), ...(unread || empty ? { unsupported: unread ?? "other" } : {}),
+      ...(replyTo === undefined ? {} : { replyTo: String(replyTo) }), ...(quoted ? { quoted } : {}), ...(unread || empty ? { unsupported: unread ?? "other" } : {}),
       // Written by who sent it, or it is not their word: what another bot made is not.
       forwarded: Boolean(message.forward_origin || message.is_automatic_forward || message.via_bot),
       mentioned: said !== undefined && called(said, entities, bot), ownNumber: false,
@@ -109,12 +134,17 @@ function written(message: Fields, bot: Bot, edit: string | null): Read | null {
 }
 
 const inside = (member: unknown): boolean => { const { status, is_member } = fields(member); return status === "member" || status === "administrator" || status === "creator" || (status === "restricted" && is_member === true); };
-function entered(change: Fields, bot: Bot, number: string): Read | null {
-  const conversation = placeOf(change.chat, bot), from = senderOf(change.from);
+/** The bot came into a group, is out of it, or may do something else there. */
+function stands(change: Fields, bot: Bot, number: string): Read | null {
+  const conversation = placeOf(change.chat, bot), was = inside(change.old_chat_member), is = fields(change.new_chat_member);
   if (conversation === "channel") return NOTHING;
-  if (!conversation || !from) return null;
-  if (conversation.kind !== "group" || inside(change.old_chat_member) || !inside(change.new_chat_member)) return NOTHING;
-  return { is: "news", message: { is: "joined", bot: true, id: `j${number}`, at: timeOf(change.date), conversation, from } };
+  if (!conversation) return null;
+  if (conversation.kind !== "group" || (!was && !inside(is))) return NOTHING;
+  // That it is out must not be lost for not saying who did it.
+  const envelope = { at: timeOf(change.date), conversation, from: senderOf(change.from) ?? { id: String(bot.id) } };
+  if (!inside(is)) return { is: "news", message: { is: "left", id: `l${number}`, ...envelope } };
+  const may: Incoming = { is: "group", id: `g${number}`, ...envelope, reads: bot.readsAll || is.status === "administrator" || is.status === "creator" ? "all" : "mentioned", writes: is.status !== "restricted" || is.can_send_messages === true };
+  return was ? { is: "news", message: may } : { is: "news", message: { is: "joined", bot: true, id: `j${number}`, ...envelope }, besides: may };
 }
 
 /** Security: the app says which button it was, and an app can say anything: only a button the bot's own message has, as
@@ -138,6 +168,6 @@ export function readUpdate(update: unknown, bot: Bot): Read {
   const all = fields(update), type = UPDATE_TYPES.find((one) => all[one] !== undefined), number = String(whole(all.update_id) ?? "");
   if (!type) return { is: "unreadable", type: "other" };
   const it = fields(all[type]);
-  const read = type === "callback_query" ? tapped(it, bot) : type === "my_chat_member" ? entered(it, bot, number) : written(it, bot, type === "edited_message" ? number : null);
+  const read = type === "callback_query" ? tapped(it, bot) : type === "my_chat_member" ? stands(it, bot, number) : written(it, bot, type === "edited_message" ? number : null);
   return read ?? { is: "unreadable", type };
 }

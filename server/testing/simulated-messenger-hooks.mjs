@@ -3,33 +3,59 @@
 // <folder>/in.jsonl is written there once in each run of the server ({channel, be} says whose account the next connection is), and what the bots sent is kept in <folder>/out.jsonl,
 // one {channel, conversation, text, files, kinds, choices} a line. A file of `news.media` brings its bytes in `base64`. Nothing of the module itself changes. A process that is not the server
 // loads it as a no-op, since it never loads the registry.
+// With DMZ_TEST_MESSENGER_PROFILES there is also a kind of channel for each profile of messengers/testing/profiles.ts, and a
+// line of in.jsonl may name its `kind`. While <folder>/die.json, {"write": "<part of the SQL>", "when": "before" | "after"},
+// is there, the server is killed at the next write to messengers.db that has that part.
+import { existsSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
+import { DatabaseSync } from "node:sqlite";
 
 const folder = process.env.DMZ_TEST_SIMULATED_MESSENGER;
 if (folder) {
+  const prepare = DatabaseSync.prototype.prepare, plan = `${folder}/die.json`;
+  DatabaseSync.prototype.prepare = function prepared(sql) {
+    const made = Reflect.apply(prepare, this, [sql]);
+    if (!/\b(?:inbox|outbox)\b/.test(sql) || /^\s*SELECT/i.test(sql)) return made;
+    const run = made.run.bind(made);
+    made.run = (...values) => {
+      const at = existsSync(plan) ? JSON.parse(readFileSync(plan, "utf8")) : null, now = at !== null && sql.includes(at.write);
+      if (now && at.when === "before") process.kill(process.pid, "SIGKILL");
+      const done = run(...values);
+      if (now) process.kill(process.pid, "SIGKILL");
+      return done;
+    };
+    return made;
+  };
+  const profiles = process.env.DMZ_TEST_MESSENGER_PROFILES === "1";
   const target = new URL("../messengers/registry.ts", import.meta.url).href;
   registerHooks({
     load(url, context, nextLoad) {
       const result = nextLoad(url, context);
       if (url !== target) return result;
-      return { ...result, source: `${String(result.source)}
+      const own = String(result.source), only = "createRegistry([simulated])";
+      if (profiles && !own.includes(only)) throw new Error("The registry no longer lists its connections as this hook expects.");
+      const listed = profiles ? own.replace(only, "createRegistry([simulated, ...Object.entries(testProfiles).map(([kind, can]) => ({ ...testCreate({ can, space: kind }), kind }))])") : own;
+      return { ...result, source: `${listed}
+${profiles ? 'import { createSimulated as testCreate } from "./drivers/simulated.ts";\nimport { PROFILES as testProfiles } from "./testing/profiles.ts";' : ""}
 import { appendFileSync as testAppend, existsSync as testExists, readFileSync as testRead } from "node:fs";
 {
-  const folder = ${JSON.stringify(folder)}, seen = new Map<string, number>();
+  const folder = ${JSON.stringify(folder)}, seen = new Map<string, number>(), kindOf = new Map<string, string>();
+  const service = (channel: string) => (driverOf(kindOf.get(channel) ?? "simulated") as typeof simulated).service(channel);
   let read = 0;
   setInterval(() => {
     if (!testExists(folder + "/in.jsonl")) return;
     const lines = testRead(folder + "/in.jsonl", "utf8").split("\\n").slice(0, -1);
     for (const line of lines.slice(read)) {
-      const { channel, news, be } = JSON.parse(line);
-      if (be) { simulated.service(channel).be(be); continue; }
-      const media = news.media?.map(({ base64, ...one }: { base64: string }) => ({ ...one, ref: simulated.service(channel).offer(Buffer.from(base64, "base64")) }));
-      simulated.service(channel).write({ ...news, ...(media ? { media } : {}) });
+      const { channel, kind, news, be } = JSON.parse(line);
+      if (kind) kindOf.set(channel, kind);
+      if (be) { service(channel).be(be); continue; }
+      const media = news.media?.map(({ base64, ...one }: { base64: string }) => ({ ...one, ref: service(channel).offer(Buffer.from(base64, "base64")) }));
+      service(channel).write({ ...news, ...(media ? { media } : {}) });
       if (!seen.has(channel)) seen.set(channel, 0);
     }
     read = lines.length;
     for (const [channel, had] of seen) {
-      const sent = simulated.service(channel).sent();
+      const sent = service(channel).sent();
       for (const { conversation, text, media, choices } of sent.slice(had)) testAppend(folder + "/out.jsonl", JSON.stringify({ channel, conversation, text, files: media ? [media.name] : [], kinds: media ? [media.kind] : [], choices: choices ?? [] }) + "\\n");
       seen.set(channel, sent.length);
     }

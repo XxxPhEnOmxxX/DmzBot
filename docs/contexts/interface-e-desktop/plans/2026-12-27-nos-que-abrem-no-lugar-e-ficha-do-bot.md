@@ -45,7 +45,7 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[page]*
 | T18 visão Operação e linha aberta | 82 P11 na `main` | top app loc |
 | **Entrega 3, canais** | T5; 84 P14; 94 | |
 | T19 nó de canal e ligação | 84 P14 na `main` | page loc |
-| T20 conexão, contatos e conversa de teste | T19; 94 na `main` | loc |
+| T20 conexão, contatos e conversa de teste | T19; 94 P8b na `main` | loc |
 | T21 responder pelo canal e fechamento | T18, T20; 84 P15 na `main` | loc |
 
 **Em paralelo:** T1 e T4 no primeiro dia; T3 logo após a T1. Depois da T5, T6 a T10 têm arquivos próprios e só os catálogos se tocam: uma por vez os junta. T11 e T12 idem, depois da T10. T13 a T16 vão em sequência. T17 e T18 dividem o seletor do topo e vão em sequência. As entregas 2 e 3 não esperam uma à outra, salvo a T21.
@@ -130,6 +130,11 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[page]*
 - **Arquivos:** `src/lib/studio/config/{targets,find-setting}.ts` e testes (novos); `src/components/bot-panel/panel-link.ts`, `src/App.tsx`, `src/components/{ChatHeadPill,ChatMoreMenu,SidebarBotMenu}.tsx`, `src/components/studio/{StudioPage,StudioSearch,NodeMenu,use-tree-keys}`; `shared/settings-places.ts`, `src/components/settings/settings-index.ts`, `server/app-settings/*` nos textos de `bot-settings`.
 - **Produz:** `configTarget(section, { page, anchor }): { bot: string; open: OpenWhat; row?: string; modal?: string }`, no lugar de `SECTION_TARGET`; `findSettings(text, bot): ConfigRow[]`, com os sinônimos de `sections.ts` e os nomes de app. `openBotSettings` mantém a assinatura.
 - **Teste vermelho:** as 17 seções e todas as páginas de `PageId` chegam ao campo certo, com o foco nele; o mesmo link duas vezes volta ao lugar; cada um dos chamadores de hoje (`git grep openBotSettings`) tem um caso; F2, “Configurar” e o nome no chat abrem a ficha; com o chat expandido o mapa volta com ela, e “Voltar à conversa” devolve rascunho e rolagem; link para bot que a pessoa não vê não abre nada e diz por quê; linha que ela não vê cai na ficha, sem dizer que a linha existe; “voz” na busca, com um bot em foco, leva ao campo; os textos que o bot diz apontam para o lugar novo. Os textos do servidor mudam prompt ou catálogo? Se os goldens mudarem, só nesses textos; outra diferença para o passo.
+- **Critério de aceite, trazido da T6 e da T8** (Chefe, 2026-12-28). A T13 só fecha com tudo isto provado:
+  - A ficha “restringir sim, ampliar não” já tirou “Usar todos” e “Leitura e escrita” de quem não tem `connectors.manage`. Antes disso, nenhuma página abre os nós.
+  - Os nós Ferramentas, Pastas e Skills funcionam na tela em largura de celular.
+  - As proteções principais dos nós Ferramentas e Pastas foram retiradas uma a uma, e um teste pegou cada retirada.
+  - Na tela, com servidor real: importar uma skill por endereço, com servidor local de teste, e ligá-la depois de ler o texto; e o item, a chave e o menu de uma skill importada, de uma da IA, de uma do projeto e de uma do setor.
 - **Refazer antes:** `git grep -E "bot-(settings|panel)/"` e a lista de quem lê `settingsOpen` na loja.
 
 ### T14 — Celular [app] [loc]
@@ -181,6 +186,9 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[page]*
 ### T20 — Conexão, contatos e conversa de teste [loc]
 
 - **Arquivos:** `src/components/studio/channels/{ConnectModal,ContactsModal,TestChat,LinkMine}.tsx` e testes (novos).
+- **Telegram (emenda do Chefe, 2026-12-28):** a conferência do modal no Chrome contra o Telegram falso, com captura, sai do P8 da 94 e é feita aqui. Este passo depende só do P8b da 94; a prova com bot real (P9 da 94) vem depois.
+- **WhatsApp (emenda do Chefe, 2026-12-28):** a conferência do modal no Chrome contra o WhatsApp falso, com captura, também sai do P9 da 95 e é feita aqui.
+- **Texto do convite recusado:** quem tem conta e nunca abriu a web ainda não tem o próprio DmzBot, e o convite do canal é recusado com `server.messengers.refused.person`, que não diz o motivo. O texto precisa dizer. O P9 da 95 tem a mesma linha: quem chegar primeiro muda, e o outro confere.
 - **Confirmação do mensageiro (na `main` desde o #903, com prazo de 24 h; até esta tela existir, só se confirma pela rota):** `GET /api/me/messengers` devolve `{ linked, codes, channels }`. Cada pendência em `codes` tem `id`, `channel`, `kind`, `name`, `how` (`code` ou `invite`), `by`, `at`, `until` e `from: { name, phoneEnd }`, com nulos possíveis. `LinkMine` mostra cada uma como “aguardando sua confirmação”: Confirmar é `POST …/codes/<id>/confirm`, e Recusar é `DELETE …/codes/<id>`, sem senha. A senha segue a reautenticação que já existe (401 `reauth_required`, depois repete). A tela trata também 403 com `until`, 409 com `needs: "email"` e os erros `serverError.messengers.code` (recarrega a lista) e `.taken`. Outra conta que toque no mesmo link não aparece nem substitui a primeira. Sem evento ao vivo: usa `until` e recarrega ao focar.
 - **Teste vermelho:** o modal desenha os campos que `kinds` declara, sem conhecer tipo nenhum (um tipo inventado no teste funciona); segredo digitado não volta à tela, não fica no DOM, em rascunho nem em log; pareamento que expira oferece recomeçar; contatos sem conteúdo de conversa; apagar contato diz o que some e confirma; conversa de teste só em canal simulado; vincular pede a senha de novo e mostra quem enviou antes do sim.
 
