@@ -92,6 +92,6 @@ export const previewOpen = (view: StudioView, config: StudioConfig) => {
   setTeamPeople({ people: [], me: { key: ME, email: "", name: "Lia", role: as === "manager" ? "admin" : "member" } as never, admin: false, needsYou: [], perPerson: true });
   return (place: OpenPlace) => {
     if (place.what === "links") throw new Error("a node that fails");
-    return place.what === "card" ? <StoreContext.Provider value={whole}><StoreSourceContext.Provider value={source}><BotCard node={place.bot} view={view} config={config} /></StoreSourceContext.Provider></StoreContext.Provider> : <Items view={view} place={place} config={config} />;
+    return place.what === "card" ? <StoreContext.Provider value={whole}><StoreSourceContext.Provider value={source}><BotCard node={place.bot} view={view} config={config} hold={still} /></StoreSourceContext.Provider></StoreContext.Provider> : <Items view={view} place={place} config={config} />;
   };
 };

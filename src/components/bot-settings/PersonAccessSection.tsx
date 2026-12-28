@@ -2,7 +2,7 @@
 // theirs (no access, view, chat, edit), saved at once; a person's row shows the higher of the two, since that is what
 // they get. The owner and who manages bots are named as that, since a level neither gives nor takes theirs. A
 // conversation is never part of what is shown here.
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Loader2, Search } from "lucide-react";
 
 import { t } from "@/lib/i18n";
@@ -21,7 +21,7 @@ export function useShowsPersonAccess(): boolean {
   return identity.status === "server" && identity.me.permissions.includes("bots.manage");
 }
 
-const LEVEL_KEYS = { none: "botSettings.personAccess.level.none", view: "botSettings.personAccess.level.view", chat: "botSettings.personAccess.level.chat", edit: "botSettings.personAccess.level.edit" } as const;
+export const LEVEL_KEYS = { none: "botSettings.personAccess.level.none", view: "botSettings.personAccess.level.view", chat: "botSettings.personAccess.level.chat", edit: "botSettings.personAccess.level.edit" } as const;
 
 type Saving = "idle" | "saving" | "saved";
 
@@ -43,7 +43,12 @@ function LoadingPeople() {
   );
 }
 
-export function PersonAccessSection({ bot }: { bot: Bot }) {
+/** One level chosen: whose, and what they had. */
+export interface AccessChoice { /** `everyone`, or the person's key. */ at: string; name: string; from: BotAccessLevel; to: BotAccessLevel }
+/** Who takes the changes in place of saving them here, and what it shows under each. */
+export interface AccessTaker { take(next: BotAccess, choice: AccessChoice): void; busy: boolean; below(at: string): ReactNode }
+
+export function PersonAccessSection({ bot, taker }: { bot: Bot; taker?: AccessTaker }) {
   const team = useTeamPeople(), peopleStatus = useTeamPeopleStatus();
   const [query, setQuery] = useState("");
   const [saving, setSaving] = useState<Saving>("idle");
@@ -78,7 +83,9 @@ export function PersonAccessSection({ bot }: { bot: Bot }) {
     .map((person) => ({ person, role: roleOf(person) }));
   const nobody = access.everyone === "none" && Object.keys(access.people).length === 0;
 
-  const save = async (next: BotAccess) => {
+  const held = taker ? taker.busy : saving === "saving";
+  const save = async (next: BotAccess, choice: AccessChoice) => {
+    if (taker) { if (!held) taker.take(next, choice); return; }
     setSaving("saving");
     setError(null);
     try {
@@ -90,9 +97,9 @@ export function PersonAccessSection({ bot }: { bot: Bot }) {
     }
   };
 
-  const change = (key: string, level: BotAccessLevel) => {
+  const change = (key: string, name: string, from: BotAccessLevel, level: BotAccessLevel) => {
     const entry = Object.keys(access.people).find((existing) => sameId(existing, key)) ?? key;
-    return save(withPerson(access, entry, level === "none" ? null : (level as GrantedLevel)));
+    return save(withPerson(access, entry, level === "none" ? null : (level as GrantedLevel)), { at: key, name, from, to: level });
   };
   // A level below what everyone gets would do nothing for one person, so it is not offered.
   const options = (floor: BotAccessLevel) => BOT_ACCESS_LEVELS.map((level) => <option key={level} value={level} disabled={!atLeast(level, floor)}>{t(LEVEL_KEYS[level])}</option>);
@@ -105,12 +112,13 @@ export function PersonAccessSection({ bot }: { bot: Bot }) {
       <div data-person-access-everyone className="flex min-w-0 items-center gap-3 max-sm:flex-col max-sm:items-stretch max-sm:gap-2">
         <span className="min-w-0 flex-1"><span className="block text-[14px] text-ink">{t("botSettings.personAccess.everyone")}</span><span id={`${hintId}-everyone`} className="block text-[12px] text-ink-secondary">{t("botSettings.personAccess.everyoneHint")}</span></span>
         <div className={LEVEL_BOX}>
-          <Select variant="field" size="md" className="w-full" aria-label={t("botSettings.personAccess.everyone")} aria-describedby={`${hintId}-everyone`} value={access.everyone} aria-disabled={saving === "saving"}
-            onChange={(event) => void save({ everyone: event.target.value as BotAccessLevel, people: access.people })}>
+          <Select variant="field" size="md" className="w-full" aria-label={t("botSettings.personAccess.everyone")} aria-describedby={`${hintId}-everyone`} value={access.everyone} aria-disabled={held}
+            onChange={(event) => void save({ everyone: event.target.value as BotAccessLevel, people: access.people }, { at: "everyone", name: t("botSettings.personAccess.everyone"), from: access.everyone, to: event.target.value as BotAccessLevel })}>
             {options("none")}
           </Select>
         </div>
       </div>
+      {taker?.below("everyone")}
       <label className="flex items-center gap-2 rounded-lg border border-ink-secondary px-2 py-1.5 text-[13px] text-ink-secondary focus-within:border-focus max-sm:py-0">
           <Search size={14} aria-hidden="true" />
           <input ref={searchRef} data-person-access-search type="search" value={query} onChange={(event) => setQuery(event.target.value)}
@@ -122,23 +130,24 @@ export function PersonAccessSection({ bot }: { bot: Bot }) {
           const inherited = access.everyone !== "none" && atLeast(access.everyone, own);
           const fromId = `${hintId}-from-${index}`;
           return (
-            <li key={person.key ?? person.email} className="flex min-w-0 items-center gap-3 py-2 max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)] max-sm:gap-y-2">
+            <li key={person.key ?? person.email} data-person-access-row={person.name} className="flex min-w-0 flex-wrap items-center gap-x-3 py-2 max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)] max-sm:gap-y-2">
               <PersonFace person={person} size={28} />
               <span className="min-w-0 flex-1"><span title={person.name} className="block truncate text-[14px] text-ink">{person.name}</span><span className="block truncate text-[12px] text-ink-secondary">{person.email}</span>
                 {!role && inherited && <span id={fromId} className="block text-[12px] text-ink-secondary">{t("botSettings.personAccess.fromEveryone")}</span>}</span>
               {role ? <span data-person-access-role className="w-40 shrink-0 px-3 text-[13px] text-ink-secondary max-sm:col-start-2 max-sm:w-full max-sm:px-0">{role}</span> : <div className={`${LEVEL_BOX} max-sm:col-span-2`}>
-                <Select variant="field" size="md" className="w-full" aria-label={person.name} aria-describedby={inherited ? fromId : undefined} value={higherLevel(access.everyone, own)} aria-disabled={saving === "saving"}
-                  onChange={(event) => void change(personId(person), event.target.value as BotAccessLevel)}>
+                <Select variant="field" size="md" className="w-full" aria-label={person.name} aria-describedby={inherited ? fromId : undefined} value={higherLevel(access.everyone, own)} aria-disabled={held}
+                  onChange={(event) => void change(personId(person), person.name, higherLevel(access.everyone, own), event.target.value as BotAccessLevel)}>
                   {options(access.everyone)}
                 </Select>
               </div>}
+              {taker && <div className="min-w-0 basis-full max-sm:col-span-2">{taker.below(personId(person))}</div>}
             </li>
           );
         })}
       </ul>
-      <p role="status" aria-live="polite" data-person-access-status className="min-h-[18px] text-[12px] text-ink-secondary">
+      {!taker && <p role="status" aria-live="polite" data-person-access-status className="min-h-[18px] text-[12px] text-ink-secondary">
         {saving === "saving" ? t("botSettings.personAccess.saving") : saving === "saved" ? t("botSettings.personAccess.saved") : ""}
-      </p>
+      </p>}
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
     </div>
   );

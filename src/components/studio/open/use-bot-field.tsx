@@ -2,7 +2,7 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 import { nodeId } from "../../../../shared/studio";
 import { t } from "@/lib/i18n";
 import type { Drafts } from "@/lib/studio/config/drafts";
-import { changeField, type Undone } from "@/lib/studio/config/field-change";
+import { changeField, type FieldChange, type Undone } from "@/lib/studio/config/field-change";
 import { api } from "@/state/api";
 import type { BotUpdatePatch } from "@/state/bot-patch-queue";
 import type { Bot } from "@/state/store";
@@ -34,7 +34,7 @@ export interface SaveField {
   draft?: string;
 }
 
-/** Fields of one bot (its own id) that hold at once, by the bot's route, each with an undo for ten seconds or why it was
+/** Fields of one bot (its own id) that hold at once, by the bot's route or by one of their own (`write`), each with an undo for ten seconds or why it was
  * refused, on the field itself. */
 export function useBotField(bot: string, drafts?: Drafts) {
   const [shown, setShown] = useState<ReadonlyMap<string, Said>>(new Map()), [sent, setSent] = useState<ReadonlySet<string>>(new Set());
@@ -81,6 +81,14 @@ export function useBotField(bot: string, drafts?: Drafts) {
     }) ?? false;
   }, [bot, drafts, once, say]);
 
+  /** The same for what has a route of its own. */
+  const write = useCallback(async <T,>(change: FieldChange<T>, { at, said }: Pick<SaveField, "at" | "said">): Promise<boolean> => await once(at, async () => {
+    say(at, null);
+    const changed = await changeField(change);
+    say(at, "refused" in changed ? { text: changed.refused, failed: true } : { text: said, undo: changed.undo });
+    return !("refused" in changed);
+  }) ?? false, [once, say]);
+
   const undo = useCallback((at: string, one: Said) => void once(at, async () => {
     setShown((now) => new Map(now).set(at, { ...one, sending: true }));
     const answer = await one.undo!();
@@ -93,7 +101,7 @@ export function useBotField(bot: string, drafts?: Drafts) {
   };
   /** Takes away what was said at a field, for something newer said in its place. */
   const clear = useCallback((at: string) => say(at, null), [say]);
-  return { save, saving: (at: string) => sent.has(at), below, clear };
+  return { save, write, saving: (at: string) => sent.has(at), below, clear };
 }
 
 function Below({ at, one, undo, say }: { at: string; one: Said; undo: (at: string, one: Said) => void; say: (at: string, said: null) => void }) {
