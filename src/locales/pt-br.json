@@ -1500,6 +1500,7 @@
   "approval.tool.appSettings": "mudar uma configuração do app",
   "approval.tool.eventFlow": "mudar um canal de entrada",
   "approval.tool.lineAct": "agir em outra linha de trabalho",
+  "approval.tool.demands": "mudar trabalho em aberto de outra linha",
   "approval.tool.messenger": "transferir a conversa de um contato ou parar as mensagens para ele",
   "approval.tool.workflowEdit": "mudar um Skill Burger",
   "approval.tool.memoryUpdate": "mudar a própria memória",
