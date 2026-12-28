@@ -129,6 +129,10 @@ export async function mountPreview(
   };
   try {
     await ui.listen();
+    // A cold Vite compiles the app on the page's first request, on a busy machine for longer than agent-browser waits for a
+    // page to load: compiled here, the first open meets it ready.
+    await ui.warmupRequest(entry);
+    await ui.waitForRequestsIdle();
     const base = ui.resolvedUrls?.local[0];
     if (!base) throw new Error("the preview server did not report a local URL");
     return { previewUrl: new URL(route, base).href, close };
@@ -136,6 +140,13 @@ export async function mountPreview(
     await close();
     throw error;
   }
+}
+
+/** The threads page, opened on this bot's conversation instead of the Studio (preview-place.ts). */
+export function onChat(previewUrl: string, botId: string): string {
+  const url = new URL(previewUrl);
+  url.searchParams.set("chat", botId);
+  return url.href;
 }
 
 /** Resolve on the first SIGINT or SIGTERM: the "print the URL and wait" ending. */

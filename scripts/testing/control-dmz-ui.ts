@@ -22,7 +22,7 @@ import {
   resolveAgentBrowserBinary,
 } from "../../server/browser-engine.ts";
 import { useAgentBrowserAsTestDriver } from "../../server/browser/config.ts";
-import { fixtureApi, mountPreview, type MountedPreview } from "./preview-fixture.ts";
+import { fixtureApi, mountPreview, onChat, type MountedPreview } from "./preview-fixture.ts";
 import { FIXTURE_PUBLIC_URL, fixtureApi as sessionApi } from "../../server/testing/fixture-fetch.ts";
 import { devProxy } from "../dev-proxy.ts";
 import { credentialStoreFlags } from "../../server/browser/egress/gate.ts";
@@ -519,7 +519,7 @@ export async function launchUi(
     const session: SessionEnv = { home: fixture.info.dataDir, session: `dmz-ui-${new URL(fixture.info.url).port}`, chrome };
     const env = sessionEnv(session, parentEnv);
     opened = { binary, env };
-    await agentBrowser(binary, env, ["open", preview.previewUrl], 120_000);
+    await agentBrowser(binary, env, ["open", entryName === "threads" ? onChat(preview.previewUrl, botId) : preview.previewUrl], 120_000);
     checkpoint();
     const handle: UiHandle = {
       url: fixture.info.url,
