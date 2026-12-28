@@ -52,7 +52,7 @@ export interface LineFrontDeps extends Omit<LineAccessHostDeps, "stateOf"> {
 export function createLineFront(deps: LineFrontDeps) {
   const { on, lines, places, store, actions } = deps;
   const stateOf: LineAccessHostDeps["stateOf"] = ({ bot }, thread) => stateNow(lines.registry()?.stateOf(thread) ?? null, store.botByThread(thread)?.id === bot && deps.waits(bot, thread));
-  const { access, act, routes: web, nameOf, notes, page } = createLineAccessHost({ ...deps, actions: { ...actions, inherit: deps.inherit }, stateOf });
+  const { access, act, routes: web, nameOf, notes, page, counted } = createLineAccessHost({ ...deps, actions: { ...actions, inherit: deps.inherit }, stateOf });
   let demands: FrontDemands | undefined;
   const heldNow = ({ id }: { id: string }) => actions.held.holds.held(id);
   const openedBy = (threadId: string) => taskIn(store.botByThread(threadId)?.tasks, threadId)?.openedBy;
@@ -125,7 +125,7 @@ export function createLineFront(deps: LineFrontDeps) {
   });
 
   return {
-    web, connected, lineOf, access,
+    web, connected, lineOf, access, counted,
     routes: replies,
     /** The host of the demands asks who may read a line, so it comes after this one. */
     withDemands(one: FrontDemands): void { demands = one; },
