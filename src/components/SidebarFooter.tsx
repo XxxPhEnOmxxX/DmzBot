@@ -2,25 +2,11 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { useAdvancedMode } from "@/lib/interface-mode";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
 
 import { SidebarConnectApps } from "./SidebarConnectApps";
-import { SidebarBottomButtons, SidebarFooterNav, useAutomationsNeedYou } from "./SidebarFooterNav";
-import { StorageNotice } from "./StorageNotice";
-import { SidebarProfileMenu, useSimpleAccount, type ArchivedBots } from "./SidebarProfileMenu";
-
-function SimpleSidebarFooter({ owner, archived }: { owner: string | null; archived?: ArchivedBots }) {
-  const account = useSimpleAccount(owner, archived);
-  return (
-    <div data-sidebar-footer="simple" className="px-4 pb-4 pt-2">
-      <StorageNotice className="mb-2 px-1" />
-      <div className="flex items-center gap-2 not-first:mt-2">
-        <SidebarProfileMenu simple={account} />
-        <SidebarConnectApps />
-      </div>
-    </div>
-  );
-}
+import { SidebarFooterNav, useAutomationsNeedYou } from "./SidebarFooterNav";
 
 function ToolsFoldButton({ collapsed, alert, onToggle }: { collapsed: boolean; alert: boolean; onToggle?: () => void }) {
   if (!onToggle) return null;
@@ -43,39 +29,20 @@ function ToolsFoldButton({ collapsed, alert, onToggle }: { collapsed: boolean; a
   );
 }
 
-export function SidebarFooter({ density, simple = false, owner = null, archived, toolsCollapsed, onToggleTools }: {
+/** The bot list's foot: the tools in Advanced, Connect apps in Simple. The account is in the rail. */
+export function SidebarFooter({ density, toolsCollapsed, onToggleTools }: {
   density: SidebarDensity;
-  simple?: boolean;
-  owner?: string | null;
-  archived?: ArchivedBots;
   toolsCollapsed: boolean;
   onToggleTools?: () => void;
 }) {
-  const automationsNeedYou = useAutomationsNeedYou();
-  if (simple) return <SimpleSidebarFooter owner={owner} archived={archived} />;
+  const advanced = useAdvancedMode(), automationsNeedYou = useAutomationsNeedYou();
   const icons = density === "icons";
+  if (!advanced) return icons ? null : <div data-sidebar-footer="simple" className="flex px-4 pb-4 pt-2"><SidebarConnectApps /></div>;
   const toolsOpen = !icons || !toolsCollapsed;
   return (
     <div className={cn("pb-3 pt-2", icons ? "flex flex-col items-center gap-1 px-2" : "px-3")}>
       {icons && <ToolsFoldButton collapsed={toolsCollapsed} alert={toolsCollapsed && automationsNeedYou} onToggle={onToggleTools} />}
       {toolsOpen && <SidebarFooterNav density={density} collapsed={toolsCollapsed} onToggleCollapsed={onToggleTools} />}
-      {icons ? (
-        <>
-          <div className="flex flex-col items-center justify-center gap-1">
-            <SidebarProfileMenu iconOnly />
-          </div>
-        </>
-      ) : (
-        <>
-          <StorageNotice className="px-2" />
-          <div className="flex items-center gap-1 not-first:mt-3">
-            <div className="min-w-0 flex-1">
-              <SidebarProfileMenu />
-            </div>
-            <SidebarBottomButtons />
-          </div>
-        </>
-      )}
     </div>
   );
 }

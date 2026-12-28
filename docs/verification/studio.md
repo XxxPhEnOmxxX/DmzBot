@@ -1,0 +1,45 @@
+# Studio
+
+The organisation as a tree on a map, and the app's first page (change 2026-12-27-86). What the server hands it is in
+`server/routes/studio.ts`; groups, moving bots and team computers on it are in [teams.md](teams.md).
+
+## Checks
+
+```sh
+pnpm exec vitest run src/lib/studio src/components/studio src/App.studio.dom.test.ts src/state/studio-home.dom.test.ts --maxWorkers=2
+DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/studio-ui.e2e.test.ts --maxWorkers=1
+DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/team-canvas-ui.e2e.test.ts scripts/testing/team-map-everyone-ui.e2e.test.ts scripts/testing/team-map-computers-ui.e2e.test.ts --maxWorkers=1
+```
+
+`studio-ui` runs the real app over the fake engine with the browser's own mouse and keys: the app opens on the map with
+no conversation; one click on a bot opens its chat beside the map; one message goes to three selected bots and the
+summary fills in as each answers; dragging a bot to another unit writes nothing until **Apply**, and **Undo** puts it
+back; at 390px the list by team comes first, the map is one tap away, and the chat goes back to where it was opened.
+`DMZ_STUDIO_SHOTS=<folder>` keeps a screenshot of each step.
+
+`src/components/studio/parity.dom.test.ts` has a case for each thing the old team map did. `src/lib/studio/scale.test.ts`
+holds the ceiling of nodes on the page for 30, 300 and 1,200 nodes, in every look.
+
+## By eye
+
+`pnpm dev`, then `/studio-preview.html`, with made-up organisations: `?size=30|300|1200`, `&skin=midnight|daylight`,
+`&lang=pt-br`, `&mode=simple|advanced`, `&look=structure|resources|links|activity`, `&dir=rtl`, `&long=1`, `&scale=0.6`.
+Check both skins, Simple and Advanced, 1440 × 900, 1024 and 390px, the keyboard alone and reduced motion.
+
+Dragging and zooming fast, no line may blink or jump, and one that only crosses the screen, between two nodes far from
+it, stays drawn.
+
+## Frames
+
+Targets, on a machine with nothing else running and no graphics card: 50 frames a second with 300 nodes and 45 with
+1,200 while moving; a branch opens in 200ms with 300.
+
+Measure a production build of the preview, not `pnpm dev`. Move the map along a fixed path, a set number of frames:
+one that lasts a set time goes further when it is faster, and compares two different parts of the map. When the machine
+is busy, frames a second say little; the CPU of all of Chrome's processes per frame repeats within a few milliseconds.
+
+2026-12-28, on a VM with a load of 38 to 48 over 16 cores, everything open, structure, CPU per frame while moving:
+49ms with 30 nodes, 45ms with 300, 48ms with 1,200. **Pending:** the frames a second of the targets, on a free machine.
+At that load they were 46 with 300 and 41 with 1,200.
+
+Not covered: touch on a real device, other browsers, a real screen reader.

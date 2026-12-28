@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, Loader2, Menu } from "lucide-react";
 import { openBot, StoreProvider } from "@/state/store";
 import { useStoreRef } from "@/state/store-ref";
@@ -20,6 +20,8 @@ import { useAppLoadSignal } from "@/lib/app-load";
 import { Sidebar } from "@/components/Sidebar";
 import { ChatView } from "@/components/ChatView";
 import { HandoffExchangeHost } from "@/components/HandoffExchange";
+import { StudioRail } from "@/components/studio/StudioRail";
+import { StudioShell } from "@/components/studio/StudioShell";
 import { useRoomFeed } from "@/components/room-feed/use-room-feed";
 import { useFeedThreadFull } from "@/components/room-feed/feed-fit";
 import { PHONE_LAYOUT, SIDEBAR_AND_BOT_PANEL_FIT, SIDEBAR_AND_NARROW_PANEL_FIT, SIDEBAR_AND_PANEL_FIT, SIDEBAR_INLINE, TWO_SIDE_PANELS_FIT, useMediaQuery } from "@/lib/use-media-query";
@@ -27,7 +29,7 @@ import { anySidePanel, botPanelFloats, panelsMovingSidebar, sidebarFoldsForPanel
 import { preloadConnectedApps } from "@/lib/connected-apps";
 import {
   ActivityPanel, AnnouncementsPage, BotSettingsDialog, ComputerPanel, InboxPanel, InspectorPanel, KeyboardShortcutsModal,
-  PluginsPanel, preloadScreens, PublishedAppsPage, SkillBurgersPage, RoomDataPanel, RoomPanel, SettingsModal, TeamFilesPage, TeamMapPage, TriggersPage,
+  PluginsPanel, preloadScreens, PublishedAppsPage, SkillBurgersPage, RoomDataPanel, RoomPanel, SettingsModal, TeamFilesPage, TriggersPage,
 } from "@/components/lazy-screens";
 import {
   ForkPanel, GroupView, NoEngines, RoomFeedView, WebPanelPage,
@@ -59,7 +61,10 @@ import { usePrefetchedSwitch, useReadAhead } from "@/state/use-thread-prefetch";
 import { usePhoneBack } from "@/hooks/use-phone-back";
 import { useRememberedSidePanel } from "@/hooks/use-remembered-side-panel";
 import { closeSidePanels } from "@/lib/page-open";
-import { phoneBackStep, phoneBackSteps } from "@/lib/phone-back";
+import { phoneBackStep, phoneBackSteps, stepsHome } from "@/lib/phone-back";
+import { homeFor } from "@/lib/studio/home";
+import { useViewerEmail } from "@/lib/default-bot";
+import { useBotListOpen } from "@/lib/studio/bot-list-open";
 import { useExternalChatLinks } from "@/hooks/use-external-chat-links"; import { isPlaceId } from "../shared/place-ids";
 import { useUsageSnapshot } from "@/hooks/use-usage-snapshot";
 import { useReadShownChatOnFocus } from "@/hooks/use-read-shown-chat";
@@ -80,7 +85,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const dispatch = store.dispatch;
   const {
     config, bots, groups, notifications, forkPanel, hydrated, connected,
-    activeView, selectedId, newChat, pluginsOpen, settingsOpen, notificationsOpen,
+    activeView, behind, selectedId, newChat, pluginsOpen, settingsOpen, notificationsOpen,
     computerOpen, inspectorOpen, activityOpen, routinesFocus, instances,
     shortcutsOpen, webPanelId, appSettingsOpen, notice, error,
   } = useStoreSelector((s) => ({
@@ -92,6 +97,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     hydrated: s.hydrated,
     connected: s.connected,
     activeView: s.activeView,
+    behind: s.behind,
     selectedId: s.selectedId,
     newChat: s.newChat,
     pluginsOpen: s.pluginsOpen,
@@ -126,7 +132,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const sidebarAndPanelFit = useMediaQuery(SIDEBAR_AND_PANEL_FIT, true);
   const sidebarAndNarrowPanelFit = useMediaQuery(SIDEBAR_AND_NARROW_PANEL_FIT, true);
   const sidebarAndBotPanelFit = useMediaQuery(SIDEBAR_AND_BOT_PANEL_FIT, true);
-  const sidebarInline = useMediaQuery(SIDEBAR_INLINE, false);
+  const sidebarInline = useMediaQuery(SIDEBAR_INLINE, false), [listOpen] = useBotListOpen();
   useEffect(() => {
     if (!sidebarInline && forkPanel) dispatch({ type: "closeForkPanel" });
   }, [sidebarInline, forkPanel, dispatch]);
@@ -140,7 +146,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const previousViewRef = useRef(activeView);
   const freshPending = useRef(new Set<string>());
-  const calendarOriginRef = useRef<"chat" | "team-map" | "web-panel">("chat");
+  const calendarOriginRef = useRef<"web-panel" | null>(null);
   const loading = loadingLine({ connected, hydrated: hydrated === true, developer: import.meta.env.DEV });
   const canCreateBot = useServerGrants("bots.create");
   const group = groups.find((g) => g.id === selectedId);
@@ -172,10 +178,22 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const phoneLayout = useMediaQuery(PHONE_LAYOUT, false);
   const calendarFocus = activeView === "routines" && routinesFocus.view === "calendar";
   const preview = activeView === "chat" && (appPreview !== null || filePreview !== null);
-  const backPlace = { calendar: calendarFocus, drawerOpen, panelOpen, preview, appsPage: pluginsOpen, drawerSteps: drawerBackSteps };
-  usePhoneBack(phoneLayout, phoneBackSteps(backPlace), () => {
+  // Someone with a single bot opens on its conversation, which is their first screen until they go to the Studio.
+  const viewerEmail = useViewerEmail();
+  const [studioSeen, setStudioSeen] = useState(false);
+  if (!studioSeen && hydrated && activeView === "studio") setStudioSeen(true);
+  const opensOnChat = !studioSeen && homeFor(bots, viewerEmail, null).view === "chat";
+  const backPlace = { calendar: calendarFocus, drawerOpen, panelOpen, preview, appsPage: pluginsOpen, drawerSteps: drawerBackSteps, home: stepsHome({ activeView, behind }, opensOnChat) };
+  /** Automations opened from a web panel go back to it. */
+  const toWebPanel = useCallback(() => {
+    if (activeView !== "routines" || calendarOriginRef.current !== "web-panel" || !webPanelId) return false;
+    dispatch({ type: "showWebPanel", id: webPanelId });
+    return true;
+  }, [dispatch, activeView, webPanelId]);
+  const stepBack = () => {
     const step = phoneBackStep(backPlace);
     if (step === "calendar") return dispatch({ type: "showRoutines", view: "list", botId: routinesFocus.botId });
+    if (step === "home") return toWebPanel() || dispatch({ type: activeView === "chat" ? "showStudio" : "leavePage" });
     if (step === "apps-page") dispatch({ type: "togglePlugins", open: false });
     if (step !== "panels") return drawerBack();
     closeSidePanels(dispatch);
@@ -185,8 +203,11 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     closeInbox();
     closeAppPreview();
     closeFilePreview();
-  });
-  // A 320 panel leaves room for the open sidebar from 1040 up; a wider one from 1280. Narrower, the sidebar folds.
+  };
+  usePhoneBack(phoneLayout, phoneBackSteps(backPlace), stepBack);
+  // The button in the corner does what the phone's own back does; on the first screen it opens the bot list.
+  const cornerGoesBack = phoneLayout && !drawerOpen && phoneBackSteps(backPlace) > 0;
+  // A 320 panel leaves room for the open sidebar from 1096 up; a wider one from 1280. Narrower, the sidebar folds.
   const collapseSidebar = sidebarFoldsForPanel(sidePanels, { wide: sidebarAndPanelFit, narrow: sidebarAndNarrowPanelFit });
   // Open beside a panel below 1280, the sidebar keeps to 280 so the chat keeps its 440; Simple's bot panel never moves it.
   const sidebarBesidePanel = anySidePanel(panelsMovingSidebar(sidePanels)) && !sidebarAndPanelFit;
@@ -275,22 +296,15 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
 
   useEffect(() => {
     if (activeView === "routines" && previousViewRef.current !== "routines") {
-      calendarOriginRef.current = previousViewRef.current === "team-map" || previousViewRef.current === "web-panel" ? previousViewRef.current : "chat";
+      calendarOriginRef.current = previousViewRef.current === "web-panel" ? "web-panel" : null;
     }
     previousViewRef.current = activeView;
   }, [activeView]);
 
   const closeCalendar = useCallback(() => {
-    if (calendarOriginRef.current === "team-map") {
-      dispatch({ type: "showTeamMap" });
-      return;
-    }
-    if (calendarOriginRef.current === "web-panel" && webPanelId) {
-      dispatch({ type: "showWebPanel", id: webPanelId });
-      return;
-    }
-    dispatch({ type: "select", id: selectedId });
-  }, [dispatch, selectedId, webPanelId]);
+    if (!toWebPanel()) dispatch(behind === "studio" ? { type: "leavePage" } : { type: "select", id: selectedId });
+  }, [dispatch, behind, selectedId, toWebPanel]);
+  const closeChat = useCallback(() => dispatch({ type: "showStudio" }), [dispatch]);
   const openCalendarRoom = useCallback((id: string) => {
     dispatch({ type: "select", id });
   }, [dispatch]);
@@ -298,6 +312,20 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   // A conversation on screen says its own errors; anywhere else, or behind a window, the app does.
   const conversationShowsError = activeView === "chat" && (group ? !feedThreadFull : Boolean(bot))
     && !appSettingsOpen && !pluginsOpen && !(phoneLayout && panelOpen);
+
+  const page: ReactNode = activeView === "web-panel" ? <WebPanelPage />
+    : activeView === "skill-burgers" && skillBurger ? <SkillBurgersPage />
+    : activeView === "published-apps" ? <PublishedAppsPage />
+    : activeView === "announcements" ? <AnnouncementsPage />
+    : activeView === "team-files" && config?.team ? <TeamFilesPage />
+    : activeView === "routines" ? <TriggersPage onBack={closeCalendar} onOpenRoom={openCalendarRoom} />
+    : null;
+  const conversation: ReactNode = group && roomFeed ? (feedThreadFull ? <ForkPanel full /> : <RoomFeedView key={group.id} group={group} />)
+    : group ? <GroupView key={group.id} group={group} />
+    : bot ? <HandoffExchangeHost bot={shownChat ?? bot}><ChatView bot={shownChat ?? bot} /></HandoffExchangeHost>
+    : null;
+  // With nobody to show or talk to, the map waits: for the server, and for an AI to work with.
+  const mapAlone = activeView === "studio" && hydrated === true && (Boolean(conversation) || !noEngines);
 
   const strips = <>
     <LiveConnectionStrip connected={connected} hydrated={hydrated === true} />
@@ -312,13 +340,13 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       {!calendarFocus && <button
         type="button"
         ref={menuButtonRef}
-        aria-label={t("app.openBotList")}
-        aria-expanded={drawerOpen}
-        onClick={openDrawer}
-        className="absolute left-3 top-3 z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink max-md:flex max-md:size-9 max-md:items-center max-md:justify-center max-md:rounded-full max-md:border max-md:border-hairline max-md:bg-card max-md:p-0 max-md:text-ink md:hidden"
+        data-phone-corner
+        aria-label={t(cornerGoesBack ? "rail.back" : "app.openBotList")}
+        aria-expanded={cornerGoesBack ? undefined : drawerOpen}
+        onClick={cornerGoesBack ? stepBack : openDrawer}
+        className="absolute left-3 top-3 z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink max-md:flex max-md:size-10 max-md:items-center max-md:justify-center max-md:rounded-full max-md:border max-md:border-hairline max-md:bg-card max-md:p-0 max-md:text-ink md:hidden"
       >
-        <Menu size={18} className="max-md:hidden" />
-        <ChevronLeft size={20} aria-hidden="true" className="hidden max-md:block" />
+        {cornerGoesBack ? <ChevronLeft size={20} aria-hidden="true" className="rtl:-scale-x-100" /> : <Menu size={18} aria-hidden="true" />}
       </button>}
       {drawerOpen && !calendarFocus && (
         <div
@@ -327,7 +355,9 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
           className="absolute inset-0 z-30 bg-black/50 md:hidden"
         />
       )}
+      {!calendarFocus && sidebarInline && <StudioRail />}
       {!calendarFocus && <Sidebar
+        shown={listOpen}
         collapseToIcons={collapseSidebar}
         besidePanel={sidebarBesidePanel}
         open={drawerOpen}
@@ -335,26 +365,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       />}
       <div className="contents">
       <div className="contents">
-      {activeView === "team-map" ? (
-        <TeamMapPage />
-      ) : activeView === "web-panel" ? (
-        <WebPanelPage />
-      ) : activeView === "skill-burgers" && skillBurger ? (
-        <SkillBurgersPage />
-      ) : activeView === "published-apps" ? (
-        <PublishedAppsPage />
-      ) : activeView === "announcements" ? (
-        <AnnouncementsPage />
-      ) : activeView === "team-files" && config?.team ? (
-        <TeamFilesPage />
-      ) : activeView === "routines" ? (
-        <TriggersPage onBack={closeCalendar} onOpenRoom={openCalendarRoom} />
-      ) : group && roomFeed ? (
-        feedThreadFull ? <ForkPanel full /> : <RoomFeedView key={group.id} group={group} />
-      ) : group ? (
-        <GroupView key={group.id} group={group} />
-      ) : bot ? (
-        <HandoffExchangeHost bot={shownChat ?? bot}><ChatView bot={shownChat ?? bot} /></HandoffExchangeHost>
+      {page ?? (mapAlone || (activeView !== "studio" && conversation) ? (
+        <StudioShell chat={mapAlone ? null : conversation} sidePanel={sidePanels.bot || sidePanels.room || sidePanels.wide} onCloseChat={closeChat} />
       ) : noEngines ? (
         <NoEngines />
       ) : (
@@ -371,10 +383,10 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
             </div>
           )}
         </main>
-      )}
+      ))}
       {/* Sibling panels need distinct keys: two keyed `bot.id` collide in React's keyed reconciliation. */}
       {settingsOpen && bot && !isPlaceId(bot.id) && (
-        <BotSettingsDialog key="settings" bot={bot} overlay={((inspectorOpen || computerOpen || (notificationFeed && notificationsOpen)) && !twoSidePanelsFit) || botPanelFloats(sidePanels, sidebarAndBotPanelFit)} />
+        <BotSettingsDialog key="settings" bot={bot} overlay={((inspectorOpen || computerOpen || (notificationFeed && notificationsOpen)) && !twoSidePanelsFit) || botPanelFloats(sidePanels, sidebarAndBotPanelFit || !listOpen)} />
       )}
       {computerOpen && bot && !isPlaceId(bot.id) && (
         <ComputerPanel

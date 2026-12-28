@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ServerFrame } from "../../shared/wire";
 import { LAST_CONVERSATION_KEY } from "@/lib/last-conversation";
+import { rememberPlace } from "@/lib/studio/place";
 import type { Action, AppState, BotAnnouncement } from "./store";
 
 class FixtureEventSource {
@@ -55,6 +56,7 @@ const taskOf = (id: string) => seen.bots.find((bot) => bot.id === id)?.tasks?.[0
 beforeAll(async () => {
   vi.spyOn(document, "hasFocus").mockImplementation(() => true);
   localStorage.setItem(LAST_CONVERSATION_KEY, "shown");
+  rememberPlace({ activeView: "chat", selectedId: "shown" });
   vi.stubGlobal("EventSource", FixtureEventSource);
   vi.stubGlobal("fetch", (path: string, init?: RequestInit) => {
     if (/^\/api\/bots\/[\w-]+\/read$/.test(path)) {
@@ -76,6 +78,7 @@ beforeAll(async () => {
 afterAll(() => {
   root.unmount();
   localStorage.removeItem(LAST_CONVERSATION_KEY);
+  sessionStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });

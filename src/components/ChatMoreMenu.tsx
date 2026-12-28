@@ -29,7 +29,7 @@ import { api } from "@/state/api";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { canChat } from "@/lib/can-chat";
 
-/** One item list for the chat's ⋯ menu wherever it sits; it lists the threads whenever the sidebar hides them. The
+/** One item list for the chat's ⋯ menu wherever it sits, with a new conversation and the bot's others in both modes. The
  * Simple bot panel draws the same items as rows, and its Share button holds Publish and the two that export. */
 export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: SidebarMenuItem[]; on: boolean } {
   const bot = useMemo(() => currentTaskBot(profile), [profile]);
@@ -53,7 +53,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
   const contextAction = useContextAction();
   const atFreshStart = messages.at(-1)?.compaction?.fresh === true;
   const transcript = () => conversationTranscript({ threadId: bot.threadId, hasMore: bot.hasMore, activeLeafId: bot.activeLeafId, title: bot.name, messages, botName: bot.name, isGroup: false });
-  const threads = showThreads ? [] : mainThreadFirst(orderedThreadList((profile.tasks ?? []).filter((task) => !task.routineRunId)), profile.mainThreadId);
+  const others = mainThreadFirst(orderedThreadList((profile.tasks ?? []).filter((task) => !task.routineRunId && task.threadId !== bot.threadId)), profile.mainThreadId);
   const openTask = profile.tasks?.find((task) => task.threadId === bot.threadId);
   const canManageBots = useManagesBot(profile);
   const canSetMain = canManageBots === true && openTask !== undefined
@@ -104,7 +104,7 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       onSelect: () => requestChatFind(bot.threadId),
     } satisfies SidebarMenuItem] : []),
     ...phoneScreen,
-    ...(showThreads || !canChat(profile) ? [] : [{
+    ...(!canChat(profile) ? [] : [{
       key: "new-thread",
       heading: t("task.list"),
       separatorBefore: true,
@@ -113,16 +113,14 @@ export function useChatMoreItems(profile: Bot, phoneHeader = false): { items: Si
       trailing: <ShortcutHint id="new-thread" />,
       onSelect: () => dispatch({ type: "newTask", botId: profile.id }),
     } satisfies SidebarMenuItem]),
-    // With one thread there is nothing to switch to.
-    ...(threads.length < 2 ? [] : [{
+    ...(!others.length ? [] : [{
       key: "threads",
-      label: t("task.switch"),
+      label: t("chat.otherConversations"),
       icon: <MessagesSquare size={16} />,
-      value: String(threads.length),
-      submenu: threads.map((task) => ({
+      value: String(others.length),
+      submenu: others.map((task) => ({
         key: `thread:${task.threadId}`,
-      label: localizedTaskTitle(task.title || t("task.newShort")),
-        active: task.threadId === bot.threadId,
+        label: localizedTaskTitle(task.title || t("task.newShort")),
         trailing: task.threadId === profile.mainThreadId ? <MainThreadMark threadTitle={localizedTaskTitle(task.title || t("task.newShort"))} /> : undefined,
         onSelect: () => openBotThread(dispatch, profile, task.threadId, showThreads),
       })),
@@ -235,7 +233,7 @@ function RoundChatMoreMenu({ bot, phoneHeader }: { bot: Bot; phoneHeader: boolea
 
 /**
  * The chat's ⋯ menu as a round button, for a spot outside the chat such as the bot panel's top bar: find in
- * conversation (opens the chat's find bar), threads the sidebar hides, share, usage, activity and the inspector.
+ * conversation (opens the chat's find bar), the bot's conversations, share, usage, activity and the inspector.
  */
 export function ChatMoreMenu({ bot, phoneHeader = false }: { bot: Bot; phoneHeader?: boolean }): JSX.Element {
   // Keyed by thread so a "Copied" note never follows the panel into another conversation.
@@ -277,7 +275,7 @@ export function ChatHeaderMenu({ bot }: { bot: Bot }): JSX.Element {
   );
 }
 
-const PANEL_THREAD_ITEMS = ["find", "start-fresh", "set-main", "share-team", "share-person", "usage", "activity", "inspector"];
+const PANEL_THREAD_ITEMS = ["find", "new-thread", "threads", "start-fresh", "set-main", "share-team", "share-person", "usage", "activity", "inspector"];
 
 const startsGroup = (items: SidebarMenuItem[]) => items.map((item, index) => ({ ...item, heading: undefined, separatorBefore: index === 0 }));
 

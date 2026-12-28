@@ -1,4 +1,4 @@
-import { readLastConversation } from "../lib/last-conversation";
+import { openingConversation } from "../lib/studio/place";
 import { serverFetch } from "../lib/relay-server";
 
 export const MESSAGE_PAGE_SIZE = 200;
@@ -13,8 +13,8 @@ export function chatSnapshotPath(open: ReadonlyArray<string | null | undefined>)
   return `/api/bots?messages=${MESSAGE_PAGE_SIZE}&tail=${SNAPSHOT_TAIL}${ids ? `&open=${ids}` : ""}`;
 }
 
-/** The snapshot a fresh store asks for first: nothing selected yet, the last conversation to resume. */
-export const firstChatSnapshotPath = () => chatSnapshotPath([readLastConversation()]);
+/** The snapshot a fresh store asks for first: nothing selected yet, the conversation to resume. */
+export const firstChatSnapshotPath = () => chatSnapshotPath([openingConversation()]);
 
 type Body = Record<string, unknown>;
 let started: { path: string; body: Promise<Body | null> } | null = null;

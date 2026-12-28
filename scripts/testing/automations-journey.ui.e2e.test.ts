@@ -158,15 +158,15 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
   };
   const openAutomations = async () => {
     // A narrow window keeps the sidebar behind its menu button.
-    await evaluate(`document.querySelector('button[aria-label="Open bot list"]')?.click(); true`);
+    await evaluate(`document.querySelector('[data-phone-corner]:not([aria-expanded="true"])')?.click(); true`);
     // Advanced keeps Automations in the sidebar; Simple, the preview's mode, in the account menu.
     // The entry is pressed again until the page answers: a press before the app is ready is lost.
     await expect.poll(async () => {
       if ((await text("main h1")) === "Automations") return "Automations";
       await dismissOffer();
-      // On a phone-width window the entry is in the menu of the "Tools" round button, under the bot list; the list itself sits behind "Open bot list".
+      // On a phone-width window the entry is in the menu of the "Tools" round button, under the bot list; the list itself sits behind the corner's button, "Back" on a page and "Open bot list" on the Studio.
       if (!(await evaluate(openFromSidebar("Automations")))) {
-        await evaluate(`document.querySelector('button[aria-label="Open bot list"]')?.click(); if (!document.querySelector('[role="menu"][aria-label="Tools"]')) document.querySelector('button[aria-label="Tools"]')?.click(); true`);
+        await evaluate(`document.querySelector('[data-phone-corner]:not([aria-expanded="true"])')?.click(); if (!document.querySelector('[role="menu"][aria-label="Tools"]')) document.querySelector('button[aria-label="Tools"]')?.click(); true`);
       }
       return text("main h1");
     }, { timeout: 30_000, interval: 500 }).toBe("Automations");
@@ -190,7 +190,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     const id = options.bots[bot];
     await watchSwitches();
     // A narrow window keeps the bots behind the menu button: open it when the row is not there.
-    await expect.poll(() => evaluate(`(() => { const row = document.querySelector('[data-sidebar-bot-row="${id}"]'); if (!row) document.querySelector('button[aria-label="Open bot list"]')?.click(); row?.click(); return Boolean(row); })()`), { timeout: 15_000 }).toBe(true);
+    await expect.poll(() => evaluate(`(() => { const row = document.querySelector('[data-sidebar-bot-row="${id}"]'); if (!row) document.querySelector('[data-phone-corner]:not([aria-expanded="true"])')?.click(); row?.click(); return Boolean(row); })()`), { timeout: 15_000 }).toBe(true);
     await expect.poll(() => evaluate("document.querySelector('textarea')?.getAttribute('placeholder') ?? ''"), { timeout: 15_000 }).toBe(`Message ${bot}`);
     if (!thread) return;
     // What a person does. The bot's row opens the conversation marked for them (a result they have not read); once it is
@@ -495,7 +495,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     await reload();
     await openAutomations();
     await noOverflow("the narrow list");
-    expect(await evaluate(`(() => { const menu = document.querySelector('button[aria-label="Open bot list"]').getBoundingClientRect(); const back = document.querySelector('main header button[aria-label="Back"]').getBoundingClientRect(); return back.left >= menu.right; })()`), "the Back button sits clear of the menu button").toBe(true);
+    expect(await evaluate(`[...document.querySelectorAll('button[aria-label="Back"]')].filter((back) => back.getClientRects().length > 0).map((back) => back.hasAttribute("data-phone-corner"))`), "one way back, the corner's").toEqual([true]);
     await screenshot("narrow-list");
     await openRow(EDITED);
     await expect.poll(panel).toMatch(/recent runs/i);

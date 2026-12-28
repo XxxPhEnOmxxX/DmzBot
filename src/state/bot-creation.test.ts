@@ -2,6 +2,8 @@ import { createElement, type Dispatch } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { initialState, reducer, StoreProvider, useStore, type Action, type Bot } from "./store";
+// The store loads it on its first use, which on a busy machine takes longer than waitFor waits.
+import "@/lib/new-bot";
 
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const deferred = () => {
@@ -91,10 +93,10 @@ describe("New bot", () => {
 describe("setup navigation", () => {
   it.each([false, true])("preserves the current selection only for nested team creation (%s)", preserveSelection => {
     const bot = { id: "created", name: "Scout", messages: [] } as unknown as Bot;
-    const state = { ...initialState, activeView: "team-map" as const, selectedId: "existing" };
+    const state = { ...initialState, activeView: "studio" as const, selectedId: "existing" };
     const next = reducer(state, { type: "botAdded", bot, preserveSelection });
     expect(next.bots).toContain(bot);
-    expect(next.activeView).toBe(preserveSelection ? "team-map" : "chat");
+    expect(next.activeView).toBe(preserveSelection ? "studio" : "chat");
     expect(next.selectedId).toBe(preserveSelection ? "existing" : "created");
     expect(reducer(state, { type: "botAdded", bot })).toMatchObject({ activeView: "chat", selectedId: "created" });
   });
