@@ -189,3 +189,11 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 
 - **Medido** (`unreleased-by-patch.e2e`): app e servidor MCP gravados pelo PATCH, por quem só edita o bot, e não liberados: não montam, a ponte recusa, e nada chega ao Composio. Com a liberação, a mesma chamada passa.
 - **Aberto, espera o usuário:** no app já liberado, a mesma pessoa desfaz sozinha o limite posto pelo dono. Falta: em `bot-patch.ts`, sem `connectors.manage`, restringir sim e ampliar não, com a mesma checagem em `composio`, `connectorTools`, `connectorScopes` e `mcpServers`; as células da matriz; o Studio, que pergunta o mesmo.
+
+## `team apply` cria com os limites (2026-12-28)
+
+- **Vermelho antes** (`team-apply-groups.e2e`, servidor real): o bot nascia em acesso total, fora do grupo, sem seleção de ferramentas; com `cwd` inexistente, o segundo pedido era recusado e o bot ficava assim.
+- **Ruling: tudo no `POST /api/bots`** (`settings` e `unitId`), que já aceitava os campos. Nenhuma rota mudou.
+- **Ruling: "Aceitar edições" nasce em "Pedir".** O servidor não cria bot nesse nível; o segundo pedido só sobe, e se falhar o bot fica no mais fechado.
+- **Ruling: o grupo entra junto,** porque o perfil de capacidades do grupo só é aplicado na criação; antes o bot do arquivo não o recebia.
+- **Não muda:** arquivo sem `approval` segue o padrão do servidor, hoje acesso total, e o arquivo não tem campo para apps nem MCP.

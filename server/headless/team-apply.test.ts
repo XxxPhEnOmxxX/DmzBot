@@ -10,7 +10,7 @@ import { approvalModeFor } from "../../shared/approval-mode.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import type { VerbContext } from "./context.ts";
 import { Output } from "./output.ts";
-import { botPatch, botSkillDirs, reconcile, skillFilePath, teamExportVerb, type ApplyOptions } from "./team-apply.ts";
+import { botPatch, botSkillDirs, newBotSettings, reconcile, skillFilePath, teamExportVerb, type ApplyOptions } from "./team-apply.ts";
 import { loadTeamFile, type DesiredBot, type TeamFile } from "./team-file.ts";
 
 type Rec = Record<string, any>;
@@ -67,8 +67,9 @@ function workspace(seed: { bots?: Rec[]; groups?: Rec[]; sections?: string[]; co
     if (url.pathname === "/api/bots" && method === "GET") return { bots: state.bots, groups: state.groups };
     if (url.pathname === "/api/bots" && method === "POST") {
       const bot = { id: `bot-${++ids}`, busy: false, name: body.name, title: body.title ?? "", description: body.description ?? "",
-        ...(body.section ? { section: body.section } : {}), modelSelection: body.modelSelection ?? { instanceId: "claude", model: "claude-sonnet-5" } };
+        ...(body.section ? { section: body.section } : {}), ...body.settings, modelSelection: body.modelSelection ?? { instanceId: "claude", model: "claude-sonnet-5" } };
       state.bots.push(bot);
+      if (body.unitId) state.botUnit[bot.id] = body.unitId;
       return { bot };
     }
     const bot = state.bots.find((candidate) => candidate.id === m[2]);
@@ -146,8 +147,7 @@ describe("team apply", () => {
     expect(applied.lines).toEqual(plan.lines);
     expect(writes).toEqual([
       "POST /api/org/units", "PUT /api/org/units/unit-1/people/me",
-      "POST /api/bots", "PATCH /api/bots/bot-2", "POST /api/bots", "PATCH /api/bots/bot-3",
-      "PUT /api/bots/bot-2/unit", "PUT /api/bots/bot-3/unit", "POST /api/bots/bot-2/skill-template",
+      "POST /api/bots", "POST /api/bots", "POST /api/bots/bot-2/skill-template",
       "PUT /api/org/units/unit-1/coordinator", "tool create_channel",
     ]);
     expect(state.bots.find((bot) => bot.name === "Priya")).toMatchObject({ computer: "browser",
@@ -333,7 +333,7 @@ describe("team apply with groups", () => {
 
     const applied = await reconcile(client, sales(), options());
     expect(applied.lines).toEqual(plan.lines);
-    expect(writes).toEqual(["POST /api/org/units", "PUT /api/org/units/unit-1/people/me", "PUT /api/org/units/unit-1/context", "POST /api/bots", "PUT /api/bots/bot-2/unit"]);
+    expect(writes).toEqual(["POST /api/org/units", "PUT /api/org/units/unit-1/people/me", "PUT /api/org/units/unit-1/context", "POST /api/bots"]);
     expect(state.sections).toEqual([]);
     expect(state.bots[0]).not.toHaveProperty("section");
     expect(state.botUnit["bot-2"]).toBe("unit-1");
@@ -433,6 +433,17 @@ describe("team export of a team's rooms", () => {
     } finally {
       await removeTempDir(dir);
     }
+  });
+});
+
+describe("newBotSettings", () => {
+  it("sends every limit of the file with the bot, and Accept edits as Ask, raised after", async () => {
+    expect(newBotSettings(priya)).toEqual({ approvalMode: "full", computer: "browser", browser: true, browserProfile: "guest", toolScope: { deny: ["mcp:mail:*"] } });
+    expect(newBotSettings({ name: "Bare", manages: [], skills: [] })).toEqual({});
+    const { client, writes, state } = workspace();
+    await reconcile(client, file({ teams: [], rooms: [], bots: [{ ...priya, team: undefined, approval: "edits" }] }), options());
+    expect(writes).toEqual(["POST /api/bots", "PATCH /api/bots/bot-1"]);
+    expect(state.bots[0]).toMatchObject({ approvalMode: "edits", computer: "browser" });
   });
 });
 

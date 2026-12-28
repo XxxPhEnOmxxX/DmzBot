@@ -105,6 +105,20 @@ export function botPatch(desired: DesiredBot, echo: Rec): { patch: Rec; changes:
   return { patch, changes };
 }
 
+/** What the file limits a new bot to, sent with the request that makes it. Security: a bot made first and limited after is
+ * open in between, and stays open when the second request is refused. A bot can't be made at Accept edits: it is made at
+ * Ask and raised after. */
+export function newBotSettings({ soul, approval, computer, cwd, browser, tools }: DesiredBot): Rec {
+  return {
+    ...(soul !== undefined ? { soul: soul.trimEnd() } : {}),
+    ...(approval ? { approvalMode: approval === "edits" ? "ask" : approval } : {}),
+    ...(computer ? { computer: computer === "auto" ? null : computer } : {}),
+    ...(cwd ? { cwd } : {}),
+    ...(browser ? { browser: browser.enabled, ...(browser.profile !== undefined ? { browserProfile: browser.profile } : {}) } : {}),
+    ...(tools ? { toolScope: tools } : {}),
+  };
+}
+
 const describeNew = (bot: DesiredBot, grouped: boolean) => [
   !grouped || !bot.team ? "" : bot.chief === true ? `coordinator of ${bot.team}` : `team ${bot.team}`,
   bot.model ? `${bot.model.instanceId}/${bot.model.model}` : "",
@@ -247,11 +261,15 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
       // What the file sets on the new bot, taken against a bare one: the folder, computer and approval fields take bots.trust.
       if (botFieldsNeedTrust(botPatch(desired, { name: desired.name }).patch)) tally.needs.add("bots.trust");
       if (!options.apply) continue;
+      const settings = newBotSettings(desired), unitId = groups.structure ? unitOf(desired.team) : undefined;
       const made = await write("/api/bots", { method: "POST", body: JSON.stringify({
         useDefaults: false, name: desired.name, ...(desired.title !== undefined ? { title: desired.title } : {}),
         ...(desired.description !== undefined ? { description: desired.description } : {}),
         ...(desired.model ? { modelSelection: { ...desired.model, ...(desired.effort ? { effort: desired.effort } : {}) }, requireAvailableModel: true } : {}),
+        ...(Object.keys(settings).length ? { settings } : {}), ...(unitId !== undefined ? { unitId } : {}),
       }) });
+      if (unitId !== undefined) groups.botUnit.set(made.bot.id, unitId);
+      // What the server makes no bot with.
       const { patch } = botPatch(desired, made.bot);
       if (Object.keys(patch).length) await write(`/api/bots/${enc(made.bot.id)}`, { method: "PATCH", body: JSON.stringify(patch) });
       continue;
