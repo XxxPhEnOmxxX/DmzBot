@@ -109,6 +109,9 @@ describe("/api/messengers", () => {
     const { body } = await call(admin, "GET", `/${id}`);
     expect(body).toMatchObject({ id, kind: "wired", name: "Front desk", place: { at: "company" }, own: false, on: false, state: "off", revision: 2, manages: true, hidden: false, gaps: { groups: "no-groups" } });
     expect(body.links).toMatchObject([{ to: { bot: "quotes", name: "Quotes" }, permissions: ["reply-direct"], preset: "replies", strangers: false, default: true, serves: true }, { to: { bot: "deliveries" } }]);
+    expect(body.links, "neither may start anything").toMatchObject([{ start: null }, { start: null }]);
+    messengers.changeLink(admin, id, 2, messengers.linksOf(id)[0]!.id, { permissions: ["reply-direct", "start-user"] });
+    expect((await call(admin, "GET", `/${id}`)).body.links, "an order alone, while nobody said").toMatchObject([{ start: { ways: ["order"], orders: "users", perDay: 20 } }, { start: null }]);
     hidden.add("deliveries");
     const less = (await call(admin, "GET", `/${id}`)).body;
     expect(less).toMatchObject({ hidden: true });
