@@ -123,7 +123,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
     },
   });
   /** The change with the floor it leaves (bot-floor.ts), or a refusal: nobody goes past what who manages the bot closed,
-   * nor turns on an app or a server without managing connections, unless it puts back (`back`) what they just took out. */
+   * nor turns on an app or a server without managing connections, unless they put back (`back`) what they just took out. */
   const withFloor = (auth: RequestAuth, id: string, next: Partial<BotRecord>, back?: boolean): Partial<BotRecord> => {
     const bot = store.bot(id);
     if (!bot) return next;
@@ -185,6 +185,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
       }),
     ],
     changes: identity.studio.changes, version: host.version, personId,
+    nodeName: (viewer, node) => readStructure(viewer, studio).nodes.find((one) => one.id === node)?.name ?? null,
     /** Security: what the request came with and the profile still gives: a permission given meanwhile waits for the next. */
     asNow({ person: key, auth }) {
       const permissions = identity.people.permissionsOf(key);

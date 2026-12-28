@@ -45,7 +45,7 @@ function fixture({ language }: { language?: string } = {}) {
       messengers, disconnect, changed, starting, transaction: (work) => withTransaction(db, work), personId: (key) => ids.get(key)!,
       held: () => owners, names: { bot: (id) => bots[id]?.name ?? null, unit: () => "Sales team" }, language: () => language,
     })],
-    asNow: (who) => who, changes, version: () => 1, personId: (key) => ids.get(key)!,
+    asNow: (who) => who, nodeName: () => null, changes, version: () => 1, personId: (key) => ids.get(key)!,
   });
   const caller = (id: string): StudioViewer => ({
     person: personKeyOf(id), auth: { kind: "session", session: { id: "s", userId: id } } as unknown as RequestAuth,
@@ -283,11 +283,11 @@ describe("a link", () => {
     expect(await refused(service.preview(boss, [{ op: "change_link", channel: id, revision: 1, link, permissions: ["media"] }]))).toMatchObject({ status: 400, code: "permission" });
   });
 
-  it("does not open the channel to strangers by the undo of who was not shown the mandate", async () => {
+  it("opens the channel to strangers by somebody else's undo only after they are shown the mandate", async () => {
     const { service, boss, secondBoss, admin, shared, messengers } = fixture(), { id } = shared(), link = messengers.linksOf(id)[0]!.id;
     messengers.changeLink(admin, id, 1, link, { strangers: true, mandate: MANDATE });
     const { change } = await service.apply(boss, [{ op: "change_link", channel: id, revision: 2, link, strangers: false }]);
-    expect(await refused(service.undo(secondBoss(), change!))).toMatchObject({ status: 409, code: "not-undoable" });
+    expect(await refused(service.undo(secondBoss(), change!))).toMatchObject({ status: 409, code: "confirm", preview: { shown: [expect.stringMatching(/\w/)] } });
     expect(messengers.linksOf(id)[0]).toMatchObject({ strangers: false });
     await service.undo(boss, change!);
     expect(messengers.linksOf(id)[0]).toMatchObject({ strangers: true, mandate: MANDATE });

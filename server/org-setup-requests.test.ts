@@ -137,13 +137,18 @@ describe("what applies at once", () => {
     expect(requests.undo({ threadId: "t1", requestId: card().requestId!, person: boss.key })).toMatchObject({ state: "undone" });
   });
 
-  it("will not undo after the structure moved on, nor for someone else", () => {
+  it("undoes with other changes since, and not once what it touched changed, nor for someone else", () => {
     const boss = person("admin@x.test", "admin"), other = person("other@x.test", "admin");
     submit(boss, [{ op: "create_group", name: "Sul" }]);
     const requestId = card().requestId!;
     expect(requests.undo({ threadId: "t1", requestId, person: other.key })).toMatchObject({ state: "invalid", status: 403 });
+    const south = host.units()[0]!.id;
     host.createUnit(boss.key, { name: "Norte" });
-    expect(requests.undo({ threadId: "t1", requestId, person: boss.key })).toMatchObject({ state: "invalid", stale: true });
+    host.changeUnit(boss.key, south, { name: "Sudeste" });
+    expect(requests.undo({ threadId: "t1", requestId, person: boss.key })).toMatchObject({ state: "invalid", stale: true, error: expect.stringContaining('"Sudeste" changed since') });
+    host.changeUnit(boss.key, south, { name: "Sul" });
+    expect(requests.undo({ threadId: "t1", requestId, person: boss.key })).toMatchObject({ state: "undone" });
+    expect(names()).toEqual(["Norte"]);
   });
 
   it("changes nothing when one operation of the plan is refused", () => {

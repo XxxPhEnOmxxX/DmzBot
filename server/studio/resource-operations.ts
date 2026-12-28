@@ -1,7 +1,7 @@
 // The Studio's operations outside the structure (2026-12-27-85): who has a resource of the company, which tools a bot
 // leaves out, and the pauses. Each is kept in a place of its own, so each goes alone in its call.
 // Security invariant: leaving a tool out only restricts, and taking it back gives nothing that was not released (Q11);
-// what is undone is put back only while everything is as the change left it.
+// what is undone is put back only while everything is as the change left it, and after a yes when that gives something.
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
@@ -20,6 +20,7 @@ import type { StoredOperation } from "./changes.ts";
 import { namesOf } from "./impact.ts";
 import { leavesOut, type ToolChoice } from "./items.ts";
 import type { StudioViewer } from "./structure.ts";
+import { factOf } from "./touched.ts";
 
 export type ResourceBot = ToolChoice & { id: string; name: string; unitId?: string; hidden?: boolean };
 type Pause = { kind: "bot" | "unit"; id: string; name: string; paused: boolean };
@@ -29,7 +30,7 @@ export interface ResourceFamilyDeps {
   bots(): readonly ResourceBot[];
   units(): ReadonlyMap<string, { name: string; parentId: string | null; archived: boolean }>;
   cutTakesEffect(server: string): "now" | "next-turn";
-  /** Saves and records which servers the bot uses; undefined is every one. `back`: it puts back a change just made. */
+  /** Saves and records which servers the bot uses; undefined is every one. `back`: its author puts back a change just made. */
   saveServers(viewer: StudioViewer, bot: ResourceBot, servers: string[] | undefined, back?: boolean): void;
   pauses: {
     /** By its own name, whatever is above it. */
@@ -57,7 +58,7 @@ type PutBack =
 type Asked = z.infer<typeof releaseSchema> | z.infer<typeof withdrawSchema> | z.infer<typeof serversSchema> | z.infer<typeof pauseSchema> | PutBack;
 
 /** What an operation would do, and the doing of it. */
-interface Planned { outcome: FamilyOutcome; write(by: string): void | Promise<unknown> }
+interface Planned { outcome: FamilyOutcome; write(by: string, back?: boolean): void | Promise<unknown> }
 
 const missing = () => new StudioRefusal(404, "missing", "server.studio.refused.missing");
 const denied = () => new StudioRefusal(403, "denied", "server.org.failed.denied");
@@ -99,6 +100,18 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
   const impact = (viewer: StudioViewer, gain: boolean, family: string, name: string, who: string): StudioImpactLine =>
     ({ family, meaning: "granted", text: sayTo(viewer)(gain ? "server.studio.impact.gain" : "server.studio.impact.loss", { who, what: phrase(viewer, family, name) }) });
 
+  /** Which bots get it and lose it when its targets go from `now` to `to`; `without` would have it, and leave it out. */
+  function reach(viewer: StudioViewer, { family, name }: { family: "mcp" | "app"; name: string }, now: Targets, to: Targets) {
+    const gained: string[] = [], lost: string[] = [], without: string[] = [];
+    let hidden = false;
+    for (const bot of deps.bots()) {
+      if (bot.hidden || has(now, bot) === has(to, bot)) continue;
+      if (!viewer.visible.bot(bot.id)) hidden = true;
+      else (leavesOut(bot, family, name) ? without : has(to, bot) ? gained : lost).push(bot.name);
+    }
+    return { gained, lost, without, hidden };
+  }
+
   function targeting(viewer: StudioViewer, asked: z.infer<typeof releaseSchema> | z.infer<typeof withdrawSchema>, key: ResourceKey): Planned {
     const say = sayTo(viewer), { family, name } = asked, gives = asked.op === "release_resource";
     const node = parseNodeId(asked.node), what = phrase(viewer, family, name), now = targetsOf(key);
@@ -119,20 +132,16 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
     }
     if (isDeepStrictEqual(to, now)) return plan({ lines: [line] }, () => {});
 
-    let hidden = false;
-    const reached: string[] = [], without: string[] = [];
-    for (const bot of deps.bots()) {
-      if (bot.hidden || has(now, bot) === has(to, bot)) continue;
-      if (!viewer.visible.bot(bot.id)) hidden = true;
-      else (leavesOut(bot, family, name) ? without : reached).push(bot.name);
-    }
+    const { hidden, gained, lost, without } = reach(viewer, asked, now, to), reached = gives ? gained : lost;
     const server = serverOf(key), lines = [line];
     if (gives && server) lines.push(say("server.mcp.card.server", { target: botServerTarget(server) }));
     if (gives && without.length) lines.push(say("server.studio.resource.leftOut", { who: namesOf(without, say) }));
     if (!gives) lines.push(family === "mcp" && deps.cutTakesEffect(name) === "next-turn" ? say("server.studio.resource.nextTurn") : say("server.studio.resource.atOnce"));
     const told = reached.length ? [impact(viewer, gives, family, name, namesOf(reached, say))] : [];
+    // By the name it is kept under, so that the fact it touches is found by it.
+    const kept = { ...asked, name: key.slice(family.length + 1) };
     const undo: PutBack = { op: asked.op, family, name, to: now, now: to, is: identityOf(key) };
-    return plan({ lines, hidden, confirm: true, ...(gives ? { gains: told } : { losses: told }), undo: [undo as unknown as StoredOperation], kept: [{ ...asked }] },
+    return plan({ lines, hidden, confirm: true, ...(gives ? { gains: told } : { losses: told }), undo: [undo as unknown as StoredOperation], kept: [kept] },
       (by) => void put(key, to, by));
   }
   const put = (key: ResourceKey, { all, bots, groups }: Targets, by: string) => release.set(key, all ? "all" : bots, by, groups);
@@ -172,11 +181,25 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
       const bot = botSeen(viewer, asked.bot);
       if (viewer.visible.level(bot.id) !== "edit") throw denied();
       if (!isDeepStrictEqual(bot.mcpServers ?? null, asked.now)) throw stale();
-      return plan({ lines: [] }, () => deps.saveServers(viewer, bot, asked.to ?? undefined, true));
+      const say = sayTo(viewer), who = bot.name, now = asked.now ?? [], to = asked.to ?? release.servers().filter(({ server }) => mcpServerServes(server, bot.id)).map((one) => one.name);
+      const gives = to.filter((one) => !now.includes(one)), takes = now.filter((one) => !to.includes(one));
+      const told = (gain: boolean) => (name: string) => impact(viewer, gain, "mcp", name, who);
+      return plan({
+        lines: [
+          ...gives.map((name) => say("server.studio.servers.unblocked", { who, what: phrase(viewer, "mcp", name) })), ...takes.map((name) => say("server.studio.servers.blocked", { who, what: phrase(viewer, "mcp", name) })),
+          ...(asked.to === null ? [say("server.studio.servers.unlisted", { who })] : []),
+        ],
+        gains: gives.map(told(true)), losses: takes.map(told(false)), confirm: gives.length > 0 || asked.to === null,
+      }, (_by, back) => deps.saveServers(viewer, bot, asked.to ?? undefined, back));
     }
     if (!isDeepStrictEqual(targetsOf(key!), asked.now) || identityOf(key!) !== asked.is) throw stale();
-    const living = new Set(deps.bots().map((bot) => bot.id));
-    return plan({ lines: [] }, (by) => void put(key!, { ...asked.to, bots: asked.to.bots.filter((id) => living.has(id)) }, by));
+    const living = new Set(deps.bots().map((bot) => bot.id)), to = { ...asked.to, bots: asked.to.bots.filter((id) => living.has(id)) };
+    const say = sayTo(viewer), { family, name } = asked, { gained, lost, without, hidden } = reach(viewer, asked, asked.now, to), server = serverOf(key!);
+    const told = (gain: boolean, names: string[]) => (names.length ? [impact(viewer, gain, family, name, namesOf(names, say))] : []);
+    return plan({
+      lines: [say("server.studio.resource.back", { what: phrase(viewer, family, name) }), ...(server ? [say("server.mcp.card.server", { target: botServerTarget(server) })] : []), ...(without.length ? [say("server.studio.resource.leftOut", { who: namesOf(without, say) })] : [])],
+      gains: told(true, gained), losses: told(false, lost), hidden, confirm: true,
+    }, (by) => void put(key!, to, by));
   }
 
   /** The resource each asked operation names, found while it was rehearsed: the run then waits for nothing, so that
@@ -198,24 +221,36 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
     return asked.op === "pause" ? pausing(viewer, asked) : targeting(viewer, asked, key!);
   }
 
+  const targetsTouched = ({ family, name }: StoredOperation) => [`resource:${family}:${name}`];
   return {
     operations: {
-      release_resource: { paths: ["screen"], input: releaseSchema, alone: true },
-      withdraw_resource: { paths: ["screen"], input: withdrawSchema, alone: true },
-      set_bot_servers: { paths: ["screen"], input: serversSchema, alone: true, givenBackBy: ({ blocked }) => (blocked === true ? "connectors.manage" : null) },
-      pause: { paths: ["screen"], input: pauseSchema, alone: true },
+      release_resource: { paths: ["screen"], input: releaseSchema, alone: true, touches: targetsTouched },
+      withdraw_resource: { paths: ["screen"], input: withdrawSchema, alone: true, touches: targetsTouched },
+      set_bot_servers: { paths: ["screen"], input: serversSchema, alone: true, touches: ({ bot }) => [`bot:${bot}.servers`], givenBackBy: ({ blocked }) => (blocked === true ? "connectors.manage" : null) },
+      pause: { paths: ["screen"], input: pauseSchema, alone: true, touches: ({ node }) => [`${node}.paused`] },
+    },
+    valueOf(key) {
+      if (key.startsWith("resource:")) {
+        const resource = key.slice("resource:".length) as ResourceKey;
+        return { ...targetsOf(resource), is: identityOf(resource) };
+      }
+      const at = factOf(key);
+      if (at?.fact === "paused") return pauses.paused(at.kind, at.id);
+      const bot = at?.fact === "servers" && deps.bots().find((one) => one.id === at.id);
+      // Apart from a bot that is gone.
+      return bot ? { list: bot.mcpServers ?? null } : null;
     },
     async rehearse(viewer, [one]) {
       const asked = one as Asked;
       return planned(viewer, asked, "family" in asked ? await resourceOf(viewer, asked) : null).outcome;
     },
-    async run(viewer, [one], { expect, record }, _via, by) {
+    async run(viewer, [one], { expect, record, back }, _via, by) {
       const asked = one as Asked;
       const { outcome, write } = planned(viewer, asked, "family" in asked ? found.get(asked) ?? await resourceOf(viewer, asked) : null);
       // It was found by who asked first, and is given by who asks now.
       if ("family" in asked && !may(viewer.auth, "connectors.manage")) throw denied();
       expect(outcome);
-      const settled = write(by);
+      const settled = write(by, back);
       try {
         record(outcome);
       } finally {

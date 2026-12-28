@@ -8,7 +8,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import { createResourceRelease } from "../resource-release.ts";
 import "../server-line-packs.ts";
 import { unitLine } from "../unit-grants.ts";
-import { createStudioOperations, StudioRefusal, type OperationFamily } from "./apply.ts";
+import { createStudioOperations, OWN_UNDO_MS, StudioRefusal, type OperationFamily } from "./apply.ts";
 import { createChanges } from "./changes.ts";
 import { resourceFamily } from "./resource-operations.ts";
 import type { StudioViewer } from "./structure.ts";
@@ -18,8 +18,9 @@ const UNITS = new Map([["ops", null], ["desk", "ops"], ["tax", null]].map(([id, 
 
 let identity: ReturnType<typeof temporaryIdentity>, grants: ReturnType<typeof createResourceGrants>;
 let bots: Bot[], unseen: Set<string>, editable: Set<string>, servers: Record<string, unknown>, version: number, apps: () => Promise<string[]>;
-let paused: Set<string>, stopped: string[], saved: string[], bossId: string;
+let paused: Set<string>, stopped: string[], saved: string[], puts: (boolean | undefined)[], bossId: string;
 /** What happens between looking at a change and making it, and what each person may do by then. */
+let later = 0;
 let between: () => void, asNow: (viewer: StudioViewer) => StudioViewer | null;
 
 const viewer = (...permissions: string[]): StudioViewer => ({
@@ -29,7 +30,7 @@ const viewer = (...permissions: string[]): StudioViewer => ({
 });
 const keeper = () => viewer("connectors.manage");
 const other: OperationFamily = {
-  operations: { move_bot: { paths: ["screen"], input: { safeParse: (value) => ({ success: true, data: value as { op: string } }) } } },
+  operations: { move_bot: { paths: ["screen"], input: { safeParse: (value) => ({ success: true, data: value as { op: string } }) }, touches: () => [] } }, valueOf: () => null,
   rehearse: () => { throw new Error("not reached"); }, run: () => { throw new Error("not reached"); },
 };
 const interrupted = (family: OperationFamily): OperationFamily => ({ ...family, rehearse: async (...args) => { const seen = await family.rehearse(...args); between(); return seen; } });
@@ -39,14 +40,15 @@ const make = () => {
   return createStudioOperations({
     families: [interrupted(resourceFamily({
       release, bots: () => bots, units: () => UNITS, cutTakesEffect: (name) => (name === "notas" ? "next-turn" : "now"),
-      saveServers: (_viewer, one, list) => { saved.push(one.id); Object.assign(bot(one.id)!, { mcpServers: list }); },
+      saveServers: (_viewer, one, list, back) => { saved.push(one.id); puts.push(back); Object.assign(bot(one.id)!, { mcpServers: list }); },
       pauses: {
         paused: (kind, id) => paused.has(`${kind}:${id}`),
         manages: (_person, unitId) => unitId === "ops",
         set: (_viewer, { kind, id, paused: on }) => { if (on) paused.add(`${kind}:${id}`); else paused.delete(`${kind}:${id}`); return Promise.resolve().then(() => void stopped.push(id)); },
       },
     })), other],
-    asNow: (viewer) => asNow(viewer), changes: createChanges(identity.db), version: () => version, personId: () => bossId,
+    asNow: (viewer) => asNow(viewer), changes: createChanges(identity.db), version: () => version, personId: () => bossId, now: () => Date.now() + later,
+    nodeName: (who, node) => bots.find((one) => `bot:${one.id}` === node && who.visible.bot(one.id))?.name ?? null,
   });
 };
 const refused = async (work: Promise<unknown>) => {
@@ -68,7 +70,7 @@ beforeEach(() => {
   grants = createResourceGrants(identity.db);
   grants.readGroupsWith({ botIds: () => bots.map((one) => one.id), lineOf: (id) => unitLine(UNITS as never, bots.find((one) => one.id === id)?.unitId), nameOf: (id) => id });
   servers = { notas: { type: "http", url: "https://notas.example/mcp", enabled: true }, erp: { type: "http", url: "https://erp.example/mcp", enabled: false }, own: { type: "http", url: "https://own.example/mcp", enabled: true, bot: "tax" } };
-  unseen = new Set(); editable = new Set(["till"]); version = 1; apps = async () => ["gmail"]; paused = new Set(); stopped = []; saved = []; between = () => {}; asNow = (who) => who;
+  unseen = new Set(); editable = new Set(["till"]); version = 1; apps = async () => ["gmail"]; paused = new Set(); stopped = []; saved = []; puts = []; between = () => {}; asNow = (who) => who;
 });
 afterEach(() => { identity.close(); });
 
@@ -258,6 +260,39 @@ describe("a tool the bot leaves out", () => {
     bots[0]!.mcpServers = [];
     expect(await refused(service.undo(viewer(), change!))).toMatchObject({ status: 409, code: "stale" });
     expect(bots[0]!.mcpServers).toEqual([]);
+  });
+});
+
+describe("undoing from the history", () => {
+  const LATE = OWN_UNDO_MS + 60_000;
+  afterEach(() => { later = 0; });
+
+  it("shows who a release goes back to, and waits for the yes", async () => {
+    const service = make();
+    grants.setTargets(mcpResource("notas"), [groupTarget("ops")], "cli");
+    const { change } = await yes(service, keeper(), withdraw("unit:ops"));
+    later = LATE;
+    const seen = await service.previewUndo(keeper(), change!);
+    expect(seen).toMatchObject({ confirm: true, losses: [] });
+    expect(texts(seen.gains)).toMatch(/Caixa.*notas/);
+    expect(await refused(service.undo(keeper(), change!))).toMatchObject({ status: 409, code: "confirm" });
+    expect(targets(mcpResource("notas"))).toEqual([]);
+    await service.undo(keeper(), change!, seen.mark);
+    expect(targets(mcpResource("notas"))).toEqual([groupTarget("ops")]);
+  });
+
+  it("gives a server back late only to who gives servers, and not as something just put back", async () => {
+    grants.setTargets(mcpResource("notas"), ["all"], "cli");
+    const service = make(), first = await service.apply(viewer(), servers_(true));
+    await service.undo(viewer(), first.change!);
+    expect(puts).toEqual([undefined, true]);
+    const { change } = await service.apply(viewer(), servers_(true));
+    later = LATE;
+    for (const work of [service.undo(viewer(), change!), service.previewUndo(viewer(), change!)]) expect(await refused(work)).toMatchObject({ status: 403, code: "denied" });
+    const seen = await service.previewUndo(keeper(), change!);
+    expect(texts(seen.gains)).toMatch(/Caixa.*notas/);
+    await service.undo(keeper(), change!, seen.mark);
+    expect(puts.at(-1)).toBe(false);
   });
 });
 

@@ -6,19 +6,19 @@ import { z } from "zod";
 
 import type { ArrangeOperation, OrgOperation, OrgRequestCard } from "../shared/org.ts";
 import { newId } from "./contracts.ts";
-import { UNDO_STALE } from "./direct-apply.ts";
 import type { OrgHost } from "./host/org-host.ts";
 import { OrgError } from "./identity/org.ts";
 import { serverLine, type ServerLineKey } from "./server-lines.ts";
 import { LAYOUT_REFUSALS, type FamilyOutcome } from "./studio/apply.ts";
 import { arrangeSchema, type ArrangeFamily } from "./studio/arrange-operations.ts";
 import type { Changes, StoredOperation } from "./studio/changes.ts";
-import { groupOperationSchema, isAlone } from "./studio/group-operations.ts";
+import { GROUP_TOUCHES, groupOperationSchema, isAlone } from "./studio/group-operations.ts";
 import type { Impact, ImpactMove } from "./studio/impact.ts";
 import { LayoutError } from "./studio/layout.ts";
 import { MAX_OPERATIONS } from "./studio/limits.ts";
 import { createOperations, ORG_REFUSAL_LINES, OrgSetupError, seenMark, type OrgBots, type Outcome } from "./studio/operations.ts";
 import type { StudioViewer } from "./studio/structure.ts";
+import { changedSince, sinceLine, touchedBy, type Touches } from "./studio/touched.ts";
 import type { Message, Store } from "./store.ts";
 
 export { OrgSetupError, type OrgBots };
@@ -89,6 +89,22 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, st
     const visible = studio()?.viewer(person)?.visible;
     return (botId: string): boolean => visible?.bot(botId) === true;
   };
+  const touchesOf = (op: string): Touches | undefined => (op === "arrange" ? studio()?.family.operations.arrange?.touches : (GROUP_TOUCHES as Record<string, Touches>)[op]);
+  /** What a fact is now, wherever it was changed from. */
+  function valueOf(person: string, key: string): unknown {
+    const made = key.endsWith(".place") ? studio() : null, viewer = made?.viewer(person);
+    return made && viewer ? made.family.valueOf(key, viewer) : groups.valueOf(key);
+  }
+  /** The first thing the change touched that is no longer as it left it, in words. */
+  function since(person: string, change: string): string | null {
+    const key = changedSince(changes.find(change)?.touched ?? [], (one) => valueOf(person, one));
+    if (key === null) return null;
+    const sees = seenBy(person), { line, params } = sinceLine(key, (node) => {
+      const [kind, id = ""] = node.split(":");
+      return (kind === "unit" ? org.units().find((unit) => unit.id === id)?.name : sees(id) ? bots.all().find((bot) => bot.id === id)?.name : null) ?? null;
+    });
+    return sayTo(person)(line, params);
+  }
   const rehearse = (person: string, operations: readonly Operation[], moving?: (move: ImpactMove) => void): FamilyOutcome | Outcome => (operations.some(isArrange)
     ? arrange(person, (family, viewer) => family.rehearse(viewer, operations, "bot")) : groups.rehearse(person, operations as OrgOperation[], "bot", { sees: seenBy(person), moving }));
   /** What the plan would do, with what its moves give and take as the screen tells it. Security (P4): what the person may
@@ -107,9 +123,10 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, st
   function apply(person: string, botId: string, operations: readonly Operation[]): { undo?: Operation[]; change?: string } {
     let made: { undo?: Operation[]; change?: string } = {};
     run(person, operations, ({ kept, undo, undoable }) => {
-      const back = undoable && undo.length > 0 ? undo as Operation[] : undefined;
+      const back = undoable && undo.length > 0 && kept.length > 0 ? undo as Operation[] : undefined;
       made = back ? { undo: back } : {};
-      if (kept.length) made.change = changes.recordChange({ by: personId(person), via: "bot", botId, operations: kept, undo: back ? back as unknown as StoredOperation[] : null, orgVersion: org.version() });
+      if (kept.length) made.change = changes.recordChange({ by: personId(person), via: "bot", botId, operations: kept, undo: back ? back as unknown as StoredOperation[] : null, orgVersion: org.version(),
+        touched: touchedBy(kept, touchesOf, (key) => valueOf(person, key)) });
     });
     return made;
   }
@@ -141,7 +158,7 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, st
         return { requestId: request.requestId, messageId, title: say("server.org.changeTitle"), summary: say("server.org.changeTitle"), detail, applied: false, state: "pending" as const };
       }
       const { undo, change } = apply(args.person, args.botId, operations);
-      const messageId = append(args, { ...request, result: { state: "applied" }, ...(change ? { change } : {}), ...(undo ? { undo, version: org.version() } : {}) },
+      const messageId = append(args, { ...request, result: { state: "applied" }, ...(change ? { change } : {}), ...(undo ? { undo } : {}) },
         { title: say("server.org.changedTitle"), subtitle: detail, options: [], answered: "allow", autoApplied: true });
       return { requestId: request.requestId, messageId, title: say("server.org.changedTitle"), summary: say("server.org.changedTitle"), detail, applied: true, state: "applied" as const };
     },
@@ -168,10 +185,10 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, st
       return { status: 200, body: { ok: true, outcome: result.state === "applied" ? "allowed-once" : "rejected", result, alreadySettled: false } };
     },
 
-    /** Takes back what applied at once, while the structure is still as it left it. */
+    /** Takes back what applied at once, while what it touched is still as it left it. */
     undo({ threadId, requestId, person }: { threadId: string; requestId: string; person: string | undefined }): Undone {
       const message = find(threadId, requestId), card = message?.card, request = card?.orgRequest;
-      if (!message || !card?.autoApplied || !request?.undo) return { claimed: false };
+      if (!message || !card?.autoApplied || !request?.undo || !request.change) return { claimed: false };
       if (card.undone) return { claimed: true, state: "already_undone" };
       const no = (error: string, status = 409, stale?: true): Undone => ({ claimed: true, state: "invalid", error, status, ...(stale ? { stale } : {}) });
       if (!person || request.person !== person) return no("Only the person who asked can undo this.", 403);
@@ -181,11 +198,12 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, st
         return { claimed: true, state };
       };
       // Undone from the screen meanwhile.
-      if (request.change && (changes.find(request.change)?.undoneAt ?? null) !== null) return settle("already_undone");
-      if (org.version() !== request.version) return no(UNDO_STALE, 409, true);
+      if ((changes.find(request.change)?.undoneAt ?? null) !== null) return settle("already_undone");
+      const moved = since(person, request.change);
+      if (moved !== null) return no(moved, 409, true);
       try {
         run(person, request.undo, ({ notices = [] }) => {
-          if (request.change) changes.undone(request.change, personId(person));
+          changes.undone(request.change!, personId(person));
           note = notices.join("\n");
         });
       } catch (error) {

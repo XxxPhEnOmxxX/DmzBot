@@ -42,7 +42,7 @@ const make = () => {
         set: (_viewer, _bot, { name }, blocked) => { saves++; skills[name]!.blocked = blocked; return true; },
       },
     }))],
-    asNow: (who) => asNow(who), changes, version: () => 1, personId: () => actor ?? bossId, now: () => Date.now() + later,
+    asNow: (who) => asNow(who), nodeName: () => "Caixa", changes, version: () => 1, personId: () => actor ?? bossId, now: () => Date.now() + later,
   });
 };
 const refused = async (work: Promise<unknown>) => {
@@ -72,9 +72,12 @@ describe("undoing what somebody took away", () => {
   it("is for its author while fresh, and later only for who gives apps", async () => {
     const service = make(), { change } = await service.apply(viewer(), app(true));
     later = OWN_UNDO_MS + 1000;
-    expect(await refused(service.undo(viewer(), change!))).toEqual({ status: 409, code: "not-undoable" });
+    expect(await refused(service.undo(viewer(), change!))).toEqual({ status: 403, code: "denied" });
     expect(till().connectorScopes?.apps).not.toHaveProperty("gmail");
-    await service.undo(viewer("connectors.manage"), change!);
+    const giver = viewer("connectors.manage"), seen = await service.previewUndo(giver, change!);
+    expect(seen).toMatchObject({ confirm: true, lines: [expect.stringContaining("gmail"), expect.stringMatching(/read and write/), expect.stringMatching(/every connected account/), expect.stringMatching(/connected since/)] });
+    expect(await refused(service.undo(giver, change!))).toEqual({ status: 409, code: "confirm" });
+    await service.undo(giver, change!, seen.mark);
     expect(till().connectorScopes).toBeUndefined();
   });
 
@@ -83,7 +86,8 @@ describe("undoing what somebody took away", () => {
     someoneElse();
     expect(await refused(service.undo(viewer(), change!))).toEqual({ status: 403, code: "denied" });
     expect(till()).toEqual(left);
-    await service.undo(viewer("connectors.manage"), change!);
+    const giver = viewer("connectors.manage");
+    await service.undo(giver, change!, (await service.previewUndo(giver, change!)).mark);
     expect(till().connectorScopes).toBeUndefined();
   });
 
@@ -96,12 +100,16 @@ describe("undoing what somebody took away", () => {
     expect(till().connectorScopes?.apps).not.toHaveProperty("gmail");
   });
 
-  it("turns on no skill for who was not shown its text, whatever they manage", async () => {
+  it("turns on a skill for somebody else only after they are shown its text, whatever they manage", async () => {
     skills.notes!.blocked = false;
     const service = make(), { change } = await service.apply(viewer("bots.manage"), skill(true));
     someoneElse();
-    expect(await refused(service.undo(viewer("bots.manage", "connectors.manage"), change!))).toEqual({ status: 409, code: "not-undoable" });
+    expect(await refused(service.undo(viewer("bots.manage", "connectors.manage"), change!))).toEqual({ status: 409, code: "confirm" });
     expect(skills.notes!.blocked).toBe(true);
+    const who = viewer("bots.manage"), seen = await service.previewUndo(who, change!);
+    expect(seen.shown).toEqual([skills.notes!.text]);
+    await service.undo(who, change!, seen.mark);
+    expect(skills.notes!.blocked).toBe(false);
   });
 });
 
@@ -119,7 +127,7 @@ describe("what changes between looking and writing", () => {
     const service = make(), { change } = await service.apply(viewer(), app(true)), left = structuredClone(till());
     later = OWN_UNDO_MS + 1000;
     meanwhile(() => { asNow = () => viewer(); });
-    expect(await refused(service.undo(viewer("connectors.manage"), change!))).toEqual({ status: 409, code: "not-undoable" });
+    expect(await refused(service.undo(viewer("connectors.manage"), change!))).toEqual({ status: 403, code: "denied" });
     expect(till()).toEqual(left);
   });
 });

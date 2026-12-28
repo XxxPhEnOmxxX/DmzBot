@@ -5,10 +5,12 @@ import { createHash } from "node:crypto";
 
 import type { OrgOperation, OrgRole, UnitDefaults } from "../../shared/org.ts";
 import type { OrgHost } from "../host/org-host.ts";
-import { OrgError, type OrgRefusal } from "../identity/org.ts";
+import { OrgError, type OrgRefusal, type Unit } from "../identity/org.ts";
+import type { GroupWork } from "../identity/unit-work.ts";
 import type { StudioWarning } from "../../shared/studio.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import type { ImpactMove } from "./impact.ts";
+import { factOf } from "./touched.ts";
 
 /** `parent` for the top of the tree: a blank string means "not given" to strict engines. */
 const TOP = "top";
@@ -137,6 +139,13 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
     const spoken = language?.(person);
     return (key: ServerLineKey, params?: Record<string, string>) => serverLine(spoken, key, params);
   };
+  type Place = { unitId: string | null; subgroups: boolean };
+  /** Where the plan that is running puts each bot: they are saved only after it is recorded. */
+  let placing: ReadonlyMap<string, Place> = new Map();
+  function placeOf(botId: string): Place | null {
+    const bot = bots.all().find((one) => one.id === botId);
+    return bot ? placing.get(botId) ?? { unitId: bot.unitId ?? null, subgroups: bot.unitSubgroups === true } : null;
+  }
   function assertPath(operations: readonly OrgOperation[], via: OperationPath): void {
     for (const { op } of operations) {
       if (!Object.hasOwn(paths, op) || !paths[op].includes(via)) throw new OrgSetupError(`${op} cannot be done this way`, 403, "server.org.failed.denied", "wrong-path");
@@ -223,6 +232,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
         notices.push(say("server.org.coordinatorNotBack", { bot: bot.name, group: nameOf(unitId) }));
       }
     };
+    placing = places;
     try { org.transaction(() => {
       for (const operation of operations) {
         if (operation.op === "create_group") {
@@ -255,7 +265,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           // Giving a group the bot gives its people the bot's shared conversations (Q773).
           confirm ||= to !== null && (to !== before.unitId || (subgroups && !before.subgroups));
           takes ||= to !== before.unitId || !subgroups;
-          kept.push({ op: "move_bot", bot: bot.id, group: to ?? NONE, subgroups });
+          kept.push({ op: "move_bot", bot: bot.id, group: to ?? NONE, subgroups, ...(leaves ? { led: before.unitId } : {}) });
           const back: MoveBack = { op: "move_bot", bot: bot.id, group: before.unitId ?? NONE, subgroups: before.subgroups, ...(leaves ? { led: true } : {}) };
           undo.unshift(back);
           continue;
@@ -347,8 +357,15 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           // Entering a released line gives the bots its resources, so it waits on the person as a single bot does.
           confirm ||= gained.length > 0 || (unit.defaultLevel === "view" && after.defaultLevel === "chat");
           takes ||= unit.defaultLevel === "chat" && after.defaultLevel === "view";
-          if (changes.length) kept.push({ ...operation, group: unit.id, ...(operation.parent === undefined ? {} : { parent: after.parentId ?? TOP }) });
-          undo.unshift({ op: "change_group", group: unit.id, name: unit.name, parent: unit.parentId ?? TOP, label: unit.label, level: unit.defaultLevel });
+          // Only what changed: undoing it leaves alone what was changed since beside it.
+          const changed = (from: Unit) => ({
+            ...(after.name !== unit.name ? { name: from.name } : {}), ...(after.parentId !== unit.parentId ? { parent: from.parentId ?? TOP } : {}),
+            ...(after.label !== unit.label ? { label: from.label } : {}), ...(after.defaultLevel !== unit.defaultLevel ? { level: from.defaultLevel } : {}),
+          });
+          if (changes.length) {
+            kept.push({ op: "change_group", group: unit.id, ...changed(after) });
+            undo.unshift({ op: "change_group", group: unit.id, ...changed(unit) });
+          }
         } else if (operation.op === "archive_group") {
           org.archiveUnit(person, unit.id);
           lines.push(say("server.org.archived", { name: unit.name }));
@@ -361,7 +378,8 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           org.setPerson(person, unit.id, target.id, role);
           lines.push(say(role === "member" ? "server.org.putMember" : "server.org.putResponsible", { name: target.name, email: target.email, group: unit.name }));
           confirm ||= before !== role;
-          if (before !== role) kept.push({ op: "add_person", group: unit.id, person: target.id, role });
+          if (before === role) continue;
+          kept.push({ op: "add_person", group: unit.id, person: target.id, role });
           undo.unshift(before ? { op: "add_person", group: unit.id, person: target.id, role: before } : { op: "remove_person", group: unit.id, person: target.id });
         } else {
           manages(unit.id);
@@ -392,6 +410,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
     });
     } finally {
       bots.unstage();
+      placing = new Map();
     }
     // The rooms follow a coordinator only once it holds: a rehearsal, or a plan taken back, touches none.
     if (keep) for (const { unitId, former, next } of led) org.coordinatorTold(unitId, former, next);
@@ -399,6 +418,23 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
   }
 
   return {
+    /** What a fact of the structure is now, for an undo to compare (touched.ts); null for what is gone or is not kept. */
+    valueOf(key: string): unknown {
+      const at = factOf(key);
+      if (!at) return null;
+      const { kind, id, fact } = at;
+      if (kind === "bot") {
+        const place = fact === "group" ? placeOf(id) : null;
+        return place && { unit: place.unitId, subgroups: place.subgroups };
+      }
+      const unit = org.units().find((one) => one.id === id);
+      if (!unit) return null;
+      if (fact === "people") return [...org.peopleOf(id)].sort(([one], [other]) => (one < other ? -1 : 1));
+      if (fact.startsWith("person:")) return org.peopleOf(id).get(fact.slice("person:".length)) ?? null;
+      if (fact === "coordinator") return org.coordinatorOf(id);
+      if (fact.startsWith("work.")) return org.work?.current(id)[fact.slice("work.".length) as keyof GroupWork] ?? null;
+      return { name: unit.name, parent: unit.parentId, label: unit.label, level: unit.defaultLevel }[fact] ?? null;
+    },
     /** Runs the operations in order, all of them or none. */
     run(person: string, operations: readonly OrgOperation[], via: OperationPath, hooks?: OperationHooks): Outcome {
       assertPath(operations, via);
