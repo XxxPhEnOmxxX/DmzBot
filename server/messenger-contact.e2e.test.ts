@@ -133,6 +133,7 @@ describe("someone outside who writes to a bot", () => {
         expect(messages.filter(({ role }) => role === "user").map(({ text }) => text)).toEqual([expect.stringContaining(mine), expect.stringContaining("the other one")]);
         expect((await detail(await lineWith(mine))).sessions.map((one) => one.thread), "still the first session").toEqual([thread]);
         expect(JSON.stringify(messages) + told).not.toContain(theirs);
+        expect(told).toContain("Your reply here goes out by simulated, which cannot show tables or cards.");
         if (who === "lia") for (const statement of ["CREATE TABLE hers AS SELECT 'x' AS v", "SELECT * FROM hers"]) expect((await sql(thread, statement)).isError, statement).not.toBe(true);
         else expect((await sql(thread, "SELECT * FROM hers")).isError, "the tables are of one line too").toBe(true);
       });

@@ -195,7 +195,10 @@ O nosso código não aceitava o que a documentação aceita: o DeepSeek recusava
 - P8: turno de contato não disputa a vaga do bot e tem o limite de trabalho sem ninguém olhando.
 - P8: o texto do contato aparece cercado também na tela do operador, como nos canais de entrada.
 - P8: `messengers.db` na versão 4 (`pauses`); a 3 é da 95, já na main.
-- P7, segunda parte, **pendente:** `registerRoute`, `arrivedBy` e `routeNote`. Sem eles a resposta sai pelo canal certo, mas o prompt não avisa o bot do que o canal não mostra.
+- P7, segunda parte: cada tipo de conexão registra o que a saída não mostra. Tabela e cartão nunca vão como tais, porque a conversão os troca; anexo depende do que o serviço aceita. A linha guarda o tipo da conexão, e não o canal: canais do mesmo tipo mostram o mesmo, e o nome dado ao canal não vai ao banco das linhas.
+- P7, segunda parte: vale quando a mensagem entra na conversa, e não quando fica na fila. Referência que o módulo não conhece não muda nada.
+- P7, segunda parte, limite: a nota não olha a permissão de mídia da ligação. Sem ela, o bot só sabe que o arquivo não foi quando a saída o barra.
+- P10, lado da linha: `contacts.end(channel, contact, person)` para o turno, descarta a fila da conversa e encerra a sessão em todos os bots do canal, pelo mesmo caminho do cancelamento por operador. Se uma falha, as outras encerram, e quem pediu fica sabendo. Falta chamá-lo no bloqueio e na remoção, depois do P1 da 97.
 
 ## Automação com mandato (decidida: opção A, P7-A)
 
