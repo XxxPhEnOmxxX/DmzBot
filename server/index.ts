@@ -524,7 +524,7 @@ import { describeBrand, loadBrand } from "./brand.ts";
 import { createEventFeed, type EventWriter } from "./routes/event-feed.ts"; import { receivesFrame, takesWholeFrame, type StreamAuthority } from "./host/stream-authority.ts"; import { deliverLiveCodexProgress } from "./sse-fanout.ts";
 import { createBotFrames, takesFrame, type BotFrameForm } from "./host/bot-frames.ts";
 // Keep these two last, so loading the route table leaves module start-up order as is.
-import { gzipTunnelReplies, json, onJsonBody, parsedBodyOf, readBody } from "./harness/http.ts";
+import { gzipTunnelReplies, isFile, json, onJsonBody, parsedBodyOf, readBody } from "./harness/http.ts";
 
 import { PASS, ROUTES, dispatchRoutes } from "./routes/table.ts"; import { routeOf } from "./request-context.ts"; import { createSecretCards } from "./host/secret-cards.ts"; import { createInternalCredentialRequestRoutes, createSecretCardRoutes } from "./routes/secret-cards.ts"; import { createPublishedPages } from "./pages/service.ts"; import { browserPerson, createPublicLinkHost } from "./routes/public-links.ts"; import { createPageLinkTool } from "./host/page-link-tool.ts"; import { createInternalToolRoutes } from "./routes/internal-tools.ts"; import { readsExactCaps } from "./routes/bot-usage.ts"; import { createHelperSuggestionRoutes } from "./routes/helper-suggestion.ts"; import { createXConnectorRoutes } from "./routes/x-connector.ts"; import { createRestartHold } from "./restart-hold.ts"; import { installConfigReloadSignal } from "./config-reload.ts";
 import { createBotPresetRoutes } from "./routes/bot-presets.ts"; import { createWorkspaceBannerRoutes, workspaceBannerStore, workspaceBannerSummary } from "./routes/workspace-banner.ts";
@@ -10177,7 +10177,7 @@ ROUTES.push(createTeamRoutes({
   groupWithThread,
   defaultSelection,
   packageImportDeps,
-  structure: orgSetup.backupStructure, templateGroup: orgSetup.templateGroup, personOf: (auth) => (auth.kind === "session" ? personKey(auth.session) : null), awaitingAuthors: (items, kind) => automationAuthority.awaiting(items, kind), threadShown, effective: capabilityProfiles.effective, botShown: (auth) => (botId) => visibleTo(viewerFor(auth)).bot(botId), routineShown: (auth) => (routine) => routineWhole(routine, visibleTo(viewerFor(auth))),
+  structure: orgSetup.backupStructure, templateGroup: orgSetup.templateGroup, personOf: (auth) => (auth.kind === "session" ? personKey(auth.session) : null), awaitingAuthors: (items, kind) => automationAuthority.awaiting(items, kind), threadShown, effective: capabilityProfiles.effective, botShown: (auth) => (botId) => visibleTo(viewerFor(auth)).bot(botId), botEdited: (auth) => (botId) => visibleTo(viewerFor(auth)).level(botId) === "edit", record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: adminActorFor(auth) }), routineShown: (auth) => (routine) => routineWhole(routine, visibleTo(viewerFor(auth))),
 }));
 const share = createShareWiring({ dataDir: DATA_DIR, group: orgSetup.groupShared, templateGroup: orgSetup.templateGroup, effective: capabilityProfiles.effective, bots: () => store.bots, groups: () => store.groups, routines: () => routines?.listRoutines() ?? [], botFolder: workspaceDir, collectTeamSkills: skillExport(skillsHost).collectTeamSkills, skillFiles: skillsHost.readBotSkillFiles, access: () => null, selfHosted: true, localFolders: true,
   visibleBot: (auth) => (botId) => visibleTo(viewerFor(auth)).bot(botId), visibleRoutine: (auth) => (routine) => routineCarry(routine, visibleTo(viewerFor(auth))), routinesShownTo: (person) => (routine) => routineCarry(routine, viewOf(person)), patchMessage: (threadId, messageId, patch) => void store.patchMessage(threadId, messageId, patch), importDeps: async () => packageImportDeps(await defaultSelection()), publicBot, publicGroup: publicGroupState, broadcast, personOf: (auth) => ((auth.kind === "session") ? personKey(auth.session) : null), who: (auth) => (auth.kind === "session" ? teamHost.personName(personKey(auth.session)) ?? auth.session.email ?? undefined : undefined), github: { cfg: () => cfg, composio, personApps: () => teamConnections.personApps(), appsAccess: (person) => teamConnections.people.appsAccess(person) } }); ROUTES.push(share.routes);
@@ -10547,7 +10547,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     if (hidden && await lineUndo.hidden({ req, res, auth, method, path })) return;
     if (hidden) return json(res, 404, { error: hidden }); const refused = botAccess.accessRefusal(req, auth, method, path, visible, res); if (refused) return json(res, 403, refused);
     // Every bot a member is sent (on a Team Cloud an admin's too) comes narrowed to what they may see once the request is done (memberBot).
-    if (viewer.kind === "member" || visible.filtersThreads) onJsonBody(res, (body) => memberBody(body, visibleTo(viewer)));
+    if (viewer.kind === "member" || visible.filtersThreads) onJsonBody(res, (body) => (isFile(body) ? body : memberBody(body, visibleTo(viewer))));
     beginAdminAudit(req, res, method, path, auth);
     if (refuseUploadOnFullDisk(dataQuota, req, res, method, path, json)) return;
 

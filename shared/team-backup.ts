@@ -9,13 +9,14 @@ import {
 import { TOOL_GROUPS } from "./tool-groups.ts";
 import { isCapabilityProfileId } from "./capability-profiles.ts";
 import { parseToolScope, type ToolScope } from "./tool-scope.ts";
+import { PHONE_CAPABILITIES } from "./phone-apps.ts";
 
 export const MAX_TEAM_BACKUP_BYTES = 50 * 1024 * 1024;
 export const TEAM_BACKUP_CONTENTS = "Bot profiles, instructions, rooms, playbooks, routines, webhooks, app events, each bot's memory (MEMORY.md, topic notes and daily logs) and conversation text (all tasks and branches). Who manages the company's structure also takes its groups: tree, coordinators, resource bots and how they give out work, context and new-bot defaults, never their people.";
 export const TEAM_BACKUP_GROUPS_LEFT_OUT = "Groups are not included: only someone who manages the company's structure backs them up.";
 export const TEAM_BACKUP_GROUPS_NOT_RESTORED = "The groups in this file were not restored: only someone who manages the company's structure restores them. Its bots arrived without a group.";
 export const TEAM_BACKUP_WAYS_IN = "Webhooks come back with a new address and secret, and app events need their account connected again. Both arrive off.";
-export const TEAM_BACKUP_EXCLUSIONS = "Files, images, custom avatars, account connections, webhook addresses and secrets, model settings and permissions are not included. Action cards are saved as text. Memory is saved with secrets removed. Imported routines start paused; on a server, one made by someone else waits for its author to turn it on.";
+export const TEAM_BACKUP_EXCLUSIONS = "Files, images, custom avatars, account connections, webhook addresses and secrets, model settings and what a bot was allowed to use are not included; its limits are. Action cards are saved as text. Memory is saved with secrets removed. Imported routines start paused; on a server, one made by someone else waits for its author to turn it on.";
 
 const key = z.string().min(1).max(200);
 const name = z.string().trim().min(1).max(200);
@@ -45,8 +46,13 @@ const message = z.object({
   /** A card the server built from records: it replays to a bot as records, never as the bot's own words. */
   serverCard: z.literal(true).optional(),
 });
+/** A level every engine has. "full" is a bot that asks nothing: restored, it runs at the server's own default. */
+const level = z.enum(["ask", "auto", "full"]);
+export type BackupLevel = z.infer<typeof level>;
 const task = z.object({
   key,
+  /** Only where the conversation asks more than its bot. */
+  approvalMode: level.exclude(["full"]).optional(),
   title: z.string().max(2_000),
   createdAt: timestamp,
   // Travels only when the first message already named this task, so a
@@ -153,6 +159,8 @@ const backupSchema = z.object({
   name,
   exportedAt: timestamp,
   warnings: z.array(z.string().max(2_000)).max(4_000).default([]),
+  /** Bots the exporter sees that are not in the file, for a caller to tell a whole backup from part of one. */
+  botsLeftOut: z.number().int().nonnegative().optional(),
   bots: z.array(z.object({
     ...owner,
     title: z.string().max(2_000),
@@ -176,8 +184,18 @@ const backupSchema = z.object({
     toolScope: z.custom<ToolScope>((value) => value !== undefined && parseToolScope(value).ok, "Invalid tool selection")
       .transform((value) => { const parsed = parseToolScope(value); return parsed.ok ? parsed.scope! : value; }).optional(),
     toolsOff: z.array(z.enum(TOOL_GROUPS)).max(TOOL_GROUPS.length).optional(),
-    /** Only false is written and applied. */
+    /** Always written. A file without one brings its bots back asking. */
+    approvalMode: level.optional(),
+    /** Limits: written, and applied, only where they narrow the bot (server/team-backup-fields.ts). */
+    outbound: z.object({ policy: z.literal("ask") }).optional(),
+    phoneApps: z.partialRecord(z.enum(PHONE_CAPABILITIES), z.enum(["read", "write"])).optional(),
+    networkAllow: z.array(z.string().max(300)).min(1).max(1_000).optional(),
+    browserProfile: z.literal("guest").optional(),
     memoryEnabled: z.boolean().optional(),
+    memoryUpkeep: z.literal(false).optional(),
+    memoryLearnAboutMe: z.literal(false).optional(),
+    voiceNotes: z.literal(false).optional(),
+    xResearch: z.literal(false).optional(),
     /** Only false is written and applied: a file can keep a bot off the helper model, never put one on it. */
     helperModel: z.boolean().optional(),
     memory: memory.optional(),
@@ -219,6 +237,7 @@ const backupSchema = z.object({
 });
 
 export type TeamBackup = z.infer<typeof backupSchema>;
+export type BackupBot = TeamBackup["bots"][number];
 export type BackupTask = z.infer<typeof task>;
 export type BackupUnit = z.infer<typeof unit>;
 
@@ -231,6 +250,10 @@ export function parseTeamBackup(input: unknown): TeamBackup {
     throw new Error(`Invalid backup: ${issue.path.join(".") || "file"}: ${issue.message}`);
   }
   const backup = parsed.data;
+  // Security: an answer narrowed to a reader who may not edit the bot loses its instructions and its tool limits together.
+  // Restored from it, the bot would be able to do more than the original.
+  const cut = backup.bots.find((bot) => bot.soul === undefined);
+  if (cut) throw new Error(`Invalid backup: “${cut.name}” came without its settings (its instructions and tool limits), so its copy could do more than the original. Export it again from the server it came from.`);
   const unique = (keys: string[], label: string) => {
     const set = new Set(keys);
     if (set.size !== keys.length) throw new Error(`Invalid backup: duplicate ${label}`);
