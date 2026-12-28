@@ -12,6 +12,11 @@ for (const [name, can] of Object.entries(PROFILES)) messengerContract(`simulated
   return {
     driver, channel,
     write: ({ conversation, sender, text }) => service.write({ is: "message", conversation: { id: conversation, kind: "direct" }, from: { id: sender }, text }),
+    sound(how) {
+      if (how === "unclear") return false;
+      service.write({ is: "message", conversation: { id: "c1", kind: "direct" }, from: { id: "of-c1" }, forwarded: how === "forwarded", media: [{ ref: service.offer(Buffer.from("x")), kind: how === "file" ? "audio" : "voice" }] });
+      return true;
+    },
     offer: (_kind, bytes) => service.offer(Buffer.alloc(bytes, 7)),
     handedOver: (ref) => service.handedOver(ref),
     arrived: () => service.sent().map(({ text }) => text ?? ""),

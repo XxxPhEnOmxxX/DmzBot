@@ -109,6 +109,14 @@ describe("a person's one-tap reply", () => {
     expect(calls).toEqual({ direct: [], room: [] });
   });
 
+  it("sends a late answer under the id it is given, so one from a messenger stays the messenger's", async () => {
+    const { store, scout, calls, replies } = fixture();
+    const card = store.appendMessage(scout.threadId, { role: "bot", kind: "options", card: { title: "Q", subtitle: "Send it?", options: ["Yes", "No"], requestId: "q2", requestType: "question" } });
+    await replies.deliverLateQuestionAnswer(OWNER, scout.threadId, "q2", "Yes", card, scout, undefined, undefined, "messenger-key");
+    expect(JSON.stringify(calls.direct)).toContain("messenger-key");
+    expect(JSON.stringify(calls.direct)).not.toContain("late-question-");
+  });
+
   it("keeps a late question answer's own refusal when the card was answered meanwhile", async () => {
     const { store, scout, replies } = fixture();
     const card = store.appendMessage(scout.threadId, { role: "bot", kind: "options", card: { title: "Q", subtitle: "Send it?", options: ["Yes", "No"], requestId: "q1", requestType: "question", answered: "Yes" } });
