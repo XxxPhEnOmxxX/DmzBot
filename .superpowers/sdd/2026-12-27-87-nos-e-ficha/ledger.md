@@ -260,3 +260,10 @@ Hoje o bot limitado a uma conta que saiu ou entrou de novo fica sem o app em sil
 ## Linha de base: criar bot (2026-12-28, sem alvo escrito)
 
 Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana de 113 ms; com 40, 52 ms. Tela, “New bot”: 477 e 471 ms; por modelo, 506 e 681 ms. Falta repetir com a VM livre, junto dos 251 ms de abrir um ramo com 300 nós (alvo 200, suspeita).
+
+## T5 — lacuna de tela achada nos roteiros: destino vazio enquanto carrega (2026-12-28)
+
+- **Lacuna, sem correção agora (Chefe, 2026-12-28):** uma tela carregada na hora devolve `null` até o código chegar (`lazyScreen`, em `src/components/lazy-screens.tsx`). Quem toca em Automações no celular vê a área vazia, sem “carregando”, e o canto já virou “Voltar”. Se tocar nele, a lista de bots volta por cima da página, que abre por baixo sem aviso.
+- **Medida:** 4,0 s do toque até o título, a 390 px; 11 a 12 s do clique até o painel do computador, dos quais 9,4 s só do código. Tudo com a VM em carga de cerca de 40 e o Vite de desenvolvimento. O número com o build e a VM livre falta; está no roteiro de medição.
+- **Quem alcança:** pela rede o app só adianta essas telas 5 s depois de abrir; um toque antes disso espera.
+- **Nos roteiros:** `automations-journey.ui` apertava o canto a cada volta até a página responder, e assim desfazia a própria navegação. Agora espera quando o canto já diz “Voltar”.
