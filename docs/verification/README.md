@@ -360,7 +360,7 @@ sent mentions, multiline scrolling and responsive wrapping in real chat views.
 
 ## Screen tests
 
-`scripts/testing/*ui*.e2e.test.ts` drive the real app in a real browser. CI does not run on each change, and without a
+The `-ui` end-to-end tests in `scripts/testing` drive the real app in a real browser. CI does not run on each change, and without a
 browser they skip and the command still exits 0, so a change to the screens runs them itself, with the browser required:
 
 ```sh
@@ -368,7 +368,12 @@ export DMZ_UI_REQUIRED=1
 export DMZ_AGENT_BROWSER_PATH=<agent-browser>
 export AGENT_BROWSER_EXECUTABLE_PATH=<Chrome for Testing>
 pnpm exec vitest run --maxWorkers=1 \
-  scripts/testing/{control-dmz,studio,bot-tools,tool-selection,usage-details,trust-controls}-ui.e2e.test.ts
+  scripts/testing/control-dmz-ui.e2e.test.ts \
+  scripts/testing/studio-ui.e2e.test.ts \
+  scripts/testing/bot-tools-ui.e2e.test.ts \
+  scripts/testing/tool-selection-ui.e2e.test.ts \
+  scripts/testing/usage-details-ui.e2e.test.ts \
+  scripts/testing/trust-controls-ui.e2e.test.ts
 ```
 
 With `DMZ_UI_REQUIRED=1` the run fails before its first test when either path is missing or wrong, downloads nothing, and
