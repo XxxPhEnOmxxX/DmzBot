@@ -1,6 +1,6 @@
 # Plano — Canais C2: Telegram (2026-12-27-94)
 
-**Proposto em 2026-12-28; espera aprovação do Chefe.** [Spec](../specs/2026-12-27-canal-do-telegram.md), aprovada · [ADR 0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [registro](../../../changes/registro/2026-12-27-94.md).
+**Aprovado pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** [Spec](../specs/2026-12-27-canal-do-telegram.md), aprovada · [ADR 0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [registro](../../../changes/registro/2026-12-27-94.md).
 
 **Objetivo:** ligar bots do Telegram como canais do DmzBot, com o contrato e o núcleo da 84.
 
@@ -34,7 +34,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 
 | Passo | Em uma linha | Depende | Entrega |
 | --- | --- | --- | --- |
-| P1 | Três acréscimos ao núcleo | acerto com a exec-84a e a exec-84b | A |
+| P1 | Três acréscimos ao núcleo (feito pela exec-84b) | — | A |
 | P2 | Texto com entidades | — | B |
 | P3 | Camada de chamada e Telegram falso | — | B |
 | P4 | Abrir, estado e link | P1, P3 | C |
@@ -42,8 +42,8 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 | P6 | Enviar e baixar | P2, P4 | C |
 | P7 | Botões | P5, P6 | C |
 | P8 | Registro, textos e ponta a ponta | P7; 84 (P8, P10, P11, P12, P15); telas da 87 | D |
-| P9 | Prova com bot real | P8; resposta do usuário a U2 | D |
-| P10 | Fechamento | P9; respostas a U3 e U4 | D |
+| P9 | Prova com bot real | P8; hora combinada pelo Chefe (U2: sim) | D |
+| P10 | Fechamento | P9; disco do servidor conferido (U3) | D |
 
 **Entregas.** A vai à `main` antes de C começar. B não depende de A e pode andar ao lado. C entra na `main` sem ligar nada, porque a conexão ainda não está no registro. Disputados: `src/locales/*` no P1 e no P8; `driver.ts`, `db.ts`, `intake.ts` e `testing/contract.ts` no P1.
 
@@ -118,11 +118,11 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 
 ### P9 — Prova com bot real (U2)
 
-Só com o sim do usuário, no ambiente funcional, com bot criado por ele e token digitado por ele na web. Roteiro: a lista “Prova real” da spec. Cada divergência vira correção no falso, com teste vermelho, antes da correção na conexão. A nota de voz encaminhada sem autor responde ao fato por trás da U4. O token é revogado no @BotFather ao fim, se o usuário quiser.
+O usuário disse sim em 2026-12-28: “Prova final do Telegram com um bot real de teste, com o token digitado por você? Recomendo sim, no fim da 94.” Resposta: “Todas recomendações”. O Chefe avisa a hora. No ambiente funcional, com bot criado por ele e token digitado por ele na web. Roteiro: a lista “Prova real” da spec. Cada divergência vira correção no falso, com teste vermelho, antes da correção na conexão. A nota de voz encaminhada sem autor responde ao fato por trás da U4. O token é revogado no @BotFather ao fim, se o usuário quiser.
 
 ### P10 — Fechamento
 
-Charter de Integrações, tabela do contrato na spec da 84, registro, ledger e relatório em `.superpowers/sdd/2026-12-27-94-telegram/`. A decisão da U3 vale antes de aceitar contato externo num canal real.
+Charter de Integrações, tabela do contrato na spec da 84, registro, ledger e relatório em `.superpowers/sdd/2026-12-27-94-telegram/`. **Condição (U3), que vale também para o P16 da 84:** antes de um canal real aceitar contato externo, conferir a proteção do disco do servidor onde ele roda e levar o resultado ao usuário. Pergunta: “Conferir a cifra do disco antes de ligar canal com contato externo, pelos termos do Telegram? Recomendo sim.” Resposta, em 2026-12-28: “Todas recomendações”. A U4 (“Nota de voz encaminhada sem autor conta como fala da pessoa? Recomendo manter.”) teve a mesma resposta e fica como está.
 
 ## Efeitos e segurança
 
@@ -132,7 +132,7 @@ Charter de Integrações, tabela do contrato na spec da 84, registro, ledger e r
 | Rede | um destino novo, `api.telegram.org`, só com canal ligado |
 | Dependência, serviço, plugin | nenhum |
 | Serviço real | só no P9 |
-| Fora deste plano | grupos, bot que escreve primeiro, telas, e confirmação do convite na web, que seria mudança na 84 |
+| Fora deste plano | grupos, bot que escreve primeiro, telas, e a confirmação do convite na web, que é da 84 |
 
 **Desfazer:** tirar a conexão do registro. O cadastro fica, sem conectar.
 
