@@ -38,13 +38,13 @@ export type Ask = ReturnType<typeof createAsker>["ask"];
 const packed = (value: unknown): Buffer => Buffer.from(JSON.stringify(value, BufferJSON.replacer));
 const unpacked = (value: Uint8Array): unknown => JSON.parse(Buffer.from(value).toString(), BufferJSON.reviver);
 
-export async function openSession(ask: Ask): Promise<{ creds: AuthenticationCreds; keys: SignalKeyStore; save(): Promise<void> }> {
+export async function openSession(ask: Ask): Promise<{ creds: AuthenticationCreds; keys: SignalKeyStore; save(value?: AuthenticationCreds): Promise<void> }> {
   const read = async (names: string[]) => { const answer = await ask({ ask: "read", names }); return new Map("values" in answer ? answer.values : []); };
   const kept = (await read([CREDS])).get(CREDS);
   const creds = kept ? unpacked(kept) as AuthenticationCreds : initAuthCreds();
   return {
     creds,
-    async save() { await ask({ ask: "commit", write: [{ name: CREDS, value: packed(creds) }], remove: [] }); },
+    async save(value = creds) { await ask({ ask: "commit", write: [{ name: CREDS, value: packed(value) }], remove: [] }); },
     keys: {
       async get<T extends keyof SignalDataTypeMap>(type: T, ids: string[]) {
         const found = await read(ids.map((id) => `${type}/${id}`)), values: Record<string, SignalDataTypeMap[T]> = {};

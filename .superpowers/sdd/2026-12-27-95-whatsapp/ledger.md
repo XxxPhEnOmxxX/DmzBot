@@ -10,7 +10,8 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 | P1 | feito nesta branch: a prova de queda sustentou o desenho (abaixo) |
 | P2 | feito nesta branch: teste vermelho antes; vinte proteções retiradas uma a uma, todas pegas (uma só depois de o teste ganhar a citação de visualização única) |
 | P3 | feito nesta branch, antes do P1: testes vermelhos antes; doze proteções retiradas, todas pegas (uma só depois de o teste ganhar a virada do dia) |
-| P4 em diante | a fazer |
+| P4 | feito nesta branch: vermelho antes; 23 proteções retiradas uma a uma, todas pegas (duas só depois de o teste melhorar: telefone apagado na recusa do código e nada gravado antes de parear) |
+| P5 em diante | a fazer |
 
 ## Decisões e riscos
 
@@ -64,3 +65,13 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 - Ruling (P2): a mesma foto ou vídeo em segunda qualidade é ignorada, porque a principal chega à parte.
 - Para o P5: edição que chega com uma segunda cifra (`secretEncryptedMessage`) sai como `unreadable: sealed`; a linha precisa abri-la com o segredo da mensagem original antes do diário. `readNews` descarta grupos, que são da 96.
 - Para o P7: a referência da mídia (`FileRef`) leva a chave do arquivo e o que é preciso para pedi-lo de novo ao celular.
+- Revisão do Chefe (P2): identidade nova para quem chega só com telefone, aceita, com condição: no P5, teto ou poda desses contatos sem vínculo, com teste. O risco está na spec até lá. Edição selada: não vira mensagem nova nem altera a antiga; o bot segue com o texto antigo.
+- Prova de queda sobre a `main` (`0c8871902d` mais o P2), 2026-12-28: 80 mortes, 311 s, nenhuma perda, repetição, confirmação antes do disco nem prazo estourado.
+- Ruling (P4): nada da sessão é gravado antes de o celular aceitar. A credencial vai ao disco e só então a biblioteca responde ao celular. Para isso a linha troca o ouvinte de `pair-success` da biblioteca por um que grava antes e depois chama o dela; se a biblioteca passar a parear de outro jeito, a linha encerra em vez de seguir sem a garantia.
+- Ruling (P4): a conta é informada antes de a credencial ser gravada. Número já aberto em outro canal é recusado ali: não fica sessão, e o celular não chega a listar o aparelho.
+- Ruling (P4): código recusado pelo WhatsApp apaga o telefone e mostra o QR Code na mesma abertura. Não pede outro código.
+- Ruling (P4): 515 religa por dentro uma vez por minuto; outro antes disso é queda, para a espera do supervisor valer.
+- Ruling (P4): a biblioteca não avisa quando o celular pede chave de acesso. O estado é `unpaired`; o texto do P9 cita a possibilidade. Conferir na prova real.
+- Ruling (P4): a entrega do diário ao núcleo já está ligada, porque o fim da sessão depende dela. O P5 acrescenta a procura do identificador, a edição selada e o teto.
+- Decisão do Chefe (P4, núcleo): `banned` também apaga a sessão, com registro na auditoria (`agents.messenger-banned`, sem conteúdo). O que foi digitado fica, como o token; a conexão do Telegram nunca diz `banned`. Por isso o ramo não foi separado por canal. Se o servidor morrer antes de apagar, a partida seguinte termina. A auditoria fica em outro banco: morrer entre os dois repete a linha, nunca a perde.
+- Para o P6: `send` ainda responde `later`. Durante um 515 o estado segue `on`, então o envio precisa esperar a linha voltar.
