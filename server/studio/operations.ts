@@ -107,11 +107,17 @@ export interface Outcome {
   takes: boolean;
   /** What it leaves missing, said in `lines` too. */
   warnings: StudioWarning[];
+  /** What an undo could not put back, in the person's language. */
+  notices: string[];
   /** What changed, as it may be stored: by id, and no text of a context or of instructions. */
   kept: KeptOperation[];
 }
 
 export type KeptOperation = { op: string } & Record<string, unknown>;
+
+/** What undoes the move of a bot that coordinated the group it left: written by this file alone, since what a call may
+ * carry has no such field. */
+type MoveBack = Extract<OrgOperation, { op: "move_bot" }> & { led?: true };
 
 export interface OperationHooks {
   /** The bots the person sees; one they don't is answered like one that does not exist. */
@@ -162,7 +168,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
     const lines: string[] = [], shown: string[] = [], undo: OrgOperation[] = [];
     const kept: KeptOperation[] = [], led: { unitId: string; former: string | null; next: string | null }[] = [];
     let confirm = false, undoable = true, takes = false;
-    const warnings: StudioWarning[] = [];
+    const warnings: StudioWarning[] = [], notices: string[] = [];
     /** The groups to look at once the plan is through: the ones being put together, and the ones that had a way to a person. */
     const assembled = new Set<string>();
     const hadResource = org.work ? org.units().filter((unit) => org.work!.resourceOf(unit.id)).map((unit) => unit.id) : [];
@@ -203,6 +209,18 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
       if (!found) throw new OrgError("bot");
       return found;
     };
+    /** The bot is back in the group it coordinated. Whoever coordinates it by now stays, and who may not choose a
+     * coordinator returns only the bot. */
+    const leadAgain = (bot: { id: string; name: string }, unitId: string) => {
+      if (org.coordinatorOf(unitId) !== null) return;
+      try {
+        const change = org.setCoordinator(person, unitId, bot.id, { tell: false });
+        if (change) led.push(change);
+      } catch (error) {
+        if (!(error instanceof OrgError) || error.code !== "denied") throw error;
+        notices.push(say("server.org.coordinatorNotBack", { bot: bot.name, group: nameOf(unitId) }));
+      }
+    };
     try { org.transaction(() => {
       for (const operation of operations) {
         if (operation.op === "create_group") {
@@ -224,17 +242,20 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           places.set(bot.id, { unitId: to, subgroups });
           if (to !== null) assembled.add(to);
           bots.stage(bot.id, to);
+          const leaves = to !== before.unitId && before.unitId !== null && org.coordinatorOf(before.unitId) === bot.id;
           if (to !== before.unitId) {
             if (to !== null) org.answerable(to);
             org.moveBot(person, bot, to, before.unitId);
           }
+          if (to !== null && (operation as MoveBack).led) leadAgain(bot, to);
           lines.push(to === null ? say("server.org.botOut", { bot: bot.name })
             : say(to === before.unitId ? "server.org.botUnder" : "server.org.botIn", { bot: bot.name, group: nameOf(to) }));
           // Giving a group the bot gives its people the bot's shared conversations (Q773).
           confirm ||= to !== null && (to !== before.unitId || (subgroups && !before.subgroups));
           takes ||= to !== before.unitId || !subgroups;
           kept.push({ op: "move_bot", bot: bot.id, group: to ?? NONE, subgroups });
-          undo.unshift({ op: "move_bot", bot: bot.id, group: before.unitId ?? NONE, subgroups: before.subgroups });
+          const back: MoveBack = { op: "move_bot", bot: bot.id, group: before.unitId ?? NONE, subgroups: before.subgroups, ...(leaves ? { led: true } : {}) };
+          undo.unshift(back);
           continue;
         }
         const unit = find(operation.group);
@@ -359,7 +380,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
         lines.push(say("server.org.noResource", { group: name }));
       }
       if (!keep) return;
-      record?.({ lines, shown, undo, confirm, undoable, takes, kept, warnings });
+      record?.({ lines, shown, undo, confirm, undoable, takes, kept, warnings, notices });
       placeAll(person, places);
       // Asks who manages the group once more, in the transaction that records the change.
       for (const { unitId, text } of texts) org.setContext(person, unitId, text);
@@ -370,7 +391,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
     }
     // The rooms follow a coordinator only once it holds: a rehearsal, or a plan taken back, touches none.
     if (keep) for (const { unitId, former, next } of led) org.coordinatorTold(unitId, former, next);
-    return { lines, shown, undo, confirm, undoable, takes, kept, warnings };
+    return { lines, shown, undo, confirm, undoable, takes, kept, warnings, notices };
   }
 
   return {

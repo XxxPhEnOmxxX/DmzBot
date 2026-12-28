@@ -17,6 +17,7 @@ describe("built-in agent tool read policy", () => {
       "skill_read",
       "skills_list",
       "list_unread_notifications",
+      "lines",
       "usage_limits",
       "what_changed",
     ]);

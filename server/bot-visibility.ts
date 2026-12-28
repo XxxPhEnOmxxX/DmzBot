@@ -7,7 +7,7 @@ import { unitName } from "./unit-access.ts";
 import { leadIds } from "./unit-lead.ts";
 import { z } from "zod";
 
-import { accessFromVisibility, entryMatches, higherLevel, isPersonKey, personEntry, type BotAccess, type BotAccessLevel } from "../shared/bot-access.ts";
+import { accessFromVisibility, CONFIG_ONLY_FIELDS, entryMatches, higherLevel, isPersonKey, personEntry, type BotAccess, type BotAccessLevel } from "../shared/bot-access.ts";
 import { botOwner, type OwnedBot } from "../shared/bot-owner.ts";
 import { defaultBotPerson } from "../shared/default-bot.ts";
 import type { LineOrigin } from "../shared/work-lines.ts";
@@ -609,10 +609,37 @@ export interface FrameContext {
   freshGroup: (groupId: string) => Record<string, unknown> | undefined;
 }
 
+/** A conversation keeps the folder of its first turn: the bot's own, unless it works in a private one, which is named after both. */
+const inOwnFolder = (cwd: unknown, botId: unknown, threadId: unknown): boolean =>
+  typeof cwd !== "string" || cwd.split(/[\\/]/u).slice(-3).join("/") === `task-workspaces/${String(botId)}/${String(threadId)}`;
+
+/** A bot's conversation without its copies of what the bot is set up with; the same object when it has none. */
+function withoutConfigCopies(task: unknown, botId: unknown): unknown {
+  if (!task || typeof task !== "object") return task;
+  const { alwaysAllow, cwd, ...kept } = task as { alwaysAllow?: unknown; cwd?: unknown; threadId?: unknown };
+  const own = inOwnFolder(cwd, botId, kept.threadId);
+  return alwaysAllow === undefined && own ? task : { ...kept, ...(own && cwd !== undefined ? { cwd } : {}) };
+}
+
+/** Security invariant: instructions may carry internal rules, so what the bot is set up with never goes to who may not
+ * edit it. Its conversations lose their copies too: the permissions, and the folder unless it is the conversation's own. */
+function withoutConfig<T extends object>(bot: T): T {
+  const { id, tasks } = bot as { id?: unknown; tasks?: unknown };
+  const shown = Array.isArray(tasks) ? tasks.map((task) => withoutConfigCopies(task, id)) : [];
+  const copies = Array.isArray(tasks) && shown.some((task, at) => task !== tasks[at]);
+  if (!copies && !CONFIG_ONLY_FIELDS.some((field) => field in bot)) return bot;
+  const rest = { ...bot } as Record<string, unknown>;
+  for (const field of CONFIG_ONLY_FIELDS) delete rest[field];
+  if (copies) rest.tasks = shown;
+  return rest as T;
+}
+
 /** No audience list (who else may see a bot is an admin's business), no teammate ids the member cannot see, and no
  * server alias: a member learns the default VPS alias only as configured-or-not, and a bot's own alias the same way.
  * In server mode whoever manages bots gets the bot whole but, like a member, only the conversations they may read. */
-export function memberBot<T extends object>(bot: T, visible: VisibleSet): T {
+export function memberBot<T extends object>(whole: T, visible: VisibleSet): T {
+  const { id } = whole as { id?: unknown };
+  const bot = typeof id === "string" && visible.level(id) === "edit" ? whole : withoutConfig(whole);
   if (visible.everything) return visible.member ? withoutServerAlias(bot) : bot;
   const shown = visible.filtersThreads ? withLevel(shownConversations(bot, visible), visible) : bot;
   if (!visible.member) return shown;
@@ -710,6 +737,10 @@ export function memberBody(body: unknown, visible: VisibleSet): unknown {
       else if (key === "bots" && Array.isArray(child)) {
         const shown = child.map((bot) => (bot && typeof bot === "object" ? memberBot(bot as object, visible) : bot));
         if (shown.some((bot, index) => bot !== child[index])) next = shown;
+      } else if (key === "task") {
+        // Sent beside its bot; alone it says nothing of whose it is, so it loses the copies for everyone.
+        const { id } = Object(record.bot) as { id?: unknown };
+        if (typeof id !== "string" || visible.level(id) !== "edit") next = withoutConfigCopies(child, id);
       } else if (key === "group" && child && typeof child === "object" && !Array.isArray(child)) next = roomForViewer(child, visible);
       else if (key === "groups" && Array.isArray(child)) {
         const rooms = child.map((group) => (group && typeof group === "object" ? roomForViewer(group as object, visible) : group));

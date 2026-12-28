@@ -14,6 +14,7 @@ export const READ_ONLY_AGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
   "skill_read",
   "skills_list",
   "list_unread_notifications",
+  "lines",
   "usage_limits",
   "what_changed",
 ]);

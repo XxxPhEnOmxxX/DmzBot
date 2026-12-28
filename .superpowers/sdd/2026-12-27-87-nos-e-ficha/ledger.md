@@ -40,3 +40,55 @@
 
 - Abrir o computador e a última tela, conectar um app e a chamada ao vivo com provedor de verdade: só a permissão foi exercitada.
 - Lido no código, sem exercício: quem lê as trocas entre setores, “agir como dono” da API, uso de todos, apagar o próprio item do cofre (coberto por `vault.test.ts`).
+
+### Sobras da T1, a tratar fora da 87 (anotadas a pedido do Chefe em 2026-12-28)
+
+- A tela de hoje mostra a chave da skill da biblioteca a dono e gestor, e a rota a recusa sem `server.manage`.
+- A rota deixa o responsável pelo setor trocar o perfil de capacidades sem lhe mandar a lista. **Recomendação:** mandar a lista a quem gere o bot. Ele já pode trocar, e recusar tiraria uma função; escolher sem ver as opções é o defeito.
+- “Rever memória emprestada” não tem rota montada.
+
+**Exercício pendente, na fatia que desenhar cada um:** trocas entre setores, “agir como dono” da API, uso de todos, apagar o próprio item do cofre.
+
+## T2 — recorte de quem não configura
+
+- **Pergunta e resposta:** U2, literais na spec. O usuário respondeu “Todas recomendações” ao Chefe em 2026-12-28.
+- **Vermelho:** `bot-config-seen.e2e.test.ts` em servidor isolado, com cada campo preenchido: 7 de 11 falharam (lista, um bot, conversa nova, quadro ao vivo, perda da edição, varredura). Quem edita, o dono, o gestor e o responsável já recebiam tudo e seguem recebendo.
+- **Onde:** só `memberBot`. Por ele passam as respostas com `bot` e `bots`, as conversas em páginas e os quadros. `CONFIG_ONLY_FIELDS` fica em `packages/phone-protocol/src/bot-access.ts`, para servidor e web usarem a mesma lista. Bot sem id ou fora da vista perde os campos.
+- **Achado a mais:** cada conversa guarda uma cópia de `alwaysAllow`; sairia por `tasks`. Tirada também.
+- **Achado a mais:** o estado da web junta quadros e conservava o campo que deixou de vir. Agora esquece, só quando o quadro diz que a pessoa não edita.
+- **Outros caminhos:** a varredura pede toda leitura de `ROUTE_PERMISSIONS`, fora o fluxo ao vivo, como quem conversa, quem vê e quem tem `connectors.manage`, e procura os valores. Nada saiu. Por leitura: a lista de colegas que um bot recebe só tem nome, função e descrição.
+- **“Permitir sempre” no cartão:** quem não edita grava uma chave por vez em `always-allow`; o PATCH com a lista inteira já lhe era recusado. Nada se apaga por a lista não vir.
+
+### Decisões
+
+- **Ruling:** `place-view` continua tomando ausência por permitido. A spec mandava negar, e a tela diria “ferramentas desligadas” sem saber. Se errado: num bot com o computador tirado pela lista exata, quem só conversa vê o lugar de trabalho sem o aviso.
+- **Ruling:** a janela e o painel de hoje trocam esses campos por um aviso curto. O plano não previa; sem isso afirmariam “sem instruções” e “pasta particular”. Saem na T16.
+- **Ruling:** `NewTaskFolderDialog` abre vazio, sem mudança. `bot-duplicate` só atende quem tem `bots.manage`, que recebe tudo.
+- **Perda conhecida:** link relativo a arquivo na pasta do bot não vira anexo no painel de arquivos para quem só conversa, salvo se a conversa tem pasta própria. Já estava na spec.
+
+### Na tela
+
+Servidor isolado, motor falso, Chrome, 1440 × 900, pessoa que só conversa: lista, conversa, envio e resposta seguem; o painel simples e o avançado mostram o aviso; nenhum valor no HTML e nenhum erro na página. O painel de arquivos não abre nesse servidor e foi conferido só em teste de DOM.
+
+### Complemento da T2 (pedido do Chefe em 2026-12-28)
+
+O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: `server/identity/bot-config-ways-out.e2e.test.ts`.
+
+- **Dois furos, vermelhos lidos e corrigidos em `bot-visibility.ts`:** depois do primeiro turno, `tasks[].cwd` guarda a pasta do bot; e a resposta de criar conversa traz `task` ao lado de `bot`, com os comandos permitidos (por leitura, também bifurcar e alterar). O teste da T2 não enviava mensagem nem lia `task`.
+- **MCP:** `scripts/mcp-server.ts` com um token de quem só conversa, seis ferramentas (listar, ler, criar conversa, buscar, salas): nada sai, nem no que o programa recebe do servidor.
+- **Celular:** não há rota nem formato próprio. `packages/phone-protocol` são tipos comuns; `/api/phones` e `/api/pair` não existem no modo servidor. Um aparelho com token usa as mesmas rotas, e o token foi exercitado.
+- **Turno pedido por quem só conversa:** as leituras internas sem id, e `app_settings` nos dois ajustes de bot: nada sai. Propor instruções novas responde 403, e exportar o bot é recusado.
+- **Ids reais:** setor, automação, conversa da sala, conversa e mensagem: nada sai. Seguem sem exercício: anexo, sessão de navegador, cartão de app ou de login, rajada, canal, mensageiro, página pública e fluxo salvo.
+- **Ruling:** a pasta da conversa só vai a quem não edita quando é a área própria dela. Outra pasta veio do bot, ou de quem tem `bots.trust`, e não dá para distinguir. Se errado: quem tem `bots.trust` sem editar o bot deixa de ver a pasta que escolheu.
+
+**Aberto, para o Chefe:** quando o dono pede numa **sala** que o bot mude as próprias instruções ou a pasta, o cartão `update_profile` leva a todos da sala o texto antigo, o novo e a pasta. Medido em quatro vias: página de mensagens, quadro ao vivo, `groups` e `get_channel_messages` do MCP; na exportação e na busca não apareceu. Por leitura, o cartão de equipe (`set_up_team`) monta a mesma diferença.
+
+## T4 — nó aberto, rascunho e desfazer (só lib)
+
+- **Vermelho:** os três testes falharam por falta dos módulos; depois, 23 verdes. Nenhuma tela usa isto ainda.
+- `openSize` reserva a caixa do menor zoom em que o nó abre (0,78): 360 px para nó, 440 px para a ficha, até 70% da altura do mapa. Antes de medir, 240 px.
+- `createOpenNodes` ganhou `keep(there)`: quem lê a estrutura diz quais bots ainda existem, e o nó dos outros fecha. O rascunho não é tocado.
+- `createDrafts` guarda também `base`, a versão que o servidor tinha quando a pessoa começou, para salvar depois ainda achar conflito. Só em memória.
+- `changeField` recebe também `field`: mudanças no mesmo campo esperam a vez, e por isso desfazer a primeira de duas responde “mudou depois”. Recusa devolve o motivo e o valor do servidor.
+- **Limite:** o servidor não compara ao gravar. Quem escrever entre a leitura e a gravação de um desfazer não é percebido.
+- **Fica para as telas:** os 10 segundos do “Desfazer”, a marca “Rascunho” e a confirmação ao sair da página (T5 a T7).

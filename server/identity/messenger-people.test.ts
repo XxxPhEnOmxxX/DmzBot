@@ -37,28 +37,29 @@ function fixture({ proven = true } = {}) {
   const bots: Record<string, { name: string; owner: string | null; own: boolean }> = { orders: { name: "Orders", owner: null, own: false }, "of-lia": { name: "Lia's", owner: lia, own: true } };
   const messengers = createMessengers(db, createOrg(db).read, clock.now);
   messengers.judgeWith({ bot: (id) => bots[id] ?? null, ownBotOf: (person) => person === lia ? "of-lia" : null, gaps: () => ({}) });
-  const reach = new Set([owner, admin, lia, bo]), told: unknown[] = [];
+  const reach = new Set([owner, admin, lia, bo]), told: unknown[] = [], gave: unknown[] = [];
   const space = (channel: MessengerRef) => channel.settings.space ?? "one";
   let address: string | null = "https://chat.test/";
   const people = createMessengerPeople(identityContext(db, mail, clock.now), {
     messengers, ...seal,
     service: (channel) => ({ space: space(channel), link: (code) => address && `${address}${channel.id}?start=${code}` }),
     uses: (person, bot) => reach.has(person) || bots[bot]?.owner === person,
-    tell: (person, news) => { told.push([person, news]); },
+    tell: (person, news) => { told.push([person, news]); }, ask: (person, news) => { told.push(["asked", person, news]); },
+    give: (channel, ref, bot) => { gave.push([channel, ref, bot]); },
   });
   const channel = (name = "Sales", settings: Record<string, string> = {}) => {
     const made = messengers.add(admin, { kind: "simulated", name, place: { at: "company" }, settings, default: { bot: "orders" } });
     return messengers.change(admin, made.id, 1, { on: true });
   };
   const refOf = (sender: Sender, where = "one") => seal.refOf(where, sender.id);
-  const audited = () => readAudit(db, { limit: 100 }).events.filter(({ event }) => event.startsWith("agents.messenger-person") || event === "agents.messenger-invited").reverse();
+  const audited = () => readAudit(db, { limit: 100 }).events.filter(({ event }) => event.startsWith("agents.messenger-person") || event.startsWith("agents.messenger-invite")).reverse();
   /** Lia's phone, linked by a code. */
   const linked = async (at: string, who = lia, sender = LIA) => {
     const { id, code } = people.startCode(who, at);
     people.offerCode(at, sender, code);
     return people.confirmCode(who, id);
   };
-  return { db, clock, mail, seal, owner, admin, lia, bo, bots, messengers, people, channel, refOf, audited, linked, reach, told, noAddress: () => { address = null; } };
+  return { db, clock, mail, seal, owner, admin, lia, bo, bots, messengers, people, channel, refOf, audited, linked, reach, told, gave, noAddress: () => { address = null; } };
 }
 const refusal = async (work: () => unknown): Promise<string> => {
   try { await work(); } catch (error) { if (error instanceof MessengerError) return error.code; throw error; }
@@ -91,7 +92,7 @@ describe("a code asked for on the web", () => {
   });
 
   it("does not serve expired, used, replaced or on another channel", async () => {
-    const { people, channel, clock, lia } = fixture(), [one, two] = [channel("One").id, channel("Two").id], first = people.startCode(lia, one);
+    const { people, channel, clock, linked, lia, bo } = fixture(), [one, two] = [channel("One").id, channel("Two").id], first = people.startCode(lia, one);
     people.startCode(lia, two);
     expect(people.offerCode(two, LIA, first.code)).toBe("none");
     const second = people.startCode(lia, one);
@@ -99,7 +100,11 @@ describe("a code asked for on the web", () => {
     people.offerCode(one, LIA, second.code);
     await people.confirmCode(lia, second.id);
     expect(people.offerCode(one, LIA, second.code)).toBe("none");
-    expect(await refusal(() => people.confirmCode(lia, second.id))).toBe("code");
+    expect(await people.confirmCode(lia, second.id), "the same yes again").toEqual({ is: "linked", id: people.of(lia).linked[0]!.id });
+    people.unbind(lia, people.of(lia).linked[0]!.id);
+    expect(await refusal(() => people.confirmCode(lia, second.id)), "and it brings back no link undone").toBe("code");
+    await linked(one, bo);
+    expect(await refusal(() => people.confirmCode(lia, second.id)), "nor says anything of whose it is now").toBe("code");
     const third = people.startCode(lia, one);
     people.offerCode(one, LIA, third.code);
     clock.advance(10 * MINUTE);
@@ -260,28 +265,92 @@ describe("a proven e-mail", () => {
 describe("an invitation", () => {
   const tokenOf = (mail: { sent: { text: string }[] }) => /start=([\w-]+)/.exec(mail.sent.at(-1)!.text)![1]!;
 
-  it("goes only by e-mail, with 128 bits and 72 hours, and links whoever opens it, once", async () => {
-    const { people, channel, mail, clock, admin, lia, refOf, db } = fixture({ proven: false }), at = channel().id;
+  /** The one the person is asked about. */
+  const asked = (people: ReturnType<typeof fixture>["people"], who: string) => people.of(who).codes[0]!;
+
+  it("goes only by e-mail, with 128 bits and 72 hours, and links whoever opened it only once its person says yes on the web", async () => {
+    const { people, channel, mail, clock, admin, lia, refOf, db, told, gave } = fixture({ proven: false }), at = channel().id;
     const made = await people.invite(admin, lia, at, "orders");
     expect(made).toEqual({ until: clock.now() + 72 * HOUR });
     expect(mail.sent.map(({ kind, to }) => [kind, to])).toEqual([["messenger-invite", "lia@acme.test"]]);
+    expect(people.of(lia).codes, "nobody opened it, so there is nothing to say yes to").toEqual([]);
     const token = tokenOf(mail);
     expect(Buffer.from(token, "base64url")).toHaveLength(16);
+    expect(people.waitsForYes(at, LIA)).toBe(false);
+    expect(people.acceptInvite(at, LIA, token)).toEqual({ is: "invited" });
+    expect(people.acceptInvite(at, LIA, token), "the same message, delivered again").toEqual({ is: "invited" });
+    expect([people.personOf("one", refOf(LIA)), emailProven(db, lia), gave, told]).toEqual([null, false, [], [["asked", lia, { channel: "Sales" }]]]);
+    expect([people.waitsForYes(at, LIA), people.waitsForYes(at, EVE)]).toEqual([true, false]);
+    expect(asked(people, lia)).toEqual({ id: expect.any(String), channel: at, kind: "simulated", name: "Sales", at: clock.now(), until: clock.now() + 24 * HOUR, how: "invite", by: "admin@acme.test", from: { name: "Lia Souza", phoneEnd: "4321" } });
+    const { id } = asked(people, lia), yes = await people.confirmCode(lia, id);
+    expect(yes).toEqual({ is: "linked", id: expect.any(String) });
+    expect(await people.confirmCode(lia, id), "said again in another tab").toEqual(yes);
+    expect(told).toHaveLength(2);
+    expect([people.personOf("one", refOf(LIA)), emailProven(db, lia), people.waitsForYes(at, LIA)]).toEqual([lia, true, false]);
+    expect(people.of(lia)).toMatchObject({ linked: [{ how: "invite" }], codes: [] });
+    expect(gave).toEqual([[at, refOf(LIA), "orders"]]);
     expect(people.acceptInvite(at, LIA, token)).toEqual({ is: "linked", person: lia, bot: "orders", ref: refOf(LIA) });
-    expect(people.personOf("one", refOf(LIA))).toBe(lia);
-    expect(emailProven(db, lia)).toBe(true);
     expect(people.acceptInvite(at, EVE, token)).toBeNull();
-    expect(people.personOf("one", refOf(EVE))).toBeNull();
-    expect(people.acceptInvite(at, LIA, token), "the same message, delivered again").toEqual({ is: "linked", person: lia, bot: "orders", ref: refOf(LIA) });
   });
 
-  it("once used, is not used again by another account of the same person", async () => {
-    const { people, channel, linked, mail, admin, lia } = fixture(), at = channel().id;
+  it("opened by a second account never takes the place of the first, which is who its person sees", async () => {
+    const { people, channel, mail, admin, lia, refOf, told } = fixture(), at = channel().id;
+    await people.invite(admin, lia, at);
+    const token = tokenOf(mail);
+    people.acceptInvite(at, EVE, token);
+    expect(people.acceptInvite(at, LIA, token)).toEqual({ is: "taken" });
+    expect(asked(people, lia).from).toEqual({ name: "Eve", phoneEnd: null });
+    expect(told).toHaveLength(1);
+    await people.confirmCode(lia, asked(people, lia).id);
+    expect([people.personOf("one", refOf(EVE)), people.personOf("one", refOf(LIA))]).toEqual([lia, null]);
+  });
+
+  it("said no to is over for everyone, and only its person says it", async () => {
+    const { people, channel, mail, admin, lia, bo, audited } = fixture(), at = channel().id;
+    await people.invite(admin, lia, at);
+    const token = tokenOf(mail);
+    people.acceptInvite(at, EVE, token);
+    const { id } = asked(people, lia);
+    expect(await refusal(() => people.refuseCode(bo, id))).toBe("code");
+    expect(await refusal(() => people.confirmCode(bo, id))).toBe("code");
+    people.refuseCode(lia, id);
+    expect([people.of(lia).codes, people.waitsForYes(at, EVE)]).toEqual([[], false]);
+    expect(await refusal(() => people.confirmCode(lia, id))).toBe("code");
+    expect([people.acceptInvite(at, EVE, token), people.acceptInvite(at, LIA, token)]).toEqual([null, null]);
+    expect(audited().at(-1)).toMatchObject({ event: "agents.messenger-invite-refused", actor: lia, target: lia, details: { channel: "Sales" } });
+    const { id: code } = people.startCode(lia, at);
+    people.refuseCode(lia, code);
+    expect(people.of(lia).codes).toEqual([]);
+    expect(audited().filter(({ event }) => event.endsWith("refused"))).toHaveLength(1);
+  });
+
+  it("waits a day for the yes, and is over with the right of who sent it", async () => {
+    const { people, channel, mail, clock, db, admin, owner, lia } = fixture(), at = channel().id;
+    await people.invite(admin, lia, at);
+    clock.advance(71 * HOUR);
+    people.acceptInvite(at, LIA, tokenOf(mail));
+    const late = asked(people, lia).id;
+    clock.advance(24 * HOUR - 1);
+    expect(people.waitsForYes(at, LIA)).toBe(true);
+    clock.advance(1);
+    expect([people.waitsForYes(at, LIA), people.of(lia).codes]).toEqual([false, []]);
+    expect(await refusal(() => people.confirmCode(lia, late))).toBe("code");
+    await people.invite(admin, lia, at);
+    people.acceptInvite(at, LIA, tokenOf(mail));
+    db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(admin);
+    expect(await refusal(() => people.confirmCode(lia, asked(people, lia).id))).toBe("code");
+    await people.invite(owner, lia, at);
+    expect(people.waitsForYes(at, LIA), "another invitation replaces it").toBe(false);
+  });
+
+  it("once used, is not used again by another account of the same person, and one linked already needs no other yes", async () => {
+    const { people, channel, linked, mail, admin, lia, gave, refOf } = fixture(), at = channel().id;
     await linked(at, lia, EVE);
     await people.invite(admin, lia, at, "orders");
     const token = tokenOf(mail);
-    expect(people.acceptInvite(at, LIA, token)).toMatchObject({ is: "linked", person: lia });
-    expect(people.acceptInvite(at, EVE, token)).toBeNull();
+    expect(people.acceptInvite(at, EVE, token)).toEqual({ is: "linked", person: lia, bot: "orders", ref: refOf(EVE) });
+    expect(people.acceptInvite(at, LIA, token)).toBeNull();
+    expect(gave).toEqual([[at, refOf(EVE), "orders"]]);
   });
 
   it("does not serve late, on another channel, replaced, or once who sent it may no longer", async () => {
@@ -322,7 +391,7 @@ describe("an invitation", () => {
     await linked(at);
     await people.invite(admin, bo, at);
     expect(people.acceptInvite(at, LIA, tokenOf(mail))).toEqual({ is: "taken" });
-    expect(people.acceptInvite(at, EVE, tokenOf(mail))).toMatchObject({ person: bo, bot: null });
+    expect(people.acceptInvite(at, EVE, tokenOf(mail))).toEqual({ is: "invited" });
   });
 
   it("is only for who manages the channel, to an active person it serves, and leaves nothing when it cannot be sent", async () => {
@@ -377,6 +446,7 @@ it("every link is recorded and told by e-mail, and no code, token, id, phone or 
     await people.invite(admin, bo, at);
     const token = /start=([\w-]+)/.exec(mail.sent.at(-1)!.text)![1]!;
     people.acceptInvite(at, EVE, token);
+    await people.confirmCode(bo, people.of(bo).codes[0]!.id);
     people.unbind(lia, first.is === "linked" ? first.id : "");
     const { code } = people.startCode(lia, at);
     people.offerCode(at, LIA, code);

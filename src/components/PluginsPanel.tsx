@@ -2,6 +2,7 @@ import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, us
 import { ChevronDown, ChevronRight, Loader2, RefreshCw, Search, Server, TriangleAlert, X } from "lucide-react";
 import { api, type Bot, type InstanceInfo } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { configHidden } from "@/lib/bot-config-seen";
 import { cn } from "@/lib/cn";
 import { glassPopupFrameStyle } from "@/lib/glass-popup";
 import { activeLocale, intlLocale, t } from "@/lib/i18n";
@@ -108,8 +109,9 @@ export const APPS_PREVIEW_COUNT = 48;
 export { USED_BY_AVATAR_SIZE } from "./AppTile";
 
 const NO_BOTS: readonly Bot[] = [];
+/** Of the bots whose apps this person was sent: of any other nothing is claimed. */
 export function botsUsingService(bots: Bot[], instances: InstanceInfo[], slug: string): Bot[] {
-  return botsForApps(bots, instances).filter((bot) => botAppScope(bot, slug) !== null);
+  return botsForApps(bots, instances).filter((bot) => !configHidden(bot) && botAppScope(bot, slug) !== null);
 }
 
 export function PluginsPanel() {

@@ -45,7 +45,7 @@ const AGENTS: Record<string, Rule> = {
   ...every(null, "tool_result_read", "list_room_targets", "assignment_status", "list_bots", "usage_limits", "list_rooms", "list_threads",
     "list_models", "list_team_setup", "list_team_library", "what_changed", "trigger_info", "list_waits", "skill_read", "skills_list",
     "session_search", "list_unread_notifications", "x_search", "research_search", "research_endpoint", "research_call", "decide",
-    "extract", "check_app_hosting"),
+    "extract", "check_app_hosting", "lines"),
   // Answering in the conversation, asking the person, organising.
   ...every(null, "attach_file", "show_widget", "show_draft", "show_html", "send_voice_note", "generate_image", "edit_image",
     "generate_video", "generate_speech", "create_options_card", "request_credential", "request_sign_in", "wait_until", "cancel_wait",
@@ -58,7 +58,7 @@ const AGENTS: Record<string, Rule> = {
     "post_to_thread"),
 
   ...every("send-pay", "message_person", "post_to_room"),
-  ...every("write", "memory_log", "propose_profile", "propose_model", "propose_team_setup", "group_setup", "create_bot", "fill_login", "publish_page"),
+  ...every("write", "memory_log", "line_act", "propose_profile", "propose_model", "propose_team_setup", "group_setup", "create_bot", "fill_login", "publish_page"),
   // A shell command: the gates treat it as native; listed so it is never free.
   vm_exec: "write",
   ...every("delete", "delete_trigger", "unpublish_page", "propose_bot_deletion", "reset_cloud_computer"),

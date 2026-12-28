@@ -722,6 +722,14 @@ describe("ApprovalCard for a change that applied on its own", () => {
     expect(run).not.toContain(">Undo<");
   });
 
+  it("says what an Undo could not put back in place of a plain Undone", () => {
+    const partly = routineCard(update, { name: "Backlog review", appliedUpdatedAt: 2, before });
+    partly.card = { ...partly.card!, undone: true, undoneNote: "Caixa is back, but the group has no coordinator now." };
+    const markup = render(partly);
+    expect(markup).toContain(" · Caixa is back, but the group has no coordinator now.");
+    expect(markup).not.toContain("Undone");
+  });
+
   it("names profile fields, the model, and the skill in plain words", () => {
     const profile = render(applied({
       tool: "update_profile",
