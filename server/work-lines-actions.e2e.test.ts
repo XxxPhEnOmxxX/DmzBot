@@ -1,13 +1,13 @@
 // Acting on the lines of work of a bot (ADR 0034), on the real server with a fake engine: what holds a line keeps every
 // turn from beginning in it, loses nothing, and lasts through a restart.
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../shared/event-channel.ts";
-import type { LineActionName, LineDetail, LineView } from "../shared/work-lines.ts";
+import type { LineActionName, LineDetail, LineOperationView, LineView } from "../shared/work-lines.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
@@ -170,6 +170,29 @@ it("answers 404 to who may not, changes nothing without the record, and keeps on
   server.database((db) => db.exec("CREATE TRIGGER no_audit BEFORE INSERT ON audit WHEN NEW.event = 'agents.line-paused' BEGIN SELECT RAISE(ABORT, 'no record'); END"));
   try { expect((await act(op, item, "pause")).status).toBe(404); } finally { server.database((db) => db.exec("DROP TRIGGER no_audit")); }
   expect((await lines()).find(({ id }) => id === item)!.paused).toBe(false);
+}, 60_000);
+
+it("keeps the operation of the bot, whose counts are the usage ledger's, with no name for who only manages it", async () => {
+  const view = async (cookie: string): Promise<LineOperationView> => await ok(cookie, "GET", `/api/bots/${bot}/lines/counts?since=0&limit=200`);
+  const { counts, events, earlier } = await view(op);
+  const byPeople = events.filter(({ by }) => by).map(({ kind }) => kind).reverse();
+  expect(byPeople, "each act once, and what gave the line back by itself has no author").toEqual(["paused", "paused", "resumed", "resumed", "paused", "resumed", "taken", "guided", "returned", "taken", "cancelled", "guided", "paused", "resumed"]);
+  expect(events.filter(({ kind, by }) => kind === "returned" && by === null)).toHaveLength(1);
+  expect(events.find(({ line, kind }) => line === item && kind === "cancelled")!.by!.name).toBeTruthy();
+  expect(earlier).toBeNull();
+  const { sessions } = await detail(item), kind = counts.kinds.find(({ origin }) => origin === "item")!;
+  expect(kind).toMatchObject({ sessions: sessions.length, open: sessions.filter(({ endedAt }) => endedAt === null).length, cancelled: 1 });
+  const booked = readdirSync(join(dirname(server.dumpPath), "usage")).filter((name) => /^\d{4}-\d{2}\.jsonl$/.test(name)).flatMap((name) => readFileSync(join(dirname(server.dumpPath), "usage", name), "utf8").trim().split("\n")).map((row) => JSON.parse(row) as { botId: string; threadId: string; costUsd: number | null });
+  const threads = new Set((await Promise.all((await lines()).map(({ id }) => detail(id)))).flatMap((one) => one.sessions.map(({ thread }) => thread)));
+  const ours = booked.filter(({ botId, threadId }) => botId === bot && threads.has(threadId));
+  expect(ours.length).toBeGreaterThan(0);
+  expect(counts.total.turns).toBe(ours.length);
+  expect(counts.total.costUsd).toBeCloseTo(ours.reduce((sum, { costUsd }) => sum + (costUsd ?? 0), 0), 6);
+  const said = JSON.stringify(await view(owner));
+  expect(said).not.toContain(opKey);
+  expect(JSON.parse(said).events.every(({ name, by }: LineOperationView["events"][number]) => name === null && !by?.name)).toBe(true);
+  expect(JSON.stringify([counts, events])).not.toMatch(/plum|Papaya|Mango/);
+  expect((await api(ana, "GET", `/api/bots/${bot}/lines/counts`)).status).toBe(404);
 }, 60_000);
 
 it("is not there while the single line is off, holds nothing, and is as it was once it is on again", async () => {

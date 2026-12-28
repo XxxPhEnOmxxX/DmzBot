@@ -30,6 +30,7 @@ export function createLineHolds({ registry, lineOf, roomHeld, anyRoomHeld, opera
     if (hold.takenBy === null || operates(line.bot, hold.takenBy)) return hold;
     const left = { ...hold, takenBy: null, takenAt: null };
     registry()!.setHold(line.id, left);
+    try { registry()!.recordLine({ line: line.id, kind: "returned" }); } catch { /* The line is the bot's again all the same. */ }
     released(line);
     return left;
   }

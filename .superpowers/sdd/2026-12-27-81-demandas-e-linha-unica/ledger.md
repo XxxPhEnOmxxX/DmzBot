@@ -164,3 +164,23 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **O relógio** não junta num turno execuções que têm conversa própria.
 - **Turno cortado por reinício** (achado da exec-82a no P3): a execução recomeçada vinha com outro texto e abria uma segunda demanda; a primeira e a sessão ficavam abertas. Acontecia no canal e na rotina. Agora continua a da mesma execução; provado em `demands-restart.e2e.test.ts`, vermelho na `main` pura.
 - **Instabilidade anterior ao P9:** `event-channel-wake.e2e.test.ts:368` falhou 1 vez em 3 na `main` pura e 1 em 3 aqui. A conversa do assunto encerra 1 s depois da demanda, e o teste posta o aviso seguinte nessa janela.
+
+### P10, sem as contagens (2026-12-28)
+
+- **Uma porta de leitura** (`demands/view.ts`): tudo, só tipo, estado e dono, ou nada. Quem opera o bot não recebe título na lista, só a marca `opens`; abrir a demanda grava antes, como na 82. Sem conseguir gravar, 404.
+- **Quem pediu ou deve o passo não ganha com isso o título** de uma linha que não pode ler (a de um contato): vê onde está, `yours`, e as ações que esperam o sim dele. Continua podendo responder e autorizar.
+- **Uma porta de mudança** (`demands/commands.ts`), para tela e bot. O histórico guarda quem fez, então `by` difere; o resto é igual. A tela desperta o bot na hora; o turno marca a data que disser, ou 24 h.
+- **O bot não autoriza, não responde pela pessoa e não cancela o pedido dela.** Fecha só o passo que é dele. Fechar o passo da pessoa com a palavra dela citada fica para o P11/P12, que conferem a frase na mensagem.
+- **O gesto da pessoa fecha como “concluída”**, sem exigir evidência; o fechamento do bot sem evidência é “sem confirmação”.
+- **A resposta do quadro** fica no campo opcional `answer` da demanda até o turno que a ouve. Não vai como mensagem: quem responde pode não ter acesso à conversa, e dois caminhos despertariam o bot duas vezes.
+- **O sim é por ação:** a rota exige `ask`, o id da ação que foi mostrada.
+- **Mudança durante o turno:** o fim com resposta não fecha a demanda que alguém mudou enquanto ele corria; ela desperta de novo.
+- **Demanda criada num turno** guarda a conversa em `demand_runs` com o id `made:<conversa>`, que não é execução. Assim o despertar herda o que aquela conversa leu. Leva também a origem e a linha de origem do turno, e a marca `unconfirmed`, para um bot não transformar palavras de fora em pedido da pessoa.
+- **Trocar o dono:** o conteúdo de contato ou item vai para a mesma chave no outro bot, e só por quem opera os dois. O da pessoa vai para a linha dela. O que foi dito numa sala não vai para a conversa de uma pessoa pela mão dela. Com turno em andamento, recusa.
+- **Desfazer** só a última mudança, guardada na tabela nova `demand_undo`, e só enquanto nada veio depois. Sai junto com a demanda.
+- **Cancelar** para o turno que trabalha só naquela demanda.
+- **Auditoria:** mudar a linha de outro grava `agents.line-demand-changed`.
+- **`bot-visibility.ts`:** a guarda geral barrava o operador que não usa o bot; `/api/bots/:id/demands` responde por si, como `/lines`.
+- **Leitor novo de `features.singleLine`:** `host/demand-board-host.ts`. Desligada, as rotas dão 404 e nenhum aviso `demands` sai.
+- **Fica para o P11:** o passo e a data que o bot declara no próprio turno precisam chegar ao fim dele como `declared` (`rules.ts`); hoje o fim com resposta marcaria 24 h por cima.
+- **Fica para depois do P11 da 82:** `demandCounts`, `counts.ts` e a rota das contagens.

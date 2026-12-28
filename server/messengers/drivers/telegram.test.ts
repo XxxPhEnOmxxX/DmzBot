@@ -38,7 +38,7 @@ function channel(id = "ch_1", { token = TOKEN as string | null, receive }: { tok
   const ref = () => ({ id, kind: "telegram", settings: {}, ...(kept.addresses.length ? { address: kept.addresses.at(-1)! } : {}) });
   const connect = async (stop = new AbortController(), by = driver) => {
     const connection = await by.open({
-      channel: ref(), signal: stop.signal, address: (value) => { kept.addresses.push(value); }, state: (next) => { kept.states.push(next); }, pairing: () => {},
+      channel: ref(), signal: stop.signal, address: (value) => { kept.addresses.push(value); }, state: (next) => { kept.states.push(next); }, pairing: () => {}, mayResend: () => true,
       secrets: { read: (name) => (name === "token" && token !== null ? Buffer.from(token) : null), write: () => {}, clear: () => {} },
       session: memorySession(), cursor: { read: () => kept.point, write: (value) => { kept.point = value; } },
       receive: receive ?? (async (message) => { kept.got.push(message); }),

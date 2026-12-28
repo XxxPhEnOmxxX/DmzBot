@@ -37,6 +37,7 @@ function createService(can: MessengerAbilities, lists: boolean) {
   const groups = new Map<string, { id: string; name?: string }>();
   const birth = randomUUID(), files = new Map<string, { bytes: Uint8Array; given: number }>(), heard = new Map<string, number>();
   const sent: Arrived[] = [], shown: { conversation: string; what: "read" | "typing" }[] = [], answers: { answer: Answer; left: boolean }[] = [];
+  const people = new Map<string, { id: string; conversation: string }>(), copies = new Set<(id: string) => boolean>();
   const connections = new Set<(state: ConnectionState) => void>(), waiting = new Set<() => void>();
   let news: { number: number; message: Incoming }[] = [], last = 0;
   let limited: { until: number | null } | null = null;
@@ -93,6 +94,13 @@ function createService(can: MessengerAbilities, lists: boolean) {
         return () => { if (held === mine) held = null; mine.open(); };
       },
       fall(): void { say({ is: "down" }); },
+      /** Someone has that phone, and never wrote. */
+      knows(phone: string, person: { id: string; conversation: string }): void { people.set(phone, person); },
+      /** The device of who got `text` could not read it: what the connection gives again, or null. */
+      askAgain(text: string): Outgoing | null {
+        const one = sent.find((message) => message.text === text);
+        return one && [...copies].some((may) => may(one.id)) ? one : null;
+      },
       /** The account may answer, but not start; null ends it. */
       limit(next: { until: number | null } | null): void { limited = next; say(on()); },
       /** Until `accept`, no connection opens. */
@@ -103,6 +111,8 @@ function createService(can: MessengerAbilities, lists: boolean) {
     },
     change,
     on,
+    copies,
+    person: (phone: string) => people.get(phone) ?? null,
     lists,
     groups: () => [...groups.values()],
     leave(id: string): boolean {
@@ -182,8 +192,10 @@ async function connect(service: Service, context: DriverContext, can: MessengerA
 
   const sending = new Set<Promise<Sent>>();
   const told = (state: ConnectionState) => { if (state.is !== "on") finish(); context.state(state); };
-  const finish = () => { service.connections.delete(told); signal.removeEventListener("abort", finish); stop.abort(); };
+  const resends = (id: string) => context.mayResend(id);
+  const finish = () => { service.connections.delete(told); service.copies.delete(resends); signal.removeEventListener("abort", finish); stop.abort(); };
   service.connections.add(told);
+  service.copies.add(resends);
   signal.addEventListener("abort", finish);
   context.state(service.on());
   const bringing = bring();
@@ -195,6 +207,7 @@ async function connect(service: Service, context: DriverContext, can: MessengerA
       sending.add(one);
       try { return await one; } finally { sending.delete(one); }
     },
+    async find(phone) { stop.signal.throwIfAborted(); return service.person(phone); },
     async show(conversation, what) { if (!stop.signal.aborted) service.show(conversation, what); },
     async media(ref, to) {
       const file = service.file(ref);

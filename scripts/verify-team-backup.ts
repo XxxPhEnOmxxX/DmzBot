@@ -30,6 +30,8 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
     await post("/api/groups", { name: "Existing room", memberIds: [bot.id], section: "Original team" });
     const soul = "Keep the fixture's standing instructions. 🐭\n";
     await request(`/api/bots/${bot.id}/profile`, { method: "PATCH", body: JSON.stringify({ soul }) });
+    const limits = { toolsOff: ["images"], toolScope: { deny: ["mcp:probe:send"] } };
+    await request(`/api/bots/${bot.id}`, { method: "PATCH", body: JSON.stringify(limits) });
     report({ command: "save standing instructions", botId: bot.id, soul });
     await command("send", "--bot", bot.id, "--text", "Remember the backup verification conversation. Reply once.");
     const wait = await command("wait", "--bot", bot.id, "--timeout", "30") as { status: string };
@@ -46,6 +48,7 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
     assert.ok(added);
     assert.equal(added.section, undefined, "a restore makes no department");
     assert.equal(added.soul, soul);
+    assert.deepEqual({ toolsOff: added.toolsOff, toolScope: added.toolScope }, limits, "a restore keeps what the bot may not do");
     const after = await request("/api/bots");
     for (const existing of before.bots) assert.deepEqual(after.bots.find((candidate: { id: string }) => candidate.id === existing.id), existing);
     for (const existing of before.groups) assert.deepEqual(after.groups.find((candidate: { id: string }) => candidate.id === existing.id), existing);

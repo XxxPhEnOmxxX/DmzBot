@@ -1,6 +1,6 @@
 # Plano — Canais C5: o bot que escreve primeiro (2026-12-27-97)
 
-**Proposto em 2026-12-28. Não aprovado.** [Spec](../specs/2026-12-27-bot-que-escreve-primeiro.md) · [ADR 0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [ADR 0021](../../../architecture/decisions/0021-mandato-das-automacoes.md) · [ADR 0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md) · [registro](../../../changes/registro/2026-12-27-97.md).
+**Aprovado pelo Chefe em 2026-12-28**, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). [Spec](../specs/2026-12-27-bot-que-escreve-primeiro.md) · [ADR 0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [ADR 0021](../../../architecture/decisions/0021-mandato-das-automacoes.md) · [ADR 0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md) · [registro](../../../changes/registro/2026-12-27-97.md).
 
 - **E1 a E14:** aceitas pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).
 - **U1 a U6:** com o usuário.

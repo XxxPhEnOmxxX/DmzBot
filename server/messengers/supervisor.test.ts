@@ -42,12 +42,12 @@ function fixture({ setup = [], ...more }: { setup?: SetupField[]; open?: (contex
     },
   };
   const got: { channel: string; message: Incoming; missed: boolean }[] = [], states: string[] = [], told: string[] = [], over: string[] = [];
-  const io = { receive: async (channel: string, message: Incoming, { missed }: { missed: boolean }) => { got.push({ channel, message, missed }); } };
+  const io = { mayResend: (_channel: string, _id: string): boolean => true, receive: async (channel: string, message: Incoming, { missed }: { missed: boolean }) => { got.push({ channel, message, missed }); } };
   const make = (): Supervisor => {
     const made = createSupervisor({
       store, driverOf: (kind) => (kind === "simulated" ? driver : null),
       channels: { channel: (id) => channels.get(id) ?? null, channels: () => [...channels.values()], mayManage: (person) => person === "admin" },
-      receive: (channel, message, how) => io.receive(channel, message, how),
+      receive: (channel, message, how) => io.receive(channel, message, how), mayResend: (channel, id) => io.mayResend(channel, id),
       changed: (channel, state) => { states.push(`${channel} ${state.is}`); },
       out: (channel, why) => { told.push(`${channel} ${why}`); }, over: (channel) => { over.push(channel); },
     });
@@ -401,6 +401,25 @@ describe("the session kept for a connection", () => {
     expect(() => old.read(["key/1"])).toThrow(/closed/);
     expect(() => old.names("key")).toThrow(/closed/);
     expect(current.read(["key/1"]).get("key/1")?.toString(), "connecting again with nothing typed keeps it").toBe("new");
+  });
+
+  it("asks whether a message goes again of its own channel, and no is the answer once it is closed or that cannot be told", async () => {
+    const f = fixture(), supervisor = f.make(), asked: string[] = [];
+    f.io.mayResend = (channel, id) => { asked.push(`${channel} ${id}`); return id === "a-0"; };
+    await supervisor.connect("one", {});
+    await pass();
+    const { mayResend } = f.contexts[0]!;
+    expect(["a-0", "b-0"].map(mayResend)).toEqual([true, false]);
+    expect(asked).toEqual(["one a-0", "one b-0"]);
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    f.io.mayResend = () => { throw new Error("the database is closed"); };
+    expect(mayResend("a-0")).toBe(false);
+    expect(warned.mock.calls.flat().join()).not.toContain("a-0");
+    f.io.mayResend = () => true;
+    await supervisor.connect("one", {});
+    await pass();
+    expect(mayResend("a-0")).toBe(false);
+    expect(f.contexts[1]!.mayResend("a-0")).toBe(true);
   });
 
   it("loses what is past its time even while the channel is quiet", async () => {
