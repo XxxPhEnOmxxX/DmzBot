@@ -228,9 +228,9 @@ describe("an automation set up through a messenger", () => {
     expect((await routine(id)).unconfirmed).toBe(confirmed ? undefined : true);
     // The limit ended: the run is due as soon as the server is back.
     await during(() => withLimit(undefined, (dataDir) => {
-      const file = join(dataDir, "routines.json"), saved = readFileSync(file, "utf8");
-      expect(saved).toContain(String(retryAt));
-      writeFileSync(file, saved.replace(String(retryAt), String(Date.now())));
+      const file = join(dataDir, "routines.json"), saved = JSON.parse(readFileSync(file, "utf8")) as { runs: Array<{ id: string; retryAt?: number }> };
+      saved.runs.find((one) => one.id === waiting)!.retryAt = Date.now();
+      writeFileSync(file, JSON.stringify(saved));
     }), `hold-${mark}`, async () => {
       expect(await runOf(id)).toMatchObject({ id: waiting, status: "running" });
       expect(await addServer(`waited-${mark}`)).toMatchObject({ status: 403, body: { permission: "connectors.manage" } });
