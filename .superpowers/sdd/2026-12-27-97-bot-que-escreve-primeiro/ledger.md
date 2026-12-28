@@ -4,9 +4,9 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-bot-que-escreve-pr
 
 | Passo | Estado |
 | --- | --- |
-| P1 | feito nesta branch; **a primeira prova passou** |
+| P1 | na `main` (#934); **a primeira prova passou** |
 | P2 | feito na branch `dev/2026-12-28-97-contrato`, sobre a do P1 |
-| P3 em diante | esperam o P10 da 84 |
+| P3 em diante | esperam o P10 da 84, já escrito pela exec-84a |
 
 ## Resultado do P1
 
@@ -36,3 +36,9 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-bot-que-escreve-pr
 - Ficou para quem usa: `reachOf` e a conferência do formato do telefone, no P7, porque hoje nada os chamaria.
 - Efeito visível: a permissão “escrever a contato externo” deixa de aparecer indisponível no Telegram. Nada a usa ainda.
 - O caso “`never` recusa quem nunca escreveu” é provado no simulado. O serviço falso do Telegram não o imita ainda (P14). No portão, só passa a existir com o P3, quando puder haver contato que nunca escreveu.
+
+## Do P10 da 84, para os próximos passos
+
+- `blocks.ts` tem `asksToStop`, `asksToReturn`, `wishOf` e `createBlocks`; `blocks.at` não recua. `forgetBlocks`, em `contacts.ts`, é o único ponto que decide o que sobra ao apagar um contato: é onde entra a U4.
+- O que o operador escreve sai como `reply`, com `answering` igual à última mensagem do contato, então a regra do P1 já vale para ele. O limite de 24 horas é do P13.
+- O botão de sair previsto na spec foi retirado: só texto digitado conta como pedido.
