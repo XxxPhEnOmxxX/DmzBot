@@ -11,6 +11,7 @@ const as = (id: string, token = false) => ({ kind: "session", session: { id, use
 const TURN = { kind: "turn" } as unknown as RequestAuth;
 
 function world() {
+  const queued = new Set<string>();
   const host = testLines(), registry = host.registry()!;
   const open = (thread: string, origin: LineOrigin, ref: string | null, label?: string) => registry.startSession({ bot: "orders", origin, source: "", ref, ...(label ? { label } : {}) }, thread).id;
   const ids = { ana: open("t-ana", "person", "p_ana"), item: open("t-item", "item", null, "Order"), contact: open("t-contact", "contact", null) };
@@ -31,7 +32,7 @@ function world() {
   const route = createWorkLinesRoutes({
     on: () => !off,
     registry: () => (broken ? null : registry), bot: (id) => id === "orders", sees: (auth) => auth.kind === "session" && auth.session.id !== "bo", person: (auth) => (auth.kind === "session" ? auth.session.id : null),
-    linesOf: (bot) => registry.linesOf(bot), sessionsOf: (line) => registry.sessionsOf(line.id),
+    linesOf: (bot) => registry.linesOf(bot), sessionsOf: (line) => registry.sessionsOf(line.id), stateOf: (_line, thread) => { const state = registry.stateOf(thread); return queued.has(thread) ? { ...state!, status: "queued" as const, at: 1 } : state; },
     shows: (person, line) => person === "op" || (person === "ana" && (line.id === ids.ana || line.id === ids.item)), reachLine: reached,
     act: acted, holdOf: (line) => ({ paused: line.id === ids.contact, takenBy: line.id === ids.item ? { person: "op", at: 7 } : null }), personName: (key) => (key === "op" ? "Olga" : key),
     nameOf: (line) => (line.origin === "person" ? "Ana" : null), notes: (line) => (line.id === ids.item ? "- Fragile" : ""),
@@ -40,7 +41,7 @@ function world() {
   let broken = false, off = false;
   const get = (who: RequestAuth, path = "", bot = "orders") => callRoute(route, { method: "GET", path: `/api/bots/${bot}/lines${path}`, auth: who });
   const post = (who: RequestAuth, line: string, body: unknown) => callRoute(route, { method: "POST", path: `/api/bots/orders/lines/${line}/actions`, auth: who, body });
-  return { ids, get, post, acted, reached, messages, breakIt: () => { broken = true; }, turn: (on: boolean) => { off = !on; } };
+  return { queued, registry, ids, get, post, acted, reached, messages, breakIt: () => { broken = true; }, turn: (on: boolean) => { off = !on; } };
 }
 
 it("lists the lines who asks may see, with where each stands and no content", async () => {
@@ -119,4 +120,12 @@ it("is not there while the single line is off, to read or to act, and is once it
   expect(acted).not.toHaveBeenCalled();
   turn(true);
   expect([(await get(as("op"))).status, (await post(as("op"), ids.item, { action: "pause" })).status]).toEqual([200, 200]);
+});
+
+it("says a line has work that waits its turn, before a session of it that only waits", async () => {
+  const { get, ids, queued, registry } = world();
+  registry.openSession(ids.item, "t-item-3");
+  registry.stateFacts("t-item-3", { status: "waiting", blocked: null });
+  queued.add("t-item-3");
+  expect((await get(as("op"), `/${ids.item}`)).body.line).toMatchObject({ status: "queued", blocked: "question" });
 });

@@ -49,7 +49,7 @@ export function heavyPrompt(sections: readonly PromptSection[]): boolean {
 // "room-people" grows when someone writes in a group chat for the first time.
 // "just-do-it-turn" is the Full access text ("just-do-it", stable) where a webhook last ran: there it goes when an event
 // starts the turn and comes back when a person does.
-const VOLATILE_SECTIONS = new Set(["memory", "computers-now", "mentions", "outstanding", "teammate-questions", "long-waits", "recent", "availability", "active-routines",
+const VOLATILE_SECTIONS = new Set(["memory", "computers-now", "mentions", "outstanding", "teammate-questions", "long-waits", "lines-now", "recent", "availability", "active-routines",
   "plan", "assignment", "routine-execution", "automation-reply", "data", "turn-skills", "skill-instructions", "playbooks", "files", "just-do-it-turn", "tool-bridge", "room-people"]);
 /** In the stable half, so it is not sent again whenever availability changes, but no part of what a per-thread process is
  * keyed on: a warm process gets a changed roster as a note instead of a relaunch (SendTurnInput.systemRoster). */

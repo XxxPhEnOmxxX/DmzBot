@@ -46,6 +46,26 @@ const groups = [
   { id: "room-empty", threadId: "t-room-empty", memberIds: ["gone"] },
 ];
 
+describe("what a conversation copies of its bot's setup", () => {
+  const seer = (level: string) => ({ everything: true, filtersThreads: false, member: false, level: () => level }) as unknown as VisibleSet;
+  const own = "/data/task-workspaces/pub/t-own", tasks = [
+    { threadId: "t-bots", cwd: "/work/secret", alwaysAllow: ["Bash:ls"] }, { threadId: "t-own", cwd: own }, { threadId: "t-other", cwd: own }, { threadId: "t-home", cwd: null }];
+
+  it("goes only to who edits the bot, and the conversation's own folder to everyone in it", () => {
+    const bot = { id: "pub", tasks };
+    expect(memberBot(bot, seer("edit"))).toBe(bot);
+    expect(memberBot(bot, seer("chat"))).toEqual({ id: "pub", tasks: [{ threadId: "t-bots" }, { threadId: "t-own", cwd: own }, { threadId: "t-other" }, { threadId: "t-home", cwd: null }] });
+  });
+
+  it("does not come with a conversation answered beside its bot, or alone", () => {
+    const beside = (at: number) => ({ bot: { id: "pub" }, task: tasks[at] });
+    expect(memberBody(beside(0), seer("edit"))).toEqual(beside(0));
+    expect(memberBody(beside(0), seer("chat"))).toEqual({ bot: { id: "pub" }, task: { threadId: "t-bots" } });
+    expect(memberBody(beside(1), seer("chat"))).toEqual(beside(1));
+    expect(memberBody({ task: tasks[0] }, seer("edit"))).toEqual({ task: { threadId: "t-bots" } });
+  });
+});
+
 describe("visibility values", () => {
   it("reads an admin's input and fails closed on anything it cannot read", () => {
     expect(parseVisibility("everyone")).toEqual({ ok: true, visibility: "everyone" });

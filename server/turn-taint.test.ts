@@ -71,6 +71,23 @@ describe("turn taint", () => {
     expect(taint.readSources("from")).toEqual([{ kind: "email" }, { kind: "web-search" }]);
   });
 
+  it("tells that another line of work was read, also by what is handed over, and however much was read before", () => {
+    const told: string[] = [], taint = createTurnTaint({ file, onAcross: (threadId) => { told.push(threadId); } });
+    for (let i = 0; i < 40; i++) taint.markRead("t1", { kind: "mcp", name: `s${i}` });
+    expect([taint.readAcross("t1"), told]).toEqual([false, []]);
+    taint.markRead("t1", { kind: "line" });
+    taint.inherit("t1", "t2");
+    taint.inherit("t1", "t2");
+    taint.inherit("t3", "t4");
+    expect([taint.readAcross("t1"), taint.readAcross("t2"), taint.readAcross("t4")]).toEqual([true, true, false]);
+    expect(told).toEqual(["t1", "t2", "t2"]);
+    expect(createTurnTaint({ file }).readAcross("t2"), "after a restart").toBe(true);
+    taint.freshStart("t2");
+    expect(taint.readAcross("t2")).toBe(false);
+    writeFileSync(file, "{");
+    expect(createTurnTaint({ file }).readAcross("t9"), "what cannot be told counts").toBe(true);
+  });
+
   it("is cleared by a fresh start and by deleting the conversation", () => {
     const taint = open();
     taint.markRead("t1", { kind: "email" });
