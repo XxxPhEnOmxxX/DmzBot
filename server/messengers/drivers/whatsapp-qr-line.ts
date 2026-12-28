@@ -1,13 +1,14 @@
 // The thread of the WhatsApp connection: the only place that runs the library. Whatever breaks here breaks one channel.
 import type { MessagePort } from "node:worker_threads";
 import {
-  configureSuccessfulPairing, DEFAULT_CONNECTION_CONFIG, decodeMessageNode, DisconnectReason, getBinaryNodeChild, getBinaryNodeChildren, isJidBroadcast, isJidGroup, isJidNewsletter, jidDecode, makeWASocket, proto, unpadRandomMax16,
-  type AuthenticationCreds, type BinaryNode, type SocketConfig,
+  cleanMessage, configureSuccessfulPairing, DEFAULT_CONNECTION_CONFIG, decodeMessageNode, decryptMessageAddon, getMessageSecret, getMessageSecretKeyId, DisconnectReason, getBinaryNodeChild, getBinaryNodeChildren, isJidBroadcast, isJidGroup, isJidNewsletter, isLidUser, jidDecode, makeWASocket, normalizeMessageContent, proto, unpadRandomMax16,
+  type AuthenticationCreds, type BinaryNode, type SignalKeyStore, type SocketConfig, type WAMessageKey,
 } from "baileys";
 
 import type { LineAnswer, LineAsks, LineOrder, LineOver, LineSays } from "./whatsapp-qr-link.ts";
+import { conversationOf } from "./whatsapp-qr-news.ts";
 import { createWhatsAppAgent } from "./whatsapp-qr-net.ts";
-import { createAsker, openSession, withJournal, type Opened } from "./whatsapp-qr-store.ts";
+import { createAsker, openSession, withJournal, type Described, type Opened } from "./whatsapp-qr-store.ts";
 
 const PAIRED = "CB:iq,,pair-success", TO_PAIR = "CB:iq,type:set,pair-device";
 /** How long the library shows the first QR code, and each of the others. */
@@ -35,6 +36,25 @@ export function createLogger(say: (what: LineSays) => void): SocketConfig["logge
 /** A message as the journal keeps it, and whatsapp-qr-news.ts reads it: bytes in base64, the names of kinds as numbers. */
 export const plainOf = (message: proto.IMessage): Record<string, unknown> => proto.Message.toObject(proto.Message.fromObject(message), { longs: Number, bytes: String });
 
+const { Type } = proto.Message.ProtocolMessage;
+
+/** The edit inside a second cipher, as if it had come without one; null when it does not open, or is of a message that is
+ * not of who edits it. The library checks who wrote both. */
+async function unsealed(key: WAMessageKey, message: proto.IMessage, { creds: { me }, keys }: { creds: AuthenticationCreds; keys: SignalKeyStore }): Promise<proto.IMessage | null> {
+  if (!normalizeMessageContent(message)?.secretEncryptedMessage) return null;
+  // The key of what it changes is as its writer sees it, and this turns it round.
+  const copy = proto.Message.decode(proto.Message.encode(message).finish());
+  cleanMessage({ key: { ...key }, message: copy }, me!.id, me!.lid ?? "");
+  const getStoredParent = async (of: WAMessageKey) => {
+    const id = getMessageSecretKeyId(of, me!.id), record = id && (await keys.get("message-secret", [id]))[id];
+    return record ? { messageSecret: record.secret } : undefined;
+  };
+  const found = await decryptMessageAddon({ key, message: copy }, { me: { id: me!.id, lid: me!.lid }, getParent: async () => undefined, getStoredParent });
+  if (!found.ok || found.kind !== "messageEdit") return null;
+  const edit = found.message.protocolMessage;
+  return edit?.editedMessage ? { protocolMessage: { ...edit, type: Type.MESSAGE_EDIT, key: { ...edit.key, id: found.targetKey.id, fromMe: true } } } : null;
+}
+
 /** The fake of the tests is another address and another root of trust; the thread that ships passes neither. */
 export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSocketUrl" | "noiseCertificateRoot"> & { answerMs?: number; qrMs?: number }): void {
   const say = (what: LineSays) => port.postMessage(what);
@@ -61,14 +81,36 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
     if (paired) tellAccount(creds);
     /** The message each cipher came in: what opens it is not told. */
     const carriers = new WeakMap<Uint8Array, BinaryNode>();
-    const describe = (ciphertext: Uint8Array, opened: Uint8Array): Opened | null => {
+    const entryOf = (key: WAMessageKey, at: unknown, name: string | null | undefined, message: proto.IMessage, phone = false): Opened[] => {
+      const conversation = conversationOf(jidDecode(creds.me!.lid)!.user, key.remoteJid, key.remoteJidAlt);
+      return conversation === null || !key.id ? [] : [{ conversation, id: key.id, value: Buffer.from(JSON.stringify({ key, at: Number(at) * 1000, name: name ?? undefined, message: plainOf(message) })), ...(phone ? { phone } : {}) }];
+    };
+    const describe = async (ciphertext: Uint8Array, opened: Uint8Array, from: string, { keys: stored }: { keys: SignalKeyStore }): Promise<Described | null> => {
       const node = carriers.get(ciphertext);
-      // What the account's own devices tell each other is not a message.
-      if (!node || node.attrs.category === "peer") return null;
+      if (!node) return null;
       try {
-        const message = proto.Message.decode(unpadRandomMax16(opened));
-        const { key, messageTimestamp, pushName } = decodeMessageNode(node, creds.me!.id, creds.me!.lid ?? "").fullMessage;
-        return { conversation: key.remoteJid!, value: Buffer.from(JSON.stringify({ key, at: Number(messageTimestamp) * 1000, name: pushName, message: plainOf(message) })) };
+        const message = proto.Message.decode(unpadRandomMax16(opened)), { me } = creds;
+        const { key: given, messageTimestamp: at, pushName } = decodeMessageNode(node, me!.id, me!.lid ?? "").fullMessage;
+        if (node.attrs.category === "peer") {
+          // What the account's own devices tell each other is not a message, but for those its phone was asked for.
+          // Security: from anyone else it would be a message in somebody's name.
+          const told = given.fromMe ? message.protocolMessage?.peerDataOperationRequestResponseMessage?.peerDataOperationResult ?? [] : [];
+          return { opened: told.flatMap(({ placeholderMessageResendResponse: found }) => {
+            if (!found?.webMessageInfoBytes) return [];
+            const { key, messageTimestamp, pushName: name, message: inside } = proto.WebMessageInfo.decode(found.webMessageInfoBytes);
+            return key && inside ? entryOf(key, messageTimestamp, name, inside, true) : [];
+          }) };
+        }
+        // The library asked WhatsApp who has the phone, and opens it as from them.
+        const key = !given.fromMe && isLidUser(from) && !isLidUser(given.remoteJid ?? undefined) && !given.remoteJidAlt ? { ...given, remoteJidAlt: from } : given;
+        const cleaned = { key: { ...key } }, secret = getMessageSecret(message);
+        cleanMessage(cleaned, me!.id, me!.lid ?? "");
+        const secretId = secret && getMessageSecretKeyId(cleaned.key, me!.id);
+        return {
+          opened: entryOf(key, at, pushName, await unsealed(cleaned.key, message, { creds, keys: stored }) ?? message),
+          // The library keeps it too, only later: killed in between, an edit of this message would not open.
+          ...(secretId ? { parts: { "message-secret": { [secretId]: { secret: Buffer.from(secret), timestampS: Number(at) } } } } : {}),
+        };
       } catch { return null; }
     };
     const agent = fake ? undefined : createWhatsAppAgent();
@@ -86,7 +128,17 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
     leave = () => { void socket.end(undefined).finally(() => over("closed")); };
     // Before the library's own listener, which starts to open the message in the same turn.
     socket.ws.prependListener("CB:message", (node: BinaryNode) => {
+      if (isJidGroup(node.attrs.from)) say({ say: "group", id: node.attrs.from! });
       for (const { content } of getBinaryNodeChildren(node, "enc")) if (content instanceof Uint8Array) carriers.set(content, node);
+    });
+    socket.ev.on("messages.upsert", ({ messages }) => {
+      for (const { key, messageStubType, messageTimestamp, pushName, message } of messages) {
+        if (key.fromMe || !key.id || message || (messageStubType !== proto.WebMessageInfo.StubType.CIPHERTEXT && !key.isViewOnce)) continue;
+        const conversation = conversationOf(jidDecode(creds.me!.lid)!.user, key.remoteJid, key.remoteJidAlt);
+        if (conversation === null) continue;
+        const { remoteJid, remoteJidAlt, id } = key;
+        say({ say: "unopened", conversation, value: { key: { remoteJid, remoteJidAlt, id, fromMe: false }, at: Number(messageTimestamp) * 1000, ...(pushName ? { name: pushName } : {}) } });
+      }
     });
     // The library tells the phone yes without waiting for the session to be kept. Killed in between, the server would be
     // on the list of the phone with no session, so it is written first, and only then does the library go on.

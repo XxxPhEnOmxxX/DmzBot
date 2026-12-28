@@ -134,8 +134,8 @@ O que a pessoa não pode ler continua resumido em “algo mais muda”, sem nome
 - **Mover um bot para lá** o pausa. A prévia diz isso como perda. Tirá-lo de lá o devolve ao estado do destino.
 - **Quem cria:** tela, bot, importação de um pacote e restauração de um **backup de equipe**. Todos criam grupos novos nesta instalação, pela mesma criação, e todos nascem em montagem, mesmo que na origem estivessem ativos.
 - **Restaurar o servidor inteiro não é criar.** `deploy/restore.sh`, com o backup do deploy, devolve os dados como estavam: grupo ativo volta ativo, em montagem volta em montagem, e ninguém é pausado. Os dois casos têm teste.
-- **Ativar** é `activate_group` `{ group }`, com prévia e sim, por quem gerencia o grupo. A prévia lista os bots que começam a trabalhar e o que falta. Subgrupo em montagem continua em montagem. Desfazer devolve a marca.
-- **Criada por um bot:** a resposta diz que a equipe espera a ativação. Ele pode propor `activate_group`, e a pessoa dá o sim no cartão. Num turno sem pessoa, ninguém ativa: quem responde pela automação recebe o aviso, uma vez, na caixa de entrada.
+- **Ativar** é `activate_unit` `{ group }`, com prévia e sim, por quem gerencia o grupo. A prévia lista os bots que começam a trabalhar e o que falta. Subgrupo em montagem continua em montagem. Desfazer devolve a marca.
+- **Criada por um bot:** a resposta diz que a equipe espera a ativação. Ele pode propor `activate_unit`, e a pessoa dá o sim no cartão. Num turno sem pessoa, ninguém ativa: quem responde pela automação recebe o aviso, uma vez, na caixa de entrada.
 
 **O que falta**, só para quem gerencia o grupo:
 
@@ -323,7 +323,7 @@ Vale para o mapa, para as rotas e para a operação chamada por um bot: quem dec
 
 | Interface | O que muda |
 | --- | --- |
-| `POST /api/studio/preview`, `apply` | ganham as operações de ligação e `activate_group` |
+| `POST /api/studio/preview`, `apply` | ganham as operações de ligação e `activate_unit` |
 | `GET /api/studio/link-targets?from=` | destinos visíveis para puxar a linha, com `allowed` e o motivo |
 | `GET /api/studio/changes?node=&before=` | o histórico, em páginas |
 | `POST /api/studio/changes/:id/preview` | o que desfazer faria |
@@ -331,7 +331,7 @@ Vale para o mapa, para as rotas e para a operação chamada por um bot: quem dec
 | `GET /api/studio` | `state: "assembling"`, avisos do que falta, `can` nas ligações, marca da administração |
 | `/api/agent-links`, `/api/org` | mesmas rotas, sobre as operações |
 | `agent_link` | entre bots pessoais, recusa “pedir trabalho” e liberar (U5); mostra a ligação da administração; pede a retirada (U4) |
-| `group_setup` | ganha `activate_group`; `create_group` responde que está em montagem |
+| `group_setup` | ganha `activate_unit`; `create_group` responde que está em montagem |
 
 - **Quadro ao vivo:** o `studio` de hoje. Prévia aberta se refaz quando ele chega.
 - **Textos** em `en` e `pt-br`; recusas com chave. Motivo de esmaecer é lido por leitor de tela. Cor nunca é o único sinal, e movimento reduzido desliga a animação do fantasma.

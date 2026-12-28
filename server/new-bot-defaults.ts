@@ -5,6 +5,7 @@ import { APPROVAL_MODES, type ApprovalMode } from "../shared/approval-mode.ts";
 import { EFFORT_LEVELS, MASCOT_COLOR_NAMES } from "../shared/wire.ts";
 import { isModelVariant } from "./contracts.ts";
 import { normalizeCronSchedule } from "../shared/routine-schedule.ts";
+import { normalizeConnectorScopes, type ConnectorScopes } from "../shared/connector-scopes.ts";
 import { parseToolScope, type ToolScope } from "../shared/tool-scope.ts";
 import { MAX_MCP_SERVERS_TOTAL } from "./mcp-registry.ts";
 import { parseConnectorTools } from "./connector-tools.ts";
@@ -31,6 +32,9 @@ function withoutRetiredFields(value: unknown): unknown {
   return rest;
 }
 
+/** The same levels as a plain type, which is what config.json's own type takes. */
+type SavedScopes = { apps: ConnectorScopes["apps"]; accounts?: ConnectorScopes["accounts"]; off?: Record<string, { level: "read" | "write"; accounts?: string[] }> };
+
 // Preferences only: consent flags, live grants, bot IDs and execution state can never be replayed as permission grants.
 export const botDefaultsProfileSchema = z.preprocess(withoutRetiredFields, profilePatchSchema.extend({
   name: z.string({ error: "name must be a string" }).max(100, { error: "name must be at most 100 characters" })
@@ -51,6 +55,8 @@ export const botDefaultsProfileSchema = z.preprocess(withoutRetiredFields, profi
   toolScope: z.custom<ToolScope>((value) => value !== undefined && parseToolScope(value).ok, "Invalid tool selection")
     .transform((value) => { const parsed = parseToolScope(value); return parsed.ok ? parsed.scope! : value; }).nullable().optional(),
   connectorTools: z.custom<Record<string, { tools: "*" | string[] }>>((value) => parseConnectorTools(value).ok, "connectorTools is not valid").nullable().optional(),
+  connectorScopes: z.custom<SavedScopes>((value) => normalizeConnectorScopes(value) !== null, "connectorScopes is not valid")
+    .transform((value): SavedScopes => normalizeConnectorScopes(value) as SavedScopes).nullable().optional(),
   parkDirectMessages: z.boolean().optional(),
   voiceNotes: z.boolean({ error: "voiceNotes must be true or false" }).optional(),
   voiceNoteEveryReply: z.boolean({ error: "voiceNoteEveryReply must be true, false or null" }).nullable().optional(),

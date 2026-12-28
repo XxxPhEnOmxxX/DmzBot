@@ -263,7 +263,9 @@ A linha nova só abre depois de a antiga estar encerrada, então nunca há duas 
 
 **O núcleo não consegue gravar.** A mesma mensagem volta, com espera crescente; na quinta falha o canal passa a `down`. Ela continua no diário.
 
-**A mensagem não abre.** A biblioteca pede de novo a quem enviou. Se em 2 minutos o conteúdo não vier, a pessoa recebe o aviso de mensagem não lida. O aviso tem id próprio, para não barrar a mensagem verdadeira se ela chegar depois.
+**A mensagem não abre.** A biblioteca pede de novo a quem enviou. Se em 2 minutos o conteúdo não vier, a pessoa recebe o aviso de mensagem não lida. O aviso tem id próprio, para não barrar a mensagem verdadeira se ela chegar depois. Ele sobrevive a um reinício e sai uma vez. A mensagem pode vir também pelo celular do número; nesse caso, só vale o que vem da própria conta.
+
+**Quem chega só com o telefone.** A conexão pergunta ao WhatsApp o identificador. Se ele não souber, falhar ou não responder em 10 s, a mensagem chega como de desconhecido, e só é confirmada depois de guardada.
 
 **O que vira o quê.**
 
