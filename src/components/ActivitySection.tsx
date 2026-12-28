@@ -33,7 +33,8 @@ export function ActivityRow({ entry }: { entry: ActivityEntry }) {
               {t("activity.changed", { paths: (entry.changed ?? []).join(", ") || "—" })}
             </button>
           )}
-          {detail && open && entry.type === "admin" && (
+          {detail && open && entry.type === "admin" && entry.valuesHidden && <p className="mt-1 text-[12px] text-ink-secondary">{t("activity.valuesHidden")}</p>}
+          {detail && open && entry.type === "admin" && !entry.valuesHidden && (
             <dl className="mt-1 grid grid-cols-[auto_1fr_1fr] gap-x-3 gap-y-0.5 rounded-lg bg-inset p-2 text-[12px]">
               <dt />
               <dd className="text-ink-secondary">{t("activity.before")}</dd>

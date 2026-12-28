@@ -31,6 +31,8 @@ export type ActivityEntry =
       changed?: string[];
       before?: Record<string, unknown>;
       after?: Record<string, unknown>;
+      /** There are values, and only who edits the bot sees them. */
+      valuesHidden?: true;
       /** Set when a bot made the change itself: `count` of them with one tool in one turn. */
       author?: { kind: "bot"; tool: string; layer?: string; count: number; for?: { person: string } | { automation: string } };
     };

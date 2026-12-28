@@ -34,7 +34,7 @@ export interface StatusRouteDeps {
   /** On a Team Cloud: false for someone else's private chat, whose words never reach this session's lists. */
   threadShown?(auth: RequestAuth): (threadId: string) => boolean;
   /** On a Team Cloud: the decision and admin rows as this reader may see them (host/private-records.ts). */
-  records?: Pick<PrivateRecords, "decisionRow" | "adminActionShown">;
+  records?: Pick<PrivateRecords, "decisionRow" | "adminActionShown" | "adminActionRow">;
   /** A person's name by key, for whom a bot acted for. */
   personName?(userId: string): string | undefined;
   /** Whether bots run in the bot box: the DmzBot connector reads it on a server its owner runs, on or off and nothing more. */
@@ -168,7 +168,7 @@ export function createStatusRoutes(deps: StatusRouteDeps): RouteHandler {
       const what = parseActivityWhat(url.searchParams.get("what"));
       if (!what) return json(res, 400, { error: "what must be all, approvals, decisions, config, people, session, webhook, mcp, engine, bot, budget or visibility" });
       await flushAdminActivity(DATA_DIR); // rows are appended in the background; a change already answered is listed
-      const entries = activityEntries(readDecisionRange(DATA_DIR, range).map(decision), readAdminActivityRange(DATA_DIR, range).filter(deps.records?.adminActionShown(auth) ?? (() => true)), {
+      const entries = activityEntries(readDecisionRange(DATA_DIR, range).map(decision), readAdminActivityRange(DATA_DIR, range).filter(deps.records?.adminActionShown(auth) ?? (() => true)).map(deps.records?.adminActionRow(auth) ?? ((row) => row)), {
         what,
         who: (url.searchParams.get("who") ?? "").slice(0, 200),
       }, deps.personName);

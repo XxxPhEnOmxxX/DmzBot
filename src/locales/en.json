@@ -4257,6 +4257,7 @@
   "activity.changed": "Changed: {paths}",
   "activity.before": "Before",
   "activity.after": "After",
+  "activity.valuesHidden": "Only people who can edit this bot see the values.",
   "activity.actor.loopback": "This computer",
   "activity.actor.worker": "Local service",
   "activity.actor.cli": "Command line",

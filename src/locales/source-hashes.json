@@ -3409,6 +3409,7 @@
       "activity.changed": "c72249d1c7c5ac3bd625ad908264ed69210356834162637f224d40c90a13a44f",
       "activity.before": "9bb725005055412c75a8e8d1fb5a0780595174ac8bbe5a24f768647bd4e4debe",
       "activity.after": "7b68fe5510851da3d89100c569d3265e044d8656d95750c376b7a0972dea7330",
+      "activity.valuesHidden": "3203c05df992316b823ddd241e40a0b62f221b1e0b0826111aa4ef60c197a890",
       "activity.actor.loopback": "26f9f95a152ffb426e3ed80cf650c2b81ac0694df0cfb5c3c01dbc25fd9f73cf",
       "activity.actor.worker": "60f037a5c39a5fcdfbfcec5ddec8a29916817ab94059cc585a2a67c00c04dfd1",
       "activity.actor.cli": "c925a11891b84dfcf3a6a35ab8064b4ff807efc9c9afac7df8081e91e3af0116",

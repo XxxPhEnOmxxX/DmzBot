@@ -4,9 +4,10 @@
 import type { AdminActionRow } from "../admin-activity.ts";
 import { routineVisible, type RoutineRef, type VisibleSet } from "../bot-visibility.ts";
 import type { DecisionRow } from "../decision-log.ts";
-import type { RequestAuth } from "../request-auth.ts";
+import { may, type RequestAuth } from "../request-auth.ts";
 import { decisionWords } from "../setup-card-view.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
+import type { AuditEvent } from "../../shared/identity/types.ts";
 import { PRIVATE_ROUTINE, type UsageRow } from "../usage-ledger.ts";
 
 /** A person's own DmzBot, to anyone else. */
@@ -32,6 +33,9 @@ export function createPrivateRecords(deps: PrivateRecordsDeps) {
   /** A bot that is someone else's alone; one since deleted counts when its conversation was theirs. */
   const hidesBot = (visible: VisibleSet, botId: string | undefined, hiddenThread: boolean): boolean =>
     botId !== undefined && (deps.botExists(botId) ? !visible.bot(botId) : hiddenThread);
+  /** Whether the reader is shown how this bot is set up; one that is gone is left to who manages every bot. */
+  const seesSetup = (auth: RequestAuth, visible: VisibleSet, botId: string): boolean =>
+    (deps.botExists(botId) ? visible.level(botId) === "edit" : may(auth, "bots.manage"));
   return {
     /** Security invariant: a row from someone else's private conversation, private routine or own DmzBot keeps its
      * amounts, time, model and person, and loses everything that says what it was: the conversation's id, the routine's
@@ -76,6 +80,25 @@ export function createPrivateRecords(deps: PrivateRecordsDeps) {
       const visible = deps.visibleFor(auth);
       const own = (row: AdminActionRow) => row.actor.kind === "bot" && hidesBot(visible, row.actor.botId, false);
       return (row: AdminActionRow): boolean => !visible.filtersThreads || !own(row) && (row.target?.kind !== "bot" || !row.target.id || !hidesBot(visible, row.target.id, false));
+    },
+    /** Security invariant: who audits sees that a bot changed, when, by whom and in what; what it was and what it is now
+     * are its setup, which only who edits it sees. */
+    adminActionRow(auth: RequestAuth) {
+      const visible = deps.visibleFor(auth);
+      return (row: AdminActionRow): AdminActionRow => {
+        if (row.target?.kind !== "bot" || (!row.before && !row.after) || (row.target.id && seesSetup(auth, visible, row.target.id))) return row;
+        const { before, after, ...kept } = row;
+        return { ...kept, changed: row.changed ?? [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])], valuesHidden: true };
+      };
+    },
+    /** The same of the audit's line on the places one bot reaches, which who looks after the network sees too. */
+    auditEvent(auth: RequestAuth) {
+      const visible = deps.visibleFor(auth);
+      return (event: AuditEvent): AuditEvent => {
+        const { added, removed, ...details } = event.details;
+        if (event.event !== "agents.network-changed" || details.scope !== "bot" || (added === undefined && removed === undefined) || may(auth, "agents.network")) return event;
+        return seesSetup(auth, visible, String(details.botId ?? "")) ? event : { ...event, details };
+      };
     },
   };
 }
