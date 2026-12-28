@@ -465,7 +465,9 @@ export async function launchUi(
   io: { stdout: NodeJS.WritableStream; stderr: NodeJS.WritableStream } = process,
   fixtureOptions: { boatFixtureApi?: string } = {},
 ): Promise<void> {
-  const values = parse("ui launch", args, { entry: { type: "string" }, "tool-calls": { type: "string" }, mode: { type: "string" }, engine: { type: "string" }, "server-mode": { type: "boolean", default: false } });
+  const values = parse("ui launch", args, { entry: { type: "string" }, "tool-calls": { type: "string" }, mode: { type: "string" }, engine: { type: "string" }, "server-mode": { type: "boolean", default: false },
+    // Opens on the Studio, as for a person with several bots, instead of the seeded bot's conversation.
+    studio: { type: "boolean", default: false } });
   const extraEngines: Record<string, "codex" | "customAcp" | "cline" | "copilot" | "opencode"> = { codex: "codex", acp: "customAcp", cline: "cline", copilot: "copilot", opencode: "opencode" };
   if (values.engine !== undefined && !Object.hasOwn(extraEngines, String(values.engine))) {
     throw new ControlDmzError(`unknown --engine ${JSON.stringify(values.engine)}`, "the fake Claude CLI always runs; --engine codex adds the fake Codex app-server beside it, --engine acp, cline or copilot a fake ACP agent, --engine opencode the OpenCode at DMZ_VERIFY_OPENCODE_CLI");
@@ -519,7 +521,7 @@ export async function launchUi(
     const session: SessionEnv = { home: fixture.info.dataDir, session: `dmz-ui-${new URL(fixture.info.url).port}`, chrome };
     const env = sessionEnv(session, parentEnv);
     opened = { binary, env };
-    await agentBrowser(binary, env, ["open", entryName === "threads" ? onChat(preview.previewUrl, botId) : preview.previewUrl], 120_000);
+    await agentBrowser(binary, env, ["open", entryName === "threads" && values.studio !== true ? onChat(preview.previewUrl, botId) : preview.previewUrl], 120_000);
     checkpoint();
     const handle: UiHandle = {
       url: fixture.info.url,

@@ -25,7 +25,7 @@ to English (`PATCH /api/config`), creates Pepper through the same `new-bot`
 path as [Chat turns](chat-turns.md), mounts the preview, opens it on Pepper's
 conversation (`?chat=<bot id>`, `scripts/testing/preview-place.ts`) in a headless
 session named `dmz-ui-<port>`, and prints a handle. A person with several bots
-starts on the Studio instead: its button is in the rail.
+starts on the Studio instead: `--studio` opens there.
 
 ```json
 {

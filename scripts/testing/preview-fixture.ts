@@ -28,6 +28,8 @@ export interface PreviewRoute {
 export interface PreviewOptions {
   /** Root-relative URL of the module the page loads, e.g. "/scripts/testing/x.tsx". */
   entry: string;
+  /** What to compile before the page opens, when `entry` is an extra route that only leads to it. */
+  compiles?: string;
   /** Pathname the isolated page is served at, e.g. "/__x.html". */
   route: string;
   title: string;
@@ -131,7 +133,7 @@ export async function mountPreview(
     await ui.listen();
     // A cold Vite compiles the app on the page's first request, on a busy machine for longer than agent-browser waits for a
     // page to load: compiled here, the first open meets it ready.
-    await ui.warmupRequest(entry);
+    await ui.warmupRequest(options.compiles ?? entry);
     await ui.waitForRequestsIdle();
     const base = ui.resolvedUrls?.local[0];
     if (!base) throw new Error("the preview server did not report a local URL");
