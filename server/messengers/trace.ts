@@ -9,5 +9,8 @@ export function createTrace({ db }: Pick<MessengerDb, "db">) {
     lineOf: (conversation: string, key: string): string | null =>
       (db.prepare("SELECT message FROM outbox WHERE conversation = ? AND sent_ref = ?").get(conversation, key)?.message as string | null | undefined) ?? null,
     alreadyOut: (thread: string, message: string): boolean => db.prepare("SELECT 1 FROM outbox WHERE thread = ? AND message = ?").get(thread, message) !== undefined,
+    /** When it left whole, the first time; null while it has not. */
+    sentAt: (thread: string, message: string): number | null =>
+      (db.prepare("SELECT min(settled_at) AS at FROM outbox WHERE thread = ? AND message = ? AND state = 'sent'").get(thread, message)?.at as number | null | undefined) ?? null,
   };
 }
