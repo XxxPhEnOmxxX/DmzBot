@@ -73,7 +73,7 @@ describe("a conversation passed to another bot", () => {
       const add = (name: keyof typeof channels, to: { bot: string } | { own: true }) => {
         const { id } = messengers.add(by, { kind: "simulated", name, place: { at: "company" }, default: to }), now = () => messengers.channel(id)!.revision;
         messengers.link(by, id, now(), { bot: bots.stock });
-        if ("bot" in to) for (const link of messengers.linksOf(id)) messengers.changeLink(by, id, now(), link.id, { strangers: true, mandate: { classes: ["write"], native: "refused", outside: "wait" } });
+        if ("bot" in to) for (const link of messengers.linksOf(id)) messengers.changeLink(by, id, now(), link.id, { strangers: true, mandate: link.to && "bot" in link.to && link.to.bot === bots.stock ? { classes: [], native: "refused", outside: "refuse" } : { classes: ["write"], native: "refused", outside: "wait" } });
         channels[name] = messengers.change(by, id, now(), { on: true }).id;
       };
       add("office", { bot: bots.sales });
@@ -160,6 +160,18 @@ describe("a conversation passed to another bot", () => {
     await vi.waitFor(async () => { expect((await detail((await lines(bots.sales)).at(-1)!.id, bots.sales)).sessions.length).toBeGreaterThan(0); expect(out("rui")).toHaveLength(1); }, WAIT);
     await new Promise((resolve) => setTimeout(resolve, 2_000));
     expect(out("rui")).toEqual([expect.not.stringMatching(/fake claude/)]);
+  }, 240_000);
+
+  it("is passed on by a bot with leave for nothing else, which cannot stop the messages of the whole company there", async () => {
+    hold();
+    writes("kim", "hold-kim plum price?");
+    await turnOf("hold-kim");
+    expect((await tool({ action: "transfer", to: "stock" })).status).toBe(200);
+    await turnOf("introduce yourself in a few words");
+    expect(await tool({ action: "stop_messages" })).toMatchObject({ status: 409, body: { error: expect.stringContaining("not authorised") } });
+    expect(await tool({ action: "transfer", to: "sales" })).toMatchObject({ status: 200 });
+    letGo();
+    await vi.waitFor(() => { expect(out("kim").at(-1), server.output().slice(-2_000)).toBe("**sales**\nStock here, hello."); }, WAIT);
   }, 240_000);
 
   it("of a person's own bot asks them first, ends nothing there, and tells the summary only with their yes", async () => {

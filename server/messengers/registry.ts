@@ -20,4 +20,6 @@ export function createRegistry(drivers: readonly MessengerDriver[]) {
   return { kinds: [...byKind.keys()] as readonly string[], driverOf: (kind: string): MessengerDriver | null => byKind.get(kind) ?? null };
 }
 
+// One more connection is ready, and left out until the disk of the server that runs it is checked (U3 of 2026-12-27-94).
+// registry.test.ts mounts its line, and fails if it enters here before that.
 export const { kinds, driverOf } = createRegistry([simulated]);

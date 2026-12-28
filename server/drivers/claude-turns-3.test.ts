@@ -2,6 +2,7 @@
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { CAPABILITIES, type CapabilityId } from "../../shared/capabilities.ts";
 import * as procs from "../procs.ts";
 import { CLAUDE_BUNDLED_SKILL_LISTING } from "./claude-bundled-skills.ts";
 import { claudeCliSupports, claudeCliUpdate, parseClaudeCliVersion } from "./claude-cli-version.ts";
@@ -509,12 +510,13 @@ describe("ClaudeDriver turns (fake CLI)", () => {
   it("keeps the last known sign-in when auth status times out, as it does behind an open Keychain prompt", async () => {
     const release = join(fx.scratch, "release-auth");
     writeFileSync(release, "");
-    // `auth status` gives up after 1 s here, not the driver's 8 s: the held call times out the same way, sooner.
+    // `auth status` gives up after 1 s here, not the driver's 8 s: the held call times out the same way, sooner. The one
+    // before it keeps the driver's time, which a busy machine may need just to start it.
     const execCli = procs.execCli;
     let timedOut = 0;
     const shortAuth = vi.spyOn(procs, "execCli").mockImplementation((cli, args, options, callback) => {
       if (args[0] !== "auth" || args[1] !== "status") return execCli(cli, args, options, callback);
-      return execCli(cli, args, { ...options, timeout: 1_000 }, (error, ...rest) => {
+      return execCli(cli, args, { ...options, ...(existsSync(release) ? {} : { timeout: 1_000 }) }, (error, ...rest) => {
         if ((error as { killed?: boolean } | null)?.killed) timedOut += 1;
         callback(error, ...rest);
       });
@@ -881,7 +883,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
   it("denies Claude's own tools a turn goes without, on a process of its own, and asks for no tool selection", async () => {
     const dump = join(fx.scratch, "built-ins-off.json");
     await fx.create(undefined, { FAKE_CLAUDE_DUMP: dump });
-    const launch = async (builtInsOff?: string[]) => {
+    const launch = async (builtInsOff?: CapabilityId[]) => {
       const { turnId } = await fx.instance.adapter.sendTurn({ threadId: "t-built-ins-off", text: "hi", ...(builtInsOff ? { builtInsOff } : {}) });
       await fx.recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
       const { argv, pid, mcpConfig } = JSON.parse(readFileSync(dump, "utf8"));
@@ -889,8 +891,8 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     };
     const all = await launch(), none = await launch([]);
     expect(none.pid, "nothing off is the same launch").toBe(all.pid);
-    const bare = await launch(["Read", "Glob"]);
-    expect(bare.denied).toEqual(["Read", "Glob", ...all.denied]);
+    const bare = await launch(["files", "web"]);
+    expect(bare.denied).toEqual([...CAPABILITIES.files.natives!, "WebSearch", "WebFetch", ...all.denied]);
     expect(bare.denied).not.toContain("ToolSearch");
     expect(bare.argv).not.toContain("--tools");
     expect(bare.mcp).not.toContain("DMZ_GATE_TOOL_SCOPE");

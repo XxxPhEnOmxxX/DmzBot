@@ -12,11 +12,17 @@ const plainRecord = (value: unknown): Record<string, unknown> | null =>
     ? value as Record<string, unknown>
     : null;
 
-/** A guest-driven turn's app-server: shell, unified exec and image reads (codex-cli 0.159.0
- * `features`) off, web search too. */
-export const GUEST_CONFINED_CODEX_ARGS = [
-  "-c", "features.shell_tool=false", "-c", "features.unified_exec=false", "-c", "features.view_image=false", "-c", 'web_search="disabled"',
-] as const;
+/** Shell, unified exec and image reads off (codex-cli 0.159.0 `features`). */
+const SHELL_OFF = ["-c", "features.shell_tool=false", "-c", "features.unified_exec=false", "-c", "features.view_image=false"] as const;
+/** The provider's own search. What a command reaches is the shell's. */
+const WEB_OFF = ["-c", 'web_search="disabled"'] as const;
+/** A guest-driven turn's app-server. */
+export const GUEST_CONFINED_CODEX_ARGS = [...SHELL_OFF, ...WEB_OFF] as const;
+
+/** A turn that runs no command and touches no file: confined, or its bot goes without the terminal. The second is only
+ * that: it keeps the turn's level and where its tools may write. */
+export const withoutShell = (turn: Pick<SendTurnInput, "guestConfined" | "linkLimited" | "builtInsOff">): boolean =>
+  shellOff(turn) || turn.builtInsOff?.includes("files") === true;
 
 export function codexShellDisabled(config: unknown): boolean {
   const features = plainRecord(plainRecord(config)?.features);
@@ -47,10 +53,11 @@ export function codexDisabledNativeSkillArgs(botId: string | undefined, env: Rec
 /** Codex's own `image_gen` tool (feature `image_generation`, stable and on by default in codex-cli 0.146.0 and 0.167.0). */
 export const CODEX_IMAGE_TOOL_OFF = ["-c", "features.image_generation=false"] as const;
 
-/** Guest or link confinement, the engine's own picture tool and per-bot native skill disables for one Codex turn. */
-export function codexTurnConfigArgs(turn: Pick<SendTurnInput, "guestConfined" | "linkLimited" | "botId" | "noEngineImages">, env: Record<string, string | undefined>): string[] {
+/** Guest or link confinement, what the bot goes without, the engine's own picture tool and per-bot native skill disables for one Codex turn. */
+export function codexTurnConfigArgs(turn: Pick<SendTurnInput, "guestConfined" | "linkLimited" | "builtInsOff" | "botId" | "noEngineImages">, env: Record<string, string | undefined>): string[] {
   return [
-    ...(shellOff(turn) ? GUEST_CONFINED_CODEX_ARGS : []),
+    ...(withoutShell(turn) ? SHELL_OFF : []),
+    ...(shellOff(turn) || turn.builtInsOff?.includes("web") ? WEB_OFF : []),
     ...(turn.noEngineImages ? CODEX_IMAGE_TOOL_OFF : []),
     ...codexDisabledNativeSkillArgs(turn.botId, env),
   ];

@@ -15,6 +15,7 @@ import { openSse } from "./testing/sse.ts";
 import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedFixturePerson, seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { personKeyOf } from "./person-key.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 let owner: FixtureOwner;
 
@@ -165,7 +166,7 @@ async function start(port: number): Promise<boolean> {
   child.stdout!.on("data", (chunk) => (stdout += chunk));
   child.stderr!.on("data", (chunk) => (stderr += chunk));
 
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + SERVER_READY_MS;
   for (;;) {
     if (stderr.includes(`EADDRINUSE: address already in use 127.0.0.1:${port}`)) {
       await waitForExit(child, { signal: "SIGTERM" });
@@ -263,7 +264,7 @@ beforeAll(async () => {
     if (!elsewhere) throw new Error(`every port tried was taken by another process: ${stderr}`);
   }
   owner = seedOwner(join(home, ".dmzbot"), base);
-}, 45_000);
+}, 120_000);
 
 afterAll(async () => {
   if (child) await waitForExit(child, { signal: "SIGTERM" });
@@ -601,6 +602,8 @@ describe("start_thread on another model, reporting back", () => {
   }, 60_000);
 
   it("fails a report-back thread whose model can no longer run when its turn comes, instead of running it on the bot's own model", async () => {
+    // The bot's main conversation takes no place, so only a limit of one keeps the new thread waiting behind "Busy".
+    expect((await api("PUT", "/api/config", { threads: { maxConcurrentPerBot: 1 } })).status).toBe(200);
     const pm = await createBot("Pam", "gated");
     try {
       const token = await heldTurn(pm, "Ask a different engine, later.");
@@ -629,6 +632,7 @@ describe("start_thread on another model, reporting back", () => {
       await expect.poll(async () => (await botState(pm.id))?.busy, { timeout: 15_000 }).toBe(false);
     } finally {
       await cleanup([pm.id]);
+      expect((await api("PUT", "/api/config", { threads: { maxConcurrentPerBot: 2 } })).status).toBe(200);
     }
   }, 60_000);
 });
@@ -735,11 +739,15 @@ describe("coordinate_bots on a teammate", () => {
       expect((await botState(near.id)).tasks).toHaveLength(3);
       release(first.threadId);
       await expect.poll(async () => (await taskOf(near.id, first.threadId))?.busy, { timeout: 15_000 }).toBe(false);
+      // The conversation rests a moment before its assignment is done, and the answer to a repeat says which it is.
+      await expect.poll(() => handoffs().find((node) => node.id === first.id)?.status, { timeout: 15_000 }).toBe("completed");
       expect((await api("PATCH", `/api/bots/${near.id}/tasks/${first.threadId}`, { archivedAt: Date.now() })).status).toBe(200);
       const afterArchive = await send([near.id]);
-      expect(afterArchive.body.receipts).toEqual([expect.objectContaining({ requestId: first.id, threadId: first.threadId, detail: expect.stringContaining("already sent") })]);
+      expect(afterArchive.body.receipts).toEqual([expect.objectContaining({ requestId: first.id, threadId: first.threadId, detail: expect.stringContaining("not sent again: it already finished") })]);
       expect((await botState(near.id)).tasks).toHaveLength(3);
-      expect((await messages(pm.threadId)).filter(message => message.threadRef?.threadId === first.threadId)).toHaveLength(1);
+      // One line for what was sent, however often it was asked; Near's answer is a line of its own.
+      const about = (await messages(pm.threadId)).filter(message => message.threadRef?.threadId === first.threadId);
+      expect(about.filter(message => message.roomRequest?.phase !== "result")).toEqual([expect.objectContaining({ tool: expect.objectContaining({ name: "Sent to Near" }) })]);
       release(job);
       await expect.poll(() => handoffs().find(node => node.threadId === job)?.status, { timeout: 15_000 }).toBe("completed");
     } finally {

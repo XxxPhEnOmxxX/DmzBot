@@ -38,8 +38,6 @@ let recorder: EventRecorder | undefined;
 let logged: string[];
 
 beforeEach(() => {
-  // The runner's own session tokens are not the server's, and the box would rightly refuse them.
-  for (const name of Object.keys(process.env)) if (name.startsWith("CLAUDE_CODE_")) vi.stubEnv(name, "");
   ensureDirs();
   chmodSync(FAKE_CLI, 0o755);
   scratch = mkdtempSync(join(process.cwd(), ".dmz-test-codex-declared-"));

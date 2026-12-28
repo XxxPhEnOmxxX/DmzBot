@@ -1,7 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { MESSENGER_PERMISSIONS, presetOf, PRESETS, type MessengerPermission, type Place } from "../../shared/messengers.ts";
+import { MESSENGER_PERMISSIONS, NO_STARTS, ORDER_ONLY, presetOf, PRESETS, type MessengerPermission, type Place, type StartRule } from "../../shared/messengers.ts";
 import type { Mandate } from "../../shared/mandate.ts";
 import { readAudit, verifyAudit } from "./audit.ts";
 import { createMessengers, MessengerError, type MessengerFacts } from "./messengers.ts";
@@ -60,7 +60,7 @@ describe("a channel of the organization", () => {
     const { messengers, shared, admin } = fixture(), channel = shared();
     expect(channel).toMatchObject({ kind: "simulated", name: "Sales", place: COMPANY, owner: null, on: false, revision: 1, createdBy: admin });
     expect(messengers.channel(channel.id)).toEqual(channel);
-    expect(messengers.linksOf(channel.id)).toEqual([{ id: expect.any(String), channel: channel.id, to: { bot: "quotes" }, permissions: ["reply-direct"], strangers: false, mandate: null, mandateBy: null, default: true, idleHours: null }]);
+    expect(messengers.linksOf(channel.id)).toEqual([{ id: expect.any(String), channel: channel.id, to: { bot: "quotes" }, permissions: ["reply-direct"], strangers: false, mandate: null, mandateBy: null, start: null, default: true, idleHours: null }]);
     expect(messengers.channels().map(({ id }) => id)).toEqual([channel.id]);
   });
 
@@ -138,6 +138,49 @@ describe("a channel of the organization", () => {
     expect(messengers.channel(channel.id)).toBeNull();
     expect(messengers.linksOf(channel.id)).toEqual([]);
     expect(dump(db, "messenger_links")).toBe("[]");
+  });
+});
+
+describe("who may have a bot start a conversation", () => {
+  const RULE: StartRule = { ways: ["order", "automation"], orders: "keepers", perDay: 5 };
+  const linkOf = ({ messengers }: ReturnType<typeof fixture>, id: string) => messengers.linksOf(id)[0]!;
+
+  it("is kept with the link, in one order whatever came, and changes with the permission", () => {
+    const box = fixture(), { messengers, shared, admin, audited } = box, { id } = shared(), link = linkOf(box, id).id;
+    messengers.changeLink(admin, id, 1, link, { permissions: ["reply-direct", "start-user"], start: { ...RULE, ways: ["automation", "order", "order"] } });
+    expect(linkOf(box, id).start).toEqual(RULE);
+    expect(audited().at(-1)).toMatchObject({ event: "agents.messenger-link-changed", details: { starts: "order, automation", orders: "keepers", perDay: 5 } });
+    messengers.changeLink(admin, id, 2, link, { permissions: ["reply-direct", "start-user", "media"] });
+    expect(linkOf(box, id).start, "another permission leaves it").toEqual(RULE);
+    messengers.changeLink(admin, id, 3, link, { start: { ...RULE, ways: [] } });
+    expect(audited().at(-1)!.details).toMatchObject({ starts: "", orders: "keepers", perDay: 5 });
+    messengers.changeLink(admin, id, 4, link, { permissions: ["reply-direct"] });
+    messengers.changeLink(admin, id, 5, link, { permissions: ["reply-direct", "write-contact"] });
+    expect(linkOf(box, id).start, "a permission given again starts over").toBeNull();
+  });
+
+  it("is refused when it is not a rule, when nothing may be started, and from who does not manage the channel", () => {
+    const box = fixture(), { messengers, shared, admin, lia, db } = box, { id } = shared(), link = linkOf(box, id).id, before = dump(db, "messenger_links");
+    expect(refusal(() => messengers.changeLink(admin, id, 1, link, { start: RULE }))).toBe("start");
+    for (const wrong of [{ ...RULE, perDay: 0 }, { ...RULE, ways: ["anyone"] }]) expect(refusal(() => messengers.changeLink(admin, id, 1, link, { permissions: ["start-user"], start: wrong as StartRule }))).toBe("start");
+    expect(refusal(() => messengers.changeLink(lia, id, 1, link, { permissions: ["start-user"], start: RULE }))).toBe("missing");
+    expect(dump(db, "messenger_links")).toBe(before);
+  });
+
+  it("on a channel of someone's own is born with their order and the bot itself, where something can be started", () => {
+    const box = fixture(), { personal, bots, messengers, lia } = box;
+    expect(linkOf(box, personal().id).start).toEqual({ ...ORDER_ONLY, ways: ["order", "own"] });
+    bots["lia-third"] = { name: "Third", owner: lia, own: false };
+    messengers.judgeWith({ bot: (id) => bots[id] ?? null, ownBotOf: () => null, gaps: () => ({ "start-user": "cannot-start", "write-contact": "cannot-start" }) });
+    expect(linkOf(box, personal(lia, "lia-third").id).start).toBeNull();
+  });
+
+  it("lets nothing be started when what is kept cannot be read", () => {
+    const box = fixture(), { id } = box.personal();
+    for (const kept of ["not json", '{"ways":["order"]}', "null"]) {
+      box.db.prepare("UPDATE messenger_links SET start_rule = ?").run(kept);
+      expect(linkOf(box, id).start, kept).toEqual(NO_STARTS);
+    }
   });
 });
 

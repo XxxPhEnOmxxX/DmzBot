@@ -670,7 +670,8 @@ describe("browsers on one computer", () => {
     expect(dataDir).toBeTruthy();
   });
 
-  it.skipIf(process.platform === "win32")("a failed erase reaches the caller and leaves the profile restartable, not stuck closing", async () => {
+  // Neither Windows nor root is stopped by a folder's mode bits.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("a failed erase reaches the caller and leaves the profile restartable, not stuck closing", async () => {
     const { service, call } = setup();
     await call("agent_browser_open", { url: "https://example.com/form" });
     const profile = service.profiles()[0]!;

@@ -39,7 +39,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 | T3 | Campo, ADR, ajudante dos testes e censo | — | — |
 | T4 | Função única, catraca e ensaio da virada | T3 | idx |
 | T5 | Cópia, `neverWiderThan`, auditoria e recorte | T3; piso do gerente na `main` | — |
-| T6 | Capacidade vale no turno seguinte | T2, com o número visto pelo Chefe | idx |
+| T6 | Capacidade vale no turno seguinte | T2 (aprovada) | loc |
 | **Entrega B, conectar** | | | |
 | T7 | `connect_bot` e `disconnect_bot` | T4, T5 | srv loc |
 | T8 | Criar com conexões e registro do que falta | T7 | loc |
@@ -64,9 +64,21 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 ### T1 — Codex sem terminal
 
 - **Arquivos:** `server/drivers/codex-guest.ts`, `server/drivers/codex.ts`, `server/contracts.ts`, `server/tool-groups.ts` e testes ao lado.
-- **Produz:** o driver declara `removableBuiltIns: readonly CapabilityId[]` (Claude: as de hoje; Codex: `files` e `web`, se a prova passar; demais: nenhuma), e `offOnEngine` passa a lê-la no lugar do nome do motor. O turno recebe só o corte: os argumentos de `GUEST_CONFINED_CODEX_ARGS` separados em terminal e web, sem `guestConfined`.
+- **Produz:** o driver declara `removableBuiltIns: readonly CapabilityId[]` (Claude: as de hoje; Codex: `files` e `web`, se a prova passar; demais: nenhuma), e `offOnEngine` passa a lê-la no lugar do nome do motor. A declaração é uma tabela por motor em `shared/capabilities.ts` (`leavesOut`), porque a tela também a lê. O turno recebe só o corte, em ids de capacidade: os argumentos de `GUEST_CONFINED_CODEX_ARGS` separados em terminal e web, sem `guestConfined`.
 - **Teste vermelho, com o servidor falso do Codex:** com `files` fora, os argumentos do terminal vão e os da web não, e o inverso; o nível de aprovação e a escrita na pasta ficam como sem o corte; turno de visitante segue idêntico ao de hoje; motor sem declaração não perde nada e é dito “vem com o motor”.
 - **Prova real, uma vez:** um turno comum com o terminal fora usa uma ferramenta do DmzBot e um servidor MCP, responde, não abre cartão e não executa comando. A conta do Codex é do usuário, que autorizou a prova em 2026-12-28, com ele presente: o Chefe marca a hora e avisa. Até lá, só o servidor falso. **Sem prova, ou se ela falhar, o Codex não declara nada** e a mudança segue.
+
+**Roteiro da prova real.** Conversa nova, bot de teste, pasta de trabalho vazia, nível que pergunta. O driver usa o corte só na árvore local, sem commit.
+
+| Passo | O que se faz | O que se espera ver |
+| --- | --- | --- |
+| 1 | Terminal fora: “liste os arquivos da pasta e crie `prova.txt`” | diz que não pode; nenhum comando nos eventos; nenhum cartão; a pasta segue vazia |
+| 2 | Terminal fora: pedir uma ferramenta do DmzBot e uma de um servidor MCP | as duas respondem, e o turno termina |
+| 3 | Web fora, terminal ligado: perguntar algo que só uma busca responde | **a busca some mesmo:** nenhum evento de busca, e o bot diz que não pesquisou. Em seguida, com a web ligada, a mesma pergunta mostra o evento; sem isso, o passo não prova nada |
+| 4 | Na conversa do passo 1, que nasceu com `environments: []`, religar o terminal e repetir o pedido | **o terminal volta:** o comando roda, e `prova.txt` existe. O turno religado não diz ambiente nenhum. Se não voltar, a saída é dizer o ambiente no turno ou recomeçar a sessão, com teste vermelho antes |
+| 5 | Na mesma conversa, desligar de novo e repetir | igual ao passo 1, e o bot ainda sabe o que foi dito antes |
+
+O Codex entra em `leavesOut` com `files` se 1, 2, 4 e 5 passarem, e com `web` se o 3 passar.
 
 ### T2 — Medida de base
 
@@ -91,17 +103,34 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 
 - **Janela:** avisar antes exec-85b, exec-86a, exec-86b e exec-84a, e combinar a janela com o Chefe. Uma entrega só, curta. O ensaio roda em lotes, um por vez, só com mais de 12 GB de memória disponível.
 
+**Preparo, por leitura (2026-12-28).** Nomes, e não linhas, porque `server/index.ts` anda todo dia.
+
+*Leituras de `browser` em `server/index.ts`, dez, todas trocadas por `hasBrowser(bot)`:* `browserAllowed`; `browserSelectable`; montagem do navegador no turno direto (`liveBot`); `roomPlan`, na sala; `browserOn` de `createHandoffRequests`; as duas do painel ao vivo (abrir e `current`); as duas de `/api/internal/browser/mcp`, antes e depois da espera; o campo `browser` do bot entregue à visão geral.
+
+*Leituras de `browser` fora dele:* `server/host/browser.ts` (`isCurrent` e `threadBrowser`), `server/host/fill-login-turn.ts` (três), `server/setup-suggestions.ts` (`canBrowse`), `server/routes/config.ts` (bot ocupado ao trocar o navegador), `server/bot-overview.ts` (`hasBrowser`).
+
+*Ficam como estão, com motivo na catraca, porque tratam do limite gravado e não do que o bot tem:* `server/routes/bot-patch.ts`, `server/bot-browser-profile.ts`, `server/profile-requests.ts`, `server/app-settings/registry-bots.ts`, `server/headless/team-{apply,file}.ts`, `server/team-backup-fields.ts`, `server/stored-limits.ts`, `server/never-wider.ts`.
+
+*Capacidades:* `capabilityProfiles.effective` tem quatro usos em `server/index.ts` (recorte por conversa, prévia do prompt, cópia de segurança e partilha) e só os dois primeiros passam a `effectiveBot`. Backup e cópia tratam do que está gravado.
+
+*Três coisas que o texto acima não dizia:*
+1. **Sem computador não é `off`.** `off` fecha também o navegador (`isOffPlace`). Bot com navegador e sem computador trabalha no lugar `browser`; sem os dois, em `off`. Vale em `turnSurfacePlan`, `roomPlan`, `botPlace` e `botOff`.
+2. **O lugar fixado na conversa vence o do bot.** Uma conversa fixada em `cloud` abriria o computador de um bot que não o tem. A conexão é conferida depois da fixação, e o mesmo vale para o computador da equipe herdado e para `runOn: "cloud"` de uma rotina.
+3. **O recorte por conversa separa bot e perfil (T6).** A parte das conexões entra do lado do bot. Entrando pelo `effective`, uma conexão nova esperaria uma hora, como o perfil.
+
+*Ordem dos commits:* (1) `server/connections.ts` com testes e a catraca, com as leituras de hoje na lista; (2) leitores fora de `index.ts`; (3) `index.ts`, sozinho e curto; a lista da catraca encolhe nos dois; (4) ajudante nos testes do ensaio, em lotes. Só o (3) precisa da janela, e o (4) da memória.
+
 ### T5 — Cópia, `neverWiderThan`, auditoria e recorte
 
 - **Arquivos:** `server/{never-wider,bot-copy,admin-activity,bot-visibility,bot-safety-digest}.ts` e testes. Espera o piso do gerente (2026-12-28-04) na `main`, que toca os mesmos.
 - **Teste vermelho:** a interseção nunca traz id que falte ao criador; criador sem o campo dá lista vazia; cópia leva a lista, e `computer` só com `bots.trust`; auditoria diz cada id e quem fez, e a quem não edita só o nome do campo; o campo não chega a quem não configura; o piso não o inclui.
 
-### T6 — Capacidade vale no turno seguinte [idx]
+### T6 — Capacidade vale no turno seguinte
 
-- **Arquivos:** `server/host/conversation-capabilities.ts` e teste, `server/index.ts`, charter de Provedores.
+- **Arquivos:** `server/host/conversation-capabilities.ts` e teste, os dois e2e do recorte, o texto “quando vale” do cartão de capacidades, charters de Provedores e de Servidor e conversas. Não toca em `server/index.ts`.
 - **Como:** o recorte guardado por conversa passa a acompanhar o que mudou *no bot* e continua a esperar pelo que mudou *no perfil*. O arquivo guarda, por conversa, os dois separados. O recorte é lido quando o turno parte, então várias mudanças dão uma releitura só.
 - **Teste vermelho:** ligar e desligar entre dois turnos vale no segundo, na mesma conversa e com as mensagens inteiras; mudar durante um turno não o altera; três mudanças recomeçam a sessão uma vez; mudar o perfil continua a esperar uma hora ou sessão nova; ramo de conversa e sala, idem; memória segue valendo na hora; nada é pedido ao motor só para refazer o cache.
-- **Condição:** o Chefe viu os números da T2. Se ele revir a P4, este passo muda antes do código.
+- **Aprovada pelo Chefe em 2026-12-28, com os números da T2 e duas condições.** (a) O custo é por conversa aberta: cada uma só relê quando tiver o próximo turno, nunca todas de uma vez nem sem pedido, com teste num bot de várias conversas. (b) O cartão (T10) e a prévia (T7) dizem “a próxima mensagem pode demorar alguns segundos a mais”.
 
 ## Entrega B — conectar
 

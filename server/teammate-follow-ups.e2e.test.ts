@@ -249,16 +249,16 @@ it("F2 sends Clive's follow-up to the one thread he names, among those he opened
 
 it("F4 keeps a second assignment Clive hands Mira in the same turn its own job, though the first is already running", () => scenario(async (f) => {
   f.script(f.clive.id,
-    { key: "C0", match: ["F4-JOB"], steps: [
+    { key: "C0", match: ["F4-JOB"], timeoutMs: 60_000, steps: [
       { arguments: { bot_ids: [f.mira.id], message: "F4-A-BRIEF: export the invoices." } },
-      { delayMs: 2_000, arguments: { bot_ids: [f.mira.id], message: "F4-B-BRIEF: export the receipts." } }], reply: "C0: two exports under way." },
+      { afterFile: f.ready("mira"), arguments: { bot_ids: [f.mira.id], message: "F4-B-BRIEF: export the receipts." } }], reply: "C0: two exports under way." },
     { key: "C1", match: [SETTLED, "F4-JOB"], reply: "F4-FINAL: both are exported." });
   f.script(f.mira.id,
     { key: "MA", match: ["F4-A-BRIEF"], readyFile: f.ready("mira"), gateFile: f.gate("mira"), reply: "F4-A-RESULT: invoices exported." },
     { key: "MB", match: ["F4-B-BRIEF"], reply: "F4-B-RESULT: receipts exported." });
   try {
     await f.say(f.clive.id, f.job, "F4-JOB: have Mira export the invoices and the receipts.");
-    await expect.poll(() => f.keys(f.clive.id), { timeout: 30_000 }).toEqual(["C0"]);
+    await expect.poll(() => f.keys(f.clive.id), { timeout: 70_000 }).toEqual(["C0"]);
     expect(existsSync(f.ready("mira")), "the first was running when the second was sent").toBe(true);
     expect(f.replies("C0").map((sent: any) => sent.receipts[0].outcome)).toEqual(["queued", "queued"]);
     expect(f.children().map((row: any) => [row.brief, row.status])).toEqual([["F4-A-BRIEF: export the invoices.", "running"], ["F4-B-BRIEF: export the receipts.", "queued"]]);
@@ -268,7 +268,7 @@ it("F4 keeps a second assignment Clive hands Mira in the same turn its own job, 
   } finally {
     f.open("mira");
   }
-}), hostTimeout(90_000));
+}), hostTimeout(150_000));
 
 const PERSON_QUESTION = "Keep the old pricing page as a backup?";
 const askThePerson = (f: any, key: string) => f.script(f.mira.id, { key: "M1", match: [key], timeoutMs: 90_000,
