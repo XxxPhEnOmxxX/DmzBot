@@ -300,3 +300,5 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Sem vermelho prévio:** os testes dos nós nasceram junto com o código. As duas correções acima tiveram vermelho antes; o aviso único por item, não.
 - **Provado no Chrome** (servidor real, motor e Composio falsos, página ligada só para a prova): dono e pessoa dona do bot sem permissões; inglês e português. **Não provado:** largura de celular, onde a abertura cai na conversa, sem mapa; ver na T13.
 - **Falta, com a regra “restringir sim, ampliar não”:** para quem não gere conexões o nó ainda oferece “Usar todos” e “Leitura e escrita”. Entra com a ficha, depois de `GET /api/bots/:id/resources`.
+- **Dívidas da T6, a pagar na T13** (Chefe, 2026-12-28): prova dos nós em largura de celular; e retirar as proteções principais dos nós uma a uma, conferindo que os testes pegam.
+- **Trava da T13:** nenhuma página abre os nós antes de a ficha “restringir sim, ampliar não” tirar “Usar todos” e “Leitura e escrita” de quem não tem `connectors.manage`.
