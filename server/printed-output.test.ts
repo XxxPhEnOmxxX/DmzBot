@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -67,7 +67,26 @@ describe("what the server prints", () => {
     expect(asked).toBe(4);
   });
 
+  it("holds nothing back: a line in pieces goes out piece by piece, and a letter cut in two arrives whole", () => {
+    const { got, target } = stream(), letter = Buffer.from("é"), half = 10;
+    for (const piece of ["no end of line", `key ${KEY.slice(0, half)}`, KEY.slice(half)]) { target.write(piece); expect(got.at(-1)!.chunk).toBe(piece); }
+    for (const piece of [letter.subarray(0, 1), letter.subarray(1)]) { target.write(piece); expect(got.at(-1)!.chunk).toBe(piece); }
+    target.write(Buffer.concat([Buffer.from([0xff]), Buffer.from(` key ${KEY}`)]));
+    expect(String(got.at(-1)!.chunk)).toContain(`key «redacted ${KEY.length} chars»`);
+  });
+
+  it("covers a thread of the server, which prints through it", () => {
+    const { stdout, stderr } = run(`const { Worker } = await import("node:worker_threads"); new Worker("console.log('thread ' + process.env.SHOWN); process.stderr.write('thread ' + process.env.SHOWN)", { eval: true });`);
+    expect([stdout, stderr]).toEqual([`thread «redacted ${KEY.length} chars»\n`, `thread «redacted ${KEY.length} chars»`]);
+  });
+
   it("starts before anything else of the server is loaded", () => {
     expect(readFileSync(new URL("./index.ts", import.meta.url), "utf8")).toMatch(/^import "\.\/printed-output-on\.ts";/);
+  });
+
+  it("is of the server alone: a program that speaks to another by its output is never cleaned", () => {
+    const importers = (name: string) => execFileSync("git", ["grep", "-lE", `(from|import)[ (]*["'][./a-z-]*${name}["']`, "--", "server", "shared", "scripts", "packages", ":!*.test.ts"], { cwd: new URL("..", import.meta.url), encoding: "utf8" }).trim().split("\n");
+    expect(importers("/printed-output-on\\.ts")).toEqual(["server/index.ts"]);
+    expect(spawnSync("git", ["grep", "-nE", `(from|import)[ (]*["'](\\.\\./)+index\\.ts["']|server/index\\.ts["']\\)?;?$`, "--", "server/*/", ":!*.test.ts", ":!server/testing"], { cwd: new URL("..", import.meta.url), encoding: "utf8" }).stdout, "nobody else loads the server's entry").toBe("");
   });
 });
