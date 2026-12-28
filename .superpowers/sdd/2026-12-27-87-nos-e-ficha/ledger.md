@@ -115,3 +115,10 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 - `changeField` recebe também `field`: mudanças no mesmo campo esperam a vez, e por isso desfazer a primeira de duas responde “mudou depois”. Recusa devolve o motivo e o valor do servidor.
 - **Limite:** o servidor não compara ao gravar. Quem escrever entre a leitura e a gravação de um desfazer não é percebido.
 - **Fica para as telas:** os 10 segundos do “Desfazer”, a marca “Rascunho” e a confirmação ao sair da página (T5 a T7).
+
+## Correção de 2026-12-28 — nove testes da janela do bot vermelhos desde o #901
+
+- **Causa:** o recorte da T2 pôs um componente em volta das páginas de apps e de pasta e do campo de instruções. O leitor de `BotSettingsDialog.simple.test.ts` só entra no que o componente devolve, e parou nesse. O pai do #901 dá 153 verdes; o #901, nove vermelhos.
+- **O produto não mudou para quem edita.** Conferido na tela, com servidor isolado, Chrome e um Composio falso. O dono liga e desliga app e servidor MCP, troca e desfaz a pasta e muda as instruções, e tudo fica salvo após recarregar. No Avançado, o acesso mostra os controles e a migração do SOUL grava. Quem só conversa vê o aviso.
+- **Falha minha de processo:** a T2 e as duas entregas seguintes saíram sem rodar este arquivo. As telas de bot entram no conjunto de cada entrega que mexa nelas.
+- **Teste novo:** as páginas montadas para quem edita, sem nível, quem conversa e quem só vê.

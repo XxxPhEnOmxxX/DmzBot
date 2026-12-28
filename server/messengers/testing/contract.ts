@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { undeclared } from "../abilities.ts";
-import { mediaSink, MediaTooLargeError, type ConnectionState, type DriverContext, type Incoming, type MediaKind, type MessengerConnection, type MessengerDriver, type MessengerRef, type OutMedia, type Outgoing } from "../driver.ts";
+import { mediaSink, MediaTooLargeError, type ConnectionState, type DriverContext, type Incoming, type MediaKind, type MessengerConnection, type MessengerDriver, type MessengerRef, type OutMedia, type Outgoing, type SessionEntry } from "../driver.ts";
 import { createRegistry } from "../registry.ts";
 
 /** A connection, and its service as a test drives it from the other side. */
@@ -43,16 +43,30 @@ const gate = () => {
 };
 const nothing = async function* (): AsyncGenerator<Uint8Array> {};
 
+/** What a channel keeps of a session, in memory, for a test that opens a connection by itself. */
+export function memorySession(): DriverContext["session"] {
+  const kept = new Map<string, SessionEntry>(), good = (one: SessionEntry | undefined) => one && (one.until === undefined || one.until > Date.now());
+  return {
+    read: (names) => new Map(names.flatMap((name) => (good(kept.get(name)) ? [[name, kept.get(name)!.value]] : []))),
+    names: (kind) => [...kept.values()].filter((one) => good(one) && one.name.startsWith(`${kind}/`)).map(({ name }) => name),
+    commit({ write = [], remove = [] }) {
+      for (const name of remove) kept.delete(name);
+      for (const one of write) kept.set(one.name, one);
+    },
+  };
+}
+
 export function messengerContract(name: string, make: () => ContractRig | Promise<ContractRig>): void {
   describe(`the contract of a connection: ${name}`, () => {
     let rig: ContractRig, opened: { connection: MessengerConnection; stop: AbortController }[], ids: number;
     /** The channel's own storage, which outlives each connection. */
-    let point: string | null, address: string | null, secrets: Map<string, Buffer>, stored: Incoming[], states: ConnectionState[];
+    let point: string | null, address: string | null, secrets: Map<string, Buffer>, session: DriverContext["session"], stored: Incoming[], states: ConnectionState[];
     let store: (message: Incoming) => Promise<void>;
 
     beforeEach(async () => {
       rig = await make();
       [opened, ids, point, address, stored, states] = [[], 0, null, null, [], []];
+      session = memorySession();
       secrets = new Map(Object.entries(rig.secrets ?? {}).map(([key, value]) => [key, Buffer.from(value)]));
       store = async (message) => { stored.push(message); };
     });
@@ -64,6 +78,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
     const context = (stop: AbortController): DriverContext => ({
       channel: rig.channel, address: (value) => { address = value; },
       secrets: { read: (key) => secrets.get(key) ?? null, write: (key, value) => { secrets.set(key, Buffer.from(value)); }, clear: () => secrets.clear() },
+      session,
       cursor: { read: () => point, write: (value) => { point = value; } },
       receive: (message) => store(message), state: (next) => { states.push(next); }, pairing: () => {}, signal: stop.signal,
     });
