@@ -126,6 +126,10 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 
 O usuário disse sim em 2026-12-28: “Prova final do Telegram com um bot real de teste, com o token digitado por você? Recomendo sim, no fim da 94.” Resposta: “Todas recomendações”. O Chefe avisa a hora. No ambiente funcional, com bot criado por ele e token digitado por ele na web. Roteiro: a lista “Prova real” da spec. Cada divergência vira correção no falso, com teste vermelho, antes da correção na conexão. A nota de voz encaminhada sem autor responde ao fato por trás da U4. O token é revogado no @BotFather ao fim, se o usuário quiser.
 
+- **Passo a passo:** [prova-real.md](../../../../.superpowers/sdd/2026-12-27-94-telegram/prova-real.md), com o que falta antes, o que se espera de cada passo e as três dúvidas que só a prova responde.
+- **O que falta antes:** a T20 da 87, a hora com o usuário e a linha do Telegram no registro, que é mudança de código feita por quem executa o P9.
+- **Onde (U3, decidida pelo usuário em 2026-12-28):** na VM de desenvolvimento, só com bot de teste e sem contato de fora. O servidor que receber canais de verdade precisa de disco cifrado, com a chave à parte.
+
 ### P10 — Fechamento
 
 Charter de Integrações, tabela do contrato na spec da 84, registro, ledger e relatório em `.superpowers/sdd/2026-12-27-94-telegram/`. **Condição (U3), que vale também para o P16 da 84:** antes de um canal real aceitar contato externo, conferir a proteção do disco do servidor onde ele roda e levar o resultado ao usuário. Pergunta: “Conferir a cifra do disco antes de ligar canal com contato externo, pelos termos do Telegram? Recomendo sim.” Resposta, em 2026-12-28: “Todas recomendações”. A U4 (“Nota de voz encaminhada sem autor conta como fala da pessoa? Recomendo manter.”) teve a mesma resposta e fica como está.
