@@ -85,7 +85,7 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
         }
         const link: AgentLink = {
           id: deps.newId?.() ?? randomUUID(), pairId, ...ends, ...terms, state: "pending", requestedBy: actor,
-          grantedBy: granting ? actor : null, grantedAt: granting ? now : null, adminBy: null, adminAt: null,
+          grantedBy: granting ? actor : null, grantedAt: granting ? now : null, adminBy: null, adminAt: null, origin: "agreed", madeBy: null, readerId: null,
           fromPausedBy: null, toPausedBy: null, endedBy: null, endedAt: null, createdAt: now, updatedAt: now,
         };
         link.state = stateOf(link);

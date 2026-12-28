@@ -30,6 +30,13 @@ describe("the tree of the Studio", () => {
     expect(under(tree, "company").sort()).toEqual(["bot:loose", "bot:placed"]);
   });
 
+  it("is the same with a bot's items as names, before its branch is asked for", () => {
+    const places = [{ node: "bot:a", parent: "company" }];
+    const whole = view([node("bot:a")], places, [item("bot:a/mcp/notes", "bot:a", "mcp", "notes"), item("bot:a/skill/s1", "bot:a", "skill", "Closing")]);
+    const names = view([{ ...node("bot:a"), has: { mcp: ["notes"], skill: [["Closing", "s1"]] } }], places);
+    expect(buildTree(names)).toEqual(buildTree(whole));
+  });
+
   it("draws a kind it doesn't know, with what is under it", () => {
     const tree = buildTree(view([node("robot:arm", "Arm"), node("sensor:heat")], [{ node: "robot:arm", parent: "company" }, { node: "sensor:heat", parent: "robot:arm" }]));
     expect(tree.nodes.get("company/robot:arm")).toMatchObject({ kind: "robot", name: "Arm", children: ["company/robot:arm/sensor:heat"] });
