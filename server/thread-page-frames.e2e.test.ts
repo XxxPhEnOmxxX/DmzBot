@@ -10,6 +10,7 @@ import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { openSse, type SseRecorder } from "./testing/sse.ts";
 import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 let owner: FixtureOwner;
 
@@ -90,7 +91,7 @@ describe("transcript pages on bot and room frames", () => {
     child = proc;
     proc.stdout!.on("data", (chunk) => { output += chunk; });
     proc.stderr!.on("data", (chunk) => { output += chunk; });
-    for (let deadline = Date.now() + 20_000; ;) {
+    for (let deadline = Date.now() + SERVER_READY_MS; ;) {
       if (proc.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
       try { if ((await fetch(base + "/api/health")).ok) break; } catch {}
       if (Date.now() > deadline) throw new Error(`server never came up:\n${output}`);
@@ -100,7 +101,7 @@ describe("transcript pages on bot and room frames", () => {
     fenceBot = (await api("POST", "/api/bots", { name: "Fence" })).body.bot.id;
     stream = await openSse(`${base}/api/events`, {}, { as: owner.auth });
     await stream.until((frame) => frame.kind === "hello");
-  }, 40_000);
+  }, 120_000);
 
   afterAll(async () => {
     stream?.close();

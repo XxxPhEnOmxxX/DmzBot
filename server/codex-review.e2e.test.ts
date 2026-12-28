@@ -6,13 +6,14 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
-import { workerPort } from "./testing/worker-port.ts";
+import { freePortBlock } from "./testing/ports.ts";
 import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const fake = join(root, "server", "testing", "fake-codex-app-server.ts");
-const port = workerPort(18800, 10_000);
+const port = await freePortBlock([0, 1], 18800, 10_000);
 const base = `http://127.0.0.1:${port}`;
 let home: string;
 let child: ChildProcess;
@@ -27,7 +28,7 @@ const start = async () => {
   });
   stderr = "";
   child.stderr!.on("data", (data) => { stderr += data; });
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + SERVER_READY_MS;
   for (;;) {
     try { if ((await fetch(`${base}/api/health`)).ok) break; } catch {}
     if (Date.now() > deadline || child.exitCode !== null) throw new Error(`server failed: ${stderr.slice(-2000)}`);
@@ -55,7 +56,7 @@ beforeAll(async () => {
     ]) }, config: { cli: fake, fullAuto: false } },
   } }));
   await start();
-}, 30_000);
+}, 120_000);
 
 afterAll(async () => {
   if (child) await waitForExit(child, { signal: "SIGTERM" });

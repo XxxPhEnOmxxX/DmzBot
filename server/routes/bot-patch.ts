@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { heldToFloor } from "../host/bot-floor.ts";
 import { mayManageBot } from "../host/bot-manages.ts";
 import { reachesPastTheBot } from "../bot-responsibility.ts";
 import { approvalModeFor, isApprovalMode, type ApprovalMode } from "../../shared/approval-mode.ts";
@@ -87,7 +88,7 @@ export interface BotPatchRouteDeps {
   /** What this session may do with the bot: off a Team Cloud a member chats with every bot they see. */
   levelOf(auth: RequestAuth, botId: string): "none" | "view" | "chat" | "edit";
   /** The people of server mode, where a bot's visibility follows its sharing by key; null in local mode. */
-  serverPeople: Pick<PeopleDirectory, "isActive">;
+  serverPeople: Pick<PeopleDirectory, "isActive" | "permissionsOf">;
   /** The bot's conversations the main-thread resolver may pick: a Team Cloud keeps only team-visible ones. */
   mainThreadTasks(botId: string): readonly TaskRecord[];
   /** A Team Cloud: marks a bot's shared conversation read or unread for this person alone; false for a private chat. */
@@ -700,6 +701,9 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       };
       // A mark goes out with its hold in one frame, below.
       delete patch.unread;
+      const floored = store.bot(m[1]), held = floored && heldToFloor({ people: deps.serverPeople, profileOff: store.profileOff ?? (() => []) }, auth, floored, patch as Partial<BotRecord>);
+      if (held && "past" in held) return json(res, 403, userError("serverError.bot.managerLimit", { field: held.past }));
+      if (held) Object.assign(patch, held.patch);
       if (Array.isArray(patch.alwaysAllow)) dropRemovedGrants(store, deps.turnBots?.values() ?? [], m[1], patch.alwaysAllow);
       if (profile.patch.soul !== undefined || profile.patch.avatarCrop || Object.hasOwn(profile.patch, "avatarUrl")) {
         if (freshBrowserBot) assertTeamComputerChangeIdle(freshBrowserBot, { ...freshBrowserBot, ...patch } as BotRecord);

@@ -12,6 +12,7 @@ import { waitForExit } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
 import { openSse } from "./testing/sse.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 const SECRET = "sk-test-123";
 const XAI_URL = "https://example.test/v1";
@@ -86,7 +87,7 @@ const launch = async () => {
   const log = openSync(fixture.info.logPath, "a", 0o600);
   child = spawn(process.execPath, verificationServerArgs(env), { cwd: join(import.meta.dirname, ".."), env, stdio: ["ignore", log, log] });
   closeSync(log);
-  for (const deadline = Date.now() + 20_000; ;) {
+  for (const deadline = Date.now() + SERVER_READY_MS; ;) {
     if (child.exitCode !== null) throw new Error(`restarted server exited; see ${fixture.info.logPath}`);
     try { if ((await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(1000) })).ok) break; } catch {}
     if (Date.now() > deadline) throw new Error(`restarted server did not start; see ${fixture.info.logPath}`);
@@ -99,7 +100,7 @@ const stop = async () => {
   await fixture?.close();
 };
 
-beforeAll(launch, 90_000);
+beforeAll(launch, 120_000);
 afterAll(stop);
 
 it("a Full-access owner turn finds a safe setting, applies it with an applied card, and Undo restores the earlier value", async () => {
