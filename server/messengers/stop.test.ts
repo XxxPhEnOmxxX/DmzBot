@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MessengerChannel, MessengerLink } from "../identity/messengers.ts";
+import { createBlocks } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
 import type { MessengerConnection, Outgoing, Sent } from "./driver.ts";
 import { createGate } from "./gate.ts";
@@ -32,7 +33,7 @@ function fixture(person: string | null) {
   const connection = { send: async (message: Outgoing) => { sent.push(message); return answers.shift() ?? { is: "sent", id: `s${++ids}` }; } } as unknown as MessengerConnection;
   const make = () => {
     const service = () => ({ space: "one", can });
-    const gate = createGate({ store, service, personOf: () => person, accountBefore: () => false, messengers: { channel: () => ({ id: "c", on: true } as MessengerChannel), linkFor: () => link } });
+    const gate = createGate({ store, blocks: createBlocks(store, () => "org/one"), service, personOf: () => person, accountBefore: () => false, messengers: { channel: () => ({ id: "c", on: true } as MessengerChannel), linkFor: () => link } });
     const outbox = createOutbox({
       store, gate, service, connectionOf: () => up ? connection : null, signatureOf: () => null, webOf: () => null, language: () => "en", log: () => {},
       voiceOf: async () => now.voice ? now.voice() : null, fileOf: () => async function* () { yield Buffer.from("bytes"); },
@@ -55,7 +56,7 @@ function fixture(person: string | null) {
     /** They write that they want no more. */
     async stops(): Promise<void> {
       await this.writes("stop");
-      store.db.prepare("INSERT INTO blocks (channel, ref, why, at) VALUES ('c', ?, 'asked', ?)").run(store.refOf("one", "lia"), Date.now());
+      store.db.prepare("INSERT INTO stops (scope, ref, at) VALUES ('org/one', ?, ?)").run(store.refOf("one", "lia"), Date.now());
     },
     says: (text: string, more: Partial<OutItem> = {}) => made.outbox.enqueue({ conversation, purpose: "reply", bot: "orders", ...(person === null ? {} : { person }), text, ...more }),
     texts: () => sent.map(({ text }) => text), whys: () => outcomes.map((one) => one.why ?? one.state),
