@@ -289,3 +289,14 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Medida:** 4,0 s do toque até o título, a 390 px; 11 a 12 s do clique até o painel do computador, dos quais 9,4 s só do código. Tudo com a VM em carga de cerca de 40 e o Vite de desenvolvimento. O número com o build e a VM livre falta; está no roteiro de medição.
 - **Quem alcança:** pela rede o app só adianta essas telas 5 s depois de abrir; um toque antes disso espera.
 - **Nos roteiros:** `automations-journey.ui` apertava o canto a cada volta até a página responder, e assim desfazia a própria navegação. Agora espera quando o canto já diz “Voltar”.
+
+## T6 — nós Ferramentas e Pastas (2026-12-28)
+
+- **O que há:** `nodes/ToolsNode.tsx`, `nodes/AppModal.tsx`, `nodes/FoldersNode.tsx`, com `NodeBody` em `nodes/body.ts`. Nenhuma página os monta ainda: isso é da T13 (P4).
+- **Ruling: a pasta só se edita com `manage_bot` e `bots.trust`,** como na rota. Os demais que a leem veem o caminho e o motivo. Se errado, custa um campo que o servidor recusaria.
+- **Ruling: um aviso por item.** O que se faz no interruptor tira o aviso das contas, e o contrário o cobre.
+- **Achado no Chrome, corrigido (85):** o servidor não avisava o mapa quando só `connectorScopes` mudava; o app religado seguia “Bloqueado aqui” até outra escrita. O campo faltava em `OF_BOT` (`server/studio/live.ts`).
+- **Achado no Chrome, corrigido:** lista de MCP, limites de app, pasta e comandos sempre permitidos limpos no servidor continuavam na tela, porque o quadro os omite e a fusão guardava o valor velho (`src/lib/bot-config-seen.ts`).
+- **Sem vermelho prévio:** os testes dos nós nasceram junto com o código. As duas correções acima tiveram vermelho antes; o aviso único por item, não.
+- **Provado no Chrome** (servidor real, motor e Composio falsos, página ligada só para a prova): dono e pessoa dona do bot sem permissões; inglês e português. **Não provado:** largura de celular, onde a abertura cai na conversa, sem mapa; ver na T13.
+- **Falta, com a regra “restringir sim, ampliar não”:** para quem não gere conexões o nó ainda oferece “Usar todos” e “Leitura e escrita”. Entra com a ficha, depois de `GET /api/bots/:id/resources`.
