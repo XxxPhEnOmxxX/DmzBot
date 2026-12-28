@@ -23,7 +23,7 @@ function fixture({ kind = "direct", permissions = ["reply-direct"] as MessengerP
   store.db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES ('k', 'c', ?, x'00', 1, 1)").run(REF);
   store.db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed, owner, last_at) VALUES ('v', 'c', ?, ?, ?, x'00', 'orders', 1)").run(REF, kind, kind === "direct" ? "k" : null);
   const now = { changed: 0, on: true, linked: true, person: "lia" as string | null, link: testLink({ permissions }) };
-  const gate = createGate({
+  const gate = createGate({ startWaits: () => null,
     store, blocks: createBlocks(store, () => "org/one"), service: () => ({ space: "one", can }), accountBefore: (_channel, at) => at <= now.changed, personOf: (_channel, space, ref) => space === "one" && ref === REF ? now.person : null,
     messengers: { channel: () => ({ id: "c", on: now.on } as MessengerChannel), linkFor: (_channel, bot) => now.linked && bot === "orders" ? now.link : null },
   });
@@ -99,14 +99,14 @@ describe("what may leave", () => {
     };
 
     it.each([["a user", { person: "lia" }], ["a contact", {}]])("is only what answers what they wrote after it, for %s", (_who, who) => {
-      expect(asked({ answering: 101 }, who)).toEqual(["yes", "yes", "yes", "blocked", "blocked"]);
-      for (const answering of [99, 100, null, undefined]) expect(asked({ answering }, who), String(answering)).toEqual(EVERY.map(() => "blocked"));
+      expect(asked({ answering: 101 }, who)).toEqual(["yes", "yes", "yes", "asked", "asked"]);
+      for (const answering of [99, 100, null, undefined]) expect(asked({ answering }, who), String(answering)).toEqual(EVERY.map(() => "asked"));
     });
 
     it("is also the server's own word on the very message that asked, and on none before it", () => {
       const box = fixture();
       box.block("asked", 100);
-      expect([99, 100, 101, null].map((answering) => box.may("notice", { answering }))).toEqual(["blocked", "yes", "yes", "blocked"]);
+      expect([99, 100, 101, null].map((answering) => box.may("notice", { answering }))).toEqual(["asked", "yes", "yes", "asked"]);
     });
   });
 

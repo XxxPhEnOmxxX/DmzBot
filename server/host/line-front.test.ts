@@ -32,7 +32,7 @@ function world() {
     people: { byKey: () => ({ state: "active" }) } as never, audienceOf, visibleFor: () => ({ seesAudience: () => true, level: () => "chat" }) as never, sees: () => true,
     pages: { messagePage: () => null, messagePageBefore: () => null } as never, personName: () => "Ana",
     actions: { held: { holds: { held: () => null, paused: () => false, takenBy: () => null } }, store, answers: () => false, threadBusy: (_bot: string, threadId: string) => busy.has(threadId), stopThread: async (_bot: string, threadId: string, by?: { id?: string }) => { acts.push(`stop ${threadId} ${by?.id}`); }, endSession: (threadId: string, person: string | null) => { acts.push(`end ${threadId} ${person}`); }, drain: () => {} } as never,
-    messengers: { routes: [PLAIN], cameBy: (sendId) => (sendId === messengerSendId("known") ? "pager" : null), files: (_bot, threadId) => !noFiles.has(threadId) },
+    messengers: { routes: [PLAIN], cameBy: (sendId) => (sendId === messengerSendId("known") ? "pager" : null), files: (_bot, threadId) => !noFiles.has(threadId), outOf: () => null, isOut: () => false, barred: () => null },
     askersOf: () => askers, outside: (threadId) => threadId === "t-api", waits: (_bot, threadId) => waiting.has(threadId), mainOf: () => "t-main",
     readAcross: (threadId) => { marks.push(threadId); }, inherit: (from, to) => { marks.push(`${from} > ${to}`); },
   });
@@ -131,7 +131,7 @@ it("puts what is open first, tells no session twice, and hands demands to whoeve
   let rows = 1;
   front.withDemands({
     demandBoard: (who) => { asked.push(who); return { text: "\n\nOPEN", rows, threads: new Set(["t-item"]) }; },
-    internal: ({ who }) => async ({ json, res }) => { asked.push(who); return json(res, 200, {}); }, crosses: (_who, id) => id === "far",
+    internal: ({ who }) => async ({ json, res }) => { asked.push(who); return json(res, 200, {}); }, crosses: (_who, id) => id === "far", runDemand: () => { throw new Error("not called here"); },
   });
   expect(said("t-main")).toMatch(/^\n\nOPEN/);
   expect(said("t-main"), "its demand stands for it").not.toContain(" item: working");

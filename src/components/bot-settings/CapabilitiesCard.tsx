@@ -39,13 +39,13 @@ export function capabilitiesOffCount(bot: Pick<Bot, "toolsOff" | "toolsOn" | "me
 }
 
 /** One switch for each thing the bot can do on this server, with how much it was used and what turning it off costs. */
-export function CapabilitiesCard({ bot, patch, bare = false }: { bot: Bot; /** In a pop-up that already has the title. */ bare?: boolean; patch: (patch: { toolsOff?: ToolGroup[]; memoryEnabled?: boolean; xResearch?: boolean } & ProfilePatch) => void }) {
+export function CapabilitiesCard({ bot, patch, bare = false, counted = true, previews = false }: { bot: Bot; /** In a pop-up that already has the title. */ bare?: boolean; /** False for who edits the bot and is neither its owner nor who manages it: the server tells them no numbers, and takes no change of memory from them. */ counted?: boolean; /** What gives more to every bot of a profile is shown first. */ previews?: boolean; patch: (patch: { toolsOff?: ToolGroup[]; memoryEnabled?: boolean; xResearch?: boolean } & ProfilePatch) => void }) {
   const advanced = useAdvancedMode();
   const known = useStoreSelector((s) => s.config?.toolGroups);
   const dispatch = useStoreDispatch();
   const ownKey = useStoreSelector((s) => s.config?.treg?.configured === true), planKey = useStoreSelector((s) => s.config?.xResearch?.included === true);
   const manages = useManagesBot(bot), everyBot = useCan("bots.manage");
-  const { answer, waiting, load } = useBotCapabilities(bot.id);
+  const asked = useBotCapabilities(counted ? bot.id : null), { waiting, load } = asked, answer = counted ? asked.answer : "failed";
   const read = typeof answer === "object" ? answer : null;
   const profiles = useCapabilityProfiles(everyBot === true), tied = bot.capabilityProfile;
   // What the profile turns off: null until someone who knows its list has said it, since an admin may have adjusted it.
@@ -62,7 +62,7 @@ export function CapabilitiesCard({ bot, patch, bare = false }: { bot: Bot; /** I
   // Without the numbers, the switches this page can vouch for: Memory, what the server says it has, and what is off.
   // Research always has its line: it says where to add the key that brings it.
   // With a profile nobody could read, only Memory: no profile touches it.
-  const shown = (id: Switchable) => profileOff === null ? id === "memory" && answer !== "loading" : id === "research" ? answer !== "loading" : read ? lines.has(id) : answer === "failed" && (id === "memory" || known?.includes(id) || !isOn(id));
+  const shown = (id: Switchable) => !counted && id === "memory" ? false : profileOff === null ? id === "memory" && answer !== "loading" : id === "research" ? answer !== "loading" : read ? lines.has(id) : answer === "failed" && (id === "memory" || known?.includes(id) || !isOn(id));
   const lost = (id: Switchable) => lostWithout(id, isOn, (other) => shown(other as Switchable));
   const toggle = (id: Switchable) => {
     if (id === "memory") return patch({ memoryEnabled: !isOn("memory") });
@@ -93,9 +93,9 @@ export function CapabilitiesCard({ bot, patch, bare = false }: { bot: Bot; /** I
       {!bare && <div className="text-[15px] font-medium text-ink">{t("botAccess.capabilities.title")}</div>}
       <p className="mt-0.5 text-[13px] text-ink-secondary">{t("botAccess.capabilities.description")}</p>
       <p className="mt-0.5 text-[13px] text-ink-secondary">{t("botAccess.capabilities.applies")}</p>
-      <CapabilityProfile bot={bot} profiles={profiles} patch={patch} />
+      <CapabilityProfile bot={bot} profiles={profiles} patch={patch} previews={previews} />
       {waiting && !read && <p role="status" className="mt-3 text-[13px] text-ink-secondary">{t("botAccess.capabilities.loading")}</p>}
-      {answer === "failed" && !waiting && (
+      {counted && answer === "failed" && !waiting && (
         <p role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-danger">
           {t("botAccess.capabilities.loadError")}
           <button type="button" className="ui-button ui-button-sm" onClick={load}>{t("common.tryAgain")}</button>

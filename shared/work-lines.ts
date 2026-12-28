@@ -42,6 +42,16 @@ export interface LineSessionView {
   state: { goal: string; done: string[]; pending: string[]; blocked: BlockedBy | null; status: SessionStatus; stale: boolean; at: number } | null;
 }
 /** A row of a conversation as whoever operates the bot reads it: of a tool only its name and whether it worked, of a file only its name. */
+/** Where what an operator wrote to who the line is with stands on its way there. `web`: they wrote last on the web, and read
+ * it there. `why`: what kept it, or `nowhere`: there is no way to reach them any more; `not-sent`: the server stopped before
+ * it was on its way, and the same words with the same `sendId` go again. `blocked`: by an admin; `asked`: they asked for no
+ * more messages; `blocked-by-them`: they blocked the channel on the service. */
+export type LineOut = { is: "going" | "sent" | "web" } | { is: "failed"; why: LineNotOut };
+export type LineNotOut = "nowhere" | "not-sent"
+  // What a start waited for until it was given up (server/messengers/starts.ts); an answer waits for none of them.
+  | "reminder" | "insisting" | "hours" | "day-limit" | "same-text" | "restored"
+  | "channel-off" | "no-link" | "no-permission" | "blocked" | "asked" | "blocked-by-them" | "not-owner" | "not-linked" | "other-account"
+  | "window" | "gone" | "too-large" | "unsupported" | "too-many" | "paced" | "in-doubt" | "no-file" | "unreadable";
 export interface LineMessage {
   id: string;
   at: number;
@@ -56,7 +66,11 @@ export interface LineMessage {
   /** `requestId`: what answers or undoes it. */
   card?: { title: string; subtitle?: string; requestId?: string; answered?: string; autoApplied?: true };
   files?: string[];
+  /** For who operates the bot alone, on what went to who the line is with. */
+  out?: LineOut;
 }
+/** What `POST /api/bots/:id/lines/:line/reply { text, sendId }` answers. `repeated`: it was said before. */
+export interface LineReplySent { repeated: boolean; session: string; message: LineMessage }
 /** `GET /api/bots/:id/lines/:line?session=&before=&limit=`. */
 export interface LineDetail {
   line: LineView;

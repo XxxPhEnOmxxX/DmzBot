@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ChevronRight, Pencil } from "lucide-react";
+import { ChevronRight, ExternalLink, Pencil } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { imeComposing } from "@/lib/send-key";
+import { Switch } from "../../SettingsPrimitives";
 import { ProposalStatus } from "../../bot-settings/ProposalStatus";
 import { inputCls } from "../../bot-settings/field";
 import { useCard, useCardDraft } from "./card-hold";
@@ -13,42 +14,60 @@ export interface CardRowProps {
   value?: ReactNode;
   /** Something about it that asks for attention. */
   mark?: string;
+  /** Why it is held, or what goes with it. */
+  note?: string;
   /** A bot that manages this one may propose it. */
   proposed?: boolean;
   /** Opens what changes it; left out, it is only read. */
   onEdit?: () => void;
   /** Opens it to be read. */
   onRead?: () => void;
+  /** Leads to it, somewhere else on the page. */
+  onOpen?: () => void;
   /** What changes it right here, in place of the value. */
   children?: ReactNode;
 }
 
 /** One thing about the bot: what it is now, changed here, and what came of the last change. */
-export function CardRow({ id, label, value, mark, proposed = false, onEdit, onRead, children }: CardRowProps) {
+export function CardRow({ id, label, value, mark, note, proposed = false, onEdit, onRead, onOpen, children }: CardRowProps) {
   const { bot, below, who } = useCard();
   return <div data-card-row={id} className="px-3 py-2">
     <div className="flex items-start gap-2">
       <div className="min-w-0 flex-1">
         <div className="text-[12px] leading-4 text-ink-secondary">{label}</div>
-        {children ?? <div className="mt-0.5 line-clamp-3 whitespace-pre-line break-words text-[13px] leading-[18px]"><bdi>{value}</bdi></div>}
+        {children ?? (value !== undefined && <div className="mt-0.5 line-clamp-3 whitespace-pre-line break-words text-[13px] leading-[18px]"><bdi>{value}</bdi></div>)}
       </div>
       {onEdit && <RowButton label={t("studio.card.editNamed", { name: label })} onClick={onEdit}><Pencil size={14} aria-hidden /></RowButton>}
-      {onRead && <RowButton label={label} onClick={onRead}><ChevronRight size={14} aria-hidden className="rtl:-scale-x-100" /></RowButton>}
+      {onOpen && <RowButton label={t("studio.card.openNamed", { name: label })} onClick={onOpen}><ExternalLink size={14} aria-hidden className="rtl:-scale-x-100" /></RowButton>}
+      {onRead && <RowButton read label={label} onClick={onRead}><ChevronRight size={14} aria-hidden className="rtl:-scale-x-100" /></RowButton>}
     </div>
+    {note && <p className="mt-1 text-[12px] leading-4 text-ink-secondary">{note}</p>}
     {mark && <p className="mt-1 text-[12px] leading-4 text-warning">{mark}</p>}
     {proposed && who.edits && <ProposalStatus bot={bot} kind="lead" />}
     {below(id)}
   </div>;
 }
 
-function RowButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
-  return <button type="button" onClick={onClick} aria-label={label} title={label} className="flex size-7 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-ink/[0.06] hover:text-ink touch:size-10">{children}</button>;
+function RowButton({ label, read, onClick, children }: { label: string; /** It changes nothing. */ read?: true; onClick: () => void; children: ReactNode }) {
+  return <button type="button" data-card-read={read} onClick={onClick} aria-label={label} title={label} className="flex size-7 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-ink/[0.06] hover:text-ink touch:size-10">{children}</button>;
 }
 
 /** A setting shared with the bot's window, with its own title and help, without the card it has there. */
 export function CardSetting({ id, children }: { id: string; children: ReactNode }) {
   const { below } = useCard();
   return <div data-card-row={id} className="px-3 py-2 [&_.bg-card]:rounded-none [&_.bg-card]:bg-transparent [&_.bg-card]:p-0 [&_.text-\[15px\]]:text-[13px]">{children}{below(id)}</div>;
+}
+
+/** Something on or off, with what that means. */
+export function CardSwitch({ id, label, help, checked, onChange }: { id: string; label: string; help: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  const { below, saving } = useCard();
+  return <div data-card-row={id} className="px-3 py-2">
+    <div className="flex items-center justify-between gap-3">
+      <div className="min-w-0"><div className="text-[13px] font-medium leading-[18px]">{label}</div><div className="text-[12px] leading-4 text-ink-secondary">{help}</div></div>
+      <Switch checked={checked} aria-label={label} aria-disabled={saving(id) || undefined} onClick={() => onChange(!checked)} />
+    </div>
+    {below(id)}
+  </div>;
 }
 
 /** A block is drawn only with a row for this person: `rows` leaves out the others. */
