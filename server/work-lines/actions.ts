@@ -5,8 +5,8 @@ import type { LineHolds } from "./hold.ts";
 import type { Line } from "./lines.ts";
 
 export type LineAct = Exclude<LineAction, "read">;
-/** `missing`: no such line for them. `taken`: `by` another operator has it. `room`: its people do this in the room. */
-export type ActResult = { ok: true; changed: boolean } | { ok: false; why: "missing" | "no-words" | "no-session" | "room" } | { ok: false; why: "taken"; by: string };
+/** `missing`: no such line for them. `here`: from a conversation of the line itself, which the pause would leave with nobody to ask to go on. `taken`: `by` another operator has it. `room`: its people do this in the room. */
+export type ActResult = { ok: true; changed: boolean } | { ok: false; why: "missing" | "no-words" | "no-session" | "room" | "here" } | { ok: false; why: "taken"; by: string };
 
 /** Who a line's guidance is from: an operator, the person whose line it is in their own words, or a bot's turn. */
 export type GuideFrom = "operator" | "person" | "bot";
@@ -39,16 +39,18 @@ export function createLineActions(deps: LineActionsDeps) {
   const { holds } = deps, DONE: ActResult = { ok: true, changed: true }, SAME: ActResult = { ok: true, changed: false }, MISSING: ActResult = { ok: false, why: "missing" };
   const stays = ({ origin }: Line): boolean => origin === "person" || origin === "room";
 
-  /** `session`: the conversation to guide in, when the line has several. */
+  /** `session`: the conversation to guide in, when the line has several. From one of its own, only the others are reached,
+   * and guidance goes to one at work unless `session` says which. */
   return async function act(who: Asker, id: string, action: LineAct, text = "", session?: string): Promise<ActResult> {
     const line = deps.line(id), may = line && deps.allows(who, id, action);
     if (!line || may === null) return MISSING;
-    const { bot } = line, room = line.origin === "room", open = deps.openSessions(line), said = text.trim();
+    const { bot } = line, room = line.origin === "room", inside = may === "own" && who.thread !== undefined, open = deps.openSessions(line).filter((thread) => thread !== who.thread), said = text.trim();
     const reached = (): boolean => deps.reachLine(who, id, action).ok;
     const done = (thread: string | null = null): ActResult => { deps.acted?.(line, action, who, thread); return DONE; };
 
     switch (action) {
       case "pause": {
+        if (inside) return { ok: false, why: "here" };
         if (holds.paused(id)) return SAME;
         if (!reached()) return MISSING;
         if (room) deps.holdRoom(line, true);
@@ -76,7 +78,7 @@ export function createLineActions(deps: LineActionsDeps) {
       case "guide": {
         if (!said) return { ok: false, why: "no-words" };
         if (room) return { ok: false, why: "room" };
-        const thread = session === undefined ? open.at(-1) : open.find((one) => one === session);
+        const thread = session === undefined ? (inside ? open.findLast((one) => deps.working(bot, one)) : open.at(-1)) : open.find((one) => one === session);
         if (thread === undefined) return { ok: false, why: "no-session" };
         if (!reached()) return MISSING;
         await deps.guide({ line, thread, text: said, who, how: may === "operator" ? "operator" : who.thread === undefined ? "person" : "bot" });

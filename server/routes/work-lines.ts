@@ -13,12 +13,13 @@ import { userError } from "../user-errors.ts";
 import type { Asker, LineAction, Reach } from "../work-lines/access.ts";
 import type { LineActions } from "../work-lines/actions.ts";
 import type { Line, LineSession, WorkLines } from "../work-lines/lines.ts";
+import type { SessionState } from "../work-lines/session-state.ts";
 import { lineMessage, lineView } from "../work-lines/view.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const LINES = /^\/api\/bots\/([\w-]{1,128})\/lines(?:\/([\w-]{1,128})(?:\/(actions))?)?$/;
 const BODY = z.object({ action: z.enum(["guide", "pause", "resume", "cancel", "take", "return"]), text: z.string().max(20_000).optional(), session: z.string().max(128).optional() }).strict();
-const REFUSED = { "no-words": [400, "serverError.lines.noWords"], "no-session": [409, "serverError.lines.noSession"], room: [409, "serverError.lines.room"] } as const;
+const REFUSED = { here: [409, "serverError.lines.badAction"], "no-words": [400, "serverError.lines.noWords"], "no-session": [409, "serverError.lines.noSession"], room: [409, "serverError.lines.room"] } as const;
 const LIST_PAGE = 50, SESSIONS = 50, MESSAGES = 30;
 
 export interface WorkLinesRouteDeps {
@@ -31,6 +32,8 @@ export interface WorkLinesRouteDeps {
   person(auth: RequestAuth): string | null;
   linesOf(botId: string): Line[];
   sessionsOf(line: Line): LineSession[];
+  /** As of now: work that waits for its turn says so. */
+  stateOf(line: Line, thread: string): SessionState | null;
   shows(person: string, line: Line): boolean;
   reachLine(who: Asker, line: string, action: LineAction): Reach;
   act: LineActions;
@@ -49,11 +52,10 @@ export function createWorkLinesRoutes(deps: WorkLinesRouteDeps): RouteHandler {
     const missing = () => json(res, 404, userError("serverError.bot.missing"));
     const person = auth.kind === "session" && !auth.session.token ? deps.person(auth) : null;
     if (person === null || !deps.on() || !deps.bot(botId)) return missing();
-    const registry = deps.registry();
-    if (!registry) return json(res, 503, userError("serverError.lines.unreadable"));
+    if (!deps.registry()) return json(res, 503, userError("serverError.lines.unreadable"));
     const view = (line: Line, sessions = deps.sessionsOf(line)) => {
       const { paused, takenBy } = deps.holdOf(line);
-      return lineView(line, sessions, registry.stateOf, deps.nameOf(line), person, { paused, taken: takenBy && { by: deps.personName(takenBy.person), mine: takenBy.person === person, at: takenBy.at } });
+      return lineView(line, sessions, (thread) => deps.stateOf(line, thread), deps.nameOf(line), person, { paused, taken: takenBy && { by: deps.personName(takenBy.person), mine: takenBy.person === person, at: takenBy.at } });
     };
 
     if (lineId === undefined) {
@@ -83,7 +85,7 @@ export function createWorkLinesRoutes(deps: WorkLinesRouteDeps): RouteHandler {
     if (!page) return missing();
     return json(res, 200, {
       line: view(line, sessions), notes: session === null ? "" : deps.notes(line, session), session,
-      sessions: latest.slice(0, SESSIONS).map(({ thread, openedAt, endedAt, outcome }) => ({ thread, openedAt, endedAt, outcome, state: registry.stateOf(thread) })),
+      sessions: latest.slice(0, SESSIONS).map(({ thread, openedAt, endedAt, outcome }) => ({ thread, openedAt, endedAt, outcome, state: deps.stateOf(line, thread) })),
       messages: page.messages.map(lineMessage), earlier: page.hasMore ? page.messages[0]?.id ?? null : null,
     } satisfies LineDetail);
   };

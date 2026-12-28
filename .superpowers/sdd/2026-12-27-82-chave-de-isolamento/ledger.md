@@ -2,7 +2,7 @@
 
 [Spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-27-chave-de-isolamento-e-operador.md) · [Plano](../../../docs/contexts/servidor-e-conversas/plans/2026-12-27-chave-de-isolamento-e-operador.md) · [ADR 0034](../../../docs/architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md) · [registro](../../../docs/changes/registro/2026-12-27-82.md)
 
-## Passos da exec-82a (P2 a P5, P7, P8)
+## Passos da exec-82a (P2 a P5, P7 a P9)
 
 Branch `dev/2026-12-27-82-linhas`.
 
@@ -14,6 +14,7 @@ Branch `dev/2026-12-27-82-linhas`.
 | P5 | feito | `server/work-lines/session-state.test.ts`, `server/side-jobs.test.ts`, `server/routine-events.test.ts` e `server/event-channel-cycle.e2e.test.ts` (estado na passagem). `server/host/line-states-host.test.ts` foi escrito depois do código dele |
 | P7 | feito | `server/work-lines/access.test.ts`, `server/host/line-places.test.ts`, `server/routes/work-lines.test.ts` (módulos ausentes) e `server/host/subject-audience.test.ts` (D4). `server/work-lines-access.e2e.test.ts` foi escrito depois do código, e os testes de `bot-operators` e `audit-text` antes, mas sem execução vermelha |
 | P8 | feito | `server/work-lines/{hold,actions}.test.ts`, `server/routes/work-lines.test.ts`, `server/steer-queue.test.ts`, `server/routines-multi-bot.test.ts`, `server/demands/lifecycle.test.ts`, `server/host/event-channel-{thread,wake}.test.ts`. `server/work-lines-actions.e2e.test.ts` cobre o conjunto |
+| P9 | feito | `server/work-lines/{board,reply-route,access,actions}.test.ts`, `server/routes/{internal-lines,work-lines}.test.ts`, `server/drivers/agents-lines-tool.test.ts`, `server/host/{line-front,line-writes}.test.ts`, `server/turn-taint.test.ts`, `server/memory-write-policy.test.ts`. `server/work-lines-front.e2e.test.ts` cobre o conjunto; ele achou dois defeitos meus, corrigidos com teste vermelho antes: a fila escondida atrás de outra sessão, e a leitura que abria a sessão parada |
 
 ### Decisões dentro do plano
 
@@ -46,7 +47,7 @@ Branch `dev/2026-12-27-82-linhas`.
 - P7: a leitura do próprio, da sala e de item por quem conversa não gera registro. A de operador gera, também quando ele poderia ler o item de outro modo. A lista não gera, porque não tem conteúdo. Sem registro, 404 e o motivo no log.
 - P7: da ferramenta, o operador vê nome e se funcionou, sem entrada nem saída; do anexo, só o nome.
 - P7: cada linha diz se é a de quem pergunta (`mine`), pedido da 86. O cartão leva o identificador do pedido, para o operador desfazer o que a revisão mudou (P12) e, depois, responder.
-- P7: num turno, quem pede só alcança a linha da própria conversa; o operador alcança as outras só na conversa privada dele ou na da ligação (`openedBy` de consulta). Quem usa isso é o P9.
+- P7: num turno, quem pede só alcança a linha da própria conversa; o operador alcança as outras só na conversa privada dele ou na da ligação. Quem usa isso é o P9, que corrigiu qual conversa é a da ligação.
 - P8: Ruling: pausa e assunção ficam numa tabela própria (`holds`) e valem juntas; `heldLine` responde `taken` antes de `paused`. Porque devolver uma linha pausada não pode soltá-la. Se errado: a linha devolvida continua parada até alguém retomar.
 - P8: Ruling: a porta é `beginTurn` (409), e os pontos que decidem começar consultam antes para esperar em vez de falhar. A continuação da escolha de computador passa, por ser o mesmo turno. Se errado: um turno já pedido termina numa linha pausada.
 - P8: Ruling: assumir para o turno em curso, pausar não. A sessão assumida não termina por demanda nem por fim de turno; devolver não abre turno, e o próximo recebe o que houve. Se errado: o bot fica calado depois de devolvida, até a próxima mensagem.
@@ -62,6 +63,20 @@ Branch `dev/2026-12-27-82-linhas`.
 - P8: defeito que já estava na `main`, achado pelo e2e: depois de um reinício, a fila das rotinas pode soltar o aviso de um bot pausado antes de os canais começarem, e o aviso se perdia. Falhou em 3 de 6 execuções. Corrigido em `event-channel-wake.ts`, com teste vermelho antes.
 - P8: limites. A retomada depois de um login e a nova tentativa automática de um colega não esperam a linha retida: são recusadas. `acted` é o ponto para o P11 e não está ligado. `beside()` e `answers()` (P10) não têm quem as chame ainda; quando tiverem, a linha retida deve ser consultada antes.
 - P8: leitores de `singleLine`, para a retirada: `server/index.ts`, `server/host/{line-access-host,line-actions-host,bot-operators-host,demands-host,org-setup-host}.ts`, `server/routes/{work-lines,bot-operators}.ts`, `server/app-settings/registry-preferences.ts`, `src/components/bot-access/OperatorsSection.tsx`.
+- P9: correção do P7. A conversa da ligação tem `openedBy.kind: "link"`, e o P7 conferia `"consult"`: um bot operador nunca alcançaria outra linha. E nada é do bot conectado por ser "a própria linha": a conversa da ligação é da linha de quem a concedeu, então ali ele só alcança como operador, com registro.
+- P9: Ruling: em andamento é a sessão aberta em `queued` ou `working`, ou com bloqueio, sem a conversa atual nem a principal; linha retida com sessão aberta também aparece, menos a própria. É a regra da S14. Se errado: o quadro mostra a mais ou a menos.
+- P9: Ruling: `queued` é calculado na leitura, da fila de mensagens e das execuções que esperam naquela conversa, e vale também em `/lines`. Se errado: quem lê o banco direto não vê a fila.
+- P9: Ruling: o quadro só existe na conversa de uma pessoa que nenhum bot abriu, na sala e na ligação de um bot operador. Vai na parte variável do prompt, com hora absoluta, para o texto só mudar quando a linha muda. Se errado: falta o quadro em alguma conversa.
+- P9: Ruling: quem pede no turno é o bot da ligação ou a única pessoa cujas palavras o abriram; rotina, evento e turno de duas pessoas não são de ninguém. Trabalho repassado a pedido de uma pessoa conta como dela. Se errado: um operador precisa pedir de novo na conversa dele.
+- P9: Ruling: as ferramentas aparecem em toda conversa com a chave ligada, também na de quem não é operador, que alcança só a própria linha. Na ligação, só para o bot operador. Se errado: dois nomes a mais na lista de ferramentas.
+- P9: Ruling: `line_act` é da classe "write": pede cartão depois de leitura de fora e obedece ao mandato. Na ligação não pede, porque a concessão de operador já é o sim e ali não há quem responda. Se errado: um bot operador age sem confirmação dentro do que a concessão dá.
+- P9: Ruling: de dentro de uma conversa da linha, a ferramenta só alcança as outras sessões dela, e pausar a própria linha é recusado, porque ninguém ali poderia retomar. Se errado: a pessoa pausa pela web.
+- P9: Ruling: ler outra linha marca a conversa (`line` em `turn-taint.ts`) e fecha skill, instruções, memória comum e mural até a conversa recomeçar; a memória da própria pessoa fecha só naquele turno. A marca acompanha quem recebe orientação ou trabalho. Se errado: a pessoa precisa de uma conversa nova para mudar uma skill.
+- P9: Ruling: o destino da resposta fica em `lines.arrived_by`, gravado quando a mensagem entra na conversa. Mensagem na web volta o destino à web; a de um mensageiro diz ela mesma por qual canal veio (84). Se errado: a frase do prompt fala do canal errado; a entrega não depende disto.
+- P9: limites. Quem concedeu a ligação lê a conversa dela, então lê o que o bot operador leu ali. Um bot conectado que também alcança o outro sem a ligação não passa por ela, e nesse caminho vale a pessoa que pediu. Escrita por comando na pasta de memória da própria pessoa não é cortada no meio do turno que leu outra linha.
+- P9: `server/work-lines/procedure.e2e.test.ts` ("keeps out of the skill a value of the line…") falhou nas duas vezes em lote e passou sozinho. O registro mostra uma corrida do teste: a revisão atrasada de uma linha do teste anterior roda antes do turno da linha "Kept" e consome o roteiro `reread-again`. Não foi corrigido aqui, nem comparado com a `main` sem o P9.
+- P9: duas funções de salas saíram de `server/index.ts` sem mudar de comportamento: `roomPostEligibility` (`room-access.ts`) e `roomTurnsOf` (`room-speaker.ts`).
+- P9: leitores novos de `singleLine`, para a retirada: `server/host/line-front.ts`, `server/routes/internal-lines.ts`, `server/agents-turn.ts` (`DMZ_LINES`), `server/drivers/agents-catalog{,-profile}.ts` e, em `server/index.ts`, `agentsIntegration`, `createLineWrites` e `createLineFront`.
 
 ## Passo da exec-82c (P13)
 

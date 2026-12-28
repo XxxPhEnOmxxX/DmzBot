@@ -47,6 +47,8 @@ export interface CatalogProfile {
   room?: boolean;
   /** A conversation of an entry channel that takes events from its bot: channel_event is mounted. Absent means off. */
   channelEvents?: boolean;
+  /** One line of work for each thing the bot works on (`features.singleLine`): lines and line_act are mounted. Absent means off. */
+  lines?: boolean;
   imageGeneration?: boolean;
   /** A video provider's key is saved: generate_video is mounted. Absent means off. */
   videoGeneration?: boolean;
@@ -85,6 +87,7 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     localVm: env.DMZ_LOCAL_VM !== "0",
     room: env.DMZ_ROOM === "1",
     channelEvents: env.DMZ_CHANNEL_EVENTS === "1",
+    lines: env.DMZ_LINES === "1",
     imageGeneration: env.DMZ_IMAGE_GENERATION === "1",
     videoGeneration: env.DMZ_VIDEO_GENERATION === "1",
     meetings: env.DMZ_MEETINGS === "1",

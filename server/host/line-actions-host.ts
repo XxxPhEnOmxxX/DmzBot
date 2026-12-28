@@ -104,6 +104,8 @@ export interface LineActionsHostDeps extends Pick<LineActionsDeps, "acted"> {
   drain(): void;
   /** A short session beside the line's own, which works: it ends with its turn. */
   answers(threadId: string): boolean;
+  /** What one conversation read of outside comes with what is said from it in another. */
+  inherit?(from: string, to: string): void;
   /** The conversation has lines no turn read. */
   wrote(bot: BotRecord, threadId: string): void;
 }
@@ -114,6 +116,7 @@ export function createLineActionsHost(deps: LineActionsHostDeps): LineActions {
 
   async function guide(words: Guidance): Promise<void> {
     const { line: { bot, id }, thread, text, how, who } = words;
+    if (who.thread !== undefined) deps.inherit?.(who.thread, thread);
     const from = how === "bot" ? bot : who.bot, sender: ResolvedSender = from === undefined ? nameOf(who.person!) : { name: store.bot(from)?.name ?? "" };
     if (how === "person") { await deps.send({ botId: bot, threadId: thread, text, sender, trigger: { kind: "user", label: sender.name }, personPresent: true }); return; }
     // Security invariant: a guided turn acts for nobody. The operator's own accounts are not lent to it, and it is no

@@ -609,20 +609,28 @@ export interface FrameContext {
   freshGroup: (groupId: string) => Record<string, unknown> | undefined;
 }
 
+/** A conversation keeps the folder of its first turn: the bot's own, unless it works in a private one, which is named after both. */
+const inOwnFolder = (cwd: unknown, botId: unknown, threadId: unknown): boolean =>
+  typeof cwd !== "string" || cwd.split(/[\\/]/u).slice(-3).join("/") === `task-workspaces/${String(botId)}/${String(threadId)}`;
+
+/** A bot's conversation without its copies of what the bot is set up with; the same object when it has none. */
+function withoutConfigCopies(task: unknown, botId: unknown): unknown {
+  if (!task || typeof task !== "object") return task;
+  const { alwaysAllow, cwd, ...kept } = task as { alwaysAllow?: unknown; cwd?: unknown; threadId?: unknown };
+  const own = inOwnFolder(cwd, botId, kept.threadId);
+  return alwaysAllow === undefined && own ? task : { ...kept, ...(own && cwd !== undefined ? { cwd } : {}) };
+}
+
 /** Security invariant: instructions may carry internal rules, so what the bot is set up with never goes to who may not
- * edit it. Its conversations lose their copy of the permissions too, and keep the folder they run in. */
+ * edit it. Its conversations lose their copies too: the permissions, and the folder unless it is the conversation's own. */
 function withoutConfig<T extends object>(bot: T): T {
-  const { tasks } = bot as { tasks?: unknown };
-  const held = (task: unknown): task is { alwaysAllow: unknown } => Boolean(task) && typeof task === "object" && "alwaysAllow" in (task as object);
-  const copies = Array.isArray(tasks) && tasks.some(held);
+  const { id, tasks } = bot as { id?: unknown; tasks?: unknown };
+  const shown = Array.isArray(tasks) ? tasks.map((task) => withoutConfigCopies(task, id)) : [];
+  const copies = Array.isArray(tasks) && shown.some((task, at) => task !== tasks[at]);
   if (!copies && !CONFIG_ONLY_FIELDS.some((field) => field in bot)) return bot;
   const rest = { ...bot } as Record<string, unknown>;
   for (const field of CONFIG_ONLY_FIELDS) delete rest[field];
-  if (copies) rest.tasks = tasks.map((task: unknown) => {
-    if (!held(task)) return task;
-    const { alwaysAllow: _alwaysAllow, ...kept } = task;
-    return kept;
-  });
+  if (copies) rest.tasks = shown;
   return rest as T;
 }
 
@@ -729,6 +737,10 @@ export function memberBody(body: unknown, visible: VisibleSet): unknown {
       else if (key === "bots" && Array.isArray(child)) {
         const shown = child.map((bot) => (bot && typeof bot === "object" ? memberBot(bot as object, visible) : bot));
         if (shown.some((bot, index) => bot !== child[index])) next = shown;
+      } else if (key === "task") {
+        // Sent beside its bot; alone it says nothing of whose it is, so it loses the copies for everyone.
+        const { id } = Object(record.bot) as { id?: unknown };
+        if (typeof id !== "string" || visible.level(id) !== "edit") next = withoutConfigCopies(child, id);
       } else if (key === "group" && child && typeof child === "object" && !Array.isArray(child)) next = roomForViewer(child, visible);
       else if (key === "groups" && Array.isArray(child)) {
         const rooms = child.map((group) => (group && typeof group === "object" ? roomForViewer(group as object, visible) : group));
