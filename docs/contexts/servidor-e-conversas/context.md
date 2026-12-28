@@ -157,6 +157,7 @@ Dívida conhecida:
   | `server/routine-requests.ts` | 1.450 |
   | `server/config.ts` | 1.169 |
 
+- **Backup da equipe** (2026-12-28-02): leva só bots que quem exporta pode editar e com quem tem conversa, com instruções e limites; o que ficou fora é contado no arquivo, nos cabeçalhos `x-dmzbot-backup-*` e na atividade. O arquivo sai sem o recorte das respostas (`asFile`, `server/harness/http.ts`). Cada campo do bot diz em `server/team-backup-fields.ts` se vai, se nasce fechado ou se fica: bot restaurado nunca começa com mais do que o original, e um arquivo em que faltam as instruções é recusado.
 - **Divisão do prefixo `server/team-*`:** biblioteca, manifesto, backup e Slack da equipe são integrações hospedadas aqui, embora o resto do prefixo trate de sala e presença.
 - **Raiz de `server/`:** a maioria dos módulos é solta, e um agente encontra cada área pelo prefixo do nome.
 

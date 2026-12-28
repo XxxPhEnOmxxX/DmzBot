@@ -4219,6 +4219,7 @@
   "activity.action.bot.update": "Changed a bot's permissions",
   "activity.action.capability-profile.update": "Changed a capability profile",
   "activity.action.bot.delete": "Deleted a bot",
+  "activity.action.bot.backup": "Took away a backup of the bots",
   "activity.action.secret.create": "Added a secret to the Vault",
   "activity.action.secret.update": "Changed a secret in the Vault",
   "activity.action.secret.delete": "Deleted a secret from the Vault",
