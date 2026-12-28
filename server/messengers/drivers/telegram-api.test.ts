@@ -69,6 +69,8 @@ describe("a call", () => {
     for (const code of ["not-sent", "not-sent", "in-doubt", "in-doubt", "in-doubt", "in-doubt"]) expect(await said(fake.fetch, 50)).toBe(code);
 
     expect(await said(await real(null)), "nobody listens").toBe("not-sent");
+    const closed = createSafeFetch({ resolve: async () => [{ address: "127.0.0.1", family: 4 }], isBlocked: () => true });
+    expect(await said(closed), "the address is closed to this server").toBe("not-sent");
     expect(await said(await real((req) => { req.on("data", () => req.socket.destroy()); })), "cut once it arrived").toBe("in-doubt");
     expect(await said(await real((_req, res) => { res.writeHead(200, { "content-length": "100" }); res.write('{"ok":true'); setTimeout(() => res.destroy(), 20); })), "cut in the answer").toBe("in-doubt");
     expect(await said(await real(() => {}), 80), "past its time").toBe("in-doubt");
