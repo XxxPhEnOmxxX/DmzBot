@@ -82,6 +82,14 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
     ask(operation, { node, unit: to.unit });
   }, [ask, close, once, say]);
 
+  /** A move that is not a drop: shown first too. */
+  const move = useCallback((operation: Extract<StudioOperation, { op: "move_bot" }>, about: Pick<Asking, "node" | "unit">) => {
+    if (busy.current) return;
+    close();
+    setNotice(null);
+    ask(operation, about);
+  }, [ask, close]);
+
   /** The switch of an item. Leaving it out holds at once, unless the server asks for a yes; taking it back is shown first.
    * `text` says that it was left out. */
   const change = useCallback((operation: ItemOperation, { node, text }: { node: string; text: string }) => {
@@ -131,5 +139,5 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
   }, [once, say]);
   const dismiss = useCallback(() => setNotice(null), []);
 
-  return useMemo(() => ({ asking, notice, drop, change, apply, cancel, undo, dismiss }), [asking, notice, drop, change, apply, cancel, undo, dismiss]);
+  return useMemo(() => ({ asking, notice, drop, move, change, apply, cancel, undo, dismiss }), [asking, notice, drop, move, change, apply, cancel, undo, dismiss]);
 }
