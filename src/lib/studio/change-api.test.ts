@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { applyChange, operationOf, previewChange, undoChange } from "./change-api";
+import { applyChange, blockOf, operationOf, previewChange, undoChange } from "./change-api";
 
 const preview = { mark: "m1", confirm: true, lines: ["Põe A em Fiscal."], shown: [], gains: [], losses: [], hidden: false, undoable: true };
 const answer = (status: number, body: unknown) => vi.fn(async (..._sent: [RequestInfo | URL, RequestInit?]) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
@@ -12,6 +12,15 @@ describe("what is sent", () => {
     expect(operationOf("bot:a", { kind: "arrange", parent: "unit:x", after: "bot:b" })).toEqual({ op: "arrange", node: "bot:a", parent: "unit:x", after: "bot:b" });
     expect(operationOf("bot:a", { kind: "move", unit: "unit:x", allowed: true })).toEqual({ op: "move_bot", bot: "a", group: "x" });
     expect(operationOf("bot:a", { kind: "move", unit: null, allowed: true })).toEqual({ op: "move_bot", bot: "a", group: "none" });
+  });
+  it("is the operation of an item's switch, and none for an item that has no switch", () => {
+    const item = (family: string, op: string, more = {}) => ({ id: "i", holder: "bot:a", family, name: "estoque", meaning: "granted" as const, origin: { kind: "inherited" as const }, can: [{ op, allowed: true }], ...more });
+    expect(blockOf(item("mcp", "set_bot_servers"), true)).toEqual({ op: "set_bot_servers", bot: "a", server: "estoque", blocked: true });
+    expect(blockOf(item("app", "set_bot_app"), false)).toEqual({ op: "set_bot_app", bot: "a", app: "estoque", blocked: false });
+    expect(blockOf(item("skill", "set_bot_skill"), true)).toEqual({ op: "set_bot_skill", bot: "a", skill: "estoque", blocked: true });
+    expect(blockOf(item("mcp", "withdraw_resource", { holder: "unit:pay" }), true)).toEqual({ op: "withdraw_resource", family: "mcp", name: "estoque", node: "unit:pay" });
+    expect(blockOf(item("mcp", "withdraw_resource", { holder: "unit:pay" }), false)).toBeNull();
+    expect(blockOf(item("memory", "read"), true)).toBeNull();
   });
   it("asks for the preview, and applies with its mark", async () => {
     const operation = operationOf("bot:a", { kind: "move", unit: "unit:x", allowed: true });

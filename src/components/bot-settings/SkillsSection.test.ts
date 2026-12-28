@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it, vi } from "vitest";
 
-import type { ManagedSkill } from "./SkillsSection";
+import type { ManagedSkill } from "./use-managed-skills";
 
 // The settings components read `window` when they load; the src suite runs without one.
 vi.hoisted(() => {
@@ -9,7 +9,7 @@ vi.hoisted(() => {
 });
 afterAll(() => vi.unstubAllGlobals());
 
-const { skillSwitchOn } = await import("./SkillsSection");
+const { skillSwitchOn } = await import("./use-managed-skills");
 
 const imported = (fields: Partial<ManagedSkill>): ManagedSkill => ({
   name: "cli-jira",
@@ -38,7 +38,7 @@ describe("an imported skill's switch", () => {
 // A group gives the skill to all its bots: switching it off on one bot opts that bot out, never the whole library.
 describe("a skill the bot's group gives it", () => {
   it("is told apart from one assigned to the bot", async () => {
-    const { fromGroup } = await import("./SkillsSection");
+    const { fromGroup } = await import("./use-managed-skills");
     expect(fromGroup(imported({ origin: "library", via: "group" }))).toBe(true);
     expect(fromGroup(imported({ origin: "library", via: "assigned" }))).toBe(false);
   });

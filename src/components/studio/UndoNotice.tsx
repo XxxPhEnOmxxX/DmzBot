@@ -1,18 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { CircleAlert, X } from "lucide-react";
 import { t } from "@/lib/i18n";
+import { useNoticeTime } from "./use-notice-time";
 import type { Notice } from "./use-studio-changes";
-
-const SHOWN_MS = 10_000;
 
 /** What was just done on the map, with its undo, or why it was not done. It stays while the pointer or the focus is on it, or until it is closed when something is left to do. */
 export function UndoNotice({ text, node, change, failed, stays = false, sending = false, onUndo, onDone }: Omit<Notice, "key"> & { onUndo: () => void; onDone: () => void }) {
-  const [over, setOver] = useState(false), [inside, setInside] = useState(false), kept = over || inside || sending || stays, warns = failed || stays;
-  useEffect(() => {
-    if (kept) return;
-    const timer = setTimeout(onDone, SHOWN_MS);
-    return () => clearTimeout(timer);
-  }, [kept, onDone]);
+  const warns = failed || stays, time = useNoticeTime(sending || stays, onDone);
   const own = useRef<HTMLDivElement>(null);
   // Gone with the focus in it, the focus goes to what it was about, or to the tree: once React listens again, or the
   // tree would not know that it has it.
@@ -27,7 +21,7 @@ export function UndoNotice({ text, node, change, failed, stays = false, sending 
       });
     };
   }, [node]);
-  return <div ref={own} role={warns ? "alert" : "status"} data-studio-notice onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)} onFocus={() => setInside(true)} onBlur={() => setInside(false)}
+  return <div ref={own} role={warns ? "alert" : "status"} data-studio-notice {...time}
     className="absolute inset-x-0 top-3 z-30 mx-auto flex w-fit max-w-[min(420px,calc(100%-2rem))] items-center gap-2 rounded-xl border border-hairline bg-menu py-2 pe-2 ps-3.5 text-[13px] leading-[18px] text-ink shadow-lg motion-safe:animate-fade-in">
     {warns && <CircleAlert size={14} aria-hidden className="shrink-0 text-warning" />}
     <span className="min-w-0 whitespace-pre-line break-words">{text}</span>
