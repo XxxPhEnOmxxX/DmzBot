@@ -49,6 +49,8 @@ export interface DemandClockDeps {
   start(bot: string, place: WakePlace, prompt: string, demands: readonly Demand[]): Promise<void>;
   /** The refusal is a pause or a busy conversation, which is waited for however long. */
   waits(error: unknown): boolean;
+  /** One that a group was asked and no bot has yet (assign.ts). */
+  unassigned?(demand: Demand): Promise<void>;
   stop(demand: Demand, reason: "access" | "no-answer"): void;
   failed(demands: string[]): void;
   log(line: string): void;
@@ -113,9 +115,14 @@ export function createDemandClock(deps: DemandClockDeps): DemandClock {
     changed = false;
     looked = now();
     const lines = new Map<string, Demand[]>();
+    const free: Demand[] = [];
     for (const demand of demands.list({ checkBy: looked })) {
       // One a group has not given to a bot yet has no line to wake.
-      if (demand.line !== null) lines.set(demand.line, [...(lines.get(demand.line) ?? []), demand]);
+      if (demand.line === null) free.push(demand);
+      else lines.set(demand.line, [...(lines.get(demand.line) ?? []), demand]);
+    }
+    for (const demand of free.sort(byUrgency)) {
+      try { await deps.unassigned?.(demand); } catch (error) { deps.log(`not given out: ${error instanceof Error ? error.name : "error"}`); }
     }
     const waiting = [...lines].map(([line, due]) => {
       due.sort(byUrgency);

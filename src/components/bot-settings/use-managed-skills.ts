@@ -41,7 +41,17 @@ export const inFolder = (skill: ManagedSkill): boolean => skill.origin === "nati
  * so one click always turns it fully off. */
 export const skillSwitchOn = (skill: ManagedSkill): boolean => skill.enabled;
 
-interface LibraryPoolSkill {
+/** Taking a skill off: what is asked first, and the route. `everywhere`: a copy brought in from this computer, off every bot. */
+export function skillRemoval(botId: string, skill: ManagedSkill, everywhere = false): { ask: string; path: string } {
+  const { name } = skill, path = `/api/bots/${botId}/skills/${encodeURIComponent(name)}`;
+  if (skill.origin === "imported") return everywhere
+    ? { ask: t(skill.sourceGone ? "skills.imported.removeStaleConfirm" : "studio.skills.removeEverywhereAsk", { name }), path: `${path}?scope=all-bots` }
+    : { ask: t("skills.imported.removeConfirm", { name }), path };
+  if (skill.origin === "library") return { ask: t("skills.unassignConfirm", { name }), path };
+  return skill.allBots ? { ask: t("skills.allBots.removeConfirm", { name }), path: `${path}/all-bots` } : { ask: t("skills.removeLearnedConfirm", { name }), path };
+}
+
+export interface LibraryPoolSkill {
   name: string;
   description: string;
 }

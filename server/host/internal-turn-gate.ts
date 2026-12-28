@@ -11,6 +11,11 @@ import { respondsForBot } from "../bot-responsibility.ts";
 import { narrowedHere, withWholeAuthority } from "../request-context.ts";
 import { userError } from "../user-errors.ts";
 
+/** What carries the engine's own calls: the tools behind it call their routes here, and each is asked. */
+const CARRIES = /^\/api\/internal\/(?:hook|tool-result|tool-timing|mcp-http\/[^/]+)$/;
+/** What the demands tool does there: it writes no words. */
+const GIVES: ReadonlySet<unknown> = new Set(["list", "read", "assign", "take"]);
+
 export interface InternalTurnGateDeps {
   /** The server's people. */
   people: { permissionsOf(key: string): ReadonlySet<Permission> | null };
@@ -21,6 +26,8 @@ export interface InternalTurnGateDeps {
   readsRoom?(person: string, groupId: string): boolean;
   /** The address of the web, for what a person may do only there. */
   web?(): string | null;
+  /** In this conversation the turn only says who does what its group was asked (demands/group-line.ts). */
+  givesOut?(threadId: string): boolean;
   /** Each call refused for want of a permission (agent-denials.ts). */
   onRefused?(capability: BodyTurn, permission: Permission, reason: TurnRefusal["reason"], route: string): void;
 }
@@ -30,7 +37,7 @@ export function agentPermissionRefusal(permission: Permission) {
   return { ...userError("serverError.agents.permission", { permission }), code: "agent_permission" as const, permission };
 }
 
-export function createInternalTurnGate({ people, bot, body, readsRoom, web, onRefused }: InternalTurnGateDeps) {
+export function createInternalTurnGate({ people, bot, body, readsRoom, web, givesOut, onRefused }: InternalTurnGateDeps) {
   const turns = createTurnAuthority({
     permissionsOf: (key) => people.permissionsOf(key),
     ownerOf: (id) => { const found = bot(id); return found ? botOwner(found) : null; },
@@ -48,6 +55,10 @@ export function createInternalTurnGate({ people, bot, body, readsRoom, web, onRe
       const undeclared = { error: `no route: ${method} ${path}`, code: "route_undeclared" as const };
       // The gate (route-gate.ts) has already refused these; said again, so no caller of this passes one by.
       if (!line || line.turn === "off") return undeclared;
+      // Security: its group knows only the kind and the state of that, so its words reach no room, bot or memory by a tool.
+      if (method !== "GET" && !CARRIES.test(path) && givesOut?.(capability.threadId) && !(path === "/api/internal/demands" && GIVES.has((await readBody() as { action?: unknown } | null)?.action))) {
+        return { error: "Not done: this conversation only says who in your group does it. Call demands with action assign, its id and to.", code: "gives_out" as const };
+      }
       const refused = ({ permission, reason }: TurnRefusal) => {
         onRefused?.(capability, permission, reason, `${method} ${line.path}`);
         return reason === "actor-lacks" && !body.contact?.(capability.threadId) && onlyOnWeb(capability.actor, permission)

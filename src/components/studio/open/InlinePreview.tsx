@@ -15,6 +15,9 @@ export function InlinePreview({ title, preview, error, sending, onApply, onCance
       if (lost && opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
+  // It grows when the answer comes, and its buttons are at the end.
+  const told = preview !== null;
+  useEffect(() => { if (told) own.current!.scrollIntoView?.({ block: "nearest" }); }, [told]);
   return <div ref={own} role="group" tabIndex={-1} aria-labelledby={name} aria-busy={sending || !preview} data-studio-inline-preview
     onKeyDown={(event) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
