@@ -8,6 +8,7 @@ import { CLOSED_KEPT_MS } from "./demands/store.ts";
 import { handoffLimits } from "./runtime/handoff-limits.ts";
 import { Runtime } from "./runtime/runtime.ts";
 import { importLegacyDelegations, importLegacyHandoffs, type LegacyThreadResolver } from "./runtime/import-legacy.ts";
+import { type Forget, openForget } from "./runtime/forget.ts";
 import { openRuntimeStore, type RuntimeStore } from "./runtime/store.ts";
 import { personOnly, requesterDecides, withDefault } from "./runtime/questions.ts";
 import { isStatusOnly, mayBeStatusOnly, statusReplyPrompt } from "./runtime/status-reply.ts";
@@ -159,6 +160,7 @@ const crossed = (asker: string, request: Assignment, here: boolean): string => h
 
 /** How often a request that joined another looks at it. */
 const JOIN_POLL_MS = 1_000;
+const SOURCE_DELETED = "The source conversation was deleted";
 const JOINED_NOTE = "Another teammate asked this a moment ago, so it was answered once, for both of you:";
 
 export class RuntimeCoordinator implements Coordinator {
@@ -166,6 +168,8 @@ export class RuntimeCoordinator implements Coordinator {
   private readonly handoffLimit: HandoffLimit | undefined;
   private readonly store: RuntimeStore;
   private readonly runtime: Runtime;
+  private readonly forget: Forget;
+  private readonly wrote: () => void;
   private readonly demands: DemandLifecycle | undefined;
   private readonly legacyFile: string | undefined;
   private readonly legacyDir: string | undefined;
@@ -191,6 +195,8 @@ export class RuntimeCoordinator implements Coordinator {
     this.log = options.log ?? ((line) => console.error("coordinator:", line));
     const store = openRuntimeStore(options.dataDir === ":memory:" ? ":memory:" : join(options.dataDir, "runtime.db"));
     this.store = options.wrote ? announcingWrites(store, options.wrote) : store;
+    this.forget = openForget(store);
+    this.wrote = options.wrote ?? (() => {});
     this.demands = options.demands?.(this.store);
     this.runtime = new Runtime(this.demands?.watch(this.store) ?? this.store, this.runner(), {
       clock: { now: () => this.now(), monotonic: () => performance.now() },
@@ -504,6 +510,25 @@ export class RuntimeCoordinator implements Coordinator {
     this.stopFor(reason, () => { for (const n of this.live()) if (this.direct(n, threadId)) this.runtime.cancel(n.id, reason, "stopped"); });
   }
 
+  stopWaitedFor(threadIds: readonly string[]): { botId: string; threadId: string }[] {
+    this.ready();
+    const gone = new Set(threadIds), live = this.forget.from(threadIds).filter(a => !isTerminal(a));
+    // Only what these conversations wait for ends with them: work that owes them no answer goes on (the user's decision
+    // of 2026-12-28). This is the one place that says so.
+    const waiting = live.filter(a => gone.has(a.assignee.destination.threadId));
+    this.stopFor(SOURCE_DELETED, () => { for (const a of waiting) this.runtime.cancel(a.id, SOURCE_DELETED, "stopped"); });
+    const stopped = live.filter(a => a.executions > 0 && !gone.has(a.assignee.destination.threadId) && this.store.get(a.id)?.status === "cancelled");
+    const places = new Map(stopped.map(({ assignee: { botId, destination: { threadId } } }) => [threadId, { botId, threadId }]));
+    return [...places.values()];
+  }
+
+  forgetThreads(threadIds: readonly string[]): { botId: string; threadId: string }[] {
+    const stopped = this.stopWaitedFor(threadIds);
+    this.forget.forget(threadIds, () => this.demands?.forgetThreads(threadIds));
+    this.wrote();
+    return stopped;
+  }
+
   /** With no reason given, the stop is the person's, unless it is part of a stop already under way: see stopFor. TURN_CUT,
    * a coordinated turn's own abort, is that stop too, and with none under way the system's cut. */
   stopAwaitingDirect(threadId: string, reason?: string, only?: (id: string) => boolean): void {
@@ -641,6 +666,7 @@ export class RuntimeCoordinator implements Coordinator {
     this.ready();
     this.pruneDaily();
     this.runtime.tick();
+    try { this.forget.sweep(this.now()); } catch (error) { this.log(`sweep failed: ${String(error)}`); }
   }
 
   pace(): "busy" | "parked" | "idle" {

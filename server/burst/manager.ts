@@ -222,6 +222,8 @@ export function createBurstManager(deps: BurstManagerDeps) {
   }
 
   function finish(burst: BurstRecord, done: BurstChild[], failed: BurstChild[], outcome: BurstTurnOutcome): void {
+    // Its conversation was deleted, and it with it.
+    if (!store.get(burst.id)) { stopIfIdle(); return; }
     // Settled whatever happens to the chat around it: a burst must never sit in "merging" and keep the timer alive.
     const current = store.update(burst.id, { phase: "done" }) ?? burst;
     try {
@@ -307,6 +309,13 @@ export function createBurstManager(deps: BurstManagerDeps) {
       for (const child of stopping) deps.stopChild(current, child);
       stopIfIdle();
       return card(draw(store.get(id) ?? current));
+    },
+    /** Before these conversations are deleted. Throws when their record cannot go. */
+    forgetThreads(threads: readonly string[]): void {
+      const going = store.startedIn(threads).map((burst) => ({ burst, running: store.childrenIn(burst.id, "running") }));
+      store.forgetThreads(threads);
+      for (const { burst, running } of going) for (const child of running) deps.stopChild(burst, child);
+      stopIfIdle();
     },
     /** Failed parts run again, and the result is merged again. */
     retryFailed(id: string): BurstCardData | BurstRefusal {

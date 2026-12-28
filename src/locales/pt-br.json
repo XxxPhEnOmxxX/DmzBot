@@ -931,6 +931,7 @@
   "notice.notNow": "Agora não",
   "notice.openFailed": "Não foi possível abrir seu navegador. Tente novamente.",
   "server.lightModel.fellBack": "O modelo mais leve {light} não estava disponível, então {own} responde no lugar dele.",
+  "server.teammates.sourceDeleted": "Parado: a conversa de onde veio este pedido foi apagada.",
   "server.teammates.sameRequest": "Outro colega fez esse pedido há pouco, então vamos usar aquela resposta, sem gerar uma segunda.",
   "server.questions.notAsked": "Pergunta não feita (Acesso total): {question}",
   "server.warmSummary.summarized": "Resumiu esta conversa enquanto ela estava sem atividade; as mensagens mais recentes continuam sem alterações",

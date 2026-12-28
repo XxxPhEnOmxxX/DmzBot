@@ -20,7 +20,7 @@ const TITLES: Partial<Record<DemandCause, ServerLineKey>> = {
   failure: "server.demands.raisedFailure", "no-answer": "server.demands.raisedNoAnswer", authorization: "server.demands.raisedPermission",
 };
 
-export function createDemandRaises(deps: DemandRaisesDeps, threadsOf: (demand: string) => string[]): Omit<EscalateDeps, "automationOf"> {
+export function createDemandRaises(deps: DemandRaisesDeps, writtenIn: (demand: string) => string[]): Omit<EscalateDeps, "automationOf"> {
   return {
     resourceOf(id) {
       const bot = deps.bot(id), found = bot?.unitId && !bot.defaultBot ? deps.resourceOf(bot.unitId) : null;
@@ -29,7 +29,7 @@ export function createDemandRaises(deps: DemandRaisesDeps, threadsOf: (demand: s
     },
     /** Privacy: with a conversation that cannot be read, nothing says the words are free of it, so they stay. */
     need({ id, owner, need }: Demand) {
-      const threads = threadsOf(id);
+      const threads = writtenIn(id);
       if (!need || threads.length === 0) return null;
       const known = deps.bot(owner!)?.soul ?? "";
       for (const thread of threads) { const seen = deps.seen(thread); if (!seen || mentionsKey(need, seen, known)) return null; }
