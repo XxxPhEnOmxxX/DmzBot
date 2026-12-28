@@ -148,9 +148,10 @@ export function createSupervisor(deps: SupervisorDeps) {
       if (attempt.closed) throw new Error("This connection is closed.");
       return use(...args);
     };
-    const secrets = vault.secretsOf(line.id), cursor = vault.cursorOf(line.id);
+    const secrets = vault.secretsOf(line.id), cursor = vault.cursorOf(line.id), address = vault.addressOf(line.id), known = address.read();
     const context: DriverContext = {
-      channel: { id: channel.id, kind: channel.kind, settings: channel.settings },
+      channel: { id: channel.id, kind: channel.kind, settings: channel.settings, ...(known === null ? {} : { address: known }) },
+      address: open(address.write),
       secrets: { read: open(secrets.read), write: open(secrets.write), clear: open(secrets.clear) },
       cursor: { read: open(cursor.read), write: open(cursor.write) },
       receive: async (message) => open(deps.receive)(line.id, message, { missed: attempt.onAt === null || message.at < attempt.onAt }),
@@ -233,6 +234,8 @@ export function createSupervisor(deps: SupervisorDeps) {
       });
     },
 
+    /** What its connection last said of its own address. */
+    addressOf: (id: string): string | null => vault.addressOf(id).read(),
     stateOf: (id: string): ConnectionState => lines.get(id)?.state ?? { is: "off" },
     pairingOf: (id: string, person: string): PairingStep => pairing.read(id, person),
     /** Null while it is not on. */

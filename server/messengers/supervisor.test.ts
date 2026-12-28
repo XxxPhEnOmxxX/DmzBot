@@ -238,6 +238,21 @@ describe("a service that refuses the account", () => {
     expect(f.opens.filter(({ channel }) => channel === "one")).toHaveLength(1);
   });
 
+  it("because another system reads its messages stays out through a restart, with that as the reason", async () => {
+    const f = fixture(), supervisor = f.make();
+    supervisor.start();
+    await pass();
+    f.service.service("one").refuse("in-use");
+    await pass(MINUTE);
+    expect(f.told).toEqual(["one in-use"]);
+    await supervisor.stop();
+    const again = f.make(), opened = f.opens.length;
+    again.start();
+    await pass(60 * MINUTE);
+    expect(again.stateOf("one")).toEqual({ is: "refused", why: "in-use" });
+    expect(f.opens.slice(opened).map(({ channel }) => channel)).toEqual(["two"]);
+  });
+
   it("is tried again when someone connects the channel, and the notice ends once it is on", async () => {
     const f = fixture(), supervisor = f.make(), service = f.service.service("one");
     supervisor.start();
@@ -295,6 +310,29 @@ describe("the credential", () => {
     await supervisor.connect("one", {});
     await pass();
     expect(token(f.contexts.at(-1)!)).toBe("t");
+  });
+
+  it("comes with the address the connection learnt: kept through a restart, never in the clear, and gone with the credential", async () => {
+    const f = fixture({ setup: [{ name: "token", secret: true }] }), supervisor = f.make();
+    supervisor.start();
+    await supervisor.connect("one", { token: "t" });
+    await pass();
+    expect(supervisor.addressOf("one")).toBeNull();
+    f.contexts.at(-1)!.address("https://chat.test/acme_bot");
+    expect([supervisor.addressOf("one"), supervisor.addressOf("two")]).toEqual(["https://chat.test/acme_bot", null]);
+    expect(Buffer.from(f.store.db.prepare("SELECT sealed FROM addresses").get()!.sealed as Uint8Array).includes("acme_bot")).toBe(false);
+    await supervisor.stop();
+    const again = f.make();
+    again.start();
+    await pass();
+    expect(again.addressOf("one")).toBe("https://chat.test/acme_bot");
+    const old = f.contexts.findLast(({ channel }) => channel.id === "one")!;
+    expect(old.channel.address).toBe("https://chat.test/acme_bot");
+    await again.connect("one", { token: "another" });
+    await pass();
+    expect(again.addressOf("one")).toBeNull();
+    expect(() => old.address("https://chat.test/acme_bot")).toThrow(/closed/);
+    expect(again.addressOf("one")).toBeNull();
   });
 
   it("is out of reach of a connection already closed", async () => {
