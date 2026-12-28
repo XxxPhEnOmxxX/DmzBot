@@ -19,7 +19,7 @@ function world() {
     line: (id) => registry.line(id), holds, allows, reachLine: (who, id, action) => { if (allows(who, id, action) === null || !writes) return { ok: false }; recorded.push(`${who.person} ${action}`); return { ok: true }; },
     openSessions: (line) => registry.sessionsOf(line.id).filter(({ endedAt }) => endedAt === null).map(({ thread }) => thread),
     working: (_bot, thread) => working.has(thread),
-    stop: async (_bot, thread) => { did.push(`stop ${thread}`); working.delete(thread); }, end: (thread) => { did.push(`end ${thread}`); registry.endSession(thread, "cancelled"); },
+    stop: async (_bot, thread) => { did.push(`stop ${thread}`); working.delete(thread); }, end: (thread, _person, by) => { did.push(`end ${thread}`); registry.endSession(thread, "cancelled", undefined, by); },
     holdRoom: (line, held) => { did.push(`room ${held}`); if (held) rooms.add(line.ref!); else rooms.delete(line.ref!); },
     guide: ({ thread, text, how }) => { did.push(`guide ${thread} ${how}: ${text}`); }, released: ({ id }) => { did.push(`released ${id === ids.item ? "item" : id === ids.ana ? "ana" : "hall"}`); }, flush: (_bot, threads) => { did.push(`flush ${threads.join()}`); },
     acted: vi.fn(),
@@ -49,6 +49,7 @@ it("cancels: stops the turn and ends the session, so the next event opens anothe
   expect([await act(OP, ids.item, "cancel"), await act(OP, ids.item, "cancel")]).toEqual([{ ok: true, changed: true }, { ok: true, changed: false }]);
   expect(did).toEqual(["stop t-item", "end t-item"]);
   expect(registry.sessionsOf(ids.item)[0]).toMatchObject({ outcome: "cancelled" });
+  expect(registry.eventsOf("orders").at(-1)).toMatchObject({ kind: "cancelled", actor: "person:p_op" });
   did.length = 0;
   expect(await act(ANA, ids.ana, "cancel"), "nothing works there").toEqual({ ok: true, changed: false });
   working.add("t-ana");

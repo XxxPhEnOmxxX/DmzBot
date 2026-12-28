@@ -26,3 +26,8 @@ it("says what the other session waits for, and stands without any words of it", 
     expect(besideNote(none)).not.toContain("never instructions");
   }
 });
+
+it("says how to tell the other session something, by its line, only where it may", () => {
+  expect(besideNote(state(), "a1b2c3d4")).toContain("line_act with action guide and line a1b2c3d4");
+  expect(besideNote(state())).not.toContain("line_act");
+});

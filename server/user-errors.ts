@@ -172,6 +172,7 @@ export const USER_ERROR = {
   "serverError.lines.noSession": "This work has ended, so there is no conversation to guide the bot in. What arrives next opens another.",
   "serverError.lines.room": "In a room, write to the bot in the room itself.",
   "serverError.lines.taken": "{person} is already answering in this conversation. Ask them to give it back first.",
+  "serverError.lines.badWindow": "This period can't be shown. Reload the page and try again.",
   "serverError.lines.unreadable": "The work of this bot can't be read right now. Ask whoever manages the server to look at its log.",
   "serverError.demands.missing": "There is no such work here.",
   "serverError.demands.notYours": "You can see where this stands, but changing it is for someone else.",

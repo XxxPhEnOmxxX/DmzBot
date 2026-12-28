@@ -198,6 +198,8 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET", "PUT"], "/api/bots/:id/operators"),
   // Whoever reaches no line is answered 404 by the route, which asks each time (work-lines/access.ts).
   base(["GET"], "/api/bots/:id/lines"),
+  // For the bot's operators and who manages it; the route answers 404 to anyone else.
+  base(["GET"], "/api/bots/:id/lines/counts"),
   base(["GET"], "/api/bots/:id/lines/:id"),
   base(["POST"], "/api/bots/:id/lines/:id/actions"),
   // What is owed: the route answers 404 to who may not know of it, and asks each time (demands/view.ts, demands/commands.ts).
