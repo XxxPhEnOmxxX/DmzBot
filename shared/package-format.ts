@@ -363,8 +363,7 @@ const agentSchema = z.object({
   /** Tool groups the bot has switched off. It only narrows what the bot is shown; a group this app doesn't know is dropped. */
   tools: z.object({
     off: z.array(z.string({ error: "must be text" }).max(40)).max(20).transform((groups) => [...new Set(groups.filter(isToolGroup))]),
-  }).optional(),
-  limits: packageLimitsSchema.optional(),
+  }).optional(), limits: packageLimitsSchema.optional(),
 });
 
 const routineSchema = z.object({
