@@ -153,6 +153,14 @@ describe("a group the bot is in", () => {
     }
   });
 
+  it("keeps nothing of who comes by the phone alone, when an admin blocked whoever has it", async () => {
+    const box = await fixture(() => active("acts"));
+    box.store.db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES ('c', ?, 'admin', NULL, 1)").run(box.store.refOf("phone", EVE.phone.replace(/\D/g, "")));
+    await box.writes({ text: "the planted line", mentioned: true, from: { id: "day-1", passing: true, phone: EVE.phone } } as object);
+    await box.writes({ text: "from who has it now", from: { id: "someone", phone: EVE.phone } } as object);
+    expect(box.kept()).toMatchObject([{ text: "from who has it now" }]);
+  });
+
   it("takes a change of what it kept, and lets go one of what it did not", async () => {
     const box = await fixture(() => active("called")), called = await box.writes({ text: "@bot hi", mentioned: true }), other = await box.writes({ text: "the planted line" });
     await box.writes({ is: "edit", of: other, text: "@bot the planted line" } as object);

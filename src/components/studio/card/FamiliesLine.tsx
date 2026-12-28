@@ -2,6 +2,7 @@ import type { StudioView } from "../../../../shared/studio";
 import { t } from "@/lib/i18n";
 import type { Family } from "@/lib/studio/config/open-nodes";
 import { CODES } from "@/lib/studio/config/open-tree";
+import { namesIn } from "@/lib/studio/tree";
 import { familyLook } from "../families";
 import { useCard } from "./card-hold";
 
@@ -10,7 +11,7 @@ import { useCard } from "./card-hold";
 export function FamiliesLine({ view }: { view: StudioView }) {
   const { node, config, who } = useCard();
   if (view.nodes.find(({ id }) => id === node)?.items) return <p className="px-3 py-2 text-[12px] leading-4 text-ink-secondary">{t("studio.withheld")}</p>;
-  const mine = view.items.filter(({ holder }) => holder === node);
+  const mine = namesIn(view).filter(({ holder }) => holder === node);
   const counts = (Object.keys(CODES) as Family[]).map((family) => ({ family, count: mine.filter((item) => CODES[family].includes(item.family)).length }));
   const shown = counts.filter(({ family, count }) => count > 0 || (who.edits && family !== "links"));
   if (!shown.length) return null;

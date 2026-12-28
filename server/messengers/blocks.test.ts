@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { asksToReturn, asksToStop, createBlocks, reachOf, wishOf } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
+import type { Incoming, Sender } from "./driver.ts";
 import { sealSender } from "./sender.ts";
+import { createWho } from "./who.ts";
 
 const ends: (() => void)[] = [];
 afterEach(() => { for (const end of ends.splice(0)) end(); });
@@ -81,6 +83,66 @@ describe("a block", () => {
     const { block, unblock, rows, stops } = fixture();
     expect([block("b", "lia", "admin", "p_admin"), block("b", "lia", "asked", null), block("a", "gone", "asked", null), unblock("b", "lia", "admin"), unblock("b", "lia", "asked")]).toEqual([false, false, false, false, false]);
     expect([rows(), stops()]).toEqual([[], []]);
+  });
+});
+
+describe("an admin's block of someone the service does not always name", () => {
+  const PHONE = "+5511987654321", DAY = { id: "day-1", passing: true as const, phone: PHONE }, NAMED = { id: "7001", phone: PHONE, aliases: ["day-1"] };
+  function world() {
+    const all = fixture(), { store } = all, who = createWho({ store, spaceOf: () => "space", personOf: () => null });
+    /** They write; says whose contact it is. */
+    const writes = (from: Sender) => {
+      const talk = who.conversationOf("a", { is: "message", id: "m", at: 5, conversation: { id: `v/${from.id}`, kind: "direct" }, from, text: "x" } as Incoming);
+      const contact = String(store.db.prepare("SELECT contact FROM conversations WHERE id = ?").get(talk)!.contact);
+      all.seen("a", contact);
+      return contact;
+    };
+    return { ...all, writes, stopped: (contact: string) => all.standing("a", contact).admin };
+  }
+
+  it("made while they went by the id of the day, holds once the service names them", () => {
+    const { block, writes, stopped } = world();
+    block("a", writes(DAY), "admin", "p_admin");
+    expect(stopped(writes(NAMED))).toBe(true);
+    expect(stopped(writes({ id: "7001", phone: "+5511900000009" })), "and by a new phone").toBe(true);
+  });
+
+  it("holds when they come back by the phone alone, on that day and on another", () => {
+    const { block, writes, stopped } = world();
+    block("a", writes(NAMED), "admin", "p_admin");
+    expect(stopped(writes(DAY))).toBe(true);
+    expect(stopped(writes({ ...DAY, id: "day-2" }))).toBe(true);
+    expect(stopped(writes({ ...DAY, id: "day-3", phone: "+5511900000009" })), "another phone is somebody else").toBe(false);
+  });
+
+  it("holds by a phone learned after it was made", () => {
+    const { block, writes, stopped } = world();
+    block("a", writes({ id: "7001" }), "admin", "p_admin");
+    writes(NAMED);
+    expect(stopped(writes(DAY))).toBe(true);
+  });
+
+  it("is not of someone else the service names, who has that phone now, not even after they came by it alone", () => {
+    const { block, writes, stopped } = world();
+    block("a", writes(NAMED), "admin", "p_admin");
+    writes({ ...DAY, id: "day-2" });
+    expect(stopped(writes({ id: "8002", phone: PHONE, aliases: ["day-2"] }))).toBe(false);
+  });
+
+  it("lifted, holds by nothing they were known by, and does not come back when they join again", () => {
+    const { block, unblock, writes, stopped } = world();
+    block("a", writes(DAY), "admin", "p_admin");
+    const named = writes(NAMED);
+    expect(unblock("a", named, "admin")).toBe(true);
+    expect(stopped(writes(DAY))).toBe(false);
+    expect(stopped(writes(NAMED))).toBe(false);
+  });
+
+  it("says the same of who has no contact there", () => {
+    const { block, about, writes, store } = world();
+    block("a", writes(NAMED), "admin", "p_admin");
+    const nobody = store.refOf("space", "day-9");
+    expect([about("a", nobody, PHONE, true).admin, about("a", nobody, PHONE).admin]).toEqual([true, false]);
   });
 });
 
