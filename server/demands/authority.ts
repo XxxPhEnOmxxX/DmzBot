@@ -38,7 +38,7 @@ export function opensCard({ cls, tool, server }: Pick<ActionAsk, "cls" | "tool" 
 }
 
 export interface DemandAuthorityDeps {
-  life(): Pick<DemandLifecycle, "demands" | "demandsOfTurn" | "owed" | "askedYes" | "needsPerson" | "authorized"> | undefined;
+  life(): Pick<DemandLifecycle, "demands" | "demandsOfTurn" | "owed" | "askedYes" | "needsPerson" | "authorized" | "wordsLost"> | undefined;
   /** The first execution of the tree this one is in. */
   rootOf(run: string): string | undefined;
   /** The channel or automation that a line of work is of. */
@@ -49,8 +49,9 @@ export interface DemandAuthorityDeps {
   /** The person it is for has an account and still reaches the bot, or the room. */
   may(demand: Demand): boolean;
   where(turn: TurnRef): CardRules;
-  /** Tells the conversation what waits. */
-  show(turn: TurnRef, what: string): void;
+  /** Tells the conversation what waits. `unknown`: only because nothing tells what was read before a conversation of it was
+   * started fresh or deleted. */
+  show(turn: TurnRef, what: string, unknown: boolean): void;
   mandates: Pick<MandateHost, "pendings" | "answer" | "told" | "onSettled">;
 }
 
@@ -79,13 +80,18 @@ export function createDemandAuthority(deps: DemandAuthorityDeps) {
     if (!deps.woken(turn.threadId, turn.generation)) return undefined;
     const life = deps.life(), all = (life?.demandsOfTurn(turn.threadId) ?? []).filter((id) => get(id)?.owner === turn.botId), ids = life?.owed(all) ?? [];
     const demand = ids[0] === undefined ? undefined : get(ids[0]);
+    let unknown = false;
     return {
       ids, person: demand?.person ?? null,
       stands: () => demand !== undefined && deps.may(demand),
-      opensCard: (action) => opensCard(action, deps.where(turn)),
+      opensCard(action) {
+        const where = deps.where(turn), opens = opensCard(action, where);
+        unknown = opens && !opensCard(action, { ...where, outside: false }) && ids.some((id) => life!.wordsLost(id));
+        return opens;
+      },
       held(held, person, tool, target) {
         life?.askedYes(held, person);
-        deps.show(turn, target ? `${tool} (${target})` : tool);
+        deps.show(turn, target ? `${tool} (${target})` : tool, unknown);
       },
       needsPerson: () => { life?.needsPerson(ids); },
       closed: (id) => { const one = get(id); return !one || isClosed(one.status); },

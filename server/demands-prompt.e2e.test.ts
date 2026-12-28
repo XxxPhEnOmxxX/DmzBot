@@ -38,6 +38,13 @@ async function say(cookie: string, threadId: string, text: string) {
   };
   return { demands, told: `${turn.systemPrompt}${JSON.stringify(turn.prompt)}`, tools: agentsToolList(env).available.map(({ name }) => name) };
 }
+const prompts = () => new Set(dumps().map(({ prompt }) => JSON.stringify(prompt)));
+/** The turn it was woken for, among those begun since `before`: an earlier one may tell of older wakes in its own prompt. */
+const wokenFor = (title: string, before: ReadonlySet<string>) => until(() => {
+  const found = dumps().findLast(({ prompt }) => { const text = JSON.stringify(prompt); return !before.has(text) && text.includes("DmzBot woke you") && text.includes(title); });
+  expect(found, `not woken for ${title}`).toBeDefined();
+  return found!;
+});
 const done = async () => { finish(true); await idle(); finish(false); };
 
 beforeAll(async () => {
@@ -124,12 +131,36 @@ it("wakes the bot as if it had read outside when the conversation that changed t
     await done();
     if (then === "is deleted") await ok(op, "DELETE", `/api/bots/${bot}/tasks/${thread}`);
     if (then === "is started fresh") await ok(op, "POST", `/api/bots/${bot}/start-fresh`, { threadId: thread });
-    const { version } = await detail(made.id);
+    const { version } = await detail(made.id), before = prompts();
     await ok(ana, "POST", `/api/demands/${made.id}/actions`, { action: "update", version, urgent: true });
-    const woken = await until(() => { const found = dumps().findLast((one) => { const text = JSON.stringify(one.prompt); return text.includes("DmzBot woke you") && text.includes(title); }); expect(found, `not woken for ${title}`).toBeDefined(); return found!; });
+    const woken = await wokenFor(title, before);
     const where = woken.mcpConfig!.mcpServers.agents!.env.DMZ_THREAD_ID!;
     expect([then, reads(where)]).toEqual([then, then === "stays" ? [] : ["unknown"]]);
     await done();
     await ok(ana, "POST", `/api/bots/${bot}/start-fresh`, { threadId: where });
+  }
+}, 240_000);
+
+it("goes on in its own conversation as if it had read outside once that was started fresh, and says why it asks", async () => {
+  const marks = join(server.dumpPath, "..", "turn-taint.json");
+  const reads = (thread: string) => existsSync(marks) ? (JSON.parse(readFileSync(marks, "utf8")) as { threads: Record<string, { kind: string }[]> }).threads[thread]?.map(({ kind }) => kind) ?? [] : [];
+  const WHY = "what was read before";
+  for (const [fresh, title] of [[false, "Water the ferns"], [true, "Water the cacti"]] as const) {
+    const thread = (await ok(ana, "POST", `/api/bots/${bot}/tasks`, { title: "Plants" })).task.threadId as string;
+    const turn = await say(ana, thread, title);
+    expect(await turn.demands({ action: "update", need: "the day", check: "tomorrow" })).toMatchObject({ status: 200 });
+    await done();
+    const open = (await mine()).find((one) => one.title.includes(title))!;
+    if (fresh) await ok(ana, "POST", `/api/bots/${bot}/start-fresh`, { threadId: thread });
+    const before = prompts();
+    await ok(ana, "POST", `/api/demands/${open.id}/actions`, { action: "update", version: (await detail(open.id)).version, urgent: true });
+    const woken = await wokenFor(title, before);
+    const env = woken.mcpConfig!.mcpServers.agents!.env;
+    expect(env.DMZ_THREAD_ID).toBe(thread);
+    expect([fresh, reads(thread)]).toEqual([fresh, fresh ? ["unknown"] : []]);
+    const noted = await fetch(`${env.DMZ_HARNESS_URL}/api/internal/memory/log`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ fromBotId: bot, fromThreadId: thread, text: "Watered" }) });
+    expect([fresh, noted.ok]).toEqual([fresh, !fresh]);
+    expect(JSON.stringify(await ok(ana, "GET", `/api/threads/${thread}/messages?limit=100`)).includes(WHY)).toBe(fresh);
+    await done();
   }
 }, 240_000);
