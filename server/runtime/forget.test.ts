@@ -15,13 +15,13 @@ let dir = "", at = 1_800_000_000_000, open: RuntimeCoordinator[] = [];
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "dmz-forget-")); at = 1_800_000_000_000; });
 afterEach(() => { for (const one of open.splice(0)) one.close(); removeTempDir(dir); });
 
-function server() {
-  const held = new Map<string, (result: HostTurnResult) => void>(), runs: HandoffView[] = [];
+function server(isBusy: (threadId: string) => boolean = () => false) {
+  const held = new Map<string, (result: HostTurnResult) => void>(), runs: HandoffView[] = [], told: string[] = [];
   const host: CoordinatorHost = {
-    validate: () => undefined, busy: () => false, park: () => {}, report: () => {}, changed: () => {}, levelOf: () => ({ level: "ask" }), leadOf: () => false,
+    validate: () => undefined, busy: (threadId: string) => isBusy(threadId), park: () => {}, report: () => {}, changed: () => {}, levelOf: () => ({ level: "ask" }), leadOf: () => false,
     names: (node, parent) => ({ requester: parent?.botId ?? "Marina", assignee: node.botId, person: "Marina" }),
-    run: (node, _resumed, signal) => {
-      runs.push(node);
+    run: (node, _resumed, signal, { text }) => {
+      runs.push(node); told.push(text);
       return new Promise((resolve) => { held.set(node.id, resolve); signal.addEventListener("abort", () => { resolve({ ok: false, text: "stopped" }); }, { once: true }); });
     },
   };
@@ -30,7 +30,7 @@ function server() {
   } as unknown as Parameters<typeof openDemandLifecycle>[1]) });
   open.push(coordinator);
   const settle = async (id: string, result: HostTurnResult) => { held.get(id)!(result); await flush(); coordinator.tick(); };
-  return { coordinator, runs, settle };
+  return { coordinator, runs, told, settle };
 }
 type Server = ReturnType<typeof server>;
 
@@ -87,8 +87,12 @@ it("cancels what is still in line in a room's conversation", () => {
   const { node } = one.coordinator.enqueue({ botId: "chief", threadId: "other" }, "turn-1", undefined, room, SECRET, { rework: false });
   one.coordinator.forgetThreads([GONE]);
   one.coordinator.tick();
-  expect([one.runs, one.coordinator.node(node.id)]).toEqual([[], undefined]);
-  expect(one.coordinator.node("turn-1"), "the request it was for stays").toBeDefined();
+  expect([one.runs, one.coordinator.node(node.id)?.status]).toEqual([[], "cancelled"]);
+  expect(left(GONE), "who asked is still at it, and hears of it").toEqual([]);
+  one.coordinator.endTurn("turn-1", { ok: false, text: "" });
+  one.coordinator.stopAwaitingDirect("other");
+  one.coordinator.tick();
+  expect(one.coordinator.node(node.id)).toBeUndefined();
   expect(nothing(one)).toEqual([]);
 });
 
@@ -151,4 +155,87 @@ it("keeps every record when it cannot forget them all", () => {
   db.close();
   one.coordinator.forgetThreads([GONE]);
   expect(left(GONE)).toEqual([]);
+});
+
+const asker = { botId: "chief", threadId: "asker" };
+/** Someone else's conversation asks for work, and waits; `more`, of another bot as well. */
+function asked(one: Server, more = false): string {
+  one.coordinator.beginTurn({ id: "turn-1", address: asker, brief: "Go", level: "ask", origin: { kind: "user", request: "Go" } });
+  const { node } = one.coordinator.enqueue(asker, "turn-1", undefined, builder, SECRET, { rework: false, reply: "resume" } as never);
+  if (more) one.coordinator.enqueue(asker, "turn-1", undefined, { botId: "other", threadId: "other-work" }, "Look too", { rework: false, reply: "resume" } as never);
+  return node.id;
+}
+const ends = (one: Server) => { one.coordinator.endTurn("turn-1", { ok: true, text: "Asked" }); };
+const rows = (text: string) => left(text).filter((place) => !place.startsWith("runtime.db"));
+
+it.each(["waits", "is still in its own turn", "waits, with someone else's turn in its conversation"])("tells who asked that the conversation doing the work was deleted, when it %s", async (how) => {
+  let taken = false;
+  const one = server((thread) => taken && thread === "asker");
+  asked(one);
+  if (how !== "is still in its own turn") ends(one);
+  one.coordinator.tick();
+  taken = how.includes("someone else");
+  one.coordinator.forgetThreads([WORK]);
+  if (how === "is still in its own turn") ends(one);
+  if (taken) expect(rows(WORK), "of which conversation is not kept").toEqual([]);
+  taken = false;
+  await flush();
+  one.coordinator.tick();
+  const again = one.runs.filter((run) => run.threadId === "asker");
+  expect(again.map((run) => run.id)).toEqual(["turn-1"]);
+  expect(one.told.at(-1)).toMatch(/was deleted/);
+  await one.settle("turn-1", { ok: true, text: "Then I did it myself" });
+  one.coordinator.tick();
+  expect(rows(SECRET).filter((place) => !place.startsWith("demand")), "and it goes with the request it was for").toEqual([]);
+});
+
+it("tells who asked for no answer nothing, and lets go of it when they end", async () => {
+  const one = server();
+  one.coordinator.beginTurn({ id: "turn-1", address: asker, brief: "Go", level: "ask", origin: { kind: "user", request: "Go" } });
+  const { node } = one.coordinator.enqueue(asker, "turn-1", undefined, builder, SECRET, { rework: false, reply: "none" } as never);
+  one.coordinator.forgetThreads([WORK]);
+  expect(one.coordinator.node(node.id)?.status).toBe("cancelled");
+  ends(one);
+  await flush();
+  one.coordinator.tick();
+  expect([one.runs, one.coordinator.node(node.id)]).toEqual([[], undefined]);
+});
+
+it("keeps nothing of an answer already given, for who still waits for others", async () => {
+  const one = server(), id = asked(one, true);
+  ends(one);
+  one.coordinator.tick();
+  await one.settle(id, { ok: true, text: "It is in the blue box" });
+  one.coordinator.forgetThreads([WORK]);
+  expect([...left("blue box"), ...rows(WORK)]).toEqual([]);
+  expect(one.runs.filter((run) => run.threadId === "asker"), "the other still works").toEqual([]);
+  one.coordinator.forgetThreads(["other-work"]);
+  await flush();
+  one.coordinator.tick();
+  expect(one.runs.filter((run) => run.threadId === "asker").map((run) => run.id)).toEqual(["turn-1"]);
+});
+
+it("lets go of it when the conversation of who asked is deleted as well", () => {
+  const one = server((thread) => thread === "asker");
+  asked(one);
+  ends(one);
+  one.coordinator.forgetThreads([WORK]);
+  expect(rows(SECRET), "it waits its turn").toContain("assignments.json");
+  one.coordinator.forgetThreads(["asker"]);
+  expect([...left(SECRET), ...left(WORK), ...left("asker")]).toEqual([]);
+});
+
+it("lets go of it at the start, when who waited is no longer there", () => {
+  const before = server((thread) => thread === "asker"), id = asked(before);
+  ends(before);
+  before.coordinator.forgetThreads([WORK]);
+  expect(before.coordinator.node(id)?.status).toBe("cancelled");
+  before.coordinator.close();
+  const db = new DatabaseSync(join(dir, "runtime.db"));
+  db.exec("DELETE FROM assignments WHERE id = 'turn-1'");
+  db.close();
+  const after = server();
+  after.coordinator.tick();
+  expect(after.coordinator.node(id)).toBeUndefined();
+  expect(rows(SECRET).filter((place) => !place.startsWith("demand"))).toEqual([]);
 });
