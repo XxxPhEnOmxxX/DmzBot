@@ -241,6 +241,17 @@ Nenhum campo leva conteúdo de conversa, chave ou endereço completo. Quem grava
 
 Vale a partir da entrega que a implementa: P12 da 97.
 
+## Emenda de 2026-12-28: demanda sem pessoa
+
+**Motivo.** Um bot acordado para uma demanda sem pessoa e sem automação rodava comandos em acesso total, ou com o comando em “sempre permitir”, sem ninguém ter autorizado.
+
+**Decisão do usuário.** Em 2026-12-28, “Todas recomendações”, relatado pelo Chefe. Ver o [registro](../../changes/registro/2026-12-27-81.md).
+
+1. **Só o mandato autoriza.** Sem pessoa e sem automação não há mandato, então a ação é recusada. O nível do bot e o que ele sempre pode não contam. Vale também quando a pessoa da demanda não alcança mais o bot.
+2. **Herança.** A demanda que um bot abre no turno de uma automação guarda qual é, e responde ao mandato dela, conferido a cada ação. Só o servidor grava isso, na criação. Se turnos de automações diferentes, ou de nenhuma, correm na mesma conversa, não há herança. O agente de fora não passa a autoridade dele adiante.
+3. **Aviso.** Quem responde pelo grupo, ou o dono do bot sem grupo, recebe um aviso na caixa de entrada, uma vez por demanda, sem o texto dela.
+4. **Sem mandato novo.** Grupo e bot não ganham mandato próprio.
+
 ## Decisões do usuário
 
 Em 2026-12-24, depois de ler a lista de perguntas: “Prossiga com as recomendações” (repassado pelo orquestrador). Valem na opção recomendada a Q706, a Q707, a Q713, a Q715, a Q719, a Q768, a Q771, a Q774 a Q777 e a Q787 (opção a, com `mandate.own`). Do mesmo dia: a web serve para visualizar como a estrutura de agentes funciona e para configurá-la; a conexão com o agente de outra pessoa é só pelo agente (2026-12-13-14).

@@ -270,3 +270,15 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Demanda que correu em duas conversas e perdeu uma** guarda, em `demand_heard`, que uma se foi, sem dizer qual.
 - **O pedido de sim diz o motivo** quando só pede por isso (`server.demands.waitsForYesUnknown`).
 - **A pergunta é uma consulta às mensagens salvas** (`startedFreshSince`), pelo índice da conversa: carregar as mensagens a cada turno manteria na memória toda conversa por onde uma demanda passou.
+
+## Demanda sem pessoa: só com mandato (2026-12-28)
+
+Decisão do usuário, trazida pelo Chefe (“Todas recomendações”); condição para ligar `features.singleLine`.
+
+- **Onde vazava:** todo turno acordado ia primeiro ao nível do bot e ao que ele sempre pode; o mandato só era perguntado no lugar do cartão. Sem pessoa, ou com pessoa que não alcança mais o bot, agora o mandato vem antes (`mandate-requests.ts`, `answers`).
+- **Herança:** `Demand.automation`, gravado só na criação, por `cameFrom`. Medido em servidor real: demanda aberta em turno de rotina já herdava, pela origem; em turno de canal não herdava, e com a regra nova seria recusada mesmo com mandato livre. Trabalho repassado por canal ou rotina também segue o mandato.
+- **Agente de fora** não passa autoridade adiante, como antes.
+- **Aviso:** quem responde pelo grupo da demanda, ou do bot; sem grupo, o dono do bot. Não vai à pessoa do bot de recurso, se for outra. Uma vez por demanda, também depois de reinício.
+- **Sessão do líder:** não tem pessoa, então em acesso total os quatro pedidos que passavam agora são recusados. Tirar as ferramentas do motor (A) continua por fazer.
+- **Limite que já existia:** num trabalho repassado a partir de um canal, o bot não consegue abrir demanda (`missing`), porque aquela conversa não tem linha. Não mexido.
+- **Recusa de automação em turno acordado** avisa o responsável a cada turno, e não uma vez: turno acordado não tem execução. Já era assim nas demandas de rotina; agora vale também para as herdadas de canal.

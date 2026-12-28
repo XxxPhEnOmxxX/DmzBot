@@ -9967,6 +9967,7 @@
   "server.demands.raisedNoAnswer": "{bot} needs help: nobody answered it",
   "server.demands.raisedPermission": "{bot} needs help: it is waiting for a permission",
   "server.demands.raisedStopped": "{bot} needs help: its work stopped",
+  "server.demands.aloneNotice": "{name} was woken for work with no person behind it and tried something only an automation's mandate can allow, so it was not done. It goes on with the rest.",
   "server.demands.waitsForYes": "Waiting for a yes: {what}",
   "server.demands.waitsForYesUnknown": "Waiting for a yes: {what}. A conversation of this was started fresh or deleted, so I can't tell what was read before.",
   "server.automations.mandate.nothing": "nothing beyond reading and replying",
