@@ -9,6 +9,7 @@ import { z } from "zod";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { computerPrompt, SIGN_IN_PROMPT } from "./system-prompt.ts";
+import { userError } from "./user-errors.ts";
 import { api, BASE, boatPromptBodies, drainSharedServer, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, home, managedBoatNameForFixture, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
 import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
@@ -59,7 +60,7 @@ describe("harness HTTP API", () => {
     { mode: "batch", sizes: [4 * 1024 ** 3, 4 * 1024 ** 3 + 1], message: "Uploads are limited to 8 GiB per batch.", status: 200 },
     { mode: "changed", sizes: [1024], message: expect.stringContaining("changed while staging"), status: 200 },
     { mode: "stop", sizes: [1024], message: expect.stringContaining("turn has already ended"), status: 401 },
-    { mode: "disk", sizes: [1024], message: expect.stringMatching(/ENOTDIR|EEXIST/), status: 500 },
+    { mode: "disk", sizes: [1024], message: "", status: 500 },
   ])("returns the correct browser upload result for $mode", async ({ mode, sizes, message, status }) => {
     const bot = (await api("POST", "/api/bots")).body.bot;
     const gate = join(home, "browser-upload-read-gate");
@@ -109,8 +110,9 @@ describe("harness HTTP API", () => {
       }
       const response = await pending;
       const body = await response.json();
+      // A failure nobody planned answers this sentence alone: neither the folder nor the system's code leaves the server log.
       expect({ status: response.status, body }).toEqual({
-        status, body: status === 200 ? { result: { isError: true, content: [{ type: "text", text: message }] } } : { error: message },
+        status, body: mode === "disk" ? userError("serverError.server.unexpected") : status === 200 ? { result: { isError: true, content: [{ type: "text", text: message }] } } : { error: message },
       });
       // A refused upload read nothing; a browser call that is answered marks the conversation (2026-12-13-13). The call is a
       // script with no step, which starts no real browser: any page tool would start Chrome and hold this file for long.
