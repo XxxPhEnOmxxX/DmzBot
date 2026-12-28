@@ -1,5 +1,5 @@
 // A deleted conversation leaves nothing of itself in the record of what ran: runtime.db keeps neither its words nor its id,
-// in any table, nor in the bytes of the file and its journal.
+// in any table, nor in the bytes of the file and its journal; nor does messages.db, once its search let the words go.
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -59,12 +59,17 @@ it("leaves nothing of a deleted conversation in runtime.db, and tells the bot wh
 
     writeFileSync(join(dataDir, "room-plan.json"), JSON.stringify({ [chief.id]: { gateFile: join(dataDir, "own-ready"), reply: "Done" } }));
     const busy = (await api(`/api/bots/${chief.id}/tasks`, { title: "Busy" })).task.threadId as string;
-    await cli("send", "--bot", chief.id, "--task", busy, "--text", "Take your time");
+    await cli("send", "--bot", chief.id, "--task", busy, "--text", "Take your qzxamaranth time");
     await expect.poll(async () => (await bot(chief.id)).tasks.find((task: any) => task.threadId === busy)?.busy, { timeout: 30_000 }).toBe(true);
     expect(await remove(busy), "a turn of its own still runs").toBe(409);
     expect(rowsOf(busy)).toContain("assignments.assignee_thread_id");
     writeFileSync(join(dataDir, "own-ready"), "");
     await expect.poll(async () => (await bot(chief.id)).tasks.find((task: any) => task.threadId === busy)?.busy ?? false, { timeout: 30_000 }).toBe(false);
+
+    expect(whereIs(dataDir, "messages.db", "amaranth")).toContain("messages.json");
+    expect(await remove(busy)).toBe(200);
+    await expect.poll(() => whereIs(dataDir, "messages.db", "amaranth"), { timeout: 20_000 }).toEqual([]);
+    expect([...whereIs(dataDir, "messages.db", busy), ...whereIs(dataDir, "runtime.db", "amaranth")]).toEqual([]);
 
     plan("resume");
     const waited = await ask();
