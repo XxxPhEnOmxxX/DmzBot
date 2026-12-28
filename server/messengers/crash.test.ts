@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MessengerPermission } from "../../shared/messengers.ts";
 import type { MessengerChannel, MessengerLink } from "../identity/messengers.ts";
 import "../server-line-packs.ts";
+import { createBlocks } from "./blocks.ts";
 import { openMessengers, type MessengerDb } from "./db.ts";
 import type { MessengerDriver } from "./driver.ts";
 import { createSimulated } from "./drivers/simulated.ts";
@@ -65,8 +66,8 @@ function world(can: (typeof PROFILES)[keyof typeof PROFILES]) {
   const channel = { id: CHANNEL, kind: driver.kind, settings: {}, on: true };
 
   const start = (death: Death | null) => {
-    const opened = openMessengers(dir), { store, life, alive } = mortal(opened, death), serving = () => ({ space: "one", can });
-    const gate = createGate({ store, service: serving, messengers: { channel: () => channel as unknown as MessengerChannel, linkFor: () => link }, personOf: () => null, accountBefore: () => false });
+    const opened = openMessengers(dir), { store, life, alive } = mortal(opened, death), serving = () => ({ space: "one", can }), blocks = createBlocks(store, () => "org/simulated");
+    const gate = createGate({ store, blocks, service: serving, messengers: { channel: () => channel as unknown as MessengerChannel, linkFor: () => link }, personOf: () => null, accountBefore: () => false });
     const outbox = createOutbox({
       store, gate, service: serving, connectionOf: (id) => supervisor.connectionOf(id), signatureOf: () => null, webOf: () => null, language: () => "en", log: () => {},
       fileOf: () => async function* () { yield Buffer.from("bytes"); },
@@ -81,7 +82,7 @@ function world(can: (typeof PROFILES)[keyof typeof PROFILES]) {
       }
     };
     const intake = createIntake({
-      store, service: serving, attends: () => ({ bot: BOT, link: "l1", by: "default", as: "contact" }), brought: () => null, waitsForYes: () => false, askAgain: () => null, ended: async () => { alive(); }, personOf: () => null,
+      store, blocks, service: serving, attends: () => ({ bot: BOT, link: "l1", by: "default", as: "contact" }), brought: () => null, waitsForYes: () => false, askAgain: () => null, ended: async () => { alive(); }, personOf: () => null,
       deliver: async ({ conversation, messages }) => {
         alive();
         reachesOut();
@@ -143,7 +144,7 @@ async function day(can: Parameters<typeof world>[0], death: Death | null) {
     }
     await goesOn(10 * MINUTE);
     const waiting = run.rows("SELECT 1 FROM inbox WHERE sealed IS NOT NULL UNION ALL SELECT 1 FROM outbox WHERE sealed IS NOT NULL").length;
-    return { life, waiting, heard: [...made.heard.values()], sent: made.service.sent().map(({ text, media }) => media ? `file ${media.name}` : text!), blocks: run.rows("SELECT 1 FROM blocks").length, outcomes: made.outcomes };
+    return { life, waiting, heard: [...made.heard.values()], sent: made.service.sent().map(({ text, media }) => media ? `file ${media.name}` : text!), stops: run.rows("SELECT 1 FROM stops").length, outcomes: made.outcomes };
   } finally { await run.stop(); made.remove(); }
 }
 
@@ -152,7 +153,7 @@ const { free, replies } = PROFILES;
 /** They differ in whether the same message sent again is known by its id, which is what a death while sending turns on. */
 it.each(Object.entries({ free, replies }))("loses nothing and answers nothing twice, whenever the server dies (%s)", async (_name, can) => {
   const usual = await day(can, null);
-  expect(usual).toMatchObject({ heard: kept, waiting: 0, blocks: 0 });
+  expect(usual).toMatchObject({ heard: kept, waiting: 0, stops: 0 });
   expect(new Set(usual.sent).size, "each once").toBe(usual.sent.length);
   expect(usual.sent).toEqual(expect.arrayContaining([REMINDER, ...kept.flatMap((text) => [`Re: ${text}`, `file Re: ${text}.txt`])]));
 
@@ -161,12 +162,12 @@ it.each(Object.entries({ free, replies }))("loses nothing and answers nothing tw
     let over = false;
     // After a write nothing outside follows is the same as before the next one.
     for (const when of usual.life.reachedOut.has(at) ? ["before", "after"] as const : ["before"] as const) {
-      const { life, waiting, heard, sent, blocks, outcomes } = await day(can, { at, when });
+      const { life, waiting, heard, sent, stops, outcomes } = await day(can, { at, when });
       if (!life.dead) { over = true; break; }
       died.add(/(?:INTO|UPDATE|FROM|COMMIT)\s*(\w*)/.exec(life.last)?.[1] || life.last);
       const says = (what: string) => { wrong.push(`${when} write ${at} (${life.last.slice(0, 90)}): ${what}`); };
       if (heard.join() !== kept.join()) says(`the bot was given ${heard.join()}`);
-      if (waiting || blocks) says(`${waiting} left waiting, ${blocks} blocks`);
+      if (waiting || stops) says(`${waiting} left waiting, ${stops} requests to stop`);
       const firsts = [...new Set(sent)], twice = sent.length - firsts.length, doubted = outcomes.some(({ purpose, why }) => purpose === "to-contact" && why === "in-doubt");
       const missing = usual.sent.filter((text) => !firsts.includes(text) && !(text === REMINDER && doubted));
       if (missing.length) says(`never said: ${missing.join(" | ")}`);
@@ -179,5 +180,5 @@ it.each(Object.entries({ free, replies }))("loses nothing and answers nothing tw
   }
   expect(wrong, wrong.join("\n")).toEqual([]);
   expect(usual.life.reachedOut.size).toBeGreaterThan(10);
-  expect([...died]).toEqual(expect.arrayContaining(["COMMIT", "inbox", "outbox", "blocks"]));
+  expect([...died]).toEqual(expect.arrayContaining(["COMMIT", "inbox", "outbox", "stops"]));
 }, 600_000);
