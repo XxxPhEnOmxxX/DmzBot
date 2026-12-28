@@ -302,7 +302,7 @@ O registro fica na tabela `line_events`, no mesmo arquivo das linhas, então o a
 
 ### P15: preparação (exec-82a, 2026-12-28)
 
-Nada daqui foi escrito ainda. “Já coberto” é o que tem teste na `main`.
+“Já coberto” é o que tem teste na `main`.
 
 **Já coberto, e que o P15 não repete:**
 
@@ -333,3 +333,7 @@ Nada daqui foi escrito ainda. “Já coberto” é o que tem teste na `main`.
 **Falta do P9, corrigida aqui.** `line_act` entrou no cartão de aprovação sem texto próprio, e `src/components/ApprovalCard.test.ts` ficou vermelho na `main`. A entrega do P9 não rodou os testes de `src/` que listam ferramentas.
 
 **`app-frame-shell-ui.e2e`.** Verde na VM (23 testes) com `DMZ_BROWSER_SANDBOX=0`: o sandbox do Chrome não sobe neste container. Sem a variável, o teste diz só "Chrome did not start".
+
+**Feito: itens 1, 2 e 3, e a sessão extra** (`server/work-lines.e2e.test.ts`). Um pedido e um lote, em dois canais diferentes, com o mesmo bot. Escolhas do teste: o bot não é visível a todos, porque quem conversa com ele lê as linhas de item (P7); a sessão de item encerra sozinha quando nada fica devido.
+
+**Defeito achado pelo e2e, nas demandas (81).** Um turno de canal cortado por reinício deixa a demanda dele `active`, com motivo `failure` e nova conferência em 24 h. A execução recomeça e termina, mas o turno dela abre outra demanda, porque `continues()` compara o título e ele mudou (leitura da exec-81a). A sessão da linha não encerra. Relatado à exec-81a; a correção é dela ou da exec-81b. Quando entrar, o último teste do arquivo deve exigir que a sessão encerre.
