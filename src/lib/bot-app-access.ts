@@ -1,6 +1,6 @@
-import type { ConnectorScope, ConnectorScopes } from "../../shared/connector-scopes";
-import type { ConnectorToolGrant } from "../../shared/wire";
-import { isConnectorToolsRecordShape } from "./connector-grants";
+import type { ConnectorScope, ConnectorScopes } from "../../shared/connector-scopes.ts";
+import type { ConnectorToolGrant } from "../../shared/wire.ts";
+import { isConnectorToolsRecordShape } from "./connector-grants.ts";
 
 interface AccessBot {
   composio?: boolean;
@@ -19,6 +19,7 @@ export function botAppScope(bot: AccessBot, slug: string): ConnectorScope | null
   return bot.connectorScopes.apps[slug] ?? null;
 }
 
+/** Every other app keeps its level and the accounts the bot is limited to; an app switched off loses both. */
 export function withBotApp(
   scopes: ConnectorScopes | undefined,
   connected: readonly string[],
@@ -39,7 +40,8 @@ export function withBotApp(
     if (!apps[slug]) return undefined;
     delete apps[slug];
   }
-  return { apps };
+  const accounts = Object.fromEntries(Object.entries(scopes.accounts ?? {}).filter(([app]) => Object.hasOwn(apps, app) && app !== slug));
+  return Object.keys(accounts).length ? { apps, accounts } : { apps };
 }
 
 /** The first app switched on while the bot's apps are off turns them on with only that app granted. */
