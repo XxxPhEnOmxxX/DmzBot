@@ -6,7 +6,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setLocale } from "@/lib/i18n";
-import { ConnectorScopesControl } from "./AccessSection";
+import { ConnectorScopesControl } from "./ConnectorScopesControl";
 
 let host: HTMLDivElement;
 let root: Root;

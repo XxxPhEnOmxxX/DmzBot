@@ -233,3 +233,11 @@ Hoje o bot limitado a uma conta que saiu ou entrou de novo fica sem o app em sil
 - **Conferidos e certos:** mover, coordenar, arranjar, trabalho e pessoas do grupo, liberar recurso e pausar leem a permissão de quem desfaz, como na ação direta. O desfazer do cartão do bot já era só de quem pediu.
 - **Continua livre:** desfazer o que só deu acesso, porque isso restringe.
 - **Falta, com a exec-85b:** o “desbloquear” direto e o PATCH ainda deixam qualquer editor ampliar; e o piso do gerente valer para o desfazer do autor.
+
+## Seções de acesso, memória e skills divididas (2026-12-28)
+
+- **Para quê:** a parte de T6, T7 e T8 que tira os controles de dentro das seções, para os nós do mapa os usarem. Sem mudar comportamento.
+- **Acesso:** `WorkingFolder`, `AppsCard`, `ConnectorScopesControl`, `ConnectorToolsGrants`, `McpServersCard`. **Memória:** `MemoryEditor`, `MemoryFileRows`, `MemoryJournalList`, `MemoryUpkeepCard`. **Skills:** `use-managed-skills.ts`, `SkillList`, `SkillReading`, `AddSkill`.
+- **Conferido:** as linhas que saíram e as que entraram, comparadas em conjunto: só mudam as costuras (propriedades e chamadas).
+- **Única diferença de execução:** a lista de apps é lida pelo cartão de apps, e não mais pela seção inteira; quem abre uma parte sem apps deixa de pedi-la.
+- **Testes:** mesmas asserções. Mudam os caminhos importados e dois percursos de árvore sem renderização, que agora entram em `AppsCard` e em `SkillList`.

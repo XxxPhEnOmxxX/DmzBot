@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { t } from "@/lib/i18n";
 import { fetchSoulChanges, undoSoulChange, type MemoryJournalRow } from "@/lib/memory";
 import { type Bot } from "@/state/store";
-import { MemoryJournalList } from "../bot-settings/MemorySection";
+import { MemoryJournalList } from "../bot-settings/MemoryJournalList";
 import { useStoreActions, useStoreDispatch } from "@/state/store-select";
 
 const SHOWN = 5;

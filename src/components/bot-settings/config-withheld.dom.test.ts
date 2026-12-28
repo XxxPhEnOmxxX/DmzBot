@@ -14,7 +14,7 @@ vi.mock("@/state/store-select", async (original) => ({ ...await original<typeof 
 
 import { SoulField } from "../SoulField";
 import { useMentionApps } from "../use-mention-apps";
-import { WorkingFolder } from "./AccessSection";
+import { WorkingFolder } from "./WorkingFolder";
 import { t } from "@/lib/i18n";
 
 const bot = { id: "b1", threadId: "t1", name: "Ava", description: "", messages: [], modelSelection: { instanceId: "claude", model: "m" }, yourAccess: "chat" } as unknown as Bot;
