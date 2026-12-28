@@ -85,6 +85,8 @@ describe("who has a conversation", () => {
     expect(owner()).toBe("orders");
     expect(move("orders", "shipping", { by: "person" })).toBe("moved");
     await wake();
+    expect(move("shipping", "orders", { passed: undefined })).toBe("back-and-forth");
+    await vi.advanceTimersByTimeAsync(1);
     await receive("hello?");
     expect(move("shipping", "orders", { passed: undefined })).toBe("moved");
   });
