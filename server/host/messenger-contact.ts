@@ -11,9 +11,11 @@ import type { WorkLinesHost } from "./work-lines-host.ts";
 
 export interface MessengerContactDeps {
   db: MessengerDb["db"];
-  store: Pick<Store, "bot" | "botByThread" | "tasks" | "taskByThread" | "createTask" | "setTaskClosedBy" | "messagesFor">;
+  store: Pick<Store, "bot" | "bots" | "botByThread" | "tasks" | "taskByThread" | "createTask" | "setTaskClosedBy" | "messagesFor">;
   lines: Pick<WorkLinesHost, "registry" | "refusal">;
   channelName(channel: string): string | null;
+  /** Stops the turn that runs there, and ends the session with what is still owed in it. `person`: who asked, by key. */
+  endSession(bot: string, threadId: string, person: string | null): Promise<void>;
   now?(): number;
 }
 
@@ -26,7 +28,12 @@ export const isContactThread = (store: Pick<Store, "botByThread" | "taskByThread
   return bot !== undefined && bot !== null && store.taskByThread(bot.id, threadId)?.openedBy?.kind === "contact";
 };
 
-export function createMessengerContact({ db, store, lines, channelName, now = Date.now }: MessengerContactDeps) {
+export function createMessengerContact({ db, store, lines, channelName, endSession, now = Date.now }: MessengerContactDeps) {
+  const refOf = (channel: string, contact: string): string | null => {
+    const ref = db.prepare("SELECT ref FROM contacts WHERE id = ? AND channel = ?").get(contact, channel)?.ref;
+    return typeof ref === "string" ? ref : null;
+  };
+
   return {
     has: (threadId: string): boolean => isContactThread(store, threadId),
 
@@ -40,8 +47,8 @@ export function createMessengerContact({ db, store, lines, channelName, now = Da
     contactThread(channel: string, botId: string, contact: string): string {
       const registry = lines.registry();
       if (!registry) throw lines.refusal();
-      const bot = store.bot(botId), name = channelName(channel), ref = db.prepare("SELECT ref FROM contacts WHERE id = ? AND channel = ?").get(contact, channel)?.ref;
-      if (!bot || name === null || typeof ref !== "string") throw new Error("The channel, the bot or the contact of this message is gone.");
+      const bot = store.bot(botId), name = channelName(channel), ref = refOf(channel, contact);
+      if (!bot || name === null || ref === null) throw new Error("The channel, the bot or the contact of this message is gone.");
       const line = registry.lineFor({ bot: botId, origin: "contact", source: channel, ref }), sessions = registry.sessionsOf(line.id);
       const current = sessions.findLast(({ thread, endedAt }) => { const task = store.taskByThread(botId, thread); return endedAt === null && task !== undefined && !task.closedBy; });
       if (current) return current.thread;
@@ -57,6 +64,19 @@ export function createMessengerContact({ db, store, lines, channelName, now = Da
         ({ threadId }) => registry.openSession(line.id, threadId), creationKey);
       if (!task) throw new Error("The conversation of this contact could not be opened.");
       return task.threadId;
+    },
+
+    /** Ends what is open with this contact in every bot of the channel. Rejects when one did not end, the others having ended. */
+    async end(channel: string, contact: string, person: string | null): Promise<void> {
+      const registry = lines.registry(), ref = refOf(channel, contact);
+      if (!registry) throw lines.refusal();
+      if (ref === null) return;
+      const open = store.bots.flatMap(({ id: bot }) => {
+        const line = registry.lineAt({ bot, origin: "contact", source: channel, ref });
+        return line ? registry.sessionsOf(line.id).filter(({ endedAt }) => endedAt === null).map(({ thread }) => ({ bot, thread })) : [];
+      });
+      const failed = (await Promise.allSettled(open.map(({ bot, thread }) => endSession(bot, thread, person)))).find((one) => one.status === "rejected");
+      if (failed) throw failed.reason;
     },
 
     /** Closes the conversation whose session ended, so the bot keeps no open one that nothing comes to any more. */

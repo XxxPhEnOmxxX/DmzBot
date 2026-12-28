@@ -24,3 +24,9 @@ it("says when a line of the web left, the first time it did, and nothing of one 
   expect(["waiting", "failed", "sent", "other"].map((message) => sentAt("t", message))).toEqual([null, null, 7, null]);
   expect(sentAt("another", "sent")).toBeNull();
 });
+
+it("says which channel a message came by, and nothing of one it does not know", () => {
+  store.db.prepare("INSERT INTO inbox (conversation, ref, at, received_at) VALUES ('v', ?, 1, 1)").run(store.refOf("m", "1"));
+  const { channelOf } = createTrace(store);
+  expect([channelOf(store.refOf("m", "1")), channelOf(store.refOf("m", "2"))]).toEqual(["c", null]);
+});
