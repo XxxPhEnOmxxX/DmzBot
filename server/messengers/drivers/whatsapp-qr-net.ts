@@ -10,7 +10,7 @@ import { connect, type ConnectionOptions } from "node:tls";
 import { FIXED_BLOCK_CODE, isFixedBlock, pinnedLookup, resolveName, type SafeFetchOptions } from "../../safe-fetch.ts";
 
 /** The `code` of a request refused before anything was looked up. */
-export const NOT_WHATSAPP_CODE = "DMZ_NOT_WHATSAPP";
+export const NOT_WHATSAPP_CODE = "NOT_WHATSAPP";
 
 const NAMES = /^(?:web\.whatsapp\.com|(?:[a-z0-9-]+\.)+whatsapp\.net)$/;
 const PORT = 443;
