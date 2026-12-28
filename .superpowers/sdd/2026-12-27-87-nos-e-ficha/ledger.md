@@ -267,3 +267,10 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Sem mudança:** e-mail do servidor e app que cada pessoa liga com a própria conta, que não têm conta da empresa a escolher.
 - **Consequência:** ligar o interruptor de limite tira todos os apps sem guardar o que tinham, como já fazia; ao religá-los um a um, cada um pede as contas.
 - **Depois desta:** a exec-85b recusa na rota o pedido que ligaria um app assim sem dizer as contas.
+
+## T6, primeira fatia: o que a ficha também usa (2026-12-28, exec-86b)
+
+- **Controles de um app** (`AppLevel`, `AppAccounts`, `AppTools`) saíram das telas de hoje para arquivos próprios, sem mudar comportamento.
+- **`useBotField`** (`open/use-bot-field.tsx`): grava campos de um bot pela rota dele, com Desfazer de 10 s, recusa no próprio campo e um envio por vez em cada campo. O texto digitado fica em `config.drafts` quando o servidor recusa, e também quando a pessoa digitou mais durante o envio.
+- **Ruling: `manage_bot` no `can` do nó do bot.** Não é operação, como `receive_bot`. Sem isso, a tela não sabe quem gere o bot e mostraria aberto um campo que a rota recusa a quem só edita. A regra é a da rota (`bots.manage`, ou responder pelo setor do bot); o e2e compara os nove perfis com a linha da pasta na matriz. O menu e a barra de seleção não devem mostrá-la.
+- **Texto falso corrigido:** com a chave geral de apps desligada, o motivo no lugar da chave dizia “Você não tem permissão para isto”. Agora diz que os apps do bot estão desligados.
