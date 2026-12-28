@@ -142,6 +142,9 @@ export interface DemandStore {
   runsOf(id: string): string[];
   /** The conversations its executions ran in, the latest first. */
   threadsOf(id: string): string[];
+  /** Its words were changed in this conversation, of another line: no execution of it runs there. */
+  addHeard(id: string, thread: string): void;
+  heardIn(id: string): string[];
   /** A bot's open demands and those closed since then, each with its executions. */
   worked(owner: string, since: number): WorkedDemand[];
   /** Every turn begun in the conversations of those, by whatever execution, in order. */
@@ -222,6 +225,11 @@ const SCHEMA = `
     PRIMARY KEY (run_id, demand_id)
   ) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS demand_wakes_demand ON demand_wakes(demand_id);
+  CREATE TABLE IF NOT EXISTS demand_heard (
+    demand_id TEXT NOT NULL,
+    thread_id TEXT NOT NULL,
+    PRIMARY KEY (demand_id, thread_id)
+  ) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS demand_undo (
     demand_id TEXT PRIMARY KEY,
     json TEXT NOT NULL
@@ -309,8 +317,10 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
       JOIN assignment_events e ON e.assignment_id = a.id AND e.kind = 'started'
       WHERE a.assignee_thread_id IN (SELECT r.thread_id FROM demand_runs r JOIN demands d ON d.id = r.demand_id
         WHERE d.owner = ? AND (d.closed_at IS NULL OR d.closed_at >= ?)) ORDER BY e.at, e.id`),
+    addHeard: db.prepare("INSERT OR IGNORE INTO demand_heard (demand_id, thread_id) VALUES (?, ?)"),
+    heardIn: db.prepare("SELECT thread_id FROM demand_heard WHERE demand_id = ? ORDER BY thread_id"),
     remove: ["DELETE FROM demand_events WHERE demand_id = ?1", "DELETE FROM demand_links WHERE from_id = ?1 OR to_id = ?1",
-      "DELETE FROM demand_runs WHERE demand_id = ?1", "DELETE FROM demand_wakes WHERE demand_id = ?1", "DELETE FROM demand_undo WHERE demand_id = ?1", "DELETE FROM demands WHERE id = ?1"].map(sql => db.prepare(sql)),
+      "DELETE FROM demand_runs WHERE demand_id = ?1", "DELETE FROM demand_wakes WHERE demand_id = ?1", "DELETE FROM demand_undo WHERE demand_id = ?1", "DELETE FROM demand_heard WHERE demand_id = ?1", "DELETE FROM demands WHERE id = ?1"].map(sql => db.prepare(sql)),
   };
 
   const columns = (d: Demand): SQLInputValue[] => [
@@ -442,6 +452,13 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     },
     threadsOf(id) {
       return (statements.threads.all(id) as Row[]).map(row => String(row.thread_id));
+    },
+    addHeard(id, thread) {
+      existing(id);
+      statements.addHeard.run(id, thread);
+    },
+    heardIn(id) {
+      return (statements.heardIn.all(id) as Row[]).map(row => String(row.thread_id));
     },
     worked(owner, since) {
       return timeBlocking("runtimeReads", () => (statements.worked.all(owner, since) as Row[]).map((row) => ({

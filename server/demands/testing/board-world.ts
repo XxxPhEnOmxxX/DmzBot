@@ -55,7 +55,7 @@ export function boardWorld() {
     personName: (key) => key.slice(2).replace(/x+$/u, ""), asks: () => [],
     leadsHere: (bot, thread) => (bot === "plum" && thread === "t-room" ? "g1" : null),
   });
-  const outside = new Set<string>(), prompt = createDemandPrompt({ view, life, clean: (demand) => !life.demands.threadsOf(demand).some((thread) => outside.has(thread)) });
+  const outside = new Set<string>(), prompt = createDemandPrompt({ view, life, clean: (demand) => !life.writtenIn(demand).some((thread) => outside.has(thread)) });
   const commands = createDemandCommands({
     life, access, view, now: () => clock.now, uses, reaches: uses,
     ofThread: (thread, bot) => { const line = registry.lineOfThread(thread); return line?.bot === bot ? { id: line.id, label: line.label ?? "", origin: line.origin } : null; },

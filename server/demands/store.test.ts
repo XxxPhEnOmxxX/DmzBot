@@ -272,7 +272,7 @@ it("says what is owed in a conversation or its line, and when the last of it clo
 });
 
 describe("demand store: what leaves", () => {
-  const leftovers = (runtime: RuntimeStore, id: string): number => ["demand_events WHERE demand_id = ?1", "demand_runs WHERE demand_id = ?1", "demand_undo WHERE demand_id = ?1",
+  const leftovers = (runtime: RuntimeStore, id: string): number => ["demand_events WHERE demand_id = ?1", "demand_runs WHERE demand_id = ?1", "demand_undo WHERE demand_id = ?1", "demand_heard WHERE demand_id = ?1",
     "demand_links WHERE from_id = ?1 OR to_id = ?1"].reduce((sum, from) =>
     sum + Number((runtime.db.prepare(`SELECT count(*) AS n FROM ${from}`).get(id) as { n: number }).n), 0);
 
@@ -286,6 +286,7 @@ describe("demand store: what leaves", () => {
     store.link(active!.id, old!.id, "depends", by("linked"));
     store.addRun(old!.id, "run-1", "thread-1");
     store.keepUndo(old!.id, { version: 2, by: { kind: "server" }, before: old! });
+    store.addHeard(old!.id, "thread-2");
     expect(store.prune(NOW - 30 * DAY)).toBe(1);
     expect(store.list({}).map(d => d.id)).toEqual([recent!.id, active!.id, stalled!.id]);
     expect(leftovers(runtime, old!.id)).toBe(0);
