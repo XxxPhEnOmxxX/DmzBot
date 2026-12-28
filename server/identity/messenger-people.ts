@@ -92,6 +92,8 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
   const senderWaits = (row: Row, personId: string): boolean => row.sender_ref !== null && waitsAgain(String(row.channel), String(row.sender_space), String(row.sender_ref)) === personId;
   const codeRef = (scope: string, code: string) => refOf(`code/${scope}`, code);
 
+  /** Whether what the channel lacks to answer this active person is their own bot, which is made when they first come in. */
+  const neverIn = (channel: MessengerChannel, personId: string): boolean => messengers.linksOf(channel.id).some((link) => messengers.botOf(link, personId) === null);
   /** Whether some bot on the channel answers this person. */
   const serves = (channel: MessengerChannel, personId: string): boolean => (channel.owner === null || channel.owner === personId)
     && messengers.linksOf(channel.id).some((link) => {
@@ -292,7 +294,7 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
       if (!channel || !messengers.maySee(by, channelId)) return refuse("missing");
       if (!messengers.mayManage(by, channelId)) refuse("denied");
       const person = active(personId) ?? refuse("person");
-      if (!serves(channel, personId)) refuse("person");
+      if (!serves(channel, personId)) refuse(neverIn(channel, personId) ? "never-in" : "person");
       if (botId !== undefined && !(uses(personId, botId) && messengers.linkFor(channelId, botId, personId))) refuse("target");
       if (!channel.on) refuse("off");
       const made = withTransaction(db, () => {
