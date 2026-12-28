@@ -127,13 +127,13 @@ describe("a group in the Studio", () => {
       deps.groups = (channel) => (channel === id ? [view(more)] : []);
       return read(who).nodes.find(({ kind }) => kind === "channel-group")?.can.map(({ op, allowed }) => (allowed ? op : `not ${op}`));
     };
-    expect(ops({ state: "pending" })).toEqual(["activate_group", "refuse_group"]);
-    expect(ops({ state: "active" })).toEqual(["change_group", "stop_group", "take_out_group", "refuse_group"]);
-    expect(ops({ state: "active", initiativePaused: true })).toEqual(["change_group", "stop_group", "take_out_group", "refuse_group", "resume_initiative"]);
-    expect(ops({ state: "stopped" })).toEqual(["activate_group", "take_out_group", "refuse_group"]);
-    expect(ops({ state: "refused" })).toEqual(["activate_group"]);
+    expect(ops({ state: "pending" })).toEqual(["activate_messenger_group", "refuse_messenger_group"]);
+    expect(ops({ state: "active" })).toEqual(["change_messenger_group", "stop_messenger_group", "take_out_messenger_group", "refuse_messenger_group"]);
+    expect(ops({ state: "active", initiativePaused: true })).toEqual(["change_messenger_group", "stop_messenger_group", "take_out_messenger_group", "refuse_messenger_group", "resume_messenger_initiative"]);
+    expect(ops({ state: "stopped" })).toEqual(["activate_messenger_group", "take_out_messenger_group", "refuse_messenger_group"]);
+    expect(ops({ state: "refused" })).toEqual(["activate_messenger_group"]);
     expect(ops({ state: "out" })).toEqual([]);
-    expect(ops({ state: "pending" }, GINA)).toEqual(["not activate_group", "not refuse_group"]);
+    expect(ops({ state: "pending" }, GINA)).toEqual(["not activate_messenger_group", "not refuse_messenger_group"]);
     expect(ops({ state: "pending" }, LIA)).toBeUndefined();
   });
 

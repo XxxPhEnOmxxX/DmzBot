@@ -197,3 +197,15 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 
 - Provar em servidor real: o bot A passa a conversa de um contato ao bot B, que já tem sessão aberta com ele. A primeira mensagem depois da passagem chega a B com "Another bot handed this over to you. Its session:" e o estado final da sessão de A, uma vez só e sem notas. Hoje só há prova em unidade (`messenger-contact.test.ts`, "is told how it stood also in a session the other has open already…").
 - Partir de `server/messenger-transfer.e2e.test.ts`. Esperar o estado da sessão de A existir antes de passar; B precisa ter falado antes com o contato, com a sessão ainda aberta. Se a porta de grupos não permitir montar o caso, avisar o Chefe.
+
+### Nomes das operações de grupo (2026-12-28, pedido do Chefe; achado da exec-88)
+
+- `change_group` já é a operação de setor. As de grupo de mensageiro passam a ser `activate_messenger_group`, `change_messenger_group`, `stop_messenger_group`, `refuse_messenger_group`, `take_out_messenger_group` e `resume_messenger_initiative`. A família não estava montada: nenhuma linha gravada com o nome antigo.
+
+### Ligação de P5+P6 (2026-12-28)
+
+- Fatias 1 a 3 feitas: `group-rounds.ts` (entrada), `messenger-group-host.ts` (conversa, arquivos, avisos, de quem foi a chamada), saída e resposta em `messenger-host.ts`.
+- Ruling: quem chama o bot com arquivo, ou respondendo a um arquivo, tem o arquivo aberto como na conversa de contato (G7), se o canal tem a permissão de mídia. Custo se errado: o bot vê um arquivo que alguém do grupo lhe mostrou de propósito.
+- Ruling: membro bloqueado enquanto o bot já responde ainda recebe essa última resposta, que é do grupo todo. Custo: uma resposta a mais.
+- Ruling: link do DmzBot escrito pelo modelo não é filtrado, igual a contato; o servidor nunca o acrescenta em grupo.
+- Motor escolhido só na conversa do grupo e sem confinamento: o turno é recusado no despacho, não na ativação.

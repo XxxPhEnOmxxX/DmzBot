@@ -57,9 +57,9 @@ const refused = async (work: Promise<unknown>) => {
   try { await work; } catch (error) { if (error instanceof StudioRefusal) return { status: error.status, code: error.code }; throw error; }
   throw new Error("it was not refused");
 };
-const ACTIVATE = { op: "activate_group", group: "g", revision: 0, mode: "called", bots: ["quotes"], tools: [] };
+const ACTIVATE = { op: "activate_messenger_group", group: "g", revision: 0, mode: "called", bots: ["quotes"], tools: [] };
 const CRM = { bot: "quotes", connection: "crm", mark: "read-act" };
-const ALL = [ACTIVATE, { op: "change_group", group: "g", revision: 0, bots: ["quotes"] }, ...["stop_group", "refuse_group", "take_out_group", "resume_initiative"].map((op) => ({ op, group: "g", revision: 0 }))];
+const ALL = [ACTIVATE, { op: "change_messenger_group", group: "g", revision: 0, bots: ["quotes"] }, ...["stop_messenger_group", "refuse_messenger_group", "take_out_messenger_group", "resume_messenger_initiative"].map((op) => ({ op, group: "g", revision: 0 }))];
 
 describe("the path", () => {
   it("is the screen alone: a bot is refused every operation, whoever it works for", async () => {
@@ -93,7 +93,7 @@ it("starts no connection to list its tools for who may not decide", async () => 
 describe("a preview", () => {
   it("keeps nothing, tells nobody and leaves no group", async () => {
     const { service, boss, stored, changed, leave } = fixture(), before = stored();
-    for (const operation of [ACTIVATE, { op: "refuse_group", group: "g", revision: 0 }]) expect((await service.preview(boss, [operation])).confirm).toBe(true);
+    for (const operation of [ACTIVATE, { op: "refuse_messenger_group", group: "g", revision: 0 }]) expect((await service.preview(boss, [operation])).confirm).toBe(true);
     expect(stored()).toEqual(before);
     expect([changed, leave].map((spy) => spy.mock.calls.length)).toEqual([0, 0]);
   });
@@ -157,7 +157,7 @@ describe("changing a group", () => {
   it("asks a yes for what gives more, and none for less", async () => {
     const { service, boss, yes, groups } = fixture({ whole: true });
     await yes({ ...ACTIVATE, tools: [{ ...CRM, mark: "act" }] });
-    const at = { op: "change_group", group: "g", revision: 1 }, confirms = async (part: object) => (await service.preview(boss, [{ ...at, ...part }])).confirm;
+    const at = { op: "change_messenger_group", group: "g", revision: 1 }, confirms = async (part: object) => (await service.preview(boss, [{ ...at, ...part }])).confirm;
     expect(await confirms({ tools: [CRM] })).toBe(true);
     expect(await confirms({ mode: "follows" })).toBe(true);
     expect(await confirms({ bots: ["quotes", "deliveries"] })).toBe(true);
@@ -172,9 +172,9 @@ describe("changing a group", () => {
     const { service, boss, yes, groups, connections } = fixture();
     await yes({ ...ACTIVATE, tools: [CRM] });
     connections.quotes![0] = { connection: "crm", tools: [READS, WRITES, { name: "list_salaries", readOnlyHint: true }] };
-    await service.apply(boss, [{ op: "change_group", group: "g", revision: 1, batch: { size: 10, minutes: 5 } }]);
+    await service.apply(boss, [{ op: "change_messenger_group", group: "g", revision: 1, batch: { size: 10, minutes: 5 } }]);
     expect(groups.group("g")!.tools[0]!.reads).toEqual(["find_client"]);
-    const wider = { op: "change_group", group: "g", revision: 2, tools: [CRM] };
+    const wider = { op: "change_messenger_group", group: "g", revision: 2, tools: [CRM] };
     expect((await service.preview(boss, [wider])).confirm).toBe(true);
     await yes(wider);
     expect(groups.group("g")!.tools[0]!.reads).toEqual(["find_client", "list_salaries"]);
@@ -185,7 +185,7 @@ describe("stopping, refusing and taking the bot out", () => {
   it("stops at once and stays in the group", async () => {
     const { service, boss, yes, groups, leave } = fixture();
     await yes(ACTIVATE);
-    await service.apply(boss, [{ op: "stop_group", group: "g", revision: 1 }]);
+    await service.apply(boss, [{ op: "stop_messenger_group", group: "g", revision: 1 }]);
     expect(groups.standing("g")).toEqual({ is: "stopped" });
     expect(leave).not.toHaveBeenCalled();
   });
@@ -194,7 +194,7 @@ describe("stopping, refusing and taking the bot out", () => {
     for (const left of [async () => true, async () => false, async () => { throw new Error("no"); }]) {
       const { yes, groups, leave } = fixture();
       leave.mockImplementation(left);
-      await yes({ op: "refuse_group", group: "g", revision: 0 });
+      await yes({ op: "refuse_messenger_group", group: "g", revision: 0 });
       expect(leave.mock.calls).toEqual([["g"]]);
       expect(groups.standing("g")).toEqual({ is: "refused" });
     }
@@ -205,7 +205,7 @@ describe("stopping, refusing and taking the bot out", () => {
       const { yes, groups, leave } = fixture();
       leave.mockImplementation(async () => { expect(groups.standing("g"), "it is silent before it leaves").toEqual({ is: "stopped" }); return left(); });
       await yes(ACTIVATE);
-      await yes({ op: "take_out_group", group: "g", revision: 1 });
+      await yes({ op: "take_out_messenger_group", group: "g", revision: 1 });
       expect(groups.standing("g")).toEqual({ is: state });
     }
   });
@@ -214,7 +214,7 @@ describe("stopping, refusing and taking the bot out", () => {
     const { service, boss, yes, groups, db } = fixture();
     await yes(ACTIVATE);
     db.exec("UPDATE messenger_groups SET initiative_paused_at = 5");
-    await service.apply(boss, [{ op: "resume_initiative", group: "g", revision: 1 }]);
+    await service.apply(boss, [{ op: "resume_messenger_initiative", group: "g", revision: 1 }]);
     expect(groups.group("g")!.initiativePausedAt).toBeNull();
   });
 });
@@ -222,7 +222,7 @@ describe("stopping, refusing and taking the bot out", () => {
 it("neither the audit nor the changes kept have the name of the group", async () => {
   const { yes, stored } = fixture();
   await yes({ ...ACTIVATE, tools: [CRM] });
-  await yes({ op: "take_out_group", group: "g", revision: 1 });
+  await yes({ op: "take_out_messenger_group", group: "g", revision: 1 });
   expect(stored().join()).not.toMatch(/Vendas|obey/);
 });
 
