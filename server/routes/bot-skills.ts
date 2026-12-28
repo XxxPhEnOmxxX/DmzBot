@@ -243,12 +243,11 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
         sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
         seen: seenSchema.optional(),
       }).safeParse(await readBody(req));
-      const oneOf = "send exactly one of enabled, everyBot, groups or rename";
+      const oneOf = "send exactly one of enabled, everyBot, groups or rename, and seen only with enabled: true";
       if (!parsed.success) return json(res, 400, { error: oneOf });
       const body = parsed.data;
       const set = [body.enabled !== undefined, body.everyBot !== undefined, body.groups !== undefined, body.rename !== undefined];
-      if (set.filter(Boolean).length !== 1) return json(res, 400, { error: oneOf });
-      if (body.seen && body.enabled !== true) return json(res, 400, { error: "seen goes with enabled: true" });
+      if (set.filter(Boolean).length !== 1 || (body.seen && body.enabled !== true)) return json(res, 400, { error: oneOf });
       if (body.groups !== undefined) {
         const given = setLibrarySkillGroups(m[1]!, body.groups);
         if ("absent" in given) return json(res, 404, { error: `no library skill named "${m[1]}"` });
