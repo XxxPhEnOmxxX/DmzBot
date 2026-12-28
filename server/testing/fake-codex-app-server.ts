@@ -18,6 +18,8 @@
 //   FAKE_CODEX_ASK_HOLD  question modes: record the ask reply and hold the turn open
 //   FAKE_CODEX_ASYNC_QUESTIONS  async-question mode: JSON replacing the message's `questions`
 //   FAKE_CODEX_ASYNC_QUESTION_GATE  async-question mode: the turn keeps running until this file exists (default 300 ms)
+//   FAKE_CODEX_LIMIT_RESET  usage-limit mode: when it says the limit ends ("5:23 PM", or "Oct 17th, 2099 5:23 PM"); a time alone is
+//     today's, so what a run does after it depends on the hour the test runs at
 //   FAKE_CODEX_DUMP  path for {pid, argv, env, calls, decision}
 //   FAKE_CODEX_IMAGE_COUNT  how many imageGeneration items FAKE_CODEX_MODE=image sends in one turn (1 when unset)
 //   FAKE_CODEX_ACTION_LOG  early-tool-timeout/error: append an action before turn/start times out or fails
@@ -1089,7 +1091,7 @@ process.stdin.on("data", (chunk) => {
         }
         if (mode === "usage-limit") {
           out({ jsonrpc: "2.0", id: msg.id, result: { turn: { id: nativeTurnId } } });
-          const error = { message: "You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at 5:23 PM.", codexErrorInfo: "usageLimitExceeded", additionalDetails: null };
+          const error = { message: `You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at ${process.env.FAKE_CODEX_LIMIT_RESET ?? "5:23 PM"}.`, codexErrorInfo: "usageLimitExceeded", additionalDetails: null };
           notify("error", { willRetry: false, error });
           notify("turn/completed", { turn: { status: "failed", error } });
           break;

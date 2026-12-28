@@ -1,6 +1,8 @@
 // What a bot is set up with, in a team backup on the real server: it goes out whole for who edits the bot, comes back
 // whole, and a file that lost it is refused (2026-12-28-02).
 import { request, type IncomingHttpHeaders } from "node:http";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
@@ -74,7 +76,8 @@ describe("what a bot is set up with, in a team backup", () => {
     const { entries } = await ok(owner, "GET", "/api/admin-activity?what=all");
     const rows = (entries as Any[]).filter(({ action }) => action === "bot.backup");
     expect(rows[0]).toMatchObject({ after: { botsIncluded: file.bots.length, botsLeftOut: 2 }, who: keeperName });
-    expect(JSON.stringify(rows)).not.toContain("MARCA");  });
+    expect(JSON.stringify(rows)).not.toContain("MARCA");
+  });
 
   it("is refused, with the reason, when a bot in it has no instructions field, and makes nothing", async () => {
     const file = await backup(owner), before = ((await ok(owner, "GET", "/api/bots")).bots as Any[]).length;
@@ -84,4 +87,45 @@ describe("what a bot is set up with, in a team backup", () => {
     expect((answer.body as Any).error).toMatch(/Cotador.*without its settings.*Export it again/s);
     expect((await ok(owner, "GET", "/api/bots")).bots).toHaveLength(before);
   });
+
+  it("brings back paused what was paused, with the skills it has off and its usage cap", async () => {
+    const bots = (await ok(owner, "GET", "/api/bots")).bots as Any[], id = named({ bots }, "Fiscal")!.id;
+    const off = { "library-opt-out.json": ["marca-da-biblioteca"], "native-skills.json": { off: ["marca-do-motor"] }, "imported-skills.json": { off: ["marca-trazida"], on: {} } };
+    const state = (dataDir: string, botId: string) => join(dataDir, "skill-state", botId);
+    await server.restart((dataDir) => {
+      mkdirSync(state(dataDir, id), { recursive: true });
+      for (const [file, value] of Object.entries(off)) writeFileSync(join(state(dataDir, id), file), JSON.stringify(value));
+    });
+    await ok(owner, "POST", "/api/paused", { kind: "bot", id, paused: true });
+    const { caps } = await ok(owner, "GET", "/api/usage/caps");
+    await ok(owner, "PUT", "/api/usage/caps", { stops: caps?.stops ?? "unattended", server: { dailyUsd: 900 }, bots: { [id]: { dailyUsd: 3, monthlyTokens: 5_000 } } });
+
+    const file = await backup(owner);
+    const copies = (await ok(owner, "POST", "/api/teams/import", file)).bots as Any[];
+    const copyOf = (name: string) => copies[(file.bots as Any[]).findIndex((bot) => bot.name === name)]!;
+    const fiscal = copyOf("Fiscal"), cotador = copyOf("Cotador");
+    const { heldBots } = await ok(owner, "GET", "/api/paused");
+    expect(heldBots).toContain(fiscal.id);
+    expect(heldBots).not.toContain(cotador.id);
+    let saved: Any = {}, skills: string[] = [];
+    await server.restart((dataDir) => {
+      saved = (JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8")) as Any).usageCaps;
+      skills = Object.keys(off).concat("imported-skills-removed.json").flatMap((name) => { try { return [readFileSync(join(state(dataDir, fiscal.id), name), "utf8")]; } catch { return []; } });
+    });
+    expect(saved).toMatchObject({ server: { dailyUsd: 900 }, bots: { [id]: { dailyUsd: 3 }, [fiscal.id]: { dailyUsd: 3, monthlyTokens: 5_000 } } });
+    expect(saved.bots[cotador.id]).toBeUndefined();
+    for (const name of ["marca-da-biblioteca", "marca-do-motor", "marca-trazida"]) expect(skills.join(), name).toContain(name);
+
+    // Who may not see the caps is not told them: the bot goes out paused, and the file says why.
+    const blind = await backup(keeper);
+    expect(named(blind, "Fiscal")).toMatchObject({ paused: true });
+    expect(named(blind, "Fiscal")).not.toHaveProperty("usageCap");
+    expect(blind.warnings.join()).toMatch(/1 bot\(s\) have a usage cap you may not see/);
+
+    // A file that does not say whether a bot was paused brings it back paused.
+    const silent = { ...file, bots: file.bots.map(({ paused: _paused, ...bot }: Any) => bot) };
+    const answer = await ok(owner, "POST", "/api/teams/import", silent);
+    expect((await ok(owner, "GET", "/api/paused")).heldBots).toEqual(expect.arrayContaining((answer.bots as Any[]).map((bot) => bot.id)));
+    expect(answer.warnings.join()).toMatch(/came back paused/);
+  }, 120_000);
 });

@@ -10,6 +10,7 @@ import { TOOL_GROUPS } from "./tool-groups.ts";
 import { isCapabilityProfileId } from "./capability-profiles.ts";
 import { parseToolScope, type ToolScope } from "./tool-scope.ts";
 import { PHONE_CAPABILITIES } from "./phone-apps.ts";
+import { isSkillName } from "./skill-md.ts";
 
 export const MAX_TEAM_BACKUP_BYTES = 50 * 1024 * 1024;
 export const TEAM_BACKUP_CONTENTS = "Bot profiles, instructions, rooms, playbooks, routines, webhooks, app events, each bot's memory (MEMORY.md, topic notes and daily logs) and conversation text (all tasks and branches). Who manages the company's structure also takes its groups: tree, coordinators, resource bots and how they give out work, context and new-bot defaults, never their people.";
@@ -46,6 +47,8 @@ const message = z.object({
   /** A card the server built from records: it replays to a bot as records, never as the bot's own words. */
   serverCard: z.literal(true).optional(),
 });
+const skillNames = z.array(z.string().refine(isSkillName)).max(5_000);
+const dollars = z.number().finite().positive().max(1_000_000).optional(), tokens = z.number().int().positive().max(1_000_000_000_000).optional();
 /** A level every engine has. "full" is a bot that asks nothing: restored, it runs at the server's own default. */
 const level = z.enum(["ask", "auto", "full"]);
 export type BackupLevel = z.infer<typeof level>;
@@ -186,6 +189,12 @@ const backupSchema = z.object({
     toolsOff: z.array(z.enum(TOOL_GROUPS)).max(TOOL_GROUPS.length).optional(),
     /** Always written. A file without one brings its bots back asking. */
     approvalMode: level.optional(),
+    /** Always written: paused itself, with its group or with every bot. A file without it brings the bot back paused. */
+    paused: z.boolean().optional(),
+    /** Skills switched off for it: the library's, its engine's own and those brought in from a computer. */
+    skillsOff: z.object({ library: skillNames, engine: skillNames, imported: skillNames }).optional(),
+    /** Its own usage cap; the server's is not a bot's. */
+    usageCap: z.object({ dailyUsd: dollars, monthlyUsd: dollars, dailyTokens: tokens, monthlyTokens: tokens }).optional(),
     /** Limits: written, and applied, only where they narrow the bot (server/team-backup-fields.ts). */
     outbound: z.object({ policy: z.literal("ask") }).optional(),
     phoneApps: z.partialRecord(z.enum(PHONE_CAPABILITIES), z.enum(["read", "write"])).optional(),

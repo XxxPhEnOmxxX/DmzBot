@@ -11,7 +11,7 @@ import { createLinePlaces } from "./line-places.ts";
 type Task = { threadId: string; createdAt: number; openedBy?: { botId: string; name: string; at: number; kind: "link" | "work" } };
 
 function world() {
-  const busy = new Set<string>(), acts: string[] = [], lines = testLines(), registry = lines.registry()!, operators = new Set<string>(), waiting = new Set<string>(), marks: string[] = [], asked: string[] = [];
+  const noFiles = new Set<string>(), busy = new Set<string>(), acts: string[] = [], lines = testLines(), registry = lines.registry()!, operators = new Set<string>(), waiting = new Set<string>(), marks: string[] = [], asked: string[] = [];
   const tasks: Task[] = ["t-main", "t-side", "t-link", "t-work", "t-api", "t-item"].map((threadId) => ({ threadId, createdAt: 1 }));
   tasks[2]!.openedBy = { botId: "helper", name: "Helper", at: 1, kind: "link" };
   tasks[3]!.openedBy = { botId: "peer", name: "Peer", at: 1, kind: "work" };
@@ -32,7 +32,7 @@ function world() {
     people: { byKey: () => ({ state: "active" }) } as never, audienceOf, visibleFor: () => ({ seesAudience: () => true, level: () => "chat" }) as never, sees: () => true,
     pages: { messagePage: () => null, messagePageBefore: () => null } as never, personName: () => "Ana",
     actions: { held: { holds: { held: () => null, paused: () => false, takenBy: () => null } }, store, answers: () => false, threadBusy: (_bot: string, threadId: string) => busy.has(threadId), stopThread: async (_bot: string, threadId: string, by?: { id?: string }) => { acts.push(`stop ${threadId} ${by?.id}`); }, endSession: (threadId: string, person: string | null) => { acts.push(`end ${threadId} ${person}`); }, drain: () => {} } as never,
-    messengers: { routes: [PLAIN], cameBy: (sendId) => (sendId === messengerSendId("known") ? "pager" : null) },
+    messengers: { routes: [PLAIN], cameBy: (sendId) => (sendId === messengerSendId("known") ? "pager" : null), files: (_bot, threadId) => !noFiles.has(threadId) },
     askersOf: () => askers, outside: (threadId) => threadId === "t-api", waits: (_bot, threadId) => waiting.has(threadId), mainOf: () => "t-main",
     readAcross: (threadId) => { marks.push(threadId); }, inherit: (from, to) => { marks.push(`${from} > ${to}`); },
   });
@@ -42,7 +42,7 @@ function world() {
     await front.internal({ botId: "b", threadId, generation: "g", active: () => true, readBody: async () => body })({ method: "POST", path: "/api/internal/line-act", url: new URL("http://x/api/internal/line-act"), res: {}, json: (_res: unknown, code: number) => { status = code; } } as never);
     return status;
   };
-  return { busy, acts, tool, marks, front, said, operators, waiting, tasks, asked, registry, askedBy: (...people: string[]) => { askers = people; }, turn: (yes: boolean) => { on = yes; } };
+  return { noFiles, busy, acts, tool, marks, front, said, operators, waiting, tasks, asked, registry, askedBy: (...people: string[]) => { askers = people; }, turn: (yes: boolean) => { on = yes; } };
 }
 const PLAIN = { channel: "pager", supports: { table: false, card: false, attachment: true } };
 
@@ -157,4 +157,14 @@ it("puts what is open first, tells no session twice, and hands demands to whoeve
   turn(false);
   expect(front.parts("b", "t-main", "g")).toEqual([]);
   expect(front.demandElsewhere({ botId: "b", threadId: "t-main", generation: "g" }, { action: "update", id: "far" })).toBe(false);
+});
+
+it("says beforehand that files do not go where its answer does, when the link does not let them", () => {
+  const { front, said, noFiles } = world();
+  noFiles.add("t-main");
+  expect(said("t-main"), "the web takes them").not.toContain("attachments");
+  front.personAsked("b", "t-main", { at: 1, sendId: messengerSendId("known") });
+  expect(said("t-main")).toContain("which cannot show tables or cards or attachments");
+  noFiles.clear();
+  expect(said("t-main")).toContain("which cannot show tables or cards.");
 });
