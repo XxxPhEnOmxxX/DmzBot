@@ -3,12 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { MessengerPermission } from "../../shared/messengers.ts";
-import type { MessengerChannel, MessengerLink } from "../identity/messengers.ts";
+import type { MessengerPermission, StartWay } from "../../shared/messengers.ts";
+import type { MessengerChannel } from "../identity/messengers.ts";
 import { createBlocks } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
 import type { MessengerAbilities } from "./driver.ts";
 import { createGate, type Purpose } from "./gate.ts";
+import { testLink } from "./testing/link.ts";
 import { PROFILES } from "./testing/profiles.ts";
 
 const ends: (() => void)[] = [];
@@ -21,13 +22,13 @@ function fixture({ kind = "direct", permissions = ["reply-direct"] as MessengerP
   ends.push(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
   store.db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES ('k', 'c', ?, x'00', 1, 1)").run(REF);
   store.db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed, owner, last_at) VALUES ('v', 'c', ?, ?, ?, x'00', 'orders', 1)").run(REF, kind, kind === "direct" ? "k" : null);
-  const now = { changed: 0, on: true, linked: true, person: "lia" as string | null, link: { id: "l", channel: "c", to: { bot: "orders" }, permissions, strangers: true, mandate: null, mandateBy: null, default: true } as MessengerLink };
+  const now = { changed: 0, on: true, linked: true, person: "lia" as string | null, link: testLink({ permissions }) };
   const gate = createGate({
     store, blocks: createBlocks(store, () => "org/one"), service: () => ({ space: "one", can }), accountBefore: (_channel, at) => at <= now.changed, personOf: (_channel, space, ref) => space === "one" && ref === REF ? now.person : null,
     messengers: { channel: () => ({ id: "c", on: now.on } as MessengerChannel), linkFor: (_channel, bot) => now.linked && bot === "orders" ? now.link : null },
   });
-  const may = (purpose: Purpose, more: { bot?: string; person?: string; answering?: number | null; written?: number } = { bot: "orders", person: "lia" }) => {
-    const leave = gate.mayLeave({ conversation: "v", purpose, ...more });
+  const may = (purpose: Purpose, more: { bot?: string; person?: string; answering?: number | null; written?: number; way?: StartWay } = { bot: "orders", person: "lia" }) => {
+    const leave = gate.mayLeave({ conversation: "v", purpose, ...("way" in more || !["notify-user", "to-contact"].includes(purpose) ? {} : { way: "order" as const }), ...more });
     return leave.ok ? "yes" : leave.why;
   };
   return { ...gate, now, may, store, set: (what: string) => store.db.exec(`UPDATE conversations SET ${what}`), block: (why: string, at = 1) => why === "admin"
@@ -43,6 +44,20 @@ describe("what may leave", () => {
     const who = kind === "direct" ? undefined : { bot: "orders" };
     expect(fixture({ kind, permissions: [permission] }).may(purpose, who)).toBe("yes");
     expect(fixture({ kind, permissions: others }).may(purpose, who)).toBe("no-permission");
+  });
+
+  it("is started only by a way the link's rule gives, read as it is about to leave, and by none when nobody knows it", () => {
+    const box = fixture({ permissions: ["reply-direct", "start-user", "write-contact"] }), who = { bot: "orders", person: "lia" };
+    const ways = (purpose: Purpose) => (["order", "automation", "own", undefined] as const).map((way) => box.may(purpose, { ...who, way }) === "yes");
+    for (const purpose of ["notify-user", "to-contact"] as const) {
+      box.now.link = { ...box.now.link, start: null };
+      expect(ways(purpose), "no rule").toEqual([true, false, false, false]);
+      box.now.link = { ...box.now.link, start: { ways: ["automation", "own"], orders: "users", perDay: 1 } };
+      expect(ways(purpose)).toEqual([false, true, true, false]);
+      box.now.link = { ...box.now.link, start: { ways: [], orders: "users", perDay: 1 } };
+      expect(ways(purpose)).toEqual([false, false, false, false]);
+    }
+    expect(ways("reply"), "an answer starts nothing").toEqual([true, true, true, true]);
   });
 
   it("is refused by the first that is wrong: channel, link, permission, block, owner", () => {
