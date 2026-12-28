@@ -19,6 +19,12 @@ export interface PersonStopDeps {
   clearUnattended(threadId: string): void;
   /** Remembers that the person stopped the turn running in this thread, so it ends as their stop. */
   markStopped(threadId: string, by?: ResolvedSender): void;
+  /** Settles what a taken-over turn was for (coordinator.ts `leaveWaiting`). True: its request waits for work it handed on. */
+  leaveWaiting(threadId: string): boolean;
+  /** Within it, stopping the conversation's turn stops nothing it handed on. */
+  sparing<T>(stop: () => T): T;
+  /** Interrupts the turn, and nothing else of its conversation. */
+  interruptAlone(botId: string, threadId: string): Promise<void>;
   /** Ends a goal running in this one-on-one chat, so the interrupted turn is its last. */
   stopGoal(threadId: string): void;
   /** A turn runs, or teammates are at work, for this thread. */
@@ -66,6 +72,16 @@ export function createPersonStop(deps: PersonStopDeps) {
   /** Something runs here that a typed stop ends. */
   const stoppable = (botId: string, threadId: string): boolean => !deps.asking(threadId) && deps.working(botId, threadId);
 
+  /** An operator takes the line over from its bot (ADR 0034): the turn ends, and what it handed on does not. */
+  async function takeOverForPerson(botId: string, threadId: string, by?: ResolvedSender): Promise<void> {
+    if (!deps.leaveWaiting(threadId)) return deps.sparing(() => stopThreadForPerson(botId, threadId, by));
+    const free = deps.stopping(botId, threadId);
+    deps.markStopped(threadId, by);
+    deps.stopGoal(threadId);
+    await deps.interruptAlone(botId, threadId);
+    free();
+  }
+
   /** Only a message made of stop words, from a person, acts as Stop: it is recorded, and never reaches the turn it ends. With no
    * work to stop it goes to the bot as any line does ("stop" may mean the reminders it just set up), unless it is the Team map's
    * @everyone: that goes to every bot, working or not, and starts no engine. */
@@ -93,5 +109,5 @@ export function createPersonStop(deps: PersonStopDeps) {
     await stopThreadForPerson(botId, threadId);
   }
 
-  return { stopThreadForPerson, stopOnTypedCommand, stoppable, restartForPerson };
+  return { stopThreadForPerson, takeOverForPerson, stopOnTypedCommand, stoppable, restartForPerson };
 }

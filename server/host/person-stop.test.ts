@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import type { Message } from "../store.ts";
 import { createPersonStop, type PersonStopDeps, type TypedStop } from "./person-stop.ts";
 
-function world(over: { working?: string[]; asking?: boolean; threads?: string[] } = {}) {
-  const rows: Partial<Message>[] = [], stopped: string[] = [];
+function world(over: { working?: string[]; asking?: boolean; threads?: string[]; waits?: boolean } = {}) {
+  const rows: Partial<Message>[] = [], stopped: string[] = [], did: string[] = [];
   const stop = createPersonStop({
     store: {
       appendMessage: (_threadId: string, row: Partial<Message>) => { rows.push(row); return row as Message; },
@@ -12,12 +12,24 @@ function world(over: { working?: string[]; asking?: boolean; threads?: string[] 
       tasks: () => (over.threads ?? ["t", "other"]).map((threadId) => ({ threadId })),
     } as unknown as PersonStopDeps["store"],
     routines: () => null, handoffs: () => ({ stoppedByPerson: () => {} }) as never, interruptDirectThread: async (_botId, threadId) => { stopped.push(threadId); }, stopping: () => () => {},
-    clearUnattended: () => {}, markStopped: () => {}, stopGoal: () => {},
+    clearUnattended: () => {}, markStopped: (_threadId, by) => { if (by) did.push(`mark ${by.name}`); }, stopGoal: () => { did.push("goal"); },
+    leaveWaiting: () => over.waits === true, interruptAlone: async () => { did.push("interrupt alone"); },
+    sparing: (stop) => { did.push("sparing"); const done = stop(); did.push("spared"); return done; },
     working: (_botId, threadId) => (over.working ?? []).includes(threadId), asking: () => over.asking === true, language: () => undefined,
   });
   const send = (text: string, input: Partial<TypedStop> = {}) => stop.stopOnTypedCommand({ botId: "b", threadId: "t", text, trigger: { kind: "user" } as TypedStop["trigger"], personPresent: true, fromApp: false, busy: false, row: {}, ...input });
-  return { send, rows, stopped, stoppable: stop.stoppable };
+  return { send, rows, stopped, stoppable: stop.stoppable, did, takeOver: stop.takeOverForPerson };
 }
+
+it("leaves a turn to someone who takes over: alone when its request waits for a teammate, else as Stop does without what was handed on", async () => {
+  const waiting = world({ waits: true });
+  await waiting.takeOver("b", "t", { name: "Olga", id: "p-1" });
+  expect(waiting.did).toEqual(["mark Olga", "goal", "interrupt alone"]);
+  const alone = world();
+  await alone.takeOver("b", "t", { name: "Olga", id: "p-1" });
+  expect(alone.did).toEqual(["sparing", "mark Olga", "goal", "spared"]);
+  expect(alone.stopped).toEqual(["t"]);
+});
 
 describe("a typed stop", () => {
   it("stops the running turn at once, and is never a message to it", async () => {
