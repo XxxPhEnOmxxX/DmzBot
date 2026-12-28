@@ -25,6 +25,8 @@ export interface LimitResetRouteDeps {
   engineName(engine: string): string;
   /** The person of the turn that stopped here, or of the chain `workId` belongs to. */
   turnPerson(threadId: string, workId?: string): string | null;
+  /** Whether words that came through a messenger were in that turn or chain. */
+  fromMessenger?(threadId: string, workId?: string): boolean;
   /** Who may continue or release, and what a member is told. */
   access: LimitResumeAccess;
   /** The automation made, for whoever's it is (a Cloud home's authors); no auth when the setting made it. */
@@ -80,7 +82,7 @@ export async function continueAfterReset(deps: LimitResetRouteDeps, botId: strin
     ? { name: `Pick up “${short}”`.slice(0, 80), instructions: pickUpInstructions(short, wait.who, deps.engineName(engine)) }
     : { name: `Continue “${short}”`.slice(0, 80), instructions: continueInstructions(short, deps.engineName(engine)) };
   try {
-    const by = continuationEditor(deps.turnPerson(threadId, workId) ?? undefined);
+    const by = continuationEditor(deps.turnPerson(threadId, workId) ?? undefined, deps.fromMessenger?.(threadId, workId));
     const submitted = await deps.requests.submit({ botId, threadId, proposal: { action: "create", routine: { ...routine, schedule } }, ...(by ? { by } : {}) });
     const routineId = submitted.result?.resultId;
     const made = routineId ? deps.routines.listRoutines().find((candidate) => candidate.id === routineId) : undefined;

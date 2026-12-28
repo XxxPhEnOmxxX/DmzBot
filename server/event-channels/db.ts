@@ -154,6 +154,9 @@ export function openChannelsDb(dataDir: string) {
     }
     // Added without a new SCHEMA_VERSION, which would start the file over: the group a channel belongs to.
     if (!db.prepare("SELECT 1 FROM pragma_table_info('revisions') WHERE name = 'unit'").get()) db.exec("ALTER TABLE revisions ADD COLUMN unit TEXT");
+    // The same: what a bot wrote from a messenger's words, until its author confirms it on the web.
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('channels') WHERE name = 'unconfirmed'").get()) db.exec("ALTER TABLE channels ADD COLUMN unconfirmed INTEGER NOT NULL DEFAULT 0");
+    if (!db.prepare("SELECT 1 FROM pragma_table_info('requests') WHERE name = 'unconfirmed'").get()) db.exec("ALTER TABLE requests ADD COLUMN unconfirmed INTEGER NOT NULL DEFAULT 0");
   } catch (error) {
     db.close();
     throw error;

@@ -20,6 +20,7 @@ export interface LineKey {
 /** `label`: what the configuration calls this kind of line. */
 export type NamedKey = LineKey & { label?: string };
 export interface Line extends LineKey { id: string; label: string | null; createdAt: number }
+export interface LineHold { pausedAt: number | null; takenBy: string | null; takenAt: number | null }
 export interface LineSession {
   thread: string;
   /** The session that passed the conversation to this one. */
@@ -57,6 +58,10 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
     words: db.prepare("UPDATE states SET words = ?, stale = 0, at = ? WHERE thread = ?"),
     closeState: db.prepare("UPDATE states SET status = ?, blocked = NULL, at = ? WHERE thread = ?"),
     stopped: db.prepare("UPDATE states SET status = 'waiting', stale = 1 WHERE status = 'working'"),
+    hold: db.prepare("SELECT paused_at AS pausedAt, taken_by AS takenBy, taken_at AS takenAt FROM holds WHERE line = ?"),
+    setHold: db.prepare("INSERT INTO holds (line, paused_at, taken_by, taken_at) VALUES (?, ?, ?, ?) ON CONFLICT (line) DO UPDATE SET paused_at = excluded.paused_at, taken_by = excluded.taken_by, taken_at = excluded.taken_at"),
+    dropHold: db.prepare("DELETE FROM holds WHERE line = ?"),
+    heldLines: db.prepare("SELECT line FROM holds ORDER BY rowid"),
     sessions: db.prepare("SELECT thread, came_from AS \"from\", opened_at AS openedAt, ended_at AS endedAt, outcome, to_line AS \"to\" FROM sessions WHERE line = ? ORDER BY rowid"),
   };
   const lineOf = (row: unknown): Line | null => row ? { ...(row as Line) } : null;
@@ -88,6 +93,14 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
       return line;
     }),
     line: (id: string): Line | null => lineOf(rows.one.get(id)),
+    /** The line of this key if it has one: none is made. */
+    lineAt: ({ bot, origin, source, ref }: LineKey): Line | null => (ref === null ? null : lineOf(rows.keyed.get(bot, origin, source, ref))),
+    /** Null: nothing holds it. */
+    holdOf: (line: string): LineHold | null => { const row = rows.hold.get(line); return row ? { ...(row as unknown as LineHold) } : null; },
+    setHold(line: string, { pausedAt, takenBy, takenAt }: LineHold): void {
+      if (pausedAt === null && takenBy === null) rows.dropHold.run(line); else rows.setHold.run(line, pausedAt, takenBy, takenAt);
+    },
+    heldLines: (): string[] => rows.heldLines.all().map((row) => String(row.line)),
     lineOfThread,
     linesOf: (bot: string): Line[] => rows.ofBot.all(bot).map((row) => lineOf(row)!),
     /** Oldest first. */

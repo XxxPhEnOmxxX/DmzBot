@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   createReadStream,
   linkSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -810,6 +811,20 @@ export function openAttachment(name: string): { size: number; mime: string; stre
     const stream = (start?: number, end?: number) =>
       start === undefined ? createReadStream(path) : createReadStream(path, { start, end });
     return { size: info.size, mime: mimeForExt(extname(path)), stream };
+  } catch {
+    return null;
+  }
+}
+
+const STORED_FILE = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.[a-z0-9]{1,10}$/i;
+
+/** Any file kept here, by its bare name, for what hands a conversation's own file on. `openAttachment` is what a browser may show. */
+export function openStoredFile(name: string): { size: number; stream(): ReadStream } | null {
+  if (!STORED_FILE.test(name)) return null;
+  const path = join(ATTACHMENTS_DIR, name);
+  try {
+    const info = lstatSync(path);
+    return info.isFile() ? { size: info.size, stream: () => createReadStream(path) } : null;
   } catch {
     return null;
   }

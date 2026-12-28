@@ -297,3 +297,32 @@ Fica para o último passo do roadmap. Roteiro guardado com o Chefe: `orquestraca
 ### Sobra para outra mudança
 
 - `apps/docs/content/docs/features/chat-and-teams.mdx` ainda descreve departamentos na barra lateral, que saíram na 13-11: renomear, excluir, "Add bots" e trocar o dono pelo menu do departamento. A S15 só tira as três menções ao mapa (decisão do Chefe).
+
+## Paridade com o mapa antigo, em servidor real (2026-12-28, código em `6582699e28`)
+
+Dois servidores isolados com motor falso, Chrome a 2560 px, chave da linha única desligada e ligada, os dois mapas no mesmo servidor (o antigo por um desvio local, não commitado). "Igual" quer dizer visto nos dois mapas e nos dois servidores, salvo nota.
+
+| # | Linha da matriz | Visto |
+| --- | --- | --- |
+| 1 | cartão por grupo, sem grupo | igual: cada bot no mesmo setor; Pepper e Fixture Starter sob a empresa; DmzBot aparece sob a pessoa responsável |
+| 2 | visão Grupos | "See list" traz os setores e os bots, com estado |
+| 3 | abrir chat e configurações | igual: chat ao lado; "Configure" abre o mesmo painel |
+| 4 | trocar modelo | igual: o mesmo diálogo |
+| 5 | mover | prévia com ganhos e perdas (o antigo só diz o que se ganha); aplica e volta de lugar. **Defeito no desfazer, abaixo** |
+| 6 | ordem | "Move up" e desfazer gravam no servidor; o antigo grava no navegador |
+| 7 | posição livre | sai de propósito (Q6) |
+| 8 | repasses | a lista traz os mesmos pares e abre a mesma conversa. **A linha no mapa não aparece, abaixo** |
+| 9 | ligações | igual: o mesmo diálogo, pelo menu da empresa (o do bot tem o item); sem nenhuma ligação criada |
+| 10 | telas e a chave | nível 4: computador próprio e "Mesa comum" com imagem, Agenda adormecida; a chave tira todas. Clicar na tela abriu o computador na desligada; na ligada nada foi lido depois do clique, a repetir |
+| 11 | computadores da equipe | igual: o mesmo painel; só aberto, sem adicionar nem atribuir |
+| 12 | computador do bot | dentro de "Configure" |
+| 13 | site do navegador | igual, e abre o navegador do bot; **só a resposta de `/api/computers/browsing` foi trocada na página**: o motor falso navega em conversa pessoal, que o servidor esconde |
+| 14 | contexto e memória | igual: os quatro diálogos, no menu do setor e no da empresa |
+| 15 | barra de mensagem | igual: a mensagem chega à Agenda e o cartão dela acende |
+| 16 | contagem | igual: 8 bots |
+
+Não visto em servidor real: repasse na fila (o motor falso não o produziu; há teste em `parity.dom`) e a linha de uma ligação em uso (não havia ligação).
+
+**Aberto, linha 8.** O mapa antigo desenha todo repasse em andamento (Versoes → Revisora, no mesmo setor; Conciliador → Contratos, entre coordenadores). O Studio só desenha o que passa por uma ligação, pela regra "linha é sempre permissão" da spec; estes dois não têm ligação e ficam só na lista. A matriz promete as linhas na visão Atividade. Levado ao Chefe.
+
+**Aberto, linha 5.** Mover um coordenador e desfazer devolve o lugar, diz "Undone" e não devolve a coordenação: reproduzido nos dois servidores com Contratos, coordenador do Jurídico. Em `server/studio/operations.ts`, o desfazer de `move_bot` só guarda `move_bot`, e `org.moveBot` apaga a coordenação. É código da 85, já na `main`. Levado ao Chefe.

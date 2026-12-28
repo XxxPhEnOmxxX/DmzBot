@@ -16,6 +16,7 @@ import { createMandateChoice } from "./mandate-choice.ts";
 import { createMandateTool } from "./mandate-tool.ts";
 import { createPendingTool, type PendingTurn } from "./pending-tool.ts";
 import { createTake, type TakeDeps } from "./take.ts";
+import { createAutomationConfirmRoutes } from "../routes/automation-confirm.ts";
 import { createAutomationTakeRoutes } from "../routes/automation-take.ts";
 
 export interface MandateSurfaceDeps {
@@ -34,7 +35,7 @@ export interface MandateSurfaceDeps {
   webhooks(): readonly Parameters<typeof webhookVisible>[0][];
   apps(id: string): { botId: string } | null;
   runs(): readonly RoutineRun[];
-  channels: Pick<EventChannels, "get">;
+  channels: Pick<EventChannels, "get" | "confirm">;
   channelSeen(auth: RequestAuth, channel: NonNullable<ReturnType<EventChannels["get"]>>): boolean;
   readOutside?: (threadId: string) => boolean;
 }
@@ -118,6 +119,12 @@ export function createMandateSurface(deps: MandateSurfaceDeps) {
       createAutomationMandateRoutes({ item, sees, summary, personOf, nameOf: (key) => deps.nameOf(key) ?? null, mandates: deps.mandates }),
       createAutomationActivityRoutes({ item, sees, summary, results, personOf, events: deps.log.events, mandates: deps.mandates }),
       createAutomationTakeRoutes({ take }),
+      createAutomationConfirmRoutes({ item, sees, personOf, confirm(id, seen, person) {
+        const kind = deps.authority.subjectOf(id)?.kind;
+        if (kind === "channel") return deps.channels.confirm(id, seen, person);
+        if (kind === "routine" || kind === "webhook" || kind === "app") return deps.change(kind, id, {}, { person, confirms: seen });
+        throw Object.assign(new Error("no such automation"), { status: 404 });
+      } }),
     ],
     tool,
   };

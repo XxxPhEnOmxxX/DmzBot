@@ -3,8 +3,15 @@
 import type { DatabaseSync } from "node:sqlite";
 
 import { isOperatorKey, type OperatorKey } from "../../shared/bot-operators.ts";
+import type { AuditEventName } from "../../shared/identity/audit-events.ts";
+import type { LineAction } from "../work-lines/access.ts";
 import { appendAudit } from "./audit.ts";
 import { withTransaction } from "./db.ts";
+
+const LINE_EVENTS = {
+  read: "agents.line-read", guide: "agents.line-guided", pause: "agents.line-paused", resume: "agents.line-resumed",
+  cancel: "agents.line-cancelled", take: "agents.line-taken", return: "agents.line-returned",
+} as const satisfies Record<LineAction, AuditEventName>;
 
 /** What this module learns from the server: the bots, the people and the links live outside it. */
 export interface OperatorFacts {
@@ -84,11 +91,11 @@ export function createBotOperators(db: DatabaseSync, now: () => number = Date.no
       });
     },
 
-    /** An operator is about to read a line of the bot. Throws when it cannot be written: then nothing is read. */
-    recordRead(botId: string, who: OperatorKey, line: { id: string; origin: string; ref: string | null }): void {
+    /** An operator is about to use a line of the bot. Throws when it cannot be written: then they do not. */
+    recordUse(botId: string, who: OperatorKey, line: { id: string; origin: string; ref: string | null }, action: LineAction): void {
       const { kind, id } = splitKey(who), of = line.origin === "person" && line.ref !== null ? facts?.person(line.ref)?.id ?? line.ref : undefined;
       withTransaction(db, () => { appendAudit(db, {
-        actor: kind === "person" ? facts?.person(id)?.id ?? id : "system", event: "agents.line-read", ...(of === undefined ? {} : { target: of }),
+        actor: kind === "person" ? facts?.person(id)?.id ?? id : "system", event: LINE_EVENTS[action], ...(of === undefined ? {} : { target: of }),
         details: { bot: facts?.bot(botId)?.name ?? botId, botId, scope: kind, ...(kind === "bot" ? { name: facts?.bot(id)?.name ?? id } : {}), line: line.id, origin: line.origin },
       }, now()); });
     },

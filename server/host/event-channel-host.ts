@@ -31,6 +31,8 @@ const STOPPING_MS = 10_000, LOOK_MS = 50;
 export interface EventChannelHostDeps extends Pick<EventChannelWakeDeps, "runs" | "check" | "conversation" | "members" | "tell">, Pick<QuestionHost, "waits" | "stopTurn">, Pick<ReadinessDeps, "need">, Pick<EventChannelCardsDeps, "parked">, Pick<ChannelPollDeps, "tools">, Pick<ReadinessDeps, "units" | "respondsFor"> {
   dataDir: string;
   lines: EventChannelThreadsDeps["lines"];
+  /** Whether someone took this conversation over. */
+  kept?: EventChannelThreadsDeps["kept"];
   mcp: ChannelMcp;
   ingress(): { available: boolean; baseUrl: string };
   visible(auth: RequestAuth): SeenBots;
@@ -80,7 +82,7 @@ export function channelParties(bots: ServerBots, org?: ChannelOrg): Pick<EventCh
 
 export type EventChannelHost = ReturnType<typeof createEventChannelHost>;
 
-export function createEventChannelHost({ dataDir, ingress, visible, people, level, bot, units, respondsFor, need, tools, mcp, store, busy, botState, spent, waits, stopTurn, deleteTasks, authority, parked, lines, ...lent }: EventChannelHostDeps) {
+export function createEventChannelHost({ dataDir, ingress, visible, people, level, bot, units, respondsFor, need, tools, mcp, store, busy, botState, spent, waits, stopTurn, deleteTasks, authority, parked, lines, kept, ...lent }: EventChannelHostDeps) {
   const channels = openEventChannels(dataDir, { authorship: {
     taking(channel, { slots }, by) {
       // The bots named and still there; who may put a team in it is asked by whoever takes the change.
@@ -94,7 +96,7 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
   }, answers: (channel, slot) => {
     const filling = channel.slots[slot];
     return filling !== undefined && lent.members(filling).some((id) => botState(id) !== "missing" && !spent(id) && takes(id, channel, slot));
-  } }), threads = createEventChannelThreads({ channels, store, lines });
+  } }), threads = createEventChannelThreads({ channels, store, lines, ...(kept ? { kept } : {}) });
   const { lacks: ready, ownerLacks, leftOut, takes } = createChannelReadiness({ channels, people, level, bot, need, tool: mcp.state, members: lent.members, units, respondsFor });
   const wake = createEventChannelWake({
     channels, threads, ready, ownerLacks, ...lent, questions: { store, waits, stopTurn },
@@ -149,6 +151,12 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
     authorOf: (threadId: string): string | null => (closed ? null : threads.authorOf(threadId)),
     routes: createEventChannelRoutes({ channels, query: polls.query, ready, leftOut, ingress, toolTaken, wake: { applied, turnedOn: wake.turnedOn }, remove, names, views }),
     workDone: (threadId: string, outcome: "done" | "cancelled"): void => { if (!closed) threads.workDone(threadId, outcome); },
+    /** Someone cancelled the work of this conversation. */
+    cancel(threadId: string): void { if (!closed) threads.cancel(threadId); },
+    /** Whoever took this conversation over gave it back, and nothing works in it: one of a single notice is over. */
+    returned(threadId: string): void { if (!closed) threads.turnEnded(threadId); },
+    /** Where a run of a channel would work (event-channel-thread.ts). */
+    whereTo(run: { botId: string; webhookId?: string; subjectRef?: string }) { return closed || run.webhookId === undefined ? null : threads.whereTo({ channel: run.webhookId, subject: run.subjectRef ?? null }, run.botId); },
     /** Once the routine queue is there. */
     start(): void {
       wake.start();

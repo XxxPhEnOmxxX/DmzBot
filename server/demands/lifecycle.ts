@@ -1,6 +1,6 @@
 // A demand follows its executions: it opens in the write that begins one, and each end of a turn decides what is left of
 // it, whatever ended the turn. It never decides for the execution: a demand that cannot be written is logged and left.
-import { DEMAND_LIMITS, isClosed, isFollowed, type Demand, type DemandActor, type DemandEventKind, type DemandPatch, type DemandRequester } from "../../shared/demands.ts";
+import { DEMAND_LIMITS, isClosed, isFollowed, type Demand, type DemandActor, type DemandEventKind, type DemandPatch, type DemandRequester, type RootLine } from "../../shared/demands.ts";
 import type { GroupGoalRunStatus } from "../../shared/group-goal-run.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
 import { stoppedByPerson } from "../host/finished-work.ts";
@@ -28,6 +28,8 @@ export interface DemandLifecycleDeps {
   who(root: Assignment): { person: string | null; automation?: string } | null;
   /** Null when the work has no line: then nobody is owed anything. */
   lineOf(of: { bot: string; thread: string; room?: string; person: string | null }): DemandLine | null;
+  /** The line that this conversation is of, also one that a line's conversation opened; null for any other. */
+  rootLine(thread: string): RootLine | null;
   /** The short state of a session of work: whether its words are being written, and whether they list something to do. */
   words: { writing(thread: string): boolean; pending(thread: string): boolean };
   sessionDone(thread: string, outcome: "done" | "cancelled"): void;
@@ -40,6 +42,12 @@ const SERVER: DemandActor = { kind: "server" };
 const same = (a: DemandRequester, b: DemandRequester): boolean => a.kind === b.kind && a.ref === b.ref;
 const shown = (text: string, max: number): string => clip(redactSecretsInText(text), max);
 const threadOf = (run: Assignment): string => run.assignee.destination.threadId;
+
+const CLOSED_FIRST: readonly RootLine["origin"][] = ["contact", "group", "item", "room", "person"];
+/** Security: what does not say its line counts as a contact's, the most closed. */
+const lineFrom = ({ rootLine }: Demand): RootLine | null => (rootLine === undefined ? { origin: "contact", id: null } : rootLine);
+const mostClosed = (lines: readonly (RootLine | null)[]): RootLine | null =>
+  lines.filter((line) => line !== null).sort((a, b) => CLOSED_FIRST.indexOf(a.origin) - CLOSED_FIRST.indexOf(b.origin))[0] ?? null;
 
 export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycleDeps) {
   const demands: DemandStore = openDemands(runtime);
@@ -126,6 +134,20 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
       && ((d.reason === "failure" && d.title === title) || (requester.kind === "person" && d.owes === "person" && d.reason === "question")));
   }
 
+  /** Undefined when this execution's tree has no demand to say it. */
+  function rootLineOf(run: string): RootLine | null | undefined {
+    const from = demands.demandsOfRun(runtime.get(run)?.rootId ?? run);
+    return from.length ? mostClosed(from.map(lineFrom)) : undefined;
+  }
+  /** A woken turn's tree begins where the bot works, so the demand it was woken for says where the work came from. */
+  function cameBy(run: Assignment, above: readonly Demand[]): RootLine | null {
+    const said = rootLineOf(run.rootId);
+    if (said !== undefined) return above.length ? mostClosed([said, ...above.map(lineFrom)]) : said;
+    if (above.length) return mostClosed(above.map(lineFrom));
+    const root = run.rootId === run.id ? run : runtime.get(run.rootId);
+    return root ? deps.rootLine(threadOf(root)) : { origin: "contact", id: null };
+  }
+
   function begin(run: Assignment): void {
     const { botId, destination: { threadId: thread, groupId: room } } = run.assignee;
     const woken = waking.get(run.id);
@@ -161,7 +183,7 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     }
     const demand = demands.insert({
       line: line.id, owner: botId, unit: null, requester, origin: run.origin.quote === undefined ? run.origin : { ...run.origin, quote: shown(run.origin.quote, DEMAND_LIMITS.quote) },
-      owes: "bot", person, title, need: "", label: clip(line.label, DEMAND_LIMITS.label), status: "active", reason: null, urgent: false, dueAt: null,
+      rootLine: cameBy(run, above), owes: "bot", person, title, need: "", label: clip(line.label, DEMAND_LIMITS.label), status: "active", reason: null, urgent: false, dueAt: null,
       nextCheckAt: now() + DEFAULT_CHECK_MS, asked: 0, askedAt: null, idleWakes: 0, quote: shown(quote, DEMAND_LIMITS.quote), evidence: "",
     }, { kind: "opened", at: now(), by: requester.kind === "person" || requester.kind === "bot" ? { kind: requester.kind, ref: requester.ref } : SERVER });
     demands.addRun(demand.id, run.id, thread);
@@ -235,6 +257,7 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
 
   return {
     demands,
+    rootLineOf,
     /** The same store, with each execution's demand in its own write. */
     watch(store: RuntimeStore): RuntimeStore {
       return {
@@ -290,6 +313,12 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
         if (!demand || !run) return;
         if (status === "stopped") change(demand, { status: "cancelled", reason: null, nextCheckAt: null }, "cancelled", demand.person === null ? SERVER : { kind: "person", ref: demand.person });
         else ended(demand, run, { kind: status === "needs-input" ? "asked" : status !== "completed" ? "failed" : partsOpen(demand.id) ? "handed-on" : "answered" });
+      });
+    },
+    /** Someone cancelled this session of work: nothing is owed in it any more. */
+    sessionCancelled(thread: string, person: string | null): void {
+      attempt("cancel", () => {
+        for (const demand of demands.openIn(thread)) change(demand, { status: "cancelled", reason: null, nextCheckAt: null }, "cancelled", person === null ? SERVER : { kind: "person", ref: person });
       });
     },
     threadGone(thread: string): void { answered.delete(thread); attempt("forget", () => demands.forgetThread(thread)); },

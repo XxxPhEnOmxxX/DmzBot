@@ -320,6 +320,8 @@ export function createShareRoutes(deps: ShareRouteDeps): RouteHandler {
 export interface ShareToolContext {
   /** Server mode: the key of who asked for this turn. */
   actor?: string;
+  /** What this turn sets up waits for that person on the web (host/automation-authority.ts). */
+  unconfirmed?: boolean;
   method: string;
   path: string;
   res: ServerResponse;
@@ -407,7 +409,7 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots" | "routin
         }
         if (path && !deps.localFolders && !ctx.roots.some((root) => within(root, path))) return reply(403, "That folder isn't one you can read here.");
         const folder = await readImport(link ? { url: link } : { path }, toolReaders(ctx));
-        return reply(201, addedWords(addTemplate(folder, { ...await deps.importDeps(null), author: botEditor(ctx.actor) }, deps)));
+        return reply(201, addedWords(addTemplate(folder, { ...await deps.importDeps(null), author: botEditor(ctx.actor, ctx.unconfirmed) }, deps)));
       }
       if (body.action === "publish_to_repo") {
         const target = repoTarget({ repo: body.repo, folder: body.path, direct: body.direct });

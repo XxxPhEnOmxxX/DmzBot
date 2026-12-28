@@ -103,5 +103,15 @@ Pedida pelo Chefe (2026-12-27), em entrega própria.
 - **Resposta no meio do despertar:** a pessoa que escreve no turno em andamento responde a pergunta que ele trazia (`personWrote`).
 - **Turno que passa trabalho adiante com várias demandas:** o trabalho entra como parte de todas as que o bot deve, porque o turno não diz de qual é.
 - **Parada pela pessoa** encerra o turno do despertar, não a demanda.
-- **Falta o P8 da 82:** pausa e tomada da linha entram em `heldLine`, em `server/host/demands-host.ts`, e em nenhum outro lugar. O comportamento já é testado no relógio; o teste da ligação está como `it.todo` em `server/host/demand-wakes.test.ts`.
+- **Pausa e tomada da linha** (P8 da 82, #889): o relógio pergunta por linha, em `wakes.heldLine` (`server/index.ts` → `lineHolds.holds.held`). A demanda vencida espera, sem contar despertar nem falha, e é olhada de novo em até 15 s depois que a linha volta.
 - **Para os passos seguintes:** `life.wakeNow(id, motivo)` com `answer`, `dependency`, `edited`, `authorized` e `resumed`. Hoje só o fechamento de dependência o chama. Demanda sem bot (`unassigned`) não é despertada: é do P13.
+
+### Linha de origem da demanda
+
+Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combinado com a exec-82d (2026-12-27-82).
+
+- **Por quê:** a demanda de um trabalho repassado desperta como raiz nova, na conversa de quem o recebeu, e as proteções da linha do contato, do grupo ou do item deixavam de valer ali.
+- `Demand.rootLine`: tipo e id da linha por onde o trabalho entrou, gravado na abertura e imutável no registro. `null` é nenhuma linha. Fica no `json` da demanda: sem coluna e sem versão nova do banco.
+- **Herança:** das demandas da raiz e da demanda de cima; sem nenhuma, vale a linha da conversa da raiz, inclusive de uma conversa que a linha abriu (`subjectOf`).
+- **Várias origens num turno:** vale a mais fechada (contato, grupo, item, as outras). Campo ausente ou linha que não se consegue ler conta como contato, com `id: null`.
+- **Leitura:** `demandsHost.rootLineOf(execução)`; `undefined` quando nenhuma demanda da árvore diz. Quem aplica as proteções é a 82, em `server/host/line-writes.ts`.

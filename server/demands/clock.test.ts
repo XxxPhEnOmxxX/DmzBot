@@ -34,7 +34,7 @@ function fixture({ dataDir = ":memory:", ...more }: Partial<DemandClockDeps> & {
     demands: (runtime) => (life = openDemandLifecycle(runtime, {
       now: Date.now, who: ({ origin }) => ({ person: origin.kind === "person" ? "p_ana" : null }),
       lineOf: ({ bot, thread }) => ({ id: `line-${bot}-${thread}`, label: "", session: false }),
-      words: { writing: () => false, pending: () => false }, sessionDone: () => {}, log: (line) => { logged.push(line); }, changed: () => { clock.poke(); },
+      rootLine: () => null, words: { writing: () => false, pending: () => false }, sessionDone: () => {}, log: (line) => { logged.push(line); }, changed: () => { clock.poke(); },
     })),
   });
   const begin = (bot: string, thread: string, brief: string, wakes?: string[]) => {

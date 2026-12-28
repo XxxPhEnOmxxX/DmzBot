@@ -5,16 +5,18 @@ import { basename } from "node:path";
 
 import { atLeast, type BotAccessLevel } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
-import { openAttachment } from "../attachments.ts";
+import { deleteAttachments, openStoredFile } from "../attachments.ts";
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
 import type { IdentityServices, ServerIdentity } from "../identity/service.ts";
 import { permissionGaps } from "../messengers/abilities.ts";
 import { createAttend } from "../messengers/attend.ts";
+import { hear } from "../messengers/audio.ts";
 import { openMessengers } from "../messengers/db.ts";
 import type { MessengerRef } from "../messengers/driver.ts";
 import { createGate } from "../messengers/gate.ts";
-import { createIntake } from "../messengers/intake.ts";
+import { createIntake, type Received } from "../messengers/intake.ts";
 import { createInvites, serviceOf } from "../messengers/invites.ts";
+import { createMedia } from "../messengers/media.ts";
 import { createNotices } from "../messengers/notices.ts";
 import { createOutbox } from "../messengers/outbox.ts";
 import { driverOf } from "../messengers/registry.ts";
@@ -26,8 +28,10 @@ import { PASS, type RouteHandler } from "../routes/pass.ts";
 import { createMyMessengersRoutes } from "../routes/my-messengers.ts";
 import { serverLine } from "../server-lines.ts";
 import type { BotRecord, Store } from "../store.ts";
+import type { Hearing } from "../tts/hearing.ts";
 import { userError } from "../user-errors.ts";
 import { onWorkWaiting } from "../waiting-order.ts";
+import { keepIncoming, voiceNoteOf } from "./messenger-files.ts";
 import { createMessengerOutage } from "./messenger-outage.ts";
 import { createMessengerPerson } from "./messenger-person.ts";
 import { createMessengerReply, type SettledReply } from "./messenger-reply.ts";
@@ -49,6 +53,8 @@ export interface MessengerHostDeps {
   personLanguage(key: string | undefined): string | undefined;
   threadLanguage(threadId: string): string | undefined;
   publicUrl(): string | null;
+  /** What transcribes; null with no key for it. */
+  hearing(): Hearing | null | "over-limit";
 }
 
 export interface MessengerHost {
@@ -58,6 +64,8 @@ export interface MessengerHost {
   /** Resolves once nothing of it is open. */
   stop(): Promise<void>;
   turnSettled(turn: SettledReply): void;
+  /** The voice note of an answer, once it is there. */
+  noteLanded(turn: SettledReply, note: { path: string; mime: string }): void;
   botGone(botId: string, name: string): void;
 }
 
@@ -85,7 +93,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   try { db = openMessengers(deps.dataDir); }
   catch (error) {
     console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
-    return { routes: NOT_WORKING, start() {}, async stop() {}, turnSettled() {}, botGone(botId, name) { messengers.botGone(botId, name); } };
+    return { routes: NOT_WORKING, start() {}, async stop() {}, turnSettled() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); } };
   }
 
   const ofChannel = (channel: MessengerRef) => {
@@ -115,20 +123,33 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     store: db, gate, service, connectionOf: (channel) => supervisor.connectionOf(channel), signatureOf: (channel, bot) => signatureOf({ messengers, nameOf }, channel, bot),
     // Security: a contact has no way into the web, so they are never told where it is.
     webOf: ({ person }) => (person === undefined ? null : deps.publicUrl()),
-    fileOf: (ref) => (openAttachment(ref) ? () => openAttachment(ref)!.stream() : null), language: languageOf,
+    fileOf(ref) {
+      const found = openStoredFile(ref);
+      return found && (() => found.stream());
+    },
+    voiceOf: voiceNoteOf, language: languageOf,
   });
   const notices = createNotices({ enqueue: outbox.enqueue, personIn: gate.personIn, language: languageOf });
+  const linkOf = ({ channel, bot, who }: Received) => messengers.linkFor(channel, bot, "person" in who ? who.person : undefined);
+  const media = createMedia({
+    store: db, limits: (channel) => service(channel).can.media.in, save: keepIncoming, remove: deleteAttachments,
+    allowed: (item) => linkOf(item)?.permissions.includes("media") === true && !permissionGaps(service(item.channel).can).media,
+    media(channel) { const connection = supervisor.connectionOf(channel); return connection && ((ref, to) => connection.media(ref, to)); },
+    async hear(file) { const hearing = deps.hearing(); return hearing === "over-limit" ? { unheard: hearing } : await hear(file, hearing); },
+    tell: (conversation, bot) => notices.work(conversation, bot, "noFiles"),
+  });
   const person = createMessengerPerson({
     store, send: deps.send, queued: (botId, threadId, sendId) => Boolean(deps.queued(botId, threadId, sendId)), answeredLine: trace.lineOf,
     person(key) { const found = people.byKey(key); return found?.state === "active" ? { name: found.name, email: found.email } : null; },
     conversation(key, botId) { const bot = store.bot(botId); return bot ? deps.conversation(key, bot) : null; },
     readOutside: (threadId) => deps.markRead(threadId, { kind: "messenger" }),
     waits: (conversation, bot) => notices.work(conversation, bot, "waits"), failed: (conversation, bot) => notices.work(conversation, bot, "failed"),
-    language: deps.threadLanguage,
+    language: deps.threadLanguage, files: media.take, drop: media.drop,
+    still: (item) => "person" in item.who && linkOf(item)?.id === item.link && uses(item.who.person, item.bot),
   });
   const attends = createAttend({ messengers, uses, nameOf });
   const intake = createIntake({
-    store: db, service, personOf, brought: createInvites({ store: db, people: accounts }).brought, deliver: person.deliver, notice: notices.say,
+    store: db, service, personOf, brought: createInvites({ store: db, people: accounts }).brought, deliver: person.deliver, notice: notices.say, unwanted: media.drop,
     attends(conversation, personId, text) {
       if (personId !== null) deps.ensureOwn(personKeyOf(personId));
       const answer = attends(conversation, personId, text);
@@ -141,7 +162,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   });
   const reply = createMessengerReply({
     store, conversationOf: trace.conversationOf, personId: idOf, alreadyOut: trace.alreadyOut, enqueue: outbox.enqueue, say: notices.work,
-    file(path) { const ref = basename(path), found = openAttachment(ref); return found && { ref, bytes: found.size }; },
+    file(path) { const ref = basename(path), found = openStoredFile(ref); return found && { ref, bytes: found.size }; },
   });
   const deaf = onWorkWaiting(({ thread }) => person.workWaits(thread));
 
@@ -163,6 +184,10 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     turnSettled(turn) {
       try { reply.turnSettled(turn); }
       catch (error) { console.error(`messengers: an answer was not handed over (${error instanceof Error ? error.name : "unknown"})`); }
+    },
+    noteLanded(turn, note) {
+      try { reply.noteLanded(turn, note); }
+      catch (error) { console.error(`messengers: a voice note was not handed over (${error instanceof Error ? error.name : "unknown"})`); }
     },
     /** A channel it left with nobody is off, and so is its connection. */
     botGone(botId, name) {

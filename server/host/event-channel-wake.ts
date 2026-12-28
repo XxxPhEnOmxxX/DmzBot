@@ -146,9 +146,11 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
   }
 
   /** At the end of a run for good, nothing an event brought stays in the channels' file. */
+  /** Let go because the person paused its bot, while it was queued: the notice waits for the resume. */
+  const waitsAgain = (run: EndingRun): boolean => run.status === "cancelled" && run.endedBy === "server" && botPaused?.(run.botId) === true && channels.waitAgain(run.id);
+
   function over(run: EndingRun): void {
-    // Let go because the person paused its bot, while it was queued: the notice waits for the resume.
-    if (run.status === "cancelled" && run.endedBy === "server" && botPaused?.(run.botId) && channels.waitAgain(run.id)) { leave(run); return schedule(); }
+    if (waitsAgain(run)) { leave(run); return schedule(); }
     const how = finishOf(run), end = channels.finished(run.id, how);
     if (end && (how === "failed" || run.status === "failed")) failure(end, run.botId);
     leave(run);
@@ -238,9 +240,9 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
     }
   }
 
-  function item({ id, flow, slots, author, state, pausedReason }: Channel): AutomationItem {
+  function item({ id, flow, slots, author, state, pausedReason, revision, unconfirmed }: Channel): AutomationItem {
     const botGroups = Object.values(slots).map((filling) => ("bots" in filling ? filling.bots : members(filling))), botIds = [...new Set(botGroups.flat())];
-    return { id, name: flow.name, botId: botIds[0] ?? "", botIds, botGroups, createdBy: author, enabled: state === "on", pausedReason: state === "paused" ? savedPause(pausedReason) : undefined };
+    return { id, name: flow.name, botId: botIds[0] ?? "", botIds, botGroups, createdBy: author, enabled: state === "on", pausedReason: state === "paused" ? savedPause(pausedReason) : undefined, updatedAt: revision, ...(unconfirmed ? { unconfirmed } : {}) };
   }
 
   /** For host/automation-authority.ts. One that only watches wakes nobody, so nobody's authority pauses it. */
@@ -310,7 +312,8 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
       hearAsk(run);
       if (run.status === "queued") asks?.triesAgain(run);
       if (!ENDED.has(run.status)) return;
-      if (started) over(run); else early.push(run);
+      // Before the start a pause counts too: `recover` would take what it let go for a run that is over.
+      if (started) over(run); else { waitsAgain(run); early.push(run); }
     },
     stop(): void { stopped = true; asks?.stop(); clearTimeout(timer); for (const clock of asking.values()) clearTimeout(clock); asking.clear(); },
   };

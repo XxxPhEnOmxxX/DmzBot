@@ -17,7 +17,8 @@ export type TurnOrigin = (
   | { kind: "handoff"; from: TurnOrigin }
   /** `among`: the people whose own lines opened a turn that is no single person's (askersOf). */
   | { kind: "none"; among?: readonly string[] }
-  /** `messenger`: a person's words that came through a messenger are in it, so it holds nothing administrative. */
+  /** `messenger`: words that came through a messenger are in it, a person's or an automation's that nobody confirmed on
+   * the web, so it holds nothing administrative. */
 ) & { messenger?: true };
 
 const PERSON = /^p_[\w-]{22}$/;
@@ -67,6 +68,9 @@ export interface TurnRecords {
   runAuthor?(runId: string): string | undefined;
   /** The routine, webhook, app event or channel that run belongs to. */
   runItem?(runId: string): string | undefined;
+  /** Whether the words of that automation, or those that run was given, wait for its author's yes on the web. */
+  unconfirmed?(itemId: string): boolean;
+  unconfirmedRun?(runId: string): boolean;
   /** Whether the turn that handed this work on had words from a messenger in it, as saved with it (HandedPeople). */
   handedByMessenger?(workId: string): boolean;
   /** The routine whose run began this handed-on work, as the coordinator saved it with it. */
@@ -106,11 +110,11 @@ export function createTurnActors(records: TurnRecords) {
     person && PERSON.test(person) ? { kind: "handoff", from: { kind: "person", person } } : NOBODY;
 
   const ofRoutine = (routineId: string): TurnOrigin =>
-    ({ kind: "handoff", from: { kind: "author", person: actorOf(authorOrigin({ createdBy: records.routineAuthor?.(routineId) })), item: routineId } });
+    marked({ kind: "handoff", from: { kind: "author", person: actorOf(authorOrigin({ createdBy: records.routineAuthor?.(routineId) })), item: routineId } }, records.unconfirmed?.(routineId));
   /** The run's author, and which automation it is. */
   const ofRun = (runId: string): TurnOrigin => {
     const origin = authorOrigin({ createdBy: records.runAuthor?.(runId) }), item = records.runItem?.(runId);
-    return origin.kind === "author" && item !== undefined ? { ...origin, item } : origin;
+    return marked(origin.kind === "author" && item !== undefined ? { ...origin, item } : origin, records.unconfirmedRun?.(runId));
   };
   const itemOf = (origin: TurnOrigin | undefined): string | undefined =>
     origin?.kind === "handoff" ? itemOf(origin.from) : origin?.kind === "author" ? origin.item : undefined;
@@ -210,6 +214,11 @@ export function createTurnActors(records: TurnRecords) {
     /** Whether a person's words that came through a messenger are in this turn or in what it works for (spec 2026-12-27-84, D4). */
     throughMessenger(threadId: string, generation: string): boolean {
       const origin = inherited(keyOf(threadId, generation));
+      return origin !== undefined && byMessenger(origin);
+    },
+    /** The same of the turn a conversation had last, or of the chain `workId` belongs to: for what the server sets up after it. */
+    lastThroughMessenger(threadId: string, workId?: string): boolean {
+      const key = latestTurns.get(threadId), origin = workId ? chainOrigin(workId) : key === undefined ? undefined : inherited(key);
       return origin !== undefined && byMessenger(origin);
     },
     /** A messenger's line is about to go into this conversation, maybe into the turn that runs. Security invariant: called

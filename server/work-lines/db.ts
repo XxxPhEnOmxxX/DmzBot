@@ -34,6 +34,12 @@ CREATE TABLE IF NOT EXISTS states (
   words TEXT NOT NULL DEFAULT '{"goal":"","done":[],"pending":[]}', at INTEGER NOT NULL
 ) STRICT;
 `;
+/** What holds a line from turns of its own (hold.ts). `taken_by` is a person's key. */
+const HOLDS = `
+CREATE TABLE IF NOT EXISTS holds (
+  line TEXT PRIMARY KEY REFERENCES lines(id) ON DELETE CASCADE, paused_at INTEGER, taken_by TEXT, taken_at INTEGER
+) STRICT;
+`;
 
 const versionOf = (db: DatabaseSync) => Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
 
@@ -80,6 +86,6 @@ export function openWorkLinesDb(dataDir: string) {
     throw new Error(`${WORK_LINES_DB_FILE} was written by a newer version of DmzBot (schema ${version}, this build knows ${SCHEMA_VERSION}). Update the server before starting it.`);
   }
   db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY");
-  db.exec(STATES);
+  db.exec(STATES + HOLDS);
   return { db, transaction };
 }

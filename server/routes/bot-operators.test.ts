@@ -14,6 +14,7 @@ function fixture(extra: Partial<BotOperatorsRouteDeps> = {}) {
   const wrote: unknown[] = [];
   const idOf = (auth: RequestAuth) => auth.kind === "session" ? auth.session.id : null;
   const route = createBotOperatorsRoutes({
+    on: () => true,
     bot: (id) => id === "shared" ? { name: "Orders", personal: false } : id === "own" ? { name: "Mine", personal: true } : null,
     sees: (auth) => idOf(auth) !== "stranger", manages: (auth) => idOf(auth) === "lead", personId: idOf,
     operators: {
@@ -34,6 +35,11 @@ function fixture(extra: Partial<BotOperatorsRouteDeps> = {}) {
 }
 
 describe("/api/bots/:id/operators", () => {
+  it("is not there while the single line is off, to read or to change", async () => {
+    const { call, wrote } = fixture({ on: () => false });
+    expect([(await call("GET", LEAD)).status, (await call("PUT", LEAD, { operators: [HELPER] })).status, wrote]).toEqual([404, 404, []]);
+  });
+
   it("shows who uses the bot the operators that count, and nothing to change them with", async () => {
     const { call } = fixture();
     expect(await call("GET", USER)).toEqual({ status: 200, body: { operators: [{ key: ANA, name: "Ana" }], mayChange: false } });
