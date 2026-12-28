@@ -10,12 +10,12 @@ import type { DecisionRow } from "./decision-log.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
-import { workerPort } from "./testing/worker-port.ts";
+import { freePortBlock } from "./testing/ports.ts";
 import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLI = join(SERVER_DIR, "testing", "fake-acp-cli.ts");
-const PORT = workerPort(18800, 10_000);
+const PORT = await freePortBlock([0, 1], 18800, 10_000);
 const BASE = `http://127.0.0.1:${PORT}`;
 const posixOnly = describe.skipIf(process.platform === "win32");
 const UNDELIVERED = "Couldn't deliver that answer";

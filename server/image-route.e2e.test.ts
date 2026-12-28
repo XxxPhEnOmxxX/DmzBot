@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
-import { workerPort } from "./testing/worker-port.ts";
+import { freePortBlock } from "./testing/ports.ts";
 import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 /** The server's owner, once it answers. */
@@ -19,7 +19,7 @@ const asOwner = (url: string, init: Parameters<typeof fixtureFetch>[1] = {}) => 
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const fake = join(root, "server", "testing", "fake-claude-cli.ts");
-const port = workerPort(18940, 10_000);
+const port = await freePortBlock([0, 1], 18940, 10_000);
 const base = `http://127.0.0.1:${port}`;
 let home: string;
 let child: ChildProcess;

@@ -11,7 +11,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { ENGINE_IMAGE_DROPPED } from "./engine-images.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
-import { workerPort } from "./testing/worker-port.ts";
+import { freePortBlock } from "./testing/ports.ts";
 import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 /** The server's owner, once it answers. */
@@ -20,7 +20,7 @@ const asOwner = (url: string, init: Parameters<typeof fixtureFetch>[1] = {}) => 
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const fake = join(root, "server", "testing", "fake-codex-app-server.ts");
-const port = workerPort(18900, 10_000);
+const port = await freePortBlock([0, 1], 18900, 10_000);
 const base = `http://127.0.0.1:${port}`;
 let home: string;
 let child: ChildProcess;

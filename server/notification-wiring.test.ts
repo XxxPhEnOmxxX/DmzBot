@@ -10,13 +10,13 @@ import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { openSse } from "./testing/sse.ts";
-import { workerPort } from "./testing/worker-port.ts";
+import { freePortBlock } from "./testing/ports.ts";
 import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLI = join(SERVER_DIR, "testing", "fake-acp-cli.ts");
-const PORT = workerPort(18800, 10_000);
-const WEBHOOK_PORT = workerPort(28900, 3_800);
+const PORT = await freePortBlock([0, 1], 18800, 10_000);
+const WEBHOOK_PORT = await freePortBlock([0], 28900, 3_800);
 const BASE = `http://127.0.0.1:${PORT}`;
 const posixOnly = describe.skipIf(process.platform === "win32");
 

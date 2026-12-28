@@ -2,7 +2,7 @@
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { spawn, type ChildProcess } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { verificationServerEnvironment } from "../scripts/control-dmz.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
+import { liveFiles } from "./testing/live-files.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_CODEX = join(ROOT, "server/testing/fake-codex-app-server.ts");
@@ -117,8 +118,7 @@ describe("ChatGPT plan accounts over isolated HTTP", () => {
     expect(denied.status).toBe(400);
     expect(denied.body).toMatchObject({ reason: "refused" });
     expect(JSON.stringify([wrong.body, denied.body])).not.toContain("pasted-secret-code");
-    const written = readdirSync(home, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
-      .filter((entry) => readFileSync(join(entry.parentPath, entry.name)).includes("pasted-secret-code")).map((entry) => entry.name);
+    const written = [...liveFiles(home)].filter(([, bytes]) => bytes.includes("pasted-secret-code")).map(([name]) => name);
     expect([...written, ...(readFileSync(logPath).includes("pasted-secret-code") ? [logPath] : [])]).toEqual([]);
   });
 

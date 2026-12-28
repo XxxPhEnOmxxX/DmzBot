@@ -137,7 +137,7 @@ describe("Regenerate title", { timeout: 60_000 }, () => {
   });
 
   it("keeps the current title and says so when the one-shot fails or answers something unusable", async () => {
-    const titleError = { error: "couldn't generate a title — try again, or rename the thread" };
+    const titleError = { error: "couldn't generate a title — try again, or rename the thread", errorKey: "serverError.title.failed" };
     const generationLines = (mark: number) => output.slice(mark).split("\n").filter((line) => line.includes("title generation:"));
     writeFileSync(titleFile, "__FAIL__");
     const failedAt = output.length;

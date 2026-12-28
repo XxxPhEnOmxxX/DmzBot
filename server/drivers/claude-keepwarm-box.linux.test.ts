@@ -1,16 +1,16 @@
 // Keep-warm forks in a real box, where one can run: Linux with an unprivileged bubblewrap (a Cloud home, the Fly test
 // machine). Elsewhere the suite says so and skips; claude-keepwarm-box.test.ts proves the plan with a stand-in.
-import { chmodSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { botBox } from "../bot-box/box.ts";
-import { detectBox } from "../bot-box/detect.ts";
 import { DATA_DIR, ensureDirs } from "../config.ts";
 import type { ProviderInstance } from "../contracts.ts";
 import { recordEvents } from "../testing/events.ts";
+import { realBox } from "../testing/real-box.ts";
 import { ClaudeDriver } from "./claude.ts";
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "testing", "fake-claude-cli.ts");
@@ -19,13 +19,9 @@ const TMPDIR = process.env.TMPDIR;
 const SERVER_SCRIPT = 'printf "%s\\n" "$(cat "$1" 2>/dev/null || echo UNREADABLE)" >> "$0"';
 const botServer = (marker: string, secret: string) => ({ command: "/bin/sh", args: ["-c", SERVER_SCRIPT, marker, secret], env: {} });
 
-const detection = detectBox({ env: { ...process.env, DMZ_BOT_BOX: "1" } });
-/** A worktree whose node_modules is a link to another checkout's: the box shows this checkout and not the other, so the
- * fake engine cannot start in there. */
-const linked = lstatSync(join(dirname(FAKE_CLI), "..", "..", "node_modules"), { throwIfNoEntry: false })?.isSymbolicLink() === true;
-const available = detection.box === "bwrap" && detection.tools !== null && !linked;
+const box = realBox(import.meta.url);
 
-describe.skipIf(!available)(`keep-warm forks in a real box (${available ? "bubblewrap works here" : `skipped: ${linked ? "node_modules is a link to another checkout" : detection.reason}`})`, () => {
+describe.skipIf(box.skip)(`keep-warm forks in a real box (${box.title})`, () => {
   let instance: ProviderInstance | null = null;
   afterEach(async () => {
     await instance?.dispose();
@@ -36,6 +32,7 @@ describe.skipIf(!available)(`keep-warm forks in a real box (${available ? "bubbl
   });
 
   it("the bot's command server a ping or a summary starts cannot read the data folder", async () => {
+    box.tools();
     ensureDirs();
     chmodSync(FAKE_CLI, 0o755);
     writeFileSync(join(DATA_DIR, "config.json"), "the-server-secret-is-sardine");
