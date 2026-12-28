@@ -7,6 +7,7 @@ import type { PackageAgent } from "../shared/package-format.ts";
 import type { BackupBot, BackupLevel } from "../shared/team-backup.ts";
 import type { ToolScope } from "../shared/tool-scope.ts";
 import { readDestinationList } from "./agent-network/destination-list.ts";
+import { CONFIG_ONLY_FIELDS } from "../shared/bot-access.ts";
 import { helperModelAllowed } from "../shared/wire.ts";
 import { NOWHERE } from "./stored-limits.ts";
 import type { BotRecord, RETIRED_FIELDS } from "./store.ts";
@@ -41,6 +42,12 @@ export const BACKUP_TREATMENT = {
   installedPackage: "left", packageBase: "left",
   assignedSkills: "left", lastProfileRequestId: "left", lastTeamSetupReceipt: "left",
 } as const satisfies Record<Exclude<keyof BotRecord, (typeof RETIRED_FIELDS)[number]>, Treatment>;
+
+const SETUP: ReadonlySet<string> = new Set<string>([
+  ...CONFIG_ONLY_FIELDS, ...Object.entries(BACKUP_TREATMENT).flatMap(([field, treatment]) => (["limit", "effect", "closed"].includes(treatment) ? [field] : [])),
+]);
+/** What a bot may do and works with, which only who edits it reads; who may reach the bot is another matter. */
+export const isSetupField = (field: string): boolean => SETUP.has(field);
 
 const OFF_ONLY = ["memoryEnabled", "memoryUpkeep", "memoryLearnAboutMe", "voiceNotes", "xResearch"] as const;
 
