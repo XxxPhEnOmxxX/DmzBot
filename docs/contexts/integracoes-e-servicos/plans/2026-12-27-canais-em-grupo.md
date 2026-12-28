@@ -158,7 +158,7 @@ A primeira coisa provada é a promessa que não pode falhar. Usa só o que o con
 
 - **Espera:** P8, P10 e P11 da 84 na `main`.
 - **Arquivos:** novos `server/host/messenger-group.ts`, `server/messengers/group-calls.ts` e testes; `server/messengers/{intake,attend,gate,outbox,notices}.ts`, `server/host/{messenger-host,messenger-reply}.ts`, `server/index.ts`, `src/locales/*`.
-- **Consome:** `lineFor({ bot, origin: "group", source: channel, ref })`, `subjectAudience`, `lineIntro`, o cercado de dado de fora do P8 da 84.
+- **Consome:** `lineFor({ bot, origin: "group", source: "messenger:" + channel, ref })` (a origem `group` também é de demanda e de canal de evento), `subjectAudience`, `lineIntro`, o cercado de dado de fora do P8 da 84.
 - **Produz:** `groupThread(conversation, bot): string`, que abre a sessão do dia; `callsOf(messages): Call[]`, com um grupo por alcance, na ordem; a `ref` da linha sai do id da conversa no módulo, e não do id do serviço, para a troca de id não mudar a linha.
 - **Até o P6, todo turno de grupo vale como de membro de fora:** sem conexão, sem comando e sem ação. Os dois passos saem na mesma entrega.
 - **Na saída:** resposta em grupo exige grupo ativo e o bot liberado nele, no lugar de `pending`; não leva `person`, porque a conferência de vínculo é da conversa direta; cita a mensagem; acima de três partes vira arquivo; `choices` nunca vai a grupo; link do DmzBot nunca vai.

@@ -42,6 +42,10 @@ const minute = (at: number) => `${new Date(at).toISOString().slice(0, 16).replac
 const block = (name: string | null | undefined, text: string) =>
   `${DATA}\n${noCommand([...(name ? [`name: ${JSON.stringify(defuse(name))}`] : []), defuse(text)].join("\n"))}\n${DATA_END}`;
 
+/** Security invariant: a demand (demands/group-line.ts) and an event channel have lines of a group too, and only a messenger's
+ * is confined as one. The line itself says whose it is, so that it stays known after its channel is gone. */
+const OURS = "messenger:";
+
 export function createMessengerGroup({ db, refOf, store, lines, channelName, busy, now = Date.now }: MessengerGroupDeps) {
   const channelOf = (conversation: string): string | null => {
     const channel = db.prepare("SELECT channel FROM conversations WHERE id = ? AND kind = 'group'").get(conversation)?.channel;
@@ -56,7 +60,7 @@ export function createMessengerGroup({ db, refOf, store, lines, channelName, bus
       const bot = store.bot(botId), channel = channelOf(conversation), name = channel === null ? null : channelName(channel);
       if (!bot || channel === null || name === null) throw new Error("The channel, the bot or the group of this message is gone.");
       // By the group's own id here, which stays when the service gives it another.
-      const line = registry.lineFor({ bot: botId, origin: "group", source: channel, ref: refOf("group-line", conversation) }), sessions = registry.sessionsOf(line.id);
+      const line = registry.lineFor({ bot: botId, origin: "group", source: `${OURS}${channel}`, ref: refOf("group-line", conversation) }), sessions = registry.sessionsOf(line.id);
       const current = sessions.findLast(({ thread, endedAt }) => { const task = store.taskByThread(botId, thread); return endedAt === null && task !== undefined && !task.closedBy; });
       if (current) {
         if (now() - current.openedAt < SESSION_MS || busy(botId, current.thread) || registry.holdOf(line.id) !== null) return current.thread;
@@ -81,7 +85,7 @@ export function createMessengerGroup({ db, refOf, store, lines, channelName, bus
     /** The channel and the bot it is of; null when it is not a group's, or that cannot be read. */
     of(threadId: string): { channel: string; bot: string } | null {
       const line = lines.registry()?.lineOfThread(threadId);
-      return line?.origin === "group" ? { channel: line.source, bot: line.bot } : null;
+      return line?.origin === "group" && line.source.startsWith(OURS) ? { channel: line.source.slice(OURS.length), bot: line.bot } : null;
     },
 
     /** What called the bot, as it reads it. */

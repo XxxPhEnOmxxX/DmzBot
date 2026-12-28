@@ -127,7 +127,7 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 ### A saída em grupo (`gate.ts`, `outbox.ts`, 2026-12-28)
 
 - `gate` recebe `groups.standing`, opcional: sem ele, ou se não se lê, nada sai em grupo. A coluna `pending` deixou de contar na saída. Aviso do próprio servidor também exige grupo ativo com algum bot liberado.
-- `OutItem.quotes` é o id do serviço da mensagem respondida, selado na fila; vai só na primeira parte. **Falta de onde tirá-lo:** a entrada esquece a mensagem ao entregá-la. Precisa de tabela nova no `messengers.db`, versão 8, depois da 7 (exec-82a).
+- `OutItem.quotes` é o id do serviço da mensagem respondida, selado na fila; vai só na primeira parte. **Falta de onde tirá-lo:** a entrada esquece a mensagem ao entregá-la. Precisa de tabela nova no `messengers.db`, **versão 9**: a 7 é da exec-82a e a 8 da exec-84a (95 P5b). Avisar o Chefe antes de usar.
 - Opções nunca viram botão em grupo: vão escritas. O que passa de três partes já ia como arquivo.
 - Risco para a ligação: membro bloqueado entre a mensagem e a resposta. O portão não sabe a qual membro responde; quem monta a resposta precisa conferir, ou a tabela nova guarda a referência dele.
 - Risco para a ligação: link do DmzBot escrito pelo modelo no texto. O portão só garante o que o servidor acrescenta.
@@ -187,3 +187,8 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - **Furo achado e fechado:** `GROUP_TURN` sem seleção deixava montar o MCP do bot e o da máquina nos motores que os têm. Agora é `groupTurn(seleção do bot, motor)`: só `agents`, nunca mais do que a seleção do bot, e `mcpFromUserConfig: false`.
 - O que isto prova é o que mandamos ao motor. O que o CLI real faz com isso é a prova devida.
 - **Falta na ligação:** (1) toda pergunta ou pedido de permissão aberto num turno de grupo é recusado na hora pelo servidor, senão o turno do Codex fica parado; (2) `confines(bot)` diz não para Claude com `DMZ_CLAUDE_INHERIT_USER_CONFIG=1`, para o grupo recusar na ativação em vez de falhar no turno; (3) a ferramenta das conexões marcadas tem de ser do servidor `agents`, o único montado.
+
+### A origem `group` tem três fontes (2026-12-28, aviso da espec-99)
+
+- Demanda (`demands`, `demands:give-out`), canal de evento cujo assunto é um grupo (`source` = id do canal) e grupo de mensageiro. `groups.of` olhava só a origem e tomava as três por grupo de mensageiro. Agora a linha do mensageiro tem a fonte `messenger:<canal>`, e só ela conta.
+- **Na ligação:** `inGroup` (porta única e `messenger-start-origin.ts`) sai de `groups.of`, nunca de `origin === "group"`. `of` devolve null também quando as linhas não se leem: quem liga precisa tratar esse caso como grupo.

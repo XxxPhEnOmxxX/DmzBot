@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { giveOutKey, givesOut, groupWorkKey } from "../demands/group-line.ts";
 import { openMessengers, type MessengerDb } from "../messengers/db.ts";
 import type { TaskRecord } from "../store.ts";
 import { openWorkLines, type WorkLines } from "../work-lines/lines.ts";
@@ -47,7 +48,7 @@ describe("a group's conversation", () => {
     expect(groups.groupThread("sales", "a")).toBe(talk);
     const others = [groups.groupThread("sales", "b"), groups.groupThread("family", "a")];
     expect(new Set([talk, ...others].map((thread) => lines.lineOfThread(thread)!.id)).size).toBe(3);
-    expect(lines.lineOfThread(talk)).toMatchObject({ bot: "a", origin: "group", source: "office" });
+    expect(lines.lineOfThread(talk)).toMatchObject({ bot: "a", origin: "group", source: "messenger:office" });
   });
 
   it("stays the same when the service gives the group another id", () => {
@@ -111,6 +112,21 @@ describe("a group's conversation", () => {
     expect([groups.of(talk), groups.of("direct"), groups.of("else")]).toEqual([{ channel: "office", bot: "a" }, null, null]);
     readable = false;
     expect(groups.of(talk)).toBeNull();
+  });
+});
+
+describe("the other lines a group is the origin of", () => {
+  const demand = { id: "d1", label: "order" };
+  it.each([
+    ["a demand its leader gives out", giveOutKey("a", demand)],
+    ["a demand of the group's work", groupWorkKey("a", demand)],
+    ["an event about a group, on a channel with the id of a messenger's", { bot: "a", origin: "group" as const, source: "office", ref: "r".repeat(43) }],
+  ])("are not a messenger's group: %s", (_what, key) => {
+    const talk = groups.groupThread("sales", "a"), other = lines.lineFor(key);
+    lines.openSession(other.id, "other");
+    expect(other.id).not.toBe(lines.lineOfThread(talk)!.id);
+    expect([groups.of("other"), groups.of(talk)]).toEqual([null, { channel: "office", bot: "a" }]);
+    expect([givesOut(lines.lineOfThread(talk)), givesOut(other)]).toEqual([false, key.source === "demands:give-out"]);
   });
 });
 
