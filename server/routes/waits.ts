@@ -249,7 +249,7 @@ export function createWaitRoutes(deps: { waits: Pick<WaitManager, "create" | "li
           if (continuation && (!ctx.continuationAllowed?.() || ctx.sourceRefusal("create", assignmentId))) return WAIT_MESSAGES.notPerson;
           return null;
         },
-      } : keeps ? { stillAllowed: () => keeps.refusal(request.label, followUp!), hold: keeps.hold } : {}),
+      } : keeps ? { stillAllowed: () => keeps.refusal(), hold: keeps.hold } : {}),
     });
     if (result.state === "refused") return void json(res, result.status, { error: result.error });
     if (result.state === "already") return void json(res, 200, { text: request.followUp
