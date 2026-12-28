@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createSeal, MESSENGERS_KEY_FILE, readSeal, type Seal } from "./seal.ts";
 
 export const MESSENGERS_DB_FILE = "messengers.db";
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 /** The operation of the channels; who has access to what is in identity.db. Every `ref` is a keyed reference and every
  * `sealed` a sealed value (seal.ts): the table refuses anything else in their place. `channel`, `bot`, `thread` and `by`
@@ -77,6 +77,9 @@ const CONVERSATIONS = `CREATE TABLE conversations (
 ) STRICT;
 CREATE INDEX conversations_contact ON conversations(contact);
 CREATE INDEX conversations_owner ON conversations(owner);`;
+const PASSES = `
+ALTER TABLE conversations ADD COLUMN passes INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE conversations ADD COLUMN passes_at INTEGER;`;
 const STARTS = `
 ALTER TABLE outbox ADD COLUMN answering INTEGER;
 ALTER TABLE outbox ADD COLUMN matter TEXT;
@@ -142,6 +145,7 @@ ${SESSIONS}
 ${PAUSES}
 ${GROUPS}
 ${STARTS}
+${PASSES}
 `;
 const KEY_CHECK = "key";
 
@@ -150,7 +154,8 @@ const versionOf = (db: DatabaseSync) => Number((db.prepare("PRAGMA user_version"
 /** Version 1 to 2 (2026-12-27-94) brought `addresses`, and 2 to 3 (2026-12-27-95) the sessions and the accounts, both with
  * more reasons in `refusals`, which only a new table takes. 3 to 4 (2026-12-27-84) brought `pauses`, and 4 to 5 (2026-12-27-96) what is kept of a group.
  * 5 to 6 (2026-12-27-97) brought what a bot starts, contacts who never wrote, and who asked for no more in a table of its own: from before,
- * all that is known is the channel it was asked on. One step for each version, with the tables of that version. */
+ * all that is known is the channel it was asked on. 6 to 7 (2026-12-27-84) brought how often bots passed a conversation on.
+ * One step for each version, with the tables of that version. */
 function migrate(db: DatabaseSync, from: number): void {
   if (from < 2) db.exec(ADDRESSES);
   if (from < 3) {
@@ -170,6 +175,7 @@ function migrate(db: DatabaseSync, from: number): void {
       INSERT INTO stops (scope, ref, at) SELECT 'channel/' || channel, ref, at FROM blocks WHERE why = 'asked';
       DELETE FROM blocks WHERE why = 'asked';`);
   }
+  if (from < 7) db.exec(PASSES);
 }
 
 /** Written beside its place and moved there whole, so a file in place that has no tables is damage, not a first start. */

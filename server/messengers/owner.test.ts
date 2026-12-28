@@ -31,7 +31,7 @@ async function fixture() {
   await receive("where is my order?");
   const { conversation, messages: [first] } = delivered[0]!, passed = [{ key: first!.key, what: "message", by: "orders", text: "where is my order?", summary: "They bought a crate." }] as const;
   return {
-    dir, conversation, passed, delivered, ended, untold, brought, receive, store: () => store, finished: (text: string) => owners.finished(conversation, first!.key, "orders", text),
+    dir, conversation, passed, delivered, ended, untold, brought, receive, store: () => store, finished: (text: string, failed?: boolean) => owners.finished(conversation, first!.key, "orders", text, failed),
     move: (from: string, to: string, more: Partial<Parameters<typeof owners.move>[0]> = {}) => owners.move({ conversation, from, to, by: "bot", passed, ...more }),
     owner: () => store.db.prepare("SELECT owner FROM conversations").get()!.owner,
     async wake() { intake.wake(conversation); await goBy(); },
@@ -93,6 +93,19 @@ describe("who has a conversation", () => {
     expect(move("shipping", "orders", { passed: undefined })).toBe("moved");
   });
 
+  it("counts the times they passed it on past a restart, so a loop does not start again with it", async () => {
+    const { move, wake, restart, receive } = await fixture();
+    move("orders", "shipping");
+    await wake();
+    move("shipping", "orders");
+    await wake();
+    await restart();
+    expect(move("orders", "shipping")).toBe("back-and-forth");
+    await vi.advanceTimersByTimeAsync(1);
+    await receive("hello?");
+    expect(move("orders", "shipping", { passed: undefined })).toBe("moved");
+  });
+
   it("changes nothing when what goes with it is not known", async () => {
     const { move, owner } = await fixture();
     expect(() => move("orders", "shipping", { passed: [{ key: "gone", what: "message", by: "orders", text: "?" }] })).toThrow();
@@ -108,6 +121,14 @@ describe("what a bot finished after it passed the conversation on", () => {
     finished("The crate weighs 40 kg.");
     await wake();
     expect(delivered.at(-1)).toMatchObject({ bot: "billing", messages: [{ passed: { what: "result", by: "orders", text: "The crate weighs 40 kg." } }] });
+  });
+
+  it("goes to them too when it failed, with nothing to tell but that", async () => {
+    const { move, wake, finished, delivered } = await fixture();
+    move("orders", "shipping", { passed: undefined });
+    finished("", true);
+    await wake();
+    expect(delivered.at(-1)).toMatchObject({ bot: "shipping", messages: [{ passed: { what: "result", by: "orders", text: "", failed: true } }] });
   });
 
   it.each(["asked", "admin"] as const)("goes to nobody once they are blocked (%s), and that is said", async (why) => {
