@@ -345,6 +345,49 @@ describe("an account nobody paired in time", () => {
   });
 });
 
+describe("an account the service limited", () => {
+  const full = async () => {
+    const f = fixture(), supervisor = f.make();
+    supervisor.start();
+    await pass();
+    f.over.length = 0;
+    return { ...f, supervisor, one: f.service.service("one") };
+  };
+
+  it("stays on and says until when, told once and over when the limit is", async () => {
+    const f = await full(), until = Date.now() + 60 * MINUTE;
+    f.one.limit({ until });
+    f.one.limit({ until });
+    await pass(20 * MINUTE);
+    expect(f.supervisor.stateOf("one")).toEqual({ is: "on", limited: { until } });
+    expect(f.supervisor.connectionOf("one"), "it goes on answering").not.toBeNull();
+    expect([f.told, f.over, f.opens.length]).toEqual([["one limited"], [], 2]);
+    f.one.limit({ until: null });
+    await pass();
+    expect(f.supervisor.stateOf("one"), "a new end is shown, and not told again").toEqual({ is: "on", limited: { until: null } });
+    expect(f.told).toEqual(["one limited"]);
+    f.one.limit(null);
+    await pass();
+    expect(f.supervisor.stateOf("one")).toEqual({ is: "on" });
+    expect(f.over).toEqual(["one"]);
+  });
+
+  it("is not told again after a short fall, and is after a notice that took its place", async () => {
+    const f = await full();
+    f.one.limit({ until: null });
+    f.one.fall();
+    await pass(MINUTE);
+    expect(f.supervisor.stateOf("one")).toEqual({ is: "on", limited: { until: null } });
+    expect([f.told, f.over]).toEqual([["one limited"], []]);
+    f.one.askToPair({ show: "qr", value: "v", until: Date.now() + MINUTE });
+    f.one.fall();
+    await pass(11 * MINUTE);
+    f.one.accept();
+    await pass();
+    expect(f.told).toEqual(["one limited", "one down", "one limited"]);
+  });
+});
+
 describe("the session kept for a connection", () => {
   it("is out of its reach once it is closed", async () => {
     const f = fixture(), supervisor = f.make();
