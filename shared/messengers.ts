@@ -93,6 +93,10 @@ export interface MessengerLinkView {
   mandateBy: string | null;
   /** Null: it may start nothing. */
   start: StartRule | null;
+  /** How many people from outside it wrote to first in the last day, with those it is about to. */
+  startedToday: number;
+  /** Why it starts nothing until someone who manages the channel lets it. */
+  startsHeld: "same-text" | null;
   default: boolean;
   /** After how long with nothing said a conversation with someone outside ends; null: the server's own time. */
   idleHours: IdleHours | null;

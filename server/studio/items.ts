@@ -7,6 +7,7 @@ import { appResource, botTarget, groupTarget, mcpResource, type ResourceKey } fr
 import { nodeId, STUDIO_ROOT, type StudioAction, type StudioItem, type StudioMeaning, type StudioOrigin } from "../../shared/studio.ts";
 import type { ResourceGrants } from "../identity/resource-grants.ts";
 import { MEMORY_INDEX, type MemoryOverview } from "../memory-store.ts";
+import { ownDmzBot } from "../host/bot-floor.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import type { ResourceRelease } from "../resource-release.ts";
 import { refusedSkills, type shownSkills } from "../routes/bot-skills.ts";
@@ -101,6 +102,13 @@ export function readItems(viewer: StudioViewer, deps: ItemsDeps): { items: Studi
     return targets;
   };
   const none: ReadonlySet<string> = new Set();
+  /** Leaving one out takes editing the bot; turning it on again, managing connections too, and nobody past the floor (host/bot-floor.ts). */
+  const choosing = (op: string, bot: BotRecord, kind: "mcp" | "app", name: string, leftOut: boolean): StudioAction => {
+    const manages = may(auth, "bots.manage") || (botOwner(bot) !== person && visible.responsibleFor(bot.id));
+    if (visible.level(bot.id) !== "edit" || (leftOut && !manages && leavesOut(bot.managerLimits ?? {}, kind, name))) return action(op, false, "manages-bot");
+    if (kind === "app" && bot.composio === false) return action(op, false, "apps-off");
+    return action(op, !leftOut || releases || ownDmzBot(bot, person), "connectors.manage");
+  };
   const withdraw = action("withdraw_resource", releases, "connectors.manage");
   const releasedOf = (kind: "mcp" | "app"): StudioItem[] => {
     if (!releases) return [];
@@ -124,7 +132,7 @@ export function readItems(viewer: StudioViewer, deps: ItemsDeps): { items: Studi
       const leftOut = leavesOut(bot, "mcp", name);
       const how = kept.has(name) ? OWN : came(targets, bot.id, mcpResource(name), leftOut);
       const state = !enabled ? "disabled" : leftOut && how.origin.kind === "own" ? "off" : undefined;
-      return [item(nodeId("bot", bot.id), "mcp", name, how, { ...(state ? { state } : {}), can: [action("set_bot_servers", visible.level(bot.id) === "edit", "manages-bot"), ...(how.origin.kind === "own" && !kept.has(name) ? [withdraw] : [])] })];
+      return [item(nodeId("bot", bot.id), "mcp", name, how, { ...(state ? { state } : {}), can: [choosing("set_bot_servers", bot, "mcp", name, leftOut), ...(how.origin.kind === "own" && !kept.has(name) ? [withdraw] : [])] })];
     }))];
   });
 
@@ -136,7 +144,7 @@ export function readItems(viewer: StudioViewer, deps: ItemsDeps): { items: Studi
       const leftOut = leavesOut(bot, "app", slug);
       const how = came(targets, bot.id, appResource(slug), leftOut);
       return [item(nodeId("bot", bot.id), "app", slug, how, { ...(leftOut && how.origin.kind === "own" ? { state: "off" } : {}), can: [
-        visible.level(bot.id) !== "edit" ? action("set_bot_app", false, "manages-bot") : action("set_bot_app", bot.composio !== false, "apps-off"),
+        choosing("set_bot_app", bot, "app", slug, leftOut),
         ...(how.origin.kind === "own" ? [withdraw] : []),
       ] })];
     }))];
