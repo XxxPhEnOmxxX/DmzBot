@@ -9,7 +9,7 @@ describe("the summary of another person's automation", () => {
   it("says when a routine runs and how it goes, and nothing it says or reads", () => {
     const routine = {
       ...kept, botIds: ["bot", "other"], target: "bot", runOn: "computer", schedule: { type: "once", at: 5 }, durationMinutes: 30, nextRunAt: 5,
-      failureStreak: 2, noStartStreak: 3, weekRuns: { ok: 1, total: 2 }, skippedRuns: 1, lastSkippedAt: 4, heldFor: "owner-left",
+      unconfirmed: true, failureStreak: 2, noStartStreak: 3, weekRuns: { ok: 1, total: 2 }, skippedRuns: 1, lastSkippedAt: 4, heldFor: "owner-left",
     };
     const content = { prompt: "P", script: { code: "S" }, scriptRun: { output: "O" }, checks: [1], accounts: {}, attachments: [1], checkTrouble: "T", warning: "W",
       sourceThreadId: "t1", resultsThreadId: "t2", lastReportedThreadId: "t3", modelSelection: {}, deliver: {}, access: "read-and-draft", computer: {} };

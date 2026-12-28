@@ -103,7 +103,8 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const ofChannel = (channel: MessengerRef) => {
     const driver = driverOf(channel.kind);
     if (!driver) throw new Error(`There is no connection of the kind ${channel.kind}.`);
-    return { can: driver.can, ...serviceOf(driver, channel, serverName) };
+    const address = supervisor.addressOf(channel.id);
+    return { can: driver.can, ...serviceOf(driver, address === null ? channel : { ...channel, address }, serverName) };
   };
   const service = (id: string) => {
     const channel = messengers.channel(id);

@@ -65,7 +65,7 @@ describe("whose a deleted conversation was", () => {
     // The bot and Rui's conversation are deleted together: the delete names no bot that stays.
     remove("rui-chat-of-gone-bot", "");
     const sets = new Map<string, VisibleSet>();
-    const records = createPrivateRecords({
+    const records = createPrivateRecords({ card: () => undefined,
       visibleFor: (auth) => {
         const email = auth.kind === "session" ? auth.session.email ?? "" : "";
         const person = email === RUI ? RUI_KEY : ANA_KEY;

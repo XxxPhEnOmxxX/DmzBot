@@ -2038,6 +2038,17 @@ describe("a bot's own routine changes", () => {
     expect(run).toMatchObject({ state: "applied", appliedBy: "self", result: { settlementPending: true } });
   });
 
+  it("hands the mark on with what it creates and changes, a continuation included", async () => {
+    const { service, routines } = own(), create = vi.spyOn(routines, "create"), update = vi.spyOn(routines, "update");
+    const by = { person: "ana", unconfirmed: true as const };
+    const made = await service.submit({ botId: "bot-a", threadId: "ask-thread", proposal: createProposal(), by: { ...by, viaBot: true } });
+    expect(create.mock.calls.at(-1)![2]).toEqual({ ...by, viaBot: true });
+    await service.submit({ botId: "bot-a", threadId: "ask-thread", proposal: { action: "update", routineId: made.result!.resultId, changes: { instructions: "Other words." } }, by: { ...by, viaBot: true } });
+    expect(update.mock.calls.at(-1)![3]).toEqual({ ...by, viaBot: true });
+    await service.submit({ botId: "bot-a", threadId: "ask-thread", proposal: createProposal({ name: "Go on" }), by: { ...by, continuation: true } });
+    expect(create.mock.calls.at(-1)![2]).toEqual({ ...by, continuation: true });
+  });
+
   it("keeps the mark of words nobody confirmed through the card, an undone change and an undone delete", async () => {
     const { service, routines, store } = own();
     const submit = (proposal: RoutineProposalInput) => service.submit({ botId: "bot-a", threadId: "ask-thread", proposal, by: { person: "", viaBot: true, unconfirmed: true } });
@@ -2049,8 +2060,8 @@ describe("a bot's own routine changes", () => {
     const create = vi.spyOn(routines, "create");
     const deleted = await submit({ action: "delete", routineId: kept.id });
     expect(card().undo?.before).toMatchObject({ unconfirmed: true });
-    expect(service.undo({ botId: "bot-a", threadId: "ask-thread", requestId: deleted.requestId, by: { person: "ana", undoes: true } })).toMatchObject({ state: "undone" });
-    expect(create.mock.calls.at(-1)![2]).toEqual({ person: "ana", undoes: true, unconfirmed: true });
+    expect(service.undo({ botId: "bot-a", threadId: "ask-thread", requestId: deleted.requestId, by: { person: "ana", viaBot: true } })).toMatchObject({ state: "undone" });
+    expect(create.mock.calls.at(-1)![2]).toEqual({ person: "ana", viaBot: true, unconfirmed: true });
   });
 
   it("undoes run on startup: an update switches it back off, a delete restores it", async () => {

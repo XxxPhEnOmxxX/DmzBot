@@ -194,7 +194,8 @@ export interface SimulatedDriver extends MessengerDriver {
   service(channel: string): SimulatedService;
 }
 
-export function createSimulated({ can = EVERYTHING, space = "simulated" }: { can?: MessengerAbilities; space?: string } = {}): SimulatedDriver {
+/** `address`: what each connection finds out of its own account as it opens; until then `link` knows none. */
+export function createSimulated({ can = EVERYTHING, space = "simulated", address }: { can?: MessengerAbilities; space?: string; address?: string } = {}): SimulatedDriver {
   const services = new Map<string, Service>();
   const serviceOf = (channel: string): Service => {
     let own = services.get(channel);
@@ -203,8 +204,15 @@ export function createSimulated({ can = EVERYTHING, space = "simulated" }: { can
   };
   return {
     kind: "simulated", can, setup: [], identitySpace: () => space,
-    link: ({ id }, text) => `https://simulated.invalid/${encodeURIComponent(id)}?${new URLSearchParams({ [can.opensBy === "start-link" ? "start" : "text"]: text })}`,
-    open: async (context) => connect(serviceOf(context.channel.id), context),
+    link(channel, text) {
+      const at = address === undefined ? `https://simulated.invalid/${encodeURIComponent(channel.id)}` : channel.address;
+      return at === undefined ? null : `${at}?${new URLSearchParams({ [can.opensBy === "start-link" ? "start" : "text"]: text })}`;
+    },
+    async open(context) {
+      const connection = await connect(serviceOf(context.channel.id), context);
+      if (address !== undefined) context.address(address);
+      return connection;
+    },
     service: (channel) => serviceOf(channel).outside,
   };
 }

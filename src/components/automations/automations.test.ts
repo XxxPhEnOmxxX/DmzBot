@@ -218,6 +218,12 @@ describe("the Automations list switch", () => {
 
   beforeEach(() => { fixture.state.routines = [routine]; });
 
+  it("marks in the list only the one whose words wait for its author", () => {
+    fixture.state.routines = [{ ...routine, unconfirmed: true }];
+    mountPage();
+    expect([row("routine-1"), row("hook-1")].map((one) => one.querySelector("[data-automation-unconfirmed]") !== null)).toEqual([true, false]);
+  });
+
   it.each([
     ["a schedule", "Morning summary", "routine-1", "/api/routines/routine-1", (enabled: boolean) => ({ enabled }), (enabled: boolean) => ({ routine: { ...routine, enabled, nextRunAt: enabled ? now + 3_600_000 : null, updatedAt: now + (enabled ? 2 : 1) } })],
     ["another app's", "Sales form leads", "hook-1", "/api/webhooks/hook-1", (enabled: boolean) => ({ enabled, verificationPending: false }), (enabled: boolean) => ({ webhook: { ...webhook, enabled } })],

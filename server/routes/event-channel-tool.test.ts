@@ -52,9 +52,9 @@ function world(responds: Record<string, string[]> = {}) {
   cleanup.push(async () => { host.close(); await flushDecisionLog(dir); rmSync(dir, { recursive: true, force: true }); });
   const mandates: unknown[][] = [];
   const mandate = { said: (id: string, chosen: unknown) => { mandates.push([id, chosen]); return "MANDATE"; }, of: () => ({ classes: ["write"] }) };
-  const call = async (body: object, turn: { by?: RequestAuth; outside?: boolean; active?: boolean; thread?: string } = {}) => {
+  const call = async (body: object, turn: { by?: RequestAuth; unconfirmed?: boolean; outside?: boolean; active?: boolean; thread?: string } = {}) => {
     let sent = { status: 0, body: {} as { text?: string; error?: string } };
-    await host.tool({ person: keyOf(turn.by ?? ana), bot: { id: "a", name: "Ana", color: "red" }, thread: turn.thread ?? "t1", room: false, outside: turn.outside ?? false, active: () => turn.active ?? true, readBody: async () => body, mandate })(
+    await host.tool({ person: keyOf(turn.by ?? ana), bot: { id: "a", name: "Ana", color: "red" }, thread: turn.thread ?? "t1", room: false, outside: turn.outside ?? false, unconfirmed: turn.unconfirmed, active: () => turn.active ?? true, readBody: async () => body, mandate })(
       { path: "/api/internal/event-channel", method: "POST", res: {}, json: (_res: unknown, status: number, answer: object) => { sent = { status, body: answer }; } } as never);
     return { status: sent.status, text: sent.body.text ?? sent.body.error ?? "" };
   };
@@ -70,6 +70,16 @@ function world(responds: Record<string, string[]> = {}) {
 const change = (id: string, revision: number, ...edits: object[]) => ({ action: "change", channel_id: id, revision, edits });
 
 describe("a bot setting up a channel", () => {
+  it("leaves it for its author to confirm when a messenger's words are in the turn, and says so", async () => {
+    const one = world(), far = { unconfirmed: true };
+    expect((await one.call({ action: "change", edits: EDITS })).text).not.toContain("confirms it on the web");
+    expect(one.only().unconfirmed).toBeUndefined();
+    expect((await one.call(change(one.only().id, 1, { channel: { name: "Far" } }), far)).text).toContain("confirms it on the web");
+    expect(one.only().unconfirmed).toBe(true);
+    expect((await one.call({ action: "change", edits: EDITS }, far)).text).toContain("confirms it on the web");
+    expect(one.host.channels.list().map(({ unconfirmed }) => unconfirmed)).toEqual([true, true]);
+  });
+
   it("makes it, reads it and tries an event on it, with nothing to confirm and no bot woken", async () => {
     const one = world(), id = await one.make();
     expect(one.only()).toMatchObject({ state: "draft", author: keyOf(ana) });
