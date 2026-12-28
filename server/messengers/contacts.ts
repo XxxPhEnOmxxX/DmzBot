@@ -13,7 +13,7 @@ export interface ContactsDeps {
   end(channel: string, contact: string, by: string): Promise<void>;
   /** Deletes their conversations with every bot of the channel, with the notes and the files of each. Rejects when one could not go. */
   erase(channel: string, ref: string, by: string): Promise<void>;
-  record(by: string, event: Extract<AuditEventName, `agents.messenger-contact-${string}`>, channel: string): void;
+  record: (by: string, event: Extract<AuditEventName, `agents.messenger-contact-${string}`>, channel: string) => void;
 }
 
 export function createContacts({ store: { db, transaction }, blocks, unwanted, end, erase, record }: ContactsDeps) {
