@@ -26,6 +26,11 @@ export function createOwners({ db, transaction, seal, open, refOf }: Pick<Messen
   // By the hour it came: what is passed on keeps the one of its message.
   const lastIn = (conversation: string) => Number(db.prepare("SELECT max(received_at) AS at FROM inbox WHERE conversation = ?").get(conversation)?.at ?? 0);
 
+  function timesOf(conversation: string): number {
+    const had = passes.get(conversation);
+    return had?.last === lastIn(conversation) ? had.times : 0;
+  }
+
   /** It counts as received when `key` was: an answer to it is one to them, and what they asked for since holds. */
   function put(conversation: string, key: string, passed: PassedOn): void {
     const row = db.prepare("SELECT i.at, i.received_at, k.id, k.sealed FROM inbox i JOIN conversations v ON v.id = i.conversation JOIN contacts k ON k.id = v.contact WHERE i.conversation = ? AND i.ref = ?").get(conversation, key);
@@ -38,9 +43,14 @@ export function createOwners({ db, transaction, seal, open, refOf }: Pick<Messen
   return {
     ownerOf: (conversation: string): string | null => (db.prepare("SELECT owner FROM conversations WHERE id = ? AND kind = 'direct'").get(conversation)?.owner as string | null | undefined) ?? null,
 
+    /** Why this bot, or a person, may not pass it on now; null: nothing stands in the way. */
+    refusal(conversation: string, from: string, by: Move["by"]): Exclude<Moved, "moved"> | null {
+      return this.ownerOf(conversation) !== from ? "not-owner" : by === "bot" && timesOf(conversation) >= BY_BOTS ? "back-and-forth" : null;
+    },
+
     /** Throws, with nothing changed, when what goes with it cannot. The intake is woken after it. */
     move({ conversation, from, to, by, passed = [] }: Move): Moved {
-      const last = lastIn(conversation), had = passes.get(conversation), times = had?.last === last ? had.times : 0;
+      const last = lastIn(conversation), times = timesOf(conversation);
       if (by === "bot" && times >= BY_BOTS) return "back-and-forth";
       const moved = transaction(() => {
         const { changes } = db.prepare("UPDATE conversations SET owner = ?, owner_since = ? WHERE id = ? AND kind = 'direct' AND owner = ?").run(to, Date.now(), conversation, from);
