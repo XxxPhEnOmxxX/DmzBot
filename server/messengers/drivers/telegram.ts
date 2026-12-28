@@ -80,7 +80,7 @@ export function createTelegram({ fetch, now = Date.now, times: given }: { fetch:
     const { signal } = context;
     signal.throwIfAborted();
     context.state({ is: "connecting" });
-    const token = context.secrets.read("token")?.toString("utf8") ?? "", stop = new AbortController();
+    const token = context.secrets.read("token")?.toString("utf8").trim() ?? "", stop = new AbortController();
     const api = createTelegramApi({ token: () => token, fetch, signal: stop.signal });
     const refuse = (why: RefusedBecause): never => { context.state({ is: "refused", why }); throw new Error(`Telegram refused the connection: ${why}`); };
     const ask = async <T>(method: string): Promise<T> => {

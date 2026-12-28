@@ -93,6 +93,12 @@ describe("opening", () => {
     }
   });
 
+  it("takes a token pasted with the space or the line around it", async () => {
+    const one = channel("ch_1", { token: ` ${TOKEN}\n` });
+    await one.connect();
+    expect(one.states.at(-1)).toEqual({ is: "on" });
+  });
+
   it("does not open, and refuses nothing, when Telegram cannot be reached or says something else", async () => {
     for (const failure of ["no-name", "refused", "cut", "not-json", "redirect"] as const) {
       const one = channel();
