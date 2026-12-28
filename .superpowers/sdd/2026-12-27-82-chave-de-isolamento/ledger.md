@@ -283,6 +283,23 @@ A demanda usada no despertar foi copiada da demanda real do repasse e posta como
 - **`propose_team_setup` também mudava `soul`: fechado** (Chefe, 2026-12-27, por delegação; mesma decisão do usuário, aplicada a um caminho que a pergunta não citava). Vermelho lido: o plano pôs a frase do evento nas instruções do colega.
 - Rodando como root, 7 testes de `skill-library` e `skill-rename-recovery` falham porque `chmod 0500` não vale para root; um de `skill-wrap-api` falha com `TMPDIR` longo, que corta a mensagem.
 
+### P11: linha de operação e contagens (2026-12-28)
+
+O registro fica na tabela `line_events`, no mesmo arquivo das linhas, então o acontecimento e a mudança são gravados juntos. `server/work-lines/operation.ts` guarda, conta e aplica a retenção; a rota é `GET /api/bots/:id/lines/counts?since=&before=&limit=`.
+
+**Decisões dentro do plano:**
+
+- Ruling: o custo de cada acontecimento é o que a conversa gastou dele até o próximo. Assim a soma dos acontecimentos bate com a contagem, e as duas com o livro de uso. Se errado: o custo aparece na linha vizinha.
+- Ruling: o custo de uma linha é o dos turnos das conversas dela. A escrita do estado curto usa uma conversa própria no livro de uso e fica fora. Se errado: falta esse custo na contagem da linha; ele segue no uso do bot.
+- Ruling: duração é do início ao fim das sessões que encerraram. Uma sessão aberta conta como aberta, sem duração. Se errado: conversas longas de pessoas parecem não ter tempo.
+- Ruling: quem administra vê a contagem do DmzBot próprio de alguém só se for a própria pessoa, como nas conversas dele. Se errado: falta uma visão de uso que o administrador já tem no livro.
+- Ruling: `since` não passa da retenção dos registros de decisão (180 dias por padrão). Antes disso não há acontecimento, e o custo contaria trabalho a mais.
+- Uma linha que o operador perdeu por deixar de operar o bot fica como devolvida, sem autor.
+- A pausa de um bot feita dentro da própria sala, fora das ações de linha, não entra no registro.
+- Falha ao gravar uma ação (pausar, assumir) não desfaz a ação; o servidor avisa no log.
+
+**Achado do e2e:** ao cancelar, parar o turno às vezes encerrava a sessão antes do cancelamento, e o autor se perdia. Quem cancelou agora completa a autoria desse registro.
+
 ### P15: preparação (exec-82a, 2026-12-28)
 
 Nada daqui foi escrito ainda. “Já coberto” é o que tem teste na `main`.

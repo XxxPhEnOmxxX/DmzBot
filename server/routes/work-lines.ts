@@ -1,16 +1,21 @@
 // GET /api/bots/<id>/lines → the bot's lines of work who asks may see, with where each stands (ADR 0034).
+// GET /api/bots/<id>/lines/counts?since=&before=&limit= → what happened in the bot's lines, and counts of it: for its operators, and
+// with no name of anyone for who manages the bot or answers for its group.
 // GET /api/bots/<id>/lines/<line>?session=&before=&limit= → one line: its sessions, its notes and a page of messages.
 // POST /api/bots/<id>/lines/<line>/actions {action, text?, session?} → guides, pauses, resumes, cancels, takes over or gives back.
 // Security: this is the only way an operator reaches a line that is not theirs, so it answers for itself who may
 // (work-lines/access.ts): a person's own session, never a script token or a turn. Whoever may not is told nothing is there.
-import type { LineActed, LineDetail, LinesPage } from "../../shared/work-lines.ts";
+import type { LineActed, LineDetail, LineOperationView, LinesPage } from "../../shared/work-lines.ts";
+import type { OperatorKey } from "../../shared/bot-operators.ts";
 import { z } from "zod";
 
+import { boundRetentionDays } from "../decision-log.ts";
 import { pageSize } from "../host/message-pages.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { Message } from "../store.ts";
 import { userError } from "../user-errors.ts";
 import type { Asker, LineAction, Reach } from "../work-lines/access.ts";
+import type { LineOperation } from "../work-lines/operation.ts";
 import type { LineActions } from "../work-lines/actions.ts";
 import type { Line, LineSession, WorkLines } from "../work-lines/lines.ts";
 import type { SessionState } from "../work-lines/session-state.ts";
@@ -20,6 +25,8 @@ import { PASS, type RouteHandler } from "./table.ts";
 const LINES = /^\/api\/bots\/([\w-]{1,128})\/lines(?:\/([\w-]{1,128})(?:\/(actions))?)?$/;
 const BODY = z.object({ action: z.enum(["guide", "pause", "resume", "cancel", "take", "return"]), text: z.string().max(20_000).optional(), session: z.string().max(128).optional() }).strict();
 const REFUSED = { here: [409, "serverError.lines.badAction"], "no-words": [400, "serverError.lines.noWords"], "no-session": [409, "serverError.lines.noSession"], room: [409, "serverError.lines.room"] } as const;
+const DAY_MS = 24 * 60 * 60_000, WINDOW_MS = 30 * DAY_MS, EVENTS_MAX = 200;
+const WINDOW = z.object({ since: z.coerce.number().int().min(0).max(8.64e15).optional(), before: z.coerce.number().int().min(1).optional(), limit: z.coerce.number().int().min(1).max(EVENTS_MAX).default(50) });
 const LIST_PAGE = 50, SESSIONS = 50, MESSAGES = 30;
 
 export interface WorkLinesRouteDeps {
@@ -41,6 +48,12 @@ export interface WorkLinesRouteDeps {
   personName(key: string): string;
   nameOf(line: Line): string | null;
   notes(line: Line, thread: string): string;
+  operation: Pick<LineOperation, "countsOf" | "eventsOf">;
+  /** Whether this person operates the bot, on the web. */
+  operates(person: string, botId: string): boolean;
+  /** Whether who asks manages the bot or answers for its group. */
+  manages(auth: RequestAuth, botId: string): boolean;
+  nameOfActor(who: OperatorKey): string | null;
   /** Null: no such message. */
   page(threadId: string, before: string | undefined, limit: number): { messages: readonly Message[]; hasMore?: boolean } | null;
 }
@@ -48,11 +61,24 @@ export interface WorkLinesRouteDeps {
 export function createWorkLinesRoutes(deps: WorkLinesRouteDeps): RouteHandler {
   return async ({ req, res, path, url, method, auth, json, readBody }) => {
     const [, botId, lineId, actions] = LINES.exec(path) ?? [];
-    if (!botId || lineId === "counts" || method !== (actions ? "POST" : "GET")) return PASS;
+    if (!botId || method !== (actions ? "POST" : "GET")) return PASS;
     const missing = () => json(res, 404, userError("serverError.bot.missing"));
     const person = auth.kind === "session" && !auth.session.token ? deps.person(auth) : null;
     if (person === null || !deps.on() || !deps.bot(botId)) return missing();
     if (!deps.registry()) return json(res, 503, userError("serverError.lines.unreadable"));
+    if (lineId === "counts") {
+      const operator = deps.operates(person, botId);
+      if (actions || !(operator || deps.manages(auth, botId))) return missing();
+      const asked = WINDOW.safeParse(Object.fromEntries(url.searchParams));
+      if (!asked.success) return json(res, 400, { error: `since is a time in milliseconds, before the id of an event, and limit 1 to ${EVENTS_MAX}` });
+      const { before = Infinity, limit } = asked.data;
+      // No further back than what happened is kept, or the cost would be of more work than the counts.
+      const since = Math.max(asked.data.since ?? Date.now() - WINDOW_MS, Date.now() - boundRetentionDays() * DAY_MS);
+      const known = new Map(operator ? deps.linesOf(botId).map((line) => [line.id, deps.nameOf(line)]) : []);
+      const all = deps.operation.eventsOf(botId, since).filter(({ id }) => id < before), page = all.slice(0, limit);
+      const events = page.map(({ by, ...event }) => ({ ...event, name: known.get(event.line) ?? null, by: by && { kind: by.startsWith("bot:") ? "bot" as const : "person" as const, name: operator ? deps.nameOfActor(by) : null } }));
+      return json(res, 200, { counts: deps.operation.countsOf(botId, since), events, earlier: all.length > limit ? page.at(-1)!.id : null } satisfies LineOperationView);
+    }
     const view = (line: Line, sessions = deps.sessionsOf(line)) => {
       const { paused, takenBy } = deps.holdOf(line);
       return lineView(line, sessions, (thread) => deps.stateOf(line, thread), deps.nameOf(line), person, { paused, taken: takenBy && { by: deps.personName(takenBy.person), mine: takenBy.person === person, at: takenBy.at } });
