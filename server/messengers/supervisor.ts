@@ -1,5 +1,6 @@
 // Opens each channel's connection, keeps one at a time, opens it again when it falls, and says when someone has to look
 // (spec, section 3). What is wanted on is in identity.db; how it is doing is here.
+import { createAccounts } from "./accounts.ts";
 import type { MessengerDb } from "./db.ts";
 import type { ConnectionState, DriverContext, Incoming, MessengerConnection, MessengerDriver, MessengerRef, PairingStep, RefusedBecause } from "./driver.ts";
 import { createPairing } from "./pairing.ts";
@@ -30,6 +31,8 @@ export interface SupervisorDeps {
   out(channel: string, why: Outage): void;
   /** The channel is on again, or nobody wants it on. */
   over(channel: string): void;
+  /** `by` made the channel be of another account. When it throws, the account does not change. */
+  accountChanged(channel: string, by: string): void;
 }
 
 const REFUSALS = {
@@ -57,8 +60,8 @@ interface Line {
   state: ConnectionState;
   attempt: Attempt | null;
   falls: number;
-  /** Someone asked for it, and it was not on since: its pairing is not an outage. */
-  asked: boolean;
+  /** Who asked for it, when it was not on since: its pairing is not an outage, and may be of another account. */
+  asked: string | null;
   /** The last notice given, until it is over. */
   told?: Outage | undefined;
   retry?: NodeJS.Timeout | undefined;
@@ -71,12 +74,12 @@ interface Line {
 const warn = (what: string, id: string, error: unknown) => console.warn(`channels: ${what} (${id}): ${error instanceof Error ? error.name : typeof error}`);
 
 export function createSupervisor(deps: SupervisorDeps) {
-  const vault = createVault(deps.store), pairing = createPairing(deps.channels.mayManage), lines = new Map<string, Line>();
+  const vault = createVault(deps.store), accounts = createAccounts(deps.store), pairing = createPairing(deps.channels.mayManage), lines = new Map<string, Line>();
   let stopping = false, sweeping: NodeJS.Timeout | undefined;
 
   const lineOf = (id: string): Line => {
     let line = lines.get(id);
-    if (!line) lines.set(id, line = { id, state: { is: "off" }, attempt: null, falls: 0, asked: false, work: Promise.resolve() });
+    if (!line) lines.set(id, line = { id, state: { is: "off" }, attempt: null, falls: 0, asked: null, work: Promise.resolve() });
     return line;
   };
   const tell = (id: string, listener: () => void) => { try { listener(); } catch (error) { warn("a change was not heard", id, error); } };
@@ -117,6 +120,7 @@ export function createSupervisor(deps: SupervisorDeps) {
   function rest(line: Line): void {
     quiet(line);
     line.falls = 0;
+    line.asked = null;
     enter(line, { is: "off" });
     over(line);
   }
@@ -171,6 +175,15 @@ export function createSupervisor(deps: SupervisorDeps) {
       secrets: { read: open(secrets.read), write: open(secrets.write), clear: open(secrets.clear) },
       session: { read: open(session.read), names: open(session.names), commit: open(session.commit) },
       cursor: { read: open(cursor.read), write: open(cursor.write) },
+      account: open((id) => {
+        if (attempt.over) throw new Error("This connection is over.");
+        const by = line.asked, notebook = accounts.take(line.id, id, by !== null && deps.channels.mayManage(by, line.id) ? () => deps.accountChanged(line.id, by) : null);
+        if (!notebook) {
+          refused(line, attempt, "signed-out", driver);
+          throw new Error("This channel is of another account.");
+        }
+        return { read: open(notebook.read), write: open(notebook.write) };
+      }),
       receive: async (message) => open(deps.receive)(line.id, message, { missed: attempt.onAt === null || message.at < attempt.onAt }),
       state(next) {
         if (attempt.over) return;
@@ -183,7 +196,7 @@ export function createSupervisor(deps: SupervisorDeps) {
           if (line.state.is === "on" && before?.until !== next.limited?.until) live(line, next.limited);
         }
         else if (next.is !== line.state.is) {
-          if (next.is === "pairing" && line.asked) stopClock(line); else startClock(line);
+          if (next.is === "pairing" && line.asked !== null) stopClock(line); else startClock(line);
           enter(line, next);
         }
       },
@@ -199,7 +212,7 @@ export function createSupervisor(deps: SupervisorDeps) {
       if (attempt.over) return connection;
       attempt.onAt ??= Date.now();
       stopClock(line);
-      line.asked = false;
+      line.asked = null;
       live(line, attempt.limited);
       return connection;
     }, (error: unknown) => {
@@ -233,8 +246,8 @@ export function createSupervisor(deps: SupervisorDeps) {
 
     /** Opens the channel, with a new credential when `fields` brings one; how it goes is in `stateOf`. Only a channel
      * already turned on in the registry, where the caller's right and the policy are checked, and where the fields that
-     * are not secret are kept. */
-    connect(id: string, fields: Readonly<Record<string, string>>): Promise<void> {
+     * are not secret are kept. `by`: who asked, and who a change of account is put down to. */
+    connect(id: string, fields: Readonly<Record<string, string>>, by: string): Promise<void> {
       if (stopping) throw new ConnectError("stopping");
       const channel = deps.channels.channel(id);
       if (!channel) throw new ConnectError("missing");
@@ -248,7 +261,7 @@ export function createSupervisor(deps: SupervisorDeps) {
         if (stopping) return;
         if (fresh) vault.replace(id, fresh); else vault.accept(id);
         line.falls = 0;
-        line.asked = true;
+        line.asked = by;
         begin(line);
       });
     },

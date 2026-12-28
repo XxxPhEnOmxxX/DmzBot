@@ -9,7 +9,8 @@ export interface WhoDeps {
   store: Pick<MessengerDb, "db" | "seal" | "open" | "refOf">;
   /** The space where the ids of a channel's people are theirs alone. */
   spaceOf(channel: string): string;
-  personOf(space: string, ref: string): string | null;
+  /** Who it speaks for on the channel now. */
+  personOf(channel: string, space: string, ref: string): string | null;
 }
 /** A contact is by the id of their row. */
 export type Who = { person: string } | { contact: string };
@@ -41,10 +42,10 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
   return {
     conversationOf,
 
-    /** The person this identity is linked to, while they are active. */
+    /** The person this identity speaks for there, while they are active. */
     linkedTo(channel: string, sender: Sender): string | null {
       const space = spaceOf(channel);
-      return personOf(space, refOf(space, sender.id));
+      return personOf(channel, space, refOf(space, sender.id));
     },
   };
 }

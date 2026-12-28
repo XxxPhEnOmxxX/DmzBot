@@ -95,7 +95,7 @@ P8, P10 e P11 da 84 estão em execução, segundo o Chefe. Em 2026-12-28 nenhuma
 | `src/locales/*` | x | x | x | P8 e P10 |
 | `server/messengers/drivers/simulated.ts`, `testing/contract.ts` | x | x | x | — |
 
-Ordem proposta: P0a e P0b entram quando prontos, porque quase não encostam na 84. **P0c espera P8 e P10 da 84 na `main`**, porque muda o mesmo trecho da entrada. `gate.ts`, `blocks.ts`, `contacts.ts` e `owner.ts` não são tocados aqui.
+Ordem proposta: P0a e P0b entram quando prontos, porque quase não encostam na 84. **P0c espera P8 e P10 da 84 na `main`**, porque muda o mesmo trecho da entrada. `blocks.ts`, `contacts.ts` e `owner.ts` não são tocados aqui. O P0c tocou `gate.ts`, `who.ts` e `outbox.ts`: a reconfirmação vale por canal.
 
 ### P0a — Sessão em lote, `unpaired` e relógio do pareamento (A1, A2, A5)
 

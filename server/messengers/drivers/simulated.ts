@@ -40,6 +40,7 @@ function createService(can: MessengerAbilities, lists: boolean) {
   const people = new Map<string, { id: string; conversation: string }>(), copies = new Set<(id: string) => boolean>();
   const connections = new Set<(state: ConnectionState) => void>(), waiting = new Set<() => void>();
   let news: { number: number; message: Incoming }[] = [], last = 0;
+  let account: string | null = null;
   let limited: { until: number | null } | null = null;
   let refusal: RefusedBecause | null = null, step: NonNullable<PairingStep> | null = null, held: ReturnType<typeof gate> | null = null;
 
@@ -107,6 +108,8 @@ function createService(can: MessengerAbilities, lists: boolean) {
       refuse(why: RefusedBecause): void { refusal = why; say({ is: "refused", why }); wake(); },
       /** The next connection waits for `accept`. */
       askToPair(next: NonNullable<PairingStep>): void { step = next; },
+      /** Whose account the next connections find themselves in; until then they tell of none. */
+      be(id: string): void { account = id; },
       accept(): void { refusal = null; step = null; wake(); },
     },
     change,
@@ -121,6 +124,7 @@ function createService(can: MessengerAbilities, lists: boolean) {
       return true;
     },
     connections,
+    account: () => account,
     refusal: () => refusal,
     step: () => step,
     /** The first news after `point`. What comes before it is stored on the other side, and forgotten here. */
@@ -174,6 +178,8 @@ async function connect(service: Service, context: DriverContext, can: MessengerA
     } finally { context.pairing(null); }
     refused();
   }
+  const account = service.account();
+  if (account !== null) context.account(account);
 
   const pause = () => new Promise<void>((resolve) => {
     const done = () => { clearTimeout(timer); stop.signal.removeEventListener("abort", done); resolve(); }, timer = setTimeout(done, RETRY_MS);
