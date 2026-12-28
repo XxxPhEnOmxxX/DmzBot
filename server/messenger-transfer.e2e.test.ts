@@ -108,52 +108,6 @@ describe("a conversation passed to another bot", () => {
     expect([(await lines(bots.sales)).length, (await lines(bots.stock)).length]).toEqual([1, 1]);
   }, 240_000);
 
-  it("tells the other how the session handed over ended, once, when it had one open with them already", async () => {
-    // Passing it on ends the session of who passes it. The stock bot's stays open when it is closed to outsiders for a while,
-    // and the conversation goes to the one of the channel meanwhile.
-    const takesOutsiders = async (strangers: boolean) => {
-      const { revision, links } = await ok(owner, "GET", `/api/messengers/${channels.office}`) as { revision: number; links: { id: string; to: { bot?: string } }[] };
-      const operations = [{ op: "change_link", channel: channels.office, revision, link: links.find(({ to }) => to.bot === bots.stock)!.id, strangers }];
-      const { mark } = await ok(owner, "POST", "/api/studio/preview", { operations });
-      await ok(owner, "POST", "/api/studio/apply", { operations, mark });
-    };
-    writes("ivo", "plum price? IVO-FIRST");
-    await vi.waitFor(() => { expect(out("ivo"), server.output().slice(-2_000)).toEqual([plums("sales")]); }, WAIT);
-    hold();
-    writes("ivo", "hold-ivo is it in stock?");
-    await turnOf("hold-ivo");
-    expect((await tool({ action: "transfer", to: "stock" })).status).toBe(200);
-    letGo();
-    await vi.waitFor(() => { expect(out("ivo").at(-1), server.output().slice(-2_000)).toBe(HELLO); }, WAIT);
-    const board = () => new DatabaseSync(join(dirname(server.dumpPath), WORK_LINES_DB_FILE), { readOnly: true });
-    const lineOf = (thread: string) => { const db = board(); try { return String(db.prepare("SELECT line FROM sessions WHERE thread = ?").get(thread)!.line); } finally { db.close(); } };
-    const newest = (bot: string) => { const db = board(); try { return String(db.prepare("SELECT s.thread FROM sessions s JOIN lines l ON l.id = s.line WHERE l.bot = ? AND l.origin = 'contact' ORDER BY s.opened_at DESC, s.rowid DESC LIMIT 1").get(bot)!.thread); } finally { db.close(); } };
-    const open = newest(bots.stock);
-    await takesOutsiders(false);
-    writeFileSync(at("texts.json"), JSON.stringify({ [STATE_MARKER]: JSON.stringify({ goal: "Sell the papaya crate", done: [], pending: ["ring the depot"] }) }));
-    try {
-      writes("ivo", "plum price with sales IVO-SECOND");
-      await vi.waitFor(() => { expect(out("ivo").at(-1), server.output().slice(-2_000)).toBe(plums("sales")); }, WAIT);
-      const left = newest(bots.sales);
-      await takesOutsiders(true);
-      // It is written by a call of its own after the turn, and only then is there an end to tell.
-      await vi.waitFor(() => { const db = board(); try { expect(db.prepare("SELECT stale FROM states WHERE thread = ?").get(left)).toMatchObject({ stale: 0 }); } finally { db.close(); } }, WAIT);
-      await ok(op, "POST", `/api/bots/${bots.sales}/lines/${lineOf(left)}/transfer`, { to: bots.stock });
-      writes("ivo", "plum price back with stock");
-      await vi.waitFor(() => { expect(told(), server.output().slice(-2_000)).toContain("plum price back with stock"); expect(out("ivo").at(-1)).toBe(plums("stock")); }, WAIT);
-      expect(newest(bots.stock), "in the session it had open").toBe(open);
-      const first = told();
-      expect(first).toContain("Another bot handed this over to you. Its session:");
-      expect(first).toContain("ring the depot");
-      expect(first).not.toContain("IVO-SECOND");
-      const had = out("ivo").length;
-      writes("ivo", "plum price one last time");
-      await vi.waitFor(() => { expect(out("ivo").length).toBe(had + 1); }, WAIT);
-      expect(JSON.stringify(dump().prompt)).toContain("one last time");
-      expect(JSON.stringify(dump().prompt), "once").not.toContain("handed this over to you");
-    } finally { rmSync(at("texts.json"), { force: true }); }
-  }, 300_000);
-
   it("is passed back by an operator alone, on record and with no name or word of theirs", async () => {
     const [line] = await lines(bots.stock), path = `/api/bots/${bots.stock}/lines/${line!.id}/transfer`;
     expect((await server.answer("POST", path, ana, {}, { to: bots.sales })).status).toBe(404);
@@ -280,4 +234,50 @@ describe("a conversation passed to another bot", () => {
     expect((await tool({ action: "stop_messages" })).status).toBe(409);
     letGo();
   }, 120_000);
+
+  it("tells the other how the session handed over ended, once, when it had one open with them already", async () => {
+    // Passing it on ends the session of who passes it. The stock bot's stays open when it is closed to outsiders for a while,
+    // and the conversation goes to the one of the channel meanwhile.
+    const takesOutsiders = async (strangers: boolean) => {
+      const { revision, links } = await ok(owner, "GET", `/api/messengers/${channels.office}`) as { revision: number; links: { id: string; to: { bot?: string } }[] };
+      const operations = [{ op: "change_link", channel: channels.office, revision, link: links.find(({ to }) => to.bot === bots.stock)!.id, strangers }];
+      const { mark } = await ok(owner, "POST", "/api/studio/preview", { operations });
+      await ok(owner, "POST", "/api/studio/apply", { operations, mark });
+    };
+    writes("ivo", "plum price? IVO-FIRST");
+    await vi.waitFor(() => { expect(out("ivo"), server.output().slice(-2_000)).toEqual([plums("sales")]); }, WAIT);
+    hold();
+    writes("ivo", "hold-ivo is it in stock?");
+    await turnOf("hold-ivo");
+    expect((await tool({ action: "transfer", to: "stock" })).status).toBe(200);
+    letGo();
+    await vi.waitFor(() => { expect(out("ivo").at(-1), server.output().slice(-2_000)).toBe(HELLO); }, WAIT);
+    const board = () => new DatabaseSync(join(dirname(server.dumpPath), WORK_LINES_DB_FILE), { readOnly: true });
+    const lineOf = (thread: string) => { const db = board(); try { return String(db.prepare("SELECT line FROM sessions WHERE thread = ?").get(thread)!.line); } finally { db.close(); } };
+    const newest = (bot: string) => { const db = board(); try { return String(db.prepare("SELECT s.thread FROM sessions s JOIN lines l ON l.id = s.line WHERE l.bot = ? AND l.origin = 'contact' ORDER BY s.opened_at DESC, s.rowid DESC LIMIT 1").get(bot)!.thread); } finally { db.close(); } };
+    const open = newest(bots.stock);
+    await takesOutsiders(false);
+    writeFileSync(at("texts.json"), JSON.stringify({ [STATE_MARKER]: JSON.stringify({ goal: "Sell the papaya crate", done: [], pending: ["ring the depot"] }) }));
+    try {
+      writes("ivo", "plum price with sales IVO-SECOND");
+      await vi.waitFor(() => { expect(out("ivo").at(-1), server.output().slice(-2_000)).toBe(plums("sales")); }, WAIT);
+      const left = newest(bots.sales);
+      await takesOutsiders(true);
+      // It is written by a call of its own after the turn, and only then is there an end to tell.
+      await vi.waitFor(() => { const db = board(); try { expect(db.prepare("SELECT stale FROM states WHERE thread = ?").get(left)).toMatchObject({ stale: 0 }); } finally { db.close(); } }, WAIT);
+      await ok(op, "POST", `/api/bots/${bots.sales}/lines/${lineOf(left)}/transfer`, { to: bots.stock });
+      writes("ivo", "plum price back with stock");
+      await vi.waitFor(() => { expect(told(), server.output().slice(-2_000)).toContain("plum price back with stock"); expect(out("ivo").at(-1)).toBe(plums("stock")); }, WAIT);
+      expect(newest(bots.stock), "in the session it had open").toBe(open);
+      const first = told();
+      expect(first).toContain("Another bot handed this over to you. Its session:");
+      expect(first).toContain("ring the depot");
+      expect(first).not.toContain("IVO-SECOND");
+      const had = out("ivo").length;
+      writes("ivo", "plum price one last time");
+      await vi.waitFor(() => { expect(out("ivo").length).toBe(had + 1); }, WAIT);
+      expect(JSON.stringify(dump().prompt)).toContain("one last time");
+      expect(JSON.stringify(dump().prompt), "once").not.toContain("handed this over to you");
+    } finally { rmSync(at("texts.json"), { force: true }); }
+  }, 300_000);
 });
