@@ -43,6 +43,7 @@ vi.mock("@/lib/mcp-servers", async (importOriginal) => ({
 vi.mock("@/identity/use-identity", () => ({ useIdentity: () => (fixture.permissions ? { status: "server", me: { permissions: fixture.permissions } } : { status: "loading" }), currentIdentity: () => ({ status: "loading" }) }));
 
 const { AccessSection } = await import("./AccessSection");
+const { AppsCard } = await import("./AppsCard");
 
 beforeEach(() => {
   vi.stubGlobal("window", {});
@@ -206,8 +207,8 @@ describe("AccessSection always-allowed list", () => {
   });
 
   it("opens the established app connection flow without authorizing a second way", () => {
-    let tree!: ReturnType<typeof AccessSection>;
-    function Capture() { tree = AccessSection({ bot: makeBot(), derived: makeDerived() }); return tree; }
+    let tree!: ReturnType<typeof AppsCard>;
+    function Capture() { tree = AppsCard({ bot: makeBot(), derived: makeDerived() }); return tree; }
     renderToStaticMarkup(createElement(StoreProvider, null, createElement(Capture)));
     type Node = ReactElement<{ children?: ReactNode; onClick?: () => void }>;
     const nodes = (value: ReactNode): Node[] => {

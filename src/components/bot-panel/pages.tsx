@@ -15,7 +15,7 @@ import { connectAppFromBot } from "../AppGrantPrompt";
 import { AccountChoice } from "../AccountChoice";
 import { ServiceIcon } from "../ServiceIcon";
 import { BotLinksPage } from "../agent-links/AgentLinks";
-import { useWorkingFolder } from "../bot-settings/AccessSection";
+import { useWorkingFolder } from "../bot-settings/WorkingFolder";
 import { useBotEditor } from "../bot-settings/BotEditorContext";
 import { OrgSkillsCard } from "../bot-settings/OrgSkillsCard";
 import { SavedWorkflowsCard } from "../skill-burger/SavedWorkflowsCard";
