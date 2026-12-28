@@ -1,12 +1,15 @@
 // An automation whose words came through a messenger, on a real server with a fake engine and the simulated service: it
 // runs without its author's administrative permissions until they confirm it on the web (ADR 0021, amendment 2026-12-27-84).
 import { randomUUID } from "node:crypto";
-import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
+import type { FlowDocument } from "../shared/event-channel.ts";
+import type { PackageDocument } from "../shared/package-format.ts";
+import { writeShareFolder } from "../shared/share-folder.ts";
 import { createOrg } from "./identity/org.ts";
 import { createMessengers } from "./identity/messengers.ts";
 import { readSeal } from "./messengers/seal.ts";
@@ -129,6 +132,45 @@ describe("an automation set up through a messenger", () => {
     });
     const { webhooks } = (await server.answer("GET", "/api/webhooks", ana)).body as { webhooks: Array<{ id: string; unconfirmed?: true }> };
     expect(webhooks.find((one) => one.id === written)?.unconfirmed, "an outside event's turn wrote it").toBe(true);
+  }, 400_000);
+
+  it("covers an entry channel, a bot added from a folder and the way on after a limit, and undoing takes nothing back from it", async () => {
+    const flow = JSON.parse(readFileSync(new URL("./testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
+    const edits = [{ channel: { name: "Far orders" } }, ...flow.nodes.map((add) => ({ add })), ...flow.links.map((link) => ({ link })), ...["north-team", "south-team"].map((slot) => ({ slot, to: { bots: [bot.id] } }))];
+    const template = {
+      format: "dmzbot.package", version: 2,
+      package: {
+        id: "far-helper", release: "1.0.0", name: "Far helper", tagline: "Helps.", summary: "Helps.", category: "Work", author: { name: "Fixture" }, license: "MIT", outcomes: ["Help."], setupMinutes: 2,
+        requirements: { apps: [], capabilities: [] }, team: { name: "Seed" }, agents: [{ key: "helper", name: "Far helper", title: "Helps", appearance: { color: "green" }, skills: [] }],
+        routines: [{ key: "round", name: "Brought round", prompt: "Do the round.", agent: "helper", runOn: "computer", durationMinutes: 30, schedule: { type: "daily", time: "09:00", weekdays: [1] }, enabledAfterInstall: false }],
+      },
+    } as unknown as PackageDocument;
+    const { cwd } = JSON.parse(readFileSync(server.dumpPath, "utf8")) as { cwd: string }, brought = join(cwd, "far-helper");
+    mkdirSync(brought, { recursive: true });
+    for (const [name, content] of Object.entries(writeShareFolder(template, "bot"))) writeFileSync(join(brought, name), content);
+    let id = "", undone = "";
+    await during(() => writes(`hold-all add ${brought}`), "hold-all", async () => {
+      expect(await asTurn("event-channel", { action: "change", edits })).toMatchObject({ status: 200, body: { text: expect.stringContaining("confirms it on the web") } });
+      const added = await asTurn("share", { action: "import", path: brought });
+      expect(added.status, JSON.stringify(added.body)).toBe(201);
+      id = (await trigger({ action: "create", kind: "schedule", routine: { name: "Undone", instructions: "First words", schedule: later() } })).body.result.resultId;
+      undone = (await trigger({ action: "update", triggerId: id, changes: { instructions: "Second words" } })).body.requestId;
+    });
+    const channels = async () => (await server.answer("GET", "/api/event-channels", ana)).body.channels as Array<{ id: string; name: string; revision: number; unconfirmed?: true }>;
+    const made = (await channels()).find((one) => one.name === "Far orders")!;
+    expect(made.unconfirmed).toBe(true);
+    expect((await confirm(made.id, made.revision + 1)).status).toBe(409);
+    expect((await confirm(made.id, made.revision)).status).toBe(200);
+    expect((await channels()).find((one) => one.id === made.id)!.unconfirmed).toBeUndefined();
+
+    expect((await server.answer("POST", `/api/threads/${bot.threadId}/undo`, ana, {}, { requestId: undone })).status).toBe(200);
+    expect(await routine(id)).toMatchObject({ prompt: "First words", unconfirmed: true });
+
+    const next = await server.answer("POST", "/api/limit-resets/continue", ana, {}, { botId: bot.id, threadId: bot.threadId });
+    expect(next.status, JSON.stringify(next.body)).toBe(201);
+    const { routines } = (await server.answer("GET", "/api/routines", server.ownerCookie())).body as { routines: Array<{ name: string; unconfirmed?: true }> };
+    expect(routines.find((one) => one.name === "Brought round")).toMatchObject({ unconfirmed: true });
+    expect(await routine((next.body.routine as { id: string }).id)).toMatchObject({ unconfirmed: true });
   }, 400_000);
 
   it("keeps the cut when another AI takes over the run its own could not do", async () => {

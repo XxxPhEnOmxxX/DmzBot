@@ -341,6 +341,17 @@ describe("a turn asked for through a messenger", () => {
     expect(turns.turnActorOf("t", "g2")).toBe(ANA);
   });
 
+  it("is told of the last turn a conversation had, and of the chain some work is of, for what is set up after it", () => {
+    const nodes = { w: { id: "w", rootId: "g", root: "t" }, own: { id: "own", rootId: "g0", root: "t" } };
+    const turns = world({ threads: { t: [said("web", ANA), far("far")], u: [said("here", ANA)] }, nodes });
+    expect(turns.lastThroughMessenger("t")).toBe(false);
+    turns.directTurn("t", "g0", request("g0", { messageId: "web" }), {});
+    expect(turns.lastThroughMessenger("t")).toBe(false);
+    turns.directTurn("t", "g", request("g", { messageId: "far" }), {});
+    turns.directTurn("u", "g1", request("g1", { messageId: "here" }), {});
+    expect([turns.lastThroughMessenger("t"), turns.lastThroughMessenger("u"), turns.lastThroughMessenger("u", "w"), turns.lastThroughMessenger("t", "own")]).toEqual([true, false, true, false]);
+  });
+
   it("goes on in what continues it and in the work it hands on, however many bots later and after a restart", () => {
     const threads = { t: [far("far")] }, nodes = { w: { id: "w", rootId: "g", root: "t" }, x: { id: "x", rootId: "gone", root: "t" } };
     const turns = world({ threads, nodes, handed: { x: ANA }, far: ["x"] });

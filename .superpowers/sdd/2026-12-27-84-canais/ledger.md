@@ -209,3 +209,4 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 - `wait` não leva autor à execução, e `check-back` guarda a origem com a marca: nenhum dos dois precisou mudar.
 - P12 (avisado à exec-84b): o cartão de ligar canal de entrada não pode ser respondido pelo mensageiro sem passar a origem, porque o sim tira a marca.
 - A trava de forma do banco dos canais de entrada recebeu valor novo, com a versão 3 mantida: as colunas entram onde faltam e nenhum canal se perde (testado com um arquivo sem elas).
+- P7-A, prova regra a regra (2026-12-28): 90 regras desligadas uma por vez. 24 não tinham teste que falhasse, e ganharam. O campo `undoes` do `Editor` não fazia nada, porque o desfazer já escreve como bot (`cardEditor`), e saiu. De ponta a ponta: linha de item, sala e outro bot criam automação com a marca; a execução dá 403 até o autor confirmar. A linha não enxerga nem altera automação, só cria.

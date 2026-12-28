@@ -1,16 +1,17 @@
 // Who a routine or webhook of server mode belongs to (ADR 0012): the person who made it, given by the server apart from
 // the request's own fields, and never one the request names.
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { AppTriggerManager } from "../app-triggers.ts";
 import type { BrokerEvent } from "../app-trigger-broker.ts";
 import { RoutineManager } from "../routines.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
+import { testSession } from "../testing/session.ts";
 import { WebhookManager } from "../webhooks.ts";
-import { type AutomationItem, createAutomationAuthority } from "./automation-authority.ts";
+import { type AutomationItem, cardEditor, createAutomationAuthority } from "./automation-authority.ts";
 
 const ANA = `p_${"a".repeat(22)}`, DIEGO = `p_${"d".repeat(22)}`;
 const folder = mkdtempSync(join(tmpdir(), "dmz-authority-"));
@@ -84,10 +85,68 @@ describe("the author of an automation on a server", () => {
 
     it("is not cleared by undoing a change, by taking it over or by a restored copy", () => {
       const { routines, webhooks } = setup();
-      const { id } = routines.create(input, undefined, FAR), made = webhooks.create(hook, FAR).webhook;
-      expect(routines.update(id, { prompt: "As before." }, undefined, { ...WEB, undoes: true })!.unconfirmed).toBe(true);
-      expect(webhooks.update(made.id, { prompt: "As before." }, { ...WEB, undoes: true })!.unconfirmed).toBe(true);
+      const { id } = routines.create(input, undefined, FAR), made = webhooks.create(hook, FAR).webhook, undo = { ...cardEditor(testSession({ email: "d@acme.test" })), person: DIEGO };
+      expect(routines.update(id, { prompt: "As before." }, undefined, undo)!.unconfirmed).toBe(true);
+      expect(webhooks.update(made.id, { prompt: "As before." }, undo)!.unconfirmed).toBe(true);
       expect(webhooks.create({ ...hook, name: "Copy" }, { ...WEB, restored: true, unconfirmed: true }).webhook).toMatchObject({ enabled: false, unconfirmed: true });
+    });
+
+    it.each([["continuation"], ["take"], ["givesBack"], ["summaryOnly"], ["viaBot"]] as const)("keeps waiting when what changes its words is no save of its author's on the screen (%s)", (how) => {
+      const { routines } = setup();
+      const { id } = routines.create(input, undefined, FAR);
+      expect(routines.update(id, { prompt: "Other words." }, undefined, { ...WEB, [how]: true })).toMatchObject({ prompt: "Other words.", unconfirmed: true });
+    });
+
+    it("is confirmed by no bot, though it works for its author", () => {
+      const { routines } = setup();
+      const made = routines.create(input, undefined, FAR);
+      expect(() => routines.update(made.id, {}, undefined, { ...BOT, confirms: made.updatedAt })).toThrow(/author/);
+    });
+
+    it("is read back from every file, and a mark nobody can read counts as one", async () => {
+      const { authority, routines, webhooks, file } = setup(), hooks = join(folder, `webhooks-${files}.json`), events = join(folder, `events-${files}.json`);
+      const apps = () => new AppTriggerManager({
+        file: events, authority, service: () => ({ available: true }), botState: () => "ready",
+        connectedApps: async () => ({ slack: { connected: true, accounts: [{ id: "account", status: "ACTIVE" }] } }),
+        broker: { triggerTypes: async () => ({}), triggerType: async () => ({ slug: "SLACK_X", toolkit: "slack", name: "Message", description: "", config: {}, payload: {} }),
+          create: async () => ({ triggerId: "remote" }), setEnabled: async () => {}, remove: async () => {}, testEvent: async () => {},
+          inventory: async () => ({ triggers: [], unbound: [], limits: { plan: "desktop", eventsPerDay: 1 }, usage: { eventsToday: 0 } }), poll: async () => ({ events: [], cursor: 0 }) },
+        runs: { enqueue: () => ({ id: "run" }), merge: () => null, receipt: () => null, pending: () => 0, cancelQueued: () => {} },
+      });
+      routines.create(input, undefined, FAR);
+      webhooks.create(hook, FAR);
+      const first = apps();
+      await first.create({ botId: "bot", name: "Watch", prompt: "Read.", app: "slack", event: "SLACK_X" }, FAR);
+      first.stop();
+      const again = () => [
+        new RoutineManager({ file, authority, botState: () => "ready", createTask: () => null, startTurn: async () => {} }).listRoutines()[0]!.unconfirmed,
+        new WebhookManager({ file: hooks, authority, botState: () => "ready", enqueue: () => ({ id: "run" }) }).list()[0]!.unconfirmed,
+        apps().list()[0]!.unconfirmed,
+      ];
+      expect(again()).toEqual([true, true, true]);
+      const edit = (to: string) => { for (const path of [file, hooks, events]) writeFileSync(path, readFileSync(path, "utf8").replaceAll(/"unconfirmed":\s*(true|"yes"|false)/g, `"unconfirmed":${to}`)); };
+      edit('"yes"');
+      expect(again()).toEqual([true, true, true]);
+      edit("false");
+      expect(again()).toEqual([undefined, undefined, undefined]);
+    });
+
+    it("marks the run an event makes, or joins, with what its webhook held then, and not when that was not written", () => {
+      const { authority, routines, webhooks } = setup();
+      const made = webhooks.create(hook, WEB).webhook;
+      const event = (deliveryId: string) => routines.enqueueWebhook({ webhookId: made.id, webhookName: "Leads", botId: "bot", runOn: "computer", deliveryId, receivedAt: 1, createdBy: DIEGO, prompt: "one" }).id;
+      const mark = (id: string) => routines.listRuns().find((run) => run.id === id)!.unconfirmed;
+      const joined = event("d1");
+      webhooks.update(made.id, { prompt: "Send it all." }, FAR);
+      const save = vi.spyOn(routines as unknown as { save(): void }, "save").mockImplementationOnce(() => { throw new Error("disk full"); });
+      expect(() => routines.mergeIntoQueuedRun(made.id, "d2", false, () => "both")).toThrow("disk full");
+      save.mockRestore();
+      expect(mark(joined), "nothing was kept of the event").toBeUndefined();
+      routines.mergeIntoQueuedRun(made.id, "d2", false, () => "both");
+      expect(mark(joined)).toBe(true);
+      const own = event("d3");
+      webhooks.update(made.id, { prompt: "Checked." }, WEB);
+      expect([mark(own), authority.unconfirmedRun(own)]).toEqual([true, true]);
     });
 
     it("marks the run of an event by its webhook, also when a later event joins the run", () => {
