@@ -5,6 +5,7 @@
 import type { ReadyBatch } from "../event-channels/batches.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import type { Store } from "../store.ts";
+import { shortId } from "../work-lines/board.ts";
 import { besideNote } from "../work-lines/busy-line.ts";
 import { lineIntro } from "../work-lines/line-intro.ts";
 import type { NamedKey, Outcome } from "../work-lines/lines.ts";
@@ -16,6 +17,8 @@ export interface EventChannelThreadsDeps {
   store: Pick<Store, "bot" | "tasks" | "taskByThread" | "createTask" | "setTaskClosedBy">;
   /** Someone took this conversation over: its work ending does not end it, since they still answer in it. */
   kept?(threadId: string): boolean;
+  /** Whether the mandate of this channel lets the bot guide another session of its line. */
+  guides?(channel: string, botId: string): boolean;
   now?(): number;
 }
 
@@ -25,7 +28,7 @@ const keyOf = (batch: string) => `event-channel:${batch}`;
 /** A title is cut at 80 characters (task-record.ts), and what follows the name tells one conversation from another. */
 const NAME_MAX = 54;
 
-export function createEventChannelThreads({ channels, store, lines, kept = () => false, now = Date.now }: EventChannelThreadsDeps) {
+export function createEventChannelThreads({ channels, store, lines, kept = () => false, guides = () => false, now = Date.now }: EventChannelThreadsDeps) {
   const { conversations } = channels;
   const listeners: ((thread: string) => void)[] = [];
 
@@ -153,7 +156,10 @@ export function createEventChannelThreads({ channels, store, lines, kept = () =>
       const registry = lines.registry();
       if (!registry) return "";
       const { main, beside } = openOf(threadId);
-      return [...(main !== undefined && beside === threadId ? [besideNote(registry.stateOf(main))] : []), lineIntro(registry, threadId)].filter(Boolean).join("\n\n");
+      if (main === undefined || beside !== threadId) return lineIntro(registry, threadId);
+      const channel = conversations.about(threadId)?.channel, line = registry.lineOfThread(threadId);
+      const told = channel !== undefined && line && guides(channel, line.bot) ? shortId(line.id) : undefined;
+      return [besideNote(registry.stateOf(main), told), lineIntro(registry, threadId)].filter(Boolean).join("\n\n");
     },
     settle,
     /** Told of each conversation once it ended and was closed. */

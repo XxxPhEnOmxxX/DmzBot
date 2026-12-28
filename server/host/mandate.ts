@@ -388,6 +388,16 @@ export function createMandate(deps: MandateDeps) {
       const { item, subject } = found;
       return Boolean(item && subject && subject.kind !== "link" && !outside(item, subject, { ...turn, cls: "native", tool: "native" }));
     },
+    /** Whether this automation may do such a thing alone with this bot, as things stand. For what a turn is told
+     * beforehand: it records nothing, and the gate still decides each call. */
+    mayAlone(id: string, botId: string, cls: ActionClass, tool: string): boolean {
+      try {
+        const item = deps.authority.item(id), subject = item && deps.authority.subjectOf(id);
+        return Boolean(item && subject && !outside(item, subject, { botId, threadId: "", generation: "", cls, tool }));
+      } catch {
+        return false;
+      }
+    },
     onSettled(heard: (settled: PendingAction) => void): void { listeners.push(heard); },
     /** Whether this run still waits: for an answer, or for its bot to hear one. A public page's wait holds no run. */
     holds: (runId: string): boolean => pendings.all().some((one) => !one.page && one.runId === runId && !one.told),

@@ -186,8 +186,8 @@ O e2e achou um defeito que as unidades não viam: a extra que passava o assunto 
 
 **Provas pendentes para o P15** (pedido do Chefe): a regra de linha no despertar e no reinício por e2e que não dependa da recusa por permissão; o esquecimento de memória comum no turno de quem lê um recado.
 
-- **Em aberto, com o Chefe (2026-12-28):** com o P9 na main, a sessão ao lado foi testada orientando a outra por `line_act`. O portão do mandato recusou: `line_act` é da classe “write” e o turno do canal roda sem ninguém presente. A spec diz que ela pode orientar. Falta decidir se orientar a outra sessão da mesma linha segue exigindo mandato de gravar.
-- Como orientar a outra sessão entra no texto só quando a ferramenta existir (`line_act`, do P9). Decidido com o Chefe em 2026-12-27: o P10 é entregue depois do P8 sem essa parte, e ela entra depois do P9. O plano foi corrigido.
+- P10: Ruling (Chefe, 2026-12-28): orientar a outra sessão segue o mandato. `line_act` é da classe “write”; sem mandato de gravar, o texto não fala dela e a chamada é recusada. Se errado: canal sem esse mandato não consegue avisar a sessão que trabalha.
+- Ligado em 2026-12-28, com e2e dos dois lados em `event-channel-cycle.e2e.test.ts`: sem mandato, sem texto e recusa; com mandato, a orientação chega uma vez à sessão que trabalha. `mandates.mayAlone` responde sem registrar nada, e o portão segue decidindo cada chamada.
 - Ordem combinada: P8 na `main`, P10, entrega, P11.
 
 ### Caminhos de um turno de linha até instruções ou memória comum
