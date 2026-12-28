@@ -9,7 +9,7 @@
 import { join } from "node:path";
 
 import { closeIdleEngines } from "../drivers/session-idle.ts";
-import { createConversationFolderCleanup, deleteTimeCleanup, gateResultsName, hookResultsName, linuxProcessPaths, liveThreadIds, type LiveRecords } from "./conversation-folder-cleanup.ts";
+import { type ConversationFolderCleanup, createConversationFolderCleanup, deleteTimeCleanup, gateResultsName, hookResultsName, linuxProcessPaths, liveThreadIds, type LiveRecords } from "./conversation-folder-cleanup.ts";
 import type { DeleteLeftoversDeps, EngineSessionFolders } from "./delete-leftovers.ts";
 import { startEngineSessionSweep, type SessionHolder } from "./engine-session-sweep.ts";
 import { startToolResultsSweep } from "./tool-results-sweep.ts";
@@ -28,7 +28,7 @@ export interface ConversationCleanupDeps {
 }
 
 /** Starts the sweeps, and returns what a delete calls. */
-export function createConversationCleanup(deps: ConversationCleanupDeps): Pick<DeleteLeftoversDeps, "closeEngines" | "folders"> {
+export function createConversationCleanup(deps: ConversationCleanupDeps): Pick<DeleteLeftoversDeps, "closeEngines" | "folders"> & Pick<ConversationFolderCleanup, "takeWhole"> {
   const { dataDir, env, store, engineFolders, turnsRunning, log } = deps;
   const transcripts = join(dataDir, "messages.db");
 
@@ -52,11 +52,13 @@ export function createConversationCleanup(deps: ConversationCleanupDeps): Pick<D
 
   startToolResultsSweep({ keeps: keepsResults, env, dataDir, root: join(dataDir, "tool-results"), turnsRunning, log });
   startEngineSessionSweep({ keeps: keepsSessions, env, dataDir, bots: () => store.bots, folders: engineFolders, turnsRunning, log });
+  const folders = createConversationFolderCleanup({
+    dataDir, records: () => store, heldText: deps.settings, log,
+    mentions: (words) => threadsMentioning(transcripts, words), processFolders: linuxProcessPaths, processPaths: linuxProcessPaths,
+  });
   return {
     closeEngines: closeIdleEngines,
-    folders: deleteTimeCleanup(env, () => createConversationFolderCleanup({
-      dataDir, records: () => store, heldText: deps.settings, log,
-      mentions: (words) => threadsMentioning(transcripts, words), processFolders: linuxProcessPaths, processPaths: linuxProcessPaths,
-    })),
+    folders: deleteTimeCleanup(env, () => folders),
+    takeWhole: folders.takeWhole,
   };
 }

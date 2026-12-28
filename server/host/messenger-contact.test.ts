@@ -11,12 +11,12 @@ import { createMessengerContact } from "./messenger-contact.ts";
 
 const LIA = "l".repeat(43), RUI = "r".repeat(43);
 let dir: string, lines: WorkLines, readable: boolean, tasks: Array<TaskRecord & { bot: string; creationKey?: string }>, words: string[], cut: boolean;
-let ended: unknown[][], fails: string | undefined, works: string[];
+let ended: unknown[][], fails: string | undefined, works: string[], dropped: string[], filesStay: string[];
 let contacts: ReturnType<typeof createMessengerContact>;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-contact-"));
-  lines = openWorkLines(dir); readable = true; tasks = []; words = []; cut = false; ended = []; fails = undefined; works = [];
+  lines = openWorkLines(dir); readable = true; tasks = []; words = []; cut = false; ended = []; fails = undefined; works = []; dropped = []; filesStay = [];
   const db = new DatabaseSync(":memory:");
   db.exec("CREATE TABLE contacts (id TEXT, channel TEXT, ref TEXT)");
   for (const [id, channel, ref] of [["lia", "office", LIA], ["rui", "office", RUI], ["lia-2", "shop", LIA]]) db.prepare("INSERT INTO contacts VALUES (?, ?, ?)").run(id!, channel!, ref!);
@@ -28,6 +28,10 @@ beforeEach(() => {
       lines.endSession(threadId, "cancelled");
     },
     busy: (_bot, threadId) => works.includes(threadId),
+    async dropFiles(threadIds) {
+      if (threadIds.some((one) => filesStay.includes(one))) throw new Error("the files stay");
+      dropped.push(...threadIds);
+    },
     deleteTasks(bot, threadIds) {
       tasks = tasks.filter((task) => task.bot !== bot || !threadIds.includes(task.threadId));
       for (const threadId of threadIds) lines.forgetThread(threadId);
@@ -149,6 +153,16 @@ describe("a contact who is to be forgotten", () => {
     expect(lines.line(line)).toBeNull();
     await contacts.erase("office", LIA, "p_boss");
     expect(ended).toHaveLength(2);
+  });
+
+  it("has the files of a conversation gone before it, so one whose files stay can be asked for again", async () => {
+    const [first, second] = [contacts.contactThread("office", "a", "lia"), contacts.contactThread("office", "b", "lia")];
+    filesStay = [second];
+    await expect(contacts.erase("office", LIA, null)).rejects.toThrow("files stay");
+    expect([dropped, tasks.map(({ threadId }) => threadId)]).toEqual([[first], [second]]);
+    filesStay = [];
+    await contacts.erase("office", LIA, null);
+    expect([dropped, tasks]).toEqual([[first, second], []]);
   });
 
   it("leaves no line that never had a conversation, which a stop can leave", async () => {
