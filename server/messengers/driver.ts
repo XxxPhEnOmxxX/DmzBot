@@ -51,8 +51,10 @@ export interface MessengerDriver {
 /** `in-use`: the credential is good, but another system reads the messages of the account. `unpaired`: nobody took the
  * pairing step in time, and none is made again until someone asks. */
 export type RefusedBecause = "banned" | "signed-out" | "credentials" | "in-use" | "unpaired";
-/** After `down` or `refused` a connection does nothing more: the core closes it, and opens another when it is time. */
-export type ConnectionState = { is: "off" | "connecting" | "pairing" | "on" | "down" } | { is: "refused"; why: RefusedBecause };
+/** After `down` or `refused` a connection does nothing more: the core closes it, and opens another when it is time.
+ * `limited`: the service lets the account answer, but not start; `until` null when it does not say when that ends. It lasts
+ * until the connection says `on` again without it. */
+export type ConnectionState = { is: "off" | "connecting" | "pairing" | "down" } | { is: "on"; limited?: { until: number | null } } | { is: "refused"; why: RefusedBecause };
 /** What the person does to pair the account, good until `until`; null when there is nothing left to do. */
 export type PairingStep = { show: "qr" | "code"; value: string; until: number } | null;
 
@@ -105,6 +107,8 @@ export type Sent =
   | { is: "sent"; id: string }
   /** A limit of the service: nothing left. */
   | { is: "later"; afterMs: number }
+  /** The connection holds it back for the sake of the account: nothing left, and nothing is wrong. */
+  | { is: "later"; afterMs: number; paced: true }
   | { is: "refused"; why: RefusedSend }
   /** It may have left. */
   | { is: "unknown" };
