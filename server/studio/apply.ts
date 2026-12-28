@@ -229,10 +229,12 @@ export function createStudioOperations({ families, changes, version, personId, n
      * `previewUndo` showed; without one, only what asks no yes, and the author's own right after it. `notice` is what it could
      * not put back, to be shown in place of a plain "undone". */
     undo: (viewer: StudioViewer, id: string, mark?: string): Promise<{ notice?: string }> => told(async () => {
-      const looked = undoableNow(viewer, id);
+      const { change, undo, family } = undoableNow(viewer, id);
       // What it waits for is waited for here; what it finds is asked again below, where it is written.
-      await looked.family.rehearse(viewer, looked.undo, "screen");
-      const who = present(viewer), by = personId(who.person), { change, undo, family } = undoableNow(who, id);
+      await family.rehearse(viewer, undo, "screen");
+      const who = present(viewer), by = personId(who.person);
+      // The run takes the very operations that were looked at: a family finds by them what it waited for.
+      undoableNow(who, id);
       const back = fresh(who, change, family);
       let notice = "";
       await family.run(who, undo, {

@@ -281,6 +281,15 @@ describe("undoing from the history", () => {
     expect(targets(mcpResource("notas"))).toEqual([groupTarget("ops")]);
   });
 
+  it("waits for nothing between checking the undo and writing it", async () => {
+    let read = 0;
+    apps = async () => { read += 1; return ["gmail"]; };
+    const service = make(), { change } = await yes(service, keeper(), release("unit:ops", "gmail", "app"));
+    read = 0;
+    await service.undo(keeper(), change!);
+    expect(read).toBe(1);
+  });
+
   it("gives a server back late only to who gives servers, and not as something just put back", async () => {
     grants.setTargets(mcpResource("notas"), ["all"], "cli");
     const service = make(), first = await service.apply(viewer(), servers_(true));
