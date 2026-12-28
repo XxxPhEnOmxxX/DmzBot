@@ -248,6 +248,25 @@ describe("Runtime: one tree, one lane", () => {
     invariants(w);
   });
 
+  it("a request whose answers came back is not stalled while its conversation is held, however long, and goes on after", async () => {
+    const w = world(undefined, { stallMs: 1_000 });
+    let away = true;
+    w.runner.away = a => a.assignee.botId === "chief" && away;
+    // Only the held one is left to start once the builder is done.
+    w.runner.canStartAnswer = () => !away || w.runner.runs.length === 0;
+    const root = w.runtime.begin(beginReq());
+    ok(w.runtime.enqueue(toBot("builder", root.id)));
+    w.runtime.end(root.id, { ok: true, text: "handed out" });
+    w.runtime.tick(); await flush(); w.runtime.tick();
+    expect(w.store.get(root.id)?.status).toBe("resume");
+    w.clock.advance(50_000);
+    w.runtime.tick();
+    expect(w.store.get(root.id)?.status).toBe("resume");
+    away = false;
+    w.runtime.tick(); await flush();
+    expect(w.store.get(root.id)).toMatchObject({ status: "completed", outcome: "done" });
+  });
+
   it("work held for a place that was away is not expired by the look that finds the place back: its queue window starts then", () => {
     const w = world(undefined, { queueMs: 1_000, stallMs: 1e9 });
     let away = true;

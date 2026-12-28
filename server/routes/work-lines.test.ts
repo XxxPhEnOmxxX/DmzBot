@@ -40,6 +40,7 @@ function world() {
     linesOf: (bot) => registry.linesOf(bot), sessionsOf: (line) => registry.sessionsOf(line.id), stateOf: (_line, thread) => { const state = registry.stateOf(thread); return queued.has(thread) ? { ...state!, status: "queued" as const, at: 1 } : state; },
     shows: (person, line) => person === "op" || (person === "ana" && (line.id === ids.ana || line.id === ids.item)), reachLine: reached,
     act: acted, holdOf: (line) => ({ paused: line.id === ids.contact, takenBy: line.id === ids.item ? { person: "op", at: 7 } : null }), personName: (key) => (key === "op" ? "Olga" : key),
+    handedOn: (_person, line) => (line.id === ids.item ? [{ bot: "Scale", room: null }, { bot: "Packer", room: "Yard" }] : []),
     nameOf: (line) => (line.origin === "person" ? "Ana" : null), notes: (line) => (line.id === ids.item ? "- Fragile" : ""),
     page: (thread, before, limit) => (thread === "t-item-2" ? { messages: messages.filter(({ id }) => !before || id < before).slice(-limit) as never, hasMore: before === undefined && limit < 3 } : { messages: [], hasMore: false }),
   });
@@ -49,12 +50,19 @@ function world() {
   return { queued, registry, ids, get, post, acted, reached, messages, breakIt: () => { broken = true; }, turn: (on: boolean) => { off = !on; } };
 }
 
+it("tells whom the work of a line was handed to, and nothing of what it is", async () => {
+  const { get, ids } = world();
+  const { lines } = (await get(as("op"))).body as { lines: { id: string; handedOn: unknown }[] };
+  expect(lines.find(({ id }) => id === ids.item)!.handedOn).toEqual([{ bot: "Scale", room: null }, { bot: "Packer", room: "Yard" }]);
+  expect(lines.find(({ id }) => id === ids.contact)!.handedOn).toEqual([]);
+});
+
 it("lists the lines who asks may see, with where each stands and no content", async () => {
   const { get, ids } = world();
   const { status, body } = await get(as("op"));
   expect([status, body.total]).toEqual([200, 5]);
   const lines = body.lines as Record<string, unknown>[];
-  expect(lines.find(({ id }) => id === ids.item)).toEqual({ id: ids.item, origin: "item", label: "Order", name: null, mine: false, sessions: 2, status: "waiting", blocked: "question", paused: false, taken: { by: "Olga", mine: true, at: 7 }, since: expect.any(Number) });
+  expect(lines.find(({ id }) => id === ids.item)).toEqual({ id: ids.item, origin: "item", label: "Order", name: null, mine: false, sessions: 2, status: "waiting", blocked: "question", paused: false, taken: { by: "Olga", mine: true, at: 7 }, handedOn: expect.any(Array), since: expect.any(Number) });
   expect(lines.find(({ id }) => id === ids.contact)).toMatchObject({ blocked: "paused", paused: true, taken: null });
   expect(lines.find(({ id }) => id === ids.ana)).toMatchObject({ origin: "person", name: "Ana", status: null });
   expect(lines.filter(({ mine }) => mine).map(({ origin, name }) => [origin, name]), "their own, and not a room of the same id").toEqual([["person", "Ana"]]);

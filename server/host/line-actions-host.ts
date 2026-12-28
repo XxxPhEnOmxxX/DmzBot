@@ -98,6 +98,9 @@ export interface LineActionsHostDeps {
   roomSpeaker(threadId: string): string | undefined;
   interruptMember(groupId: string, botId: string): Promise<void>;
   stopThread(botId: string, threadId: string, by?: ResolvedSender): Promise<void>;
+  takeOver(botId: string, threadId: string, by?: ResolvedSender): Promise<void>;
+  /** The work this conversation handed on and waits for. */
+  handedOn(threadId: string): readonly { botId: string; groupId?: string }[];
   /** Ends a session of work, with what is still owed in it. */
   endSession(threadId: string, person: string | null): void;
   setRoomHold(groupId: string, botId: string, held: boolean): unknown;
@@ -149,6 +152,9 @@ export function createLineActionsHost(deps: LineActionsHostDeps): LineActions {
       return open.sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1] || a.at[2] - b.at[2]).map(({ thread }) => thread);
     },
     working: (botId, threadId) => (store.groupByThread(threadId) ? deps.roomSpeaker(threadId) === botId : deps.threadBusy(botId, threadId)),
+    // In a room its members' hand-offs share the conversation: stopping one member is the room's own to say.
+    handedOn: (threadId) => !store.groupByThread(threadId) && deps.handedOn(threadId).length > 0,
+    takeOver: (botId, threadId, person) => deps.takeOver(botId, threadId, person === undefined ? undefined : nameOf(person)),
     async stop(botId, threadId, person) {
       const room = store.groupByThread(threadId);
       if (room) await deps.interruptMember(room.id, botId);

@@ -46,6 +46,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/template-limits.e2e.test.ts",
   "server/app-settings/places.test.ts",
   "server/identity/shared-bot-always-allow.e2e.test.ts",
+  "server/identity/limits-audited.e2e.test.ts",
   "server/app-settings/server-network.e2e.test.ts",
   "server/app-settings/server-audit.e2e.test.ts",
   "server/app-settings/server-profile.e2e.test.ts",
@@ -230,6 +231,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/demands-board.e2e.test.ts",
   "server/demands-prompt.e2e.test.ts",
   "server/demands-restart.e2e.test.ts",
+  "server/demands-follow-up.e2e.test.ts",
   "server/work-lines.e2e.test.ts",
 ];
 
