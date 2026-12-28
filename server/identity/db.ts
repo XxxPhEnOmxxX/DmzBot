@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { EVERYDAY_PERMISSIONS, PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { noteWrite } from "../request-context.ts";
 
-export const IDENTITY_SCHEMA_VERSION = 14;
+export const IDENTITY_SCHEMA_VERSION = 15;
 
 /** The schema of version 1, as the 07 shipped it. A new file is born with it and then migrated like an old one. */
 export const SCHEMA_V1 = `
@@ -493,6 +493,20 @@ function migrateToV14(db: DatabaseSync): void {
   db.exec("ALTER TABLE messenger_links ADD COLUMN start_rule TEXT");
 }
 
+/** Version 14 to 15 (2026-12-27-88, ADR 0038): a group still being put together; whether a link was agreed between its two
+ * sides or made by the administration, by whom, and whose the conversation that answers it is; and what each change to the
+ * structure touched, as it left it. Additive: what was there reads as working and agreed. */
+function migrateToV15(db: DatabaseSync): void {
+  const add = (table: string, column: string, kind: string) => {
+    if (!db.prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?").get(table, column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${kind}`);
+  };
+  add("org_units", "assembling", "INTEGER NOT NULL DEFAULT 0 CHECK (assembling IN (0, 1))");
+  add("agent_links", "origin", "TEXT NOT NULL DEFAULT 'agreed' CHECK (origin IN ('agreed', 'administration'))");
+  add("agent_links", "made_by", "TEXT REFERENCES people (id) CHECK ((origin = 'administration') = (made_by IS NOT NULL))");
+  add("agent_links", "reader_id", "TEXT REFERENCES people (id)");
+  add("org_changes", "touched", "TEXT NOT NULL DEFAULT '[]'");
+}
+
 const schemaVersion = (db: DatabaseSync): number => Number(db.prepare("PRAGMA user_version").get()!.user_version);
 
 /** Has every changing statement of `db` ask whether the request at hand may write. */
@@ -656,6 +670,15 @@ export function openIdentityDb(dataDir: string): DatabaseSync {
           throw new Error(`identity.db could not be upgraded to schema 14 (${file}); it stays at schema 13: ${error instanceof Error ? error.message : String(error)}`);
         }
         db.exec("PRAGMA user_version = 14");
+        at = 14;
+      }
+      if (at === 14) {
+        try {
+          migrateToV15(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 15 (${file}); it stays at schema 14: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 15");
       }
     });
     guardWrites(db);
