@@ -120,7 +120,7 @@ Também fora: configuração nova de bot; mudar quem pode o quê, salvo a U2; as
 | Mudança | Na tela |
 | --- | --- |
 | atributo, restrição, texto | vale na hora, com “Desfazer” por 10 s |
-| devolver acesso a item bloqueado, abrir a mais pessoas, novo operador, modo de aprovação mais livre | prévia no nó, com “Aplicar” e “Cancelar” |
+| devolver acesso a item bloqueado, abrir a mais pessoas, novo operador, modo de aprovação mais livre, enviar em seu nome sem perguntar | prévia no nó, com “Aplicar” e “Cancelar” |
 | desligar uma skill da biblioteca, que a tira de todos os bots | vale na hora, com “Desfazer”: é restrição |
 | ligar uma skill da biblioteca, ou “pôr em todos os bots” | prévia que diz quantos bots a recebem, com “Aplicar” e “Cancelar” |
 | apagar arquivo, skill, rotina ou bot; trocar a chave da API | confirmação, como hoje |
@@ -349,7 +349,7 @@ A coluna “Vê” é o que a pessoa recebe hoje, tirada das rotas, de `server/r
 | Personalizado e total; total em todas as conversas | V | G+T | idem, com prévia |
 | Aprovação desta conversa (simples) | L | L; personalizado e total, +T | fica no chat, em “⋯” |
 | Lista de comandos | V, +T | E, +T | modal |
-| Envio em seu nome | V | D, G | “O que pode fazer sozinho” |
+| Envio em seu nome (`outbound`) | V | G | “O que pode fazer sozinho”; passar a enviar sem perguntar, com prévia |
 | Voz, velocidade, falar respostas | V | E | “Voz e avisos”; escolha em modal |
 | Voz ao vivo | V | G | “Voz e avisos” |
 | Serviço de chamada e agente Fish | V | G, + `providers.manage` | “Voz e avisos”; só avançado, ou se já escolhido |
@@ -439,7 +439,8 @@ Liberado pela U1; só depois da paridade verde.
 ## Verificação e mudança
 
 - **Células fechadas em 2026-12-28.** As 23 linhas que diziam “como hoje” ou “quem a rota atende” foram exercitadas num servidor isolado, por perfil, e a matriz acima traz a regra exata. Está em `src/testing/bot-config-matrix.ts`, conferida por `server/identity/bot-config-parity.e2e.test.ts`. Lido na rota e não exercitado ali: abrir o computador e conectar um app de verdade, quem lê as trocas entre setores, “agir como dono” e o uso de todos.
-- **Onde a spec diferia da rota, valeu a rota:** a chave de uma skill da biblioteca é de `server.manage`; pôr em todos os bots é só do dono; o orçamento de ferramentas é só de quem gere; envio em seu nome é também do dono; quem edita recebe quem usa o bot; todos recebem turnos leves e o setor; mudar a lista de comandos pede também editar o bot; guardar um segredo da empresa pede também `server.manage`; rever memória emprestada não existe neste servidor.
+- **Onde a spec diferia da rota, valeu a rota:** a chave de uma skill da biblioteca é de `server.manage`; pôr em todos os bots é só do dono; o orçamento de ferramentas é só de quem gere; quem edita recebe quem usa o bot; todos recebem turnos leves e o setor; mudar a lista de comandos pede também editar o bot; guardar um segredo da empresa pede também `server.manage`; rever memória emprestada não existe neste servidor.
+- **Corrigido em 2026-12-28:** a nota que dizia “envio em seu nome é também do dono” saiu do campo trocado. Ela conferia `parkDirectMessages`, que segura mensagens diretas atrás de trabalho delegado e não tem tela. O controle de hoje grava `outbound`, que a rota só aceita de quem gere: o dono que não gere recebe 403 e vê a regra sem poder mudá-la. Voltar a perguntar restringe e vale na hora; enviar sem perguntar amplia e pede prévia e sim.
 - **O responsável pelo setor** pode trocar o perfil de capacidades do bot pela rota, mas não recebe a lista de perfis; a tela segue sem lhe oferecer a troca.
 - **Testes:** paridade das matrizes, uma linha por caso; unidade em destino de link, busca, ordem do Esc, rascunho e desfazer; servidor isolado com motor falso para conflito de memória, bloqueio e desbloqueio, operador e recusas; navegador para os três exemplos, celular e teclado.
 - **Desempenho:** abrir um nó em até 200 ms com 300 nós, sem contar a rede; dez nós abertos em bots diferentes sem derrubar a navegação abaixo de 50 quadros/s.

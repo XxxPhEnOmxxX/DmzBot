@@ -272,7 +272,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       const later = await connection.send(answer());
       expect(later.is === "later" && later.afterMs > 0, JSON.stringify(later)).toBe(true);
       rig.answerNext("refused");
-      expect(await connection.send(answer())).toEqual({ is: "refused", why: expect.stringMatching(/^(?:blocked|window|gone|too-large|unsupported)$/) });
+      expect(await connection.send(answer())).toEqual({ is: "refused", why: expect.stringMatching(/^(?:blocked-by-them|window|gone|too-large|unsupported)$/) });
       rig.answerNext("unknown");
       expect(await connection.send(answer())).toEqual({ is: "unknown" });
       expect(await connection.send(answer())).toMatchObject({ is: "sent" });
