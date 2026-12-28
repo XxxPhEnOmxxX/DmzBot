@@ -1,6 +1,8 @@
 # ADR 0023 — Ligações entre agentes
 
 > **Emendada pela [ADR 0032](0032-ligacao-entre-grupos-um-sentido-e-leitura-na-tela.md)** (2026-12-25, mudança 2026-12-13-14): o item 1.2, na ligação grupo→grupo, que tem um sentido e se lê na tela da ligação, sem sala dos responsáveis. O texto original não muda.
+>
+> **Emendada pela [ADR 0038](0038-ligacao-da-administracao-e-entre-bots-pessoais.md)** (2026-12-28, mudança 2026-12-27-88): os itens 2.1, 2.3 e 2.4, na ligação feita pela administração, e os itens 3 e 4, entre dois bots pessoais. O texto original não muda.
 
 | Campo | Valor |
 | --- | --- |
