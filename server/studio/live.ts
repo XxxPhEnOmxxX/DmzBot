@@ -13,7 +13,7 @@ export function studioChanged(): void {
 /** What the reading shows of a bot or decides who sees it by. A bot is saved many times while it works. */
 const OF_BOT = [
   "name", "hidden", "unitId", "access", "visibility", "createdBy", "reportsTo", "defaultBot",
-  "mcpServers", "connectorTools", "composio", "assignedSkills", "cwd", "memoryEnabled", "computer", "cloudBackend",
+  "mcpServers", "connectorTools", "connectorScopes", "composio", "assignedSkills", "cwd", "memoryEnabled", "computer", "cloudBackend",
 ] as const satisfies readonly (keyof BotRecord)[];
 const OF_AUTOMATION = ["name", "enabled", "botId", "groupId", "createdBy"] as const;
 const AUTOMATIONS: Record<string, string> = { routine: "routine", webhook: "webhook", "app-trigger": "trigger" };

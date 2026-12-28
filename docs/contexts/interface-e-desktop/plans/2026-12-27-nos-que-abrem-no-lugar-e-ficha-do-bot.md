@@ -45,7 +45,7 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[page]*
 | T18 visão Operação e linha aberta | 82 P11 na `main` | top app loc |
 | **Entrega 3, canais** | T5; 84 P14; 94 | |
 | T19 nó de canal e ligação | 84 P14 na `main` | page loc |
-| T20 conexão, contatos e conversa de teste | T19; 94 na `main` | loc |
+| T20 conexão, contatos e conversa de teste | T19; 94 P8b na `main` | loc |
 | T21 responder pelo canal e fechamento | T18, T20; 84 P15 na `main` | loc |
 
 **Em paralelo:** T1 e T4 no primeiro dia; T3 logo após a T1. Depois da T5, T6 a T10 têm arquivos próprios e só os catálogos se tocam: uma por vez os junta. T11 e T12 idem, depois da T10. T13 a T16 vão em sequência. T17 e T18 dividem o seletor do topo e vão em sequência. As entregas 2 e 3 não esperam uma à outra, salvo a T21.
@@ -181,6 +181,7 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[page]*
 ### T20 — Conexão, contatos e conversa de teste [loc]
 
 - **Arquivos:** `src/components/studio/channels/{ConnectModal,ContactsModal,TestChat,LinkMine}.tsx` e testes (novos).
+- **Telegram (emenda do Chefe, 2026-12-28):** a conferência do modal no Chrome contra o Telegram falso, com captura, sai do P8 da 94 e é feita aqui. Este passo depende só do P8b da 94; a prova com bot real (P9 da 94) vem depois.
 - **Confirmação do mensageiro (na `main` desde o #903, com prazo de 24 h; até esta tela existir, só se confirma pela rota):** `GET /api/me/messengers` devolve `{ linked, codes, channels }`. Cada pendência em `codes` tem `id`, `channel`, `kind`, `name`, `how` (`code` ou `invite`), `by`, `at`, `until` e `from: { name, phoneEnd }`, com nulos possíveis. `LinkMine` mostra cada uma como “aguardando sua confirmação”: Confirmar é `POST …/codes/<id>/confirm`, e Recusar é `DELETE …/codes/<id>`, sem senha. A senha segue a reautenticação que já existe (401 `reauth_required`, depois repete). A tela trata também 403 com `until`, 409 com `needs: "email"` e os erros `serverError.messengers.code` (recarrega a lista) e `.taken`. Outra conta que toque no mesmo link não aparece nem substitui a primeira. Sem evento ao vivo: usa `until` e recarrega ao focar.
 - **Teste vermelho:** o modal desenha os campos que `kinds` declara, sem conhecer tipo nenhum (um tipo inventado no teste funciona); segredo digitado não volta à tela, não fica no DOM, em rascunho nem em log; pareamento que expira oferece recomeçar; contatos sem conteúdo de conversa; apagar contato diz o que some e confirma; conversa de teste só em canal simulado; vincular pede a senha de novo e mostra quem enviou antes do sim.
 
