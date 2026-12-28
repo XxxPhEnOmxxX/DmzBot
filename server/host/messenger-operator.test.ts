@@ -10,12 +10,12 @@ const LIA = personKeyOf("lia"), KEY = "a".repeat(43), LATER = "b".repeat(43);
 const line = (id: string, more: Partial<Message>): Message => ({ id, at: 0, role: "user", kind: "text", text: id, ...more }) as Message;
 const far = (key = KEY, more: Partial<Message> = {}) => line(`m-${key[0]}`, { sendId: messengerSendId(key), ...more });
 const said = (id: string, more: Partial<Message> = {}) => line(id, { relayed: true, operator: "person", sender: { name: "Rui *Reis*", id: "p_rui" }, ...more });
-let path: Message[], out: OutItem[], contact: boolean;
-const wrote = createMessengerOperator({
+let path: Message[], out: OutItem[], contact: boolean, left: { is: "going" | "sent" } | { is: "failed"; why: "asked" | "blocked" | "blocked-by-them" } | null;
+const { wrote, outOf } = createMessengerOperator({
   store: { activePath: () => path }, conversationOf: (key) => (key === KEY || key === LATER ? "talk" : null), personId: (key) => (key === LIA ? "lia" : null), contact: () => contact,
-  language: () => "en", enqueue: (item) => { out.push(item); return "id"; },
+  language: () => "en", leftAs: () => left, enqueue: (item) => { out.push(item); return "id"; },
 });
-beforeEach(() => { path = []; out = []; contact = true; });
+beforeEach(() => { path = []; out = []; contact = true; left = null; });
 
 describe("what an operator writes in a line they took", () => {
   it("goes where the last message came from, as an answer to it, under their own name", () => {
@@ -46,5 +46,34 @@ describe("what an operator writes in a line they took", () => {
     path = [far(), said("one")];
     wrote("sales", "t", path[1]!);
     expect(out).toEqual([]);
+  });
+});
+
+describe("whether what an operator wrote to them left", () => {
+  const reply = (id: string, more: Partial<Message> = {}) => said(id, { sendId: "operator-1234567890123456", at: Date.now(), ...more });
+
+  it("is what became of it on its way out, for all that goes out", () => {
+    path = [far(), reply("one"), said("guided")];
+    for (const now of [{ is: "going" }, { is: "sent" }, ...(["asked", "blocked", "blocked-by-them"] as const).map((why) => ({ is: "failed", why }) as const)] as const) {
+      left = now;
+      expect([outOf("t", path[1]!), outOf("t", path[2]!)]).toEqual([now, now]);
+    }
+    expect(outOf("t", path[0]!), "nor what is not an operator's").toBeNull();
+  });
+
+  it("is said too of what never was on its way, and why: they read it on the web, or cannot be reached", () => {
+    path = [far(), line("web", { sendId: "web-1", sender: { name: "Lia", id: LIA } }), reply("one")];
+    expect(outOf("t", path[2]!)).toEqual({ is: "web" });
+    path = [far(KEY, { sender: { name: "X", id: "p_gone" } }), reply("one")];
+    expect(outOf("t", path[1]!)).toEqual({ is: "failed", why: "nowhere" });
+    path = [reply("one")];
+    expect(outOf("t", path[0]!)).toEqual({ is: "failed", why: "nowhere" });
+    path = [far(), reply("one"), line("web", { sendId: "web-1", sender: { name: "Lia", id: LIA } })];
+    expect(outOf("t", path[1]!), "by what was there when it was written").toEqual({ is: "failed", why: "not-sent" });
+  });
+
+  it("is not said of what guided the bot, nor once it is no longer remembered", () => {
+    path = [far(), said("guided", { at: Date.now() }), reply("old", { at: Date.now() - 31 * 86_400_000 })];
+    expect([outOf("t", path[1]!), outOf("t", path[2]!)]).toEqual([null, null]);
   });
 });

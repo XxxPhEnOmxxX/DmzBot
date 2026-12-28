@@ -102,7 +102,7 @@ Invariantes:
 
 Possuídos, em `~/.dmzbot` ou `DMZ_DATA_DIR` (`server/data-dir.ts`):
 
-- `messages.db` (SQLite): threads, mensagens, estado de thread, notificações, recibos de comando (guardados por 30 dias), lápides e arquivos de memória (`server/message-db.ts` e `server/message-db-*`).
+- `messages.db` (SQLite): threads, mensagens, estado de thread, notificações, recibos de comando (guardados por 30 dias), lápides e arquivos de memória (`server/message-db.ts` e `server/message-db-*`). O que é apagado sai do arquivo e do `-wal`: o texto da mensagem, na hora; as palavras dela no índice de busca, segundos depois, quando `server/message-db-forget.ts` refaz o índice em passos curtos; se o servidor estiver desligado nesse intervalo, elas saem quando ele subir. O tempo cresce com o total de mensagens guardadas, não com o tamanho da conversa apagada; as medidas estão no registro 2026-12-28-05. A versão antiga de um texto trocado segue a mesma regra. Trocas seguidas esperam mais, porque sozinhas não podem ocupar mais de um décimo do tempo do servidor.
 - `work-lines.db` (SQLite, modo 0600): linhas, sessões, estado curto, pausas e assunções, e os acontecimentos, que duram mais que a linha (`server/work-lines/db.ts`). Ilegível ou de versão mais nova, não é recriado: as conversas de canal não abrem turno, e o que chega espera o arquivo ser reparado.
 - `conversation-capabilities.json`: ids de capacidade e hora do último pedido, só das conversas do dia.
 - `bots.json` e `groups.json` (`server/registry-store.ts`); `routines.json` (`server/routines.ts`).
