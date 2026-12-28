@@ -266,4 +266,7 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Desconhecido conta como marcado (decisão do Chefe de 2026-12-28).** Se a conversa guardada em `demand_heard` foi apagada, não pode ser lida ou recomeçou do zero depois de a demanda nascer, quem recebe a demanda fica marcado `unknown`, como se um mensageiro estivesse por trás, o quadro não mostra o título e nada sobe ao bot de recurso. A pergunta é feita a cada uso (`wordsLost`, `readingLost`), então uma queda no meio não abre a porta.
 - **Ao apagar a conversa** (combinado com a exec-84a, 28-05), o id vira texto vazio na linha: não sobra qual era, e a marca fica.
 - **Erra para o lado seguro:** a marca vale também quando a conversa apagada nada tinha lido.
-- **Não coberto:** a conversa da própria demanda (`demand_runs`) recomeçada do zero. O título continua na demanda e volta sem marca àquela conversa. A regra acima não a alcança; levado ao Chefe.
+- **A conversa da própria demanda segue a mesma regra** (decisão do Chefe, 2026-12-28): recomeçada do zero ou apagada depois de a demanda nascer, conta como leitura de fora. O critério é o nascimento, não a última mudança: mudar só a data depois do recomeço deixaria o título de antes sem marca.
+- **Demanda que correu em duas conversas e perdeu uma** guarda, em `demand_heard`, que uma se foi, sem dizer qual.
+- **O pedido de sim diz o motivo** quando só pede por isso (`server.demands.waitsForYesUnknown`).
+- **A pergunta é uma consulta às mensagens salvas** (`startedFreshSince`), pelo índice da conversa: carregar as mensagens a cada turno manteria na memória toda conversa por onde uma demanda passou.

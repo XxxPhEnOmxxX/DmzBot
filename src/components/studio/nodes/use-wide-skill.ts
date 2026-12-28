@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { SkillsLibrarySkillUsageWire } from "../../../../shared/skill-usage";
 import type { StudioPreview } from "../../../../shared/studio";
 import { t } from "@/lib/i18n";
-import { api } from "@/state/api";
+import { api, ApiError } from "@/state/api";
 
 /** A library skill as it reaches the bots. */
-interface Reach { enabled: boolean; everyBot: boolean; /** Who has it, by id. */ bots: string[]; text: string }
+interface Reach { everyBot: boolean; groups: string[]; /** Who has it, by id. */ bots: string[]; text: string; /** Which version of its files. */ stamp: string }
 interface Asked { skill: string; title: string; preview: StudioPreview | null; error?: string; sending: boolean; reach?: Reach; run: (reach?: Reach) => Promise<Said | Reach> }
 interface Said { text: string; failed?: boolean; undo?: () => Promise<Said> }
 export interface WideNotice extends Said { key: number; skill: string; sending?: boolean }
@@ -14,14 +14,22 @@ const words = (cause: unknown): string => (cause instanceof Error ? cause.messag
 const libraryPath = (name: string): string => `/api/skills-library/${encodeURIComponent(name)}`;
 
 async function reachOf(name: string): Promise<Reach> {
-  const [{ skills }, { text }] = await Promise.all([api<{ skills: SkillsLibrarySkillUsageWire[] }>("/api/skills-library"), api<{ text: string }>(libraryPath(name))]);
+  const [{ skills }, { text, stamp }] = await Promise.all([api<{ skills: SkillsLibrarySkillUsageWire[] }>("/api/skills-library"), api<{ text: string; stamp: string }>(libraryPath(name))]);
   const row = skills.find((one) => one.name === name);
   if (!row) throw new Error(t("studio.skills.gone"));
-  return { enabled: row.enabled, everyBot: row.everyBot, bots: row.assignedBots.map(({ id }) => id), text };
+  return { everyBot: row.everyBot, groups: row.groups ?? [], bots: row.assignedBots.map(({ id }) => id), text, stamp };
 }
-const setLibrary = (name: string, enabled: boolean) => api(libraryPath(name), { method: "PATCH", body: JSON.stringify({ enabled }) });
-/** Whether it reaches nobody and says nothing that `before` did not. */
-const within = (now: Reach, before: Reach): boolean => now.text === before.text && (before.everyBot || !now.everyBot) && now.bots.every((id) => before.bots.includes(id));
+const setLibrary = (name: string, body: object) => api(libraryPath(name), { method: "PATCH", body: JSON.stringify(body) });
+/** Turns it on as it was seen, or not at all: false when it reaches more bots now, or its files are others. */
+async function turnOnAsSeen(name: string, { stamp, everyBot, groups, bots }: Reach): Promise<boolean> {
+  try {
+    await setLibrary(name, { enabled: true, seen: { stamp, everyBot, groups, bots } });
+    return true;
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 409 && cause.body?.errorKey === "serverError.skill.changedSince") return false;
+    throw cause;
+  }
+}
 
 const shows = (lines: string[], shown: string[], undoable: boolean): StudioPreview => ({ mark: "", confirm: true, lines, shown, gains: [], losses: [], hidden: false, undoable });
 const reachShown = ({ bots, everyBot, text }: Reach): StudioPreview =>
@@ -49,21 +57,16 @@ export function useWideSkill({ hold, changed }: { hold: () => () => void; change
 
   const turnOff = useCallback((skill: string) => { setAsking(null); void once(skill, async () => {
     const before = await reachOf(skill);
-    await setLibrary(skill, false);
+    await setLibrary(skill, { enabled: false });
     return { text: t("studio.skills.offEverywhere", { name: skill }), undo: async () => {
-      const now = await reachOf(skill);
-      if (now.enabled || !within(now, before)) return { text: t("studio.field.since"), failed: true };
-      await setLibrary(skill, true);
-      return { text: t("studio.undone") };
+      return await turnOnAsSeen(skill, before) ? { text: t("studio.undone") } : { text: t("studio.field.since"), failed: true };
     } };
   }); }, [once]);
 
   const askOn = useCallback((skill: string) => {
     const asked: Asked = { skill, title: t("studio.skills.onAsk", { name: skill }), preview: null, sending: false, run: async (shown) => {
-      const now = await reachOf(skill);
-      if (!shown || !within(now, shown)) return now;
-      await setLibrary(skill, true);
-      return { text: t("studio.skills.onEverywhere", { name: skill }), undo: async () => { await setLibrary(skill, false); return { text: t("studio.undone") }; } };
+      if (!shown || !await turnOnAsSeen(skill, shown)) return await reachOf(skill);
+      return { text: t("studio.skills.onEverywhere", { name: skill }), undo: async () => { await setLibrary(skill, { enabled: false }); return { text: t("studio.undone") }; } };
     } };
     setNotice(null);
     setAsking(asked);
