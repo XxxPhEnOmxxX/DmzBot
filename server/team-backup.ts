@@ -220,13 +220,13 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
         // who may see the imported team is the importing admin's choice
         ...(options.visibility ? { visibility: options.visibility } : {}),
         ...(options.createdBy ? { createdBy: options.createdBy } : {}),
-      }, { seedMessages: false });
+        // Closed before its first save. The MCP servers too: absent would be every one released here.
+      }, { seedMessages: false, settle: (made) => void store.patchBot(made.id, { composio: false, computer: "off", browser: false, autoApprove: false,
+        connectorTools: {}, mcpServers: [], toolScope: source.toolScope, hidden: source.hidden, playbooks: source.playbooks,
+        ...(source.toolsOff?.length ? { toolsOff: source.toolsOff } : {}), ...(source.memoryEnabled === false ? { memoryEnabled: false } : {}),
+        ...(source.helperModel === false ? { helperModel: false } : {}) }) });
       bots.push(bot);
       botIds.set(source.key, bot.id);
-      store.patchBot(bot.id, { composio: false, computer: "off", browser: false, autoApprove: false,
-        connectorTools: {}, toolScope: source.toolScope, hidden: source.hidden, playbooks: source.playbooks,
-        ...(source.toolsOff?.length ? { toolsOff: source.toolsOff } : {}), ...(source.memoryEnabled === false ? { memoryEnabled: false } : {}),
-        ...(source.helperModel === false ? { helperModel: false } : {}) });
       if (source.memory) restoreMemory(bot.id, source.memory);
     }
     for (const source of backup.bots) {
