@@ -173,10 +173,12 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
       ...(title === undefined ? {} : { title: titled(title) }), ...(need === undefined ? {} : { need: said(need, DEMAND_LIMITS.need) }),
       ...(dueAt === undefined ? {} : { dueAt }), ...(urgent === undefined ? {} : { urgent }),
     };
+    const asks = owes === "person" && who.self !== undefined;
     if (owes !== undefined && (owes !== demand.owes || demand.status === "stalled")) {
       if (demand.owner === null) refuse("bad");
       Object.assign(patch, owes === "bot" ? TO_THE_BOT : owes === "outside" ? { status: "waiting", owes, reason: null }
-        : { status: "waiting", owes, reason: null, person: personOf(demand) ?? view.atScreen(who) ?? refuse("no-person") });
+        // Its turn asks them, so that is the first question; the end of the turn finds it counted.
+        : { status: "waiting", owes, reason: null, ...(asks ? { asked: 1, askedAt: now() } : {}), person: personOf(demand) ?? view.atScreen(who) ?? refuse("no-person") });
     }
     if (checkAt === undefined && (Object.keys(patch) as (keyof DemandPatch)[]).every((key) => patch[key] === demand[key])) return demand;
     const woken = view.atScreen(who) !== undefined && checkAt === undefined && demand.owner !== null;
@@ -184,7 +186,7 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
     entered(who, demand);
     const next = kept(who, demand, write.change(demand, patch, "updated", actorOf(who), woken && patch.nextCheckAt !== undefined ? "edited" : undefined));
     // A name or a hurry says nothing of what is left to do.
-    if (need !== undefined || owes !== undefined || checkAt !== undefined || dueAt != null) write.declare(next);
+    if (need !== undefined || owes !== undefined || checkAt !== undefined || dueAt != null) write.declare(next, patch.asked === 1 || undefined);
     return next;
   }
 

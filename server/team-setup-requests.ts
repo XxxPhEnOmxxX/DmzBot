@@ -114,6 +114,8 @@ interface Options {
   groupRefusal?(group: TeamSetupGroup): string | null;
   /** A bot was made in the group: the structure and the trail learn it. */
   groupPlaced?(group: TeamSetupGroup, bot: { id: string; name: string }): void;
+  /** A bot is about to be made: what `from` have outside their records (skills switched off, usage cap) holds for it too. */
+  limitsBeside?(from: readonly string[], botId: string): void;
   /** Null only where the owner confirms on a card (direct-apply.ts). */
   autoApply?(botId: string, threadId: string): DirectApply | null;
   driverCapabilities?(instanceId: string): DriverCapabilities | undefined;
@@ -129,7 +131,7 @@ interface Options {
 }
 
 type RequestFrom = { botId: string; name: string; color: string };
-type SetupArgs = { botId: string; threadId: string; plan: unknown; from?: RequestFrom; group?: TeamSetupGroup };
+type SetupArgs = { botId: string; threadId: string; plan: unknown; from?: RequestFrom; group?: TeamSetupGroup; copyFromBotId?: string };
 type DeletionArgs = { botId: string; threadId: string; targetBotId: string; reason: string; from?: RequestFrom };
 /** Server-only invocation lease. Never saved on a request or approval card. */
 type SubmitAuthority = { canCommit?: () => boolean };
@@ -272,7 +274,7 @@ export class TeamSetupRequestService {
       }
       const fields = this.fields(requested, target ?? undefined);
       return { action: operation.action, botId: operation.action === "create" ? newId() : operation.botId,
-        ...(operation.action === "create" ? { threadId: newId() } : {}),
+        ...(operation.action === "create" ? { threadId: newId(), ...(args.copyFromBotId ? { copyFromBotId: args.copyFromBotId } : {}) } : {}),
         fields,
         ...(target ? { expectedRevision: teamSetupRevision(target, fields) } : {}),
       };
@@ -382,6 +384,10 @@ export class TeamSetupRequestService {
       const bot = operation.action === "update" ? this.options.store.bot(operation.botId) : undefined;
       return bot ? [{ id: bot.id, profile: profileSnapshot(bot) }] : [];
     });
+    // Written first, so a bot that was saved has them.
+    for (const { action, botId, copyFromBotId } of request.operations) {
+      if (action === "create") this.options.limitsBeside?.([request.botId, ...(copyFromBotId ? [copyFromBotId] : [])], botId);
+    }
     const result = this.options.store.applyTeamSetup(request, request.group?.approvalMode ?? this.options.newBotApproval?.());
     if (request.group) for (const bot of result.bots) if (bot.action === "created") this.options.groupPlaced?.(request.group, bot);
     for (const { id, profile } of before) {

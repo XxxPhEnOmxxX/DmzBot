@@ -280,11 +280,11 @@ export function memberBotPatchViolation(body: unknown, level: "view" | "chat" | 
  * Its sharing, its group, whom it answers to, what it may do and where it runs are not theirs to set at creation:
  * the bot starts private to them with the server's own defaults. In server mode (`owner`) they own what they make, so what
  * they may change a moment later they may say here, and the bot is never open in between. The first field beyond that; null
- * when there is none. */
-export function memberBotCreateViolation(body: Record<string, unknown>, owner = false): string | null {
-  const { settings, useDefaults: _useDefaults, ...asked } = body;
-  const nested = settings && typeof settings === "object" && !Array.isArray(settings) ? Object.keys(settings) : settings === undefined ? [] : ["settings"];
-  return [...Object.keys(asked), ...nested].find((key) => key === "threadId" || !(owner ? OWNER_BOT_PATCH_FIELDS : EDITOR_BOT_PATCH_FIELDS).has(key)) ?? null;
+ * when there is none. `asked`: settings a person of a server may name to be given less, which the caller holds to that. */
+export function memberBotCreateViolation(body: Record<string, unknown>, owner = false, asked: readonly string[] = []): string | null {
+  const { settings, useDefaults: _useDefaults, ...flat } = body;
+  const nested = settings && typeof settings === "object" && !Array.isArray(settings) ? Object.keys(settings).filter((key) => !owner || !asked.includes(key)) : settings === undefined ? [] : ["settings"];
+  return [...Object.keys(flat), ...nested].find((key) => key === "threadId" || !(owner ? OWNER_BOT_PATCH_FIELDS : EDITOR_BOT_PATCH_FIELDS).has(key)) ?? null;
 }
 
 /** Same for a room: name and reading state, never its folder or who answers. */

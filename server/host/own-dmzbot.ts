@@ -15,6 +15,8 @@ export interface OwnDmzBotDeps {
   active(key: string): boolean;
   /** Opens the person's main conversation (dmzbotOwnChat.claim), before anyone is told of the bot. */
   claim(bot: BotRecord): unknown;
+  /** What the administrator's defaults for new bots take away from it. */
+  limits?(bot: BotRecord): Partial<BotRecord>;
 }
 
 export function createOwnDmzBot(deps: OwnDmzBotDeps) {
@@ -29,7 +31,7 @@ export function createOwnDmzBot(deps: OwnDmzBotDeps) {
     const existing = deps.store().bots.find((bot) => bot.defaultBot && defaultBotPerson(bot) === person);
     if (existing) { known.set(person, existing.id); return existing; }
     // The one write a GET may make for this: the first request makes the person's DmzBot.
-    const made = withWritePurpose("own-dmzbot", () => { const bot = ensureDefaultBot(deps.store(), { dataDir: deps.dataDir, person, opened: (one) => void deps.claim(one) }); flushLaterSaves(); return bot; });
+    const made = withWritePurpose("own-dmzbot", () => { const bot = ensureDefaultBot(deps.store(), { dataDir: deps.dataDir, person, opened: (one) => void deps.claim(one), limits: deps.limits }); flushLaterSaves(); return bot; });
     if (made) known.set(person, made.id);
     return made;
   }

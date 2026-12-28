@@ -32,7 +32,7 @@ function fixture(person: string | null) {
   const connection = { send: async (message: Outgoing) => { sent.push(message); return answers.shift() ?? { is: "sent", id: `s${++ids}` }; } } as unknown as MessengerConnection;
   const make = () => {
     const service = () => ({ space: "one", can });
-    const gate = createGate({ store, service, personOf: () => person, messengers: { channel: () => ({ id: "c", on: true } as MessengerChannel), linkFor: () => link } });
+    const gate = createGate({ store, service, personOf: () => person, accountBefore: () => false, messengers: { channel: () => ({ id: "c", on: true } as MessengerChannel), linkFor: () => link } });
     const outbox = createOutbox({
       store, gate, service, connectionOf: () => up ? connection : null, signatureOf: () => null, webOf: () => null, language: () => "en", log: () => {},
       voiceOf: async () => now.voice ? now.voice() : null, fileOf: () => async function* () { yield Buffer.from("bytes"); },

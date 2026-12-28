@@ -9,7 +9,8 @@ export interface WhoDeps {
   store: Pick<MessengerDb, "db" | "seal" | "open" | "refOf">;
   /** The space where the ids of a channel's people are theirs alone. */
   spaceOf(channel: string): string;
-  personOf(space: string, ref: string): string | null;
+  /** Who it speaks for on the channel now. */
+  personOf(channel: string, space: string, ref: string): string | null;
 }
 /** A member of a group: their number there, which tells apart two who show the same name. */
 export interface GroupMember { label: number; name: string | null }
@@ -76,10 +77,10 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
       return row ? { reads: row.reads as GroupReads["reads"], writes: row.writes === 1 } : null;
     },
 
-    /** The person this identity is linked to, while they are active. */
+    /** The person this identity speaks for there, while they are active. */
     linkedTo(channel: string, sender: Sender): string | null {
       const space = spaceOf(channel);
-      return personOf(space, refOf(space, sender.id));
+      return personOf(channel, space, refOf(space, sender.id));
     },
   };
 }

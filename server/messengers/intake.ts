@@ -45,18 +45,21 @@ export interface Received {
 export type Deliver = (item: Received) => Promise<void>;
 /** What the server itself says there: a code came or an invitation was opened and waits for the yes on the web, an account was linked or is someone
  * else's, there were too many tries, nobody here answers this sender, what they sent is of a kind that is not read here,
- * no bot writes to them first any more or may again, or their "stop" was taken as the answer to a question. */
-export type IntakeNotice = "stopped" | "returned" | "chosen" | "offered" | "invited" | "linked" | "taken" | "limit" | "refused" | "unsupported";
+ * the channel is of another account and waits for the yes of who was linked, no bot writes to them first any more or may again, or their "stop" was taken as the answer to a question. */
+export type IntakeNotice = "stopped" | "returned" | "chosen" | "offered" | "invited" | "again" | "linked" | "taken" | "limit" | "refused" | "unsupported";
 
 export interface IntakeDeps {
   store: Pick<MessengerDb, "db" | "transaction" | "seal" | "open" | "refOf">;
   service(channel: string): { space: string };
-  personOf(space: string, ref: string): string | null;
+  personOf(channel: string, space: string, ref: string): string | null;
   attends(conversation: { channel: string; owner: string | null }, person: string | null, text: string): Attend;
   /** An invitation or a code in the message (invites.ts). */
   brought(channel: string, sender: Sender, message: { text?: string; startToken?: string }): Brought;
   /** Whether this sender opened an invitation that its person has not said yes to. */
   waitsForYes(channel: string, sender: Sender): boolean;
+  /** Asks who this sender is linked to whether they are still they, when the channel is of another account since: "waits"
+   * when they were asked already. Null: there is nothing to ask. */
+  askAgain(channel: string, sender: Sender): "asked" | "waits" | null;
   deliver: Deliver;
   notice(conversation: string, what: IntakeNotice): void;
   /** They asked for no more messages: what is open with them ends. When it rejects, it is asked again. */
@@ -253,6 +256,13 @@ export function createIntake(deps: IntakeDeps) {
     const person = who.linkedTo(channel, sender);
     // Not even as someone unknown, or who opened an invitation that is not theirs would get a turn out of it.
     const waits = person === null && deps.waitsForYes(channel, sender);
+    const again = person === null && !waits && left.length > 0 ? deps.askAgain(channel, sender) : null;
+    if (again !== null) {
+      deps.unwanted?.(conversation, left.map(({ first }) => first.ref));
+      forget(rows);
+      if (again === "asked") notice(conversation, "again");
+      return;
+    }
     const attend: Attend = waits ? { refuse: "strangers" } : attends({ channel, owner: place.owner as string | null }, person, left.map(({ text }) => text ?? "").join("\n"));
     if ("refuse" in attend) {
       if (left.length) deps.unwanted?.(conversation, left.map(({ first }) => first.ref));

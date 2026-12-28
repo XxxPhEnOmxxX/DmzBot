@@ -10,7 +10,7 @@ import type { MessengerDb } from "./db.ts";
 import type { MessengerAbilities, MessengerConnection, OutMedia, RefusedSend, Sent } from "./driver.ts";
 import { answers, type Gate, type Kept, type Leaving, type Purpose } from "./gate.ts";
 
-export interface OutItem extends Omit<Leaving, "answering"> {
+export interface OutItem extends Omit<Leaving, "answering" | "written"> {
   /** The key of the message it answers; null: of none. A notice that does not say is about the last one received. */
   answering?: string | null;
   text?: string;
@@ -61,7 +61,7 @@ const WORDS = {
  * `answering`: when what it answers was received; not there for what nobody wrote for, nor in a row from before 2026-12-28.
  * `paced`: since when it waits its turn; not there when what it waits for is something else. */
 interface Held { signed?: string; text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; paced?: number; answering?: number; voices?: Record<string, string> }
-interface Row { id: string; conversation: string; purpose: Purpose; bot?: string; person?: string; thread?: string; message?: string; state: "waiting" | "sending"; attempts: number; due: number; held: Held | null }
+interface Row { id: string; conversation: string; purpose: Purpose; bot?: string; person?: string; thread?: string; message?: string; state: "waiting" | "sending"; attempts: number; written: number; due: number; held: Held | null }
 
 export function createOutbox(deps: OutboxDeps) {
   const { store, gate } = deps, { db } = store;
@@ -94,7 +94,7 @@ export function createOutbox(deps: OutboxDeps) {
     const text = (name: "bot" | "person" | "thread" | "message") => (row[name] === null ? {} : { [name]: String(row[name]) });
     return {
       id, conversation, purpose: row.purpose as Purpose, ...text("bot"), ...text("person"), ...text("thread"), ...text("message"),
-      state: row.state as Row["state"], attempts: Number(row.attempts), due: Number(row.due_at), held: opened && JSON.parse(opened.toString("utf8")) as Held,
+      state: row.state as Row["state"], attempts: Number(row.attempts), written: Number(row.created_at), due: Number(row.due_at), held: opened && JSON.parse(opened.toString("utf8")) as Held,
     };
   }
 

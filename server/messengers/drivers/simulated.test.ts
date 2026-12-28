@@ -23,6 +23,7 @@ const groupsOf = (service: SimulatedService): NonNullable<ContractRig["groups"]>
 /** `learns`: a service that knows no names, whose connection finds its own address out as it opens. */
 const rig = (options: Parameters<typeof createSimulated>[0], learns = false) => () => {
   const driver = createSimulated(options), service = driver.service(channel.id);
+  if (learns) service.be("own-account");
   const ids = { conversation: (name: string) => `7${Number.parseInt(name, 36)}`, sender: (name: string) => `9${Number.parseInt(name.replace("-", ""), 36)}` };
   const [where, whose] = learns ? [ids.conversation("c1"), ids.sender("of-c1")] : ["c1", "of-c1"];
   return {
@@ -59,7 +60,7 @@ describe("the simulated channel", () => {
     const got: Incoming[] = [], states: ConnectionState[] = [], steps: PairingStep[] = [];
     const opening = driver.open({
       channel: { ...channel, id }, secrets: { read: () => null, write: () => {}, clear: () => {} }, session: memorySession(), cursor: { read: () => point, write: (value) => { point = value; } },
-      receive: receive ?? (async (message) => { got.push(message); }), state: (next) => { states.push(next); }, address: () => {}, pairing: (step) => { steps.push(step); }, mayResend: () => true, signal: stop.signal,
+      receive: receive ?? (async (message) => { got.push(message); }), state: (next) => { states.push(next); }, account: () => ({ read: () => null, write: () => {} }), address: () => {}, pairing: (step) => { steps.push(step); }, mayResend: () => true, signal: stop.signal,
     });
     void opening.then((one) => open.push(one), () => {});
     return { opening, got, states, steps, at: () => point };
@@ -98,7 +99,7 @@ describe("the simulated channel", () => {
     hears(fresh);
     open.push(await fresh.open({
       channel, secrets: { read: () => null, write: () => {}, clear: () => {} }, session: memorySession(), cursor: { read: () => before.at(), write: () => {} },
-      receive: async ({ id }) => { got.push(id); }, state: () => {}, address: () => {}, pairing: () => {}, mayResend: () => true, signal: new AbortController().signal,
+      receive: async ({ id }) => { got.push(id); }, state: () => {}, account: () => ({ read: () => null, write: () => {} }), address: () => {}, pairing: () => {}, mayResend: () => true, signal: new AbortController().signal,
     }));
     await vi.waitFor(() => expect(got.length).toBeGreaterThan(0));
   });

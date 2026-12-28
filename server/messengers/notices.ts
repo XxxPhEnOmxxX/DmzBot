@@ -5,7 +5,7 @@ import type { OutItem } from "./outbox.ts";
 
 const LINES = {
   stopped: "server.messengers.noMoreMessages", returned: "server.messengers.messagesAgain", chosen: "server.messengers.stopWasAnswer",
-  offered: "server.messengers.codeOffered", invited: "server.messengers.inviteOpened", linked: "server.messengers.accountLinked", taken: "server.messengers.accountTaken",
+  offered: "server.messengers.codeOffered", invited: "server.messengers.inviteOpened", again: "server.messengers.accountAgain", linked: "server.messengers.accountLinked", taken: "server.messengers.accountTaken",
   limit: "server.messengers.tooManyTries", refused: "server.messengers.nobodyAnswers", unsupported: "server.messengers.kindNotRead",
 } as const satisfies Record<IntakeNotice, ServerLineKey>;
 

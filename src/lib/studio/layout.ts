@@ -2,6 +2,8 @@
 import type { Side, StudioTree, TreeNode } from "./tree";
 
 export interface Size { width: number; height: number }
+/** `gapBy`: the height its gaps go by, for a node much taller than those around it. */
+export interface NodeSize extends Size { gapBy?: number }
 /** `x` and `y` are the top left corner, in whole numbers, with the company's centre at 0, 0. */
 export interface Box extends Size { x: number; y: number }
 
@@ -18,19 +20,19 @@ const COLUMN_GAP = 72;
 const SIBLING_GAP: Readonly<Record<string, number>> = { unit: 0.6, item: 0.2 };
 const OTHER_GAP = 0.3;
 
-export function layoutTree(tree: StudioTree, opened: ReadonlySet<string>, sizeOf: (node: TreeNode) => Size): StudioLayout {
+export function layoutTree(tree: StudioTree, opened: ReadonlySet<string>, sizeOf: (node: TreeNode) => NodeSize): StudioLayout {
   const node = (key: string) => tree.nodes.get(key)!;
   const childrenOf = (key: string) => (opened.has(key) ? node(key).children : []);
   const sizes = new Map<string, Size>(), stacks = new Map<string, Record<Side, number>>(), gaps = new Map<string, number>();
   const columns: Record<Side, Size[]> = { left: [], right: [] };
 
   const measure = (key: string, depth: number) => {
-    const one = node(key), size = sizeOf(one), stack = { left: 0, right: 0 }, before: Partial<Record<Side, string>> = {};
+    const one = node(key), size = sizeOf(one), apart = size.gapBy ?? size.height, stack = { left: 0, right: 0 }, before: Partial<Record<Side, string>> = {};
     sizes.set(key, size);
-    gaps.set(key, Math.round(size.height * (SIBLING_GAP[one.kind] ?? OTHER_GAP)));
+    gaps.set(key, Math.round(apart * (SIBLING_GAP[one.kind] ?? OTHER_GAP)));
     for (const side of one.side ? [one.side] : ["left", "right"] as const) {
       const column = columns[side][depth] ?? { width: 0, height: 0 };
-      columns[side][depth] = { width: Math.max(column.width, size.width), height: Math.max(column.height, size.height) };
+      columns[side][depth] = { width: Math.max(column.width, size.width), height: Math.max(column.height, apart) };
     }
     for (const child of childrenOf(key)) {
       const side = node(child).side!, previous = before[side];

@@ -42,7 +42,7 @@ export function useNodeDrag({ camera, view, tree, layout, moves }: { camera: Cam
       swallow.current = false;
       const target = event.target as Element, item = target.closest<HTMLElement>("[data-studio-node]"), key = item?.dataset.key;
       const { view, tree, moves } = latest.current;
-      if (!moves || key === undefined || event.pointerType === "touch" || event.button !== 0 || event.ctrlKey || target.closest("[aria-expanded], [data-studio-more]") !== null && target.closest("[aria-expanded], [data-studio-more]") !== item) return;
+      if (!moves || key === undefined || target.closest("[data-studio-open]") || event.pointerType === "touch" || event.button !== 0 || event.ctrlKey || target.closest("[aria-expanded], [data-studio-more]") !== null && target.closest("[aria-expanded], [data-studio-more]") !== item) return;
       const moving = movingOf(view, tree, key);
       if (!moving) return;
       event.stopPropagation();

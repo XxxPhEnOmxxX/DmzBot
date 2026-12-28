@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../shared/event-channel.ts";
-import type { LineActed, LineActionName, LineDetail, LineView } from "../shared/work-lines.ts";
+import type { LineActed, LineActionName, LineDetail, LineOperationView, LineView } from "../shared/work-lines.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { coordinate } from "./testing/coordinate.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
@@ -253,3 +253,21 @@ it("goes on with the one a restart cut in the middle of a turn, in its own conve
   expect((await detail(batchLine)).sessions[0]).toMatchObject({ thread: cut.env.DMZ_THREAD_ID, outcome: "done" });
   expect((await detail(orderLine)).sessions.map(({ thread, endedAt }) => [thread, endedAt])).toEqual(other);
 }, 240_000);
+
+it("counts the work of both, past the restarts, and tells what was done to each and by whom, with none of the words", async () => {
+  const view = async (cookie: string): Promise<LineOperationView> => await ok(cookie, "GET", `/api/bots/${bot}/lines/counts?since=0&limit=200`);
+  const { counts, events } = await view(op), [ofOrder, ofBatch] = [(await detail(orderLine)).sessions, (await detail(batchLine)).sessions];
+  const sessions = [...ofOrder, ...ofBatch], ended = (outcome: string) => sessions.filter((one) => one.outcome === outcome).length;
+  expect(counts.kinds.find(({ origin }) => origin === "item")).toMatchObject({ sessions: sessions.length, open: 0, done: ended("done"), cancelled: 1, failed: 0, handedOver: 0 });
+  const did = (line: string) => events.filter((one) => one.line === line && one.by).map(({ kind }) => kind).reverse();
+  const once = ["guided", "paused", "resumed", "taken", "returned"];
+  expect(did(batchLine)).toEqual(once);
+  expect(did(orderLine), "taken over twice more, and once to cancel").toEqual([...once, "taken", "returned", "taken", "returned", "taken", "cancelled", "returned"]);
+  for (const [line, own] of [[orderLine, ofOrder], [batchLine, ofBatch]] as const) expect(events.filter((one) => one.line === line && one.kind === "opened")).toHaveLength(own.length);
+
+  // Who manages the bots sees how much there was, and neither whose it is nor who acted.
+  const managed = await view(manager);
+  expect(managed.counts.total).toMatchObject({ sessions: counts.total.sessions, turns: counts.total.turns, costUsd: counts.total.costUsd });
+  expect(managed.events.filter(({ name, by }) => name !== null || by?.name)).toEqual([]);
+  expect([ORDER, BATCH].flatMap(Object.values).concat("side gate", "Weigh").filter((words) => JSON.stringify([counts, events, managed]).includes(words))).toEqual([]);
+}, 60_000);

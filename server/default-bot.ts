@@ -93,14 +93,14 @@ function introduce(store: DefaultBotStore, bot: BotRecord): void {
 export type DefaultBotIntro = (bot: BotRecord) => Omit<Message, "id" | "at">;
 
 /** A new DmzBot, with its intro as its first message. On a Team Cloud it is its member's alone. */
-export function createDefaultBot(store: DefaultBotStore, options: { person?: string; intro?: DefaultBotIntro; opened?: (bot: BotRecord) => void } = {}): BotRecord {
+export function createDefaultBot(store: DefaultBotStore, options: { person?: string; intro?: DefaultBotIntro; opened?: (bot: BotRecord) => void; limits?: (bot: BotRecord) => Partial<BotRecord> } = {}): BotRecord {
   const person = personEntry(options.person ?? "");
   const taken = new Set(person ? [] : store.bots.map((bot) => bot.name.trim().toLowerCase()));
   const created = store.createBot({
     name: takeImportName(DEFAULT_BOT_NAME, taken),
     color: DEFAULT_BOT_COLOR,
     ...(person ? { visibility: { people: [person] } } : {}),
-  }, { seedMessages: false, beforeShown: (made) => options.opened?.({ ...made, defaultBot: person ? { person } : {} }) });
+  }, { seedMessages: false, settle: (made) => { if (options.limits) store.patchBot(made.id, options.limits(made)); }, beforeShown: (made) => options.opened?.({ ...made, defaultBot: person ? { person } : {} }) });
   const bot = store.patchBot(created.id, { defaultBot: person ? { person } : {} }) ?? created;
   store.appendMessage(bot.threadId, options.intro?.(bot) ?? helperIntroMessage(bot));
   return bot;
@@ -109,7 +109,7 @@ export function createDefaultBot(store: DefaultBotStore, options: { person?: str
 /** Makes sure this place (no `person`) or this Team Cloud member has had its DmzBot once: the one it has, the new
  * install's own adopted, or a new one. A DmzBot that is gone is never made again. Two marked ones keep the oldest. */
 /** `opened`: a new one, before anyone is told of it, so its person's main chat is theirs from its first frame. */
-export function ensureDefaultBot(store: DefaultBotStore, options: { dataDir: string; person?: string; opened?: (bot: BotRecord) => void }): BotRecord | null {
+export function ensureDefaultBot(store: DefaultBotStore, options: { dataDir: string; person?: string; opened?: (bot: BotRecord) => void; limits?: (bot: BotRecord) => Partial<BotRecord> }): BotRecord | null {
   const person = personEntry(options.person ?? "");
   const marked = store.bots.filter((bot) => bot.defaultBot && defaultBotPerson(bot) === person)
     .sort((a, b) => a.createdAt - b.createdAt);
@@ -125,7 +125,7 @@ export function ensureDefaultBot(store: DefaultBotStore, options: { dataDir: str
     bot = store.patchBot(adoptable.id, { defaultBot: {}, ...(adoptable.color === STARTER_COLOR ? { color: DEFAULT_BOT_COLOR } : {}) }) ?? adoptable;
     introduce(store, bot);
   } else {
-    bot = createDefaultBot(store, { person, opened: options.opened });
+    bot = createDefaultBot(store, { person, opened: options.opened, limits: options.limits });
   }
   remember(options.dataDir, person, bot.id);
   return bot;

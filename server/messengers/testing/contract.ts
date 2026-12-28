@@ -79,12 +79,12 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
   describe(`the contract of a connection: ${name}`, () => {
     let rig: ContractRig, opened: { connection: MessengerConnection; stop: AbortController }[], ids: number;
     /** The channel's own storage, which outlives each connection. */
-    let point: string | null, address: string | null, secrets: Map<string, Buffer>, session: DriverContext["session"], stored: Incoming[], states: ConnectionState[];
+    let point: string | null, address: string | null, secrets: Map<string, Buffer>, session: DriverContext["session"], stored: Incoming[], states: ConnectionState[], accounts: string[];
     let store: (message: Incoming) => Promise<void>, mayResend: (id: string) => boolean;
 
     beforeEach(async () => {
       rig = await make();
-      [opened, ids, point, address, stored, states] = [[], 0, null, null, [], []];
+      [opened, ids, point, address, stored, states, accounts] = [[], 0, null, null, [], [], []];
       session = memorySession();
       secrets = new Map(Object.entries(rig.secrets ?? {}).map(([key, value]) => [key, Buffer.from(value)]));
       store = async (message) => { stored.push(message); };
@@ -96,7 +96,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
     });
 
     const context = (stop: AbortController): DriverContext => ({
-      channel: rig.channel, address: (value) => { address = value; },
+      channel: rig.channel, address: (value) => { address = value; }, account(id) { accounts.push(id); return { read: () => null, write: () => {} }; },
       secrets: { read: (key) => secrets.get(key) ?? null, write: (key, value) => { secrets.set(key, Buffer.from(value)); }, clear: () => secrets.clear() },
       session,
       cursor: { read: () => point, write: (value) => { point = value; } },
@@ -139,6 +139,14 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       const link = rig.driver.link({ ...rig.channel, ...(address === null ? {} : { address }) }, "a-token");
       expect(new URL(link!).protocol).toBe("https:");
       expect(link).toContain("a-token");
+    });
+
+    it("tells which account it is of, when it can, before it is open and the same each time", async () => {
+      const first = await open(), told = [...accounts];
+      await first.close();
+      await ready();
+      expect(new Set(accounts).size, "one account").toBeLessThanOrEqual(1);
+      expect(accounts, "once in each opening, and never after it").toEqual([...told, ...told]);
     });
 
     it("says of what it does not read that it came, and goes on to what follows", async () => {
