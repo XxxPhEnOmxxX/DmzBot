@@ -1,6 +1,6 @@
 // How big and how slow the Studio's reading gets (2026-12-27-85, F13), with the memory and the skills read from disk as
 // the server reads them. The size is what the test holds; the time swings with the machine, so it is only printed, and
-// only when asked for: DMZ_STUDIO_TIMES=1.
+// only when asked for: STUDIO_TIMES=1.
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -94,7 +94,7 @@ it.each([[25, 0.2 * MB], [270, MB], [300, MB], [1_090, 2 * MB]])("reads %i bots 
   expect(view.items.filter((item) => item.holder.startsWith("bot:"))).toHaveLength(OPEN * ITEMS);
   expect(view.nodes.reduce((sum, { has }) => sum + Object.values(has ?? {}).flat(1).length, 0)).toBeGreaterThanOrEqual((bots - OPEN) * ITEMS);
   const size = (one: unknown) => Buffer.byteLength(JSON.stringify(one)), bytes = size(view);
-  if (process.env.DMZ_STUDIO_TIMES) {
+  if (process.env.STUDIO_TIMES) {
     const times: number[] = [];
     for (let turn = 0; turn < 12; turn++) { const at = performance.now(); JSON.stringify(await read(open)); times.push(performance.now() - at); }
     times.sort((a, b) => a - b);

@@ -1,7 +1,7 @@
 // Which branches of the tree are open: what a first look opens, and what each person opened or closed, kept in this
 // browser alone. Only the places' keys are kept, which are ids.
 import { STUDIO_ROOT } from "../../../shared/studio";
-import type { StudioTree } from "./tree";
+import { FAMILY, idUnder, type StudioTree } from "./tree";
 
 /** The company and its units, the nearest first, until `limit` nodes are drawn; one that does not fit stays closed and
  * the next still may open. The company always opens, and so does the way to the bots of `own`, the node of the person who
@@ -32,6 +32,17 @@ export function openedWith(opened: ReadonlySet<string>, choice: OpenedChoice): R
   const all = new Set(opened);
   for (const [key, open] of choice) if (open) all.add(key); else all.delete(key);
   return all;
+}
+
+/** The bots with a family open, by id: the only ones whose items are drawn. One that is open itself shows its families,
+ * for which the names are enough. */
+export function openBots(choice: OpenedChoice): ReadonlySet<string> {
+  const bots = new Set<string>();
+  for (const [key, open] of choice) {
+    const [holder, family] = key.split("/").slice(-2);
+    if (open && family?.startsWith(`${FAMILY}:`) && holder!.startsWith("bot:")) bots.add(idUnder(holder!));
+  }
+  return bots;
 }
 
 const keptAt = ({ environment, person }: OpenedScope) => `dmz-studio-opened:${JSON.stringify([environment, person])}`;
