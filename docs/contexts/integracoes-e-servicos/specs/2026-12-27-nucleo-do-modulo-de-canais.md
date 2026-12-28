@@ -221,6 +221,15 @@ Todo canal tem bot padrão. Trocar ou desligar o padrão exige escolher outro na
 
 **Transferência.** Troca o dono e registra. No contato, a sessão encerra como repassada e a do outro bot abre com o estado final dela (`endSession`, `openSession`). Na pessoa, a conversa principal com cada bot é permanente e nada se encerra: o primeiro turno do bot que recebe leva um resumo de até 1.200 bytes das últimas trocas, com as regras de resumo da 82. Notas nunca passam. A mensagem que motivou a transferência vai junto, e é o novo bot que a responde, apresentando-se.
 
+**Emenda (decisões do Chefe, 2026-12-28, por delegação).** O que estava aberto com o bot antigo quando a conversa de um contato passa a outro:
+
+- **Trabalho repassado a um colega continua.** Quando o bot antigo termina com o resultado, o texto final dele vai ao dono atual da conversa, na sessão dele, como informação marcada como vinda do bot antigo. Quem responde ao contato é o dono atual. Se o contato pediu para parar ou está bloqueado, nada é entregue e fica registrado. O conteúdo passa pela regra de quem pode ler o quê entre os dois bots.
+- **Com pessoa vinculada**, o resultado aparece na web, na conversa dela com o bot antigo. Nenhum conteúdo passa sem o sim dela (D6).
+- **Demandas abertas.** As que esperam trabalho repassado seguem até o resultado. As outras encerram como transferidas, que não é concluída nem cancelada. A demanda do bot novo guarda a ligação com a encerrada (“continua de…”) e herda o prazo e a contagem de cobranças já feitas ao contato.
+- **Linha assumida.** Só quem a assumiu a transfere; outro operador recebe a recusa de linha assumida. A transferência devolve a linha antiga, e a nova nasce sem ninguém nela.
+- **O sim para o resumo do bot pessoal** é uma pergunta do servidor, com duas opções: com resumo e sem resumo. Ela sai pelo canal como as outras (seção 10), e o servidor lê a resposta no próprio cartão, nunca na palavra do modelo.
+- **`stop_messages`** só grava o pedido em `blocks`. Até onde ele alcança é decidido num lugar só, em `gate.ts`; o alcance pelos canais da empresa vem com a [2026-12-27-97](../../../changes/registro/2026-12-27-97.md).
+
 ### 8. O caminho de entrada
 
 1. **Gravar.** Selada, na mesma transação que recusa a repetida (canal, conversa, id). Só depois `receive` resolve.

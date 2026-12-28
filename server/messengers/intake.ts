@@ -11,6 +11,9 @@ import type { Brought } from "./invites.ts";
 import { shownName } from "./sender.ts";
 import { createWho, type Who } from "./who.ts";
 
+/** A message that another bot had: the line of the web that has its words. `turn` tells this time from any before. */
+export interface PassedLine { thread: string; line: string; turn: string }
+
 export interface ReceivedMessage {
   /** The same at every delivery of this message, and no other's. */
   key: string;
@@ -23,6 +26,8 @@ export interface ReceivedMessage {
   forwarded: boolean;
   /** Written while the channel was away. */
   missed: boolean;
+  /** The bot that had the conversation passed it on with this message (owner.ts). */
+  passed?: PassedLine;
 }
 
 /** One turn's worth: what `messages` say goes together. */
@@ -77,7 +82,7 @@ const PER_MINUTE = 20;
 const SETTLE_MS = 1_500, SETTLE_MAX_MS = 30_000;
 const RETRY_MS = 1_000, RETRY_MAX_MS = 5 * MINUTE;
 
-interface Row { number: number; ref: string; batch: number | null; receivedAt: number; news: Written; missed: boolean }
+interface Row { number: number; ref: string; batch: number | null; receivedAt: number; news: Written; missed: boolean; passed?: PassedLine }
 interface Entry { rows: Row[]; first: Row; text?: string; gone: boolean }
 type Next = { is: "none" } | { is: "wait"; ms: number } | { is: "ready"; entries: Entry[] };
 
@@ -122,8 +127,8 @@ export function createIntake(deps: IntakeDeps) {
     return db.prepare("SELECT number, ref, batch, received_at, sealed FROM inbox WHERE conversation = ? AND sealed IS NOT NULL ORDER BY number").all(conversation).flatMap((one) => {
       const number = Number(one.number), opened = store.open("incoming", row(number), one.sealed as Uint8Array);
       if (!opened) return [];
-      const { missed, ...news } = JSON.parse(opened.toString("utf8")) as Written & { missed: boolean };
-      return [{ number, ref: String(one.ref), batch: one.batch === null ? null : Number(one.batch), receivedAt: Number(one.received_at), news: news as Written, missed }];
+      const { missed, passed, ...news } = JSON.parse(opened.toString("utf8")) as Written & { missed: boolean; passed?: PassedLine };
+      return [{ number, ref: String(one.ref), batch: one.batch === null ? null : Number(one.batch), receivedAt: Number(one.received_at), news: news as Written, missed, ...(passed ? { passed } : {}) }];
     });
   }
 
@@ -182,7 +187,7 @@ export function createIntake(deps: IntakeDeps) {
     return {
       key: first.ref, at: news.at, ...(text === undefined ? {} : { text }), ...(news.media?.length ? { media: news.media } : {}),
       ...(news.replyTo === undefined ? {} : { replyTo: keyOf(conversation, news.replyTo) }), ...(news.choice === undefined ? {} : { choice: news.choice }),
-      forwarded: news.forwarded, missed: first.missed,
+      forwarded: news.forwarded, missed: first.missed, ...(first.passed ? { passed: first.passed } : {}),
     };
   };
 
@@ -231,6 +236,8 @@ export function createIntake(deps: IntakeDeps) {
       if (news.is !== "message") { changes.push({ of: keyOf(conversation, news.of), text: news.is === "edit" ? news.text : null }); continue; }
       if (entry.gone) continue;
       sender = news.from;
+      // What it asks of the server was dealt with when it came.
+      if (entry.first.passed) { left.push(entry); continue; }
       if (await wished(conversation, at, entry)) continue;
       const found = brought(channel, news.from, { text: entry.text, startToken: news.startToken });
       // Someone already linked has no code to send here: six digits are what they meant to say.
@@ -352,6 +359,9 @@ export function createIntake(deps: IntakeDeps) {
       clean();
       for (const one of db.prepare("SELECT DISTINCT i.conversation FROM inbox i JOIN conversations v ON v.id = i.conversation WHERE i.sealed IS NOT NULL AND v.kind = 'direct'").all()) wake(String(one.conversation));
     },
+
+    /** Something waits in this conversation that did not come by `receive`. */
+    wake,
 
     /** What is under way comes again at the next start. */
     close(): void { stop.abort(); },
