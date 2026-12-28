@@ -191,6 +191,17 @@ describe("one app", () => {
     expect(wrote().at(-1)!.body).toEqual({ connectorScopes: { apps: { slack: "read" }, accounts: { slack: ["ca_2"] } } });
   });
 
+  it("says of an item only the last thing done to it", async () => {
+    fixture.bot = { ...fixture.bot, connectorScopes: { apps: { slack: "read" }, accounts: { slack: [] } } };
+    await draw();
+    await press(row("app/slack").querySelector<HTMLElement>("input[type=checkbox]"));
+    await press(button("Use these accounts", row("app/slack")));
+    const notices = () => [...row("app/slack").querySelectorAll("[data-studio-field-notice]")].map((one) => one.firstElementChild!.textContent);
+    expect(notices()).toEqual(["Slack: changed for this bot"]);
+    await press(toggle("app/slack"));
+    expect(notices()).toEqual(["Blocked on this bot: Slack"]);
+  });
+
   it("limits one app to reading without taking the others from a bot nobody limited", async () => {
     services = { ...services, gmail: { connected: true, accounts: [account("ca_9", "Geral")] } };
     await draw();
