@@ -179,6 +179,18 @@ describe("independent bot threads", () => {
     expect(reducer(managed, { type: "botPatched", bot: { ...bot } }).bots[0]?.settingsOnly).toBeUndefined();
   });
 
+  it("forgets what the bot is set up with once the server stops sending it, and only then", () => {
+    const set = { soul: "Never go past a hundred.", cwd: "/work", alwaysAllow: ["Bash"], mcpServers: ["stock"], connectorTools: {} } as Partial<Bot>;
+    const slim = Object.fromEntries(Object.entries(bot).filter(([field]) => !(field in set))) as unknown as Bot;
+    const edited = reducer(start(), { type: "botPatched", bot: { ...slim, ...set, yourAccess: "edit" } });
+    // A frame that says nothing of the person's access says nothing of these either.
+    expect(reducer(edited, { type: "botPatched", bot: { ...slim, name: "Renamed" } }).bots[0]).toMatchObject(set);
+    for (const type of ["botPatched", "taskSwitched"] as const) {
+      const [taken] = reducer(edited, { type, bot: { ...slim, yourAccess: "chat" } } as Action).bots;
+      for (const field of Object.keys(set)) expect(taken![field as keyof Bot], `${type} ${field}`).toBeUndefined();
+    }
+  });
+
   it("a frame without yourManage clears it: whoever answered for the bot's group no longer does", () => {
     const answering = reducer(start(), { type: "botPatched", bot: { ...bot, yourManage: true } });
     expect(answering.bots[0]?.yourManage).toBe(true);

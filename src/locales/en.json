@@ -8120,6 +8120,7 @@
   "attach.unsupported": "Unable to attach {names}. Choose a supported image, document, or audio file.",
   "attach.uploadFailed": "{name}: {reason}",
   "botSettings.overviewFailed": "Couldn’t load the overview.",
+  "botSettings.onlyEditors": "Only people who can edit this bot see this.",
   "botSettings.historyFailed": "Couldn’t load history.",
   "browser.panel.temporary": "Temporary browser",
   "browser.panel.ownBrowser": "{name}’s own browser",
