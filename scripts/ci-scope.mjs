@@ -219,6 +219,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/unit-work.e2e.test.ts",
   "server/messenger-blocks.e2e.test.ts",
   "server/messenger-contact.e2e.test.ts",
+  "server/messenger-transfer.e2e.test.ts",
   "server/messenger-files.e2e.test.ts",
   "server/messenger-automation.e2e.test.ts",
   "server/messenger-asks.e2e.test.ts",
@@ -239,6 +240,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/demands-restart.e2e.test.ts",
   "server/demands-follow-up.e2e.test.ts",
   "server/demands-commitments.e2e.test.ts",
+  "server/demands-group.e2e.test.ts",
   "server/work-lines.e2e.test.ts",
 ];
 

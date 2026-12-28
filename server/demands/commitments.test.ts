@@ -26,7 +26,7 @@ function fixture({ privateTo = "p_ana" as string | null } = {}) {
     demands: (runtime) => (life = openDemandLifecycle(runtime, {
       now: () => now, who: ({ origin }) => ({ person: origin.kind === "person" ? "p_ana" : null }),
       lineOf: ({ bot, thread, person }) => ({ id: `line-${bot}-${person ?? thread}`, label: "", session: false }), rootLine: () => null,
-      words: { writing: () => false, pending: () => false }, sessionDone: () => {}, log: (line) => { throw new Error(line); },
+      words: { writing: () => false, pending: () => false }, conversationLost: () => false, sessionDone: () => {}, log: (line) => { throw new Error(line); },
     })),
   });
   const commitments = createCommitments({

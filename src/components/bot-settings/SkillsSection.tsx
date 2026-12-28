@@ -10,7 +10,7 @@ import { sameFields, useStoreSelector } from "@/state/store-select";
 import { AddSkill } from "./AddSkill";
 import { SkillList } from "./SkillList";
 import { SkillReviewDialog, SkillViewDialog } from "./SkillReading";
-import { useManagedSkills, useSkillImport, type ManagedSkill } from "./use-managed-skills";
+import { skillRemoval, useManagedSkills, useSkillImport, type ManagedSkill } from "./use-managed-skills";
 
 export function SkillsSection({ bot }: { bot: Bot }) {
   const { request: api } = useBotEditor();
@@ -29,47 +29,20 @@ export function SkillsSection({ bot }: { bot: Bot }) {
   }, [bot.id]);
 
   const remove = async (skill: ManagedSkill) => {
-    if (skill.origin === "imported") {
-      const stale = skill.sourceGone === true;
-      if (!window.confirm(t(stale ? "skills.imported.removeStaleConfirm" : "skills.imported.removeConfirm", { name: skill.name }))) return;
-      setWorking(skill.name);
-      setError("");
-      try {
-        await api(`/api/bots/${bot.id}/skills/${encodeURIComponent(skill.name)}${stale ? "?scope=all-bots" : ""}`, { method: "DELETE" });
-        await refresh();
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : t("skills.error.remove"));
-      } finally {
-        setWorking("");
-      }
-      return;
-    }
-    if (skill.origin === "library") {
-      if (assignmentBusy.current) return;
-      if (!window.confirm(t("skills.unassignConfirm", { name: skill.name }))) return;
-      assignmentBusy.current = true;
-      setWorking(skill.name);
-      setError("");
-      try {
-        await api(`/api/bots/${bot.id}/skills/${encodeURIComponent(skill.name)}`, { method: "DELETE" });
-        await refresh();
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : t("skills.error.unassign"));
-      } finally {
-        assignmentBusy.current = false;
-        setWorking("");
-      }
-      return;
-    }
-    if (!window.confirm(t(skill.allBots ? "skills.allBots.removeConfirm" : "skills.removeLearnedConfirm", { name: skill.name }))) return;
+    const library = skill.origin === "library";
+    if (library && assignmentBusy.current) return;
+    const { ask, path } = skillRemoval(bot.id, skill, skill.sourceGone === true);
+    if (!window.confirm(ask)) return;
+    if (library) assignmentBusy.current = true;
     setWorking(skill.name);
     setError("");
     try {
-      await api(`/api/bots/${bot.id}/skills/${encodeURIComponent(skill.name)}${skill.allBots ? "/all-bots" : ""}`, { method: "DELETE" });
+      await api(path, { method: "DELETE" });
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("skills.error.remove"));
+      setError(cause instanceof Error ? cause.message : t(library ? "skills.error.unassign" : "skills.error.remove"));
     } finally {
+      if (library) assignmentBusy.current = false;
       setWorking("");
     }
   };

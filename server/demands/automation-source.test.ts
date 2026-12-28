@@ -30,7 +30,7 @@ function fixture() {
       now: Date.now, automations: source,
       who: ({ id }) => { const automation = authors.get(id); return { person: "p_ana", ...(automation ? { automation } : {}) }; },
       lineOf: ({ thread }) => (subjects.has(thread) ? { id: `line-${thread}`, label: "Order", session: true } : { id: "line-kiwi-ana", label: "", session: false }),
-      rootLine: () => null, words: { writing: () => false, pending: () => false }, sessionDone: (thread, outcome) => { ended.push([thread, outcome]); }, log: (line) => { logged.push(line); },
+      rootLine: () => null, words: { writing: () => false, pending: () => false }, conversationLost: () => false, sessionDone: (thread, outcome) => { ended.push([thread, outcome]); }, log: (line) => { logged.push(line); },
     })),
   });
   const run = (id: string, more: Partial<RoutineRun> = {}): RoutineRun => {

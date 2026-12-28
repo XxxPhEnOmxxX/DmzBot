@@ -257,3 +257,37 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 - Defeito: resposta pronta não saía se o servidor morresse antes de pô-la na fila. Ao ligar, o servidor confere as conversas diretas em que alguém escreveu nas 24 horas anteriores ao último movimento do banco dos canais.
 - Ruling: se depois da resposta já existe algo do bot ou um aviso sobre o trabalho dele na fila de saída, ela não é retomada. Custo se errado: silêncio num caso raro, em vez de resposta trocada.
 - Aberto: turno que falhou, com o servidor morto antes do aviso de falha: o aviso não é retomado. O mesmo vale para a nota de voz feita depois da resposta, para resposta só com arquivos e para grupos.
+
+## P16, medida de carga (2026-12-28)
+
+`scripts/messenger-load.mjs`, motor falso com turno de 3 s, VM de desenvolvimento com carga entre 41 e 45. Uma rodada de cada; vale a ordem de grandeza.
+
+| Contatos | Porta | Cadência | Respondidos | Repetidas | Resposta: primeira, metade, última | Maior silêncio do servidor | Pico de memória | Processos |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 20 | desligada | antes | 20 | 0 | 23 a 25 s | 10,9 s | não anotado | não anotado |
+| 20 | desligada | depois | 20 | 0 | 15, 22 e 33 s | 2,1 s | 1.309 MB | 18 |
+| 50 | ligada | antes | 50 | 0 | 65, 86 e 118 s | não medido | 1.826 MB | 29 |
+| 50 | ligada | depois | 50 | 0 | 15, 64 e 104 s | 3,2 s | 1.017 MB | 13 |
+| 50 | desligada | antes | 50 | 0 | 51 a 55 s | não medido | 3.820 MB | 54 |
+
+- Ruling: a cadência deixa duas voltas do laço de eventos entre uma conversa e a seguinte. Sem a porta, a última resposta demora mais (33 s contra 25 s), e o servidor atende o resto nesse tempo. Custo se errado: segundos a mais numa rajada.
+- Aberto (Chefe): 200 contatos, com e sem a porta, esperam memória livre na VM.
+- Aberto (Chefe): parte do custo de começar um turno é `externalPerson`, em `server/host/external-agents.ts`, que relê o arquivo dos agentes de fora a cada vez. Não mexi: o agente de fora está fora do alcance desta mudança.
+
+## P11 — transferência e ferramenta `messenger` (exec-82a, 2026-12-28)
+
+- Ruling (Chefe): trabalho repassado continua; o texto final do bot antigo vai ao dono atual como informação. Pessoa vinculada lê o resultado na conversa dela com o bot antigo.
+- Ruling (Chefe): demanda aberta fecha como `transferred`; a nova guarda `continues` e herda prazo e cobranças. Possível conversão para a troca de dono do P13 da 81, se servir melhor.
+- Ruling (Chefe): “assumir” e transferir: só quem assumiu a linha pode transferir; a transferência devolve a antiga, e a nova nasce sem ninguém.
+- Ruling: notas não passam entre bots, só o estado final, como dizem a spec, o plano e a ADR 0035; o pedido da tarefa falava em notas.
+- Ruling: o resumo é `deterministicSummary`, sem modelo; o plano citava as regras de `server/compaction-summary.ts`. Custo se errado: trocar uma chamada.
+- Ruling: bot de setor que não pode ler o antigo recebe só o fato de que o trabalho terminou, sem o conteúdo (`unitWallRefusal`).
+- Ruling: a auditoria é gravada antes da troca, no mesmo passo síncrono; sem registro, nada muda.
+- Ruling: a ferramenta aparece em conversa que já teve mensagem de mensageiro, não só no turno que responde a uma; fora dele, é recusada. Evita invalidar o cache do catálogo a cada turno.
+- Defeito achado pela prova de ponta a ponta: o turno que retoma com a resposta do colega é interno, e o resultado se perdia. Corrigido, com teste.
+- Limite: se o trabalho repassado falhar depois da transferência, o novo bot não é avisado; a falha fica na conversa antiga, que os operadores leem.
+- Limite: a contagem de ida e volta fica em memória e recomeça quando o servidor reinicia.
+- Limite: destino com sessão ainda aberta com o contato reutiliza essa sessão, sem recontar o estado final.
+- Limite: cobrança agendada de demanda que espera um colega, numa conversa já transferida, abre outra sessão na linha antiga; nada dela sai ao contato.
+- Achado da exec-81b, corrigido com teste: as marcas do que a conversa leu (inclusive `line`) passam com ela. Antes chegava só a marca de mensageiro, e o que veio de outra linha podia ir para skill ou memória.
+- Troca de dono do P13 (resposta da exec-81b): fica encerrar e ligar, porque a troca mantém título e histórico e recusa turno em andamento. Se a demanda nova um dia copiar texto da antiga, as marcas vão junto (`wordsFrom`).

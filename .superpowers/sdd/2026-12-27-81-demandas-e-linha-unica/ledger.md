@@ -246,12 +246,29 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Cuidado com o motor falso:** a resposta da pessoa volta no texto do despertar, então o marcador dela casa também no turno do outro bot. O marcador desse turno vem antes no arquivo de chamadas.
 - **Outros caminhos, por leitura:** trabalho repassado marca nos dois sentidos; a resposta do quadro são palavras da própria pessoa; o cartão é lido por pessoas. Ficam dois casos: `heardIn` (`commands.ts`), quando um operador muda, de outra linha, uma demanda que ainda não teve conversa; e a transferência da 84, que troca a marca `line` por `messenger`.
 
+### P13 — Demanda de grupo e quadro da pessoa (2026-12-28)
+
+- **Sessão do líder:** linha de origem `group` com fonte própria (`demands:give-out`), uma por demanda, fechada sem mecanismo novo. Provado em servidor real com quem só conversa com o bot, quem administra bots, o dono do servidor e quem opera: listas, mensagens, exportação da conversa, memória, busca, avisos, Studio e fluxo de eventos. Contraprova: com origem `item`, quem conversa com o líder passa a ler.
+- **O servidor recusa as outras ferramentas nessa sessão**, na porta das rotas internas (`internal-turn-gate.ts`). Passam a leitura, o transporte do motor e, de `demands`, `list`, `read`, `assign` e `take`. As ferramentas do próprio motor (arquivos, terminal) não passam por ali.
+- **O líder tem uma chance:** o evento `woken` da demanda diz que ele já foi chamado; reabrir dá outra. Líder pausado, a regra decide na hora; ocupado, espera.
+- **O turno do líder não é execução da demanda**, então o fim dele não a fecha.
+- **Demanda sem pessoa** ganha linha fechada própria com o novo dono. Antes a atribuição era recusada (`unreachable`); o teste da rota mudou.
+- **Pedido ao grupo desperta na hora.** O e2e achou que ele esperava 24 h.
+- **Sem bot apto,** segue vencida e o relógio tenta de novo na próxima rodada; não foi preciso ouvir a mudança do grupo.
+- **`create` só aceita quem é do grupo ou responde por ele,** então não há demanda de pessoa de fora por esse caminho.
+- **Marca de leitura de fora:** provada em servidor real da conversa de origem ao líder e dele a quem recebe. Trabalho repassado, ida e volta, também com a chave ligada (`turn-taint.e2e`).
+- **Marca de quem muda a demanda de outra linha:** corrigida antes desta entrega; seção seguinte.
+- **O que o líder lê também conta `demand_heard`:** se a conversa que mudou as palavras repete o que não pode sair dela, ou se foi apagada ou recomeçada, ele recebe só o tipo. Teste visto vermelho antes.
+
 ### Correção: a marca de quem muda uma demanda sem conversa (2026-12-28)
 
 - **Defeito achado na revisão da marca:** quem opera o bot muda, de outra linha, uma demanda que ainda não teve conversa. Não havia para onde passar a marca do que ele tinha lido, e ela se perdia.
 - **Tabela nova `demand_heard`**, só acréscimo: guarda a conversa em que as palavras foram escritas. Fica fora de `demand_runs`, que decide onde a demanda acorda, o que conta como trabalho e o que sai com a conversa.
 - **`writtenIn`** junta as duas. Usam: o despertar e o `read` (por `wordsFrom`), o título no quadro do prompt e a guarda do que sobe ao bot de recurso.
-- **Limite:** a tabela guarda qual conversa, não o que ela leu. Se a pessoa apagar essa conversa ou começar do zero nela antes de a demanda acordar, a marca se perde.
+- **Desconhecido conta como marcado (decisão do Chefe de 2026-12-28).** Se a conversa guardada em `demand_heard` foi apagada, não pode ser lida ou recomeçou do zero depois de a demanda nascer, quem recebe a demanda fica marcado `unknown`, como se um mensageiro estivesse por trás, o quadro não mostra o título e nada sobe ao bot de recurso. A pergunta é feita a cada uso (`wordsLost`, `readingLost`), então uma queda no meio não abre a porta.
+- **Ao apagar a conversa** (combinado com a exec-84a, 28-05), o id vira texto vazio na linha: não sobra qual era, e a marca fica.
+- **Erra para o lado seguro:** a marca vale também quando a conversa apagada nada tinha lido.
+- **Não coberto:** a conversa da própria demanda (`demand_runs`) recomeçada do zero. O título continua na demanda e volta sem marca àquela conversa. A regra acima não a alcança; levado ao Chefe.
 
 ### P12: compromisso e promessa (2026-12-28)
 

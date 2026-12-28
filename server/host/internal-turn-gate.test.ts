@@ -26,7 +26,30 @@ const ask = (turns: ReturnType<typeof gate>, route: string, capability: { botId:
   return turns.refusal({ threadId: "t", ...capability }, method!, `/api/internal/${path}`, body === undefined ? unread : async () => body);
 };
 
-describe("a turn's call to an internal route",  () => {
+describe("a leader's conversation about what its group was asked", () => {
+  const turns = createInternalTurnGate({
+    people: { permissionsOf: () => new Set(PERMISSIONS) }, bot: () => ({ createdBy: ANA }), body: BODY_DEPS, givesOut: (threadId) => threadId === "lead",
+  });
+  const inLead = (route: string, body?: unknown) => ask(turns, route, { botId: "anas", threadId: "lead", actor: ANA }, body);
+
+  it("lets nothing write but who does it, whatever the turn may elsewhere", async () => {
+    const open: string[] = [];
+    for (const { methods, path, turn } of INTERNAL_ROUTES) for (const method of methods) {
+      if (turn === "off" || method === "GET" || path === "/api/internal/demands") continue;
+      const answer = await inLead(`${method} ${path.replace("/api/internal/", "").replace(/:\w+/g, "x")}`, {});
+      if ((answer as { code?: string } | null)?.code !== "gives_out") open.push(path.replace("/api/internal/", ""));
+    }
+    expect(open.sort(), "only what carries the engine's own calls").toEqual(["hook", "mcp-http/:kind", "tool-result", "tool-timing"]);
+  });
+
+  it("lets demands say who does it and read, and write no words", async () => {
+    for (const action of ["list", "read", "assign", "take"]) expect([action, await inLead("POST demands", { action })]).toEqual([action, null]);
+    for (const action of ["open", "update", "close", "same", "link", "undo", undefined]) expect([action, await inLead("POST demands", { action })]).toMatchObject([action, { code: "gives_out" }]);
+    expect(await ask(turns, "POST demands", { botId: "anas", threadId: "other", actor: ANA }), "its other conversations are as they were").toBeNull();
+  });
+});
+
+describe("a turn's call to an internal route", () => {
   it("is refused with the permission it lacks, in the words and the key the app shows", async () => {
     expect(await ask(gate({ [ANA]: ["rooms.create"], [DIEGO]: PERMISSIONS }), "POST pages/publish", { botId: "diegos", actor: ANA })).toEqual({
       error: "This action needs the permission publish.create",

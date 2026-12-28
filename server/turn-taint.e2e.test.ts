@@ -14,8 +14,8 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 
 const READ_DATA = { server: "data", tool: "data_sql", arguments: { sql: "SELECT 1 AS one" } };
 
-async function setup() {
-  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
+async function setup(singleLine = false) {
+  const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true }, undefined, undefined, undefined, (config) => { if (singleLine) config.features = { ...config.features, singleLine }; });
   const api = async (path: string, body?: unknown, method = "POST"): Promise<any> => {
     const answer = await session.api!(method, path, body);
     if (answer.status >= 300) throw new Error(`${answer.status} ${JSON.stringify(answer.body)}`);
@@ -45,8 +45,10 @@ async function setup() {
   return { session, api, cli, clive, reviewer, run, marks, threadsOf, upload };
 }
 
-it("carries the mark back from the bot that read to the one that asked, and Start fresh clears it", async () => {
-  const f = await setup();
+const LINES = [["", false], [", with the single line on", true]] as const;
+
+it.each(LINES)("carries the mark back from the bot that read to the one that asked, and Start fresh clears it%s", async (_name, singleLine) => {
+  const f = await setup(singleLine);
   try {
     await f.run({ [f.clive.id]: { steps: [], reply: "Nothing to read" } }, "Just say hi");
     expect(f.marks()).toEqual({});
@@ -65,8 +67,8 @@ it("carries the mark back from the bot that read to the one that asked, and Star
   } finally { await f.session.close(); }
 }, 90_000);
 
-it("carries what the asking conversation read down to the work it hands on", async () => {
-  const f = await setup();
+it.each(LINES)("carries what the asking conversation read down to the work it hands on%s", async (_name, singleLine) => {
+  const f = await setup(singleLine);
   try {
     await f.run({
       [f.clive.id]: { steps: [READ_DATA, { arguments: { bot_ids: [f.reviewer.id], message: "Check what I found" } }], reply: "Asked", resumeReply: "Done" },

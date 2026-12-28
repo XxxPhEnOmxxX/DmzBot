@@ -48,12 +48,13 @@ export interface InternalDemandsDeps {
   runDemand: DemandCommands["runDemand"];
   /** demands/prompt.ts, which leaves out what would mark the turn. */
   listed(who: DemandAsker): string[];
-  life: Pick<DemandLifecycle, "demandsOfTurn" | "wordsFrom"> & { demands: Pick<DemandLifecycle["demands"], "get" | "threadsOf"> };
+  life: Pick<DemandLifecycle, "demandsOfTurn" | "wordsFrom" | "wordsLost"> & { demands: Pick<DemandLifecycle["demands"], "get" | "threadsOf"> };
   /** The zone of a time that names none. */
   zone(): string;
   now(): number;
   readAcross(thread: string): void;
   inherit(from: string, to: string): void;
+  markUnknown(thread: string): void;
 }
 /** `who`: null when nothing of this is for the turn. */
 export interface DemandsTurn { who: DemandAsker | null; thread: string; active(): boolean; readBody(): Promise<unknown> }
@@ -108,7 +109,7 @@ export function createInternalDemandsRoutes(deps: InternalDemandsDeps) {
       ...(one.answer ? [`Answered on a board by ${one.answer.by === "operator" ? "an operator" : "the person"}: ${one.answer.text}`] : []), ...(one.evidence ? [`Evidence: ${one.evidence}`] : []),
       ...(one.parts.total ? [`Parts: ${one.parts.open} of ${one.parts.total} open`] : []),
       // Another's title may come from what another conversation read, so it is read by itself.
-      ...one.links.map(({ kind, from, other }) => `Link: ${{ part: from === one.id ? "part of" : "has the part", depends: from === one.id ? "depends on" : "is waited for by", related: "related to" }[kind]} ${other.id} (${other.status})`),
+      ...one.links.map(({ kind, from, other }) => `Link: ${{ part: from === one.id ? "part of" : "has the part", depends: from === one.id ? "depends on" : "is waited for by", related: "related to", continues: from === one.id ? "goes on from" : "is gone on with by" }[kind]} ${other.id} (${other.status})`),
       ...one.events.slice(-EVENTS_MAX).map(({ at, kind, by }) => `${stamp(at)} ${kind} by ${by.name ?? by.kind}`),
     ].join("\n");
   }
@@ -118,6 +119,7 @@ export function createInternalDemandsRoutes(deps: InternalDemandsDeps) {
     if (opened.view === "outline") return recordsText("work of your group", `${opened.id}: ${[...(opened.label ? [opened.label] : []), stands(demand), ...(opened.owner ? [`with ${opened.owner.name}`] : [])].join("; ")}\nWhat it is about is not yours to read.`);
     const across = view.crosses(who, demand);
     if (across) deps.readAcross(who.thread!);
+    if (life.wordsLost(id)) deps.markUnknown(who.thread!);
     for (const from of life.wordsFrom(id)) if (from !== who.thread) deps.inherit(from, who.thread!);
     return recordsText(across ? "work of another line of yours" : "work of yours", whole(opened, demand));
   }

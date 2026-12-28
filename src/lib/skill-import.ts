@@ -19,6 +19,9 @@ const REASONS: Record<SkippedSkillFileReason, LocaleKey> = {
 const SHOWN = 3;
 
 /** One sentence per imported skill: what came in, then what was left out and why. */
+/** Where skills are found by their address. */
+export const SKILLS_SITE = "https://skills.sh";
+
 export function skillImportLines(imported: readonly SkillImportSummary[]): string[] {
   const list = (items: string[]) => new Intl.ListFormat(activeLocale(), { style: "long", type: "conjunction" }).format(items);
   return imported.map((skill) => {

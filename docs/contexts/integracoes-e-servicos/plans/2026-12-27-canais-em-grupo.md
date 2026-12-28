@@ -65,7 +65,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 | P9 | Prazo, nos três modos | P5; **U1** | D |
 | P10 | Apagar grupo | P7; 84 P10; **U2** | D |
 | P11 | Atua | P8, P9 | D |
-| P12 | Telegram | P2, P7; conexão da 94 na `main` | E |
+| P12 | Telegram | P2; conexão da 94 na `main`. A prova com o núcleo, P7 | E |
 | P13 | WhatsApp | P2, P7; 95 P5, P6 e P0c na `main`, que esperam a U1 **da 95** | F |
 | P14 | Ponta a ponta, prova real e fechamento | todos; telas da 87; **U3**; disco conferido | G |
 
@@ -181,6 +181,7 @@ A primeira coisa provada é a promessa que não pode falhar. Usa só o que o con
 ### P7 — Sair, voltar, trocar de id; operador e dono (Q35, L9, U4)
 
 - **Espera:** P15 da 84.
+- **Paga também a prova que o P12 deixou:** `moved`, `left` e `leave` no servidor, com a conexão do Telegram.
 - **Arquivos:** novo `server/messengers/group-moves.ts` e teste; `server/messengers/{intake,outbox}.ts`, `server/host/{messenger-group,messenger-operator}.ts`; com U4, `server/host/line-access-host.ts`.
 - **Produz:** `leftGroup(conversation)`, `movedGroup(conversation, to)`, `takeOut(by, group)`; com U4, a leitura da linha `group` pelo dono do bot pessoal, só leitura e só na web.
 - **Teste vermelho:** tirado com turno em andamento e cinco na fila: nada sai, e há um aviso; posto de volta fica pendente e sugere o modo anterior; `moved` antes, depois e duas vezes: um grupo, mesma linha, fila preservada; `moved` para um id que já é outro grupo é recusado e avisado; nome igual não herda; `leave` que falha deixa parado, e a tela diz que ainda consta; recusado e posto de novo fica em silêncio, sem aviso; número trocado põe todos em fora; operador assume, escreve com assinatura e devolve; em bot pessoal ninguém assume; sem U4, dono recebe 404; com U4, lê, e quem administra canais continua com 404.
@@ -220,6 +221,8 @@ A primeira coisa provada é a promessa que não pode falhar. Usa só o que o con
 ### P12 — Telegram
 
 - **Espera:** a conexão da 94 na `main`.
+- **Emenda (Chefe, 2026-12-28):** o P7 não trava a tradução na conexão, que se prova contra o Telegram falso e na bateria comum. Trava só a prova com o núcleo. **Fica devendo, e se paga no P7:** no servidor, com a conexão do Telegram, o núcleo tratar `moved` (pelos dois avisos e pelo erro de envio, com a resposta que esperava saindo no grupo novo), `left` e `leave`. O P14 leva os três exemplos de ponta a ponta.
+- **Grupos seguem “none” no produto até o P6** (Chefe, 2026-12-28): só os testes ligam, por `createTelegram({ groups: true })`. O P6 troca o padrão.
 - **Arquivos:** `server/messengers/drivers/{telegram,telegram-updates,telegram-send}.ts`, `server/messengers/testing/fake-telegram.ts` e testes.
 - **Faz:** `my_chat_member` em `joined`, `left` e `group`; `migrate_to_chat_id` e `migrate_from_chat_id` em `moved`, também quando vêm como erro de envio; `reply_to_message` em `quoted`; menção por `entities`, comando com `@bot` e `text_mention`; `leave` por `leaveChat`; `can_read_all_group_messages` lido a cada abertura.
 - **Teste vermelho:** cada linha da coluna Telegram da tabela da spec; o falso aplica o modo de privacidade; administrador anônimo, canal e outro bot são `nothing`; virar administrador muda `reads` sem reiniciar; `@outrobot` não chama; nenhum método que mude a configuração do bot é chamado; a 21ª mensagem do minuto vira `later` sem gastar a resposta seguinte.

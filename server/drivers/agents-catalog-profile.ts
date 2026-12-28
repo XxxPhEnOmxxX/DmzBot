@@ -49,6 +49,8 @@ export interface CatalogProfile {
   channelEvents?: boolean;
   /** One line of work for each thing the bot works on (`features.singleLine`): lines, line_act and demands are mounted. Absent means off. */
   lines?: boolean;
+  /** Someone writes in this conversation by a messenger: the messenger tool is mounted. Absent means off. */
+  messenger?: boolean;
   imageGeneration?: boolean;
   /** A video provider's key is saved: generate_video is mounted. Absent means off. */
   videoGeneration?: boolean;
@@ -88,6 +90,7 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     room: env.DMZ_ROOM === "1",
     channelEvents: env.DMZ_CHANNEL_EVENTS === "1",
     lines: env.DMZ_LINES === "1",
+    messenger: env.DMZ_MESSENGER === "1",
     imageGeneration: env.DMZ_IMAGE_GENERATION === "1",
     videoGeneration: env.DMZ_VIDEO_GENERATION === "1",
     meetings: env.DMZ_MEETINGS === "1",
