@@ -66,6 +66,10 @@ export function createMessengerContact({ db, store, lines, channelName, endSessi
       return task.threadId;
     },
 
+    /** Whether something they wrote was not given to the bot yet, or something for them has not left. */
+    waits: ({ source, ref }: { source: string; ref: string | null }): boolean => db.prepare(`SELECT 1 FROM conversations WHERE contact IN (SELECT id FROM contacts WHERE channel = ? AND ref = ?) AND (
+      EXISTS (SELECT 1 FROM inbox WHERE inbox.conversation = conversations.id AND sealed IS NOT NULL) OR EXISTS (SELECT 1 FROM outbox WHERE outbox.conversation = conversations.id AND state IN ('waiting', 'sending')))`).get(source, ref) !== undefined,
+
     /** Ends what is open with this contact in every bot of the channel. Rejects when one did not end, the others having ended. */
     async end(channel: string, contact: string, person: string | null): Promise<void> {
       const registry = lines.registry(), ref = refOf(channel, contact);

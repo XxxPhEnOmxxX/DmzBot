@@ -300,6 +300,17 @@ O registro fica na tabela `line_events`, no mesmo arquivo das linhas, então o a
 
 **Achado do e2e:** ao cancelar, parar o turno às vezes encerrava a sessão antes do cancelamento, e o autor se perdia. Quem cancelou agora completa a autoria desse registro.
 
+### Sessão parada (2026-12-28, pedido do Chefe)
+
+`server/host/line-idle.ts` diz quando uma sessão foi usada pela última vez (infinito enquanto algo a segura) e encerra as paradas. O canal de entrada pergunta à mesma função, então a regra é uma só. A decisão está na seção 2 da spec.
+
+- Ruling: a demanda aberta em qualquer sessão da linha segura todas as sessões abertas dela. Se errado: uma sessão ao lado fica aberta por mais tempo.
+- Ruling: a espera do mensageiro é por contato, e não por bot. Se errado: uma resposta de outro bot ao mesmo contato adia o encerramento até sair.
+- Ruling: `held_at` fica na tabela `lines`, porque os acontecimentos têm retenção e podem sumir antes de um prazo de até um ano.
+- `identity.db` passa ao esquema 12: coluna `idle_hours` em `messenger_links` (nulo é o padrão, 0 é “nunca”).
+- O e2e adianta o relógio do servidor com `server/testing/later-hooks.mjs` e dispara a varredura; nada do servidor muda por causa do teste.
+- Falta a tela do prazo da ligação: anotada na 87.
+
 ### P15: preparação (exec-82a, 2026-12-28)
 
 Nada daqui foi escrito ainda. “Já coberto” é o que tem teste na `main`.

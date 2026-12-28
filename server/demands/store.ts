@@ -138,6 +138,10 @@ export interface DemandStore {
   threadsOf(id: string): string[];
   /** Open and worked on in this conversation, the newest first. */
   openIn(thread: string): Demand[];
+  /** Whether something is owed in this conversation or in this line. */
+  openFor(at: { line: string; thread: string }): boolean;
+  /** When the last demand of either closed; 0: none did. */
+  lastClosedFor(at: { line: string; thread: string }): number;
   /** Removes what closed before that time; an open demand is never pruned. */
   prune(before: number): number;
   /** A deleted conversation: what was worked on in no other goes with it. Returns how many went. */
@@ -277,6 +281,8 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     runs: db.prepare("SELECT run_id FROM demand_runs WHERE demand_id = ? ORDER BY at"),
     openIn: db.prepare(`SELECT id, json FROM demands WHERE ${OPEN} AND id IN (SELECT demand_id FROM demand_runs WHERE thread_id = ?)
       ORDER BY created_at DESC, rowid DESC`),
+    openFor: db.prepare(`SELECT 1 FROM demands WHERE ${OPEN} AND (line = ?1 OR id IN (SELECT demand_id FROM demand_runs WHERE thread_id = ?2)) LIMIT 1`),
+    lastClosedFor: db.prepare("SELECT max(closed_at) AS at FROM demands WHERE line = ?1 OR id IN (SELECT demand_id FROM demand_runs WHERE thread_id = ?2)"),
     onlyIn: db.prepare(`SELECT DISTINCT demand_id AS id FROM demand_runs r WHERE thread_id = ?1
       AND NOT EXISTS (SELECT 1 FROM demand_runs o WHERE o.demand_id = r.demand_id AND o.thread_id <> ?1)`),
     leaveThread: db.prepare("DELETE FROM demand_runs WHERE thread_id = ?"),
@@ -420,6 +426,8 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     openIn(thread) {
       return (statements.openIn.all(thread) as Row[]).map(readDemand);
     },
+    openFor: ({ line, thread }) => statements.openFor.get(line, thread) !== undefined,
+    lastClosedFor: ({ line, thread }) => (statements.lastClosedFor.get(line, thread) as { at: number | null }).at ?? 0,
     prune(before) {
       return runtime.transaction(() => remove(statements.closedBefore.all(before)));
     },

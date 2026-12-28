@@ -109,7 +109,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
       revision: channel.revision, manages, ...(manages ? { settings: channel.settings } : {}), gaps: driver ? permissionGaps(driver.can) : {}, hidden: links.length < all.length,
       links: links.map((link) => ({
         id: link.id, to: target(link.to), permissions: link.permissions, preset: presetOf(link.permissions), strangers: link.strangers, mandate: link.mandate,
-        mandateBy: link.mandateBy === null ? null : names.person(link.mandateBy), default: link.default, serves: !("bot" in link.to) || messengers.linkFor(channel.id, link.to.bot) !== null,
+        mandateBy: link.mandateBy === null ? null : names.person(link.mandateBy), default: link.default, idleHours: link.idleHours, serves: !("bot" in link.to) || messengers.linkFor(channel.id, link.to.bot) !== null,
       })),
     };
   }

@@ -63,6 +63,16 @@ O estado curto tem objetivo, feito, pendente e travado em quê, até 1.200 bytes
 
 O texto do estado é conteúdo da chave e segue o público dela.
 
+**Sessão parada (decisão do Chefe de 2026-12-28, por delegação).** Com `features.singleLine` ligada, uma sessão em que nada acontece há um prazo encerra como `done`, sem autor e sem resumo. As notas e o texto do estado já nasceram nos turnos. O que chega depois abre outra sessão da mesma linha, com as notas e os estados finais, e sem as mensagens antigas.
+
+- **Prazo:** 168 horas, o mesmo padrão do nó de assunto (`shared/idle-hours.ts`). A ligação entre canal de mensagem e bot pode mudar o seu, de 1 a 8.760 horas ou “nunca”. A tela disso é da 87.
+- **Conta desde:** a última mensagem de qualquer lado, a abertura da sessão, o fechamento da última demanda da conversa ou da linha, ou a última pausa, retomada, assunção ou devolução da linha.
+- **Seguram a sessão, sem limite de tempo:** demanda aberta, inclusive `stalled`, que espera alguém no quadro; turno em curso; mensagem ou execução esperando a vez; o que chegou ou vai sair pelo mensageiro e ainda não foi entregue; pergunta aberta; linha pausada ou assumida. O texto “pendente” do estado não conta, porque vem de um modelo. Um turno que deixa algo pendente já mantém a demanda aberta.
+- **Origem:** vale para `contact`, `group` e `item`. Conversa de pessoa e de sala nunca encerra, nem as extras.
+- **Quem cuida do prazo:** se um canal de entrada tem a conversa aberta no registro dele, o prazo é o `idleHours` do canal. Isso se sabe pela conversa, e não pela linha. A sessão que o servidor abre ao despertar uma demanda de `item` não está nesse registro, então quem a encerra é esta varredura.
+- **Canal de entrada:** com a chave ligada, o assunto só encerra parado se a conversa dele também passou do prazo por esta mesma regra. Com a chave desligada, contam só os eventos, como antes.
+- **Reinício:** não há relógio por sessão. A varredura roda de hora em hora sobre o que está gravado. A primeira é uma hora depois da partida, para o que chegou nesse meio-tempo entrar antes na sessão dele. Se o servidor para entre encerrar a sessão e fechar a conversa, a varredura seguinte a fecha. Linhas, demandas ou mensageiros que não podem ser lidos: a sessão não encerra.
+
 ### 3. Frente e quadro (R2 Q1, Q2, Q3; R1 Q6; L5)
 
 A frente é a conversa em que alguém fala com o bot: a principal da pessoa, a da ligação com outro bot ou a sala. Evento de processo vai direto à sessão da chave, sem frente.

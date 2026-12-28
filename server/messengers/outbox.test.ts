@@ -30,7 +30,7 @@ function fixture({ can = PROFILES.replies as MessengerAbilities, permissions = [
     return made;
   };
   const lia = conversationWith("lia"), eve = conversationWith("eve");
-  const link = (bot: string): MessengerLink => ({ id: bot, channel: "c", to: { bot }, permissions, strangers: true, mandate: null, mandateBy: null, default: bot === "orders" });
+  const link = (bot: string): MessengerLink => ({ id: bot, channel: "c", to: { bot }, permissions, strangers: true, mandate: null, mandateBy: null, default: bot === "orders", idleHours: null });
   const now = { on: true, up: true, links: [link("orders")], files: { f1: "bytes" } as Record<string, string>, voice: null as (() => Promise<{ bytes: Buffer; mime: string } | null>) | null };
   const converted: number[] = [];
   const sent: Outgoing[] = [], answers: (Sent | Promise<Sent>)[] = [], outcomes: Outcome[] = [], logged: string[] = [];

@@ -58,6 +58,18 @@ it("keeps its subject from closing for being idle, until it is settled or withdr
   expect(file.db.prepare("SELECT ruled_slot, owner_node, owner_slot FROM subjects").get()).toEqual({ ruled_slot: null, owner_node: null, owner_slot: null });
 });
 
+it("goes by when its conversation was last used, where that is told, and is as before where it is not", () => {
+  const conversation = file.db.prepare("INSERT INTO conversations (thread, bot, channel, subject, author) VALUES (?, 'a', 'c', 's', 'p')");
+  conversation.run("t");
+  let used: number | null = null;
+  const seal = createSeal(dir), told = subjectRows(file.db, () => seal, (thread) => (thread === "t" ? used : 0));
+  told.write("c", "s", { status: "open", order: null, memory: {} }, { node: "order", idleMs: HOUR, apart: false }, 0);
+  for (used of [Infinity, 2.5 * HOUR]) expect([told.read("c", "s", 3 * HOUR)?.status, told.closeIdle(3 * HOUR)]).toEqual(["open", []]);
+  for (used of [null, 2 * HOUR]) expect(told.read("c", "s", 3 * HOUR)?.status).toBe("closed");
+  used = null;
+  expect(told.closeIdle(3 * HOUR)).toEqual([{ channel: "c", subject: "s" }]);
+});
+
 it("keeps it no longer than any other while its time does not run", () => {
   rows.door.open(ask("one", { dueAt: 5 * HOUR }));
   file.db.exec("UPDATE channels SET state = 'paused'");
