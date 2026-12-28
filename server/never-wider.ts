@@ -3,6 +3,7 @@
 import { approvalModeFor, levelWithin } from "../shared/approval-mode.ts";
 import type { CapabilityId } from "../shared/capabilities.ts";
 import { CAPABILITY_PROFILES, isCapabilityProfileId } from "../shared/capability-profiles.ts";
+import { CONNECTION_IDS, connectionsOf } from "../shared/connections.ts";
 import type { ConnectorScopes } from "../shared/connector-scopes.ts";
 import type { ToolGroup } from "../shared/tool-groups.ts";
 import { helperModelAllowed, type ConnectorToolGrant } from "../shared/wire.ts";
@@ -78,6 +79,10 @@ const NARROW = {
     if (!kept?.length) return bot.toolsOn?.length ? [undefined] : null;
     return [kept];
   },
+  connections: (bot, limit) => {
+    const own = connectionsOf(bot), left = both(own, connectionsOf(limit));
+    return left.length < own.length ? [left] : null;
+  },
   composio: offWhenOff("composio"), connectorTools,
   connectorScopes: (bot, limit, profileOff) => {
     const tools = (connectorTools(bot, limit, profileOff)?.[0] ?? bot.connectorTools) as Record<string, unknown> | undefined;
@@ -143,6 +148,7 @@ export function onlyNarrows(asked: Record<string, unknown>, limit: Partial<BotRe
   }));
 }
 
-/** An administrator's saved choices for new bots, as limits: null there is "not chosen". */
+/** An administrator's saved choices for new bots, as limits: null there is "not chosen". They are no bot, so they are not
+ * read as one with nothing connected. */
 export const limitsOfDefaults = (profile: Readonly<Record<string, unknown>> | undefined): Partial<BotRecord> =>
-  Object.fromEntries(Object.entries(profile ?? {}).filter(([, value]) => value !== null && value !== undefined));
+  ({ connections: [...CONNECTION_IDS], ...Object.fromEntries(Object.entries(profile ?? {}).filter(([, value]) => value !== null && value !== undefined)) });

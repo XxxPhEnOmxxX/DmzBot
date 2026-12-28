@@ -2,6 +2,7 @@
 // reads is never dropped nor left to be read as absent: it becomes the most closed there is, and whoever loads says which.
 import { isApprovalMode } from "../shared/approval-mode.ts";
 import { isCapabilityProfileId } from "../shared/capability-profiles.ts";
+import { connectionsOf, isConnectionId, type ConnectionId } from "../shared/connections.ts";
 import { normalizeConnectorScopes } from "../shared/connector-scopes.ts";
 import { normalizeOutboundPolicy } from "../shared/outbound.ts";
 import { parseToolsOff, TOOL_GROUPS } from "../shared/tool-groups.ts";
@@ -45,6 +46,8 @@ export const CLOSED_WHEN_DAMAGED = {
   // Read as "nothing allowed" by every tool, and refused with its reason as a turn starts.
   toolScope: rule(() => true, undefined),
   toolsOff: rule((value) => parseToolsOff(value) !== null, TOOL_GROUPS), toolsOn: rule(strings, []), capabilityProfile: dropped(isCapabilityProfileId),
+  // What gives: the ones known are kept, and a list that is not one is none.
+  connections: { reads: (value) => Array.isArray(value) && value.every(isConnectionId), closed: (value) => connectionsOf({ connections: value as ConnectionId[] }) },
   composio: flag, connectorTools: rule((value) => parseConnectorTools(value).ok, {}), mcpServers: rule(strings, []),
   connectorScopes: {
     reads: (value) => normalizeConnectorScopes(value) !== null,

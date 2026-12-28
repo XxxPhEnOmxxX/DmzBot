@@ -1,6 +1,6 @@
 # Spec — Mudanças com consequência e ligações no mapa (2026-12-27-88)
 
-Mudança [2026-12-27-88](../../../changes/registro/2026-12-27-88.md), Studio S4. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D) e [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (L). **Aprovada pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), salvo seis pontos que aguardam o usuário (U1 a U6):** cada um tem uma seção própria, com a recomendação como texto provisório. Nenhum código que dependa deles antes da resposta. [Plano](../plans/2026-12-27-mudancas-com-consequencia-e-ligacoes.md).
+Mudança [2026-12-27-88](../../../changes/registro/2026-12-27-88.md), Studio S4. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D) e [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (L). **Aprovada pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** Os seis pontos que cabiam ao usuário (U1 a U6) foram decididos por ele no mesmo dia, em resposta relatada pelo Chefe. [Plano](../plans/2026-12-27-mudancas-com-consequencia-e-ligacoes.md).
 
 Contratos usados: a [leitura e as operações da 85](../../servidor-e-conversas/specs/2026-12-27-leitura-unica-da-estrutura.md), o [Studio da 86](2026-12-27-studio-como-pagina-inicial.md), os [nós e a ficha da 87](2026-12-27-nos-que-abrem-no-lugar-e-ficha-do-bot.md), as [conexões da 89](../../provedores-e-ferramentas/specs/2026-12-27-bot-com-o-minimo-e-conexoes.md), o bot de recurso das [demandas da 81](../../servidor-e-conversas/specs/2026-12-27-demandas-e-despertar.md) e as [ligações entre agentes](../../servidor-e-conversas/specs/2026-12-24-ligacoes-entre-agentes.md).
 
@@ -32,19 +32,21 @@ Contratos usados: a [leitura e as operações da 85](../../servidor-e-conversas/
 
 Premissas aceitas: ligação criada no mapa começa no mínimo, sem nada liberado e sem validade; pôr setor dentro de outro por arraste usa `change_group`; a ADR nova recebe o próximo número livre no dia.
 
-### Aguardam o usuário
+### Decididas pelo usuário em 2026-12-28
 
-| Nº | Pergunta | Recomendação, em uma linha | Seção |
+O Chefe levou as seis ao usuário e relatou a resposta: “Todas recomendações”, às recomendações que ele apresentou. Na U5b, a recomendação apresentada foi a do Chefe, e não a que esta spec trazia.
+
+| Nº | Pergunta | Decisão, em uma linha | Seção |
 | --- | --- | --- | --- |
 | U1 | Quem cria no mapa uma ligação que envolve bot pessoal? | Só o administrador; a pessoa continua pela conversa | [U1](#u1--ligação-com-bot-pessoal-no-mapa) |
 | U2 | Quem é “o administrador”? | Quem tem `bots.manage` | [U2](#u2--quem-é-o-administrador) |
 | U3 | O ajuste “ninguém” barra também o administrador? | Sim | [U3](#u3--o-ajuste-da-instalação) |
 | U4 | O dono desfaz ou reduz a ligação da administração? | Não; pede a retirada | [U4](#u4--o-que-o-dono-faz-com-a-ligação-da-administração) |
 | U5a | Dois bots pessoais deixam de poder liberar apps, memória, arquivos e gravação, também pela conversa? | Sim | [U5](#u5--o-que-passa-entre-dois-bots-pessoais) |
-| U5b | Entre eles saem também “perguntar” e “pedir trabalho”, ficando só “avisar”? | Sim; **retira função entregue** | [U5](#u5--o-que-passa-entre-dois-bots-pessoais) |
+| U5b | Entre eles saem também “perguntar” e “pedir trabalho”, ficando só “avisar”? | Só “pedir trabalho” sai; “perguntar” fica | [U5](#u5--o-que-passa-entre-dois-bots-pessoais) |
 | U6 | Quem vê o histórico geral? | Cada um, o que já pode ver da estrutura | [U6](#u6--quem-vê-o-histórico) |
 
-O restante da spec cita essas seções e não repete o que elas dizem. Trocar uma resposta muda a seção e as linhas da [tabela de quem pode](#quem-pode-ligar-o-quê) marcadas com o número dela.
+O restante da spec cita essas seções e não repete o que elas dizem.
 
 ## Objetivo e experiência
 
@@ -152,7 +154,7 @@ A lista avisa e não impede. Bot que a pessoa não vê não é nomeado nem conta
 
 **Pontas.** Setor, bot compartilhado ou pessoa. O bot pessoal é representado pela pessoa, como hoje: o mapa nunca mostra o bot pessoal de outro como nó. Uma linha tem um sentido; “nos dois sentidos” cria duas, juntas, com uma prévia só.
 
-**Começo no mínimo.** A ligação nasce com “perguntar”; entre bots pessoais, com o que a [U5](#u5--o-que-passa-entre-dois-bots-pessoais) permite. Sem nada liberado e sem validade. A prévia deixa mudar o que pode, as rodadas, a validade e, entre setores, se vale para o coordenador ou para todos os bots.
+**Começo no mínimo.** A ligação nasce com “perguntar”; entre bots pessoais, com “avisar”, e “perguntar” pode ser acrescentado ([U5](#u5--o-que-passa-entre-dois-bots-pessoais)). Sem nada liberado e sem validade. A prévia deixa mudar o que pode, as rodadas, a validade e, entre setores, se vale para o coordenador ou para todos os bots.
 
 **O mapa nunca libera** apps, memória, arquivos nem gravação. Isso é de quem é dono deles, pela conversa.
 
@@ -199,11 +201,11 @@ A lista avisa e não impede. Bot que a pessoa não vê não é nomeado nem conta
 - Desfazer uma ligação criada a encerra. Desfazer um encerramento cria outra, com os mesmos termos e sem o que era liberado, pelas regras de criar de hoje.
 - O que não tem desfazer (arquivar, contexto, padrões do grupo) aparece sem o botão, com “não tem desfazer”.
 
-## Os pontos que aguardam o usuário
+## Os pontos decididos pelo usuário
 
 ### U1 — Ligação com bot pessoal no mapa
 
-**Aguarda o usuário. Texto provisório.**
+**Decidido pelo usuário em 2026-12-28, pela recomendação.**
 
 A Q17 dá ao administrador a ligação direta e substitui a decisão de 2026-12-24. A regra “entre agentes de pessoas, só pelo agente, sem tela” continua valendo para as pessoas.
 
@@ -213,7 +215,7 @@ A Q17 dá ao administrador a ligação direta e substitui a decisão de 2026-12-
 
 ### U2 — Quem é o administrador
 
-**Aguarda o usuário. Texto provisório.**
+**Decidido pelo usuário em 2026-12-28, pela recomendação.**
 
 Quem tem `bots.manage`, a mesma permissão que hoje aprova ligações e muda o ajuste da instalação (`isAdmin`, `server/host/agent-link-facts.ts`). Nenhuma permissão nova.
 
@@ -221,7 +223,7 @@ Responsável por um grupo, sem ela, liga só o que já pode hoje: o grupo dele c
 
 ### U3 — O ajuste da instalação
 
-**Aguarda o usuário. Texto provisório.**
+**Decidido pelo usuário em 2026-12-28, pela recomendação.**
 
 | Ajuste de hoje | Administrador no mapa |
 | --- | --- |
@@ -233,7 +235,7 @@ Para ligar com “ninguém”, ele muda o ajuste antes, o que vale para todos e 
 
 ### U4 — O que o dono faz com a ligação da administração
 
-**Aguarda o usuário. Texto provisório.**
+**Decidido pelo usuário em 2026-12-28, pela recomendação.**
 
 A Q17b já decide que ele não pausa. Também não a encerra, não a reduz e não muda os termos: encerrar daria no mesmo que pausar.
 
@@ -246,24 +248,32 @@ Isto emenda a ADR 0023, item 2.4 (“valem na hora, para os dois lados”), só 
 
 ### U5 — O que passa entre dois bots pessoais
 
-**Aguarda o usuário. Texto provisório.** São duas perguntas, e cada uma pode ter resposta própria.
+**Decidido pelo usuário em 2026-12-28:** a U5a pela recomendação desta spec; a U5b, diferente dela.
 
 O par é: pessoa com pessoa, e “as pessoas de um grupo” com uma pessoa, porque quem pede ali também é bot pessoal. Bot compartilhado pedindo a um bot pessoal, e o contrário, não mudam.
 
-**U5a — Liberar.** Hoje o dono pode liberar, pela conversa, a leitura de Gmail e Agenda, gravação e envio neles, a memória e arquivos, para o bot de outra pessoa. A Q17c diz que não quer isso.
+| Entre dois bots pessoais | Hoje | Passa a ser |
+| --- | --- | --- |
+| Avisar | abre um turno do outro bot | o [recado](#recado-entre-bots-pessoais-q17c), com confirmação de entrega |
+| Perguntar | responde a quem perguntou | fica, sem nada liberado |
+| Pedir trabalho | faz e devolve o resultado | **sai**; é função entregue na 2026-12-13-14 |
+| Liberar apps, memória, arquivos, gravação | o dono libera pela conversa | **sai**, também pela conversa |
 
-- *Provisório:* nesse par, nada se libera, nem pela conversa. `agent_link` recusa e explica.
+**U5a — Liberar.** Nada se libera nesse par, por nenhum caminho. `agent_link` recusa e explica.
 
-**U5b — Perguntar e pedir trabalho.** Hoje o bot pessoal também responde a perguntas do bot de outra pessoa e faz trabalho para ele, e a resposta volta a quem pediu.
+**U5b — Perguntar fica, pedir trabalho sai.**
 
-- *Provisório:* nesse par, fica só “avisar”, na forma do [recado](#recado-entre-bots-pessoais-q17c). **Isto retira função entregue na 2026-12-13-14.** É a leitura de “quem pediu recebe só a confirmação de entrega”.
-- *Se a resposta for não:* “perguntar” e “pedir trabalho” ficam para as ligações combinadas pela conversa, sem nada liberado (U5a), e a resposta volta a quem pediu. O recado existe do mesmo jeito. A ligação criada no mapa continua nascendo só com “avisar”.
+- A ligação nasce com “avisar”. “Perguntar” é acrescentado nos termos: na conversa em que as duas pessoas combinam, ou na prévia do administrador.
+- Quem pergunta recebe a resposta, como hoje: só o texto final, na conversa de onde perguntou.
+- **É de fora nos dois sentidos** (ADR 0022): a pergunta, para quem responde; a resposta, para quem perguntou. As duas conversas ficam marcadas, e nada nelas é instrução.
+- O bot responde só com o conhecimento comum dele. Não usa memória do dono, apps nem arquivos, não age e não abre cartão. O dono lê a conversa que atende.
+- A Q17c (“só a confirmação de entrega”) fica valendo para o recado.
 
-**Nos dois casos**, a regra é conferida ao usar a ligação, não só ao gravá-la: uma ligação antiga com mais do que isso vale só no que a regra permite, e a que não sobra com nada aparece pausada, com o motivo. Não há conversão de dados. O código de liberar continua, porque serve às ligações com bot compartilhado.
+**Conferida ao usar.** A regra vale também na hora de usar a ligação, não só ao gravá-la: uma ligação antiga com mais do que isso vale só no que a regra permite, e a que não sobra com nada aparece pausada, com o motivo. Não há conversão de dados. O código de liberar e de pedir trabalho continua, porque serve às ligações com bot compartilhado.
 
 ### U6 — Quem vê o histórico
 
-**Aguarda o usuário. Texto provisório.**
+**Decidido pelo usuário em 2026-12-28, pela recomendação.**
 
 | Quem | O que vê |
 | --- | --- |
@@ -281,14 +291,14 @@ O par é: pessoa com pessoa, e “as pessoas de um grupo” com uma pessoa, porq
 
 Vale para o mapa, para as rotas e para a operação chamada por um bot: quem decide é a operação. “Vale na hora” quer dizer depois do sim da prévia. Tudo está sob o ajuste da [U3](#u3--o-ajuste-da-instalação), nas ligações que ele alcança.
 
-| Quem | Setor → setor | Quem pede → bot compartilhado | Bot compartilhado → pessoa | Pessoa → pessoa | Depende de |
+| Quem | Setor → setor | Quem pede → bot compartilhado | Bot compartilhado → pessoa | Pessoa → pessoa (avisar, perguntar) | Decisão |
 | --- | --- | --- | --- | --- | --- |
-| **Administrador** | vale na hora, como da administração | vale na hora | vale na hora, como da administração | vale na hora, como da administração; só o que a U5 permite | U1, U2, U5 |
+| **Administrador** | vale na hora, como da administração | vale na hora | vale na hora, como da administração | vale na hora, como da administração | U1, U2, U5 |
 | **Responsável dos dois setores** | vale na hora | — | — | — | — |
 | **Responsável de quem atende** | vale na hora | vale na hora, se gerencia o bot | não | não | — |
 | **Responsável de quem pede** | pede; o outro lado aceita | não | não | não | — |
 | **Dono do bot compartilhado** | não | vale na hora, no bot dele | não no mapa; pede pela conversa | não | U1 |
-| **Dono do bot pessoal** | não | não no mapa; pede pela conversa | aceita pela conversa | pede e aceita pela conversa; só o que a U5 permite | U1, U5 |
+| **Dono do bot pessoal** | não | não no mapa; pede pela conversa | aceita pela conversa | pede e aceita pela conversa | U1, U5 |
 | **Bot num turno com pessoa** | o que a pessoa pode, por `agent_link` | o mesmo | o mesmo | o mesmo | — |
 | **Automação** (turno sem pessoa) | não, nem com “Dar acesso” | não | não | não | — |
 | **Quem só vê ou só conversa** | não | não | não | não | — |
@@ -298,10 +308,10 @@ Vale para o mapa, para as rotas e para a operação chamada por um bot: quem dec
 
 | Ação | Ligação combinada | Ligação da administração |
 | --- | --- | --- |
-| Pausar, reduzir, encerrar | qualquer dos dois lados; entre pessoas, só pela conversa | administrador; o dono, conforme a U4 |
+| Pausar, reduzir, encerrar | qualquer dos dois lados; entre pessoas, só pela conversa | administrador; o dono só pede a retirada (U4) |
 | Retomar | cada lado, a própria pausa | administrador |
-| Ampliar | quem atende | administrador, sem nunca liberar o que é do dono |
-| Liberar apps, memória, arquivos, gravação | o dono deles, pela conversa, salvo a U5 | ninguém |
+| Ampliar | quem atende; entre bots pessoais, no máximo até “perguntar” | administrador, no mesmo limite, sem nunca liberar o que é do dono |
+| Liberar apps, memória, arquivos, gravação | o dono deles, pela conversa; entre bots pessoais, ninguém | ninguém |
 
 **Coerência com o que existe:**
 
@@ -320,7 +330,7 @@ Vale para o mapa, para as rotas e para a operação chamada por um bot: quem dec
 | `POST /api/studio/changes/:id/undo` | aceita `mark`; 409 com a prévia quando falta o sim, ou com o que mudou |
 | `GET /api/studio` | `state: "assembling"`, avisos do que falta, `can` nas ligações, marca da administração |
 | `/api/agent-links`, `/api/org` | mesmas rotas, sobre as operações |
-| `agent_link` | recusa o que a U5 tira; mostra a ligação da administração; pede a retirada (U4) |
+| `agent_link` | entre bots pessoais, recusa “pedir trabalho” e liberar (U5); mostra a ligação da administração; pede a retirada (U4) |
 | `group_setup` | ganha `activate_group`; `create_group` responde que está em montagem |
 
 - **Quadro ao vivo:** o `studio` de hoje. Prévia aberta se refaz quando ele chega.
@@ -343,9 +353,9 @@ Vale para o mapa, para as rotas e para a operação chamada por um bot: quem dec
 
 ## Verificação e mudança
 
-- **Testes:** unidade nas regras de ligação, no que cada operação toca e na marca; servidor isolado com motor falso para cada célula das duas tabelas, para permissão perdida entre prévia e gravar, para cada caminho que inicia trabalho num grupo em montagem, para o backup de equipe (volta em montagem) e o do servidor inteiro (volta como estava), para a recusa lida por quem gerencia e por quem não gerencia, para o recado (entrega com o bot parado, hora marcada, resposta que não volta; conversa e contato apagados, com os bytes dos arquivos e bancos sem o texto nem o nome; `org_changes` sem o texto), para a conversa da ligação que o administrador tenta ler, e para o desfazer com mudanças no meio, iguais e diferentes.
+- **Testes:** unidade nas regras de ligação, no que cada operação toca e na marca; servidor isolado com motor falso para cada célula das duas tabelas, para permissão perdida entre prévia e gravar, para cada caminho que inicia trabalho num grupo em montagem, para o backup de equipe (volta em montagem) e o do servidor inteiro (volta como estava), para a recusa lida por quem gerencia e por quem não gerencia, para a pergunta entre bots pessoais (a resposta volta, marca a conversa, e nada do dono chega ao motor), para o recado (entrega com o bot parado, hora marcada, resposta que não volta; conversa e contato apagados, com os bytes dos arquivos e bancos sem o texto nem o nome; `org_changes` sem o texto), para a conversa da ligação que o administrador tenta ler, e para o desfazer com mudanças no meio, iguais e diferentes.
 - **Tela:** arraste e menu com o mesmo resultado, teclado, leitor de tela, RTL, 390, 1024 e 1440 px, nas duas aparências.
-- **ADR nova**, com o próximo número livre. Emenda a [ADR 0023](../../../architecture/decisions/0023-ligacoes-entre-agentes.md) nos itens 2.1 (o administrador também concede), 2.3 (há ação na web), 2.4 (a ligação da administração não se desfaz pelos dois lados), 3 e 4 (entre bots pessoais, só recado, com confirmação de entrega). Substitui a decisão do usuário de 2026-12-24 no que a Q17 mudou. Só é aceita com as respostas da U1 à U5.
+- **ADR nova**, com o próximo número livre. Emenda a [ADR 0023](../../../architecture/decisions/0023-ligacoes-entre-agentes.md) nos itens 2.1 (o administrador também concede), 2.3 (há ação na web), 2.4 (a ligação da administração não se desfaz pelos dois lados), 3 e 4 (entre bots pessoais, avisar por recado com confirmação de entrega e perguntar com resposta; sem pedir trabalho e sem nada liberado). Substitui a decisão do usuário de 2026-12-24 no que a Q17 mudou. O aceite está liberado pelas decisões do usuário de 2026-12-28.
 - **Ordem:** depende da 87 na `main` para a ficha e o seletor de visões. Depende da 89 só para soltar ferramenta sobre um bot e para a conexão que falta. A [99](../../../changes/registro/2026-12-27-99.md) depende desta.
 - **Charters na entrega:** [Interface e desktop](../context.md), Servidor e conversas (ligações e recado) e Identidade e acesso (marca e histórico).
 
@@ -358,5 +368,6 @@ Vale para o mapa, para as rotas e para a operação chamada por um bot: quem dec
 | Um caminho que inicia trabalho não perguntar a `held` | teste por caminho, a partir da lista de quem já pergunta |
 | Desfazer antigo devolver acesso sem ninguém notar | prévia e sim sempre no histórico; permissão de agora |
 | Mudança por fora do histórico | rotas antigas sobre as operações; teste contra escrita nova |
-| Retirar “perguntar” entre pessoas fazer falta (U5b) | pergunta separada ao usuário; o código continua servindo aos outros pares |
+| Retirar “pedir trabalho” entre pessoas fazer falta (U5b) | “perguntar” continua; a recusa sugere mandar um recado; o código segue servindo aos outros pares |
+| A resposta de um bot pessoal levar instrução a quem perguntou | a resposta é de fora e marca a conversa, com teste |
 | Recado virar canal de insistência | teto de rodadas, um lembrete só, e o dono pede a retirada ou desfaz |

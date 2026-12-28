@@ -76,3 +76,53 @@ Lido no código para os ajustes, sem executar:
 Nenhum teste nem typecheck rodado: só documentos, por pedido do Chefe.
 
 **Decisões do usuário (2026-12-28, pelo Chefe):** P1, P5, P7, P8 e P9 como recomendadas; prova do Codex autorizada, com o usuário presente. A spec e o plano não têm mais ponto em aberto.
+
+## T3 — campo, ADR, ajudante e censo (2026-12-28)
+
+O campo existe e não muda nada: nenhum leitor o usa, e nenhuma rota o grava.
+
+- **`shared/connections.ts`:** cada capacidade diz se é do mínimo (memória, conversas e cartões, pela P1) ou se é conectada. Uma nova não compila sem dizer. `connectionsOf` trata ausente, vazio e ilegível como a mesma coisa. Fez o papel do `readConnections` do plano; `server/connections.ts` fica para a T4.
+- **O compilador pediu parte da T5 já aqui.** Um campo novo do bot tem de responder ao backup, à cópia, ao `neverWiderThan` e à carga. Entraram também o recorte de quem não edita, a auditoria e o resumo de segurança do salvamento (`bot-safety-digest.ts`), que garante que uma conexão tirada vá ao disco. Ficam para a T5: `computer` na cópia sem `bots.trust`, o piso e as provas pelas rotas.
+- **Padrão do administrador não é bot.** `limitsOfDefaults` passa a dizer que não limita conexão. Sem isso, ele seria lido como um bot sem nada, e fecharia todo bot de membro na virada.
+- **Backup:** o campo está como “fechado” até a T9. O arquivo ainda não o leva.
+- **Ajudante:** `withOnly` e `withEverything` em `server/testing/bot-with-everything.ts`. Nenhum teste existente mudou ainda: quem precisa sai do ensaio da T4.
+- **Mutação:** tirar o campo do recorte, da auditoria, da cópia ou dos padrões derruba o teste de cada um. O do resumo de segurança foi visto vermelho antes.
+
+## T2 — medida de base (2026-12-28)
+
+**Gasto real: US$ 10,02** (piloto 0,01; curta 1,28; longa 8,74), do teto de US$ 15.
+
+### Mudar o que o bot tem no meio da conversa
+
+Claude Sonnet 5.6, servidor isolado, 5 repetições, mediana. Uma conversa por repetição passa pelas três regras. A regra nova foi simulada por um gancho só no servidor de medida, que faz a conversa não guardar o recorte. “1ª palavra” conta do envio até a resposta começar.
+
+| Turno | Curta: lido / escrito no cache | Custo | 1ª palavra | Longa: lido / escrito | Custo | 1ª palavra |
+| --- | --- | --- | --- | --- | --- | --- |
+| Sem mudança | 24 mil / 0,8 mil | US$ 0,006 | 1,1 s | 143 mil / 0,05 mil | US$ 0,015 | 1,4 s |
+| Uma mudança, regra de hoje (espera) | 24 mil / 0,05 mil | US$ 0,003 | 1,0 s | 143 mil / 0,05 mil | US$ 0,015 | 1,5 s |
+| Uma mudança, regra nova | 7 mil / 19 mil | US$ 0,075 | 3,8 s | 7 mil / 137 mil | US$ 0,550 | 6,5 s |
+| Três mudanças seguidas, regra nova | 7 mil / 20 mil | US$ 0,081 | 3,9 s | 7 mil / 139 mil | US$ 0,558 | 6,2 s |
+| Turno seguinte | 27 mil / 0,05 mil | US$ 0,003 | 1,1 s | 146 mil / 0,05 mil | US$ 0,015 | 1,5 s |
+
+- **A regra nova custa uma releitura por conversa em uso:** perto de US$ 0,07 e 3 s na curta, US$ 0,54 e 5 s na longa. O turno seguinte volta ao preço normal.
+- **Três mudanças custam o mesmo que uma.** Um cartão ou uma tela que junte vários itens não paga mais.
+- **A regra de hoje não custa nada, mas a mudança não chega** enquanto a conversa estiver em uso. Numa linha única, pode não chegar no mesmo dia.
+
+**Limites da medida:** a conversa longa ficou com 143 mil tokens, e não os 100 mil pedidos. Os turnos eram de uma palavra, sem ferramenta. Codex não medido: espera a hora marcada com o usuário. A VM estava carregada, o que pesa no tempo e não no custo.
+
+### Primeiro pedido, em bytes
+
+`scripts/bench-first-request.ts`, sem modelo real. O mínimo é imitado com os limites de hoje. As ferramentas de computador ainda não acompanham a conexão, então o mínimo real pode ficar um pouco menor.
+
+| Bot | Claude | Por API, com ponte | Por API, sem ponte |
+| --- | --- | --- | --- |
+| Como nasce hoje | 72.451 | 84.064 | 126.709 |
+| Mínimo | 32.772 (−55%) | 20.215 (−76%) | 30.050 (−76%) |
+| Mínimo, dados e web | 35.108 | 26.734 | 37.815 |
+| Mínimo, terminal, web e navegador | 42.579 | 20.215 | 30.050 |
+
+Nos motores por API, terminal e web são do Claude e não contam. O navegador também não mudou o número ali; não investiguei por quê, então esta tabela não mede o peso dele.
+
+**Recomendação ao Chefe:** manter a P4 e ligar a regra nova. A mudança é rara e de propósito, paga uma vez, e sem ela o “Conectar” do cartão pareceria não funcionar. O aviso do cartão, “a partir da próxima mensagem”, só é verdade com ela.
+
+Roteiro, gancho e dados brutos: `orquestracao/medidas-89-t2/`, fora do repositório, porque o gancho deixa de servir quando a T6 entrar.

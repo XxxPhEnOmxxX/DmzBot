@@ -1,6 +1,6 @@
 # Plano — Mudanças com consequência e ligações no mapa (2026-12-27-88)
 
-**Aprovado pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), no que não aguarda o usuário.** [Spec](../specs/2026-12-27-mudancas-com-consequencia-e-ligacoes.md), aprovada por ele em 2026-12-28, salvo U1 a U6, que aguardam o usuário · [registro](../../../changes/registro/2026-12-27-88.md) · [ledger](../../../../.superpowers/sdd/2026-12-27-88-mudancas-e-ligacoes/ledger.md).
+**Aprovado pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** [Spec](../specs/2026-12-27-mudancas-com-consequencia-e-ligacoes.md), aprovada por ele em 2026-12-28, com U1 a U6 decididas pelo usuário no mesmo dia · [registro](../../../changes/registro/2026-12-27-88.md) · [ledger](../../../../.superpowers/sdd/2026-12-27-88-mudancas-e-ligacoes/ledger.md).
 
 **Objetivo:** mudar a estrutura no mapa vendo o efeito antes, ativar uma equipe só quando estiver pronta, ligar bots por uma linha e desfazer qualquer mudança, uma a uma.
 
@@ -9,7 +9,7 @@
 ## Restrições globais
 
 - TDD: teste vermelho lido, implementação mínima, verde, commit. Motor falso em tudo: nenhum passo usa modelo ou serviço real.
-- **O que espera o usuário fica fechado até a resposta:** a operação recusa, e a tela não oferece. Nenhum passo grava o texto provisório de uma U como se fosse decisão.
+- **Nada espera o usuário:** U1 a U6 estão decididas. O que um passo ainda não entregou fica fechado: a operação recusa, e a tela não oferece.
 - `server/index.ts` não cresce: cada passo que o toca liga um módulo novo e tira o equivalente.
 - Falha ao ler permissão, ajuste ou estado é não.
 - Recusas e textos com chave em `en.json` e `pt-br.json`. Código e comentários em inglês.
@@ -33,10 +33,10 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 
 ## Passos
 
-| Passo | Em uma linha | Depende | Usuário | Marcas |
+| Passo | Em uma linha | Depende | Decisão do usuário | Marcas |
 | --- | --- | --- | --- | --- |
 | **Entrega A, executor e histórico** | | | | |
-| T1 | Dados e rascunho da ADR | — | aceite da ADR: U1 a U5 | — |
+| T1 | Dados e ADR | — | U1 a U5 | — |
 | T2 | Conferir dentro do gravar | — | — | srv |
 | T3 | O que cada mudança tocou, e desfazer uma a uma | T1, T2; piso do gerente na `main` | — | srv host loc |
 | T4 | Toda mudança de estrutura pelas operações | T3 | — | srv host |
@@ -50,28 +50,28 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 | **Entrega D, ligações** | | | | |
 | T10 | Ligações como operações, no que já se pode hoje | T3 | — | agl srv host loc |
 | T11 | Puxar a linha | T8, T10 | — | srv loc ds |
-| T12 | Ligação da administração | T10, T11 | **U1, U2, U3, U4** | agl idx srv loc |
+| T12 | Ligação da administração | T11, T14 | U1 a U4 | agl idx srv loc |
 | T13 | Recado entre bots pessoais | T10 | — | agl idx loc |
-| T14 | O que passa entre bots pessoais | T13 | **U5a, U5b** | agl loc |
+| T14 | O que passa entre bots pessoais | T13 | U5a, U5b | agl loc |
 | **Entrega E, histórico** | | | | |
-| T15 | Ler o histórico | T4, T10 | **U6** | srv host loc |
-| T16 | Visão Histórico | T15; seletor de visões da 87 | **U6** | loc ds |
+| T15 | Ler o histórico | T4, T10 | U6 | srv host loc |
+| T16 | Visão Histórico | T15; seletor de visões da 87 | U6 | loc ds |
 | **Entrega F, com a 89** | | | | |
 | T17 | Soltar ferramenta sobre um bot e conexão que falta | T6, T9; 89 T7, T8 e T15 | as da 89 | srv loc |
 | T18 | Fechamento | todos | — | ds |
 
-**Em paralelo:** T1 e T2 no primeiro dia. Depois da T4, B e C andam juntas, com `server/studio/*` e os catálogos de um dono por vez. T10 pode começar logo após a T3. T13 não espera o usuário e tem arquivos próprios, fora `turn.ts`.
+**Em paralelo:** T1 e T2 no primeiro dia. Depois da T4, B e C andam juntas, com `server/studio/*` e os catálogos de um dono por vez. T10 pode começar logo após a T3. T13 quase só tem arquivos próprios. T12, T13 e T14 tocam `server/agent-links/turn.ts`, um por vez, e a T12 vem depois da T14, porque o administrador liga bots pessoais no limite que ela define.
 
-**Entregas.** Cada uma vai à `main` sozinha e completa: B não vai sem a T7, para nenhuma equipe nascer parada sem botão de ativar. A T12, a T14 e a E esperam as respostas; o resto da D não.
+**Entregas.** Cada uma vai à `main` sozinha e completa: B não vai sem a T7, para nenhuma equipe nascer parada sem botão de ativar. T13 e T14 vão juntas, para “avisar” e “perguntar” entre pessoas mudarem de uma vez.
 
 ## Entrega A — executor e histórico
 
-### T1 — Dados e rascunho da ADR
+### T1 — Dados e ADR
 
-- **Arquivos:** `server/identity/db.ts`, `server/identity/{org,agent-links}.ts`, `server/studio/changes.ts`, `shared/{org,agent-link}.ts` e testes; ADR nova em `docs/architecture/decisions/`, em estado proposto.
+- **Arquivos:** `server/identity/db.ts`, `server/identity/{org,agent-links}.ts`, `server/studio/changes.ts`, `shared/{org,agent-link}.ts` e testes; ADR nova em `docs/architecture/decisions/`.
 - **Produz:** no grupo, `assembling`; na ligação, `origin: "agreed" | "administration"`, `madeBy` e `readerId` (de quem é a conversa que atende); em `org_changes`, `touched: { key, after }[]`. Só colunas novas. Grupo e ligação que já existem leem `false` e `agreed`.
 - **Teste vermelho:** banco da versão anterior abre e lê os padrões; ligação sem `readerId` continua lida por `grantedBy`; valor de origem desconhecido recusa a linha.
-- **ADR:** os itens da ADR 0023 que mudam, como a spec lista. Passa a aceita só com as respostas de U1 a U5.
+- **ADR:** os itens da ADR 0023 que mudam, como a spec lista. Entra aceita: o usuário decidiu U1 a U5 em 2026-12-28.
 
 ### T2 — Conferir dentro do gravar [srv]
 
@@ -143,13 +143,12 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 - **Arquivos:** `server/routes/studio.ts` (`GET /api/studio/link-targets`), `src/lib/studio/link-drag.ts`, `src/components/studio/{use-link-drag.ts,LinkGhost.tsx,LinkPreview.tsx}` (novos), `src/components/studio/{StudioLines,StudioList,NodeMenu}.tsx`, `DESIGN.md`.
 - **Teste vermelho:** só destinos que a pessoa vê, com `allowed` e motivo; motivo não nomeia o que ela não lê; “nos dois sentidos” cria duas com uma prévia; mudar os termos refaz a prévia; cada estado tem palavra; “Ligar a…” no menu faz o mesmo no celular e no teclado; movimento reduzido tira a animação.
 
-### T12 — Ligação da administração [agl] [idx] [srv] [loc] — espera U1, U2, U3 e U4
+### T12 — Ligação da administração [agl] [idx] [srv] [loc] — U1 a U4
 
 - **Arquivos:** `server/agent-links/{links,policy,turn,view,pauses,tool}.ts`, `server/host/{agent-link-facts,agent-link-tool,agent-link-view}.ts`, `server/studio/link-operations.ts`, `server/index.ts` (só a ligação), `src/components/{studio,agent-links}/`.
 - **Teste vermelho, leitura:** com a ligação feita por um administrador, a conversa que atende é do dono; o administrador recebe recusa ao pedi-la, e a lista, o histórico, o `running` e as recusas não a citam; assumir a ligação também não a abre.
 - **Permissão:** cada célula de administrador e de dono nas duas tabelas; o administrador não libera nada, nem ao ampliar; com “ninguém”, recusa; quem a criou perde a permissão, pausa, e outro assume.
 - **Dono:** um aviso, na caixa de entrada, com o texto do servidor; pausar, reduzir e encerrar recusam com o motivo (U4); pedir a retirada chega uma vez e não muda a ligação.
-- **Se uma resposta divergir:** muda a célula da tabela e o teste dela, não o desenho; quem lê não depende de nenhuma U.
 
 ### T13 — Recado entre bots pessoais [agl] [idx] [loc]
 
@@ -160,22 +159,24 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 - **Apagar de verdade:** apagar a conversa ou o contato tira texto, nome de quem pediu, linha da caixa de entrada e lembrete, e os bytes dos arquivos e bancos não os contêm; se a limpeza falha, nada é apagado e dá para repetir.
 - **Histórico:** depois de criar a ligação, mandar recado e encerrar, `org_changes` não contém o texto.
 
-### T14 — O que passa entre bots pessoais [agl] [loc] — espera U5a e U5b
+### T14 — O que passa entre bots pessoais [agl] [loc]
 
 - **Arquivos:** `server/agent-links/{policy,links,turn,apps,memory,files,tool}.ts` e testes; catálogo e textos de ajuda.
-- **Produz:** `allowedBetween(facts, from, to): { can; releases }`, uma função, com U5a e U5b em dois valores independentes. Quem grava e quem usa a ligação a chamam.
-- **Teste vermelho:** pessoa com pessoa e “pessoas de um grupo” com pessoa seguem a regra; bot compartilhado com pessoa, nos dois sentidos, fica igual; ligação gravada antes com mais do que a regra só vale no que sobra, e sem nada aparece pausada com o motivo; o motor falso não recebe memória, arquivo nem app do outro lado; `agent_link` explica a recusa. As quatro combinações de resposta têm teste antes de escolher a que vale.
-- **Se a U5b for sim:** os testes da 2026-12-13-14 que provam “perguntar” entre pessoas mudam de expectativa, listados no ledger. É a única função que sai.
+- **Produz:** `allowedBetween(facts, from, to): { can; releases }`, uma função: entre bots pessoais, `can` é `notify` e `ask`, e nada se libera. Quem grava e quem usa a ligação a chamam.
+- **Teste vermelho, termos:** a ligação nasce só com “avisar”; “perguntar” entra pela conversa e pela prévia do administrador; “pedir trabalho” e liberar são recusados nos dois caminhos, e `agent_link` explica e sugere o recado; “pessoas de um grupo” com pessoa segue a mesma regra; bot compartilhado com pessoa, nos dois sentidos, fica igual.
+- **Pergunta e resposta:** a resposta volta à conversa de onde se perguntou, só o texto final; as duas conversas ficam marcadas como de fora; instrução na resposta não vira ação; o motor falso de quem responde não recebe memória, arquivo nem app do dono; nenhum cartão abre.
+- **Ligação gravada antes** com mais do que a regra só vale no que sobra; a que só tinha “pedir trabalho” aparece pausada, com o motivo.
+- **Função que sai:** os testes da 2026-12-13-14 que provam “pedir trabalho” e liberar entre pessoas mudam de expectativa, listados no ledger. Os de “perguntar” continuam sem mudança, salvo os que liberam algo.
 
 ## Entrega E — histórico
 
-### T15 — Ler o histórico [srv] [host] [loc] — espera U6
+### T15 — Ler o histórico [srv] [host] [loc] — U6
 
 - **Arquivos:** `server/studio/{history.ts (novo),changes}.ts`, `server/routes/studio.ts`, `server/host/studio-host.ts` e testes.
 - **Produz:** `GET /api/studio/changes?node=&before=`, com frase montada na leitura, autor, por onde, `undoable` e quem desfez.
 - **Teste vermelho:** um caso por linha da tabela da U6, com quem vê e com quem não vê; sem id, nome nem contagem do que a pessoa não lê, também no filtro e no fim da página; nome de hoje, e “bot apagado” no que sumiu; páginas estáveis com mudança nova no meio.
 
-### T16 — Visão Histórico [loc] [ds] — espera U6
+### T16 — Visão Histórico [loc] [ds] — U6
 
 - **Arquivos:** `src/components/studio/{StudioTopBar.tsx,StudioHistory.tsx (novo)}`, `src/lib/studio/history.ts` (novo), `DESIGN.md`.
 - **Teste vermelho:** filtro pelo nó em foco; escolher leva ao nó; sem desfazer, sem botão e com a frase; desfazer mostra a prévia e pede o sim; a recusa diz o que mudou; celular em página inteira.
@@ -190,7 +191,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 
 ### T18 — Fechamento [ds]
 
-- Charters de Interface e desktop, Servidor e conversas e Identidade e acesso; ADR aceita e linha de emenda na 0023; ajuda do produto; registro, ledger e relatório.
+- Charters de Interface e desktop, Servidor e conversas e Identidade e acesso; linha de emenda na ADR 0023; ajuda do produto; registro, ledger e relatório.
 - Rodada no Chrome contra servidor isolado, com quem administra, quem gerencia um grupo e quem só conversa, nos dois idiomas.
 - Avisar a [99](../../../changes/registro/2026-12-27-99.md), que depende desta.
 
@@ -200,7 +201,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 | --- | --- |
 | Dados | colunas novas no `identity.db` e lembretes de recado. Sem conversão |
 | Permissão | nenhuma nova. A T12 dá ao administrador criar ligação sem o aceite do outro lado: é a U1 e a U2 |
-| Função que sai | só na T14, com a resposta do usuário |
+| Função que sai | só na T14: “pedir trabalho” e liberar entre bots pessoais (U5a, U5b) |
 | Exclusão | nenhuma de arquivo do produto. A T13 estende a limpeza da 2026-12-28-05 ao recado |
 | Serviço real, dependência, destino de rede | nenhum |
 

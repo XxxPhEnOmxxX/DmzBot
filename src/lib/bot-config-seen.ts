@@ -10,8 +10,10 @@ export const configHidden = (bot: Seen): boolean => bot.yourAccess !== undefined
 
 /** What is cleared by being left out. */
 const CLEARED = ["cwd", "alwaysAllow", "mcpServers", "connectorTools", "connectorScopes"] as const satisfies readonly (typeof CONFIG_ONLY_FIELDS)[number][];
+/** The same, of what anyone who sees the bot is sent. */
+const CLEARED_FOR_ALL = ["checkWork", "imageModelSelection", "cacheKeepWarm"] as const satisfies readonly (keyof Bot)[];
 
 /** Merged under a bot the server sent: what an earlier copy had and this one no longer carries is forgotten. A copy that
  * says nothing of the person's access says nothing of these either. */
 export const forgottenConfig = (sent: Seen): Partial<Bot> =>
-  sent.yourAccess === undefined ? {} : Object.fromEntries((configHidden(sent) ? CONFIG_ONLY_FIELDS : CLEARED).map((field) => [field, undefined]));
+  sent.yourAccess === undefined ? {} : Object.fromEntries([...CLEARED_FOR_ALL, ...(configHidden(sent) ? CONFIG_ONLY_FIELDS : CLEARED)].map((field) => [field, undefined]));
