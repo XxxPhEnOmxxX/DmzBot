@@ -24,6 +24,9 @@ export function createLogger(say: (what: LineSays) => void): SocketConfig["logge
   return logger;
 }
 
+/** A message as the journal keeps it, and whatsapp-qr-news.ts reads it: bytes in base64, the names of kinds as numbers. */
+export const plainOf = (message: proto.IMessage): Record<string, unknown> => proto.Message.toObject(proto.Message.fromObject(message), { longs: Number, bytes: String });
+
 /** The fake of the tests is another address and another root of trust; the thread that ships passes neither. */
 export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSocketUrl" | "noiseCertificateRoot"> & { answerMs?: number }): void {
   const say = (what: LineSays) => port.postMessage(what);
@@ -44,7 +47,7 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
       try {
         const message = proto.Message.decode(unpadRandomMax16(opened));
         const { key, messageTimestamp, pushName } = decodeMessageNode(node, creds.me!.id, creds.me!.lid ?? "").fullMessage;
-        return { conversation: key.remoteJid!, value: Buffer.from(JSON.stringify({ key, at: Number(messageTimestamp) * 1000, name: pushName, message: proto.Message.toObject(message, { longs: Number, bytes: String }) })) };
+        return { conversation: key.remoteJid!, value: Buffer.from(JSON.stringify({ key, at: Number(messageTimestamp) * 1000, name: pushName, message: plainOf(message) })) };
       } catch { return null; }
     };
     const agent = fake ? undefined : createWhatsAppAgent();
