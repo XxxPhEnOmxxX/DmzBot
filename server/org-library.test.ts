@@ -622,8 +622,10 @@ describe("a newer release of an added team", () => {
   it("takes every part the publisher changed and the person did not, and moves the install to the new release", async () => {
     const { app, library, installId, botOf, routineOf, update } = await addedTeam();
     const before = botOf("lead");
+    app.store.patchBot(before.id, { voiceNotes: false, managerLimits: { voiceNotes: false } });
     const next = await update();
     const lead = botOf("lead");
+    expect(lead.managerLimits, "the floor who manages the bot put stays").toEqual({ voiceNotes: false });
     expect(lead).toMatchObject({ soul: "You run the desk. Quote the 2027 price list.", title: "Desk lead", name: before.name });
     expect(lead.approvalMode, "an update never raises approval").toBe(before.approvalMode);
     expect(lead.playbooks![0]!.instructions).toMatch(/Then confirm the seat count\.$/);
