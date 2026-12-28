@@ -243,6 +243,9 @@ Todo canal tem bot padrão. Trocar ou desligar o padrão exige escolher outro na
 - **O sim para o resumo do bot pessoal** é uma pergunta do servidor, com duas opções: com resumo e sem resumo. Ela sai pelo canal como as outras (seção 10), e o servidor lê a resposta no próprio cartão, nunca na palavra do modelo.
 - **O que a ferramenta `messenger` faz sem confirmação** (decisão do Chefe, 2026-12-28). O turno que responde a uma conversa de canal passa essa mesma conversa a outro bot do canal sem cartão. Todo o resto é retido como as demais ações: `stop_messages`, que vale em todos os canais da empresa naquele serviço, e qualquer chamada de um turno que não responde a um mensageiro. Sem pessoa no turno, decide a autorização que o responsável deu antes à ligação; sem ela, recusa. O “parar” que o próprio contato escreve não passa por aqui: o servidor o reconhece sozinho.
 - **`stop_messages`** só grava o pedido em `blocks`. Até onde ele alcança é decidido num lugar só, em `gate.ts`; o alcance pelos canais da empresa vem com a [2026-12-27-97](../../../changes/registro/2026-12-27-97.md).
+- **O que falha também chega.** Se o trabalho repassado falha ou é parado, o bot que tem a conversa recebe que falhou; sem o conteúdo, quando a regra entre setores impede a leitura. A causa técnica não vai.
+- **Ida e volta entre bots:** a contagem fica no `messengers.db`, junto da conversa, para um reinício não reabrir um laço.
+- **Destino com sessão já aberta com o contato:** segue nela, e a primeira mensagem depois da transferência traz o estado final da sessão repassada, sem notas. O resumo é escrito por uma chamada à parte, depois de cada resposta. Se a conversa passar antes de ele existir, a transferência não espera: o texto diz que não há resumo e que o bot deve perguntar, e não supor.
 
 ### 8. O caminho de entrada
 
