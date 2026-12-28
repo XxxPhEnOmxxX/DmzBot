@@ -138,6 +138,8 @@ export function createEventChannelThreads({ channels, store, lines, kept = () =>
       conversations.end(threadId);
       settle();
     },
+    /** No session of work goes on in it any more. */
+    over: (threadId: string): boolean => conversations.about(threadId) === null,
     /** Someone cancelled it: it ends now, with what it still asks. */
     cancel(threadId: string): void {
       lines.registry()?.endSession(threadId, "cancelled");

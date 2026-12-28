@@ -40,7 +40,7 @@ export type ChannelNews = { channel: string } & ({ type: "held"; why: FullWhy; c
 
 export interface EventChannelWakeDeps {
   channels: EventChannels;
-  threads: Pick<EventChannelThreads, "open" | "beside" | "besides" | "whereTo" | "turnEnded" | "workDone" | "settle" | "whenEnded" | "intro">;
+  threads: Pick<EventChannelThreads, "open" | "beside" | "besides" | "whereTo" | "turnEnded" | "over" | "settle" | "whenEnded" | "intro">;
   runs: { enqueueWebhook(input: EventRunInput): { id: string }; cancelRun(id: string, reason: string): Promise<unknown>; runById(id: string): EndingRun | undefined; runForThread(threadId: string): Pick<RoutineRun, "status"> | null };
   /** `features.singleLine` (event-channel-beside.ts). */
   singleLine(): boolean;
@@ -290,9 +290,8 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
       pass();
     },
     subjectWork: beside.subjectWork,
-    /** Nothing is owed in this session of work any more. A notice that found no place keeps it: its turn is to be there,
-     * and what it leaves done ends the session. */
-    workDone(threadId: string, outcome: "done" | "cancelled"): void { if (!taken(threadId)) threads.workDone(threadId, outcome); },
+    /** Whether the conversation this run was to go back to is over: it begins in the next session of its line. */
+    conversationOver: ({ batchRef, threadId }: Pick<RoutineRun, "batchRef" | "threadId">): boolean => singleLine() && batchRef !== undefined && threadId !== undefined && threads.over(threadId),
     /** The conversation a run of a channel works in; null for any other run, and when it cannot be opened. `aside`: the
      * session beside its subject's own, which works. */
     threadOf(run: Pick<RoutineRun, "id" | "botId" | "webhookId" | "batchRef" | "subjectRef">, aside = false): string | null {

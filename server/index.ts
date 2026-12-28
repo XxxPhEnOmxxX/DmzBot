@@ -7186,7 +7186,7 @@ routines = new RoutineManager({ authority: automationAuthority,
     const pin = task && run ? runComputerPin(run) : undefined; if (task && pin) store.patchTask(botId, task.threadId, pin); if (task && run && outsideEvent(run)) store.patchTask(botId, task.threadId, { outside: true });
     return task;
   },
-  subjectWork: (run) => eventChannels.wake.subjectWork(run), joinConversation: (run, beside) => eventChannels.wake.threadOf(run, beside) ?? runConversation(run), batchPrompt: eventChannels.wake.prompt, createGoalTask: (groupId, title) => store.createGroupTask(groupId, title, false),
+  subjectWork: (run) => eventChannels.wake.subjectWork(run), joinConversation: (run, beside) => eventChannels.wake.threadOf(run, beside) ?? runConversation(run), conversationOver: eventChannels.wake.conversationOver, batchPrompt: eventChannels.wake.prompt, createGoalTask: (groupId, title) => store.createGroupTask(groupId, title, false),
   rememberReportedThread: true, rememberEventReport: (run, threadId) => rememberEventReport?.(run, threadId),
   isResultsThread: automationDestinations.isAvailable,
   resolveResultsThread: (routine, forceNew) => automationDestinations.routine(routine, forceNew || teamRoutines.reportsElsewhere(routine)),
