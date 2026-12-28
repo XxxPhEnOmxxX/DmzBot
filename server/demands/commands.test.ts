@@ -284,7 +284,7 @@ describe("what a turn says of its own demand", () => {
     const left = ok(owed.runDemand(owed.who, { do: "update", id: owed.demand.id, owes: "person", need: "the sizes", checkAt: 1_000 + 7 * HOUR }));
     owed.end();
     expect(owed.get(owed.demand.id), "nothing is written over it, so it can still be undone").toEqual(left);
-    expect(left).toMatchObject({ status: "waiting", owes: "person", person: ANA, need: "the sizes", nextCheckAt: 1_000 + 7 * HOUR });
+    expect(left, "that turn asks them").toMatchObject({ status: "waiting", owes: "person", person: ANA, need: "the sizes", nextCheckAt: 1_000 + 7 * HOUR, asked: 1, askedAt: 1_000 });
 
     const web = turnOfAna();
     ok(web.runDemand({ person: ANA }, { do: "update", id: web.demand.id, checkAt: 1_000 + 9 * HOUR }));
