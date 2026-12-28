@@ -6,7 +6,7 @@ import { startFakeConnectedApps, type FakeConnectedApps } from "../testing/fake-
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
 type Any = Record<string, any>;
-let server: IdentityServer, apps: FakeConnectedApps, editor: string, reader: string, bot: string;
+let server: IdentityServer, apps: FakeConnectedApps, editor: string, manager: string, bot: string;
 const call = (who: string, method: string, path: string, body?: unknown) => server.answer(method, path, who, {}, body);
 const ok = async (who: string, method: string, path: string, body?: unknown): Promise<Any> => {
   const answer = await call(who, method, path, body);
@@ -24,7 +24,7 @@ beforeAll(async () => {
   apps.accounts.slack = [{ id: "ca_time", alias: "Time", status: "ACTIVE" }] as never;
   server = await startIdentityServer({ ...apps.env }, { mcpServers: Object.fromEntries(["um", "dois"].map((name) => [name, { command: process.execPath, args: ["--version"], enabled: true }])) });
   editor = server.cookieFor(["bots.create"]);
-  reader = server.cookieFor(["bots.manage"]);
+  manager = server.cookieFor(["bots.manage"]);
   bot = (await ok(editor, "POST", "/api/bots", { name: "Vendas" })).bot.id;
 }, 150_000);
 afterAll(async () => { await server?.stop(); await apps?.close(); });
@@ -47,16 +47,18 @@ it("an account that is gone is still one the bot names, without a name", async (
   expect((await app("notion")).accounts).toEqual([{ id: "ca_sumiu" }]);
 });
 
-it("says none of it to who cannot edit the bot", async () => {
-  await ok(reader, "PUT", `/api/bots/${bot}/access`, { everyone: "chat", people: {} });
-  const answer = await call(server.cookieFor(["audit.view"]), "GET", `/api/bots/${bot}/resources`);
-  for (const one of answer.status === 200 ? answer.body.apps as Any[] : []) expect(Object.keys(one).sort()).toEqual(["released", "slug"]);
+it("answers nothing of it to who only talks to the bot", async () => {
+  await ok(manager, "PUT", `/api/bots/${bot}/access`, { everyone: "chat", people: {} });
+  const talker = server.cookieFor([]);
+  expect((await ok(talker, "GET", "/api/bots")).bots.map((one: Any) => one.id)).toContain(bot);
+  const answer = await call(talker, "GET", `/api/bots/${bot}/resources`);
+  expect(answer.status).toBe(403);
+  expect(JSON.stringify(answer.body)).not.toMatch(/ca_|Loja|notion/);
 });
 
 it("an app the bot never had is switched on only in accounts someone picked", async () => {
   expect((await patch(editor, { connectorScopes: { apps: { notion: "write" } } })).status).toBe(200);
   const held = await app("slack");
-  // It was switched off just now from a bot that once had a list, so nothing is remembered of it.
   const refused = await patch(editor, { connectorScopes: { apps: { notion: "write", slack: "read" } } });
   expect(refused).toMatchObject({ status: 400, body: { errorKey: "serverError.bot.pickAccounts", errorParams: { app: "slack" } } });
   expect(await app("slack")).toEqual(held);
