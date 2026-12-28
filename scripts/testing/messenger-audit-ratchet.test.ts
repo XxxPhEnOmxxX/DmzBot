@@ -1,0 +1,85 @@
+// The identity audit is kept for twelve months and exported, and people outside the company write to its channels: no
+// text of a messenger (a message, a sender's name or address, what the service answered) goes into a line's details.
+// Nobody can tell such a text by its shape, so each value the channels record is listed here with what it is.
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const ROOT = new URL("../../", import.meta.url);
+
+/** What a line's details may be made of, as it is written in the code. Add one only if none of it came by a channel. */
+const ALLOWED: Record<string, string> = {
+  "...channelNamed(at)": "the channel's name as its administrator wrote it, without phone numbers, and its id",
+  "...channelNamed(channel)": "the same",
+  "channelNamed(channel)": "the same",
+  "...details": "what `record` was given, checked at each of its calls",
+  "...named(to)": "a bot of the company, by name and id",
+  "...named(link.to)": "the same",
+  "named(link.to)": "the same",
+  "named({ bot: botId }, name)": "the same, for a bot being removed",
+  "how": "a word of ours: how the person was linked",
+  "kind": "a word of ours: the service",
+  "kind: at.kind": "the same",
+  'permissions: permissions.join(", ")': "words of ours",
+  "strangers": "a word of ours: what an outside contact may do",
+  'changed: changed.join(", ")': "words of ours: the names of what changed",
+  'changed: ["connection", ...(same(settings, at.settings) ? [] : ["settings"]), ...(at.on ? [] : ["on"])].join(", ")': "words of ours",
+  'changed: "on"': "a word of ours",
+  'reason: "policy"': "a word of ours",
+  'to: typeof next === "string" ? next : next.only.join(", ")': "the company's policy: a word of ours, or ids of people",
+};
+
+/** The parts of a list, split at the commas that are not inside anything. */
+function parts(list: string): string[] {
+  const out: string[] = [];
+  let depth = 0, quote = "", from = 0;
+  for (let at = 0; at < list.length; at += 1) {
+    const one = list[at]!;
+    if (quote) { if (one === "\\") at += 1; else if (one === quote) quote = ""; continue; }
+    if (`"'\``.includes(one)) quote = one;
+    else if ("([{".includes(one)) depth += 1;
+    else if (")]}".includes(one)) { depth -= 1; if (depth < 0) { list = list.slice(0, at); break; } }
+    else if (one === "," && depth === 0) { out.push(list.slice(from, at)); from = at + 1; }
+  }
+  return [...out, list.slice(from)].map((one) => one.trim().replace(/\s+/g, " ")).filter(Boolean);
+}
+/** What each call of the audit in this code puts in the details. */
+function recorded(code: string): string[] {
+  const found: string[] = [];
+  const inside = (value: string) => (value.startsWith("{") && value.endsWith("}") ? parts(value.slice(1, -1)) : [value]);
+  for (const call of code.matchAll(/\b(appendAudit|record)\(/g)) {
+    if (/function\s+$/.test(code.slice(0, call.index))) continue;
+    const given = parts(code.slice(call.index + call[0].length));
+    if (call[1] === "record") { if (given[3]) found.push(...inside(given[3])); continue; }
+    const entry = given[1] ?? "";
+    if (!entry.startsWith("{")) { found.push(entry); continue; }
+    for (const field of parts(entry.slice(1, -1))) {
+      if (/^details\s*:/.test(field)) found.push(...inside(field.replace(/^details\s*:\s*/, "")));
+      else if (!/^(?:actor|event|target|ipPrefix)\b/.test(field)) found.push(field);
+    }
+  }
+  return found;
+}
+
+const sources = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "server"], { cwd: ROOT, encoding: "utf8" })
+  .split("\n").filter((file) => file.endsWith(".ts") && !file.includes(".test.") && !file.includes("/testing/"));
+const read = (file: string) => readFileSync(new URL(file, ROOT), "utf8");
+/** The channels' own files, and any other that records one of their events. */
+const ours = sources.filter((file) => /messenger/i.test(file) || read(file).includes('"agents.messenger-'));
+
+describe("what the channels write to the audit", () => {
+  it("is only what is listed here, with none of a messenger's text", () => {
+    const all = ours.flatMap((file) => recorded(read(file)).map((value) => ({ file, value })));
+    expect(all.filter(({ value }) => !Object.hasOwn(ALLOWED, value))).toEqual([]);
+    expect(Object.keys(ALLOWED).filter((value) => !all.some((one) => one.value === value)), "listed, and no longer recorded").toEqual([]);
+  });
+
+  it("is seen whatever way it is written", () => {
+    expect(recorded('appendAudit(db, { actor: by, event: "agents.messenger-changed", details: { ...channelNamed(at), text: message.text, "a, b": f(1, 2) } }, now());')).toEqual(["...channelNamed(at)", "text: message.text", '"a, b": f(1, 2)']);
+    expect(recorded("appendAudit(db, { actor, event, details }, now())")).toEqual(["details"]);
+    expect(recorded("appendAudit(db, entry)")).toEqual(["entry"]);
+    expect(recorded("appendAudit(db, { ...entry, details: sender })")).toEqual(["...entry", "sender"]);
+    expect(recorded('record(by, "agents.messenger-changed", at, { name: sender.name })')).toEqual(["name: sender.name"]);
+    expect(recorded('record(by, "agents.messenger-changed", at)')).toEqual([]);
+  });
+});

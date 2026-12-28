@@ -163,7 +163,7 @@ describe("a real Store on a hand-flipped folder", () => {
       expect(JSON.stringify(page), state).not.toContain(gone);
     }
     // The fetch by id, through the host's routes of a server run that never saw the delete.
-    const everything = { everything: true, bot: () => true, thread: () => true, hides: () => false, ownTask: <T,>(wired: T) => wired } as never;
+    const everything = { everything: true, bot: () => true, thread: () => true, hides: () => false, ownTask: <T,>(wired: T) => wired, level: () => "edit" } as never;
     const hidden = { ...(everything as object), everything: false, hides: (threadId: string) => threadId === gone } as never;
     const host = (viewer: unknown) => createThreadPagesHost({ store: fresh, broadcast: () => {}, wireBot: wire, visibleFor: () => viewer as never, unlisted: () => false, claimed: () => false, awaitingAnswer: () => [], armedThreads: () => [] });
     const get = async (viewer: unknown, threadId: string) => {
