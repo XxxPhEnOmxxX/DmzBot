@@ -187,7 +187,7 @@ Desfazer segue a regra de hoje: recusa se a estrutura mudou depois, confere a pe
 | `GET /api/studio` | a leitura; `ETag` e 304 |
 | `POST /api/studio/preview` `{ operations }` | `{ mark, confirm, lines, gains, losses, hidden, undoable }`; não grava |
 | `POST /api/studio/apply` `{ operations, mark? }` | aplica; `{ change, undoable }`; 409 com a prévia nova se falta o sim ou algo mudou |
-| `POST /api/studio/changes/:id/undo` | desfaz |
+| `POST /api/studio/changes/:id/undo` | desfaz; `{ notice? }`: o que não pôde ser reposto, em palavras, mostrado no lugar de um “desfeito” simples |
 
 Todas na tabela central com regra `base` (ADR 0010): a rota aceita qualquer pessoa ativa, e cada operação confere a permissão dela. Só sessão de pessoa; token de script recebe 403. As recusas têm código e texto nos catálogos `en` e `pt-br`.
 

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { openMessengers } from "./db.ts";
 import type { Sender } from "./driver.ts";
 import { createSimulated } from "./drivers/simulated.ts";
-import { createInvites, serviceOf, type LinkedPeople } from "./invites.ts";
+import { createInvites, giveConversation, serviceOf, type LinkedPeople } from "./invites.ts";
 import { openSender, sealSender } from "./sender.ts";
 import { PROFILES } from "./testing/profiles.ts";
 
@@ -30,24 +30,16 @@ function fixture(more: Partial<LinkedPeople> = {}) {
     acceptInvite: vi.fn((_channel, sender, token) => token === TOKEN ? { is: "linked" as const, person: "p_lia", bot: "orders", ref: store.refOf("one", sender.id) } : null), ...more,
   };
   const owners = () => store.db.prepare("SELECT channel, owner, owner_since AS since FROM conversations ORDER BY channel").all().map((row) => ({ ...row }));
-  return { store, people, invites: createInvites({ store, people, now: () => 7 }), wrote, owners };
+  return { store, people, invites: createInvites({ store, people }), wrote, owners };
 }
 
 describe("an invitation accepted", () => {
   it("gives the conversation to the bot of the invitation, on that channel alone", () => {
-    const { invites, wrote, owners } = fixture();
+    const { store, wrote, owners } = fixture();
     wrote("a", LIA);
     wrote("b", LIA);
-    expect(invites.acceptInvite("a", LIA, TOKEN)).toEqual({ is: "linked", person: "p_lia", bot: "orders", ref: expect.any(String) });
+    giveConversation(store)("a", store.refOf("one", LIA.id), "orders", 7);
     expect(owners()).toEqual([{ channel: "a", owner: "orders", since: 7 }, { channel: "b", owner: null, since: null }]);
-  });
-
-  it("moves nothing when it is refused or names no bot", () => {
-    const { invites, wrote, owners } = fixture({ acceptInvite: (_channel, _sender, token) => token === TOKEN ? { is: "linked", person: "p", bot: null, ref: "r" } : { is: "taken" } });
-    wrote("a", LIA);
-    invites.acceptInvite("a", LIA, TOKEN);
-    invites.acceptInvite("a", LIA, "another");
-    expect(owners()).toEqual([{ channel: "a", owner: null, since: null }]);
   });
 });
 

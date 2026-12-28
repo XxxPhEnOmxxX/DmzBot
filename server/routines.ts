@@ -499,6 +499,11 @@ export class RoutineManager {
     return removed;
   }
 
+  /** Whether a run waits to begin in this conversation. `at`: where one that has no conversation yet will work. */
+  waitsIn(threadId: string, at: (run: RoutineRun) => string | null): boolean {
+    return this.runs.some((run) => run.status === "queued" && (run.threadId ?? at(run)) === threadId);
+  }
+
   isActiveThread(threadId: string): boolean {
     return this.runs.some(
       (run) => run.threadId === threadId && ["running", "waiting"].includes(run.status),

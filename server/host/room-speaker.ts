@@ -1,3 +1,5 @@
+import type { GroupRecord, Store } from "../store.ts";
+
 /** A room's speaker entry, kept while its turn still holds the room. */
 export interface RoomSpeaker {
   botId: string;
@@ -102,4 +104,22 @@ export function createRoomSpeakers(deps: RoomSpeakersDeps) {
     },
   }).length;
   return { active, working, forgetStale };
+}
+
+export interface RoomTurnsDeps {
+  store: Pick<Store, "groupTaskByThread"> & { readonly groups: readonly GroupRecord[] };
+  operations: { get(groupId: string): Iterable<{ cancelled: boolean; botIds: ReadonlySet<string>; threadId: string }> | undefined };
+  speakers: ReadonlyMap<string, RoomSpeaker>;
+}
+
+/** Every room thread this bot has a turn in. */
+export function roomTurnsOf(botId: string, { store, operations, speakers }: RoomTurnsDeps): { group: GroupRecord; threadId: string }[] {
+  const turns = new Map<string, { group: GroupRecord; threadId: string }>();
+  for (const group of store.groups) {
+    for (const operation of operations.get(group.id) ?? []) if (!operation.cancelled && operation.botIds.has(botId) && !turns.has(operation.threadId)) turns.set(operation.threadId, { group, threadId: operation.threadId });
+    // A speaker counts only in a thread of this room.
+    for (const [threadId, speaker] of speakers) if (speaker.botId === botId && !turns.has(threadId) && (group.dm ? group.threadId === threadId : Boolean(store.groupTaskByThread(group.id, threadId)))) turns.set(threadId, { group, threadId });
+    if (group.busyBotId === botId && ![...turns.values()].some((turn) => turn.group.id === group.id)) turns.set(group.threadId, { group, threadId: group.threadId });
+  }
+  return [...turns.values()];
 }

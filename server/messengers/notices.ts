@@ -4,7 +4,7 @@ import type { IntakeNotice } from "./intake.ts";
 import type { OutItem } from "./outbox.ts";
 
 const LINES = {
-  offered: "server.messengers.codeOffered", linked: "server.messengers.accountLinked", taken: "server.messengers.accountTaken",
+  offered: "server.messengers.codeOffered", invited: "server.messengers.inviteOpened", linked: "server.messengers.accountLinked", taken: "server.messengers.accountTaken",
   limit: "server.messengers.tooManyTries", refused: "server.messengers.nobodyAnswers",
 } as const satisfies Record<IntakeNotice, ServerLineKey>;
 

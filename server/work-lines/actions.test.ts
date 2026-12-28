@@ -77,8 +77,7 @@ it("guides the latest open session, signed as the operator or as the person's ow
   expect(did.pop(), "where they chose").toBe("guide t-item operator: There");
   expect(await act(OP, ids.item, "guide", "There", "t-ana"), "never in another line").toEqual({ ok: false, why: "no-session" });
   await act(ANA, ids.ana, "guide", "Go on");
-  await act({ ...ANA, thread: "t-ana" }, ids.ana, "guide", "Go on");
-  expect(did).toEqual(["guide t-item-2 operator: Check the address", "guide t-ana person: Go on", "guide t-ana bot: Go on"]);
+  expect(did).toEqual(["guide t-item-2 operator: Check the address", "guide t-ana person: Go on"]);
   expect([await act(OP, ids.item, "guide", "  "), await act(OP, ids.hall, "guide", "Hi")]).toEqual([{ ok: false, why: "no-words" }, { ok: false, why: "room" }]);
   await act(OP, ids.item, "cancel");
   recorded.length = 0;
@@ -92,4 +91,19 @@ it("pauses a room's line in the room itself", async () => {
   expect([holds.held(ids.hall), did]).toEqual(["paused", ["room true"]]);
   await act(OP, ids.hall, "resume");
   expect([holds.held(ids.hall), did]).toEqual([null, ["room true", "room false", "released hall"]]);
+});
+
+it("from a conversation of the line itself, reaches its other sessions and never the one that asks", async () => {
+  const { act, ids, did, working, registry } = world(), here: Asker = { ...ANA, thread: "t-ana" };
+  expect(await act(here, ids.ana, "guide", "Go on"), "nothing else works").toEqual({ ok: false, why: "no-session" });
+  registry.openSession(ids.ana, "t-idle");
+  registry.openSession(ids.ana, "t-busy");
+  registry.openSession(ids.ana, "t-late");
+  working.add("t-ana").add("t-busy");
+  expect(await act(here, ids.ana, "guide", "Go on")).toEqual({ ok: true, changed: true });
+  expect(await act(here, ids.ana, "guide", "You too", "t-idle")).toEqual({ ok: true, changed: true });
+  expect(await act(here, ids.ana, "guide", "Me", "t-ana")).toEqual({ ok: false, why: "no-session" });
+  expect(await act(here, ids.ana, "cancel")).toEqual({ ok: true, changed: true });
+  expect(did).toEqual(["guide t-busy bot: Go on", "guide t-idle bot: You too", "stop t-busy"]);
+  expect(await act(here, ids.ana, "pause"), "nobody could ask it to go on").toEqual({ ok: false, why: "here" });
 });

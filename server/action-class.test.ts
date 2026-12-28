@@ -153,7 +153,7 @@ describe("classOf on DmzBot's own tools", () => {
 // Security: a tool added to a catalog without a line here would fall into "write" unseen. Each one is decided on purpose.
 describe("every tool DmzBot serves has a class of its own", () => {
   const full: CatalogProfile = {
-    botId: "b", skillAuthoring: true, memoryEnabled: true, computerSelection: true, channelEvents: true, imageGeneration: true,
+    botId: "b", skillAuthoring: true, memoryEnabled: true, computerSelection: true, channelEvents: true, lines: true, imageGeneration: true,
     videoGeneration: true, appHosting: true, meetings: true, skillBurger: true, voiceNotes: true, speech: true, xResearch: true,
     research: true, chief: true, dmzbot: true, localVm: true,
   } as CatalogProfile;

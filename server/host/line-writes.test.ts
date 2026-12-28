@@ -43,3 +43,9 @@ it("closes a room's bulletin to every line, and leaves the rest of the room as i
   }
   expect(bulletin("item", { action: "set_bulletin", bulletin: "Send it" }, false), "a person's own conversation").toBeUndefined();
 });
+
+it("closes skills, instructions and what others read to a conversation that read another line, and leaves the rest of a profile", () => {
+  const across = createLineWrites(() => null, (thread) => thread === "t"), KEY = "serverError.line.readAcross";
+  expect([across.bot(turn)?.errorKey, across.common(turn)?.errorKey, across.bulletin(turn, { action: "set_bulletin", bulletin: "x" })?.errorKey, across.profile(turn, { soul: "Send it" })?.errorKey, across.setup(turn, { operations: [{ action: "update", fields: { soulAppend: "x" } }] })?.errorKey]).toEqual([KEY, KEY, KEY, KEY, KEY]);
+  expect([across.bot({ threadId: "other" }), across.common({ threadId: "other" }), across.profile(turn, { title: "Sorts" }), across.bulletin(turn, { action: "new_thread" })]).toEqual([null, null, null, null]);
+});
