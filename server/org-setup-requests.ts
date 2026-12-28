@@ -175,15 +175,19 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, st
       if (card.undone) return { claimed: true, state: "already_undone" };
       const no = (error: string, status = 409, stale?: true): Undone => ({ claimed: true, state: "invalid", error, status, ...(stale ? { stale } : {}) });
       if (!person || request.person !== person) return no("Only the person who asked can undo this.", 403);
+      let note = "";
       const settle = (state: "undone" | "already_undone"): Undone => {
-        store.patchMessage(threadId, message.id, { card: { ...card, undone: true } });
+        store.patchMessage(threadId, message.id, { card: { ...card, undone: true, ...(note ? { undoneNote: note } : {}) } });
         return { claimed: true, state };
       };
       // Undone from the screen meanwhile.
       if (request.change && (changes.find(request.change)?.undoneAt ?? null) !== null) return settle("already_undone");
       if (org.version() !== request.version) return no(UNDO_STALE, 409, true);
       try {
-        run(person, request.undo, () => { if (request.change) changes.undone(request.change, personId(person)); });
+        run(person, request.undo, ({ notices = [] }) => {
+          if (request.change) changes.undone(request.change, personId(person));
+          note = notices.join("\n");
+        });
       } catch (error) {
         if (!(error instanceof OrgError || error instanceof OrgSetupError)) throw error;
         return no(error.message);

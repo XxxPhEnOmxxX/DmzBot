@@ -145,3 +145,18 @@
 - A rota nomeia só o que ganham os bots que a pessoa pode ler, pela mesma regra da prévia (`readsBot`, em `impact.ts`), e responde `hidden: true` quando outros também ganham algo, sem dizer quais nem quantos.
 - O diálogo de mover setor abre também quando só há efeito oculto, que antes deixaria o setor mudar sem pergunta, e mostra o mesmo aviso do cartão do bot.
 - `?bot=` não mudou: só responde a quem pode mover aquele bot.
+
+## Catracas vermelhas da main (pedido do Chefe, 2026-12-28)
+
+- 284 arquivos de catraca e guarda rodados sobre a main #897: **oito** vermelhos, **sete** corrigidos (#900). O oitavo, `server/memory-read-only.linux.test.ts`, falha só em worktree com `node_modules` por atalho: a caixa não mostra o destino, e o motor falso não acha o `zod`.
+- `studio/resource-operations.ts` não era furo: já exigia `connectors.manage` pela tela e recusava o bot. Faltava o registro na lista; há teste da recusa.
+
+## Correção — desfazer devolve a coordenação (pedida pelo Chefe, 2026-12-28)
+
+- Vermelho: unidade (executor, `org_changes`, cartão do bot) e servidor real, pela tela e pelo bot: o bot voltava e o setor ficava sem coordenador.
+- O desfazer de `move_bot` guarda que o bot coordenava o setor de onde saiu (`led`). O campo é escrito só pelo executor: os esquemas de entrada são estritos, e uma chamada que o traga é recusada (400).
+- A volta e a coordenação são uma transação; as salas são avisadas só depois que ela vale.
+- Se o setor já tem coordenador, ele fica. No servidor, a troca muda a versão da estrutura e o desfazer inteiro é recusado antes (`stale`).
+- Ruling: o aviso de “sem coordenador” não acontece com as permissões de hoje. Quem pode devolver o bot ao setor (`bots.manage`, ou responsável pelos dois setores) sempre pode escolher o coordenador dele (`managesUnitAs`). O caminho fica como proteção, provado em unidade, sem e2e. Custo se errado: um texto que ninguém vê.
+- A tela do Studio que mostra o desfazer é da 86: ela lê `notice` da resposta. O cartão do bot mostra `undoneNote` no lugar de “Desfeito”.
+- Mudanças feitas antes desta correção não guardam a coordenação: desfazê-las devolve só o bot, como antes.

@@ -97,6 +97,52 @@ describe("a run", () => {
   });
 });
 
+describe("taking back a move of the bot that coordinated its group", () => {
+  const setUp = () => {
+    const [south, north] = ["Sul", "Norte"].map((name) => org.createUnit(boss, { name }).id) as [string, string];
+    for (const unit of [south, north]) org.setPerson(boss, unit, activePerson(identity.db, `${unit}@x.test`, "member").id, "responsible");
+    bots = [{ id: "till", name: "Caixa", unitId: south }, { id: "desk", name: "Mesa", unitId: south }];
+    org.setCoordinator(boss, south, "till");
+    return { south, north, leads: (unit: string) => org.view(boss).units.find((one) => one.id === unit)?.coordinatorId ?? null };
+  };
+
+  it("makes it the coordinator again, whether it went to another group or to none", () => {
+    const { south, leads } = setUp(), operations = make();
+    for (const group of ["Norte", "none"]) {
+      const done = operations.run(boss, [{ op: "move_bot", bot: "till", group }], "screen");
+      expect(leads(south), group).toBeNull();
+      expect(operations.run(boss, done.undo, "screen").notices).toEqual([]);
+      expect([bots[0]!.unitId, leads(south)], group).toEqual([south, "till"]);
+    }
+  });
+
+  it("puts the bot back and says the group has no coordinator, for who may not choose one", () => {
+    const { south, leads } = setUp(), operations = make();
+    const mover = personKeyOf(activePerson(identity.db, "mover@x.test", "member").id);
+    const done = operations.run(mover, [{ op: "move_bot", bot: "till", group: "Norte" }], "screen");
+    const { notices } = operations.run(mover, done.undo, "screen");
+    expect([bots[0]!.unitId, leads(south)]).toEqual([south, null]);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toMatch(/Caixa.*"Sul".*no coordinator.*responsible/);
+  });
+
+  it("leaves whoever coordinates the group by then", () => {
+    const { south, leads } = setUp(), operations = make();
+    const done = operations.run(boss, [{ op: "move_bot", bot: "till", group: "Norte" }], "screen");
+    org.setCoordinator(boss, south, "desk");
+    operations.run(boss, done.undo, "screen");
+    expect([bots[0]!.unitId, leads(south)]).toEqual([south, "desk"]);
+  });
+
+  it("gives no coordination to a bot that had none", () => {
+    const { south, leads } = setUp(), operations = make();
+    org.setCoordinator(boss, south, null);
+    const done = operations.run(boss, [{ op: "move_bot", bot: "till", group: "Norte" }], "screen");
+    expect(operations.run(boss, done.undo, "screen").notices).toEqual([]);
+    expect(leads(south)).toBeNull();
+  });
+});
+
 describe("the path an operation comes by", () => {
   const screenOnly = { ...OPERATION_PATHS, create_group: ["screen"] as const };
 

@@ -9285,6 +9285,7 @@
   "server.org.workTypesNone": "\"{group}\" deixa de indicar bots por tipo.",
   "server.org.noResource": "\"{group}\" não tem bot de recurso: o que os bots dele não resolvem para ali, à espera de alguém que olhe.",
   "server.org.coordinatorCleared": "\"{group}\" fica sem coordenador.",
+  "server.org.coordinatorNotBack": "{bot} voltou para \"{group}\", mas o grupo está sem coordenador, porque você não pode escolher um. Quem é responsável pelo grupo ou administra os grupos da empresa pode escolher de novo.",
   "server.org.coordinatorReach.closed": "{bot} passa a alcançar os bots deste grupo e dos grupos abaixo, e nenhum outro grupo.",
   "server.org.coordinatorReach.coordinators": "{bot} passa a alcançar os bots deste grupo e dos grupos abaixo, e os coordenadores dos outros grupos.",
   "server.org.coordinatorReach.open": "Nesta instalação os bots de todos os grupos já se alcançam; isto só soma alcance se esse ajuste mudar.",
