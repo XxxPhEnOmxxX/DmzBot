@@ -424,3 +424,5 @@ Chrome 153 contra dois servidores isolados com motor falso, chave da linha únic
 - **De outras mudanças:** a cópia de bot é um pedido só (87); criar bot também (2026-12-28-04); o texto do computador próprio foi reescrito (2026-12-27-24).
 - **Primeira abertura:** o Vite frio levava mais que os 25 s que o agent-browser espera. A prévia agora só abre com a página compilada.
 - **Por que ninguém viu:** 15 dos 16 não aparecem neste ledger; `trust-controls` foi editado na S15 sem registro de rodada. Sem o navegador na worktree o arquivo pula e sai verde, e `model-switch`, `cline` e `mobile-code-blocks` pulam até com ele, sem `DMZ_UI_E2E=1`.
+- **Os outros roteiros que usam a mesma prévia:** 21 rodados, porque o ajudante mudou. Três quebraram com a mudança e foram corrigidos: `team-canvas` e `team-map-everyone` abrem no Studio (`ui launch --studio`), e a gaveta do `team-lifecycle` compila a tela de verdade antes de abrir (`compiles`).
+- **Só nesta VM:** como root, o Chrome não sobe sem `--no-sandbox`: `studio-ui` e `new-group-chat` falham e `app-frame-shell` pula 23 testes. Rodados com `DMZ_CDP_CHROME` num atalho que passa a opção e `DMZ_BROWSER_SANDBOX=0`.
