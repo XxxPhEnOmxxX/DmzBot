@@ -7680,6 +7680,7 @@
       "serverError.operators.notActive": "25c03a2d19c98376554aa701e3cd56114c42f30b09a72d295e09088538dfbfb3",
       "serverError.operators.notConnected": "af04e752966a2bbe8a369f4bd4df81458f9ef470e7f84a871974843407d6b9d8",
       "serverError.operators.invalid": "69cc650cbc0bcc26ae3bc962f9ed2d398d4adc8588137e28c3f1d32504aac84e",
+      "serverError.lines.badWindow": "5deb7c4366ba97852559ad1bcd50f2a574dc8dacee347dde521bfbaa4ad835b8",
       "serverError.lines.unreadable": "16347d92333c9979a1650f9077be3243a42bfa1d4530d5ff013f5a4534def807",
       "serverError.lines.badAction": "79a9f3494a19501b42721aa1dc950a94f6065ebd17c9825f26c8ea08c4ecf6c6",
       "serverError.lines.noWords": "6aeb91b6d1f3d54033d8aef6e03bbe8d6940ffe4b1123a05e271911e51c3200c",

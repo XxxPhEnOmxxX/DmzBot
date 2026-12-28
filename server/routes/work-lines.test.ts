@@ -160,5 +160,5 @@ it("takes the time to count from, and a page of what came before", async () => {
   const first = (await get(as("op"), "/counts?since=0&limit=2")).body as any, next = (await get(as("op"), `/counts?since=0&limit=2&before=${first.earlier}`)).body as any;
   expect([first.events.length, next.events.length]).toEqual([2, 2]);
   expect(next.events[0].id).toBeLessThan(first.events[1].id);
-  for (const since of ["soon", "-1", "1.5"]) expect((await get(as("op"), `/counts?since=${since}`)).status, since).toBe(400);
+  for (const since of ["soon", "-1", "1.5"]) expect(await get(as("op"), `/counts?since=${since}`), since).toMatchObject({ status: 400, body: { errorKey: "serverError.lines.badWindow" } });
 });

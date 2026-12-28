@@ -22,7 +22,7 @@ import type { SessionState } from "../work-lines/session-state.ts";
 import { lineMessage, lineView } from "../work-lines/view.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
-const LINES = /^\/api\/bots\/([\w-]{1,128})\/lines(?:\/([\w-]{1,128})(?:\/(actions))?)?$/;
+const LINES = /^\/api\/bots\/([\w-]{1,128})\/lines(?:\/(counts|[\w-]{1,128})(?:\/(actions))?)?$/;
 const BODY = z.object({ action: z.enum(["guide", "pause", "resume", "cancel", "take", "return"]), text: z.string().max(20_000).optional(), session: z.string().max(128).optional() }).strict();
 const REFUSED = { here: [409, "serverError.lines.badAction"], "no-words": [400, "serverError.lines.noWords"], "no-session": [409, "serverError.lines.noSession"], room: [409, "serverError.lines.room"] } as const;
 const DAY_MS = 24 * 60 * 60_000, WINDOW_MS = 30 * DAY_MS, EVENTS_MAX = 200;
@@ -70,7 +70,7 @@ export function createWorkLinesRoutes(deps: WorkLinesRouteDeps): RouteHandler {
       const operator = deps.operates(person, botId);
       if (actions || !(operator || deps.manages(auth, botId))) return missing();
       const asked = WINDOW.safeParse(Object.fromEntries(url.searchParams));
-      if (!asked.success) return json(res, 400, { error: `since is a time in milliseconds, before the id of an event, and limit 1 to ${EVENTS_MAX}` });
+      if (!asked.success) return json(res, 400, userError("serverError.lines.badWindow"));
       const { before = Infinity, limit } = asked.data;
       // No further back than what happened is kept, or the cost would be of more work than the counts.
       const since = Math.max(asked.data.since ?? Date.now() - WINDOW_MS, Date.now() - boundRetentionDays() * DAY_MS);
