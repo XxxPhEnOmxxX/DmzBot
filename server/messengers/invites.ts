@@ -20,29 +20,20 @@ export function serviceOf(driver: MessengerDriver, channel: MessengerRef, server
   };
 }
 
-export function createInvites({ store, people, now = Date.now }: { store: Pick<MessengerDb, "db" | "open">; people: LinkedPeople; now?: () => number }) {
+/** Gives who `ref` is on that channel, and their conversation there, to a bot. */
+export const giveConversation = ({ db }: Pick<MessengerDb, "db">) => (channel: string, ref: string, bot: string, at = Date.now()): void => {
+  db.prepare("UPDATE conversations SET owner = ?, owner_since = ? WHERE kind = 'direct' AND contact = (SELECT id FROM contacts WHERE channel = ? AND ref = ?)").run(bot, at, channel, ref);
+};
+
+export function createInvites({ store, people }: { store: Pick<MessengerDb, "db" | "open">; people: LinkedPeople }) {
   const { db } = store;
-
-  /** The conversation goes to the bot of the invitation. Repeating it is harmless, so a stop between the two databases
-   * is mended by the message being delivered again. */
-  function acceptInvite(channel: string, sender: Sender, token: string): ReturnType<MessengerPeople["acceptInvite"]> {
-    const accepted = people.acceptInvite(channel, sender, token);
-    if (accepted?.is === "linked" && accepted.bot !== null) {
-      db.prepare("UPDATE conversations SET owner = ?, owner_since = ? WHERE kind = 'direct' AND contact = (SELECT id FROM contacts WHERE channel = ? AND ref = ?)")
-        .run(accepted.bot, now(), channel, accepted.ref);
-    }
-    return accepted;
-  }
-
   return {
-    acceptInvite,
-
     /** Null: neither, so it is an ordinary message. */
     brought(channel: string, sender: Sender, message: { text?: string; startToken?: string }): Brought {
       const text = message.startToken ?? message.text;
       if (text === undefined) return null;
       const token = TOKEN.exec(text)?.[1];
-      if (token !== undefined) return acceptInvite(channel, sender, token);
+      if (token !== undefined) return people.acceptInvite(channel, sender, token);
       const offer = people.offerCode(channel, sender, text);
       return offer === "none" ? null : { is: offer };
     },
