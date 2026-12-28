@@ -39,7 +39,7 @@ export interface DemandsHostDeps {
   runFor?: AutomationSourceDeps["forThread"];
   workDone: EventChannelThreads["workDone"];
   /** What waking a bot takes; without it nothing is woken. */
-  wakes?: Omit<DemandWakesDeps, "lines" | "demands" | "handedByMessenger" | "automationOf"> & Pick<DemandClockDeps, "held" | "heldLine" | "busy" | "full"> & {
+  wakes?: Omit<DemandWakesDeps, "lines" | "demands" | "wordsFrom" | "handedByMessenger" | "automationOf"> & Pick<DemandClockDeps, "held" | "heldLine" | "busy" | "full"> & {
     handedByMessenger(run: string): boolean;
     /** What the person last wrote in this conversation came by a messenger, where one question waits at a time. */
     answersByMessenger?(thread: string): boolean;
@@ -138,10 +138,8 @@ export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn
   /** From the boot's end on: before it, no turn may begin. */
   function start(): void {
     if (!life || !wakes || clock) return;
-    const { demands, free, why, halt, wakeFailed, nextAsk, postpone, raisedFor, toldFromAbove } = life, wake = createDemandWakes({
-      ...wakes, lines, demands: () => demands, handedByMessenger: (demand) => demand.run?.unconfirmed === true || demands.runsOf(demand.id).some((run) => wakes.handedByMessenger(run))
-        // Security: what the resource bot brings back is in the words of its person, who may have written them there.
-        || raisedFor(demand.id).some((child) => demands.threadsOf(child.id).some(wakes.fromMessenger)),
+    const { demands, free, why, halt, wakeFailed, nextAsk, postpone, toldFromAbove, wordsFrom } = life, wake = createDemandWakes({
+      ...wakes, lines, demands: () => demands, wordsFrom, handedByMessenger: (demand) => demand.run?.unconfirmed === true || demands.runsOf(demand.id).some((run) => wakes.handedByMessenger(run)),
       automationOf: (demand) => authority?.automationOf(demand),
     });
     turn = wake;

@@ -106,6 +106,17 @@ describe("a contact's conversation", () => {
     expect(lines.lineOfThread(third)!.id).toBe(lines.lineOfThread(first)!.id);
   });
 
+  it("is found without being opened, while its session goes on", () => {
+    const now = () => contacts.openThread("office", "a", "lia");
+    expect([now(), contacts.openThread("office", "a", "nobody"), tasks.length]).toEqual([null, null, 0]);
+    const talk = contacts.contactThread("office", "a", "lia");
+    expect([now(), contacts.openThread("office", "b", "lia"), contacts.openThread("office", "a", "rui")]).toEqual([talk, null, null]);
+    lines.endSession(talk, "done");
+    expect(now()).toBeNull();
+    readable = false;
+    expect(now()).toBeNull();
+  });
+
   it("goes on in the one it had made when the server stopped halfway", () => {
     cut = true;
     expect(() => contacts.contactThread("office", "a", "lia")).toThrow("stopped");

@@ -22,7 +22,7 @@ function world(more: Partial<DemandWakesDeps> = {}) {
   const direct: unknown[][] = [], room: unknown[][] = [], inherited: string[][] = [], byMessenger = new Set<string>();
   let made = 0;
   const wakes = createDemandWakes({
-    lines, demands: () => demands,
+    lines, demands: () => demands, wordsFrom: demands.threadsOf,
     store: {
       bot: (id: string) => (id === "gone" ? undefined : { id, name: "Kiwi" }), taskByThread: (_bot: string, thread: string) => tasks.get(thread), groupByThread: (thread: string) => rooms.get(thread),
       createTask: (_bot: string, title: string, _activate: boolean, _project: undefined, openedBy: object) => { const task = { threadId: `new-${++made}`, title, openedBy }; tasks.set(task.threadId, task); return task; },

@@ -47,7 +47,7 @@ export interface InternalDemandsDeps {
   runDemand: DemandCommands["runDemand"];
   /** demands/prompt.ts, which leaves out what would mark the turn. */
   listed(who: DemandAsker): string[];
-  life: Pick<DemandLifecycle, "demandsOfTurn"> & { demands: Pick<DemandLifecycle["demands"], "get" | "threadsOf"> };
+  life: Pick<DemandLifecycle, "demandsOfTurn" | "wordsFrom"> & { demands: Pick<DemandLifecycle["demands"], "get" | "threadsOf"> };
   /** The zone of a time that names none. */
   zone(): string;
   now(): number;
@@ -117,7 +117,7 @@ export function createInternalDemandsRoutes(deps: InternalDemandsDeps) {
     if (opened.view === "outline") return recordsText("work of your group", `${opened.id}: ${[...(opened.label ? [opened.label] : []), stands(demand), ...(opened.owner ? [`with ${opened.owner.name}`] : [])].join("; ")}\nWhat it is about is not yours to read.`);
     const across = view.crosses(who, demand);
     if (across) deps.readAcross(who.thread!);
-    for (const from of life.demands.threadsOf(id)) if (from !== who.thread) deps.inherit(from, who.thread!);
+    for (const from of life.wordsFrom(id)) if (from !== who.thread) deps.inherit(from, who.thread!);
     return recordsText(across ? "work of another line of yours" : "work of yours", whole(opened, demand));
   }
 

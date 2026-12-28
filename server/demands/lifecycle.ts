@@ -475,8 +475,12 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
         return [child.answer?.text, child.evidence].filter((words) => words !== undefined && words !== "") as string[];
       });
     },
-    /** What went up for it, answered or not. */
-    raisedFor: (id: string): Demand[] => up?.childrenOf(id) ?? [],
+    /** The conversations its words were written in, also those another demand brought to it. Security: whoever is told of it
+     * has read what was read in them. */
+    wordsFrom(id: string): string[] {
+      const demand = demands.get(id);
+      return demand ? [...new Set([demand, ...(up?.quotedIn(demand) ?? [])].flatMap((one) => demands.threadsOf(one.id)))] : [];
+    },
     halt(demand: Demand, reason: DemandReason): void { attempt("halt", () => { change(demand, { status: "stalled", reason, nextCheckAt: null }, "stalled"); }); },
     /** The server never got to start their turn. */
     wakeFailed(ids: readonly string[]): void {

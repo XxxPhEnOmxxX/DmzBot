@@ -99,6 +99,12 @@ export function createMessengerContact({ db, store, lines, channelName, endSessi
       return line?.origin === "contact" ? { channel: line.source, bot: line.bot } : null;
     },
 
+    /** Where this contact talks with the bot now, if anywhere. */
+    openThread(channel: string, botId: string, contact: string): string | null {
+      const ref = refOf(channel, contact), registry = lines.registry(), line = ref === null ? null : registry?.lineAt({ bot: botId, origin: "contact", source: channel, ref });
+      return line ? registry!.sessionsOf(line.id).findLast(({ endedAt }) => endedAt === null)?.thread ?? null : null;
+    },
+
     /** Where this contact talks with the bot, opened when there is none. Throws when it cannot be: the message comes again. */
     contactThread: (channel: string, botId: string, contact: string): string => open(channel, botId, contact),
 
