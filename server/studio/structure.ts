@@ -91,6 +91,8 @@ export function readStructure(viewer: StudioViewer, deps: StructureDeps): Pick<S
       can: [
         personal ? action("move_bot", false, "personal") : action("move_bot", moves, unitId === undefined ? "bots.manage" : "manages-bot"),
         action("set_bot_servers", visible.level(bot.id) === "edit", "manages-bot"),
+        // What only who manages it may set, for the screen to open those fields: no operation has this name.
+        action("manage_bot", manages, "manages-bot"),
         action("release_resource", releases, "connectors.manage"),
         action("pause", holds("server.manage"), "server.manage"),
         ...(personal ? [] : [action("arrange", structure || answers(unitId), "org.manage")]),

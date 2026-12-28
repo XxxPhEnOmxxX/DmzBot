@@ -3,7 +3,7 @@
 // Security invariants: who writes and who answers are asked again at each delivery; a code or an invitation never
 // reaches a bot; the log never has content, an id or a name.
 import type { Attend } from "./attend.ts";
-import { createBlocks, wishOf } from "./blocks.ts";
+import { type Blocks, wishOf } from "./blocks.ts";
 import type { MessengerDb } from "./db.ts";
 import type { Incoming, IncomingMedia, Sender } from "./driver.ts";
 import { isWritten, keepsOf, keptOf, type Standing, type Written } from "./group-intake.ts";
@@ -45,18 +45,22 @@ export interface Received {
 export type Deliver = (item: Received) => Promise<void>;
 /** What the server itself says there: a code came or an invitation was opened and waits for the yes on the web, an account was linked or is someone
  * else's, there were too many tries, nobody here answers this sender, what they sent is of a kind that is not read here,
- * no bot writes to them first any more or may again, or their "stop" was taken as the answer to a question. */
-export type IntakeNotice = "stopped" | "returned" | "chosen" | "offered" | "invited" | "linked" | "taken" | "limit" | "refused" | "unsupported";
+ * the channel is of another account and waits for the yes of who was linked, no bot writes to them first any more or may again, or their "stop" was taken as the answer to a question. */
+export type IntakeNotice = "stopped" | "returned" | "chosen" | "offered" | "invited" | "again" | "linked" | "taken" | "limit" | "refused" | "unsupported";
 
 export interface IntakeDeps {
   store: Pick<MessengerDb, "db" | "transaction" | "seal" | "open" | "refOf">;
+  blocks: Pick<Blocks, "standing" | "about" | "block" | "unblock" | "seen">;
   service(channel: string): { space: string };
-  personOf(space: string, ref: string): string | null;
+  personOf(channel: string, space: string, ref: string): string | null;
   attends(conversation: { channel: string; owner: string | null }, person: string | null, text: string): Attend;
   /** An invitation or a code in the message (invites.ts). */
   brought(channel: string, sender: Sender, message: { text?: string; startToken?: string }): Brought;
   /** Whether this sender opened an invitation that its person has not said yes to. */
   waitsForYes(channel: string, sender: Sender): boolean;
+  /** Asks who this sender is linked to whether they are still they, when the channel is of another account since: "waits"
+   * when they were asked already. Null: there is nothing to ask. */
+  askAgain(channel: string, sender: Sender): "asked" | "waits" | null;
   deliver: Deliver;
   notice(conversation: string, what: IntakeNotice): void;
   /** They asked for no more messages: what is open with them ends. When it rejects, it is asked again. */
@@ -82,9 +86,9 @@ interface Entry { rows: Row[]; first: Row; text?: string; gone: boolean }
 type Next = { is: "none" } | { is: "wait"; ms: number } | { is: "ready"; entries: Entry[] };
 
 export function createIntake(deps: IntakeDeps) {
-  const { store, attends, brought, deliver, notice } = deps, { db, transaction, refOf } = store;
+  const { store, attends, brought, blocks, deliver, notice } = deps, { db, transaction, refOf } = store;
   const log = deps.log ?? ((line: string) => console.warn(line));
-  const blocks = createBlocks(store), who = createWho({ store, spaceOf: (channel) => deps.service(channel).space, personOf: deps.personOf });
+  const who = createWho({ store, spaceOf: (channel) => deps.service(channel).space, personOf: deps.personOf });
   const running = new Set<string>(), held = new Set<string>(), lately = new Map<string, number[]>();
   const stop = new AbortController();
   let cleaned = 0, untold = false;
@@ -127,9 +131,14 @@ export function createIntake(deps: IntakeDeps) {
     });
   }
 
-  const forget = (rows: readonly Row[]) => {
+  /** `along`: what is done with them, kept together with their being over. The server may stop between any two writes, and
+   * a message whose answer from the server itself was lost would never come again. */
+  const forget = (rows: readonly Row[], along?: () => void) => {
     const clear = db.prepare("UPDATE inbox SET sealed = NULL, batch = NULL WHERE number = ?");
-    transaction(() => { for (const { number } of rows) clear.run(number); });
+    transaction(() => {
+      for (const { number } of rows) clear.run(number);
+      along?.();
+    });
   };
 
   /** A change of a message that still waits goes into it; of one already delivered, it stands on its own. */
@@ -197,9 +206,10 @@ export function createIntake(deps: IntakeDeps) {
     const { news, receivedAt } = first, wish = news.is === "message" ? wishOf({ ...news, text }) : null, { asked, admin } = blocks.standing(channel, contact);
     if (wish === null || (wish === "return" && asked === null)) return false;
     if (wish === "return") {
-      blocks.unblock(channel, contact, "asked");
-      forget(rows);
-      if (!admin) notice(conversation, "returned");
+      forget(rows, () => {
+        blocks.unblock(channel, contact, "asked");
+        if (!admin) notice(conversation, "returned");
+      });
       return true;
     }
     const person = who.linkedTo(channel, news.from), meant = person === null || admin ? null : deps.meant?.(conversation, owner, person, text!) ?? null;
@@ -211,8 +221,7 @@ export function createIntake(deps: IntakeDeps) {
     const told = asked !== null && asked !== receivedAt && db.prepare("SELECT 1 FROM inbox WHERE conversation = ? AND received_at > ? AND number < ?").get(conversation, asked, first.number) === undefined;
     blocks.block(channel, contact, "asked", null, receivedAt);
     if (!admin) await deps.ended(channel, contact);
-    forget(rows);
-    if (!admin && !told) notice(conversation, "stopped");
+    forget(rows, () => { if (!admin && !told) notice(conversation, "stopped"); });
     return true;
   }
 
@@ -235,9 +244,10 @@ export function createIntake(deps: IntakeDeps) {
       const found = brought(channel, news.from, { text: entry.text, startToken: news.startToken });
       // Someone already linked has no code to send here: six digits are what they meant to say.
       if (found === null || (found.is === "limit" && who.linkedTo(channel, news.from) !== null)) { left.push(entry); continue; }
-      forget(entry.rows);
-      if (found.is === "invited") db.prepare("UPDATE contacts SET refused_at = ? WHERE id = ?").run(Date.now(), contact);
-      notice(conversation, found.is);
+      forget(entry.rows, () => {
+        if (found.is === "invited") db.prepare("UPDATE contacts SET refused_at = ? WHERE id = ?").run(Date.now(), contact);
+        notice(conversation, found.is);
+      });
     }
     const rows = entries.flatMap((entry) => entry.rows);
     const taken = entries.flatMap(({ first, gone }) => (gone && first.news.is === "message" ? first.ref : []));
@@ -247,16 +257,21 @@ export function createIntake(deps: IntakeDeps) {
     const person = who.linkedTo(channel, sender);
     // Not even as someone unknown, or who opened an invitation that is not theirs would get a turn out of it.
     const waits = person === null && deps.waitsForYes(channel, sender);
+    const again = person === null && !waits && left.length > 0 ? deps.askAgain(channel, sender) : null;
+    if (again !== null) {
+      deps.unwanted?.(conversation, left.map(({ first }) => first.ref));
+      forget(rows);
+      if (again === "asked") notice(conversation, "again");
+      return;
+    }
     const attend: Attend = waits ? { refuse: "strangers" } : attends({ channel, owner: place.owner as string | null }, person, left.map(({ text }) => text ?? "").join("\n"));
     if ("refuse" in attend) {
       if (left.length) deps.unwanted?.(conversation, left.map(({ first }) => first.ref));
-      forget(rows);
-      if (left.length) refuse(conversation, contact, waits ? "invited" : "refused");
-      return;
+      return forget(rows, () => { if (left.length) refuse(conversation, contact, waits ? "invited" : "refused"); });
     }
     const read = left.filter(({ first: { news }, text }) => !(news.is === "message" && news.unsupported !== undefined && !text && !news.media?.length && news.choice === undefined));
     if (read.length < left.length) {
-      notice(conversation, "unsupported");
+      forget(left.filter((entry) => !read.includes(entry)).flatMap((entry) => entry.rows), () => { notice(conversation, "unsupported"); });
       left.splice(0, left.length, ...read);
       if (!left.length && !changes.length) {
         lately.set(conversation, [...lately.get(conversation) ?? [], Date.now()]);
@@ -318,11 +333,11 @@ export function createIntake(deps: IntakeDeps) {
     transaction(() => {
       const id = who.conversationOf(channel, message), standing = standingOf(id);
       if (standing?.is !== "active" || !isWritten(message)) return;
-      const space = deps.service(channel).space, has = (sql: string, ...values: string[]) => db.prepare(sql).get(...values) !== undefined;
+      const { asked, admin } = blocks.about(channel, refOf(deps.service(channel).space, message.from.id), message.from.phone), has = (sql: string, ...values: string[]) => db.prepare(sql).get(...values) !== undefined;
       const keep = keepsOf(standing, message, {
         // Redundant on purpose: `keyOf` is already of this conversation, so it and the condition on it cover each other.
         answersBot: message.is === "message" && message.replyTo !== undefined && has("SELECT 1 FROM outbox WHERE conversation = ? AND sent_ref = ?", id, keyOf(id, message.replyTo)),
-        blocked: has("SELECT 1 FROM blocks WHERE channel = ? AND ref = ?", channel, refOf(space, message.from.id)),
+        blocked: asked !== null || admin,
         known: message.is !== "message" && has("SELECT 1 FROM inbox WHERE conversation = ? AND ref = ?", id, keyOf(id, message.of)),
       });
       if (keep !== "nothing") add(id, message, { ...keptOf(message, keep), missed, keep });
@@ -342,6 +357,7 @@ export function createIntake(deps: IntakeDeps) {
       if (!isWritten(message) || (message.is === "message" && message.ownNumber)) return;
       const conversation = transaction(() => {
         const id = who.conversationOf(channel, message);
+        blocks.seen(channel, String(db.prepare("SELECT contact FROM conversations WHERE id = ?").get(id)!.contact));
         return add(id, message, { ...message, missed }) ? id : null;
       });
       if (conversation !== null) wake(conversation);

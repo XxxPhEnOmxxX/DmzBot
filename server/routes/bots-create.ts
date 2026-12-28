@@ -172,7 +172,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       if (limits) {
         const asked = Object(body.settings) as Record<string, unknown>, less = onlyNarrows(asked, limits);
         const more = ASKED_CLOSED.find((field) => asked[field] !== undefined && asked[field] !== null && !less.has(field));
-        if (more) return json(res, 403, { error: `forbidden: "${more}" is an admin's to set` });
+        if (more) return json(res, 403, userError("serverError.bot.moreThanDefault", { field: more }));
       }
       if (body.preset !== undefined && (typeof body.preset !== "string" || !/^[\w-]{1,64}$/.test(body.preset))) {
         return json(res, 400, { error: "preset must be a preset id from New bot" });

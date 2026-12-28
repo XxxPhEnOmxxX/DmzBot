@@ -62,6 +62,12 @@ export function createMessengerContact({ db, store, lines, channelName, endSessi
       return line?.origin === "contact" ? { channel: line.source, bot: line.bot } : null;
     },
 
+    /** Where this contact talks with the bot now, if anywhere. */
+    openThread(channel: string, botId: string, contact: string): string | null {
+      const ref = refOf(channel, contact), registry = lines.registry(), line = ref === null ? null : registry?.lineAt({ bot: botId, origin: "contact", source: channel, ref });
+      return line ? registry!.sessionsOf(line.id).findLast(({ endedAt }) => endedAt === null)?.thread ?? null : null;
+    },
+
     /** Where this contact talks with the bot, opened when there is none. Throws when it cannot be: the message comes again. */
     contactThread(channel: string, botId: string, contact: string): string {
       const registry = lines.registry();
@@ -84,6 +90,10 @@ export function createMessengerContact({ db, store, lines, channelName, endSessi
       if (!task) throw new Error("The conversation of this contact could not be opened.");
       return task.threadId;
     },
+
+    /** Whether something they wrote was not given to the bot yet, or something for them has not left. */
+    waits: ({ source, ref }: { source: string; ref: string | null }): boolean => db.prepare(`SELECT 1 FROM conversations WHERE contact IN (SELECT id FROM contacts WHERE channel = ? AND ref = ?) AND (
+      EXISTS (SELECT 1 FROM inbox WHERE inbox.conversation = conversations.id AND sealed IS NOT NULL) OR EXISTS (SELECT 1 FROM outbox WHERE outbox.conversation = conversations.id AND state IN ('waiting', 'sending')))`).get(source, ref) !== undefined,
 
     /** Ends what is open with this contact in every bot of the channel. Rejects when one did not end, the others having ended. */
     async end(channel: string, contact: string, person: string | null): Promise<void> {

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { openMessengers } from "../messengers/db.ts";
 import type { TaskRecord } from "../store.ts";
 import { openWorkLines, type WorkLines } from "../work-lines/lines.ts";
 import { createMessengerContact } from "./messenger-contact.ts";
@@ -56,6 +57,24 @@ beforeEach(() => {
 afterEach(() => { lines.close(); rmSync(dir, { recursive: true, force: true }); });
 
 describe("a contact's conversation", () => {
+  it("waits while something they wrote was not given to the bot, or something for them has not left", () => {
+    const store = openMessengers(dir), { db } = store, at = { source: "office", ref: LIA };
+    try {
+      db.exec(`INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES ('lia', 'office', '${LIA}', x'00', 1, 1), ('rui', 'office', '${RUI}', x'00', 1, 1);
+        INSERT INTO conversations (id, channel, ref, kind, contact, sealed, last_at) VALUES ('c', 'office', '${LIA}', 'direct', 'lia', x'00', 1);
+        INSERT INTO inbox (conversation, ref, at, received_at, sealed) VALUES ('c', '${LIA}', 1, 1, x'00')`);
+      const { waits } = createMessengerContact({ db } as never);
+      expect([waits(at), waits({ ...at, ref: RUI }), waits({ ...at, source: "shop" })]).toEqual([true, false, false]);
+      db.exec("UPDATE inbox SET sealed = NULL");
+      expect(waits(at)).toBe(false);
+      db.exec("INSERT INTO outbox (id, conversation, purpose, state, created_at, due_at) VALUES ('o', 'c', 'reply', 'waiting', 1, 1)");
+      for (const [state, still] of [["waiting", true], ["sending", true], ["sent", false], ["failed", false]] as const) {
+        db.exec(`UPDATE outbox SET state = '${state}'`);
+        expect(waits(at), state).toBe(still);
+      }
+    } finally { store.close(); }
+  });
+
   it("is one for each contact, bot and channel, and the same at every message", () => {
     const talk = contacts.contactThread("office", "a", "lia");
     expect(contacts.contactThread("office", "a", "lia")).toBe(talk);
@@ -84,6 +103,17 @@ describe("a contact's conversation", () => {
     const third = contacts.contactThread("office", "a", "lia");
     expect(new Set([first, second, third]).size).toBe(3);
     expect(lines.lineOfThread(third)!.id).toBe(lines.lineOfThread(first)!.id);
+  });
+
+  it("is found without being opened, while its session goes on", () => {
+    const now = () => contacts.openThread("office", "a", "lia");
+    expect([now(), contacts.openThread("office", "a", "nobody"), tasks.length]).toEqual([null, null, 0]);
+    const talk = contacts.contactThread("office", "a", "lia");
+    expect([now(), contacts.openThread("office", "b", "lia"), contacts.openThread("office", "a", "rui")]).toEqual([talk, null, null]);
+    lines.endSession(talk, "done");
+    expect(now()).toBeNull();
+    readable = false;
+    expect(now()).toBeNull();
   });
 
   it("goes on in the one it had made when the server stopped halfway", () => {

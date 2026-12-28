@@ -14,7 +14,7 @@ const refuse = (code: MessengerRefusal) => () => { throw new MessengerError(code
 function fixture(more: Partial<MyMessengersRouteDeps> = {}) {
   const deps: MyMessengersRouteDeps = {
     of: vi.fn(() => ({ linked: [], codes: [], channels: [] })), startCode: vi.fn(() => ({ id: "k1", code: "123456", link: null, until: 9 })),
-    confirmCode: vi.fn(async () => ({ is: "linked" as const, id: "l1" })), unbind: vi.fn(), refuseCode: vi.fn(),
+    confirmCode: vi.fn(async () => ({ is: "linked" as const, id: "l1" })), accountOf: vi.fn(() => null), blocks: { about: vi.fn(() => ({ asked: null, admin: false })), back: vi.fn(() => true) }, unbind: vi.fn(), refuseCode: vi.fn(),
     sensitive: vi.fn(() => ({ status: "ok" as const, personId: "p_lia" })), ...more,
   };
   const route = createMyMessengersRoutes(deps);
@@ -45,6 +45,20 @@ describe("/api/me/messengers", () => {
     expect(vi.mocked(deps.unbind).mock.calls).toEqual([["p_lia", "l1"]]);
   });
 
+  it("says where the person asked for no more messages, and takes it back there for them alone", async () => {
+    const back = vi.fn(() => true), line = { name: "Lia", how: "code" as const, at: 1, channels: ["Desk", "Press"] };
+    const { call } = fixture({
+      of: () => ({ linked: [{ id: "l1", ...line }], codes: [], channels: [] }), accountOf: (person, id) => (person === "p_lia" && id === "l1" ? { ref: "r1", phone: "55", channels: ["c1", "c2"] } : null),
+      blocks: { about: (channel, ref, phone) => ({ asked: channel === "c2" && ref === "r1" && phone === "55" ? 7 : null, admin: true }), back },
+    });
+    expect((await call("GET")).body).toEqual({ linked: [{ id: "l1", ...line, stopped: ["c2"] }], codes: [], channels: [] });
+    expect(await call("POST", "/l1/return", { channel: "c2" })).toMatchObject({ status: 200 });
+    expect(back.mock.calls).toEqual([["c2", "r1", "55"]]);
+    for (const [path, body, auth] of [["/l2/return", { channel: "c2" }, LIA], ["/l1/return", { channel: "c9" }, LIA], ["/l1/return", { channel: "c2" }, as("p_bo")]] as const) expect((await call("POST", path, body, auth)).status).toBe(404);
+    expect((await call("POST", "/l1/return", {})).status).toBe(400);
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
   it("asks for the code sent by e-mail when the address was never proven", async () => {
     const { call } = fixture({ confirmCode: async () => ({ is: "email", until: 5 }) });
     expect(await call("POST", "/codes/k1/confirm", {})).toMatchObject({ status: 409, body: { needs: "email", until: 5, errorKey: "serverError.messengers.emailFirst" } });
@@ -52,10 +66,10 @@ describe("/api/me/messengers", () => {
 
   it("refuses a script token and a bot's turn", async () => {
     const { call, deps } = fixture();
-    for (const auth of [as("p_lia", true), { kind: "turn" } satisfies RequestAuth]) for (const [method, path] of [["GET", ""], ["POST", "/codes"], ["POST", "/codes/k1/confirm"], ["DELETE", "/l1"], ["DELETE", "/codes/k1"]] as const) {
+    for (const auth of [as("p_lia", true), { kind: "turn" } satisfies RequestAuth]) for (const [method, path] of [["GET", ""], ["POST", "/codes"], ["POST", "/codes/k1/confirm"], ["DELETE", "/l1"], ["DELETE", "/codes/k1"], ["POST", "/l1/return"]] as const) {
       expect((await call(method, path, { channel: "c1" }, auth)).status).toBe(403);
     }
-    for (const one of Object.values(deps)) expect(one).not.toHaveBeenCalled();
+    for (const one of [...Object.values(deps), ...Object.values(deps.blocks)].filter((dep) => typeof dep === "function")) expect(one).not.toHaveBeenCalled();
   });
 
   it("asks who is at the keyboard again before a code and before the yes, and not to look or to undo", async () => {

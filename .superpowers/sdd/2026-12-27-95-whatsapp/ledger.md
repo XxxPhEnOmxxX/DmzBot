@@ -6,7 +6,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 | --- | --- |
 | P0a | feito nesta branch: testes vermelhos antes; quatro proteções retiradas uma a uma, e os testes pegaram todas |
 | P0b | feito nesta branch: testes vermelhos antes; cinco proteções retiradas uma a uma, e os testes pegaram todas |
-| P0c | espera P8 e P10 da 84 na `main` |
+| P0c | feito nesta branch: testes vermelhos antes; dez proteções retiradas uma a uma, e os testes pegaram todas |
 | P1 | feito nesta branch: a prova de queda sustentou o desenho (abaixo) |
 | P2 | a fazer |
 | P3 | feito nesta branch, antes do P1: testes vermelhos antes; doze proteções retiradas, todas pegas (uma só depois de o teste ganhar a virada do dia) |
@@ -27,6 +27,15 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 - Ruling (P0b, A3): `limited` dura até a conexão dizer `on` sem ele; o núcleo não o encerra pela data. O P3 e o P4 têm de avisar o fim.
 - `operations.ts` e `notices.ts` não mudaram: o aviso é do administrador (`messenger-outage.ts`), e o estado já sai por `stateOf`. A exec-84a mexe nesses dois no P8.
 - Falta para a 87: a tela do canal mostrar “limitado” e a data de fim.
+- Ruling (P0c, A6): `gate.ts`, `who.ts` e `outbox.ts` mudaram, embora o plano dissesse que `gate.ts` não. A reconfirmação vale por canal, e só ali se sabe de qual canal se fala; `personOf` passou a receber o canal. Combinado com a exec-95. Custo se errado: junção com P3 da 97 e P5 da 96.
+- Ruling (P0c): `operations.ts`, `route-permissions.ts` e `my-messengers.ts` não mudaram. O sim e o não usam as rotas do convite (`/api/me/messengers/codes/:id`), com `how: "again"`.
+- Ruling (P0c, A6): o canal guarda um caderno por conta que já teve, selado. Ir a outro número e voltar devolve o ritmo antigo. Custo se errado: poucos bytes por conta.
+- Ruling (P0c, L11): sair do número A, passar por B e voltar a A são duas trocas, e as pessoas reconfirmam em cada uma. “Voltar ao mesmo número não é troca” vale para parear de novo sem outro no meio. Custo se errado: uma confirmação a mais.
+- Ruling (P0c): o pedido vale 24 horas, como o convite aberto. Vencido, a próxima mensagem pede de novo. Vínculo refeito à mão por administrador não confirma pela pessoa.
+- Ruling (P0c): enquanto não confirma, a mensagem da pessoa não é guardada; o aviso pede para mandar de novo. “Parar” segue funcionando.
+- A primeira conta que o canal diz ter não é troca: canal ligado antes desta mudança não pede nada a ninguém.
+- P1/P4: a conexão chama `account` antes de `open` resolver, uma vez por abertura, sempre com o mesmo id; a bateria comum cobra.
+- Falta para a 87: a tela de perfil dos mensageiros, que mostra convites e confirmações. Até ela existir, o sim só se dá pela rota.
 - P1, rede (feita antes da biblioteca, a pedido do Chefe): `whatsapp-qr-net.ts`, testes vermelhos antes; dez proteções retiradas uma a uma, e os testes pegaram todas.
 - Achado (P1): o Baileys recebe o agente em **três** opções: `agent` (WebSocket), `fetchAgent` (arquivos e sincronização) e, desde a 7.3.0, `options.agent` (o resto). A linha própria passa o mesmo agente nas três; faltando uma, há saída sem conferência.
 - Ruling (P1, rede): só a porta 443, e consulta de nome desistida em 10 s. O Node só encerra um pedido cancelado quando o agente responde. Custo se errado: rede muito lenta cai e religa.

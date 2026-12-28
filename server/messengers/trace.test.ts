@@ -30,3 +30,29 @@ it("says which channel a message came by, and nothing of one it does not know", 
   const { channelOf } = createTrace(store);
   expect([channelOf(store.refOf("m", "1")), channelOf(store.refOf("m", "2"))]).toEqual(["c", null]);
 });
+
+it("says whether the bot said anything there from a moment on, and not the server for itself", () => {
+  const add = store.db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, created_at, due_at) VALUES (?, 'v', 'notice', ?, ?, 1)");
+  add.run("1", null, 9);
+  add.run("2", "b", 5);
+  const { saidSince } = createTrace(store);
+  expect([saidSince("v", 5), saidSince("v", 6), saidSince("other", 1)]).toEqual([true, false, false]);
+});
+
+it("knows who wrote in the day before the server stopped, however long ago that is: the last first, and only directly to a bot", () => {
+  const DAY = 86_400_000, STOP = 10 * DAY;
+  const wrote = (id: string, at: number, kind = "direct", owner: string | null = "b") => {
+    if (kind === "direct") store.db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES (?, 'c', ?, x'00', 1, 1)").run(`k-${id}`, store.refOf("c", id));
+    store.db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed, owner, last_at) VALUES (?, 'c', ?, ?, ?, x'00', ?, 1)").run(id, store.refOf("c", id), kind, kind === "direct" ? `k-${id}` : null, owner);
+    for (const when of [1, at]) store.db.prepare("INSERT INTO inbox (conversation, ref, at, received_at) VALUES (?, ?, 1, ?)").run(id, store.refOf(id, String(when)), when);
+  };
+  const { lately } = createTrace(store);
+  expect(lately()).toEqual([]);
+  wrote("early", STOP - DAY);
+  wrote("last", STOP - 5);
+  wrote("before", STOP - DAY - 1);
+  wrote("group", STOP - 1, "group");
+  wrote("nobodys", STOP - 1, "direct", null);
+  store.db.prepare("INSERT INTO outbox (id, conversation, purpose, created_at, due_at) VALUES ('o', 'last', 'reply', ?, 1)").run(STOP);
+  expect(lately()).toEqual([{ conversation: "last", channel: "c", contact: "k-last", bot: "b" }, { conversation: "early", channel: "c", contact: "k-early", bot: "b" }]);
+});

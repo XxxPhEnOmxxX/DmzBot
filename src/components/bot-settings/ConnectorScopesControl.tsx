@@ -1,12 +1,12 @@
 // What a bot may do in each connected app, and in which accounts.
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { Switch } from "../SettingsPrimitives";
+import { AppAccounts, AppLevel } from "./AppLimits";
 import { withAppOff, withAppOn, type ConnectorScope, type ConnectorScopes } from "../../../shared/connector-scopes";
 import { companyAccounts, type ConnectorAccount } from "@/lib/connector-status";
-import { accountsGone, accountsGoneText } from "@/lib/bot-app-access";
+import { accountsGone, accountsGoneText, appBefore } from "@/lib/bot-app-access";
 
-export function ConnectorScopesControl({ name, connectedSlugs, hidden = [], labels = {}, accounts = {}, scopes, onChange }: {
+export function ConnectorScopesControl({ name, connectedSlugs, hidden = [], labels = {}, accounts = {}, eachPersons = [], scopes, onChange }: {
   /** the bot's name */
   name: string;
   connectedSlugs: string[];
@@ -16,16 +16,20 @@ export function ConnectorScopesControl({ name, connectedSlugs, hidden = [], labe
   labels?: Record<string, string>;
   /** each app's connected accounts; an app with two or more can be limited to some of them */
   accounts?: Record<string, ConnectorAccount[]>;
+  /** Apps each person connects with their own account, so there is none of the company's to pick. */
+  eachPersons?: string[];
   scopes: ConnectorScopes | undefined;
   onChange: (scopes: ConnectorScopes | null) => void;
 }) {
   const limited = scopes !== undefined;
   const slugs = [...new Set([...connectedSlugs, ...Object.keys(scopes?.apps ?? {})])].filter((slug) => !hidden.includes(slug)).sort();
-  // Off keeps what the app had, and on again has its accounts back at the level pressed.
+  // Off keeps what the app had, and on again has its accounts back at the level pressed. With nothing kept, it is on in no
+  // account until somebody picks: never in all of them unseen.
   const setScope = (slug: string, scope: ConnectorScope | null) => {
     if (!scope) return onChange(withAppOff(scopes, [], slug));
+    const unknown = !scopes?.apps[slug] && !appBefore({ connectorScopes: scopes }, slug) && Boolean(accounts[slug]?.length) && !eachPersons.includes(slug);
     const on = scopes?.apps[slug] ? scopes : withAppOn(scopes ?? { apps: {} }, slug);
-    onChange({ ...on, apps: { ...on.apps, [slug]: scope } });
+    onChange({ ...on, apps: { ...on.apps, [slug]: scope }, ...(unknown ? { accounts: { ...on.accounts, [slug]: [] } } : {}) });
   };
   // No limit means every account, also ones connected later; once a box is changed the ticked ids stay a limit, so a
   // later account is allowed only when it is ticked too. Ids no longer connected are dropped.
@@ -46,22 +50,9 @@ export function ConnectorScopesControl({ name, connectedSlugs, hidden = [], labe
       {!slugs.length && <div className="px-3 py-2 text-[12px] text-ink-secondary">{t("botAccess.scopes.empty")}</div>}
       {slugs.map((slug) => <div key={slug} className="flex flex-wrap items-center justify-between gap-3 px-3 py-1.5">
         <span className="min-w-0 text-[13px] text-ink">{labels[slug] ?? slug}{!connectedSlugs.includes(slug) && <span className="ml-2 text-[11px] text-ink-secondary">{t("botAccess.scopes.notConnected")}</span>}</span>
-        <div className="flex shrink-0 gap-0.5 rounded-md bg-card p-0.5" role="group" aria-label={t("botAccess.scopes.accessLabel", { app: slug })}>
-          {([[null, t("botAccess.scopes.off"), t("botAccess.scopes.offHint")], ["read", t("botAccess.scopes.read"), t("botAccess.scopes.readHint")], ["write", t("botAccess.scopes.readWrite"), t("botAccess.scopes.readWriteHint")]] as const).map(([value, label, hint]) =>
-            <button key={label} type="button" title={hint} aria-pressed={(scopes?.apps[slug] ?? null) === value} onClick={() => setScope(slug, value)}
-              className={cn("rounded px-2 py-0.5 text-[12px] font-medium", (scopes?.apps[slug] ?? null) === value ? "bg-raised text-ink" : "text-ink-secondary hover:text-ink")}>{label}</button>)}
-        </div>
+        <AppLevel app={slug} value={scopes?.apps[slug] ?? null} onChange={(level) => setScope(slug, level)} />
         {scopes?.apps[slug] && ((accounts[slug]?.length ?? 0) > 1 || scopes.accounts?.[slug]) && <fieldset className="flex w-full flex-wrap items-center gap-x-3 gap-y-1">
-          <legend className="sr-only">{t("botAccess.scopes.accountsLabel")}</legend>
-          <span aria-hidden className="text-[12px] text-ink-secondary">{t("botAccess.scopes.accountsLabel")}</span>
-          {(accounts[slug] ?? []).map((account) => {
-            const allowed = allowedIds(slug);
-            const on = allowed.includes(account.id);
-            return <label key={account.id} className="flex items-center gap-1.5 text-[12px] text-ink">
-              <input type="checkbox" checked={on} disabled={on && allowed.length === 1} onChange={(event) => setAccount(slug, account.id, event.target.checked)} />
-              {account.alias ?? account.id}
-            </label>;
-          })}
+          <AppAccounts accounts={accounts[slug] ?? []} allowed={allowedIds(slug)} onChange={(id, on) => setAccount(slug, id, on)} />
           {accountsGone({ connectorScopes: scopes }, slug, companyAccounts({ connected: true, accounts: accounts[slug] })) && <p className="w-full text-[12px] text-ink-secondary">{t(accountsGoneText({ connectorScopes: scopes }, slug), { name })}</p>}
         </fieldset>}
       </div>)}

@@ -266,8 +266,9 @@ A tabela da 95 (seção 9) deixou três casos “em parte”. Aqui eles avançam
 | --- | --- |
 | reiniciar, trocar o bot, mudar a ligação | o pedido é do contato no canal, não do bot |
 | o canal é removido e outro é criado, ou a empresa tem outro número | o pedido fica no nível da organização e do serviço |
-| o contato é apagado | fica a marca embaralhada (U4) |
-| o identificador da pessoa muda | a marca é dupla: identificador e telefone, quando conhecido. Número que mudou de dono pode ficar bloqueado para a pessoa nova; escrever “voltar” resolve |
+| o contato é apagado | fica a marca embaralhada (U4), também a do telefone, gravada quando a pessoa pede |
+| o identificador da pessoa muda | a marca é dupla: identificador e telefone, quando conhecido. Número que mudou de dono pode ficar bloqueado para a pessoa nova; escrever “voltar” resolve, e solta só o número: quem tinha pedido antes continua sem receber |
+| o pedido é de antes desta versão | vale no canal onde foi feito, e passa a valer em todos quando a pessoa volta a escrever ali |
 | uma cópia de segurança antiga é restaurada | inícios de automação e do próprio bot ficam segurados até alguém conferir (E14). Quem deixa a marca é o script de restauração; cópia feita à mão, por fora dele, não é percebida. A ordem de uma pessoa continua, com o sim avisando que a cópia pode ser antiga |
 | o banco ou a chave se perde | o módulo não abre (84). Nada sai |
 | não dá para saber | não sai |

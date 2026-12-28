@@ -27,6 +27,7 @@ const ALLOWED: Record<string, string> = {
   'changed: "initiative"': "a word of ours",
   'reason: "responsible"': "a word of ours",
   "how": "a word of ours: how the person was linked",
+  'how: "again"': "a word of ours: the person said again that an account is theirs",
   "kind": "a word of ours: the service",
   "kind: at.kind": "the same",
   'permissions: permissions.join(", ")': "words of ours",
@@ -34,6 +35,7 @@ const ALLOWED: Record<string, string> = {
   'changed: changed.join(", ")': "words of ours: the names of what changed",
   'changed: ["connection", ...(same(settings, at.settings) ? [] : ["settings"]), ...(at.on ? [] : ["on"])].join(", ")': "words of ours",
   'changed: "on"': "a word of ours",
+  '...(idleHours === link.idleHours ? {} : { idleHours: idleHours ?? "default" })': "a number of hours the administrator chose, or a word of ours",
   'reason: "policy"': "a word of ours",
   'to: typeof next === "string" ? next : next.only.join(", ")': "the company's policy: a word of ours, or ids of people",
 };

@@ -57,7 +57,8 @@ function fixture({ language }: { language?: string } = {}) {
   const personal = () => messengers.add(lia, { kind: "simulated", name: "Mine", place: { at: "bot", id: "of-lia" } });
   const stored = () => ["messenger_channels", "messenger_links", "org_changes", "audit", "settings"].map((table) => JSON.stringify(db.prepare(`SELECT * FROM ${table}`).all()));
   const only = () => messengers.channels()[0]!;
-  return { db, admin, lia, boss, member, messengers, service, yes, shared, personal, stored, only, hidden, owners, disconnect, changed };
+  const secondBoss = () => { const { id } = activePerson(db, "second@acme.test", "admin"); ids.set(personKeyOf(id), id); return caller(id); };
+  return { db, admin, lia, boss, member, secondBoss, messengers, service, yes, shared, personal, stored, only, hidden, owners, disconnect, changed };
 }
 const refused = async (work: Promise<unknown>) => {
   try { await work; } catch (error) { if (error instanceof StudioRefusal) return { status: error.status, code: error.code, preview: error.preview }; throw error; }
@@ -205,14 +206,49 @@ describe("a link", () => {
     expect(await refused(service.preview(boss, [{ op: "change_link", channel: id, revision: 1, link, permissions: ["media"] }]))).toMatchObject({ status: 400, code: "permission" });
   });
 
+  it("does not open the channel to strangers by the undo of who was not shown the mandate", async () => {
+    const { service, boss, secondBoss, admin, shared, messengers } = fixture(), { id } = shared(), link = messengers.linksOf(id)[0]!.id;
+    messengers.changeLink(admin, id, 1, link, { strangers: true, mandate: MANDATE });
+    const { change } = await service.apply(boss, [{ op: "change_link", channel: id, revision: 2, link, strangers: false }]);
+    expect(await refused(service.undo(secondBoss(), change!))).toMatchObject({ status: 409, code: "not-undoable" });
+    expect(messengers.linksOf(id)[0]).toMatchObject({ strangers: false });
+    await service.undo(boss, change!);
+    expect(messengers.linksOf(id)[0]).toMatchObject({ strangers: true, mandate: MANDATE });
+  });
+
   it("comes back whole when unlinking is undone: permissions, strangers, mandate and default", async () => {
     const { service, boss, admin, shared, messengers, yes } = fixture(), { id } = shared(), first = messengers.linksOf(id)[0]!.id;
-    messengers.changeLink(admin, id, 1, first, { permissions: ["reply-direct", "media"], strangers: true, mandate: MANDATE });
+    messengers.changeLink(admin, id, 1, first, { permissions: ["reply-direct", "media"], strangers: true, mandate: MANDATE, idleHours: "never" });
     const heir = messengers.link(admin, id, 2, { bot: "deliveries" }).id;
     const done = await yes(boss, { op: "unlink_bot", channel: id, revision: 3, link: first, heir });
     expect(messengers.linksOf(id)).toMatchObject([{ id: heir, default: true }]);
     await service.undo(boss, done.change!);
-    expect(messengers.linksOf(id).find(({ to }) => "bot" in to && to.bot === "quotes")).toMatchObject({ permissions: ["reply-direct", "media"], strangers: true, mandate: MANDATE, mandateBy: admin, default: true });
+    expect(messengers.linksOf(id).find(({ to }) => "bot" in to && to.bot === "quotes")).toMatchObject({ permissions: ["reply-direct", "media"], strangers: true, mandate: MANDATE, mandateBy: admin, default: true, idleHours: "never" });
+  });
+
+  it("changes when its quiet conversations end with no yes, in words, and is undone", async () => {
+    const { service, boss, shared, messengers } = fixture(), { id } = shared(), link = messengers.linksOf(id)[0]!.id;
+    const change = (revision: number, idleHours: unknown) => ({ op: "change_link", channel: id, revision, link, idleHours });
+    for (const [idleHours, words] of [[24, "24 hours"], ["never", "never"], [null, "168 hours"]] as const) {
+      const { lines, confirm } = await service.preview(boss, [change(1, idleHours === null ? 1 : idleHours)]);
+      expect([confirm, lines.length]).toEqual([false, 1]);
+      if (idleHours !== null) expect(lines[0]).toContain(words);
+    }
+    const done = await service.apply(boss, [change(1, 24)]);
+    expect((await service.preview(boss, [change(2, null)])).lines[0]).toContain("168 hours");
+    expect(messengers.linksOf(id)[0]).toMatchObject({ idleHours: 24 });
+    await service.undo(boss, done.change!);
+    expect(messengers.linksOf(id)[0]).toMatchObject({ idleHours: null });
+    await expect(service.preview(boss, [change(3, 0)])).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("is made with its time, which its record keeps, and undoing takes it away", async () => {
+    const { service, boss, shared, messengers, db } = fixture(), { id } = shared();
+    const done = await service.apply(boss, [{ op: "link_bot", channel: id, revision: 1, to: { bot: "deliveries" }, idleHours: 24 }]);
+    expect(messengers.linkFor(id, "deliveries")).toMatchObject({ idleHours: 24 });
+    expect(JSON.parse(String(db.prepare("SELECT operations FROM org_changes WHERE id = ?").get(done.change)!.operations))).toMatchObject([{ op: "link_bot", idleHours: 24 }]);
+    await service.undo(boss, done.change!);
+    expect(messengers.linkFor(id, "deliveries")).toBeNull();
   });
 
   it("asks a yes to go when its bot has conversations there", async () => {

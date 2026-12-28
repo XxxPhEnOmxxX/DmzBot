@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { createBlocks } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
 import type { Incoming } from "./driver.ts";
 import { createSimulated, type SimulatedNews } from "./drivers/simulated.ts";
@@ -20,17 +21,17 @@ const GROUP = { id: "group-775533", kind: "group" as const, name: "Night shift" 
 const active = (mode: "called" | "follows" | "acts"): Standing => ({ is: "active", mode, bots: ["orders"], readsSince: 1 });
 
 async function fixture(standing?: () => Standing | null) {
-  const dir = mkdtempSync(join(tmpdir(), "dmz-group-")), store = openMessengers(dir), driver = createSimulated();
+  const dir = mkdtempSync(join(tmpdir(), "dmz-group-")), store = openMessengers(dir), blocks = createBlocks(store, () => "org/one"), driver = createSimulated();
   const delivered: Received[] = [], notices: string[] = [], logged: string[] = [], handed = vi.fn();
   for (const way of ["log", "warn", "error"] as const) vi.spyOn(console, way).mockImplementation((...said) => { logged.push(said.map(String).join(" ")); });
   const intake = createIntake({
-    store, service: () => ({ space: "one" }), personOf: () => null, attends: () => ({ bot: "orders", link: "l1", by: "default", as: "contact" }), brought: () => null, waitsForYes: () => false, ended: async () => {},
+    store, blocks, service: () => ({ space: "one" }), personOf: () => null, attends: () => ({ bot: "orders", link: "l1", by: "default", as: "contact" }), brought: () => null, waitsForYes: () => false, askAgain: () => null, ended: async () => {},
     deliver: async (item) => { delivered.push(item); }, notice: (_conversation, what) => { notices.push(what); }, ...(standing ? { groups: { standing } } : {}),
   });
   const channel = { id: "c", kind: "simulated", settings: {}, on: true };
   const supervisor = createSupervisor({
     store, channels: { channel: () => channel, channels: () => [channel], mayManage: () => true }, driverOf: () => driver,
-    receive: async (id, message: Incoming, how) => { await intake.receive(id, message, how); handed(message.id); }, mayResend: () => false, out: () => {}, over: () => {},
+    receive: async (id, message: Incoming, how) => { await intake.receive(id, message, how); handed(message.id); }, mayResend: () => false, out: () => {}, over: () => {}, accountChanged: () => {},
   });
   ends.push(async () => { intake.close(); await supervisor.stop(); store.close(); rmSync(dir, { recursive: true, force: true }); });
   supervisor.start();
@@ -94,9 +95,9 @@ describe("a group nobody let the bot into", () => {
     openMessengers(dir).close();
     const at = (file: string) => JSON.stringify(new URL(file, import.meta.url).href);
     const child = spawn(process.execPath, ["--input-type=module", "-e", `
-      const { openMessengers } = await import(${at("./db.ts")}), { createIntake } = await import(${at("./intake.ts")});
-      const intake = createIntake({ store: openMessengers(process.argv[1]), service: () => ({ space: "one" }), personOf: () => null, attends: () => ({ refuse: "strangers" }), brought: () => null,
-        waitsForYes: () => false, ended: async () => {}, deliver: async () => {}, notice: () => {}, groups: { standing: () => process.kill(process.pid, "SIGKILL") } });
+      const { openMessengers } = await import(${at("./db.ts")}), { createIntake } = await import(${at("./intake.ts")}), { createBlocks } = await import(${at("./blocks.ts")});
+      const store = openMessengers(process.argv[1]), intake = createIntake({ store, blocks: createBlocks(store, () => "org/one"), service: () => ({ space: "one" }), personOf: () => null, attends: () => ({ refuse: "strangers" }), brought: () => null,
+        waitsForYes: () => false, askAgain: () => null, ended: async () => {}, deliver: async () => {}, notice: () => {}, groups: { standing: () => process.kill(process.pid, "SIGKILL") } });
       await intake.receive("c", { is: "message", id: "m", at: 5, conversation: ${JSON.stringify(GROUP)}, from: ${JSON.stringify(EVE)}, text: "the planted line", forwarded: false, mentioned: true, ownNumber: false });
     `, dir], { stdio: "ignore" });
     expect(await new Promise((resolve) => child.on("exit", (_code, signal) => resolve(signal)))).toBe("SIGKILL");
@@ -142,9 +143,10 @@ describe("a group the bot is in", () => {
   });
 
   it("keeps nothing of who is blocked in the channel, by whoever asked for it", async () => {
-    for (const why of ["asked", "admin"]) {
+    for (const why of ["asked", "admin"] as const) {
       const box = await fixture(() => active("acts"));
-      box.store.db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES ('c', ?, ?, NULL, 1)").run(box.store.refOf("one", EVE.id), why);
+      if (why === "admin") box.store.db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES ('c', ?, 'admin', NULL, 1)").run(box.store.refOf("one", EVE.id));
+      else box.store.db.prepare("INSERT INTO stops (scope, ref, at) VALUES ('org/one', ?, 1)").run(box.store.refOf("one", EVE.id));
       await box.writes({ text: "the planted line", mentioned: true });
       await box.writes({ text: "from another", from: { id: "someone" } });
       expect(box.kept()).toMatchObject([{ text: "from another" }]);

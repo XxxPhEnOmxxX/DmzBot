@@ -9,7 +9,8 @@ export interface WhoDeps {
   store: Pick<MessengerDb, "db" | "seal" | "open" | "refOf">;
   /** The space where the ids of a channel's people are theirs alone. */
   spaceOf(channel: string): string;
-  personOf(space: string, ref: string): string | null;
+  /** Who it speaks for on the channel now. */
+  personOf(channel: string, space: string, ref: string): string | null;
 }
 /** A member of a group: their number there, which tells apart two who show the same name. */
 export interface GroupMember { label: number; name: string | null }
@@ -25,7 +26,7 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
     const ref = refOf(spaceOf(channel), sender.id);
     const had = db.prepare("SELECT id FROM contacts WHERE channel = ? AND ref = ?").get(channel, ref)?.id as string | undefined, id = had ?? randomUUID();
     const sealed = sealSender(store, "contact", id, sender);
-    if (had) db.prepare("UPDATE contacts SET sealed = ?, last_at = max(last_at, ?) WHERE id = ?").run(sealed, at, id);
+    if (had) db.prepare("UPDATE contacts SET sealed = ?, last_at = max(ifnull(last_at, 0), ?) WHERE id = ?").run(sealed, at, id);
     else db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES (?, ?, ?, ?, ?, ?)").run(id, channel, ref, sealed, at, at);
     return id;
   }
@@ -41,13 +42,13 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
     const { kind, name } = conversation, ref = refOf(`conversation/${channel}`, conversation.id), group = kind === "group" ? groupBy(channel, ref) : null;
     if (group && group.by !== ref) {
       // What comes late by an id it had says nothing of the one it has.
-      db.prepare("UPDATE conversations SET last_at = max(last_at, ?) WHERE id = ?").run(at, group.id);
+      db.prepare("UPDATE conversations SET last_at = max(ifnull(last_at, 0), ?) WHERE id = ?").run(at, group.id);
       return group.id;
     }
     const had = group?.id ?? db.prepare("SELECT id FROM conversations WHERE channel = ? AND ref = ?").get(channel, ref)?.id as string | undefined, id = had ?? randomUUID();
     const sealed = seal("conversation", id, JSON.stringify({ id: conversation.id, ...(kind === "group" && name ? { name } : {}) }));
     const contact = kind === "direct" ? contactOf(channel, from, at) : null;
-    if (had) db.prepare("UPDATE conversations SET sealed = ?, contact = ?, last_at = max(last_at, ?) WHERE id = ?").run(sealed, contact, at, id);
+    if (had) db.prepare("UPDATE conversations SET sealed = ?, contact = ?, last_at = max(ifnull(last_at, 0), ?) WHERE id = ?").run(sealed, contact, at, id);
     else db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed, pending, last_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(id, channel, ref, kind, contact, sealed, kind === "group" ? 1 : 0, at);
     if (kind === "group") db.prepare("INSERT OR IGNORE INTO group_ids (channel, ref, conversation) VALUES (?, ?, ?)").run(channel, ref, id);
     return id;
@@ -76,10 +77,10 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
       return row ? { reads: row.reads as GroupReads["reads"], writes: row.writes === 1 } : null;
     },
 
-    /** The person this identity is linked to, while they are active. */
+    /** The person this identity speaks for there, while they are active. */
     linkedTo(channel: string, sender: Sender): string | null {
       const space = spaceOf(channel);
-      return personOf(space, refOf(space, sender.id));
+      return personOf(channel, space, refOf(space, sender.id));
     },
   };
 }

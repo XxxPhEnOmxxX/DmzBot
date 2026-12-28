@@ -197,4 +197,39 @@ describe("a person's conversation by a messenger", () => {
     rmSync(at("release"));
     expect(out().slice(had), "no word of a failure that was not one").toEqual(["Held far."]);
   }, 180_000);
+
+  it("answers nobody linked before, once the channel is connected with another account, until they say yes on the web", async () => {
+    const be = (account: string) => { appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, be: account })}\n`); };
+    const writesAs = (text: string) => writes(text, { from: { id: "guest-phone", name: "Gui", phone: "+5511900001234" } }, "guest-phone");
+    const connectAs = async (account: string) => {
+      const revision = async () => ((await server.answer("GET", `/api/messengers/${channel}`, ana)).body as { revision: number }).revision;
+      be(account);
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect((await server.answer("POST", `/api/messengers/${channel}/disconnect`, ana, {}, { revision: await revision() })).status).toBe(200);
+      expect((await server.answer("POST", `/api/messengers/${channel}/connect`, ana, {}, { revision: await revision(), fields: {} })).status).toBe(200);
+    };
+    const mine = async () => (await server.answer("GET", "/api/me/messengers", guest)).body as { linked: unknown[]; codes: Array<{ id: string; how: string }> };
+    const changes = () => server.database((db) => db.prepare("SELECT * FROM audit WHERE event = 'agents.messenger-account-changed'").all().map((row) => JSON.stringify(row)));
+    await connectAs("+5511977770001");
+    let had = out("guest-phone").length;
+    writesAs("good morning");
+    await vi.waitFor(() => { expect(out("guest-phone").slice(had), server.output().slice(-2_000)).toEqual(["Morning, Ana."]); }, WAIT);
+    expect(changes(), "the first account it tells of is no change").toEqual([]);
+
+    await connectAs("+5511977770002");
+    had = out("guest-phone").length;
+    writesAs("good morning");
+    await vi.waitFor(() => { expect(out("guest-phone").slice(had)).toEqual([expect.stringContaining("another account")]); }, WAIT);
+    writesAs("good morning");
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    expect(out("guest-phone").slice(had), "told once, and no turn").toHaveLength(1);
+    const { linked, codes: [asked, ...rest] } = await mine();
+    expect([linked.length, asked!.how, rest]).toEqual([1, "again", []]);
+    expect(changes()).toEqual([expect.stringContaining("Office")]);
+    expect(changes().join(), "whose number it is").not.toContain("77770");
+    expect((await server.answer("POST", `/api/me/messengers/codes/${asked!.id}/confirm`, ana, {}, {})).status, "someone else's yes").toBeGreaterThanOrEqual(400);
+    expect((await server.answer("POST", `/api/me/messengers/codes/${asked!.id}/confirm`, guest, {}, {})).status).toBe(200);
+    writesAs("good morning");
+    await vi.waitFor(() => { expect(out("guest-phone").slice(had + 1)).toEqual(["Morning, Ana."]); }, WAIT);
+  }, 150_000);
 });
