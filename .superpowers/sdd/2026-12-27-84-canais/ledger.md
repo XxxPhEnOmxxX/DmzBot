@@ -235,3 +235,6 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 - Aberto: `task-workspaces/<bot>/<conversa>`, a pasta dos arquivos que o bot fez, fica ao apagar contato. A D8 fala em conversa, notas e identificador. Decisão do usuário, por ser exclusão de dados.
 - Aberto: conta vinculada a uma pessoa continua vinculada depois de “apagar contato”; o vínculo tem a própria tela.
 - Aberto (P15): quando a saída barra o que o operador escreveu (contato bloqueado, permissão retirada), a web ainda não mostra.
+- Ruling: `gate.ts` continua o único lugar que decide o que sai depois de um pedido ou de um bloqueio; o P10 só grava em `blocks` e encerra as sessões.
+- Ruling: o registro da 82 (`line_events`) sobrevive à linha e, ao apagar contato, fica: não tem conteúdo nem identificador do contato, só ids internos, tipo, autor e hora.
+- A catraca da auditoria dos canais passou a ver `recordAudit`, que escapava dela.
