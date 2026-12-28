@@ -4,9 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { createBlocks } from "../messengers/blocks.ts";
 import { openMessengers } from "../messengers/db.ts";
+import type { Incoming, Sender } from "../messengers/driver.ts";
 import { simulated } from "../messengers/drivers/simulated.ts";
 import { createVault } from "../messengers/secrets.ts";
+import { createWho } from "../messengers/who.ts";
 import { createMessengerHost, type MessengerHostDeps } from "./messenger-host.ts";
 
 afterEach(() => { vi.restoreAllMocks(); });
@@ -71,6 +74,25 @@ it("gives a line the time of its bot's link, or the server's own, also over a me
     expect(host.quiet.waits({ source: "ch", ref: "r", origin: "contact" } as never), "what cannot be known keeps the session").toBe(!readable);
     await host.stop();
   }
+});
+
+it("holds back the answer to a blocked contact in a conversation they had by an id of the day, and by the phone alone", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), channel = { id: "ch", kind: "simulated", name: "Office", on: true, owner: null, settings: {} }, store = openMessengers(dataDir);
+  const who = createWho({ store, spaceOf: () => "one", personOf: () => null }), blocks = createBlocks(store, () => "org/simulated");
+  const writes = (from: Sender) => String(store.db.prepare("SELECT contact FROM conversations WHERE id = ?").get(who.conversationOf("ch", { is: "message", id: "m", at: 5, conversation: { id: from.id, kind: "direct" }, from, text: "x" } as Incoming))!.contact);
+  const phone = "+5511987654321", ref = (id: string) => store.refOf("one", id);
+  writes({ id: "day-1", passing: true, phone });
+  blocks.block("ch", writes({ id: "7001", phone, aliases: ["day-1"] }), "admin", "p_admin");
+  writes({ id: "day-2", passing: true, phone });
+  writes({ id: "8002", phone: "+5511900000009" });
+  const refs = ["day-1", "7001", "day-2", "8002"].map(ref);
+  store.close();
+  const host = createMessengerHost({
+    dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
+    identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({}), messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel] } },
+  } as unknown as MessengerHostDeps);
+  expect(refs.map((one) => host.ways.barred({ origin: "contact", source: "ch", ref: one } as never))).toEqual(["blocked", "blocked", "blocked", null]);
+  await host.stop();
 });
 
 it("says what each kind of messenger cannot show", async () => {

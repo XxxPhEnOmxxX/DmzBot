@@ -274,6 +274,7 @@ A linha nova só abre depois de a antiga estar encerrada, então nunca há duas 
 - O dia é o da hora da mensagem, no fuso da instalação.
 - Se o WhatsApp informar o identificador no mesmo dia, o contato do dia se junta ao estável, sem duplicar, e o vínculo do estável fica como estava.
 - Os contatos antigos não são apagados sozinhos: apagar é do administrador.
+- O bloqueio do administrador acompanha a pessoa: o do contato do dia passa ao estável na junção, e quem foi bloqueado continua bloqueado se chegar só pelo telefone, em qualquer dia. Para isso o telefone conta só enquanto o WhatsApp não diz quem é. Quem herdou o número e chega só com ele também fica bloqueado, até o WhatsApp o identificar ou o administrador desbloquear.
 
 **O que vira o quê.**
 
