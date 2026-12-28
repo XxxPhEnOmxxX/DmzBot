@@ -3,6 +3,7 @@
 // (core.guard.test.ts); the content is sealed while it waits and gone once it is settled; the log never has it.
 import { randomUUID } from "node:crypto";
 
+import type { StartWay } from "../../shared/messengers.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import { convert, type ConvertLine, type OutFile, type Piece } from "./convert.ts";
@@ -60,7 +61,7 @@ const WORDS = {
  * `voices`: the voice notes made of its recordings, in base64 by the `ref` of each; there once that was tried.
  * `paced`: since when it waits its turn; not there when what it waits for is something else. */
 interface Held { signed?: string; text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; paced?: number; voices?: Record<string, string> }
-interface Row { id: string; conversation: string; purpose: Purpose; bot?: string; person?: string; thread?: string; message?: string; state: "waiting" | "sending"; attempts: number; written: number; due: number; answering: number | null; held: Held | null }
+interface Row { id: string; conversation: string; purpose: Purpose; bot?: string; person?: string; thread?: string; message?: string; state: "waiting" | "sending"; attempts: number; written: number; due: number; answering: number | null; way?: StartWay; held: Held | null }
 
 export function createOutbox(deps: OutboxDeps) {
   const { store, gate } = deps, { db } = store;
@@ -87,13 +88,13 @@ export function createOutbox(deps: OutboxDeps) {
   }
 
   function first(conversation: string, answer = false): Row | null {
-    const row = db.prepare(`SELECT * FROM outbox WHERE conversation = ? AND state IN ('waiting', 'sending') ${answer ? "AND purpose IN ('reply', 'question', 'notice')" : ""} ORDER BY number LIMIT 1`).get(conversation);
+    const row = db.prepare(`SELECT *, (SELECT way FROM starts WHERE out = outbox.id) AS way FROM outbox WHERE conversation = ? AND state IN ('waiting', 'sending') ${answer ? "AND purpose IN ('reply', 'question', 'notice')" : ""} ORDER BY number LIMIT 1`).get(conversation);
     if (!row) return null;
     const id = String(row.id), opened = row.sealed ? store.open("outgoing", id, row.sealed as Uint8Array) : null;
     const text = (name: "bot" | "person" | "thread" | "message") => (row[name] === null ? {} : { [name]: String(row[name]) });
     return {
       id, conversation, purpose: row.purpose as Purpose, ...text("bot"), ...text("person"), ...text("thread"), ...text("message"),
-      state: row.state as Row["state"], attempts: Number(row.attempts), written: Number(row.created_at), due: Number(row.due_at), answering: row.answering as number | null, held: opened && JSON.parse(opened.toString("utf8")) as Held,
+      state: row.state as Row["state"], attempts: Number(row.attempts), written: Number(row.created_at), due: Number(row.due_at), answering: row.answering as number | null, ...(row.way === null ? {} : { way: row.way as StartWay }), held: opened && JSON.parse(opened.toString("utf8")) as Held,
     };
   }
 

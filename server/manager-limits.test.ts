@@ -16,6 +16,13 @@ describe("the floor who manages a bot puts", () => {
     expect(floorOf({ composio: true, toolsOff: [], voiceNotes: true })).toBeUndefined();
   });
 
+  it("says nothing of connections: having none is how every bot starts, not what someone closed", () => {
+    expect(floorOf({ connections: [] })).toBeUndefined();
+    const connected = { id: "b", connections: ["web", "data"] } as unknown as BotRecord, less = { ...connected, connections: ["web"] } as BotRecord;
+    expect(floorAfter(connected, less, () => [], true)).toBeUndefined();
+    expect(pastFloor({ ...less, managerLimits: { toolsOff: ["pages"] } } as BotRecord, { connections: ["web", "data"] }, () => [])).toBeNull();
+  });
+
   it("stays where it was when who manages opens only part of what the owner closed", () => {
     const held = { mcpServers: ["a", "b"] };
     expect(floorAfter(bot({ mcpServers: [], managerLimits: held }), bot({ mcpServers: ["a"] }), off, true)).toEqual(held);
