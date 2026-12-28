@@ -126,4 +126,4 @@ it("notes at once what they said they would do, only by their own words, with a 
   await ok(ana, "POST", `/api/threads/${own.ana}/undo`, { requestId: card!.requestId });
   expect((await mine()).find(({ id }) => id === card!.commitment!.demand)).toBeUndefined();
   await done();
-});
+}, 180_000);

@@ -13,11 +13,13 @@
 | P6 | na `main` (#913) | a mesma |
 | Correção do sim gasto nas automações | na `main` (#922) | a mesma |
 | Demanda duplicada após reinício (`continues()`, achado da 82a) | com a exec-81b, no P9 | outra branch |
-| P10 sem as contagens, depois P11 | próximos, nesta sessão (Chefe, 2026-12-28) | |
-| Contagens do P10 | esperam o P11 da 82 (exec-82d) | |
-| P12 a P15 | liberados; esperam os passos de que dependem | |
+| P10 e P11 | na `main` (#935, #953) | |
+| Contagens do P10 | na `main` (#978) | |
+| P12 | feito (exec-81a, 2026-12-28) | `dev/2026-12-28-81-compromissos` |
+| P13 | com a exec-81b | |
+| P14 e P15 | liberados; esperam os passos de que dependem | |
 | P9 | feito (exec-81b, 2026-12-28) | `dev/2026-12-27-81-rotinas-e-canais` |
-| P8 | próximo da exec-81b | a mesma do P9 |
+| P8 | na `main` (#961) | a mesma do P9 |
 
 ### P9, liberado em 2026-12-28
 
