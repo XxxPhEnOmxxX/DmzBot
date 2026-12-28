@@ -5,6 +5,7 @@ import { takeImportName } from "../shared/import-name.ts";
 import type { BackupStructure } from "./team-backup-structure.ts";
 import { MAX_TEAM_BACKUP_BYTES, parseTeamBackup, TEAM_BACKUP_GROUPS_LEFT_OUT, TEAM_BACKUP_GROUPS_NOT_RESTORED, TEAM_BACKUP_WAYS_IN, type BackupTask, type BackupUnit, type TeamBackup } from "../shared/team-backup.ts";
 import type { BotVisibility } from "../shared/wire.ts";
+import type { LimitsBeside } from "./team-backup-beside.ts";
 import { limitsOf, restoredLevel, restoredLimits, threadLevelOf } from "./team-backup-fields.ts";
 import type { BotRecord, GroupRecord, Message, Store, TaskRecord } from "./store.ts";
 import type { Routine, RoutineManager } from "./routines.ts";
@@ -70,7 +71,7 @@ function carriedWork(work: BackupUnit["work"], carried: ReadonlySet<string>): Pi
 /** `shown`: on a Team Cloud someone else's private chat is never in the exporting person's backup. Security: a bot they
  * may not edit (`access.edits`) stays out whole: its instructions and limits are not theirs to read. `access.sees` is who
  * they are told is missing. */
-export function createTeamBackup(store: Store, routines: Routine[], name: string, shown: (threadId: string) => boolean = () => true, effective: (bot: BotRecord) => BotRecord = (bot) => bot, ways?: { webhooks: readonly WebhookTrigger[]; apps: readonly AppTrigger[] }, structure?: BackupStructure | null, access: { sees(botId: string): boolean; edits(botId: string): boolean } = { sees: () => true, edits: () => true }): TeamBackup {
+export function createTeamBackup(store: Store, routines: Routine[], name: string, shown: (threadId: string) => boolean = () => true, effective: (bot: BotRecord) => BotRecord = (bot) => bot, ways?: { webhooks: readonly WebhookTrigger[]; apps: readonly AppTrigger[] }, structure?: BackupStructure | null, access: { sees(botId: string): boolean; edits(botId: string): boolean; beside?: LimitsBeside } = { sees: () => true, edits: () => true }): TeamBackup {
   const warnings: string[] = [];
   const history = (record: BotRecord | GroupRecord): BackupTask[] => {
     const tasks = record.tasks?.length ? record.tasks : [{ threadId: record.threadId, title: "Conversation", createdAt: record.createdAt }];
@@ -106,6 +107,8 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
   const unread = store.bots.filter((bot) => histories.get(bot.id)!.length === 0 && access.sees(bot.id)).length, locked = readable.length - exported.length;
   if (locked) warnings.push(`${locked} bot(s) are not included because you may not edit them.`);
   if (unread) warnings.push(`${unread} bot(s) are not included because none of their conversations is yours to read.`);
+  const beside = new Map(exported.map((bot) => [bot.id, access.beside?.read(bot.id)])), capsHidden = [...beside.values()].filter((one) => one?.capHidden).length;
+  if (capsHidden) warnings.push(`${capsHidden} bot(s) have a usage cap you may not see. It is not in this file, so they will come back paused.`);
   const botIds = new Set(exported.map((bot) => bot.id));
   const groups = store.groups.map((group) => {
     const memberIds = group.memberIds.filter((id) => botIds.has(id));
@@ -156,6 +159,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       ...(bot.connectorTools ? { connectorTools: structuredClone(bot.connectorTools) } : {}),
       // What it goes without travels; the profile that says so is this installation's.
       ...limitsOf(effective(bot)),
+      ...(({ capHidden: _hidden, ...kept }) => kept)(beside.get(bot.id) ?? {}),
       memory: memoryFor(bot.id),
       ...(bot.unitId && unitKeys.has(bot.unitId) ? { unitKey: bot.unitId, ...(bot.unitSubgroups ? { unitSubgroups: true as const } : {}) } : {}),
       // Someone else's private chat selected: the backup opens on the first conversation it carries instead.
@@ -185,9 +189,9 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
 }
 
 /** Always additive: rollback owns only the fresh records and cannot touch an existing bot or chat. */
-export function importTeamBackup(store: Store, routines: RoutineManager, input: unknown, selection: ModelSelection, options: { visibility?: BotVisibility; createdBy?: string; author?: Editor; awaiting?(routines: readonly Routine[]): void; structure?: BackupStructure | null } = {}) {
+export function importTeamBackup(store: Store, routines: RoutineManager, input: unknown, selection: ModelSelection, options: { beside?: LimitsBeside; visibility?: BotVisibility; createdBy?: string; author?: Editor; awaiting?(routines: readonly Routine[]): void; structure?: BackupStructure | null } = {}) {
   const backup = parseTeamBackup(input);
-  const bots: BotRecord[] = [];
+  const bots: BotRecord[] = [], made: string[] = [];
   const groups: GroupRecord[] = [];
   const createdRoutines: Routine[] = [];
   const existingBotIds = new Set(store.bots.map((bot) => bot.id));
@@ -226,7 +230,11 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
         ...(options.visibility ? { visibility: options.visibility } : {}),
         ...(options.createdBy ? { createdBy: options.createdBy } : {}),
         // Limited before its first save: it is never on disk with more than the original had.
-      }, { seedMessages: false, settle: (made) => void store.patchBot(made.id, { ...restoredLimits(source), hidden: source.hidden, playbooks: source.playbooks }) });
+      }, { seedMessages: false, settle: ({ id }) => {
+        made.push(id);
+        options.beside?.write(id, source);
+        store.patchBot(id, { ...restoredLimits(source), hidden: source.hidden, playbooks: source.playbooks });
+      } });
       bots.push(bot);
       botIds.set(source.key, bot.id);
       if (source.memory) restoreMemory(bot.id, source.memory);
@@ -305,6 +313,8 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
     if (held.length) options.awaiting?.(createdRoutines.filter((routine) => held.includes(routine.id)));
     // Last, so that a refusal here takes back everything made above.
     const warnings: string[] = [];
+    const silent = options.beside ? backup.bots.filter((bot) => bot.paused === undefined).length : 0;
+    if (silent) warnings.push(`${silent} bot(s) came back paused: the file does not say whether they were paused or had a usage cap. Check them, then resume them.`);
     if (backup.units?.length) {
       if (!options.structure) warnings.push(TEAM_BACKUP_GROUPS_NOT_RESTORED);
       else {
@@ -318,6 +328,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
     // createBot/createGroup can throw after persisting, so every fresh ID is swept.
     for (const group of store.groups) if (!existingGroupIds.has(group.id)) store.deleteGroup(group.id);
     for (const bot of store.bots) if (!existingBotIds.has(bot.id)) store.deleteBot(bot.id);
+    for (const id of made) options.beside?.forget(id);
     throw error;
   }
 }

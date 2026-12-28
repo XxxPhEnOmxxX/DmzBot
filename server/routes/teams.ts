@@ -25,6 +25,7 @@ import type { Routine, RoutineManager } from "../routines.ts";
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
 import { createTeamBackup, importTeamBackup } from "../team-backup.ts";
 import { restoreAutomations, type WaysIn } from "../team-backup-automations.ts";
+import type { LimitsBeside } from "../team-backup-beside.ts";
 import type { BackupStructure } from "../team-backup-structure.ts";
 import { fetchGithubTeam, fetchLibraryTeam, fetchTeamCatalog } from "../team-library.ts";
 import { withCatalogPictures } from "../team-library-pictures.ts";
@@ -64,6 +65,8 @@ export interface TeamRouteDeps {
   botShown?(auth: RequestAuth): (botId: string) => boolean;
   /** Whether the person may edit the bot: a backup carries what a bot is set up with, so it holds no other. */
   botEdited(auth: RequestAuth): (botId: string) => boolean;
+  /** The limits of a bot kept outside its record; false for who may not see usage caps. */
+  limitsBeside(seesCaps: boolean): LimitsBeside;
   /** Writes who took a backup away in the activity log. */
   record(auth: RequestAuth, row: Omit<AdminActionRow, "at" | "actor">): void;
   /** On a Team Cloud: false for a routine its asker does not see whole. */
@@ -83,7 +86,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
     // Who administers the server backs up every routine, a copy to restore from; a route's answer still doesn't show them.
     return shown && !may(auth, "server.manage") ? all.filter(shown) : all;
   };
-  const { store, broadcast, publicBot, publicGroupState, groupWithThread, defaultSelection, packageImportDeps, serverPeople, routineShown, awaitingAuthors, automations, structure } = deps;
+  const { store, broadcast, publicBot, publicGroupState, groupWithThread, defaultSelection, packageImportDeps, serverPeople, routineShown, awaitingAuthors, automations, structure, limitsBeside } = deps;
   const waysInFor = (auth: RequestAuth) => {
     const ways = automations?.();
     if (!ways) return undefined;
@@ -108,7 +111,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       const name = typeof body.name === "string" && body.name.trim() ? body.name.trim() : profileName ? `${profileName}'s Team` : "My DmzBot Team";
       if (exportable.length === 0) return json(res, 400, { error: "Create a bot before exporting your team" });
       try {
-        const file = createTeamBackup(store, routinesFor(auth), name, deps.threadShown?.(auth), deps.effective, waysInFor(auth), structure?.(auth), { sees: botShown ?? (() => true), edits: deps.botEdited(auth) });
+        const file = createTeamBackup(store, routinesFor(auth), name, deps.threadShown?.(auth), deps.effective, waysInFor(auth), structure?.(auth), { sees: botShown ?? (() => true), edits: deps.botEdited(auth), beside: deps.limitsBeside(may(auth, "usage.manage")) });
         const included = file.bots.length, leftOut = file.botsLeftOut ?? 0;
         deps.record(auth, { category: "bot", action: "bot.backup", target: { kind: "bots" }, after: { botsIncluded: included, botsLeftOut: leftOut } });
         // Beside the file too: a caller that only saves it still learns that it is not every bot.
@@ -257,7 +260,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       if (body?.format === "dmzbot.backup") {
         if (importMode !== "add") return json(res, 400, { error: "Import backups alongside your existing bots; project mode is only for templates" });
         try {
-          const imported = importTeamBackup(store, routines!, body, await defaultSelection(), { visibility: importVisibility, ...teamCreator(auth), author: editorOf(auth), awaiting: awaitingAuthors, structure: structure?.(auth) });
+          const imported = importTeamBackup(store, routines!, body, await defaultSelection(), { beside: limitsBeside(true), visibility: importVisibility, ...teamCreator(auth), author: editorOf(auth), awaiting: awaitingAuthors, structure: structure?.(auth) });
           // A restore writes transcripts without store events: these frames carry the restored pages to other clients.
           const bots = imported.bots.map((bot) => publicBot(bot));
           const groups = imported.groups.map((group) => groupWithThread(group));
