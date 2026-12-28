@@ -74,7 +74,7 @@ Branch `dev/2026-12-27-82-linhas`.
 - P9: Ruling: ler outra linha marca a conversa (`line` em `turn-taint.ts`) e fecha skill, instruções, memória comum e mural até a conversa recomeçar; a memória da própria pessoa fecha só naquele turno. A marca acompanha quem recebe orientação ou trabalho. Se errado: a pessoa precisa de uma conversa nova para mudar uma skill.
 - P9: Ruling: o destino da resposta fica em `lines.arrived_by`, gravado quando a mensagem entra na conversa. Mensagem na web volta o destino à web; a de um mensageiro diz ela mesma por qual canal veio (84). Se errado: a frase do prompt fala do canal errado; a entrega não depende disto.
 - P9: limites. Quem concedeu a ligação lê a conversa dela, então lê o que o bot operador leu ali. Um bot conectado que também alcança o outro sem a ligação não passa por ela, e nesse caminho vale a pessoa que pediu. Escrita por comando na pasta de memória da própria pessoa não é cortada no meio do turno que leu outra linha.
-- P9: `server/work-lines/procedure.e2e.test.ts` ("keeps out of the skill a value of the line…") falhou nas duas vezes em lote e passou sozinho. O registro mostra uma corrida do teste: a revisão atrasada de uma linha do teste anterior roda antes do turno da linha "Kept" e consome o roteiro `reread-again`. Não foi corrigido aqui, nem comparado com a `main` sem o P9.
+- P9: `server/work-lines/procedure.e2e.test.ts` ("keeps out of the skill a value of the line…") falhou nas duas vezes em lote e passou sozinho. O registro mostra uma corrida do teste: a revisão atrasada de uma linha do teste anterior roda antes do turno da linha "Kept" e consome o roteiro `reread-again`. Não foi corrigido no P9; a correção está na seção do P15.
 - P9: duas funções de salas saíram de `server/index.ts` sem mudar de comportamento: `roomPostEligibility` (`room-access.ts`) e `roomTurnsOf` (`room-speaker.ts`).
 - P9: leitores novos de `singleLine`, para a retirada: `server/host/line-front.ts`, `server/routes/internal-lines.ts`, `server/agents-turn.ts` (`DMZ_LINES`), `server/drivers/agents-catalog{,-profile}.ts` e, em `server/index.ts`, `agentsIntegration`, `createLineWrites` e `createLineFront`.
 
@@ -281,3 +281,37 @@ A demanda usada no despertar foi copiada da demanda real do repasse e posta como
   - Fica como estava, por decisão: título e descrição do bot, que também vão para o que ele lê a cada turno, e as skills.
 - **`propose_team_setup` também mudava `soul`: fechado** (Chefe, 2026-12-27, por delegação; mesma decisão do usuário, aplicada a um caminho que a pergunta não citava). Vermelho lido: o plano pôs a frase do evento nas instruções do colega.
 - Rodando como root, 7 testes de `skill-library` e `skill-rename-recovery` falham porque `chmod 0500` não vale para root; um de `skill-wrap-api` falha com `TMPDIR` longo, que corta a mensagem.
+
+### P15: preparação (exec-82a, 2026-12-28)
+
+Nada daqui foi escrito ainda. “Já coberto” é o que tem teste na `main`.
+
+**Já coberto, e que o P15 não repete:**
+
+- operador lê toda linha, com registro, e para na chamada seguinte à retirada; quem só administra não lê (`work-lines-access.e2e`);
+- pausa que resiste ao reinício, assumir e devolver, cancelar, orientar, chave desligada (`work-lines-actions.e2e`);
+- quadro e ferramentas, na conversa, na sala e na ligação (`work-lines-front.e2e`);
+- procedimento sem dado de fora e trabalho repassado (`work-lines/procedure.e2e`); concessões (`identity/bot-operators.e2e`).
+
+**Pode ser escrito já (não depende do P10 nem do P11):**
+
+1. Dois processos sem relação, um pedido e um lote, com o mesmo bot: cada um encerra, volta e se lembra; nenhum recebe nada do outro no prompt, no estado nem na memória; reinício no meio.
+2. O operador percorre o caminho inteiro nesses dois processos: lê, orienta, pausa, assume e devolve. Quem administra sem concessão recebe a mesma resposta de uma linha que não existe.
+3. A Atividade mostra o bot como autor nos dois processos.
+4. Linha assumida: o que as outras executoras deixaram sem prova. O trabalho de uma linha repassado a um colega ou a uma sala, e o despertar de demanda, chegam a uma linha que uma pessoa assumiu. Falta ver o que o P8 já garante antes de escrever.
+5. Esquecer uma memória comum no turno de uma pessoa que leu um recado de `post_to_room`. A sondagem de 27/12 não achou a entrada na busca; o teste precisa gravar e confirmar a entrada antes.
+6. `trigger` de rotina com horário a partir de uma linha: a sondagem tinha o corpo errado. A exec-82d já mexe na criação de webhook; combinar com ela.
+7. Medidas, sem provedor real: bytes de `lines` e `line_act`, do quadro cheio, do estado curto; e a parte estável do prompt igual com e sem trabalho em andamento. Os tetos já têm teste; o P15 só registra os números.
+
+**Depende de outro passo:**
+
+- A regra da linha no despertar e no reinício, sem depender da recusa por permissão: espera a marca de turno despertado, do P6 da 81. Hoje o e2e aceita as duas recusas. Alternativa a estudar: dar a permissão a quem age no teste, para sobrar só a recusa da linha.
+- Sessão extra de uma linha ocupada, dentro dos dois processos: P10.
+- Linha de operação e contagens nos dois processos: P11.
+- Charters, `docs/pausing-bots.md`, registro e relatório: o texto final depende do P10 e do P11. O que descreve pausa e assunção de linha pode ser escrito antes.
+
+**Corridas em `procedure.e2e`: duas.** A revisão de skill fica desligada nos testes que não tratam dela, e volta quando nada mais está em curso; desligada, o turno não é contado (`noteTurn`). Substitui a espera de 3 s. A segunda: a chamada que escreve o estado curto, com `mcpConfig` nulo, tomava o lugar do turno no arquivo que o teste lê. Corrigida no motor falso (`fake-claude-cli.ts`), com teste vermelho antes, e vale para todo e2e com `singleLine`.
+
+**Falta do P9, corrigida aqui.** `line_act` entrou no cartão de aprovação sem texto próprio, e `src/components/ApprovalCard.test.ts` ficou vermelho na `main`. A entrega do P9 não rodou os testes de `src/` que listam ferramentas.
+
+**`app-frame-shell-ui.e2e`.** Verde na VM (23 testes) com `DMZ_BROWSER_SANDBOX=0`: o sandbox do Chrome não sobe neste container. Sem a variável, o teste diz só "Chrome did not start".

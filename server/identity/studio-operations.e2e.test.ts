@@ -29,7 +29,7 @@ const texts = (lines: { text: string }[]) => lines.map((line) => line.text).join
 const move = (group: string) => [{ op: "move_bot", bot, group }];
 
 beforeAll(async () => {
-  server = await startIdentityServer({ FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: join(folder, "release") });
+  server = await startIdentityServer({ FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: join(folder, "release") }, { features: { skillsLibrary: true } });
   owner = server.ownerCookie();
   rui = server.cookieFor([]);
   lia = server.cookieFor([]);
@@ -144,6 +144,52 @@ describe("resources, tools left out and pauses from the screen", () => {
     expect((await tool("notas"))?.origin.kind).toBe("inherited");
     const rows = (await ok(owner, "GET", "/api/admin-activity")).entries as { action: string; changed?: string[] }[];
     expect(rows.filter((row) => row.action === "bot.update" && row.changed?.includes("mcpServers"))).toHaveLength(2);
+  }, 60_000);
+
+  it("leaves an app out of the bot, through a restart, and gives it back as it was", async () => {
+    const levels = async () => ((await ok(owner, "GET", "/api/bots")).bots as { id: string; connectorScopes?: unknown; connectorTools?: unknown }[]).find((one) => one.id === bot)!;
+    // The server's own email is the app every bot reaches with nothing connected.
+    const block = { op: "set_bot_app", bot, app: "email", blocked: true };
+    await ok(owner, "PATCH", `/api/bots/${bot}`, { connectorScopes: { apps: { email: "read" } } });
+    await ok(owner, "PATCH", `/api/bots/${bot}`, { connectorTools: { email: { tools: "*" } } });
+    expect(await call(lia, "POST", "/api/studio/apply", { operations: [block] })).toMatchObject({ status: 404 });
+    await ok(rui, "POST", "/api/studio/apply", { operations: [block] });
+    expect(await levels()).toMatchObject({ connectorScopes: { apps: {} } });
+    await server.restart();
+    expect((await levels()).connectorScopes, "a restart gives nothing back").toEqual({ apps: {} });
+    expect(await call(rui, "POST", "/api/studio/apply", { operations: [{ ...block, blocked: false }] })).toMatchObject({ status: 409, body: { code: "confirm", preview: { confirm: true } } });
+    await apply(rui, { ...block, blocked: false });
+    expect((await levels()).connectorScopes).toEqual({ apps: { email: "read" } });
+    const rows = (await ok(owner, "GET", "/api/admin-activity")).entries as { action: string; changed?: string[] }[];
+    // Set once by its route, then blocked and unblocked here.
+    expect(rows.filter((row) => row.action === "bot.update" && row.changed?.includes("connectorScopes"))).toHaveLength(3);
+  }, 120_000);
+
+  it("leaves a group's skill out of the bot alone, and turns its own on only with the text read", async () => {
+    const text = (name: string) => `---\nname: ${name}\ndescription: Confere.\n---\nConfira duas vezes.\n`;
+    const skillOf = async (name: string, who = owner) => (await studio(who)).items.find((item) => item.holder === `bot:${bot}` && item.family === "skill" && item.name === name);
+    const set = (skill: string, blocked: boolean) => ({ op: "set_bot_skill", bot, skill, blocked });
+    await ok(owner, "POST", "/api/skills-library", { text: text("do-setor") });
+    await ok(owner, "PATCH", "/api/skills-library/do-setor", { enabled: true });
+    await ok(owner, "PATCH", "/api/skills-library/do-setor", { groups: [pay] });
+    await ok(owner, "POST", `/api/bots/${bot}/skill-template`, { name: "propria", description: "Confere.", source: "written", text: text("propria"), enabled: false });
+
+    expect(await skillOf("do-setor", rui)).toMatchObject({ origin: { kind: "inherited" }, can: [{ op: "set_bot_skill", allowed: true }] });
+    expect(await call(lia, "POST", "/api/studio/apply", { operations: [set("do-setor", true)] })).toMatchObject({ status: 404 });
+    const { change } = await ok(rui, "POST", "/api/studio/apply", { operations: [set("do-setor", true)] });
+    expect((await skillOf("do-setor"))?.origin.kind).toBe("blocked");
+    expect((await ok(owner, "GET", "/api/skills-library")).skills.find((one: { name: string }) => one.name === "do-setor")).toMatchObject({ enabled: true, groups: [pay] });
+    await ok(rui, "POST", `/api/studio/changes/${change}/undo`);
+    expect((await skillOf("do-setor"))?.origin.kind).toBe("inherited");
+
+    const refused = await call(rui, "POST", "/api/studio/apply", { operations: [set("propria", false)] });
+    expect(refused).toMatchObject({ status: 409, body: { code: "confirm" } });
+    expect(refused.body.preview.shown.join()).toContain("Confira duas vezes.");
+    expect((await skillOf("propria"))?.state).toBe("off");
+    await apply(rui, set("propria", false));
+    expect((await skillOf("propria"))?.state).toBeUndefined();
+    const rows = (await ok(owner, "GET", "/api/admin-activity")).entries as { action: string; changed?: string[] }[];
+    expect(rows.filter((row) => row.changed?.includes("do-setor")).map((row) => row.action).filter((action) => action.startsWith("skill."))).toEqual(["skill.update", "skill.delete"]);
   }, 60_000);
 
   it("pauses a group, which shows on the bots below", async () => {

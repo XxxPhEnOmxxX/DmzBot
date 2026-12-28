@@ -49,6 +49,13 @@ export function createChanges(db: DatabaseSync, now: () => number = Date.now) {
         orgVersion: Number(row.org_version), undoneAt: row.undone_at as number | null, undoneBy: row.undone_by as string | null,
       } : null;
     },
+    /** What undoes the last change that stands and whose first operation has all of `asked`. */
+    last(asked: Readonly<Record<string, string | boolean>>): StoredOperation[] | null {
+      const fields = Object.entries(asked);
+      const row = db.prepare(`SELECT undo FROM org_changes WHERE undone_at IS NULL AND undo IS NOT NULL${" AND json_extract(operations, ?) = ?".repeat(fields.length)} ORDER BY rowid DESC LIMIT 1`)
+        .get(...fields.flatMap(([field, value]) => [`$[0].${field}`, typeof value === "boolean" ? Number(value) : value]));
+      return row ? JSON.parse(String(row.undo)) as StoredOperation[] : null;
+    },
     /** False when it was undone already. */
     undone: (id: string, by: string): boolean =>
       db.prepare("UPDATE org_changes SET undone_at = ?, undone_by = ? WHERE id = ? AND undone_at IS NULL").run(now(), by, id).changes === 1,
