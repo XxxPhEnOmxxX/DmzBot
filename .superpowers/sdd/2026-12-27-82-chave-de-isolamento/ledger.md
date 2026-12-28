@@ -186,8 +186,9 @@ O e2e achou um defeito que as unidades não viam: a extra que passava o assunto 
 
 **Provas pendentes para o P15** (pedido do Chefe): a regra de linha no despertar e no reinício por e2e que não dependa da recusa por permissão; o esquecimento de memória comum no turno de quem lê um recado.
 
-- **Em aberto, com o Chefe (2026-12-28):** com o P9 na main, a sessão ao lado foi testada orientando a outra por `line_act`. O portão do mandato recusou: `line_act` é da classe “write” e o turno do canal roda sem ninguém presente. A spec diz que ela pode orientar. Falta decidir se orientar a outra sessão da mesma linha segue exigindo mandato de gravar.
-- Como orientar a outra sessão entra no texto só quando a ferramenta existir (`line_act`, do P9). Decidido com o Chefe em 2026-12-27: o P10 é entregue depois do P8 sem essa parte, e ela entra depois do P9. O plano foi corrigido.
+- P10: Ruling (Chefe, 2026-12-28): orientar a outra sessão segue o mandato. `line_act` é da classe “write”; sem mandato de gravar, o texto não fala dela e a chamada é recusada. Se errado: canal sem esse mandato não consegue avisar a sessão que trabalha.
+- Ligado em 2026-12-28, com e2e dos dois lados em `event-channel-cycle.e2e.test.ts`: sem mandato, sem texto e recusa; com mandato, a orientação chega uma vez à sessão que trabalha. `mandates.mayAlone` responde sem registrar nada, e o portão segue decidindo cada chamada.
+- **Defeito corrigido em 2026-12-28 (só com `singleLine` ligada):** um aviso sem vaga volta à fila guardando a conversa e tenta de novo em 30 s. Se a sessão encerrava nesse meio-tempo, pelo fim das demandas (P5) ou por cancelamento, o aviso rodava na conversa encerrada, fora da linha. Agora, ao começar, ele abre a sessão seguinte da linha (`conversationOver` em `server/routines.ts`). A primeira correção segurava a sessão aberta até a execução terminar; foi trocada porque não tinha teto: um aviso preso na fila a manteria aberta para sempre (pergunta do Chefe). Se foi o fluxo que encerrou o assunto, a conversa e as demandas dela (P9 da 81) são fechadas antes de o aviso seguir: sem isso ele recebia de volta a mesma conversa, achada pela chave do aviso.
 - Ordem combinada: P8 na `main`, P10, entrega, P11.
 
 ### Caminhos de um turno de linha até instruções ou memória comum
@@ -282,9 +283,26 @@ A demanda usada no despertar foi copiada da demanda real do repasse e posta como
 - **`propose_team_setup` também mudava `soul`: fechado** (Chefe, 2026-12-27, por delegação; mesma decisão do usuário, aplicada a um caminho que a pergunta não citava). Vermelho lido: o plano pôs a frase do evento nas instruções do colega.
 - Rodando como root, 7 testes de `skill-library` e `skill-rename-recovery` falham porque `chmod 0500` não vale para root; um de `skill-wrap-api` falha com `TMPDIR` longo, que corta a mensagem.
 
+### P11: linha de operação e contagens (2026-12-28)
+
+O registro fica na tabela `line_events`, no mesmo arquivo das linhas, então o acontecimento e a mudança são gravados juntos. `server/work-lines/operation.ts` guarda, conta e aplica a retenção; a rota é `GET /api/bots/:id/lines/counts?since=&before=&limit=`.
+
+**Decisões dentro do plano:**
+
+- Ruling: o custo de cada acontecimento é o que a conversa gastou dele até o próximo. Assim a soma dos acontecimentos bate com a contagem, e as duas com o livro de uso. Se errado: o custo aparece na linha vizinha.
+- Ruling: o custo de uma linha é o dos turnos das conversas dela. A escrita do estado curto usa uma conversa própria no livro de uso e fica fora. Se errado: falta esse custo na contagem da linha; ele segue no uso do bot.
+- Ruling: duração é do início ao fim das sessões que encerraram. Uma sessão aberta conta como aberta, sem duração. Se errado: conversas longas de pessoas parecem não ter tempo.
+- Ruling: quem administra vê a contagem do DmzBot próprio de alguém só se for a própria pessoa, como nas conversas dele. Se errado: falta uma visão de uso que o administrador já tem no livro.
+- Ruling: `since` não passa da retenção dos registros de decisão (180 dias por padrão). Antes disso não há acontecimento, e o custo contaria trabalho a mais.
+- Uma linha que o operador perdeu por deixar de operar o bot fica como devolvida, sem autor.
+- A pausa de um bot feita dentro da própria sala, fora das ações de linha, não entra no registro.
+- Falha ao gravar uma ação (pausar, assumir) não desfaz a ação; o servidor avisa no log.
+
+**Achado do e2e:** ao cancelar, parar o turno às vezes encerrava a sessão antes do cancelamento, e o autor se perdia. Quem cancelou agora completa a autoria desse registro.
+
 ### P15: preparação (exec-82a, 2026-12-28)
 
-Nada daqui foi escrito ainda. “Já coberto” é o que tem teste na `main`.
+“Já coberto” é o que tem teste na `main`.
 
 **Já coberto, e que o P15 não repete:**
 
@@ -315,3 +333,31 @@ Nada daqui foi escrito ainda. “Já coberto” é o que tem teste na `main`.
 **Falta do P9, corrigida aqui.** `line_act` entrou no cartão de aprovação sem texto próprio, e `src/components/ApprovalCard.test.ts` ficou vermelho na `main`. A entrega do P9 não rodou os testes de `src/` que listam ferramentas.
 
 **`app-frame-shell-ui.e2e`.** Verde na VM (23 testes) com `DMZ_BROWSER_SANDBOX=0`: o sandbox do Chrome não sobe neste container. Sem a variável, o teste diz só "Chrome did not start".
+
+**Feito: itens 1, 2 e 3, e a sessão extra** (`server/work-lines.e2e.test.ts`). Um pedido e um lote, em dois canais diferentes, com o mesmo bot. Escolhas do teste: o bot não é visível a todos, porque quem conversa com ele lê as linhas de item (P7); a sessão de item encerra sozinha quando nada fica devido.
+
+**Defeito achado pelo e2e, nas demandas (81).** Um turno de canal cortado por reinício deixa a demanda dele `active`, com motivo `failure` e nova conferência em 24 h. A execução recomeça e termina, mas o turno dela abre outra demanda, porque `continues()` compara o título e ele mudou (leitura da exec-81a). A sessão da linha não encerra. Relatado à exec-81a; a correção é dela ou da exec-81b. Corrigido pela exec-81b (#928): o último teste do arquivo agora exige que a mesma sessão encerre como `done`.
+
+**Feito: item 4, linha assumida.** Com o turno já terminado e o bot à espera de um colega, a resposta que chega com a linha assumida não abre turno, e é contada ao bot quando a linha é devolvida (`server/work-lines.e2e.test.ts`). O despertar de demanda numa linha retida já tem prova em `server/demands/clock.test.ts`.
+
+- Limite, visto no e2e: assumir com um turno em curso para esse turno, e parar o turno cancela também o que ele tinha repassado. Ao devolver, o bot não retoma esse trabalho sozinho. É consequência da decisão do P8 ("assumir para o turno em curso"), não foi mudado, e foi levado ao Chefe.
+
+**Terceira corrida em `procedure.e2e`.** Um teste soltava o turno e o seguinte prendia de novo antes de ele terminar. Agora o primeiro espera o fim (`finished()`).
+
+**Feito: item 5, esquecer uma memória do grupo.** A pessoa pede numa sala e vale na hora. Depois de uma linha de contato publicar um recado ali (`post_to_room`, com mandato `send-pay`), o mesmo pedido vira cartão e a entrada fica (`server/work-lines/procedure.e2e.test.ts`). O teste usa uma sala nova, porque a marca do que uma linha deixou numa sala dura.
+
+**Item 6, automação com horário escrita por uma linha:** já provado na `main` por "leaves for its author to confirm an automation that a line wrote…", no mesmo arquivo (84 e exec-82d).
+
+**Feito: item 7, medidas** (2026-12-28, sem provedor real):
+
+| O quê | Teto | Medido |
+| --- | --- | --- |
+| definições de `lines` e `line_act` | 1.100 bytes | 790 bytes |
+| estado curto com tudo cheio | 1.200 bytes | 1.119 bytes |
+| quadro | 20 linhas e 1.500 bytes | dentro do teto, conferido em `server/work-lines/board.test.ts` |
+
+O quadro fica na parte variável do prompt (`lines-now`, em `server/system-prompt.ts`).
+
+**Falta no P15:** a linha de operação e as contagens (P11), os charters, `docs/pausing-bots.md`, o registro e o relatório.
+
+**Corrida em `work-lines-front.e2e`** (medida pela exec-82d). A espera por “reply to:” era satisfeita por turnos antigos, cujas notas citam respostas: 4 dos 7 gravados, conferido. Agora espera “What @Orders said”, que só o turno da resposta tem. O mesmo padrão foi procurado, por leitura, nos outros e2e que ligam a linha única e leem o prompt gravado; não apareceu.

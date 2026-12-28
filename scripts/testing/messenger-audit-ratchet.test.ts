@@ -12,6 +12,7 @@ const ALLOWED: Record<string, string> = {
   "...channelNamed(at)": "the channel's name as its administrator wrote it, without phone numbers, and its id",
   "...channelNamed(channel)": "the same",
   "channelNamed(channel)": "the same",
+  'channelNamed(messengers.channel(id) ?? { id, name: "" })': "the same, also for a channel that is gone",
   "...details": "what `record` was given, checked at each of its calls",
   "...named(to)": "a bot of the company, by name and id",
   "...named(link.to)": "the same",
@@ -55,11 +56,11 @@ function parts(list: string): string[] {
 function recorded(code: string): string[] {
   const found: string[] = [];
   const inside = (value: string) => (value.startsWith("{") && value.endsWith("}") ? parts(value.slice(1, -1)) : [value]);
-  for (const call of code.matchAll(/\b(appendAudit|record)\(/g)) {
+  for (const call of code.matchAll(/\b(appendAudit|recordAudit|record)\(/g)) {
     if (/function\s+$/.test(code.slice(0, call.index))) continue;
     const given = parts(code.slice(call.index + call[0].length));
     if (call[1] === "record") { if (given[3]) found.push(...inside(given[3])); continue; }
-    const entry = given[1] ?? "";
+    const entry = given[call[1] === "recordAudit" ? 0 : 1] ?? "";
     if (!entry.startsWith("{")) { found.push(entry); continue; }
     for (const field of parts(entry.slice(1, -1))) {
       if (/^details\s*:/.test(field)) found.push(...inside(field.replace(/^details\s*:\s*/, "")));
@@ -86,6 +87,7 @@ describe("what the channels write to the audit", () => {
     expect(recorded('appendAudit(db, { actor: by, event: "agents.messenger-changed", details: { ...channelNamed(at), text: message.text, "a, b": f(1, 2) } }, now());')).toEqual(["...channelNamed(at)", "text: message.text", '"a, b": f(1, 2)']);
     expect(recorded("appendAudit(db, { actor, event, details }, now())")).toEqual(["details"]);
     expect(recorded("appendAudit(db, entry)")).toEqual(["entry"]);
+    expect(recorded("recordAudit({ actor, event, details: { text: message.text } })")).toEqual(["text: message.text"]);
     expect(recorded("appendAudit(db, { ...entry, details: sender })")).toEqual(["...entry", "sender"]);
     expect(recorded('record(by, "agents.messenger-changed", at, { name: sender.name })')).toEqual(["name: sender.name"]);
     expect(recorded('record(by, "agents.messenger-changed", at)')).toEqual([]);

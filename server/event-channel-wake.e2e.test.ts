@@ -355,16 +355,18 @@ it("with the single line on, answers beside a subject's conversation that works,
     finish(true);
     await until(async () => {
       const all = await one.threads();
-      expect(all).toHaveLength(2);
-      expect(all.map(({ threadId, busy, closedBy }) => [threadId, busy ?? false, Boolean(closedBy)])).toEqual(expect.arrayContaining([[main!.threadId, false, false], [beside.threadId, false, true]]));
+      expect(all.filter(({ busy }) => busy)).toEqual([]);
+      // The subject's own may be over by now too, nothing being owed in it any more: the third notice then took another.
+      expect(all.find(({ threadId }) => threadId === beside.threadId)!.closedBy).toBeTruthy();
       expect((await Promise.all(all.map(({ threadId }) => asked(threadId)))).flat()).toHaveLength(3);
     });
     await idle(patient, 1);
     finish(false);
     await patient.post("p2", { id: "papaya-1", status: "doing" });
-    await until(async () => { expect((await patient.threads())[0]?.busy).toBe(true); });
+    // In the first one's conversation, or in another where that session was over.
+    const works = await until(async () => { const found = await patient.threads(); expect(found.some(({ busy }) => busy)).toBe(true); return found; });
     await patient.post("p3", { id: "papaya-1" });
     await quiet();
-    expect(await patient.threads()).toHaveLength(1);
+    expect((await patient.threads()).map(({ threadId }) => threadId)).toEqual(works.map(({ threadId }) => threadId));
   } finally { finish(true); await limit(20); }
 }, 180_000);

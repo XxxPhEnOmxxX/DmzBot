@@ -134,6 +134,15 @@ describe("a Team Cloud member's own bot", () => {
     expect(memberBotCreateViolation({ settings: "full access" })).toBe("settings");
   });
 
+  it("in server mode takes also what the owner of a bot sets alone, and nothing more", () => {
+    const own = { browser: false, helperModel: false, voiceNotes: false, composio: false };
+    expect(memberBotCreateViolation({ settings: own }, true)).toBeNull();
+    expect(memberBotCreateViolation({ settings: own })).toBe("browser");
+    for (const field of ADMIN_ONLY.filter((one) => one !== "browser" && one !== "helperModel")) {
+      expect(memberBotCreateViolation({ settings: { [field]: "x" } }, true), field).toBe(field);
+    }
+  });
+
   it("is made and deleted through routes that ask for bots.create and bots.manage, each of which decides for itself", () => {
     expect(routeRule("POST", "/api/bots")).toBe("bots.create");
     expect(routeRule("DELETE", "/api/bots/b1")).toBe("bots.manage");

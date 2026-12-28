@@ -4,6 +4,7 @@ import { join } from "node:path"; import { isDeepStrictEqual } from "node:util";
 import { writeFileAtomic } from "./atomic.ts"; import { BOTS_FILE, persistedPin, type RegistryDurability, type RegistryStore } from "./registry-store.ts"; import { createRegistry } from "./registry-dual.ts"; import { discardNativeLog } from "./drivers/native.ts";
 import { commitRegistryChange, deferrablePatch, keptRevocation, saveRegistryFor, touchesPermissions } from "./registry-save.ts";
 import { rosterOrEmpty } from "./registry-stop.ts";
+import { closeDamagedLimits } from "./stored-limits.ts";
 import { parseToolScope, toolScopeWidens } from "../shared/tool-scope.ts"; import { grantScopedApps } from "../shared/connector-scopes.ts"; import { dropRetiredApps } from "./retired-apps.ts";
 import { reorderInPlace } from "../shared/bot-order.ts"; import { trimOutboundPolicy } from "../shared/outbound.ts";
 import { botOwner, ownerEmail } from "../shared/bot-owner.ts";  import { reshowWhenMoved } from "../shared/default-bot.ts";
@@ -21,7 +22,7 @@ import { resolveAvatarId } from "../shared/ipe-avatar.ts";
 import { pickAvatarId, withImageCrop, rotationColor } from "./bot-look.ts";
 import { redactBotAuthored } from "./message-redaction.ts";
 import { AVATAR_FOCUS_CENTER, AVATAR_ZOOM_MIN, botAvatarProfile, clampAvatarFocus, clampAvatarZoom } from "../shared/bot-avatar.ts";
-import { approvalModeFor, botLevelOnItsEngine, isApprovalMode, modelSwitchNeedsAsk, threadApproval, type ApprovalMode } from "../shared/approval-mode.ts";
+import { approvalModeFor, botLevelOnItsEngine, modelSwitchNeedsAsk, threadApproval, type ApprovalMode } from "../shared/approval-mode.ts";
 import { lastChangeRequestUrl } from "../shared/thread-link.ts";
 import { REMOVED_COMPUTER_DRIVER, type ComputerEngineMove } from "./computer-engine-removal.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
@@ -263,6 +264,8 @@ function taskCountsAsBotUnread(task: { unread?: boolean; routineRunId?: string; 
 
 export class Store {
   bots: BotRecord[] = [];
+  /** The bots whose limits were damaged on disk and are now closed (stored-limits.ts), for whoever opened the store to record. */
+  readonly damagedLimits: { id: string; name: string; fields: string[] }[] = [];
   groups: GroupRecord[] = []; /** Told before a delete of these conversations is tried; "thread.deleted" follows only for those that went. Must not throw. */ threadsGoing: (threadIds: readonly string[]) => void = () => {};
   private threads = new ThreadCache(() => this.busyThreadIds());
   private defaultSelection: () => ModelSelection;
@@ -306,6 +309,8 @@ export class Store {
     const browserProfileAliases = loadBrowserProfileIdAliases();
     let groupsMigrated = false;
     for (const b of this.bots) {
+      // First of all: what follows reads these fields.
+      const closed = closeDamagedLimits(b); if (closed.length) { this.damagedLimits.push({ id: b.id, name: b.name, fields: closed }); botsMigrated = true; }
       if (b.busy || (b.activity !== undefined && b.activity !== "idle")) botsMigrated = true;
       b.busy = false;
       b.activity = "idle"; if (dropRetiredApps(b)) botsMigrated = true; if (grantScopedApps(b)) botsMigrated = true; if (trimOutboundPolicy(b)) botsMigrated = true;
@@ -339,10 +344,6 @@ export class Store {
       }
       // A group lead no longer exists (ADR 0033): what an older server saved about one is dropped.
       if (dropRetiredFields(b)) botsMigrated = true;
-      if (b.approvalMode !== undefined && !isApprovalMode(b.approvalMode)) {
-        delete b.approvalMode;
-        botsMigrated = true;
-      }
       // Revoke an unactivated elevation before schedulers, listeners or HTTP can start any new work.
       if (b.approvalGrant !== undefined) {
         const threadOnly = b.approvalGrant.threadOnly === true;
@@ -495,10 +496,6 @@ export class Store {
             task.pinnedMessageId = b.pinnedMessageId;
             botsMigrated = true;
           }
-        }
-        if (task.approvalMode !== undefined && !isApprovalMode(task.approvalMode)) {
-          delete task.approvalMode;
-          botsMigrated = true;
         }
         if (task.busy !== undefined || task.activity !== undefined || task.turnStartedAt !== undefined) botsMigrated = true;
         task.busy = false;

@@ -3,6 +3,7 @@
 // Security invariants: who writes and who answers are asked again at each delivery; a code or an invitation never
 // reaches a bot; the log never has content, an id or a name.
 import type { Attend } from "./attend.ts";
+import { createBlocks, wishOf } from "./blocks.ts";
 import type { MessengerDb } from "./db.ts";
 import type { Incoming, IncomingMedia, Sender } from "./driver.ts";
 import { isWritten, keepsOf, keptOf, type Standing, type Written } from "./group-intake.ts";
@@ -43,8 +44,9 @@ export interface Received {
  * brings the same messages again, with the same keys. */
 export type Deliver = (item: Received) => Promise<void>;
 /** What the server itself says there: a code came or an invitation was opened and waits for the yes on the web, an account was linked or is someone
- * else's, there were too many tries, nobody here answers this sender, or what they sent is of a kind that is not read here. */
-export type IntakeNotice = "offered" | "invited" | "linked" | "taken" | "limit" | "refused" | "unsupported";
+ * else's, there were too many tries, nobody here answers this sender, what they sent is of a kind that is not read here,
+ * no bot writes to them first any more or may again, or their "stop" was taken as the answer to a question. */
+export type IntakeNotice = "stopped" | "returned" | "chosen" | "offered" | "invited" | "linked" | "taken" | "limit" | "refused" | "unsupported";
 
 export interface IntakeDeps {
   store: Pick<MessengerDb, "db" | "transaction" | "seal" | "open" | "refOf">;
@@ -57,6 +59,10 @@ export interface IntakeDeps {
   waitsForYes(channel: string, sender: Sender): boolean;
   deliver: Deliver;
   notice(conversation: string, what: IntakeNotice): void;
+  /** They asked for no more messages: what is open with them ends. When it rejects, it is asked again. */
+  ended(channel: string, contact: string): Promise<void>;
+  /** What "stop" says there before that, to someone linked: it is an answer the open question has, or work of `owner` runs. */
+  meant?(conversation: string, owner: string | null, person: string, text: string): "answer" | "work" | null;
   /** Whether a bot was let into a group, and what it reads there. Without it none was. */
   groups?: { standing(conversation: string): Standing | null };
   /** These messages will not be delivered: what was fetched for them can go. Said before they are forgotten. */
@@ -78,7 +84,7 @@ type Next = { is: "none" } | { is: "wait"; ms: number } | { is: "ready"; entries
 export function createIntake(deps: IntakeDeps) {
   const { store, attends, brought, deliver, notice } = deps, { db, transaction, refOf } = store;
   const log = deps.log ?? ((line: string) => console.warn(line));
-  const who = createWho({ store, spaceOf: (channel) => deps.service(channel).space, personOf: deps.personOf });
+  const blocks = createBlocks(store), who = createWho({ store, spaceOf: (channel) => deps.service(channel).space, personOf: deps.personOf });
   const running = new Set<string>(), held = new Set<string>(), lately = new Map<string, number[]>();
   const stop = new AbortController();
   let cleaned = 0, untold = false;
@@ -186,15 +192,46 @@ export function createIntake(deps: IntakeDeps) {
     if (told) notice(conversation, why);
   }
 
+  /** Whether they asked about being written to, which is dealt with here. */
+  async function wished(conversation: string, { channel, contact, owner }: { channel: string; contact: string; owner: string | null }, { rows, first, text }: Entry): Promise<boolean> {
+    const { news, receivedAt } = first, wish = news.is === "message" ? wishOf({ ...news, text }) : null, { asked, admin } = blocks.standing(channel, contact);
+    if (wish === null || (wish === "return" && asked === null)) return false;
+    if (wish === "return") {
+      blocks.unblock(channel, contact, "asked");
+      forget(rows);
+      if (!admin) notice(conversation, "returned");
+      return true;
+    }
+    const person = who.linkedTo(channel, news.from), meant = person === null || admin ? null : deps.meant?.(conversation, owner, person, text!) ?? null;
+    if (meant !== null) {
+      if (meant === "answer") notice(conversation, "chosen");
+      return false;
+    }
+    // Asked twice in a row is told once. The same message again was not told yet: its work did not end.
+    const told = asked !== null && asked !== receivedAt && db.prepare("SELECT 1 FROM inbox WHERE conversation = ? AND received_at > ? AND number < ?").get(conversation, asked, first.number) === undefined;
+    blocks.block(channel, contact, "asked", null, receivedAt);
+    if (!admin) await deps.ended(channel, contact);
+    forget(rows);
+    if (!admin && !told) notice(conversation, "stopped");
+    return true;
+  }
+
   async function handle(conversation: string, entries: readonly Entry[]): Promise<void> {
     const place = db.prepare("SELECT channel, owner, contact FROM conversations WHERE id = ?").get(conversation)!;
     const channel = String(place.channel), contact = String(place.contact), left: Entry[] = [], changes: Received["changes"] = [];
+    const at = { channel, contact, owner: place.owner as string | null };
     let sender = entries[0]!.first.news.from;
+    if (blocks.standing(channel, contact).admin) {
+      for (const entry of entries) if (!entry.gone) await wished(conversation, at, entry);
+      deps.unwanted?.(conversation, entries.flatMap(({ first }) => (first.news.is === "message" ? first.ref : [])));
+      return forget(entries.flatMap((entry) => entry.rows));
+    }
     for (const entry of entries) {
       const { news } = entry.first;
       if (news.is !== "message") { changes.push({ of: keyOf(conversation, news.of), text: news.is === "edit" ? news.text : null }); continue; }
       if (entry.gone) continue;
       sender = news.from;
+      if (await wished(conversation, at, entry)) continue;
       const found = brought(channel, news.from, { text: entry.text, startToken: news.startToken });
       // Someone already linked has no code to send here: six digits are what they meant to say.
       if (found === null || (found.is === "limit" && who.linkedTo(channel, news.from) !== null)) { left.push(entry); continue; }

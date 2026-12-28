@@ -229,3 +229,27 @@ describe("an answer", () => {
     expect(texts()[2]).toContain("run b");
   });
 });
+
+describe("\"stop\" while a question waits", () => {
+  const question = (id: string, options: string[]) => line(id, { kind: "options", card: { title: "Question", subtitle: `which ${id}`, options, requestType: "question", requestId: `r-${id}` } as OptionCardData });
+
+  it("is an answer when it is one of its options, to who was asked", async () => {
+    await raise(question("a", ["Continuar", "Parar"]));
+    expect([asks.offers("talk", "ana", "parar"), asks.offers("talk", "rui", "parar"), asks.offers("elsewhere", "ana", "parar")]).toEqual([true, false, false]);
+    expect(await asks.take(item([said("parar")]))).toBeNull();
+    expect(answers).toHaveLength(1);
+  });
+
+  it("is none to a question that takes any words: it goes on, to stop the work", async () => {
+    await raise(question("a", []));
+    expect(asks.offers("talk", "ana", "parar")).toBe(false);
+    expect(await asks.take(item([said("parar")]))).not.toBeNull();
+    expect(answers).toEqual([]);
+    expect(await asks.take(item([said("the press")]))).toBeNull();
+  });
+
+  it("is none to an approval", async () => {
+    await raise(approval("a"));
+    expect(asks.offers("talk", "ana", "parar")).toBe(false);
+  });
+});
