@@ -283,6 +283,7 @@ export const VITEST_SUBSETS = {
       "server/messengers/drivers/telegram.test.ts",
       "server/messengers/operations.test.ts",
       "server/messengers/outbox.test.ts",
+      "server/messengers/stop.test.ts",
       "server/routes/studio.test.ts",
       "server/studio/changes.test.ts",
       "server/studio/choice-operations.test.ts",
