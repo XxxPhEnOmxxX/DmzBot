@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { appResource, botTarget, groupTarget, mcpResource, type ResourceGrantChange, type ResourceKey } from "../../shared/resource-grants.ts";
+import { appResource, botTarget, groupTarget, mcpResource, type GrantTarget, type ResourceGrantChange, type ResourceKey } from "../../shared/resource-grants.ts";
 import { readAudit, verifyAudit } from "./audit.ts";
 import { openIdentityDb, withTransaction } from "./db.ts";
 import { createResourceGrants } from "./resource-grants.ts";
@@ -223,6 +223,36 @@ describe("a resource released to a group", () => {
     world.grants.grant(erp, botTarget("loose"), "p1");
     world.break();
     expect(has(world.grants)).toEqual(["loose"]);
+  });
+
+  it("answers for many bots at once what it answers one by one, for every way of releasing", () => {
+    const world = grouped(), { grants } = world, none = mcpResource("nobody"), odd = "erp" as ResourceKey;
+    const ways: Record<string, GrantTarget[]> = { nobody: [], all: ["all"], parent: [groupTarget("parent")], child: [groupTarget("child")], gone: [groupTarget("gone")], bot: [botTarget("loose")], mixed: [groupTarget("child"), botTarget("inSibling")] };
+    const both = (ask: ReturnType<typeof grants.atOnce>) => {
+      const seen: string[] = [];
+      for (const bot of [...Object.keys(lines), "unknown", ""]) for (const resource of [erp, mail, none, odd]) {
+        expect(ask(bot, resource), `${bot} ${resource}`).toBe(grants.granted(bot, resource));
+        if (ask(bot, resource)) seen.push(bot);
+      }
+      return seen;
+    };
+    const reached = Object.entries(ways).map(([way, targets]) => { grants.setTargets(erp, targets, "p1"); return [way, both(grants.atOnce())]; });
+    expect(Object.fromEntries(reached)).toEqual({
+      nobody: [], all: ["inParent", "inChild", "inSibling", "loose", "unknown"], parent: ["inParent", "inChild", "inSibling"], child: ["inChild"], gone: [], bot: ["loose"], mixed: ["inChild", "inSibling"],
+    });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    grants.setTargets(erp, [groupTarget("parent"), botTarget("loose")], "p1");
+    world.break();
+    expect(both(grants.atOnce())).toEqual(["loose"]);
+  });
+
+  it("says no to every bot at once when the releases cannot be read, whatever was asked before", () => {
+    const { db, grants } = grouped();
+    grants.grant(erp, "all", "p1");
+    expect(grants.atOnce()("loose", erp)).toBe(true);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(db, "prepare").mockImplementation(() => { throw new Error("disk"); });
+    expect(grants.atOnce()("loose", erp)).toBe(false);
   });
 
   it("tells each bot that gets it or loses it, beside the group's own line", () => {

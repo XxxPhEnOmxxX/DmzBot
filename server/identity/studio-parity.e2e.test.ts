@@ -135,6 +135,19 @@ describe("the Studio's reading beside today's screens", () => {
     expect(JSON.stringify(view)).not.toMatch(/SECRET-PROMPT|Count it twice|--version/u);
   }, 60_000);
 
+  it.each(PROFILES)("gives %s of each bot the servers its own route says are released to it, no more and no less", async (profile) => {
+    const view = await studio(who[profile]), read = view.nodes.filter(({ kind, items }) => kind === "bot" && !items);
+    const seen = new Set<string>();
+    for (const { id } of read) {
+      const { mcp } = await ok(who[profile], "GET", `/api/bots/${parseNodeId(id)!.id}/resources`) as { mcp: { name: string; released: boolean }[] };
+      const released = mcp.filter((one) => one.released).map(({ name }) => name).sort();
+      expect(view.items.filter((item) => item.holder === id && item.family === "mcp").map(({ name }) => name).sort(), id).toEqual(released);
+      for (const name of released) seen.add(name);
+    }
+    // One to every bot, one to a group and a bot, one to nobody.
+    if (profile === "owner") expect([...seen].sort()).toEqual(["notes", "sheets"]);
+  }, 60_000);
+
   it.each(PROFILES)("names to %s no bot their list of bots leaves out", async (profile) => {
     const cookie = who[profile], text = JSON.stringify(await studio(cookie));
     const listed = new Set(((await ok(cookie, "GET", "/api/bots")).bots as { id: string }[]).map((bot) => bot.id));
