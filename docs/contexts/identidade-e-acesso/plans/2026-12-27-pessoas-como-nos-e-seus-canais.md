@@ -1,6 +1,6 @@
 # Plano — Pessoas como nós, com os canais delas (2026-12-27-90)
 
-Mudança [2026-12-27-90](../../../changes/registro/2026-12-27-90.md). [Spec](../specs/2026-12-27-pessoas-como-nos-e-seus-canais.md). **Situação:** proposto; aguarda a aprovação do Chefe, por [delegação](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). Conferido contra a `main` em 2026-12-28. Corrigido depois da revisão do Chefe no mesmo dia.
+Mudança [2026-12-27-90](../../../changes/registro/2026-12-27-90.md). [Spec](../specs/2026-12-27-pessoas-como-nos-e-seus-canais.md). **Situação:** aprovado pelo Chefe em 2026-12-28, por [delegação](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). A T4b só existe com o sim do usuário à U3. Conferido contra a `main` em 2026-12-28. Corrigido depois da revisão do Chefe no mesmo dia.
 
 **Objetivo:** criar uma pessoa pelo mapa com setor e canais, e ver e cuidar dos canais dela no próprio nó.
 
