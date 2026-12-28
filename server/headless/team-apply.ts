@@ -106,12 +106,11 @@ export function botPatch(desired: DesiredBot, echo: Rec): { patch: Rec; changes:
 }
 
 /** What the file limits a new bot to, sent with the request that makes it. Security: a bot made first and limited after is
- * open in between, and stays open when the second request is refused. A bot can't be made at Accept edits: it is made at
- * Ask and raised after. */
+ * open in between, and stays open when the second request is refused. */
 export function newBotSettings({ soul, approval, computer, cwd, browser, tools }: DesiredBot): Rec {
   return {
     ...(soul !== undefined ? { soul: soul.trimEnd() } : {}),
-    ...(approval ? { approvalMode: approval === "edits" ? "ask" : approval } : {}),
+    ...(approval ? { approvalMode: approval } : {}),
     ...(computer ? { computer: computer === "auto" ? null : computer } : {}),
     ...(cwd ? { cwd } : {}),
     ...(browser ? { browser: browser.enabled, ...(browser.profile !== undefined ? { browserProfile: browser.profile } : {}) } : {}),
@@ -269,7 +268,7 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
         ...(Object.keys(settings).length ? { settings } : {}), ...(unitId !== undefined ? { unitId } : {}),
       }) });
       if (unitId !== undefined) groups.botUnit.set(made.bot.id, unitId);
-      // What the server makes no bot with.
+      // Nothing is left, unless a field of the file is missing above.
       const { patch } = botPatch(desired, made.bot);
       if (Object.keys(patch).length) await write(`/api/bots/${enc(made.bot.id)}`, { method: "PATCH", body: JSON.stringify(patch) });
       continue;

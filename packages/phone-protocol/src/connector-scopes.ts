@@ -17,7 +17,8 @@ export type ConnectorScope = "read" | "write";
 export interface ConnectorScopes {
   /** toolkit slug (lower case, Composio's) → what this bot may do with it */
   apps: Record<string, ConnectorScope>;
-  /** toolkit slug → the connected-account ids this bot may use in that app. An app with no entry: every account. */
+  /** toolkit slug → the connected-account ids this bot may use in that app. An app with no entry: every account. An
+   * empty list: none, until someone picks them. */
   accounts?: Record<string, string[]>;
   /** What each app had when it was switched off, given back when it is switched on again. It gives nothing by itself. */
   off?: Record<string, AppAsItWas>;
@@ -119,7 +120,7 @@ export function normalizeConnectorScopes(value: unknown): ConnectorScopes | null
   const accounts: Record<string, string[]> = Object.create(null);
   for (const [key, ids] of Object.entries(rawAccounts as Record<string, unknown>)) {
     const slug = key.trim().toLowerCase();
-    if (!TOOLKIT_SLUG.test(slug) || !Array.isArray(ids) || !ids.length) return null;
+    if (!TOOLKIT_SLUG.test(slug) || !Array.isArray(ids)) return null;
     if (!ids.every((id): id is string => typeof id === "string" && ACCOUNT_ID.test(id))) return null;
     // A limit for an app the bot may not use at all says nothing; dropping it keeps it from waking if the app is turned on.
     if (Object.hasOwn(apps, slug)) accounts[slug] = [...new Set(ids)];
@@ -129,7 +130,7 @@ export function normalizeConnectorScopes(value: unknown): ConnectorScopes | null
   for (const [key, was] of Object.entries(rawOff as Record<string, unknown>)) {
     const slug = key.trim().toLowerCase(), { level, accounts: ids } = Object(was) as { level?: unknown; accounts?: unknown };
     if (!TOOLKIT_SLUG.test(slug) || (level !== "read" && level !== "write")) return null;
-    if (ids !== undefined && (!Array.isArray(ids) || !ids.length || !ids.every((id) => typeof id === "string" && ACCOUNT_ID.test(id)))) return null;
+    if (ids !== undefined && (!Array.isArray(ids) || !ids.every((id) => typeof id === "string" && ACCOUNT_ID.test(id)))) return null;
     if (!Object.hasOwn(apps, slug)) off[slug] = { level, ...(ids ? { accounts: [...new Set(ids as string[])] } : {}) };
   }
   return scopesOf(apps, accounts, off);
@@ -202,7 +203,8 @@ export function describeConnectorScopes(scopes: ConnectorScopes | undefined): st
     .map(([slug, scope]) => `${slug} (${scope === "read" ? "read only" : "read and write"})`)
     .join(", ");
   const accounts = Object.entries(scopes.accounts ?? {})
-    .map(([slug, ids]) => ` In ${slug}, use only account id ${ids.map((id) => `"${id}"`).join(" or ")}, and name it in each call's account field.`)
+    .map(([slug, ids]) => (ids.length ? ` In ${slug}, use only account id ${ids.map((id) => `"${id}"`).join(" or ")}, and name it in each call's account field.`
+      : ` Do not use ${slug} yet: nobody has picked the accounts this bot may use there, which is done in its settings.`))
     .join("");
   return ` This bot may use only these connected apps: ${listed}. Do not try others, and do not write to a read-only one.${accounts}`;
 }

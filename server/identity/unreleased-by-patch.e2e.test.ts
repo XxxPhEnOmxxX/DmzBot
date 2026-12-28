@@ -37,10 +37,10 @@ it("reaches no app and no MCP server that its editor wrote into the bot and nobo
     const { env } = mounted()!.composio!;
     expect(Object.keys(JSON.parse(env.DMZ_CONNECTOR_ALLOWED_TOOLS!))).not.toContain("slack");
     let id = 0;
-    const call = async (slug: string) => {
+    const call = async (slug: string, account?: string) => {
       const answer = await (await fetch(env.DMZ_CONNECTOR_UPSTREAM_URL!, {
         method: "POST", headers: { "content-type": "application/json", accept: "application/json", ...JSON.parse(env.DMZ_CONNECTOR_UPSTREAM_HEADERS!) },
-        body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: slug, arguments: {} }] } } }),
+        body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method: "tools/call", params: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: { tools: [{ tool_slug: slug, arguments: {}, ...(account ? { account } : {}) }] } } }),
       })).json() as any;
       return { refused: answer.result?.isError === true || Boolean(answer.error), text: String(answer.result?.content?.[0]?.text ?? answer.error?.message ?? "") };
     };
@@ -67,6 +67,19 @@ it("reaches no app and no MCP server that its editor wrote into the bot and nobo
     expect(await call("SLACK_LIST_CHANNELS")).toMatchObject({ refused: true });
     await ok(editor, "PATCH", `/api/bots/${bot.id}`, { connectorScopes: null });
     expect(await call("SLACK_LIST_CHANNELS")).toMatchObject({ refused: false });
+
+    // An app nobody remembers the accounts of comes back from the Studio in none, and is used in the one picked after.
+    await ok(owner, "PATCH", `/api/bots/${bot.id}`, { connectorScopes: { apps: {} } });
+    const operations = [{ op: "set_bot_app", bot: bot.id, app: "slack", blocked: false }];
+    const seen = await ok(owner, "POST", "/api/studio/preview", { operations });
+    await ok(owner, "POST", "/api/studio/apply", { operations, mark: seen.mark });
+    const scopes = async () => (await ok(owner, "GET", "/api/bots")).bots.find((one: { id: string }) => one.id === bot.id).connectorScopes;
+    expect(await scopes()).toEqual({ apps: { slack: "read" }, accounts: { slack: [] } });
+    const before = apps.calls.length;
+    for (const account of [undefined, "ca_loja"]) expect(await call("SLACK_LIST_CHANNELS", account), String(account)).toMatchObject({ refused: true });
+    expect(apps.calls).toHaveLength(before);
+    await ok(owner, "PATCH", `/api/bots/${bot.id}`, { connectorScopes: { apps: { slack: "read" }, accounts: { slack: ["ca_loja"] } } });
+    expect(await call("SLACK_LIST_CHANNELS", "ca_loja")).toMatchObject({ refused: false });
   } finally {
     writeFileSync(gate, "");
     await server.stop();

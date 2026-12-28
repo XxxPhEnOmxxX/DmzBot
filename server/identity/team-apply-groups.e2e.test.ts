@@ -125,7 +125,7 @@ bots:
     expect(shown.length).toBeGreaterThan(0);
     for (const one of shown) {
       expect(one).toMatchObject({ ...LIMITS, cwd: dir });
-      expect(["ask", "edits"]).toContain(one.approvalMode);
+      expect(one.approvalMode).toBe("edits");
       expect(one.unitId).toBe(bot.unitId);
     }
     expect((await ok("GET", "/api/org") as { movable: Json[] }).movable.find((one) => one.id === bot.id)!.unitId).toEqual(expect.any(String));
