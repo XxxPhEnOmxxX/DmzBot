@@ -220,7 +220,9 @@ O banco de canais sobe para a versão 3 uma vez só, com todas as tabelas dos se
 4. **O 515.** Depois do sim, a conexão religa por dentro, sem passar por `down`.
 5. **No ar.** Conferido o número contra os canais já abertos neste servidor (repetido: `refused: in-use`), a conexão informa o endereço e o estado `on`.
 
-Se os códigos acabarem sem leitura: `refused: unpaired`, e o que a tentativa criou é apagado. Se o WhatsApp recusar o pedido de código por excesso, a tela diz para esperar ou usar o QR Code; a conexão não insiste. Se o celular pedir uma chave de acesso, o pareamento não termina e a tela diz isso.
+Se os códigos acabarem sem leitura: `refused: unpaired`, e o que a tentativa criou é apagado. Se o WhatsApp recusar o pedido de código, a conexão não insiste: apaga o telefone digitado e mostra o QR Code na mesma abertura. Se o celular pedir uma chave de acesso, o pareamento não termina. A biblioteca não avisa quando isso acontece, então o estado é o de código vencido, e o texto da tela cita essa possibilidade.
+
+A sessão só é gravada quando o celular aceita, e antes de a conexão responder a ele. Um número já aberto em outro canal deste servidor é recusado nesse ponto: o celular não chega a listar o aparelho.
 
 A conexão se apresenta como “DmzBot” na lista de aparelhos, para que o dono do número saiba o que é. Não se marca online, para o celular continuar notificando, e recusa o histórico (W4).
 
@@ -379,7 +381,7 @@ O administrador ajusta os quatro primeiros. Afrouxar um padrão mostra o risco a
 | 515 | segue `pairing` ou `on` | religa na hora, por dentro |
 | 401 | `refused: signed-out` | o celular encerrou a sessão. O diário é entregue, a sessão é apagada e é preciso parear de novo |
 | 411 | `refused: signed-out` | a biblioteca manda parar; a saída é parear de novo |
-| 403 | `refused: banned` | o WhatsApp recusou a conta. O canal não insiste |
+| 403 | `refused: banned` | o WhatsApp recusou a conta. O canal não insiste. O diário é entregue e a sessão é apagada, com registro na auditoria. **Custo:** se o número for desbloqueado depois, precisa parear de novo |
 | 440 | `refused: in-use` | outra conexão usa a mesma sessão. Não disputa |
 | códigos sem leitura | `refused: unpaired` | espera alguém pedir outro |
 | 463, 475 | `on` com `limited` | responde, mas não inicia |
@@ -398,6 +400,7 @@ A documentação não garante que todo 403 seja banimento, então o texto diz �
 - **Se o LID vier diferente,** a pessoa aparece como desconhecida e se vincula de novo.
 - **O que esperava na saída** para o número antigo falha, em vez de sair por outro número.
 - **Voltar ao mesmo número** não é troca: nada se reconfirma.
+- **Depois de um banimento,** a sessão antiga já foi apagada, então conectar de novo mostra um código novo, para este número ou para outro.
 
 **Remover o canal.** A conexão se retira (U5b) da lista de aparelhos do celular antes de a sessão ser apagada. Sem rede, apaga assim mesmo e a tela pede para retirar à mão.
 
@@ -478,4 +481,5 @@ A frase sobre a API oficial só aparece depois da 98.
 | duas cópias do servidor com a mesma sessão | 440 para uma delas; U5a evita o caso do backup |
 | a pessoa vê “aguardando mensagem” | conteúdo guardado 7 dias para o reenvio |
 | o falso não se comporta como o WhatsApp | usa a biblioteca real dos dois lados do protocolo; a prova real corrige |
+| quem chega só com telefone vira um contato novo a cada mensagem, sem teto | aceito até o P5, que procura o identificador oculto e limita ou poda esses contatos sem vínculo, com teste. Até lá o canal não está no registro |
 | memória de uma linha por canal | medida no plano; se pesar, W1 volta ao Chefe |

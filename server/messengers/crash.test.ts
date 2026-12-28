@@ -109,7 +109,7 @@ function world(can: (typeof PROFILES)[keyof typeof PROFILES]) {
     } };
     const supervisor = createSupervisor({
       store, driverOf: () => watched, channels: { channel: () => channel, channels: () => [channel], mayManage: () => true }, receive: intake.receive,
-      mayResend: gate.mayResend, changed: (id) => { outbox.changed(id); }, out: () => {}, over: () => {}, accountChanged: () => {},
+      mayResend: gate.mayResend, changed: (id) => { outbox.changed(id); }, out: () => {}, over: () => {}, accountChanged: () => {}, bannedSessionEnded: () => {},
     });
     try { supervisor.start(); intake.resume(); outbox.resume(); brings(); } catch (error) { if (!(error instanceof Killed)) throw error; }
     return {
