@@ -1,6 +1,6 @@
 # Relatório: 2026-12-27-82, linha por chave, frente única e operador
 
-Tudo fica atrás de `features.singleLine`, desligada, salvo a linha dos canais: o assunto que volta em outra conversa já se lembra, por padrão. As decisões e os limites de cada passo estão no [ledger](ledger.md).
+Tudo fica atrás de `features.singleLine`, desligada, salvo a linha dos canais, em que o assunto que volta em outra conversa já se lembra, por padrão, e a regra do que sai de uma linha. As decisões e os limites de cada passo estão no [ledger](ledger.md).
 
 ## O que passou a existir
 
@@ -8,6 +8,7 @@ Tudo fica atrás de `features.singleLine`, desligada, salvo a linha dos canais: 
 - Quem fala com o bot tem uma frente só. Ela vê um quadro sem conteúdo e busca o detalhe por ferramenta.
 - O bot pode ter operadores, que leem, orientam, pausam, assumem, devolvem e cancelam qualquer linha dele. Cada uso fica na auditoria.
 - De uma linha só sai procedimento. A Atividade mostra o bot como autor do que ele muda.
+- A sessão de contato, grupo ou item sem nada há 168 horas encerra sozinha; o prazo muda por ligação.
 - Até 20 trabalhos ao mesmo tempo por bot, com contagens e acontecimentos por linha.
 
 ## O que foi provado
