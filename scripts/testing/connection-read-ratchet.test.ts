@@ -9,7 +9,6 @@ const ROOT = new URL("../../", import.meta.url);
 /** The files that still compare the switch itself, how many times, and why. A number only goes down. */
 const DIRECT: Record<string, { reads: number; why: string }> = {
   "server/connections.ts": { reads: 1, why: "the answer itself" },
-  "server/index.ts": { reads: 9, why: "to go, in a commit of its own (T4)" },
   "server/bot-overview.ts": { reads: 1, why: "reads the facts index.ts gives it, not a bot" },
   "server/bot-browser-profile.ts": { reads: 1, why: "the switch as it was saved, before and after a change" },
   "server/routes/bot-patch.ts": { reads: 1, why: "the switch as it was saved, against what is asked" },
