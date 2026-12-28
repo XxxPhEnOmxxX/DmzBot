@@ -302,3 +302,16 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Falta, com a regra “restringir sim, ampliar não”:** para quem não gere conexões o nó ainda oferece “Usar todos” e “Leitura e escrita”. Entra com a ficha, depois de `GET /api/bots/:id/resources`.
 - **Dívidas da T6, a pagar na T13** (Chefe, 2026-12-28): prova dos nós em largura de celular; e retirar as proteções principais dos nós uma a uma, conferindo que os testes pegam.
 - **Trava da T13:** nenhuma página abre os nós antes de a ficha “restringir sim, ampliar não” tirar “Usar todos” e “Leitura e escrita” de quem não tem `connectors.manage`.
+
+## T8 — nó Skills (2026-12-28, exec-86b)
+
+- **O que há:** `nodes/SkillsNode.tsx`, `SkillCard.tsx`, `AddSkillModal.tsx` e `use-wide-skill.ts` (o que passa do bot aberto). Nenhuma página o monta até a T13.
+- **Ruling: duas chaves, uma por item.** A chave é deste bot (`set_bot_skill`) sempre que o servidor a oferece. É a da biblioteca, que muda todos os bots, só na skill dada a este bot ou quando a biblioteca a tem desligada: ali a do bot não faria nada. O item diz qual é, e sem `server.manage` mostra o motivo. A do setor ou de todos os bots se desliga para todos pelo menu. Se errado, o alcance dito no item engana.
+- **Ruling: desfazer o desligamento da biblioteca só se ela não alcança mais ninguém e o texto é o mesmo.** Se mais bots a têm, passou a ser de todos ou o texto mudou, não grava e diz. Entre a conferência e a escrita há uma janela: a rota não compara versão.
+- **Ruling: ligar relê antes de gravar.** Se alcança mais bots ou o texto mudou desde a prévia, pergunta de novo.
+- **Ruling: o “Ligar” do cartão de leitura abre a pergunta no item,** onde o sim cobre o texto mostrado; não há segundo caminho para ligar.
+- **Remover:** a pergunta de hoje, num só lugar (`skillRemoval`), usado também pela tela de Skills. “Remover de todos os bots” da importada passa a existir com a pasta de origem ainda lá, para `bots.manage`, que a rota já aceitava.
+- **“Usar em todos os bots”** não tem Desfazer no nó; a prévia diz isso.
+- **Peças comuns tocadas:** `ItemRow` ganha `label` e `menu`; `InlinePreview` volta à vista quando o texto chega (achado no Chrome: “Aplicar” ficava escondido).
+- **Testes:** vermelho antes nos 22 primeiros, contra um componente vazio. As 15 proteções principais foram retiradas uma a uma: 12 pegas de início, e as 3 que passaram ganharam teste.
+- **Provado no Chrome:** quem gere o servidor e pessoa dona do bot sem permissões; inglês e português. **Não provado:** celular; importação por endereço no servidor real (no teste, resposta falsa); importada, nativa, de projeto e do setor na tela.
