@@ -17,6 +17,8 @@ export const GROUP_ROUTES: Readonly<Record<string, GroupRoute>> = {
   ...all("open", "GET", "skills", "skill-read"),
   // The notes of the group's own line. Any other memory is closed to such a line where it is written (line-writes.ts).
   ...all("open", "POST", "memory"),
+  // It asks by itself for each call, by the mark and by who asked.
+  ...all("open", "POST", "group-connections"),
   ...all("connection", "POST", "mcp-call", "connectors/mcp"),
 
   // Other conversations, bots, rooms and people.

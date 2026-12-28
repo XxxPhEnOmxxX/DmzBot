@@ -99,7 +99,7 @@ export function createGroupTurns(deps: GroupTurnsDeps) {
     record({ turn, connection, tool, outcome, yes }) {
       const reach = reachOf(turn), who = reach && "person" in reach ? deps.nameOfPerson(reach.person) : null;
       deps.decide({
-        threadId: turn.threadId, botId: turn.botId, botName: deps.bot(turn.botId)?.name, tool, unattended: true, source: "connector-scope",
+        threadId: turn.threadId, botId: turn.botId, botName: deps.bot(turn.botId)?.name, tool, unattended: true, source: "group",
         summary: `${connection}, in a group${who === null ? "" : `, for ${who}`}: ${outcome}`, decision: outcome === "no" ? "user-denied" : outcome === "refused" ? "auto-denied" : yes ? "user-approved" : "auto-approved",
       });
     },

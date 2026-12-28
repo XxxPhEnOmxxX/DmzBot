@@ -45,6 +45,7 @@ const block = (name: string | null | undefined, text: string) =>
 /** Security invariant: a demand (demands/group-line.ts) and an event channel have lines of a group too, and only a messenger's
  * is confined as one. The line itself says whose it is, so that it stays known after its channel is gone. */
 const OURS = "messenger:";
+export const isGroupLine = ({ origin, source }: { origin: string; source: string }): boolean => origin === "group" && source.startsWith(OURS);
 
 export function createMessengerGroup({ db, refOf, store, lines, channelName, busy, now = Date.now }: MessengerGroupDeps) {
   const channelOf = (conversation: string): string | null => {
@@ -98,13 +99,13 @@ export function createMessengerGroup({ db, refOf, store, lines, channelName, bus
     /** The channel and the bot it is of; null when it is not a group's, or that cannot be read. */
     of(threadId: string): { channel: string; bot: string } | null {
       const line = lines.registry()?.lineOfThread(threadId);
-      return line?.origin === "group" && line.source.startsWith(OURS) ? { channel: line.source.slice(OURS.length), bot: line.bot } : null;
+      return line && isGroupLine(line) ? { channel: line.source.slice(OURS.length), bot: line.bot } : null;
     },
 
     /** The group this conversation is with; null when it is not one's, or that cannot be read. */
     groupOf(threadId: string): string | null {
       const line = lines.registry()?.lineOfThread(threadId);
-      if (line?.origin !== "group" || !line.source.startsWith(OURS)) return null;
+      if (!line || !isGroupLine(line)) return null;
       const found = db.prepare("SELECT id FROM conversations WHERE channel = ? AND kind = 'group'").all(line.source.slice(OURS.length)).find(({ id }) => refOf("group-line", String(id)) === line.ref);
       return found ? String(found.id) : null;
     },

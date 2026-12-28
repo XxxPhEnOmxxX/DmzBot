@@ -20,7 +20,7 @@ describe("an internal route in the turn of a group", () => {
 
   it("opens the skills of the bot and the notes of its line, and nothing that acts, reads other conversations or runs a command", () => {
     expect(Object.entries(GROUP_ROUTES).filter(([, rule]) => rule === "open").map(([route]) => route).sort()).toEqual([
-      "GET skill-read", "GET skills", "GET tool-result", "POST hook", "POST mcp-http/:kind", "POST memory", "POST tool-result", "POST tool-timing",
+      "GET skill-read", "GET skills", "GET tool-result", "POST group-connections", "POST hook", "POST mcp-http/:kind", "POST memory", "POST tool-result", "POST tool-timing",
     ]);
     expect(Object.entries(GROUP_ROUTES).filter(([, rule]) => rule === "connection").map(([route]) => route).sort()).toEqual(["POST connectors/mcp", "POST mcp-call"]);
     expect(routeInGroup("POST", `${ROOT}mcp-http/agents`)).toBe("open");

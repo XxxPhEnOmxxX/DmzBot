@@ -74,6 +74,8 @@ const AGENTS: Record<string, Rule> = {
   demands: by({ ...actions(null, "list", "read", "open", "update", "close", "same", "assign", "take", "link", "undo"), elsewhere: "write" }),
   // The route decides what of it goes: "elsewhere" is all but passing on the conversation the turn answers (host/held-actions.ts).
   messenger: by({ ...actions(null, "transfer", "stop_messages"), elsewhere: "write" }),
+  // Each call waits by itself for the yes of who asked (host/messenger-group-call.ts).
+  group_connections: by(actions(null, "list", "call")),
   trigger: by(actions("write", "create", "update", "pause", "resume", "run_now", "take", "allow", "deny")),
   event_flow: by({ ...actions(null, "guide", "list", "read", "test", "sample"), ...actions("write", "change", "turn_on", "pause"), delete: "delete" }),
   workflow_edit: by(actions("write", "add_case", "remove_case", "set_when", "undo")),
