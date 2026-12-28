@@ -58,7 +58,16 @@ afterEach(() => { db.close(); rmSync(dir, { recursive: true, force: true }); vi.
 describe("a question of the bot's", () => {
   it("goes to where the last message read came from, with its answers to tap", async () => {
     await raise(approval("a"));
-    expect(out).toEqual([{ conversation: "talk", purpose: "question", bot: "bot", person: "ana", text: expect.stringContaining("run a"), choices: ["Yes", "No"], from: { thread: "main", message: "a" } }]);
+    expect(out).toEqual([{ conversation: "talk", purpose: "question", bot: "bot", person: "ana", answering: KEY, text: expect.stringContaining("run a"), choices: ["Yes", "No"], from: { thread: "main", message: "a" } }]);
+  });
+
+  it("answers nothing that was written when its turn was begun by nobody's message, there or on the web", async () => {
+    path = [far("q"), line("done", { turnId: "before", turnTerminal: true })];
+    await raise(approval("a"));
+    refusal = "no";
+    await raise(approval("b"));
+    expect(out).toHaveLength(2);
+    expect(out.map(({ answering }) => answering)).toEqual([null, null]);
   });
 
   it("stays on the web when the last message read was written there, or was another bot's", async () => {
@@ -218,5 +227,29 @@ describe("an answer", () => {
     await flush();
     expect(texts()[1]).toContain("https://dmz.example.test");
     expect(texts()[2]).toContain("run b");
+  });
+});
+
+describe("\"stop\" while a question waits", () => {
+  const question = (id: string, options: string[]) => line(id, { kind: "options", card: { title: "Question", subtitle: `which ${id}`, options, requestType: "question", requestId: `r-${id}` } as OptionCardData });
+
+  it("is an answer when it is one of its options, to who was asked", async () => {
+    await raise(question("a", ["Continuar", "Parar"]));
+    expect([asks.offers("talk", "ana", "parar"), asks.offers("talk", "rui", "parar"), asks.offers("elsewhere", "ana", "parar")]).toEqual([true, false, false]);
+    expect(await asks.take(item([said("parar")]))).toBeNull();
+    expect(answers).toHaveLength(1);
+  });
+
+  it("is none to a question that takes any words: it goes on, to stop the work", async () => {
+    await raise(question("a", []));
+    expect(asks.offers("talk", "ana", "parar")).toBe(false);
+    expect(await asks.take(item([said("parar")]))).not.toBeNull();
+    expect(answers).toEqual([]);
+    expect(await asks.take(item([said("the press")]))).toBeNull();
+  });
+
+  it("is none to an approval", async () => {
+    await raise(approval("a"));
+    expect(asks.offers("talk", "ana", "parar")).toBe(false);
   });
 });

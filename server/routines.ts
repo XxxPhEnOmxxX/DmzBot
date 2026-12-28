@@ -214,7 +214,7 @@ export interface RoutineManagerOptions {
   /** Why this bot takes no runs now (or not `run`), in the person's words; null when it does. */ pausedText?: (botId: string, run?: RoutineRun) => string | null; /** The person paused this bot: its runs are let go quietly, not failed into To review. */ held?: (botId: string, run?: RoutineRun) => boolean; /** A reached usage cap (host/usage-cap-gate.ts): `capSkip` for a scheduled occurrence, which is counted on one `missed` row per cap and period and never switches the routine off; `capText` for a run already queued. */ capSkip?: (botId: string, routineId: string) => { behind: string; resetsAt: number; words(count: number): RoutineLine } | null; capText?: (botId: string, trigger: RoutineRunTrigger) => string | null;
   goalState?: (groupId: string | undefined, coordinatorBotId: string) => "ready" | "busy" | "missing";
   createTask: (botId: string, title: string, run?: RoutineRun) => { threadId: string } | null;
-  joinConversation?: (run: RoutineRun, beside: boolean) => string | null; /** The subject's own conversation, when what comes while it works is answered beside it. */ subjectWork?: (run: RoutineRun) => SubjectWork | null;
+  joinConversation?: (run: RoutineRun, beside: boolean) => string | null; /** The conversation it was to go back to is over, so it takes another as it begins. */ conversationOver?: (run: RoutineRun) => boolean; /** The subject's own conversation, when what comes while it works is answered beside it. */ subjectWork?: (run: RoutineRun) => SubjectWork | null;
   createGoalTask?: (groupId: string, title: string) => { threadId: string } | null;
   isResultsThread?: (botId: string, threadId: string, routine: Routine) => boolean;
   rememberReportedThread?: boolean;
@@ -1052,6 +1052,7 @@ export class RoutineManager {
           this.runChecks(checked.id, checkHold(this.runs, checked.id, now, run.id), run.id).catch((error) => console.error(`routines: the checks of ${checked.id} failed`, error));
           continue;
         }
+        if (run.threadId && this.options.conversationOver?.(run)) { delete run.threadId; delete run.beside; this.saveLater(); }
         // It waits as long as the hold lasts, and counts neither as late nor as missed.
         if (this.options.lineHeld?.(run)) continue;
         const owner = this.routines.find((routine) => routine.id === run.routineId), beside = goesBeside(run, this.runs, run.threadId === undefined && run.subjectRef !== undefined ? this.options.subjectWork?.(run) : null), held = heldBehind(run, this.runs, owner, triggerSource === "schedule", { live: (other) => this.options.turnLive?.(other) === true || (other.botId !== run.botId && other.threadId !== undefined && this.options.stateWriting?.(other.threadId) === true), stopping: (other) => this.slowStops.holds(other.threadId) }, beside);

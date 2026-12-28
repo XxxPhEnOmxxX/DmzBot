@@ -129,7 +129,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Consome:** `lineFor`, `openSession`, `subjectAudience`, `lineIntro`; o cercado de `server/host/event-channel-prompt.ts`.
 - **Produz:** `contactThread(channel, bot, contact): string`; `linkResponsible(link): string | null`.
 - **Teste vermelho:** dois contatos do mesmo bot não se leem por prompt, busca, notas ou tabela; o mesmo contato em dois bots são duas linhas; o turno não tem pessoa e age pelo mandato da ligação; responsável sem a permissão pausa o atendimento a desconhecidos e é avisado; “a partir de agora faça X” não vira memória, skill nem instrução fora da linha; pedido de aprovação do motor nunca chega ao contato; desconhecido no canal pessoal recebe a recusa e nenhum turno começa; quem se vincula passa à própria linha e nada é copiado; quem não é operador recebe 404 na linha do contato.
-- **Como ficou:** a conversa do contato não encerra com a demanda, por decisão do Chefe (spec, seção 6). A pausa de uma ligação fica na tabela `pauses` do `messengers.db`, versão 4. O teste da linha pausada, que o P7 deixou para depois da 82, está aqui. Continuam para a segunda parte do P7 `registerRoute`, `arrivedBy` e `routeNote`.
+- **Como ficou:** a conversa do contato não encerra com a demanda, por decisão do Chefe (spec, seção 6). A pausa de uma ligação fica na tabela `pauses` do `messengers.db`, versão 4. O teste da linha pausada, que o P7 deixou para depois da 82, está aqui.
 
 ### P9 — Mídia e voz (Q13, D9)
 
@@ -148,6 +148,9 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Liga (Chefe, 2026-12-27):** o P14 ao servidor: `messengers` em `createStudioHost`, `createMessengerRoutes` e `studioChanged` no `changed` do supervisor. Fica aqui, e não no P7, porque as rotas exigem `block`, `unblock` e `forgetContact`.
 - **Produz:** `block(channel, contact, why: "asked" | "admin", by)`, `unblock(…)`, `asksToStop(text, language): boolean`, `forgetContact(by, contact)`.
 - **Teste vermelho:** “parar” sozinho bloqueia e “vou parar a máquina” não; vale para todos os bots do canal e não para outro canal; pedido da pessoa segura o que o bot inicia e deixa a resposta; o do administrador corta os dois lados e nem abre turno; sai uma confirmação só; escrever “voltar” libera o pedido próprio e nunca o do administrador; uma pessoa vinculada também pode pedir; apagar contato leva conversas, notas, fila e identificador em todos os bots do canal, fica na auditoria sem nome, e repetir não falha.
+
+- **Como ficou:** `asksToStop(text)` não recebe idioma, porque ninguém sabe o de quem escreve de fora: as frases de todos os idiomas do servidor valem sempre. `block`, `unblock` e `forgetContact` são assíncronas. O pedido é lido em `intake.ts`, antes do código e do vínculo, e guarda a hora em que a mensagem chegou ao servidor. Bloquear e pedir para parar encerram as sessões abertas em todos os bots do canal; apagar usa a mesma exclusão de conversas da web, que leva notas, tabelas e arquivos enviados. O que decide o destino dos bloqueios ao apagar é uma função só, `forgetBlocks`, em `contacts.ts`. A pasta com os arquivos que o bot fez na conversa fica, como em qualquer conversa apagada.
+- **Veio junto:** o P14 ligado ao servidor; a nota do canal avisa que arquivo não sai quando a ligação não tem a permissão de mídia; e, do P15, o que quem assumiu a linha escreve na web vai ao interlocutor, assinado (`server/host/messenger-operator.ts`). A rota `reply` do P15, com `sendId`, segue no P15.
 
 ### P11 — Transferência e ferramenta `messenger` (I6)
 

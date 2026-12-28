@@ -39,7 +39,7 @@ function fixture() {
   const bots: Record<string, { name: string; owner: string | null; own: boolean }> = { quotes: { name: "Quotes", owner: null, own: false }, deliveries: { name: "Deliveries", owner: null, own: false }, "of-lia": { name: "Lia's", owner: lia, own: true } };
   const messengers = createMessengers(db, org.read), hidden = new Set<string>(), linked = new Map<string, string>();
   messengers.judgeWith({ bot: (id) => bots[id] ?? null, ownBotOf: () => null, gaps: (kind) => { const driver = registry.driverOf(kind); return driver && permissionGaps(driver.can); } });
-  const connections = createSupervisor({ store, channels: messengers, driverOf: registry.driverOf, receive: async () => undefined, out: () => undefined, over: () => undefined });
+  const connections = createSupervisor({ store, channels: messengers, driverOf: registry.driverOf, receive: async () => undefined, mayResend: () => false, out: () => undefined, over: () => undefined });
   closes.push(() => connections.stop());
   const changed = vi.fn();
   const deps: MessengerRouteDeps = {
@@ -224,6 +224,15 @@ describe("the contacts of a channel", () => {
     expect(vi.mocked(deps.unblock).mock.calls).toEqual([[id, "k-ana", "admin", admin]]);
     expect(vi.mocked(deps.bindByHand).mock.calls).toEqual([[admin, "k-ana", lia]]);
     expect(vi.mocked(deps.forgetContact).mock.calls).toEqual([[admin, "k-ana"]]);
+  });
+
+  it("are said to be blocked, freed or deleted only once they are", async () => {
+    const { call, admin, shared, wrote, deps } = fixture(), { id } = shared();
+    wrote(id, { id: "ana" });
+    for (const [method, end, done] of [["POST", "/block", deps.block], ["POST", "/unblock", deps.unblock], ["DELETE", "", deps.forgetContact]] as const) {
+      vi.mocked(done as () => Promise<void>).mockRejectedValueOnce(new Error("still working"));
+      await expect(call(admin, method, `/${id}/contacts/k-ana${end}`), method + end).rejects.toThrow("still working");
+    }
   });
 });
 

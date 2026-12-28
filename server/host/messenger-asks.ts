@@ -3,12 +3,13 @@
 // Security invariants: a question goes only to where the last message its turn read came from; an answer counts for who
 // wrote it, by what they may do from a messenger, and only to the question they had in front of them.
 import type { StoreChange, Message, Store } from "../store.ts";
-import { messengerKeyOf } from "../messenger-lines.ts";
+import { alreadyAnswered, messengerKeyOf } from "../messenger-lines.ts";
 import { readAnswer, simpleAsk, type Answer } from "../messengers/answer-words.ts";
 import type { Ask, Asks } from "../messengers/asks.ts";
 import type { Received, ReceivedMessage } from "../messengers/intake.ts";
 import type { Outcome, OutItem } from "../messengers/outbox.ts";
 import { requestNeedsInput } from "../request-needs-input.ts";
+import { isStopCommand } from "../room-holds.ts";
 import { serverLine } from "../server-lines.ts";
 import { liveCardKind } from "../../shared/live-approval.ts";
 
@@ -42,9 +43,20 @@ export function createMessengerAsks(deps: MessengerAsksDeps) {
     try { work(); } catch (error) { console.error(`messengers: ${what} (${error instanceof Error ? error.name : "unknown"})`); }
   };
 
+  /** The last line of a person's before that one, and whether a turn had already ended after it. */
+  function readBefore(threadId: string, id: string): { line: Message | undefined; answered: boolean } {
+    const path = store.activePath(threadId), end = path.findIndex((line) => line.id === id), read = path.slice(0, end < 0 ? path.length : end);
+    const at = read.findLastIndex((line) => line.role === "user");
+    return { line: read[at], answered: alreadyAnswered(read, at) };
+  }
+  /** The key of the message that a question is part of the answer to; null when its turn was begun by something else. */
+  function answering(threadId: string, id: string): string | null {
+    const { line, answered } = readBefore(threadId, id);
+    return answered ? null : messengerKeyOf(line?.sendId);
+  }
+
   function fromWhom(threadId: string, message: Message): { conversation: string; person: string } | null {
-    const path = store.activePath(threadId), at = path.findIndex((line) => line.id === message.id);
-    const line = path.slice(0, at < 0 ? path.length : at).findLast((one) => one.role === "user");
+    const line = readBefore(threadId, message.id).line;
     const key = line && !line.peerAsk && !line.relayed ? messengerKeyOf(line.sendId) : null;
     const conversation = key === null ? null : deps.conversationOf(key), person = line?.sender?.id === undefined ? null : deps.personId(line.sender.id);
     return conversation === null || person === null ? null : { conversation, person };
@@ -53,7 +65,7 @@ export function createMessengerAsks(deps: MessengerAsksDeps) {
   function onTheWeb({ thread, message, conversation, bot, person }: Omit<Ask, "request">): void {
     const link = deps.publicUrl(), language = deps.language(person);
     const text = link === null ? serverLine(language, "server.messengers.askWithoutLink") : serverLine(language, "server.messengers.askOnWeb", { link });
-    deps.enqueue({ conversation, purpose: "question", bot, person, text, from: { thread, message } });
+    deps.enqueue({ conversation, purpose: "question", bot, person, answering: answering(thread, message), text, from: { thread, message } });
   }
 
   /** Asks the one whose turn it is, unless it was. */
@@ -65,7 +77,7 @@ export function createMessengerAsks(deps: MessengerAsksDeps) {
       const language = deps.language(ask.person), approval = simple.is === "approval";
       const choices = approval ? [serverLine(language, "server.messengers.askYes"), serverLine(language, "server.messengers.askNo")] : simple.options;
       deps.enqueue({
-        conversation, purpose: "question", bot: ask.bot, person: ask.person, text: approval ? serverLine(language, "server.messengers.askApproval", { what: simple.asks }) : simple.asks,
+        conversation, purpose: "question", bot: ask.bot, person: ask.person, answering: answering(ask.thread, ask.message), text: approval ? serverLine(language, "server.messengers.askApproval", { what: simple.asks }) : simple.asks,
         ...(choices.length ? { choices } : {}), from: { thread: ask.thread, message: ask.message },
       });
       return;
@@ -105,7 +117,8 @@ export function createMessengerAsks(deps: MessengerAsksDeps) {
     if (!ask || ask.bot !== item.bot || !("person" in item.who) || item.who.person !== ask.person) return null;
     const simple = simpleAsk(lineOf(ask)?.card);
     if (!simple) { over(ask); return null; }
-    const answer = saidTo(ask, message) ? readAnswer(simple, message) : null;
+    // On the web too, "stop" is no answer to a question that takes any words.
+    const anyWords = simple.is === "question" && !simple.options.length, answer = saidTo(ask, message) && !(anyWords && isStopCommand(message.text ?? "")) ? readAnswer(simple, message) : null;
     if (!answer) return null;
     const result = await deps.answer({ person: ask.person, threadId: ask.thread, requestId: ask.request, key: message.key, ...answer });
     // Someone answered it meanwhile, so this was said to nothing.
@@ -146,6 +159,12 @@ export function createMessengerAsks(deps: MessengerAsksDeps) {
       for (const message of item.messages) if (!await answered(item, message)) messages.push(message);
       if (messages.length === item.messages.length) return item;
       return messages.length || item.changes.length ? { ...item, messages } : null;
+    },
+
+    /** Whether these words are one of the answers offered by the question that this person has open there. */
+    offers(conversation: string, person: string, text: string): boolean {
+      const ask = asks.openIn(conversation), simple = ask?.person === person ? simpleAsk(lineOf(ask)?.card) : null;
+      return simple?.is === "question" && simple.options.length > 0 && readAnswer(simple, { text, forwarded: false }) !== null;
     },
 
     /** What waited when the server stopped: settled meanwhile, it is over. */

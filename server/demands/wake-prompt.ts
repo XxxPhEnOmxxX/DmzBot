@@ -29,6 +29,7 @@ function line({ demand: d, why, answers = [] }: Woken): string {
   return `- ${[
     `${d.id}: ${said(d.title)}`, state, ...(d.need ? [`missing: ${said(d.need)}`] : []),
     ...(d.reason === "question" ? [`asked ${d.asked === 1 ? "once" : `${d.asked} times`}, no answer noted`] : []),
+    ...(d.answer ? [`${d.answer.by === "operator" ? "whoever operates you" : "the person"} answered: ${said(d.answer.text)}`] : []),
     ...(d.reason === "failure" ? ["the last try failed"] : []), ...(d.urgent ? ["urgent"] : []),
     ...(d.dueAt === null ? [] : [`due ${new Date(d.dueAt).toISOString()}`]), ...(why ? [WHY[why]] : []), ...answers.map(answered),
   ].join("; ")}`;

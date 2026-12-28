@@ -16,7 +16,7 @@ function world(over: { working?: string[]; asking?: boolean; threads?: string[] 
     working: (_botId, threadId) => (over.working ?? []).includes(threadId), asking: () => over.asking === true, language: () => undefined,
   });
   const send = (text: string, input: Partial<TypedStop> = {}) => stop.stopOnTypedCommand({ botId: "b", threadId: "t", text, trigger: { kind: "user" } as TypedStop["trigger"], personPresent: true, fromApp: false, busy: false, row: {}, ...input });
-  return { send, rows, stopped };
+  return { send, rows, stopped, stoppable: stop.stoppable };
 }
 
 describe("a typed stop", () => {
@@ -34,6 +34,7 @@ describe("a typed stop", () => {
     const asked = world({ working: ["t"], asking: true });
     expect(await asked.send("stop")).toBeNull();
     expect(asked.stopped).toEqual([]);
+    expect([working.stoppable("b", "t"), working.stoppable("b", "other"), asked.stoppable("b", "t")]).toEqual([true, false, false]);
   });
 
   it("goes to the bot as any line does when nothing is running: it may mean what the bot just set up", async () => {

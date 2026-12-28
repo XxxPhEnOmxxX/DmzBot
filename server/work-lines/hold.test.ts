@@ -16,7 +16,7 @@ function world() {
     roomHeld: ({ ref }) => roomHeld.has(ref!), anyRoomHeld: () => roomHeld.size > 0, operates: (_bot, person) => operators.has(person), released,
   });
   const open = (thread: string, origin: LineOrigin = "item", ref: string | null = null) => lines.startSession({ bot: "orders", origin, source: "ch", ref }, thread);
-  return { open, operators, roomHeld, released, looked, holds: start(), restart: () => { lines.close(); lines = openWorkLines(dir); return start(); } };
+  return { events: (bot: string) => lines.eventsOf(bot), open, operators, roomHeld, released, looked, holds: start(), restart: () => { lines.close(); lines = openWorkLines(dir); return start(); } };
 }
 
 it("holds every conversation of a paused line and no other, and says nothing twice", () => {
@@ -39,7 +39,7 @@ it("has one operator at a time take a line over, and stays paused under it", () 
 });
 
 it("gives the line back to the bot once who took it no longer operates it, asked or not", () => {
-  const { open, holds, operators, released } = world(), one = open("t1"), two = open("t2");
+  const { open, holds, operators, released, events } = world(), one = open("t1"), two = open("t2");
   holds.take(one.id, "p_op");
   holds.take(two.id, "p_op");
   operators.delete("p_op");
@@ -47,6 +47,7 @@ it("gives the line back to the bot once who took it no longer operates it, asked
   expect(released.mock.calls.map(([line]) => line.id)).toEqual([one.id]);
   holds.look();
   expect(released.mock.calls.map(([line]) => line.id)).toEqual([one.id, two.id]);
+  expect(events("orders").filter(({ kind }) => kind === "returned").map(({ line, actor }) => [line, actor]), "by nobody").toEqual([[one.id, null], [two.id, null]]);
   operators.add("p_op");
   expect(holds.heldLine("t1"), "granted again, it does not come back").toBeNull();
 });

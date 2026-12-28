@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import "../../server-line-packs.ts";
@@ -36,7 +38,7 @@ function channel(id = "ch_1", { token = TOKEN as string | null, receive }: { tok
   const ref = () => ({ id, kind: "telegram", settings: {}, ...(kept.addresses.length ? { address: kept.addresses.at(-1)! } : {}) });
   const connect = async (stop = new AbortController(), by = driver) => {
     const connection = await by.open({
-      channel: ref(), signal: stop.signal, address: (value) => { kept.addresses.push(value); }, state: (next) => { kept.states.push(next); }, pairing: () => {},
+      channel: ref(), signal: stop.signal, address: (value) => { kept.addresses.push(value); }, state: (next) => { kept.states.push(next); }, pairing: () => {}, mayResend: () => true,
       secrets: { read: (name) => (name === "token" && token !== null ? Buffer.from(token) : null), write: () => {}, clear: () => {} },
       session: memorySession(), cursor: { read: () => kept.point, write: (value) => { kept.point = value; } },
       receive: receive ?? (async (message) => { kept.got.push(message); }),
@@ -443,5 +445,47 @@ describe("a tap", () => {
     ]);
     expect(one.got).toEqual([]);
     expect(warned).toEqual([]);
+  });
+});
+
+describe("its words on the web", () => {
+  const packs = ["en", "pt-br"].map((language) => JSON.parse(readFileSync(join(import.meta.dirname, `../../../src/locales/${language}.json`), "utf8")) as Record<string, string>);
+
+  it("are there, by kind and field, for a screen that knows no kind", () => {
+    const { kind, setup } = createTelegram({ fetch: fake.fetch });
+    const wanted = ["name", "how", "note", "connected", ...setup.map(({ name }) => `field.${name}`), "refused.credentials", "refused.in-use"].map((one) => `messengers.kind.${kind}.${one}`);
+    for (const pack of packs) {
+      expect(wanted.filter((key) => !pack[key])).toEqual([]);
+      expect(pack[`messengers.kind.${kind}.connected`]).toContain("{address}");
+    }
+    expect(packs[0]![wanted[1]!]).not.toBe(packs[1]![wanted[1]!]);
+  });
+});
+
+describe("closing with a message on its way", () => {
+  const out = (text: string) => ({ conversation: "123456789:7", id: "o-1", reply: true, text });
+
+  it("lets it arrive, so that nobody sends it again, and lets no other go", async () => {
+    const one = channel(), connection = await one.connect();
+    let arrive!: () => void;
+    fake.on("sendMessage", () => new Promise((resolve) => { arrive = () => resolve({ result: { message_id: 9 } }); }));
+    const going = connection.send(out("on its way"));
+    await vi.waitFor(() => expect(arrive).toBeDefined());
+    const closing = connection.close();
+    expect(await connection.send(out("too late"))).toMatchObject({ is: "later" });
+    arrive();
+    expect(await going).toEqual({ is: "sent", id: "9" });
+    await closing;
+    expect(fake.calls.filter(({ method }) => method === "sendMessage")).toHaveLength(1);
+  });
+
+  it("does not wait for long", async () => {
+    driver = createTelegram({ fetch: fake.fetch, times: { goodbyeMs: 40 } });
+    const connection = await channel().connect();
+    fake.on("sendMessage", () => new Promise(() => {}));
+    const going = connection.send(out("on its way"));
+    await vi.waitFor(() => expect(called()).toContain("sendMessage"));
+    await connection.close();
+    expect(await going).toEqual({ is: "unknown" });
   });
 });

@@ -37,7 +37,7 @@ it("closes the connection of a channel that a deleted bot left with nobody", asy
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), channel = { id: "left-alone", kind: "simulated", name: "Office", on: true, owner: null };
   const host = createMessengerHost({
     dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
-    identity: {
+    identity: { org: { transaction: (work: () => unknown) => work() },
       people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({ personOf: () => null, offerCode: () => "none", acceptInvite: () => null }),
       messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel], linksOf: () => [], linkFor: () => null, botOf: () => null, botGone: () => { channel.on = false; return [channel.id]; } },
     },
@@ -56,6 +56,16 @@ it("closes the connection of a channel that a deleted bot left with nobody", asy
   await host.stop();
 });
 
+it("says what each kind of messenger cannot show", async () => {
+  const host = createMessengerHost({
+    dataDir: mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({}),
+    identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengers: { judgeWith() {}, channels: () => [] }, messengerPeople: () => ({}) },
+  } as unknown as MessengerHostDeps);
+  expect(host.ways.routes).toContainEqual({ channel: "simulated", supports: { table: false, card: false, attachment: true } });
+  expect([host.ways.cameBy("messenger-forged"), host.ways.cameBy("of-the-web")]).toEqual([null, null]);
+  await host.stop();
+});
+
 it("makes a link with the address the channel's connection told of", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), channel = { id: "ch", kind: "simulated", name: "Office", on: true, owner: null, settings: {} };
   const store = openMessengers(dataDir);
@@ -64,7 +74,7 @@ it("makes a link with the address the channel's connection told of", async () =>
   let linkOf!: (code: string) => string | null;
   const host = createMessengerHost({
     dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
-    identity: {
+    identity: { org: { transaction: (work: () => unknown) => work() },
       people: { byKey: () => null }, serverName: () => "s", messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel] },
       messengerPeople: (deps: { service(of: typeof channel): { link(code: string): string | null } }) => { linkOf = (code) => deps.service(channel).link(code); return {}; },
     },

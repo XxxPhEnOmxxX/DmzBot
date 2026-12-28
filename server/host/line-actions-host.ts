@@ -2,6 +2,7 @@
 // turns of its own, whose words reach it meanwhile, and what goes on once nothing does.
 import { BOT_HELD_CODE } from "../../shared/bot-limit.ts";
 import { personOperator } from "../../shared/bot-operators.ts";
+import type { LineEventKind } from "../../shared/work-lines.ts";
 import type { ResolvedSender } from "../../shared/wire.ts";
 import type { DirectSendInput } from "../direct-send.ts";
 import type { BotOperators } from "../identity/bot-operators.ts";
@@ -11,7 +12,7 @@ import { serverLine } from "../server-lines.ts";
 import { appendQueuedMessages, dropQueuedMessages, queueSteeredMessage } from "../steer-queue.ts";
 import type { BotRecord, GroupRecord, Message, Store } from "../store.ts";
 import { taskIn } from "../thread-lookup.ts";
-import { createLineActions, type Guidance, type LineActions, type LineActionsDeps } from "../work-lines/actions.ts";
+import { createLineActions, doneBy, type Guidance, type LineAct, type LineActions, type LineActionsDeps } from "../work-lines/actions.ts";
 import type { LineAccess } from "../work-lines/access.ts";
 import { createLineHolds } from "../work-lines/hold.ts";
 import type { LineKey } from "../work-lines/lines.ts";
@@ -85,7 +86,7 @@ export function createLineHoldsHost({ on, lines, places, store, operators, roomH
 
 export type LineHoldsHost = ReturnType<typeof createLineHoldsHost>;
 
-export interface LineActionsHostDeps extends Pick<LineActionsDeps, "acted"> {
+export interface LineActionsHostDeps {
   lines: Pick<WorkLinesHost, "registry">;
   places: Pick<LinePlaces, "sessionsOf">;
   access: Pick<LineAccess, "reachLine" | "allows">;
@@ -106,9 +107,13 @@ export interface LineActionsHostDeps extends Pick<LineActionsDeps, "acted"> {
   answers(threadId: string): boolean;
   /** What one conversation read of outside comes with what is said from it in another. */
   inherit?(from: string, to: string): void;
+  /** What whoever took the line wrote there on the web goes to who the line is with, where they wrote from. */
+  outside?(botId: string, threadId: string, message: Message): void;
   /** The conversation has lines no turn read. */
   wrote(bot: BotRecord, threadId: string): void;
 }
+
+const KINDS = { guide: "guided", pause: "paused", resume: "resumed", cancel: "cancelled", take: "taken", return: "returned" } as const satisfies Record<LineAct, LineEventKind>;
 
 export function createLineActionsHost(deps: LineActionsHostDeps): LineActions {
   const { store, held, access, personName } = deps;
@@ -123,7 +128,9 @@ export function createLineActionsHost(deps: LineActionsHostDeps): LineActions {
     // request of the person whose line it is: both follow from `relayed` (turn-actor.ts, peer-provenance.ts).
     const row = { role: "user", kind: "text", text, sender, relayed: true, operator: from === undefined ? "person" : "bot" } as const satisfies Omit<Message, "id" | "at">;
     if (held.holds.held(id) === "taken") {
-      store.appendMessage(thread, row);
+      const written = store.appendMessage(thread, row);
+      // Only their own words, typed on the web: not another operator's, nor what a bot wrote for them.
+      if (who.thread === undefined && who.person !== undefined && held.holds.takenBy(id)?.person === who.person) deps.outside?.(bot, thread, written);
       const owner = store.bot(bot);
       if (owner) deps.wrote(owner, thread);
       return;
@@ -147,13 +154,19 @@ export function createLineActionsHost(deps: LineActionsHostDeps): LineActions {
       if (room) await deps.interruptMember(room.id, botId);
       else await deps.stopThread(botId, threadId, person === undefined ? undefined : nameOf(person));
     },
-    end(threadId, person) { dropQueuedMessages(threadId); deps.endSession(threadId, person ?? null); },
+    // Ended first in the registry, which keeps the first who did it.
+    end(threadId, person, by) { dropQueuedMessages(threadId); deps.lines.registry()?.endSession(threadId, "cancelled", undefined, by); deps.endSession(threadId, person ?? null); },
     holdRoom: ({ ref, bot }, on) => { deps.setRoomHold(ref!, bot, on); },
     guide,
     released: held.released,
     flush(botId, threads) {
       for (const thread of threads) if (appendQueuedMessages(store, botId, thread)) { const owner = store.bot(botId); if (owner) deps.wrote(owner, thread); }
     },
-    ...(deps.acted ? { acted: deps.acted } : {}),
+    acted(line, action, who, thread) {
+      // The end of its sessions says it already.
+      if (action === "cancel" && line.origin !== "person" && line.origin !== "room") return;
+      try { deps.lines.registry()?.recordLine({ line: line.id, kind: KINDS[action], actor: doneBy(who, line.bot), ...(thread === null ? {} : { thread }) }); }
+      catch (error) { console.error(`work lines: what was done to one was not kept (${error instanceof Error ? error.name : "error"})`); }
+    },
   });
 }

@@ -36,12 +36,11 @@ export function undeclared(can: unknown): string | null {
 
 const takesNone = (sizes: MediaLimits) => MEDIA_KINDS.every((kind) => sizes[kind] === 0);
 
-/** The permissions a connection cannot meet, and why. A linked person has written at least once, so a service that never
- * writes first still reaches them, unless it closes the answer after a while; a contact may never have written. */
+/** The permissions a connection cannot meet, and why. A service that never writes first still reaches who wrote once, user
+ * or contact, unless it closes the answer after a while. */
 export function permissionGaps(can: MessengerAbilities): PermissionGaps {
   return {
-    ...(can.starts === "never" ? { "write-contact": "cannot-start" } : {}),
-    ...(can.starts === "never" && can.replyWindowMs !== null ? { "start-user": "cannot-start" } : {}),
+    ...(can.starts === "never" && can.replyWindowMs !== null ? { "write-contact": "cannot-start", "start-user": "cannot-start" } : {}),
     ...(can.groups === "none" ? { groups: "no-groups", "manage-group": "no-groups" } : {}),
     ...(takesNone(can.media.in) && takesNone(can.media.out) ? { media: "no-media" } : {}),
   };

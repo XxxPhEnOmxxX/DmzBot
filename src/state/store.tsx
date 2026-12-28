@@ -54,7 +54,7 @@ import {
 import type { Routine, RoutineInput, RoutineRun, RoutineRunLimits, RoutineRunStatusFilter } from "@/lib/routines";
 import type { WebhookAttempt, WebhookIngressStatus, WebhookTrigger } from "@/lib/webhooks";
 import { forgottenConfig } from "@/lib/bot-config-seen";
-import { duplicateBotProfile, restrictedCopyRequest } from "@/lib/bot-duplicate";
+import { copyNotice } from "@/lib/bot-copy";
 import { serverDenies, serverGrants } from "@/lib/use-permission";
 import { holdMarkedUnread, launchTagged, markVisibleBotThreadsRead, markVisibleGroupThreadsRead, type ReadReason } from "./read-visible"; import { feedThreadAction, roomFeedShows } from "@/lib/room-feed";
 import { applyWindowPref } from "@/lib/window-prefs"; import { applyThemeFrame } from "@/lib/theme/runtime"; import { appCatalogAnnounced } from "@/lib/app-catalog-signal";
@@ -2359,23 +2359,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           break;
         }
         case "duplicateBot": { if (serverDenies("bots.manage") || stoppedAtBotLimit(stateRef.current)) break;
-          const source = stateRef.current.bots.find((b) => b.id === action.botId);
-          if (!source) break;
-          const duplicateProfile = duplicateBotProfile(source);
-          // A copy of a restricted bot is restricted from its first moment.
-          api("/api/bots", {
-            method: "POST",
-            body: JSON.stringify(restrictedCopyRequest(source)),
-          })
-            .then(({ bot, paused }) =>
-              api(`/api/bots/${bot.id}`, {
-                method: "PATCH",
-                body: JSON.stringify(duplicateProfile),
-              }).then(({ bot: patched }) => {
-                rawDispatch({ type: "botAdded", bot: { ...bot, ...patched, messages: bot.messages } });
-                if (paused) showCreatedPaused(bot.id);
-              }),
-            )
+          // The server makes the copy whole: a copy patched after it was made would be open until then.
+          // What was just changed here is saved first: the server copies the bot as it has it.
+          botPatchQueue.flush(action.botId)
+            .then(() => api("/api/bots", { method: "POST", body: JSON.stringify({ copyOf: action.botId }) }))
+            .then(({ bot, paused, closed }) => {
+              rawDispatch({ type: "botAdded", bot });
+              if (paused) showCreatedPaused(bot.id);
+              const text = copyNotice(bot.name, closed);
+              if (text) wrapped({ type: "notice", notice: { kind: "note", botName: null, text } });
+            })
             .catch(showError);
           break;
         }

@@ -284,7 +284,9 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
           ...(options.visibility ? { visibility: options.visibility } : {}),
           ...(deps.createdBy ? { createdBy: deps.createdBy } : {}),
         },
-        { seedMessages: false },
+        // No connected apps and no MCP servers before its first save (absence would mean allowed); its own connections come below.
+        { seedMessages: false, settle: (made) => void store.patchBot(made.id, { composio: false, connectorTools: {}, mcpServers: [],
+          ...(agent?.tools?.off.length ? { toolsOff: agent.tools.off } : {}) }) },
       );
       importedBots.push(created);
       botIds.set(member.key, created.id);
@@ -313,14 +315,10 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
             ...(org ? { publisher: { ...org.publisher }, ref: org.ref, sha256: org.sha256 } : {}),
           }
         : undefined;
-      // No connected apps (absence would mean allowed) and no approval level: an imported bot starts at the defaults.
+      // No approval level: an imported bot starts at the defaults.
       store.patchBot(created.id, {
-        composio: false,
-        connectorTools: {},
         // The publisher's choice, with no card: recording only keeps evidence in this workspace.
         ...(agent?.recordBrowserSteps === true ? { recordBrowserSteps: true } : {}),
-        // Only ever narrows what the bot is shown.
-        ...(agent?.tools?.off.length ? { toolsOff: agent.tools.off } : {}),
         ...(playbooks.length ? { playbooks } : {}),
         ...(installed ? { installedPackage: installed } : {}),
         ...(agent?.connections ? { mcpServers: agent.connections.flatMap((key) => serverForKey.has(key) ? [serverForKey.get(key)!] : []) } : {}),

@@ -205,6 +205,17 @@ describe("a file from Telegram", () => {
     expect(fake.handedOver("big")).toBe(0);
   });
 
+  it("that Telegram will never give is told from one to ask for again", async () => {
+    await expect(sending.media("none", taking().sink)).rejects.toMatchObject({ code: 400, status: 400 });
+    for (const code of [401, 429, 500]) {
+      fake.on("getFile", () => ({ code, description: "no" }));
+      await expect(sending.media("none", taking().sink)).rejects.not.toHaveProperty("status");
+    }
+    fake.usual("getFile");
+    fake.fail("cut");
+    await expect(sending.media("none", taking().sink)).rejects.not.toHaveProperty("status");
+  });
+
   it("says by method and code why it could not be had", async () => {
     await expect(sending.media("none", taking().sink)).rejects.toMatchObject({ name: "TelegramCallError", method: "getFile", code: 400 });
     for (const result of [null, {}, { file_path: 3 }]) {
