@@ -21,3 +21,12 @@ Cada desvio do plano, com a decisão tomada e quem a aprovou. Sem desvios, regis
 ## Pendências
 
 O que fica para o usuário: o teste funcional, atualização do ambiente funcional ou mudança nova registrada.
+
+Em mudança visual, registre o nível, referências, aprovações e lacunas conforme o [guia de revisão](../../design/_templates/visual-review.md).
+
+## Rastreabilidade da entrega
+
+Uma linha por cenário aprovado. Use os mesmos IDs da spec e do plano, por exemplo R1 → A1 → T1. Cite a revisão da implementação, sem exigir o hash do próprio relatório. Sem Git, identifique a cópia verificada. Compare a lista com a spec e registre lacunas como pendências. Um teste dispensado ou indisponível não comprova aceite.
+
+| Requisito | Aceite | Tarefa | Teste e resultado observado | Revisão | Evidência |
+| --- | --- | --- | --- | --- | --- |
