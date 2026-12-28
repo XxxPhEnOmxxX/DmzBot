@@ -48,7 +48,7 @@ describe("what Telegram answers", () => {
   it("becomes what the core knows", async () => {
     for (const [answer, expected] of [
       [{ code: 429, description: "Too Many Requests", parameters: { retry_after: 7 } }, { is: "later", afterMs: 7_000 }], [{ code: 429, description: "Too Many Requests" }, { is: "later", afterMs: 5_000 }],
-      [{ code: 403, description: "Forbidden: bot was blocked by the user" }, { is: "refused", why: "blocked" }], [{ code: 400, description: "Bad Request: chat not found" }, { is: "refused", why: "gone" }],
+      [{ code: 403, description: "Forbidden: bot was blocked by the user" }, { is: "refused", why: "blocked-by-them" }], [{ code: 400, description: "Bad Request: chat not found" }, { is: "refused", why: "gone" }],
       [{ code: 413, description: "Request Entity Too Large" }, { is: "refused", why: "too-large" }], [{ code: 400, description: "Bad Request: something new" }, { is: "refused", why: "unsupported" }],
       [{ code: 500, description: "Internal" }, { is: "unknown" }], [{ code: 502, description: "Bad Gateway" }, { is: "unknown" }], [{ result: {} }, { is: "unknown" }],
     ] as const) {
