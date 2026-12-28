@@ -177,6 +177,9 @@ describe("a link", () => {
     expect(code).toBe("confirm");
     expect(preview!.shown.join(" ")).toContain("save and change");
     expect(preview!.shown.join(" ")).not.toContain("delete");
+    const waiting = await refused(service.apply(boss, [{ ...operation, mandate: { ...MANDATE, outside: "wait" } }]));
+    expect(waiting.preview!.shown.join(" "), "nobody is there to answer, so nothing is said to wait").toMatch(/refused/i);
+    expect(waiting.preview!.shown.join(" ")).not.toMatch(/approval/i);
     const done = await yes(boss, operation);
     expect(messengers.linksOf(id)[0]).toMatchObject({ strangers: true, mandate: MANDATE, mandateBy: admin });
     // The mandate of who already takes strangers is a yes again.

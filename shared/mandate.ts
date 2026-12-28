@@ -28,7 +28,7 @@ export type Mandate = z.infer<typeof mandateSchema>;
 export type Peer = NonNullable<Mandate["mayAsk"]>[number];
 
 /** What the server can name the origin of unattended work as (the automation log's subjects). */
-export interface WorkSubject { kind: "routine" | "webhook" | "app" | "channel" | "external-agent" | "group" | "link" | "demand"; id: string }
+export interface WorkSubject { kind: "routine" | "webhook" | "app" | "channel" | "messenger" | "external-agent" | "group" | "link" | "demand"; id: string }
 
 export interface TurnRef { botId: string; threadId: string; generation: string }
 

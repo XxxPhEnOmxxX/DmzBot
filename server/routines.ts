@@ -25,7 +25,7 @@ import {
 import {
   dispatchRefusal, engineFacts, nextScheduledRun, recoverRun, requeueOnce, startPrompt, type RefusedRunLine, type RoutineAlert, type RoutineFailureFacts, type RoutineOwnerMark, type RoutineOwnerNotice,
 } from "./routine-recovery.ts";
-import { openAsk, QUESTION_REPLACED, QUESTION_WAIT_MS, questionDeadline, replacedQuestionIsNews, settleAsk, waitingFor, type RoutineRunAsk } from "./routine-waits.ts";
+import { openAsk, QUESTION_REPLACED, QUESTION_WAIT_MS, questionDeadline, RESPONSIBLE_WAIT, replacedQuestionIsNews, settleAsk, waitingFor, type RoutineRunAsk } from "./routine-waits.ts";
 import { failsLikeLastOutcome, outcomesNewestFirst } from "./routine-outcomes.ts"; import { createRunGate, type RunPreparation } from "./routine-run-gate.ts";
 import { busyWait, markStop, RunClock, runOverLimit, SlowStops, withBoundedStops, type StopState } from "./routine-bounds.ts"; import { keepUnreadableAside, readRoutineFile, UNREADABLE_RETRY_MS } from "./routine-file.ts";
 import { noStartAlert, turnBackOn } from "./routine-no-start.ts"; import { afterRunSpacing, failureSpacingAlert, runSpacing } from "./routine-failure-spacing.ts"; import { blockingRun, recordSkip, type RoutineSkips } from "./routine-skips.ts";
@@ -280,7 +280,6 @@ export interface RoutineManagerOptions {
 
 const WAKE_HORIZON_MS = 60 * 60_000;
 
-const RESPONSIBLE_WAIT = "Waiting for the person responsible to approve an action";
 export const ROUTINE_RESTARTED = routineLine("routines.server.restarted");
 /** A cut run's line, keyed so a person reads it in their language. */
 const restartFailure = (acted: readonly string[], froze: string | null) => acted.length ? runLineFields("error", routineLine("routines.server.restartedOutward", { actions: outwardList(acted) }), { key: "routines.server.restartedOutward", params: { actions: outwardList(acted) } })

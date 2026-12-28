@@ -11,10 +11,13 @@
 | P4 Preferências da pessoa e silêncio | feito | a mesma |
 | P3, P5, P7 | na `main` (#869, #883, #874) | a mesma |
 | P6 | na `main` (#913) | a mesma |
-| Correção do sim gasto nas automações | feita, depois do P6 | a mesma |
-| P10, depois P11 | próximos, nesta sessão (Chefe, 2026-12-28) | |
+| Correção do sim gasto nas automações | na `main` (#922) | a mesma |
+| Demanda duplicada após reinício (`continues()`, achado da 82a) | com a exec-81b, no P9 | outra branch |
+| P10 sem as contagens, depois P11 | próximos, nesta sessão (Chefe, 2026-12-28) | |
+| Contagens do P10 | esperam o P11 da 82 (exec-82d) | |
 | P12 a P15 | liberados; esperam os passos de que dependem | |
-| P8 e P9 | com a exec-81b desde 2026-12-28 | outra branch |
+| P9 | feito (exec-81b, 2026-12-28) | `dev/2026-12-27-81-rotinas-e-canais` |
+| P8 | próximo da exec-81b | a mesma do P9 |
 
 ### P9, liberado em 2026-12-28
 
@@ -144,5 +147,20 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Defeito, anterior ao P6:** com `outside: "wait"`, e-mail e aplicativo perguntam ao mandato duas vezes, a segunda logo antes de sair. A primeira gastava o sim e a segunda abria outra espera: a pessoa permitia e nada saía, sem fim.
 - **Conserto em `host/mandate.ts`:** `again` reconhece o sim que já deixou passar aquela chamada naquele turno, como nas demandas (`wentThrough`). O bloqueio, a troca de responsável e o mandato que deixou de esperar continuam valendo na segunda conferência.
 - **Segundo defeito, na mesma porta (`mandate-gate.ts`):** numa chamada com duas ações, a porta parava na primeira espera. O sim da primeira era gasto enquanto a segunda ainda ia ser perguntada. Agora pergunta todas de uma vez; se alguma é recusada, a recusa vence.
-- **Limite:** se uma das duas ações recebe não, a chamada inteira não sai, e o sim da outra já foi gasto. O bot precisa pedi-la de novo sozinha.
+- **Uma permitida e a outra negada:** a chamada das duas não sai. A primeira entrega (#922) dizia ao bot para repetir a chamada inteira, o que gastava o sim da permitida com uma recusa genérica. Agora `turnedDown` confere antes: nenhum sim é gasto, a recusa diz qual ação foi negada, e a permitida sai sozinha sem perguntar de novo. O aviso da retomada diz o mesmo.
 - **Prova:** `server/mandate-yes-once.e2e.test.ts`, vermelho antes nos dois caminhos (e-mail e aplicativo).
+
+### P9 (exec-81b, 2026-12-28)
+
+- **A conversa da execução é a sessão, na linha da pessoa autora.** Não se cria linha própria para a rotina: mudaria a memória e as permissões. A sessão encerra só no registro das linhas; a conversa e o registro da execução ficam como eram.
+- **`Demand.run`** (opcional, no json, sem versão nova do banco): `id` da execução, ou do aviso no canal; `thread`, só quando a conversa foi aberta para ela; `unconfirmed`, que mantém o corte da 84 mesmo que a execução saia do histórico ou a automação seja confirmada depois. É interno: nenhuma leitura o mostra.
+- **Conversa que não é só da execução não encerra:** a mesma conversa em todas, a dos resultados, a de uma espera e a sala.
+- **Quem encerrou a execução se lê dela, não do turno.** A fila grava o estado antes de parar o turno. Prazo, limite e substituição são do servidor e não cancelam a demanda. Parada da pessoa cancela, e pausar ou apagar a rotina enquanto ela espera conta como parada, como já era. A causa no coordenador não mudou, para nada mudar com a chave desligada.
+- **A resposta da pessoa** escrita na conversa continua a demanda da rotina, quando é ela quem deve o passo.
+- **Mesma execução tentada de novo continua a demanda; a seguinte abre outra**, também na conversa compartilhada. Aviso relançado é o mesmo aviso, com outra execução.
+- **Execução que espera a autorização do responsável** deixa a demanda aguardando autorização. Antes fecharia com o fim do turno.
+- **Título** é o nome da automação, nunca o texto dela, que pode trazer conteúdo de evento. **Rótulo** só o da configuração do canal; rotina fica sem.
+- **Fim do assunto:** só o evento que o fluxo manda fechar fecha as demandas, com o tipo do evento como evidência. Vencer por falta de movimento, apagar o canal e passar a outro bot não fecham. O tipo fica na coluna nova `ended_by` de `conversations`, gravada junto com o fim, para uma parada no meio não o perder.
+- **O relógio** não junta num turno execuções que têm conversa própria.
+- **Turno cortado por reinício** (achado da exec-82a no P3): a execução recomeçada vinha com outro texto e abria uma segunda demanda; a primeira e a sessão ficavam abertas. Acontecia no canal e na rotina. Agora continua a da mesma execução; provado em `demands-restart.e2e.test.ts`, vermelho na `main` pura.
+- **Instabilidade anterior ao P9:** `event-channel-wake.e2e.test.ts:368` falhou 1 vez em 3 na `main` pura e 1 em 3 aqui. A conversa do assunto encerra 1 s depois da demanda, e o teste posta o aviso seguinte nessa janela.

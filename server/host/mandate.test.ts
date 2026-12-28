@@ -412,6 +412,20 @@ describe("waiting for the responsible", () => {
     expect(mandates.ask(before)).toMatchObject({ kind: "refuse", reason: "outside-mandate" });
   });
 
+  it("tells a call that had a no or no answer in this run, and spends nothing by telling", () => {
+    const { mandates, turns, pendingId } = waitingSetup();
+    turns.set("tomorrow", { automation: "r1", runId: "run2" });
+    const other = action("delete", { args: { path: "/other" } });
+    mandates.ask(other);
+    expect(mandates.turnedDown(action("delete")), "still waiting").toBeNull();
+    mandates.answer(pendingId, true, MARCOS);
+    mandates.answer(mandates.pendings().find(({ id }) => id !== pendingId)!.id, false, MARCOS);
+    expect(mandates.turnedDown(action("delete")), "allowed").toBeNull();
+    expect(mandates.turnedDown(other)).toContain("/other");
+    expect(mandates.turnedDown({ ...other, generation: "tomorrow" }), "another run").toBeNull();
+    expect(mandates.ask(action("delete"))).toEqual({ kind: "allow" });
+  });
+
   it("asks again in the next run, whether the yes was used or not", () => {
     const { mandates, turns, pendingId } = waitingSetup();
     mandates.answer(pendingId, true, MARCOS);
@@ -615,6 +629,24 @@ describe("what the responsible may give", () => {
     expect(setup().mandates.able("r1").wait).toBe(true);
     const outside = setup({ authority: { item: () => ({ id: "xa_1", name: "Desk", botId: "bot", createdBy: MARCOS, enabled: true }), subjectOf: (id) => ({ kind: "external-agent", id }), blocked: () => undefined } });
     expect(outside.mandates.able("xa_1").wait).toBe(false);
+  });
+
+  it("is what a messenger's link says itself, and nobody gives it another here", () => {
+    const link = { id: "l1", name: "Office", botId: "bot", createdBy: MARCOS, enabled: true };
+    let standing: { mandate: Mandate; by: string } | undefined = { mandate: mandate({ classes: ["write"], outside: "wait" }), by: MARCOS };
+    const { mandates, turns } = setup({ standing: (id) => (id === "l1" ? standing : undefined), authority: { item: (id) => (id === "l1" ? link : undefined), subjectOf: (id) => ({ kind: "messenger", id }), blocked: () => undefined } });
+    turns.set("contact", { automation: "l1" });
+    const asks = (cls: ActionAsk["cls"]) => mandates.ask(action(cls, turn("contact")));
+    expect(asks("write")).toEqual({ kind: "allow" });
+    expect(asks("delete"), "nothing goes on after an answer, so it does not wait").toMatchObject({ kind: "refuse", reason: "outside-mandate" });
+    expect(asks("native")).toMatchObject({ kind: "refuse", reason: "outside-mandate" });
+    mandates.registerDemandSource((one) => (one.generation === "contact" ? { ids: ["d1"], person: null, stands: () => true, opensCard: () => false, held: () => {}, needsPerson: () => {}, closed: () => false } : undefined));
+    expect(asks("delete"), "nor in a turn the server woke the bot for").toMatchObject({ kind: "refuse", reason: "outside-mandate" });
+    expect(mandates.pendings()).toEqual([]);
+    expect(mandates.able("l1").wait).toBe(false);
+    expect(() => mandates.give("l1", mandate({ classes: ["delete"] }), marcos)).toThrow(/channel/i);
+    standing = { mandate: mandate({ classes: ["write"] }), by: ANA };
+    expect(asks("write"), "given by someone who no longer answers for it").toMatchObject({ kind: "refuse", reason: "outside-mandate" });
   });
 
   it("follows their permissions and the bot's rules", () => {

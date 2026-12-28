@@ -19,6 +19,8 @@ type Say = (message: { role: "bot"; kind: "activity"; tool: { name: string; ok: 
 type Bot = { id: string; name: string; modelSelection: { instanceId: string } };
 
 const UNSURE = "Not done: DmzBot could not check what this automation may do by itself.";
+/** An outside contact gets words, never a card. */
+const IN_WORDS = "Nobody sees a question card here. Ask in the text of your answer: it is sent to them, and what they reply comes back to you.";
 const LEVEL = "Not done: at this bot's approval level this needs a person's yes, and nobody is watching this run.";
 
 /** DmzBot's bridges whose calls the server sees again, at their route or relay. */
@@ -36,6 +38,8 @@ function piServerAsk(event: RequestOpened, ownServers: Record<string, unknown>):
 export interface MandateRequestsDeps {
   mandates: Pick<MandateHost, "unattended" | "ask" | "nativeFree">;
   generationOf(threadId: string): string | undefined;
+  /** Nobody sees the cards of this conversation: an outside contact's. */
+  unseen?(threadId: string): boolean;
   /** The bot's own level here, whatever this turn runs its engine at. */
   level(botId: string, threadId: string): ApprovalMode;
   ownServers(botId: string): Record<string, unknown>;
@@ -108,7 +112,11 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
     /** True when the turn is nobody's to watch, and the request was answered here. */
     answers(event: RequestOpened, asker: Bot, say: Say): boolean {
       // A question keeps its own card: its answer is words for the bot, and whatever it does next meets the doors.
-      if (event.requestType === "question" || event.questions?.length) return false;
+      if (event.requestType === "question" || event.questions?.length) {
+        if (!deps.unseen?.(event.threadId)) return false;
+        void tell(event, asker, { behavior: "answer", message: IN_WORDS }).finally(() => { if (!deps.stale(event)) deps.release(event.threadId); });
+        return true;
+      }
       let message: string | null | { pendingId: string; action: ActionAsk };
       try {
         const generation = deps.generationOf(event.threadId) ?? "";
@@ -153,6 +161,21 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
     },
   };
 
+  function adapterOf(event: RequestOpened, asker: Bot): Adapter | undefined { return deps.adapter(event.providerInstanceId ?? asker.modelSelection.instanceId); }
+
+  /** False when the engine did not take it: its turn is stopped, or it would wait for ever. */
+  async function tell(event: RequestOpened, asker: Bot, decision: Parameters<Adapter["respondToRequest"]>[2]): Promise<boolean> {
+    const adapter = adapterOf(event, asker);
+    try {
+      if (event.requestId === undefined || !adapter) throw new Error("no request to answer");
+      if (await adapter.respondToRequest(event.threadId, event.requestId, decision) === "unavailable") throw new Error("nobody took the answer");
+      return true;
+    } catch {
+      if (event.turnId && !deps.stale(event)) await adapter?.interruptTurn(event.threadId, event.turnId).catch(() => {});
+      return false;
+    }
+  }
+
   /** Tells the engine, and records it. */
   function reply(event: RequestOpened, asker: Bot, say: Say, message: string | null): void {
     void respond(event, asker, say, message).catch(() => console.error("[mandate] Could not answer a request."));
@@ -164,17 +187,10 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
     if (message) say({ role: "bot", kind: "activity", tool: { name: serverLine(conversationLanguage(event.threadId), "server.automations.mandate.refusedRow", { what: event.summary.slice(0, 120) }), ok: false } });
     deps.decide({ threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name, tool: event.tool, summary: event.summary, decision: message ? "auto-denied" : "auto-approved", source: "routine", unattended: true });
     const decision = message ? { behavior: "deny" as const, message } : { behavior: "allow" as const };
-    const adapter = deps.adapter(event.providerInstanceId ?? asker.modelSelection.instanceId);
+    const adapter = adapterOf(event, asker);
     // A never-list command is denied in place of any allow.
     if (!message && event.requestId && denyAtSafetyFloor({ event, requestId: event.requestId, bot: asker, adapter, isCurrent: () => !deps.stale(event), say, release: () => deps.release(event.threadId) })) return true;
-    let taken = true;
-    try {
-      if (event.requestId === undefined || !adapter) throw new Error("no request to answer");
-      if (await adapter.respondToRequest(event.threadId, event.requestId, decision) === "unavailable") throw new Error("nobody took the answer");
-    } catch {
-      taken = false;
-      if (event.turnId && !deps.stale(event)) await adapter?.interruptTurn(event.threadId, event.turnId).catch(() => {});
-    }
+    const taken = await tell(event, asker, decision);
     if (!deps.stale(event)) deps.release(event.threadId);
     return taken;
   }

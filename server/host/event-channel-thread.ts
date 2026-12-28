@@ -9,6 +9,7 @@ import { shortId } from "../work-lines/board.ts";
 import { besideNote } from "../work-lines/busy-line.ts";
 import { lineIntro } from "../work-lines/line-intro.ts";
 import type { NamedKey, Outcome } from "../work-lines/lines.ts";
+import { sessionTitle } from "./session-title.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
 
 export interface EventChannelThreadsDeps {
@@ -19,16 +20,14 @@ export interface EventChannelThreadsDeps {
   kept?(threadId: string): boolean;
   /** Whether the mandate of this channel lets the bot guide another session of its line. */
   guides?(channel: string, botId: string): boolean;
+  /** The flow ended the subject of this conversation, by an event of this type. */
+  subjectClosed?(threadId: string, event: string): void;
   now?(): number;
 }
 
-const two = (value: number) => String(value).padStart(2, "0");
-const hour = (at: Date) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`;
 const keyOf = (batch: string) => `event-channel:${batch}`;
-/** A title is cut at 80 characters (task-record.ts), and what follows the name tells one conversation from another. */
-const NAME_MAX = 54;
 
-export function createEventChannelThreads({ channels, store, lines, kept = () => false, guides = () => false, now = Date.now }: EventChannelThreadsDeps) {
+export function createEventChannelThreads({ channels, store, lines, kept = () => false, guides = () => false, subjectClosed, now = Date.now }: EventChannelThreadsDeps) {
   const { conversations } = channels;
   const listeners: ((thread: string) => void)[] = [];
 
@@ -36,9 +35,10 @@ export function createEventChannelThreads({ channels, store, lines, kept = () =>
   function settle(): void {
     const registry = lines.registry();
     if (!registry) return;
-    for (const { thread, bot } of conversations.ended()) {
+    for (const { thread, bot, event } of conversations.ended()) {
       const owner = store.bot(bot), task = store.taskByThread(bot, thread);
       if (owner && task && !task.closedBy) store.setTaskClosedBy(bot, thread, { botId: owner.id, name: owner.name, at: now() });
+      if (event !== undefined) subjectClosed?.(thread, event);
       registry.endSession(thread, "done");
       conversations.settled(thread);
       for (const tell of listeners) tell(thread);
@@ -52,12 +52,7 @@ export function createEventChannelThreads({ channels, store, lines, kept = () =>
     // Opened for this same notice before a stop. One that ended is not used again: its notice waited for a new run.
     const opened = store.tasks(botId).find((task) => task.creationKey === creationKey && !task.closedBy);
     if (opened) return opened.threadId;
-    // Privacy: the title is kept outside the conversation's own file, so nothing an event brought may be in it.
-    const base = `${channel.flow.name.slice(0, NAME_MAX).trim()} · ${hour(new Date(now()))}`;
-    // Subjects that open in the same minute are numbered, so no two of the bot's conversations read alike.
-    const taken = new Set(store.tasks(botId).map((task) => task.title));
-    let title = base;
-    for (let number = 2; taken.has(title); number += 1) title = `${base} · ${number}`;
+    const title = sessionTitle(channel.flow.name, now(), store.tasks(botId).map((task) => task.title));
     const task = store.createTask(botId, title, false, undefined, { kind: "channel", botId: bot.id, name: bot.name, at: now() }, undefined, undefined, undefined, undefined, creationKey);
     if (!task) throw new Error("The conversation of this notice could not be opened.");
     return task.threadId;
@@ -138,8 +133,13 @@ export function createEventChannelThreads({ channels, store, lines, kept = () =>
       conversations.end(threadId);
       settle();
     },
-    /** No session of work goes on in it any more. */
-    over: (threadId: string): boolean => conversations.about(threadId) === null,
+    /** No session of work goes on in it any more. Closed by the time this is said, so that the notice which opened it is
+     * not given it again, and nothing it owed stays open beside what the next session owes. */
+    over(threadId: string): boolean {
+      if (conversations.about(threadId) !== null) return false;
+      settle();
+      return true;
+    },
     /** Someone cancelled it: it ends now, with what it still asks. */
     cancel(threadId: string): void {
       lines.registry()?.endSession(threadId, "cancelled");

@@ -21,6 +21,7 @@ export type GateVerdict = null | { ok: true } | { ok: false; text: string };
 const UNSURE = "Not done: DmzBot could not check what this automation may do by itself.";
 const WAITING = "Not done: this is waiting for the person responsible for the automation. Do not try it again now: you will be told their answer.";
 const THEIRS = "Not done: only a card of the person's does this, and nobody is in this turn. Tell them what you need and ask them to write here; then ask for it again.";
+const partly = (down: readonly string[]): string => `Not done: nothing in this call ran, since ${down.join(", ")} was not allowed. Leave that out and call again with only the others, each with the same arguments: what was allowed still goes through.`;
 const PERSON = "Not done: this needs a person to confirm it, and nobody is watching this run.";
 
 /** The routes with a card of their own, as the tool each one is. */
@@ -63,7 +64,7 @@ const cardOfTheirs = (tool: string, body: Body): boolean => cardOnly(tool, body)
 const cardOnly = (tool: string, body: Body): boolean => tool === "propose_bot_deletion" || (tool === "skill_manage" && imports(body));
 
 export function createMandateGate(deps: {
-  mandates: Pick<MandateHost, "unattended" | "ask">;
+  mandates: Pick<MandateHost, "unattended" | "ask" | "turnedDown">;
   generationOf(threadId: string): string | undefined;
   /** Told of a refusal of the door's own: what the mandate would allow and the door does not, or could not check. */
   refused?(turn: TurnRef, tool: string, cls: ActionClass | undefined, reason: "needs-person" | "unchecked"): void;
@@ -92,6 +93,11 @@ export function createMandateGate(deps: {
       }
       // One call that does several things waits as one, and its yes is for all of them.
       const { woken } = unattended, first = woken && acts.find((one) => woken.opensCard(one));
+      if (!first && acts.length > 1) {
+        const down = acts.flatMap((act) => { const target = deps.mandates.turnedDown(act); return target === null ? [] : [target ? `${act.tool} (${target})` : act.tool]; });
+        // Asked now, what was allowed would be spent by a call that does not go.
+        if (down.length && down.length < acts.length) return { ok: false, text: partly(down) };
+      }
       // Every one is asked before any answer counts: a yes to one would be spent while another has still to be asked.
       let refusal: string | null = null, waits = false;
       for (const act of first ? [asked.length === 1 ? first : { ...first, args: asked.map(({ tool, args }) => ({ tool, args })), opensCard: true as const }] : acts) {
