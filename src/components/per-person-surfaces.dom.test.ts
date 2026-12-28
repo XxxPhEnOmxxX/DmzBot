@@ -19,7 +19,6 @@ vi.mock("@/lib/session", async (original) => ({ ...await original<typeof import(
 // The full menu: the Simple one keeps the owner under More.
 vi.mock("@/lib/interface-mode", async (original) => ({ ...await original<typeof import("@/lib/interface-mode")>(), useAdvancedMode: () => true }));
 
-import { restrictedCopyRequest } from "@/lib/bot-duplicate";
 import { AdminOnly } from "./AdminOnly";
 import { EmptyChat } from "./ChatEmptyState";
 import { useTeamInviteLink } from "./InvitePeople";
@@ -112,14 +111,6 @@ describe("the owner picker in server mode", () => {
     expect(rows.map((row) => row.getAttribute("aria-checked"))).toEqual(["false", "true"]);
     await act(async () => rows[0]!.click());
     expect(api).toHaveBeenCalledWith("/api/bots/scout/reports-to", { method: "PUT", body: JSON.stringify({ person: ADA_KEY }) });
-  });
-});
-
-describe("what a team's Cloud had and server mode does not", () => {
-  it("copies a bot with its restrictions, as before the people loaded", () => {
-    const source = { visibility: "admins" as const, toolScope: undefined, helperModel: undefined };
-    setTeamPeople(people());
-    expect(restrictedCopyRequest(source)).toMatchObject({ visibility: "admins" });
   });
 });
 

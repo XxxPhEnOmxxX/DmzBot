@@ -195,7 +195,13 @@ export interface SignedInSessionResponse {
 export type AuthSessionResponse = SignedInSessionResponse;
 
 /** POST /api/bots (201): the new bot with its first conversation. */
+/** What a copy of a bot was given less of than its source, because whoever copied may not give it; `folderGone`: the
+ * source's working folder is no longer there. */
+export type ClosedInCopy = "approvalMode" | "alwaysAllow" | "computer" | "cwd" | "liveOverride" | "folderGone";
+
 export interface BotCreateResponse<Message = WireMessage> {
+  /** Only for a copy (`copyOf`), and only when something of the source's was closed in it. */
+  closed?: ClosedInCopy[];
   bot: WireBot & { messages: Message[]; activeLeafId: string | null };
   /** It was made but something after that didn't take; each in plain words. */
   warnings?: string[];

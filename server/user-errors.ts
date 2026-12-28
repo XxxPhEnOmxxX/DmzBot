@@ -383,6 +383,7 @@ export const USER_ERROR = {
   "serverError.cwd.notAbsolute": "working folder must be an absolute path",
   "serverError.cwd.missing": "that folder doesn't exist: {path}",
   "serverError.cwd.notFolder": "that path is not a folder: {path}",
+  "serverError.bot.copyOnlyName": "a copy takes only a name, not \"{field}\"",
   "serverError.bot.busyRoutine": "stop this bot's active routine before deleting the bot",
   "serverError.bot.busyRoomDelete": "stop this bot's work in channel {room} before deleting the bot",
   "serverError.bot.busyDelete": "stop this bot's work before checking and deleting its cloud computer",
