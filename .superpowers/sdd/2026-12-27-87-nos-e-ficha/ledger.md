@@ -264,3 +264,10 @@ Hoje o bot limitado a uma conta que saiu ou entrou de novo fica sem o app em sil
 ## Linha de base: criar bot (2026-12-28, sem alvo escrito)
 
 Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana de 113 ms; com 40, 52 ms. Tela, “New bot”: 477 e 471 ms; por modelo, 506 e 681 ms. Falta repetir com a VM livre, junto dos 251 ms de abrir um ramo com 300 nós (alvo 200, suspeita).
+
+## Avançado: app sem lembrança (2026-12-28, exec-86b)
+
+- **Decisão do Chefe, para qualquer pessoa:** ligar pelo nível um app de que nada se lembra o põe em nenhuma conta, e as contas são pedidas logo abaixo. Antes ele ligava em todas.
+- **Sem mudança:** e-mail do servidor e app que cada pessoa liga com a própria conta, que não têm conta da empresa a escolher.
+- **Consequência:** ligar o interruptor de limite tira todos os apps sem guardar o que tinham, como já fazia; ao religá-los um a um, cada um pede as contas.
+- **Depois desta:** a exec-85b recusa na rota o pedido que ligaria um app assim sem dizer as contas.
