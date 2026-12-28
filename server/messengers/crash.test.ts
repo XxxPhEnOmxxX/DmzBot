@@ -62,7 +62,7 @@ function world(can: (typeof PROFILES)[keyof typeof PROFILES]) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-crash-")), driver = createSimulated({ can }), service = driver.service(CHANNEL);
   const heard = new Map<string, string>(), said: { key: string; conversation: string; purpose: "reply" | "to-contact"; text: string }[] = [], outcomes: Outcome[] = [];
   const permissions: MessengerPermission[] = ["reply-direct", "write-contact", "media"];
-  const link: MessengerLink = { id: "l1", channel: CHANNEL, to: { bot: BOT }, permissions, strangers: true, mandate: null, mandateBy: null, default: true };
+  const link: MessengerLink = { id: "l1", channel: CHANNEL, to: { bot: BOT }, permissions, strangers: true, mandate: null, mandateBy: null, idleHours: null, default: true };
   const channel = { id: CHANNEL, kind: driver.kind, settings: {}, on: true };
 
   const start = (death: Death | null) => {
