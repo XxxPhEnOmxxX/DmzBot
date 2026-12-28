@@ -12,12 +12,14 @@ import { memoryOverview } from "../memory-store.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { applyPause, type BotHoldRouteDeps } from "../routes/bot-holds.ts";
-import { shownSkills, type BotSkillsRouteDeps } from "../routes/bot-skills.ts";
+import { refusedSkills, shownSkills, type BotSkillsRouteDeps } from "../routes/bot-skills.ts";
 import type { RouteHandler } from "../routes/pass.ts";
 import { createStudioRoutes } from "../routes/studio.ts";
 import type { Store } from "../store.ts";
 import { createStudioOperations } from "../studio/apply.ts";
 import type { ChannelsDeps } from "../studio/channels.ts";
+import { choiceFamily, skillStamp } from "../studio/choice-operations.ts";
+import { skillKind } from "../studio/items.ts";
 import { arrangeFamily } from "../studio/arrange-operations.ts";
 import type { Changes } from "../studio/changes.ts";
 import { groupFamily } from "../studio/group-operations.ts";
@@ -26,8 +28,10 @@ import type { Layout } from "../studio/layout.ts";
 import { createOperations } from "../studio/operations.ts";
 import { resourceFamily } from "../studio/resource-operations.ts";
 import { readStructure } from "../studio/structure.ts";
-import { listBotSkillsWithOrigin } from "../skills.ts";
-import { skillsLibraryEnabled } from "../skill-library.ts";
+import { readImportedSkills, setImportedSkillEnabled } from "../imported-skills.ts";
+import { setNativeSkillEnabled } from "../native-skill-choices.ts";
+import { listBotSkillsWithOrigin, setSkillEnabled } from "../skills.ts";
+import { setLibrarySkillOptOut, skillsLibraryEnabled } from "../skill-library.ts";
 import { mayManageUnit } from "../unit-audience.ts";
 import type { createManages } from "../identity/manages.ts";
 import type { createOrgSetupHost } from "./org-setup-host.ts";
@@ -42,7 +46,7 @@ import { studioChanged } from "../studio/live.ts";
 /** Of the settings, what the reading shows: the servers, the switch of the skills library and the company's name. */
 const OF_CONFIG = ["mcpServers", "features", "computerName"] as const;
 
-export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, Pick<BotSkillsRouteDeps, "cfg" | "listBotSkills"> {
+export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, Pick<BotSkillsRouteDeps, "cfg" | "listBotSkills" | "readBotSkillFile"> {
   store: Pick<Store, "bot" | "bots" | "patchBot">;
   identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey" | "permissionsOf">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
   org: Pick<ReturnType<typeof createOrgSetupHost>, "view" | "studio">;
@@ -60,7 +64,7 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   record(auth: RequestAuth, row: ReturnType<typeof botChangeRows>[number]): void;
 }
 
-export function createStudioHost({ store, identity, visible, resources, computers, links, channels, automations, cfg, listBotSkills, company, org, holds, pauses, record, messengers }: StudioHostDeps): RouteHandler {
+export function createStudioHost({ store, identity, visible, resources, computers, links, channels, automations, cfg, listBotSkills, readBotSkillFile, company, org, holds, pauses, record, messengers }: StudioHostDeps): RouteHandler {
   const release = createResourceRelease(resources);
   onConfigSaved((before, after) => {
     if (OF_CONFIG.some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))) studioChanged();
@@ -124,6 +128,36 @@ export function createStudioHost({ store, identity, visible, resources, computer
         ...messengers, transaction: host.transaction, personId, language, changed,
         names: { bot: (id) => store.bot(id)?.name ?? null, unit: (id) => identity.org.read().units.get(id)?.name ?? null },
       })] : []),
+      choiceFamily({
+        bots: () => store.bots, language,
+        apps: {
+          connected: async () => [...await resources.connectedApps(), ...resources.personApps()], released: resources.appReleased, last: identity.studio.changes.last,
+          save({ auth }, { id, connectorScopes, connectorTools }, next) {
+            const before = structuredClone({ connectorScopes, connectorTools }), saved = store.patchBot(id, next);
+            if (saved && !saved.defaultBot?.person) for (const row of botChangeRows(saved, before, { ...next })) record(auth, row);
+          },
+        },
+        skills: {
+          find({ auth }, bot, name) {
+            const { skills, library = [] } = shownSkills({ cfg, listBotSkills, person }, bot, auth, bot.threadId), skill = skills.find((one) => one.name === name);
+            if (!skill) return refusedSkills(bot, library).some((one) => one.name === name) ? { name, kind: "library", blocked: true, stamp: "" } : null;
+            const kind = skillKind(skill);
+            if (!kind) return null;
+            // What passes on a library skill is not the bot's: only its own refusal of it is.
+            return kind === "library" ? { name, kind, blocked: false, stamp: "" } : { name, kind, blocked: !skill.enabled, stamp: skillStamp(skill.sha256, kind === "imported" ? readImportedSkills()[name]?.filesSha256 : skill.importedAt) };
+          },
+          text: ({ auth }, bot, name) => readBotSkillFile(bot, name, { threadId: bot.threadId, person: person(auth) }),
+          set({ auth }, bot, { name, kind }, blocked) {
+            const result = kind === "library" ? setLibrarySkillOptOut(bot.id, name, blocked)
+              : kind === "own" ? setSkillEnabled(bot.id, name, !blocked) : kind === "imported" ? setImportedSkillEnabled(bot.id, name, !blocked) : setNativeSkillEnabled(bot.id, name, !blocked);
+            if (result && "error" in result) return false;
+            studioChanged();
+            // As the bot's skill routes leave it.
+            if (!bot.defaultBot?.person) record(auth, { category: "bot", action: kind === "library" && blocked ? "skill.delete" : "skill.update", target: { kind: "bot", id: bot.id, name: bot.name }, changed: [name] });
+            return true;
+          },
+        },
+      }),
       resourceFamily({
         release, bots: () => store.bots, units: () => identity.org.read().units, cutTakesEffect: resources.cutTakesEffect, language,
         saveServers({ auth }, { id, mcpServers }, next) {

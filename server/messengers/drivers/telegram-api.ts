@@ -15,7 +15,7 @@ const ANSWER_BYTES = 16 * 1024 * 1024;
 type Lost = "not-sent" | "in-doubt";
 export type Answer<T> =
   | { ok: true; result: T }
-  | { ok: false; code: number; retryAfterMs?: number; missing?: "chat" | "formatting" }
+  | { ok: false; code: number; retryAfterMs?: number; wrong?: "chat" | "formatting" | "size" }
   | { ok: false; code: Lost };
 
 export class TelegramCallError extends Error {
@@ -66,8 +66,8 @@ function answerOf<T>(status: number, text: string): Answer<T> {
   const code = typeof said?.error_code === "number" ? said.error_code : status;
   if (code < 400) return { ok: false, code: "in-doubt" };
   const wait = said?.parameters?.retry_after, why = code === 400 ? String(said?.description ?? "") : "";
-  const missing = /chat not found/i.test(why) ? "chat" : /can't parse|entit/i.test(why) ? "formatting" : undefined;
-  return { ok: false, code, ...(typeof wait === "number" && wait > 0 ? { retryAfterMs: Math.ceil(wait * 1000) } : {}), ...(missing ? { missing } : {}) };
+  const wrong = /chat not found/i.test(why) ? "chat" : /can't parse|entit/i.test(why) ? "formatting" : /too big/i.test(why) ? "size" : undefined;
+  return { ok: false, code, ...(typeof wait === "number" && wait > 0 ? { retryAfterMs: Math.ceil(wait * 1000) } : {}), ...(wrong ? { wrong } : {}) };
 }
 
 /** A form with the fields and then the file, which is read only as it goes. */

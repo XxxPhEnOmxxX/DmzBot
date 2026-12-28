@@ -50,9 +50,10 @@ describe("a call", () => {
       [429, "Too Many Requests", { retry_after: "soon" }, { code: 429 }],
       [429, "Too Many Requests", { retry_after: -1 }, { code: 429 }],
       [403, "Forbidden: bot was blocked by the user", undefined, { code: 403 }],
-      [400, "Bad Request: chat not found", undefined, { code: 400, missing: "chat" }],
-      [400, "Bad Request: can't parse entities: unsupported start tag", undefined, { code: 400, missing: "formatting" }],
-      [400, "Bad Request: ENTITY_BOUNDS_INVALID", undefined, { code: 400, missing: "formatting" }],
+      [400, "Bad Request: chat not found", undefined, { code: 400, wrong: "chat" }],
+      [400, "Bad Request: can't parse entities: unsupported start tag", undefined, { code: 400, wrong: "formatting" }],
+      [400, "Bad Request: ENTITY_BOUNDS_INVALID", undefined, { code: 400, wrong: "formatting" }],
+      [400, "Bad Request: file is too big", undefined, { code: 400, wrong: "size" }],
       [400, "Bad Request: VOICE_MESSAGES_FORBIDDEN", undefined, { code: 400 }],
       [500, "Internal Server Error: chat not found", undefined, { code: 500 }],
     ];

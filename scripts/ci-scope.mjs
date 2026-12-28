@@ -281,6 +281,7 @@ export const VITEST_SUBSETS = {
       "server/messengers/outbox.test.ts",
       "server/routes/studio.test.ts",
       "server/studio/changes.test.ts",
+      "server/studio/choice-operations.test.ts",
       "server/studio/impact.test.ts",
       "server/studio/resource-operations.test.ts",
     ],
