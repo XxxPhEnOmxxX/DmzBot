@@ -44,8 +44,8 @@ describe("the permissions a connection cannot meet", () => {
     expect(permissionGaps({ ...can, media: { in: { ...none, voice: 1 }, out: none } })).toEqual({});
   });
 
-  it("are writing first: a linked person has always written, so only a reply window closes that one", () => {
-    expect(permissionGaps(PROFILES.replies)).toEqual({ "write-contact": "cannot-start" });
+  it("are writing first, only where the service never starts and closes the answer too: who wrote once is still reached", () => {
+    expect(permissionGaps(PROFILES.replies)).toEqual({});
     expect(permissionGaps({ ...PROFILES.replies, replyWindowMs: 1_000 })).toEqual({ "write-contact": "cannot-start", "start-user": "cannot-start" });
     expect(permissionGaps(PROFILES.templates)).toEqual({});
   });
