@@ -73,7 +73,7 @@ Fica em `shared/identity/permissions.ts`, com identificador estável em inglês 
 
 | Identificador | Nome na tela | O que libera |
 | --- | --- | --- |
-| `bots.create` | Criar bots | Bots próprios e importar de um pacote |
+| `bots.create` | Criar bots | Bots próprios e importar de um pacote. O padrão fechado do administrador vale para eles; na criação, a pessoa pode pedir limites mais fechados que o padrão, nunca mais abertos (decisão do usuário de 2026-12-28, [2026-12-28-04](../../../changes/registro/2026-12-28-04.md)) |
 | `content.share` | Compartilhar bots e conversas | Dar acesso ao que é da pessoa |
 | `rooms.create` | Criar salas | Salas com vários bots e pessoas |
 | `routines.create` | Criar rotinas | Tarefas agendadas |
