@@ -23,6 +23,11 @@ export interface ContractRig {
   odd(conversation: string, sender: string): boolean;
   /** Another system starts reading the account's messages in place of this one. False where the service lets both. */
   takeOver(): boolean;
+  /** Someone has that phone at the service, and never wrote here. Left out where it tells nobody by their phone. */
+  knows?(phone: string, sender: string): void;
+  /** The device of who got `text` could not read it, and asks the connection for it. Whether it came again. Left out where
+   * a connection keeps nothing of what it sent. */
+  askAgain?(text: string): Promise<boolean>;
   /** A file waits at the service. Says the reference a message would bring it by. */
   offer(kind: MediaKind, bytes: number): string;
   /** How many bytes of that file the service has handed over. */
@@ -75,7 +80,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
     let rig: ContractRig, opened: { connection: MessengerConnection; stop: AbortController }[], ids: number;
     /** The channel's own storage, which outlives each connection. */
     let point: string | null, address: string | null, secrets: Map<string, Buffer>, session: DriverContext["session"], stored: Incoming[], states: ConnectionState[];
-    let store: (message: Incoming) => Promise<void>;
+    let store: (message: Incoming) => Promise<void>, mayResend: (id: string) => boolean;
 
     beforeEach(async () => {
       rig = await make();
@@ -83,6 +88,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       session = memorySession();
       secrets = new Map(Object.entries(rig.secrets ?? {}).map(([key, value]) => [key, Buffer.from(value)]));
       store = async (message) => { stored.push(message); };
+      mayResend = () => true;
     });
     afterEach(async () => {
       await Promise.all(opened.map(({ connection }) => connection.close()));
@@ -94,7 +100,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       secrets: { read: (key) => secrets.get(key) ?? null, write: (key, value) => { secrets.set(key, Buffer.from(value)); }, clear: () => secrets.clear() },
       session,
       cursor: { read: () => point, write: (value) => { point = value; } },
-      receive: (message) => store(message), state: (next) => { states.push(next); }, pairing: () => {}, signal: stop.signal,
+      receive: (message) => store(message), state: (next) => { states.push(next); }, pairing: () => {}, mayResend: (id) => mayResend(id), signal: stop.signal,
     });
     const open = async () => {
       const stop = new AbortController(), connection = await rig.driver.open(context(stop));
@@ -221,6 +227,35 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       expect(sent).toEqual([{ is: "sent", id: expect.any(String) }, { is: "sent", id: expect.any(String) }]);
       expect(new Set(sent.map((one) => one.is === "sent" && one.id)).size).toBe(2);
       expect(rig.arrived()).toEqual(["a", "b"]);
+    });
+
+    it("takes what a bot starts to who wrote before, also once it is opened again", async () => {
+      await (await ready()).close();
+      expect(await (await open()).send(answer({ reply: false, text: "news" }))).toMatchObject({ is: "sent" });
+      expect(rig.arrived()).toEqual(["news"]);
+    });
+
+    it("finds by their phone who is at the service, nobody for one it does not know, and rejects when it could not ask", async () => {
+      const connection = await open();
+      if (!rig.knows) return void expect(connection.find).toBeUndefined();
+      rig.knows("+15550100", whose());
+      expect(await connection.find!("+15550100")).toEqual({ id: whose(), conversation: expect.any(String) });
+      expect(await connection.find!("+15550199")).toBeNull();
+      await connection.close();
+      await expect(connection.find!("+15550100")).rejects.toThrow();
+      expect(rig.arrived(), "nothing is written by looking").toEqual([]);
+      expect(stored).toEqual([]);
+    });
+
+    it("gives a message again to who could not read it, only while the core allows it", async () => {
+      const connection = await ready(), asked: string[] = [], message = answer({ text: "secret" });
+      if (!rig.askAgain) return;
+      await connection.send(message);
+      expect(await rig.askAgain("secret")).toBe(true);
+      mayResend = (id) => { asked.push(id); return false; };
+      expect(await rig.askAgain("secret")).toBe(false);
+      expect(asked).toEqual([message.id]);
+      expect(await rig.askAgain("never sent")).toBe(false);
     });
 
     it("tells a wait, a refusal and a doubt apart", async () => {
