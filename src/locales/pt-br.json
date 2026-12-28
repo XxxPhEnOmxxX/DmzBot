@@ -9476,6 +9476,7 @@
   "server.demands.raisedPermission": "{bot} precisa de ajuda: está esperando uma permissão",
   "server.demands.raisedStopped": "{bot} precisa de ajuda: o trabalho parou",
   "server.demands.waitsForYes": "Aguardando um sim: {what}",
+  "server.demands.waitsForYesUnknown": "Aguardando um sim: {what}. Uma conversa deste pedido foi recomeçada ou apagada, e não sei o que foi lido antes.",
   "server.automations.mandate.nothing": "nada além de ler e responder",
   "server.automations.mandate.pageDays": "{days} dias",
   "server.automations.mandate.pageNoDate": "sem prazo",
