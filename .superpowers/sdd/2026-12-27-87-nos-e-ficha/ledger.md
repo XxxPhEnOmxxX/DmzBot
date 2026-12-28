@@ -151,12 +151,13 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 | Caminho | Apps | `toolsOff` | MCP |
 | --- | --- | --- | --- |
 | Pacote importado | nenhum | os do pacote | sem lista no pacote, vinham **todos os liberados**; agora nenhum |
-| Backup restaurado | nenhum | os do backup | vinham **todos os liberados**; agora nenhum |
+| Backup restaurado | nenhum | os do backup | vêm **todos os liberados**; a exec-84b corrige na 2026-12-28-02 |
 | Bot novo com modelo (preset) | padrão de bot novo | padrão | padrão: o modelo não descreve um bot com limites |
 | Arquivo de equipe (linha de comando) | conforme o arquivo | conforme | conforme, mas em dois pedidos: cria e depois aplica |
 
-- Pacote e backup gravavam os limites depois do primeiro salvamento; agora antes.
-- **Aberto, à espera do Chefe:** o backup não guarda o nível de aprovação, e um bot em “pedir” volta no padrão do servidor. O arquivo de equipe cria o bot aberto e o fecha no pedido seguinte.
+- O pacote gravava os limites depois do primeiro salvamento; agora antes. O backup faz o mesmo e fica com a exec-84b.
+- O backup não guarda o nível de aprovação, e um bot em “pedir” volta no padrão do servidor: também na 2026-12-28-02.
+- **Aberto, à espera do Chefe:** o arquivo de equipe cria o bot aberto e o fecha no pedido seguinte.
 - **Backup sem instruções nem restrições desde o #901:** causa na T2, porque o recorte reconhece o bot por `id` e o backup usa `key`. A correção é da exec-84b (2026-12-28-02).
 
 ### `widensConnectorScopes`
@@ -164,6 +165,10 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 - **Onde era chamada:** em `bot-patch.ts`, até `bc48ec1c00` (2026-12-14-26). Um pedido sem sessão, vindo da própria máquina, que ampliasse os níveis de app era recusado com 409 enquanto houvesse bot trabalhando, para um bot não se ampliar sozinho.
 - **Esse caminho acabou:** as rotas só aceitam sessão. O que falta é outro: ampliar o acesso de um bot a um app não pede nada além de editar o bot.
 - **Onde caberia:** no `PATCH` do bot e na T3, junto da decisão sobre `connectors.manage`. Não ligada.
+
+### Prova na tela
+
+- Servidor isolado e Chrome, com uma pessoa que tem `bots.create` e `bots.manage`. “Duplicar” mandou um pedido só; a cópia de um bot em acesso total e computador local nasceu em “pedir” e sem computador, com as mesmas restrições, e o aviso apareceu no topo da conversa.
 
 ### Corridas anotadas
 

@@ -11478,6 +11478,7 @@
   "serverError.cwd.notAbsolute": "A pasta de trabalho precisa ser um caminho completo.",
   "serverError.cwd.missing": "Essa pasta não existe: {path}",
   "serverError.cwd.notFolder": "Esse caminho não é uma pasta: {path}",
+  "serverError.bot.copyOnlyName": "uma cópia só recebe um nome, não \"{field}\"",
   "serverError.bot.busyRoutine": "Pare a rotina em execução deste bot antes de excluí-lo.",
   "serverError.bot.busyRoomDelete": "Pare o trabalho deste bot no chat em grupo {room} antes de excluí-lo.",
   "serverError.bot.busyDelete": "Pare o trabalho deste bot antes de conferir e excluir o computador na nuvem dele.",

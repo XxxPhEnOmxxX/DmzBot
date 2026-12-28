@@ -100,7 +100,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
   function copyBot(auth: RequestAuth, body: Record<string, unknown>): { status: number; body: object } {
     if (!may(auth, "bots.manage")) return { status: 403, body: permissionRefusal("bots.manage") };
     const other = Object.keys(body).find((key) => key !== "copyOf" && key !== "name");
-    if (other) return { status: 400, body: { error: `a copy takes only a name, not "${other}"` } };
+    if (other) return { status: 400, body: userError("serverError.bot.copyOnlyName", { field: other }) };
     const source = typeof body.copyOf === "string" && deps.sees(auth, body.copyOf) ? store.bot(body.copyOf) : null;
     if (!source) return { status: 404, body: userError("serverError.bot.missing") };
     const named = parseBotProfilePatch({ name: body.name === undefined ? `${source.name.slice(0, 95)} copy` : body.name as string }, true);

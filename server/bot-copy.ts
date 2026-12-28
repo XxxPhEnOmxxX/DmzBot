@@ -8,7 +8,7 @@ import type { Permission } from "../shared/identity/permissions.ts";
 import type { BotVisibility, ClosedInCopy } from "../shared/wire.ts";
 import { validateBotCwd } from "./bot-cwd.ts";
 import { accessOf, storedVisibility } from "./bot-visibility.ts";
-import type { BotRecord } from "./store.ts";
+import type { BotRecord, RETIRED_FIELDS } from "./store.ts";
 
 /** How a copy treats a field:
  * - `same`: as the source has it, absent included;
@@ -18,7 +18,7 @@ import type { BotRecord } from "./store.ts";
  * - `left`: what the source was given, did or belongs to, which the copy starts without. */
 type Treatment = "same" | "trust" | "ruled" | "new" | "left";
 
-/** Every field of a bot. A new one does not compile until it says here how a copy treats it. */
+/** Every field of a bot, but those dropped as a bot is read. A new one does not compile until it says here how a copy treats it. */
 export const COPY_TREATMENT = {
   // What it may do.
   approvalMode: "ruled", autoApprove: "ruled", alwaysAllow: "ruled", approvalGrant: "left",
@@ -46,9 +46,9 @@ export const COPY_TREATMENT = {
   mainThreadId: "left", mainThreadChoice: "left", mainThreadKept: "left", newThreadModel: "left", threadCounts: "left", projects: "left",
   waitingForTeammates: "left", rewound: "left", pinned: "left", pinnedMessageId: "left", hidden: "left", movedTo: "left",
   busy: "left", activity: "left", defaultBot: "left", sidebarHidden: "left", welcomed: "left",
-  chiefOfStaff: "left", managedSections: "left", playbooks: "left", installedPackage: "left", packageBase: "left",
+  playbooks: "left", installedPackage: "left", packageBase: "left",
   assignedSkills: "left", lastProfileRequestId: "left", lastTeamSetupReceipt: "left",
-} as const satisfies Record<keyof BotRecord, Treatment>;
+} as const satisfies Record<Exclude<keyof BotRecord, (typeof RETIRED_FIELDS)[number]>, Treatment>;
 
 export interface Copier {
   /** Their key, who the copy belongs to; null for a caller that is no person. */
