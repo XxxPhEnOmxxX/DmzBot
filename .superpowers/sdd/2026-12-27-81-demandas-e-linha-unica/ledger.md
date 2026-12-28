@@ -11,8 +11,10 @@
 | P4 Preferências da pessoa e silêncio | feito | a mesma |
 | P3, P5, P7 | na `main` (#869, #883, #874) | a mesma |
 | P6 | na `main` (#913) | a mesma |
-| Correção do sim gasto nas automações | feita, depois do P6 | a mesma |
-| P10, depois P11 | próximos, nesta sessão (Chefe, 2026-12-28) | |
+| Correção do sim gasto nas automações | na `main` (#922) | a mesma |
+| Demanda duplicada após reinício (`continues()`, achado da 82a) | com a exec-81b, no P9 | outra branch |
+| P10 sem as contagens, depois P11 | próximos, nesta sessão (Chefe, 2026-12-28) | |
+| Contagens do P10 | esperam o P11 da 82 (exec-82d) | |
 | P12 a P15 | liberados; esperam os passos de que dependem | |
 | P9 | feito (exec-81b, 2026-12-28) | `dev/2026-12-27-81-rotinas-e-canais` |
 | P8 | próximo da exec-81b | a mesma do P9 |
@@ -145,7 +147,7 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Defeito, anterior ao P6:** com `outside: "wait"`, e-mail e aplicativo perguntam ao mandato duas vezes, a segunda logo antes de sair. A primeira gastava o sim e a segunda abria outra espera: a pessoa permitia e nada saía, sem fim.
 - **Conserto em `host/mandate.ts`:** `again` reconhece o sim que já deixou passar aquela chamada naquele turno, como nas demandas (`wentThrough`). O bloqueio, a troca de responsável e o mandato que deixou de esperar continuam valendo na segunda conferência.
 - **Segundo defeito, na mesma porta (`mandate-gate.ts`):** numa chamada com duas ações, a porta parava na primeira espera. O sim da primeira era gasto enquanto a segunda ainda ia ser perguntada. Agora pergunta todas de uma vez; se alguma é recusada, a recusa vence.
-- **Limite:** se uma das duas ações recebe não, a chamada inteira não sai, e o sim da outra já foi gasto. O bot precisa pedi-la de novo sozinha.
+- **Uma permitida e a outra negada:** a chamada das duas não sai. A primeira entrega (#922) dizia ao bot para repetir a chamada inteira, o que gastava o sim da permitida com uma recusa genérica. Agora `turnedDown` confere antes: nenhum sim é gasto, a recusa diz qual ação foi negada, e a permitida sai sozinha sem perguntar de novo. O aviso da retomada diz o mesmo.
 - **Prova:** `server/mandate-yes-once.e2e.test.ts`, vermelho antes nos dois caminhos (e-mail e aplicativo).
 
 ### P9 (exec-81b, 2026-12-28)
