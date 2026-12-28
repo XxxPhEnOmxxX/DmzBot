@@ -8,7 +8,7 @@ import { isToolGroup } from "../../shared/tool-groups.ts";
  * of work, which who asks decides. */
 export const ALWAYS_ON_TOOLS: ReadonlySet<string> = new Set([
   "tool_result_read", "skill_read", "attach_file", "select_computer", "vm_exec", "reset_cloud_computer", "channel_event",
-  "lines", "line_act",
+  "lines", "line_act", "demands",
 ]);
 
 /** Every tool the agents server can list. */

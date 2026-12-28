@@ -47,7 +47,7 @@ export interface CatalogProfile {
   room?: boolean;
   /** A conversation of an entry channel that takes events from its bot: channel_event is mounted. Absent means off. */
   channelEvents?: boolean;
-  /** One line of work for each thing the bot works on (`features.singleLine`): lines and line_act are mounted. Absent means off. */
+  /** One line of work for each thing the bot works on (`features.singleLine`): lines, line_act and demands are mounted. Absent means off. */
   lines?: boolean;
   imageGeneration?: boolean;
   /** A video provider's key is saved: generate_video is mounted. Absent means off. */
