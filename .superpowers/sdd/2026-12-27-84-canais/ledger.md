@@ -276,3 +276,21 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 - Os 200 cabem com e sem a porta, então não há ajuste a propor. A memória é a do motor falso, um processo pequeno: o motor real ocupa várias vezes mais, e a porta existe por causa dele. Nas duas rodadas a VM ficou com mais de 8 GB livres.
 - Medida para a decisão sobre o agente de fora (Chefe, 2026-12-28: não tocar, está congelado até o usuário decidir a retirada): `externalPerson` levou 2.157 ms em 20 turnos, cerca de 108 ms por turno. Dentro dele, 926 ms (46 ms por turno) são só de `fromFile`, em `server/host/external-agents.ts`. Vem de um perfil de CPU com 20 contatos, sem a porta e antes da cadência; o perfilador e a carga da VM aumentam os números, que servem como indicação. O custo existe também sem nenhum agente de fora registrado, que é o caso desta medida.
 - Ordem do mesmo contato (pergunta do Chefe): `wake` não abre um segundo laço para uma conversa que já tem um (`running`), e o laço espera a entrega terminar antes de escolher a próxima mensagem. A cadência só adia o começo dentro desse laço, então não muda a ordem. “Entregue” é o que `deliver` promete; o fim do turno continua sendo assunto da fila da conversa do bot. O mesmo contato em dois canais são duas conversas, como já eram antes.
+
+## P11 — transferência e ferramenta `messenger` (exec-82a, 2026-12-28)
+
+- Ruling (Chefe): trabalho repassado continua; o texto final do bot antigo vai ao dono atual como informação. Pessoa vinculada lê o resultado na conversa dela com o bot antigo.
+- Ruling (Chefe): demanda aberta fecha como `transferred`; a nova guarda `continues` e herda prazo e cobranças. Possível conversão para a troca de dono do P13 da 81, se servir melhor.
+- Ruling (Chefe): “assumir” e transferir: só quem assumiu a linha pode transferir; a transferência devolve a antiga, e a nova nasce sem ninguém.
+- Ruling: notas não passam entre bots, só o estado final, como dizem a spec, o plano e a ADR 0035; o pedido da tarefa falava em notas.
+- Ruling: o resumo é `deterministicSummary`, sem modelo; o plano citava as regras de `server/compaction-summary.ts`. Custo se errado: trocar uma chamada.
+- Ruling: bot de setor que não pode ler o antigo recebe só o fato de que o trabalho terminou, sem o conteúdo (`unitWallRefusal`).
+- Ruling: a auditoria é gravada antes da troca, no mesmo passo síncrono; sem registro, nada muda.
+- Ruling: a ferramenta aparece em conversa que já teve mensagem de mensageiro, não só no turno que responde a uma; fora dele, é recusada. Evita invalidar o cache do catálogo a cada turno.
+- Defeito achado pela prova de ponta a ponta: o turno que retoma com a resposta do colega é interno, e o resultado se perdia. Corrigido, com teste.
+- Limite: se o trabalho repassado falhar depois da transferência, o novo bot não é avisado; a falha fica na conversa antiga, que os operadores leem.
+- Limite: a contagem de ida e volta fica em memória e recomeça quando o servidor reinicia.
+- Limite: destino com sessão ainda aberta com o contato reutiliza essa sessão, sem recontar o estado final.
+- Limite: cobrança agendada de demanda que espera um colega, numa conversa já transferida, abre outra sessão na linha antiga; nada dela sai ao contato.
+- Achado da exec-81b, corrigido com teste: as marcas do que a conversa leu (inclusive `line`) passam com ela. Antes chegava só a marca de mensageiro, e o que veio de outra linha podia ir para skill ou memória.
+- Troca de dono do P13 (resposta da exec-81b): fica encerrar e ligar, porque a troca mantém título e histórico e recusa turno em andamento. Se a demanda nova um dia copiar texto da antiga, as marcas vão junto (`wordsFrom`).

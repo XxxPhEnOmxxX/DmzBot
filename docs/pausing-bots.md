@@ -51,6 +51,12 @@ A pause and a take-over last through a restart. A line goes back to the bot by i
 operator. In a room, the bot is paused as a member of it, and a room's line cannot be taken over. Pausing the bot still
 holds all of its lines.
 
+A session of a line that comes from outside (a contact, a group or an item of a process) ends by itself, as done, after
+168 hours with nothing happening in it. A channel's link to a bot may set another time, from 1 to 8,760 hours, or never.
+A paused or taken-over line keeps its session open for as long as it is held, and the time starts again when it is
+resumed or given back. What arrives after a session ended opens another one of the same line. A person's own conversation
+and a room's never end this way.
+
 ## Who can pause
 
 Whoever has `server.manage` pauses a bot or every bot; a group, whoever manages it. Each pause and resume is recorded in the admin activity log

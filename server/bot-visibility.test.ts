@@ -57,6 +57,12 @@ describe("what a conversation copies of its bot's setup", () => {
     expect(memberBot(bot, seer("chat"))).toEqual({ id: "pub", tasks: [{ threadId: "t-bots" }, { threadId: "t-own", cwd: own }, { threadId: "t-other" }, { threadId: "t-home", cwd: null }] });
   });
 
+  it("leaves what is connected to the bot out for who does not edit it", () => {
+    const bot = { id: "pub", connections: ["web"] };
+    expect(memberBot(bot, seer("edit"))).toBe(bot);
+    expect(memberBot(bot, seer("chat"))).toEqual({ id: "pub" });
+  });
+
   it("does not come with a conversation answered beside its bot, or alone", () => {
     const beside = (at: number) => ({ bot: { id: "pub" }, task: tasks[at] });
     expect(memberBody(beside(0), seer("edit"))).toEqual(beside(0));
