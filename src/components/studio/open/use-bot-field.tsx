@@ -74,7 +74,9 @@ export function useBotField(bot: string, drafts?: Drafts) {
     const one = shown.get(at);
     return one && <Below key={one.key} at={at} one={one} undo={undo} say={say} />;
   };
-  return { save, saving: (at: string) => sent.has(at), below };
+  /** Takes away what was said at a field, for something newer said in its place. */
+  const clear = useCallback((at: string) => say(at, null), [say]);
+  return { save, saving: (at: string) => sent.has(at), below, clear };
 }
 
 function Below({ at, one, undo, say }: { at: string; one: Said; undo: (at: string, one: Said) => void; say: (at: string, said: null) => void }) {

@@ -43,6 +43,16 @@ export function accountsGone(bot: AccessBot, slug: string, connected: readonly {
 /** Why such an app is on and gives nothing: nobody picked its accounts yet, or those picked are gone. */
 export const accountsGoneText = (bot: AccessBot, slug: string) => (bot.connectorScopes?.accounts?.[slug]?.length === 0 ? "apps.accountNone" : "apps.accountGone");
 
+/** The levels with another level or other accounts for one app that is on. A bot with no levels has every app whole: each of
+ * `connected` goes into the list, so that limiting one takes nothing from the others. */
+export function appLimits(bot: AccessBot, connected: readonly string[], slug: string, next: { level?: ConnectorScope; accounts?: readonly string[] }): ConnectorScopes {
+  const scopes = bot.connectorScopes ?? { apps: Object.fromEntries(connected.filter((one) => !toolsLeaveOut(bot, one)).map((one) => [one, "write" as const])) };
+  return {
+    ...scopes, apps: { ...scopes.apps, [slug]: next.level ?? scopes.apps[slug] ?? "write" },
+    ...(next.accounts ? { accounts: { ...scopes.accounts, [slug]: [...next.accounts] } } : {}),
+  };
+}
+
 /** What one app's switch saves. Going on, it gives back what the app had; `accounts` are those accountsFor found
  * or the person picked, which also replace those of one that is on. The first app switched on while the bot's apps are off turns them on with only that app granted. */
 export function appSwitchPatch(

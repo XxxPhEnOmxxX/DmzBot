@@ -8,6 +8,10 @@ type Seen = Pick<Bot, "yourAccess">;
 /** Who manages the bot is sent it as an editor. */
 export const configHidden = (bot: Seen): boolean => bot.yourAccess !== undefined && bot.yourAccess !== "edit";
 
-/** Merged under a bot the server sent: what an earlier copy had and this one may no longer carry is forgotten. */
+/** What is cleared by being left out. */
+const CLEARED = ["cwd", "alwaysAllow", "mcpServers", "connectorTools", "connectorScopes"] as const satisfies readonly (typeof CONFIG_ONLY_FIELDS)[number][];
+
+/** Merged under a bot the server sent: what an earlier copy had and this one no longer carries is forgotten. A copy that
+ * says nothing of the person's access says nothing of these either. */
 export const forgottenConfig = (sent: Seen): Partial<Bot> =>
-  configHidden(sent) ? Object.fromEntries(CONFIG_ONLY_FIELDS.map((field) => [field, undefined])) : {};
+  sent.yourAccess === undefined ? {} : Object.fromEntries((configHidden(sent) ? CONFIG_ONLY_FIELDS : CLEARED).map((field) => [field, undefined]));

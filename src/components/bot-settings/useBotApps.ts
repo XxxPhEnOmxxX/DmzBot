@@ -88,8 +88,9 @@ export interface BotAppsState extends BotApps {
   emailSettled: boolean;
 }
 
-/** `load` false skips the requests until it turns true (the settings search loads apps only once someone searches). */
-export function useBotApps(bot: AppAccess, load = true): BotAppsState {
+/** `load` false skips the requests until it turns true (the settings search loads apps only once someone searches). `again`
+ * counts the times something may have changed them, as a turn may: each one asks the server afresh, over the ones shown. */
+export function useBotApps(bot: AppAccess, load = true, again = 0): BotAppsState {
   const [inventory, setInventory] = useState<ConnectorInventory | null>(null);
   const [cards, setCards] = useState<ReadonlyMap<string, ToolkitCard>>(() => new Map());
   const [email, setEmail] = useState<EmailStatus | null>(null);
@@ -103,7 +104,7 @@ export function useBotApps(bot: AppAccess, load = true): BotAppsState {
     setInventorySettled(false);
     setCardsSettled(false);
     setEmailSettled(false);
-    void preloadConnectedApps().then((result) => {
+    void preloadConnectedApps(again > 0, again > 0).then((result) => {
       if (cancelled) return;
       setInventory(result);
       setInventorySettled(true);
@@ -122,7 +123,7 @@ export function useBotApps(bot: AppAccess, load = true): BotAppsState {
       cancelled = true;
       stopCatalog();
     };
-  }, [load]);
+  }, [load, again]);
 
   const apps = useMemo(() => botAppsFrom(bot, inventory, cards, email), [bot, inventory, cards, email]);
   return { ...apps, inventorySettled, cardsSettled, emailSettled };
