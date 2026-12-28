@@ -10,17 +10,15 @@
 | P2 Regras de estado, vínculo e tempo | feito | a mesma |
 | P4 Preferências da pessoa e silêncio | feito | a mesma |
 | P3, P5, P7 | na `main` (#869, #883, #874) | a mesma |
-| P6 | feito | a mesma |
-| P10, depois P8 | próximos, nessa ordem (Chefe, 2026-12-28) | |
-| P11 a P15 | liberados em 2026-12-27, com a U1 decidida; esperam os passos de que dependem | |
-| P9 | sem liberação do Chefe; nada no plano o segura (ver abaixo) | |
+| P6 | na `main` (#913) | a mesma |
+| Correção do sim gasto nas automações | feita, depois do P6 | a mesma |
+| P10, depois P11 | próximos, nesta sessão (Chefe, 2026-12-28) | |
+| P12 a P15 | liberados; esperam os passos de que dependem | |
+| P8 e P9 | com a exec-81b desde 2026-12-28 | outra branch |
 
-### O que segura o P9
+### P9, liberado em 2026-12-28
 
-Só a liberação. O registro da mudança (2026-12-27) e o cabeçalho do plano dizem que ele "ainda não foi liberado", sem escrever o motivo.
-
-- **Dependências do plano:** o P5, na `main` (#883), e os contratos do P2 a P5 da 82 (`lineFor`, `lineOfThread`, `openSession`, `endSession`, `closeState`), já usados pelo P3 e pelo P5. Não depende do P6.
-- **Cuidados ao liberar, que não são bloqueio:** mexe em `server/routines.ts` e em `server/host/event-channel-wake.ts`, também tocados pela 84 (#892); e a execução de automação com texto não confirmado tem de continuar cortada na demanda que ela abrir.
+O que o segurava era o corte nas automações alteradas pelo mensageiro (#892 e #912), segundo o Chefe. Cuidados para quem o faz: `server/routines.ts` e `server/host/event-channel-wake.ts` também são da 84, e a execução com texto não confirmado tem de continuar cortada na demanda que ela abrir.
 
 ## Decisões de execução
 
@@ -140,3 +138,11 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Segunda conferência da mesma chamada:** aplicativos e e-mail perguntam duas vezes, a segunda logo antes de sair. O campo `again` faz a segunda reconhecer o sim já usado naquele turno, só para demandas. No e-mail, o pedido passou a levar a mensagem inteira, para o sim de uma não servir a outra; isso vale também para automações.
 - **Achado fora do escopo:** numa automação com `outside: "wait"`, o sim é gasto na primeira conferência e a segunda volta a esperar, então a chamada aprovada não sai. É anterior ao P6 (confirmado em `host/mandate.ts` com teste descartável); avisado ao Chefe.
 - **Fica para o P10:** as rotas e telas que chamam `demandsHost.authorize`, e a auditoria. Até lá, nada na tela responde a pendência de uma demanda; com a chave desligada, nenhuma nasce.
+
+### Correção: o sim das automações se perdia (2026-12-28)
+
+- **Defeito, anterior ao P6:** com `outside: "wait"`, e-mail e aplicativo perguntam ao mandato duas vezes, a segunda logo antes de sair. A primeira gastava o sim e a segunda abria outra espera: a pessoa permitia e nada saía, sem fim.
+- **Conserto em `host/mandate.ts`:** `again` reconhece o sim que já deixou passar aquela chamada naquele turno, como nas demandas (`wentThrough`). O bloqueio, a troca de responsável e o mandato que deixou de esperar continuam valendo na segunda conferência.
+- **Segundo defeito, na mesma porta (`mandate-gate.ts`):** numa chamada com duas ações, a porta parava na primeira espera. O sim da primeira era gasto enquanto a segunda ainda ia ser perguntada. Agora pergunta todas de uma vez; se alguma é recusada, a recusa vence.
+- **Limite:** se uma das duas ações recebe não, a chamada inteira não sai, e o sim da outra já foi gasto. O bot precisa pedi-la de novo sozinha.
+- **Prova:** `server/mandate-yes-once.e2e.test.ts`, vermelho antes nos dois caminhos (e-mail e aplicativo).
