@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { openMessengers } from "./db.ts";
-import type { Incoming } from "./driver.ts";
+import type { Incoming, Sender } from "./driver.ts";
 import { createWho } from "./who.ts";
 
 const closes: (() => void)[] = [];
@@ -28,6 +28,67 @@ it("says when someone wrote, also when a bot had written to them first", () => {
   store.db.exec("UPDATE contacts SET last_at = NULL; UPDATE conversations SET last_at = NULL");
   expect(at("v", "direct")).toBe(id);
   expect(last()).toEqual({ talk: 5, who: 5 });
+});
+
+describe("someone the service names only later", () => {
+  const DAY = { id: "day-1", passing: true as const, phone: LIA.phone }, NAMED = { ...LIA, aliases: ["day-1"] };
+  function world() {
+    const { store, who } = fixture(), { db, refOf } = store;
+    const from = (sender: Sender, id: string, at = 5) => who.conversationOf("c", { is: "message", id: "m", at, conversation: { id, kind: "direct" }, from: sender, text: "x" } as Incoming);
+    const contacts = () => db.prepare("SELECT ref, first_at, last_at, refused_at FROM contacts ORDER BY ref").all().map((row) => ({ ...row }));
+    const contactOf = (conversation: string) => String(db.prepare("SELECT contact FROM conversations WHERE id = ?").get(conversation)!.contact);
+    return { store, db, refOf, from, contacts, contactOf, stable: refOf("one", LIA.id), passing: refOf("one", "day-1") };
+  }
+
+  it("is one contact, with what they were and what an admin said of them, and the bot that had them still does", () => {
+    const { db, from, contacts, contactOf, stable, passing } = world(), before = from(DAY, "phone", 3), was = contactOf(before);
+    db.exec(`UPDATE conversations SET owner = 'orders', owner_since = 4; UPDATE contacts SET refused_at = 4;
+      INSERT INTO asks (thread, request, conversation, bot, state, at, sealed) VALUES ('t', 'r', '${before}', 'orders', 'open', 4, x'00');
+      INSERT INTO blocks (channel, ref, why, by, at) VALUES ('c', '${passing}', 'admin', 'adm', 4);
+      INSERT INTO messages_left (channel, ref, sealed, at) VALUES ('c', '${passing}', x'00', 4);
+      INSERT INTO starts (id, channel, link, contact, way, fresh, at) VALUES ('s', 'c', 'l', '${was}', 'own', 1, 4)`);
+    const after = from(NAMED, "lid", 6), now = contactOf(after);
+    expect(contacts()).toEqual([{ ref: stable, first_at: 3, last_at: 6, refused_at: 4 }]);
+    expect(contactOf(before), "what was said before is theirs too").toBe(now);
+    expect({ ...db.prepare("SELECT owner, owner_since FROM conversations WHERE id = ?").get(after) }).toEqual({ owner: "orders", owner_since: 4 });
+    expect(db.prepare("SELECT conversation FROM asks").get()!.conversation, "what waits for an answer is answered where they write now").toBe(after);
+    expect(db.prepare("SELECT contact FROM starts").get()!.contact).toBe(now);
+    expect(db.prepare("SELECT ref FROM messages_left").get()!.ref).toBe(stable);
+    expect(db.prepare("SELECT ref FROM blocks WHERE why = 'admin' ORDER BY ref").all().map(({ ref }) => ref)).toContain(stable);
+    expect({ ...db.prepare("SELECT ref, contact FROM contact_refs").get() }).toEqual({ ref: passing, contact: now });
+    from(NAMED, "lid", 7);
+    expect(contacts()).toHaveLength(1);
+  });
+
+  it("who was known already stays as they were, with their bot and what waits there", () => {
+    const { db, from, contacts, contactOf, stable } = world(), theirs = from(LIA, "lid", 2), who = contactOf(theirs);
+    db.exec("UPDATE conversations SET owner = 'sales', owner_since = 2");
+    const day = from(DAY, "phone", 3);
+    db.exec(`UPDATE conversations SET owner = 'orders', owner_since = 4 WHERE id = '${day}';
+      INSERT INTO asks (thread, request, conversation, bot, state, at, sealed) VALUES ('t', 'r', '${theirs}', 'sales', 'open', 4, x'00'), ('u', 'r', '${day}', 'orders', 'open', 4, x'00')`);
+    expect(from(NAMED, "lid", 6)).toBe(theirs);
+    expect(contacts()).toEqual([expect.objectContaining({ ref: stable, first_at: 2, last_at: 6 })]);
+    expect([contactOf(theirs), contactOf(day)]).toEqual([who, who]);
+    expect(db.prepare("SELECT owner FROM conversations WHERE id = ?").get(theirs)!.owner).toBe("sales");
+    expect(db.prepare("SELECT conversation FROM asks ORDER BY thread").all().map(({ conversation }) => conversation)).toEqual([theirs, day]);
+  });
+
+  it("written to by the phone alone again that day, they are nobody known, and join once more", () => {
+    const { from, contacts, contactOf } = world();
+    from(DAY, "phone", 3);
+    const after = from(NAMED, "lid", 4), again = from(DAY, "phone", 5);
+    expect(contactOf(again), "Security: a phone never says who").not.toBe(contactOf(after));
+    from(NAMED, "lid", 6);
+    expect(contactOf(again)).toBe(contactOf(after));
+    expect(contacts()).toHaveLength(1);
+  });
+
+  it("takes nobody in by an alias of someone known, or of another channel", () => {
+    const { from, contacts } = world();
+    from({ id: "bo", phone: "+5511900000001" }, "bo", 3);
+    from({ ...LIA, aliases: ["bo", "nobody"] }, "lid", 4);
+    expect(contacts()).toHaveLength(2);
+  });
 });
 
 describe("a group", () => {
