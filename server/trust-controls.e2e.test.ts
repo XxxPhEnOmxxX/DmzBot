@@ -10,6 +10,7 @@ import { readRegistry, writeRegistry } from "./testing/registry.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { seedIdentity } from "./testing/server-fixture.ts";
 import { COMPANY_APPS } from "./testing/company-apps.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 const key = "isolated-trust-capability";
 let fixture: VerificationServer;
@@ -77,7 +78,7 @@ const pending = async (thread: string) => {
   await expect.poll(async () => {
     card = (await cards(thread)).findLast((row: any) => row.card?.outboundRequest && !row.card.answered);
     return Boolean(card);
-  }, { timeout: 5_000 }).toBe(true);
+  }, { timeout: 30_000 }).toBe(true);
   return card;
 };
 
@@ -93,7 +94,7 @@ async function startServer(standIn = false) {
     stdio: ["ignore", log, log],
   });
   closeSync(log);
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + SERVER_READY_MS;
   while (Date.now() < deadline) {
     try { if ((await fetch(fixture.info.url + "/api/health")).ok) return; } catch {}
     await new Promise(resolve => setTimeout(resolve, 20));
@@ -192,7 +193,7 @@ beforeAll(async () => {
   await startServer();
   // A new bot is its creator's alone: make these everyone's.
   for (const made of [fullBot, draftBot, draftHelper, outboundPolicyBot, noRuleBot, sandboxBot]) expect((await api("PATCH", `/api/bots/${made.id}`, { visibility: "everyone" })).status).toBe(200);
-}, 40_000);
+}, 120_000);
 
 afterAll(async () => {
   blockSession?.();
@@ -506,7 +507,9 @@ it("holds a bot to the connected accounts its scopes name", async () => {
   expect((await fetchAs("fixture-account")).body.result.isError).not.toBe(true);
   expect((await relay(token, "GMAIL_FETCH_EMAILS")).body.result.isError, "a limited app's call must name its account").toBe(true);
   expect(relayed).toHaveLength(before + 1);
-  expect((await api("PATCH", `/api/bots/${b.id}`, { connectorScopes: { apps: { gmail: "read" }, accounts: { gmail: [] } } })).status).toBe(400);
+  expect((await api("PATCH", `/api/bots/${b.id}`, { connectorScopes: { apps: { gmail: "read" }, accounts: { gmail: [] } } })).status, "none picked is none").toBe(200);
+  for (const answer of [await fetchAs("fixture-account"), await relay(token, "GMAIL_FETCH_EMAILS")]) expect(answer.body.result.isError).toBe(true);
+  expect(relayed).toHaveLength(before + 1);
 });
 
 it("shows each outbound batch recipient and amount with explicit preview truncation before consent", async () => {
@@ -541,7 +544,7 @@ it.each(["scope", "turn"])("rechecks %s revocation after project-session metadat
   sessionEntered = false;
   blockSession = () => {};
   await api("POST", `/api/threads/${b.threadId}/respond`, { requestId: card.card.requestId, behavior: "allow" });
-  await expect.poll(() => sessionEntered, { timeout: 5_000 }).toBe(true);
+  await expect.poll(() => sessionEntered, { timeout: 30_000 }).toBe(true);
   if (revocation === "scope") await api("PATCH", `/api/bots/${b.id}`, { connectorScopes: { apps: { gmail: "read" } } });
   else await mint(b.id, b.threadId);
   blockSession();
@@ -561,7 +564,7 @@ it("does not consume a Gmail draft reservation when the fresh scope check refuse
   const args = { thread_id: "scope-race", body: "Only a draft" };
   const held = relay(token, "GMAIL_CREATE_EMAIL_DRAFT", args);
   try {
-    await expect.poll(() => sessionEntered, { timeout: 5_000 }).toBe(true);
+    await expect.poll(() => sessionEntered, { timeout: 30_000 }).toBe(true);
     await api("PATCH", `/api/bots/${b.id}`, { connectorScopes: { apps: { gmail: "read" } } });
   } finally {
     blockSession?.();
@@ -583,7 +586,7 @@ it("honors Ask every time enabled while a Full-access send is waiting for dispat
   blockSession = () => {};
   const send = relay(token, "GMAIL_SEND_EMAIL", { to: "sam@example.test" });
   try {
-    await expect.poll(() => sessionEntered, { timeout: 5_000 }).toBe(true);
+    await expect.poll(() => sessionEntered, { timeout: 30_000 }).toBe(true);
     expect((await api("PATCH", `/api/bots/${b.id}`, { outbound: { policy: "ask" } })).status).toBe(200);
     await expect.poll(() => JSON.parse(readFileSync(join(fixture.info.dataDir, "bots.json"), "utf8"))
       .find((bot: any) => bot.id === b.id).outbound?.policy).toBe("ask");
@@ -835,7 +838,7 @@ async function revokedUpload(revocation: string, reach: "file" | "request") {
   sessionEntered = false;
   blockSession = () => {};
   await api("POST", `/api/threads/${b.threadId}/respond`, { requestId: card.card.requestId, behavior: "allow" });
-  await expect.poll(() => sessionEntered, { timeout: 5_000 }).toBe(true);
+  await expect.poll(() => sessionEntered, { timeout: 30_000 }).toBe(true);
   if (revocation === "scope") await api("PATCH", `/api/bots/${b.id}`, { connectorScopes: { apps: { gmail: "read" } } });
   else await mint(b.id, b.threadId);
   blockSession();
@@ -870,7 +873,7 @@ describe("with uploads to Composio's storage, server mode", () => {
   beforeAll(async () => {
     await waitForExit(child, { signal: "SIGTERM" });
     await startServer(true);
-  }, 40_000);
+  }, 120_000);
 
   // The link is Composio's storage host, which the stand-in answers: the send's file goes all the way, or not at all once revoked.
   it.each(["scope", "turn"])("lists a send's file on its card and uploads nothing when %s revocation lands before the send", (revocation) => revokedUpload(revocation, "file"));

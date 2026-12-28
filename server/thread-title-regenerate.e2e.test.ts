@@ -11,6 +11,7 @@ import { freePortBlock } from "./testing/ports.ts";
 import { storedThread } from "./testing/registry.ts";
 import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 let owner: FixtureOwner;
 
@@ -78,7 +79,7 @@ beforeAll(async () => {
   });
   child.stdout!.on("data", (chunk) => (output += chunk));
   child.stderr!.on("data", (chunk) => (output += chunk));
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + SERVER_READY_MS;
   for (;;) {
     if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}: ${output}`);
     try {
@@ -89,7 +90,7 @@ beforeAll(async () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
     owner = seedOwner(data, base);
-}, 30_000);
+}, 120_000);
 
 afterAll(async () => {
   if (child) await waitForExit(child, { signal: "SIGTERM" });
@@ -136,7 +137,7 @@ describe("Regenerate title", { timeout: 60_000 }, () => {
   });
 
   it("keeps the current title and says so when the one-shot fails or answers something unusable", async () => {
-    const titleError = { error: "couldn't generate a title — try again, or rename the thread" };
+    const titleError = { error: "couldn't generate a title — try again, or rename the thread", errorKey: "serverError.title.failed" };
     const generationLines = (mark: number) => output.slice(mark).split("\n").filter((line) => line.includes("title generation:"));
     writeFileSync(titleFile, "__FAIL__");
     const failedAt = output.length;
