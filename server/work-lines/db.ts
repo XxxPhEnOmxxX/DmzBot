@@ -41,6 +41,15 @@ CREATE TABLE IF NOT EXISTS holds (
 ) STRICT;
 `;
 
+/** Work handed on from a line into a conversation that is no session of it: a room's, or one that was there before. Kept
+ * by the work, since such a conversation holds more than that. */
+const HANDED = `
+CREATE TABLE IF NOT EXISTS handed_into (
+  root_line TEXT NOT NULL, thread TEXT NOT NULL, work TEXT NOT NULL, room INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (root_line, thread, work)
+) STRICT;
+CREATE INDEX IF NOT EXISTS handed_into_thread ON handed_into(thread);
+`;
+
 const versionOf = (db: DatabaseSync) => Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
 
 /** Written beside its place and moved there whole, so a file in place that has no lines table is damage, not a first start. */
@@ -86,12 +95,15 @@ export function openWorkLinesDb(dataDir: string) {
     throw new Error(`${WORK_LINES_DB_FILE} was written by a newer version of DmzBot (schema ${version}, this build knows ${SCHEMA_VERSION}). Update the server before starting it.`);
   }
   db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY");
-  db.exec(STATES + HOLDS);
+  db.exec(STATES + HOLDS + HANDED);
   // By where the line's last message came in (reply-route.ts). Added the same way.
   if (!db.prepare("SELECT 1 FROM pragma_table_info('lines') WHERE name = 'arrived_by'").get()) db.exec("ALTER TABLE lines ADD COLUMN arrived_by TEXT");
   // When it was last paused, taken over or let go: a session of it is not quiet before its time from then (host/line-idle.ts).
   if (!db.prepare("SELECT 1 FROM pragma_table_info('lines') WHERE name = 'held_at'").get()) db.exec("ALTER TABLE lines ADD COLUMN held_at INTEGER");
   // What a line was, for when it is gone: an event outlives it.
   if (!db.prepare("SELECT 1 FROM pragma_table_info('line_events') WHERE name = 'origin'").get()) db.exec("ALTER TABLE line_events ADD COLUMN origin TEXT; ALTER TABLE line_events ADD COLUMN label TEXT");
+  // The line where work handed on to this conversation entered (handed-on.ts). No reference: it is told also of one that is gone.
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'root_line'").get()) db.exec("ALTER TABLE sessions ADD COLUMN root_line TEXT");
+  db.exec("CREATE INDEX IF NOT EXISTS sessions_root ON sessions(root_line) WHERE root_line IS NOT NULL");
   return { db, transaction };
 }

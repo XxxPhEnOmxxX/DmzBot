@@ -171,3 +171,52 @@ describe("a session opened by its key", () => {
     expect(lines.sessionsOf(alone.id)).toMatchObject([{ thread: "t3", from: "t1" }]);
   });
 });
+
+describe("work handed on from a line", () => {
+  const ref = (one: string) => key(one);
+
+  it("keeps the line it entered at, whatever number of bots it went through, also once that line is gone and after a restart", () => {
+    const lines = open(), first = lines.startSession({ bot: "b1", origin: "item", source: "orders", ref: ref("order 1") }, "t1");
+    const second = lines.startSession({ bot: "b2", origin: "item", source: "orders", ref: ref("order 1") }, "t2", undefined, first.id);
+    const third = lines.lineFor({ bot: "b3", origin: "item", source: "orders", ref: ref("order 1") });
+    lines.openSession(third.id, "t3", undefined, first.id);
+    lines.endSession("t2", "done");
+    expect([lines.sessionOf("t1"), lines.sessionOf("t2"), lines.sessionOf("t3")].map((one) => one?.rootLine)).toEqual([null, first.id, first.id]);
+    const found = [{ thread: "t2", line: second.id }, { thread: "t3", line: third.id }];
+    expect(lines.sessionsFrom(first.id), "open and ended").toEqual(found);
+    expect([lines.sessionsFrom(second.id), lines.sessionsFrom(third.id)], "only the first").toEqual([[], []]);
+    expect(lines.forgetThread("t1")).toEqual({ lineGone: first.id });
+    lines.close();
+    expect(open().sessionsFrom(first.id)).toEqual(found);
+  });
+
+  it("is found in a room or a conversation with no line of its own, by the work, until that conversation goes", () => {
+    const lines = open(), first = lines.startSession({ bot: "b1", origin: "item", source: "orders", ref: ref("order 1") }, "t1");
+    lines.handedInto(first.id, "hall", "work-1", true);
+    lines.handedInto(first.id, "hall", "work-1", true);
+    lines.handedInto(first.id, "hall", "work-2", true);
+    lines.handedInto(first.id, "chat", "work-3", false);
+    expect(lines.sessionsFrom(first.id)).toEqual([{ thread: "hall", line: null, work: "work-1", room: true }, { thread: "hall", line: null, work: "work-2", room: true }, { thread: "chat", line: null, work: "work-3" }]);
+    expect(lines.lineOfThread("hall"), "no line of its own").toBeNull();
+    lines.forgetThread("hall");
+    expect(lines.sessionsFrom(first.id)).toEqual([{ thread: "chat", line: null, work: "work-3" }]);
+  });
+
+  it("names the lines that hold nothing but what came from one, whose memory goes with it", () => {
+    const lines = open(), first = lines.startSession({ bot: "b1", origin: "item", source: "orders", ref: ref("order 1") }, "t1");
+    const only = lines.startSession({ bot: "b2", origin: "item", source: "orders", ref: ref("order 1") }, "t2", undefined, first.id);
+    const mixed = lines.startSession({ bot: "b3", origin: "item", source: "orders", ref: ref("order 1") }, "t3", undefined, first.id);
+    lines.openSession(mixed.id, "t4");
+    expect(lines.onlyFrom(first.id)).toEqual([only.id]);
+    expect([lines.rootsOf(only.id), lines.rootsOf(mixed.id), lines.rootsOf(first.id)]).toEqual([[first.id], [first.id], []]);
+  });
+
+  it("opens a file that was made before it was kept", () => {
+    open().startSession({ bot: "b1", origin: "item", source: "orders", ref: null }, "t1");
+    opened.splice(0)[0]!.close();
+    const raw = new DatabaseSync(file());
+    raw.exec("DROP TABLE handed_into; DROP INDEX sessions_root; ALTER TABLE sessions DROP COLUMN root_line");
+    raw.close();
+    expect(open().sessionOf("t1")).toMatchObject({ thread: "t1", rootLine: null });
+  });
+});
