@@ -88,6 +88,9 @@ describe("someone the service names only later", () => {
     from({ id: "bo", phone: "+5511900000001" }, "bo", 3);
     from({ ...LIA, aliases: ["bo", "nobody"] }, "lid", 4);
     expect(contacts()).toHaveLength(2);
+    from(DAY, "phone", 5);
+    from({ id: "day-2", passing: true, aliases: ["day-1"] }, "phone-2", 6);
+    expect(contacts(), "nor into someone nobody knows").toHaveLength(4);
   });
 });
 
