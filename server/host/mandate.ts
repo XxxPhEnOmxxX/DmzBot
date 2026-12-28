@@ -96,6 +96,8 @@ export interface DemandWork {
   opensCard(action: ActionAsk): boolean;
   held(ids: readonly string[], person: string, tool: string, target?: string): void;
   needsPerson(): void;
+  /** It was refused for having nobody behind it. */
+  alone(): void;
   closed(demand: string): boolean;
 }
 export type DemandSource = (turn: TurnRef) => DemandWork | undefined;
@@ -279,7 +281,7 @@ export function createMandate(deps: MandateDeps) {
 
   /** The person's authority as it is now, and the bot's level as if they were there. */
   function decideDemand(demand: DemandWork, action: ActionAsk): MandateAnswer {
-    if (demand.person === null) return refuse("unknown-mandate");
+    if (demand.person === null) { demand.alone(); return refuse("unknown-mandate"); }
     if (!demand.stands()) return refuse("responsible-lacks");
     return action.opensCard || demand.opensCard(action) ? askFirst(demand, identified(action), demand.person) : { kind: "allow" };
   }

@@ -58,6 +58,9 @@ export interface DemandsHostDeps {
     woken(thread: string, generation: string): boolean;
     where(bot: string, thread: string): CardRules;
     show(thread: string, bot: string, what: string, unknown: boolean): void;
+    /** Who answers for this bot: for the group the work was for or the bot is in, or its own person. */
+    answersFor(bot: string, unit: string | null): string | null;
+    alone(person: string, news: { botId: string; demand: string }): void;
   };
 }
 
@@ -76,6 +79,7 @@ export function createDemandsHost({ on, conversationLost, lines, store, actors, 
     life: () => life, rootOf: (run) => runs?.get(run)?.rootId, sourceOf: (line) => lines.registry()?.line(line)?.source || null,
     automation: gate.automation, woken: gate.woken, may: (demand) => turn?.may(demand) === true, mandates: gate.mandates,
     where: ({ botId, threadId }) => gate.where(botId, threadId), show: ({ threadId, botId }, what, unknown) => { gate.show(threadId, botId, what, unknown); },
+    alone: ({ id, owner, unit }) => { const person = owner === null ? null : gate.answersFor(owner, unit); if (person !== null) gate.alone(person, { botId: owner!, demand: id }); },
   }) : undefined;
   if (authority) gate!.mandates.registerDemandSource(authority.source);
 
