@@ -27,7 +27,7 @@ const pendingSchema = z.object({
   told: z.boolean().optional(),
   /** A public link waiting: the yes publishes the copy frozen under this request. */
   page: z.object({ pageId: z.string(), requestId: z.string() }).optional(),
-  subject: z.object({ kind: z.enum(["routine", "webhook", "app", "channel", "external-agent", "group", "link", "demand"]), id: z.string() }),
+  subject: z.object({ kind: z.enum(["routine", "webhook", "app", "channel", "messenger", "external-agent", "group", "link", "demand"]), id: z.string() }),
   /** Every demand it is for, when the server woke the bot for more than one; `subject` is the first. */
   demands: z.array(z.string()).optional(),
   responsible: z.string(),

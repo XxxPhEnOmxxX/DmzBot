@@ -8,6 +8,7 @@ import type { Store } from "../store.ts";
 import { besideNote } from "../work-lines/busy-line.ts";
 import { lineIntro } from "../work-lines/line-intro.ts";
 import type { NamedKey, Outcome } from "../work-lines/lines.ts";
+import { sessionTitle } from "./session-title.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
 
 export interface EventChannelThreadsDeps {
@@ -21,11 +22,7 @@ export interface EventChannelThreadsDeps {
   now?(): number;
 }
 
-const two = (value: number) => String(value).padStart(2, "0");
-const hour = (at: Date) => `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())}`;
 const keyOf = (batch: string) => `event-channel:${batch}`;
-/** A title is cut at 80 characters (task-record.ts), and what follows the name tells one conversation from another. */
-const NAME_MAX = 54;
 
 export function createEventChannelThreads({ channels, store, lines, kept = () => false, subjectClosed, now = Date.now }: EventChannelThreadsDeps) {
   const { conversations } = channels;
@@ -52,12 +49,7 @@ export function createEventChannelThreads({ channels, store, lines, kept = () =>
     // Opened for this same notice before a stop. One that ended is not used again: its notice waited for a new run.
     const opened = store.tasks(botId).find((task) => task.creationKey === creationKey && !task.closedBy);
     if (opened) return opened.threadId;
-    // Privacy: the title is kept outside the conversation's own file, so nothing an event brought may be in it.
-    const base = `${channel.flow.name.slice(0, NAME_MAX).trim()} · ${hour(new Date(now()))}`;
-    // Subjects that open in the same minute are numbered, so no two of the bot's conversations read alike.
-    const taken = new Set(store.tasks(botId).map((task) => task.title));
-    let title = base;
-    for (let number = 2; taken.has(title); number += 1) title = `${base} · ${number}`;
+    const title = sessionTitle(channel.flow.name, now(), store.tasks(botId).map((task) => task.title));
     const task = store.createTask(botId, title, false, undefined, { kind: "channel", botId: bot.id, name: bot.name, at: now() }, undefined, undefined, undefined, undefined, creationKey);
     if (!task) throw new Error("The conversation of this notice could not be opened.");
     return task.threadId;

@@ -12,9 +12,9 @@ import { userErrorThrown } from "../user-errors.ts";
 
 /** Who is making or changing an item: a person themselves, or a bot's turn that person asked for ("" for nobody). */
 export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true; /** The person taking it over (host/take.ts). */ take?: true; /** Only the server restoring a backup: what it makes is off and waits for this person, who need not edit the bot yet. */ restored?: true; /** Undo of a change that had taken it over: it goes back to this person (kept-changes.ts). */ givesBack?: true; /** They see only its summary (ADR 0027): a change that would make it theirs waits for the take over. */ summaryOnly?: true; /** The turn asking holds words that came through a messenger or from outside: what they write waits for its author. */ unconfirmed?: true; /** On the screen, its author says yes to the words as they were at this `updatedAt`. */ confirms?: number }
-/** `external-agent` (host/external-agents.ts) is not made by a person: it takes no permission of an area, only a responsible
+/** `messenger` is a link that answers whoever is unknown on a channel (host/messenger-mandate.ts). `external-agent` (host/external-agents.ts) is not made by a person: it takes no permission of an area, only a responsible
  * who reaches its bot. */
-export type AutomationKind = "routine" | "webhook" | "app" | "channel" | "external-agent" | "bot-api";
+export type AutomationKind = "routine" | "webhook" | "app" | "channel" | "messenger" | "external-agent" | "bot-api";
 /** A bot's API key pauses and is taken over like the rest, and runs nothing of its own: it is not among the work listed. */
 type WorkKind = Exclude<AutomationKind, "bot-api">;
 export interface AutomationItem { id: string; name: string; botId: string; unconfirmed?: true; updatedAt?: number; botIds?: readonly string[]; /** Where any one bot of each group will do, instead of every one of `botIds`. */ botGroups?: readonly (readonly string[])[]; createdBy?: string; enabled: boolean; pausedReason?: AutomationPause; continuation?: true }
@@ -33,7 +33,7 @@ export interface AutomationSource {
   runs?(): ReadonlyArray<{ id: string; routineId: string; unconfirmed?: true }>;
 }
 
-const AREA: Record<Exclude<AutomationKind, "external-agent">, Permission> & { "external-agent"?: undefined } = { routine: "routines.create", webhook: "webhooks.create", app: "webhooks.create", channel: "webhooks.create", "bot-api": "webhooks.create" };
+const AREA: Record<Exclude<AutomationKind, "external-agent">, Permission> & { "external-agent"?: undefined } = { routine: "routines.create", webhook: "webhooks.create", app: "webhooks.create", channel: "webhooks.create", messenger: "connectors.manage", "bot-api": "webhooks.create" };
 const PERSON = /^p_[\w-]{22}$/;
 
 export const editorOf = (auth: RequestAuth): Editor | undefined =>

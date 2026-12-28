@@ -82,6 +82,8 @@ export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn
   }
 
   function sessionDone(thread: string, outcome: "done" | "cancelled", again = true): void {
+    // A contact's is a conversation, not an event: what they write next follows from what was just said.
+    if (lines.registry()?.lineOfThread(thread)?.origin === "contact") return;
     if (active(thread)) {
       // One that began meanwhile has a demand of its own, which ends the session when it closes.
       if (again) setTimeout(() => {
