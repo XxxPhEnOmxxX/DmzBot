@@ -1,6 +1,6 @@
 # Plano — Bot nasce com o mínimo e ganha capacidades por conexão (2026-12-27-89)
 
-**Em revisão pelo Chefe.** [Spec](../specs/2026-12-27-bot-com-o-minimo-e-conexoes.md), aprovada por ele em 2026-12-28, salvo P1, P5, P7, P8 e P9, que aguardam o usuário · [registro](../../../changes/registro/2026-12-27-89.md) · [ledger](../../../../.superpowers/sdd/2026-12-27-89-bot-com-o-minimo/ledger.md).
+**Aprovado pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), no que não aguarda o usuário.** [Spec](../specs/2026-12-27-bot-com-o-minimo-e-conexoes.md), aprovada por ele em 2026-12-28, salvo P1, P5, P7, P8 e P9, que aguardam o usuário · [registro](../../../changes/registro/2026-12-27-89.md) · [ledger](../../../../.superpowers/sdd/2026-12-27-89-bot-com-o-minimo/ledger.md).
 
 **Objetivo:** o bot tem só o mínimo e o que alguém conectou, e diz o que falta.
 
@@ -55,7 +55,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 | T16 | Qualidade com modelo real | T14 | — | — |
 | T17 | Fechamento | T15, T16 | — | — |
 
-**Podem começar já:** T1, T2 e T3, ao mesmo tempo. Depois T4 e T5, em paralelo, e a T6 quando o Chefe vir os números. T7 a T9 vão em sequência; na T7, a linha do dono fica por último e espera a P5. T10 e T11 têm arquivos próprios e só os catálogos se tocam.
+**Ordem pedida pelo Chefe:** T3, T2 e a parte da T1 com o servidor falso. Depois T4 e T5, em paralelo, e a T6 quando o Chefe vir os números. T7 a T9 vão em sequência; na T7, a linha do dono fica por último e espera a P5. T10 e T11 têm arquivos próprios e só os catálogos se tocam.
 
 **Entregas.** A e B entram na `main` sem mudar o que um bot recebe, com uma exceção: a T6 muda quando `toolsOff` passa a valer. C fica pronta e também sem efeito nos bots. D vai à `main` com T14 e T15 juntas, para que ninguém fique com bots mínimos e sem tela para conectar, e só depois dos números da T16.
 
@@ -72,13 +72,13 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 
 - **Arquivos:** `scripts/bench-first-request.ts` (casos novos), `scripts/bench-capability-change.ts` (novo), ledger.
 - **Bytes, sem modelo real:** primeiro pedido de um bot com tudo, com o mínimo provisório da P1 e com um modelo de exemplo, usando `toolsOff` e `browser: false` para imitar o mínimo.
-- **Custo e latência, com modelo real:** a mesma conversa, curta (3 turnos) e longa (perto de 100 mil tokens), com uma capacidade ligada no meio. Compara a regra de hoje (espera), a nova (turno seguinte) e a nova com três mudanças seguidas. Mede tokens lidos do cache, escritos e novos, custo do turno e tempo até a primeira palavra; mediana de 5. Claude dentro da verba de qualidade; Codex só se a autorização da T1 vier, senão fica dito como não medido.
+- **Custo e latência, com modelo real:** a mesma conversa, curta (3 turnos) e longa (perto de 100 mil tokens), com uma capacidade ligada no meio. Compara a regra de hoje (espera), a nova (turno seguinte) e a nova com três mudanças seguidas. Mede tokens lidos do cache, escritos e novos, custo do turno e tempo até a primeira palavra; mediana de 5. Claude dentro da verba de qualidade, com teto de US$ 15 para o passo inteiro: se a conversa longa passar disso, mediana de 3, dito ao Chefe; o gasto real vai ao ledger. Codex só se a autorização da T1 vier; senão, fica dito como não medido.
 - **Saída:** tabela no ledger e uma recomendação ao Chefe, que decide a T6. Nenhum código de produto muda aqui.
 
 ### T3 — Campo, ADR, ajudante dos testes e censo
 
 - **Arquivos:** `shared/connections.ts`, `server/connections.ts`, `server/testing/bot-with-everything.ts` (novos) e testes; `server/store.ts` (`createBot` aceita o campo), `server/stored-limits.ts`; ADR nova em `docs/architecture/decisions/`, com o próximo número livre no dia.
-- **Produz:** `ConnectionId`, `CONNECTION_IDS`, `connectionsOf(bot): ConnectionId[]` (ausente é `[]`), `readConnections(value)`. No ajudante: `EVERYTHING: readonly ConnectionId[]`, `withEverything(profile)` para `createBot` e para o corpo de `POST /api/bots`, e `withOnly(profile, ...ids)`, o preferido quando o teste usa uma ferramenta só.
+- **Produz:** `ConnectionId`, `CONNECTION_IDS`, `connectionsOf(bot): ConnectionId[]` (ausente é `[]`), `readConnections(value)`. No ajudante: `EVERYTHING: readonly ConnectionId[]`, `withEverything(profile)` para `createBot` e para o corpo de `POST /api/bots`, e `withOnly(profile, ...ids)`, o preferido. `withEverything` em teste novo diz o motivo no próprio teste.
 - **Teste vermelho:** `connectionsOf` de registro sem o campo e com lista vazia são iguais; valor que não é lista vira vazio com aviso; id desconhecido sai com aviso; repetido entra uma vez; capacidade nova no catálogo que não esteja em `CONNECTION_IDS` nem no mínimo não compila.
 - **Censo.** Contagem por texto em 2026-12-28: 899 arquivos de teste criam bot ou citam `/api/bots`, e 441 deles também citam ferramenta, navegador, computador ou o que o motor recebeu. É só o ponto de partida: a busca não diz quem precisa de quê. A lista sai do ensaio da T4 e fica no ledger, com o que cada arquivo pede.
 
@@ -88,6 +88,8 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 - **Produz:** `effectiveBot(bot)`: perfil, depois conexões, depois limites; `hasBrowser(bot)`, `hasComputer(bot)`, `hasCapability(bot, id)`. Antes da virada, a parte das conexões devolve tudo, num ponto só do arquivo.
 - **Teste vermelho:** limite vence conexão, item a item; bot sem limites, antes da virada, sai igual ao de hoje; a catraca falha com uma leitura direta de `browser !== false` posta de propósito e lista as que ficam, com motivo.
 - **Ensaio, sem commit:** ligar o efeito na árvore local e rodar os arquivos do censo em lotes. Cada vermelho por falta de ferramenta ganha `withOnly` ou `withEverything`; cada um que continua verde e afirma que algo *não* apareceu é lido, porque agora pode passar à toa. O ajudante entra em commits próprios, com o efeito desligado e tudo verde.
+
+- **Janela:** avisar antes exec-85b, exec-86a, exec-86b e exec-84a, e combinar a janela com o Chefe. Uma entrega só, curta. O ensaio roda em lotes, um por vez, só com mais de 12 GB de memória disponível.
 
 ### T5 — Cópia, `neverWiderThan`, auditoria e recorte
 
@@ -153,7 +155,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 
 - **Arquivos:** `server/connections.ts` (o ponto único da T4), `shared/connections.ts` (o mínimo da P1), `server/drivers/agents-tool-groups.ts` (as três de computador seguem `computer`), `skills/{dmzbot-docs,social-posts}/manifest.json`, `server/store.ts` (primeiro bot da instalação), charters.
 - **Teste vermelho:** para cada caminho de criação, a lista que o motor falso recebeu é a esperada, por inteiro; bot sem o campo recebe só o mínimo; capacidade fictícia posta no catálogo não aparece em bot nenhum; o bot pessoal tem o que a P9 diz.
-- **Antes de entregar:** todos os arquivos do censo, em lotes, e os testes da 2026-12-28-04. O gate completo só com pedido do usuário; este é o passo em que ele mais ajudaria, e o Chefe decide se o propõe.
+- **Antes de entregar:** todos os arquivos do censo, em lotes, e os testes da 2026-12-28-04. O gate completo só com pedido do usuário; este é o passo em que ele mais ajudaria, e o Chefe o propõe ao usuário quando a T14 chegar perto.
 - **Ambiente de testes:** os bots de lá ficam com o mínimo. O Chefe é avisado antes, para combinar a atualização.
 
 ### T15 — Ficha, “+” do setor e mapa [loc] [ds] — espera P7 e P8

@@ -62,7 +62,7 @@ Lido no código ao escrever, e que mudou o texto:
 
 ## Revisão da spec e plano (2026-12-28)
 
-O Chefe aprovou a spec com cinco ajustes, aplicados. [Plano](../../../docs/contexts/provedores-e-ferramentas/plans/2026-12-27-bot-com-o-minimo-e-conexoes.md) em revisão: 17 passos, com o efeito desligado até a virada (T14).
+O Chefe aprovou a spec com cinco ajustes, aplicados. [Plano](../../../docs/contexts/provedores-e-ferramentas/plans/2026-12-27-bot-com-o-minimo-e-conexoes.md) aprovado no que não aguarda o usuário: 17 passos, com o efeito desligado até a virada (T14).
 
 Lido no código para os ajustes, sem executar:
 
