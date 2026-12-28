@@ -12,11 +12,17 @@ export interface ContractRig {
   channel: MessengerRef;
   /** What the setup of this channel left sealed. */
   secrets?: Record<string, string>;
+  /** The service's own id for the conversation or the person a test calls by that name, where it takes no name for one. */
+  ids?: { conversation(name: string): string; sender(name: string): string };
   /** Someone writes to the channel in a direct conversation. Says the id the connection must give the message. */
   write(message: { conversation: string; sender: string; text: string }): string;
   /** Someone sends a sound to the channel: recorded there and then, recorded and passed on, as a file, or as a recording
    * the service does not say whether was passed on. False where the service always says. */
   sound(how: "recorded" | "forwarded" | "file" | "unclear"): boolean;
+  /** Someone sends what this connection does not read, such as a sticker or a place. False where it reads everything. */
+  odd(conversation: string, sender: string): boolean;
+  /** Another system starts reading the account's messages in place of this one. False where the service lets both. */
+  takeOver(): boolean;
   /** A file waits at the service. Says the reference a message would bring it by. */
   offer(kind: MediaKind, bytes: number): string;
   /** How many bytes of that file the service has handed over. */
@@ -41,12 +47,12 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
   describe(`the contract of a connection: ${name}`, () => {
     let rig: ContractRig, opened: { connection: MessengerConnection; stop: AbortController }[], ids: number;
     /** The channel's own storage, which outlives each connection. */
-    let point: string | null, secrets: Map<string, Buffer>, stored: Incoming[], states: ConnectionState[];
+    let point: string | null, address: string | null, secrets: Map<string, Buffer>, stored: Incoming[], states: ConnectionState[];
     let store: (message: Incoming) => Promise<void>;
 
     beforeEach(async () => {
       rig = await make();
-      [opened, ids, point, stored, states] = [[], 0, null, [], []];
+      [opened, ids, point, address, stored, states] = [[], 0, null, null, [], []];
       secrets = new Map(Object.entries(rig.secrets ?? {}).map(([key, value]) => [key, Buffer.from(value)]));
       store = async (message) => { stored.push(message); };
     });
@@ -56,7 +62,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
     });
 
     const context = (stop: AbortController): DriverContext => ({
-      channel: rig.channel,
+      channel: rig.channel, address: (value) => { address = value; },
       secrets: { read: (key) => secrets.get(key) ?? null, write: (key, value) => { secrets.set(key, Buffer.from(value)); }, clear: () => secrets.clear() },
       cursor: { read: () => point, write: (value) => { point = value; } },
       receive: (message) => store(message), state: (next) => { states.push(next); }, pairing: () => {}, signal: stop.signal,
@@ -67,7 +73,8 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       return connection;
     };
     const texts = () => stored.map((message) => message.is === "message" ? message.text : message.is);
-    const say = (text: string, conversation = "c1") => rig.write({ conversation, sender: `of-${conversation}`, text });
+    const where = (name = "c1") => rig.ids?.conversation(name) ?? name, whose = (name = "c1") => rig.ids?.sender(`of-${name}`) ?? `of-${name}`;
+    const say = (text: string, name = "c1") => rig.write({ conversation: where(name), sender: whose(name), text });
     /** Answers someone who wrote: the one thing every service allows. */
     const ready = async () => {
       say("hello");
@@ -75,7 +82,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       await vi.waitFor(() => expect(texts()).toContain("hello"));
       return connection;
     };
-    const answer = (more: Partial<Outgoing> = {}): Outgoing => ({ conversation: "c1", id: `m${++ids}`, reply: true, text: "hi", ...more });
+    const answer = (more: Partial<Outgoing> = {}): Outgoing => ({ conversation: where(), id: `m${++ids}`, reply: true, text: "hi", ...more });
     const file = (kind: MediaKind, bytes: number): OutMedia => ({ kind, name: "file", mime: "application/octet-stream", bytes, read: nothing });
 
     it("declares every ability, and the registry takes it", () => {
@@ -92,6 +99,29 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       expect(decodeURIComponent(link.replaceAll("+", " "))).toContain("a b&c");
     });
 
+    it("knows once it is open the address that starts a conversation, by itself or by what it told of it", async () => {
+      await open();
+      const link = rig.driver.link({ ...rig.channel, ...(address === null ? {} : { address }) }, "a-token");
+      expect(new URL(link!).protocol).toBe("https:");
+      expect(link).toContain("a-token");
+    });
+
+    it("says of what it does not read that it came, and goes on to what follows", async () => {
+      await open();
+      if (!rig.odd(where(), whose())) return;
+      say("after");
+      await vi.waitFor(() => expect(texts()).toEqual([undefined, "after"]));
+      expect(stored[0]).toMatchObject({ is: "message", unsupported: expect.any(String), conversation: { id: where() }, from: { id: whose() } });
+      expect(stored[1]).not.toHaveProperty("unsupported");
+    });
+
+    it("stops, and says why, when another system reads the messages in its place", async () => {
+      const connection = await ready();
+      if (!rig.takeOver()) return;
+      await vi.waitFor(() => expect(states.at(-1)).toEqual({ is: "refused", why: "in-use" }));
+      expect(await connection.send(answer())).toMatchObject({ is: "later" });
+    });
+
     it("says it is on once it is open", async () => {
       await open();
       expect(states.at(-1)).toEqual({ is: "on" });
@@ -103,7 +133,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       const second = say("two");
       await vi.waitFor(() => expect(texts()).toEqual(["one", "two"]));
       expect(stored.map(({ id }) => id)).toEqual([first, second]);
-      expect(stored[0]).toMatchObject({ is: "message", conversation: { id: "c1", kind: "direct" }, from: { id: "of-c1" }, forwarded: false, ownNumber: false });
+      expect(stored[0]).toMatchObject({ is: "message", conversation: { id: where(), kind: "direct" }, from: { id: whose() }, forwarded: false, ownNumber: false });
       expect(Math.abs(stored[0]!.at - before)).toBeLessThan(60_000);
     });
 
@@ -209,8 +239,8 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
 
     it("shows a signal, or lets it go, without a word", async () => {
       const connection = await ready();
-      await expect(connection.show("c1", "read")).resolves.toBeUndefined();
-      await expect(connection.show("c1", "typing")).resolves.toBeUndefined();
+      await expect(connection.show(where(), "read")).resolves.toBeUndefined();
+      await expect(connection.show(where(), "typing")).resolves.toBeUndefined();
     });
 
     it("closes with no message left in the air", async () => {
