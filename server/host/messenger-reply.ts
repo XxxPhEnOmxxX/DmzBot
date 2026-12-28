@@ -26,6 +26,8 @@ export interface MessengerReplyDeps {
   contact(threadId: string): boolean;
   /** Whether this line was handed to the way out before. */
   alreadyOut(threadId: string, messageId: string): boolean;
+  /** Whether the bot said anything there from then on (messengers/trace.ts). */
+  saidSince(conversation: string, at: number): boolean;
   /** Null when it is no longer there. */
   file(path: string): { ref: string; bytes: number } | null;
   enqueue(item: OutItem): unknown;
@@ -51,7 +53,7 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
     return found ? [{ ...found, kind: KINDS[file.kind], name: ("name" in file ? file.name : undefined) ?? basename(file.path), mime: file.mime }] : [];
   });
 
-  return {
+  const hand = {
     /** The voice note made of an answer, ready after it left: it goes where the answer went. */
     noteLanded({ bot, threadId, turnId, stoppedByPerson, internal, ending }: SettledReply, note: { path: string; mime: string }): void {
       if (!turnId || ending || stoppedByPerson || internal) return;
@@ -83,6 +85,16 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
       const text = path[final]?.text?.trim() ? path[final]!.text! : undefined, files = filesOf(lines), message = (path[final] ?? lines.at(-1))?.id;
       if (message === undefined || (text === undefined && !files.length) || deps.alreadyOut(threadId, message)) return;
       deps.enqueue({ ...from, purpose: "reply", bot: bot.id, ...(text === undefined ? {} : { text }), ...(files.length ? { files } : {}), from: { thread: threadId, message } });
+    },
+  };
+  return {
+    ...hand,
+    /** The answer of the last turn that ended in this conversation, when the server stopped before handing it over. */
+    takeUp(bot: { id: string }, threadId: string): void {
+      const path = deps.store.activePath(threadId), at = path.findLastIndex((line) => line.role === "bot" && line.kind === "text" && line.turnTerminal === true), final = path[at];
+      if (!final?.turnId || final.turnSucceeded !== true) return;
+      const from = asked(threadId, path.slice(0, at));
+      if (from && !deps.saidSince(from.conversation, final.at)) hand.turnSettled({ bot, threadId, turnId: final.turnId, stoppedByPerson: false, internal: false });
     },
   };
 }

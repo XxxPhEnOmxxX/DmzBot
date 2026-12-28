@@ -15,6 +15,7 @@ it("English copy says Organization and installation, not Organisation or workspa
 const HARDCODED = [
   "src/components/VoiceSettings.tsx", "src/components/bot-settings/AccessSection.tsx", "src/components/bot-settings/AppsCard.tsx",
   "src/components/bot-settings/ConnectorScopesControl.tsx", "src/components/bot-settings/ConnectorToolsGrants.tsx",
+  "src/components/bot-settings/AppTools.tsx", "src/components/bot-settings/AppLimits.tsx",
   "src/components/bot-settings/McpServersCard.tsx", "src/components/bot-settings/WorkingFolder.tsx",
   "src/components/BrowserPanel.tsx", "src/lib/call-capability.ts", "server/container-computer.ts",
 ];
