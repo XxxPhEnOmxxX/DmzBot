@@ -343,6 +343,7 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   xResearch?: boolean; /** Team Cloud: an admin let it change the team's shared files from any chat. Absent: it reads them only. */ teamFilesEdit?: boolean;
   /** Whether this bot uses native memory. Absent/true = enabled. */
   memoryEnabled?: boolean;
+  /** What someone connected to this bot, on which its limits still hold. Absent is none. Nothing goes by it yet (2026-12-27-89). */ connections?: import("./connections.ts").ConnectionId[];
   /** Built-in tool groups turned off for this bot (shared/tool-groups.ts). Absent or empty: all on. */
   toolsOff?: ToolGroup[]; /** The profile whose capabilities it goes without too, in new conversations. */ capabilityProfile?: import("./capability-profiles.ts").CapabilityProfileId;
   /** Its exceptions: what the profile turns off and this bot keeps. */ toolsOn?: import("./capabilities.ts").CapabilityId[];
