@@ -97,7 +97,8 @@ export interface MessengerConnection {
   send(message: Outgoing): Promise<Sent>;
   /** Lets go of a signal the service does not have. */
   show(conversation: string, what: "read" | "typing"): Promise<void>;
-  /** Writes the file to `to` part by part, and stops at once when `to` rejects, with its error. */
+  /** Writes the file to `to` part by part, and stops at once when `to` rejects, with its error. Rejects
+   * with a `status` when asking for it again would change nothing. */
   media(ref: string, to: MediaSink): Promise<void>;
   /** Takes the bot's account out of a group. False when it could not, and it may still be there. */
   leave?(conversation: string): Promise<boolean>;

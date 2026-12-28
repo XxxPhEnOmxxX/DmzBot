@@ -10,7 +10,9 @@ import type { MessengerDb } from "./db.ts";
 import type { MessengerAbilities, MessengerConnection, OutMedia, RefusedSend, Sent } from "./driver.ts";
 import { answers, type Gate, type Kept, type Leaving, type Purpose } from "./gate.ts";
 
-export interface OutItem extends Leaving {
+export interface OutItem extends Omit<Leaving, "answering"> {
+  /** The key of the message it answers; null: of none. A notice that does not say is about the last one received. */
+  answering?: string | null;
   text?: string;
   files?: readonly OutFile[];
   choices?: readonly string[];
@@ -54,8 +56,9 @@ const WORDS = {
 
 /** What waits, sealed. `pieces` is what it became when it began to leave, and `next` the first that did not.
  * `voices`: the voice notes made of its recordings, in base64 by the `ref` of each; there once that was tried.
+ * `answering`: when what it answers was received; not there for what nobody wrote for, nor in a row from before 2026-12-28.
  * `paced`: since when it waits its turn; not there when what it waits for is something else. */
-interface Held { text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; paced?: number; voices?: Record<string, string> }
+interface Held { text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; paced?: number; answering?: number; voices?: Record<string, string> }
 interface Row { id: string; conversation: string; purpose: Purpose; bot?: string; person?: string; thread?: string; message?: string; state: "waiting" | "sending"; attempts: number; due: number; held: Held | null }
 
 export function createOutbox(deps: OutboxDeps) {
@@ -145,6 +148,14 @@ export function createOutbox(deps: OutboxDeps) {
     db.prepare("UPDATE outbox SET state = 'waiting', attempts = 0, due_at = ?, sealed = ? WHERE id = ?").run(Date.now(), sealed(row.id, { ...rest, next }), row.id);
   }
 
+  function receivedAt(conversation: string, { purpose, answering }: OutItem): number | null {
+    if (answering === null || (answering === undefined && purpose !== "notice")) return null;
+    const row = answering === undefined
+      ? db.prepare("SELECT received_at AS at FROM inbox WHERE conversation = ? ORDER BY number DESC LIMIT 1").get(conversation)
+      : db.prepare("SELECT received_at AS at FROM inbox WHERE conversation = ? AND ref = ?").get(conversation, answering);
+    return (row?.at as number | undefined) ?? null;
+  }
+
   async function withVoices(held: Held, max: number): Promise<Held> {
     const voices: Record<string, string> = {}, files: OutFile[] = [];
     for (const file of held.files ?? []) {
@@ -174,7 +185,7 @@ export function createOutbox(deps: OutboxDeps) {
     const { row, until } = pick(conversation);
     if (!row) return false;
     if (!row.held) { settle(row, "failed", "unreadable"); return true; }
-    const leave = gate.mayLeave(row), held = row.held;
+    const held = row.held, leave = gate.mayLeave({ ...row, answering: held.answering ?? null });
     if (!leave.ok) { settle(row, "failed", leave.why); return true; }
     const { can } = deps.service(leave.channel);
     // The server stopped before the service answered.
@@ -253,8 +264,8 @@ export function createOutbox(deps: OutboxDeps) {
       if (place.kind === "group" ? purpose === "notify-user" || purpose === "to-contact" : purpose === "to-group") throw new Error(`A message of this kind (${purpose}) does not go to this kind of conversation.`);
       const text = item.text?.trim() ? tidy(item.text) : undefined, files = item.files?.map((file) => ({ ...file, name: tidy(file.name) }));
       if (text === undefined && !files?.length) throw new Error("There is nothing to send.");
-      const id = randomUUID(), now = Date.now();
-      const held: Held = { ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}) };
+      const id = randomUUID(), now = Date.now(), answering = receivedAt(conversation, item);
+      const held: Held = { ...(answering === null ? {} : { answering }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}) };
       db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, person, thread, message, created_at, due_at, sealed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(id, conversation, purpose, bot ?? null, person ?? null, from?.thread ?? null, from?.message ?? null, now, now, sealed(id, held));
       clean();
