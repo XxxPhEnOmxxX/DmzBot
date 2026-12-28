@@ -1,7 +1,8 @@
 // How a change of the Studio is asked for (2026-12-27-85): previewed, applied with the yes of what was shown, and undone.
 // The operations come from families, each with its own names, paths and rules; a new one joins by being listed.
 // Security: an operation no family declares, or that comes by a path it does not declare, is refused; who may do each is
-// its family's to ask, at the moment of applying. An undo asks no yes, so it never gives what whoever undoes could not give
+// its family's to ask, at the moment of applying. What was looked at is only what was shown: who asks, the state and the yes
+// are asked again where it is written, with nothing awaited in between. An undo asks no yes, so it never gives what whoever undoes could not give
 // directly, nor skips what they would have been shown.
 import { createHash } from "node:crypto";
 
@@ -42,14 +43,22 @@ export interface FamilyOutcome extends Omit<StudioPreview, "mark"> {
   notices?: string[];
 }
 
+/** What a run asks of who called it. */
+export interface RunHooks {
+  /** With what it is about to do, before anything is written and with nothing awaited until it is: in the same transaction
+   * where there is one. It throws when that is not what was said yes to. */
+  expect(outcome: FamilyOutcome): void;
+  /** Once it holds and, where it can, in the same transaction: a run that throws leaves no change recorded. */
+  record(outcome: FamilyOutcome): void;
+}
+
 export interface OperationFamily {
   /** By name. One call carries operations of one family. */
   operations: Readonly<Record<string, OperationRules>>;
   /** What the run would do, with nothing kept and nobody told. */
   rehearse(viewer: StudioViewer, operations: readonly Operation[], via: OperationPath): FamilyOutcome | Promise<FamilyOutcome>;
-  /** Calls `record` once it holds and, where it can, in the same transaction: a run that throws leaves no change recorded.
-   * `by` is the id of the person. */
-  run(viewer: StudioViewer, operations: readonly Operation[], record: (outcome: FamilyOutcome) => void, via: OperationPath, by: string): void | Promise<void>;
+  /** Of operations that were rehearsed, it waits for nothing before it writes. `by` is the id of the person. */
+  run(viewer: StudioViewer, operations: readonly Operation[], hooks: RunHooks, via: OperationPath, by: string): void | Promise<void>;
 }
 
 /** A refusal with its code, its words and, when a yes is missing, what there is to say yes to. */
@@ -91,10 +100,15 @@ export interface StudioOperationsDeps {
   version(): number;
   /** The id of who has this key. */
   personId(person: string): string;
+  /** Who asked, with what they may do and see at this moment; null once they may do nothing here. */
+  asNow(viewer: StudioViewer): StudioViewer | null;
   now?(): number;
 }
 
-export function createStudioOperations({ families, changes, version, personId, now = Date.now }: StudioOperationsDeps) {
+export function createStudioOperations({ families, changes, version, personId, asNow, now = Date.now }: StudioOperationsDeps) {
+  const names = families.flatMap((family) => Object.keys(family.operations)), twice = names.find((op, at) => names.indexOf(op) !== at);
+  // A kept change says its operation by name alone, and its undo is found by it.
+  if (twice) throw new Error(`two families of operations declare ${twice}`);
   const familyOf = (op: string) => families.find((family) => Object.hasOwn(family.operations, op));
   const invalid = () => new StudioRefusal(400, "invalid", "server.studio.refused.invalid");
 
@@ -115,10 +129,29 @@ export function createStudioOperations({ families, changes, version, personId, n
     return { family, operations: found.map((one) => one.operation) };
   }
 
-  async function look(viewer: StudioViewer, family: OperationFamily, operations: readonly Operation[], via: OperationPath): Promise<StudioPreview> {
-    const { lines, shown, confirm, gains, losses, hidden, stays, warnings, undoable, undo } = await family.rehearse(viewer, operations, via);
+  function previewOf(operations: readonly Operation[], { lines, shown, confirm, gains, losses, hidden, stays, warnings, undoable, undo }: FamilyOutcome): StudioPreview {
     const seen = { confirm, lines, shown, gains, losses, hidden, ...(stays ? { stays } : {}), ...(warnings ? { warnings } : {}), undoable: undoable && undo.length > 0 };
-    return { mark: createHash("sha256").update(JSON.stringify([operations, seen])).digest("hex"), ...seen };
+    // Its lines name the groups; the id of one made in this call is another each time it runs.
+    return { mark: createHash("sha256").update(JSON.stringify([operations, { ...seen, warnings: warnings?.map(({ code }) => code) }])).digest("hex"), ...seen };
+  }
+
+  const present = (viewer: StudioViewer): StudioViewer => {
+    const who = asNow(viewer);
+    if (!who) throw new StudioRefusal(403, "denied", "server.org.failed.denied");
+    return who;
+  };
+
+  const undone = () => new StudioRefusal(409, "undone", "server.studio.refused.undone");
+  const notUndoable = () => new StudioRefusal(409, "not-undoable", "server.studio.refused.notUndoable");
+  /** The change, while it may still be taken back. */
+  function undoableNow(id: string) {
+    const change = changes.find(id);
+    if (!change) throw new StudioRefusal(404, "missing", "server.studio.refused.missing");
+    if (change.undoneAt !== null) throw undone();
+    const family = change.undo && familyOf(change.undo[0]!.op);
+    if (!change.undo || !family) throw notUndoable();
+    if (change.orgVersion !== version()) throw new StudioRefusal(409, "stale", "server.studio.refused.stale");
+    return { change, undo: change.undo, family };
   }
 
   const told = async <T>(work: () => Promise<T>): Promise<T> => {
@@ -132,22 +165,27 @@ export function createStudioOperations({ families, changes, version, personId, n
   return {
     preview: (viewer: StudioViewer, raw: unknown, via: OperationPath = "screen"): Promise<StudioPreview> => told(async () => {
       const { family, operations } = read(raw, via);
-      return look(viewer, family, operations, via);
+      return previewOf(operations, await family.rehearse(viewer, operations, via));
     }),
 
     /** `mark` is the preview's: the yes to what it showed, and to nothing else. */
     apply: (viewer: StudioViewer, raw: unknown, mark?: string, { via = "screen", botId }: { via?: OperationPath; botId?: string } = {}): Promise<StudioApplied> => told(async () => {
       const { family, operations } = read(raw, via);
-      const seen = await look(viewer, family, operations, via);
-      if (mark === undefined ? seen.confirm : mark !== seen.mark) {
-        throw mark === undefined ? new StudioRefusal(409, "confirm", "server.studio.refused.confirm", seen) : new StudioRefusal(409, "changed", "server.studio.refused.changed", seen);
-      }
-      const by = personId(viewer.person);
+      const expect = (outcome: FamilyOutcome): void => {
+        const seen = previewOf(operations, outcome);
+        if (mark === undefined && seen.confirm) throw new StudioRefusal(409, "confirm", "server.studio.refused.confirm", seen);
+        if (mark !== undefined && mark !== seen.mark) throw new StudioRefusal(409, "changed", "server.studio.refused.changed", seen);
+      };
+      expect(await family.rehearse(viewer, operations, via));
+      const who = present(viewer), by = personId(who.person);
       let applied: StudioApplied = { change: null, undoable: false };
-      await family.run(viewer, operations, ({ kept, undo, undoable }) => {
-        if (!kept.length) return;
-        const back = undoable && undo.length > 0;
-        applied = { change: changes.recordChange({ by, via, ...(botId ? { botId } : {}), operations: kept, undo: back ? undo : null, orgVersion: version() }), undoable: back };
+      await family.run(who, operations, {
+        expect,
+        record({ kept, undo, undoable }) {
+          if (!kept.length) return;
+          const back = undoable && undo.length > 0;
+          applied = { change: changes.recordChange({ by, via, ...(botId ? { botId } : {}), operations: kept, undo: back ? undo : null, orgVersion: version() }), undoable: back };
+        },
       }, via, by);
       return applied;
     }),
@@ -155,28 +193,25 @@ export function createStudioOperations({ families, changes, version, personId, n
     /** While the structure is as the change left it, for whoever may do what undoes it. `notice` is what it could not put
      * back, to be shown in place of a plain "undone". */
     undo: (viewer: StudioViewer, id: string): Promise<{ notice?: string }> => told(async () => {
-      const change = changes.find(id);
-      if (!change) throw new StudioRefusal(404, "missing", "server.studio.refused.missing");
-      const undone = () => new StudioRefusal(409, "undone", "server.studio.refused.undone");
-      if (change.undoneAt !== null) throw undone();
-      if (!change.undo) throw new StudioRefusal(409, "not-undoable", "server.studio.refused.notUndoable");
-      if (change.orgVersion !== version()) throw new StudioRefusal(409, "stale", "server.studio.refused.stale");
-      const family = familyOf(change.undo[0]!.op);
-      if (!family) throw new StudioRefusal(409, "not-undoable", "server.studio.refused.notUndoable");
-      const by = personId(viewer.person), own = change.by === by;
-      // Security: somebody else's change asks what doing it directly would, and what that shows was shown to its author alone.
-      const seen = own ? null : await family.rehearse(viewer, change.undo, "screen");
+      const { change, undo, family } = undoableNow(id);
+      // What it waits for is waited for here; what it finds is asked again below, where it is written.
+      await family.rehearse(viewer, undo, "screen");
+      undoableNow(id);
+      const who = present(viewer), by = personId(who.person), own = change.by === by;
       for (const kept of change.operations) {
         const needed = family.operations[kept.op]?.givenBackBy?.(kept);
-        if (!needed || may(viewer.auth, needed)) continue;
+        if (!needed || may(who.auth, needed)) continue;
         if (!own) throw new StudioRefusal(403, "denied", "server.org.failed.denied");
-        if (now() - change.at > OWN_UNDO_MS) throw new StudioRefusal(409, "not-undoable", "server.studio.refused.notUndoable");
+        if (now() - change.at > OWN_UNDO_MS) throw notUndoable();
       }
-      if (seen?.confirm && seen.shown.length) throw new StudioRefusal(409, "not-undoable", "server.studio.refused.notUndoable");
       let notice = "";
-      await family.run(viewer, change.undo, ({ notices = [] }) => {
-        if (!changes.undone(id, by)) throw undone();
-        notice = notices.join("\n");
+      await family.run(who, undo, {
+        // Security: somebody else's change asks what doing it directly would, and what that shows was shown to its author alone.
+        expect({ confirm, shown }) { if (!own && confirm && shown.length) throw notUndoable(); },
+        record({ notices = [] }) {
+          if (!changes.undone(id, by)) throw undone();
+          notice = notices.join("\n");
+        },
       }, "screen", by);
       return notice ? { notice } : {};
     }),
