@@ -34,7 +34,7 @@ A prova real, no P16, usa o bot de teste da 94 (U2 de lá) e o número descartá
 - Fora de `drivers/`, `testing/` e do registro de conexões, nada cita um serviço (`core.guard.test.ts`).
 - Nenhuma operação deste plano aceita `via` de bot, e nenhuma ferramenta lê ou muda a regra (N3).
 - `server/index.ts` só ganha linhas de ligação, no P6 e no P7. Arquivo novo tem até 1.000 linhas. Código e comentários em inglês; textos em `en.json` e `pt-br.json`.
-- Valores: 2 mensagens sem resposta por assunto, com 1 dia entre elas; 4 em 30 dias por contato; depois, 1 por semana com novo sim; 5 textos iguais em 24 h; contato das 8h às 20h; assunto fecha 7 dias depois; 20 respostas por dia no assunto; linha de saída de novo depois de 30 dias; operador responde até 24 h; retorno de 1.200 bytes; recado: 3 mensagens, 1.000 caracteres e uma nota de voz de 2 min por desconhecido, 20 desconhecidos por dia, 1 aviso por hora, 30 dias (U5).
+- Valores: 2 mensagens sem resposta por assunto, com 1 dia entre elas; 4 em 30 dias por contato; depois, 1 por semana com novo sim; 5 textos iguais em 24 h; contato das 8h às 20h; assunto fecha 7 dias depois; 20 respostas por dia no assunto; linha de saída de novo depois de 30 dias; operador responde até 24 h a quem pediu para parar e depois escreveu; retorno de 1.200 bytes; recado: 3 mensagens, 1.000 caracteres e uma nota de voz de 2 min por desconhecido, 20 desconhecidos por dia, 1 aviso por hora, 30 dias (U5).
 
 Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `tc` e `vaga pnpm lint`. Cada passo termina com os testes dele e os de quem importa os arquivos tocados verdes, e `tc` limpo. **Cada entrega:** junta a `origin/main` e roda, na ponta, `scripts/ci-scope.test.ts` e as catracas.
 
