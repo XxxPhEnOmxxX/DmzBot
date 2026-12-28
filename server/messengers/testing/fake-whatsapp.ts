@@ -109,8 +109,11 @@ export interface FakePerson {
   lid: string;
   phone: string;
   /** Writes to the account, whether or not it is connected, and gives the id of the message. */
-  write(message: proto.IMessage | string, id?: string): Promise<string>;
+  write(message: proto.IMessage | string, id?: string, how?: How): Promise<string>;
 }
+/** `attrs`: over what WhatsApp says of a message, and null leaves one out. `spoiled`: the cipher does not open. `absent`:
+ * WhatsApp has the message and not its content. */
+export interface How { attrs?: Record<string, string | null>; spoiled?: boolean; absent?: boolean }
 
 /** `refs`: how many QR codes one connection is given. */
 export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (one: Confirmed) => void; refs?: number } = {}) {
@@ -133,6 +136,9 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
   let device: { send(node: BinaryNode): void; close(): void; identity: Uint8Array; props: proto.DeviceProps; refs: string[]; wrapped?: Uint8Array; phone?: FakePhone } | null = null;
   let finished: ((bundle: Uint8Array) => void) | null = null, refusal: number | null = null, codesRefused = false;
   const linked: FakePhone[] = [], codesAsked: string[] = [];
+  /** The hidden ids WhatsApp tells when asked by phone; "broken", it answers with an error. */
+  const hidden = new Map<string, string>();
+  let lookup: "well" | "broken" = "well";
 
   /** The phone said yes: it signs the device in, and the device has to sign back. */
   const signIn = (secret: Uint8Array, phone: FakePhone) => {
@@ -179,6 +185,11 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
       setImmediate(() => finished?.(wrapped));
       return reply();
     }
+    const users = getBinaryNodeChild(getBinaryNodeChild(node, "usync"), "list");
+    if (xmlns === "usync" && lookup === "broken") return { tag: "iq", attrs: { id: id!, from: SERVER, type: "error" }, content: [{ tag: "error", attrs: { code: "500", text: "internal" } }] };
+    if (xmlns === "usync") return reply([{ tag: "usync", attrs: {}, content: [{ tag: "list", attrs: {}, content: getBinaryNodeChildren(users, "user").map(({ attrs: { jid } }) => ({
+      tag: "user", attrs: { jid: jid! }, content: hidden.has(jid!) ? [{ tag: "lid", attrs: { val: hidden.get(jid!)! } }] : [],
+    })) }] }]);
     if (xmlns === "w:m") return reply([{ tag: "media_conn", attrs: { auth: "a", ttl: "3600" }, content: [{ tag: "host", attrs: { hostname: "media.whatsapp.net", maxContentLengthBytes: "1000000" } }] }]);
     if (xmlns === "privacy") return reply([{ tag: "privacy", attrs: {} }]);
     return reply();
@@ -280,6 +291,9 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
       const random = Buffer.from(aesDecryptGCM(packed.subarray(44), key, packed.subarray(32, 44), Buffer.alloc(0))).subarray(64);
       signIn(hkdf(Buffer.concat([shared, Curve.sharedKey(holder.private, one.identity), random]), 32, { info: "adv_secret" }), phone);
     },
+    /** WhatsApp tells who has the phone, or fails to. */
+    tells: (phone: string, lid: string) => { hidden.set(`${phone}@${SERVER}`, `${lid}@lid`); },
+    breakLookup: () => { lookup = "broken"; },
     refuseCodes: () => { codesRefused = true; },
     /** Every login from here on is turned away with that reason; null, none is. */
     refuseLogins: (reason: number | null) => { refusal = reason; },
@@ -300,7 +314,7 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
       let met = false;
       return {
         lid: `${lid}@lid`, phone: `${phone}@${SERVER}`,
-        async write(message, id = `3EB0${String(++ids).padStart(16, "0")}`) {
+        async write(message, id = `3EB0${String(++ids).padStart(16, "0")}`, { attrs = {}, spoiled = false, absent = false } = {}) {
           const to = account!.lid;
           if (!met) {
             const { registrationId, identity, signed: key, oneTime } = bundle!, preKey = oneTime.shift();
@@ -312,8 +326,8 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
           }
           const { type, ciphertext } = await repository.encryptMessage({ jid: to, data: encodeWAMessage(typeof message === "string" ? { conversation: message } : message) });
           const stanza: BinaryNode = {
-            tag: "message", attrs: { id, from: `${lid}@lid`, type: "text", t: String(Math.floor(Date.now() / 1000)), notify: name, sender_pn: `${phone}@${SERVER}`, addressing_mode: "lid" },
-            content: [{ tag: "enc", attrs: { v: "2", type }, content: ciphertext }],
+            tag: "message", attrs: Object.fromEntries(Object.entries({ id, from: `${lid}@lid`, type: "text", t: String(Math.floor(Date.now() / 1000)), notify: name, sender_pn: `${phone}@${SERVER}`, addressing_mode: "lid", ...attrs }).filter((one): one is [string, string] => one[1] !== null)),
+            content: absent ? [{ tag: "unavailable", attrs: {} }] : [{ tag: "enc", attrs: { v: "2", type }, content: spoiled ? Buffer.concat([ciphertext.subarray(0, -1), Buffer.from([ciphertext.at(-1)! ^ 1])]) : ciphertext }],
           };
           waiting.push({ id, stanza });
           live?.send(stanza);

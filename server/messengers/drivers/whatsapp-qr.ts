@@ -4,6 +4,7 @@ import type { ConnectionState, DriverContext, MediaLimits, MessengerConnection, 
 import { createJournal } from "./whatsapp-qr-journal.ts";
 import { openLink, type LineSays, type Link, type LinkOptions } from "./whatsapp-qr-link.ts";
 import { readNews } from "./whatsapp-qr-news.ts";
+import { createUnopened } from "./whatsapp-qr-unopened.ts";
 
 const KIND = "whatsapp-qr";
 const FILE = 16e6, DOCUMENT = 100e6;
@@ -20,8 +21,8 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-/** Only the tests pass another thread. */
-export function createWhatsAppQr({ thread }: Pick<LinkOptions, "thread"> = {}): MessengerDriver {
+/** Only the tests pass another thread, or another time for a message to open. */
+export function createWhatsAppQr({ thread, unopenedMs }: Pick<LinkOptions, "thread"> & { unopenedMs?: number } = {}): MessengerDriver {
   /** The accounts open in this server, each by one channel. */
   const accounts = new Set<string>();
 
@@ -41,10 +42,23 @@ export function createWhatsAppQr({ thread }: Pick<LinkOptions, "thread"> = {}): 
       },
     });
 
+    const unopened = createUnopened({ session, journal, ...(unopenedMs === undefined ? {} : { waitMs: unopenedMs }) });
+    /** The groups the core was told of. */
+    const groups = new Set<string>();
+    async function inGroup(id: string): Promise<void> {
+      if (groups.has(id)) return;
+      groups.add(id);
+      try {
+        const me = await known.promise;
+        await context.receive({ is: "joined", bot: true, id: "here", at: Date.now(), conversation: { id: `${me}/${id}`, kind: "group" }, from: { id: me } });
+      } catch { groups.delete(id); }
+    }
+
     /** Ends the thread, and says `last` once nothing of this opening is under way. */
     function finish(last: ConnectionState | null): Promise<void> {
       return ending ??= (async () => {
         signal.removeEventListener("abort", abort);
+        unopened.close();
         // Security: at once, so that what the thread has asked for and is not done never is.
         await (last ? link.kill() : link.close());
         const over = last?.is === "refused" && (last.why === "signed-out" || last.why === "banned");
@@ -77,7 +91,11 @@ export function createWhatsAppQr({ thread }: Pick<LinkOptions, "thread"> = {}): 
       if (what.say === "log") {
         if (what.level === "error" && what.code) console.warn(`channels: the WhatsApp library failed (${context.channel.id}): ${what.code}`);
       } else if (what.say === "account") owned(what.lid, what.phone);
-      else if (what.say === "pairing") {
+      else if (what.say === "group") void inGroup(what.id);
+      else if (what.say === "unopened") {
+        // Not kept, it is only that nobody is told.
+        try { unopened.add(what.conversation, what.value); } catch { console.warn(`channels: a message that did not open could not be noted (${context.channel.id})`); }
+      } else if (what.say === "pairing") {
         // Asked again, WhatsApp would refuse for longer: the phone is typed anew by whoever wants another code.
         if (what.show === "refused") context.secrets.clear();
         else {
@@ -98,7 +116,8 @@ export function createWhatsAppQr({ thread }: Pick<LinkOptions, "thread"> = {}): 
 
     const phone = context.secrets.read("phone")?.toString("utf8").replace(/\D/g, "") ?? "";
     void journal.empty();
-    const link: Link = openLink({ session, journal, said, ...(/^\d{7,15}$/.test(phone) ? { phone } : {}), ...(thread ? { thread } : {}) });
+    unopened.resume();
+    const link: Link = openLink({ session, journal: unopened, said, ...(/^\d{7,15}$/.test(phone) ? { phone } : {}), ...(thread ? { thread } : {}) });
     signal.addEventListener("abort", abort);
     void link.ended.then(() => finish({ is: "down" }));
     await opened.promise;
