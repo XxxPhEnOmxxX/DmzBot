@@ -10,11 +10,12 @@ import { readFileSync } from "node:fs";
 import { rename, unlink, writeFile } from "node:fs/promises";
 
 import { CAPABILITY_IDS, type CapabilityId } from "../../shared/capabilities.ts";
+import type { ConnectionId } from "../../shared/connections.ts";
 import { CACHE_TTL_MS } from "../cache-keepwarm.ts";
 import type { Store, StoreChange } from "../store.ts";
 import { capabilitiesOff } from "../tool-groups.ts";
 
-export interface SwitchedBot { id: string; toolsOff?: readonly string[]; memoryEnabled?: boolean; capabilityProfile?: string; toolsOn?: readonly string[] }
+export interface SwitchedBot { id: string; toolsOff?: readonly string[]; memoryEnabled?: boolean; capabilityProfile?: string; toolsOn?: readonly string[]; connections?: readonly ConnectionId[] }
 
 export interface ConversationCapabilitiesDeps {
   file: string;
@@ -23,6 +24,8 @@ export interface ConversationCapabilitiesDeps {
   originOf(threadId: string, botId: string): string | undefined;
   /** The bot with what its profile turns off too (capability-profiles.ts). */
   effective?(bot: SwitchedBot): SwitchedBot;
+  /** The bot with what nobody connected off too (connections.ts). It is the bot's own part, so it holds from the next turn. */
+  connected?<T extends SwitchedBot>(bot: T): T;
 }
 
 /** `off` is what the bot's last request there went without, `profile` its profile's list by then, exceptions included, and
@@ -66,9 +69,9 @@ export function forkOrigin(store: Pick<Store, "groupByThread" | "groupTaskByThre
   return own.some((message) => message.role === "bot" && message.kind === "text" && message.from?.botId === botId) ? undefined : origin.threadId;
 }
 
-export function createConversationCapabilities({ file, now = Date.now, originOf, effective = (bot) => bot }: ConversationCapabilitiesDeps) {
-  const threads = load(file), current = (bot: SwitchedBot) => capabilitiesOff(effective(bot));
-  const profileOf = ({ id, capabilityProfile }: SwitchedBot) => current({ id, capabilityProfile });
+export function createConversationCapabilities({ file, now = Date.now, originOf, effective = (bot) => bot, connected = (bot) => bot }: ConversationCapabilitiesDeps) {
+  const threads = load(file), current = (bot: SwitchedBot) => capabilitiesOff(connected(effective(bot)));
+  const profileOf = ({ id, capabilityProfile }: SwitchedBot) => capabilitiesOff(effective({ id, capabilityProfile }));
   /** The profile's list each prepared turn went by, until it is sent. */
   const prepared = new WeakMap<SwitchedBot, CapabilityId[]>();
   /** Whose request each conversation made last: the one a keep-warm request or the end of a turn stands for. */
@@ -131,7 +134,7 @@ export function createConversationCapabilities({ file, now = Date.now, originOf,
     /** A copy of `bot` with the switches this turn goes by. It keeps nothing: `sent` does. Privacy: the bot's box reads
      * Memory's switch as it is, so its prompt never disagrees with it. */
     forTurn<T extends SwitchedBot>(bot: T, threadId: string, { reset = false }: { reset?: boolean } = {}): T {
-      const profile = profileFor(bot, threadId, reset), own = capabilitiesOff(bot);
+      const profile = profileFor(bot, threadId, reset), own = capabilitiesOff(connected(bot));
       const toolsOff = CAPABILITY_IDS.filter((id) => id !== "memory" && (own.includes(id) || (profile.includes(id) && !bot.toolsOn?.includes(id))));
       const asked = { ...bot, toolsOff: toolsOff.length ? toolsOff : undefined, memoryEnabled: bot.memoryEnabled !== false };
       prepared.set(asked, profile);

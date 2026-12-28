@@ -95,3 +95,12 @@ export function ensureSearchIndex(db: DatabaseSync, { table, fts, view, triggerP
   `);
   if (!current) db.exec(`INSERT INTO ${fts}(${fts}) VALUES ('rebuild')`);
 }
+
+export function describeMissingFts5(error: unknown): Error | null {
+  const message = error instanceof Error ? error.message : String(error);
+  if (!/no such module:\s*fts5/i.test(message)) return null;
+  return new Error(
+    `DmzBot needs SQLite with FTS5, which is built into Node 24 and newer (and into the app). ` +
+    `This Node (${process.version}) has none: install Node 26.14 or newer. (${message})`,
+  );
+}
