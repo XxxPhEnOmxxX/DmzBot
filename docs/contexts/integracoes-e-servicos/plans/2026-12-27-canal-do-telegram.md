@@ -1,6 +1,6 @@
 # Plano — Canais C2: Telegram (2026-12-27-94)
 
-**Proposto em 2026-12-28; espera aprovação do Chefe.** [Spec](../specs/2026-12-27-canal-do-telegram.md), aprovada · [ADR 0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [registro](../../../changes/registro/2026-12-27-94.md).
+**Aprovado pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** [Spec](../specs/2026-12-27-canal-do-telegram.md), aprovada · [ADR 0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [registro](../../../changes/registro/2026-12-27-94.md).
 
 **Objetivo:** ligar bots do Telegram como canais do DmzBot, com o contrato e o núcleo da 84.
 
