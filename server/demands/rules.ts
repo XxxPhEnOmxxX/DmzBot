@@ -11,7 +11,7 @@ export const WAKE_BATCH = 10;
 export const WAKE_LIMIT = 3;
 
 /** What only the bot knows: who owes the next step, what is missing and when to look again. */
-export interface Declared { owes: DemandOwer; need?: string; checkAt?: number }
+export interface Declared { owes: DemandOwer; need?: string; checkAt?: number; /** The question this turn leaves is counted already. */ counted?: boolean }
 
 export interface TurnEnd {
   kind: "answered" | "asked" | "handed-on" | "refused" | "failed";
@@ -61,7 +61,8 @@ export function afterTurn(d: Demand, end: TurnEnd, now: number): DemandPatch {
     case "handed-on":
       return { ...need, status: "waiting", owes: "bot", reason: "depends", nextCheckAt };
     case "answered":
-      if (declared) {
+      // One that waits already does so by what was declared, or by what came after it.
+      if (declared && d.status === "active") {
         const step: DemandPatch = declared.owes === "bot" ? { status: "active", owes: "bot" }
           : declared.owes === "person" ? waitOnPerson(d) : { status: "waiting", owes: "outside" };
         return { ...need, ...step, ...(step.owes === "person" ? { reason: "question", ...askedNow(d, now) } : { reason: null }), nextCheckAt };
@@ -77,6 +78,7 @@ export function afterTurn(d: Demand, end: TurnEnd, now: number): DemandPatch {
 export function afterWake(d: Demand, end: TurnEnd, now: number): DemandPatch {
   const patch = afterTurn(d, end, now);
   if (Object.keys(patch).length === 0 || end.kind === "failed") return patch;
+  if (end.kind === "answered" && end.declared && !end.declared.counted && d.status === "waiting" && d.owes === "person") return { ...patch, idleWakes: 0, ...askedNow(d, now) };
   if (end.kind !== "answered" || end.declared || (patch.status ?? d.status) !== d.status) return { ...patch, idleWakes: 0 };
   if (d.owes === "person") return { ...patch, idleWakes: 0, ...askedNow(d, now) };
   return d.idleWakes >= WAKE_LIMIT ? { status: "stalled", reason: "limit", nextCheckAt: null } : patch;

@@ -198,7 +198,9 @@ it("sends up what failed to the resource bot, and what its person says by a mess
   expect(started).toMatchObject([{ bot: "helper", thread: "t-bea", messenger: false }]);
   expect(child()).toMatchObject({ status: "waiting", owes: "person", asked: 1 });
   messenger.add("t-bea");
-  fx.complete(fx.run("r-2", { assignee: { botId: "helper", destination: { kind: "standing_thread", threadId: "t-bea" } }, origin: { kind: "person", source: "chat", ref: "t-bea", quote: "Use the old price" } }));
+  const heard = fx.run("r-2", { assignee: { botId: "helper", destination: { kind: "standing_thread", threadId: "t-bea" } }, origin: { kind: "person", source: "chat", ref: "t-bea", quote: "Use the old price" } });
+  expect(fx.life.write.join("t-bea", child())).toMatchObject({ id: child().id });
+  fx.complete(heard);
   await vi.advanceTimersByTimeAsync(60_000);
   expect(started[1]).toMatchObject({ bot: "kiwi", thread: "t-1", messenger: true });
   expect(started[1]!.prompt).toContain("Use the old price");

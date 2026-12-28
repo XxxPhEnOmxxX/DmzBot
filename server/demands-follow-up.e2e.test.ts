@@ -46,9 +46,9 @@ function inside({ dumpPath }: IdentityServer) {
 }
 
 it("goes up to the resource bot when nobody answers, and comes back with the words of its person", async () => {
-  const folder = mkdtempSync(join(tmpdir(), "dmz-demands-up-")), replies = join(folder, "replies.json");
-  writeFileSync(replies, JSON.stringify({ "HELLO": "Hi.", "could not go on": "WHAT-SHOULD-KIWI-DO", "brought back": "GOING-ON", "the old price": "Told." }));
-  const server = await startIdentityServer({ FAKE_CLAUDE_MARKER_REPLIES: replies, FAKE_CLAUDE_MARKERS_LATEST: "1" }, { features });
+  const folder = mkdtempSync(join(tmpdir(), "dmz-demands-up-")), replies = join(folder, "replies.json"), calls = join(folder, "calls.json");
+  writeFileSync(replies, JSON.stringify({ "HELLO": "Hi.", "could not go on": "WHAT-SHOULD-KIWI-DO", "brought back": "GOING-ON", "the menu": "Soup.", "the old price": "Told." }));
+  const server = await startIdentityServer({ FAKE_CLAUDE_MARKER_REPLIES: replies, FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TOOL_CALLS_FILE: calls }, { features });
   const files = inside(server);
   try {
     const owner = server.ownerCookie(), gina = server.cookieFor(["bots.create"]);
@@ -87,6 +87,10 @@ it("goes up to the resource bot when nobody answers, and comes back with the wor
     expect(await said(gina, thread)).toContain("WHAT-SHOULD-KIWI-DO");
     expect((await server.answer("GET", `/api/threads/${thread}/messages`, server.cookieFor([]))).status, "it is hers alone").toBeGreaterThanOrEqual(400);
 
+    await ok(gina, "POST", `/api/bots/${helper.id}/messages`, { text: "What is on the menu today?", threadId: thread, sendId: randomUUID() });
+    await until(() => files.demands().find(({ title }) => title === "What is on the menu today?")).toMatchObject({ status: "done", owner: helper.id });
+    expect([one(raised.id), one(original)], "she wrote of something else").toMatchObject([{ status: "waiting", owes: "person", asked: 1 }, { status: "stalled" }]);
+    writeFileSync(calls, JSON.stringify({ "Use the old price": [{ server: "agents", name: "demands", input: { action: "same", id: raised.id } }] }));
     await ok(gina, "POST", `/api/bots/${helper.id}/messages`, { text: "Use the old price", threadId: thread, sendId: randomUUID() });
     await until(() => said(owner, first!.thread)).toContain("GOING-ON");
     await until(() => [one(raised.id).status, one(original).status]).toEqual(["done", "done"]);

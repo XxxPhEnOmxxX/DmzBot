@@ -86,8 +86,8 @@ Conferidas em 2026-12-28 na `main` e em todas as worktrees.
 
 | Banco | Na `main` | Reservadas | Esta mudança |
 | --- | --- | --- | --- |
-| `identity.db` | 11 | 12, do P3 da 96 | **13**, no P4 |
-| `messengers.db` | 3 | 4, do P8 da 84 (feito, na branch da exec-84a); 5, do P4 da 96 | **6**, no P3, com todas as tabelas daqui de uma vez |
+| `identity.db` | 12, do P3 da 96 | 13, da 82 (`idle_hours` em `messenger_links`) | **14**, no P4 |
+| `messengers.db` | 4, do P8 da 84 | 5, do P4 da 96 | **6**, no P3, com todas as tabelas daqui de uma vez |
 
 O P1 precisa de uma coluna na fila (`outbox.answers`). Para não gastar uma versão, ele a põe **dentro da linha selada**, e o P3 a passa para coluna. Se a 97 chegar antes da 96, quem entra em segundo renumera. O P3 e o P4 conferem de novo antes de começar e avisam o Chefe.
 
@@ -147,7 +147,7 @@ Usa a tabela `blocks`, que já existe, com a marca posta direto no banco: não e
 ### P4 — Regra de início e origem do turno (E1, E2, E3)
 
 - **Arquivos:** novos `server/messengers/start-rule.ts`, `server/host/messenger-start-origin.ts` e testes; `server/identity/{db,messengers}.ts`, `server/messengers/{operations,gate}.ts`, `shared/messengers.ts`, `src/locales/*`.
-- **Banco:** `identity.db` 13: regra por ligação (caminhos, quem ordena, limite por dia, revisão).
+- **Banco:** `identity.db` 14: regra por ligação (caminhos, quem ordena, limite por dia, revisão).
 - **Produz:** `type StartWay = "order" | "automation" | "own"`; `originOf(turn): { way: StartWay; person?; automation?; demand? } | null`, da identidade que o servidor já dá ao turno; `ruleOf(link)`; a regra dentro de `link_bot` e `change_link`.
 - **Teste vermelho:** cada tipo de turno que existe hoje, com o caminho esperado; turno de grupo, de contato, de ligação entre agentes e desconhecido: nulo; turno que repassou o trabalho leva a origem da raiz; ligação com permissão e sem regra vale só ordem; canal pessoal nasce com ordem e o próprio bot; ampliar pede confirmação com o texto de risco; bot, script e quem não administra: recusados; retirar vale na mensagem seguinte da fila; auditoria a cada mudança; desfazer volta a regra.
 - **Commit:** `feat(integracoes-e-servicos): quem administra o canal diz quem pode iniciar conversa (2026-12-27-97)`.
@@ -240,7 +240,7 @@ Usa a tabela `blocks`, que já existe, com a marca posta direto no banco: não e
 
 | Assunto | Efeito |
 | --- | --- |
-| Dados | `identity.db` 12 → 13 e `messengers.db` 5 → 6. Nada é apagado na subida. Servidor antigo recusa abrir as versões novas |
+| Dados | `identity.db` 13 → 14 e `messengers.db` 5 → 6. Nada é apagado na subida. Servidor antigo recusa abrir as versões novas |
 | Exclusão | recado vencido, só com U5; marca de texto igual, em 24 horas; o resto segue a 84 |
 | Rede, dependência, plugin | nenhum novo |
 | Serviço real | só no P16 |

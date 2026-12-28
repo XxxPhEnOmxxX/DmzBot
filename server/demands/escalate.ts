@@ -26,6 +26,8 @@ export interface EscalateHost extends EscalateDeps {
   opened(): void;
 }
 
+/** Its own bot already asked its person of it: the same person is not asked again by another. */
+const ASKED: ReadonlySet<DemandCause> = new Set(["question", "no-answer", "authorization"]);
 const SERVER: DemandActor = { kind: "server" };
 
 /** Why its bot cannot go on alone; null when it can. */
@@ -44,7 +46,7 @@ export function createEscalation(host: EscalateHost) {
   /** Those that wait for this one, while they still need it. */
   const waitingFor = (child: string): Demand[] => demands.linksOf(child).flatMap(({ kind, from, to }) => {
     const one = kind === "depends" && to === child ? demands.get(from) : undefined;
-    return one && !one.raised && troubleOf(one) !== null ? [one] : [];
+    return one && !one.raised && (troubleOf(one) !== null || (one.status === "waiting" && one.reason === "depends")) ? [one] : [];
   });
   const openChild = (id: string): Demand | undefined => childrenOf(id).find(({ status }) => !isClosed(status));
   /** The person who may say yes is still asked for it, whatever becomes of the other. */
@@ -54,9 +56,12 @@ export function createEscalation(host: EscalateHost) {
   function escalate(demand: Demand): string | null {
     const cause = troubleOf(demand), { owner } = demand;
     if (cause === null || owner === null || demand.raised) return null;
-    const held = openChild(demand.id);
+    const held = openChild(demand.id), to = host.resourceOf(owner);
+    if (to && ASKED.has(cause) && demand.person === to.person) {
+      if (held && waitingFor(held.id).every(({ id }) => id === demand.id)) host.cancel(held);
+      return null;
+    }
     if (held) return held.id;
-    const to = host.resourceOf(owner);
     if (!to || to.bot === owner) return null;
     const by = host.automationOf(demand), linked = { kind: "linked" as const, at: now(), by: SERVER };
     const same = by === undefined ? undefined : demands.list({ open: true, owner: to.bot }).find(({ raised }) => raised?.by === by && raised.cause === cause);

@@ -39,9 +39,10 @@ function fixture(more: Partial<EscalateDeps> = {}, quietUntil: (person: string, 
   const all = () => life.demands.list({}), raised = () => all().filter((one) => one.raised), of = (bot: string) => all().filter((one) => one.owner === bot && !one.raised);
   const get = (one: Demand) => life.demands.get(one.id)!;
   /** The resource bot reads what came up and asks its person, who answers. */
-  const settle = async (words: string) => { await end(begin("wake", { bot: "helper", thread: "t-bea", wakes: raised().map(({ id }) => id) })); await end(begin(words, { bot: "helper", thread: "t-bea" })); };
+  const reply = async (words: string, child: Demand | undefined, ok = true) => { const turn = begin(words, { bot: "helper", thread: "t-bea" }); expect(life.write.join("t-bea", life.demands.get(child!.id)!)).toMatchObject({ id: child!.id }); await end(turn, { ok }); };
+  const settle = async (words: string) => { await end(begin("wake", { bot: "helper", thread: "t-bea", wakes: raised().map(({ id }) => id) })); await reply(words, raised()[0]); };
   const sound = () => { expect(checkDemands(life.demands)).toEqual([]); expect(logged).toEqual([]); };
-  return { life: () => life, begin, end, fail, all, raised, of, get, settle, sound, now: () => now, pass: (ms: number) => { now += ms; } };
+  return { life: () => life, begin, end, fail, all, raised, of, get, settle, reply, sound, now: () => now, pass: (ms: number) => { now += ms; } };
 }
 
 describe("what a bot cannot settle", () => {
@@ -93,7 +94,7 @@ describe("what a bot cannot settle", () => {
     const [original] = fx.of("kiwi"), [child] = fx.raised();
     await fx.end(fx.begin("wake", { bot: "helper", thread: "t-bea", wakes: [child!.id] }));
     expect(fx.get(child!)).toMatchObject({ status: "waiting", owes: "person", person: "p_bea", reason: "question", asked: 1 });
-    await fx.end(fx.begin("Use the old price", { bot: "helper", thread: "t-bea" }));
+    await fx.reply("Use the old price", child);
     expect(fx.get(child!).status).toBe("done");
     expect(fx.get(original!)).toMatchObject({ status: "active", owes: "bot", reason: null, nextCheckAt: fx.now() });
     expect(fx.life().why(original!.id)).toBe("answer");
@@ -101,6 +102,76 @@ describe("what a bot cannot settle", () => {
     await fx.end(fx.begin("wake", { wakes: [original!.id] }));
     expect(fx.life().toldFromAbove(original!.id), "it heard it").toEqual([]);
     expect(fx.get(original!).status).not.toBe("stalled");
+    fx.sound();
+  });
+
+  it("is not answered by what its person writes of something else: only the bot says which words are the answer", async () => {
+    const fx = fixture();
+    await fx.fail("Order shirts");
+    const [original] = fx.of("kiwi"), [child] = fx.raised();
+    await fx.end(fx.begin("wake", { bot: "helper", thread: "t-bea", wakes: [child!.id] }));
+    await fx.end(fx.begin("What is on the menu today?", { bot: "helper", thread: "t-bea" }));
+    expect(fx.of("helper"), "it is a request of its own").toMatchObject([{ status: "done", title: "What is on the menu today?" }]);
+    expect(fx.get(child!)).toMatchObject({ status: "waiting", owes: "person", person: "p_bea", asked: 1 });
+    expect(fx.life().free(original!), "it still waits").toBe(false);
+    expect(fx.life().toldFromAbove(original!.id)).toEqual([]);
+    await fx.reply("Use the old price", child);
+    expect(fx.life().toldFromAbove(original!.id)).toEqual(["Use the old price"]);
+    fx.sound();
+  });
+
+  it("keeps the answer when the turn that heard it fails", async () => {
+    const fx = fixture();
+    await fx.fail("Order shirts");
+    const [original] = fx.of("kiwi"), [child] = fx.raised();
+    await fx.end(fx.begin("wake", { bot: "helper", thread: "t-bea", wakes: [child!.id] }));
+    await fx.reply("Use the old price", child, false);
+    await fx.end(fx.begin("wake", { bot: "helper", thread: "t-bea", wakes: [child!.id] }));
+    expect(fx.get(child!).status).toBe("done");
+    expect(fx.life().toldFromAbove(original!.id)).toEqual(["Use the old price"]);
+    fx.sound();
+  });
+
+  it("comes back with what the resource bot settled by itself, and nobody is asked", async () => {
+    const fx = fixture();
+    await fx.fail("Order shirts");
+    const [original] = fx.of("kiwi"), [child] = fx.raised(), turn = fx.begin("wake", { bot: "helper", thread: "t-bea", wakes: [child!.id] });
+    fx.life().write.change(fx.get(child!), { status: "done", reason: null, nextCheckAt: null, evidence: "The price list is back" }, "closed", { kind: "bot", ref: "helper" });
+    await fx.end(turn);
+    expect(fx.get(child!)).toMatchObject({ status: "done", asked: 0 });
+    expect(fx.life().toldFromAbove(original!.id)).toEqual(["The price list is back"]);
+    fx.sound();
+  });
+
+  it("does not ask the same person twice: what they were already asked does not go up to a bot that would ask them again", async () => {
+    const own = { resourceOf: () => ({ bot: "helper", person: "p_ana", line: "line-helper-t-ana" }) };
+    const yes = fixture(own), turn = yes.begin("Order shirts");
+    yes.life().askedYes([yes.of("kiwi")[0]!.id], "p_ana"); await yes.end(turn);
+    expect(yes.raised(), "a yes").toEqual([]);
+    yes.life().halt(yes.of("kiwi")[0]!, "no-answer");
+    expect(yes.raised(), "three questions").toEqual([]);
+    expect(yes.of("kiwi")[0]).toMatchObject({ status: "stalled", reason: "no-answer" });
+
+    const failed = fixture(own);
+    await failed.fail("Order shirts");
+    expect(failed.raised(), "nobody asked them of a failure").toMatchObject([{ status: "active", person: "p_ana" }]);
+    const again = failed.begin("wake", { wakes: [failed.of("kiwi")[0]!.id] });
+    failed.life().askedYes([failed.of("kiwi")[0]!.id], "p_ana"); await failed.end(again);
+    expect(failed.raised(), "the yes is the one question").toMatchObject([{ status: "cancelled" }]);
+    failed.sound();
+  });
+
+  it("counts each time its person is asked, also when the bot said meanwhile how it stands", async () => {
+    const fx = fixture();
+    const turn = fx.begin("Order shirts"), [made] = fx.of("kiwi");
+    fx.life().write.declare(fx.life().write.change(made!, { status: "waiting", owes: "person", reason: null, asked: 1, askedAt: fx.now(), nextCheckAt: fx.now() + DAY }, "updated", { kind: "bot", ref: "kiwi" }), true);
+    await fx.end(turn);
+    expect(fx.get(made!).asked).toBe(1);
+    fx.pass(DAY);
+    const woken = fx.begin("wake", { wakes: [made!.id] });
+    fx.life().write.declare(fx.life().write.change(fx.get(made!), { need: "the sizes" }, "updated", { kind: "bot", ref: "kiwi" }));
+    await fx.end(woken);
+    expect(fx.get(made!)).toMatchObject({ asked: 2, askedAt: fx.now(), owes: "person" });
     fx.sound();
   });
 
@@ -117,13 +188,21 @@ describe("what a bot cannot settle", () => {
     fx.sound();
   });
 
-  it("is answered by the person's next word when the last turn failed, or when someone wrote that they owe it", async () => {
-    const fx = fixture();
-    await fx.end(fx.begin("Order shirts"));
-    const made = fx.life().demands.insert({ ...fx.of("kiwi")[0]!, status: "waiting", owes: "person", reason: null, nextCheckAt: fx.now() + DAY }, { kind: "opened", at: fx.now(), by: { kind: "server" } });
-    fx.life().demands.addRun(made.id, "before", "t-kiwi");
-    await fx.end(fx.begin("the blue ones"));
-    expect(fx.get(made).status).toBe("done");
+  it("stays asked, and the first bot's work open, when that bot says it still waits; without a word its answer ends both", async () => {
+    for (const waits of [true, false]) {
+      const fx = fixture();
+      await fx.fail("Order shirts");
+      const [original] = fx.of("kiwi"), [child] = fx.raised(), turn = fx.begin("Order shirts");
+      if (waits) fx.life().write.declare(fx.get(original!));
+      await fx.end(turn);
+      expect([fx.get(original!), fx.get(child!)]).toMatchObject(waits ? [{ status: "waiting", owes: "bot", reason: "depends" }, { status: "active" }] : [{ status: "done" }, { status: "cancelled" }]);
+      if (waits) {
+        await fx.settle("Use the old price");
+        expect(fx.get(original!)).toMatchObject({ status: "active", reason: null, nextCheckAt: fx.now() });
+        expect(fx.life().toldFromAbove(original!.id)).toEqual(["Use the old price"]);
+      }
+      fx.sound();
+    }
   });
 
   it("brings back one that had stalled, and only tells one that waits for a yes: the answer is no yes", async () => {
@@ -145,7 +224,7 @@ describe("what a bot cannot settle", () => {
     fx.life().halt(fx.get(child!), "no-answer");
     expect(fx.get(original!)).toMatchObject({ status: "stalled", reason: "failure", nextCheckAt: null });
     expect(fx.raised(), "no second step up").toHaveLength(1);
-    await fx.end(fx.begin("Sorry: the old price", { bot: "helper", thread: "t-bea" }));
+    await fx.reply("Sorry: the old price", child);
     expect(fx.get(original!)).toMatchObject({ status: "active", nextCheckAt: fx.now() });
     fx.sound();
   });

@@ -180,9 +180,13 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **O silêncio do humano** segura o primeiro turno da filha, que já é a pergunta.
 - **A filha não age por ninguém:** origem de fora, sem a autoridade do humano; linha de origem da original, que limita o que os turnos dela mudam. “O que falta” só vai se a guarda da linha deixar; se foi escrito depois de ler conteúdo de fora, a filha desperta marcada. Resposta dada por mensageiro volta com essa marca.
 - **Defeito achado no e2e:** o relógio e a regra liam a hora em momentos diferentes, e a pergunta vencida era adiada em laço (2.772 versões). A hora da rodada agora é passada à regra; teste com relógio que anda enquanto é lido.
-- **Resposta pelo quadro (P10):** na filha, o turno que ela desperta é a resposta, e não outra pergunta; as palavras voltam à original como se tivessem sido ditas na conversa.
-- **A próxima palavra da pessoa responde** toda demanda em que ela deve o passo naquela conversa, também depois de um turno que falhou ou quando alguém escreveu no quadro que o passo é dela. Antes, só com o motivo “pergunta”.
-- **Limites até o P11:** o bot de recurso não tem como dizer que resolveu sozinho, então todo primeiro turno da filha vale como pergunta; e a primeira mensagem do humano depois dela vale como resposta, ainda que fale de outra coisa.
+- **Resposta pelo quadro (P10):** na filha, o turno que ela desperta é a resposta, e não outra pergunta.
+- **Resposta na conversa (com o P11, decisão do Chefe de 2026-12-28):** a mensagem do humano abre a própria demanda. O bot de recurso diz com `same` que ela responde à filha, ou fecha a filha citando as palavras dele. As palavras ficam em `answer` e voltam à original, também se aquele turno falhar. Mensagem sobre outra coisa não zera a contagem da filha. Se o bot esquecer o `same`, a pessoa é perguntada de novo: erra para o lado seguro.
+- **O bot de recurso resolve sozinho** fechando a filha com a evidência, que volta à original.
+- **Uma pergunta por pessoa (decisão do Chefe de 2026-12-28):** se o humano do bot de recurso já é a pessoa perguntada (resposta, sim ou parada sem resposta), a demanda não sobe, e a filha que só servia a ela é cancelada. Falha sobe.
+- **A original que ainda espera:** se o bot dela declara no turno que o passo é dele, ela fica esperando e a filha continua. Sem declarar, a resposta fecha a original e cancela a filha.
+- **Passo da pessoa declarado com `demands`** conta como a primeira pergunta, e o turno despertado que só atualiza a demanda conta como a seguinte. Sem isso eram quatro perguntas em vez de três. A data que o bot dá fica gravada, mas o relógio não pergunta antes do espaço da U4.
+- **A próxima palavra da pessoa** só responde sozinha a pergunta feita pelo servidor (cartão, sim ou parada). O passo declarado pelo bot espera `same` ou as palavras dela, como o P11 pede.
 
 ### P10, sem as contagens (2026-12-28)
 
@@ -203,3 +207,20 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Leitor novo de `features.singleLine`:** `host/demand-board-host.ts`. Desligada, as rotas dão 404 e nenhum aviso `demands` sai.
 - **Fica para o P11:** o passo e a data que o bot declara no próprio turno precisam chegar ao fim dele como `declared` (`rules.ts`); hoje o fim com resposta marcaria 24 h por cima.
 - **Fica para depois do P11 da 82:** `demandCounts`, `counts.ts` e a rota das contagens.
+
+### P11 — Quadro no prompt e ferramenta (2026-12-28)
+
+- **O que foi dito durante a execução vale no fim dela** (`write.declare`): passo, falta, verificação ou prazo, ditos pelo bot ou por alguém na tela. Só mudar o título não segura a demanda. A resposta da pessoa a uma pergunta apaga o que o bot tinha dito antes.
+- **Quem depende de outra aberta espera por ela** no fim do turno, como já era com as partes.
+- **`same`** segue na demanda antiga e fecha em silêncio a que o turno abriu; as partes já repassadas vão junto. Recusa se a antiga é de pessoa e o turno veio de fora, se veio por linha mais fechada, ou se a pessoa que deve não é quem escreveu: a antiga age com a origem dela.
+- **Fechar o passo da pessoa** exige evidência que esteja, como está, numa mensagem dela naquela conversa depois de a demanda abrir (`demands/quoted.ts`, que o P12 reaproveita). O bot ainda pode passar o passo para si, e o histórico mostra.
+- **O quadro não marca o turno nem grava nada.** Por isso, título escrito a partir do que outra conversa leu de fora não aparece nele nem na lista: `read` o mostra e marca.
+- **O pedido que o turno acabou de receber não entra no quadro.** Pedido simples não ocupa o prompt.
+- **Linha do grupo** é a sala do grupo com o líder de frente (R6 Q4). Ali ele vê as do grupo com tipo, estado e dono, sem título, porque a sala inteira lê o que ele responde. O P13, ao despertar o líder, precisa levar o que ele deve atribuir.
+- **Turno que outro bot repassou** numa linha de pessoa ou sala não recebe quadro. Chamada de estranho numa conversa de pessoa não recebe quadro nem ferramenta.
+- **Frase fixa na metade estável** do prompt, só com a chave ligada: diz que a resposta fecha o pedido e como deixar algo em aberto. A spec pede essa instrução, e a ferramenta é carregada sob demanda, então sem a frase o bot não saberia dela. “Sem demanda, zero byte” vale para o quadro.
+- **O texto do despertar** mandava dizer e terminar quando nada andava, o que fecharia a demanda. Agora manda marcar quem deve e quando voltar.
+- **Demanda de outra linha, em conversa que leu conteúdo de fora,** pede o sim da pessoa antes de mudar, como `line_act`. As da própria linha não pedem.
+- **Linha pausada ou assumida** continua no quadro da 82 mesmo quando uma demanda já a mostra, porque só ele diz que está parada.
+- **`open` aceita `owes: person`.** A regra da frase literal para compromisso é do P12.
+- **Teste da 82 ajustado** (`work-lines-front.e2e.test.ts`): esperava a sessão em andamento no quadro das linhas. Agora a demanda a representa, então o teste confere o quadro das demandas, sem título para o operador, e pega o id da linha pela lista. A linha pausada continua no quadro da 82.
