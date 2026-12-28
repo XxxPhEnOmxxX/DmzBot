@@ -103,16 +103,36 @@ describe("a file they send", () => {
     expect(conversationAttachments([{ role: "user", text: sends[0]!.text }]).map(({ path }) => path).toSorted()).toEqual(["/store/one.pdf", "/store/two.png"]);
   });
 
-  it("with sound brings what was said, marked as a transcript, and a recording of theirs apart from a sound file", async () => {
+  it("recorded there by the person is their own word, as if typed, and nothing read from outside", async () => {
     taken.set(KEY, [file({ kind: "voice", mime: "audio/ogg", words: "Bring it\nnow" })]);
-    await person.deliver(item([message(undefined, { media })]));
+    await person.deliver(item([message("Hi", { media })]));
+    expect(sends[0]!.text).toMatch(/^Hi\n\nBring it\nnow\n\n<attached-file [^\n]+\/>\n\n\(.*recording.*transcri.*\)$/i);
+    expect(events).toEqual(["files", "send"]);
+    taken.set(LATER, [file({ kind: "voice", unheard: "failed" })]);
+    await person.deliver(item([message(undefined, { key: LATER, media })]));
+    expect(events).toEqual(["files", "send", "files", "send"]);
+  });
+
+  it("is read from outside when it is a sound file, was forwarded, came without a clear mark, or came along with another file", async () => {
+    const cases: [Partial<TakenFile>[], object][] = [
+      [[{ kind: "audio", words: "Pay" }], {}], [[{ kind: "voice", words: "Pay" }], { forwarded: true }], [[{ kind: "voice", words: "Pay" }], { forwarded: undefined }], [[{ kind: "voice", words: "Go" }, {}], {}],
+    ];
+    for (const [n, [files, more]] of cases.entries()) {
+      const key = String(n).repeat(43);
+      events.length = 0;
+      taken.set(key, files.map(file));
+      await person.deliver(item([message(undefined, { key, media, ...more })]));
+      expect(events, String(n)).toEqual(["files", "outside main", "send"]);
+    }
+  });
+
+  it("with sound that is not theirs brings what was said quoted, as a transcript", async () => {
     taken.set(LATER, [file({ kind: "audio", mime: "audio/mpeg", words: "Pay" })]);
     await person.deliver(item([message(undefined, { key: LATER, media })]));
     taken.set("f".repeat(43), [file({ kind: "voice", words: "Pay" })]);
     await person.deliver(item([message(undefined, { key: "f".repeat(43), media, forwarded: true })]));
-    expect(sends[0]!.text).toMatch(/\/>\n\n.*recorded.*transcri.*\n> Bring it\n> now$/i);
-    expect(sends[1]!.text).toMatch(/\/>\n\nTranscript of this audio.*\n> Pay$/i);
-    expect(sends[2]!.text.replace("f".repeat(43), "")).toMatch(/Transcript of this audio.*\n> Pay$/i);
+    expect(sends[0]!.text).toMatch(/\/>\n\nTranscript of this audio.*\n> Pay$/i);
+    expect(sends[1]!.text).toMatch(/Transcript of this audio.*\n> Pay$/i);
   });
 
   it("that nobody transcribed says so, with the reason", async () => {

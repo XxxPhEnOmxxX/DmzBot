@@ -84,7 +84,7 @@ describe("the files of a conversation by a messenger", () => {
   it("a recording is heard as it came, once, and answered by what was said", async () => {
     writes({ media: [{ kind: "voice", mime: "audio/ogg; codecs=opus", base64: oggBytes(1).toString("base64") }] });
     await vi.waitFor(() => { expect(out().at(-1)?.text, server.output().slice(-2_000)).toBe("On my way."); }, WAIT);
-    expect((await theirs()).at(-1)).toMatch(/^<attached-file path="[^"]+\.ogg"[^\n]+\n\n[^\n]+\n> bring the invoice$/);
+    expect((await theirs()).at(-1)).toMatch(/^bring the invoice\n\n<attached-file path="[^"]+\.ogg"[^\n]+\n\n\([^\n]+\)$/);
     expect(heard).toBe(1);
   }, 90_000);
 

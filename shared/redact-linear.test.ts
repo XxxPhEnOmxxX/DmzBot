@@ -27,6 +27,7 @@ describe("redactSecretsInText on large text", () => {
     ["database addresses with no end", () => "postgres://a:".repeat(MB / 13)],
     ["percent signs after a name", () => `token=${"%2F".repeat(MB / 3)}`],
     ["signature names with no value", () => "&sig=".repeat(MB / 5)],
+    ["digits and colons", () => "123456789:".repeat(MB / 10)],
   );
   for (const [name, make] of shapes) {
     it(`takes time in proportion to the text: ${name}`, () => {
