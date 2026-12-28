@@ -190,7 +190,7 @@ Apto é o membro sem pausa e com quem pediu alcança. Sem nenhum, a demanda segu
 
 **A sessão do líder** (decisão do Chefe de 2026-12-28, por delegação; antes a spec dizia “na linha do grupo”). O que o líder responde na sala, a sala lê, e os membros só podem saber tipo, estado e dono. Por isso:
 
-- ela abre sem as ferramentas do motor; onde o motor não sabe tirá-las, o líder recebe só o tipo da demanda (decisão do usuário de 2026-12-28, ainda por implementar);
+- ela abre sem as ferramentas do motor (arquivos e terminal, web, subagentes) e sem servidor MCP além do que o DmzBot usa para receber a resposta; onde o motor não sabe tirá-las, ou carrega servidores da própria máquina, o líder recebe só o tipo da demanda; se outro motor assume o turno depois de o texto estar escrito, o turno não começa e vale a regra do grupo (decisão do usuário de 2026-12-28);
 - só quem opera o bot líder lê essa sessão, com registro; na sala, o quadro mostra tipo, estado e novo dono;
 - ali o líder só lê e atribui: o servidor recusa qualquer outra ferramenta do DmzBot, para o texto não sair por ela;
 - se o pedido nasceu na linha de um contato, de um item ou de um grupo de fora, ou se o texto repete algo que não pode sair da conversa de origem, o líder recebe só tipo, prazo e urgência;

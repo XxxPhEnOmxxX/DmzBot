@@ -33,6 +33,8 @@ export interface DemandBoardHostDeps {
   /** How a group gives out what it is asked (identity/unit-work.ts). */
   rule(unit: string): GroupRule;
   seen(thread: string): SeenValues | null;
+  /** Whether a leader on the AI of this bot may read what its group was asked (lead-turn.ts). */
+  mayTell(bot: BotRecord): boolean;
   audienceOf(threadId: string): Audience;
   lines: Pick<WorkLinesHost, "registry">;
   places: Pick<LinePlaces, "ofThread">;
@@ -107,6 +109,7 @@ export function createDemandBoardHost(deps: DemandBoardHostDeps): RouteHandler {
   });
   const groups = createDemandGroups({
     life, lines, demands, give: commands.give, rule: deps.rule, uses, seen: deps.seen,
+    mayTell: (leader) => { const bot = store.bot(leader); return Boolean(bot && deps.mayTell(bot)); },
     leaderOf: (unit) => { const bot = org.read().coordinators.get(unit); return bot !== undefined && leads(bot, unit) ? bot : null; },
     bots: () => store.bots.flatMap((bot) => { const one = botOf(bot); return one ? [{ id: bot.id, ...one }] : []; }),
   });
