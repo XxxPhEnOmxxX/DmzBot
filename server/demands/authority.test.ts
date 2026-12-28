@@ -98,6 +98,18 @@ describe("the yes", () => {
     expect(authority.authorize("dnone", ANA, "yes")).toEqual({ ok: false, refused: "not-waiting" });
   });
 
+  it("is for the one action that was shown, which only who may answer it is told", () => {
+    const { authority, open, waits } = world(), { id } = open();
+    expect(authority.asks(id, ANA)).toEqual([]);
+    waits(id);
+    const [ask] = authority.asks(id, ANA);
+    expect(ask).toEqual({ id: ask!.id, tool: "send_mail", target: "to: x" });
+    expect(authority.asks(id, BOB)).toEqual([]);
+    expect(authority.authorize(id, ANA, "yes", "another")).toEqual({ ok: false, refused: "not-waiting" });
+    expect(authority.authorize(id, ANA, "yes", ask!.id)).toEqual({ ok: true });
+    expect(authority.asks(id, ANA)).toEqual([]);
+  });
+
   it("takes who may still act: not one who lost the bot meanwhile", () => {
     const { authority, open, waits, gone } = world(), { id } = open();
     waits(id); gone.add(ANA);
