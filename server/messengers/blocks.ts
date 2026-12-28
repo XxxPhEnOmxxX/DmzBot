@@ -2,13 +2,15 @@
 // both ways. An admin's is of one channel; their own holds as far as `reachOf`. Both are of every bot there, and outlive the
 // contact. What a request is, the server decides by a few exact phrases: no model reads it.
 import type { MessengerChannel } from "../identity/messengers.ts";
+import { refsWith } from "./contact-refs.ts";
 import type { MessengerDb } from "./db.ts";
 import type { ReceivedMessage } from "./intake.ts";
 import { openSender } from "./sender.ts";
 
 export type Why = "asked" | "admin";
-/** `asked`: when they last asked for no more; null: they did not. */
-export interface Standing { asked: number | null; admin: boolean }
+/** `asked`: when they last asked for no more; null: they did not. `byPhone`: the admin blocked another contact with their
+ * phone, and the service does not say whether they are the same. */
+export interface Standing { asked: number | null; admin: boolean; byPhone?: true }
 
 /** In any language of the server: nobody knows the one of someone outside. A word that is also an ordinary answer, such as
  * "sair" or "cancelar", is not here. */
@@ -42,9 +44,12 @@ export function createBlocks(store: Pick<MessengerDb, "db" | "open" | "refOf">, 
     const digits = phone?.replace(/\D/g, "");
     return digits ? [ref, store.refOf("phone", digits)] : [ref];
   };
-  function known(channel: string, contact: string): string[] | null {
+  interface Known { marks: string[]; passing: boolean }
+  function known(channel: string, contact: string): Known | null {
     const row = db.prepare("SELECT ref, sealed FROM contacts WHERE id = ? AND channel = ?").get(contact, channel);
-    return row ? marksOf(String(row.ref), openSender(store, "contact", contact, row.sealed as Uint8Array)?.phone) : null;
+    if (!row) return null;
+    const sender = openSender(store, "contact", contact, row.sealed as Uint8Array);
+    return { marks: marksOf(String(row.ref), sender?.phone), passing: sender?.passing === true };
   }
 
   /** From before "stop" held beyond its channel, it is known by the channel. */
@@ -57,24 +62,35 @@ export function createBlocks(store: Pick<MessengerDb, "db" | "open" | "refOf">, 
   }
   const lift = (channel: string, marks: readonly string[]): boolean =>
     db.prepare(`DELETE FROM stops WHERE scope IN (?, ?) AND ref IN (${marks.map(() => "?").join()})`).run(...scopes(channel), ...marks).changes > 0;
-  const standingOf = (channel: string, marks: readonly string[]): Standing => ({
-    asked: askedAt(channel, marks), admin: db.prepare("SELECT 1 FROM blocks WHERE channel = ? AND ref = ? AND why = 'admin'").get(channel, marks[0]!) !== undefined,
-  });
+  const isBlocked = (channel: string, ref: string | undefined): boolean =>
+    ref !== undefined && db.prepare("SELECT 1 FROM blocks WHERE channel = ? AND ref = ? AND why = 'admin'").get(channel, ref) !== undefined;
+  /** Whether it was not there of who they are, the first of `marks`. */
+  function blockAll(channel: string, marks: readonly string[], by: string | null, at: number): boolean {
+    const keep = db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES (?, ?, 'admin', ?, ?) ON CONFLICT DO NOTHING");
+    return marks.map((one) => keep.run(channel, one, by, at).changes > 0)[0]!;
+  }
+  /** Security: of who the service does not name, an admin's block is found by the phone too, or whoever is blocked would
+   * pass for somebody new. One it names is told by that alone, since the phone may have been another person's. */
+  const standingOf = (channel: string, { marks: [ref, phone], marks, passing }: Known): Standing => {
+    const asked = askedAt(channel, marks);
+    if (isBlocked(channel, ref)) return { asked, admin: true };
+    return passing && isBlocked(channel, phone) ? { asked, admin: true, byPhone: true } : { asked, admin: false };
+  };
 
   return {
     standing(channel: string, contact: string): Standing {
-      const marks = known(channel, contact);
-      return marks ? standingOf(channel, marks) : { asked: null, admin: false };
+      const who = known(channel, contact);
+      return who ? standingOf(channel, who) : { asked: null, admin: false };
     },
 
     /** The same of someone who may have no contact there. `ref`: of their id, in the space of the channel. */
-    about: (channel: string, ref: string, phone?: string): Standing => standingOf(channel, marksOf(ref, phone)),
+    about: (channel: string, ref: string, phone?: string, passing = false): Standing => standingOf(channel, { marks: marksOf(ref, phone), passing }),
 
     /** Whether it was not there. Asked again, it counts from the last time: what was written before that does not leave. */
     block(channel: string, contact: string, why: Why, by: string | null, at = Date.now()): boolean {
-      const marks = known(channel, contact);
+      const marks = known(channel, contact)?.marks;
       if (!marks) return false;
-      if (why === "admin") return db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES (?, ?, 'admin', ?, ?) ON CONFLICT DO NOTHING").run(channel, marks[0]!, by, at).changes > 0;
+      if (why === "admin") return blockAll(channel, marks, by, at);
       const had = askedAt(channel, marks);
       mark(channel, marks, at);
       return had === null;
@@ -83,9 +99,13 @@ export function createBlocks(store: Pick<MessengerDb, "db" | "open" | "refOf">, 
     /** Whether it was there. Security: of who asked for no more, only what they are known by now is lifted. The phone may
      * be another person's today, and that one does not bring back whoever asked. */
     unblock(channel: string, contact: string, why: Why): boolean {
-      const marks = known(channel, contact);
+      const marks = known(channel, contact)?.marks;
       if (!marks) return false;
-      if (why === "admin") return db.prepare("DELETE FROM blocks WHERE channel = ? AND ref = ? AND why = 'admin'").run(channel, marks[0]!).changes > 0;
+      if (why === "admin") {
+        // Left on an id of before, it would come back when they join again.
+        const every = [...marks, ...refsWith(db, channel, marks[0]!)];
+        return db.prepare(`DELETE FROM blocks WHERE channel = ? AND why = 'admin' AND ref IN (${every.map(() => "?").join()})`).run(channel, ...every).changes > 0;
+      }
       return lift(channel, marks);
     },
 
@@ -94,8 +114,13 @@ export function createBlocks(store: Pick<MessengerDb, "db" | "open" | "refOf">, 
 
     /** They wrote, and the service may say more of them than when they asked: the phone, or a new id. */
     seen(channel: string, contact: string): void {
-      const marks = known(channel, contact), at = marks && askedAt(channel, marks);
-      if (at !== null) mark(channel, marks!, at);
+      const marks = known(channel, contact)?.marks;
+      if (!marks) return;
+      const at = askedAt(channel, marks);
+      if (at !== null) mark(channel, marks, at);
+      // By who they are and never by the phone, or an heir of it would be blocked for good.
+      const made = db.prepare("SELECT by, at FROM blocks WHERE channel = ? AND ref = ? AND why = 'admin'").get(channel, marks[0]!);
+      if (made) blockAll(channel, marks, made.by as string | null, Number(made.at));
     },
   };
 }

@@ -79,6 +79,10 @@ export interface TurnRecords {
   handedByMessenger?(workId: string): boolean;
   /** The routine whose run began this handed-on work, as the coordinator saved it with it. */
   routineOfWork?(workId: string): string | undefined;
+  /** The automation whose turn handed this work on, as saved with it (HandedPeople). */
+  automationOfWork?(workId: string): string | undefined;
+  /** Whether that automation is paused for what its author may not do now (host/automation-authority.ts). */
+  pausedForAuthority?(itemId: string): boolean;
   /** Set when the first turn of this work's chain, as saved, was one the server woke a bot for (demands/authority.ts). */
   wokenWork?(workId: string): Wake | undefined;
   /** Whoever that routine belongs to now. */
@@ -120,8 +124,10 @@ export function createTurnActors(records: TurnRecords) {
   const handedOn = (person: string | undefined): TurnOrigin =>
     person && PERSON.test(person) ? { kind: "handoff", from: { kind: "person", person } } : NOBODY;
 
-  const ofRoutine = (routineId: string): TurnOrigin =>
-    marked({ kind: "handoff", from: { kind: "author", person: actorOf(authorOrigin({ createdBy: records.routineAuthor?.(routineId) })), item: routineId } }, records.unconfirmed?.(routineId));
+  /** Security invariant: of an automation that is gone, the work is still the automation's, for nobody, and never the
+   * request of whoever was saved with it. */
+  const ofRoutine = (routineId: string, stopped = false): TurnOrigin =>
+    marked({ kind: "handoff", from: { kind: "author", person: stopped ? null : actorOf(authorOrigin({ createdBy: records.routineAuthor?.(routineId) })), item: routineId } }, records.unconfirmed?.(routineId));
   /** The run's author, and which automation it is. */
   const ofRun = (runId: string): TurnOrigin => {
     const origin = authorOrigin({ createdBy: records.runAuthor?.(runId) }), item = records.runItem?.(runId);
@@ -147,8 +153,9 @@ export function createTurnActors(records: TurnRecords) {
       const contact = root && ofContact(root.threadId);
       const wake = records.wokenWork?.(workId);
       if (contact) return { kind: "handoff", from: contact, ...(wake ? { woken: true as const } : {}) };
-      // A routine's work stays its routine's after a restart, whatever person was saved with it (2026-12-17-30).
-      const routine = wake?.automation ?? records.routineOfWork?.(workId), origin = routine ? ofRoutine(routine) : handedOn(records.handedFor(workId));
+      // An automation's work stays its own after a restart, whatever person was saved with it (2026-12-17-30, 2026-12-28-08).
+      const kept = records.routineOfWork?.(workId) ?? records.automationOfWork?.(workId);
+      const origin = wake?.automation ? ofRoutine(wake.automation) : kept ? ofRoutine(kept, records.pausedForAuthority?.(kept)) : handedOn(records.handedFor(workId));
       return marked(wake ? { ...origin, woken: true } : origin, records.handedByMessenger?.(workId));
     }
     return root.id === workId ? from : { kind: "handoff", from };
@@ -232,6 +239,12 @@ export function createTurnActors(records: TurnRecords) {
     automationOf(threadId: string, generation: string): string | undefined {
       const origin = turns.get(keyOf(threadId, generation));
       return origin && !beyondReach(origin) ? itemOf(origin) : undefined;
+    },
+    /** The same, for the work the turn hands on to be known by after a restart. None for what an agent from outside or a
+     * contact asked for: those are known by their own records (externalOfWork, contactOf). */
+    automationKept(threadId: string, generation: string): string | undefined {
+      const origin = turns.get(keyOf(threadId, generation)), first = origin && firstOf(origin);
+      return first?.kind === "author" && !first.live ? first.item : undefined;
     },
     /** The server began this turn, or the work it is part of, for a demand: nobody is in it. */
     woken(threadId: string, generation: string): boolean {
