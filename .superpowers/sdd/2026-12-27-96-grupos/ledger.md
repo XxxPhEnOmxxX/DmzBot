@@ -192,3 +192,8 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 
 - Demanda (`demands`, `demands:give-out`), canal de evento cujo assunto é um grupo (`source` = id do canal) e grupo de mensageiro. `groups.of` olhava só a origem e tomava as três por grupo de mensageiro. Agora a linha do mensageiro tem a fonte `messenger:<canal>`, e só ela conta.
 - **Na ligação:** `inGroup` (porta única e `messenger-start-origin.ts`) sai de `groups.of`, nunca de `origin === "group"`. `of` devolve null também quando as linhas não se leem: quem liga precisa tratar esse caso como grupo.
+
+### Dívida recebida da 84 (exec-82a, 2026-12-28)
+
+- Provar em servidor real: o bot A passa a conversa de um contato ao bot B, que já tem sessão aberta com ele. A primeira mensagem depois da passagem chega a B com "Another bot handed this over to you. Its session:" e o estado final da sessão de A, uma vez só e sem notas. Hoje só há prova em unidade (`messenger-contact.test.ts`, "is told how it stood also in a session the other has open already…").
+- Partir de `server/messenger-transfer.e2e.test.ts`. Esperar o estado da sessão de A existir antes de passar; B precisa ter falado antes com o contato, com a sessão ainda aberta. Se a porta de grupos não permitir montar o caso, avisar o Chefe.
