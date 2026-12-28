@@ -8,8 +8,9 @@ import type { ReceivedMessage } from "./intake.ts";
 import { openSender } from "./sender.ts";
 
 export type Why = "asked" | "admin";
-/** `asked`: when they last asked for no more; null: they did not. */
-export interface Standing { asked: number | null; admin: boolean }
+/** `asked`: when they last asked for no more; null: they did not. `byPhone`: the admin blocked another contact with their
+ * phone, and the service does not say whether they are the same. */
+export interface Standing { asked: number | null; admin: boolean; byPhone?: true }
 
 /** In any language of the server: nobody knows the one of someone outside. A word that is also an ordinary answer, such as
  * "sair" or "cancelar", is not here. */
@@ -70,9 +71,11 @@ export function createBlocks(store: Pick<MessengerDb, "db" | "open" | "refOf">, 
   }
   /** Security: of who the service does not name, an admin's block is found by the phone too, or whoever is blocked would
    * pass for somebody new. One it names is told by that alone, since the phone may have been another person's. */
-  const standingOf = (channel: string, { marks: [ref, phone], marks, passing }: Known): Standing => ({
-    asked: askedAt(channel, marks), admin: isBlocked(channel, ref) || (passing && isBlocked(channel, phone)),
-  });
+  const standingOf = (channel: string, { marks: [ref, phone], marks, passing }: Known): Standing => {
+    const asked = askedAt(channel, marks);
+    if (isBlocked(channel, ref)) return { asked, admin: true };
+    return passing && isBlocked(channel, phone) ? { asked, admin: true, byPhone: true } : { asked, admin: false };
+  };
 
   return {
     standing(channel: string, contact: string): Standing {
