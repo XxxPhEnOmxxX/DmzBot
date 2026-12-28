@@ -224,3 +224,12 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Linha pausada ou assumida** continua no quadro da 82 mesmo quando uma demanda já a mostra, porque só ele diz que está parada.
 - **`open` aceita `owes: person`.** A regra da frase literal para compromisso é do P12.
 - **Teste da 82 ajustado** (`work-lines-front.e2e.test.ts`): esperava a sessão em andamento no quadro das linhas. Agora a demanda a representa, então o teste confere o quadro das demandas, sem título para o operador, e pega o id da linha pela lista. A linha pausada continua no quadro da 82.
+
+### Correção depois do P8: a marca de leitura de fora vai com as palavras (2026-12-28)
+
+- **Defeito achado pela exec-81a e provado em servidor real:** a filha que o bot de recurso fechava voltava à original sem a marca do que ele tinha lido de fora. O bot que esperava agia sem pedir o sim.
+- **`wordsFrom`** (`demands/lifecycle.ts`) diz em que conversas foram escritas as palavras de uma demanda: as dela, as das filhas que voltaram e, na filha, as da original quando o que falta subiu. O despertar e o `read` da ferramenta herdam dali. A marca do mensageiro usa a mesma lista.
+- **`threadsOf` não mudou:** o despertar escolhe a conversa por ele.
+- **Filha cancelada ou aberta não marca a original:** nada dela foi dito ali.
+- **Cuidado com o motor falso:** a resposta da pessoa volta no texto do despertar, então o marcador dela casa também no turno do outro bot. O marcador desse turno vem antes no arquivo de chamadas.
+- **Outros caminhos, por leitura:** trabalho repassado marca nos dois sentidos; a resposta do quadro são palavras da própria pessoa; o cartão é lido por pessoas. Ficam dois casos: `heardIn` (`commands.ts`), quando um operador muda, de outra linha, uma demanda que ainda não teve conversa; e a transferência da 84, que troca a marca `line` por `messenger`.
