@@ -55,12 +55,12 @@ const HEAD = "\n\nWork under way behind this conversation, as DmzBot keeps it (i
 const FOOT = "\nRead one with lines; act on one with line_act, only as asked.";
 
 export function createBoard(deps: BoardDeps) {
-  function rowOf(botId: string, line: Line, { thread }: Asker): BoardRow | null {
+  function rowOf(botId: string, line: Line, { thread }: Asker, skip: ReadonlySet<string>): BoardRow | null {
     const own = thread !== undefined && deps.ownLine(botId, thread) === line.id, main = own ? deps.mainOf(line) : null;
     const sessions = deps.sessionsOf(line).filter((one) => one.endedAt === null && !(own && (one.thread === thread || one.thread === main)));
     if (!sessions.length) return null;
     const held = deps.heldNow(line);
-    const states = sessions.flatMap((one) => { const state = deps.stateOf(line, one.thread); return underWay(one, state) ? [state!] : []; }).sort((a, b) => b.at - a.at);
+    const states = sessions.filter((one) => held !== null || !skip.has(one.thread)).flatMap((one) => { const state = deps.stateOf(line, one.thread); return underWay(one, state) ? [state!] : []; }).sort((a, b) => b.at - a.at);
     // Its own, held, says it itself: no turn begins there.
     if (!states.length && (held === null || own)) return null;
     const blocked = states.find((state) => state.blocked !== null), told = leading(states);
@@ -73,14 +73,15 @@ export function createBoard(deps: BoardDeps) {
   }
 
   return {
-    /** Empty with nothing under way. What a person must settle comes first, then the latest. */
-    boardFor(botId: string, asker: Asker): string {
-      const rows = deps.linesOf(botId).filter((line) => deps.shows(asker, line)).flatMap((line) => rowOf(botId, line, asker) ?? [])
+    /** Empty with nothing under way. What a person must settle comes first, then the latest. `skip`: the conversations told
+     * of beside it (demands/prompt.ts); `max`: the rows that leaves. */
+    boardFor(botId: string, asker: Asker, { skip, max }: { skip: ReadonlySet<string>; max: number } = { skip: new Set(), max: BOARD_LINES }): string {
+      const rows = deps.linesOf(botId).filter((line) => deps.shows(asker, line)).flatMap((line) => rowOf(botId, line, asker, skip) ?? [])
         .sort((a, b) => Number(b.blocked) - Number(a.blocked) || b.at - a.at);
       if (!rows.length) return "";
       const said = rows.map(({ line, at, status }) => `\n- ${shortId(line.id)} ${kindOf(line)}: ${status}, since ${stamp(at)}`);
       const whole = (count: number) => HEAD + said.slice(0, count).join("") + (count < said.length ? `\n${said.length - count} more: lines lists them.` : "") + FOOT;
-      let count = Math.min(said.length, BOARD_LINES);
+      let count = Math.min(said.length, BOARD_LINES, max);
       while (count > 0 && Buffer.byteLength(whole(count)) > BOARD_BYTES) count--;
       return whole(count);
     },

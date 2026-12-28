@@ -15,7 +15,8 @@ import { startIdentityServer, type IdentityServer } from "./testing/identity-ser
 
 type Dump = { prompt: unknown; systemPrompt?: string; mcpConfig: { mcpServers: Record<string, { env: Record<string, string> }> } | null };
 const folder = mkdtempSync(join(tmpdir(), "dmz-line-front-e2e-")), gate = join(folder, "finish"), dump = join(folder, "spawn.json");
-const BOARD = "Work under way behind this conversation", SECRET = "Girassol";
+/** Work a demand stands for is told of there, and not again among the lines (demands/prompt.ts). */
+const BOARD = "Work under way behind this conversation", OPEN = "Still open, as DmzBot keeps it", SECRET = "Girassol";
 let server: IdentityServer, owner: string, ana: string, op: string, bot: string, opKey: string, far: string, farId: string, agent: string, agentThread: string;
 const own: Record<"ana" | "op", string> = { ana: "", op: "" };
 
@@ -24,6 +25,7 @@ const until = <T>(look: () => T | Promise<T>) => vi.waitFor(look, { timeout: 60_
 const finish = (yes: boolean) => { if (yes) writeFileSync(gate, "finish"); else rmSync(gate, { force: true }); };
 const dumps = () => readdirSync(folder).filter((name) => name.startsWith("spawn.json.")).map((name) => join(folder, name)).sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs).flatMap((file) => { try { return [JSON.parse(readFileSync(file, "utf8")) as Dump]; } catch { return []; } });
 const lines = async (): Promise<LineView[]> => (await ok(op, "GET", `/api/bots/${bot}/lines`)).lines;
+const atWork = async () => (await lines()).find(({ origin, mine, status }) => origin === "person" && !mine && status === "working")!.id.slice(0, 8);
 const idle = () => until(async () => { expect((await lines()).filter(({ status }) => status === "working" || status === "queued")).toEqual([]); });
 const act = (line: string, action: string) => ok(op, "POST", `/api/bots/${bot}/lines/${line}/actions`, { action });
 /** Work of Ana's that waits, and leaves the bot free: a room's turn, or a link's, waits for one at work. */
@@ -76,11 +78,13 @@ it("tells an operator, and nobody else, of the work in another line, and lets th
   finish(false);
   await say(ana, own.ana, `${SECRET} is what I need`);
   const turn = await say(op, own.op, "What is going on?");
-  expect(turn.told).toContain(BOARD);
+  expect(turn.told).toContain(OPEN);
+  expect(turn.told).toMatch(/- d\w{8}: under way; another line, read tells the rest; a turn is at it now/);
+  expect(turn.told).not.toContain(BOARD);
   expect(turn.told).not.toContain(SECRET);
   expect(turn.tools).toEqual(expect.arrayContaining(["lines", "line_act"]));
 
-  const short = / ?- ([\w-]{8}) person: working/.exec(turn.told)![1]!;
+  const short = await atWork();
   const listed = await turn.call("lines?action=list");
   expect(listed.text).toContain(short);
   expect(reads()).toEqual([]);
@@ -104,7 +108,7 @@ it("lets an operator's turn that read nothing act at once, and never take a line
   finish(false);
   await say(ana, own.ana, "Second thing");
   const turn = await say(op, (await ok(op, "POST", `/api/bots/${bot}/tasks`, { title: "Act" })).task.threadId, "Pause it");
-  const short = /- ([\w-]{8}) person: working/.exec(turn.told)![1]!;
+  const short = await atWork();
   expect((await turn.call("line-act", { action: "take", line: short })).status).toBe(400);
   expect((await turn.call("line-act", { action: "pause", line: short })).text).toMatch(/^Paused/);
   expect((await lines()).find(({ id }) => id.startsWith(short))!.paused).toBe(true);
@@ -119,8 +123,10 @@ it("shows anyone else only their own line, their other conversation in it, and s
   await say(op, own.op, "The operator's own");
   await say(ana, side, "Side work");
   const turn = await say(ana, own.ana, "Anything going?");
-  expect(turn.told.split(BOARD)).toHaveLength(2);
-  expect(turn.told.match(/- [\w-]{8} person: working/g)).toHaveLength(1);
+  expect(turn.told.split(OPEN)).toHaveLength(2);
+  expect(turn.told.match(/- d\w{8}: /g)).toHaveLength(1);
+  expect(turn.told).toMatch(/- d\w{8}: [^;]*Side work[^;]*; you owe the next step; a turn is at it now/);
+  expect(turn.told).not.toContain(BOARD);
   const other = (await lines()).find(({ mine }) => mine)!.id;
   expect((await turn.call("lines?action=list")).text).not.toContain(other.slice(0, 8));
   const gone = await turn.call("lines?action=read&line=nothing-there");
@@ -136,7 +142,7 @@ it("shows an operator nothing but the room in a room, where others read the answ
   finish(false);
   await ok(op, "POST", `/api/groups/${room.id}/messages`, { text: "Hello room, status?", threadId: room.threadId, sendId: randomUUID() });
   const turn = await turnOf("Hello room, status?");
-  expect(turn.told).not.toContain(BOARD);
+  for (const board of [BOARD, OPEN]) expect(turn.told).not.toContain(board);
   expect((await turn.call("lines?action=list")).text).not.toContain(other.slice(0, 8));
   expect((await turn.call(`lines?action=read&line=${other}`)).status).toBe(404);
   finish(true);
@@ -156,8 +162,8 @@ it("lets a linked bot that operates this one read and act from its link, and mou
   };
   await operators([]);
   const plain = await ask("PLAIN");
-  expect(plain.told).not.toContain(BOARD);
-  expect(plain.tools).not.toContain("lines");
+  for (const board of [BOARD, OPEN]) expect(plain.told).not.toContain(board);
+  for (const tool of ["lines", "demands"]) expect(plain.tools).not.toContain(tool);
   finish(true);
   // The answer comes back to who asked before they ask again: words of its own, for the notes of other turns quote the reply.
   await turnOf("What @Orders said");
@@ -165,7 +171,7 @@ it("lets a linked bot that operates this one read and act from its link, and mou
 
   await operators([`bot:${agent}`, `person:${opKey}`]);
   const turn = await ask("OPERATING"), before = reads().length;
-  expect(turn.tools.filter((name) => name !== "attach_file").sort()).toEqual(["line_act", "lines"]);
+  expect(turn.tools.filter((name) => name !== "attach_file").sort()).toEqual(["demands", "line_act", "lines"]);
   const short = other.slice(0, 8);
   expect(turn.told).toContain(`- ${short} person: paused, waits its turn, since`);
   expect((await turn.call(`lines?action=read&line=${short}`)).text).toContain(SECRET);
@@ -186,10 +192,11 @@ it("with the single line off, lists no tool, tells nothing and opens no route", 
   const first = await say(ana, own.ana, "Off, first");
   const turn = await say(op, own.op, "Off, second");
   for (const one of [first, turn]) {
-    expect(one.told).not.toContain(BOARD);
-    expect(one.tools.filter((name) => name === "lines" || name === "line_act")).toEqual([]);
+    for (const words of [BOARD, OPEN, "Your answer closes what you were asked"]) expect(one.told).not.toContain(words);
+    expect(one.tools.filter((name) => ["lines", "line_act", "demands"].includes(name))).toEqual([]);
     expect(one.env.DMZ_LINES).toBeUndefined();
   }
   expect((await turn.call("lines?action=list")).status).toBe(404);
+  expect((await turn.call("demands", { action: "list" })).status).toBe(404);
   finish(true);
 }, 120_000);

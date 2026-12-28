@@ -8,6 +8,7 @@ import type { LineAccess } from "../work-lines/access.ts";
 import type { Line, NamedKey } from "../work-lines/lines.ts";
 import type { DemandLifecycle } from "./lifecycle.ts";
 import { canLink } from "./links.ts";
+import { saysLiterally } from "./quoted.ts";
 import { close, DEFAULT_CHECK_MS } from "./rules.ts";
 import { DemandConflictError } from "./store.ts";
 import type { DemandAsker, DemandView } from "./view.ts";
@@ -19,6 +20,8 @@ export type DemandCommand =
   | (Of & { do: "update"; title?: string; need?: string; owes?: DemandOwer; dueAt?: number | null; checkAt?: number; urgent?: boolean })
   | (Of & { do: "assign"; to: string })
   | (Of & { do: "take" })
+  /** What the turn was asked is this one, already open: it goes on with it. */
+  | (Of & { do: "same" })
   | (Of & { do: "link"; to: string; kind: DemandLinkKind })
   | (Of & { do: "answer"; text: string })
   /** `ask`: the action the yes or the no is for. */
@@ -50,6 +53,8 @@ export interface DemandCommandsDeps {
   stop(bot: string, thread: string, person?: string): void;
   /** What the first conversation read counts as read by the second. */
   inherit(from: string, to: string): void;
+  /** What this person wrote themselves in this conversation since then. */
+  wordsOf(thread: string, person: string, since: number): readonly string[];
 }
 
 class Refused extends Error {
@@ -88,6 +93,11 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
     return as === "operator" || (as === "own" && who.self !== undefined) ? "bot" : null;
   }
 
+  /** Their own words, copied into the evidence, end the step a person owes. */
+  function saidDone(who: DemandAsker, demand: Demand, evidence: string): boolean {
+    return who.self !== undefined && who.thread !== undefined && demand.person !== null && role(who, demand) === "own" && deps.wordsOf(who.thread, demand.person, demand.createdAt).some((text) => saysLiterally(text, evidence));
+  }
+
   /** What stands in the way of this change, whatever else it says. Null: nothing. */
   function against(who: DemandAsker, demand: Demand, action: DemandAction): DemandRefusal | null {
     const closed = isClosed(demand.status), as = role(who, demand), web = view.atScreen(who) !== undefined, free = demand.owner === null;
@@ -104,7 +114,7 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
       case "take": return only(demand.status === "unassigned" && who.self !== undefined && who.bot === undefined && view.bot(who.self)?.unit === demand.unit);
       case "answer": return only(web && (as !== null || named(who, demand)), closed ? "closed" : free || !(demand.status === "stalled" || (demand.status === "waiting" && demand.owes !== "bot")) ? "not-waiting" : working());
       case "authorize": return only(named(who, demand), demand.status === "authorization" ? null : "not-waiting");
-      case "close": return closed ? only(as !== null, "closed") : only(!free && endsAs(who, demand) !== null);
+      case "close": return closed ? only(as !== null, "closed") : only(!free && (endsAs(who, demand) !== null || (demand.owes === "person" && who.self !== undefined && as === "own")));
       case "cancel": return only(as === "operator" || (as === "own" && web) || (free && leads(who, demand.unit)), closed ? "closed" : null);
       case "reopen": return only(as !== null || named(who, demand) || (free && leads(who, demand.unit)), closed || demand.status === "stalled" ? null : "open");
       case "undo": {
@@ -172,7 +182,10 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
     const woken = view.atScreen(who) !== undefined && checkAt === undefined && demand.owner !== null;
     if (isFollowed(patch.status ?? demand.status) && (demand.owner !== null || checkAt !== undefined)) patch.nextCheckAt = woken ? now() : later(checkAt);
     entered(who, demand);
-    return kept(who, demand, write.change(demand, patch, "updated", actorOf(who), woken && patch.nextCheckAt !== undefined ? "edited" : undefined));
+    const next = kept(who, demand, write.change(demand, patch, "updated", actorOf(who), woken && patch.nextCheckAt !== undefined ? "edited" : undefined));
+    // A name or a hurry says nothing of what is left to do.
+    if (need !== undefined || owes !== undefined || checkAt !== undefined || dueAt != null) write.declare(next);
+    return next;
   }
 
   function assign(who: DemandAsker, demand: Demand, to: string): Demand {
@@ -218,7 +231,7 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
   }
 
   function end(who: DemandAsker, demand: Demand, evidence = ""): Demand {
-    const as = endsAs(who, demand)!, patch = close(demand, as, redactSecretsInText(evidence.trim()));
+    const as = endsAs(who, demand) ?? (saidDone(who, demand, evidence) ? "person" : refuse("not-yours")), patch = close(demand, as, redactSecretsInText(evidence.trim()));
     if ("refused" in patch) return refuse(patch.refused);
     entered(who, demand);
     // The person who owes it saying so is what confirms it.
@@ -244,11 +257,19 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
     return write.change(demand, before ? Object.fromEntries(KEPT.map((key) => [key, before[key]])) as DemandPatch : { status: "cancelled", reason: null, nextCheckAt: null }, "undone", by);
   }
 
+  function same(who: DemandAsker, demand: Demand): Demand {
+    if (who.self === undefined || who.thread === undefined || role(who, demand) !== "own") return refuse("not-yours");
+    if (isClosed(demand.status)) return refuse("closed");
+    const joined = write.join(who.thread, demand);
+    return typeof joined === "string" ? refuse(joined) : joined;
+  }
+
   function run(who: DemandAsker, command: DemandCommand): Demand {
     if (command.do === "create") return create(who, command);
     const demand = demands.get(command.id);
     if (!demand || view.seen(who, demand) === null) return refuse("missing");
     if (command.version !== undefined && command.version !== demand.version) refuse("changed");
+    if (command.do === "same") return same(who, demand);
     const no = against(who, demand, command.do);
     if (no) refuse(no);
     const done = (() => {

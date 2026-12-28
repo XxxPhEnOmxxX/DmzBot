@@ -36,7 +36,7 @@ function world() {
     askersOf: () => askers, outside: (threadId) => threadId === "t-api", waits: (_bot, threadId) => waiting.has(threadId), mainOf: () => "t-main",
     readAcross: (threadId) => { marks.push(threadId); }, inherit: (from, to) => { marks.push(`${from} > ${to}`); },
   });
-  const said = (threadId: string) => front.part("b", threadId, "g").text;
+  const said = (threadId: string) => front.parts("b", threadId, "g").find(({ id }) => id === "lines-now")?.text ?? "";
   const tool = async (threadId: string, body: object) => {
     let status = 0;
     await front.internal({ botId: "b", threadId, generation: "g", active: () => true, readBody: async () => body })({ method: "POST", path: "/api/internal/line-act", url: new URL("http://x/api/internal/line-act"), res: {}, json: (_res: unknown, code: number) => { status = code; } } as never);
@@ -120,6 +120,43 @@ it("takes what the turn read of outside along with what it tells another line", 
   operators.add("person:p_ana");
   expect(await tool("t-main", { action: "guide", line, text: "Go" })).toBe(200);
   expect(marks).toEqual(["t-main > t-item"]);
+});
+
+it("puts what is open first, tells no session twice, and hands demands to whoever each turn is for", async () => {
+  const { front, said, operators, tasks, turn, registry } = world(), asked: unknown[] = [];
+  tasks.push({ threadId: "t-event", createdAt: 1, openedBy: { botId: "b", name: "Bee", at: 1, kind: "work" } });
+  registry.startSession({ bot: "b", origin: "item", source: "", ref: null }, "t-event");
+  operators.add("person:p_ana").add("bot:helper");
+  expect(said("t-main")).toMatch(/ item: working/);
+  let rows = 1;
+  front.withDemands({
+    demandBoard: (who) => { asked.push(who); return { text: "\n\nOPEN", rows, threads: new Set(["t-item"]) }; },
+    internal: ({ who }) => async ({ json, res }) => { asked.push(who); return json(res, 200, {}); }, crosses: (_who, id) => id === "far",
+  });
+  expect(said("t-main")).toMatch(/^\n\nOPEN/);
+  expect(said("t-main"), "its demand stands for it").not.toContain(" item: working");
+  expect(asked[0]).toEqual({ person: "p_ana", thread: "t-main", self: "b" });
+  asked.length = 0;
+  for (const [thread, open] of [["t-event", true], ["t-hall", true], ["t-link", true], ["t-work", false], ["t-api", false]] as const) expect([thread, said(thread).includes("OPEN")]).toEqual([thread, open]);
+  expect(asked).toEqual([{ person: "p_ana", thread: "t-event", self: "b" }, { person: "p_ana", thread: "t-hall", self: "b" }, { bot: "helper", thread: "t-link", self: "b" }]);
+
+  const call = (threadId: string) => front.internal({ botId: "b", threadId, generation: "g", active: () => true, readBody: async () => ({}) })({ method: "POST", path: "/api/internal/demands", url: new URL("http://x/api/internal/demands"), res: {}, json: () => {} } as never);
+  asked.length = 0;
+  await call("t-api");
+  await call("t-main");
+  expect(asked, "a stranger's call into a person's conversation is not of their line").toEqual([null, { person: "p_ana", thread: "t-main", self: "b" }]);
+
+  const elsewhere = (body: Record<string, unknown>) => front.demandElsewhere({ botId: "b", threadId: "t-main", generation: "g" }, body);
+  expect([{ action: "update", id: " far " }, { action: "link", to: "far" }].map(elsewhere)).toEqual([true, true]);
+  expect([{ action: "read", id: "far" }, { action: "update" }, { action: "assign", id: "near", to: "far" }].map(elsewhere)).toEqual([false, false, false]);
+
+  rows = 30;
+  expect(said("t-main").match(/^- /gm)).toBeNull();
+  const ids = front.parts("b", "t-main", "g").map(({ id }) => id);
+  expect(ids).toEqual(["keeps-open", "lines-now"]);
+  turn(false);
+  expect(front.parts("b", "t-main", "g")).toEqual([]);
+  expect(front.demandElsewhere({ botId: "b", threadId: "t-main", generation: "g" }, { action: "update", id: "far" })).toBe(false);
 });
 
 it("says beforehand that files do not go where its answer does, when the link does not let them", () => {
