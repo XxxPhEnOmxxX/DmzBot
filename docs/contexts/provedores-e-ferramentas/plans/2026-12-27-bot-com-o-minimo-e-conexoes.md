@@ -39,7 +39,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 | T3 | Campo, ADR, ajudante dos testes e censo | — | — |
 | T4 | Função única, catraca e ensaio da virada | T3 | idx |
 | T5 | Cópia, `neverWiderThan`, auditoria e recorte | T3; piso do gerente na `main` | — |
-| T6 | Capacidade vale no turno seguinte | T2, com o número visto pelo Chefe | idx |
+| T6 | Capacidade vale no turno seguinte | T2 (aprovada) | idx |
 | **Entrega B, conectar** | | | |
 | T7 | `connect_bot` e `disconnect_bot` | T4, T5 | srv loc |
 | T8 | Criar com conexões e registro do que falta | T7 | loc |
@@ -64,7 +64,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 ### T1 — Codex sem terminal
 
 - **Arquivos:** `server/drivers/codex-guest.ts`, `server/drivers/codex.ts`, `server/contracts.ts`, `server/tool-groups.ts` e testes ao lado.
-- **Produz:** o driver declara `removableBuiltIns: readonly CapabilityId[]` (Claude: as de hoje; Codex: `files` e `web`, se a prova passar; demais: nenhuma), e `offOnEngine` passa a lê-la no lugar do nome do motor. O turno recebe só o corte: os argumentos de `GUEST_CONFINED_CODEX_ARGS` separados em terminal e web, sem `guestConfined`.
+- **Produz:** o driver declara `removableBuiltIns: readonly CapabilityId[]` (Claude: as de hoje; Codex: `files` e `web`, se a prova passar; demais: nenhuma), e `offOnEngine` passa a lê-la no lugar do nome do motor. A declaração é uma tabela por motor em `shared/capabilities.ts` (`leavesOut`), porque a tela também a lê. O turno recebe só o corte, em ids de capacidade: os argumentos de `GUEST_CONFINED_CODEX_ARGS` separados em terminal e web, sem `guestConfined`.
 - **Teste vermelho, com o servidor falso do Codex:** com `files` fora, os argumentos do terminal vão e os da web não, e o inverso; o nível de aprovação e a escrita na pasta ficam como sem o corte; turno de visitante segue idêntico ao de hoje; motor sem declaração não perde nada e é dito “vem com o motor”.
 - **Prova real, uma vez:** um turno comum com o terminal fora usa uma ferramenta do DmzBot e um servidor MCP, responde, não abre cartão e não executa comando. A conta do Codex é do usuário, que autorizou a prova em 2026-12-28, com ele presente: o Chefe marca a hora e avisa. Até lá, só o servidor falso. **Sem prova, ou se ela falhar, o Codex não declara nada** e a mudança segue.
 
@@ -101,7 +101,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 - **Arquivos:** `server/host/conversation-capabilities.ts` e teste, `server/index.ts`, charter de Provedores.
 - **Como:** o recorte guardado por conversa passa a acompanhar o que mudou *no bot* e continua a esperar pelo que mudou *no perfil*. O arquivo guarda, por conversa, os dois separados. O recorte é lido quando o turno parte, então várias mudanças dão uma releitura só.
 - **Teste vermelho:** ligar e desligar entre dois turnos vale no segundo, na mesma conversa e com as mensagens inteiras; mudar durante um turno não o altera; três mudanças recomeçam a sessão uma vez; mudar o perfil continua a esperar uma hora ou sessão nova; ramo de conversa e sala, idem; memória segue valendo na hora; nada é pedido ao motor só para refazer o cache.
-- **Condição:** o Chefe viu os números da T2. Se ele revir a P4, este passo muda antes do código.
+- **Aprovada pelo Chefe em 2026-12-28, com os números da T2 e duas condições.** (a) O custo é por conversa aberta: cada uma só relê quando tiver o próximo turno, nunca todas de uma vez nem sem pedido, com teste num bot de várias conversas. (b) O cartão (T10) e a prévia (T7) dizem “a próxima mensagem pode demorar alguns segundos a mais”.
 
 ## Entrega B — conectar
 
