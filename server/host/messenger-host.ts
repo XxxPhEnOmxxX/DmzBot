@@ -1,6 +1,7 @@
 // The messengers of the server put together (ADR 0035): the registry and the links in identity.db, what waits in
 // messengers.db, the connections, the way in and the only way out. Without a readable messengers.db the module stays
 // shut, says why, and the rest of the server works.
+import type { OutsideSource } from "../turn-taint.ts";
 import { basename } from "node:path";
 
 import { atLeast, type BotAccessLevel } from "../../shared/bot-access.ts";
@@ -8,7 +9,7 @@ import { botOwner } from "../../shared/bot-owner.ts";
 import { DEFAULT_IDLE_HOURS, type IdleHours } from "../../shared/idle-hours.ts";
 import { deleteAttachments, openStoredFile } from "../attachments.ts";
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
-import { messengerKeyOf } from "../messenger-lines.ts";
+import { cameByMessenger, messengerKeyOf } from "../messenger-lines.ts";
 import { channelNamed } from "../identity/messengers.ts";
 import type { IdentityServices, ServerIdentity } from "../identity/service.ts";
 import { permissionGaps } from "../messengers/abilities.ts";
@@ -26,6 +27,7 @@ import { createInvites, giveConversation, serviceOf } from "../messengers/invite
 import { createMedia } from "../messengers/media.ts";
 import { createNotices } from "../messengers/notices.ts";
 import { createOutbox } from "../messengers/outbox.ts";
+import { createOwners } from "../messengers/owner.ts";
 import { heldBy } from "../messengers/operations.ts";
 import { driverOf, kinds } from "../messengers/registry.ts";
 import { signatureOf } from "../messengers/sign.ts";
@@ -34,6 +36,7 @@ import { createTrace } from "../messengers/trace.ts";
 import { personKeyOf } from "../person-key.ts";
 import { PASS, type RouteHandler } from "../routes/pass.ts";
 import { createMessengerRoutes, type MessengerRouteDeps } from "../routes/messengers.ts";
+import { createInternalMessengerRoutes, type MessengerTurn } from "../routes/internal-messenger.ts";
 import { createMyMessengersRoutes } from "../routes/my-messengers.ts";
 import { isStopCommand } from "../room-holds.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
@@ -54,6 +57,7 @@ import { createMessengerOutage } from "./messenger-outage.ts";
 import { createMessengerOperator } from "./messenger-operator.ts";
 import { createMessengerPerson } from "./messenger-person.ts";
 import { createMessengerReply, type SettledReply } from "./messenger-reply.ts";
+import { createMessengerTransfer, type MessengerTransfer, type MessengerTransferDeps, type Transferred } from "./messenger-transfer.ts";
 import type { PersonInbox } from "./person-inbox.ts";
 import type { StudioHostDeps } from "./studio-host.ts";
 import type { TurnRecords } from "./turn-actor.ts";
@@ -61,7 +65,7 @@ import type { TurnRecords } from "./turn-actor.ts";
 export interface MessengerHostDeps {
   dataDir: string;
   identity: Pick<ServerIdentity, "people" | "messengers" | "messengerPeople" | "serverName" | "recordAudit" | "org"> & Pick<IdentityServices, "sensitive">;
-  store: Pick<Store, "bot" | "bots" | "messagesFor" | "activePath" | "appendMessage" | "botByThread" | "onChange"> & MessengerContactDeps["store"];
+  store: Pick<Store, "bot" | "bots" | "messagesFor" | "activePath" | "appendMessage" | "patchMessage" | "botByThread" | "onChange"> & MessengerContactDeps["store"];
   lines: MessengerContactDeps["lines"];
   authority: Pick<AutomationAuthority, "register" | "check" | "blocked">;
   /** Stops and ends a session of work (host/line-front.ts). */
@@ -70,6 +74,13 @@ export interface MessengerHostDeps {
   busy: MessengerContactDeps["busy"];
   dropFiles: MessengerContactDeps["dropFiles"];
   deleteTasks: MessengerContactDeps["deleteTasks"];
+  passedOn: MessengerContactDeps["passedOn"];
+  takeQueued<T>(botId: string, threadId: string, pick: (item: { sendId?: string; text: string }) => T | null): T[];
+  heldBy: MessengerTransferDeps["heldBy"];
+  giveBack: MessengerTransferDeps["giveBack"];
+  readOf: MessengerTransferDeps["readOf"];
+  /** Whether the first bot may tell the second what it knows: the rule of who reads whom between bots. */
+  tells(from: string, to: string): boolean;
   /** Whether "stop" typed there stops work, as on the web (host/person-stop.ts). */
   stoppable(botId: string, threadId: string): boolean;
   seesBot: MessengerRouteDeps["seesBot"];
@@ -80,7 +91,7 @@ export interface MessengerHostDeps {
   conversation(key: string, bot: BotRecord): string | null;
   send(input: DirectSendInput): Promise<DirectSendReceipt>;
   queued(botId: string, threadId: string, sendId: string): unknown;
-  markRead(threadId: string, source: { kind: "messenger" }): void;
+  markRead(threadId: string, source: OutsideSource): void;
   inbox(): Pick<PersonInbox, "deliver" | "tellOnce" | "over">;
   personLanguage(key: string | undefined): string | undefined;
   threadLanguage(threadId: string): string | undefined;
@@ -107,6 +118,13 @@ export interface MessengerHost {
   operatorWrote(botId: string, threadId: string, message: Message): void;
   /** An operator ended the session of this conversation. */
   sessionEnded(threadId: string): void;
+  /** The messenger tool, for one turn, and which conversations list it. */
+  tool(turn: MessengerTurn): RouteHandler;
+  listsTool(threadId: string): boolean;
+  /** An operator passes on who writes in one of these conversations, the last that a messenger's came in. */
+  transfer(person: string, botId: string, threads: readonly string[], to: string, summary?: boolean): Transferred;
+  /** The answer to a question of a transfer; null when the card is none. */
+  passAnswered: MessengerTransfer["answered"];
   /** For the turns of outside contacts (turn-actor.ts, mandate.ts): whose they are, and what they may do. */
   contactOf: NonNullable<TurnRecords["contactOf"]>;
   /** Where answers go out by a messenger (host/line-front.ts), one for each kind of connection. */
@@ -147,7 +165,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   try { db = openMessengers(deps.dataDir); }
   catch (error) {
     console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
-    return { routes: NOT_WORKING, start() {}, async stop() {}, turnSettled() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {},
+    return { routes: NOT_WORKING, start() {}, async stop() {}, turnSettled() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, tool: () => async () => PASS, listsTool: () => false, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
       ways: { routes: ROUTES, cameBy: () => null, files: () => false }, contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), quiet: { waits: ({ origin }) => origin === "contact", idleHours }, responsible: () => undefined, standing: () => undefined };
   }
 
@@ -174,8 +192,8 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     give: giveConversation(db),
   });
   const strangers = createMessengerMandate({ messengers, authority: deps.authority, db: db.db });
-  const contacts = createMessengerContact({ db: db.db, store, lines: deps.lines, endSession: deps.endSession, busy: deps.busy, dropFiles: deps.dropFiles, deleteTasks: deps.deleteTasks, channelName: (channel) => messengers.channel(channel)?.name ?? null });
-  const personOf = accounts.speaks, trace = createTrace(db);
+  const contacts = createMessengerContact({ db: db.db, store, lines: deps.lines, endSession: deps.endSession, busy: deps.busy, dropFiles: deps.dropFiles, deleteTasks: deps.deleteTasks, passedOn: deps.passedOn, channelName: (channel) => messengers.channel(channel)?.name ?? null });
+  const personOf = accounts.speaks, trace = createTrace(db), owners = createOwners(db);
   const outage = createMessengerOutage({ inbox: deps.inbox, channels: messengers, language: deps.personLanguage });
   const blocks = createBlocks(db, (id) => {
     const channel = messengers.channel(id);
@@ -206,10 +224,15 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     store, send: deps.send, queued: (botId, threadId, sendId) => Boolean(deps.queued(botId, threadId, sendId)), answeredLine: trace.lineOf,
     person(key) { const found = people.byKey(key); return found?.state === "active" ? { name: found.name, email: found.email } : null; },
     conversation(key, botId) { const bot = store.bot(botId); return bot ? deps.conversation(key, bot) : null; },
+    inheritRead: (threadId, sources) => { for (const source of sources) deps.markRead(threadId, source); },
     readOutside: (threadId) => deps.markRead(threadId, { kind: "messenger" }),
-    contact({ channel, bot, link, who }) {
+    nameOf, result: (by, bot, text) => contacts.result(nameOf(by) ?? "", deps.tells(by, bot) ? text : null),
+    contact({ channel, bot, link, who, messages }) {
       const by = "contact" in who && strangers.takes(link) ? strangers.responsible(link) : null;
       if (by === null || !("contact" in who)) return null;
+      const passed = messages.find((message) => message.passed?.what === "message")?.passed;
+      // Done already, unless the server stopped between the two.
+      if (passed) contacts.handOver(channel, who.contact, passed.by, bot, { bot: passed.by });
       const threadId = contacts.contactThread(channel, bot, who.contact), email = people.byKey(by)?.email;
       return { threadId, trigger: { kind: "routine", label: messengers.channel(channel)?.name, ...(email ? { email } : {}) }, framed: (text) => contacts.framed(threadId, channel, text) };
     },
@@ -232,6 +255,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const invites = createInvites({ store: db, people: accounts });
   const intake = createIntake({
     store: db, blocks, service, personOf, brought: invites.brought, waitsForYes: accounts.waitsForYes, askAgain: accounts.askAgain, deliver, notice: notices.say, unwanted: media.drop, meant,
+    untold: (bot, channel) => identity.recordAudit({ actor: "system", event: "agents.messenger-result-untold", details: { ...channelNamed(messengers.channel(channel) ?? { id: channel, name: "" }), bot: nameOf(bot) ?? bot, botId: bot } }),
     ended: (channel, contact) => contacts.end(channel, contact, null),
     attends(conversation, personId, text) {
       if (personId !== null) deps.ensureOwn(personKeyOf(personId));
@@ -246,9 +270,29 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     bannedSessionEnded: (id) => identity.recordAudit({ actor: "system", event: "agents.messenger-banned", details: channelNamed(messengers.channel(id) ?? { id, name: "" }) }),
   });
   const reply = createMessengerReply({
-    store, conversationOf: trace.conversationOf, personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, saidSince: trace.saidSince, enqueue: outbox.enqueue, say: notices.work,
+    store, conversationOf: trace.conversationOf, personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, saidSince: trace.saidSince, enqueue: outbox.enqueue, say: notices.work, ownerOf: owners.ownerOf,
+    finished(conversation, key, bot, text) { owners.finished(conversation, key, bot, text); intake.wake(conversation); },
     file(path) { const ref = basename(path), found = openStoredFile(ref); return found && { ref, bytes: found.size }; },
   });
+  const transfers = createMessengerTransfer({
+    owners, conversationOf: trace.conversationOf, placeOf: trace.placeOf, messengers, attends, takesStrangers: strangers.takes, nameOf, personId: idOf, store, contacts,
+    personal: (bot) => store.bot(bot)?.defaultBot?.person !== undefined, heldBy: deps.heldBy, giveBack: deps.giveBack, readOf: deps.readOf, wake: (conversation) => intake.wake(conversation), language: languageOf,
+    takeQueued: (bot, threadId) => deps.takeQueued(bot, threadId, ({ sendId, text }) => { const key = messengerKeyOf(sendId); return key === null ? null : { key, text }; }),
+    putOnRecord: (by, channel, from, to) => identity.recordAudit({
+      actor: "person" in by ? idOf(by.person) ?? "system" : "system", event: "agents.messenger-transferred",
+      details: { ...channelNamed(messengers.channel(channel) ?? { id: channel, name: "" }), bot: nameOf(from) ?? from, botId: from, to: nameOf(to) ?? to, toId: to },
+    }),
+  });
+  /** Contacts who asked a bot for no more, whose session ends once the turn that heard it does. */
+  const ending = new Map<string, { channel: string; contact: string }>();
+  function stopMessages(threadId: string, botId: string): boolean {
+    const from = transfers.answering(threadId, botId), place = from && trace.placeOf(from.conversation);
+    if (!from || !place) return false;
+    // As if they had typed it, so what answers that message does not leave but for the server's own word.
+    if (blocks.block(place.channel, place.contact, "asked", null, trace.receivedAt(from.key) ?? undefined)) notices.say(from.conversation, "stopped");
+    if (contacts.has(threadId)) ending.set(threadId, place);
+    return true;
+  }
   const outside = createContacts({
     store: db, blocks, unwanted: media.drop, end: (channel, contact, by) => contacts.end(channel, contact, personKeyOf(by)), erase: (channel, ref, by) => contacts.erase(channel, ref, personKeyOf(by)),
     record: (actor, event, id) => identity.recordAudit({ actor, event, details: channelNamed(messengers.channel(id) ?? { id, name: "" }) }),
@@ -304,6 +348,9 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     turnSettled(turn) {
       try { reply.turnSettled(turn); }
       catch (error) { console.error(`messengers: an answer was not handed over (${error instanceof Error ? error.name : "unknown"})`); }
+      const over = ending.get(turn.threadId);
+      if (!over || !ending.delete(turn.threadId)) return;
+      setImmediate(() => { contacts.end(over.channel, over.contact, null).catch((error: unknown) => console.error(`messengers: a session did not end (${error instanceof Error ? error.name : "unknown"})`)); });
     },
     noteLanded(turn, note) {
       try { reply.noteLanded(turn, note); }
@@ -315,6 +362,17 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     },
     operatorWrote: createMessengerOperator({ store, conversationOf: trace.conversationOf, personId: idOf, contact: contacts.has, enqueue: outbox.enqueue, language: languageOf }),
     sessionEnded: contacts.settle,
+    tool: createInternalMessengerRoutes({ transfer: transfers.transfer, stop: stopMessages }),
+    listsTool: (threadId) => contacts.has(threadId) || (store.botByThread(threadId) !== undefined && store.messagesFor(threadId).some(cameByMessenger)),
+    transfer(person, bot, threads, to, summary) {
+      let done: Transferred = { ok: false, why: "not-here" };
+      for (const thread of threads) {
+        done = transfers.transfer({ thread, bot, to, by: { person }, ...(summary === undefined ? {} : { summary }) });
+        if (done.ok || done.why !== "not-here") break;
+      }
+      return done;
+    },
+    passAnswered: transfers.answered,
     contactOf(threadId) {
       if (!contacts.has(threadId)) return undefined;
       const at = contacts.of(threadId), link = at && messengers.linkFor(at.channel, at.bot);

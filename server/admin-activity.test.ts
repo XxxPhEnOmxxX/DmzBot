@@ -266,6 +266,11 @@ it("records what a bot goes without, its profile and its exceptions", () => {
     before: { toolsOff: ["voice"], toolsOn: null, capabilityProfile: null, memoryEnabled: null }, after: { toolsOff: ["pages"], toolsOn: ["setup"], capabilityProfile: "chief", memoryEnabled: false } })]);
 });
 
+it("records what is connected to a bot and what is taken off it", () => {
+  const before = botAuditSnapshot({ id: "b", connections: ["web", "data"] }), after = botAuditSnapshot({ id: "b", connections: ["web", "browser"] });
+  expect(botChangeRows({ id: "b" }, before, after)).toEqual([expect.objectContaining({ action: "bot.update", changed: ["connections"], before: { connections: ["web", "data"] }, after: { connections: ["web", "browser"] } })]);
+});
+
 it("records explicit tool selection and connected-app permission changes", () => {
   const before = botAuditSnapshot({ id: "b" });
   const after = botAuditSnapshot({ id: "b", toolScope: { allow: ["native:read"] }, connectorScopes: { apps: { gmail: "read" } }, connectorTools: { gmail: { tools: ["GMAIL_FETCH_EMAILS"] } } });
