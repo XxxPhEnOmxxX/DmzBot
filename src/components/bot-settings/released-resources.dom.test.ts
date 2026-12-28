@@ -9,14 +9,14 @@ import type { Bot } from "@/state/store";
 
 const fixture = vi.hoisted(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  return { api: vi.fn(), dispatch: vi.fn(), admin: false, patch: vi.fn(), apps: {} as unknown };
+  return { api: vi.fn(), dispatch: vi.fn(), admin: false, patch: vi.fn(), apps: {} as unknown, mcpDown: false };
 });
 vi.mock("@/state/store", () => ({ api: fixture.api }));
 vi.mock("@/state/store-select", () => ({ sameFields: Object.is, useStoreDispatch: () => fixture.dispatch, useStoreSelector: () => undefined }));
 vi.mock("@/lib/use-permission", () => ({ useCan: () => fixture.admin }));
 vi.mock("@/lib/mcp-servers", async (original) => ({
   ...await original<typeof import("@/lib/mcp-servers")>(),
-  useMcpServers: () => ({ servers: [{ name: "crm", enabled: true }, { name: "notes", enabled: true }, { name: "mine", enabled: true, bot: "scout" }], error: false, refresh: vi.fn() }),
+  useMcpServers: () => fixture.mcpDown ? { servers: null, error: true, refresh: vi.fn() } : ({ servers: [{ name: "crm", enabled: true }, { name: "notes", enabled: true }, { name: "mine", enabled: true, bot: "scout" }], error: false, refresh: vi.fn() }),
 }));
 vi.mock("./BotEditorContext", () => ({ useBotEditor: () => ({ draft: false }) }));
 vi.mock("./bot-capabilities", async (original) => ({ ...await original<typeof import("./bot-capabilities")>(), useBotCapabilities: () => ({ answer: "loading", load: vi.fn() }) }));
@@ -45,6 +45,7 @@ beforeEach(() => {
   setLocale("en");
   resetGrants();
   fixture.admin = false;
+  fixture.mcpDown = false;
   answer = { mcp: [{ name: "crm", released: true }, { name: "notes", released: false }, { name: "mine", released: false }], apps: [] };
   fixture.api.mockReset().mockImplementation(async (path: string) => {
     if (path === "/api/bots/scout/resources") return answer;
@@ -57,6 +58,16 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+});
+
+it("says a person does not manage the servers instead of a failure to read them, which stays for who does", async () => {
+  fixture.mcpDown = true;
+  await mount();
+  expect(host.textContent).toContain("You don't manage this organization's apps");
+  expect(host.querySelector('[role="alert"]')).toBeNull();
+  fixture.admin = true;
+  await mount();
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not refresh MCP servers");
 });
 
 describe("a bot's MCP servers", () => {
