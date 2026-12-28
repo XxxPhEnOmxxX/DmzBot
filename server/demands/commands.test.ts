@@ -237,6 +237,7 @@ describe("answering and ending", () => {
       expect([kinds(fx, id).at(-1)![0], fx.life.why(id)]).toEqual(["reopened", "resumed"]);
     }
     expect(fx.runDemand({ person: ANA }, { do: "reopen", id: closed.id })).toEqual({ ok: false, refused: "open" });
+    expect(fx.runDemand({ person: ANA }, { do: "reopen", id: fx.add("ana", { status: "transferred", nextCheckAt: null }).id }), "another bot has it now").toEqual({ ok: false, refused: "closed" });
     expect(ok(fx.runDemand({ person: HEAD }, { do: "reopen", id: fx.add(null, { status: "cancelled", nextCheckAt: null }).id }))).toMatchObject({ status: "unassigned", owner: null, nextCheckAt: 1_000 });
   });
 });

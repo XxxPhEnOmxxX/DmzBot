@@ -1,0 +1,46 @@
+import { expect, it, vi } from "vitest";
+
+import type { Transferred } from "../host/messenger-transfer.ts";
+import { callRoute } from "./call-route.ts";
+import { createInternalMessengerRoutes } from "./internal-messenger.ts";
+
+function world(result: Transferred = { ok: true, to: "Stock" }) {
+  const transfer = vi.fn((_ask: unknown) => result), stop = vi.fn((_thread: string, _bot: string) => true);
+  let active = true;
+  const post = (body: unknown, method = "POST", path = "/api/internal/messenger") => callRoute(createInternalMessengerRoutes({ transfer, stop })({ botId: "sales", threadId: "t", active: () => active, readBody: async () => body }), { method, path, auth: { kind: "turn" } as never });
+  return { transfer, stop, post, over: () => { active = false; } };
+}
+
+it("passes the conversation of the turn on, as its bot, whatever else the call says", async () => {
+  const { post, transfer } = world();
+  expect(await post({ action: "transfer", to: "Stock" })).toMatchObject({ status: 200, body: { text: expect.stringContaining("Stock") } });
+  expect(transfer).toHaveBeenCalledWith({ thread: "t", bot: "sales", to: "Stock", by: { bot: "sales" } });
+  for (const body of [{ action: "transfer", to: "Stock", summary: true }, { action: "transfer" }, { action: "x" }, null]) expect((await post(body)).status, JSON.stringify(body)).toBe(400);
+  expect(transfer).toHaveBeenCalledTimes(1);
+});
+
+it("tells the bot why not, and to whom it could", async () => {
+  const said = async (result: Transferred) => { const { status, body } = await world(result).post({ action: "transfer", to: "x" }); return [status, (body as { error?: string; text?: string }).error ?? (body as { text: string }).text]; };
+  expect(await said({ ok: false, why: "no-bot", others: ["Stock", "Billing"] })).toEqual([409, expect.stringContaining("Stock, Billing")]);
+  expect(await said({ ok: false, why: "no-bot", others: [] })).toEqual([409, expect.stringContaining("no other bot")]);
+  for (const why of ["not-here", "not-owner", "back-and-forth"] as const) expect((await said({ ok: false, why }))[0], why).toBe(409);
+  expect((await said({ ok: false, why: "taken", by: "p_lia" }))[1], "no name of whoever has it").not.toContain("p_lia");
+  expect(await said({ ok: true, asked: true })).toEqual([200, expect.stringContaining("asked")]);
+});
+
+it("stops the messages of this conversation alone", async () => {
+  const { post, stop } = world();
+  expect((await post({ action: "stop_messages" })).status).toBe(200);
+  expect(stop).toHaveBeenCalledWith("t", "sales");
+  stop.mockReturnValue(false);
+  expect((await post({ action: "stop_messages" })).status).toBe(409);
+  expect((await post({ action: "stop_messages", to: "Rui" })).status).toBe(400);
+});
+
+it("does nothing for a turn that is over, and is no other route", async () => {
+  const { post, transfer, over } = world();
+  expect((await post({}, "GET")).status).toBe(405);
+  over();
+  expect((await post({ action: "transfer", to: "Stock" })).status).toBe(401);
+  expect(transfer).not.toHaveBeenCalled();
+});

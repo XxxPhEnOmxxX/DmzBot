@@ -2,6 +2,7 @@
 // forgotten (ADR 0035). What a connection hands over is delivered once, also when the server stops halfway.
 // Security invariants: who writes and who answers are asked again at each delivery; a code or an invitation never
 // reaches a bot; the log never has content, an id or a name.
+import type { OutsideSource } from "../turn-taint.ts";
 import type { Attend } from "./attend.ts";
 import { type Blocks, wishOf } from "./blocks.ts";
 import type { MessengerDb } from "./db.ts";
@@ -10,6 +11,10 @@ import { isWritten, keepsOf, keptOf, type Standing, type Written } from "./group
 import type { Brought } from "./invites.ts";
 import { shownName } from "./sender.ts";
 import { createWho, type Who } from "./who.ts";
+
+/** What another bot had, in a conversation it passed on. "message": what they wrote and it left for the other to answer, with
+ * a summary of that conversation when there is one. "result": what it finished since, for whoever answers them now. */
+export interface PassedOn { what: "message" | "result"; by: string; text: string; summary?: string; /** What that conversation had read of outside, or of another line: the marks go where its words go (turn-taint.ts). */ read?: OutsideSource[] }
 
 export interface ReceivedMessage {
   /** The same at every delivery of this message, and no other's. */
@@ -23,6 +28,8 @@ export interface ReceivedMessage {
   forwarded: boolean;
   /** Written while the channel was away. */
   missed: boolean;
+  /** It comes from the bot that had the conversation (owner.ts), and not from the service. */
+  passed?: PassedOn;
 }
 
 /** One turn's worth: what `messages` say goes together. */
@@ -69,6 +76,8 @@ export interface IntakeDeps {
   meant?(conversation: string, owner: string | null, person: string, text: string): "answer" | "work" | null;
   /** Whether a bot was let into a group, and what it reads there. Without it none was. */
   groups?: { standing(conversation: string): Standing | null };
+  /** What this bot finished was told to nobody, since they asked for no more or an admin blocked them. */
+  untold?(bot: string, channel: string): void;
   /** These messages will not be delivered: what was fetched for them can go. Said before they are forgotten. */
   unwanted?(conversation: string, keys: readonly string[]): void;
   log?(line: string): void;
@@ -81,7 +90,7 @@ const PER_MINUTE = 20;
 const SETTLE_MS = 1_500, SETTLE_MAX_MS = 30_000;
 const RETRY_MS = 1_000, RETRY_MAX_MS = 5 * MINUTE;
 
-interface Row { number: number; ref: string; batch: number | null; receivedAt: number; news: Written; missed: boolean }
+interface Row { number: number; ref: string; batch: number | null; receivedAt: number; news: Written; missed: boolean; passed?: PassedOn }
 interface Entry { rows: Row[]; first: Row; text?: string; gone: boolean }
 type Next = { is: "none" } | { is: "wait"; ms: number } | { is: "ready"; entries: Entry[] };
 
@@ -126,8 +135,8 @@ export function createIntake(deps: IntakeDeps) {
     return db.prepare("SELECT number, ref, batch, received_at, sealed FROM inbox WHERE conversation = ? AND sealed IS NOT NULL ORDER BY number").all(conversation).flatMap((one) => {
       const number = Number(one.number), opened = store.open("incoming", row(number), one.sealed as Uint8Array);
       if (!opened) return [];
-      const { missed, ...news } = JSON.parse(opened.toString("utf8")) as Written & { missed: boolean };
-      return [{ number, ref: String(one.ref), batch: one.batch === null ? null : Number(one.batch), receivedAt: Number(one.received_at), news: news as Written, missed }];
+      const { missed, passed, ...news } = JSON.parse(opened.toString("utf8")) as Written & { missed: boolean; passed?: PassedOn };
+      return [{ number, ref: String(one.ref), batch: one.batch === null ? null : Number(one.batch), receivedAt: Number(one.received_at), news: news as Written, missed, ...(passed ? { passed } : {}) }];
     });
   }
 
@@ -170,7 +179,10 @@ export function createIntake(deps: IntakeDeps) {
       held.add(conversation);
       return { is: "wait", ms: recent[0]! + MINUTE - now };
     }
-    const entries = entriesOf(conversation, rows);
+    const all = entriesOf(conversation, rows), alone = all.findIndex((entry) => entry.first.passed !== undefined);
+    // What another bot passed on is a turn's worth by itself.
+    if (alone === 0) return { is: "ready", entries: [all[0]!] };
+    const entries = alone < 0 ? all : all.slice(0, alone);
     if (held.delete(conversation)) return { is: "ready", entries };
     const lead = entries[0]!, album = lead.first.news.is === "message" ? lead.first.news.album : undefined;
     if (album === undefined && !lead.first.missed) return { is: "ready", entries: [lead] };
@@ -182,7 +194,7 @@ export function createIntake(deps: IntakeDeps) {
     }
     const last = Math.max(...together.map(({ first: { receivedAt } }) => receivedAt));
     // Whatever follows says that the group is whole.
-    const whole = together.length < entries.length || now - last >= SETTLE_MS || now - lead.first.receivedAt >= SETTLE_MAX_MS;
+    const whole = together.length < all.length || now - last >= SETTLE_MS || now - lead.first.receivedAt >= SETTLE_MAX_MS;
     return whole ? { is: "ready", entries: together } : { is: "wait", ms: last + SETTLE_MS - now };
   }
 
@@ -191,7 +203,7 @@ export function createIntake(deps: IntakeDeps) {
     return {
       key: first.ref, at: news.at, ...(text === undefined ? {} : { text }), ...(news.media?.length ? { media: news.media } : {}),
       ...(news.replyTo === undefined ? {} : { replyTo: keyOf(conversation, news.replyTo) }), ...(news.choice === undefined ? {} : { choice: news.choice }),
-      forwarded: news.forwarded, missed: first.missed,
+      forwarded: news.forwarded, missed: first.missed, ...(first.passed ? { passed: first.passed } : {}),
     };
   };
 
@@ -231,7 +243,8 @@ export function createIntake(deps: IntakeDeps) {
     const at = { channel, contact, owner: place.owner as string | null };
     let sender = entries[0]!.first.news.from;
     if (blocks.standing(channel, contact).admin) {
-      for (const entry of entries) if (!entry.gone) await wished(conversation, at, entry);
+      for (const { first: { passed } } of entries) if (passed?.what === "result") deps.untold?.(passed.by, channel);
+      for (const entry of entries) if (!entry.gone && !entry.first.passed) await wished(conversation, at, entry);
       deps.unwanted?.(conversation, entries.flatMap(({ first }) => (first.news.is === "message" ? first.ref : [])));
       return forget(entries.flatMap((entry) => entry.rows));
     }
@@ -240,6 +253,12 @@ export function createIntake(deps: IntakeDeps) {
       if (news.is !== "message") { changes.push({ of: keyOf(conversation, news.of), text: news.is === "edit" ? news.text : null }); continue; }
       if (entry.gone) continue;
       sender = news.from;
+      if (entry.first.passed) {
+        // What it asks of the server was dealt with when it came. What a bot finished is told to nobody once they asked for no more.
+        if (entry.first.passed.what === "message" || blocks.standing(channel, contact).asked === null) left.push(entry);
+        else { forget(entry.rows); deps.untold?.(entry.first.passed.by, channel); }
+        continue;
+      }
       if (await wished(conversation, at, entry)) continue;
       const found = brought(channel, news.from, { text: entry.text, startToken: news.startToken });
       // Someone already linked has no code to send here: six digits are what they meant to say.
@@ -390,6 +409,9 @@ export function createIntake(deps: IntakeDeps) {
       clean();
       for (const one of db.prepare("SELECT DISTINCT i.conversation FROM inbox i JOIN conversations v ON v.id = i.conversation WHERE i.sealed IS NOT NULL AND v.kind = 'direct'").all()) wake(String(one.conversation));
     },
+
+    /** Something waits in this conversation that did not come by `receive`. */
+    wake,
 
     /** What is under way comes again at the next start. */
     close(): void { stop.abort(); },

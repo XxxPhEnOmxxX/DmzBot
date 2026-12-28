@@ -3,6 +3,7 @@
 // with no name of anyone for who manages the bot or answers for its group.
 // GET /api/bots/<id>/lines/<line>?session=&before=&limit= → one line: its sessions, its notes and a page of messages.
 // POST /api/bots/<id>/lines/<line>/actions {action, text?, session?} → guides, pauses, resumes, cancels, takes over or gives back.
+// POST /api/bots/<id>/lines/<line>/transfer {to, summary?} → another bot of the channel answers who writes there (host/messenger-transfer.ts).
 // Security: this is the only way an operator reaches a line that is not theirs, so it answers for itself who may
 // (work-lines/access.ts): a person's own session, never a script token or a turn. Whoever may not is told nothing is there.
 import type { LineActed, LineDetail, LineOperationView, LinesPage, LineView } from "../../shared/work-lines.ts";
@@ -11,6 +12,7 @@ import { z } from "zod";
 
 import { boundRetentionDays } from "../decision-log.ts";
 import { pageSize } from "../host/message-pages.ts";
+import type { Transferred } from "../host/messenger-transfer.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { Message } from "../store.ts";
 import { userError } from "../user-errors.ts";
@@ -22,8 +24,10 @@ import type { SessionState } from "../work-lines/session-state.ts";
 import { lineMessage, lineView } from "../work-lines/view.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
-const LINES = /^\/api\/bots\/([\w-]{1,128})\/lines(?:\/(counts|[\w-]{1,128})(?:\/(actions))?)?$/;
+const LINES = /^\/api\/bots\/([\w-]{1,128})\/lines(?:\/(counts|[\w-]{1,128})(?:\/(actions|transfer))?)?$/;
 const BODY = z.object({ action: z.enum(["guide", "pause", "resume", "cancel", "take", "return"]), text: z.string().max(20_000).optional(), session: z.string().max(128).optional() }).strict();
+const TRANSFER = z.object({ to: z.string().min(1).max(200), summary: z.boolean().optional() }).strict();
+const NOT_PASSED = { "no-bot": "serverError.messengers.transferNoBot", "not-here": "serverError.messengers.transferNotHere", "not-owner": "serverError.messengers.transferNotOwner", "back-and-forth": "serverError.messengers.transferNotOwner" } as const;
 const REFUSED = { here: [409, "serverError.lines.badAction"], "no-words": [400, "serverError.lines.noWords"], "no-session": [409, "serverError.lines.noSession"], room: [409, "serverError.lines.room"] } as const;
 const DAY_MS = 24 * 60 * 60_000, WINDOW_MS = 30 * DAY_MS, EVENTS_MAX = 200;
 const WINDOW = z.object({ since: z.coerce.number().int().min(0).max(8.64e15).optional(), before: z.coerce.number().int().min(1).optional(), limit: z.coerce.number().int().min(1).max(EVENTS_MAX).default(50) });
@@ -44,6 +48,9 @@ export interface WorkLinesRouteDeps {
   shows(person: string, line: Line): boolean;
   reachLine(who: Asker, line: string, action: LineAction): Reach;
   act: LineActions;
+  /** Whether they may pass on who writes in this line: whoever could take it over. */
+  mayTransfer(person: string, line: Line): boolean;
+  transfer?(person: string, line: Line, to: string, summary?: boolean): Transferred;
   holdOf(line: Line): { paused: boolean; takenBy: { person: string; at: number } | null };
   handedOn(person: string, line: Line, sessions: readonly LineSession[]): LineView["handedOn"];
   personName(key: string): string;
@@ -95,6 +102,14 @@ export function createWorkLinesRoutes(deps: WorkLinesRouteDeps): RouteHandler {
     const limit = pageSize(url.searchParams.get("limit")) || MESSAGES;
     const line = deps.linesOf(botId).find(({ id }) => id === lineId);
     if (!line || !deps.shows(person, line)) return missing();
+    if (actions === "transfer") {
+      if (!deps.transfer || !deps.mayTransfer(person, line)) return missing();
+      const parsed = TRANSFER.safeParse(await readBody(req));
+      if (!parsed.success) return json(res, 400, userError("serverError.lines.badAction"));
+      const done = deps.transfer(person, line, parsed.data.to, parsed.data.summary);
+      if (done.ok) return json(res, 200, { to: "to" in done ? done.to : "" });
+      return json(res, 409, done.why === "taken" ? userError("serverError.lines.taken", { person: deps.personName(done.by) }) : userError(NOT_PASSED[done.why]));
+    }
     if (actions) {
       const parsed = BODY.safeParse(await readBody(req));
       if (!parsed.success) return json(res, 400, userError("serverError.lines.badAction"));

@@ -11,6 +11,8 @@ import { spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isConnectionId, type ConnectionId } from "../shared/connections.ts";
+import { TOOL_GROUPS } from "../shared/tool-groups.ts";
 import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 import { launchVerificationServer, runControlDmz as control } from "./control-dmz.ts";
 
@@ -42,11 +44,17 @@ const api = async (method: string, path: string, body?: unknown) => {
 };
 const B = (s: string) => Buffer.byteLength(s);
 const DENY = ["mcp:agents:show_widget", "mcp:agents:update_widget", "mcp:agents:session_search", "mcp:agents:session_read", "mcp:agents:request_credential"];
+/** A bot with only what every bot has and `ids`, said with today's switches (2026-12-27-89). */
+const connected = (...ids: ConnectionId[]) => ({
+  toolsOff: TOOL_GROUPS.filter((id) => isConnectionId(id) && !ids.includes(id)),
+  browser: ids.includes("browser"), computer: ids.includes("computer") ? null : "off",
+});
 const ONLY = process.env.ONLY?.split(",");
 const ALL: Array<[string, boolean, object]> = textOnly
   ? [["all on", false, {}], ["chief, all on", true, {}], ["empty toolScope", false, { toolScope: {} }], ["toolScope denies 5", false, { toolScope: { deny: DENY } }], ["no memory", false, { memoryEnabled: false }]]
   : [["default", false, {}], ["support", false, { capabilityProfile: "support" }], ["analyst", false, { capabilityProfile: "analyst" }], ["chief, default", true, {}], ["chief", true, { capabilityProfile: "chief" }], ["no memory", false, { memoryEnabled: false }],
     ...["files", "web", "subagents"].map((id): [string, boolean, object] => [`no ${id}`, false, { toolsOff: [id] }]),
+    ["minimum", false, connected()], ["minimum with data and web", false, connected("data", "web")], ["minimum with files web and browser", false, connected("files", "web", "browser")],
     ["support without files and subagents", false, { capabilityProfile: "support", toolsOff: ["files", "subagents"] }],
     ["support, no natives", false, { capabilityProfile: "support", toolsOff: ["files", "web", "subagents"] }]];
 const claudeBody = async (d: any): Promise<any> => {
@@ -71,7 +79,7 @@ try {
   // A Chief's tools are the person's DmzBot's (ADR 0033).
   bots.chief = ((await api("GET", "/api/bots")) as any).bots.find((b: any) => b.defaultBot);
   const chat = async (bot: any) => { const t = (await api("POST", `/api/bots/${bot.id}/tasks`, { title: "bench" })) as any; return t; };
-  const reset = { toolsOff: [], capabilityProfile: null, memoryEnabled: true, toolScope: null };
+  const reset = { toolsOff: [], capabilityProfile: null, memoryEnabled: true, toolScope: null, browser: true, computer: null };
   if (!process.env.SKIP_CLAUDE) for (const [label, chief, patch] of CASES) {
     const bot = chief ? bots.chief : bots.plain;
     await api("PATCH", `/api/bots/${bot.id}`, { ...reset, ...patch });
