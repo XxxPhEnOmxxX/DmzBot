@@ -7,10 +7,12 @@
 // - of DmzBot's own routes it may reach only the engine's hooks and the paging of its own long results;
 // - its system prompt keeps the bot's standing instructions, its saved memory and the rules for reading who sent a line,
 //   and nothing about the person or their work;
+// - the lines of work of the bot (ADR 0034) are told and opened only in the conversation of a link whose other bot operates
+//   this one (host/line-front.ts `connected`): anywhere else in here that part is empty;
 // - what it says never reaches the person's other conversations, and its problems are no report to a lead, whose turn has
 //   tools and would read its words.
 export const BOT_API_TOOLS: ReadonlySet<string> = new Set(["hooks"]);
-export const BOT_API_PARTS: ReadonlySet<string> = new Set(["memory", "webhook", "coordination"]);
+export const BOT_API_PARTS: ReadonlySet<string> = new Set(["memory", "webhook", "coordination", "lines-now"]);
 const ROUTES: ReadonlySet<string> = new Set([
   "GET /api/internal/tool-result",
   "POST /api/internal/tool-result",

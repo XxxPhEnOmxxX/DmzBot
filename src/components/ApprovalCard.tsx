@@ -351,7 +351,7 @@ function AppliedChangeLine({
           {shared && !undone && (
             <span> · {sharedNames.length ? t("approval.applied.sharedSkill", { names: sharedNames.join(", ") }) : t("approval.applied.sharedSkillNobody")}</span>
           )}
-          {undone && !cancels && <span> · {t("approval.applied.undone")}</span>}
+          {undone && !cancels && <span> · {card.undoneNote ?? t("approval.applied.undone")}</span>}
         </span>
         {!undone && canUndo && threadId && (
           <button

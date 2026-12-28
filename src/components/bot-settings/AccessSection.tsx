@@ -24,7 +24,9 @@ import { ToolSelectionCard } from "./ToolSelectionCard";
 import { BotApiCard } from "./BotApiCard";
 import { ToolBudgetLine } from "./ToolBudgetLine";
 import { useCan } from "@/lib/use-permission";
+import { OnlyEditors } from "./OnlyEditors";
 import { useBotApps } from "./useBotApps";
+import { configHidden } from "@/lib/bot-config-seen";
 import { connectAppFromBot } from "../AppGrantPrompt";
 import {
   classifyConnectorTool,
@@ -66,6 +68,10 @@ export function useWorkingFolder(bot: Pick<Bot, "id" | "cwd">) {
 }
 
 export function WorkingFolder({ bot }: { bot: Bot }) {
+  return configHidden(bot) ? <OnlyEditors /> : <WorkingFolderForm bot={bot} />;
+}
+
+function WorkingFolderForm({ bot }: { bot: Bot }) {
   const { draft, setDraft, error, saving, save } = useWorkingFolder(bot);
   const task = bot.tasks?.find((t) => t.threadId === bot.threadId);
   const pinned = task?.cwd;
@@ -572,6 +578,8 @@ function DraftWorksOn({ bot, patch, seat }: { bot: Bot; patch: ReturnType<typeof
 }
 
 export type AccessPart = "worksOn" | "folder" | "apps" | "teamFiles" | "mcp" | "tools" | "browser" | "webhooks" | "always";
+/** What shows a setting only who edits the bot is sent. */
+const EDITORS_PARTS: ReadonlySet<AccessPart> = new Set(["folder", "apps", "mcp", "tools", "always"]);
 
 export function AccessSection({
   bot,
@@ -617,7 +625,8 @@ export function AccessSection({
   const reloadWebhooks = useReloadWebhooks();
   const webhooks = state.webhooks.filter((webhook) => webhook.botId === bot.id);
   const alwaysAllow = bot.alwaysAllow ?? [];
-  const shows = (part: AccessPart) => !parts || parts.includes(part);
+  const hidden = configHidden(bot);
+  const shows = (part: AccessPart) => (!parts || parts.includes(part)) && !(hidden && EDITORS_PARTS.has(part));
 
   return (
     <div className="flex flex-col gap-4">
@@ -639,6 +648,7 @@ export function AccessSection({
         <CloudPreference bot={bot} patch={patch} />
       </div>}
 
+      {hidden && (!parts || parts.some((part) => EDITORS_PARTS.has(part))) && <OnlyEditors />}
       {shows("folder") && <WorkingFolder bot={bot} />}
 
       {shows("apps") && <div className="rounded-xl bg-card p-4">

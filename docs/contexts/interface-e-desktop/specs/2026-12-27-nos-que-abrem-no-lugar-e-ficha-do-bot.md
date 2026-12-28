@@ -1,6 +1,6 @@
 # Spec — Nós que abrem no lugar e ficha do bot (2026-12-27-87)
 
-Mudança [2026-12-27-87](../../../changes/registro/2026-12-27-87.md), Studio S3. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D), [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (C-Q, L, N e I) e [grilling da linha única](../../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/grilling.md) (R). **Aprovada pelo Chefe em 2026-12-27, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md); U1 e U2 pendentes do usuário.** [Plano](../plans/2026-12-27-nos-que-abrem-no-lugar-e-ficha-do-bot.md).
+Mudança [2026-12-27-87](../../../changes/registro/2026-12-27-87.md), Studio S3. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D), [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (C-Q, L, N e I) e [grilling da linha única](../../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/grilling.md) (R). **Aprovada pelo Chefe em 2026-12-27, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md); U1 e U2 respondidas com sim pelo usuário em 2026-12-28.** [Plano](../plans/2026-12-27-nos-que-abrem-no-lugar-e-ficha-do-bot.md).
 
 Contratos usados: a [leitura e as operações da 85](../../servidor-e-conversas/specs/2026-12-27-leitura-unica-da-estrutura.md), o [Studio da 86](2026-12-27-studio-como-pagina-inicial.md), as [linhas e o operador da 82](../../servidor-e-conversas/specs/2026-12-27-chave-de-isolamento-e-operador.md), as [demandas da 81](../../servidor-e-conversas/specs/2026-12-27-demandas-e-despertar.md) e os [canais da 84](../../integracoes-e-servicos/specs/2026-12-27-nucleo-do-modulo-de-canais.md).
 
@@ -43,6 +43,13 @@ O grilling não respondia a estes pontos. O Chefe decidiu todos em 2026-12-27 pe
 | --- | --- | --- | --- |
 | U1 | **Exclusão de arquivos.** Posso apagar a janela e o painel de configuração do bot na última fatia, depois que o teste de paridade provar que o Studio faz tudo o que eles fazem? Lista em “O que sai”. | Sim. Duas telas para o mesmo ajuste divergem, e o `DESIGN.md` proíbe a segunda. | Os arquivos ficam, sem entrada na tela. |
 | U2 | **Segurança.** Hoje, quem só conversa com um bot, ou só o vê, recebe as instruções dele, a pasta de trabalho, os comandos sempre permitidos e as escolhas de ferramentas. O Studio, por outro lado, já esconde dessa pessoa os recursos do bot. O servidor deve parar de mandar esses quatro a quem não edita nem gere o bot? | Sim. Instruções podem trazer regra interna, e essa pessoa não consegue mudar nada ali. | Nada muda: ela vê o mesmo que vê hoje, e nada além. |
+
+### Respondido pelo usuário
+
+Em 2026-12-28 o Chefe apresentou seis perguntas juntas, e o usuário respondeu **“Todas recomendações”**. As duas desta mudança, como foram perguntadas:
+
+- **U1:** “Apagar a janela e o painel de configuração do bot na última fatia da 87, depois da paridade verde? Recomendo sim.” Antes ele foi avisado da correção da lista: `side-panel.ts` fica e `page-registry.ts` entra. A T16 está liberada com a lista do plano; arquivo fora dela volta ao usuário.
+- **U2:** “Parar de mandar instruções e configuração do bot a quem não edita nem gere? Foi provado em servidor: quem só conversa ou só vê o bot recebe as instruções inteiras, a pasta, os comandos permitidos e as escolhas de ferramentas. Recomendo sim, como correção agora.” Feita na T2.
 
 A U2 foi exercitada em 2026-12-27; o resultado e o efeito do sim estão em “Segurança e operação”. Não há dependência nova. Nenhum segredo muda de lugar nem ganha leitura.
 
@@ -178,7 +185,7 @@ As duas visões só existem com `features.singleLine` ligada. Desligada, não ap
 - **Demandas** (R4 Q4, R5 Q1). O nó em foco escolhe o quadro: a própria pessoa, um bot, um setor. Sem foco, o da pessoa. Colunas: sem dono, em andamento, esperando, aguardando autorização, parada; as concluídas ficam recolhidas. Cada demanda mostra o que o servidor mandou àquela pessoa: tudo, só tipo e estado, ou nada.
 - Ações pela rota de ações da 81: atribuir, pegar, responder, autorizar, concluir, cancelar, reabrir. “Autorizar” mostra qual ação passa, uma vez.
 - **Operação** (R1 Q5). Desenha exatamente o que `GET /api/bots/:id/lines` devolve àquela pessoa, com tipo, situação, desde quando e bloqueio. Se nenhum bot em foco devolve linha, a visão não aparece.
-- **O que a rota manda** (`server/routes/work-lines.ts`, `shows` em `server/work-lines/access.ts` e `uses` em `server/host/line-access-host.ts`): ao operador, todas as linhas do bot. A quem não é operador, só aquelas de que já é público: a própria (`mine`), a da sala de que participa e o item de processo (`item`) que a D4 da 82 deixa ler a quem conversa com o bot. Linha de outra pessoa, de contato e de grupo, nunca, nem ao dono nem a quem gere. Exercitado em 2026-12-27 com duas pessoas conversando: o dono e quem edita receberam só a própria linha; tornada operadora, quem edita recebeu as três.
+- **O que a rota manda** (`server/routes/work-lines.ts`, `shows` em `server/work-lines/access.ts` e `uses` em `server/host/line-access-host.ts`): ao operador, todas as linhas do bot. A quem não é operador, só aquelas de que já é público: a própria (`mine`), a da sala que pode ler, mesmo quem só vê o bot, e o item de processo (`item`) que a D4 da 82 deixa ler a quem conversa com o bot. Linha de outra pessoa, de contato e de grupo, nunca, nem ao dono nem a quem gere. Exercitado em 2026-12-27 com duas pessoas conversando: o dono e quem edita receberam só a própria linha; tornada operadora, quem edita recebeu as três.
 - **Contagens** só aparecem quando a rota delas, do P11 da 82, estiver na `main`, a quem ela responder. A rota de linhas não as manda hoje.
 - **Uma linha aberta** ocupa o lugar do chat: estado, notas e mensagens. O operador tem orientar, pausar, retomar, cancelar, assumir e devolver; os demais, na própria linha e na da sala, o que a 82 aceita deles. Assumida, uma faixa fixa diz quem assumiu e desde quando, e o campo de texto escreve ao interlocutor. Se for outra pessoa que assumiu, o campo fica fechado.
 - Abrir a linha de outra pessoa entra na auditoria da 82; por isso só abre com um clique próprio, nunca por prévia ou foco.
@@ -199,7 +206,9 @@ As duas visões só existem com `features.singleLine` ligada. Desligada, não ap
 
 Hoje são **17** seções, não 16: “Operadores” entrou com a 82. Avançado é a janela em seções; simples é o painel do bot.
 
-**Quem:** **V** vê o bot · **C** conversa · **E** edita · **D** dono · **G** gere (`bots.manage` ou responsável pelo setor) · **B** só `bots.manage` · **+T** exige também `bots.trust` · **K** `connectors.manage` · **R** `routines.create` · **W** `webhooks.create`. O dono também edita. Quem gere faz tudo o que E e D fazem; o responsável não muda quem usa, arquivos da equipe nem a marca de bot pessoal.
+**Quem:** **V** vê o bot · **C** conversa · **E** edita · **D** dono · **G** gere (`bots.manage` ou responsável pelo setor) · **B** só `bots.manage` · **+T** exige também `bots.trust` · **K** `connectors.manage` · **R** `routines.create` · **W** `webhooks.create` · **L** tem conversa própria com o bot · **A** autor da rotina ou do webhook. “+” exige também. O dono também edita. Quem gere faz tudo o que E e D fazem; o responsável não muda quem usa, arquivos da equipe nem a marca de bot pessoal.
+
+Gerir um bot abre a configuração, não a conversa: quem só tem `bots.manage` não tem conversa com um bot que não lê. O dono do bot, sozinho, não vê a rotina nem o webhook que outra pessoa fez nele.
 
 A coluna “Vê” é o que a pessoa recebe hoje, tirada das rotas, de `server/request-auth.ts` e das telas; o teste de paridade a confirma, perfil a perfil, antes de qualquer tela nova. As seções aparecem a todos, mas várias falham para quem o servidor recusa: no Studio elas não aparecem para essa pessoa, em vez de abrir com erro.
 
@@ -208,7 +217,7 @@ A coluna “Vê” é o que a pessoa recebe hoje, tirada das rotas, de `server/r
 | Hoje | Vê | Altera | No Studio |
 | --- | --- | --- | --- |
 | Ideias e passos pendentes, com atalho à seção | D, G | — | ficha, “O que falta”; o atalho abre o campo |
-| “Configurar com o bot” (`/setup`), se coordena e está livre | V | C | ficha, “O que falta” |
+| “Configurar com o bot” (`/setup`), se coordena e está livre | V | L | ficha, “O que falta” |
 | Quem é, o que faz, o que alcança, o que não fará | D, G | — | a própria ficha, cada fato no bloco dele; “não fará” em “O que pode fazer sozinho” |
 | Prévia do prompt por partes, com tamanho | D, G | — | modal “O que o modelo lê”, a partir de “Quem é”; só avançado |
 | Mudanças recentes | D, G | — | “O que fez” |
@@ -229,7 +238,7 @@ A coluna “Vê” é o que a pessoa recebe hoje, tirada das rotas, de `server/r
 
 | Hoje | Vê | Altera | No Studio |
 | --- | --- | --- | --- |
-| Texto das instruções | V (U2) | E | “Quem é”: começo do texto; modal para ler e editar |
+| Texto das instruções | E | E | “Quem é”: começo do texto; modal para ler e editar |
 | Aviso de arquivo mudado fora, aplicar ou descartar | D, G | D, G | modal, no alto; marca na linha |
 | Mudanças com desfazer (simples) | D, G | D, G | modal, “Mudanças” |
 | Estilo de resposta | V | E | “Quem é”, no lugar |
@@ -240,17 +249,17 @@ A coluna “Vê” é o que a pessoa recebe hoje, tirada das rotas, de `server/r
 | --- | --- | --- | --- |
 | Lista com origem e quando é usada | D, G | — | nó Skills |
 | Ligar e desligar | D, G | D, G | chave no item |
-| Da biblioteca, em que a chave muda todos os bots | D, G | D, G | chave no item: desligar vale na hora, com Desfazer; ligar é prévia com sim |
+| Da biblioteca, em que a chave muda todos os bots | D, G | `server.manage` | chave no item: desligar vale na hora, com Desfazer; ligar é prévia com sim |
 | Tirar deste bot a que veio do setor | D, G | D, G | `set_bot_skill` |
 | Rever o texto antes de ligar | D, G | D, G | cartão de leitura com “Ligar” |
 | Ver texto; avisos da varredura; fonte sumida; aguardando revisão | D, G | — | cartão de leitura; estado no item |
-| Pôr em todos os bots | D, G | D, G | menu do item; prévia com sim |
+| Pôr em todos os bots | D, G | só D | menu do item; prévia com sim |
 | Remover deste | D, G | D, G | menu do item, com a confirmação de hoje |
 | Remover de todos os bots | D, G | B | menu do item, com a confirmação de hoje |
 | Adicionar da biblioteca; importar por endereço | D, G | D, G | “Adicionar”, modal |
 | Escrever comando | D, G | D, G | mesmo modal |
 | Skills da organização | `server.manage` | `server.manage` | mesmo modal |
-| Fluxos salvos (`skillBurger`) e “procurar skills” (simples) | V | como hoje | nó Skills |
+| Fluxos salvos (`skillBurger`) e “procurar skills” (simples) | V | salvar: C, no bot da conversa; mudar e remover: quem salvou e B | nó Skills |
 | Nativas e do projeto | D, G | nativa tem chave | nó, só leitura no resto |
 
 ### 5. Memória (`memory`)
@@ -262,33 +271,33 @@ A coluna “Vê” é o que a pessoa recebe hoje, tirada das rotas, de `server/r
 | Editar, com conflito, descartar e rascunho | D, G | D, G | modal |
 | Criar e apagar tópico; apagar diário | D, G | D, G | “Novo” e menu do item |
 | Histórico, diferença e desfazer | D, G | D, G | modal, “Mudanças” |
-| Notas desta conversa | quem lê a conversa | idem | nó, uma linha, com a conversa aberta ao lado |
+| Notas desta conversa | L, e só na própria conversa | idem | nó, uma linha, com a conversa aberta ao lado |
 | Capacidade; aviso de bot pesado | D, G | — | topo do nó |
 | Ligar memória | V | D, G | chave no topo do nó; travada durante um turno |
 | Manutenção, “arrumar agora”, última vez | D, G | D, G | topo do nó |
 | Aprender sobre mim | V | D, G | topo do nó; só avançado |
-| Aprender com salas (vale para o servidor todo) | como hoje | como hoje | topo do nó, com “vale para todos os bots” |
-| Modelo da memória | como hoje | permissão de hoje | topo do nó; só avançado |
-| Rever memória emprestada | D, G | D, G | faixa no nó |
+| Aprender com salas (vale para o servidor todo) | V | `server.manage` | topo do nó, com “vale para todos os bots” |
+| Modelo da memória | D, G | G | topo do nó; só avançado |
+| Rever memória emprestada | ninguém: a rota não está montada neste servidor | ninguém | faixa no nó |
 | Caminho; abrir no Obsidian ou na pasta | D, G | — | menu do nó |
 
 ### 6. Biblioteca (`library`)
 
 | Hoje | Vê | Altera | No Studio |
 | --- | --- | --- | --- |
-| Páginas, apps e arquivos, 20 por grupo e “mostrar tudo” | V, com o recorte da rota | — | “O que fez”: três mais novos; modal com tudo |
-| Ir à mensagem; não compartilhados | idem | — | modal |
-| De todos os bots (simples) | idem | — | mesmo modal, filtro |
+| Páginas, apps e arquivos, 20 por grupo e “mostrar tudo” | V, só o que saiu das conversas que a pessoa lê | — | “O que fez”: três mais novos; modal com tudo |
+| Ir à mensagem; não compartilhados | V, idem | — | modal |
+| De todos os bots (simples) | V, idem, em cada bot que vê | — | mesmo modal, filtro |
 
 ### 7. Rotinas (`routines`)
 
 | Hoje | Vê | Altera | No Studio |
 | --- | --- | --- | --- |
-| Lista, estado, contagem, erro, retidas | a pessoa, as que a 85 mostra | — | nó Rotinas |
-| Ligar (com mandato) e desligar | idem | R | chave no item; ligar mostra o mandato em prévia |
-| Criar e editar | idem | R | modal com o editor de hoje |
-| Registros de execução | idem | — | cartão de leitura |
-| Abrir calendário | idem | — | menu do nó |
+| Lista, estado, contagem, erro, retidas | A inteira; G em resumo, sem o texto | — | nó Rotinas |
+| Ligar (com mandato) e desligar | A e G | A e G, +R | chave no item; ligar mostra o mandato em prévia |
+| Criar e editar | A e G | criar: C, +R; editar: A e G, +R | modal com o editor de hoje |
+| Registros de execução | só A | — | cartão de leitura |
+| Abrir calendário | A e G, como na lista | — | menu do nó |
 
 ### 8. Acesso (`access`)
 
@@ -296,40 +305,40 @@ A coluna “Vê” é o que a pessoa recebe hoje, tirada das rotas, de `server/r
 | --- | --- | --- | --- |
 | Onde trabalha: automático, navegador, nuvem, desligado | V | G+T | “Onde trabalha” |
 | Tipo de nuvem, servidor VPS, ligar sozinho | V; alias só a G | G+T | “Onde trabalha”; servidor em modal |
-| Abrir o computador; usando agora; última tela | como hoje | como hoje | “Onde trabalha” |
-| Pasta de trabalho; “fixada em outra” | V (U2) | G+T | nó Pastas |
+| Abrir o computador; usando agora; última tela | última tela e “usando agora”: quem lê a conversa | abrir: C e G, +T | “Onde trabalha” |
+| Pasta de trabalho; “fixada em outra” | E | G+T | nó Pastas |
 | Apps: chave geral | V | E | topo do nó Ferramentas |
-| App: desligado, ler, ler e escrever; por conta | V | E | item; contas em modal |
-| Ferramentas de um app, com busca | V | E | modal do app |
-| Apps retidos e conectar outro | como hoje | K | item sem chave, com o motivo; “Conectar” |
-| MCP: chave por servidor, usar todos, desativado, uso | V (U2) | E | nó Ferramentas, `set_bot_servers` |
-| Orçamento de ferramentas | D, G | — | topo do nó Ferramentas |
+| App: desligado, ler, ler e escrever; por conta | E | E | item; contas em modal |
+| Ferramentas de um app, com busca | E | E | modal do app |
+| Apps retidos e conectar outro | K | K | item sem chave, com o motivo; “Conectar” |
+| MCP: chave por servidor, usar todos, desativado, uso | E | E | nó Ferramentas, `set_bot_servers` |
+| Orçamento de ferramentas | G | — | topo do nó Ferramentas |
 | Adicionar servidor MCP | K | K | “Adicionar”, abre a tela de hoje |
 | Capacidades, com uso e o que se perde | D, G | E | “O que pode fazer sozinho”; modal |
 | Perfil de capacidades e ajuste do perfil | B | B | mesmo modal; “vale para N bots”; ligar uma capacidade no perfil é prévia |
 | Pesquisa na web paga pela empresa | V | G | mesmo modal |
-| Seleção de ferramentas por texto | V (U2) | G | mesmo modal, “Lista exata”; só avançado |
+| Seleção de ferramentas por texto | E | G | mesmo modal, “Lista exata”; só avançado |
 | Navegador e gravar passos | V | D, G | “Onde trabalha” |
 | Logins do navegador (simples) | K | K | “Onde trabalha”; modal |
 | Arquivos da equipe | V | B | “O que pode fazer sozinho” |
-| Sempre permitido: ver e remover | V (U2) | G | “O que pode fazer sozinho”; lista em modal |
-| API do bot: chave, comando, chamadas, agir como dono, assumir | como hoje | W, com as conferências da rota | “De fora para dentro”; modal |
-| Webhooks: lista e entregas | como hoje | W | “De fora para dentro”; entregas no cartão de leitura |
-| Rede do bot | G ou `agents.network`; ao dono só “restrita” | G ou `agents.network` | “O que pode fazer sozinho”; modal |
+| Sempre permitido: ver e remover | E | G | “O que pode fazer sozinho”; lista em modal |
+| API do bot: chave, comando, chamadas, agir como dono, assumir | V o estado; chamadas só a E, D e G | E, D e G, +W; agir como dono tem recusa própria | “De fora para dentro”; modal |
+| Webhooks: lista e entregas | A inteiro; G em resumo; entregas só A | A e G, +W | “De fora para dentro”; entregas no cartão de leitura |
+| Rede do bot | D e G; ou `agents.network` | G; ou `agents.network` | “O que pode fazer sozinho”; modal |
 
 ### 9 a 11. Ligações, cofre e modelo
 
 | Hoje | Vê | Altera | No Studio |
 | --- | --- | --- | --- |
-| Ligações, estado e ações | quem a rota atende | `actions` de cada uma | nó Ligações; ações no item |
-| Limites, arquivos, trocas, histórico da ligação | idem | idem | modal da ligação |
-| Quem pode pedir a este bot | quem a rota atende | idem | nó Ligações, “Adicionar”, modal |
-| O que entra de fora | idem | — | nó Ligações, só leitura |
-| Cofre do bot: logins e segredos que ele usa | K; os demais, só os próprios | K; os demais apagam os próprios | “O que pode fazer sozinho”, contagem; modal. Valor nunca aparece |
+| Ligações, estado e ações | D, G; membro do setor que pede vê a ligação | D, G, pelas `actions` de cada uma | nó Ligações; ações no item |
+| Limites, arquivos, trocas, histórico da ligação | D, G; trocas, só responsável de um dos setores | limites: G, só entre setores | modal da ligação |
+| Quem pode pedir a este bot | D, G | D, G; só quem a rota lista | nó Ligações, “Adicionar”, modal |
+| O que entra de fora | D, G | — | nó Ligações, só leitura |
+| Cofre do bot: logins e segredos que ele usa | K; os demais, só os próprios | logins: K; segredo da empresa: K e `server.manage`; os demais apagam os próprios | “O que pode fazer sozinho”, contagem; modal. Valor nunca aparece |
 | Modelo padrão; de conversas novas; das conversas | V | E | “Como trabalha” |
 | Raciocínio; reservas, até cinco | V | E | “Como trabalha”; reservas em modal |
 | Modelo de imagem; conferir trabalho e quem confere | V | G | “Como trabalha” |
-| Turnos leves de colegas | E, G | E | “Como trabalha” |
+| Turnos leves de colegas | V | E | “Como trabalha” |
 | Manter cache aquecido | se configurado | D, G | “Como trabalha”; só avançado |
 
 ### 12 a 17. Permissões, voz, pessoas e registros
@@ -338,18 +347,18 @@ A coluna “Vê” é o que a pessoa recebe hoje, tirada das rotas, de `server/r
 | --- | --- | --- | --- |
 | Modo de aprovação: perguntar, automático | V | G | “O que pode fazer sozinho” |
 | Personalizado e total; total em todas as conversas | V | G+T | idem, com prévia |
-| Aprovação desta conversa (simples) | quem conversa | como hoje | fica no chat, em “⋯” |
-| Lista de comandos | +T | +T | modal |
-| Envio em seu nome | V | G | “O que pode fazer sozinho” |
+| Aprovação desta conversa (simples) | L | L; personalizado e total, +T | fica no chat, em “⋯” |
+| Lista de comandos | V, +T | E, +T | modal |
+| Envio em seu nome | V | D, G | “O que pode fazer sozinho” |
 | Voz, velocidade, falar respostas | V | E | “Voz e avisos”; escolha em modal |
 | Voz ao vivo | V | G | “Voz e avisos” |
-| Serviço de chamada e agente Fish | permissão de hoje | idem | “Voz e avisos”; só avançado, ou se já escolhido |
+| Serviço de chamada e agente Fish | V | G, + `providers.manage` | “Voz e avisos”; só avançado, ou se já escolhido |
 | Notificações | V | E | “Voz e avisos” |
-| Quem usa: todos e cada pessoa, com busca | B | B | “Quem usa”; modal; ampliar pede prévia |
-| Setor do bot e valer nos subsetores (simples) | quem o gere | `mayMoveBot` | “Quem usa”; `move_bot`, com a prévia da 86 |
-| Operadores | C, com a chave ligada | quem o servidor diz (`mayChange`) | “Quem usa”; nunca no bot pessoal |
+| Quem usa: todos e cada pessoa, com busca | E, D, G | B | “Quem usa”; modal; ampliar pede prévia |
+| Setor do bot e valer nos subsetores (simples) | V | G (`mayMoveBot`) | “Quem usa”; `move_bot`, com a prévia da 86 |
+| Operadores | V, com a chave ligada | G (`mayChange`) | “Quem usa”; nunca no bot pessoal |
 | Histórico; desfazer instruções | D, G | D, G | “O que fez”; modal |
-| Uso: turnos, tokens, custo; uso de todos | como hoje | — | “O que fez”; só avançado |
+| Uso: turnos, tokens, custo; uso de todos | V, só das conversas que a pessoa recebe; uso de todos: `usage.manage` | — | “O que fez”; só avançado |
 
 ### Só no painel simples
 
@@ -395,7 +404,7 @@ No idioma do arquivo; só entram com o código (E9).
 
 ## O que sai
 
-Só com a U1 respondida com sim e a paridade verde.
+Liberado pela U1; só depois da paridade verde.
 
 - **Janela e painel:** `src/components/BotSettingsDialog.tsx`; em `src/components/bot-panel/`, as cascas (`PanelShell`, `PanelHero`, `DetailsTab`, `SettingsPage`, `SettingPopup`, `AdvancedSettingsRow`, `pages` e o registro delas, `page-registry.ts`); `src/lib/last-bot-section.ts`; e os testes só deles.
 - **Ficam:** os componentes de `src/components/bot-settings/`, que viram o corpo dos nós, blocos e modais e que `NewBotDialog` também usa; e os de `bot-panel/` que outras telas importam. A lista exata, arquivo a arquivo, é do plano.
@@ -414,13 +423,14 @@ Só com a U1 respondida com sim e a paridade verde.
   | edita | o mesmo, e quem tem acesso | 403 em todas | não exercitado |
 
   `GET /api/bots/:id` também entregou as instruções a todos eles. O servidor as recusa numa rota e as entrega em outra. Os quadros ao vivo passam pelo mesmo `memberBot`, por leitura; não foram exercitados.
-- **Se a U2 for sim:** para quem não edita nem gere, `memberBot` tira `soul`, `soulHash`, `soulDrift`, `cwd`, `alwaysAllow`, `mcpServers`, `connectorTools`, `connectorScopes`, `toolScope`, `toolsOff`, `toolsOn` e `capabilityProfile`, na lista, na leitura de um bot e nos quadros ao vivo. Continuam nome, cargo, descrição, aparência, estilo de resposta, modelo, modo de aprovação e a pasta da própria conversa, quando ela tem uma. Quem perde o nível de edição recebe o bot de novo sem eles.
-- **O que o chat perderia,** e a resposta. Consumidores que leem esses campos fora da configuração, achados por leitura do código da web; a tela não foi aberta sem eles:
+- **Desde a T2 (2026-12-28):** para quem não edita nem gere, `memberBot` tira `soul`, `soulHash`, `soulDrift`, `cwd`, `alwaysAllow`, `mcpServers`, `connectorTools`, `connectorScopes`, `toolScope`, `toolsOff`, `toolsOn` e `capabilityProfile`, na lista, na leitura de um bot e nos quadros ao vivo. Continuam nome, cargo, descrição, aparência, estilo de resposta, modelo, modo de aprovação e a pasta da própria conversa, só quando é a área particular dela. Quem perde o nível de edição recebe o bot de novo sem eles, e a web esquece o que tinha. As cópias que cada conversa carrega saem junto: `alwaysAllow` e a pasta do bot, gravada no primeiro turno. O teste é `server/identity/bot-config-seen.e2e.test.ts`, que também varre as leituras do servidor; `bot-config-ways-out.e2e.test.ts` cobre MCP, token, turno e ids reais.
+- **O que o chat perde,** e a resposta. Consumidores que leem esses campos fora da configuração, achados por leitura do código da web; a tela não foi aberta sem eles:
   - `SetupOffer` toma instruções ausentes por bot em branco e ofereceria configurá-lo: passa a valer só para quem edita ou gere.
   - `ComputerFilesPane` mostra a pasta do bot e, com ela, reconhece link relativo a arquivo: sem pasta própria da conversa, não mostra o caminho, e só link absoluto é reconhecido. É a única perda de função encontrada.
-  - A lista de `@` de apps (`use-mention-apps`) e `place-view` tomam ausência por “tudo liberado” e ofereceriam o que o bot não usa: passam a não oferecer quando os campos não vieram.
+  - A lista de `@` de apps (`use-mention-apps`) toma ausência por “tudo liberado”: passa a não oferecer nenhum. Só muda para quem tem `connectors.manage` sem editar o bot; sem essa permissão a lista já vinha vazia. A tela de Apps, para a mesma pessoa, não conta o bot entre os que usam o app.
+  - `place-view` segue tomando ausência por “computador permitido”. A spec dizia o contrário, mas negar faria a tela afirmar “ferramentas desligadas” em quase todo bot, o que seria falso.
+  - A janela e o painel de hoje diriam “sem instruções” e “pasta particular”: no lugar desses campos aparece “Só quem pode editar este bot vê isto.”
   - `duplicateBot` copia as instruções, mas o menu da barra só oferece “Duplicar” a quem administra, que segue recebendo tudo: nada se perde. O plano confere os outros lugares que chamam a ação.
-- **Se for não,** nada disso muda, e a ficha mostra a essa pessoa os mesmos campos, só para leitura.
 - **Conteúdo** de memória, instruções e linhas nunca vai para o armazenamento do navegador, nem como rascunho.
 - **Segredos:** chave da API aparece uma vez, como hoje; valor de cofre e credencial de canal, nunca.
 - **Bot trabalhando:** o que hoje fica travado durante o turno continua travado, com o motivo; o resto vale no próximo turno e diz isso.
@@ -428,13 +438,9 @@ Só com a U1 respondida com sim e a paridade verde.
 
 ## Verificação e mudança
 
-- **Primeiro passo do plano: fechar as células em aberto.** As 23 linhas abaixo dizem “como hoje”, “quem a rota atende” ou equivalente. Cada uma é fechada lendo a rota e exercitando-a num servidor isolado, por perfil, e a matriz recebe a regra exata. Nenhuma tela de uma dessas linhas começa antes.
-  - *Skills e memória (4):* fluxos salvos; notas da conversa; aprender com salas; modelo da memória.
-  - *Biblioteca (3):* páginas, apps e arquivos; ir à mensagem e não compartilhados; de todos os bots.
-  - *Rotinas (5):* lista; ligar e desligar; criar e editar; registros; calendário.
-  - *Acesso (4):* abrir o computador; apps retidos e conectar; API do bot; webhooks.
-  - *Ligações (4):* estado e ações; limites e histórico; quem pode pedir; o que entra de fora.
-  - *Permissões, voz e uso (3):* aprovação desta conversa; serviço de chamada; uso.
+- **Células fechadas em 2026-12-28.** As 23 linhas que diziam “como hoje” ou “quem a rota atende” foram exercitadas num servidor isolado, por perfil, e a matriz acima traz a regra exata. Está em `src/testing/bot-config-matrix.ts`, conferida por `server/identity/bot-config-parity.e2e.test.ts`. Lido na rota e não exercitado ali: abrir o computador e conectar um app de verdade, quem lê as trocas entre setores, “agir como dono” e o uso de todos.
+- **Onde a spec diferia da rota, valeu a rota:** a chave de uma skill da biblioteca é de `server.manage`; pôr em todos os bots é só do dono; o orçamento de ferramentas é só de quem gere; envio em seu nome é também do dono; quem edita recebe quem usa o bot; todos recebem turnos leves e o setor; mudar a lista de comandos pede também editar o bot; guardar um segredo da empresa pede também `server.manage`; rever memória emprestada não existe neste servidor.
+- **O responsável pelo setor** pode trocar o perfil de capacidades do bot pela rota, mas não recebe a lista de perfis; a tela segue sem lhe oferecer a troca.
 - **Testes:** paridade das matrizes, uma linha por caso; unidade em destino de link, busca, ordem do Esc, rascunho e desfazer; servidor isolado com motor falso para conflito de memória, bloqueio e desbloqueio, operador e recusas; navegador para os três exemplos, celular e teclado.
 - **Desempenho:** abrir um nó em até 200 ms com 300 nós, sem contar a rede; dez nós abertos em bots diferentes sem derrubar a navegação abaixo de 50 quadros/s.
 - **Dependências:** o Studio da 86 na `main`. Demandas pede as rotas do P10 da 81; Operação, o P11 da 82; responder pelo canal, o P15 da 84; o nó de canal, o P14 da 84 e a 94.

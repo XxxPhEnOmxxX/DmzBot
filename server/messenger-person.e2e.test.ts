@@ -14,10 +14,10 @@ import { sealSender } from "./messengers/sender.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
 type Line = { role: string; kind: string; text?: string; turnSucceeded?: boolean; tool?: { name: string } };
-const WAIT = { timeout: 40_000, interval: 150 };
+const WAIT = { timeout: 40_000, interval: 150 }, TOKEN = "invitationTokenOf22chr";
 
 describe("a person's conversation by a messenger", () => {
-  let folder: string, unlinked: string, server: IdentityServer, ana: string, before: string, linked: string, bot: { id: string; threadId: string }, channel: string;
+  let folder: string, unlinked: string, server: IdentityServer, ana: string, before: string, linked: string, guest: string, bot: { id: string; threadId: string }, channel: string;
   const at = (name: string) => join(folder, name);
   const writes = (text: string, more: object = {}, from = "ana-phone") => {
     const news = { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: from, kind: "direct" }, from: { id: from, name: "Ana" }, text, ...more };
@@ -63,6 +63,7 @@ describe("a person's conversation by a messenger", () => {
     server.ownerCookie();
     ana = server.cookieFor(["bots.create", "connectors.manage", "bots.manage", "bots.trust"]);
     [before, linked] = [server.cookieFor(["bots.create", "bots.manage"]), server.cookieFor(["bots.create", "bots.manage"])];
+    guest = server.cookieFor(["bots.create", "bots.manage"]);
     bot = await ownBot(ana);
     unlinked = await webTurn(before);
     await server.restart((dataDir) => server.database((db) => {
@@ -76,6 +77,9 @@ describe("a person's conversation by a messenger", () => {
         db.prepare("INSERT INTO messenger_people (id, space, ref, person_id, sealed, how, created_by, created_at) VALUES (?, ?, ?, ?, ?, 'hand', ?, ?)")
           .run(row, "simulated", seal.refOf("simulated", phone), person, sealSender(seal, "person", row, { id: phone }), id, Date.now());
       }
+      // As if mailed: this server sends no e-mail.
+      db.prepare("INSERT INTO messenger_codes (id, kind, person_id, channel, code_ref, created_by, created_at, expires_at) VALUES ('invite-1', 'invite', ?, ?, ?, ?, ?, ?)")
+        .run(idOf(4), channel, seal.refOf(`code/${channel}`, TOKEN), id, Date.now(), Date.now() + 3_600_000);
     }));
   }, 240_000);
   afterAll(async () => { await server?.stop(); rmSync(folder, { recursive: true, force: true }); });
@@ -146,6 +150,26 @@ describe("a person's conversation by a messenger", () => {
     expect(theirs.filter(({ text }) => text?.includes("while away")).map(({ text }) => text)).toEqual(["while away one\n\nwhile away two"]);
     expect(theirs.filter(({ text }) => text === "good morning")).toHaveLength(1);
   }, 150_000);
+
+  it("starts for who opened an invitation only once they say yes on the web, with the password again", async () => {
+    const writesAs = (text: string, more: object = {}) => writes(text, { from: { id: "guest-phone", name: "Gui", phone: "+5511900001234" }, ...more }, "guest-phone");
+    const mine = async () => (await server.answer("GET", "/api/me/messengers", guest)).body as { linked: unknown[]; codes: Array<{ id: string }> };
+    writesAs(`DmzBot: ${TOKEN}`);
+    await vi.waitFor(() => { expect(out("guest-phone"), server.output().slice(-2_000)).toHaveLength(1); }, WAIT);
+    writesAs("good morning");
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    expect(out("guest-phone"), "one fixed notice, and no turn").toHaveLength(1);
+    const { linked: none, codes } = await mine();
+    expect([none, codes]).toEqual([[], [expect.objectContaining({ id: "invite-1", how: "invite", from: { name: "Gui", phoneEnd: "1234" } })]]);
+    const yes = () => server.answer("POST", "/api/me/messengers/codes/invite-1/confirm", guest, {}, {});
+    server.database((db) => { db.prepare("UPDATE sessions SET reauth_at = NULL WHERE person_id = (SELECT id FROM people WHERE email = 'person4@example.test')").run(); });
+    expect(await yes()).toMatchObject({ status: 401, body: { code: "reauth_required" } });
+    server.database((db) => { db.prepare("UPDATE sessions SET reauth_at = ? WHERE person_id = (SELECT id FROM people WHERE email = 'person4@example.test')").run(Date.now()); });
+    expect((await yes()).status).toBe(200);
+    expect(await mine()).toMatchObject({ linked: [{ how: "invite", name: "Gui" }], codes: [] });
+    writesAs("good morning");
+    await vi.waitFor(() => { expect(out("guest-phone").at(-1)).toBe("Morning, Ana."); }, WAIT);
+  }, 90_000);
 
   it("is answered once, by the messenger, when another AI takes over the message its own could not", async () => {
     const had = out().length;

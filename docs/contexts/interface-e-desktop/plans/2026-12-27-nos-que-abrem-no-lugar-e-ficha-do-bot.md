@@ -1,6 +1,6 @@
 # Plano — Nós que abrem no lugar e ficha do bot (2026-12-27-87)
 
-Mudança [2026-12-27-87](../../../changes/registro/2026-12-27-87.md). [Spec](../specs/2026-12-27-nos-que-abrem-no-lugar-e-ficha-do-bot.md), aprovada pelo Chefe em 2026-12-27. **Proposto em 2026-12-28; espera aprovação. Nenhum código.** U1 e U2 esperam o usuário e só travam as fatias T16 e T2.
+Mudança [2026-12-27-87](../../../changes/registro/2026-12-27-87.md). [Spec](../specs/2026-12-27-nos-que-abrem-no-lugar-e-ficha-do-bot.md), aprovada pelo Chefe em 2026-12-27. Aprovado pelo Chefe em 2026-12-28, por [delegação](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), com P1 a P4 aceitas. O usuário respondeu U1 e U2 em 2026-12-28 com “Todas recomendações” (perguntas literais na spec): T2 feita, T16 liberada depois da T15, só com a lista abaixo.
 
 **Objetivo:** configurar um bot no próprio mapa, em nós que abrem no lugar e numa ficha sem abas, com tudo o que a janela e o painel de hoje fazem. Depois, demandas e operação; por fim, canais.
 
@@ -61,12 +61,12 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[page]*
 - **Como:** para cada uma das 23, ler a rota e a permissão, e exercitá-la num servidor isolado com motor falso e uma pessoa por perfil. As outras linhas entram na mesma tabela e no mesmo teste. O que depende de provedor real (serviço de chamada, app conectado) usa o falso do teste da própria rota; o que nem ele cobre fica anotado no ledger e é dito ao Chefe.
 - **Teste vermelho:** com a célula vazia na matriz, o teste falha dizendo a linha; `sees` e `changes` de cada linha batem com a resposta da rota para os nove perfis, nos dois sentidos; linha da spec sem linha no dado, ou o contrário, falha. Divergência entre a spec e a rota para o passo e vai ao Chefe: vale a rota.
 
-### T2 — Recorte de quem não configura (só com o sim da U2)
+### T2 — Recorte de quem não configura (U2: sim, 2026-12-28)
 
 - **Arquivos:** `server/bot-visibility.ts` e teste, `server/identity/visibility-filters.e2e.test.ts`; `src/components/{SetupOffer,ComputerFilesPane,NewTaskFolderDialog}.tsx`, `src/components/use-mention-apps.ts`, `src/lib/{place-view,bot-duplicate}.ts` e testes.
 - **Produz:** `CONFIG_ONLY_FIELDS`, a lista da spec, tirada em `memberBot` para quem não edita nem gere; `configHidden(bot): boolean` em `src/lib/bot-config-seen.ts`, para a web distinguir “não veio” de “não tem”.
 - **Teste vermelho:** quem conversa e quem só vê não recebem nenhum dos campos em `GET /api/bots`, em `GET /api/bots/:id`, na página de conversa nem no quadro ao vivo, inclusive no quadro que uma edição do dono gera; quem edita, o dono e quem gere recebem tudo; quem perde a edição recebe o bot de novo sem eles, e quem a ganha, com eles; `SetupOffer` não oferece configurar a quem não configura; a lista de `@` não oferece app quando o acesso não veio; o painel de arquivos fica sem o caminho e sem erro. Conferir na tela, com uma pessoa que só conversa.
-- **Se for não:** a fatia sai, e a T10 mostra os campos só para leitura.
+- **Feito:** como acima, mais a cópia de `alwaysAllow` das conversas e o aviso na janela e no painel de hoje. `place-view`, `NewTaskFolderDialog` e `bot-duplicate` não mudaram de comportamento; o porquê está no ledger. A T10 não mostra esses campos a quem não edita.
 
 ### T3 — `set_bot_app` e `set_bot_skill` [srv] [loc]
 
@@ -144,7 +144,7 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[page]*
 - **Navegador:** os exemplos de compras e jurídico da spec, celular, só teclado e direita para a esquerda.
 - **Mede:** abrir um nó em até 200 ms com 300 nós, sem a rede; dez abertos com 50 quadros/s ou mais ao navegar. Os números vão para o relatório. Abaixo do alvo, parar e avisar o Chefe.
 
-### T16 — Retirada (só com o sim da U1 e a T15 verde) [app] [loc]
+### T16 — Retirada (U1: sim, 2026-12-28; depois da T15 verde) [app] [loc]
 
 - **Refazer `git grep` antes de apagar;** o que tiver outro uso fica.
 - **Apaga:** `src/components/BotSettingsDialog.tsx`; `src/components/bot-panel/{PanelShell,PanelHero,DetailsTab,SettingsPage,SettingPopup,AdvancedSettingsRow,pages}.tsx` e `page-registry.ts` (o tipo `PageId` passa para `panel-link.ts`); `src/lib/last-bot-section.ts`; os testes só deles (`BotSettingsDialog.*.test.ts`, `PanelShell.dom`, `SettingPopup.dom`, `page-registry`, `last-bot-section`) e os textos sem uso. Em `bot-settings/`, só as cascas de seção que ficarem sem importador; a lista final vai ao Chefe antes, e nome fora da U1 volta ao usuário.
@@ -167,7 +167,7 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[page]*
 - **Primeiro:** ler `shared/work-lines.ts` e a rota de contagens como estão na `main`.
 - **Arquivos:** `src/lib/studio/lines-view.ts`, `src/components/studio/operation/{OperationView,LinePane,LineActions,TakenBar}.tsx` e testes (novos); `StudioTopBar.tsx`, `src/App.tsx`, `src/lib/studio/panes.ts`.
 - **Consome:** `LinesPage`, `LineDetail`, `LineActed`, `LineActionName`.
-- **Teste vermelho:** a visão desenha exatamente o que a rota devolve: operador vê todas; quem não é vê a própria, a da sala e a de item, e o dono não vê a de outra pessoa; nenhuma linha em nenhum bot, a visão não aparece; contagem só a quem a rota responde; abrir a linha de outra pessoa é um clique próprio, e foco, passagem do mouse e leitura ao vivo nunca pedem o detalhe (contagem de chamadas e de registros de auditoria); ações que o servidor recusa não aparecem para quem não opera; assumida por outra pessoa, o campo fecha e diz quem e desde quando; operador retirado com a linha aberta: a linha fecha e o texto dela sai da tela; mais de 50 linhas paginam. No navegador, o exemplo do suporte.
+- **Teste vermelho:** a visão desenha exatamente o que a rota devolve: operador vê todas; quem não é vê a própria, a da sala que lê e, se conversa com o bot, a de item; quem só gere não vê nenhuma; e o dono não vê a de outra pessoa; nenhuma linha em nenhum bot, a visão não aparece; contagem só a quem a rota responde; abrir a linha de outra pessoa é um clique próprio, e foco, passagem do mouse e leitura ao vivo nunca pedem o detalhe (contagem de chamadas e de registros de auditoria); ações que o servidor recusa não aparecem para quem não opera; assumida por outra pessoa, o campo fecha e diz quem e desde quando; operador retirado com a linha aberta: a linha fecha e o texto dela sai da tela; mais de 50 linhas paginam. No navegador, o exemplo do suporte.
 
 ## Tarefas — entrega 3
 
@@ -181,6 +181,7 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[page]*
 ### T20 — Conexão, contatos e conversa de teste [loc]
 
 - **Arquivos:** `src/components/studio/channels/{ConnectModal,ContactsModal,TestChat,LinkMine}.tsx` e testes (novos).
+- **Confirmação do mensageiro (formato informado pela executora da 84 em 2026-12-28, ainda fora da `main`; conferir na rota antes de desenhar):** `GET /api/me/messengers` devolve `{ linked, codes, channels }`. Cada pendência em `codes` tem `id`, `channel`, `kind`, `name`, `how` (`code` ou `invite`), `by`, `at`, `until` e `from: { name, phoneEnd }`, com nulos possíveis. `LinkMine` mostra cada uma como “aguardando sua confirmação”: Confirmar é `POST …/codes/<id>/confirm`, e Recusar é `DELETE …/codes/<id>`, sem senha. A senha segue a reautenticação que já existe (401 `reauth_required`, depois repete). A tela trata também 403 com `until`, 409 com `needs: "email"` e os erros `serverError.messengers.code` (recarrega a lista) e `.taken`. Outra conta que toque no mesmo link não aparece nem substitui a primeira. Sem evento ao vivo: usa `until` e recarrega ao focar.
 - **Teste vermelho:** o modal desenha os campos que `kinds` declara, sem conhecer tipo nenhum (um tipo inventado no teste funciona); segredo digitado não volta à tela, não fica no DOM, em rascunho nem em log; pareamento que expira oferece recomeçar; contatos sem conteúdo de conversa; apagar contato diz o que some e confirma; conversa de teste só em canal simulado; vincular pede a senha de novo e mostra quem enviou antes do sim.
 
 ### T21 — Responder pelo canal e fechamento [loc]

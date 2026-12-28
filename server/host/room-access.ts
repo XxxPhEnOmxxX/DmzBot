@@ -117,6 +117,22 @@ export function createRoomAccess({ store, privateTo = () => null, askersOf = () 
     return { ok: true };
   }
 
+  /** Membership comes from the record, never a tool argument. */
+  function roomPostEligibility(
+    bot: BotRecord,
+    group: GroupRecord, fromThreadId: string, generation: string,
+  ): { ok: true } | { ok: false; status: number; error: string } {
+    const verdict = roomTalks(bot, group, fromThreadId, generation);
+    if (verdict.ok) return verdict;
+    if (verdict.problem === "dm") {
+      return { ok: false, status: 400, error: "that is a one-to-one bot channel, not a room — use coordinate_bots to reach a single bot" };
+    }
+    if (verdict.problem === "not-member") return { ok: false, status: 403, error: "you are not a member of that room" };
+    if (verdict.problem === "unread") return { ok: false, status: 403, error: ROOM_UNREAD_BY_ASKER }; if (verdict.problem === "private") return { ok: false, status: 403, error: PRIVATE_CHAT_ROOM_WRITE };
+    // A bot must never settle whether a room's unfinished setup still counts as pending.
+    return { ok: false, status: 409, error: "that room is still being set up — it cannot receive messages yet" };
+  }
+
   function roomSetupPending(group: GroupRecord): boolean {
     const hasMarker =
       Object.prototype.hasOwnProperty.call(group, "setupCompletedAt") ||
@@ -130,5 +146,5 @@ export function createRoomAccess({ store, privateTo = () => null, askersOf = () 
     );
   }
 
-  return { roomRootProblem, roomHandoffProblem, roomHandoffTarget, roomSetupPending, roomTalks, laneRoomThread, askerCannotRead };
+  return { roomRootProblem, roomHandoffProblem, roomHandoffTarget, roomSetupPending, roomTalks, roomPostEligibility, laneRoomThread, askerCannotRead };
 }

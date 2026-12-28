@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { visibleMessages, type Bot } from "@/state/store";
 import { collectMessageFiles, fileIdentity, splitMessageAttachments, type GalleryFile } from "./AttachmentGallery";
 import { AttachedFileChip, type MessageAttachmentContext } from "./AttachmentPreview";
+import { configHidden } from "@/lib/bot-config-seen";
 import { t } from "@/lib/i18n";
 import { openBotSettings } from "./bot-panel/panel-link";
 
@@ -80,18 +81,19 @@ export function ComputerFilesPane({ bot }: { bot: Bot }) {
   const task = bot.tasks?.find((candidate) => candidate.threadId === bot.threadId);
   const pinned = task?.cwd;
   const cwd = pinned === undefined ? bot.cwd : pinned;
+  const hidden = configHidden(bot);
   const files = recentChangedFiles(bot);
   const shared = useMemo(() => sharedFileReferences(bot), [bot.messages, bot.activeLeafId, bot.threadId, bot.tasks, bot.cwd]);
   return (
     <div className="flex-1 overflow-y-auto px-5 pb-5" data-testid="computer-files">
-      <div className="mt-2 rounded-xl bg-card p-4">
+      {!(hidden && pinned === undefined) && <div className="mt-2 rounded-xl bg-card p-4">
         <div className="text-[13px] font-medium text-ink">{t("computer.files.folder")}</div>
         <div className="mt-2 flex items-center gap-2">
           <FolderOpen size={15} className="shrink-0 text-ink-secondary" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink" title={cwd ?? undefined}>
             {cwd ? cwd : cwd === null ? t("computer.files.homeFolder") : t("computer.files.privateFolder", { name: bot.name })}
           </span>
-          <button
+          {!hidden && <button
             type="button"
             onClick={() => {
               dispatch({ type: "toggleComputer", open: false });
@@ -100,10 +102,10 @@ export function ComputerFilesPane({ bot }: { bot: Bot }) {
             className="shrink-0 rounded-lg bg-control px-2.5 py-1 text-[12px] text-ink hover:bg-raised-hover"
           >
             {t(pinned === undefined ? "computer.files.changeFolder" : "computer.files.changeDefaultFolder")}
-          </button>
+          </button>}
         </div>
-        {pinned !== undefined && <p className="mt-2 text-[12px] leading-5 text-ink-secondary">{t("computer.files.pinnedFolderHint")}</p>}
-      </div>
+        {pinned !== undefined && !hidden && <p className="mt-2 text-[12px] leading-5 text-ink-secondary">{t("computer.files.pinnedFolderHint")}</p>}
+      </div>}
       <div className="mt-3 rounded-xl bg-card p-4">
         <div className="text-[13px] font-medium text-ink">{t("computer.files.recent")}</div>
         {files.length === 0 ? (

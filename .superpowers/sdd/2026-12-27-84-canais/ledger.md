@@ -97,6 +97,7 @@ Branch `dev/2026-12-27-84-supervisor`.
 | P14 | feito | `server/messengers/operations.test.ts`, `server/studio/channels.test.ts` e `server/routes/messengers.test.ts` (módulos ausentes); depois, o fechamento da conexão que recebia argumentos a mais. Dezessete defeitos plantados em cópias derrubaram cada um o seu teste. |
 | P9, só o áudio | feito, sem ligar ao servidor | `server/messengers/audio.test.ts` e `server/tts/ogg-opus.test.ts` (módulos ausentes); `server/tts/hearing.test.ts` (sem `hearingOf`; depois, o cancelamento que Fish e Scribe ignoravam); `scripts/docker-image.test.ts` (sem `ffmpeg`). |
 | P9, o resto | feito | `server/messengers/media.test.ts` (módulo ausente); `messenger-person`, `messenger-reply`, `reply-voice-notes`, `intake`, `outbox`, `attachments`, `audio` e `hearing` (função ausente ou resposta errada). E2e novo: `server/messenger-files.e2e.test.ts`. |
+| P12 | feito | `server/messengers/{answer-words,asks}.test.ts`, `server/host/{messenger-asks,messenger-authority}.test.ts` (módulos ausentes); `server/person-replies.test.ts` (a resposta tardia não aceitava id); `server/messengers/trace.test.ts` (`sentAt` ausente); `server/messenger-asks.e2e.test.ts` (a pergunta não chegava ao canal). |
 
 ### Decisões dentro do plano
 
@@ -157,13 +158,29 @@ O nosso código não aceitava o que a documentação aceita: o DeepSeek recusava
 - P9: mensagem que no fim não é de ninguém (apagada antes da entrega, sem quem atenda, recusada de vez) leva junto os arquivos que já tinham sido guardados.
 - P9: depois de baixar, o servidor confere de novo se a pessoa ainda tem aquele bot por aquela ligação, porque o download pode demorar.
 - P9: sem a permissão de mídia, nada é baixado e a pessoa recebe um aviso fixo. Só com arquivo, não há turno; com texto junto, o bot sabe que veio um arquivo e não foi baixado.
-- P9: todo arquivo e toda transcrição marcam a conversa como tendo lido de fora, como manda a spec. A gravação de voz da própria pessoa é apresentada ao bot como o que ela gravou; o áudio encaminhado ou anexado, como fala de alguém desconhecido.
+- P9: arquivo e transcrição marcam a conversa como tendo lido de fora, menos a nota de voz da própria pessoa (abaixo). O áudio encaminhado ou anexado é apresentado como fala de alguém desconhecido.
+- P9, **nota de voz da própria pessoa, decidida pelo usuário em 2026-12-27** (pergunta e resposta na spec, seção da pessoa vinculada): vale como fala dela. A decisão está só em `bringsOutside`, de `server/host/messenger-person.ts`. O P8 precisa manter toda mensagem de contato como conteúdo de fora, porque a regra é só de pessoa vinculada.
 - P9: marca de anexo escrita no texto, na transcrição ou no nome é neutralizada: só é anexo o arquivo que veio. É isso que impede uma linha de abrir o arquivo de outra pelo canal.
 - P9: imagem só vai como imagem se os bytes forem PNG, JPEG, GIF ou WebP. Além de 10 imagens ou 40 MB por turno, o resto vai como arquivo comum, para o turno não ser recusado.
 - P9: a nota de voz convertida fica selada na linha de `outbox`, com até 4 MB, e some quando a mensagem sai. O reenvio manda o mesmo arquivo. Depois de converter, a saída confere de novo se a mensagem pode sair.
 - P9: “nota de voz em toda resposta” fica pronta depois de a resposta sair; agora segue como outra mensagem, para onde a resposta foi. De turno que falhou não vai nota.
 - P9, **defeito do P7 corrigido:** a saída abria os anexos com `openAttachment`, que só serve imagem, MP3 e WAV. PDF, planilha e qualquer outro arquivo do bot sumiam sem aviso. Entrou `openStoredFile`.
 - P9, **conversão real provada** em 2026-12-27 na VM, com o `ffmpeg` 8.0.1 que o usuário autorizou instalar: WAV, MP3, M4A, AAC, FLAC, WebM e Ogg viram WAV e nota de voz; o que passa dos limites é recusado. A lista de reprodução com nome `.ogg` é recusada; de controle, sem o leitor fixo o mesmo arquivo foi aceito. AMR não foi provado. A imagem usa o `ffmpeg` do Debian bookworm, outra versão, e não foi construída.
+- P12: o que se pergunta pelo canal é escolhido pelo que o cartão tem, e não pelo que ele não é: só permissão do motor e pergunta de uma parte. Todo cartão do próprio servidor, também um tipo novo, vai como link para a web. Isso cobre o cartão que liga canal de entrada, como a exec-84a pediu.
+- P12: em vez dos ganchos de `request.opened` e `request.resolved`, o módulo ouve as mudanças do `store`. Cartão nasce e se resolve por vários caminhos, e aqueles dois eventos não veem todos. **Ajuste do plano.**
+- P12: “curtas” é até 60 caracteres por opção e 1.000 no texto todo; acima disso, link. Pergunta sem opção nenhuma aceita as palavras da pessoa, como na web.
+- P12: resposta por botão ou citação só vale se for à pergunta aberta; toque em pergunta antiga não aprova a nova. Texto solto só vale se foi escrito depois de a pergunta sair. Se o relógio do servidor estiver adiantado, uma resposta por texto pode virar mensagem comum.
+- P12: quem responde pelo canal age com a autoridade que tem na hora, com o corte da D4. O que esse corte não deixa responder vai como link.
+- P12: pergunta respondida depois de o turno acabar abre um turno novo com a marca do canal, e por isso com o corte.
+- P12: “sim” gravado em nota de voz é mensagem, e não resposta: só texto e toque respondem.
+- P12, limite: se o servidor cair entre responder o cartão e esquecer a mensagem, a mesma mensagem volta e segue como mensagem comum. Não responde a pergunta seguinte, que saiu depois dela.
+- P12: o DmzBot próprio nasce sem pedir permissão, então pelo canal só aparecem pedidos de quem escolheu “perguntar”, dos bots que perguntam e as perguntas do próprio bot.
+- P4, emenda de 2026-12-28 (convite confirmado na web; pergunta e resposta na spec, seção 5):
+  - A pendência fica na própria linha de `messenger_codes`, como a do código. Não há migração.
+  - Prazo do sim: 24 horas desde a abertura. **Decisão minha**: o usuário pediu que expirasse, sem dizer quando.
+  - A recusa encerra o convite inteiro, e não só aquela conta: o link vazou. A pessoa pode pedir um código na web ou outro convite.
+  - A conversa passa ao bot do convite só na confirmação, dentro da mesma transação do vínculo. Se o servidor cair entre os dois bancos, a conversa pode já ter dono sem haver vínculo, e a pessoa confirma de novo.
+  - Repetir o sim devolve o mesmo vínculo enquanto ele existir. Serve ao clique duplo e à outra aba.
 - Chefe (2026-12-27): a ligação do P14 ao servidor sai do P7 e vai para o P10, que fornece `block`, `unblock` e `forgetContact`.
 - P7, corrigido depois da entrega: a mensagem que o servidor reenvia sozinho (troca de motor por cota e retomada depois do login) perdia a marca do canal. O turno repetido voltava a ter a autoridade inteira da pessoa, contra a D4, e a resposta ficava só na web. `sentAgainAs` mantém a marca do canal; mensagem da web continua sem id no reenvio. Repetir ou editar pela web é ato na web e fica como está.
 - P7, corrigido depois da entrega: o aviso “não consegui terminar” saía antes de outro motor assumir e responder. O aviso agora espera a troca. Se a mensagem foi reenviada, nada é dito; se espera o login do motor, sai o aviso de espera; se nada mais vem, sai o de falha.

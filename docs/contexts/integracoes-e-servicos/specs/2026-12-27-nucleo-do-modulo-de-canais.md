@@ -176,11 +176,17 @@ Três caminhos:
 | Caminho | Passos |
 | --- | --- |
 | **pela web** | a pessoa escolhe o canal e recebe um código de 6 dígitos, por 10 minutos, e um link que abre o mensageiro com ele pronto. Ela envia. A web mostra o nome de quem enviou, e ela confirma ali. |
-| **por convite** | quem administra o canal manda o convite por e-mail. O link abre a conversa com um token de 128 bits, de uso único, por 72 horas. A primeira mensagem dela prende o vínculo e atribui a conversa ao bot do convite. |
+| **por convite** | quem administra o canal manda o convite por e-mail. O link abre a conversa com um token de 128 bits, de uso único, por 72 horas. A primeira mensagem deixa o vínculo **à espera do sim na web**; confirmado, ele prende e a conversa vai para o bot do convite. |
 | **à mão** | o administrador escolhe um contato que já escreveu e diz de quem é. A pessoa é avisada na web e por e-mail, e pode desfazer. |
 
 - A confirmação na web existe porque 6 dígitos podem ser adivinhados por quem escreve ao canal: sem ela, um estranho prenderia o próprio mensageiro à conta de outra pessoa. São 5 tentativas por remetente e 30 por canal a cada 10 minutos.
 - **Senha de novo.** Pedir o código e confirmar o vínculo na web são ações sensíveis, como criar token de script e trocar de e-mail: exigem reautenticação dos últimos 10 minutos na mesma sessão e ficam bloqueadas por 24 horas depois de uma recuperação de senha. Sem isso, um navegador aberto bastaria para vincular o celular de outra pessoa à conta. Ver e desfazer não pedem. (Emenda de 2026-12-27, aprovada pelo Chefe por delegação.)
+- **Convite confirmado na web** (emenda de 2026-12-28). Pergunta do Chefe: “Convite por link exige confirmação na web? Hoje, quem abre o link primeiro fica vinculado como a pessoa convidada. Recomendo sim.” Resposta do usuário, a seis perguntas apresentadas juntas, repassada pelo Chefe: “Todas recomendações.” (2026-12-28) Regras:
+  - Quem abre o link primeiro fica pendente. A pessoa convidada recebe um aviso na web e vê o canal, quem a convidou, o nome de quem abriu e o fim do telefone, quando o serviço os diz. Ela confirma com a senha de novo, como no código, ou recusa.
+  - Até o sim, quem abriu recebe um só aviso fixo, repetido no máximo uma vez por dia se continuar escrevendo, e nenhum turno roda, nem como contato. O que escreveu nesse tempo não é guardado.
+  - A pendência vale 24 horas a partir da abertura. Recusar ou deixar vencer encerra o convite, e um convite novo substitui o anterior.
+  - Outra conta que abra o mesmo link não toma o lugar da primeira: lê que o convite não serve para ela.
+  - Conta que já é da própria pessoa não pede outro sim: a conversa só passa ao bot do convite.
 - **E-mail provado.** Quem recebeu o convite de conta das mãos do administrador, porque o envio falhou, nunca provou o e-mail. O vínculo exige a prova: login com código por e-mail, convite aberto do e-mail ou, na falta, um código pedido na hora.
 - O vínculo só vale com a pessoa ativa, conferido a cada mensagem. A pessoa e o administrador o desfazem quando quiserem; o próximo turno já não o usa.
 - Pessoa vinculada sem acesso ao bot que atende é tratada como desconhecida.
@@ -223,7 +229,9 @@ Todo canal tem bot padrão. Trocar ou desligar o padrão exige escolher outro na
 6. **Entregar.** Na pessoa, na conversa principal dela com o bot, pela mesma função de envio da web (`acceptDirectSend`), com o `sendId` derivado do id da mensagem: repetir a entrega não repete o turno. No contato, na sessão da linha. Os dois são turnos `reply`: não contam nas 20 sessões (I7).
 7. **Apagar.** O conteúdo guardado some quando a conversa o recebe; fica só o id, por 30 dias, para reconhecer a repetida.
 
-A pessoa vinculada fala com a própria voz: o texto dela é pedido, não dado. O que ela encaminha, e todo arquivo, é conteúdo de fora. Mensagem editada ou apagada antes de o turno começar muda ou sai da fila; depois, a conversa registra e nada se refaz.
+A pessoa vinculada fala com a própria voz: o texto dela é pedido, não dado. O que ela encaminha, e todo arquivo, é conteúdo de fora, menos a nota de voz que ela grava na hora. Mensagem editada ou apagada antes de o turno começar muda ou sai da fila; depois, a conversa registra e nada se refaz.
+
+**Nota de voz da própria pessoa** (emenda de 2026-12-27). Pergunta do Chefe: “A nota de voz gravada pela pessoa vinculada, sem marca de encaminhada, vale como fala dela, igual a texto digitado? Continuo recomendando sim, com duas condições: cada driver real precisa de um teste que exija as duas marcas; áudio sem marca clara continua contando como conteúdo de fora.” Resposta do usuário, repassada pelo Chefe: “Todas as recomendações.” (2026-12-27) A nota de voz sem marca de encaminhada, de pessoa vinculada, entra como mensagem dela e não marca a conversa como tendo lido de fora. Arquivo de áudio, o que foi encaminhado e o que vem sem marca clara seguem de fora. O corte da D4 não muda. **Limite:** a marca é o que o serviço declara. Áudio de outra pessoa reenviado como nota de voz por um aplicativo modificado, ou a voz de outra pessoa perto do telefone, chega como gravação própria.
 
 Mais de 20 mensagens por minuto de um mesmo remetente se juntam no turno seguinte, e nada se perde.
 
@@ -292,7 +300,7 @@ Têm desfazer pelo mecanismo da 85, menos `remove_channel`, porque o segredo se 
 | `POST /api/messengers/:id/connect`, `/disconnect`; `GET …/pairing` | credencial, pareamento |
 | `GET /api/messengers/:id/contacts`; `POST …/contacts/:contact/{block,unblock,bind}`; `DELETE …/contacts/:contact` | contatos, sem conteúdo de conversa |
 | `POST /api/messengers/:id/invites` | convite (I3) |
-| `GET /api/me/messengers`; `POST …/codes`; `POST …/codes/:id/confirm`; `DELETE …/:id` | vínculos da própria pessoa |
+| `GET /api/me/messengers`; `POST …/codes`; `POST …/codes/:id/confirm`; `DELETE …/codes/:id` (recusar); `DELETE …/:id` | vínculos da própria pessoa |
 | `POST /api/bots/:id/lines/:line/reply` | o operador que assumiu escreve |
 | `POST /api/bots/:id/lines/:line/transfer` | o operador transfere |
 | `POST /api/messengers/:id/simulate` | escreve no canal simulado |

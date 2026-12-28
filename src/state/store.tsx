@@ -53,6 +53,7 @@ import {
 } from "../../shared/skill-request";
 import type { Routine, RoutineInput, RoutineRun, RoutineRunLimits, RoutineRunStatusFilter } from "@/lib/routines";
 import type { WebhookAttempt, WebhookIngressStatus, WebhookTrigger } from "@/lib/webhooks";
+import { forgottenConfig } from "@/lib/bot-config-seen";
 import { duplicateBotProfile, restrictedCopyRequest } from "@/lib/bot-duplicate";
 import { serverDenies, serverGrants } from "@/lib/use-permission";
 import { holdMarkedUnread, launchTagged, markVisibleBotThreadsRead, markVisibleGroupThreadsRead, type ReadReason } from "./read-visible"; import { feedThreadAction, roomFeedShows } from "@/lib/room-feed";
@@ -82,7 +83,7 @@ import { reconcileSnapshotQueues, rememberConsumedQueueId, replaceBotQueues } fr
 export type { MascotColor } from "@/lib/mascot";
 export type { RoutineRunCardData } from "../../shared/routine-run";
 
-export interface OptionCardData extends Pick<WireOptionCard, "fixedOptions" | "lendingLift" | "webhookRequest" | "appTriggerRequest" | "yourComputer" | "computerAsk" | "waitRequest" | "stopped" | "mcpRequest" | "channelRequest" | "appSettingRequest" | "summaryCode" | "summaryParams" | "skillBatch" | "mandateRequest" | "takeRequest" | "pendingRequest"> {
+export interface OptionCardData extends Pick<WireOptionCard, "fixedOptions" | "undoneNote" | "lendingLift" | "webhookRequest" | "appTriggerRequest" | "yourComputer" | "computerAsk" | "waitRequest" | "stopped" | "mcpRequest" | "channelRequest" | "appSettingRequest" | "summaryCode" | "summaryParams" | "skillBatch" | "mandateRequest" | "takeRequest" | "pendingRequest"> {
   title: string;
   subtitle: string;
   options: string[];
@@ -1130,10 +1131,10 @@ function reduceApp(state: AppState, action: Action): AppState {
       if ((switchedThread || (before.awaitingThreadSnapshot && action.bot.threadId === before.threadId)) &&
           Array.isArray(action.bot.messages)) {
         // The slim deletion broadcast can beat the full snapshot; later duplicate snapshots must not overwrite newer messages.
-        return reducer(switching, { type: "taskSwitched", bot: { ...before, ...action.bot, computer: action.bot.computer, section: action.bot.section, capabilityProfile: action.bot.capabilityProfile, toolsOn: action.bot.toolsOn, toolsOff: action.bot.toolsOff, toolScope: action.bot.toolScope, messages: action.bot.messages, browserProfile: action.bot.browserProfile, vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded, unitShared: action.bot.unitShared, unitPlusPeople: action.bot.unitPlusPeople, settingsOnly: action.bot.settingsOnly, yourManage: action.bot.yourManage, unitId: action.bot.unitId, leadIds: action.bot.leadIds, liveVoice: action.bot.liveVoice, newThreadModel: action.bot.newThreadModel } });
+        return reducer(switching, { type: "taskSwitched", bot: { ...before, ...forgottenConfig(action.bot), ...action.bot, computer: action.bot.computer, section: action.bot.section, capabilityProfile: action.bot.capabilityProfile, toolsOn: action.bot.toolsOn, toolsOff: action.bot.toolsOff, toolScope: action.bot.toolScope, messages: action.bot.messages, browserProfile: action.bot.browserProfile, vpsAlias: action.bot.vpsAlias, phoneApps: action.bot.phoneApps, onlyPeopleAdded: action.bot.onlyPeopleAdded, unitShared: action.bot.unitShared, unitPlusPeople: action.bot.unitPlusPeople, settingsOnly: action.bot.settingsOnly, yourManage: action.bot.yourManage, unitId: action.bot.unitId, leadIds: action.bot.leadIds, liveVoice: action.bot.liveVoice, newThreadModel: action.bot.newThreadModel } });
       }
       const patched = updateBot(switching, action.bot.id, (b) => ({
-        ...b,
+        ...b, ...forgottenConfig(action.bot),
         ...action.bot,
         threadId: switchedThread ? action.bot.threadId : b.threadId,
         activeLeafId: switchedThread ? null : b.activeLeafId,
@@ -1644,7 +1645,7 @@ function reduceApp(state: AppState, action: Action): AppState {
       return { ...state, groups: state.groups.map((group) => group.id === action.groupId ? { ...group, turnTimeoutMinutes: action.minutes ?? undefined } : group) };
     case "taskSwitched": {
       let switched = updateBot(bumpTranscriptGeneration(state, action.bot.threadId), action.bot.id, (bot) => ({
-        ...bot,
+        ...bot, ...forgottenConfig(action.bot),
         ...action.bot,
         computer: action.bot.computer,
         capabilityProfile: action.bot.capabilityProfile, toolsOn: action.bot.toolsOn, toolsOff: action.bot.toolsOff, toolScope: action.bot.toolScope,

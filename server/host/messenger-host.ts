@@ -9,13 +9,14 @@ import { deleteAttachments, openStoredFile } from "../attachments.ts";
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
 import type { IdentityServices, ServerIdentity } from "../identity/service.ts";
 import { permissionGaps } from "../messengers/abilities.ts";
+import { createAsks } from "../messengers/asks.ts";
 import { createAttend } from "../messengers/attend.ts";
 import { hear } from "../messengers/audio.ts";
 import { openMessengers } from "../messengers/db.ts";
 import type { MessengerRef } from "../messengers/driver.ts";
 import { createGate } from "../messengers/gate.ts";
 import { createIntake, type Received } from "../messengers/intake.ts";
-import { createInvites, serviceOf } from "../messengers/invites.ts";
+import { createInvites, giveConversation, serviceOf } from "../messengers/invites.ts";
 import { createMedia } from "../messengers/media.ts";
 import { createNotices } from "../messengers/notices.ts";
 import { createOutbox } from "../messengers/outbox.ts";
@@ -26,11 +27,12 @@ import { createTrace } from "../messengers/trace.ts";
 import { personKeyOf } from "../person-key.ts";
 import { PASS, type RouteHandler } from "../routes/pass.ts";
 import { createMyMessengersRoutes } from "../routes/my-messengers.ts";
-import { serverLine } from "../server-lines.ts";
+import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import type { BotRecord, Store } from "../store.ts";
 import type { Hearing } from "../tts/hearing.ts";
 import { userError } from "../user-errors.ts";
 import { onWorkWaiting } from "../waiting-order.ts";
+import { createMessengerAsks, type MessengerAsksDeps } from "./messenger-asks.ts";
 import { keepIncoming, voiceNoteOf } from "./messenger-files.ts";
 import { createMessengerOutage } from "./messenger-outage.ts";
 import { createMessengerPerson } from "./messenger-person.ts";
@@ -40,7 +42,7 @@ import type { PersonInbox } from "./person-inbox.ts";
 export interface MessengerHostDeps {
   dataDir: string;
   identity: Pick<ServerIdentity, "people" | "messengers" | "messengerPeople" | "serverName"> & Pick<IdentityServices, "sensitive">;
-  store: Pick<Store, "bot" | "bots" | "messagesFor" | "activePath" | "appendMessage">;
+  store: Pick<Store, "bot" | "bots" | "messagesFor" | "activePath" | "appendMessage" | "botByThread" | "onChange">;
   /** A person's own DmzBot, made if they have none yet. */
   ensureOwn(key: string): BotRecord | null;
   level(key: string, botId: string): BotAccessLevel;
@@ -53,6 +55,8 @@ export interface MessengerHostDeps {
   personLanguage(key: string | undefined): string | undefined;
   threadLanguage(threadId: string): string | undefined;
   publicUrl(): string | null;
+  /** What a person may do to a bot's cards from a messenger. */
+  cards: Pick<MessengerAsksDeps, "mayAnswer" | "answer">;
   /** What transcribes; null with no key for it. */
   hearing(): Hearing | null | "over-limit";
 }
@@ -106,15 +110,15 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     if (!channel) throw new Error("There is no such channel.");
     return ofChannel(channel);
   };
+  function tell(personId: string, title: ServerLineKey, text: ServerLineKey, channel: string): void {
+    const key = personKeyOf(personId), language = deps.personLanguage(key);
+    deps.inbox().deliver(key, { kind: "notice", from: { name: "DmzBot" }, notify: "incident", title: serverLine(language, title), text: serverLine(language, text, { channel }) });
+  }
   const accounts = messengerPeople({
     ...db, messengers, service: ofChannel, uses,
-    tell(personId, { channel }) {
-      const key = personKeyOf(personId), language = deps.personLanguage(key);
-      deps.inbox().deliver(key, {
-        kind: "notice", from: { name: "DmzBot" }, notify: "incident",
-        title: serverLine(language, "server.messengers.linkedTitle"), text: serverLine(language, "server.messengers.linkedNotice", { channel }),
-      });
-    },
+    tell: (personId, { channel }) => tell(personId, "server.messengers.linkedTitle", "server.messengers.linkedNotice", channel),
+    ask: (personId, { channel }) => tell(personId, "server.messengers.confirmTitle", "server.messengers.confirmNotice", channel),
+    give: giveConversation(db),
   });
   const personOf = accounts.personOf, trace = createTrace(db);
   const outage = createMessengerOutage({ inbox: deps.inbox, channels: messengers, language: deps.personLanguage });
@@ -147,9 +151,14 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     language: deps.threadLanguage, files: media.take, drop: media.drop,
     still: (item) => "person" in item.who && linkOf(item)?.id === item.link && uses(item.who.person, item.bot),
   });
+  const asks = createMessengerAsks({
+    asks: createAsks(db), store, conversationOf: trace.conversationOf, personId: idOf, alreadyOut: trace.alreadyOut, sentAt: trace.sentAt, answeredLine: trace.lineOf,
+    enqueue: outbox.enqueue, onOutcome: outbox.onOutcome, ...deps.cards, publicUrl: deps.publicUrl, language: languageOf,
+  });
   const attends = createAttend({ messengers, uses, nameOf });
+  const deliver = async (item: Received) => { const left = await asks.take(item); if (left) await person.deliver(left); };
   const intake = createIntake({
-    store: db, service, personOf, brought: createInvites({ store: db, people: accounts }).brought, deliver: person.deliver, notice: notices.say, unwanted: media.drop,
+    store: db, service, personOf, brought: createInvites({ store: db, people: accounts }).brought, waitsForYes: accounts.waitsForYes, deliver, notice: notices.say, unwanted: media.drop,
     attends(conversation, personId, text) {
       if (personId !== null) deps.ensureOwn(personKeyOf(personId));
       const answer = attends(conversation, personId, text);
@@ -164,7 +173,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     store, conversationOf: trace.conversationOf, personId: idOf, alreadyOut: trace.alreadyOut, enqueue: outbox.enqueue, say: notices.work,
     file(path) { const ref = basename(path), found = openStoredFile(ref); return found && { ref, bytes: found.size }; },
   });
-  const deaf = onWorkWaiting(({ thread }) => person.workWaits(thread));
+  const deaf = [onWorkWaiting(({ thread }) => person.workWaits(thread)), store.onChange(asks.changed)];
 
   return {
     routes: createMyMessengersRoutes({ ...accounts, sensitive }),
@@ -172,9 +181,11 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       supervisor.start();
       intake.resume();
       outbox.resume();
+      asks.resume();
     },
     async stop() {
-      deaf();
+      for (const end of deaf) end();
+      asks.close();
       intake.close();
       const leaving = outbox.close();
       await Promise.allSettled([leaving, supervisor.stop()]);

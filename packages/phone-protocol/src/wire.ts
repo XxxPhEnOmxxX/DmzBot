@@ -36,6 +36,7 @@ import type { InboxItem, InboxTask } from "./inbox.ts";
 import type { BotLiveOverride, LiveCallRecord, LiveCallState, LiveCodexProgressFrame } from "./live-call-wire.ts";
 import type { TaskClosedBy, TaskCreation, TaskOpenedBy } from "./task-provenance.ts"; import type { RoomThreadCloser, RoomThreadOwner } from "./room-threads.ts";
 import type { CompanionEndpointsSnapshot } from "./responses.ts";
+import type { UndoneCardField } from "./undone-card.ts";
 /** What a team bot's main chat is called, beside each person's own chats. */
 export const SHARED_CHAT_TITLE = "Shared chat";
 /** What a bot's main thread is called until a person names it: never its first message or a generated title. */
@@ -437,8 +438,8 @@ export type CardAnswerer = (
   | { kind: "worker" } | { kind: "bot"; name: string }
 ) & {
   /** "call": decided by voice on a Live call; "reaction": by a 👍 or 👎 on the
-   * card. Absent: tapped. */
-  via?: "call" | "reaction";
+   * card; "messenger": in words or a tap there. Absent: tapped. */
+  via?: "call" | "reaction" | "messenger";
 };
 
 /** Opens every compaction summary written without a model (recent excerpts only); the chat labels stored records by it. */
@@ -622,7 +623,7 @@ export const movesThreadToTop = (message: Pick<WireMessage, "role" | "kind" | "p
 
 export { inMainList, isSnoozed, nextOpenThread, orderedThreadList } from "./thread-list.ts";
 
-export interface OptionCardData extends WaitCardField, ComputerAskField, AccessRequestCardField, AppSettingCardField, PublicLinkCardField {
+export interface OptionCardData extends WaitCardField, ComputerAskField, AccessRequestCardField, AppSettingCardField, PublicLinkCardField, UndoneCardField {
   /** The harness asks the owner to let this line of theirs use the lent computer (server/host/lending-lifts.ts). */ lendingLift?: { requestMessageId: string; memoryToken?: string; outside?: true; botOpened?: true; allowedAt?: number; checkBack?: { id: string; ownerLine: string } };
   /** calls: one per outbound call the card covers, in subtitle order. */
   outboundRequest?: { tool: string; app: string | null; /** Held for writing, deleting or giving access, not for sending. */ change?: true; calls?: Array<{ app: string | null; label: string }> };
@@ -670,8 +671,6 @@ export interface OptionCardData extends WaitCardField, ComputerAskField, AccessR
    * or Full access): clients show a one-line receipt with Undo instead of
    * the approval box. */
   autoApplied?: boolean;
-  /** A person undid that change. */
-  undone?: boolean;
   /** A durable chat-created routine proposal. */
   routineRequest?: RoutineRequestCardData;
   /** A webhook trigger a bot made or changed from chat. */

@@ -1,5 +1,6 @@
 import { Brain, Folder, Zap } from "lucide-react";
 
+import { configHidden } from "@/lib/bot-config-seen";
 import { t } from "@/lib/i18n";
 import { useFeature } from "@/lib/use-feature";
 import type { Bot } from "@/state/store";
@@ -31,7 +32,7 @@ export function BotKeeps({ bot, onOpen }: { bot: Bot; onOpen: (page: "memory" | 
         data-panel-page="folder"
         icon={Folder}
         title={t("computer.files.folder")}
-        value={bot.cwd ? bot.cwd : t("botPanel.folder.private")}
+        value={configHidden(bot) ? undefined : bot.cwd ? bot.cwd : t("botPanel.folder.private")}
         onClick={() => onOpen("folder")}
       />
     </>

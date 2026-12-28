@@ -11,8 +11,8 @@ import { writeFileAtomic } from "./atomic.ts";
 import { eventOrigin, type WorkOrigin } from "./peer-provenance.ts";
 
 /** `link`: text that arrived through a link between agents (ADR 0023). `messenger`: what a person forwarded
- * from one (host/messenger-person.ts). `unknown`: the mark could not be read. */
-const KINDS = ["connector", "mcp", "email", "browser", "data", "web-search", "attachment", "event", "script", "link", "messenger", "unknown"] as const;
+ * from one (host/messenger-person.ts). `line`: another line of the bot's work, read by who operates it (ADR 0034). `unknown`: the mark could not be read. */
+const KINDS = ["connector", "mcp", "email", "browser", "data", "web-search", "attachment", "event", "script", "link", "messenger", "line", "unknown"] as const;
 const sourceSchema = z.object({ kind: z.enum(KINDS), name: z.string().optional() });
 export type OutsideSource = z.infer<typeof sourceSchema>;
 
@@ -50,7 +50,7 @@ export interface StoreNews {
 
 const same = (a: OutsideSource, b: OutsideSource): boolean => a.kind === b.kind && a.name === b.name;
 
-export function createTurnTaint({ file, onRead }: { file: string; /** Each read, repeats included (host/work-events.ts). */ onRead?(threadId: string, source: OutsideSource): void }) {
+export function createTurnTaint({ file, onRead, onAcross }: { file: string; /** Each read, repeats included (host/work-events.ts). */ onRead?(threadId: string, source: OutsideSource): void; /** What was read in another line of work came in, or came in again. */ onAcross?(threadId: string): void }) {
   const threads = new Map<string, OutsideSource[]>();
   let fresh: Set<string> | undefined;
   try {
@@ -74,16 +74,19 @@ export function createTurnTaint({ file, onRead }: { file: string; /** Each read,
     for (const source of sources) {
       const name = source.name?.split("\n")[0]!.trim().slice(0, NAME_MAX);
       const clean: OutsideSource = name ? { kind: source.kind, name } : { kind: source.kind };
-      if (next.length < SOURCES_MAX && !next.some((one) => same(one, clean))) next.push(clean);
+      // What keeps it from the bot's skills is never left out for room.
+      if ((next.length < SOURCES_MAX || clean.kind === "line") && !next.some((one) => same(one, clean))) next.push(clean);
     }
     if (next.length === kept.length) return;
     threads.set(threadId, next);
     save();
   };
+  const across = (sources: readonly OutsideSource[]): boolean => sources.some(({ kind }) => kind === "line");
 
   /** A read as it happens: marked, then told. Telling never touches the mark. */
   const read = (threadId: string, source: OutsideSource): void => {
     add(threadId, [source]);
+    if (across([source])) onAcross?.(threadId);
     try { onRead?.(threadId, source); } catch (error) { console.error("turn taint: could not tell of a read", error); }
   };
 
@@ -96,7 +99,10 @@ export function createTurnTaint({ file, onRead }: { file: string; /** Each read,
 
   /** The text goes where the work goes: `to` now holds whatever `from` read. */
   const inherit = (from: string, to: string): void => {
-    if (from !== to) add(to, readSources(from));
+    if (from === to) return;
+    const sources = readSources(from);
+    add(to, sources);
+    if (across(sources)) onAcross?.(to);
   };
   /** The conversation was deleted. */
   const forget = (threadId: string): void => {
@@ -161,6 +167,8 @@ export function createTurnTaint({ file, onRead }: { file: string; /** Each read,
     freshStart,
     forget,
     readSources,
+    /** Whether what this conversation holds came from another line of work, or may have. */
+    readAcross: (threadId: string): boolean => readSources(threadId).some(({ kind }) => kind === "line" || kind === "unknown"),
     /** Writes on a send or change card waiting for a yes which kinds of outside content its conversation read. */
     noteCard<M extends { card?: object }>(threadId: string, message: M): M {
       const card = message.card as ({ requestId?: string; requestType?: string } & Record<string, unknown>) | undefined;

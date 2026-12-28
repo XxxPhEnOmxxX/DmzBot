@@ -38,6 +38,8 @@ export function createLineAccess({ line, ofThread, uses, isOperator, privateTo, 
 
   /** What is allowed with nothing recorded, since it crosses no line. */
   function within(who: Asker, one: Line, action: LineAction): "own" | "item" | null {
+    // The conversation of a link is of the line of whoever granted it, and the bot that asks there is not them.
+    if (who.bot !== undefined) return null;
     if (who.thread !== undefined) return ofThread(who.thread, one.bot) === one.id && !ON_THE_WEB.has(action) ? "own" : null;
     const use = who.person === undefined ? "none" : uses(who.person, one);
     return use === "act" && !ON_THE_WEB.has(action) ? "own" : use === "read" && action === "read" ? "item" : null;

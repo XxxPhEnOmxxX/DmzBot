@@ -14,7 +14,7 @@ const refuse = (code: MessengerRefusal) => () => { throw new MessengerError(code
 function fixture(more: Partial<MyMessengersRouteDeps> = {}) {
   const deps: MyMessengersRouteDeps = {
     of: vi.fn(() => ({ linked: [], codes: [], channels: [] })), startCode: vi.fn(() => ({ id: "k1", code: "123456", link: null, until: 9 })),
-    confirmCode: vi.fn(async () => ({ is: "linked" as const, id: "l1" })), unbind: vi.fn(),
+    confirmCode: vi.fn(async () => ({ is: "linked" as const, id: "l1" })), unbind: vi.fn(), refuseCode: vi.fn(),
     sensitive: vi.fn(() => ({ status: "ok" as const, personId: "p_lia" })), ...more,
   };
   const route = createMyMessengersRoutes(deps);
@@ -37,6 +37,8 @@ describe("/api/me/messengers", () => {
     expect(await call("POST", "/codes/k1/confirm", {})).toEqual({ status: 200, body: { id: "l1" } });
     await call("POST", "/codes/k1/confirm", { emailCode: "654321" });
     expect(await call("DELETE", "/l1")).toMatchObject({ status: 200 });
+    expect(await call("DELETE", "/codes/k2")).toMatchObject({ status: 200 });
+    expect(vi.mocked(deps.refuseCode).mock.calls).toEqual([["p_lia", "k2"]]);
     expect(vi.mocked(deps.of).mock.calls).toEqual([["p_lia"]]);
     expect(vi.mocked(deps.startCode).mock.calls).toEqual([["p_lia", "c1"]]);
     expect(vi.mocked(deps.confirmCode).mock.calls).toEqual([["p_lia", "k1", undefined], ["p_lia", "k1", "654321"]]);
@@ -50,7 +52,7 @@ describe("/api/me/messengers", () => {
 
   it("refuses a script token and a bot's turn", async () => {
     const { call, deps } = fixture();
-    for (const auth of [as("p_lia", true), { kind: "turn" } satisfies RequestAuth]) for (const [method, path] of [["GET", ""], ["POST", "/codes"], ["POST", "/codes/k1/confirm"], ["DELETE", "/l1"]] as const) {
+    for (const auth of [as("p_lia", true), { kind: "turn" } satisfies RequestAuth]) for (const [method, path] of [["GET", ""], ["POST", "/codes"], ["POST", "/codes/k1/confirm"], ["DELETE", "/l1"], ["DELETE", "/codes/k1"]] as const) {
       expect((await call(method, path, { channel: "c1" }, auth)).status).toBe(403);
     }
     for (const one of Object.values(deps)) expect(one).not.toHaveBeenCalled();
@@ -64,7 +66,7 @@ describe("/api/me/messengers", () => {
     }
     expect(sensitive.mock.calls).toEqual([["s_p_lia", "messenger.link"], ["s_p_lia", "messenger.link"]]);
     expect([deps.startCode, deps.confirmCode].map((one) => vi.mocked(one).mock.calls.length)).toEqual([0, 0]);
-    expect([(await raw("GET", "")).status, (await raw("DELETE", "/l1")).status]).toEqual([200, 200]);
+    expect([(await raw("GET", "")).status, (await raw("DELETE", "/l1")).status, (await raw("DELETE", "/codes/k1")).status]).toEqual([200, 200, 200]);
     sensitive.mockReturnValue({ status: "blocked", until: 7 });
     expect(await raw("POST", "/codes", { channel: "c1" })).toMatchObject({ status: 403, body: { until: 7 } });
   });

@@ -324,6 +324,22 @@ describe("a group's coordinator, set by a bot", () => {
     expect(is()).toBe("till");
   });
 
+  it("comes back with the bot that Undo returns to the group, and the card says when it does not", () => {
+    const { boss, gina, sul, is } = setUp(), out = [{ op: "move_bot", bot: "Caixa", group: "none" }];
+    const undo = (person: string) => requests.undo({ threadId: "t1", requestId: card().requestId!, person });
+    host.setCoordinator(gina.key, sul, "till");
+    submit(boss, out);
+    expect(is()).toBeNull();
+    expect(undo(boss.key)).toMatchObject({ state: "undone" });
+    expect([bots[0]!.unitId, is(), card().undoneNote]).toEqual([sul, "till", undefined]);
+
+    const mover = activePerson(identity.db, "mover@x.test", "member");
+    submit({ key: personKeyOf(mover.id) }, out);
+    expect(undo(personKeyOf(mover.id))).toMatchObject({ state: "undone" });
+    expect([bots[0]!.unitId, is()]).toEqual([sul, null]);
+    expect(card()).toMatchObject({ undone: true, undoneNote: expect.stringMatching(/Caixa.*"Sul".*no coordinator/) });
+  });
+
   it("takes a bot put in the group by the same plan", () => {
     const { boss, is } = setUp();
     bots[0]!.unitId = undefined;
