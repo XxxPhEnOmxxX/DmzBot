@@ -271,6 +271,19 @@ Pergunta simples é a de uma questão só, com até dez opções curtas ou sim e
 
 A lista é por canal e vale para todos os bots dele. Entra pelo pedido da pessoa e pelo administrador; os efeitos são os da D7. O pedido é reconhecido por uma lista curta de frases exatas, sem modelo, e por uma ferramenta que o bot usa quando o pedido vem em outras palavras. A ferramenta só bloqueia, e só a conversa em que está. Sai uma confirmação, que diz como voltar.
 
+**Emenda (decisão do Chefe, 2026-12-28).** “Parar” também é a palavra que interrompe o bot na web. O que ela vale no canal:
+
+| Quem escreve | Situação | O que acontece |
+| --- | --- | --- |
+| contato de fora | qualquer uma | bloqueia os inícios, encerra a sessão de trabalho e confirma |
+| pessoa vinculada | o bot trabalha para ela naquela conversa | interrompe o trabalho, não bloqueia, e o aviso diz que “parar” de novo pede para não receber mais mensagens |
+| pessoa vinculada | uma pergunta aberta tem “parar” entre as opções | vale como resposta, e o aviso diz como pedir para não receber mais |
+| pessoa vinculada | nenhuma das duas | bloqueia os inícios e confirma como voltar |
+
+Só conta o texto que a pessoa digitou na própria mensagem: nada encaminhado, vindo com arquivo, citado ou de botão. A decisão é do servidor, nunca do modelo. Se quem pediu escreve de novo, a conversa segue em outra sessão da mesma linha, com as notas.
+
+O bloqueio do administrador e o pedido da pessoa têm o mesmo destino em “apagar contato”: hoje os dois são apagados (D8). Se fica uma marca embaralhada é pergunta aberta ao usuário, e vale para os dois.
+
 ### 12. Operador (L9)
 
 Assumir, devolver e ler são da 82. Aqui entra o que faltava: com a linha assumida, o que o operador escreve pela web sai pelo canal, assinado com o nome dele, para o interlocutor saber que fala com uma pessoa. Só escreve quem assumiu.

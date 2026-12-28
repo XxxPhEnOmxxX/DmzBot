@@ -185,6 +185,8 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 - **Vermelho antes:** `bot-config-parity.e2e` em servidor real: Gmail só leitura e uma conta voltava "write" e sem limite.
 - **Na tela:** Chrome, Composio falso. GitHub (uma conta) ligou só leitura nela; Slack (duas) não gravou nada até a escolha; desligar e ligar devolveu os dois.
 
+- **Ruling: lembrança ilegível no disco é esquecida** (`stored-limits.ts`, regra do #941). O app volta como um que o bot nunca teve: só leitura, contas a escolher. Os apps ligados que estão legíveis ficam como estão, e a atividade registra. Sem isso, um dano na lembrança desligava todos. Provado em `stored-limits.e2e`. No Studio, desbloquear um app sem lembrança dá só leitura em todas as contas, dito no cartão de confirmação; escolher contas lá é da T6.
+
 ### Liberação da organização na hora do uso
 
 - **Medido** (`unreleased-by-patch.e2e`): app e servidor MCP gravados pelo PATCH, por quem só edita o bot, e não liberados: não montam, a ponte recusa, e nada chega ao Composio. Com a liberação, a mesma chamada passa.

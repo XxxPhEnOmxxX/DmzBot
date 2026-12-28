@@ -63,6 +63,9 @@ export function createPersonStop(deps: PersonStopDeps) {
     free();
   }
 
+  /** Something runs here that a typed stop ends. */
+  const stoppable = (botId: string, threadId: string): boolean => !deps.asking(threadId) && deps.working(botId, threadId);
+
   /** Only a message made of stop words, from a person, acts as Stop: it is recorded, and never reaches the turn it ends. With no
    * work to stop it goes to the bot as any line does ("stop" may mean the reminders it just set up), unless it is the Team map's
    * @everyone: that goes to every bot, working or not, and starts no engine. */
@@ -70,7 +73,7 @@ export function createPersonStop(deps: PersonStopDeps) {
     const { botId, threadId, text, trigger, busy } = input;
     if (input.fromApp || (trigger.kind !== "user" && trigger.kind !== "owner") || !isStopCommand(text, store.bot(botId)?.name)) return null;
     const everyone = addressesEveryone(text);
-    if (!busy && !everyone && (input.row.via || deps.asking(threadId) || !deps.working(botId, threadId))) return null;
+    if (!busy && !everyone && (input.row.via || !stoppable(botId, threadId))) return null;
     const refusal = (id: string) => deps.stopRefusal?.(id, input.by ?? { admin: false }) ?? null;
     const refused = everyone ? null : refusal(threadId);
     if (refused) throw Object.assign(new Error(refused), { status: 403, code: "stop_not_yours" });
@@ -90,5 +93,5 @@ export function createPersonStop(deps: PersonStopDeps) {
     await stopThreadForPerson(botId, threadId);
   }
 
-  return { stopThreadForPerson, stopOnTypedCommand, restartForPerson };
+  return { stopThreadForPerson, stopOnTypedCommand, stoppable, restartForPerson };
 }

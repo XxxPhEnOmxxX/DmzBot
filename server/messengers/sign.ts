@@ -7,8 +7,11 @@ export interface SignDeps {
   nameOf(botId: string): string | null;
 }
 
+/** A name as it is written above a message, without what would change how the rest is shown. */
+export const signedAs = (name: string): string | null => shownName(name.replace(/[*_~`]/g, "")) || null;
+
 /** Null when the bot is the only one that serves the channel. The own bot of each counts as one. */
 export function signatureOf({ messengers, nameOf }: SignDeps, channel: string, bot: string): string | null {
   const serving = messengers.linksOf(channel).filter(({ to }) => !("bot" in to) || messengers.linkFor(channel, to.bot) !== null);
-  return serving.length < 2 ? null : shownName((nameOf(bot) ?? "").replace(/[*_~`]/g, "")) || null;
+  return serving.length < 2 ? null : signedAs(nameOf(bot) ?? "");
 }

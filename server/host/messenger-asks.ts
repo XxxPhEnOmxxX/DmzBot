@@ -9,6 +9,7 @@ import type { Ask, Asks } from "../messengers/asks.ts";
 import type { Received, ReceivedMessage } from "../messengers/intake.ts";
 import type { Outcome, OutItem } from "../messengers/outbox.ts";
 import { requestNeedsInput } from "../request-needs-input.ts";
+import { isStopCommand } from "../room-holds.ts";
 import { serverLine } from "../server-lines.ts";
 import { liveCardKind } from "../../shared/live-approval.ts";
 
@@ -116,7 +117,8 @@ export function createMessengerAsks(deps: MessengerAsksDeps) {
     if (!ask || ask.bot !== item.bot || !("person" in item.who) || item.who.person !== ask.person) return null;
     const simple = simpleAsk(lineOf(ask)?.card);
     if (!simple) { over(ask); return null; }
-    const answer = saidTo(ask, message) ? readAnswer(simple, message) : null;
+    // On the web too, "stop" is no answer to a question that takes any words.
+    const anyWords = simple.is === "question" && !simple.options.length, answer = saidTo(ask, message) && !(anyWords && isStopCommand(message.text ?? "")) ? readAnswer(simple, message) : null;
     if (!answer) return null;
     const result = await deps.answer({ person: ask.person, threadId: ask.thread, requestId: ask.request, key: message.key, ...answer });
     // Someone answered it meanwhile, so this was said to nothing.
@@ -157,6 +159,12 @@ export function createMessengerAsks(deps: MessengerAsksDeps) {
       for (const message of item.messages) if (!await answered(item, message)) messages.push(message);
       if (messages.length === item.messages.length) return item;
       return messages.length || item.changes.length ? { ...item, messages } : null;
+    },
+
+    /** Whether these words are one of the answers offered by the question that this person has open there. */
+    offers(conversation: string, person: string, text: string): boolean {
+      const ask = asks.openIn(conversation), simple = ask?.person === person ? simpleAsk(lineOf(ask)?.card) : null;
+      return simple?.is === "question" && simple.options.length > 0 && readAnswer(simple, { text, forwarded: false }) !== null;
     },
 
     /** What waited when the server stopped: settled meanwhile, it is over. */

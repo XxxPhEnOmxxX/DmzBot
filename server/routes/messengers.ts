@@ -33,7 +33,7 @@ import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import { userError } from "../user-errors.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
 
-type Block = (channel: string, contact: string, why: "admin", by: string) => void;
+type Block = (channel: string, contact: string, why: "admin", by: string) => Promise<void> | void;
 
 export interface MessengerRouteDeps {
   messengers: Pick<Messengers, "channel" | "channels" | "linksOf" | "linkFor" | "maySee" | "mayManage" | "policy" | "connect" | "change">;
@@ -46,7 +46,7 @@ export interface MessengerRouteDeps {
   bindByHand(by: string, contact: string, person: string): void;
   block: Block;
   unblock: Block;
-  forgetContact(by: string, contact: string): void;
+  forgetContact(by: string, contact: string): Promise<void> | void;
   names: { bot(id: string): string | null; person(id: string): string | null };
   seesBot(auth: RequestAuth, botId: string): boolean;
   language(person: string): string | undefined;
@@ -180,9 +180,9 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
 
     if (contact !== undefined) {
       if (!store.db.prepare("SELECT 1 FROM contacts WHERE id = ? AND channel = ?").get(contact, id)) throw new MessengerError("missing");
-      if (part === "block") deps.block(id, contact, "admin", me);
-      else if (part === "unblock") deps.unblock(id, contact, "admin", me);
-      else if (part === "delete") deps.forgetContact(me, contact);
+      if (part === "block") await deps.block(id, contact, "admin", me);
+      else if (part === "unblock") await deps.unblock(id, contact, "admin", me);
+      else if (part === "delete") await deps.forgetContact(me, contact);
       else {
         const body = bindSchema.safeParse(await readBody(req));
         if (!body.success) throw invalid();

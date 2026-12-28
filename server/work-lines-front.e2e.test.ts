@@ -159,8 +159,8 @@ it("lets a linked bot that operates this one read and act from its link, and mou
   expect(plain.told).not.toContain(BOARD);
   expect(plain.tools).not.toContain("lines");
   finish(true);
-  // The answer comes back to who asked before they ask again.
-  await turnOf("reply to:", "\n\n\n");
+  // The answer comes back to who asked before they ask again: words of its own, for the notes of other turns quote the reply.
+  await turnOf("What @Orders said");
   await until(async () => { expect((await ok(far, "GET", "/api/bots")).bots.filter((one: { id: string; busy?: boolean; tasks?: { busy?: boolean }[] }) => one.busy || one.tasks?.some(({ busy }) => busy))).toEqual([]); });
 
   await operators([`bot:${agent}`, `person:${opKey}`]);
