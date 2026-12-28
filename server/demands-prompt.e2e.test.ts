@@ -133,3 +133,26 @@ it("wakes the bot as if it had read outside when the conversation that changed t
     await ok(ana, "POST", `/api/bots/${bot}/start-fresh`, { threadId: where });
   }
 }, 240_000);
+
+it("goes on in its own conversation as if it had read outside once that was started fresh, and says why it asks", async () => {
+  const marks = join(server.dumpPath, "..", "turn-taint.json");
+  const reads = (thread: string) => existsSync(marks) ? (JSON.parse(readFileSync(marks, "utf8")) as { threads: Record<string, { kind: string }[]> }).threads[thread]?.map(({ kind }) => kind) ?? [] : [];
+  const WHY = "what was read before";
+  for (const [fresh, title] of [[false, "Water the ferns"], [true, "Water the cacti"]] as const) {
+    const thread = (await ok(ana, "POST", `/api/bots/${bot}/tasks`, { title: "Plants" })).task.threadId as string;
+    const turn = await say(ana, thread, title);
+    expect(await turn.demands({ action: "update", need: "the day", check: "tomorrow" })).toMatchObject({ status: 200 });
+    await done();
+    const open = (await mine()).find((one) => one.title.includes(title))!;
+    if (fresh) await ok(ana, "POST", `/api/bots/${bot}/start-fresh`, { threadId: thread });
+    await ok(ana, "POST", `/api/demands/${open.id}/actions`, { action: "update", version: (await detail(open.id)).version, urgent: true });
+    const woken = await until(() => { const found = dumps().findLast((one) => { const text = JSON.stringify(one.prompt); return text.includes("DmzBot woke you") && text.includes(title); }); expect(found, `not woken for ${title}`).toBeDefined(); return found!; });
+    const env = woken.mcpConfig!.mcpServers.agents!.env;
+    expect(env.DMZ_THREAD_ID).toBe(thread);
+    expect([fresh, reads(thread)]).toEqual([fresh, fresh ? ["unknown"] : []]);
+    const noted = await fetch(`${env.DMZ_HARNESS_URL}/api/internal/memory/log`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ fromBotId: bot, fromThreadId: thread, text: "Watered" }) });
+    expect([fresh, noted.ok]).toEqual([fresh, !fresh]);
+    expect(JSON.stringify(await ok(ana, "GET", `/api/threads/${thread}/messages?limit=100`)).includes(WHY)).toBe(fresh);
+    await done();
+  }
+}, 240_000);

@@ -379,3 +379,13 @@ it("counts as read outside when the conversation its words were written in is go
   const owed = fx.prompt.demandBoard({ person: ANA, thread: "t-ana", self: "kiwi" }).text;
   expect([owed.includes(made.id), owed.includes("From the file"), owed.includes("Call Bob")]).toEqual([true, false, true]);
 });
+
+it("counts as read outside when a conversation it was worked in was started fresh or deleted since it began", () => {
+  const fx = boardWorld(), [stays, fresh, gone] = ["Order shirts", "Call Bob", "Book a room"].map((title) => fx.add("ana", { title }));
+  fx.life.demands.addRun(stays!.id, "r-1", "t-1"); fx.life.demands.addRun(fresh!.id, "r-2", "t-2");
+  fx.life.demands.addRun(gone!.id, "r-3", "t-3"); fx.life.demands.addRun(gone!.id, "r-4", "t-4");
+  fx.lost.add("t-2");
+  fx.life.demands.forgetThread("t-3");
+  expect([stays, fresh, gone].map((one) => fx.life.wordsLost(one!.id))).toEqual([false, true, true]);
+  expect(fx.life.demands.threadsOf(gone!.id), "it goes on where it also ran").toEqual(["t-4"]);
+});

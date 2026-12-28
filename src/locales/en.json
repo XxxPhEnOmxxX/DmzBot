@@ -9957,6 +9957,7 @@
   "server.demands.raisedPermission": "{bot} needs help: it is waiting for a permission",
   "server.demands.raisedStopped": "{bot} needs help: its work stopped",
   "server.demands.waitsForYes": "Waiting for a yes: {what}",
+  "server.demands.waitsForYesUnknown": "Waiting for a yes: {what}. A conversation of this was started fresh or deleted, so I can't tell what was read before.",
   "server.automations.mandate.nothing": "nothing beyond reading and replying",
   "server.automations.mandate.pageDays": "{days} days",
   "server.automations.mandate.pageNoDate": "no date",
