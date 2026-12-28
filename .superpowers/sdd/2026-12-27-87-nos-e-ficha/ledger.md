@@ -173,3 +173,30 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 ### Corridas anotadas
 
 - `ChatView.automation` (“one header over a report”) e `TeamCanvas.gestures` (“ArrowLeft”) falham às vezes; a exec-86c tem o padrão.
+
+## Religar app (2026-12-28)
+
+- **Ruling: uma lembrança só, no próprio bot** (`connectorScopes.off`), em vez de procurar a última mudança do Studio: só o Studio gravava lá, e quem desligava pela janela não deixava nada para devolver. `changes.last` saiu.
+- **Ruling: a lembrança é do servidor.** `rememberedScopes`, em `store.patchBot`, a lê do bot gravado e ignora a do pedido; a única exceção é o bot ainda sem limites, que tinha todos os apps inteiros: o que o pedido diz dele nunca é mais do que ele tinha. Virar sempre "write" ali abria a lembrança da cópia de bot (vermelho em `bot-copy.e2e`).
+- **Ruling: a única conta conectada vira limite**, para uma conta ligada depois não chegar ao bot sem escolha. Custo: entrar de novo troca o id da conta, e o bot limitado fica sem ela até alguém escolher outra vez. Já era assim para todo bot limitado por conta. Aceito pelo Chefe, com a condição de a tela dizer o porquê: a janela e o Avançado dizem que a conta não está mais conectada ou entrou de novo, e a janela pede outra, no mesmo nível (`accountsGone`).
+- **Ruling: conta de cada pessoa não vira limite** (`companyAccounts`): o bot a usa só com a própria pessoa.
+- **Ruling: desbloquear pelo Studio um app sem lembrança** passa de leitura e escrita para só leitura, em todas as contas, e o sim diz isso. O Studio ainda não pergunta as contas: entra com a tela (T6).
+- **Ruling: quem herda não lembra, quem copia lembra.** O bot que um líder cria não recebe a lembrança dele (`inherited-apps.ts`); a cópia de bot leva a da origem, como leva os outros limites.
+- **Vermelho antes:** `bot-config-parity.e2e` em servidor real: Gmail só leitura e uma conta voltava "write" e sem limite.
+- **Na tela:** Chrome, Composio falso. GitHub (uma conta) ligou só leitura nela; Slack (duas) não gravou nada até a escolha; desligar e ligar devolveu os dois.
+
+- **Ruling: lembrança ilegível no disco é esquecida** (`stored-limits.ts`, regra do #941). O app volta como um que o bot nunca teve: só leitura, contas a escolher. Os apps ligados que estão legíveis ficam como estão, e a atividade registra. Sem isso, um dano na lembrança desligava todos. Provado em `stored-limits.e2e`. No Studio, desbloquear um app sem lembrança dá só leitura em todas as contas, dito no cartão de confirmação; escolher contas lá é da T6.
+
+### Liberação da organização na hora do uso
+
+- **Medido** (`unreleased-by-patch.e2e`): app e servidor MCP gravados pelo PATCH, por quem só edita o bot, e não liberados: não montam, a ponte recusa, e nada chega ao Composio. Com a liberação, a mesma chamada passa.
+- **Aberto, espera o usuário:** no app já liberado, a mesma pessoa desfaz sozinha o limite posto pelo dono. Falta: em `bot-patch.ts`, sem `connectors.manage`, restringir sim e ampliar não, com a mesma checagem em `composio`, `connectorTools`, `connectorScopes` e `mcpServers`; as células da matriz; o Studio, que pergunta o mesmo.
+
+### Aviso ao dono quando a conta troca de id (anotado, sem código)
+
+Hoje o bot limitado a uma conta que saiu ou entrou de novo fica sem o app em silêncio: só quem abre os apps dele lê o porquê. Pelo código, sem exercitar:
+
+- **Quem avisa:** a caixa pessoal (`server/host/person-inbox.ts`): `tellOnce` para o dono do bot, ou para quem responde pelo bot da organização, e `over` quando outra conta for escolhida. Já é usada em `messenger-host.ts`.
+- **Quando:** depois que as conexões da empresa mudam e são lidas de novo (`connectionsChanged` e `verifiedConnectedServiceSlugs` em `composio.ts`; `readTeamApps` em `team-connections-host.ts`), comparando com `connectorScopes.accounts` de cada bot. A regra é a de `accountsGone`, que precisaria sair de `src/lib` para `shared`.
+- **Reforço:** a recusa `reason: "account"` no uso (`server/index.ts` e `connector-gate.ts`) pega o que a leitura perder, como uma conta que saiu fora do DmzBot.
+- **Cuidado:** não avisar com a lista de contas ilegível ou vazia, nem durante a reconexão, em que a conta antiga sai antes de a nova entrar.

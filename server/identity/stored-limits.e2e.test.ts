@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
+import { accountsFor, appSwitchPatch } from "../../src/lib/bot-app-access.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
 type Any = Record<string, any>;
@@ -46,4 +47,23 @@ it("closes it, saves it closed and records it once", async () => {
   expect(JSON.stringify(told)).not.toContain("MARCA-DANO");
   await server.restart();
   expect(await rows()).toHaveLength(2);
+}, 120_000);
+
+it("gives an app whose remembered level is damaged back as one the bot never had: only reading, in accounts to pick", async () => {
+  const id = await make("Lembranca"), on = { apps: { gmail: "write" }, accounts: { gmail: ["ca_1"] } };
+  const now = async () => ((await ok("GET", "/api/bots")).bots as Any[]).find((bot) => bot.id === id)!;
+  await ok("PATCH", `/api/bots/${id}`, { connectorScopes: { apps: { ...on.apps, slack: "read" }, accounts: { ...on.accounts, slack: ["ca_loja"] } } });
+  await ok("PATCH", `/api/bots/${id}`, appSwitchPatch(await now(), ["gmail", "slack"], "slack", false));
+  expect((await now()).connectorScopes).toEqual({ ...on, off: { slack: { level: "read", accounts: ["ca_loja"] } } });
+  await server.restart((dataDir) => {
+    const file = join(dataDir, "bots.json"), bots = JSON.parse(readFileSync(file, "utf8")) as Any[];
+    bots.find((bot) => bot.id === id)!.connectorScopes.off.slack = { level: "write", accounts: "MARCA-DANO" };
+    writeFileSync(file, JSON.stringify(bots));
+  });
+  expect((await now()).connectorScopes).toEqual(on);
+  expect(saved(id).connectorScopes).toEqual(on);
+  const accounts = [{ id: "ca_loja" }, { id: "ca_outra" }];
+  expect(accountsFor(await now(), "slack", accounts)).toEqual({ ask: accounts });
+  await ok("PATCH", `/api/bots/${id}`, appSwitchPatch(await now(), ["gmail", "slack"], "slack", true, ["ca_loja"]));
+  expect((await now()).connectorScopes).toEqual({ apps: { gmail: "write", slack: "read" }, accounts: { gmail: ["ca_1"], slack: ["ca_loja"] } });
 }, 120_000);

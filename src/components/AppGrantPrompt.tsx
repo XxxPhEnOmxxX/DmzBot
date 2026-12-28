@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
 
-import { appSwitchPatch, botAppScope } from "@/lib/bot-app-access";
+import { accountsFor, appSwitchPatch, botAppScope } from "@/lib/bot-app-access";
 import { appResourceOf, saveRelease, useResourceGrants, type ReleaseChoice } from "@/lib/resource-grants";
-import type { ConnectorStatus } from "@/lib/connector-status";
+import { companyAccounts, type ConnectorAccount, type ConnectorStatus } from "@/lib/connector-status";
 import { t } from "@/lib/i18n";
 import { useCan } from "@/lib/use-permission";
 import { type Action, type Bot, type InstanceInfo } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { EMAIL_SLUG } from "../../shared/email";
+import { AccountChoice } from "./AccountChoice";
 import { ReleaseChoiceFields } from "./release/ReleaseChoice";
 import { UndoToast } from "./bot-access/ShareBotButton";
 
@@ -113,11 +114,14 @@ export function useAppGrants({ status, emailConnected, inventoryReady }: { statu
     tell();
   }, [requested]);
 
-  const write = (bot: Bot, slug: string, on: boolean) => {
-    const patch = appSwitchPatch(bot, connectedAppSlugs(status, emailConnected), slug, on);
+  /** Whether the bot now only reads the app. */
+  const write = (bot: Bot, slug: string, accounts?: readonly string[]): boolean => {
+    const patch = appSwitchPatch(bot, connectedAppSlugs(status, emailConnected), slug, true, accounts);
     if (Object.keys(patch).length > 0) dispatch({ type: "updateBot", botId: bot.id, patch });
+    return botAppScope({ ...bot, ...patch }, slug) === "read";
   };
-  const say = (slug: string, app: string, using: number) => showAppGrantNotice({ slug, text: t(using ? "apps.botsCanUse" : "apps.noBotsUse", { app }) });
+  const say = (slug: string, app: string, using: number, reading: boolean) =>
+    showAppGrantNotice({ slug, text: t(!using ? "apps.noBotsUse" : reading ? "apps.botsCanRead" : "apps.botsCanUse", { app }) });
   const latest = useRef({ admin, bots, startingBot, write });
   latest.current = { admin, bots, startingBot, write };
 
@@ -133,55 +137,64 @@ export function useAppGrants({ status, emailConnected, inventoryReady }: { statu
       return;
     }
     if (!now.bots.length) return;
-    let using = 0;
+    let using = 0, reading = false;
     for (const bot of now.bots) {
       if (botAppScope(bot, slug) !== null) using += 1;
       else if (bot.composio !== false || bot.id === fromBot) {
-        now.write(bot, slug, true);
+        // Each person's own accounts are used by that person alone: there are none here to limit the bot to.
+        reading = now.write(bot, slug) || reading;
         using += 1;
       }
     }
-    say(slug, app, using);
+    say(slug, app, using, reading);
   }, []);
   const dismiss = useCallback(() => {
     setChanging(null);
     asked.current = null;
   }, []);
 
+  const accounts = changing ? companyAccounts(status[changing]) : [];
   /** Releases as chosen, then turns the app on in the bots that just got it and have it off in their own lists. */
-  const done = async (choice: ReleaseChoice) => {
+  const done = async (choice: ReleaseChoice, picked: readonly string[] = []) => {
     if (!changing) return;
     const { through = [] } = await saveRelease(appResourceOf(changing), choice);
     const question = asked.current?.slug === changing ? asked.current : null;
     const fromBot = question?.fromBot ?? null;
     const released = choice.scope === "all" ? bots : choice.scope === "bots" ? bots.filter((bot) => choice.bots.includes(bot.id) || through.includes(bot.id)) : [];
-    let using = 0;
+    let using = 0, reading = false;
     for (const bot of released) {
+      const { ask, use } = accountsFor(bot, changing, accounts);
       if (botAppScope(bot, changing) !== null) using += 1;
       else if (choice.scope === "bots" || bot.composio !== false || bot.id === fromBot) {
-        write(bot, changing, true);
+        // Nothing picked where it had to be: the app stays off in that bot.
+        if (ask && !picked.length) continue;
+        reading = write(bot, changing, ask ? picked : use) || reading;
         using += 1;
       }
     }
-    if (question) say(changing, question.app, using);
+    if (question) say(changing, question.app, using, reading);
     asked.current = null;
     setChanging(null);
   };
 
   return {
     canChange, appConnected, change: setChanging, dismiss, done, changing: canChange ? changing : null, bots, grants,
+    /** Asked with the bots, when one of them may get the app for the first time. */
+    accounts: changing && bots.some((bot) => botAppScope(bot, changing) === null && accountsFor(bot, changing, accounts).ask) ? accounts : [],
     seed: asked.current && asked.current.slug === changing && asked.current.fromBot ? [asked.current.fromBot] : [],
   };
 }
 
-export function AppGrantPrompt({ app, slug, bots, initial, seed, onDone, onDismiss }: {
+export function AppGrantPrompt({ app, slug, bots, accounts = [], initial, seed, onDone, onDismiss }: {
   app: string;
   slug: string;
   bots: Bot[];
+  /** Those to pick from for the bots that never had the app; none when there is nothing to pick. */
+  accounts?: readonly ConnectorAccount[];
   /** Null while the releases are being read. */
   initial: ReleaseChoice | null;
   seed: string[];
-  onDone: (choice: ReleaseChoice) => Promise<void>;
+  onDone: (choice: ReleaseChoice, accounts: readonly string[]) => Promise<void>;
   onDismiss: () => void;
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
@@ -189,6 +202,8 @@ export function AppGrantPrompt({ app, slug, bots, initial, seed, onDone, onDismi
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const value = draft ?? initial;
+  const [picked, setPicked] = useState<string[]>([]);
+  const asks = accounts.length > 0 && value !== null && value.scope !== "none";
 
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -225,7 +240,7 @@ export function AppGrantPrompt({ app, slug, bots, initial, seed, onDone, onDismi
     setSaving(true);
     setError(null);
     try {
-      await onDone(value);
+      await onDone(value, picked);
     } catch (cause) {
       setError(t("release.saveError", { reason: cause instanceof Error ? cause.message : String(cause) }));
       setSaving(false);
@@ -256,12 +271,13 @@ export function AppGrantPrompt({ app, slug, bots, initial, seed, onDone, onDismi
           {value
             ? <ReleaseChoiceFields value={value} onChange={setDraft} bots={bots} seed={seed} disabled={saving} />
             : <p role="status" className="text-[13px] text-ink-secondary">{t("common.checking")}</p>}
+          {asks && <div className="mt-3"><AccountChoice app={app} accounts={accounts} value={picked} onChange={setPicked} disabled={saving} /></div>}
           <p className="mt-2 text-[12px] leading-relaxed text-ink-secondary">{t("release.turnsOn")}</p>
           {error && <p role="alert" className="mt-2 text-[12px] text-danger">{error}</p>}
         </div>
         <div className="mt-4 flex justify-end gap-2">
           <button type="button" onClick={onDismiss} disabled={saving} className="ui-button ui-button-sm ui-button-ghost">{t("release.cancel")}</button>
-          <button type="button" onClick={() => void save()} disabled={saving || !value} className="ui-button ui-button-sm ui-button-primary">{t("release.save")}</button>
+          <button type="button" onClick={() => void save()} disabled={saving || !value || (asks && !picked.length)} className="ui-button ui-button-sm ui-button-primary">{t("release.save")}</button>
         </div>
       </div>
     </div>

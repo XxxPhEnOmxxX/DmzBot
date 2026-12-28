@@ -3,13 +3,13 @@ import { Check, Copy, Loader2, RefreshCw, X } from "lucide-react";
 
 import type { ComputerHelpRef } from "../../shared/wire";
 import { configHidden } from "@/lib/bot-config-seen";
-import { appSwitchPatch, botAppScope } from "@/lib/bot-app-access";
+import { accountsFor, appBefore, appSwitchPatch, botAppScope } from "@/lib/bot-app-access";
 import { loadAppCatalog } from "@/lib/app-catalog-cache";
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
 import { pollConnector } from "@/lib/connector-poll";
 import { reserveConnectionPage } from "@/lib/connector-oauth";
-import type { ConnectorStatus } from "@/lib/connector-status";
+import { companyAccounts, type ConnectorAccount, type ConnectorStatus } from "@/lib/connector-status";
 import { t } from "@/lib/i18n";
 import { mcpSignInLink } from "@/lib/mcp-sign-in";
 import { answerSignIn } from "@/lib/sign-in";
@@ -17,11 +17,12 @@ import { useManagesBot } from "@/lib/use-manages-bot";
 import { api } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { ASK_DARK_PRIMARY, ASK_QUIET_BUTTON } from "./AskCard";
+import { AccountChoice } from "./AccountChoice";
 import { ELEVATED_CARD } from "./elevated";
 import { ServiceIcon, type ToolkitCard } from "./ServiceIcon";
 
 /** Where the suggestion's Connect stands. */
-export type SuggestionPhase = "checking" | "ready" | "starting" | "waiting" | "stalled" | "failed" | "blocked" | "connected";
+export type SuggestionPhase = "checking" | "ready" | "starting" | "waiting" | "stalled" | "failed" | "blocked" | "choosing" | "connected";
 
 const dismissedKey = (messageId: string) => `dmzbot.handoff-suggestion.${messageId}`;
 function dismissedBefore(messageId: string): boolean {
@@ -82,9 +83,23 @@ export function HandoffSuggestion({ app, status, request, botName, initialPhase 
   const stopPoll = useRef<(() => void) | null>(null);
   useEffect(() => () => stopPoll.current?.(), []);
 
-  const finish = async () => {
+  const [choices, setChoices] = useState<readonly ConnectorAccount[]>([]);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [reads, setReads] = useState(false);
+
+  /** `now`: the app as it is connected; an account it has and `status` did not is the one just signed in here. */
+  const finish = async (now: ConnectorStatus | undefined, chosen?: readonly string[]) => {
     if (bot && canManageBots === true && botAppScope(bot, app.slug) === null) {
-      const patch = appSwitchPatch(bot, [app.slug], app.slug, true);
+      const accounts = companyAccounts(now), before = new Set(companyAccounts(status).map((account) => account.id));
+      const { ask, use } = accountsFor(bot, app.slug, accounts), signedIn = accounts.map((account) => account.id).filter((id) => !before.has(id));
+      const given = ask ? chosen ?? (signedIn.length ? signedIn : null) : use;
+      if (given === null) {
+        setChoices(accounts);
+        setPhase("choosing");
+        return;
+      }
+      const patch = appSwitchPatch(bot, [app.slug], app.slug, true, given);
+      setReads((appBefore(bot, app.slug)?.level ?? "read") === "read");
       if (Object.keys(patch).length) dispatch({ type: "updateBot", botId: bot.id, patch });
     }
     setPhase("connected");
@@ -93,7 +108,7 @@ export function HandoffSuggestion({ app, status, request, botName, initialPhase 
 
   const connect = async () => {
     if (phase === "starting") return;
-    if (status?.connected) { await finish(); return; }
+    if (status?.connected) { await finish(status); return; }
     const launch = reserveConnectionPage();
     setPhase("starting");
     try {
@@ -105,7 +120,8 @@ export function HandoffSuggestion({ app, status, request, botName, initialPhase 
       setPhase("waiting");
       stopPoll.current?.();
       stopPoll.current = pollConnector(status, () => readStatus(app.slug), (end) => {
-        if (end === "connected") void finish();
+        // Which account it was has to be known: without it the bot would get every one.
+        if (end === "connected") void readStatus(app.slug).then(finish, () => setPhase("failed"));
         else setPhase(end === "timed_out" ? "stalled" : "failed");
       });
     } catch {
@@ -118,7 +134,7 @@ export function HandoffSuggestion({ app, status, request, botName, initialPhase 
   const reopen = () => { if (link) void reserveConnectionPage().open(link); };
   if (gone) return null;
   const dismiss = () => { rememberDismissed(request.messageId); setGone(true); onDismiss?.(); };
-  const line = phase === "connected" ? t("handoff.suggest.connected", { name: botName, app: app.label })
+  const line = phase === "connected" ? t(reads ? "handoff.suggest.connectedReads" : "handoff.suggest.connected", { name: botName, app: app.label })
     : phase === "waiting" ? t("handoff.suggest.waiting", { app: app.label })
       : phase === "stalled" ? t("handoff.suggest.stalled", { app: app.label })
         : phase === "failed" ? t("handoff.suggest.failed", { app: app.label })
@@ -140,6 +156,10 @@ export function HandoffSuggestion({ app, status, request, botName, initialPhase 
           {phase === "connected" && <Check size={13} aria-hidden="true" className="shrink-0 text-success" />}
           <span className="truncate">{line}</span>
         </div>
+        {phase === "choosing" && <div className="mt-2 flex flex-col items-start gap-2">
+          <AccountChoice app={app.label} accounts={choices} value={picked} onChange={setPicked} />
+          <button type="button" disabled={!picked.length} onClick={() => void finish(status, picked)} className={ASK_DARK_PRIMARY}>{t("apps.useAccounts")}</button>
+        </div>}
       </div>
       {phase === "waiting" && <button type="button" onClick={reopen} className={ASK_QUIET_BUTTON}>{t("handoff.suggest.reopen")}</button>}
       {phase === "blocked" && link && (
