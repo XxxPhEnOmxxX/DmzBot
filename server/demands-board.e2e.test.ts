@@ -93,7 +93,8 @@ it("keeps what a person has with their own bot from everyone else", async () => 
 }, 60_000);
 
 it("lets a group's own wait for a bot, be given to one, and undoes the last change through a restart", async () => {
-  const made = await make(member, { unit, title: "Anyone" });
+  // With a date of its own, the group's rule leaves it until then (demands-group.e2e.test.ts has the rest).
+  const made = await make(member, { unit, title: "Anyone", checkAt: Date.now() + 86_400_000 });
   expect(made).toMatchObject({ status: "unassigned", owner: null, title: "Anyone" });
   expect((await act(head, made.id, 1, "assign", { to: own })).body, "one person's own bot is of no group").toMatchObject({ errorKey: "serverError.demands.unreachable" });
   const given = (await act(head, made.id, 1, "assign", { to: kiwi })).body;

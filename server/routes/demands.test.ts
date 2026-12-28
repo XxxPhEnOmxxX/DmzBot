@@ -82,7 +82,7 @@ describe("what a change answers", () => {
     expect(made).toMatchObject({ status: 200, body: { demand: { view: "all", title: "Shirts", version: 1 } } });
     const { id } = made.body.demand as { id: string };
     expect(await fx.post(ANA, `/api/demands/${id}/actions`, { action: "cancel", version: 1 })).toMatchObject({ status: 200, body: { demand: { status: "cancelled", version: 2 }, can: ["reopen", "undo"] } });
-    expect(await fx.post(HEAD, `/api/demands/${fx.add(null).id}/actions`, { action: "assign", version: 1, to: "kiwi" }), "no person has it, so there is no line to give it").toMatchObject({ status: 409, body: { errorKey: "serverError.demands.unreachable" } });
+    expect(await fx.post(HEAD, `/api/demands/${fx.add(null, { person: NOBODY }).id}/actions`, { action: "assign", version: 1, to: "kiwi" }), "whoever it is for does not reach that bot").toMatchObject({ status: 409, body: { errorKey: "serverError.demands.unreachable" } });
   });
 
   it("is a refusal that says why", async () => {
