@@ -223,6 +223,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/unit-work.e2e.test.ts",
   "server/handed-work-restart.e2e.test.ts",
   "server/messenger-blocks.e2e.test.ts",
+  "server/cut-messengers.e2e.test.ts",
   "server/messenger-contact.e2e.test.ts",
   "server/messenger-transfer.e2e.test.ts",
   "server/messenger-files.e2e.test.ts",

@@ -168,6 +168,9 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
       wake.start();
       clocks = polls.lines.map((run) => startDueTimer({ run, next: polls.next, onError: (error) => { console.error(`event channels: could not look at which system to ask (${error instanceof Error ? error.name : "error"})`); } }));
     },
-    close(): void { if (closed) return; closed = true; wake.stop(); for (const clock of clocks) clock.stop(); forget(); channels.close(); },
+    /** Nothing of a channel starts from here on. What is written about its conversations can still be read. */
+    close(): void { if (closed) return; closed = true; wake.stop(); for (const clock of clocks) clock.stop(); forget(); },
+    /** Closes its database, once no turn can start. */
+    release(): void { channels.close(); },
   };
 }

@@ -761,6 +761,6 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
       file.erased();
       return { cancelled };
     },
-    close: () => db.close(),
+    close: () => { if (db.isOpen) db.close(); },
   };
 }
