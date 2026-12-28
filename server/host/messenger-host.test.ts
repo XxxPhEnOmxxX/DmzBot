@@ -101,3 +101,26 @@ it("makes a link with the address the channel's connection told of", async () =>
   expect(link).toHaveBeenCalledWith(expect.objectContaining({ id: "ch", address: "https://chat.test/acme_bot" }), expect.any(String));
   await host.stop();
 });
+
+it("puts in the audit that the session of a banned account was deleted, and nothing of what it held", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), channel = { id: "banned", kind: "simulated", name: "Office", on: true, owner: null, settings: {} }, recordAudit = vi.fn();
+  const store = openMessengers(dataDir);
+  createVault(store).sessionOf("banned").commit({ write: [{ name: "creds/5511900000001", value: Buffer.from("SECRET-KEY") }] });
+  store.close();
+  const host = createMessengerHost({
+    dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
+    identity: { org: { transaction: (work: () => unknown) => work() }, recordAudit,
+      people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({}),
+      messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel], linksOf: () => [], linkFor: () => null, botOf: () => null },
+    },
+  } as unknown as MessengerHostDeps);
+  const db = new DatabaseSync(join(dataDir, "messengers.db"), { readOnly: true }), kept = () => Number(db.prepare("SELECT count(*) AS n FROM sessions").get()!.n);
+  host.start();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(kept()).toBe(1);
+  simulated.service("banned").refuse("banned");
+  await vi.waitFor(() => { expect(kept()).toBe(0); });
+  expect(recordAudit.mock.calls).toEqual([[{ actor: "system", event: "agents.messenger-banned", details: { channel: "Office", channelId: "banned" } }]]);
+  db.close();
+  await host.stop();
+});
