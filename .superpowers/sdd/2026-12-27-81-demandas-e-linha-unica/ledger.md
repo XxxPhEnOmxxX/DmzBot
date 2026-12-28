@@ -184,3 +184,19 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Leitor novo de `features.singleLine`:** `host/demand-board-host.ts`. Desligada, as rotas dão 404 e nenhum aviso `demands` sai.
 - **Fica para o P11:** o passo e a data que o bot declara no próprio turno precisam chegar ao fim dele como `declared` (`rules.ts`); hoje o fim com resposta marcaria 24 h por cima.
 - **Fica para depois do P11 da 82:** `demandCounts`, `counts.ts` e a rota das contagens.
+
+### P11 — Quadro no prompt e ferramenta (2026-12-28)
+
+- **O que foi dito durante a execução vale no fim dela** (`write.declare`): passo, falta, verificação ou prazo, ditos pelo bot ou por alguém na tela. Só mudar o título não segura a demanda. A resposta da pessoa a uma pergunta apaga o que o bot tinha dito antes.
+- **Quem depende de outra aberta espera por ela** no fim do turno, como já era com as partes.
+- **`same`** segue na demanda antiga e fecha em silêncio a que o turno abriu; as partes já repassadas vão junto. Recusa se a antiga é de pessoa e o turno veio de fora, se veio por linha mais fechada, ou se a pessoa que deve não é quem escreveu: a antiga age com a origem dela.
+- **Fechar o passo da pessoa** exige evidência que esteja, como está, numa mensagem dela naquela conversa depois de a demanda abrir (`demands/quoted.ts`, que o P12 reaproveita). O bot ainda pode passar o passo para si, e o histórico mostra.
+- **O quadro não marca o turno nem grava nada.** Por isso, título escrito a partir do que outra conversa leu de fora não aparece nele nem na lista: `read` o mostra e marca.
+- **O pedido que o turno acabou de receber não entra no quadro.** Pedido simples não ocupa o prompt.
+- **Linha do grupo** é a sala do grupo com o líder de frente (R6 Q4). Ali ele vê as do grupo com tipo, estado e dono, sem título, porque a sala inteira lê o que ele responde. O P13, ao despertar o líder, precisa levar o que ele deve atribuir.
+- **Turno que outro bot repassou** numa linha de pessoa ou sala não recebe quadro. Chamada de estranho numa conversa de pessoa não recebe quadro nem ferramenta.
+- **Frase fixa na metade estável** do prompt, só com a chave ligada: diz que a resposta fecha o pedido e como deixar algo em aberto. A spec pede essa instrução, e a ferramenta é carregada sob demanda, então sem a frase o bot não saberia dela. “Sem demanda, zero byte” vale para o quadro.
+- **O texto do despertar** mandava dizer e terminar quando nada andava, o que fecharia a demanda. Agora manda marcar quem deve e quando voltar.
+- **Demanda de outra linha, em conversa que leu conteúdo de fora,** pede o sim da pessoa antes de mudar, como `line_act`. As da própria linha não pedem.
+- **Linha pausada ou assumida** continua no quadro da 82 mesmo quando uma demanda já a mostra, porque só ele diz que está parada.
+- **`open` aceita `owes: person`.** A regra da frase literal para compromisso é do P12.

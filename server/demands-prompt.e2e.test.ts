@@ -1,0 +1,113 @@
+// The demands a turn is told of and the tool it changes them with (2026-12-27-81, P11), on the real server with a fake engine.
+import { randomUUID } from "node:crypto";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
+
+import type { DemandDetail, DemandReply, DemandRow, DemandsPage } from "../shared/demands.ts";
+import { agentsToolList } from "./drivers/agents-mcp.ts";
+import { createPeopleDirectory } from "./identity/people-directory.ts";
+import { removeTempDir } from "./testing/cleanup.ts";
+import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+
+type Dump = { prompt: unknown; systemPrompt?: string; mcpConfig: { mcpServers: Record<string, { env: Record<string, string> }> } | null };
+const folder = mkdtempSync(join(tmpdir(), "dmz-demands-prompt-e2e-")), gate = join(folder, "finish"), dump = join(folder, "spawn.json");
+const BOARD = "Still open, as DmzBot keeps it", RULE = "Your answer closes what you were asked";
+let server: IdentityServer, owner: string, ana: string, op: string, bot: string, opKey: string;
+const own = { ana: "", op: "" };
+
+const ok = async (cookie: string, method: string, path: string, body?: unknown) => { const { status, body: said } = await server.answer(method, path, cookie, {}, body); expect(status, `${method} ${path}: ${JSON.stringify(said)}`).toBeLessThan(300); return said; };
+const until = <T>(look: () => T | Promise<T>) => vi.waitFor(look, { timeout: 60_000, interval: 100 });
+const finish = (yes: boolean) => { if (yes) writeFileSync(gate, "finish"); else rmSync(gate, { force: true }); };
+const dumps = () => readdirSync(folder).filter((name) => name.startsWith("spawn.json.")).map((name) => join(folder, name)).sort((a, b) => statSync(a).mtimeMs - statSync(b).mtimeMs).flatMap((file) => { try { return [JSON.parse(readFileSync(file, "utf8")) as Dump]; } catch { return []; } });
+const mine = async (cookie = ana, closed = false) => (await ok(cookie, "GET", `/api/demands/mine${closed ? "?closed=1" : ""}`) as DemandsPage).demands as DemandRow[];
+const detail = async (id: string) => (await ok(ana, "GET", `/api/demands/${id}`) as DemandReply).demand as DemandDetail;
+const idle = () => until(async () => { expect((await ok(op, "GET", `/api/bots/${bot}/lines`)).lines.filter(({ status }: { status: string }) => status === "working" || status === "queued")).toEqual([]); });
+
+/** The turn that was given these words, held open, with its bearer. */
+async function say(cookie: string, threadId: string, text: string) {
+  await ok(cookie, "POST", `/api/bots/${bot}/messages`, { text, threadId, sendId: randomUUID() });
+  const turn = await until(() => { const found = dumps().findLast((one) => JSON.stringify(one.prompt).includes(text)); expect(found, `no turn was given "${text}"`).toBeDefined(); return found!; });
+  const env = turn.mcpConfig!.mcpServers.agents!.env;
+  const demands = async (body: unknown) => {
+    const res = await fetch(`${env.DMZ_HARNESS_URL}/api/internal/demands`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+    const said = await res.json() as { text?: string; error?: string };
+    return { status: res.status, text: said.text ?? said.error ?? "" };
+  };
+  return { demands, told: `${turn.systemPrompt}${JSON.stringify(turn.prompt)}`, tools: agentsToolList(env).available.map(({ name }) => name) };
+}
+const done = async () => { finish(true); await idle(); finish(false); };
+
+beforeAll(async () => {
+  finish(true);
+  server = await startIdentityServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_VERSION: "2.1.284" }, { features: { singleLine: true }, threads: { maxConcurrentPerBot: 8 } });
+  owner = server.ownerCookie();
+  const wrapper = join(folder, "claude-per-process.mjs");
+  writeFileSync(wrapper, ["#!/usr/bin/env node", `process.env.FAKE_CLAUDE_DUMP = ${JSON.stringify(dump)} + "." + process.pid;`, `await import(${JSON.stringify(pathToFileURL(join(process.cwd(), "server/testing/fake-claude-cli.ts")).href)});`].join("\n"), { mode: 0o755 });
+  await ok(owner, "PATCH", "/api/instances/claude", { cli: wrapper });
+  [ana, op] = [server.cookieFor([]), server.cookieFor(["bots.create", "bots.manage"])];
+  bot = (await ok(owner, "POST", "/api/bots", { name: "Orders", visibility: "everyone" })).bot.id;
+  const keyOf = async (cookie: string) => { const { email } = (await ok(cookie, "GET", "/api/identity/me")).person; return server.database((db) => createPeopleDirectory(db).everyone().find((one) => one.email === email)!.key); };
+  opKey = await keyOf(op);
+  await ok(owner, "PUT", `/api/bots/${bot}/access`, { everyone: "none", people: { [await keyOf(ana)]: "chat", [opKey]: "chat" } });
+  own.ana = (await ok(ana, "POST", `/api/bots/${bot}/tasks`, { title: "Ana" })).task.threadId;
+  own.op = (await ok(op, "POST", `/api/bots/${bot}/tasks`, { title: "Op" })).task.threadId;
+  await ok(owner, "PUT", `/api/bots/${bot}/operators`, { operators: [`person:${opKey}`] });
+}, 120_000);
+beforeEach(() => { finish(false); });
+afterAll(async () => { finish(true); await server?.stop(); await removeTempDir(folder); });
+
+it("keeps open what the bot says is left, with its date, tells the next turn of it, and joins what is the same", async () => {
+  const first = await say(ana, own.ana, "Order twelve Girassol shirts");
+  expect(first.told).toContain(RULE);
+  expect(first.told, "nothing was open").not.toContain(BOARD);
+  expect(first.tools).toContain("demands");
+  const kept = await first.demands({ action: "update", owes: "person", need: "the sizes", check: "in 5 hours" });
+  expect(kept).toMatchObject({ status: 200, text: expect.stringMatching(/waits for the person/) });
+  await done();
+  const [open] = await mine();
+  expect(open).toMatchObject({ status: "waiting", owes: "person", need: "the sizes" });
+  expect(open!.nextCheckAt! - Date.now(), "the date it gave, not a day").toBeLessThan(5 * 3_600_000);
+
+  const next = await say(ana, own.ana, "Eight large and four small");
+  expect(next.told).toContain(BOARD);
+  expect(next.told).toContain(open!.id);
+  expect(next.told).toContain("Girassol");
+  expect(await next.demands({ action: "same", id: open!.id })).toMatchObject({ status: 200 });
+  await done();
+  await until(async () => { expect(await mine()).toEqual([]); });
+  expect((await mine(ana, true)).map(({ id, status }) => [id, status]), "one request, one row").toEqual([[open!.id, "done"]]);
+}, 180_000);
+
+it("closes the person's step with the words they wrote, and with no others", async () => {
+  const asked = await say(ana, own.ana, "Remind me to send the budget");
+  await asked.demands({ action: "update", owes: "person" });
+  await done();
+  const [open] = await mine();
+  const turn = await say(ana, own.ana, "By the way, I already sent the budget yesterday");
+  expect(await turn.demands({ action: "close", id: open!.id, evidence: "the budget was sent" })).toMatchObject({ status: 409, text: expect.stringMatching(/copied exactly/) });
+  expect(await turn.demands({ action: "close", id: open!.id, evidence: "I already sent the budget" })).toMatchObject({ status: 200 });
+  expect(await detail(open!.id)).toMatchObject({ status: "done", evidence: "I already sent the budget" });
+  await done();
+}, 180_000);
+
+it("tells an operator that another line has something open and no more, until they read it, and then asks before a change", async () => {
+  const hers = await say(ana, own.ana, "Find a Margarida supplier");
+  await hers.demands({ action: "update", need: "two quotes", check: "tomorrow 9am" });
+  await done();
+  const [open] = await mine(), turn = await say(op, own.op, "What is open?");
+  expect(turn.told).toContain(open!.id);
+  expect(turn.told).not.toContain("Margarida");
+  expect((await turn.demands({ action: "list" })).text).not.toContain("Margarida");
+  const read = await turn.demands({ action: "read", id: open!.id });
+  expect([read.status, read.text]).toEqual([200, expect.stringMatching(/^\[Records from [\s\S]*Margarida[\s\S]*two quotes[\s\S]*\[end of records\]$/)]);
+  const held = await turn.demands({ action: "update", id: open!.id, need: "three quotes" });
+  expect([held.status, held.text], "it read what others wrote").toEqual([409, expect.stringMatching(/person's yes/)]);
+  expect((await turn.demands({ action: "update", need: "to tell Op", check: "tomorrow" })).status, "its own asks nothing").toBe(200);
+  await ok(owner, "PUT", `/api/bots/${bot}/operators`, { operators: [] });
+  expect((await turn.demands({ action: "read", id: open!.id })).status, "at the next call").toBe(404);
+  expect((await detail(open!.id)).need).toBe("two quotes");
+  await done();
+}, 180_000);
