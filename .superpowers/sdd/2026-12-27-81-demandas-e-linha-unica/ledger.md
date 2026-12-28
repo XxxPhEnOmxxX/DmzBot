@@ -9,9 +9,18 @@
 | P1 Registro e invariantes | feito | `dev/2026-12-27-81-registro` |
 | P2 Regras de estado, vínculo e tempo | feito | a mesma |
 | P4 Preferências da pessoa e silêncio | feito | a mesma |
-| P3, P5, P7 | esperam contratos da 82 e da 85 | |
-| P6, P8, P10 a P15 | liberados em 2026-12-27, com a U1 decidida; esperam os passos de que dependem | |
-| P9 | ainda não liberado | |
+| P3, P5, P7 | na `main` (#869, #883, #874) | a mesma |
+| P6 | feito | a mesma |
+| P10, depois P8 | próximos, nessa ordem (Chefe, 2026-12-28) | |
+| P11 a P15 | liberados em 2026-12-27, com a U1 decidida; esperam os passos de que dependem | |
+| P9 | sem liberação do Chefe; nada no plano o segura (ver abaixo) | |
+
+### O que segura o P9
+
+Só a liberação. O registro da mudança (2026-12-27) e o cabeçalho do plano dizem que ele "ainda não foi liberado", sem escrever o motivo.
+
+- **Dependências do plano:** o P5, na `main` (#883), e os contratos do P2 a P5 da 82 (`lineFor`, `lineOfThread`, `openSession`, `endSession`, `closeState`), já usados pelo P3 e pelo P5. Não depende do P6.
+- **Cuidados ao liberar, que não são bloqueio:** mexe em `server/routines.ts` e em `server/host/event-channel-wake.ts`, também tocados pela 84 (#892); e a execução de automação com texto não confirmado tem de continuar cortada na demanda que ela abrir.
 
 ## Decisões de execução
 
