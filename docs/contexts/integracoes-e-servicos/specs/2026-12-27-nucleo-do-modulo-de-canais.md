@@ -130,12 +130,23 @@ type Sent =
 
 `Incoming` leva: id da mensagem, hora, conversa (direta ou grupo), quem escreveu (identificador oculto, outros identificadores conhecidos, telefone e nome quando vêm), texto, mídia por referência, a que mensagem responde, escolha tocada, token de início, se foi encaminhada, se o bot foi mencionado e se saiu do próprio número por outro aparelho. Edição, exclusão, reação e entrada em grupo são tipos do mesmo envelope.
 
+**O que o contrato ganhou depois.** O bloco acima é o que foi aprovado; o contrato em vigor é `server/messengers/driver.ts`. As conexões acrescentaram:
+
+| Acréscimo | Para quê | Mudança |
+| --- | --- | --- |
+| `DriverContext.address(value)` e `MessengerRef.address` | a conexão conta o próprio endereço, de que o link de convite precisa | 94 |
+| recusa `in-use`, ao lado de `banned`, `signed-out` e `credentials` | a credencial está certa, mas outro sistema já lê as mensagens da conta | 94 |
+| `unsupported` na mensagem (`sticker`, `location`, `contact`, `poll`, `other`) | quem manda algo que a conexão não lê recebe um aviso, sem turno | 94 |
+| `session`, `account`, recusa `unpaired`, estado `limited` e espera `paced` | sessão em muitas partes, troca de conta, pareamento que ninguém fez, conta que responde mas não inicia, e ritmo que protege a conta | 95 |
+| `leave`, `groups`, `quoted` e os avisos `left`, `moved` e `group` | o que a conta é e pode em cada grupo | 96 |
+| `find` e `mayResend` | achar quem tem um telefone; perguntar antes de entregar de novo o que o serviço pede | 97 |
+
 Como as três conexões previstas cabem:
 
 | | Telegram (94) | WhatsApp via QR Code (95) | WhatsApp API oficial (98) |
 | --- | --- | --- | --- |
 | Entrada | busca, com o ponto em `cursor` | um socket por número | chamada HTTPS; responde 200 depois de `receive` |
-| Escreve primeiro | nunca | livre, com a proteção da Q33 na conexão | só modelo, fora de 24 h |
+| Escreve primeiro | nunca; quem já escreveu ao bot pode receber outra (97) | livre, com a proteção da Q33 na conexão | só modelo, fora de 24 h |
 | Segredo | token | sessão, regravada a cada mensagem (L4) | token e chave de assinatura |
 | Grupo | existente; o que lê depende do papel do bot | existente, tudo | só os criados por ela |
 | Convite | link de início com token | link com texto pronto | link com texto pronto |
@@ -232,6 +243,9 @@ Todo canal tem bot padrão. Trocar ou desligar o padrão exige escolher outro na
 - **O sim para o resumo do bot pessoal** é uma pergunta do servidor, com duas opções: com resumo e sem resumo. Ela sai pelo canal como as outras (seção 10), e o servidor lê a resposta no próprio cartão, nunca na palavra do modelo.
 - **O que a ferramenta `messenger` faz sem confirmação** (decisão do Chefe, 2026-12-28). O turno que responde a uma conversa de canal passa essa mesma conversa a outro bot do canal sem cartão. Todo o resto é retido como as demais ações: `stop_messages`, que vale em todos os canais da empresa naquele serviço, e qualquer chamada de um turno que não responde a um mensageiro. Sem pessoa no turno, decide a autorização que o responsável deu antes à ligação; sem ela, recusa. O “parar” que o próprio contato escreve não passa por aqui: o servidor o reconhece sozinho.
 - **`stop_messages`** só grava o pedido em `blocks`. Até onde ele alcança é decidido num lugar só, em `gate.ts`; o alcance pelos canais da empresa vem com a [2026-12-27-97](../../../changes/registro/2026-12-27-97.md).
+- **O que falha também chega.** Se o trabalho repassado falha ou é parado, o bot que tem a conversa recebe que falhou; sem o conteúdo, quando a regra entre setores impede a leitura. A causa técnica não vai.
+- **Ida e volta entre bots:** a contagem fica no `messengers.db`, junto da conversa, para um reinício não reabrir um laço.
+- **Destino com sessão já aberta com o contato:** segue nela, e a primeira mensagem depois da transferência traz o estado final da sessão repassada, sem notas. O resumo é escrito por uma chamada à parte, depois de cada resposta. Se a conversa passar antes de ele existir, a transferência não espera: o texto diz que não há resumo e que o bot deve perguntar, e não supor.
 
 ### 8. O caminho de entrada
 

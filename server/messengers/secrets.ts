@@ -136,9 +136,11 @@ export function createVault({ db, transaction, seal, open, refOf }: MessengerDb,
         for (const [name, value] of Object.entries(values)) write(channel, name, value);
       });
     },
-    /** The service ended the session: only what someone typed is worth keeping. */
-    endSession(channel: string, typed: readonly string[]): void {
+    /** The service ended the session: only what someone typed is worth keeping. `ended` runs with it, when there was a
+     * session in parts: when it throws, nothing is deleted. */
+    endSession(channel: string, typed: readonly string[], ended: () => void = () => {}): void {
       transaction(() => {
+        if (db.prepare("SELECT 1 FROM sessions WHERE channel = ? LIMIT 1").get(channel)) ended();
         for (const { name } of db.prepare("SELECT name FROM secrets WHERE channel = ?").all(channel)) {
           if (!typed.includes(String(name))) db.prepare("DELETE FROM secrets WHERE channel = ? AND name = ?").run(channel, String(name));
         }

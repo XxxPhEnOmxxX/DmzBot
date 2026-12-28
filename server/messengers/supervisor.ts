@@ -33,6 +33,8 @@ export interface SupervisorDeps {
   over(channel: string): void;
   /** `by` made the channel be of another account. When it throws, the account does not change. */
   accountChanged(channel: string, by: string): void;
+  /** The service banned the account and its session was deleted. When it throws, the session stays until the next start. */
+  bannedSessionEnded(channel: string): void;
 }
 
 const REFUSALS = {
@@ -52,6 +54,10 @@ export class ConnectError extends Error {
     this.status = REFUSALS[code][0];
   }
 }
+
+/** After these the session opens nothing more. A banned account may be let back, but pairs again: its channel must be free
+ * to take another number, and a session kept would be opened in place of asking for one. */
+const SESSION_OVER: ReadonlySet<RefusedBecause> = new Set(["signed-out", "unpaired", "banned"]);
 
 /** One opening of a connection. `over`: what it says no longer counts. `closed`: it reaches nothing of the channel's. */
 interface Attempt { stop: AbortController; opening: Promise<MessengerConnection | null>; connection: MessengerConnection | null; onAt: number | null; limited?: { until: number | null } | undefined; over: boolean; closed: boolean }
@@ -140,6 +146,11 @@ export function createSupervisor(deps: SupervisorDeps) {
     });
   }
 
+  /** What was typed to connect the channel stays. */
+  function endSession(id: string, why: RefusedBecause, driver: MessengerDriver): void {
+    if (SESSION_OVER.has(why)) vault.endSession(id, driver.setup.map(({ name }) => name), () => { if (why === "banned") deps.bannedSessionEnded(id); });
+  }
+
   function refused(line: Line, attempt: Attempt, why: RefusedBecause, driver: MessengerDriver): void {
     attempt.over = true;
     vault.refuse(line.id, why);
@@ -149,7 +160,7 @@ export function createSupervisor(deps: SupervisorDeps) {
     void run(line, async () => {
       if (line.attempt !== attempt) return;
       await end(line);
-      if (why === "signed-out" || why === "unpaired") vault.endSession(line.id, driver.setup.map(({ name }) => name));
+      endSession(line.id, why, driver);
     });
   }
 
@@ -227,8 +238,10 @@ export function createSupervisor(deps: SupervisorDeps) {
       const channels = deps.channels.channels();
       sweeping ??= setInterval(() => tell("all", vault.sweep), SWEEP_MS).unref();
       vault.keepOnly(channels.map(({ id }) => id));
-      for (const { id, on } of channels) {
-        const line = lineOf(id), why = vault.refusalOf(id);
+      for (const { id, on, kind } of channels) {
+        const line = lineOf(id), why = vault.refusalOf(id), driver = deps.driverOf(kind);
+        // The server may have died between the refusal and the end of the session.
+        if (why && driver) tell(id, () => endSession(id, why, driver));
         if (!on) tell(id, () => deps.over(id));
         else if (why) enter(line, { is: "refused", why });
         else void run(line, () => begin(line));

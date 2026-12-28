@@ -15,6 +15,8 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-telegram.
 | P7 | feito: botões; seis proteções de P5 a P7 retiradas uma a uma, e os testes pegaram todas |
 | P8a | feito: conectar, convidar, convite vencido, bloquear, apagar e canal pessoal, só pelas rotas; seis proteções retiradas uma a uma, e os testes pegaram todas |
 | P8b | feito: transferência pelo Telegram falso, linha do registro pronta e fora dele |
+| P9 | espera a T20 da 87, a hora com o usuário e a linha do registro; roteiro pronto |
+| P10 | espera o P9; documentos que não dependem dele, adiantados |
 
 ## Decisões e riscos
 
@@ -44,3 +46,6 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-telegram.
 - P8b: acertar também o cabeçalho de `server/messenger-telegram.e2e.test.ts`, que ainda diz que faltam as rotas. Não foi mexido no P8a para não chocar com a exec-84b.
 - P8b: a transferência está em `server/messenger-telegram-routes.e2e.test.ts`, junto do que se faz pela web. Prova o que é do Telegram: o nome do bot sai em negrito como marcação, a pergunta do bot pessoal vira dois botões, e o toque passa a conversa sem o resumo. O resto da transferência já é provado em `server/messenger-transfer.e2e.test.ts`. Os testes passaram de primeira, porque o código é da 84. Três mutações os derrubaram: Telegram no registro, passar sem perguntar e mandar o resumo apesar do não.
 - Ruling (P8b), acertado antes com o Chefe: nenhuma chave de configuração. O registro segue só com o canal simulado, e `registry.test.ts` falha se o Telegram entrar, dizendo a condição (U3). O mesmo teste monta a linha pronta, para que ela não envelheça. O T20 da 87 e os e2e veem o Telegram por `server/messengers/testing/telegram-hooks.mjs`. Custo se errado: ligar o Telegram exige mudar código, e não só configurar.
+- Antes do P9 (2026-12-28, exec-84a): documentos adiantados com o sim do Chefe, que são a tabela do contrato na spec da 84, o charter e o roteiro em `prova-real.md`. Relatório e fechamento (P10) ficam para depois da prova.
+- U3, lida em 2026-12-28 na VM de desenvolvimento, sem mudar nada: a raiz é ext4 sobre LVM, sem camada de cifra, e o swap fica nela. Se o provedor cifra por baixo, não se vê de dentro. Decisão do usuário no mesmo dia, relatada pelo Chefe: a VM é só de desenvolvimento, sem canal real com contato de fora; cifra em repouso, com chave à parte, é requisito do servidor de canais de verdade.
+- Falta para o P9, sem passo no plano até aqui: a linha do registro só entra por mudança de código, e a partir dela toda instalação atualizada mostra o Telegram a quem administra canais.
