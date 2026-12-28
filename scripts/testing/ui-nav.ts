@@ -7,3 +7,6 @@ export const openFromSidebar = (label: string): string => `(() => {
   if (!document.querySelector('[role="menu"]')) document.querySelector("[data-sidebar-account]")?.closest("button")?.click();
   return false;
 })()`;
+
+/** Opens the bot list, which starts folded beside the rail; one already open stays. */
+export const OPEN_BOT_LIST = "(() => { document.querySelector('[data-rail=list][aria-expanded=false]')?.click(); return true; })()";

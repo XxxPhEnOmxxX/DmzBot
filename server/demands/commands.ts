@@ -70,10 +70,15 @@ const refuse = (why: DemandRefusal): never => { throw new Refused(why); };
 
 const said = (text: string, max: number): string => clip(redactSecretsInText(text.trim()), max);
 const titled = (text: string): string => said(text.replace(/\s+/gu, " "), DEMAND_LIMITS.title) || refuse("bad");
+/** What is missing, and all of it beside when that is longer than what is shown. */
+export const needed = (text: string): Pick<Demand, "need" | "note"> => {
+  const whole = said(text, DEMAND_LIMITS.note);
+  return { need: clip(whole, DEMAND_LIMITS.need), note: whole.length > DEMAND_LIMITS.need ? whole : undefined };
+};
 const personOf = ({ person, requester }: Demand): string | null => person ?? (requester.kind === "person" ? requester.ref : null);
 const TO_THE_BOT = { status: "active", owes: "bot", reason: null, asked: 0, askedAt: null, idleWakes: 0 } as const satisfies DemandPatch;
 /** What an undo gives back. */
-const KEPT = ["line", "owner", "unit", "owes", "person", "title", "need", "label", "status", "reason", "urgent", "dueAt", "nextCheckAt", "asked", "askedAt", "idleWakes", "evidence", "answer"] as const satisfies readonly (keyof DemandPatch)[];
+const KEPT = ["line", "owner", "unit", "owes", "person", "title", "need", "note", "label", "status", "reason", "urgent", "dueAt", "nextCheckAt", "asked", "askedAt", "idleWakes", "evidence", "answer"] as const satisfies readonly (keyof DemandPatch)[];
 
 export function createDemandCommands(deps: DemandCommandsDeps) {
   const { life, access, view, now } = deps, { demands, write } = life;
@@ -170,7 +175,7 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
     const from = screen !== undefined ? { origin: { kind: "person", source: "chat", quote: name } as const, rootLine: null } : life.cameFrom(who.thread!) ?? refuse("missing");
     const input: NewDemand = {
       ...from, line: line?.id ?? null, owner: line === null ? null : bot ?? self!, unit: unit ?? null, requester: by.kind === "server" ? refuse("missing") : by, owes, person,
-      title: name, need: said(need, DEMAND_LIMITS.need), label: clip((line ?? (screen === undefined ? deps.ofThread(who.thread!, self!) : null))?.label ?? "", DEMAND_LIMITS.label), status: line === null ? "unassigned" : owes === "bot" ? "active" : "waiting", reason: null, urgent,
+      title: name, ...needed(need), label: clip((line ?? (screen === undefined ? deps.ofThread(who.thread!, self!) : null))?.label ?? "", DEMAND_LIMITS.label), status: line === null ? "unassigned" : owes === "bot" ? "active" : "waiting", reason: null, urgent,
       dueAt: dueAt ?? null, nextCheckAt: checkAt === undefined && (line === null || (screen !== undefined && owes === "bot")) ? now() : later(checkAt), asked: 0, askedAt: null, idleWakes: 0, quote: screen !== undefined ? name : "", evidence: "",
     };
     // Their answer to being asked goes on with it, as with what they asked for.
@@ -182,7 +187,7 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
 
   function update(who: DemandAsker, demand: Demand, { title, need, owes, dueAt, checkAt, urgent }: DemandCommand & { do: "update" }): Demand {
     const patch: DemandPatch = {
-      ...(title === undefined ? {} : { title: titled(title) }), ...(need === undefined ? {} : { need: said(need, DEMAND_LIMITS.need) }),
+      ...(title === undefined ? {} : { title: titled(title) }), /** As it was shown: all of it stands. */ ...(need === undefined || need === demand.need ? {} : needed(need)),
       ...(dueAt === undefined ? {} : { dueAt }), ...(urgent === undefined ? {} : { urgent }),
     };
     const asks = owes === "person" && who.self !== undefined;

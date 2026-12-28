@@ -49,14 +49,14 @@ describe("the guard", () => {
     db.close();
   });
 
-  it("lets the own-DmzBot purpose write a file, and nothing else: identity.db stays refused, and outside it all is as before", async () => {
+  it.each(["own-dmzbot", "engine-status"] as const)("lets the %s purpose write a file, and nothing else: identity.db stays refused, and outside it all is as before", async (purpose) => {
     const db = openIdentityDb(dir);
     const save = () => writeFileAtomic(join(dir, "saved.json"), "{}");
     const insert = () => db.prepare("INSERT INTO settings (key, value) VALUES (?, ?)").run(String(Math.random()), "1");
-    await during("GET", () => withWritePurpose("own-dmzbot", save));
-    await expect(during("GET", () => withWritePurpose("own-dmzbot", insert))).rejects.toThrow("GET wrote: /api/identity/:id/:id -> identity.db INSERT INTO settings");
+    await during("GET", () => withWritePurpose(purpose, save));
+    await expect(during("GET", () => withWritePurpose(purpose, insert))).rejects.toThrow("GET wrote: /api/identity/:id/:id -> identity.db INSERT INTO settings");
     await expect(during("GET", save), "outside the purpose").rejects.toThrow("GET wrote");
-    await expect(during("GET", () => { withWritePurpose("own-dmzbot", () => {}); save(); }), "the purpose ends with the call").rejects.toThrow("GET wrote");
+    await expect(during("GET", () => { withWritePurpose(purpose, () => {}); save(); }), "the purpose ends with the call").rejects.toThrow("GET wrote");
     db.close();
   });
 

@@ -39,7 +39,7 @@ export interface MessengerPersonDeps {
   files(item: Received): Promise<Taken>;
   nameOf(botId: string): string | null;
   /** What `by` finished for a contact, as the bot that has them now reads it. */
-  result(by: string, botId: string, text: string): string;
+  result(by: string, botId: string, text: string, failed: boolean): string;
   /** Whether whoever wrote still has this bot by this link. */
   still(item: Received): boolean;
   /** The files taken for these messages are nobody's. */
@@ -171,7 +171,7 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
       // Files take a while to come. Security: whoever lost the bot meanwhile is judged again.
       if (files.length && !(whereTo(item) && deps.still(item))) throw new Error("This message is no longer this bot's to answer.");
       // The person was told already, and the bot has nothing to do about it.
-      if (files.every(({ not }) => not === "not-allowed") && !messages.some((message) => (message.passed?.text ?? message.text ?? message.choice ?? "").trim())) return;
+      if (!news && files.every(({ not }) => not === "not-allowed") && !messages.some((message) => (message.passed?.text ?? message.text ?? message.choice ?? "").trim())) return;
       const images = { count: TURN_IMAGE_MAX_COUNT, bytes: TURN_IMAGE_MAX_BYTES };
       const text = messages.map((message) => wordsOf(threadId, message, taken.get(message.key) ?? [], images, contact)).filter(Boolean).join("\n\n");
       if (contact || passed?.summary !== undefined || passed?.read?.length || messages.some((message) => bringsOutside(message, taken.get(message.key) ?? []))) deps.readOutside(threadId);
@@ -180,7 +180,7 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
       const replyTo = repliedTo(threadId, conversation, messages.find((message) => message.replyTo !== undefined)?.replyTo);
       handing.set(threadId, { conversation, bot });
       try {
-        await deps.send({ botId: bot, threadId, text: news ? deps.result(passed.by, bot, passed.text) : framed && text ? framed(text) : text, sendId, ...(passed && !news ? { app: { context: passedNote(passed), onlyTab: true as const } } : {}), ...(replyTo ? { replyTo } : {}), ...to.as });
+        await deps.send({ botId: bot, threadId, text: news ? deps.result(passed.by, bot, passed.text, passed.failed === true) : framed && text ? framed(text) : text, sendId, ...(passed && !news ? { app: { context: passedNote(passed), onlyTab: true as const } } : {}), ...(replyTo ? { replyTo } : {}), ...to.as });
         tries.delete(first.key);
         told.delete(first.key);
       } catch (error) {
