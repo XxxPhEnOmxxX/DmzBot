@@ -122,6 +122,7 @@ export function McpServersCard({ bot, patch }: { bot: Bot; patch: (patch: { mcpS
   const servers = all ? mcpServersOfBot(all, bot.id) : null;
   const mounted = new Set((servers ? mcpServersForBot(servers, bot.mcpServers, bot.id) : []).map((server) => server.name));
   const usesAll = bot.mcpServers == null;
+  const notManaged = useCan("connectors.manage") === false;
 
   const toggle = (name: string) => {
     if (!servers || error) return;
@@ -143,7 +144,8 @@ export function McpServersCard({ bot, patch }: { bot: Bot; patch: (patch: { mcpS
           <ProposalStatus bot={bot} kind="owner" />
         </div>
       </div>
-      {error && (
+      {error && notManaged && <p className="mt-3 text-[12px] text-ink-secondary">{t("botSettings.appsNotManaged")}</p>}
+      {error && !notManaged && (
         <div role="alert" className="mt-3 text-[12px] text-danger">
           {t("botAccess.mcpRefreshError")} <button type="button" onClick={() => void refresh()} className="underline">{t("connectors.action.retry")}</button>
         </div>
@@ -616,6 +618,7 @@ export function AccessSection({
   const apps = useBotApps(bot);
   const inventoryReady = apps.phase === "ready";
   const connectedSlugs = apps.connectedSlugs;
+  const notManaged = useCan("connectors.manage") === false;
   const withheld = useBotResources(draft ? null : bot.id);
   const releasedSlugs = connectedSlugs.filter((slug) => !withheld("app", slug));
   const withheldApps = apps.apps.filter((app) => withheld("app", app.slug));
@@ -687,6 +690,7 @@ export function AccessSection({
             className="disabled:cursor-not-allowed"
           />
         </div>
+        {connectedAppsEnabled && notManaged && apps.phase === "unknown" && <p className="mt-3 text-[12px] text-ink-secondary">{t("botSettings.appsNotManaged")}</p>}
         {connectedAppsEnabled && inventoryReady && (
           <>
             {!draft && <ConnectorScopesControl connectedSlugs={connectedSlugs} hidden={withheldApps.map((app) => app.slug)} labels={appLabels} accounts={appAccounts} scopes={bot.connectorScopes} onChange={(connectorScopes) => patch({ connectorScopes })} />}
