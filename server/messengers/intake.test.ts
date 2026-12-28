@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Attend } from "./attend.ts";
+import { createBlocks } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
 import type { Incoming, Sender } from "./driver.ts";
 import { createIntake, type IntakeDeps, type Received } from "./intake.ts";
@@ -31,7 +32,7 @@ function fixture(more: Partial<IntakeDeps> = {}) {
   const attends = vi.fn((_conversation: { channel: string; owner: string | null }, person: string | null, _text: string): Attend => person ? { bot: "orders", link: "l1", by: "default", as: "person" } : { refuse: "strangers" });
   const persons: Record<string, string> = { "id-lia": "p_lia" };
   const make = () => createIntake({
-    store, service: () => ({ space: "one" }), attends, brought: () => null, waitsForYes: () => false, ended: async () => {},
+    store, blocks: createBlocks(store, () => "org/one"), service: () => ({ space: "one" }), attends, brought: () => null, waitsForYes: () => false, ended: async () => {},
     askAgain: () => null,
     personOf: (_channel, _space, ref) => { const found = Object.keys(persons).find((id) => store.refOf("one", id) === ref); return found ? persons[found]! : null; },
     deliver: async (item) => { delivered.push(item); }, notice: (conversation, what) => { notices.push([conversation, what]); }, log: (line) => { logged.push(line); }, ...more,
