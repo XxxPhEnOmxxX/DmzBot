@@ -58,7 +58,7 @@ describe("what may leave", () => {
   });
 
   it("is not what the service cannot do, whatever the link says", () => {
-    expect(fixture({ permissions: ["write-contact"], can: PROFILES.replies }).may("to-contact", { bot: "orders" })).toBe("no-permission");
+    expect(fixture({ permissions: ["write-contact"], can: { ...PROFILES.replies, replyWindowMs: 1_000 } }).may("to-contact", { bot: "orders" })).toBe("no-permission");
   });
 
   it("goes to the person it was written for, and to no one else on that phone", () => {
@@ -98,6 +98,33 @@ describe("what may leave", () => {
     box.block("admin");
     expect(box.may("reply", { bot: "orders", person: "lia", answering: 5 })).toBe("blocked");
     expect(box.may("notice", { answering: 5 })).toBe("blocked");
+  });
+
+  describe("again, when whoever it went to could not read it", () => {
+    const went = (box: ReturnType<typeof fixture>, id: string, at: number, purpose = "reply", person: string | null = "lia") =>
+      box.store.db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, person, state, created_at, due_at, settled_at) VALUES (?, 'v', ?, 'orders', ?, 'sent', ?, ?, ?)").run(id, purpose, person, at, at, at);
+
+    it("is what went from this channel to who it was for", () => {
+      const box = fixture();
+      went(box, "one-two", 50);
+      went(box, "news", 50, "notify-user");
+      expect(["one-two-0", "one-two-3", "news-0"].map((id) => box.mayResend("c", id))).toEqual([true, true, true]);
+      for (const id of ["other-0", "one-two", "one-0", "", "one-two-x"]) expect(box.mayResend("c", id), id).toBe(false);
+      expect(box.mayResend("another", "one-two-0")).toBe(false);
+      box.now.person = "bo";
+      expect(box.mayResend("c", "one-two-0")).toBe(false);
+    });
+
+    it("is nothing from before they asked for no more, and nothing at all to who is blocked", () => {
+      const box = fixture();
+      went(box, "before", 99);
+      went(box, "after", 101);
+      went(box, "news", 99, "notify-user");
+      box.block("asked", 100);
+      expect(["before-0", "after-0", "news-0"].map((id) => box.mayResend("c", id))).toEqual([false, true, false]);
+      box.block("admin");
+      expect(box.mayResend("c", "after-0")).toBe(false);
+    });
   });
 
   it("starts a conversation nobody has, and answers in none", () => {
