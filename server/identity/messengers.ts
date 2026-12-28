@@ -5,6 +5,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
+import { idleHoursSchema, type IdleHours } from "../../shared/idle-hours.ts";
 import { mandateSchema, type Mandate } from "../../shared/mandate.ts";
 import { MESSENGER_PERMISSIONS, type LinkTarget, type MessengerPermission, type PermissionGaps, type PersonalPolicy, type Place } from "../../shared/messengers.ts";
 import { personKeyOf } from "../person-key.ts";
@@ -50,6 +51,8 @@ export interface MessengerLink {
   mandate: Mandate | null;
   mandateBy: string | null;
   default: boolean;
+  /** After how long with nothing said a conversation with someone outside ends. Null: the server's own time. */
+  idleHours: IdleHours | null;
 }
 
 export interface NewChannel {
@@ -61,7 +64,7 @@ export interface NewChannel {
   default?: LinkTarget;
 }
 export interface ChannelPatch { name?: string; place?: Place; settings?: Record<string, string>; on?: boolean; /** A link's id. */ default?: string }
-export interface LinkPatch { permissions?: readonly MessengerPermission[]; strangers?: boolean; mandate?: Mandate | null }
+export interface LinkPatch { permissions?: readonly MessengerPermission[]; strangers?: boolean; mandate?: Mandate | null; idleHours?: IdleHours | null }
 
 const REFUSALS = {
   denied: [403, "you may not change this channel"],
@@ -76,6 +79,7 @@ const REFUSALS = {
   default: [400, "the channel needs a default bot"],
   permission: [400, "this channel cannot give this permission"],
   strangers: [400, "this link cannot take strangers"],
+  idle: [400, "a quiet conversation ends after 1 to 8760 hours, or never"],
   mandate: [400, "taking strangers needs a valid mandate"],
   off: [409, "the channel is not on"],
   state: [409, "the group is not where this can be done"],
@@ -133,6 +137,7 @@ export function createMessengers(db: DatabaseSync, readOrg: () => OrgSnapshot, n
     id: String(row.id), channel: String(row.channel), to: row.bot_id === null ? { own: true } : { bot: String(row.bot_id) },
     permissions: sorted(JSON.parse(String(row.permissions)) as MessengerPermission[]), strangers: row.strangers === 1,
     mandate: row.mandate === null ? null : JSON.parse(String(row.mandate)) as Mandate, mandateBy: row.mandate_by as string | null, default: row.is_default === 1,
+    idleHours: row.idle_hours === null ? null : row.idle_hours === 0 ? "never" : Number(row.idle_hours),
   });
   const channel = (id: string): MessengerChannel | null => {
     const row = db.prepare("SELECT * FROM messenger_channels WHERE id = ?").get(id);
@@ -346,15 +351,17 @@ export function createMessengers(db: DatabaseSync, readOrg: () => OrgSnapshot, n
           if (read && !read.success) refuse("mandate");
           mandate = read?.data ?? null;
         }
+        const idleHours = patch.idleHours === undefined ? link.idleHours : patch.idleHours;
+        if (idleHours !== null && !idleHoursSchema.safeParse(idleHours).success) refuse("idle");
         if (strangers && (at.owner !== null || !("bot" in link.to))) refuse("strangers");
         if (strangers && !mandate) refuse("mandate");
         const answers = !same(mandate, link.mandate) || (strangers && !link.strangers), mandateBy = mandate ? (answers ? by : link.mandateBy) : null;
-        const next: MessengerLink = { ...link, permissions, strangers, mandate, mandateBy };
+        const next: MessengerLink = { ...link, permissions, strangers, mandate, mandateBy, idleHours };
         if (same(next, link)) return link;
-        db.prepare("UPDATE messenger_links SET permissions = ?, strangers = ?, mandate = ?, mandate_by = ?, updated_at = ? WHERE id = ?")
-          .run(JSON.stringify(permissions), strangers ? 1 : 0, mandate ? JSON.stringify(mandate) : null, mandateBy, now(), linkId);
+        db.prepare("UPDATE messenger_links SET permissions = ?, strangers = ?, mandate = ?, mandate_by = ?, idle_hours = ?, updated_at = ? WHERE id = ?")
+          .run(JSON.stringify(permissions), strangers ? 1 : 0, mandate ? JSON.stringify(mandate) : null, mandateBy, idleHours === "never" ? 0 : idleHours, now(), linkId);
         bump(id);
-        record(by, "agents.messenger-link-changed", at, { ...named(link.to), permissions: permissions.join(", "), strangers });
+        record(by, "agents.messenger-link-changed", at, { ...named(link.to), permissions: permissions.join(", "), strangers, ...(idleHours === link.idleHours ? {} : { idleHours: idleHours ?? "default" }) });
         return next;
       });
     },

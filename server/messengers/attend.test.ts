@@ -4,7 +4,7 @@ import type { MessengerChannel, MessengerLink } from "../identity/messengers.ts"
 import { createAttend, type AttendDeps } from "./attend.ts";
 
 const link = (id: string, bot: string | null, more: Partial<MessengerLink> = {}): MessengerLink => ({
-  id, channel: "c", to: bot === null ? { own: true } : { bot }, permissions: ["reply-direct"], strangers: false, mandate: null, mandateBy: null, default: false, ...more,
+  id, channel: "c", to: bot === null ? { own: true } : { bot }, permissions: ["reply-direct"], strangers: false, mandate: null, mandateBy: null, default: false, idleHours: null, ...more,
 });
 const NAMES: Record<string, string> = { orders: "Orders", press: "Prensa São João", "of-lia": "Lia's helper", "of-bo": "Bo's helper", x: "X" };
 

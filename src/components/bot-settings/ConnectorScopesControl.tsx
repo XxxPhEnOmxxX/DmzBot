@@ -4,9 +4,9 @@ import { t } from "@/lib/i18n";
 import { Switch } from "../SettingsPrimitives";
 import { withAppOff, withAppOn, type ConnectorScope, type ConnectorScopes } from "../../../shared/connector-scopes";
 import { companyAccounts, type ConnectorAccount } from "@/lib/connector-status";
-import { accountsGone, accountsGoneText } from "@/lib/bot-app-access";
+import { accountsGone, accountsGoneText, appBefore } from "@/lib/bot-app-access";
 
-export function ConnectorScopesControl({ name, connectedSlugs, hidden = [], labels = {}, accounts = {}, scopes, onChange }: {
+export function ConnectorScopesControl({ name, connectedSlugs, hidden = [], labels = {}, accounts = {}, eachPersons = [], scopes, onChange }: {
   /** the bot's name */
   name: string;
   connectedSlugs: string[];
@@ -16,16 +16,20 @@ export function ConnectorScopesControl({ name, connectedSlugs, hidden = [], labe
   labels?: Record<string, string>;
   /** each app's connected accounts; an app with two or more can be limited to some of them */
   accounts?: Record<string, ConnectorAccount[]>;
+  /** Apps each person connects with their own account, so there is none of the company's to pick. */
+  eachPersons?: string[];
   scopes: ConnectorScopes | undefined;
   onChange: (scopes: ConnectorScopes | null) => void;
 }) {
   const limited = scopes !== undefined;
   const slugs = [...new Set([...connectedSlugs, ...Object.keys(scopes?.apps ?? {})])].filter((slug) => !hidden.includes(slug)).sort();
-  // Off keeps what the app had, and on again has its accounts back at the level pressed.
+  // Off keeps what the app had, and on again has its accounts back at the level pressed. With nothing kept, it is on in no
+  // account until somebody picks: never in all of them unseen.
   const setScope = (slug: string, scope: ConnectorScope | null) => {
     if (!scope) return onChange(withAppOff(scopes, [], slug));
+    const unknown = !scopes?.apps[slug] && !appBefore({ connectorScopes: scopes }, slug) && Boolean(accounts[slug]?.length) && !eachPersons.includes(slug);
     const on = scopes?.apps[slug] ? scopes : withAppOn(scopes ?? { apps: {} }, slug);
-    onChange({ ...on, apps: { ...on.apps, [slug]: scope } });
+    onChange({ ...on, apps: { ...on.apps, [slug]: scope }, ...(unknown ? { accounts: { ...on.accounts, [slug]: [] } } : {}) });
   };
   // No limit means every account, also ones connected later; once a box is changed the ticked ids stay a limit, so a
   // later account is allowed only when it is ticked too. Ids no longer connected are dropped.

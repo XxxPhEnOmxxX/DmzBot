@@ -89,6 +89,8 @@ export function openWorkLinesDb(dataDir: string) {
   db.exec(STATES + HOLDS);
   // By where the line's last message came in (reply-route.ts). Added the same way.
   if (!db.prepare("SELECT 1 FROM pragma_table_info('lines') WHERE name = 'arrived_by'").get()) db.exec("ALTER TABLE lines ADD COLUMN arrived_by TEXT");
+  // When it was last paused, taken over or let go: a session of it is not quiet before its time from then (host/line-idle.ts).
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('lines') WHERE name = 'held_at'").get()) db.exec("ALTER TABLE lines ADD COLUMN held_at INTEGER");
   // What a line was, for when it is gone: an event outlives it.
   if (!db.prepare("SELECT 1 FROM pragma_table_info('line_events') WHERE name = 'origin'").get()) db.exec("ALTER TABLE line_events ADD COLUMN origin TEXT; ALTER TABLE line_events ADD COLUMN label TEXT");
   return { db, transaction };
