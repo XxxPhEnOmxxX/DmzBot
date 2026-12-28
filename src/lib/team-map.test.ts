@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { setLocale } from "./i18n";
-import { buildTeamMapEdges, teamMapBotCount, teamMapStatus, type TeamMapSnapshot } from "./team-map";
+import { buildTeamMapEdges, type TeamMapSnapshot } from "./team-map";
 
 const bots = [
   { id: "chief", name: "Atlas", section: "Work", busy: true },
@@ -33,32 +32,12 @@ describe("team map projection", () => {
     ]);
   });
 
-  it("filters archived endpoints and explains live states", () => {
+  it("filters archived endpoints", () => {
     const snapshot: TeamMapSnapshot = {
       collaborations: [{ groupId: "old", botIds: ["chief", "archived"], lastAt: 10 }],
       queued: [],
       running: [],
     };
     expect(buildTeamMapEdges(bots, snapshot)).toEqual([]);
-    expect(teamMapStatus(bots[0])).toEqual({ label: "Working", tone: "success" });
-    expect(teamMapStatus({ id: "x", name: "X", activity: "waiting-on-you" })).toEqual({
-      label: "Waiting for you",
-      tone: "warning",
-    });
-  });
-
-  it("puts the site a working bot is browsing into its one status line", () => {
-    expect(teamMapStatus(bots[0], "example.com")).toEqual({ label: "Browsing example.com", tone: "success", browsing: "example.com" });
-    expect(teamMapStatus({ id: "x", name: "X", busy: true, activity: "waiting-on-you" }, "example.com")).toEqual({ label: "Waiting for you", tone: "warning" });
-    expect(teamMapStatus({ id: "x", name: "X" }, "example.com")).toEqual({ label: "Ready", tone: "idle" });
-  });
-});
-
-describe("team map header", () => {
-  it("counts one bot in the singular", () => {
-    setLocale("en");
-    expect(teamMapBotCount(1)).toBe("1 bot");
-    expect(teamMapBotCount(0)).toBe("0 bots");
-    expect(teamMapBotCount(2)).toBe("2 bots");
   });
 });

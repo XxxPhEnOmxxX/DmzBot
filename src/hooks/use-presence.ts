@@ -14,11 +14,13 @@ const readState = (source: PresenceSource): AppState => ("read" in source ? sour
 function selection(state: AppState): string {
   const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
   const threadId = bot ? bot.switchingTo ?? bot.threadId : state.groups.find((group) => group.id === state.selectedId)?.threadId;
-  return `${state.selectedId}\n${threadId ?? ""}\n${state.newChat?.session ?? ""}`;
+  return `${state.activeView === "studio"}\n${state.selectedId}\n${threadId ?? ""}\n${state.newChat?.session ?? ""}`;
 }
 
-/** The bot conversation open in front of the person, if one is: none while the bot's blank chat covers it. */
-export function openChat(state: Pick<AppState, "bots" | "selectedId" | "newChat">): string | undefined {
+/** The bot conversation open in front of the person, if one is: none while the bot's blank chat covers it, nor on the
+ * Studio's map, where a bot can be selected with its conversation closed. */
+export function openChat(state: Pick<AppState, "bots" | "selectedId" | "newChat"> & Partial<Pick<AppState, "activeView">>): string | undefined {
+  if (state.activeView === "studio") return undefined;
   const bot = state.bots.find((candidate) => candidate.id === state.selectedId);
   return bot && state.newChat?.botId !== bot.id ? bot.switchingTo ?? bot.threadId : undefined;
 }

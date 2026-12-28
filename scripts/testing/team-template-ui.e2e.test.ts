@@ -6,6 +6,7 @@ import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { OPEN_BOT_LIST } from "./studio-page.ts";
 import { asOwner, ownerRequest } from "./ui-owner.ts";
 import { stopAfterTest } from "./ui-launcher.ts";
 
@@ -71,6 +72,7 @@ describe("additive template imports in the real renderer", () => {
       };
       return true;
     })()`);
+    await expect.poll(() => evaluate(OPEN_BOT_LIST), { timeout: 10_000 }).toBe(true);
     for (const source of ["library", "folder"]) {
       await click("New or share");
       if (source === "library") {

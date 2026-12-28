@@ -39,7 +39,7 @@ vi.mock("./SidebarPopoverMenu", async (importOriginal) => ({
   },
 }));
 
-const { ChatMoreMenu, ChatHeaderMenu } = await import("./ChatMoreMenu");
+const { ChatMoreMenu, ChatHeaderMenu, PanelMoreMenu } = await import("./ChatMoreMenu");
 const { rememberLimits } = await import("@/lib/limit-resets");
 afterAll(() => vi.unstubAllGlobals());
 
@@ -150,15 +150,11 @@ describe("ChatMoreMenu, the round ⋯ for the bot panel", () => {
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "newTask", botId: "pepper" });
   });
 
-  it("lists the bot's main thread first, then newest first, without routine runs, marks the open one and opens another", () => {
+  it("lists the other threads: the main one first, then newest first, without the open one or routine runs, and opens one", () => {
     const threads = menuOf(createElement(ChatMoreMenu, { bot })).items.find((item) => item.key === "threads")!;
-    expect(threads).toMatchObject({ label: "All threads", value: "3" });
-    expect(threads.submenu!.map((item) => [item.label, Boolean(item.active)])).toEqual([
-      ["Our chat", false],
-      ["Trip plan", true],
-      ["Untitled chat", false],
-    ]);
-    expect(threads.submenu!.map((item) => renderToStaticMarkup(createElement("div", null, item.trailing)).includes('aria-label="Main thread"'))).toEqual([true, false, false]);
+    expect(threads).toMatchObject({ label: "Other conversations", value: "2" });
+    expect(threads.submenu!.map((item) => item.label)).toEqual(["Our chat", "Untitled chat"]);
+    expect(threads.submenu!.map((item) => renderToStaticMarkup(createElement("div", null, item.trailing)).includes('aria-label="Main thread"'))).toEqual([true, false]);
     threads.submenu![0].onSelect();
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "pepper", threadId: "main" });
   });
@@ -170,7 +166,7 @@ describe("ChatMoreMenu, the round ⋯ for the bot panel", () => {
     expect(threads.submenu!.map((item) => item.label)).toEqual(Array.from({ length: 20 }, (_, i) => `Thread ${19 - i}`));
   });
 
-  it("leaves All threads out while the bot has one thread", () => {
+  it("leaves Other conversations out while the bot has one thread", () => {
     const single = { ...bot, threadId: "main", tasks: [task("main", "Our chat", 1), task("routine", "Morning digest", 5, { routineRunId: "run-1" })] };
     expect(keys(menuOf(createElement(ChatMoreMenu, { bot: single })).items)).toEqual(["find", "new-thread", "start-fresh", "review-now", "publish", "copy", "download", "activity", "inspector"]);
     expect(keys(menuOf(createElement(ChatMoreMenu, { bot: { ...bot, tasks: undefined } })).items)).not.toContain("threads");
@@ -224,16 +220,24 @@ describe("ChatHeaderMenu, Advanced mode's header ⋯", () => {
   it("keeps main's items, trigger and hover menu below the header", () => {
     fixture.advanced = true;
     const menu = menuOf(createElement(ChatHeaderMenu, { bot }));
-    expect(keys(menu.items)).toEqual(["find", "start-fresh", "review-now", "publish", "copy", "download", "activity", "inspector"]);
+    expect(keys(menu.items)).toEqual(["find", "new-thread", "threads", "start-fresh", "review-now", "publish", "copy", "download", "activity", "inspector"]);
     expect(menu.items.find((item) => item.key === "inspector")).toMatchObject({ separatorBefore: true });
     expect(menu.items.every((item) => !item.disabled && item.heading !== "In Advanced mode")).toBe(true);
     expect(menu).toMatchObject({ placement: "below", openOnHover: true });
     expect(menu.trigger).toMatch(/data-testid="chat-more" class="flex size-9 items-center justify-center rounded-full /);
   });
 
-  it("has no thread items even if rendered by ChatMoreMenu in Advanced mode", () => {
+  it("starts and opens conversations in Advanced mode, whether or not the sidebar lists them", () => {
     fixture.advanced = true;
-    expect(keys(menuOf(createElement(ChatMoreMenu, { bot })).items)).not.toContain("threads");
+    for (const shown of [true, false]) {
+      fixture.threadsChosen = shown;
+      const { items } = menuOf(createElement(ChatHeaderMenu, { bot }));
+      fixture.dispatch.mockClear();
+      items.find((item) => item.key === "new-thread")!.onSelect();
+      expect(fixture.dispatch, String(shown)).toHaveBeenCalledWith({ type: "newTask", botId: "pepper" });
+      items.find((item) => item.key === "threads")!.submenu![0]!.onSelect();
+      expect(fixture.dispatch, String(shown)).toHaveBeenLastCalledWith({ type: "switchTask", botId: "pepper", threadId: "main" });
+    }
   });
 
   it("lists the threads when the Threads setting hides them from the sidebar", () => {
@@ -241,8 +245,16 @@ describe("ChatHeaderMenu, Advanced mode's header ⋯", () => {
     fixture.threadsChosen = false;
     const items = menuOf(createElement(ChatHeaderMenu, { bot })).items;
     expect(keys(items)).toEqual(expect.arrayContaining(["new-thread", "threads"]));
-    expect(items.find((item) => item.key === "threads")!.submenu).toHaveLength(3);
+    expect(items.find((item) => item.key === "threads")!.submenu).toHaveLength(2);
   });
+});
+
+it("the bot panel's ⋯, Simple mode's only one on a computer, starts and opens conversations too", () => {
+  const { items } = menuOf(createElement(PanelMoreMenu, { bot, className: "" }));
+  expect(keys(items).slice(0, 4)).toEqual(["find", "new-thread", "threads", "start-fresh"]);
+  items.find((item) => item.key === "new-thread")!.onSelect();
+  expect(fixture.dispatch).toHaveBeenCalledWith({ type: "newTask", botId: "pepper" });
+  expect(items.find((item) => item.key === "threads")!.submenu!.map((item) => item.label)).toEqual(["Our chat", "Untitled chat"]);
 });
 
 describe("Set as main thread, for the conversation on screen", () => {

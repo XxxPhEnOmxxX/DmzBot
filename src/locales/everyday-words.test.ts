@@ -23,7 +23,7 @@ const EVERYDAY_PREFIXES: Record<string, readonly string[]> = {
     "cloudBuy.", "cloudSignIn.", "cloudAccount.", "botLimit.",
   ],
   "routines and automations": ["routines.", "automations."],
-  "the team map": ["canvas.", "mapComputer.", "canvasComputers."],
+  "the Studio": ["canvas.", "mapComputer.", "canvasComputers."],
   "Apps": ["apps.", "connectors.", "githubSignIn."],
   "signing in to Claude": ["claudeSignIn."],
   "updating an AI's own app": ["engineSetup.cliUpdate."],

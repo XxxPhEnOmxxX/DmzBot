@@ -31,13 +31,15 @@ export function visibleNotificationThread(
   return state.bots.find((candidate) => candidate.id === state.selectedId)?.threadId ?? room?.threadId ?? null;
 }
 
-export function botOpensTo(bot: Pick<NotificationThreadOwner, "threadId" | "mainThreadId" | "tasks">, threadsShown: boolean): string {
-  return !threadsShown && bot.mainThreadId && bot.tasks?.some((task) => task.threadId === bot.mainThreadId)
+/** The one conversation a bot opens to: its main one, in both modes. Another opens only from a choice, a notification or a
+ * link; a bot without a main one opens where it is. */
+export function botOpensTo(bot: Pick<NotificationThreadOwner, "threadId" | "mainThreadId" | "tasks">): string {
+  return bot.mainThreadId && bot.tasks?.some((task) => task.threadId === bot.mainThreadId)
     ? bot.mainThreadId : bot.threadId;
 }
 
 export function awayFromMainThread(bot: Pick<NotificationThreadOwner, "threadId" | "mainThreadId" | "tasks">, threadsShown: boolean): boolean {
-  return !threadsShown && botOpensTo(bot, false) !== bot.threadId;
+  return !threadsShown && botOpensTo(bot) !== bot.threadId;
 }
 
 /** On a team's Cloud, the bot's conversation on the side the sidebar shows: the person's own with it under "Just me", its
@@ -47,7 +49,7 @@ export function openBot(
   bot: BotDestination,
   threadsShown: boolean,
 ) {
-  openBotDestination(dispatch, bot, threadsShown, (threadId, switchTask) => {
+  openBotDestination(dispatch, bot, (threadId, switchTask) => {
     if (switchTask) openBotThread(dispatch, bot, threadId, threadsShown);
     else dispatch({ type: "select", id: bot.id });
   });
@@ -59,11 +61,10 @@ type BotRow = BotDestination & Partial<Pick<Bot, "activity" | "busy" | "messages
 function openBotDestination(
   dispatch: (action: Action) => void,
   bot: BotDestination,
-  threadsShown: boolean,
   open: (threadId: string, switchTask: boolean) => void,
 ) {
   if (openOwnTeamChat(dispatch, bot, (threadId) => open(threadId, true))) return;
-  const opened = botOpensTo(bot, threadsShown);
+  const opened = botOpensTo(bot);
   open(opened, opened !== bot.threadId);
 }
 
@@ -77,8 +78,8 @@ const markRank = (task: RowThread): number | null => {
 
 /** The thread a bot's row or tile is marked for: what waits on the person, then an unread reply, then work under way. The
  * thread the bot opens to wins a tie, then the newest. Null when the row has no mark. */
-export function markedThread(bot: Pick<NotificationThreadOwner, "threadId" | "mainThreadId" | "tasks">, threadsShown: boolean): string | null {
-  const home = botOpensTo(bot, threadsShown);
+export function markedThread(bot: Pick<NotificationThreadOwner, "threadId" | "mainThreadId" | "tasks">): string | null {
+  const home = botOpensTo(bot);
   const stamp = (task: RowThread) => task.updatedAt ?? task.createdAt ?? 0;
   const marked = (bot.tasks ?? []).flatMap((task) => { const rank = markRank(task); return rank === null ? [] : [{ task, rank }]; })
     .sort((a, b) => a.rank - b.rank || Number(b.task.threadId === home) - Number(a.task.threadId === home) || stamp(b.task) - stamp(a.task));
@@ -102,8 +103,8 @@ export function openBotRow(
     dispatch({ type: "select", id: bot.id });
     if (messageId) dispatch({ type: "focusMessage", threadId, messageId });
   };
-  const marked = teamChats() ? null : markedThread(bot, threadsShown);
-  if (!marked || marked === botOpensTo(bot, threadsShown) || (onScreen && marked === bot.threadId)) openBotDestination(dispatch, bot, threadsShown, open);
+  const marked = teamChats() ? null : markedThread(bot);
+  if (!marked || marked === botOpensTo(bot) || (onScreen && marked === bot.threadId)) openBotDestination(dispatch, bot, open);
   else open(marked, true);
 }
 
@@ -135,15 +136,16 @@ export function focusSwitchedWait(dispatch: (action: Action) => void, state: App
   else if (bot.hasMore === true) loadWhole?.({ type: "switchTask", botId, threadId, whole: true, focusWait: true });
 }
 
-/** With threads hidden the switch alone selects the bot, so the thread left behind keeps its unread mark. */
+/** To the main thread, and to any with threads hidden, the switch alone selects the bot, so the thread left behind keeps
+ * its unread mark. */
 export function openBotThread(
   dispatch: (action: Action) => void,
-  bot: Pick<NotificationThreadOwner, "id" | "threadId">,
+  bot: Pick<NotificationThreadOwner, "id" | "threadId" | "mainThreadId">,
   threadId: string,
   threadsShown: boolean,
   focusWait = false,
 ) {
-  if (threadsShown || threadId === bot.threadId) dispatch({ type: "select", id: bot.id });
+  if (threadId === bot.threadId || (threadsShown && threadId !== bot.mainThreadId)) dispatch({ type: "select", id: bot.id });
   dispatch({ type: "switchTask", botId: bot.id, threadId, ...(focusWait ? { focusWait: true } : {}) });
 }
 

@@ -37,11 +37,11 @@ const elementRect = HTMLElement.prototype.getBoundingClientRect;
 
 function Page({ first, start }: { first: StudioLook; start: OpenedChoice }) {
   const [look, setLook] = useState(first), [choice, setChoice] = useState(start), advanced = useAdvancedMode();
-  const { focus, selected, point, select, preview, selection } = useStudioFocus(tree);
+  const { focus, chosen, point, select, toggle, preview, selection } = useStudioFocus(tree);
   useEscapeLayers({ preview, selection });
   return createElement("div", null,
-    createElement(StudioTopBar, { tree, look, onLook: setLook, advanced, focus, bots, links: view.links, choice, onChoice: setChoice, onSelect: select, onGo: (to: StudioTarget) => { went.push(to); } }),
-    createElement(StudioTreeView, { view, camera, look, bots, happenings, work, focus, selected, onPoint: point, choice, onChoice: setChoice, onChoose: ({ key }) => select(key), onOpen() {}, onRetry() {}, onBackgroundClick: () => select(null) }));
+    createElement(StudioTopBar, { tree, look, onLook: setLook, advanced, focus, bots, links: view.links, work, choice, onChoice: setChoice, onSelect: select, onGo: (to: StudioTarget) => { went.push(to); } }),
+    createElement(StudioTreeView, { view, camera, look, bots, happenings, work, focus, chosen, onPoint: point, choice, onChoice: setChoice, onChoose: ({ key }) => select(key), onSelect: ({ key }, adds) => (adds ? toggle : select)(key), onOpen() {}, onRetry() {}, onBackgroundClick: () => select(null) }));
 }
 const show = (first: StudioLook = "structure", start: OpenedChoice = new Map()) => flushSync(() => root.render(createElement(Page, { key: Math.random(), first, start })));
 const one = (key: string) => container.querySelector<HTMLElement>(`[data-key="${key}"]`)!;
@@ -204,6 +204,12 @@ describe("the lines", () => {
     expect([...container.querySelectorAll("[data-studio-links] li")].map((entry) => entry.textContent)).toEqual(["Conciliador to Amostras: Active", "Amostras to Conciliador: Active", "Revisora to Amostras: Paused"]);
   });
 
+  it("show between two nodes at the edge of the map, where the line goes round by the outside", () => {
+    const { links } = view;
+    view.links = [link("l1", "bot:led", "bot:rev")];
+    try { show("links"); expect(lines()).toEqual(["active"]); } finally { view.links = links; }
+  });
+
   it("become one between two closed units", () => {
     show("links", new Map([[PAY, false], [LAB, false]]));
     expect(lines()).toEqual(["mixed"]);
@@ -243,5 +249,107 @@ describe("the lines", () => {
   it("start where the map does, whatever way the page reads", () => {
     show("links");
     for (const drawing of container.querySelectorAll<SVGElement>("[data-studio-world] > svg")) expect([drawing.style.left, drawing.style.top]).toEqual(["0px", "0px"]);
+  });
+
+  it("tells what a bot has while it is the only one selected, so as not to cover the next ones to choose", () => {
+    show();
+    const space = (key: string) => { flushSync(() => one(key).focus()); flushSync(() => { one(key).dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })); }); };
+    const told = () => [...container.querySelectorAll<HTMLElement>("[data-studio-node][aria-describedby]")].map(({ dataset }) => dataset.key);
+    space(LED);
+    expect(told()).toEqual([LED]);
+    space(REV);
+    expect(told()).toEqual([]);
+    expect(faded()).not.toContain(LED);
+    space(REV);
+    expect(told()).toEqual([LED]);
+  });
+});
+
+describe("the work under way", () => {
+  const strokes = () => [...container.querySelectorAll<SVGElement>("[data-studio-work]")];
+  const notes = () => [...container.querySelectorAll("[data-studio-work-note]")].map((note) => note.textContent);
+  const legend = () => [...container.querySelectorAll("[data-studio-legend] li")].map((entry) => entry.textContent);
+  beforeEach(() => { work = [{ from: "bot:led", to: "bot:rev" }, { from: "bot:rev", to: "bot:sec", queued: true }]; });
+
+  it("is drawn in the look of activity alone, where a line is only permission elsewhere", () => {
+    for (const look of ["structure", "resources", "links"] as const) {
+      show(look);
+      expect(strokes(), look).toEqual([]);
+      expect(legend(), look).not.toContain("Work in progress");
+    }
+    show("activity");
+    expect(strokes().map((line) => line.getAttribute("data-studio-work"))).toEqual(["running", "queued"]);
+  });
+
+  it("tells itself from a link, and the waiting from the running, by more than the colour", () => {
+    show("activity");
+    const [running, queued] = strokes() as [SVGElement, SVGElement];
+    for (const line of [running, queued]) expect(line.getAttribute("stroke-linecap"), "beads, where a link has dashes").toBe("round");
+    expect(running.getAttribute("stroke-dasharray")).not.toBe(queued.getAttribute("stroke-dasharray"));
+    expect(notes()).toEqual(["Waiting in line"]);
+    expect(legend()).toEqual(["Work in progress", "Waiting in line"]);
+  });
+
+  it("moves only while it runs, and stands still when motion is reduced", () => {
+    show("activity");
+    const [running, queued] = strokes() as [SVGElement, SVGElement];
+    expect(running.getAttribute("class")).toContain("animate-link-flow");
+    expect(running.getAttribute("class")).toContain("motion-reduce:animate-none");
+    expect(queued.getAttribute("class") ?? "").not.toContain("animate");
+  });
+
+  it("keeps lit the bots it joins, and fades what is not of the node in focus", () => {
+    show("activity");
+    expect(faded()).not.toContain(LED);
+    expect(faded()).not.toContain(SEC);
+    expect(faded()).toContain(FIX);
+    over(LED);
+    expect(faded()).not.toContain(REV);
+    expect(strokes().map((line) => line.parentElement!.classList.contains("opacity-25"))).toEqual([false, true]);
+  });
+
+  it("says its state on the link it runs through, and has a line of its own while it waits", () => {
+    const said = () => [...container.querySelectorAll("[data-studio-link-note]")].map((note) => note.textContent);
+    work = [{ from: "bot:led", to: "bot:fix" }];
+    show("activity");
+    expect([lines(), strokes(), said()]).toEqual([["active"], [], ["Work in progress"]]);
+    show("structure");
+    expect(said(), "out of the activity it is only a permission in use").toEqual(["In use"]);
+    work = [...work, { from: "bot:led", to: "bot:fix", queued: true }];
+    show("activity");
+    expect(said()).toEqual(["Work in progress"]);
+    expect(notes()).toEqual(["Waiting in line"]);
+  });
+
+  it("explains the link in use beside the work, when both lines show", () => {
+    const { links } = view;
+    view.links = [link("l9", "unit:pay", "unit:lab")];
+    try {
+      work = [{ from: "bot:led", to: "bot:fix" }];
+      show("activity");
+      expect([lines(), strokes().length]).toEqual([["active"], 1]);
+      expect(legend()).toEqual(["Work in progress", "Link in use"]);
+      expect(container.querySelector("[data-studio-legend] li:last-child path")!.getAttribute("stroke-dasharray"), "the stroke of the map").toBe("12 8");
+      expect([...container.querySelectorAll<HTMLElement>("[data-studio-legend] li")].map(({ title }) => title)).toEqual(["Who is working for whom", "Where the work is allowed to go through"]);
+      work = [];
+      show("activity");
+      expect(legend()).toEqual([]);
+    } finally { view.links = links; }
+  });
+
+  it("has a legend only for what there is", () => {
+    work = [];
+    show("activity");
+    expect(legend()).toEqual([]);
+    expect(strokes()).toEqual([]);
+  });
+
+  it("reads the same from right to left", () => {
+    document.documentElement.dir = "rtl";
+    try {
+      show("activity");
+      expect(strokes()).toHaveLength(2);
+      expect(container.querySelector("[data-studio-legend]")!.className).not.toMatch(/\b(?:left|right|ml|mr|pl|pr)-/);
+    } finally { document.documentElement.removeAttribute("dir"); }
   });
 });

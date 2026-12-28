@@ -17,7 +17,7 @@ vi.mock("@/lib/sidebar-preferences", async (importOriginal) => ({
   useSidebarToolsLayout: () => fixture.toolsLayout,
 }));
 vi.mock("@/lib/web-panel-preferences", () => ({ useWebPanels: () => fixture.panels }));
-import { SidebarAppsButton, SidebarBottomButtons, SidebarFooterNav } from "./SidebarFooterNav";
+import { SidebarFooterNav } from "./SidebarFooterNav";
 
 type Props = { children?: ReactNode; [key: string]: unknown };
 function nodes(value: ReactNode): ReactElement<Props>[] {
@@ -46,7 +46,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("sidebar footer places", () => {
-  it("leads Advanced mode's places with Automations, then Team map, with Apps beside the profile instead", () => {
+  it("leads Advanced mode's places with Automations, then Studio, with Apps beside the profile instead", () => {
     fixture.advanced = true;
     const { html } = render("comfortable");
     const order = ["automations", "team-map"].map((id) => html.indexOf(`data-sidebar-nav="${id}"`));
@@ -58,19 +58,19 @@ describe("sidebar footer places", () => {
     expect(html).not.toContain('data-sidebar-nav="apps"');
   });
 
-  it("leaves no places in Simple mode's sidebar while Files is off: Automations and Team map are in the bottom bar", () => {
+  it("leaves no places in Simple mode's sidebar while Files is off: Automations and Studio are in the bottom bar", () => {
     expect(render("comfortable").html).toBe("");
   });
 
-  it.each([false, true])("puts Automations on the avatars-only density ahead of Apps, with Team map (advanced: %s)", (advanced) => {
+  it.each([false, true])("puts Automations on the avatars-only density ahead of Apps, with Studio (advanced: %s)", (advanced) => {
     fixture.advanced = advanced;
     const html = render("icons").html;
     expect(html).toContain('aria-label="Automations" title="Automations"');
-    expect(html).toContain('aria-label="Team map" title="Team map"');
+    expect(html).toContain('aria-label="Studio" title="Studio"');
     expect(html.indexOf('data-sidebar-nav="automations"')).toBeLessThan(html.indexOf('data-sidebar-nav="apps"'));
   });
 
-  it("keeps only Apps on Simple mode's rail: Automations and Team map are in its account menu", () => {
+  it("keeps only Apps on Simple mode's rail: Automations and Studio are in its account menu", () => {
     const html = renderToStaticMarkup(createElement(() => SidebarFooterNav({ density: "icons", rail: true })));
     expect(html).toContain('aria-label="Apps" title="Apps"');
     expect(html).toContain('data-tour="tools"');
@@ -87,7 +87,7 @@ describe("sidebar footer places", () => {
     expect(render("comfortable").html).toMatch(/data-sidebar-nav="automations"[^>]*aria-current="page"/);
   });
 
-  it("adds a row per pinned web panel after Team map, in Advanced mode only", () => {
+  it("adds a row per pinned web panel after Studio, in Advanced mode only", () => {
     fixture.panels = [{ id: "panel-1", name: "Fleet board", url: "http://127.0.0.1:7841/" }];
     fixture.state = { ...fixture.state, activeView: "web-panel", webPanelId: "panel-1" };
     expect(render("comfortable").html).toBe("");
@@ -150,20 +150,20 @@ describe("sidebar footer places", () => {
     expect(render("comfortable").html).not.toContain('data-testid="routines-attention"');
   });
 
-  it("shows Team map as its own row in Advanced mode, with no Tools menu", () => {
+  it("shows Studio as its own row in Advanced mode, with no Tools menu", () => {
     fixture.advanced = true;
     const { nodes: tree, html } = render("comfortable");
-    expect(html).toContain(">Team map</span>");
+    expect(html).toContain(">Studio</span>");
     expect(html).not.toContain("aria-haspopup");
     const row = tree.find((node) => node.props.id === "team-map")!;
     (row.props.onClick as () => void)();
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showTeamMap" });
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showStudio" });
   });
 
   it("draws icons with tooltips in the avatars-only density", () => {
     fixture.advanced = true;
     const { html } = render("icons");
-    for (const label of ["Automations", "Team map"]) {
+    for (const label of ["Automations", "Studio"]) {
       expect(html).toContain(`aria-label="${label}" title="${label}"`);
       expect(html).not.toContain(`>${label}</span>`);
     }
@@ -236,42 +236,13 @@ describe("Tools header", () => {
   });
 });
 
-function renderBottom() {
-  let tree!: ReturnType<typeof SidebarBottomButtons>;
-  function Capture() { tree = SidebarBottomButtons(); return tree; }
-  const html = renderToStaticMarkup(createElement(Capture));
-  return { html, nodes: nodes(tree) };
-}
-describe("the bottom bar beside the profile", () => {
-  it.each([false, true])("carries Apps alone: Automations and Team map are Tools rows in Advanced and account menu items in Simple (advanced: %s)", (advanced) => {
-    fixture.advanced = advanced;
-    const { html } = renderBottom();
-    expect(html).not.toContain('data-sidebar-nav="automations"');
-    expect(html).not.toContain('data-sidebar-nav="team-map"');
-    expect(html).toContain('data-sidebar-nav="apps"');
-  });
-});
-
-describe("Apps beside the profile", () => {
-  it.each([false, true])("is one icon button that opens Apps and carries the tour's Apps anchor (advanced: %s)", (advanced) => {
-    fixture.advanced = advanced;
-    let tree!: ReturnType<typeof SidebarAppsButton>;
-    function Capture() { tree = SidebarAppsButton(); return tree; }
-    const html = renderToStaticMarkup(createElement(Capture));
-    expect(html).toMatch(/data-tour="nav-apps" data-sidebar-nav="apps"/);
-    expect(html).toContain('aria-label="Apps"');
-    (tree.props.onClick as () => void)();
-    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "togglePlugins", open: true });
-  });
-});
-
 describe("toolbar tools layout", () => {
   it("toolbar renders the places as icon buttons with labels", () => {
     fixture.advanced = true;
     const { html } = render("comfortable", { toolsLayout: "toolbar" });
     expect(html).toContain('class="flex flex-row gap-1"');
     expect(html).not.toContain("flex-col");
-    for (const label of ["Automations", "Team map"]) {
+    for (const label of ["Automations", "Studio"]) {
       expect(html).toContain(`aria-label="${label}" title="${label}"`);
       expect(html).not.toContain(`>${label}</span>`);
     }
@@ -324,7 +295,7 @@ describe("toolbar tools layout", () => {
     expect(unset).toContain('<div data-tour="tools">');
     expect(unset).toContain('<nav aria-label="Tools" class="flex flex-col gap-0.5">');
     expect(unset).not.toContain("flex-row");
-    for (const label of ["Automations", "Team map"]) {
+    for (const label of ["Automations", "Studio"]) {
       expect(unset).toContain(`>${label}</span>`);
       expect(unset).not.toContain(`title="${label}"`);
       expect(unset).not.toContain(`aria-label="${label}"`);
