@@ -145,3 +145,11 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - Prova rodada com os três motores FALSOS (Claude, Codex, API de chat): conferem o que mandamos ao motor, não o que o motor real faz com isso. A prova com CLI real fica devida. Cinco retiradas, cinco pegas.
 - `builtInsOff` vai direto, sem passar por `builtInsOff()` de `tool-groups.ts`, que tira do Codex o que o interruptor da pessoa não alcança.
 - Falta na ligação: a pergunta à pessoa (`ask_user`) segue oferecida; em grupo ninguém a responde na tela. Decidir se some ou se vira texto. E `mcpFromUserConfig` não pode ser montado.
+
+### A chamada marcada, feita pelo servidor (`messenger-group-call.ts`, 2026-12-28; sem ligação)
+
+- `createGroupCalls(...).call(turn, { connection, tool, args })` devolve o texto que o modelo recebe. Abre a conexão por `GateServers.open`, com a do bot (`person` nulo), só depois de saber que quem pediu pode. Ação espera o sim; depois dele tudo é relido, e a chamada só sai se pessoa, classe e marca seguem as mesmas. Os valores são copiados na entrada.
+- Em "só agir": frases fixas (feito, não foi feito, enviado e não se sabe). Nem o erro do serviço chega ao modelo. Teste com valor plantado na resposta, no erro e na exceção.
+- Ruling: resposta que não veio a tempo é "enviado, não se sabe", e o bot é mandado não repetir. Custo se errado: uma ação não feita que alguém terá de conferir.
+- Doze mutantes: onze pegos; o outro dá o mesmo resultado (nulo estoura e cai em "não foi feito").
+- Falta: aplicativo conectado (`connectors/mcp`) por este caminho; quem monta a ferramenta que o modelo chama no lugar do MCP próprio; `askAside`, que responde `ask`; ligar `classOf` com a classe salva pela pessoa e o que o servidor declara.
