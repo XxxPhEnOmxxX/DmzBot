@@ -7,6 +7,8 @@ import { createInterface } from "node:readline";
 import { dirname, join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { DATA_DIR, NATIVE_DIR } from "../config.ts";
+import type { SendTurnInput } from "../contracts.ts";
+import { CODEX_LINUX_SANDBOX_NOTE } from "./codex-instructions.ts";
 import { flushNativeLog } from "./native.ts";
 import { parseToml } from "../toml-lite.ts";
 import { TEAM_TOOLS_FAILED } from "./team-tools.ts";
@@ -581,6 +583,54 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(started.environments).toEqual([]);
     expect(started.sandboxPolicy).toMatchObject({ type: "workspaceWrite" });
     expect(started.approvalPolicy).toBe("on-request");
+  });
+
+  const cut = async (threadId: string, turn: Partial<SendTurnInput>) => {
+    const dump = join(fx.scratch, `${threadId}.json`);
+    process.env.FAKE_CODEX_DUMP = dump;
+    const { turnId } = await fx.instance.adapter.sendTurn({ threadId, text: "hi", system: "You are Testy.", model: "gpt-5.6-sol", approvalMode: "full", ...turn });
+    await fx.recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId);
+    const { argv, calls } = JSON.parse(readFileSync(dump, "utf8")) as { argv: string[]; calls: Array<{ method: string; params: any }> };
+    const params = (method: string) => calls.filter((call) => call.method === method).at(-1)?.params;
+    return { argv, thread: params("thread/start") ?? params("thread/resume"), turn: params("turn/start") };
+  };
+  const SHELL = ["features.shell_tool=false", "features.unified_exec=false", "features.view_image=false"], WEB = 'web_search="disabled"';
+
+  it("leaves out only what a turn goes without, and changes neither its level nor where it may write", async () => {
+    await fx.create();
+    const whole = await cut("t-whole", {}), files = await cut("t-files", { builtInsOff: ["files"] }), web = await cut("t-web", { builtInsOff: ["web"] });
+    for (const one of SHELL) { expect(files.argv).toContain(one); expect(web.argv).not.toContain(one); expect(whole.argv).not.toContain(one); }
+    expect(web.argv).toContain(WEB); expect(files.argv).not.toContain(WEB); expect(whole.argv).not.toContain(WEB);
+    expect(files.turn.environments).toEqual([]);
+    expect(files.thread.environments).toEqual([]);
+    for (const one of [whole, web]) { expect(one.turn).not.toHaveProperty("environments"); expect(one.thread).not.toHaveProperty("environments"); }
+    // What confines a guest's turn, and this one must not take: it asks before each step and only reads.
+    for (const one of [files, web]) {
+      expect(one.turn.approvalPolicy).toEqual(whole.turn.approvalPolicy);
+      expect(one.turn.sandboxPolicy).toEqual(whole.turn.sandboxPolicy);
+      expect(one.thread.sandbox).toEqual(whole.thread.sandbox);
+    }
+    expect(files.thread.developerInstructions, "told nothing of a sandbox it runs no command in").not.toContain(CODEX_LINUX_SANDBOX_NOTE);
+  });
+
+  it("turns the shell off and on again between two turns of one conversation, on a process of its own", async () => {
+    await fx.create();
+    expect((await cut("t-again", {})).argv).not.toContain(SHELL[0]);
+    expect((await cut("t-again", { builtInsOff: ["files"] })).argv).toContain(SHELL[0]);
+    const back = await cut("t-again", {});
+    expect(back.argv).not.toContain(SHELL[0]);
+    expect(back.turn).not.toHaveProperty("environments");
+  });
+
+  it("runs nothing for a bot without a terminal when Codex kept its shell", async () => {
+    await fx.create({ environment: { FAKE_CODEX_IGNORE_FEATURES: "1" } });
+    const dump = join(fx.scratch, "dump.json");
+    process.env.FAKE_CODEX_DUMP = dump;
+    await fx.instance.adapter.sendTurn({ threadId: "t-kept", text: "ls", system: "You are Testy.", model: "gpt-5.6-sol", approvalMode: "full", builtInsOff: ["files"] })
+      .then(() => fx.recorder.until((e) => e.type === "turn.completed"), (error: unknown) => error);
+    const seen = existsSync(dump) ? JSON.parse(readFileSync(dump, "utf8")) as { calls: Array<{ method: string }> } : { calls: [] };
+    expect(seen.calls.some((call) => call.method === "turn/start")).toBe(false);
+    expect(JSON.stringify(fx.recorder.events)).toContain("could not turn its shell off");
   });
 
   it("refuses a guest's turn when Codex did not take the shell-off overrides", async () => {

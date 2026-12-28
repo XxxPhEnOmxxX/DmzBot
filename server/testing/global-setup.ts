@@ -1,7 +1,7 @@
 // One temporary root per vitest run. vite.config.ts points TEMP, TMP and TMPDIR of the workers at it, so everything the
 // tests (and the product code they exercise) make with os.tmpdir() lands in one folder, which this file removes when
 // the run ends and sweeps when an earlier run was killed before it could.
-import { lstatSync, mkdirSync, readdirSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
@@ -9,7 +9,9 @@ import { removeTempDir } from "./cleanup.ts";
 
 const RUN_ROOT = /^dv-(\d+)$/;
 /** Made by setup.ts for the whole run, not by a test. */
-const NOT_LEFT_BY_TESTS = new Set(["dmz-node-compile-cache"]);
+/** One line for each suite that skipped though it proves a protection (real-box.ts), in the run's root. */
+export const SKIPPED_SUITES = "dmz-skipped-suites";
+const NOT_LEFT_BY_TESTS = new Set(["dmz-node-compile-cache", SKIPPED_SUITES]);
 const REPORT_LINES = 10;
 
 export interface LeakLine { prefix: string; count: number; bytes: number }
@@ -108,6 +110,13 @@ export function formatLeakReport(lines: LeakLine[]): string[] {
   return out;
 }
 
+export function skippedReport(root: string): string[] {
+  let text = "";
+  try { text = readFileSync(join(root, SKIPPED_SUITES), "utf8"); } catch {}
+  const lines = [...new Set(text.split("\n").filter(Boolean))].map((line) => JSON.parse(line) as { suite: string; why: string });
+  return lines.length ? [`${lines.length} box suites skipped, so what they protect was NOT proven:`, ...lines.map(({ suite, why }) => `  ${suite}: ${why}`)] : [];
+}
+
 /** Create the run's root under `base` (clearing one a dead run with this pid left) and return the teardown. */
 export async function setupRunRoot(
   base: string,
@@ -118,7 +127,7 @@ export async function setupRunRoot(
   const root = runRootIn(base);
   mkdirSync(root, { recursive: true });
   return async () => {
-    for (const line of formatLeakReport(leakReport(root))) log(line);
+    for (const line of [...formatLeakReport(leakReport(root)), ...skippedReport(root)]) log(line);
     await removeRunRoot(root);
   };
 }
