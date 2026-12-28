@@ -1,7 +1,7 @@
 {
   "id": "routine-deferral",
   "title": "A routine due while its target bot is busy defers instead of failing, then runs when the bot frees",
-  "behavior": "A routine run whose target bot is mid-turn is stamped deferredAt and stays queued (no silent drop, no failure); the moment the target frees, the run dispatches and completes.",
+  "behavior": "A routine run whose target bot is at work outside its main chat, which takes no place, is stamped deferredAt and stays queued (no silent drop, no failure); the moment the target frees, the run dispatches and completes.",
   "issue": 1503,
   "world": "coordination",
   "gates": [
@@ -32,8 +32,14 @@
       }
     },
     {
+      "kind": "newThread",
+      "bot": "worker",
+      "thread": "analysis"
+    },
+    {
       "kind": "send",
       "bot": "worker",
+      "thread": "analysis",
       "text": "Run the long analysis now."
     },
     {

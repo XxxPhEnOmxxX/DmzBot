@@ -166,6 +166,7 @@ Usa a tabela `blocks`, que já existe, com a marca posta direto no banco: não e
 ### P6 — Aviso a usuário (L6)
 
 - **Arquivos:** novo `server/host/messenger-notify.ts` e teste, `server/messenger-notify.e2e.test.ts`; `server/host/messenger-host.ts`, `server/index.ts`, `src/locales/*`.
+- **Do P5:** ligar `createStarts` em `messenger-host.ts`, com `keeps` (quem edita ou opera o bot); até aqui, nada no servidor inicia conversa. Horário e limites já são conferidos na saída.
 - **Consome:** `quietUntil` e o canal preferido de `server/person-preferences.ts`; `start`.
 - **Teste vermelho:** aviso entra na conversa principal e sai também pelo canal preferido; sem vínculo, sem permissão, sem alcance ou com “parar”, fica na web com o motivo e não tenta outro canal; no silêncio espera, e sai no fim, juntos, um por conversa; vinculado por um bot do Telegram e nunca visto pelo outro: não sai; pessoa desativada ou que perdeu o acesso: não sai; automação avisa só a pessoa que nomeia; colega que não usa o bot é contato, não usuário; o dono do aviso não aparece a mais ninguém.
 - **Commit:** `feat(integracoes-e-servicos): bot avisa a pessoa pelo canal que ela prefere (2026-12-27-97)`.

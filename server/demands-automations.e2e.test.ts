@@ -63,7 +63,8 @@ it("are owed past the run that began them, and closed by what ends them", async 
     const mail = await routine("Mail", "READ-MAIL"), first = await run(mail.id, "waiting");
     await until(() => demands()[1]).toMatchObject({ title: "Mail", status: "waiting", owes: "person", reason: "question" });
     await server.stop();
-    const file = join(server.dataDir, "routines.json"), disk = JSON.parse(readFileSync(file, "utf8")), dueAt = Date.now() - 1_000;
+    // Runs are listed by when they were due: after the first, however fast this got here.
+    const file = join(server.dataDir, "routines.json"), disk = JSON.parse(readFileSync(file, "utf8")), dueAt = first.scheduledFor + 1;
     disk.routines.find((one: any) => one.id === mail.id).nextRunAt = dueAt;
     disk.runs.find((one: any) => one.id === first.id).waitingSince = dueAt - 24 * 60 * 60_000;
     writeFileSync(file, JSON.stringify(disk));

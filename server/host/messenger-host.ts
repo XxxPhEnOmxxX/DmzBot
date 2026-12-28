@@ -58,6 +58,7 @@ import { isReply } from "./line-reply.ts";
 import { createMessengerOperator } from "./messenger-operator.ts";
 import { createMessengerPerson } from "./messenger-person.ts";
 import { createMessengerReply, type SettledReply } from "./messenger-reply.ts";
+import { createMessengerStarts } from "./messenger-starts.ts";
 import { createMessengerTransfer, type MessengerTransfer, type MessengerTransferDeps, type Transferred } from "./messenger-transfer.ts";
 import type { PersonInbox } from "./person-inbox.ts";
 import type { StudioHostDeps } from "./studio-host.ts";
@@ -203,7 +204,11 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     if (!channel) throw new Error("There is no such channel.");
     return reachOf(channel);
   });
-  const gate = createGate({ store: db, blocks, messengers, service, personOf, accountBefore: signedIn.before });
+  const starting = createMessengerStarts({
+    dataDir: deps.dataDir, store: db, channels: messengers, inbox: deps.inbox, language: deps.personLanguage, botName: nameOf, idOf, recordAudit: identity.recordAudit,
+    resumed(channel) { for (const id of channel === null ? messengers.channels().map((one) => one.id) : [channel]) outbox.changed(id); },
+  });
+  const gate = createGate({ store: db, blocks, messengers, service, personOf, accountBefore: signedIn.before, startWaits: starting.limits.waits });
   const outbox = createOutbox({
     store: db, gate, service, connectionOf: (channel) => supervisor.connectionOf(channel), signatureOf: (channel, bot) => signatureOf({ messengers, nameOf }, channel, bot),
     // Security: a contact has no way into the web, so they are never told where it is.
@@ -301,7 +306,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   });
   const mine = createMyMessengersRoutes({ ...accounts, blocks, sensitive });
   const shared = createMessengerRoutes({
-    messengers, connections: supervisor, registry: { kinds, driverOf }, store: db, blocks, transaction: org.transaction, people: accounts, bindByHand: invites.bindByHand, ...outside,
+    messengers, connections: supervisor, registry: { kinds, driverOf }, store: db, blocks, starting, transaction: org.transaction, people: accounts, bindByHand: invites.bindByHand, ...outside,
     names: { bot: nameOf, person: (id) => people.byKey(personKeyOf(id))?.name ?? null }, seesBot: deps.seesBot, language: languageOf, changed: studioChanged,
   });
   /** The server may have stopped between the end of a turn and its answer being on its way. One at a time, with room for
@@ -327,7 +332,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return answered === PASS ? shared(context) : answered;
     },
     studio: {
-      messengers, held: heldBy(db), disconnect: supervisor.disconnect, stateOf: (channel) => supervisor.stateOf(channel).is,
+      messengers, held: heldBy(db), disconnect: supervisor.disconnect, starting: { ...starting, held: starting.limits.held }, stateOf: (channel) => supervisor.stateOf(channel).is,
       gaps(kind) { const driver = driverOf(kind); return driver ? permissionGaps(driver.can) : {}; },
       ownerOf(botId) { const bot = store.bot(botId), owner = bot && (bot.defaultBot?.person ?? botOwner(bot)); return owner ? idOf(owner) : null; },
     },

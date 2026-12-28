@@ -260,6 +260,8 @@ export function createMessengers(db: DatabaseSync, readOrg: () => OrgSnapshot, n
     channels,
     linksOf,
     mayManage,
+    /** Whether they administer the channels of the organization. */
+    administers: (personId: string): boolean => active(personId) && may(personId, "connectors.manage"),
     maySee,
     policy,
 
