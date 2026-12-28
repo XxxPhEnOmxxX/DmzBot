@@ -4,7 +4,7 @@ import type { SafeFetch } from "../../safe-fetch.ts";
 import type { ConnectionState, DriverContext, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
 import { createTelegramApi, type Answer, type TelegramApi } from "./telegram-api.ts";
 import { createSending, pause, SEND_TIMES, TELEGRAM, unknownToken } from "./telegram-send.ts";
-import { readUpdate, UPDATE_TYPES, type Bot } from "./telegram-updates.ts";
+import { readUpdate, UPDATE_TYPES, type Bot, type Tap } from "./telegram-updates.ts";
 
 /** `readS`: how long Telegram holds a read with nothing new, in its own seconds. `busyMs`: how long another reader of the
  * same bot is taken for this server's own last read, not yet over there. */
@@ -23,10 +23,10 @@ const pointOf = (kept: string | null, bot: Bot, now: number): number | null => {
   return Number(whose) === bot.id && age <= POINT_MS && age >= -CLOCK_MS && Number.isSafeInteger(Number(next)) ? Number(next) : null;
 };
 
-interface Reading { api: TelegramApi; bot: Bot; context: DriverContext; stop: AbortSignal; now(): number; times: Times }
+interface Reading { api: TelegramApi; bot: Bot; context: DriverContext; stop: AbortSignal; now(): number; times: Times; tapped(tap: Tap): void }
 
 /** Brings what comes, one at a time and in order, until it is stopped or cannot go on: then it says how it ended. */
-async function read({ api, bot, context, stop, now, times }: Reading): Promise<ConnectionState | null> {
+async function read({ api, bot, context, stop, now, times, tapped }: Reading): Promise<ConnectionState | null> {
   /** False when it could not be stored, or this is over. */
   async function store(update: { update_id: number }): Promise<boolean> {
     const got = readUpdate(update, bot);
@@ -35,6 +35,7 @@ async function read({ api, bot, context, stop, now, times }: Reading): Promise<C
       try {
         if (got.is === "news") await context.receive(got.message);
         context.cursor.write(`${bot.id}:${update.update_id + 1}:${now()}`);
+        if ("tap" in got && got.tap) tapped(got.tap);
         return true;
       } catch { if (tries >= STORE_TRIES) return false; }
       await pause(times.storeMs * 2 ** (tries - 1), stop);
@@ -110,7 +111,7 @@ export function createTelegram({ fetch, now = Date.now, times: given }: { fetch:
       context.state(end);
     };
     const sending = createSending({ api, bot, stop: stop.signal, times, unknownToken: () => ended({ is: "refused", why: "credentials" }) });
-    const bringing = read({ api, bot, context, stop: stop.signal, now, times }).catch((): ConnectionState => ({ is: "down" })).then((end) => { if (end) ended(end); });
+    const bringing = read({ api, bot, context, stop: stop.signal, now, times, tapped: sending.answer }).catch((): ConnectionState => ({ is: "down" })).then((end) => { if (end) ended(end); });
     return {
       send: sending.send, show: sending.show, media: sending.media,
       async close() { finish(); await Promise.all([bringing, sending.settled()]); },

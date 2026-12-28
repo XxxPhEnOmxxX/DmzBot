@@ -9209,6 +9209,7 @@
   "server.messengers.accountTaken": "Este convite ou código não serve para esta conta. Peça outro na web.",
   "server.messengers.tooManyTries": "Tentativas demais. Espere dez minutos e envie o código de novo.",
   "server.messengers.nobodyAnswers": "Ninguém atende esta conta por aqui. Se você tem usuário neste servidor, vincule esta conta na web, no seu perfil, e escreva de novo.",
+  "server.messengers.buttonGone": "Este botão não funciona mais. Escreva a sua resposta.",
   "server.messengers.kindNotRead": "Não consigo receber esse tipo de mensagem por aqui. Escreva em texto o que você precisa.",
   "server.messengers.workWaits": "Recebi a sua mensagem. O trabalho está esperando a vez, e a resposta chega por aqui.",
   "server.messengers.turnFailed": "Não consegui terminar. O que aconteceu está nesta conversa, na web, e você pode me pedir de novo por aqui.",

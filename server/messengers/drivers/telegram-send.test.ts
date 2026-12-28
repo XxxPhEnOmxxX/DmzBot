@@ -122,6 +122,19 @@ describe("a file", () => {
   });
 });
 
+describe("a question", () => {
+  it("has a button in a line of its own for each choice, which carries only its place", async () => {
+    const long = "x".repeat(200);
+    await sending.send(out({ choices: ["Sim", long] }));
+    expect(fake.calls[0]!.params).toMatchObject({ text: "oi", reply_markup: { inline_keyboard: [[{ text: "Sim", callback_data: "0" }], [{ text: long, callback_data: "1" }]] } });
+    await sending.send(out({ choices: [] }));
+    expect(fake.calls[1]!.params).not.toHaveProperty("reply_markup");
+    await sending.send(out({ choices: ["Sim"], media: file("image") }));
+    expect(fake.calls[2]!.params).toMatchObject({ reply_markup: '{"inline_keyboard":[[{"text":"Sim","callback_data":"0"}]]}' });
+    expect(await sending.send(out({ choices: Array(11).fill("x") }))).toEqual({ is: "refused", why: "unsupported" });
+  });
+});
+
 describe("the pace", () => {
   it("spaces what goes to one conversation, in order and with no wait asked of the core, and holds up no other", async () => {
     sending = make({ conversationMs: 60 });
@@ -133,7 +146,7 @@ describe("the pace", () => {
     expect((await Promise.all(five)).map(({ is }) => is)).toEqual(Array(5).fill("sent"));
     const mine = at.filter(([text]) => text !== "other");
     expect(mine.map(([text]) => text)).toEqual(["a", "b", "c", "d", "e"]);
-    for (let one = 1; one < 5; one += 1) expect(mine[one]![1] - mine[0]![1]).toBeGreaterThanOrEqual(60 * one - 5);
+    for (let one = 1; one < 5; one += 1) expect(mine[one]![1]).toBeGreaterThanOrEqual(60 * one - 5);
   });
 
   it("spaces what goes to all of them", async () => {

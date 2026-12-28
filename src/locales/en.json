@@ -9685,6 +9685,7 @@
   "server.messengers.accountTaken": "This invitation or code cannot be used with this account. Ask for another one on the web.",
   "server.messengers.tooManyTries": "Too many tries. Wait ten minutes and send the code again.",
   "server.messengers.nobodyAnswers": "Nobody answers this account here. If you have a user on this server, link this account on the web, in your profile, and write again.",
+  "server.messengers.buttonGone": "This button no longer works. Write your answer instead.",
   "server.messengers.kindNotRead": "I can't receive this kind of message here. Write what you need as text.",
   "server.messengers.workWaits": "I got your message. The work is waiting for its turn, and the answer comes here.",
   "server.messengers.turnFailed": "I could not finish this. What happened is in this conversation on the web, and you can ask me again here.",

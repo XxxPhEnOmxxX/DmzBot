@@ -4,10 +4,18 @@ import type { Incoming, IncomingMedia, MediaKind, Sender } from "../driver.ts";
 import { fromTelegram } from "./telegram-text.ts";
 
 export interface Bot { id: number; username: string }
+/** A button someone tapped, whose app shows it as loading until it is answered. */
+export interface Tap {
+  query: string;
+  /** Of the person's app. */
+  language?: string;
+  /** What was chosen, and where its question is. `alone`: nobody else could answer it. */
+  chosen?: { text: string; chat: number; message: number; alone: boolean };
+}
 export type Read =
-  | { is: "news"; message: Incoming }
-  /** Nobody's word: another bot, a channel, or what the group itself tells. */
-  | { is: "nothing" }
+  | { is: "news"; message: Incoming; tap?: Tap }
+  /** Nobody's word: another bot, a channel, or what the group itself tells. With `tap`, a button that chooses nothing. */
+  | { is: "nothing"; tap?: Tap }
   /** Security: only its type, one of ours: it goes to the log. */
   | { is: "unreadable"; type: string };
 
@@ -109,11 +117,27 @@ function entered(change: Fields, bot: Bot, number: string): Read | null {
   return { is: "news", message: { is: "joined", bot: true, id: `j${number}`, at: timeOf(change.date), conversation, from } };
 }
 
+/** Security: the app says which button it was, and an app can say anything: only a button the bot's own message has, as
+ * Telegram shows it, is a choice. */
+function tapped(callback: Fields, bot: Bot): Read | null {
+  if (fields(callback.from).is_bot === true) return NOTHING;
+  const query = words(callback.id), from = senderOf(callback.from), language = words(fields(callback.from).language_code);
+  if (!query || !from) return null;
+  const message = fields(callback.message), id = whole(message.message_id), conversation = placeOf(message.chat, bot), data = callback.data, tap: Tap = { query, ...(language ? { language } : {}) };
+  const rows = fields(message.reply_markup).inline_keyboard, buttons = Array.isArray(rows) ? rows.flatMap(list) : [];
+  const text = typeof data === "string" && /^\d{1,2}$/.test(data) ? words(buttons.find(({ callback_data }) => callback_data === data)?.text) : undefined;
+  if (text === undefined || id === undefined || !conversation || conversation === "channel" || fields(message.from).id !== bot.id) return { is: "nothing", tap };
+  return {
+    is: "news", tap: { ...tap, chosen: { text, chat: fields(message.chat).id as number, message: id, alone: conversation.kind === "direct" } },
+    // The same tap twice is one: Telegram gives each a number of its own.
+    message: { is: "message", id: `c${id}:${from.id}:${data as string}`, at: Date.now(), conversation, from, choice: text, replyTo: String(id), forwarded: false, mentioned: false, ownNumber: false },
+  };
+}
+
 export function readUpdate(update: unknown, bot: Bot): Read {
   const all = fields(update), type = UPDATE_TYPES.find((one) => all[one] !== undefined), number = String(whole(all.update_id) ?? "");
   if (!type) return { is: "unreadable", type: "other" };
   const it = fields(all[type]);
-  if (type === "callback_query") return NOTHING;
-  const read = type === "my_chat_member" ? entered(it, bot, number) : written(it, bot, type === "edited_message" ? number : null);
+  const read = type === "callback_query" ? tapped(it, bot) : type === "my_chat_member" ? entered(it, bot, number) : written(it, bot, type === "edited_message" ? number : null);
   return read ?? { is: "unreadable", type };
 }

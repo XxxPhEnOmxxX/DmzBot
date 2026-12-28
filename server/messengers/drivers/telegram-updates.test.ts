@@ -95,6 +95,41 @@ describe("an edit", () => {
   });
 });
 
+describe("a tap on a button", () => {
+  const long = "Remarcar para a próxima segunda-feira ".repeat(6).slice(0, 200);
+  const question = { message_id: 30, date: AT, chat: direct, from: { id: 900, is_bot: true }, text: "Qual?", reply_markup: { inline_keyboard: [[{ text: "Sim", callback_data: "0" }], [{ text: long, callback_data: "1" }]] } };
+  const tap = (more: object = {}) => ({ update_id: 50, callback_query: { id: "q1", from: { ...lia, language_code: "pt-br" }, message: question, data: "1", ...more } });
+
+  it("is the choice whole, as the button shows it, with the question it answers", () => {
+    const before = Date.now(), got = read(tap());
+    expect(got).toEqual({ is: "news", tap: { query: "q1", language: "pt-br", chosen: { text: long, chat: 7, message: 30, alone: true } }, message: { ...PLAIN, id: "c30:7:1", at: expect.any(Number), choice: long, replyTo: "30" } });
+    expect(got.is === "news" && got.message.at).toBeGreaterThanOrEqual(before);
+  });
+
+  it("is the same news when tapped again, and another from someone else or on another choice", () => {
+    const idOf = (more: object) => news(tap(more)).id;
+    expect(idOf({ id: "q2" })).toBe(idOf({}));
+    expect(new Set([idOf({}), idOf({ data: "0" }), idOf({ from: { id: 8, is_bot: false } })]).size).toBe(3);
+  });
+
+  it("in a group belongs to several people", () => {
+    expect(read(tap({ message: { ...question, chat: group } }))).toMatchObject({ is: "news", tap: { chosen: { alone: false } }, message: { conversation: { id: "900:-100123", kind: "group" } } });
+  });
+
+  it("chooses nothing by a place that is not there, by odd data or on a message that is not there or not the bot's", () => {
+    const messages = [undefined, { ...question, date: 0, text: undefined, reply_markup: undefined }, { ...question, from: { id: 5, is_bot: true } }, { ...question, reply_markup: { inline_keyboard: "x" } }, { ...question, message_id: "30" }, { ...question, chat: { id: "x" } }];
+    for (const more of [...["2", "-1", "01", "1.0", "1e0", " 1", "", "x", 1, null, undefined, "99999999999"].map((data) => ({ data })), ...messages.map((message) => ({ message })), { message: undefined, inline_message_id: "i" }]) {
+      expect(read(tap(more)), JSON.stringify(more)).toEqual({ is: "nothing", tap: { query: "q1", language: "pt-br" } });
+    }
+    expect(read(tap({ message: { ...question, reply_markup: { inline_keyboard: [[{ text: "Site", url: "https://a.test", callback_data: undefined }], [{ text: "Outro", callback_data: "7" }]] } }, data: "1" }))).toMatchObject({ is: "nothing" });
+  });
+
+  it("without who tapped or what to answer it by, is unreadable", () => {
+    expect(read(tap({ from: undefined }))).toEqual({ is: "unreadable", type: "callback_query" });
+    expect(read(tap({ id: undefined }))).toEqual({ is: "unreadable", type: "callback_query" });
+  });
+});
+
 describe("the bot in a group", () => {
   const moved = (was: object, is: object, chat: object = group) => ({ update_id: 42, my_chat_member: { chat, from: lia, date: AT, old_chat_member: was, new_chat_member: is } });
 

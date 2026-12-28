@@ -1,9 +1,10 @@
 // What leaves for Telegram: a message as plain text with its entities, a file part by part, at the pace Telegram takes.
+import { serverLine } from "../../server-lines.ts";
 import { unfit } from "../abilities.ts";
 import { MediaTooLargeError, type MediaSink, type MessengerAbilities, type MessengerConnection, type OutMedia, type Outgoing, type Sent } from "../driver.ts";
 import { TelegramCallError, type Answer, type TelegramApi } from "./telegram-api.ts";
 import { toTelegram } from "./telegram-text.ts";
-import type { Bot } from "./telegram-updates.ts";
+import type { Bot, Tap } from "./telegram-updates.ts";
 
 const MB = 1024 * 1024;
 export const TELEGRAM: MessengerAbilities = {
@@ -11,7 +12,7 @@ export const TELEGRAM: MessengerAbilities = {
   media: { in: { image: 20 * MB, document: 20 * MB, audio: 20 * MB, voice: 20 * MB }, out: { image: 10 * MB, document: 50 * MB, audio: 50 * MB, voice: 50 * MB } },
   signals: { read: false, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: false, opensBy: "start-link",
 };
-const CAPTION_MAX = 1_024;
+const CAPTION_MAX = 1_024, TAP_MAX = 200;
 const RETRY_MS = 1_000;
 /** What Telegram plays as music; it takes any other sound only as a file. */
 const MUSIC = /^audio\/(?:mpeg|mp3|mp4|m4a|x-m4a)\b/i;
@@ -31,6 +32,8 @@ export interface SendTimes { conversationMs: number; channelMs: number; laterMs:
 export const SEND_TIMES: SendTimes = { conversationMs: 1_000, channelMs: 1_000 / 30, laterMs: 5_000 };
 
 export interface Sending extends Pick<MessengerConnection, "send" | "show" | "media"> {
+  /** Lets a tapped button go, once what it chose is stored. Nothing waits for it, and nothing changes if it fails. */
+  answer(tap: Tap): void;
   /** Resolves once nothing asked for is under way. */
   settled(): Promise<void>;
 }
@@ -67,7 +70,7 @@ export function createSending({ api, bot, stop, times, ...deps }: { api: Telegra
 
   async function send(message: Outgoing): Promise<Sent> {
     if (stop.aborted) return later();
-    const { conversation, media, replyTo } = message, wrong = unfit(message, TELEGRAM), chat = chatOf(conversation);
+    const { conversation, media, replyTo, choices } = message, wrong = unfit(message, TELEGRAM), chat = chatOf(conversation);
     if (wrong) return { is: "refused", why: wrong };
     if (chat === null) return { is: "refused", why: "gone" };
     const { text, entities } = message.text?.trim() ? toTelegram(message.text) : { text: "", entities: [] };
@@ -84,6 +87,8 @@ export function createSending({ api, bot, stop, times, ...deps }: { api: Telegra
           // With a preview, Telegram would visit the addresses this server writes.
           : { text, ...(formatted ? { entities } : {}), link_preview_options: { is_disabled: true } }),
         ...(replyTo !== undefined && /^\d{1,15}$/.test(replyTo) ? { reply_parameters: { message_id: Number(replyTo), allow_sending_without_reply: true } } : {}),
+        // Only its place: what a button may carry is shorter than a choice may be.
+        ...(choices?.length ? { reply_markup: { inline_keyboard: choices.map((one, at) => [{ text: one, callback_data: String(at) }]) } } : {}),
       }, media ? { file: { ...media, field } } : {});
 
       if (answer.ok) {
@@ -120,6 +125,12 @@ export function createSending({ api, bot, stop, times, ...deps }: { api: Telegra
     async show(conversation, what) {
       const chat = chatOf(conversation);
       if (what === "typing" && chat !== null && !stop.aborted) await api.call("sendChatAction", { chat_id: chat, action: "typing" });
+    },
+    answer({ query, language, chosen }) {
+      const said = chosen ? { text: chosen.text.slice(0, TAP_MAX) } : { text: serverLine(language, "server.messengers.buttonGone"), show_alert: true };
+      void tracked(api.call("answerCallbackQuery", { callback_query_id: query, ...said }));
+      // In a group the core may still say that whoever tapped cannot answer: the buttons stay for who can.
+      if (chosen?.alone) void tracked(api.call("editMessageReplyMarkup", { chat_id: chosen.chat, message_id: chosen.message }));
     },
     async settled() { await Promise.allSettled(under); },
   };

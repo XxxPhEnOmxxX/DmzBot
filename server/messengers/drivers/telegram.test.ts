@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import "../../server-line-packs.ts";
 import { undeclared } from "../abilities.ts";
 import type { ConnectionState, DriverContext, Incoming, MessengerConnection, MessengerDriver } from "../driver.ts";
-import { messengerContract, type ContractRig } from "../testing/contract.ts";
+import { memorySession, messengerContract, type ContractRig } from "../testing/contract.ts";
 import { createFakeTelegram, type FakeAnswer, type FakeTelegram } from "../testing/fake-telegram.ts";
 import { createTelegram } from "./telegram.ts";
 
@@ -37,7 +38,7 @@ function channel(id = "ch_1", { token = TOKEN as string | null, receive }: { tok
     const connection = await by.open({
       channel: ref(), signal: stop.signal, address: (value) => { kept.addresses.push(value); }, state: (next) => { kept.states.push(next); }, pairing: () => {},
       secrets: { read: (name) => (name === "token" && token !== null ? Buffer.from(token) : null), write: () => {}, clear: () => {} },
-      cursor: { read: () => kept.point, write: (value) => { kept.point = value; } },
+      session: memorySession(), cursor: { read: () => kept.point, write: (value) => { kept.point = value; } },
       receive: receive ?? (async (message) => { kept.got.push(message); }),
     });
     open.push(connection);
@@ -373,5 +374,68 @@ describe("sending through the connection", () => {
     expect(one.states.at(-1)).toEqual({ is: "refused", why: "credentials" });
     expect(await connection.send(message)).toMatchObject({ is: "later" });
     expect(called().filter((method) => method === "sendMessage")).toHaveLength(1);
+  });
+});
+
+describe("a tap", () => {
+  const question = (choices: string[], chat: object = { id: 7, type: "private" }) => ({ message_id: 30, date: 1_798_400_000, chat, from: { id: 123456789, is_bot: true }, text: "?", reply_markup: { inline_keyboard: choices.map((text, at) => [{ text, callback_data: String(at) }]) } });
+  const taps = (more: object = {}) => fake.tell({ callback_query: { id: "q1", from: { ...lia, language_code: "pt-br" }, message: question(["Sim", "Não"]), data: "1", ...more } });
+  const answers = () => fake.calls.filter(({ method }) => method === "answerCallbackQuery" || method === "editMessageReplyMarkup");
+
+  it("is shown as taken, and its buttons go, only once it is stored", async () => {
+    let let_go!: () => void;
+    const storing = new Promise<void>((resolve) => { let_go = resolve; }), one = channel("ch_1", { receive: async (message) => { await storing; one.got.push(message); } });
+    await one.connect();
+    taps();
+    await new Promise((done) => setTimeout(done, 40));
+    expect(answers()).toEqual([]);
+    let_go();
+    await vi.waitFor(() => expect(answers()).toEqual([
+      { method: "answerCallbackQuery", params: { callback_query_id: "q1", text: "Não" } }, { method: "editMessageReplyMarkup", params: { chat_id: 7, message_id: 30 } },
+    ]));
+    expect(one.got).toEqual([expect.objectContaining({ choice: "Não", replyTo: "30" })]);
+  });
+
+  it("shows at most what Telegram takes of a long choice, which arrives whole", async () => {
+    const one = channel(), long = "ação ".repeat(60).trim();
+    await one.connect();
+    taps({ message: question([long]), data: "0" });
+    await vi.waitFor(() => expect(answers()).toHaveLength(2));
+    expect(one.got[0]).toMatchObject({ choice: long });
+    expect(String(answers()[0]!.params.text).length).toBeLessThanOrEqual(200);
+  });
+
+  it("stays chosen, and what follows goes on, when Telegram does not take the answer", async () => {
+    const one = channel();
+    fake.on("answerCallbackQuery", () => ({ code: 400, description: "Bad Request: query is too old" }));
+    fake.on("editMessageReplyMarkup", () => new Promise(() => {}));
+    await one.connect();
+    taps();
+    says("next");
+    await vi.waitFor(() => expect(one.got).toHaveLength(2));
+    expect(one.got[0]).toMatchObject({ choice: "Não" });
+    expect(one.states.at(-1)).toEqual({ is: "on" });
+  });
+
+  it("leaves the buttons of a group, where who tapped may not be who may answer", async () => {
+    const one = channel();
+    await one.connect();
+    taps({ message: question(["Sim", "Não"], { id: -5, type: "group", title: "G" }) });
+    await vi.waitFor(() => expect(answers()).toHaveLength(1));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(answers().map(({ method }) => method)).toEqual(["answerCallbackQuery"]);
+  });
+
+  it("that chooses nothing asks the person to write, in their language, and brings nothing", async () => {
+    const one = channel();
+    await one.connect();
+    taps({ data: "9" });
+    taps({ id: "q2", data: "9", from: lia });
+    await vi.waitFor(() => expect(answers()).toHaveLength(2));
+    expect(answers().map(({ params }) => params)).toEqual([
+      { callback_query_id: "q1", text: "Este botão não funciona mais. Escreva a sua resposta.", show_alert: true }, { callback_query_id: "q2", text: "This button no longer works. Write your answer instead.", show_alert: true },
+    ]);
+    expect(one.got).toEqual([]);
+    expect(warned).toEqual([]);
   });
 });
