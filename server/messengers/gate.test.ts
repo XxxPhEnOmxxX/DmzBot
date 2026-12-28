@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { MessengerPermission } from "../../shared/messengers.ts";
 import type { MessengerChannel, MessengerLink } from "../identity/messengers.ts";
+import { createBlocks } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
 import type { MessengerAbilities } from "./driver.ts";
 import { createGate, type Purpose } from "./gate.ts";
@@ -20,16 +21,17 @@ function fixture({ kind = "direct", permissions = ["reply-direct"] as MessengerP
   ends.push(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
   store.db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES ('k', 'c', ?, x'00', 1, 1)").run(REF);
   store.db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed, owner, last_at) VALUES ('v', 'c', ?, ?, ?, x'00', 'orders', 1)").run(REF, kind, kind === "direct" ? "k" : null);
-  const now = { on: true, linked: true, person: "lia" as string | null, link: { id: "l", channel: "c", to: { bot: "orders" }, permissions, strangers: true, mandate: null, mandateBy: null, default: true } as MessengerLink };
+  const now = { changed: 0, on: true, linked: true, person: "lia" as string | null, link: { id: "l", channel: "c", to: { bot: "orders" }, permissions, strangers: true, mandate: null, mandateBy: null, default: true } as MessengerLink };
   const gate = createGate({
-    store, service: () => ({ space: "one", can }), personOf: (space, ref) => space === "one" && ref === REF ? now.person : null,
+    store, blocks: createBlocks(store, () => "org/one"), service: () => ({ space: "one", can }), accountBefore: (_channel, at) => at <= now.changed, personOf: (_channel, space, ref) => space === "one" && ref === REF ? now.person : null,
     messengers: { channel: () => ({ id: "c", on: now.on } as MessengerChannel), linkFor: (_channel, bot) => now.linked && bot === "orders" ? now.link : null },
   });
-  const may = (purpose: Purpose, more: { bot?: string; person?: string; answering?: number | null } = { bot: "orders", person: "lia" }) => {
+  const may = (purpose: Purpose, more: { bot?: string; person?: string; answering?: number | null; written?: number } = { bot: "orders", person: "lia" }) => {
     const leave = gate.mayLeave({ conversation: "v", purpose, ...more });
     return leave.ok ? "yes" : leave.why;
   };
-  return { ...gate, now, may, store, set: (what: string) => store.db.exec(`UPDATE conversations SET ${what}`), block: (why: string, at = 1) => store.db.prepare("INSERT INTO blocks (channel, ref, why, at) VALUES ('c', ?, ?, ?)").run(REF, why, at) };
+  return { ...gate, now, may, store, set: (what: string) => store.db.exec(`UPDATE conversations SET ${what}`), block: (why: string, at = 1) => why === "admin"
+    ? store.db.prepare("INSERT INTO blocks (channel, ref, why, at) VALUES ('c', ?, 'admin', ?)").run(REF, at) : store.db.prepare("INSERT INTO stops (scope, ref, at) VALUES ('org/one', ?, ?)").run(REF, at) };
 }
 
 describe("what may leave", () => {
@@ -101,8 +103,8 @@ describe("what may leave", () => {
   });
 
   describe("again, when whoever it went to could not read it", () => {
-    const went = (box: ReturnType<typeof fixture>, id: string, at: number, purpose = "reply", person: string | null = "lia") =>
-      box.store.db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, person, state, created_at, due_at, settled_at) VALUES (?, 'v', ?, 'orders', ?, 'sent', ?, ?, ?)").run(id, purpose, person, at, at, at);
+    const went = (box: ReturnType<typeof fixture>, id: string, at: number, purpose = "reply", answering: number | null = at, person = "lia") =>
+      box.store.db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, person, answering, state, created_at, due_at, settled_at) VALUES (?, 'v', ?, 'orders', ?, ?, 'sent', ?, ?, ?)").run(id, purpose, person, answering, at, at, at);
 
     it("is what went from this channel to who it was for", () => {
       const box = fixture();
@@ -115,13 +117,14 @@ describe("what may leave", () => {
       expect(box.mayResend("c", "one-two-0")).toBe(false);
     });
 
-    it("is nothing from before they asked for no more, and nothing at all to who is blocked", () => {
+    it("is only an answer once they asked for no more, from before or after, and nothing at all to who is blocked", () => {
       const box = fixture();
       went(box, "before", 99);
       went(box, "after", 101);
       went(box, "news", 99, "notify-user");
+      went(box, "woken", 99, "question", null);
       box.block("asked", 100);
-      expect(["before-0", "after-0", "news-0"].map((id) => box.mayResend("c", id))).toEqual([false, true, false]);
+      expect(["before-0", "after-0", "news-0", "woken-0"].map((id) => box.mayResend("c", id))).toEqual([true, true, false, false]);
       box.block("admin");
       expect(box.mayResend("c", "after-0")).toBe(false);
     });
@@ -147,4 +150,12 @@ describe("what may leave", () => {
     box.set("pending = 1");
     expect(box.may("reply", { bot: "orders" })).toBe("no-permission");
   });
+});
+
+it("nothing written for the account the channel had before leaves by the one it has now, nor goes again", () => {
+  const { now, may, store, mayResend } = fixture();
+  store.db.exec("INSERT INTO outbox (id, conversation, purpose, state, created_at, due_at) VALUES ('old', 'v', 'reply', 'sent', 5, 5), ('new', 'v', 'reply', 'sent', 6, 6)");
+  now.changed = 5;
+  expect([may("reply", { bot: "orders", person: "lia", written: 5 }), may("notice", { written: 5 }), may("reply", { bot: "orders", person: "lia", written: 6 })]).toEqual(["other-account", "other-account", "yes"]);
+  expect([mayResend("c", "old-0"), mayResend("c", "new-0")]).toEqual([false, true]);
 });

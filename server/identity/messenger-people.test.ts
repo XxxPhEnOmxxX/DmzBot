@@ -40,12 +40,15 @@ function fixture({ proven = true } = {}) {
   const reach = new Set([owner, admin, lia, bo]), told: unknown[] = [], gave: unknown[] = [];
   const space = (channel: MessengerRef) => channel.settings.space ?? "one";
   let address: string | null = "https://chat.test/";
+  /** When each channel changed of account, and who said they are still they. */
+  const moved = new Map<string, number>(), confirmed = new Set<string>();
   const people = createMessengerPeople(identityContext(db, mail, clock.now), {
     messengers, ...seal,
     service: (channel) => ({ space: space(channel), link: (code) => address && `${address}${channel.id}?start=${code}` }),
     uses: (person, bot) => reach.has(person) || bots[bot]?.owner === person,
     tell: (person, news) => { told.push([person, news]); }, ask: (person, news) => { told.push(["asked", person, news]); },
     give: (channel, ref, bot) => { gave.push([channel, ref, bot]); },
+    accounts: { waits: (channel, ref, since) => since <= (moved.get(channel) ?? 0) && !confirmed.has(`${channel} ${ref}`), confirm: (channel, ref) => { confirmed.add(`${channel} ${ref}`); } },
   });
   const channel = (name = "Sales", settings: Record<string, string> = {}) => {
     const made = messengers.add(admin, { kind: "simulated", name, place: { at: "company" }, settings, default: { bot: "orders" } });
@@ -59,7 +62,7 @@ function fixture({ proven = true } = {}) {
     people.offerCode(at, sender, code);
     return people.confirmCode(who, id);
   };
-  return { db, clock, mail, seal, owner, admin, lia, bo, bots, messengers, people, channel, refOf, audited, linked, reach, told, gave, noAddress: () => { address = null; } };
+  return { db, clock, mail, seal, owner, admin, lia, bo, bots, messengers, people, channel, refOf, audited, linked, reach, told, gave, moves: (id: string) => { clock.advance(1); moved.set(id, clock.now()); confirmed.clear(); clock.advance(1); }, noAddress: () => { address = null; } };
 }
 const refusal = async (work: () => unknown): Promise<string> => {
   try { await work(); } catch (error) { if (error instanceof MessengerError) return error.code; throw error; }
@@ -279,7 +282,7 @@ describe("an invitation", () => {
     expect(people.waitsForYes(at, LIA)).toBe(false);
     expect(people.acceptInvite(at, LIA, token)).toEqual({ is: "invited" });
     expect(people.acceptInvite(at, LIA, token), "the same message, delivered again").toEqual({ is: "invited" });
-    expect([people.personOf("one", refOf(LIA)), emailProven(db, lia), gave, told]).toEqual([null, false, [], [["asked", lia, { channel: "Sales" }]]]);
+    expect([people.personOf("one", refOf(LIA)), emailProven(db, lia), gave, told]).toEqual([null, false, [], [["asked", lia, { channel: "Sales", how: "invite" }]]]);
     expect([people.waitsForYes(at, LIA), people.waitsForYes(at, EVE)]).toEqual([true, false]);
     expect(asked(people, lia)).toEqual({ id: expect.any(String), channel: at, kind: "simulated", name: "Sales", at: clock.now(), until: clock.now() + 24 * HOUR, how: "invite", by: "admin@acme.test", from: { name: "Lia Souza", phoneEnd: "4321" } });
     const { id } = asked(people, lia), yes = await people.confirmCode(lia, id);
@@ -458,4 +461,102 @@ it("every link is recorded and told by e-mail, and no code, token, id, phone or 
     for (const secret of [token, LIA.id, "98765", "Lia Souza", EVE.id]) expect(kept.includes(secret), secret).toBe(false);
     expect(db.prepare("SELECT count(*) AS n FROM messenger_codes WHERE code_ref = ?").get(code)!.n).toBe(0);
   } finally { vi.restoreAllMocks(); }
+});
+
+describe("an account of the person's", () => {
+  it("is told to them alone, with the channels it is of", async () => {
+    const { people, channel, linked, lia, bo, refOf, db } = fixture(), at = channel().id, other = channel("Support").id;
+    channel("Far", { space: "two" });
+    await linked(at);
+    const id = people.of(lia).linked[0]!.id;
+    expect(people.accountOf(lia, id)).toEqual({ ref: refOf(LIA), phone: LIA.phone, channels: [at, other] });
+    expect([people.accountOf(bo, id), people.accountOf(lia, "gone")]).toEqual([null, null]);
+    db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(lia);
+    expect(people.accountOf(lia, id)).toBeNull();
+  });
+});
+
+describe("an identity, once the channel is of another account", () => {
+  const moved = async () => {
+    const f = fixture(), at = f.channel().id, link = await f.linked(at);
+    f.moves(at);
+    return { ...f, at, link, now: () => f.people.speaks(at, "one", f.refOf(LIA)) };
+  };
+
+  it("speaks for nobody until its person says yes on the web, and is asked about once", async () => {
+    const { people, at, lia, now, told, clock, refOf, audited } = await moved(), before = told.length;
+    expect([now(), people.personOf("one", refOf(LIA))], "it is still theirs").toEqual([null, lia]);
+    expect(people.of(lia).codes, "nobody wrote yet").toEqual([]);
+    expect([people.askAgain(at, LIA), people.askAgain(at, LIA), people.askAgain(at, EVE)]).toEqual(["asked", "waits", null]);
+    expect(told.slice(before)).toEqual([["asked", lia, { channel: "Sales", how: "again" }]]);
+    const [asked] = people.of(lia).codes;
+    expect(asked).toEqual({ id: expect.any(String), channel: at, kind: "simulated", name: "Sales", at: clock.now(), until: clock.now() + 24 * HOUR, how: "again", from: { name: "Lia Souza", phoneEnd: "4321" } });
+    expect(await people.confirmCode(lia, asked!.id)).toMatchObject({ is: "linked" });
+    expect([now(), people.askAgain(at, LIA), people.of(lia).codes]).toEqual([lia, null, []]);
+    expect(audited().at(-1)).toMatchObject({ event: "agents.messenger-person-linked", actor: lia, target: lia, details: { channel: "Sales", how: "again" } });
+  });
+
+  it("is asked about again after a day with no answer", async () => {
+    const { people, at, clock, lia } = await moved();
+    people.askAgain(at, LIA);
+    clock.advance(24 * HOUR);
+    expect(people.of(lia).codes).toEqual([]);
+    expect([people.askAgain(at, LIA), people.of(lia).codes.length]).toEqual(["asked", 1]);
+  });
+
+  it("is let go by the no", async () => {
+    const { people, at, lia, now, refOf, audited } = await moved();
+    people.askAgain(at, LIA);
+    people.refuseCode(lia, people.of(lia).codes[0]!.id);
+    expect([now(), people.personOf("one", refOf(LIA)), people.of(lia).linked, people.askAgain(at, LIA)]).toEqual([null, null, [], null]);
+    expect(audited().at(-1)).toMatchObject({ event: "agents.messenger-person-unlinked", actor: lia, target: lia });
+  });
+
+  it("is answered for by its person alone, not even by who manages the channel", async () => {
+    const { people, at, lia, bo, owner, now } = await moved();
+    people.askAgain(at, LIA);
+    const { id } = people.of(lia).codes[0]!;
+    for (const who of [bo, owner]) {
+      expect(await refusal(() => people.confirmCode(who, id))).toBe("code");
+      expect(await refusal(() => people.refuseCode(who, id))).toBe("code");
+    }
+    await refusal(() => people.bindByHand(owner, at, LIA, lia));
+    expect(now()).toBeNull();
+  });
+
+  it("does not come back by a yes given after an admin undid it", async () => {
+    const { people, at, lia, owner, link, now, refOf } = await moved();
+    people.askAgain(at, LIA);
+    const { id } = people.of(lia).codes[0]!;
+    if (link.is !== "linked") throw new Error("not linked");
+    people.unbind(owner, link.id);
+    expect(await refusal(() => people.confirmCode(lia, id))).toBe("code");
+    expect([now(), people.personOf("one", refOf(LIA))]).toEqual([null, null]);
+  });
+
+  it("is not asked of who linked after it, nor on a channel that did not change", async () => {
+    const { people, at, bo, linked, channel, refOf, lia } = await moved(), other = channel("Support").id;
+    await linked(at, bo, EVE);
+    expect([people.speaks(at, "one", refOf(EVE)), people.askAgain(at, EVE)]).toEqual([bo, null]);
+    expect([people.speaks(other, "one", refOf(LIA)), people.askAgain(other, LIA)]).toEqual([lia, null]);
+  });
+
+  it("is confirmed too by a code or an invitation of its person, by the same yes and not before", async () => {
+    const byCode = await moved();
+    await byCode.linked(byCode.at);
+    expect(byCode.now()).toBe(byCode.lia);
+    const { people, at, lia, admin, mail, now } = await moved();
+    await people.invite(admin, lia, at);
+    expect(people.acceptInvite(at, LIA, /start=([\w-]+)/.exec(mail.sent.at(-1)!.text)![1]!)).toEqual({ is: "invited" });
+    expect(now()).toBeNull();
+    await people.confirmCode(lia, people.of(lia).codes[0]!.id);
+    expect(now()).toBe(lia);
+  });
+
+  it("asks two accounts of one person apart", async () => {
+    const { people, at, lia, linked, moves } = await moved();
+    await linked(at, lia, EVE);
+    moves(at);
+    expect([people.askAgain(at, LIA), people.askAgain(at, EVE), people.askAgain(at, LIA), people.of(lia).codes.length]).toEqual(["asked", "asked", "waits", 2]);
+  });
 });

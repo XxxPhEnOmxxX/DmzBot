@@ -7,8 +7,8 @@ import type { Bot } from "@/state/store";
 
 const fixture = vi.hoisted(() => ({ skills: [] as unknown[], skillBurger: true }));
 vi.mock("./use-memory-doc", () => ({ useMemoryDoc: () => ({ docs: null, error: false }) }));
-vi.mock("../bot-settings/SkillsSection", async (importOriginal) => ({
-  ...await importOriginal<typeof import("../bot-settings/SkillsSection")>(),
+vi.mock("../bot-settings/use-managed-skills", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../bot-settings/use-managed-skills")>(),
   useManagedSkills: () => ({ skills: fixture.skills, loading: false }),
 }));
 vi.mock("@/lib/use-feature", () => ({ useFeature: () => fixture.skillBurger }));

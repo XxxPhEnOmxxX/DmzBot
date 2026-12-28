@@ -19,11 +19,11 @@ type Text = Extract<Incoming, { is: "message" }>;
 
 /** Lia is linked; Eve is someone outside. */
 function fixture(more: Partial<IntakeDeps> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "dmz-intake-blocks-")), store = openMessengers(dir), blocks = createBlocks(store);
+  const dir = mkdtempSync(join(tmpdir(), "dmz-intake-blocks-")), store = openMessengers(dir), blocks = createBlocks(store, (channel) => (channel === "far" ? "org/two" : "org/one"));
   const delivered: Received[] = [], notices: string[] = [], ended: string[][] = [], unwanted = vi.fn();
   const brought = vi.fn<IntakeDeps["brought"]>(() => null);
   const intake = createIntake({
-    store, service: () => ({ space: "one" }), personOf: (_space, ref) => (ref === store.refOf("one", "lia") ? "p_lia" : null), brought, waitsForYes: () => false, unwanted,
+    store, blocks, service: () => ({ space: "one" }), personOf: (_channel, _space, ref) => (ref === store.refOf("one", "lia") ? "p_lia" : null), brought, waitsForYes: () => false, askAgain: () => null, unwanted,
     attends: (_conversation, person) => ({ bot: "orders", link: "l1", by: "default", as: person ? "person" : "contact" }),
     deliver: async (item) => { delivered.push(item); }, notice: (_conversation, what) => { notices.push(what); }, ended: async (channel, contact) => { ended.push([channel, contact]); }, log: () => {}, ...more,
   });
@@ -43,21 +43,32 @@ function fixture(more: Partial<IntakeDeps> = {}) {
 }
 
 describe("someone who asks for no more messages", () => {
-  it("is not given to the bot, has their work ended and is told once, on that channel alone", async () => {
+  it("is not given to the bot, has their work ended and is told once; and it holds on every channel of the organization there", async () => {
     const box = fixture(), now = Date.now();
     await box.writes("hello");
     await box.writes("hello", { channel: "d" });
+    await box.writes("hello", { channel: "far" });
     await box.writes("Parar");
-    expect(box.texts()).toEqual(["hello", "hello"]);
+    expect(box.texts()).toEqual(["hello", "hello", "hello"]);
     expect(box.notices).toEqual(["stopped"]);
     expect(box.ended).toEqual([["c", box.contactOf(EVE)]]);
     // By when it was received here: the clock of the service is not ours.
-    expect([box.standing(), box.standing(EVE, "d")]).toEqual([{ asked: now, admin: false }, { asked: null, admin: false }]);
+    expect([box.standing(), box.standing(EVE, "d"), box.standing(EVE, "far")]).toEqual([{ asked: now, admin: false }, { asked: now, admin: false }, { asked: null, admin: false }]);
     await box.settle(5_000);
     await box.writes("parar");
     expect(box.notices).toEqual(["stopped"]);
     expect(box.standing()).toEqual({ asked: now + 5_000, admin: false });
     expect(box.waiting()).toBe(0);
+  });
+
+  it("may come back by any of those channels, and is known by what they tell of themselves later", async () => {
+    const box = fixture(), phone = "+5511987654321", other: Sender = { id: "eve-elsewhere", phone };
+    await box.writes("parar");
+    await box.writes("hello", { from: { ...EVE, phone } });
+    await box.writes("hello", { from: other, channel: "d" });
+    expect(box.standing(other, "d").asked, "the same phone, by another id").not.toBeNull();
+    await box.writes("voltar", { from: { ...EVE, phone }, channel: "d" });
+    expect([box.notices, box.standing().asked]).toEqual([["stopped", "returned"], null]);
   });
 
   it("is answered when they write again, and told again when they ask again after that", async () => {

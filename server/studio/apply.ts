@@ -1,12 +1,15 @@
 // How a change of the Studio is asked for (2026-12-27-85): previewed, applied with the yes of what was shown, and undone.
 // The operations come from families, each with its own names, paths and rules; a new one joins by being listed.
 // Security: an operation no family declares, or that comes by a path it does not declare, is refused; who may do each is
-// its family's to ask, at the moment of applying.
+// its family's to ask, at the moment of applying. An undo asks no yes, so it never gives what whoever undoes could not give
+// directly, nor skips what they would have been shown.
 import { createHash } from "node:crypto";
 
+import type { Permission } from "../../shared/identity/permissions.ts";
 import type { StudioApplied, StudioPreview } from "../../shared/studio.ts";
 import { OrgError } from "../identity/org.ts";
 import { messengerRefusal } from "../messengers/refusal-lines.ts";
+import { may } from "../request-auth.ts";
 import type { ServerLineKey } from "../server-lines.ts";
 import type { Changes, StoredOperation } from "./changes.ts";
 import { MAX_OPERATIONS } from "./limits.ts";
@@ -22,7 +25,13 @@ export interface OperationRules {
   input: { safeParse(value: unknown): { success: true; data: Operation } | { success: false } };
   /** It goes alone in its call. */
   alone?: true;
+  /** Who gives back what it took away; null for a change that took nothing. Anyone else undoes only their own, while fresh. */
+  givenBackBy?(kept: StoredOperation): Permission | null;
 }
+
+/** For how long who took something away may take that back without the permission to give it: the notice on the screen
+ * stays 10 seconds, and longer under the pointer. */
+export const OWN_UNDO_MS = 60_000;
 
 export interface FamilyOutcome extends Omit<StudioPreview, "mark"> {
   /** What takes it back, newest first. */
@@ -82,9 +91,10 @@ export interface StudioOperationsDeps {
   version(): number;
   /** The id of who has this key. */
   personId(person: string): string;
+  now?(): number;
 }
 
-export function createStudioOperations({ families, changes, version, personId }: StudioOperationsDeps) {
+export function createStudioOperations({ families, changes, version, personId, now = Date.now }: StudioOperationsDeps) {
   const familyOf = (op: string) => families.find((family) => Object.hasOwn(family.operations, op));
   const invalid = () => new StudioRefusal(400, "invalid", "server.studio.refused.invalid");
 
@@ -153,7 +163,16 @@ export function createStudioOperations({ families, changes, version, personId }:
       if (change.orgVersion !== version()) throw new StudioRefusal(409, "stale", "server.studio.refused.stale");
       const family = familyOf(change.undo[0]!.op);
       if (!family) throw new StudioRefusal(409, "not-undoable", "server.studio.refused.notUndoable");
-      const by = personId(viewer.person);
+      const by = personId(viewer.person), own = change.by === by;
+      // Security: somebody else's change asks what doing it directly would, and what that shows was shown to its author alone.
+      const seen = own ? null : await family.rehearse(viewer, change.undo, "screen");
+      for (const kept of change.operations) {
+        const needed = family.operations[kept.op]?.givenBackBy?.(kept);
+        if (!needed || may(viewer.auth, needed)) continue;
+        if (!own) throw new StudioRefusal(403, "denied", "server.org.failed.denied");
+        if (now() - change.at > OWN_UNDO_MS) throw new StudioRefusal(409, "not-undoable", "server.studio.refused.notUndoable");
+      }
+      if (seen?.confirm && seen.shown.length) throw new StudioRefusal(409, "not-undoable", "server.studio.refused.notUndoable");
       let notice = "";
       await family.run(viewer, change.undo, ({ notices = [] }) => {
         if (!changes.undone(id, by)) throw undone();
