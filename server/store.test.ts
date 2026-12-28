@@ -44,6 +44,16 @@ describe("Store", () => {
     expect(again.messagesFor(room.threadId).map((message) => message.text)).toEqual(["Q3 plan"]);
   });
 
+  it("a bot is made with what is connected to it, and one told nothing says nothing", () => {
+    const store = new Store(selection);
+    const bot = store.createBot({ connections: ["browser", "web", "web"] }), bare = store.createBot({});
+    expect(bot.connections).toEqual(["web", "browser"]);
+    expect(bare).not.toHaveProperty("connections");
+    const again = new Store(selection);
+    expect(again.bot(bot.id)?.connections).toEqual(["web", "browser"]);
+    expect(again.bot(bare.id)).not.toHaveProperty("connections");
+  });
+
   it("Ipê allocates within a batch and preserves existing identities and independent colours", () => {
     const store = new Store(selection);
     const chief = store.createBot({ color: "green" });

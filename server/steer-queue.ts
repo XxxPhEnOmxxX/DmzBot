@@ -257,6 +257,25 @@ export function appendQueuedMessages(store: Pick<SteerStore, "appendMessage" | "
   return true;
 }
 
+/** Takes out of a conversation's queue what `pick` wants, for it to go on elsewhere. */
+export function takeQueuedMessages<T>(botId: string, threadId: string, pick: (item: { sendId?: string; text: string }) => T | null): T[] {
+  const entry = queues.get(threadId);
+  if (entry?.botId !== botId) return [];
+  const taken: T[] = [], ids: string[] = [], items = entry.items.filter((item) => {
+    const wanted = pick(item);
+    if (wanted === null) return true;
+    taken.push(wanted);
+    ids.push(item.messageId);
+    return false;
+  });
+  if (!taken.length) return taken;
+  if (items.length) queues.set(threadId, { botId, items });
+  else queues.delete(threadId);
+  settleChatFollowups(ids, "cancelled");
+  changed();
+  return taken;
+}
+
 /** The conversation is over: nothing waits to be said in it. */
 export function dropQueuedMessages(threadId: string): void {
   const entry = queues.get(threadId);
