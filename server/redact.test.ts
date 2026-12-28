@@ -1,9 +1,16 @@
 // The exact shapes the drivers write (ACP `env: [{name,value}]` and claude's mcpServers object), so a shape change breaks the test, not the secret.
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { holdsCredential } from "../shared/redact.ts";
 import { addHeldSecretScrubber, HELD_SECRET_MASK, redactForLog, redactSecrets, redactTechnicalText, scrubHeldSecrets, setHeldSecretMates } from "./redact.ts";
+import { adminActivityFileFor, appendAdminAction, flushAdminActivity } from "./admin-activity.ts";
 import { baseBotId } from "./audience.ts";
+import { appendDecision, decisionFileFor, flushDecisionLog } from "./decision-log.ts";
+import { captureRecentLog } from "./recent-log.ts";
+import { userError } from "./user-errors.ts";
 import { HeldSecrets } from "./vault-store.ts";
 
 /** Synthetic signed addresses, by the names the signature goes under. */
@@ -209,6 +216,49 @@ describe("redactSecretsInText", () => {
       expect(redactSecretsInText(ordinary)).toBe(ordinary);
       expect(holdsCredential(ordinary)).toBe(false);
     }
+  });
+
+  // <bot id>:<35 characters>, assembled at runtime like the cases above. The service puts it in the path of every address.
+  const botToken = `${"123456789"}:${"AAHdqTcvCH1vGWJxfSe"}${"ofSAs0K5PALDsaw1"}`;
+  const botTokenIn: Array<[string, (token: string) => string]> = [
+    ["alone", (token) => `my bot is ${token}, thanks`],
+    ["in a call's address", (token) => `POST https://api.telegram.org/bot${token}/getMe failed`],
+    ["in a file's address", (token) => `GET https://api.telegram.org/file/bot${token}/voice/file_1.oga failed`],
+    ["with its colon encoded", (token) => `https://api.telegram.org/bot${token.replace(":", "%3A")}/getMe`],
+  ];
+  it.each(botTokenIn)("masks a Telegram bot token %s", (_where, text) => {
+    const input = text(botToken), out = redactSecretsInText(input);
+    expect(out).not.toContain(botToken.slice(10));
+    expect(out).toMatch(/«redacted \d+ chars»/);
+    expect(redactSecretsInText(out)).toBe(out);
+    expect(holdsCredential(input)).toBe(true);
+  });
+  it("leaves what only resembles a Telegram bot token", () => {
+    for (const ordinary of [`12345:${"a".repeat(35)}`, `123456789:${"a".repeat(32)}`, `123456789:${"a".repeat(40)}`, "at 1700000000: the backup of the server ended", "10.0.0.5:8080/bot123456789/getMe"]) {
+      expect(redactSecretsInText(ordinary)).toBe(ordinary);
+      expect(holdsCredential(ordinary)).toBe(false);
+    }
+  });
+  it.each(botTokenIn)("keeps a Telegram bot token %s out of the logs, an answered error and the records of who did what", async (_where, text) => {
+    const input = text(botToken), dir = mkdtempSync(join(tmpdir(), "dmz-redact-"));
+    try {
+      const target = { warn: (..._args: unknown[]) => {}, error: (..._args: unknown[]) => {} }, recent = captureRecentLog(target);
+      target.error(new Error(input));
+      appendDecision(dir, { source: "user", botId: "b", threadId: "t", summary: input } as unknown as Parameters<typeof appendDecision>[1]);
+      appendAdminAction(dir, { action: "config", after: { note: input } } as unknown as Parameters<typeof appendAdminAction>[1]);
+      await Promise.all([flushDecisionLog(dir), flushAdminActivity(dir)]);
+      const at = new Date(), kept = {
+        recent: recent().join("\n"),
+        protocol: flat(redactForLog({ params: { note: input } })),
+        error: flat(userError("serverError.model.pickAnother", { instance: input })),
+        decision: readFileSync(decisionFileFor(dir, at), "utf8"),
+        activity: readFileSync(adminActivityFileFor(dir, at), "utf8"),
+      };
+      for (const [where, line] of Object.entries(kept)) {
+        expect(line, where).not.toContain(botToken.slice(10));
+        expect(line, where).toMatch(/redacted|\[hidden\]/);
+      }
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
   it.each([

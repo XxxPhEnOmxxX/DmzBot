@@ -68,6 +68,17 @@ export function narrowRequest(person: string, until: (end: () => void) => void):
   until(() => { delete request.narrowed; });
 }
 
+/** The same outside a request, for as long as `work` takes: what it leaves running has them whole again. */
+export function asNarrowed<T>(person: string, work: () => T): T {
+  const context: { reads: boolean; route: string; narrowed?: string } = { reads: false, route: "messenger", narrowed: person };
+  const end = () => { delete context.narrowed; };
+  let result: T;
+  try { result = requests.run(context, work); }
+  catch (error) { end(); throw error; }
+  if (!(result instanceof Promise)) { end(); return result; }
+  return result.finally(end) as T;
+}
+
 /** Runs the server's own upkeep that a narrowed request set off (what a person's automations may do from now on), with
  * what people really hold. Never for what the turn itself asked for. */
 export function withWholeAuthority<T>(work: () => T): T {

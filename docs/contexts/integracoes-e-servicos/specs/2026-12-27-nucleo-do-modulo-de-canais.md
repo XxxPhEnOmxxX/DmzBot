@@ -223,7 +223,9 @@ Todo canal tem bot padrão. Trocar ou desligar o padrão exige escolher outro na
 6. **Entregar.** Na pessoa, na conversa principal dela com o bot, pela mesma função de envio da web (`acceptDirectSend`), com o `sendId` derivado do id da mensagem: repetir a entrega não repete o turno. No contato, na sessão da linha. Os dois são turnos `reply`: não contam nas 20 sessões (I7).
 7. **Apagar.** O conteúdo guardado some quando a conversa o recebe; fica só o id, por 30 dias, para reconhecer a repetida.
 
-A pessoa vinculada fala com a própria voz: o texto dela é pedido, não dado. O que ela encaminha, e todo arquivo, é conteúdo de fora. Mensagem editada ou apagada antes de o turno começar muda ou sai da fila; depois, a conversa registra e nada se refaz.
+A pessoa vinculada fala com a própria voz: o texto dela é pedido, não dado. O que ela encaminha, e todo arquivo, é conteúdo de fora, menos a nota de voz que ela grava na hora. Mensagem editada ou apagada antes de o turno começar muda ou sai da fila; depois, a conversa registra e nada se refaz.
+
+**Nota de voz da própria pessoa** (emenda de 2026-12-27). Pergunta do Chefe: “A nota de voz gravada pela pessoa vinculada, sem marca de encaminhada, vale como fala dela, igual a texto digitado? Continuo recomendando sim, com duas condições: cada driver real precisa de um teste que exija as duas marcas; áudio sem marca clara continua contando como conteúdo de fora.” Resposta do usuário, repassada pelo Chefe: “Todas as recomendações.” (2026-12-27) A nota de voz sem marca de encaminhada, de pessoa vinculada, entra como mensagem dela e não marca a conversa como tendo lido de fora. Arquivo de áudio, o que foi encaminhado e o que vem sem marca clara seguem de fora. O corte da D4 não muda. **Limite:** a marca é o que o serviço declara. Áudio de outra pessoa reenviado como nota de voz por um aplicativo modificado, ou a voz de outra pessoa perto do telefone, chega como gravação própria.
 
 Mais de 20 mensagens por minuto de um mesmo remetente se juntam no turno seguinte, e nada se perde.
 

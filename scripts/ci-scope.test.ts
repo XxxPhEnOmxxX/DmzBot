@@ -295,6 +295,16 @@ describe("CI outputs", () => {
       "server/skill-switch.test.ts",
       "server/spend.test.ts",
       "server/host/usage-cap-gate.test.ts",
+      "server/host/messenger-asks.test.ts",
+      "server/host/messenger-outage.test.ts",
+      "server/identity/unit-work.test.ts",
+      "server/messengers/core.guard.test.ts",
+      "server/messengers/operations.test.ts",
+      "server/messengers/outbox.test.ts",
+      "server/routes/studio.test.ts",
+      "server/studio/changes.test.ts",
+      "server/studio/impact.test.ts",
+      "server/studio/resource-operations.test.ts",
     ]);
     expect(out.vitest_matrix.include).toEqual([1, 2].map((shard) => ({
       os: "ubuntu-latest", part: `locale tests ${shard}/2`, shard, shards: 2,
