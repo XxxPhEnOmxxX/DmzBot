@@ -378,3 +378,14 @@ Com isso, as 16 linhas da matriz estão cobertas pelo Studio, com a linha 13 vis
 - **Com a retirada, sobre a main até #907:** typecheck, lint, i18n e contraste limpos; `src/` inteira, 1.354 arquivos em 20 lotes; 45 arquivos de `server/`, `shared/`, `scripts/` e `evals/` (textos trocados, goldens, Studio); 11 e2e de interface, com `automations-journey` e `published-apps`.
 - **Depois do #912:** typecheck, lint, i18n e 145 arquivos focados. Os e2e e a suíte inteira não se repetiram.
 - **Falhas que não são da retirada**, iguais na `origin/main` (`53afad3826`) sem a branch: `BotSettingsDialog.simple` (9), `ApprovalCard` (1, falta a palavra de `line_act`), `routes/studio` (1, espera `{}` e o desfazer devolve `undefined`), `server-word-contracts` (1, texto em inglês de `serverError.messengers.code`) e `pdf-viewer.dom` (só com `node_modules` em atalho). Levado ao Chefe; não corrigido aqui.
+
+## S16 — medição, DESIGN.md e fechamento
+
+### Linhas desenhadas só perto da tela (2026-12-28, aprovado pelo Chefe)
+
+- **Achado da medição:** arrastar com 1.200 nós custava três vezes o de 30, com menos cartões à vista. A causa principal é a ligação em uso, também o repasse e, em Ligações, todas: curvas tracejadas de dezenas de milhares de pixels, refeitas inteiras a cada quadro. A segunda são os ramos da árvore: o nó da tecla Tab, sempre desenhado, esticava a área "à vista" até quase todo o mapa. A animação do traço não pesa.
+- **Conserto:** `strokeNear` (`curves.ts`) corta a curva na região em volta da tela, e o tracejado guarda a fase; `aroundScreen` (`visible.ts`) dá a região, de 390 a 1.560 px além de cada borda, e só a troca quando a folga acaba. A região sai da tela, não dos nós: linha entre dois nós distantes que cruza a tela continua. Vale para árvore, ligações e repasses. Os SVG já eram `aria-hidden`; teclado, leitor de tela e movimento reduzido não mudam.
+- **CPU de todo o Chrome por quadro, ms, mesmo trajeto de 200 quadros, build de produção, carga de 38 a 48 em 16 núcleos (antes → depois, arrastar / zoom):** 30 nós, 47 → 49 / 45 → 44; 300, 63 → 45 / 58 → 53; 1.200, 133 → 48 / 99 → 58; Atividade com 1.200, 75 → 35 / 66 → 47; Ligações com 300, 164 → 48 / 98 → 58.
+- **Quadros por segundo na mesma carga, arrastar:** 300, 39 → 46; 1.200, 20 → 41. Os alvos (50 e 45) são de máquina livre: **não confirmados aqui**. Abrir ramo com 300, antes do conserto: mediana de 60 a 109 ms, dentro dos 200.
+- **Aparência:** 32 vistas comparadas pixel a pixel, antes e depois (três visões, duas aparências, RTL, chegando por arrasto). Traços no mesmo lugar, com até uns 2 px nas curvas longas, que o Chrome aproximava, e a fase do tracejado igual. Uma mudança para melhor: a área de um setor maior que a tela não some mais quando os cartões dele estão longe.
+- **Erro meu no caminho:** a primeira explicação (só os ramos da árvore) estava errada, e a primeira medição também: o trajeto dependia da velocidade. Refeita com trajeto fixo.

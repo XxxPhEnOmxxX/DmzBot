@@ -1814,7 +1814,8 @@ body {
   to { box-shadow: 0 0 0 14px color-mix(in oklab, var(--color-accent) 0%, transparent); }
 }
 @keyframes link-flow {
-  to { stroke-dashoffset: calc(-20px * var(--link-flow-scale, 1)); }
+  from { stroke-dashoffset: var(--link-flow-from, 0px); }
+  to { stroke-dashoffset: calc(var(--link-flow-from, 0px) - 20px * var(--link-flow-scale, 1)); }
 }
 @keyframes sent-border {
   0%, 25% { opacity: 1; }

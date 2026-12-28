@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Box } from "./camera";
-import { MARGIN, MAX_DRAWN, visibleKeys } from "./visible";
+import { aroundScreen, MARGIN, MAX_DRAWN, visibleKeys } from "./visible";
 
 const SCREEN = { width: 1000, height: 600 };
 const layout = (boxes: Record<string, Partial<Box>>) => ({ boxes: new Map(Object.entries(boxes).map(([key, box]) => [key, { x: 0, y: 0, width: 100, height: 40, ...box }])) });
@@ -53,5 +53,34 @@ describe("visibleKeys", () => {
 
   it("draws nothing on a screen with no size", () => {
     expect(visibleKeys(layout({ a: {} }), home, { width: 0, height: 0 })).toEqual([]);
+  });
+});
+
+describe("aroundScreen", () => {
+  const past = ({ x, y, width, height }: Box, view: { x: number; y: number; scale: number }) =>
+    [-(x * view.scale + view.x), -(y * view.scale + view.y), (x + width) * view.scale + view.x - SCREEN.width, (y + height) * view.scale + view.y - SCREEN.height];
+
+  it("keeps the margin past every edge while the map moves and zooms, and never much more", () => {
+    let last: Box | null = null, changes = 0;
+    for (let at = 0; at < 4000; at++) {
+      const view = { x: Math.sin(at / 90) * 5000, y: Math.cos(at / 70) * 9000, scale: 0.98 + Math.sin(at / 50) * 0.72 };
+      const next: Box = aroundScreen(view, SCREEN, last)!;
+      if (next !== last) changes++;
+      last = next;
+      const sides = past(next, view);
+      expect(Math.min(...sides)).toBeGreaterThanOrEqual(MARGIN - 0.01);
+      expect(Math.max(...sides)).toBeLessThanOrEqual(MARGIN * 4 + 0.01);
+    }
+    expect(changes).toBeLessThan(2000);
+  });
+
+  it("is the same one while the map moves a little, any way, so that nothing is drawn again", () => {
+    const first = aroundScreen({ x: 0, y: 0, scale: 1 }, SCREEN)!;
+    for (const [x, y, scale] of [[MARGIN - 1, 0, 1], [0, 1 - MARGIN, 1], [-20, 15, 1.1], [10, 10, 0.9]] as const) expect(aroundScreen({ x, y, scale }, SCREEN, first)).toBe(first);
+    expect(aroundScreen({ x: MARGIN + 1, y: 0, scale: 1 }, SCREEN, first)).not.toBe(first);
+  });
+
+  it("is nothing on a screen with no size", () => {
+    expect(aroundScreen(home, { width: 0, height: 0 })).toBeNull();
   });
 });

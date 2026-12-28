@@ -1,10 +1,10 @@
 import { memo, type CSSProperties } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { roomAround, touches } from "@/lib/studio/areas";
-import { curveBetween } from "@/lib/studio/curves";
+import { roomAround } from "@/lib/studio/areas";
+import { curveBetween, strokeNear } from "@/lib/studio/curves";
 import { enlargement, type Detail } from "@/lib/studio/detail";
-import { around, type Box, type StudioLayout } from "@/lib/studio/layout";
+import type { Box, StudioLayout } from "@/lib/studio/layout";
 import { linksInUse, workIn, type DrawnLink, type DrawnWork, type Handed } from "@/lib/studio/lines";
 import { placeNotes, type Curve } from "@/lib/studio/notes";
 import type { StudioTree } from "@/lib/studio/tree";
@@ -40,11 +40,11 @@ export function linkSentence(tree: StudioTree, { from, to, state }: StudioLink):
   return t("studio.link.sentence", { from: name(from), to: name(to), state: linkWord(state) });
 }
 
-/** The curve, and what of the map it takes: with both its ends, since it may go round by the outside of all the nodes. */
-function curveOf(tree: StudioTree, shown: StudioTree, { from, to }: Pick<DrawnLink, "from" | "to">, boxes: ReadonlyMap<string, Box>, detail: Detail, what: "link" | "work") {
-  const curve = curveBetween(tree, shown, from, to, boxes, detail, what), { x1, y1, x2, y2, c1, c2 } = curve.line;
-  const x = Math.min(x1, x2, c1, c2), y = Math.min(y1, y2);
-  return { ...curve, bounds: around([boxes.get(from)!, boxes.get(to)!, { x, y, width: Math.max(x1, x2, c1, c2) - x, height: Math.abs(y2 - y1) }]) };
+/** Its dashes start as far into the pattern as the length left out before it, so that they stay in place when another part of it is drawn. */
+function dashesFrom(pattern: string | undefined, before: number): { strokeDasharray?: string; strokeDashoffset?: number; style?: CSSProperties } {
+  if (pattern === undefined) return {};
+  const offset = before % pattern.split(" ").reduce((sum, dash) => sum + Number(dash), 0);
+  return { strokeDasharray: pattern, strokeDashoffset: offset, style: { "--link-flow-from": `${offset}px` } as CSSProperties };
 }
 
 /** What the note of a line says: how many it stands for, and in what state it is where the legend does not tell. */
@@ -60,6 +60,7 @@ export const StudioLines = memo(function StudioLines({ tree, shown, layout, seen
   /** The tree at this level. */
   shown: StudioTree;
   layout: StudioLayout;
+  /** Around the screen: what does not come near it is not drawn. */
   seen: Box;
   detail: Detail;
   links: readonly DrawnLink[];
@@ -75,21 +76,24 @@ export const StudioLines = memo(function StudioLines({ tree, shown, layout, seen
   const branches = { lit: [] as string[], plain: [] as string[], faded: [] as string[] };
   for (const { from, to } of edges) {
     const a = boxes.get(from)!, b = boxes.get(to)!, end = tree.nodes.get(to)!, left = end.side === "left";
-    if (!touches(around([a, b]), seen)) continue;
     const room = end.kind === "unit" ? roomAround(end, b) : 0;
-    const x1 = left ? a.x : a.x + a.width, y1 = a.y + a.height / 2, x2 = left ? b.x + b.width + room : b.x - room, y2 = b.y + b.height / 2, middle = (x1 + x2) / 2;
-    branches[way.has(to) ? "lit" : lit && !lit.has(to) ? "faded" : "plain"].push(`M${x1} ${y1}C${middle} ${y1} ${middle} ${y2} ${x2} ${y2}`);
+    const x1 = left ? a.x : a.x + a.width, y1 = a.y + a.height / 2, x2 = left ? b.x + b.width + room : b.x - room, y2 = b.y + b.height / 2;
+    const middle = (x1 + x2) / 2, stroke = strokeNear({ x1, y1, c1: middle, c2: middle, x2, y2 }, seen);
+    if (stroke) branches[way.has(to) ? "lit" : lit && !lit.has(to) ? "faded" : "plain"].push(stroke.d);
   }
-  const drawn = links.map((link) => ({ link, key: `${link.from}\n${link.to}`, faded: focus !== null && !link.inUse && !isOf(link, tree, focus), ...curveOf(tree, shown, link, boxes, detail, "link") })).filter(({ bounds }) => touches(bounds, seen));
-  const going = work.map((one) => ({ one, key: `${one.from}\n${one.to}`, faded: focus !== null && !isWorkOf(one, tree, focus), ...curveOf(tree, shown, one, boxes, detail, "work") })).filter(({ bounds }) => touches(bounds, seen));
+  const near = <T extends { from: string; to: string }>(one: T, what: "link" | "work", faded: boolean) => {
+    const curve = curveBetween(tree, shown, one.from, one.to, boxes, detail, what), stroke = strokeNear(curve.line, seen);
+    return stroke ? [{ one, key: `${one.from}\n${one.to}`, faded, ...curve, ...stroke }] : [];
+  };
+  const drawn = links.flatMap((link) => near(link, "link", focus !== null && !link.inUse && !isOf(link, tree, focus)));
+  const going = work.flatMap((one) => near(one, "work", focus !== null && !isWorkOf(one, tree, focus)));
   const noted = [
-    ...drawn.map(({ link, key, faded, line }) => ({ key, faded, line, says: noteOf(link, focus !== null && !faded, over.has(link)), of: "link", title: link.links.map((one) => linkSentence(tree, one)).join("\n") })),
+    ...drawn.map(({ one: link, key, faded, line }) => ({ key, faded, line, says: noteOf(link, focus !== null && !faded, over.has(link)), of: "link", title: link.links.map((one) => linkSentence(tree, one)).join("\n") })),
     ...going.map(({ one, key, faded, line }) => ({ key: `work\n${key}`, faded, line, says: [...(one.count > 1 ? [String(one.count)] : []), ...(one.queued ? [t(WORK.queued.word)] : [])], of: "work", title: undefined })),
   ].filter(({ says }) => says.length > 0);
   // Wide enough for the words, by eye: the text is not measured.
   const at = placeNotes(noted.map(({ line, says }) => ({ line, width: (22 + says.join(" ").length * 7.5) * larger, height: 24 * larger })), [...boxes.values()]);
   const head = 7 * larger, arrow = (x: number, y: number, out: number) => `M${x + head * out} ${y - head * 0.6}L${x} ${y}L${x + head * out} ${y + head * 0.6}`;
-  const curve = ({ x1, y1, c1, c2, x2, y2 }: Curve) => `M${x1} ${y1}C${c1} ${y1} ${c2} ${y2} ${x2} ${y2}`;
   const heads = ({ x1, y1, x2, y2 }: Curve, out1: number, out2: number, both: boolean) => arrow(x2, y2, out2) + (both ? arrow(x1, y1, out1) : "");
   const dashes = (pattern: string | undefined) => pattern?.split(" ").map((dash) => Number(dash) * larger).join(" ");
   return <>
@@ -97,19 +101,19 @@ export const StudioLines = memo(function StudioLines({ tree, shown, layout, seen
       <path d={branches.faded.join("")} className="stroke-hairline opacity-40" strokeWidth={1.5 * larger} />
       <path d={branches.plain.join("")} className="stroke-hairline" strokeWidth={1.5 * larger} />
       <path d={branches.lit.join("")} className="stroke-accent-text" strokeWidth={2 * larger} />
-      {drawn.map(({ link, key, faded, line, out1, out2 }) => {
-        const { dash, tone } = looksOf(link.state);
+      {drawn.map(({ one: link, key, faded, line, out1, out2, d, before }) => {
+        const { dash, tone } = looksOf(link.state), { style, ...dashed } = dashesFrom(dashes(link.inUse ? IN_USE : dash), before);
         return <g key={key} className={cn(tone, faded && "opacity-25")}>
-          <path data-studio-link={link.state} d={curve(line)} stroke="currentColor" strokeWidth={(link.inUse ? 3 : 2) * larger} strokeDasharray={dashes(link.inUse ? IN_USE : dash)}
-            className={link.inUse ? "animate-link-flow motion-reduce:animate-none" : undefined} style={link.inUse ? { "--link-flow-scale": larger } as CSSProperties : undefined} />
+          <path data-studio-link={link.state} d={d} stroke="currentColor" strokeWidth={(link.inUse ? 3 : 2) * larger} {...dashed}
+            className={link.inUse ? "animate-link-flow motion-reduce:animate-none" : undefined} style={link.inUse ? { ...style, "--link-flow-scale": larger } as CSSProperties : undefined} />
           <path d={heads(line, out1, out2, link.both)} stroke="currentColor" strokeWidth={2 * larger} strokeLinecap="round" />
         </g>;
       })}
-      {going.map(({ one: { queued, both }, key, faded, line, out1, out2 }) => {
-        const { gap, bead, tone } = workLooks(queued);
+      {going.map(({ one: { queued, both }, key, faded, line, out1, out2, d, before }) => {
+        const { gap, bead, tone } = workLooks(queued), { style, ...dashed } = dashesFrom(dashes(`0 ${gap}`), before);
         return <g key={key} className={cn(tone, faded && "opacity-25")}>
-          <path data-studio-work={queued ? "queued" : "running"} d={curve(line)} stroke="currentColor" strokeWidth={bead * larger} strokeLinecap="round" strokeDasharray={dashes(`0 ${gap}`)}
-            className={queued ? undefined : "animate-link-flow motion-reduce:animate-none"} style={queued ? undefined : { "--link-flow-scale": larger } as CSSProperties} />
+          <path data-studio-work={queued ? "queued" : "running"} d={d} stroke="currentColor" strokeWidth={bead * larger} strokeLinecap="round" {...dashed}
+            className={queued ? undefined : "animate-link-flow motion-reduce:animate-none"} style={queued ? undefined : { ...style, "--link-flow-scale": larger } as CSSProperties} />
           <path d={heads(line, out1, out2, both)} stroke="currentColor" strokeWidth={2 * larger} strokeLinecap="round" />
         </g>;
       })}

@@ -11,14 +11,14 @@ import type { Camera } from "@/lib/studio/camera";
 import { carried, createDetail, openedAt, sizeAt, treeAt, type Detail, type StudioLook } from "@/lib/studio/detail";
 import { acrossOf, destinationsOf, movingOf, stepOf } from "@/lib/studio/drag";
 import { focusOf, wayTo } from "@/lib/studio/focus";
-import { around, layoutTree, type Box, type StudioLayout } from "@/lib/studio/layout";
+import { layoutTree, type Box, type StudioLayout } from "@/lib/studio/layout";
 import { drawnLinks, drawnWork, linksInUse, type Handed } from "@/lib/studio/lines";
 import { shownBalloons, type Happening, type Happenings } from "@/lib/studio/happenings";
 import { useIdleGesture, type IdleTurn } from "@/lib/studio/idle";
 import type { OpenedChoice } from "@/lib/studio/opened";
 import { botsUnder, buildTree, FAMILY, isStructure, ITEM, WITHHELD, type StudioTree, type TreeNode } from "@/lib/studio/tree";
 import { placeInTree } from "@/lib/studio/keys";
-import { MAX_DRAWN } from "@/lib/studio/visible";
+import { aroundScreen, MAX_DRAWN } from "@/lib/studio/visible";
 import { BotNode, type BotShow } from "./BotNode";
 import { CompanyNode } from "./CompanyNode";
 import { FamilyNode, ItemNode, WithheldNode } from "./ItemNode";
@@ -77,17 +77,20 @@ const DrawnNode = memo(function DrawnNode({ onChoose, onRetry, state, item, from
   }
 });
 
-/** The units' areas, where something of the map is drawn. */
+/** The units' areas that come near the screen. */
 const Areas = memo(function Areas({ tree, layout, seen }: { tree: StudioTree; layout: StudioLayout; seen: Box }) {
   const areas = useMemo(() => areasOf(tree, layout), [tree, layout]);
   return areas.filter(({ box }) => touches(box, seen)).map(({ key, box }) => <div key={key} aria-hidden data-studio-area={key}
     className="pointer-events-none absolute bg-ink/[0.04]" style={{ left: box.x, top: box.y, width: box.width, height: box.height, borderRadius: layout.boxes.get(key)!.height * 0.3 }} />);
 });
 
-/** What is under the nodes, once there are any. */
-function Ground({ keys, ...lines }: Omit<Parameters<typeof StudioLines>[0], "seen"> & { keys: readonly string[] }) {
-  const { tree, layout } = lines;
-  const seen = useMemo(() => (keys.length ? around(keys.map((key) => layout.boxes.get(key)!)) : null), [keys, layout]);
+/** What is under the nodes. It goes by the screen, not by the nodes on it: a line may cross it between two that are not. */
+function Ground({ camera, ...lines }: Omit<Parameters<typeof StudioLines>[0], "seen"> & { camera: Camera }) {
+  const { tree, layout } = lines, last = useRef<Box | null>(null);
+  const seen = useSyncExternalStore(camera.subscribe, () => {
+    const size = camera.size();
+    return (last.current = size && aroundScreen(camera.get(), size, last.current));
+  });
   return seen && <><Areas tree={tree} layout={layout} seen={seen} /><StudioLines {...lines} seen={seen} /></>;
 }
 
@@ -211,7 +214,7 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
     onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) pointAt(event.target); }}>
     <div {...keyboard.props} className="size-full"><div {...dragging} onContextMenu={onContextMenu} className={cn("size-full", drag && "cursor-grabbing [&_*]:cursor-grabbing!")}><StudioCanvas camera={camera} layout={layout} kept={keyboard.stop} onBackgroundClick={onBackgroundClick}>
     {(keys) => <>
-      <Ground tree={whole} shown={tree} layout={layout} keys={keys} detail={detail} links={links} work={working} over={over} focus={looked?.id ?? null} lit={lit} way={way} />
+      <Ground tree={whole} shown={tree} layout={layout} camera={camera} detail={detail} links={links} work={working} over={over} focus={looked?.id ?? null} lit={lit} way={way} />
       <Life camera={camera} layout={layout} tree={tree} keys={keys} detail={detail} bots={bots} happenings={happenings}>
         {(balloons, turn) => keys.map((key) => {
           const node = tree.nodes.get(key)!, item = node.kind === ITEM ? items.get(node.id) : undefined;
