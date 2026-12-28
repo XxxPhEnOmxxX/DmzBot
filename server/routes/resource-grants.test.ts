@@ -38,6 +38,8 @@ async function serve(overrides: Partial<ResourceGrantRouteDeps> = {}) {
     personApps: () => ["notion"],
     appReleased: (botId, slug) => grants.granted(botId, appResource(slug)),
     bot: (id) => BOTS.find((bot) => bot.id === id) ?? null,
+    edits: () => false,
+    appAccounts: async () => ({}),
     group: (id) => id === "sales" || id === "support",
     cutTakesEffect: (name) => (name === "crm" ? "now" : "next-turn"),
     ...overrides,
@@ -142,6 +144,22 @@ describe("what one bot gets", () => {
     });
     const forB = (await get("/api/bots/b/resources")).body as { mcp: Array<{ name: string; on: boolean }> };
     expect(forB.mcp.map((server) => [server.name, server.on])).toEqual([["crm", true], ["erp", false], ["other", false]]);
+  });
+
+  it("tells who edits the bot, and only them, how it uses each app and in which accounts", async () => {
+    const scoped = { id: "a", name: "Alpha", connectorScopes: { apps: { gmail: "read" as const }, accounts: { gmail: ["ca_1", "ca_gone"] } } };
+    const appAccounts = async () => ({ gmail: [{ id: "ca_1", alias: "Shop" }, { id: "ca_2", alias: "Not this bot's" }], slack: [{ id: "ca_3" }] });
+    const apps = async (over: Partial<ResourceGrantRouteDeps>) => ((await (await serve({ bot: () => scoped, appAccounts, ...over })).get("/api/bots/a/resources")).body as { apps: unknown[] }).apps;
+    expect(await apps({ edits: () => true })).toEqual([
+      { slug: "gmail", released: false, on: true, level: "read", accounts: [{ id: "ca_1", name: "Shop" }, { id: "ca_gone" }] },
+      { slug: "slack", released: false, on: false },
+    ]);
+    expect(await apps({ edits: () => false })).toEqual([{ slug: "gmail", released: false }, { slug: "slack", released: false }]);
+    // A list of accounts that could not be read takes the names away, never the rest.
+    expect(await apps({ edits: () => true, appAccounts: () => Promise.reject(new Error("down")) })).toEqual([
+      { slug: "gmail", released: false, on: true, level: "read", accounts: [{ id: "ca_1" }, { id: "ca_gone" }] },
+      { slug: "slack", released: false, on: false },
+    ]);
   });
 
   it("answers 404 for a bot that is not there", async () => {
