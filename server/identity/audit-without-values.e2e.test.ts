@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
+import { personKeyOf } from "../person-key.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
 type Any = Record<string, any>;
@@ -24,10 +25,11 @@ beforeAll(async () => {
   await ok(owner, "PUT", `/api/bots/${bot}/access`, { everyone: "chat", people: {} });
   await ok(owner, "PATCH", `/api/bots/${bot}`, { cwd: folder, alwaysAllow: ["Bash:MARCA-COMANDO"], toolScope: { deny: ["mcp:marca-escopo:send"] }, connectorTools: { gmail: { tools: ["GMAIL_MARCA"] } }, networkAllow: ["marca.example"] });
   // Who reaches it, who answers for it and where it is.
-  heir = (await ok(server.cookieFor([]), "GET", "/api/identity/me")).person.id;
+  const person = (await ok(server.cookieFor([]), "GET", "/api/identity/me")).person.id;
+  heir = personKeyOf(person);
   await ok(owner, "PUT", `/api/bots/${bot}/access`, { everyone: "chat", people: { [heir]: "edit" } });
   const { unit } = await ok(owner, "POST", "/api/org/units", { name: "Compras" });
-  await ok(owner, "PUT", `/api/org/units/${unit.id}/people/${heir}`, { role: "responsible" });
+  await ok(owner, "PUT", `/api/org/units/${unit.id}/people/${person}`, { role: "responsible" });
   await ok(owner, "PUT", `/api/bots/${bot}/unit`, { unitId: unit.id });
   await ok(owner, "PATCH", "/api/config", { features: { browser: false } });
 }, 120_000);
