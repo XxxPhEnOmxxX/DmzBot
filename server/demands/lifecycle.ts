@@ -466,6 +466,15 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
         for (const id of ids) { const demand = demands.get(id); if (demand && isFollowed(demand.status)) change(demand, spaced(demand, afterTurn(demand, { kind: "asked" }, now())), "asked", SERVER); }
       });
     },
+    /** Whether the person may be reminded of this execution, which waits for them and keeps its demand from waking: the
+     * reminder is then its next question (host/ask-cards.ts). Work with no demand is always reminded of. */
+    reminds(run: string): boolean {
+      const asked = demands.demandsOfRun(run).filter(({ status, owes, person, owner }) => isFollowed(status) && owes === "person" && person !== null && owner !== null);
+      const left = asked.filter((demand) => demand.asked < (deps.followUps?.(demand.owner!) ?? USUAL_FOLLOW_UPS).max);
+      if (asked.length && !left.length) return false;
+      attempt("remind", () => { for (const demand of left) change(demand, spaced(demand, { asked: demand.asked + 1, askedAt: now(), nextCheckAt: now() }), "asked", SERVER); });
+      return true;
+    },
     /** The yes or the no came: the bot goes on now, with it or without. */
     authorized(ids: readonly string[], person: string): void {
       attempt("authorize", () => {

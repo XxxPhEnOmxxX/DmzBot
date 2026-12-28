@@ -89,7 +89,9 @@ export function createCheckBackToolRoutes(deps: CheckBackToolDeps): RouteHandler
 }
 
 export interface CheckBackRoutesDeps {
-  checkBacks: Pick<CheckBacks, "get" | "cancel">;
+  checkBacks: Pick<CheckBacks, "get"> & { cancel(id: string, by: string | null): ReturnType<CheckBacks["cancel"]> };
+  /** The person who asks, as the people of this server know them. */
+  person?(auth: RequestAuth): string | null;
   sees(auth: RequestAuth, threadId: string): boolean;
   /** Why this person may not act on the line; the same rule as answering a card in that chat. */
   refusal(auth: RequestAuth, threadId: string, messageId: string): string | null;
@@ -105,7 +107,7 @@ export function createCheckBackRoutes(deps: CheckBackRoutesDeps): RouteHandler {
     if (!record || !deps.sees(auth, record.threadId)) return json(res, 404, { error: "That check-back already ran or was cancelled." });
     const refused = deps.refusal(auth, record.threadId, record.lineMessageId ?? record.id);
     if (refused) return json(res, 403, refusalText(refused));
-    if (!deps.checkBacks.cancel(record.id)) return json(res, 409, { error: "That check-back already started." });
+    if (!deps.checkBacks.cancel(record.id, deps.person?.(auth) ?? null)) return json(res, 409, { error: "That check-back already started." });
     return json(res, 200, { ok: true });
   };
 }

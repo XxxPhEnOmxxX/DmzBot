@@ -9,13 +9,15 @@ import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { freePortBlock } from "./testing/ports.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
+import { hostTimeout } from "./testing/host-timeout.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
 import { fixtureApi, serverModeEnvironment, type FixtureApi } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
-describe("surface pin provenance against the real server", () => {
+// A test starts the server up to three times, and each start may take long on a busy machine.
+describe("surface pin provenance against the real server", { timeout: hostTimeout(240_000) }, () => {
   let home = "";
   let data = "";
   let ui = "";
@@ -88,10 +90,13 @@ describe("surface pin provenance against the real server", () => {
     child = proc;
     proc.stdout!.on("data", chunk => { output += chunk; });
     proc.stderr!.on("data", chunk => { output += chunk; });
-    await until(async () => {
+    const started = Date.now();
+    for (;;) {
       if (proc.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
-      try { return (await fetch(base + "/api/health")).ok; } catch { return false; }
-    }, Boolean);
+      if (await fetch(base + "/api/health").then(({ ok }) => ok, () => false)) break;
+      if (Date.now() - started > hostTimeout(60_000)) throw new Error(`the server did not answer in ${Date.now() - started} ms:\n${output}`);
+      await new Promise(resolve => setTimeout(resolve, 40));
+    }
     owner ??= seedOwner(data, base);
     ownerApi = fixtureApi(base, { cookie: owner.auth.cookie });
   }
@@ -235,7 +240,7 @@ describe("surface pin provenance against the real server", () => {
     expect(savedTask(bot.id, task.threadId)?.surface).toBe("cloud");
     await apiOk("DELETE", `/api/bots/${bot.id}`);
     await stop();
-  }, 60_000);
+  });
 
   it("mounts the built-in browser in a person's thread and in a thread a teammate opened", async () => {
     await start(true);
@@ -265,7 +270,7 @@ describe("surface pin provenance against the real server", () => {
     expect(teammate.browser).toBeDefined();
     expect(teammate.computer).toBeUndefined();
     await stop();
-  }, 60_000);
+  });
 
   it("keeps a person's pin when Works on changes under it", async () => {
     await start();
@@ -392,5 +397,5 @@ describe("surface pin provenance against the real server", () => {
     await idle(tester.id, workThread);
     await idle(asker.id, own.threadId);
     await stop();
-  }, 60_000);
+  });
 });

@@ -93,6 +93,8 @@ it("leaves a skill confirmed on a card, and a setting changed by asking, to the 
   const answered = await server.answer("POST", `/api/bots/${bot.id}/respond`, owner, {}, { threadId: at.threadId, requestId: card.requestId, behavior: "allow", reviewedSha256: card.skillRequest!.sha256 });
   expect(answered.status, JSON.stringify(answered.body)).toBe(200);
   await settle(at);
+  // The yes wakes the bot to go on, and that turn writes the same dump: it has to be there before the next one.
+  await vi.waitFor(() => expect(readFileSync(server.dumpPath, "utf8")).toContain("was approved and applied"), { timeout: 30_000, interval: 50 });
 
   const full = await turn();
   const set = await call(full, "app-settings", { action: "set", id: "bots.skillReview", value: { enabled: false } });

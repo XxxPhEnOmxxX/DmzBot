@@ -142,6 +142,10 @@ Os quatro são recortes: cada um só tira. A permissão da ligação vale mais q
 
 **O que nasce como.** No canal da organização, nada. Ao dar uma permissão, só “ordem” vem marcada. No canal pessoal, as permissões já vêm (Q40), com “ordem” e “o próprio bot” marcados; automação, quando o dono ligar uma. Uma ligação que já existe com a permissão e sem regra vale como “só ordem”.
 
+**Limite por dia (2026-12-28, aceito pelo Chefe).** Conta só pessoas de fora: contar também avisos a usuários calaria um aviso à empresa toda. O padrão é 20 e quem administra o muda, de 1 a 1.000. **O número é nosso, sem fonte:** nenhum serviço publica um valor seguro.
+
+**Uma regra por ligação (2026-12-28, aceito pelo Chefe).** O texto acima também pode ser lido como uma regra para cada permissão, por exemplo automação que avisa usuários mas não escreve a contatos. Ficou uma só, porque esse caso já tem trava própria: automação só escreve a contato com a autorização dada na web pelo responsável (U2). Duas regras dariam mais uma escolha a errar na mesma tela.
+
 **Ampliar a regra mostra o risco antes de salvar:** quem recebe pode denunciar, e a denúncia derruba o número de todos os bots daquele canal.
 
 ### 2. Três caminhos, três regras

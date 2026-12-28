@@ -66,6 +66,30 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-bot-que-escreve-pr
 - Ruling: o portão lê o caminho de `starts`, pela linha da fila. Sem registro, não sai.
 - Ruling: turno de contato não inicia nada, como no plano; a spec o admite no assunto dele. Despertado por uma demanda na conversa do contato, vale como o próprio bot. O P9 decide se amplia.
 - Ruling: turno despertado é sempre “o próprio bot”, mesmo que a demanda seja de uma pessoa ou de uma automação, que vão junto na origem. O envio marcado e já aprovado (“amanhã às 9h”) é do P7, que o cumpre pelo registro do sim, e não pela origem do turno.
-- Limite, para o P6 e o P7: depois de reiniciar o servidor, um trabalho repassado por um **webhook** pode voltar como pedido do autor dele, porque só a rotina é guardada com o trabalho (`turn-actor.ts`). A origem sairia “ordem”. Lido no código, não reproduzido. A contato, o sim da pessoa ainda segura; o aviso a usuário precisa tratar disso antes de ligar a origem.
+- **Corrigido em 2026-12-28.** O P4 dizia que trabalho repassado por um webhook podia voltar de uma reinicialização como pedido do autor dele. Não volta: quem pediu só é guardado com o trabalho quando o turno não é de automação (`asker`, em `index.ts`, e `requester`, em `acting-person.ts`). O trabalho fica sem dono, e não inicia nada. Provado em `server/host/handed-work-restart.test.ts`, com as peças reais e a ligação copiada do `index.ts`; sem essa guarda, o teste reprova. Efeito que fica: depois de reiniciar, esse trabalho perde a automação de que veio, e com ela a autorização. O de rotina não perde.
 - `createStartOrigin` e `permits` não estão ligados a nada. Quem os liga é o P6 e o P7.
 - 29 proteções retiradas uma a uma. Sete sobreviveram à primeira rodada: duas eram redundantes e saíram, e cinco ganharam teste.
+
+## P5
+
+- Ruling: o dia da ligação são as últimas 24 horas, e não o dia do calendário. Conta pessoas distintas, incluídas as que ainda esperam na fila. Pelo calendário, sairiam 40 em poucas horas em volta da meia-noite.
+- Ruling: o que pode sair em até 24 horas espera na fila; acima disso é recusado, com a hora em que caberia. Na saída o limite é conferido de novo, com a regra daquele momento.
+- Ruling: conta para “sem resposta” o que chegou, o que pode ter chegado e o que chegou em parte. O que o serviço recusou por inteiro não conta.
+- Ruling: resposta é qualquer mensagem da pessoa, também em grupo. Vale o relógio do serviço ou o nosso, o mais novo.
+- Ruling: `sameTextOf` não recebe idioma, ao contrário do plano. As saudações em português e inglês são retiradas sempre: o bot pode escrever numa língua que não é a do servidor. Outra palavra faz outro texto, e isso não é visto. Arquivos sem texto contam como iguais entre si.
+- Ruling: horário (8h às 20h, na hora do servidor) não vale para a ordem de uma pessoa nem para aviso a usuário. O silêncio do usuário é do P6.
+- Ruling: envio de que uma parte já saiu vai até o fim, sem parar no horário nem no limite.
+- `createStartLimits` está no portão e segura a fila. `createStarts`, que inicia, só tem testes: quem o liga ao servidor é o P6, que precisa dizer também quem edita ou opera o bot (`keeps`).
+- Pela web, ainda sem tela: `resume_link_starts` solta a ligação parada por texto igual, e `release_starts` solta os inícios depois de um backup. As duas passam por confirmação. `GET /api/messengers` diz quantos foram iniciados no dia e o que está parado. A web não tem tela de canais.
+- **Sem passo no plano:** a lista de inícios por canal, prevista na spec. Precisa de um passo, com a tela de canais.
+- Provas por retirada: 42. Nove sobreviveram à primeira rodada. Uma era condição morta e saiu, com o código; oito ganharam teste, e com ele reprovam.
+
+### Achado: trabalho repassado por webhook perde a autorização ao reiniciar
+
+Provado num servidor inteiro com motor falso (`server/handed-work-restart.e2e.test.ts`), marcado como comportamento atual. Um webhook autorizado repassa trabalho a outro bot, e o servidor reinicia no meio. A mesma ação, aceita antes (201), passa a ser recusada (403). O trabalho de uma rotina continua com a autorização.
+
+**O que a pessoa vê:** uma linha na conversa do segundo bot. O repasse aparece como concluído, e quem responde pela automação não recebe aviso.
+
+**Quando:** sempre que o primeiro bot já encerrou o turno, que é o comum. Com os dois turnos cortados na queda, depende de qual volta antes: se for o primeiro bot, o trabalho recupera a autorização.
+
+**Causa:** só a rotina de origem fica guardada com o trabalho. Evento de aplicativo e canal de evento também voltam sem dono; isso foi provado só com as peças (`server/host/handed-work-restart.test.ts`). O Chefe decidiu que é defeito e que se corrige à parte, na 2026-12-28-08.
