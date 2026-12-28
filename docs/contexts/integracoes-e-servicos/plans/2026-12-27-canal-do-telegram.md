@@ -109,6 +109,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 
 ### P8 — Registro, textos e ponta a ponta
 
+- **Adiantado em 2026-12-28 (pedido do Chefe):** textos em português e inglês, e `server/messenger-telegram.e2e.test.ts` com os três exemplos, um contato de fora, as quedas, a parada normal e a varredura. A conexão entra só no servidor do teste (`server/messengers/testing/telegram-hooks.mjs`); o registro não mudou, porque o plano não prevê chave desligada e a trava das partes da 84 continua. **Falta:** registro; conectar, convidar e a regra do canal pessoal pelas rotas do servidor, que a 84 liga no P10; bloqueio e transferência; convite vencido; modal no Chrome.
 - **Antes de começar:** conferir na `main` o P8, P10, P11, P12 e P15 da 84 e o modal da 87. Faltando algum, parar e avisar o Chefe.
 - **Arquivos:** `server/messengers/registry.ts`; `src/locales/*`; novo `server/messenger-telegram.e2e.test.ts`.
 - **Costura do teste:** o servidor de teste troca só o `fetch` da conexão pelo falso, por injeção na montagem. Não há variável de ambiente que mude o destino em produção.
