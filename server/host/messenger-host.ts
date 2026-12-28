@@ -1,6 +1,7 @@
 // The messengers of the server put together (ADR 0035): the registry and the links in identity.db, what waits in
 // messengers.db, the connections, the way in and the only way out. Without a readable messengers.db the module stays
 // shut, says why, and the rest of the server works.
+import type { RequestAuth } from "../request-auth.ts";
 import type { OutsideSource } from "../turn-taint.ts";
 import { basename } from "node:path";
 

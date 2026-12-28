@@ -216,3 +216,20 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - Turno com palavras de duas pessoas, ou com linha que não veio do mensageiro, não é de ninguém: nada das conexões marcadas.
 - O fim do que esperou um "sim" volta ao grupo num turno sem dono, que não pode chamar nada.
 - Achado: a definição da ferramenta trazia as dicas em `annotations` e era lida crua; leitura surgida depois da marcação contaria como ação. Corrigido com `hintsOf` (mcp-probe.ts), com teste.
+
+### Fatias 4b e 5: cerca, ligação e prova no servidor (2026-12-28)
+
+- Cerca do turno (`messenger-group-fence.ts`): ferramentas e partes do pedido por lista fechada; linha de contato que não se lê conta como grupo; pedido do motor é recusado na hora.
+- Ruling: o Telegram declara grupos por padrão, como o Chefe decidiu para o P6. Nada muda para quem não ativa um grupo.
+- Ruling: conexão marcada vai sempre pela conexão do próprio bot, e a lista da marcação sai do mesmo caminho da chamada. Custo se errado: uma conexão pessoal exposta.
+- Ruling: a pergunta fora do grupo só vai à conversa direta que é daquele bot; se outro bot a tem, vai à web, com aviso. Custo: a pessoa precisa abrir a web.
+- Ruling: a memória comum entra no grupo (spec, seção 6), sem o aviso da pasta compartilhada: ali não há arquivo, e o caminho do servidor não interessa a quem é de fora.
+- Aceito: o Telegram data em segundos, então a mensagem escrita no mesmo segundo da ativação conta como anterior e não é lida.
+- Aceito: com dois bots no grupo, uma resposta do outro depois da chamada pode impedir a retomada de uma resposta após reinício (`saidSince`). Custo: a pessoa chama de novo.
+- Uso: o turno é cobrado como o de contato, do responsável, e não de quem chamou.
+- Achado na prova: a resposta ao cartão pelo chat não dizia quem respondeu (`index.ts`, `passAnswered`); os tipos o pegaram. Corrigido.
+- Achado na prova: o motor falso lia `--tools ""` como todas as ferramentas; o verdadeiro lê como nenhuma. Corrigido no falso.
+- Dívida da exec-82a paga em `messenger-transfer.e2e.test.ts`. Passar adiante encerra a sessão de quem passa, então “já aberta” só acontece quando o bot deixa de atender por um tempo e a conversa vai ao padrão do canal.
+- **Fica para o P7:** tratar as notícias `left`, `moved` e `group` (`who.groupIs` ainda não tem quem chame).
+- **Quem ligar `createStartOrigin` (97)** passa `inGroup: groupFence.holds`.
+- Mutantes: 34 nas quatro peças (cerca, turnos, chamadas guardadas, pedidos). Sobram vivos os redundantes: leitura das dicas (equivalente), memória só de turnos de grupo, a conferência da conversa do cartão (coberta por `lineOf`), a marca de bloco na resposta e, em `asks`, o lugar do pedido (coberto em `turns`).

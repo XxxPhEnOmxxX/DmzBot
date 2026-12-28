@@ -62,6 +62,14 @@ describe("the yes of who asked in a group", () => {
     expect(box.asks.resolve("ana", "ana-sales", id, true, "web"), "it was answered").toBe("over");
   });
 
+  it("shows no key that is among the values", async () => {
+    const box = fixture(), key = ["sk-ant-", "api03-", "a1B2".repeat(12)].join("");
+    box.ask({ args: { note: key } });
+    await box.settle();
+    expect(box.card()!.subtitle).toContain("note");
+    expect(box.card()!.subtitle).not.toContain(key);
+  });
+
   it("may be a no", async () => {
     const box = fixture(), ended = box.ask();
     await box.settle();

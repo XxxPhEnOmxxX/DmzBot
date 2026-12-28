@@ -29,7 +29,7 @@ describe("a conversation held as a group's", () => {
   it("is given its tools and the parts of the prompt by a closed list, with nothing of the person nor of other work", () => {
     expect([...GROUP_TOOLS].sort()).toEqual(["agents", "hooks"]);
     for (const part of ["user-profile", "recent", "files", "shell", "computer", "browser", "composio", "mcp", "email", "data", "active-routines", "lines-now", "outstanding", "routine", "team-roster"]) expect(GROUP_PARTS.has(part), part).toBe(false);
-    for (const part of ["memory", "skills", "coordination"]) expect(GROUP_PARTS.has(part), part).toBe(true);
+    expect([...GROUP_PARTS].sort()).toEqual(["coordination", "memory", "memory-rules", "playbooks", "section-context", "skills", "team-memory"]);
     expect(BOT_API_PARTS.has("memory")).toBe(true);
   });
 

@@ -14,14 +14,14 @@ import { createGroupTurns } from "./messenger-group-turns.ts";
 const PLANTED = "PLANTED-4471", TURN = { botId: "sales", threadId: "line", generation: "g1" };
 function fixture(mark: GroupTool["mark"] = "act") {
   const said: Record<string, Message[]> = {}, sent: DirectSendInput[] = [], decided: object[] = [], told: { to: string; title: string; text: string }[] = [], kept: Record<string, GroupCaller> = {
-    ana: { conversation: "g", reach: { person: "ana" }, quotes: "m1" }, bia: { conversation: "g", reach: { person: "bia" } }, eve: { conversation: "g", reach: { outsider: true } }, own: { conversation: "g", reach: { nobody: true } },
+    ana: { conversation: "g", reach: { person: "ana" }, quotes: "m1" }, bia: { conversation: "g", reach: { person: "bia" } }, eve: { conversation: "g", reach: { outsider: true } }, away: { conversation: "g2", reach: { person: "ana" } }, own: { conversation: "g", reach: { nobody: true } },
   };
-  const now = { may: new Set(["ana", "bia"]), active: true, direct: "d1" as string | null, saved: {} as Record<string, ToolClass>, listed: true };
+  const now = { may: new Set(["ana", "bia"]), active: true, direct: "d1" as string | null, saved: {} as Record<string, ToolClass>, listed: true, bots: ["sales"] };
   const calls: string[] = [];
   const turns = createGroupTurns({
     callers: { of: (key) => kept[key] ?? null, keep: (key, caller) => { kept[key] = caller; } },
     groupOf: (thread) => (thread === "line" ? "g" : null), of: (thread) => (thread === "line" ? { channel: "c", bot: "sales" } : null), nameOf: () => "Vendas", channelName: () => "Office",
-    groups: { standing: () => ({ is: now.active ? "active" : "stopped", mode: "called", bots: ["sales"], readsSince: 1 }) as never, group: () => ({ tools: [{ bot: "sales", connection: "crm", mark, reads: ["find"] }, { bot: "other", connection: "mail", mark: "read-act", reads: ["inbox"] }] }) as never },
+    groups: { standing: () => ({ is: now.active ? "active" : "stopped", mode: "called", bots: now.bots, readsSince: 1 }) as never, group: () => ({ tools: [{ bot: "sales", connection: "crm", mark, reads: ["find"] }, { bot: "other", connection: "mail", mark: "read-act", reads: ["inbox"] }] }) as never },
     mayUse: (_channel, person) => now.may.has(person), directIn: (_channel, _bot, person) => (person === "ana" ? now.direct : null),
     bot: () => ({ id: "sales", name: "Sales" }) as never, connects: () => true, savedClass: (_connection, tool) => now.saved[tool],
     open: async () => (now.listed ? { ok: true, server: { label: "CRM", tools: async () => [{ name: "find", description: "Finds", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }, { name: "later", annotations: { readOnlyHint: true } }, { name: "save_order", description: "Saves" }], call: async (tool) => { calls.push(tool); return { ok: true, body: { content: [{ type: "text", text: PLANTED }] } }; } } } : { ok: false, reason: "not-connected", label: PLANTED }),
@@ -45,6 +45,10 @@ describe("whose a turn of a group is", () => {
     expect(turns.reachOf(TURN)).toEqual({ outsider: true });
     now.may.add("ana"); now.active = false;
     expect(turns.reachOf(TURN)).toBeNull();
+    now.active = true; now.bots = ["other"];
+    expect(turns.reachOf(TURN), "a bot that answers there no more").toBeNull();
+    now.bots = ["sales", "other"];
+    expect(turns.reachOf({ ...TURN, botId: "other" }), "nor one whose line this is not").toBeNull();
   });
 
   it("is nobody's when two people's words are in it, or none, or what it began with is not known", () => {
@@ -53,6 +57,7 @@ describe("whose a turn of a group is", () => {
     expect([of("ana", "bia"), of("ana", "eve"), of("eve"), of("ana", "web")]).toEqual(Array(4).fill({ outsider: true }));
     expect([of(), of("own")]).toEqual([{ nobody: true }, { nobody: true }]);
     expect(of("lost")).toEqual({ outsider: true });
+    expect(of("away"), "what they called in another group").toEqual({ outsider: true });
     expect(turns.reachOf({ ...TURN, generation: "never began" })).toBeNull();
     expect(turns.reachOf({ ...TURN, threadId: "elsewhere" })).toBeNull();
   });
