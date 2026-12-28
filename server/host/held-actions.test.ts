@@ -7,7 +7,7 @@ import { createHeldActions, describesCall, freeSavedLogin, HELD_ROUTES } from ".
 
 type Row = { id: string; card?: Record<string, any> };
 
-function setup({ holds = true, ownLook = false, outbound, unattended = false, room = "room-own", savedLoginFree = false }: { savedLoginFree?: boolean; room?: string | null; holds?: boolean; ownLook?: boolean; outbound?: { policy: "ask" | "allow" }; unattended?: boolean } = {}) {
+function setup({ holds = true, ownLook = false, outbound, unattended = false, room = "room-own", savedLoginFree = false, messengerTurn }: { messengerTurn?: boolean; savedLoginFree?: boolean; room?: string | null; holds?: boolean; ownLook?: boolean; outbound?: { policy: "ask" | "allow" }; unattended?: boolean } = {}) {
   const rows: Row[] = [];
   const told: Array<{ threadId: string; messageId: string; text: string }> = [];
   let actor: string | null = "ana";
@@ -18,6 +18,7 @@ function setup({ holds = true, ownLook = false, outbound, unattended = false, ro
       patchMessage: (_threadId, id, patch) => { Object.assign(rows.find((row) => row.id === id)!, patch); return null as never; },
     },
     holds: () => holds,
+    ...(messengerTurn === undefined ? {} : { messengerTurn: () => messengerTurn }),
     ownLook: () => ownLook,
     savedLoginFree: () => savedLoginFree,
     savedToolClass: (_server, tool) => (tool === "purge" ? "delete" : tool === "wipe" ? "read" : undefined),
@@ -128,6 +129,19 @@ describe("held actions", () => {
     expect(own.filter(describesDoor)).toEqual([]);
     expect(index).toContain('method === "POST" && describesCall(path) ? heldActions.check(');
     expect(index).toContain('method === "POST" && describesDoor(path) ? mandateGate.route(');
+  });
+
+  it("lets the turn that answers a messenger pass on that very conversation, and holds every other call of that tool", () => {
+    const messenger = "/api/internal/messenger", pass = { action: "transfer", to: "Stock" }, stop = { action: "stop_messages" };
+    const answering = setup({ messengerTurn: true });
+    expect([answering.call(pass, messenger), answering.rows]).toEqual([null, []]);
+    // It holds in every channel of the company on that service, not only here.
+    expect(answering.call(stop, messenger)).toMatch(/needs the person's yes/);
+    expect(answering.card().subtitle).toContain("stop_messages");
+    for (const messengerTurn of [false, undefined]) for (const body of [pass, stop, {}, { action: "other" }]) {
+      expect(setup({ messengerTurn }).call(body, messenger), JSON.stringify([messengerTurn, body])).toMatch(/needs the person's yes/);
+    }
+    expect(setup({ holds: false, messengerTurn: false }).call(stop, messenger)).toBeNull();
   });
 
   it("names every internal route a turn can POST to", () => {
