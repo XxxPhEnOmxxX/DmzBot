@@ -4,6 +4,7 @@ import type { BeginTurnRequest, Coordinator, CoordinatorHost, CoordinatorOptions
 import { eventOrigin, OUTSIDE_EVENT, type WorkOrigin } from "./peer-provenance.ts";
 import { composeEnvelope, composeQuestion, composeReport, composeResume, composeRootTurn, continuationLine, envelopeNote } from "./runtime/envelope.ts";
 import type { DemandLifecycle } from "./demands/lifecycle.ts";
+import { CLOSED_KEPT_MS } from "./demands/store.ts";
 import { handoffLimits } from "./runtime/handoff-limits.ts";
 import { Runtime } from "./runtime/runtime.ts";
 import { importLegacyDelegations, importLegacyHandoffs, type LegacyThreadResolver } from "./runtime/import-legacy.ts";
@@ -679,7 +680,7 @@ export class RuntimeCoordinator implements Coordinator {
     this.prunedAt = now;
     try {
       const removed = this.runtime.prune(now - PRUNE_AFTER_MS);
-      this.demands?.demands.prune(now - PRUNE_AFTER_MS);
+      this.demands?.demands.prune(now - CLOSED_KEPT_MS);
       if (removed > 0) this.log(`pruned ${removed} assignment rows of trees that finished more than 30 days ago`);
     } catch (error) {
       this.log(`prune failed: ${String(error)}`);
