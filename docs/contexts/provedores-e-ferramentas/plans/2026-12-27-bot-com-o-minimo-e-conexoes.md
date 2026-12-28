@@ -1,6 +1,6 @@
 # Plano — Bot nasce com o mínimo e ganha capacidades por conexão (2026-12-27-89)
 
-**Aprovado pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), no que não aguarda o usuário.** [Spec](../specs/2026-12-27-bot-com-o-minimo-e-conexoes.md), aprovada por ele em 2026-12-28, salvo P1, P5, P7, P8 e P9, que aguardam o usuário · [registro](../../../changes/registro/2026-12-27-89.md) · [ledger](../../../../.superpowers/sdd/2026-12-27-89-bot-com-o-minimo/ledger.md).
+**Aprovado pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** O usuário decidiu P1, P5, P7, P8 e P9 no mesmo dia, como recomendadas, e nenhum passo espera mais por elas. [Spec](../specs/2026-12-27-bot-com-o-minimo-e-conexoes.md), aprovada · [registro](../../../changes/registro/2026-12-27-89.md) · [ledger](../../../../.superpowers/sdd/2026-12-27-89-bot-com-o-minimo/ledger.md).
 
 **Objetivo:** o bot tem só o mínimo e o que alguém conectou, e diz o que falta.
 
@@ -31,31 +31,31 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 
 ## Passos
 
-| Passo | Em uma linha | Depende | Usuário | Marcas |
-| --- | --- | --- | --- | --- |
-| **Entrega A, base sem efeito** | | | | |
-| T1 | Codex sem terminal: corte e prova | — | conta real do Codex | — |
-| T2 | Medida de base: bytes, custo e latência | — | — | — |
-| T3 | Campo, ADR, ajudante dos testes e censo | — | — | — |
-| T4 | Função única, catraca e ensaio da virada | T3 | — | idx |
-| T5 | Cópia, `neverWiderThan`, auditoria e recorte | T3; piso do gerente na `main` | — | — |
-| T6 | Capacidade vale no turno seguinte | T2, com o número visto pelo Chefe | — | idx |
-| **Entrega B, conectar** | | | | |
-| T7 | `connect_bot` e `disconnect_bot` | T4, T5 | só a linha do dono: P5 | srv loc |
-| T8 | Criar com conexões e registro do que falta | T7 | — | loc |
-| T9 | Restaurar um backup | T8 | — | loc |
-| **Entrega C, pedir e modelos** | | | | |
-| T10 | Pedido, cartão, aviso e apagar | T8 | **P7** | idx loc |
-| T11 | Modelos de bot e bot pessoal | T8 | **P8, P9** | loc |
-| T12 | Pacote de terceiro | T11 | **P8** | loc |
-| T13 | Bot que cria bot | T10, T11 | **P7, P8** | idx loc |
-| **Entrega D, virada** | | | | |
-| T14 | A virada | T1 a T13 | **P1, P5, P7, P8, P9** | idx loc |
-| T15 | Ficha, “+” do setor e mapa | T14; 87 T13 | **P7, P8** | loc ds |
-| T16 | Qualidade com modelo real | T14 | — | — |
-| T17 | Fechamento | T15, T16 | — | — |
+| Passo | Em uma linha | Depende | Marcas |
+| --- | --- | --- | --- |
+| **Entrega A, base sem efeito** | | | |
+| T1 | Codex sem terminal: corte e prova | prova real: com o usuário presente | — |
+| T2 | Medida de base: bytes, custo e latência | — | — |
+| T3 | Campo, ADR, ajudante dos testes e censo | — | — |
+| T4 | Função única, catraca e ensaio da virada | T3 | idx |
+| T5 | Cópia, `neverWiderThan`, auditoria e recorte | T3; piso do gerente na `main` | — |
+| T6 | Capacidade vale no turno seguinte | T2, com o número visto pelo Chefe | idx |
+| **Entrega B, conectar** | | | |
+| T7 | `connect_bot` e `disconnect_bot` | T4, T5 | srv loc |
+| T8 | Criar com conexões e registro do que falta | T7 | loc |
+| T9 | Restaurar um backup | T8 | loc |
+| **Entrega C, pedir e modelos** | | | |
+| T10 | Pedido, cartão, aviso e apagar | T8 | idx loc |
+| T11 | Modelos de bot e bot pessoal | T8 | loc |
+| T12 | Pacote de terceiro | T11 | loc |
+| T13 | Bot que cria bot | T10, T11 | idx loc |
+| **Entrega D, virada** | | | |
+| T14 | A virada | T1 a T13 | idx loc |
+| T15 | Ficha, “+” do setor e mapa | T14; 87 T13 | loc ds |
+| T16 | Qualidade com modelo real | T14 | — |
+| T17 | Fechamento | T15, T16 | — |
 
-**Ordem pedida pelo Chefe:** T3, T2 e a parte da T1 com o servidor falso. Depois T4 e T5, em paralelo, e a T6 quando o Chefe vir os números. T7 a T9 vão em sequência; na T7, a linha do dono fica por último e espera a P5. T10 e T11 têm arquivos próprios e só os catálogos se tocam.
+**Ordem pedida pelo Chefe:** T3, T2 e a parte da T1 com o servidor falso. Depois T4 e T5, em paralelo, e a T6 quando o Chefe vir os números. T7 a T9 vão em sequência. T10 e T11 têm arquivos próprios e só os catálogos se tocam.
 
 **Entregas.** A e B entram na `main` sem mudar o que um bot recebe, com uma exceção: a T6 muda quando `toolsOff` passa a valer. C fica pronta e também sem efeito nos bots. D vai à `main` com T14 e T15 juntas, para que ninguém fique com bots mínimos e sem tela para conectar, e só depois dos números da T16.
 
@@ -66,13 +66,13 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 - **Arquivos:** `server/drivers/codex-guest.ts`, `server/drivers/codex.ts`, `server/contracts.ts`, `server/tool-groups.ts` e testes ao lado.
 - **Produz:** o driver declara `removableBuiltIns: readonly CapabilityId[]` (Claude: as de hoje; Codex: `files` e `web`, se a prova passar; demais: nenhuma), e `offOnEngine` passa a lê-la no lugar do nome do motor. O turno recebe só o corte: os argumentos de `GUEST_CONFINED_CODEX_ARGS` separados em terminal e web, sem `guestConfined`.
 - **Teste vermelho, com o servidor falso do Codex:** com `files` fora, os argumentos do terminal vão e os da web não, e o inverso; o nível de aprovação e a escrita na pasta ficam como sem o corte; turno de visitante segue idêntico ao de hoje; motor sem declaração não perde nada e é dito “vem com o motor”.
-- **Prova real, uma vez:** um turno comum com o terminal fora usa uma ferramenta do DmzBot e um servidor MCP, responde, não abre cartão e não executa comando. A conta do Codex é do usuário: a prova espera a autorização dele, pedida pelo Chefe. **Sem prova, ou se ela falhar, o Codex não declara nada** e a mudança segue.
+- **Prova real, uma vez:** um turno comum com o terminal fora usa uma ferramenta do DmzBot e um servidor MCP, responde, não abre cartão e não executa comando. A conta do Codex é do usuário, que autorizou a prova em 2026-12-28, com ele presente: o Chefe marca a hora e avisa. Até lá, só o servidor falso. **Sem prova, ou se ela falhar, o Codex não declara nada** e a mudança segue.
 
 ### T2 — Medida de base
 
 - **Arquivos:** `scripts/bench-first-request.ts` (casos novos), `scripts/bench-capability-change.ts` (novo), ledger.
-- **Bytes, sem modelo real:** primeiro pedido de um bot com tudo, com o mínimo provisório da P1 e com um modelo de exemplo, usando `toolsOff` e `browser: false` para imitar o mínimo.
-- **Custo e latência, com modelo real:** a mesma conversa, curta (3 turnos) e longa (perto de 100 mil tokens), com uma capacidade ligada no meio. Compara a regra de hoje (espera), a nova (turno seguinte) e a nova com três mudanças seguidas. Mede tokens lidos do cache, escritos e novos, custo do turno e tempo até a primeira palavra; mediana de 5. Claude dentro da verba de qualidade, com teto de US$ 15 para o passo inteiro: se a conversa longa passar disso, mediana de 3, dito ao Chefe; o gasto real vai ao ledger. Codex só se a autorização da T1 vier; senão, fica dito como não medido.
+- **Bytes, sem modelo real:** primeiro pedido de um bot com tudo, com o mínimo da P1 e com um modelo de exemplo, usando `toolsOff` e `browser: false` para imitar o mínimo.
+- **Custo e latência, com modelo real:** a mesma conversa, curta (3 turnos) e longa (perto de 100 mil tokens), com uma capacidade ligada no meio. Compara a regra de hoje (espera), a nova (turno seguinte) e a nova com três mudanças seguidas. Mede tokens lidos do cache, escritos e novos, custo do turno e tempo até a primeira palavra; mediana de 5. Claude dentro da verba de qualidade, com teto de US$ 15 para o passo inteiro: se a conversa longa passar disso, mediana de 3, dito ao Chefe; o gasto real vai ao ledger. Codex só na hora marcada para a prova da T1; antes disso, fica dito como não medido.
 - **Saída:** tabela no ledger e uma recomendação ao Chefe, que decide a T6. Nenhum código de produto muda aqui.
 
 ### T3 — Campo, ADR, ajudante dos testes e censo
@@ -110,7 +110,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 - **Arquivos:** `server/studio/connection-operations.ts`, `server/host/may-connect.ts` (novos) e testes; `server/host/studio-host.ts`, `server/studio/items.ts`, `server/routes/bot-patch.ts`, `server/app-settings/registry-bots.ts`, `server/identity/bot-connections.e2e.test.ts` (novo).
 - **Produz:** `mayConnect(who, bot, item): { ok: true } | { ok: false; because; who }`, a tabela “quem pode” da spec como dado, usada pela criação, pela restauração e pelas operações; `connectionFamily(deps): OperationFamily`.
 - **Teste vermelho:** uma linha por célula da tabela, nos dois sentidos, num servidor isolado; permissão retirada entre prévia e sim dá 403 e nada muda; piso e padrão recusam o dono e nomeiam quem limita; quem gere bot alheio e desliga grava também o limite; um item recusado recusa a chamada; `PATCH` com `connections` é recusado; `app_settings` que liga abre a prévia; cada recusa está na auditoria.
-- **P5:** a célula do dono é a última, em commit próprio. Até a resposta, o dono sem `bots.manage` recebe não, que é o lado fechado.
+- **P5:** o dono sem `bots.manage` conecta capacidade e navegador ao próprio bot, até o piso e o padrão.
 
 ### T8 — Criar com conexões e registro do que falta [loc]
 
@@ -125,7 +125,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 
 ## Entrega C — pedir e modelos
 
-### T10 — Pedido, cartão, aviso e apagar [idx] [loc] — espera P7
+### T10 — Pedido, cartão, aviso e apagar [idx] [loc]
 
 - **Arquivos:** `server/host/connection-asks.ts`, `server/host/connection-notice.ts` (novos) e testes; `server/connection-requests.ts`, `server/tool-groups.ts` (`toolsOffPart`), `server/drivers/agents-tool-groups.ts`, `server/host/deleted-runs.ts`, `server/index.ts`, cartão em `src/components/`.
 - **Produz:** `request_connection`, o cartão com os oito itens da spec, a linha do prompt e o aviso pela caixa de entrada (`tellOnce` e `over`, assunto `connection:<bot>:<item>`).
@@ -134,31 +134,31 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 - **Apagar de verdade:** apagar conversa, sala, bot ou contato tira id e motivo do pedido, e os bytes do arquivo não os contêm; se a gravação falhar, a conversa continua lá e apagar de novo termina; o pedido segue aberto, sem texto; motivo atualizado por outra conversa sai com ela, não com a primeira.
 - **Trabalho sem pessoa:** termina dizendo o que faltou, sem esperar.
 
-### T11 — Modelos de bot e bot pessoal [loc] — espera P8 e P9
+### T11 — Modelos de bot e bot pessoal [loc]
 
 - **Arquivos:** `server/bot-models.ts`, `server/routes/bot-models.ts` (novos) e testes; `server/{new-bot-defaults,bot-creation-defaults,default-bot}.ts`, `src/lib/{ready-bots,bot-presets,create-configured-bot,bot-creation-draft}.ts`.
 - **Teste vermelho:** aplicar conecta só o que `connectAllowed` deixa; app e servidor do modelo nunca são concedidos; mudar o modelo não muda bot criado; sem modelo salvo, “Bot novo” é o mínimo; o bot pessoal nasce com a lista da P9 menos o padrão do administrador; só `server.manage` edita os dois modelos da organização.
 
-### T12 — Pacote de terceiro [loc] — espera P8
+### T12 — Pacote de terceiro [loc]
 
 - **Arquivos:** `shared/package-format.ts`, `server/package-import.ts`, `server/team-backup-fields.ts` (`importedLimits`), `server/routes/share.ts`, `server/turn-taint.ts` (fonte `package`) e testes.
 - **Teste vermelho:** sem confirmar, nasce o mínimo e tudo fica em “O que falta”; id desconhecido recusa o arquivo; nome e motivo hostis não aparecem no que o motor recebeu; lidos por ferramenta, vêm marcados e marcam a conversa; versão nova que pede mais gera pedidos, nunca conexões.
 
-### T13 — Bot que cria bot [idx] [loc] — espera P7 e P8
+### T13 — Bot que cria bot [idx] [loc]
 
 - **Arquivos:** `server/index.ts` (rota interna de `create_bot`), `server/host/{org-setup-host,mandate}.ts`, `server/inherited-apps.ts`, `server/store.ts` (`applyTeamSetup`) e testes.
 - **Teste vermelho:** o bot novo recebe pedido ∩ criador ∩ pessoa ∩ padrão; sem dizer nada, o mínimo; em automação sem “Dar acesso”, o mínimo e o resto em falta; app só do criador vira pedido, não cópia; a resposta lista os dois lados.
 
 ## Entrega D — virada
 
-### T14 — A virada [idx] [loc] — espera as cinco respostas
+### T14 — A virada [idx] [loc]
 
 - **Arquivos:** `server/connections.ts` (o ponto único da T4), `shared/connections.ts` (o mínimo da P1), `server/drivers/agents-tool-groups.ts` (as três de computador seguem `computer`), `skills/{dmzbot-docs,social-posts}/manifest.json`, `server/store.ts` (primeiro bot da instalação), charters.
 - **Teste vermelho:** para cada caminho de criação, a lista que o motor falso recebeu é a esperada, por inteiro; bot sem o campo recebe só o mínimo; capacidade fictícia posta no catálogo não aparece em bot nenhum; o bot pessoal tem o que a P9 diz.
 - **Antes de entregar:** todos os arquivos do censo, em lotes, e os testes da 2026-12-28-04. O gate completo só com pedido do usuário; este é o passo em que ele mais ajudaria, e o Chefe o propõe ao usuário quando a T14 chegar perto.
 - **Ambiente de testes:** os bots de lá ficam com o mínimo. O Chefe é avisado antes, para combinar a atualização.
 
-### T15 — Ficha, “+” do setor e mapa [loc] [ds] — espera P7 e P8
+### T15 — Ficha, “+” do setor e mapa [loc] [ds]
 
 - **Arquivos:** `src/components/studio/card/`, `src/components/studio/nodes/`, `src/components/studio/NewBotModal.tsx` (novo), `src/lib/studio/`, `server/studio/` (leitura de `family: "capability"`), `GET /api/bots/:id/connections`, `DESIGN.md`.
 - **Teste vermelho:** chave só para quem pode; cada linha com sua origem em palavras; “O que falta” com motivo e com “motivo apagado com a conversa”; o “+” cria num pedido só e mostra antes o que vai faltar; pedido aberto aparece no nó só a quem configura. Conferir na tela a 390, 1024 e 1440 px, por teclado, nos dois idiomas.
@@ -180,7 +180,7 @@ Charters de Provedores, Servidor e conversas e Interface; tabela da configuraç�
 | Dados | campo novo no bot e `connection-requests.json`. Sem migração; bots existentes ficam com o mínimo na virada |
 | Permissão | nenhuma nova. `mayConnect` lê as de hoje |
 | Custo | a T6 troca espera por releitura do cache; a virada reduz o primeiro pedido. As duas medidas |
-| Serviço real | T1 (Codex, com autorização), T2 e T16 (Claude, na verba) |
+| Serviço real | T1 (Codex, com o usuário presente), T2 e T16 (Claude, na verba) |
 | Dependência, serviço, destino de rede | nenhum |
 
 **Desfazer:** antes da virada, cada passo sai sozinho. Depois dela, voltar o ponto único da T4 devolve o comportamento anterior sem perder as listas gravadas.
