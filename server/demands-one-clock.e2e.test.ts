@@ -17,8 +17,8 @@ const HOUR = 60 * 60_000;
 const until = <T>(look: () => T | Promise<T>) => expect.poll(look, { timeout: 60_000 });
 
 it("wakes the demand of a check-back and of a wait once each, in their conversation, and what the old file held once", async () => {
-  const folder = mkdtempSync(join(tmpdir(), "dmz-one-clock-")), replies = join(folder, "replies.json"), calls = join(folder, "calls.json"), report = join(folder, "report.txt");
-  writeFileSync(replies, JSON.stringify({ "it happened: the report": "REPORT-SAID", "FROM-BEFORE": "BEFORE-SAID", "missing: \\\"see if CI passed": "CI-SAID", "missing: \"see if CI passed": "CI-SAID", "Merge it": "Merged." }));
+  const folder = mkdtempSync(join(tmpdir(), "dmz-one-clock-")), replies = join(folder, "replies.json"), calls = join(folder, "calls.json"), report = join(folder, "report.txt"), signed = join(folder, "signed.txt");
+  writeFileSync(replies, JSON.stringify({ "it happened: the report": "REPORT-SAID", "it happened: the signature": "SIGNED-SAID", "FROM-BEFORE": "BEFORE-SAID", "missing: \\\"see if CI passed": "CI-SAID", "missing: \"see if CI passed": "CI-SAID", "Merge it": "Merged." }));
   writeFileSync(calls, JSON.stringify({ "Merge it": [
     { server: "agents", name: "check_back", input: { when: "in 2 hours", note: "see if CI passed" } },
     { server: "agents", name: "check_back", input: { when: "in 3 hours", note: "never" } },
@@ -47,9 +47,13 @@ it("wakes the demand of a check-back and of a wait once each, in their conversat
     expect(await lines()).toEqual([["see if CI passed", "pending"], ["never", "pending"]]);
 
     // What wakes it later tells of "Merge it" too, and is not to set these again.
-    writeFileSync(calls, "{}");
+    writeFileSync(calls, JSON.stringify({ "it happened: the report": [{ server: "agents", name: "wait_until", input: { label: "the signature", kind: "file_exists", path: signed, follow_up: "File it." } }] }));
     writeFileSync(report, "x");
     await until(() => said("REPORT-SAID")).toBe(1);
+    await until(() => demands()[2]).toMatchObject({ status: "waiting", owes: "outside", need: "the signature, then: File it." });
+    writeFileSync(calls, "{}");
+    writeFileSync(signed, "x");
+    await until(() => said("SIGNED-SAID")).toBe(1);
     await until(() => demands()[2]!.status).toBe("done");
     expect((await rows()).filter(({ text }) => text?.includes("[Wait finished")), "no run of its own beside it").toEqual([]);
 
