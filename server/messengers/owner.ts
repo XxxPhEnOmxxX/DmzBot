@@ -1,7 +1,9 @@
-// Which bot has a direct conversation, passed from one to another (spec, section 7). The message that asked for it waits
-// in the inbox again, so a stop of the server halfway loses neither, and who may answer it is asked as for any other.
+// Which bot has a direct conversation, passed from one to another (spec, section 7). What goes with it waits in the inbox as
+// a message of its own, so a stop of the server halfway loses nothing, and who gets it is asked as it is handed over.
+import { randomUUID } from "node:crypto";
+
 import type { MessengerDb } from "./db.ts";
-import type { PassedLine } from "./intake.ts";
+import type { PassedOn } from "./intake.ts";
 import { openSender } from "./sender.ts";
 
 export type Moved = "moved" | "not-owner" | "back-and-forth";
@@ -11,41 +13,46 @@ export interface Move {
   from: string;
   to: string;
   by: "bot" | "person";
-  /** The message the other is to answer, by its key, and where the web has it; none: it waits for the next. */
-  passed?: { key: string } & Omit<PassedLine, "turn">;
+  /** What they wrote and nobody answered yet, by the key it came with; none: the other waits for the next. */
+  passed?: readonly ({ key: string } & PassedOn)[];
 }
 
 /** Bots pass a conversation there and back, and then someone has to write. */
 const BY_BOTS = 2;
 
-export function createOwners({ db, transaction, seal, open }: Pick<MessengerDb, "db" | "transaction" | "seal" | "open">) {
+export function createOwners({ db, transaction, seal, open, refOf }: Pick<MessengerDb, "db" | "transaction" | "seal" | "open" | "refOf">) {
   // ponytail: kept in memory, so a restart lets two bots pass it on twice more.
   const passes = new Map<string, { last: number; times: number }>();
-  const lastIn = (conversation: string) => Number(db.prepare("SELECT max(number) AS number FROM inbox WHERE conversation = ?").get(conversation)?.number ?? 0);
+  // By the hour it came: what is passed on keeps the one of its message.
+  const lastIn = (conversation: string) => Number(db.prepare("SELECT max(received_at) AS at FROM inbox WHERE conversation = ?").get(conversation)?.at ?? 0);
 
-  function again(conversation: string, { key, thread, line }: NonNullable<Move["passed"]>): void {
-    const row = db.prepare("SELECT i.number, i.at, i.sealed, k.id AS contact, k.sealed AS who FROM inbox i JOIN conversations v ON v.id = i.conversation JOIN contacts k ON k.id = v.contact WHERE i.conversation = ? AND i.ref = ?").get(conversation, key);
-    const from = row && openSender({ open }, "contact", String(row.contact), row.who as Uint8Array);
-    if (!row || !from || row.sealed !== null) throw new Error("The message of this conversation cannot be passed on now.");
-    const kept = { is: "message", at: row.at, from, forwarded: false, missed: false, passed: { thread, line, turn: String(Date.now()) } satisfies PassedLine };
-    db.prepare("UPDATE inbox SET sealed = ?, batch = NULL WHERE number = ?").run(seal("incoming", `inbox/${row.number}`, JSON.stringify(kept)), row.number);
+  /** It counts as received when `key` was: an answer to it is one to them, and what they asked for since holds. */
+  function put(conversation: string, key: string, passed: PassedOn): void {
+    const row = db.prepare("SELECT i.at, i.received_at, k.id, k.sealed FROM inbox i JOIN conversations v ON v.id = i.conversation JOIN contacts k ON k.id = v.contact WHERE i.conversation = ? AND i.ref = ?").get(conversation, key);
+    const from = row && openSender({ open }, "contact", String(row.id), row.sealed as Uint8Array);
+    if (!row || !from) throw new Error("The message of this conversation is not known any more.");
+    const { lastInsertRowid: number } = db.prepare("INSERT INTO inbox (conversation, ref, at, received_at) VALUES (?, ?, ?, ?)").run(conversation, refOf(`passed/${conversation}`, randomUUID()), row.at!, row.received_at!);
+    db.prepare("UPDATE inbox SET sealed = ? WHERE number = ?").run(seal("incoming", `inbox/${number}`, JSON.stringify({ is: "message", at: row.at, from, forwarded: false, missed: false, passed })), number);
   }
 
   return {
     ownerOf: (conversation: string): string | null => (db.prepare("SELECT owner FROM conversations WHERE id = ? AND kind = 'direct'").get(conversation)?.owner as string | null | undefined) ?? null,
 
-    /** Throws, with nothing changed, when the message cannot be passed on. */
-    move({ conversation, from, to, by, passed }: Move): Moved {
+    /** Throws, with nothing changed, when what goes with it cannot. The intake is woken after it. */
+    move({ conversation, from, to, by, passed = [] }: Move): Moved {
       const last = lastIn(conversation), had = passes.get(conversation), times = had?.last === last ? had.times : 0;
       if (by === "bot" && times >= BY_BOTS) return "back-and-forth";
       const moved = transaction(() => {
         const { changes } = db.prepare("UPDATE conversations SET owner = ?, owner_since = ? WHERE id = ? AND kind = 'direct' AND owner = ?").run(to, Date.now(), conversation, from);
-        if (changes && passed) again(conversation, passed);
+        if (changes) for (const { key, ...one } of passed) put(conversation, key, one);
         return changes > 0;
       });
       if (moved && by === "bot") passes.set(conversation, { last, times: times + 1 });
       return moved ? "moved" : "not-owner";
     },
+
+    /** What a bot that no longer has it finished for them, for whoever has it when it is handed over. */
+    finished(conversation: string, key: string, by: string, text: string): void { transaction(() => put(conversation, key, { what: "result", by, text })); },
   };
 }
 export type Owners = ReturnType<typeof createOwners>;
