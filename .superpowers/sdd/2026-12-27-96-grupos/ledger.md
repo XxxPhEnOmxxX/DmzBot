@@ -131,3 +131,10 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - Opções nunca viram botão em grupo: vão escritas. O que passa de três partes já ia como arquivo.
 - Risco para a ligação: membro bloqueado entre a mensagem e a resposta. O portão não sabe a qual membro responde; quem monta a resposta precisa conferir, ou a tabela nova guarda a referência dele.
 - Risco para a ligação: link do DmzBot escrito pelo modelo no texto. O portão só garante o que o servidor acrescenta.
+
+### A porta única recusa em grupo (`internal-turn-gate.ts`, 2026-12-28; sem ligação)
+
+- `inGroup(threadId)`: em grupo só passam as rotas "open", por qualquer método e antes de ler o corpo. Conversa que não se lê conta como grupo. A recusa não nomeia permissão nem chama `onRefused`: nada diz de quem pediu.
+- Rotas "connection" (`mcp-call`, `connectors/mcp`) ficam fechadas até existir a chamada pelo servidor com `mayInGroup`.
+- `memory`, conferido **por leitura**: a linha abre como `contact`, então é `isSubject` e a política só deixa gravar as notas da própria conversa. Falta a prova rodada no servidor.
+- Falta ligar em `index.ts` (linha do `createInternalTurnGate`), depois da exec-82a: `inGroup` lê a origem da linha.

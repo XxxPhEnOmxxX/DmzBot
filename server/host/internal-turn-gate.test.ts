@@ -6,6 +6,7 @@ import { INTERNAL_ROUTES } from "../identity/internal-route-permissions.ts";
 import { createInternalTurnGate } from "./internal-turn-gate.ts";
 import { enterRequest, narrowedHere, narrowRequest } from "../request-context.ts";
 import { createLateToolResults } from "./late-tool-results.ts";
+import { NOT_IN_GROUP } from "./messenger-group-reach.ts";
 import { turnRecordOf } from "./session-bearer.ts";
 
 const ANA = "p_aaaaaaaaaaaaaaaaaaaaaa", DIEGO = "p_dddddddddddddddddddddd", GONE = "p_gggggggggggggggggggggg";
@@ -46,6 +47,39 @@ describe("a leader's conversation about what its group was asked", () => {
     for (const action of ["list", "read", "assign", "take"]) expect([action, await inLead("POST demands", { action })]).toEqual([action, null]);
     for (const action of ["open", "update", "close", "same", "link", "undo", undefined]) expect([action, await inLead("POST demands", { action })]).toMatchObject([action, { code: "gives_out" }]);
     expect(await ask(turns, "POST demands", { botId: "anas", threadId: "other", actor: ANA }), "its other conversations are as they were").toBeNull();
+  });
+});
+
+describe("a turn in a messenger's group", () => {
+  const refusals: string[] = [];
+  const turns = createInternalTurnGate({
+    people: { permissionsOf: () => new Set(PERMISSIONS) }, bot: () => ({ createdBy: ANA }), body: { ...BODY_DEPS, contact: (threadId) => threadId === "group" || threadId === "unread" }, onRefused: (_turn, permission) => { refusals.push(permission); },
+    inGroup: (threadId) => { if (threadId === "unread") throw new Error("unread"); return threadId === "group"; },
+  });
+  const every = INTERNAL_ROUTES.filter(({ turn }) => turn !== "off").flatMap(({ methods, path }) => methods.map((method) => `${method} ${path.replace("/api/internal/", "").replace(/:\w+/g, "x")}`));
+  const openTo = async (threadId: string, actor?: string) => {
+    const open: string[] = [];
+    for (const route of every) {
+      const answer = await ask(turns, route, { botId: "anas", threadId, ...(actor ? { actor } : {}) }, {});
+      if (JSON.stringify(answer) !== JSON.stringify({ error: NOT_IN_GROUP, code: "not_in_group" })) open.push(route);
+    }
+    return open.sort();
+  };
+  const CARRIED = ["GET skill-read", "GET skills", "GET tool-result", "POST hook", "POST mcp-http/x", "POST memory", "POST tool-result", "POST tool-timing"];
+
+  it("reaches what carries it, the bot's skills and the notes of its line, by any method, whoever asked and whatever they may elsewhere", async () => {
+    expect(await openTo("group", ANA)).toEqual(CARRIED);
+    expect(await openTo("group")).toEqual(CARRIED);
+    expect(refusals, "nobody is told a permission is missing").toEqual([]);
+  });
+
+  it("is what a conversation is when that cannot be read", async () => {
+    expect(await openTo("unread", ANA)).toEqual(CARRIED);
+  });
+
+  it("is refused before its body is read, and no other conversation is", async () => {
+    expect(await ask(turns, "POST vm-exec", { botId: "anas", threadId: "group", actor: ANA })).toEqual({ error: NOT_IN_GROUP, code: "not_in_group" });
+    expect((await openTo("other", ANA)).length).toBe(every.length);
   });
 });
 
