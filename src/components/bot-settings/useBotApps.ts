@@ -22,6 +22,8 @@ export interface BotApp {
   accounts?: ConnectorAccount[];
   /** those of them the company's bots can be limited to */
   company?: ConnectorAccount[];
+  /** each person connects it with their own account */
+  eachPersons?: true;
 }
 
 export interface BotApps {
@@ -72,6 +74,7 @@ export function botAppsFrom(
       scope: botAppScope(bot, slug),
       accounts: inventory.services[slug]?.accounts ?? [],
       company: companyAccounts(inventory.services[slug]),
+      ...(inventory.services[slug]?.own ? { eachPersons: true as const } : {}),
     };
   });
   return { phase: "ready", apps, connectedSlugs };
