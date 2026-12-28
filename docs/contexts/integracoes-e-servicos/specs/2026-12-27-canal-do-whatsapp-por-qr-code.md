@@ -263,7 +263,17 @@ A linha nova só abre depois de a antiga estar encerrada, então nunca há duas 
 
 **O núcleo não consegue gravar.** A mesma mensagem volta, com espera crescente; na quinta falha o canal passa a `down`. Ela continua no diário.
 
-**A mensagem não abre.** A biblioteca pede de novo a quem enviou. Se em 2 minutos o conteúdo não vier, a pessoa recebe o aviso de mensagem não lida. O aviso tem id próprio, para não barrar a mensagem verdadeira se ela chegar depois.
+**A mensagem não abre.** A biblioteca pede de novo a quem enviou. Se em 2 minutos o conteúdo não vier, a pessoa recebe o aviso de mensagem não lida. O aviso tem id próprio, para não barrar a mensagem verdadeira se ela chegar depois. Ele sobrevive a um reinício e sai uma vez. A mensagem pode vir também pelo celular do número; nesse caso, só vale o que vem da própria conta.
+
+**Quem chega só com o telefone.** A conexão pergunta ao WhatsApp o identificador. Se ele não souber, falhar ou não responder em 10 s, a mensagem chega como de desconhecido, e só é confirmada depois de guardada.
+
+**Emenda de 2026-12-28 (W6): um contato por telefone por dia.**
+
+- As mensagens do mesmo telefone no mesmo dia são de um contato só, com uma conversa. No dia seguinte, são outro contato e outra conversa. Motivo: um contato por mensagem não teria teto e partiria a conversa, e um contato sem prazo daria a conversa a quem herdasse o número.
+- O contato do dia é um desconhecido e **não vincula**: convite e código não valem para ele, e quem escreveu recebe a mesma resposta de qualquer desconhecido, sem o motivo. O administrador também não o vincula à mão, e a tela diz por quê.
+- O dia é o da hora da mensagem, no fuso da instalação.
+- Se o WhatsApp informar o identificador no mesmo dia, o contato do dia se junta ao estável, sem duplicar, e o vínculo do estável fica como estava.
+- Os contatos antigos não são apagados sozinhos: apagar é do administrador.
 
 **O que vira o quê.**
 
@@ -481,5 +491,5 @@ A frase sobre a API oficial só aparece depois da 98.
 | duas cópias do servidor com a mesma sessão | 440 para uma delas; U5a evita o caso do backup |
 | a pessoa vê “aguardando mensagem” | conteúdo guardado 7 dias para o reenvio |
 | o falso não se comporta como o WhatsApp | usa a biblioteca real dos dois lados do protocolo; a prova real corrige |
-| quem chega só com telefone vira um contato novo a cada mensagem, sem teto | aceito até o P5, que procura o identificador oculto e limita ou poda esses contatos sem vínculo, com teste. Até lá o canal não está no registro |
+| quem chega só com telefone vira um contato novo a cada dia, sem poda | no máximo um por telefone por dia, sem vínculo (emenda de 2026-12-28); apagar é do administrador |
 | memória de uma linha por canal | medida no plano; se pesar, W1 volta ao Chefe |

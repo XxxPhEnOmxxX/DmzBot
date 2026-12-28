@@ -5,7 +5,7 @@
 // recorded, never a card, and only the final text goes back.
 import type { ActionClass } from "../../shared/action-class.ts";
 import type { PointedFile } from "./files.ts";
-import type { AgentLink, LinkAbility, Released } from "../../shared/agent-link.ts";
+import { linkReader, type AgentLink, type LinkAbility, type Released } from "../../shared/agent-link.ts";
 import { connectorCallFromFrame } from "../connector-verdict.ts";
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 import type { ServerTextParams } from "../../shared/server-text.ts";
@@ -232,7 +232,7 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       if (!deps.confinedEngine(send.target.id)) throw refuse("server.links.engine");
       const request = `${link.id}\n${send.rootId}`, done = rounds.get(request) ?? 0;
       if (done >= (link.maxRounds ?? deps.defaultRounds?.() ?? LINK_ROUNDS)) throw refuse("server.links.rounds");
-      const opener = link.grantedBy && deps.keyOfPerson(link.grantedBy);
+      const reader = linkReader(link), opener = reader && deps.keyOfPerson(reader);
       if (!opener) throw refuse("server.links.notAllowed");
       const name = askedBy(send.from);
       const live = deps.tasks(send.target.id).find((task) =>

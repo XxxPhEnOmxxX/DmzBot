@@ -178,8 +178,9 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
       if (asked.op === "set_bot_app") forApps(viewer, asked.bot);
       return plan(viewer, asked, await connected(asked)).outcome;
     },
-    async run(viewer, [one], record) {
+    async run(viewer, [one], { expect, record }) {
       const asked = one as Asked, known = read.get(asked) ?? await connected(asked), { outcome, write } = plan(viewer, asked, known);
+      expect(outcome);
       write();
       record(outcome);
     },

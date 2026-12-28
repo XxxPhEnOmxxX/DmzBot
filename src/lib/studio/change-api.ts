@@ -8,7 +8,7 @@ const GIVE_UP_MS = 30_000;
 
 export type StudioOperation =
   | { op: "arrange"; node: string; parent: string; after: string | null; side?: "left" | "right" }
-  | { op: "move_bot"; bot: string; group: string }
+  | { op: "move_bot"; bot: string; group: string; /** Opens it to the groups under that one too. */ subgroups?: boolean }
   | ItemOperation;
 /** What the switch of an item does: on a bot it leaves the item out or takes it back; on a unit or the company it takes away what was released. */
 export type ItemOperation =
@@ -21,7 +21,7 @@ export type ItemOperation =
 export type ChangeAnswer<T> = { ok: true; data: T } | { ok: false; message: string; preview?: StudioPreview };
 
 /** What moves a bot out of every group. */
-const NONE = "none";
+export const NONE = "none";
 
 export function operationOf(node: string, drop: Drop): StudioOperation {
   if (drop.kind === "arrange") return { op: "arrange", node, parent: drop.parent, after: drop.after, ...(drop.side && { side: drop.side }) };

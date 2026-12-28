@@ -99,6 +99,29 @@ describe("in the Studio, without connectors.manage", () => {
     expect(await can(ana)).toMatchObject({ allowed: false });
     expect((await change(keeper, { op, bot: id, [key]: name, blocked: false })).status).toBe(200);
   }, 60_000);
+
+  it.each([["set_bot_app", "app", "slack", "notion"], ["set_bot_servers", "server", "um", "dois"]])("%s: the author's undo gives back what they took out in that act alone", async (op, key, mine, others) => {
+    const id = await hers(), out = (name: string) => ({ op, bot: id, [key]: name, blocked: true });
+    for (const name of [mine, others]) await ok(root, "PUT", `/api/resource-grants/${key === "app" ? "app" : "mcp"}/${name}`, { scope: "bots", bots: [id] });
+    const on = async () => { const { apps: listed, mcp } = await ok(root, "GET", `/api/bots/${id}/resources`); return (key === "app" ? listed.map((one: Any) => [one.slug, one.on]) : mcp.map((one: Any) => [one.name, one.on])).filter(([name]: [string]) => name === mine || name === others).sort(); };
+    const is = (state: Record<string, boolean>) => Object.entries(state).sort();
+    const undo = (who: string, change: unknown) => call(who, "POST", `/api/studio/changes/${String(change)}/undo`, {});
+
+    // Somebody else's, taken out before hers.
+    const theirs = await change(keeper, out(others));
+    expect(theirs.status, JSON.stringify(theirs.body)).toBe(200);
+    expect((await undo(ana, theirs.body.change)).status, "not hers to undo").toBe(403);
+    const first = await change(ana, out(mine));
+    expect((await undo(ana, first.body.change)).status).toBe(200);
+    expect(await on(), "only hers came back").toEqual(is({ [mine]: true, [others]: false }));
+
+    // And taken out after hers: the bot is no longer as she left it.
+    expect((await change(keeper, { ...out(others), blocked: false })).status).toBe(200);
+    const second = await change(ana, out(mine));
+    expect((await change(keeper, out(others))).status).toBe(200);
+    expect(await undo(ana, second.body.change)).toMatchObject({ status: 409, body: { code: "stale" } });
+    expect(await on(), "nothing came back").toEqual(is({ [mine]: false, [others]: false }));
+  }, 60_000);
 });
 
 // The one exception (the user, 2026-12-28): the point to change is `ownDmzBot` in server/host/bot-floor.ts.

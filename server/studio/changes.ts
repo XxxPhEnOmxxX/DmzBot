@@ -6,6 +6,9 @@ import type { OperationPath } from "./operations.ts";
 
 export type StoredOperation = { op: string } & Record<string, unknown>;
 
+/** One fact a change touched, by its key, and what it left there. By id, as the operations: never a text. */
+export interface Touched { key: string; after: unknown }
+
 export interface NewChange {
   /** The id of the person it was done for. */
   by: string;
@@ -18,6 +21,7 @@ export interface NewChange {
   undo: readonly StoredOperation[] | null;
   /** The version of the structure right after it. */
   orgVersion: number;
+  touched?: readonly Touched[];
 }
 
 export interface Change {
@@ -29,24 +33,26 @@ export interface Change {
   operations: StoredOperation[];
   undo: StoredOperation[] | null;
   orgVersion: number;
+  /** Empty for a change kept before this was. */
+  touched: Touched[];
   undoneAt: number | null;
   undoneBy: string | null;
 }
 
 export function createChanges(db: DatabaseSync, now: () => number = Date.now) {
   return {
-    recordChange({ by, via, botId, operations, undo, orgVersion }: NewChange): string {
+    recordChange({ by, via, botId, operations, undo, orgVersion, touched = [] }: NewChange): string {
       const id = randomUUID();
-      db.prepare('INSERT INTO org_changes (id, at, "by", via, bot_id, operations, undo, org_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(id, now(), by, via, botId ?? null, JSON.stringify(operations), undo && JSON.stringify(undo), orgVersion);
+      db.prepare('INSERT INTO org_changes (id, at, "by", via, bot_id, operations, undo, org_version, touched) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(id, now(), by, via, botId ?? null, JSON.stringify(operations), undo && JSON.stringify(undo), orgVersion, JSON.stringify(touched));
       return id;
     },
     find(id: string): Change | null {
-      const row = db.prepare('SELECT id, at, "by", via, bot_id, operations, undo, org_version, undone_at, undone_by FROM org_changes WHERE id = ?').get(id);
+      const row = db.prepare('SELECT id, at, "by", via, bot_id, operations, undo, org_version, touched, undone_at, undone_by FROM org_changes WHERE id = ?').get(id);
       return row ? {
         id: String(row.id), at: Number(row.at), by: String(row.by), via: row.via as OperationPath, botId: row.bot_id as string | null,
         operations: JSON.parse(String(row.operations)), undo: row.undo === null ? null : JSON.parse(String(row.undo)),
-        orgVersion: Number(row.org_version), undoneAt: row.undone_at as number | null, undoneBy: row.undone_by as string | null,
+        orgVersion: Number(row.org_version), touched: JSON.parse(String(row.touched)), undoneAt: row.undone_at as number | null, undoneBy: row.undone_by as string | null,
       } : null;
     },
     /** False when it was undone already. */

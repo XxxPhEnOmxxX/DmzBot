@@ -116,7 +116,7 @@ describe("the database of the messengers", () => {
 
 describe.each([1, 2, 3, 4, 5])("a database of the messengers of version %i", (from) => {
   const tables = (db: DatabaseSync) => db.prepare("SELECT type, name, sql FROM sqlite_master ORDER BY type, name").all().map((row) => ({ ...row }));
-  const LATER = ["group_calls", "starts", "matters", "same_texts", "messages_left", "held_links", "stops", ...(from < 5 ? ["group_ids", "group_members", "group_marks", "group_reads", "group_notices"] : []), ...(from < 4 ? ["pauses"] : []), ...(from < 3 ? ["sessions", "accounts", "reconfirmed"] : []), ...(from < 2 ? ["addresses"] : [])];
+  const LATER = ["group_calls", "contact_refs", "starts", "matters", "same_texts", "messages_left", "held_links", "stops", ...(from < 5 ? ["group_ids", "group_members", "group_marks", "group_reads", "group_notices"] : []), ...(from < 4 ? ["pauses"] : []), ...(from < 3 ? ["sessions", "accounts", "reconfirmed"] : []), ...(from < 2 ? ["addresses"] : [])];
   const all = (db: DatabaseSync) => Object.fromEntries(tables(db).filter(({ type, name }) => type === "table" && !String(name).startsWith("sqlite_") && !LATER.includes(String(name))).map(({ name }) => [name, db.prepare(`SELECT * FROM ${String(name)}`).all().map((row) => ({ ...row }))]));
   const REFUSALS = `DROP TABLE refusals;
     CREATE TABLE refusals (channel TEXT PRIMARY KEY, why TEXT NOT NULL CHECK (why IN ('banned', 'signed-out', 'credentials'${from < 2 ? "" : ", 'in-use'"})), at INTEGER NOT NULL) STRICT;`;
@@ -172,12 +172,40 @@ it("a database of the messengers of version 6 gets the count of how often bots p
   const dir = folder(), one = openMessengers(dir);
   fill(one);
   const rows = (db: DatabaseSync) => db.prepare("SELECT id, ref, owner FROM conversations ORDER BY id").all(), had = rows(one.db);
-  one.db.exec("ALTER TABLE conversations DROP COLUMN passes; ALTER TABLE conversations DROP COLUMN passes_at; DROP TABLE group_calls; PRAGMA user_version = 6");
+  one.db.exec("ALTER TABLE conversations DROP COLUMN passes; ALTER TABLE conversations DROP COLUMN passes_at; DROP TABLE contact_refs; DROP TABLE group_calls; PRAGMA user_version = 6");
   one.close();
   const { db } = open(dir), sql = (from: DatabaseSync) => from.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all();
   expect(rows(db)).toEqual(had);
   expect(db.prepare("SELECT DISTINCT passes, passes_at FROM conversations").all()).toEqual([{ passes: 0, passes_at: null }]);
   expect(sql(db)).toEqual(sql(open(folder()).db));
+});
+
+it("a database of the messengers of version 7 gets the ids a contact was known by before, and keeps the rest", () => {
+  const dir = folder(), one = openMessengers(dir);
+  fill(one);
+  const rows = (db: DatabaseSync) => db.prepare("SELECT * FROM contacts ORDER BY id").all(), had = rows(one.db);
+  one.db.exec("DROP TABLE contact_refs; DROP TABLE group_calls; PRAGMA user_version = 7");
+  one.close();
+  const { db, refOf } = open(dir), sql = (from: DatabaseSync) => from.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all(), { id, channel } = had[0]!;
+  expect(rows(db)).toEqual(had);
+  expect(sql(db)).toEqual(sql(open(folder()).db));
+  db.prepare("INSERT INTO contact_refs (channel, ref, contact) VALUES (?, ?, ?)").run(channel!, refOf("one", "before"), id!);
+  db.prepare("DELETE FROM contacts WHERE id = ?").run(id!);
+  expect(db.prepare("SELECT count(*) AS n FROM contact_refs").get()!.n, "they go with the contact").toBe(0);
+});
+
+it("a database of the messengers of version 8 gets whose each turn in a group is, and keeps the ids a contact was known by", () => {
+  const dir = folder(), one = openMessengers(dir);
+  fill(one);
+  const { id, channel } = one.db.prepare("SELECT id, channel FROM contacts ORDER BY id").get()!;
+  one.db.prepare("INSERT INTO contact_refs (channel, ref, contact) VALUES (?, ?, ?)").run(channel!, one.refOf("one", "before"), id!);
+  const rows = (db: DatabaseSync) => ["contacts", "contact_refs", "conversations"].map((table) => db.prepare(`SELECT * FROM ${table} ORDER BY 1`).all()), had = rows(one.db);
+  one.db.exec("DROP TABLE group_calls; PRAGMA user_version = 8");
+  one.close();
+  const { db } = open(dir), sql = (from: DatabaseSync) => from.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all();
+  expect(rows(db)).toEqual(had);
+  expect(sql(db)).toEqual(sql(open(folder()).db));
+  expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 9 });
 });
 
 describe("someone who never wrote", () => {

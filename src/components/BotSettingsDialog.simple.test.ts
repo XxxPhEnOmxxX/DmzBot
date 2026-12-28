@@ -151,7 +151,7 @@ const { ApprovalChip } = await import("./ComposerPlusMenu");
 const { callMode, setCallMode } = await import("@/lib/call-mode");
 const { CloudBackendPicker } = await import("./CloudBackendPicker");
 const { CloudPreference } = await import("./bot-settings/AccessSection");
-const { ComputerCard, WherePage } = await import("./bot-panel/ComputerTab");
+const { ComputerCard, WhereChoice, WherePage } = await import("./bot-panel/ComputerTab");
 const { PageBody, AppsPage, MemoryPage, SkillsPage, FolderPage } = await import("./bot-panel/pages");
 const { NewRoutineButton, RoutinesCard, RoutinesPage } = await import("./bot-panel/Routines");
 const { BrowserLogins } = await import("./bot-panel/browser-logins");
@@ -1319,6 +1319,8 @@ describe("what the bot keeps, on Bot settings", () => {
 
 describe("the Where it works page", () => {
   const where = (bot: Bot) => capture(() => WherePage({ bot, derived: derived() }));
+  /** The places alone: the page draws them as a component of their own, which the Studio's card draws too. */
+  const places = (bot: Bot) => capture(() => WhereChoice({ bot, patch }));
   const choices = (rendered: Rendered) => rendered.nodes.filter((node) => node.props["data-panel-choice"] !== undefined)
     .map((node) => [node.props["data-panel-choice"], node.props.title, Boolean(node.props.disabled), node.props.checked]);
   const choose = (rendered: Rendered, value: string) => click(find(rendered, "data-panel-choice", value));
@@ -1342,27 +1344,29 @@ describe("the Where it works page", () => {
   });
 
   it("offers Let it choose, the bot's browser and the Cloud desktop, with the chosen one checked", () => {
-    expect(choices(where(makeBot()))).toEqual([
+    expect(choices(places(makeBot()))).toEqual([
       ["auto", "Let it choose", false, true], ["browser", "Browser", false, false], ["cloud", "Cloud desktop", false, false],
     ]);
-    expect(where(makeBot()).html).toContain('role="radiogroup"');
+    const page = where(makeBot());
+    expect(ofType(page, WhereChoice)!.props).toMatchObject({ patch });
+    for (const shown of ['role="radiogroup"', 'data-panel-choice="auto"', 'data-panel-choice="browser"', 'data-panel-choice="cloud"']) expect(page.html).toContain(shown);
   });
 
   it("saves each place through the bot patch, and sends nothing for the place already chosen", () => {
-    const rendered = where(makeBot());
+    const rendered = places(makeBot());
     choose(rendered, "cloud");
     expect(patch).toHaveBeenLastCalledWith({ computer: "cloud" });
     choose(rendered, "browser");
     expect(patch).toHaveBeenLastCalledWith({ computer: "browser", browser: true });
-    choose(where(makeBot({ computer: "cloud" })), "auto");
+    choose(places(makeBot({ computer: "cloud" })), "auto");
     expect(patch).toHaveBeenLastCalledWith({ computer: null });
     patch.mockReset();
-    choose(where(makeBot({ computer: "cloud" })), "cloud");
+    choose(places(makeBot({ computer: "cloud" })), "cloud");
     expect(patch).not.toHaveBeenCalled();
   });
 
   it("shows a bot kept Off as a last, checked choice it cannot pick again", () => {
-    const rendered = where(makeBot({ computer: "off" }));
+    const rendered = places(makeBot({ computer: "off" }));
     expect(choices(rendered).at(-1)).toEqual(["off", "Off", true, true]);
     choose(rendered, "off");
     expect(patch).not.toHaveBeenCalled();
@@ -1372,15 +1376,15 @@ describe("the Where it works page", () => {
 
   it("holds a place the bot cannot use with the reason as its hint", () => {
     fixture.places.cloud = [true, false, "Not ready"];
-    expect(find(where(makeBot()), "data-panel-choice", "cloud").props).toMatchObject({ disabled: true, hint: "Not ready." });
+    expect(find(places(makeBot()), "data-panel-choice", "cloud").props).toMatchObject({ disabled: true, hint: "Not ready." });
     fixture.places.browser = [false, false, "Not offered"];
-    expect(choices(where(makeBot({ computer: "browser" }))).map(([value, , disabled]) => [value, disabled])).toEqual([["auto", false], ["browser", true], ["cloud", true]]);
+    expect(choices(places(makeBot({ computer: "browser" }))).map(([value, , disabled]) => [value, disabled])).toEqual([["auto", false], ["browser", true], ["cloud", true]]);
   });
 
   it("names the browser My Chrome when the bot's profile is the person's own Chrome", () => {
     fixture.storeState = { ...fixture.storeState, config: { browserEngine: { myChrome: true }, browserProfiles: [{ id: "bank", name: "Bank", browser: "chrome" }] } };
-    expect(find(where(makeBot({ browserProfile: "bank" })), "data-panel-choice", "browser").props.title).toBe("My Chrome");
-    expect(find(where(makeBot()), "data-panel-choice", "browser").props.title).toBe("Browser");
+    expect(find(places(makeBot({ browserProfile: "bank" })), "data-panel-choice", "browser").props.title).toBe("My Chrome");
+    expect(find(places(makeBot()), "data-panel-choice", "browser").props.title).toBe("Browser");
   });
 
   it("says where the bot works right now when that is not the place chosen", () => {
@@ -1391,7 +1395,7 @@ describe("the Where it works page", () => {
   it.each([["local", true, "browser"], ["vm", true, "browser"], ["local", false, "off"], ["vm", false, "off"]] as const)(
     "checks a bot saved on %s (browser on: %s) as %s, without saving it again", (computer, browser, checked) => {
       fixture.storeState = { ...fixture.storeState, config: { features: { browser: true } } };
-      const rendered = where(makeBot({ computer, browser }));
+      const rendered = places(makeBot({ computer, browser }));
       expect(choices(rendered).filter(([, , , isChecked]) => isChecked).map(([value]) => value)).toEqual([checked]);
       expect(patch).not.toHaveBeenCalled();
     });

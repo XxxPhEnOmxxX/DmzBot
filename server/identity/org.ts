@@ -24,6 +24,8 @@ export interface Unit {
   label: string;
   defaultLevel: UnitLevel;
   archived: boolean;
+  /** Still being put together, and never activated: not a pause, which is paused-bots.json's. */
+  assembling: boolean;
 }
 
 export interface OrgSnapshot {
@@ -71,8 +73,8 @@ export interface UnitInput {
 
 function load(db: DatabaseSync, version: number): OrgSnapshot {
   const units = new Map<string, Unit>();
-  for (const row of db.prepare("SELECT id, parent_id, name, label, default_level, archived_at FROM org_units ORDER BY created_at, rowid").all()) {
-    units.set(String(row.id), { id: String(row.id), parentId: row.parent_id as string | null, name: String(row.name), label: String(row.label), defaultLevel: row.default_level as UnitLevel, archived: row.archived_at !== null });
+  for (const row of db.prepare("SELECT id, parent_id, name, label, default_level, archived_at, assembling FROM org_units ORDER BY created_at, rowid").all()) {
+    units.set(String(row.id), { id: String(row.id), parentId: row.parent_id as string | null, name: String(row.name), label: String(row.label), defaultLevel: row.default_level as UnitLevel, archived: row.archived_at !== null, assembling: row.assembling === 1 });
   }
   const people = new Map<string, Map<string, UnitRole>>();
   for (const row of db.prepare("SELECT unit_id, person_id, role FROM org_unit_people ORDER BY created_at, rowid").all()) {

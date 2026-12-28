@@ -58,8 +58,12 @@ export function groupFamily({ operations, impact, changed }: GroupFamilyDeps): O
       const done = operations.rehearse(viewer.person, asked as OrgOperation[], via, { sees: sees(viewer), moving: (move) => void moves.push(impact(viewer, move)) });
       return outcomeOf(done, moves);
     },
-    run(viewer, asked, record, via) {
-      operations.run(viewer.person, asked as OrgOperation[], via, { sees: sees(viewer), record: (done) => record(outcomeOf(done, [])) });
+    run(viewer, asked, { expect, record }, via) {
+      const moves: Impact[] = [];
+      operations.run(viewer.person, asked as OrgOperation[], via, {
+        sees: sees(viewer), moving: (move) => void moves.push(impact(viewer, move)),
+        expect: (done) => expect(outcomeOf(done, moves)), record: (done) => record(outcomeOf(done, moves)),
+      });
       changed();
     },
   };

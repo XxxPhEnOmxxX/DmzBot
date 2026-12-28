@@ -125,6 +125,8 @@ export interface OperationHooks {
   /** Called before each move of a bot or a group, with its ids. What the move brings is for who asks to tell (impact.ts):
    * the lines don't, since the person may not read all of it (P4). */
   moving?(move: ImpactMove): void;
+  /** Called with what it is about to do, in the transaction and before anything is recorded: throwing takes it all back. */
+  expect?(outcome: Outcome): void;
   /** Called once everything held, in the transaction and before what lives outside it is written: what is stored here
    * leaves with the rest when that fails. */
   record?(outcome: Outcome): void;
@@ -162,7 +164,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
   }
   /** Runs the operations in order, in one transaction. `lines` is what each does, `undo` what takes it back (newest
    * first) and `confirm` whether one of them needs a yes. */
-  function execute(person: string, operations: readonly OrgOperation[], keep: boolean, { sees = () => true, moving, record }: OperationHooks = {}): Outcome {
+  function execute(person: string, operations: readonly OrgOperation[], keep: boolean, { sees = () => true, moving, expect, record }: OperationHooks = {}): Outcome {
     const say = sayTo(person);
     /** `shown` is what only the card carries: a group's text is not for the decision log. */
     const lines: string[] = [], shown: string[] = [], undo: OrgOperation[] = [];
@@ -380,7 +382,9 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
         lines.push(say("server.org.noResource", { group: name }));
       }
       if (!keep) return;
-      record?.({ lines, shown, undo, confirm, undoable, takes, kept, warnings, notices });
+      const outcome = { lines, shown, undo, confirm, undoable, takes, kept, warnings, notices };
+      expect?.(outcome);
+      record?.(outcome);
       placeAll(person, places);
       // Asks who manages the group once more, in the transaction that records the change.
       for (const { unitId, text } of texts) org.setContext(person, unitId, text);

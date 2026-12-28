@@ -16,6 +16,7 @@ import { permissionGaps } from "../messengers/abilities.ts";
 import { createAccounts } from "../messengers/accounts.ts";
 import { createAsks } from "../messengers/asks.ts";
 import { createBlocks, reachOf } from "../messengers/blocks.ts";
+import { contactBy } from "../messengers/contact-refs.ts";
 import { createContacts } from "../messengers/contacts.ts";
 import { createAttend } from "../messengers/attend.ts";
 import { hear } from "../messengers/audio.ts";
@@ -456,8 +457,8 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     ways: {
       routes: ROUTES, outOf: operator.outOf, isOut: trace.alreadyOut,
       barred({ origin, source, ref }) {
-        const contact = origin === "contact" ? db.db.prepare("SELECT id FROM contacts WHERE channel = ? AND ref = ?").get(source, ref)?.id : undefined;
-        const { asked, admin } = contact === undefined ? { asked: null, admin: false } : blocks.standing(source, String(contact));
+        const contact = origin === "contact" ? contactBy(db.db, source, ref) : null;
+        const { asked, admin } = contact === null ? { asked: null, admin: false } : blocks.standing(source, contact);
         return admin ? "blocked" : asked === null ? null : "asked";
       },
       files(botId, threadId) {

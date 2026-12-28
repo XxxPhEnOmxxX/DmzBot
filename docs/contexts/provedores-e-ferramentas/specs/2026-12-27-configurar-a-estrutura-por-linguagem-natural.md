@@ -1,6 +1,6 @@
 # Spec — Configurar a estrutura por linguagem natural (2026-12-27-91)
 
-Mudança [2026-12-27-91](../../../changes/registro/2026-12-27-91.md), Studio S7. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D) e [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (N e roadmap). **Proposta, corrigida depois da revisão do Chefe de 2026-12-28; espera a aprovação dele,** por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). Plano: [configurar a estrutura por linguagem natural](../plans/2026-12-27-configurar-a-estrutura-por-linguagem-natural.md).
+Mudança [2026-12-27-91](../../../changes/registro/2026-12-27-91.md), Studio S7. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D) e [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (N e roadmap). **Aprovada pelo Chefe em 2026-12-28,** com a U1 à espera do usuário, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). Plano: [configurar a estrutura por linguagem natural](../plans/2026-12-27-configurar-a-estrutura-por-linguagem-natural.md).
 
 **Contratos usados, sem redefinir:** executor, `via` e `org_changes` da [85](../../servidor-e-conversas/specs/2026-12-27-leitura-unica-da-estrutura.md); barra e destino da mensagem da [86](../../interface-e-desktop/specs/2026-12-27-studio-como-pagina-inicial.md); ficha e itens da [87](../../interface-e-desktop/specs/2026-12-27-nos-que-abrem-no-lugar-e-ficha-do-bot.md); desfazer por item, ligações e histórico da [88](../../interface-e-desktop/specs/2026-12-27-mudancas-com-consequencia-e-ligacoes.md); `connect_bot` da [89](2026-12-27-bot-com-o-minimo-e-conexoes.md); demanda sem pessoa da [81](../../servidor-e-conversas/specs/2026-12-27-demandas-e-despertar.md).
 
@@ -30,6 +30,8 @@ Nenhuma outra decisão de produto ficou aberta: o grilling respondeu as demais.
 | Quando entra? | Por último, porque opera sobre todos os nós. | roadmap dos canais, fase 5 |
 
 ### Decididas pelo Chefe (2026-12-28)
+
+Ele confirmou também: envio em seu nome, pesquisa paga e “sempre permitido” só restringem pela conversa; liberar recurso e desbloquear app ou servidor seguem por ela, com sim, porque a N3 trata de canal e de permissão a pessoas, não de recurso do bot.
 
 | Nº | Pergunta | Decisão |
 | --- | --- | --- |
