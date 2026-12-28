@@ -1,52 +1,11 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { undeclared } from "../abilities.ts";
-import { openMessengers } from "../db.ts";
-import type { ConnectionState, Incoming, MessengerRef, PairingStep } from "../driver.ts";
-import { createSupervisor } from "../supervisor.ts";
-import { createVault } from "../secrets.ts";
-import { startFakeWhatsApp, type FakePhone } from "../testing/fake-whatsapp.ts";
-import type { TestThread } from "../testing/whatsapp-qr-test.worker.ts";
+import type { ConnectionState } from "../driver.ts";
+import { fixture, OTHER, OURS, WAIT } from "../testing/whatsapp-qr-fixture.ts";
 import { createWhatsAppQr } from "./whatsapp-qr.ts";
-
-const WAIT = { timeout: 40_000, interval: 10 };
-const OURS: FakePhone = { phone: "5511900000001", lid: "90000000000001" }, OTHER: FakePhone = { phone: "5511900000009", lid: "90000000000009" };
-const clean: (() => Promise<unknown> | void)[] = [];
-afterEach(async () => { vi.restoreAllMocks(); for (const undo of clean.splice(0).reverse()) await undo(); });
-
-/** The real supervisor and database, with the connection turned to the fake. */
-async function fixture({ refs, qrMs, wrong }: { refs?: number; qrMs?: number; wrong?: TestThread["wrong"] } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "dmz-qr-"));
-  clean.push(() => rmSync(dir, { recursive: true, force: true }));
-  const store = openMessengers(dir);
-  clean.push(() => store.close());
-  const fake = await startFakeWhatsApp(refs ? { refs } : {});
-  clean.push(() => fake.close());
-  const driver = createWhatsAppQr({ thread: { file: new URL("../testing/whatsapp-qr-test.worker.ts", import.meta.url), data: { url: fake.url, root: fake.root, ...(qrMs ? { qrMs } : {}), ...(wrong ? { wrong } : {}) } satisfies TestThread } });
-  const states: Record<string, ConnectionState[]> = {}, received: { channel: string; message: Incoming }[] = [], changed = vi.fn(), wiped = vi.fn(), channels = new Map<string, MessengerRef & { on: boolean }>();
-  for (const id of ["one", "two"]) channels.set(id, { id, kind: "whatsapp-qr", settings: {}, on: true });
-  let delay = 0;
-  const supervisor = createSupervisor({
-    store, channels: { channel: (id) => channels.get(id) ?? null, channels: () => [...channels.values()], mayManage: () => true }, driverOf: () => driver,
-    receive: async (channel, message) => { if (delay) await new Promise((done) => { setTimeout(done, delay); }); received.push({ channel, message }); }, mayResend: () => true,
-    changed: (id, state) => { (states[id] ??= []).push(state); }, out: () => {}, over: () => {}, accountChanged: changed, bannedSessionEnded: wiped,
-  });
-  clean.push(() => supervisor.stop());
-  const step = (id = "one") => supervisor.pairingOf(id, "admin"), state = (id = "one") => supervisor.stateOf(id);
-  const shown = async (id = "one"): Promise<NonNullable<PairingStep>> => vi.waitFor(() => { const now = step(id); expect(now, JSON.stringify(states)).not.toBeNull(); return now!; }, WAIT);
-  const is = async (wanted: ConnectionState, id = "one") => vi.waitFor(() => { expect(state(id), JSON.stringify(states[id])).toEqual(wanted); }, WAIT);
-  const connect = (id = "one", fields: Record<string, string> = {}) => supervisor.connect(id, fields, "admin");
-  async function pair(id = "one", phone = OURS) {
-    await connect(id);
-    expect(fake.scan((await shown(id)).value, phone)).toBe(true);
-    await is({ is: "on" }, id);
-  }
-  const vault = createVault(store), rows = (id = "one") => (store.db.prepare("SELECT count(*) AS n FROM sessions WHERE channel = ?").get(id) as { n: number }).n;
-  return { slow: (ms: number) => { delay = ms; }, dir, store, fake, driver, supervisor, states, received, changed, wiped, channels, step, state, shown, is, connect, pair, vault, rows };
-}
 
 describe("the connection to WhatsApp, declared", () => {
   const driver = createWhatsAppQr(), channel = { id: "ch_1", kind: "whatsapp-qr", settings: {} };

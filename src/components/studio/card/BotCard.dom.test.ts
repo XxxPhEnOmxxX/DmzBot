@@ -16,36 +16,36 @@ vi.mock("@/lib/use-permission", async (original) => ({ ...await original<object>
 vi.mock("@/identity/use-identity", async (original) => ({ ...await original<object>(), useIdentity: () => ({ status: "server", me: { permissions: [...may.holds] } }) }));
 vi.mock("@/lib/interface-mode", async (original) => ({ ...await original<object>(), useAdvancedMode: () => may.advanced }));
 
-const ME = "p_aaaaaaaaaaaaaaaaaaaaaa", OTHER = "p_bbbbbbbbbbbbbbbbbbbbbb", NODE = nodeId("bot", "led");
+const ME = "p_aaaaaaaaaaaaaaaaaaaaaa", OTHER = "p_bbbbbbbbbbbbbbbbbbbbbb", ANA = "p_cccccccccccccccccccccc", BIA = "p_dddddddddddddddddddddd", NODE = nodeId("bot", "led");
 const SETS_UP: readonly Profile[] = ["owner", "manager", "responsible", "personal-owner"];
 const LEVEL: Partial<Record<Profile, "chat" | "view">> = { chatter: "chat", viewer: "view", connectors: "view", operator: "view" };
 
-let container: HTMLDivElement, root: Root, config: StudioConfig, state: AppState, saved: Record<string, unknown>, writes: [string, unknown][], refused: string[], refuse: string | null, oneLine = false, engine: object = {}, setup: object = {}, vault: object = {}, profile: Profile, dispatched: { type: string }[];
+let container: HTMLDivElement, root: Root, config: StudioConfig, state: AppState, saved: Record<string, unknown>, writes: [string, unknown][], refused: string[], refuse: string | null, oneLine = false, engine: object = {}, setup: object = {}, vault: object = {}, webhooks: object[] = [], attempts: object[] = [], library: object = {}, operators: { key: string; name: string }[] = [], botApi: Record<string, unknown> = {}, profile: Profile, dispatched: { type: string }[];
 
 function botOf(over: Partial<Bot> = {}): Bot {
   const level = LEVEL[profile] ?? "edit", personal = profile === "personal-owner";
   return {
     id: "led", threadId: "t1", name: "Ledger", title: "Buyer", description: "Compares prices", notifications: true, color: "green", unread: false, messages: [], tasks: [{ threadId: "t1", title: "Main", createdAt: 1 }],
     modelSelection: { instanceId: "claude", model: "opus" }, yourAccess: level, createdBy: profile === "owner" ? ME : OTHER, ...(personal && { defaultBot: { person: ME } }),
-    ...(profile === "responsible" && { yourManage: true }), ...(profile === "manager" && { settingsOnly: true }), ...(level === "edit" && { soul: "Compare three suppliers.\nNever pay." }), ...over,
+    ...(profile === "responsible" && { yourManage: true }), ...(profile === "manager" && { settingsOnly: true }), ...(!personal && { unitId: "pay" }), ...(level === "edit" && { access: { everyone: "none", people: { [ANA]: "chat" } } }), ...(level === "edit" && { soul: "Compare three suppliers.\nNever pay." }), ...over,
   } as Bot;
 }
 const VIEW = {
-  root: "company", nodes: [{ id: "company", kind: "company", name: "Acme", can: [] }, { id: NODE, kind: "bot", name: "Ledger", can: [] }], places: [{ node: NODE, parent: "company" }], links: [], work: [],
+  root: "company", nodes: [{ id: "company", kind: "company", name: "Acme", can: [] }, { id: "unit:pay", kind: "unit", name: "Payables", can: [] }, { id: "unit:shop", kind: "unit", name: "Workshop", can: [] }, { id: NODE, kind: "bot", name: "Ledger", can: [] }], places: [{ node: NODE, parent: "company" }], links: [], work: [],
   items: [["mcp", "stock"], ["app", "gmail"], ["memory", "notes.md"]].map(([family, name]) => ({ id: `${family}:${name}`, holder: NODE, family, name, origin: { kind: "own" }, can: [] })),
 } as unknown as StudioView;
 
 const settle = async () => { for (let round = 0; round < 4; round++) { for (let turn = 0; turn < 40; turn++) await Promise.resolve(); await vi.advanceTimersByTimeAsync(0); flushSync(() => {}); } };
 const draw = async (over: Partial<Bot> = {}) => {
   const bot = botOf(over);
-  state = { ...initialState, bots: [bot, { ...bot, id: "other", name: "Other" }], instances: [{ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", lightModel: "haiku", snapshot: { state: "available" }, capabilities: { agentsMcp: true, browserMcp: true, ...engine }, models: { default: "opus", options: [{ id: "opus", label: "Opus" }, { id: "haiku", label: "Haiku" }] } }], config: { cacheKeepWarm: { enabled: false }, features: { singleLine: oneLine, browser: true }, team: { id: "t" }, tts: { provider: "openai", configured: true }, live: { configured: true, provider: "openai" }, browserEngine: { kind: "engine" }, toolGroups: ["images", "pages"], treg: { configured: true }, ...setup } } as unknown as AppState;
+  state = { ...initialState, webhooks: ["manager", "responsible", "editor", "personal-owner"].includes(profile) ? webhooks : [], webhookAttempts: attempts, webhooksLoadState: "ready", bots: [bot, { ...bot, id: "other", name: "Other" }], instances: [{ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", lightModel: "haiku", snapshot: { state: "available" }, capabilities: { agentsMcp: true, browserMcp: true, ...engine }, models: { default: "opus", options: [{ id: "opus", label: "Opus" }, { id: "haiku", label: "Haiku" }] } }], config: { cacheKeepWarm: { enabled: false }, features: { singleLine: oneLine, browser: true }, team: { id: "t" }, tts: { provider: "openai", configured: true }, live: { configured: true, provider: "openai" }, browserEngine: { kind: "engine" }, toolGroups: ["images", "pages"], treg: { configured: true }, ...setup } } as unknown as AppState;
   const value = { state, dispatch: (action: { type: string }) => { dispatched.push(action); }, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   saved = { ...bot };
-  flushSync(() => root.render(h(StoreContext.Provider, { value: value as never }, h(OpenNodeContext.Provider, { value: { slot: null, side: undefined, config, bring: () => {} } }, h(BotCard, { node: NODE, view: VIEW, config })))));
+  flushSync(() => root.render(h(StoreContext.Provider, { value: value as never }, h(OpenNodeContext.Provider, { value: { slot: null, side: undefined, config, bring: () => {} } }, h(BotCard, { node: NODE, view: VIEW, config, hold: () => () => {} })))));
   await settle();
 };
 /** What the matrix asks besides being who they are; connectors.manage is what makes that person who they are. */
-const NEEDS = ["bots.trust", "providers.manage", "server.manage"];
+const NEEDS = ["bots.trust", "providers.manage", "server.manage", "webhooks.create"];
 const as = async (who: Profile, over: Partial<Bot> = {}, holds: readonly string[] = NEEDS) => {
   profile = who;
   may.holds = new Set([...holds, ...(who === "manager" ? ["bots.manage"] : []), ...(who === "connectors" ? ["connectors.manage"] : [])]);
@@ -65,12 +65,37 @@ beforeEach(() => {
   setLocale("en");
   may.advanced = true;
   config = createStudioConfig(); writes = []; refused = []; dispatched = []; refuse = null; oneLine = false; engine = {}; setup = {}; vault = { logins: [{ id: "l1", site: "bank.com", hosts: ["bank.com"], exactHost: false, username: "lia", password: "hunter2", hasTotp: false, source: "settings", bots: ["led"], createdAt: 1 }], secrets: [{ id: "s1", name: "Stripe key", value: "hunter2", source: "settings", bots: "all", createdAt: 1, updatedAt: 1 }, { id: "s2", name: "Not its own", source: "settings", bots: ["other"], createdAt: 1, updatedAt: 1 }] };
-  setTeamPeople({ people: [], me: { key: ME, email: "", name: "Lia", role: "member" } as never, admin: false, needsYou: [], perPerson: true });
+  webhooks = [{ id: "w1", botId: "led", name: "New order", enabled: true, deliveryCount: 2, prompt: "", createdAt: 1, updatedAt: 1 }, { id: "w2", botId: "other", name: "Not its own", enabled: true, deliveryCount: 0, createdAt: 1, updatedAt: 1 }];
+  attempts = [{ id: "a1", webhookId: "w1", receivedAt: 5, outcome: "accepted", statusCode: 202, preview: "order 42" }];
+  library = { pages: [{ threadId: "t1", messageId: "m1", at: 5, title: "Price page", url: "https://x/p" }], apps: [{ threadId: "t1", messageId: "m2", at: 4, title: "Calculator" }], files: [{ threadId: "t1", messageId: "m3", at: 3, attachments: [{ path: "/w/report.csv", kind: "file" }], links: [] }, { threadId: "t1", messageId: "m4", at: 1, attachments: [{ path: "/w/old.csv", kind: "file" }], links: [] }], folderFiles: [{ threadId: "t1", path: "/w/draft.txt", at: 9 }] };
+  operators = [{ key: `person:${ANA}`, name: "Ana" }];
+  botApi = { enabled: true, url: "https://acme.test/bot/led", callCount: 1, lastCalledAt: 1, calls: [] };
+  setTeamPeople({ people: [{ key: ANA, email: "ana@x.test", name: "Ana", role: "member" }, { key: BIA, email: "bia@x.test", name: "Bia", role: "member" }] as never, me: { key: ME, email: "", name: "Lia", role: "member" } as never, admin: false, needsYou: [], perPerson: true });
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
     if (/\/(overview|system-prompt|history|soul|capabilities)(\?|$)/.test(path) && !SETS_UP.includes(profile)) { refused.push(path); return reply(403, { error: "no" }); }
     if (path === "/api/org-library" && !may.holds.has("server.manage")) { refused.push(path); return reply(403, { error: "no" }); }
     if ((path === "/api/capability-profiles" || path.startsWith("/api/capability-profiles/")) && !may.holds.has("bots.manage") || path.startsWith("/api/browser-sites") && !may.holds.has("server.manage")) { refused.push(path); return reply(403, { error: "no" }); }
+    if (path === "/api/org") return reply(200, { version: 1, structure: false, reach: "all", units: [{ id: "pay", parentId: null, name: "Payables", manages: true }, { id: "shop", parentId: null, name: "Workshop", manages: true }, { id: "sub", parentId: "pay", name: "Bills", manages: false }], movable: [{ id: "led", name: "Ledger", unitId: "pay" }] });
+    if (path.startsWith("/api/studio/")) {
+      const body = JSON.parse(String(init!.body)) as { mark?: string };
+      writes.push([path, body]);
+      const preview = { mark: "m", confirm: true, lines: ["Ledger goes to Workshop."], shown: [], gains: [], losses: [], hidden: false, undoable: true };
+      return path.endsWith("/preview") ? reply(200, preview) : path.endsWith("/undo") ? reply(200, {}) : reply(200, { change: "c1", undoable: true });
+    }
+    if (path.endsWith("/operators")) {
+      if (!oneLine || profile === "personal-owner") { refused.push(path); return reply(404, { error: "no" }); }
+      const mayChange = ["manager", "responsible"].includes(profile);
+      if (init?.method === "PUT") { const body = JSON.parse(String(init.body)) as { operators: string[] }; writes.push([path, body]); operators = body.operators.map((key) => ({ key, name: key.endsWith(ANA) ? "Ana" : "Bia" })); }
+      return reply(200, { operators, mayChange, ...(mayChange && { connectable: [] }) });
+    }
+    if (path.endsWith("/access")) { const access = JSON.parse(String(init!.body)) as object; writes.push([path, access]); if (refuse) return reply(400, { error: refuse }); saved = { ...saved, access }; return reply(200, { bot: saved }); }
+    if (path.endsWith("/new-key")) { writes.push([path, null]); return reply(200, { ...botApi, canManage: true, key: "sk-planted-key" }); }
+    if (path.endsWith("/bot-api")) { const canManage = [...SETS_UP, "editor"].includes(profile); if (init?.method === "POST") { writes.push([path, JSON.parse(String(init.body))]); botApi = { ...botApi, enabled: true }; } return reply(200, { ...botApi, canManage }); }
+    if (path.endsWith("/library")) return reply(200, library);
+    if (path === "/api/webhooks") return reply(200, { webhooks, attempts, ingress: { available: true } });
+    if (path.startsWith("/api/webhooks/")) { const body = JSON.parse(String(init!.body)) as object; writes.push([path, body]); webhooks = webhooks.map((one) => ({ ...one, ...body })); return reply(200, { webhook: webhooks[0] }); }
+    if (path.endsWith("/history/rollback")) { writes.push([path, JSON.parse(String(init!.body))]); return reply(200, {}); }
     if (path === "/api/vault") return reply(200, vault);
     if (path.startsWith("/api/vault/")) { writes.push([`${init?.method} ${path}`, null]); vault = { logins: [], secrets: [] }; return reply(200, {}); }
     if (path === "/api/capability-profiles") return reply(200, { profiles: [{ id: "support", off: ["pages"], measured: true, altered: false, bots: [{ id: "led", name: "Ledger", keeps: [] }, { id: "b2", name: "Two", keeps: [] }, { id: "b3", name: "Three", keeps: [] }] }] });
@@ -82,9 +107,10 @@ beforeEach(() => {
     }
     if (path.startsWith("/api/bots/led/tasks/")) { writes.push([path, JSON.parse(String(init!.body))]); return reply(200, {}); }
     if (path.startsWith("/api/bots?")) return reply(200, { bots: [saved] });
-    if (path.endsWith("/overview")) return reply(200, { who: { name: "", title: "", blurb: "", soulLead: "" }, does: [], reaches: [], wont: ["Won't act on a schedule."], recent: [], setup: [{ id: "folder", label: "Folder", done: false, section: "access" }, { id: "soul", label: "Soul", done: false, section: "soul" }] });
+    if (path.endsWith("/overview")) return reply(200, { who: { name: "", title: "", blurb: "", soulLead: "" }, does: [], reaches: [], wont: ["Won't act on a schedule."], recent: [{ at: 1, summary: "Changed the instructions" }], setup: [{ id: "folder", label: "Folder", done: false, section: "access" }, { id: "soul", label: "Soul", done: false, section: "soul" }] });
     if (path.endsWith("/system-prompt")) return reply(200, { sections: [], total: 0 });
     if (path.endsWith("/soul")) return reply(200, { soul: saved.soul, revision: "r", bytes: 3, limit: 24_000, file: "/x/SOUL.md", drift: Boolean(saved.soulDrift), fileText: "From the file" });
+    if (path === "/api/bots/led/history?limit=100") return reply(200, { rows: [{ id: "h1", at: 1, actor: "Lia", via: "web", field: "soul", summary: "Changed the instructions", canRestore: true }], revision: "r" });
     if (path.includes("/history")) return reply(200, { rows: [], revision: "r" });
     if (path === "/api/bots/led" && init?.method === "PATCH") {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>;
@@ -108,11 +134,14 @@ const DRAWN: Record<string, string> = {
   "access.capabilities": "capabilities", "access.team-files": "team-files", "access.always": "always", "access.network": "network", "vault.items": "vault",
   "permissions.mode": "approval", "permissions.free": "approval", "permissions.commands": "commands", "permissions.sends": "sends",
   "voice.voice": "voice", "voice.live": "live", "voice.service": "service", "voice.notifications": "notifications",
+  "people.access": "people", "people.unit": "unit", "people.operators": "operators", "access.bot-api": "bot-api", "access.webhooks": "webhooks",
+  "library.items": "library", "library.message": "library", "library.every-bot": "library", "overview.recent": "history", "records.history": "history", "records.usage": "usage",
 };
 
 describe("who sees what", () => {
   it.each(PROFILES.flatMap((who) => [[who, "advanced"], [who, "simple"]] as const))("draws for %s, in %s, the rows of the matrix, no empty block, and asks for nothing it is refused", async (who, mode) => {
     may.advanced = mode === "advanced";
+    oneLine = true;
     await as(who);
     const shown = rows();
     for (const [id, row] of Object.entries(DRAWN)) {
@@ -128,10 +157,11 @@ describe("who sees what", () => {
   });
 
   it.each(PROFILES)("lets %s change only what the route takes from them", async (who) => {
+    oneLine = true;
     await as(who);
     for (const [id, row] of Object.entries(DRAWN)) {
       const { changes } = CONFIG_MATRIX.find((one) => one.id === id)!, drawn = $(`[data-card-row="${row}"]`);
-      if (!drawn || ["missing", "prompt"].includes(row)) continue;
+      if (!drawn || ["missing", "prompt", "history"].includes(row)) continue;
       expect([id, drawn.querySelector("button:not([data-card-read]), input, textarea, select") !== null]).toEqual([id, changes!.includes(who)]);
     }
   });
@@ -142,7 +172,7 @@ describe("who sees what", () => {
     const simple = rows();
     may.advanced = true;
     await as("owner", { title: "Buyer." });
-    expect(rows().filter((row) => !simple.includes(row)).toSorted()).toEqual(["cache", "prompt", "service"]);
+    expect(rows().filter((row) => !simple.includes(row)).toSorted()).toEqual(["cache", "prompt", "service", "usage"]);
     expect(simple.filter((row) => !rows().includes(row))).toEqual([]);
   });
 
@@ -545,5 +575,197 @@ describe("voice and notices", () => {
     expect(last()).toEqual({ liveOverride: { provider: "fish" } });
     await press(button("Undo", row("service")));
     expect(last()).toEqual({ liveOverride: null });
+  });
+});
+
+describe("who uses it", () => {
+  const people = async () => { await press(row("people").querySelector("button")); return modal()!; };
+  const levelOf = (name: string) => modal()!.querySelector<HTMLSelectElement>(`[data-person-access-row="${name}"] select`)!.parentElement!;
+
+  it("asks before it gives someone more, and takes it away at once, with an undo", async () => {
+    await as("manager");
+    expect(row("people").textContent).toContain("1 person");
+    await people();
+    await choose(levelOf("Bia"), "chat");
+    expect(writes).toEqual([]);
+    expect(preview()!.textContent).toContain("Bia");
+    await press(button("Cancel", preview()!));
+    expect(writes).toEqual([]);
+    await choose(levelOf("Bia"), "chat");
+    await press(button("Apply", preview()!));
+    expect(last()).toEqual({ everyone: "none", people: { [ANA]: "chat", [BIA]: "chat" } });
+    await as("manager");
+    await choose(levelOf("Ana"), "none");
+    expect(preview()).toBeNull();
+    expect(last()).toEqual({ everyone: "none", people: {} });
+    await press(button("Undo", modal()!));
+    expect(last()).toEqual({ everyone: "none", people: { [ANA]: "chat" } });
+  });
+
+  it("keeps what someone else took away while the question waited", async () => {
+    oneLine = true;
+    await as("manager");
+    await people();
+    await choose(levelOf("Bia"), "chat");
+    saved = { ...saved, access: { everyone: "none", people: {} } };
+    await press(button("Apply", preview()!));
+    expect(last()).toEqual({ everyone: "none", people: { [BIA]: "chat" } });
+    await press(button("Close", modal()!));
+    const field = row("operators").querySelector("input")!;
+    flushSync(() => field.focus());
+    type(field, "Bia");
+    await settle();
+    const option = [...document.querySelectorAll<HTMLElement>("[role=option]")].find((one) => one.textContent!.includes("Bia"))!;
+    flushSync(() => { option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); option.click(); });
+    await settle();
+    operators = [];
+    await press(button("Apply", preview()!));
+    expect(last()).toEqual({ operators: [`person:${BIA}`] });
+  });
+
+  it("asks before opening it to everyone, and says why the server would not", async () => {
+    await as("manager");
+    await people();
+    await choose(modal()!.querySelector("[data-person-access-everyone]")!, "view");
+    expect(writes).toEqual([]);
+    expect(preview()!.textContent).toContain("Everyone");
+    refuse = "Not now.";
+    await press(button("Apply", preview()!));
+    expect(modal()!.querySelector("[role=alert]")!.textContent).toContain("Not now.");
+  });
+
+  it.each(["owner", "editor", "responsible", "personal-owner"] as const)("lets %s read who uses it, with nothing to change", async (who) => {
+    await as(who);
+    await people();
+    expect(modal()!.textContent).toContain("Ana");
+    expect(modal()!.textContent).toContain("Can chat");
+    expect(modal()!.textContent).not.toContain("Bia");
+    expect(modal()!.querySelector("select, input")).toBeNull();
+  });
+
+  it("moves it to another group with the server's own preview, its yes and its undo", async () => {
+    await as("responsible");
+    expect(row("unit").textContent).toContain("Payables");
+    await choose(row("unit"), "shop");
+    expect(writes).toEqual([["/api/studio/preview", { operations: [{ op: "move_bot", bot: "led", group: "shop" }] }]]);
+    expect(preview()!.textContent).toContain("Ledger goes to Workshop.");
+    await press(button("Apply", preview()!));
+    expect(writes.at(-1)).toEqual(["/api/studio/apply", { operations: [{ op: "move_bot", bot: "led", group: "shop" }], mark: "m" }]);
+    await press(button("Undo", row("unit")));
+    expect(writes.at(-1)![0]).toBe("/api/studio/changes/c1/undo");
+  });
+
+  it("opens it to the groups below by the same way, and says the group to who may not move it", async () => {
+    await as("responsible");
+    await press(row("unit").querySelector("[role=switch]"));
+    expect(last()).toEqual({ operations: [{ op: "move_bot", bot: "led", group: "pay", subgroups: true }] });
+    await as("viewer");
+    expect(row("unit").textContent).toContain("Payables");
+    expect(row("unit").querySelector("select, button")).toBeNull();
+  });
+
+  it("asks before a new operator, and takes one off at once, with an undo", async () => {
+    oneLine = true;
+    await as("responsible");
+    const field = row("operators").querySelector("input")!;
+    flushSync(() => field.focus());
+    type(field, "Bia");
+    await settle();
+    const option = [...document.querySelectorAll<HTMLElement>("[role=option]")].find((one) => one.textContent!.includes("Bia"))!;
+    flushSync(() => { option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); option.click(); });
+    await settle();
+    expect(writes).toEqual([]);
+    expect(preview()!.textContent).toContain("Bia");
+    await press(button("Apply", preview()!));
+    expect(last()).toEqual({ operators: [`person:${ANA}`, `person:${BIA}`] });
+    await press(button("Remove Ana from operators", row("operators")));
+    expect(preview()).toBeNull();
+    expect(last()).toEqual({ operators: [`person:${BIA}`] });
+    await press(button("Undo", row("operators")));
+    expect(last()).toEqual({ operators: [`person:${ANA}`, `person:${BIA}`] });
+  });
+
+  it.each([["personal-owner", true], ["owner", false]] as const)("has no operators for %s with the single line %s", async (who, on) => {
+    oneLine = on;
+    await as(who);
+    expect(row("operators")).toBeNull();
+    expect(refused).toEqual([]);
+  });
+});
+
+describe("from outside in", () => {
+  it("shows the key once, asks before changing it, and leaves none of it behind", async () => {
+    await as("owner");
+    expect(row("bot-api").textContent).toContain("On");
+    await press(row("bot-api").querySelector("button"));
+    await press(button("New key", modal()!));
+    expect(writes).toEqual([]);
+    await press(modal()!.querySelector('[data-testid="bot-api-replace"]'));
+    expect(modal()!.textContent).toContain("sk-planted-key");
+    await press(button("Close", modal()!));
+    expect(document.documentElement.outerHTML).not.toContain("sk-planted-key");
+    await press(row("bot-api").querySelector("button"));
+    expect(modal()!.textContent).not.toContain("sk-planted-key");
+  });
+
+  it("tells who only sees the bot whether it answers from outside", async () => {
+    await as("viewer");
+    expect(row("bot-api").textContent).toContain("On");
+    expect(row("bot-api").querySelector("button")).toBeNull();
+  });
+
+  it("switches a webhook where it is, with an undo, and lists only this bot's", async () => {
+    await as("editor");
+    expect(row("webhooks").textContent).toContain("New order");
+    expect(row("webhooks").textContent).not.toContain("Not its own");
+    await press(row("webhooks").querySelector("[role=switch]"));
+    expect(last()).toEqual({ enabled: false });
+    await press(button("Undo", row("webhooks")));
+    expect(last()).toEqual({ enabled: true });
+  });
+
+  it("has the deliveries to read only for who wrote the webhook", async () => {
+    await as("editor");
+    expect(button("Deliveries of New order", row("webhooks"))).not.toBeNull();
+    webhooks = [{ ...webhooks[0], contentHidden: true }];
+    await as("responsible");
+    expect(row("webhooks").textContent).toContain("New order");
+    expect(button("Deliveries of New order", row("webhooks"))).toBeNull();
+  });
+});
+
+describe("what it did", () => {
+  it("shows the three newest things it made, and everything in a window, with what was not shared said so", async () => {
+    await as("owner");
+    for (const name of ["Price page", "Calculator", "report.csv"]) expect(row("library").textContent).toContain(name);
+    expect(row("library").textContent).not.toContain("old.csv");
+    expect(row("library").textContent).not.toContain("draft.txt");
+    await press(row("library").querySelector("button"));
+    expect(modal()!.textContent).toContain("old.csv");
+    const draft = [...modal()!.querySelectorAll("li")].find((one) => one.textContent!.includes("draft.txt"))!;
+    expect(draft.textContent).toContain("Not shared");
+    expect(modal()!.querySelectorAll("[data-all-bots-library-bot]")).toHaveLength(1);
+    await choose(modal()!, "");
+    expect(modal()!.querySelectorAll("[data-all-bots-library-bot]")).toHaveLength(2);
+  });
+
+  it("puts the instructions back after a yes, as a step of the same window", async () => {
+    await as("owner");
+    expect(row("history").textContent).toContain("Changed the instructions");
+    await press(row("history").querySelector("button"));
+    await press(button("Undo this change", modal()!));
+    expect(writes).toEqual([]);
+    expect(document.querySelectorAll("[role=dialog]")).toHaveLength(1);
+    await press(button("Restore instructions", modal()!));
+    expect(writes).toEqual([["/api/bots/led/history/rollback", { id: "h1", expectedRevision: "r" }]]);
+    expect(modal()!.querySelector("h2")!.textContent).toBe("History");
+  });
+
+  it("leads to everyone's use only who may see it", async () => {
+    await as("manager");
+    expect(row("usage").querySelector("button")).toBeNull();
+    await as("manager", {}, [...NEEDS, "usage.manage"]);
+    await press(row("usage").querySelector("button"));
+    expect(dispatched).toContainEqual({ type: "toggleAppSettings", open: true, section: "usage" });
   });
 });

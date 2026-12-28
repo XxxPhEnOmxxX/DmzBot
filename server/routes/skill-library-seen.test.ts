@@ -1,5 +1,5 @@
 // Turning a library skill on takes what the person was shown, checked in the same step as the write (2026-12-27-87).
-import { createServer, type Server } from "node:http";
+import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 
@@ -69,6 +69,17 @@ it("is refused once it is every bot's, though each bot here had it: the ones mad
   const before = await seen();
   setLibrarySkillEveryBot(name, true);
   expect((await on(before)).status).toBe(409);
+  expect(isOn()).toBe(false);
+});
+
+it("is refused by what changed while the request was still arriving", async () => {
+  const body = JSON.stringify({ enabled: true, seen: await seen() }), half = body.length >> 1;
+  const status = await new Promise<number>((answered, failed) => {
+    const req = request(`${base}/api/skills-library/${name}`, { method: "PATCH", headers: { "content-type": "application/json", "content-length": body.length } }, (res) => { res.resume(); answered(res.statusCode!); });
+    req.on("error", failed);
+    req.write(body.slice(0, half), () => setTimeout(() => { bots[1]!.assignedSkills = [name]; req.end(body.slice(half)); }, 50));
+  });
+  expect(status).toBe(409);
   expect(isOn()).toBe(false);
 });
 

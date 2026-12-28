@@ -72,7 +72,7 @@ afterAll(() => waitForExit(child, { signal: "SIGINT", graceMs: 30_000 }));
   await click("Routine");
   expect(await evaluate("document.body.innerText")).toContain("Bot’s current setup");
   expect(await evaluate("document.body.innerText")).toContain("Runs the whole job on the bot's cloud desktop");
-  expect(await evaluate("document.body.innerText")).toContain("including a self-hosted VPS");
+  expect(await evaluate("document.body.innerText")).toContain("including a machine of your own");
   expect(await repeatOptions()).toEqual(expect.arrayContaining(["monthly", "yearly", "cron"]));
   // A one-time routine has no schedule to run beside, so it isn't offered.
   expect(await evaluate(`${startupBox} === null`)).toBe(true);

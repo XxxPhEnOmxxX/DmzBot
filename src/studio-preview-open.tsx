@@ -41,7 +41,8 @@ const instances = [
 ];
 const cardBot = (id: string, name: string, at: number) => ({
   id, threadId: id, name, title: at === 1 ? "" : "Analista financeiro", description: at === 1 ? "" : "Confere os títulos do dia contra o extrato do banco e avisa quando algo não bate.", color: "green", notifications: true, unread: false, messages: [],
-  tasks: [{ threadId: id, title: "Geral", createdAt: 1 }], modelSelection: { instanceId: "claude", model: "opus", effort: "medium" }, fallback: [{ instanceId: "codex", model: "gpt" }], approvalMode: "auto", cloudBackend: at === 2 ? "vps" : "box", busy: at === 1,
+  tasks: [{ threadId: id, title: "Geral", createdAt: 1, usage: { input: 182_000, output: 24_000, cachedInput: 90_000, costUsd: 3.42, turns: 58 } }], modelSelection: { instanceId: "claude", model: "opus", effort: "medium" }, fallback: [{ instanceId: "codex", model: "gpt" }], approvalMode: "auto", cloudBackend: at === 2 ? "vps" : "box", busy: at === 1,
+  ...(as !== "viewer" && { access: { everyone: "view", people: { p_cccccccccccccccccccccc: "edit", p_dddddddddddddddddddddd: "chat" } } }),
   ...(as !== "viewer" && { alwaysAllow: ["Bash(git status)", "WebFetch"], capabilityProfile: "support", toolsOff: ["images"] }), ...(at === 2 && as === "manager" && { vpsAlias: "acme-vps" }),
   ...(as === "viewer" ? { yourAccess: "view" } : { soul: "Confira cada título em duas etapas.\nNunca pague nada sem o sim do responsável.\nQuando faltar um dado, pergunte.", soulDrift: at === 2 }),
   ...(as === "editor" && { yourAccess: "edit", createdBy: "p_bbbbbbbbbbbbbbbbbbbbbb" }), ...(as === "manager" && { yourAccess: "edit", yourManage: true, settingsOnly: true }), ...(as === "owner" && { yourAccess: "edit", createdBy: ME }),
@@ -58,20 +59,30 @@ const source: StoreSource = {
 const whole: StoreValue = { ...source, get state() { return state; } };
 const vault = { logins: [{ id: "l1", site: "banco.com.br", hosts: ["banco.com.br"], exactHost: false, username: "financeiro", hasTotp: true, source: "settings", bots: "all", createdAt: 1 }], secrets: [{ id: "s1", name: "Chave do ERP", source: "settings", bots: "all", createdAt: 1, updatedAt: 1 }] };
 const profile = { id: "support", off: ["pages", "voice"], measured: true, altered: false, bots: ["a", "b", "c"].map((id) => ({ id, name: id, keeps: [] })) };
+const PEOPLE = [["p_cccccccccccccccccccccc", "Ana Prado"], ["p_dddddddddddddddddddddd", "Bruno Teixeira"], ["p_eeeeeeeeeeeeeeeeeeeeee", "Carla Nunes"]].map(([key, name]) => ({ key: key!, name: name!, email: `${name!.split(" ")[0]!.toLowerCase()}@acme.example`, role: "member" }));
+let operators = [`person:${PEOPLE[0]!.key}`], units: object[] = [];
 const step = (id: string, done = false) => ({ id, label: id, done, section: "identity" });
 const network = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const path = typeof input === "string" ? input : "", [, id, rest = ""] = /^\/api\/bots\/([^/?]+)(\/[^?]*)?/.exec(path) ?? [], bot = state.bots.find((one) => one.id === id);
-  if (path === "/api/identity/me") return Response.json({ person: { id: "p1", email: "", name: "Lia" }, permissions: as === "manager" ? ["bots.manage", "bots.trust", "providers.manage", "connectors.manage", "server.manage"] : [] });
+  if (path === "/api/identity/me") return Response.json({ person: { id: "p1", email: "", name: "Lia" }, permissions: as === "manager" ? ["bots.manage", "bots.trust", "providers.manage", "connectors.manage", "server.manage", "webhooks.create", "usage.manage"] : as === "viewer" ? [] : ["webhooks.create"] });
   if (path === "/api/vault") return Response.json(vault);
   if (path.startsWith("/api/vault/") && init?.method === "DELETE") { vault.secrets = []; return Response.json({}); }
   if (path === "/api/capability-profiles") return Response.json({ profiles: [profile] });
   if (path.startsWith("/api/capability-profiles/")) { const { off } = JSON.parse(String(init?.body)) as { off: string[] | null }; Object.assign(profile, { off: off ?? ["pages", "voice"], altered: off !== null }); return Response.json({ profile }); }
   if (path.startsWith("/api/tts/voices")) return Response.json({ voices: [{ id: "marin", label: "Marin" }, { id: "cedar", label: "Cedar" }] });
   if (path.startsWith("/api/browser-sites")) return Response.json({ running: false, sites: [{ site: "banco.com.br", cookies: 3, storage: 0 }] });
+  if (path === "/api/org") return Response.json({ version: 1, structure: as === "manager", reach: "all", units, movable: as === "manager" ? state.bots.map((one) => ({ id: one.id, name: one.name, unitId: one.unitId ?? null })) : [] });
+  if (path === "/api/webhooks") return Response.json({ webhooks: state.webhooks, attempts: state.webhookAttempts, ingress: { available: true } });
+  if (path.startsWith("/api/webhooks/")) { const next = { ...state.webhooks[0]!, ...JSON.parse(String(init?.body)) as object }; keep({ ...state, webhooks: [next, ...state.webhooks.slice(1)] }); return Response.json({ webhook: next }); }
   if (path.startsWith("/api/bots?")) return Response.json({ bots: state.bots });
   if (!bot) return network(input, init);
-  if (rest === "/overview") return Response.json({ who: { name: bot.name, title: bot.title, blurb: "", soulLead: "" }, does: [], reaches: [], wont: ["Não age em horário marcado."], recent: [], setup: [step("identity", bot.title !== ""), step("soul", true), step("folder"), step("apps"), step("schedule", true)] });
+  if (rest === "/access") { const next = { ...bot, access: JSON.parse(String(init?.body)) as Bot["access"] }; keep({ ...state, bots: state.bots.map((one) => (one.id === id ? next : one)) }); return Response.json({ bot: next }); }
+  if (rest === "/operators") { if (init?.method === "PUT") operators = (JSON.parse(String(init.body)) as { operators: string[] }).operators; return Response.json({ operators: operators.map((key) => ({ key, name: PEOPLE.find((one) => key.endsWith(one.key))?.name ?? "" })), mayChange: as === "manager", ...(as === "manager" && { connectable: [] }) }); }
+  if (rest.startsWith("/bot-api")) return Response.json({ enabled: true, url: "https://acme.example/hooks/api/bots/financeiro/messages", canTakeCalls: true, canManage: as !== "viewer", mayActAsOwner: as === "owner", callCount: 12, lastCalledAt: Date.now() - 3_600_000, calls: [], ...(rest.endsWith("/new-key") && { key: "chave-de-exemplo-da-previa" }) });
+  if (rest === "/library") return Response.json({ pages: [{ threadId: bot.threadId, messageId: "m1", at: 5, title: "Conciliação de dezembro", url: "https://acme.example/p/1" }], apps: [{ threadId: bot.threadId, messageId: "m2", at: 4, title: "Calculadora de juros" }], files: [{ threadId: bot.threadId, messageId: "m3", at: 3, attachments: [{ path: "/dados/titulos-em-aberto-2026-12.xlsx", kind: "file" }], links: [] }], folderFiles: [{ threadId: bot.threadId, path: "/dados/rascunho.txt", at: 6 }] });
+  if (rest === "/history" && !path.includes("view=")) return Response.json({ rows: [["soul", "Mudou as instruções", true], ["model", "Trocou o modelo para Opus"], ["soul", "Escreveu as instruções"]].map(([field, summary, canRestore], at) => ({ id: `h${at}`, at: Date.now() - (at + 1) * 86_400_000, actor: "Lia", via: "web", field, summary, canRestore })), revision: "r" });
+  if (rest === "/overview") return Response.json({ who: { name: bot.name, title: bot.title, blurb: "", soulLead: "" }, does: [], reaches: [], wont: ["Não age em horário marcado."], recent: [{ at: Date.now() - 86_400_000, summary: "Mudou as instruções" }, { at: Date.now() - 172_800_000, summary: "Trocou o modelo para Opus" }], setup: [step("identity", bot.title !== ""), step("soul", true), step("folder"), step("apps"), step("schedule", true)] });
   if (rest === "/capabilities") return Response.json({ capabilities: ["memory", "data", "research", "automations", "pages", "images", "voice"].map((one, at) => ({ id: one, on: true, tokens: 900, calls: at * 7, refused: 0 })), mcpCalls: {}, since: "2026-12-01", profile: { id: "support", off: profile.off } });
   if (rest === "/network") return Response.json(as === "manager" ? { networkAllow: ["erp.acme.com", "*.gov.br"] } : { restricted: true });
   if (rest === "/command-allowlist") return Response.json({ rules: [], supported: true, context: { providerInstanceId: "claude", cwd: "/dados/financeiro" } });
@@ -88,10 +99,13 @@ window.fetch = async (input, init) => {
 };
 
 export const previewOpen = (view: StudioView, config: StudioConfig) => {
-  keep({ ...initialState, instances, config: { cacheKeepWarm: { enabled: true }, team: { id: "acme" }, features: { browser: true }, browserEngine: { kind: "engine" }, toolGroups: ["images", "pages"], tts: { provider: "openai", configured: true }, live: { configured: true, provider: "openai" }, treg: { configured: true }, box: { configured: true } }, bots: view.nodes.filter(({ kind }) => kind === "bot").map(({ id, name }, at) => cardBot(id.slice("bot:".length), name, at)) } as unknown as AppState);
-  setTeamPeople({ people: [], me: { key: ME, email: "", name: "Lia", role: as === "manager" ? "admin" : "member" } as never, admin: false, needsYou: [], perPerson: true });
+  units = view.nodes.filter(({ kind }) => kind === "unit").map(({ id, name }) => ({ id: id.slice(5), parentId: view.places.find(({ node }) => node === id)?.parent?.split("unit:")[1] ?? null, name, manages: as === "manager" }));
+  const webhooks = ["Pedido novo no ERP", "Boleto pago"].map((name, at) => ({ id: `w${at}`, botId: "b0", name, enabled: at === 0, deliveryCount: 14 - at, createdAt: 1, updatedAt: 1, ...(at === 1 && as === "manager" && { contentHidden: true }) })) as never[];
+  const webhookAttempts = [["accepted", 202, '{"pedido": 4821, "valor": 1290.5}'], ["rejected", 401, ""]].map(([outcome, statusCode, preview], at) => ({ id: `a${at}`, webhookId: "w0", receivedAt: Date.now() - at * 3_600_000, outcome, statusCode, preview })) as never[];
+  keep({ ...initialState, webhooks: as === "viewer" ? [] : webhooks, webhookAttempts, webhooksLoadState: "ready", instances, config: { cacheKeepWarm: { enabled: true }, team: { id: "acme" }, features: { browser: true, singleLine: true }, browserEngine: { kind: "engine" }, toolGroups: ["images", "pages"], tts: { provider: "openai", configured: true }, live: { configured: true, provider: "openai" }, treg: { configured: true }, box: { configured: true } }, bots: view.nodes.filter(({ kind }) => kind === "bot").map(({ id, name }, at) => ({ ...cardBot(id.slice("bot:".length), name, at), unitId: view.places.find(({ node }) => node === id)?.parent?.split("unit:")[1] })) } as unknown as AppState);
+  setTeamPeople({ people: PEOPLE, me: { key: ME, email: "", name: "Lia", role: as === "manager" ? "admin" : "member" } as never, admin: false, needsYou: [], perPerson: true });
   return (place: OpenPlace) => {
     if (place.what === "links") throw new Error("a node that fails");
-    return place.what === "card" ? <StoreContext.Provider value={whole}><StoreSourceContext.Provider value={source}><BotCard node={place.bot} view={view} config={config} /></StoreSourceContext.Provider></StoreContext.Provider> : <Items view={view} place={place} config={config} />;
+    return place.what === "card" ? <StoreContext.Provider value={whole}><StoreSourceContext.Provider value={source}><BotCard node={place.bot} view={view} config={config} hold={still} /></StoreSourceContext.Provider></StoreContext.Provider> : <Items view={view} place={place} config={config} />;
   };
 };

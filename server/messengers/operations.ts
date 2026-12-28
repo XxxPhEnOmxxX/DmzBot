@@ -274,10 +274,12 @@ export function messengerFamily({ messengers, held, disconnect, starting, transa
       return outcomeOf(done!);
     },
 
-    async run(viewer, asked, record, _via, by) {
+    async run(viewer, asked, { expect, record }, _via, by) {
       const { closed = [], afterwards } = transaction(() => {
         const done = perform(viewer, by, one(asked));
-        record(outcomeOf(done));
+        const outcome = outcomeOf(done);
+        expect(outcome);
+        record(outcome);
         return done;
       });
       afterwards?.();

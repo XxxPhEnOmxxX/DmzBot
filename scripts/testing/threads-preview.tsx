@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import "./preview-place";
 import App from "../../src/App";
 import { setAnalyticsEnabled, setEmailGateDone } from "../../src/lib/analytics";
 import { ADVANCED_MODE_KEY, setAdvancedMode } from "../../src/lib/interface-mode";

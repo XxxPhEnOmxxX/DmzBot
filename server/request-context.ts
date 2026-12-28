@@ -41,7 +41,7 @@ const AREAS = new Set(`
   browser-sites bursts caches calendar-calls capability-profiles check-backs cli-candidates cli-test cloud
   computers config connectors decider decisions decisions.csv demands desktop-viewer diagnostics email event-channels
   events external-agents files general-context groups health helpers identity images inbox instances internal keys limit-resets live
-  local-app-files local-apps logins mcp me media messengers needs-you network-connectors notifications opencode org
+  local-app-files local-apps logins mcp me media messengers needs-you network-connectors new-bot notifications opencode org
   org-library owner-page-files page-files pair paused plan-usage postiz presence profile public-links
   published-apps published-pages resource-grants routine-runs routines search seats server
   settings setup-import share side-question skill-burger-draft skill-burger-summary

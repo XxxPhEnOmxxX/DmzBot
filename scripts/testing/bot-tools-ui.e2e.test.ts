@@ -10,6 +10,7 @@ import { BOT_ROLES } from "../../src/lib/bot-roles.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
+import { OPEN_BOT_LIST } from "./ui-nav.ts";
 import { asOwner } from "./ui-owner.ts";
 import { stopAfterTest } from "./ui-launcher.ts";
 import { releaseMcpServers } from "../../server/testing/mcp-release.ts";
@@ -88,6 +89,7 @@ describe("bot setup and tools in the real renderer", () => {
       await expect.poll(snapshot, { timeout: 10_000 }).toContain("Connect another app");
     };
     const reviewReadyBot = async (name: string, title: string) => {
+      await evaluate(OPEN_BOT_LIST);
       await click("New or share");
       await click("Templates");
       await expect.poll(snapshot, { timeout: 20_000 }).toContain(`Add ${name}, ${title}`);
@@ -219,14 +221,14 @@ describe("bot setup and tools in the real renderer", () => {
     await expect.poll(async () => (await bots()).length, { timeout: 10_000 }).toBe(beforeShortcut.length + 1);
     await expect.poll(dialogCount, { timeout: 10_000 }).toBe(0);
 
-    // A failed profile step must roll back the incomplete ready-made bot and
-    // leave its review open, over Templates, for a single successful retry.
+    // A ready-made bot is made with its whole profile in one request: refused, it must leave no bot behind and
+    // its review open, over Templates, for a single successful retry.
     const beforeFailure = await bots();
     await evaluate(`(() => {
       const fetch = window.fetch.bind(window);
       window.fetch = (input, init) => {
         const path = input instanceof Request ? input.url : String(input);
-        if (init?.method === 'PATCH' && /\\/api\\/bots\\/[^/]+$/.test(path) && typeof init.body === 'string' && JSON.parse(init.body).soul) {
+        if (init?.method === 'POST' && path === '/api/bots' && typeof init.body === 'string' && JSON.parse(init.body).settings?.soul) {
           window.fetch = fetch;
           return Promise.resolve(new Response(JSON.stringify({error:'Fixture preset rejected'}), {status:409, headers:{'content-type':'application/json'}}));
         }
