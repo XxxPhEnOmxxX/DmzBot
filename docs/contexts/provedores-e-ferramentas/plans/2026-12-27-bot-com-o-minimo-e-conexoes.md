@@ -118,6 +118,8 @@ O Codex entra em `leavesOut` com `files` se 1, 2, 4 e 5 passarem, e com `web` se
 2. **O lugar fixado na conversa vence o do bot.** Uma conversa fixada em `cloud` abriria o computador de um bot que não o tem. A conexão é conferida depois da fixação, e o mesmo vale para o computador da equipe herdado e para `runOn: "cloud"` de uma rotina.
 3. **O recorte por conversa separa bot e perfil (T6).** A parte das conexões entra do lado do bot. Entrando pelo `effective`, uma conexão nova esperaria uma hora, como o perfil.
 
+*Feito em 2026-12-28, sem efeito:* `server/connections.ts` com `hasBrowser`, a catraca e os quatro leitores de fora. `server/bot-overview.ts` fica como está, porque lê os fatos que `index.ts` lhe dá: o campo `browser` desses fatos passa a `hasBrowser(bot)` no commit de `index.ts`. `effectiveBot`, `hasComputer` e `hasCapability` entram com o primeiro uso, nesse mesmo commit.
+
 *Ordem dos commits:* (1) `server/connections.ts` com testes e a catraca, com as leituras de hoje na lista; (2) leitores fora de `index.ts`; (3) `index.ts`, sozinho e curto; a lista da catraca encolhe nos dois; (4) ajudante nos testes do ensaio, em lotes. Só o (3) precisa da janela, e o (4) da memória.
 
 ### T5 — Cópia, `neverWiderThan`, auditoria e recorte

@@ -149,3 +149,7 @@ O que se liga ou desliga **no bot** vale no turno seguinte de cada conversa. O q
 - **Três mudanças entre dois turnos dão um só início de motor**, com a mesma conversa retomada. Isso vale com a CLI do Claude a partir da 2.1.267. Antes dela, o driver recomeça a sessão e reenvia a conversa, como já fazia ao desligar a memória.
 - **Risco, sem código:** o aquecimento do cache pode ainda fazer um pedido com o recorte antigo entre a mudança e o turno seguinte, e esse cache não será usado. Já era assim com a memória. A mudança é rara, então não mexi.
 - **Falta para a T4:** a parte das conexões entra em `forTurn` do lado do bot, junto de `capabilitiesOff(bot)`.
+
+## T4, primeira parte — quem diz se há navegador (2026-12-28)
+
+`hasBrowser(bot)` é a resposta única, e até a virada dá a mesma de hoje. A catraca procura a comparação direta em `server/` e lista sete arquivos com o motivo; `server/index.ts` sai dela no commit próprio, que espera a janela do Chefe. Ruling: só `hasBrowser` agora, porque função sem uso seria código morto. Custo se errado: o commit de `index.ts` fica um pouco maior.
