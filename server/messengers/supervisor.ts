@@ -9,9 +9,12 @@ const FIRST_WAIT_MS = 1_000, LONGEST_WAIT_MS = 5 * 60_000;
 /** On for this long, the next fall is a new one, and waits from the start. */
 const STEADY_MS = 60_000;
 const OUT_MS = 10 * 60_000;
+/** How often what is past its time is deleted, for a channel too quiet to do it by itself. */
+const SWEEP_MS = 60 * 60_000;
 
-/** Why someone has to look at a channel: out for ten minutes, or turned away by the service. */
-export type Outage = "down" | RefusedBecause;
+/** Why someone has to look at a channel: out for ten minutes, or turned away by the service. Not because nobody paired it:
+ * whoever asked for that has it on the screen. */
+export type Outage = "down" | Exclude<RefusedBecause, "unpaired">;
 type Channel = MessengerRef & { on: boolean };
 
 export interface SupervisorDeps {
@@ -52,6 +55,8 @@ interface Line {
   state: ConnectionState;
   attempt: Attempt | null;
   falls: number;
+  /** Someone asked for it, and it was not on since: its pairing is not an outage. */
+  asked: boolean;
   retry?: NodeJS.Timeout | undefined;
   clock?: NodeJS.Timeout | undefined;
   /** What is done to a channel's connection is done one thing at a time. */
@@ -63,11 +68,11 @@ const warn = (what: string, id: string, error: unknown) => console.warn(`channel
 
 export function createSupervisor(deps: SupervisorDeps) {
   const vault = createVault(deps.store), pairing = createPairing(deps.channels.mayManage), lines = new Map<string, Line>();
-  let stopping = false;
+  let stopping = false, sweeping: NodeJS.Timeout | undefined;
 
   const lineOf = (id: string): Line => {
     let line = lines.get(id);
-    if (!line) lines.set(id, line = { id, state: { is: "off" }, attempt: null, falls: 0, work: Promise.resolve() });
+    if (!line) lines.set(id, line = { id, state: { is: "off" }, attempt: null, falls: 0, asked: false, work: Promise.resolve() });
     return line;
   };
   const tell = (id: string, listener: () => void) => { try { listener(); } catch (error) { warn("a change was not heard", id, error); } };
@@ -125,11 +130,11 @@ export function createSupervisor(deps: SupervisorDeps) {
     vault.refuse(line.id, why);
     quiet(line);
     enter(line, { is: "refused", why });
-    tell(line.id, () => deps.out(line.id, why));
+    if (why !== "unpaired") tell(line.id, () => deps.out(line.id, why));
     void run(line, async () => {
       if (line.attempt !== attempt) return;
       await end(line);
-      if (why === "signed-out") vault.endSession(line.id, driver.setup.map(({ name }) => name));
+      if (why === "signed-out" || why === "unpaired") vault.endSession(line.id, driver.setup.map(({ name }) => name));
     });
   }
 
@@ -148,11 +153,12 @@ export function createSupervisor(deps: SupervisorDeps) {
       if (attempt.closed) throw new Error("This connection is closed.");
       return use(...args);
     };
-    const secrets = vault.secretsOf(line.id), cursor = vault.cursorOf(line.id), address = vault.addressOf(line.id), known = address.read();
+    const secrets = vault.secretsOf(line.id), session = vault.sessionOf(line.id), cursor = vault.cursorOf(line.id), address = vault.addressOf(line.id), known = address.read();
     const context: DriverContext = {
       channel: { id: channel.id, kind: channel.kind, settings: channel.settings, ...(known === null ? {} : { address: known }) },
       address: open(address.write),
       secrets: { read: open(secrets.read), write: open(secrets.write), clear: open(secrets.clear) },
+      session: { read: open(session.read), names: open(session.names), commit: open(session.commit) },
       cursor: { read: open(cursor.read), write: open(cursor.write) },
       receive: async (message) => open(deps.receive)(line.id, message, { missed: attempt.onAt === null || message.at < attempt.onAt }),
       state(next) {
@@ -160,7 +166,10 @@ export function createSupervisor(deps: SupervisorDeps) {
         if (next.is === "refused") refused(line, attempt, next.why, driver);
         else if (next.is === "down" || next.is === "off") fell(line);
         else if (next.is === "on") attempt.onAt ??= Date.now();
-        else if (next.is !== line.state.is) enter(line, next);
+        else if (next.is !== line.state.is) {
+          if (next.is === "pairing" && line.asked) stopClock(line); else startClock(line);
+          enter(line, next);
+        }
       },
       pairing(step) { if (!attempt.over) pairing.give(line.id, step); },
       signal: attempt.stop.signal,
@@ -170,6 +179,7 @@ export function createSupervisor(deps: SupervisorDeps) {
       if (attempt.over) return connection;
       attempt.onAt ??= Date.now();
       stopClock(line);
+      line.asked = false;
       enter(line, { is: "on" });
       tell(line.id, () => deps.over(line.id));
       return connection;
@@ -183,6 +193,7 @@ export function createSupervisor(deps: SupervisorDeps) {
     /** Opens every channel wanted on, but one the service refused: that waits for someone. */
     start(): void {
       const channels = deps.channels.channels();
+      sweeping ??= setInterval(() => tell("all", vault.sweep), SWEEP_MS).unref();
       vault.keepOnly(channels.map(({ id }) => id));
       for (const { id, on } of channels) {
         const line = lineOf(id), why = vault.refusalOf(id);
@@ -195,6 +206,7 @@ export function createSupervisor(deps: SupervisorDeps) {
     /** Resolves once every connection is closed and what they were storing is stored; the database may close after it. */
     async stop(): Promise<void> {
       stopping = true;
+      clearInterval(sweeping);
       for (const line of lines.values()) quiet(line);
       await Promise.all([...lines.values()].map((line) => run(line, () => end(line))));
       for (const id of lines.keys()) pairing.give(id, null);
@@ -217,6 +229,7 @@ export function createSupervisor(deps: SupervisorDeps) {
         if (stopping) return;
         if (fresh) vault.replace(id, fresh); else vault.accept(id);
         line.falls = 0;
+        line.asked = true;
         begin(line);
       });
     },

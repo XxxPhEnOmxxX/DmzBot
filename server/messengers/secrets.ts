@@ -34,9 +34,9 @@ export function settingFields(setup: readonly SetupField[], typed: Readonly<Reco
   }));
 }
 
-/** What a connection keeps between one opening and the next: credentials, session, the point it read up to, its address, and whether
+/** What a connection keeps between one opening and the next: credentials, session, in one piece or in many, the point it read up to, its address, and whether
  * the service turned it away. */
-export function createVault({ db, transaction, seal, open }: MessengerDb, now: () => number = Date.now) {
+export function createVault({ db, transaction, seal, open, refOf }: MessengerDb, now: () => number = Date.now) {
   const bound = (channel: string, name: string) => JSON.stringify([channel, name]);
   const opened = (what: string, value: Buffer | null): Buffer => {
     if (!value) throw new Error(`The ${what} of a channel could not be opened.`);
@@ -50,10 +50,56 @@ export function createVault({ db, transaction, seal, open }: MessengerDb, now: (
     db.prepare("INSERT INTO secrets (channel, name, sealed) VALUES (?, ?, ?) ON CONFLICT (channel, name) DO UPDATE SET sealed = excluded.sealed").run(channel, name, seal("secret", bound(channel, name), value));
   };
   const wipe = (channel: string): void => {
-    for (const table of ["secrets", "cursors", "refusals", "addresses"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(channel);
+    for (const table of ["secrets", "sessions", "cursors", "refusals", "addresses"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(channel);
   };
 
+  const partRef = (channel: string, name: string) => refOf(`session/${channel}`, name), kindRef = (channel: string, kind: string) => refOf(`session-kind/${channel}`, kind);
+  const kindOf = (name: string): string => {
+    const end = name.indexOf("/");
+    // Security: the name may tell who someone is, so the error does not repeat it.
+    if (end < 1) throw new Error("A part of a session is named by its kind and its id.");
+    return name.slice(0, end);
+  };
+  /** The name goes sealed before the value, after its own length. */
+  const packed = (name: string, value: Buffer): Buffer => {
+    const text = Buffer.from(name), size = Buffer.alloc(4);
+    size.writeUInt32BE(text.length);
+    return Buffer.concat([size, text, value]);
+  };
+  const unpacked = (channel: string, ref: string, sealed: Uint8Array): { name: string; value: Buffer } => {
+    const data = opened("session", open("session", bound(channel, ref), sealed)), end = 4 + data.readUInt32BE(0);
+    return { name: data.subarray(4, end).toString(), value: data.subarray(end) };
+  };
+  const sweep = (): void => { db.prepare("DELETE FROM sessions WHERE until <= ?").run(now()); };
+
   return {
+    sessionOf: (channel: string): DriverContext["session"] => ({
+      read(names) {
+        const find = db.prepare("SELECT sealed FROM sessions WHERE channel = ? AND ref = ? AND (until IS NULL OR until > ?)"), at = now(), found = new Map<string, Buffer>();
+        for (const name of names) {
+          const ref = partRef(channel, name), row = find.get(channel, ref, at) as { sealed: Uint8Array } | undefined;
+          if (row) found.set(name, unpacked(channel, ref, row.sealed).value);
+        }
+        return found;
+      },
+      names: (kind) => db.prepare("SELECT ref, sealed FROM sessions WHERE channel = ? AND kind = ? AND (until IS NULL OR until > ?)").all(channel, kindRef(channel, kind), now())
+        .map(({ ref, sealed }) => unpacked(channel, String(ref), sealed as Uint8Array).name),
+      commit({ write: written = [], remove = [] }) {
+        transaction(() => {
+          sweep();
+          const drop = db.prepare("DELETE FROM sessions WHERE channel = ? AND ref = ?");
+          for (const name of remove) drop.run(channel, partRef(channel, name));
+          const put = db.prepare(`INSERT INTO sessions (channel, kind, ref, conversation, until, sealed) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT (channel, ref) DO UPDATE SET conversation = excluded.conversation, until = excluded.until, sealed = excluded.sealed`);
+          for (const { name, value, conversation, until } of written) {
+            const ref = partRef(channel, name);
+            put.run(channel, kindRef(channel, kindOf(name)), ref, conversation === undefined ? null : refOf(`conversation/${channel}`, conversation), until ?? null, seal("session", bound(channel, ref), packed(name, value)));
+          }
+        });
+      },
+    }),
+    /** Deletes the parts of sessions past their time, of every channel. */
+    sweep,
     secretsOf: (channel: string): DriverContext["secrets"] => ({
       read: (name) => read(channel, name),
       write: (name, value) => write(channel, name, value),
@@ -90,14 +136,14 @@ export function createVault({ db, transaction, seal, open }: MessengerDb, now: (
         for (const { name } of db.prepare("SELECT name FROM secrets WHERE channel = ?").all(channel)) {
           if (!typed.includes(String(name))) db.prepare("DELETE FROM secrets WHERE channel = ? AND name = ?").run(channel, String(name));
         }
-        for (const table of ["cursors", "addresses"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(channel);
+        for (const table of ["sessions", "cursors", "addresses"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(channel);
       });
     },
     forget: (channel: string): void => transaction(() => wipe(channel)),
     /** A channel removed while the server was going down leaves nothing here. */
     keepOnly(channels: readonly string[]): void {
       transaction(() => {
-        for (const { channel } of db.prepare("SELECT channel FROM secrets UNION SELECT channel FROM cursors UNION SELECT channel FROM refusals UNION SELECT channel FROM addresses").all()) {
+        for (const { channel } of db.prepare("SELECT channel FROM secrets UNION SELECT channel FROM sessions UNION SELECT channel FROM cursors UNION SELECT channel FROM refusals UNION SELECT channel FROM addresses").all()) {
           if (!channels.includes(String(channel))) wipe(String(channel));
         }
       });
