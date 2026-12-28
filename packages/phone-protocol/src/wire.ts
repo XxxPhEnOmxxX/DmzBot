@@ -346,9 +346,6 @@ export interface WireBot extends DefaultBotFields, BotAccessFields {
   /** Built-in tool groups turned off for this bot (shared/tool-groups.ts). Absent or empty: all on. */
   toolsOff?: ToolGroup[]; /** The profile whose capabilities it goes without too, in new conversations. */ capabilityProfile?: import("./capability-profiles.ts").CapabilityProfileId;
   /** Its exceptions: what the profile turns off and this bot keeps. */ toolsOn?: import("./capabilities.ts").CapabilityId[];
-  /** What who manages the bot closed on it, field by field, as they left it. Whoever edits the bot without managing it may
-   * go down to it and never past it; a field that is not here is theirs. Sent to who edits the bot alone. */
-  managerLimits?: Partial<Pick<WireBot, "composio" | "connectorTools" | "connectorScopes" | "mcpServers" | "toolsOff" | "toolsOn" | "capabilityProfile" | "browser" | "helperModel" | "memoryEnabled" | "memoryUpkeep" | "memoryLearnAboutMe" | "voiceNotes">>;
   /** Queue direct-chat messages behind outstanding delegated work. */
   parkDirectMessages?: boolean;
   /** true after an edit/branch-switch rewound the visible conversation. */
