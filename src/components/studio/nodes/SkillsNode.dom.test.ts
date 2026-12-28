@@ -102,7 +102,7 @@ describe("the switch of a library skill given to this bot", () => {
 
   it("says it is every bot's, holds at once, and undone turns it on again", async () => {
     await draw();
-    expect(row("pesquisa").textContent).toContain("The switch changes it for every bot");
+    expect(row("pesquisa").textContent).toContain("From the library: the switch changes it for every bot");
     expect(toggle("pesquisa")!.getAttribute("aria-label")).toBe("pesquisa on every bot");
     await press(toggle("pesquisa"));
     expect(wrote()).toEqual([["PATCH", "/api/skills-library/pesquisa", { enabled: false }]]);
@@ -134,6 +134,14 @@ describe("the switch of a library skill given to this bot", () => {
     expect(wrote()).toEqual([]);
     await press(named("Apply"));
     expect(wrote()).toEqual([["PATCH", "/api/skills-library/pesquisa", { enabled: true }]]);
+  });
+
+  it("brings the question into sight again once its text is in: Apply is under it", async () => {
+    skills[0]!.enabled = false; library.pesquisa!.enabled = false; items = [item("pesquisa", { can: [], state: "off" })];
+    const seen: string[] = [], before = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this.textContent ?? ""); };
+    try { await draw(); await press(toggle("pesquisa")); } finally { Element.prototype.scrollIntoView = before; }
+    expect(seen.at(-1)).toContain("Library text");
   });
 
   it("asks again when what was shown is no longer so", async () => {

@@ -115,7 +115,7 @@ function Skills({ bot: node, view, hold, reload, own: bot }: NodeBody & { own: B
     {known && known.staged > 0 && <p className="border-t border-hairline px-3 py-2 text-[12px] leading-4 text-warning">{known.staged === 1 ? t("skills.stagedOne") : t("skills.stagedMany", { count: known.staged })}</p>}
     {bot.busy && <p className="border-t border-hairline px-3 py-2 text-[12px] leading-4 text-ink-secondary">{t("botAccess.nextTurn")}</p>}
     <div className="border-t border-hairline p-3"><button type="button" className="ui-button ui-button-sm" onClick={() => setAdding(true)}><Plus size={14} aria-hidden />{t("studio.skills.add")}</button></div>
-    {burgers && <div className="border-t border-hairline p-3"><SavedWorkflowsCard botId={bot.id} threadId={bot.threadId} /></div>}
+    {burgers && <div className="border-t border-hairline p-3 empty:hidden"><SavedWorkflowsCard botId={bot.id} threadId={bot.threadId} /></div>}
     {read && readItem && <SkillCard key={read.name} skill={read} path={readItem.origin.kind === "blocked" ? `/api/skills-library/${encodeURIComponent(read.name)}` : `/api/bots/${encodeURIComponent(bot.id)}/skills/${encodeURIComponent(read.name)}`}
       onTurnOn={turnOn(readItem, read)} onClose={() => setReading(null)} />}
     {adding && <AddSkillModal bot={bot} libraryOn={skillsLibraryEnabled(config)} onAdded={changed} onClose={() => setAdding(false)} />}

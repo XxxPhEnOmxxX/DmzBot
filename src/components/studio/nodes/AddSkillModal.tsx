@@ -15,7 +15,7 @@ export function AddSkillModal({ bot, libraryOn, onAdded, onClose }: { bot: Bot; 
   const added = async (left?: () => boolean) => { await refresh(left); onAdded(); };
   const imports = useSkillImport(bot.id, { refresh: added, setError }, t("skills.error.import"));
   const fromLibrary = async () => { await managed.addToBot(); onAdded(); };
-  return <NodeModal onClose={onClose} steps={[{ title: t("skills.import.label"), body: <div className="flex flex-col gap-4">
+  return <NodeModal onClose={onClose} steps={[{ title: t("studio.skills.adding"), body: <div className="flex flex-col gap-4">
     <div>
       <AddSkill libraryOn={libraryOn} managed={{ ...managed, addToBot: fromLibrary }} imports={imports} />
       {imports.imported && <p role="status" className="mt-2 text-[12px] leading-4 text-ink-secondary">{[...imports.imported, t("studio.skills.comesOff")].join(" ")}</p>}
