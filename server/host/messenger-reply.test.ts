@@ -13,12 +13,12 @@ const far = (id: string, key = KEY, more: Partial<Message> = {}) => line(id, { r
 const web = (id: string) => line(id, { role: "user", sendId: "web-0123456789abcdef", sender: { name: "Ana", id: ANA } });
 const last = (id: string, more: Partial<Message> = {}) => line(id, { turnId: "t", turnTerminal: true, ...more });
 
-let path: Message[], out: OutItem[], told: string[], toldOf: (string | null | undefined)[], sent: string[], contact = false;
+let path: Message[], out: OutItem[], finished: unknown[][], owner: string, told: string[], toldOf: (string | null | undefined)[], sent: string[], contact = false;
 const make = () => createMessengerReply({
   store: { activePath: () => path },
   conversationOf: (key) => ({ [KEY]: "talk", [OTHER]: "elsewhere" })[key] ?? null,
   personId: (key) => (key === ANA ? "ana" : null),
-  contact: () => contact,
+  contact: () => contact, ownerOf: () => owner, finished: (...one) => { finished.push(one); },
   alreadyOut: (_thread, message) => sent.includes(message),
   file: (at) => (at === "/gone" ? null : { ref: at.slice(1), bytes: 7 }),
   enqueue: (item) => { out.push(item); return "id"; },
@@ -28,7 +28,7 @@ const turn = { bot: { id: "bot" }, threadId: "main", turnId: "t", stoppedByPerso
 const settle = (more: Partial<SettledReply> = {}) => make().turnSettled({ ...turn, ...more });
 const failed = (more: object = {}) => ({ ending: { stop: undefined, cause: "Error: secret path /x", interrupted: false, ...more } });
 
-beforeEach(() => { path = []; out = []; told = []; toldOf = []; sent = []; contact = false; });
+beforeEach(() => { path = []; out = []; told = []; toldOf = []; sent = []; contact = false; finished = []; owner = "bot"; });
 
 describe("the voice note made of an answer, which is ready after it", () => {
   const note = { path: "/note", mime: "audio/mpeg" };
@@ -66,6 +66,32 @@ describe("a turn that nobody's message began", () => {
     path = [far("q")];
     settle(failed());
     expect(toldOf).toEqual([KEY]);
+  });
+});
+
+describe("a bot that passed the contact's conversation on", () => {
+  const theirs = (id: string) => line(id, { role: "user", sendId: messengerSendId(KEY) });
+  beforeEach(() => { contact = true; owner = "other"; });
+
+  it("tells whoever has it what the work it had handed on came to, once", () => {
+    path = [theirs("q"), last("I will look.", { turnId: "before" }), last("It weighs 40 kg.")];
+    settle();
+    expect([finished, out]).toEqual([[["talk", KEY, "bot", "It weighs 40 kg."]], []]);
+  });
+
+  it("does not tell the words of the very turn that passed it on, nor of one that failed", () => {
+    path = [theirs("q"), last("Passed on.")];
+    settle();
+    path = [theirs("q"), last("I will look.", { turnId: "before" }), last("Half.")];
+    settle(failed());
+    expect(finished).toEqual([]);
+  });
+
+  it("says nothing of it for a linked person, who reads it on the web", () => {
+    contact = false;
+    path = [far("q"), last("I will look.", { turnId: "before" }), last("It weighs 40 kg.")];
+    settle();
+    expect(finished).toEqual([]);
   });
 });
 

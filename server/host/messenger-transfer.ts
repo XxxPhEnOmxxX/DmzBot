@@ -104,9 +104,9 @@ export function createMessengerTransfer(deps: MessengerTransferDeps) {
       return asked === null ? [] : [{ key: asked, text: line.text ?? "", id: line.id }];
     });
     const first = path.findIndex(({ id }) => id === unread[0]?.id), before = first < 0 ? path : path.slice(0, first);
-    const told = person !== null && (own ? summary === true : true) ? summaryOf(before) : undefined, outside = person !== null && deps.readOutside(thread);
+    const told = person !== null && (own ? summary === true : true) ? summaryOf(before) : undefined, outside = person !== null && deps.readOutside(thread) ? { outside: true as const } : {};
     const passed = [...unread, ...deps.takeQueued(bot, thread)].map(({ key: asked, text }, at) => ({
-      key: asked, what: "message", by: bot, text: person === null ? contacts.unframed(text) : text, ...(at === 0 && told !== undefined ? { summary: told } : {}), ...(outside ? { outside } : {}),
+      key: asked, what: "message", by: bot, text: person === null ? contacts.unframed(text) : text, ...(at === 0 && told !== undefined ? { summary: told } : {}), ...outside,
     } satisfies { key: string } & PassedOn));
     const moved = owners.move({ conversation, from: bot, to: other, by: kind, passed });
     if (moved !== "moved") return { ok: false, why: moved };

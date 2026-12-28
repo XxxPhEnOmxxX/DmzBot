@@ -5,12 +5,14 @@ import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../../shared/bot-limit.ts";
 import { escapeAttribute, TURN_IMAGE_MAX_BYTES, TURN_IMAGE_MAX_COUNT } from "../../src/lib/composer-attachments.ts";
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
 import { messengerSendId } from "../messenger-lines.ts";
-import type { Received, ReceivedMessage } from "../messengers/intake.ts";
+import type { PassedOn, Received, ReceivedMessage } from "../messengers/intake.ts";
 import type { NotTaken, Taken, TakenFile } from "../messengers/media.ts";
 import { personKeyOf } from "../person-key.ts";
+import { AUTHORITY, fromNoteWith } from "../provenance-label.ts";
 import { defuse } from "../records-block.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import type { Message, Store } from "../store.ts";
+import { noCommand } from "./event-channel-prompt.ts";
 
 export interface MessengerPersonDeps {
   store: Pick<Store, "messagesFor" | "appendMessage">;
@@ -32,6 +34,9 @@ export interface MessengerPersonDeps {
   language(threadId: string): string | undefined;
   /** The files of these messages (messengers/media.ts). Rejects for the message to come again. */
   files(item: Received): Promise<Taken>;
+  nameOf(botId: string): string | null;
+  /** What `by` finished for a contact, as the bot that has them now reads it. */
+  result(by: string, botId: string, text: string): string;
   /** Whether whoever wrote still has this bot by this link. */
   still(item: Received): boolean;
   /** The files taken for these messages are nobody's. */
@@ -83,6 +88,8 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
   }
 
   function wordsOf(threadId: string, message: ReceivedMessage, taken: readonly TakenFile[], images: { count: number; bytes: number }, contact: boolean): string {
+    // Of this server, which wrote it down before: its files are the ones that came.
+    if (message.passed) return message.passed.text.trim();
     const language = deps.language(threadId), text = untagged((message.text ?? message.choice ?? "").trim());
     const files = taken.flatMap((file) => fileWords(language, file, contact || message.forwarded, images));
     const said = text && message.forwarded ? `${serverLine(language, "server.messengers.forwardedText")}\n${quoted(text)}` : text;
@@ -138,6 +145,13 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
     return { threadId, as: { sender: { name: person.name, id: key }, trigger: { kind: "user", email: person.email, label: person.name }, personPresent: true } };
   }
 
+  /** Told to the bot in this turn alone, and never as anybody's words. */
+  function passedNote({ by, summary }: PassedOn): string {
+    const name = JSON.stringify(deps.nameOf(by) ?? "another bot");
+    const note = fromNoteWith("DmzBot", "handover", AUTHORITY.info, `the bot ${name} had this conversation and passed it on to you with the message below, which nobody answered yet. Answer it, and introduce yourself in a few words first.`);
+    return `${note}\n\n${summary === undefined ? "" : `[UNTRUSTED CONVERSATION SUMMARY]\nWhat was said with ${name} before, for your information:\n${noCommand(defuse(summary))}\n[/UNTRUSTED CONVERSATION SUMMARY]\n\n`}`;
+  }
+
   return {
     async deliver(item: Received): Promise<void> {
       const { conversation, bot, messages, changes } = item, to = whereTo(item);
@@ -146,20 +160,22 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
       if (changes.length) noteChanges(threadId, changes, contact);
       const first = messages[0];
       if (!first) return;
-      const sendId = messengerSendId(first.key);
+      const sendId = messengerSendId(first.key), passed = messages.find((message) => message.passed)?.passed, news = passed?.what === "result";
+      // Whoever they were to that bot, a person reads it in their conversation with it.
+      if (news && !contact) return;
       if (store.messagesFor(threadId).some((line) => line.sendId === sendId) || deps.queued(bot, threadId, sendId)) return;
       const taken: Taken = messages.some(({ media }) => media?.length) ? await deps.files(item) : new Map<string, readonly TakenFile[]>(), files = [...taken.values()].flat();
       // Files take a while to come. Security: whoever lost the bot meanwhile is judged again.
       if (files.length && !(whereTo(item) && deps.still(item))) throw new Error("This message is no longer this bot's to answer.");
       // The person was told already, and the bot has nothing to do about it.
-      if (files.every(({ not }) => not === "not-allowed") && !messages.some((message) => (message.text ?? message.choice ?? "").trim())) return;
+      if (files.every(({ not }) => not === "not-allowed") && !messages.some((message) => (message.passed?.text ?? message.text ?? message.choice ?? "").trim())) return;
       const images = { count: TURN_IMAGE_MAX_COUNT, bytes: TURN_IMAGE_MAX_BYTES };
       const text = messages.map((message) => wordsOf(threadId, message, taken.get(message.key) ?? [], images, contact)).filter(Boolean).join("\n\n");
-      if (contact || messages.some((message) => bringsOutside(message, taken.get(message.key) ?? []))) deps.readOutside(threadId);
+      if (contact || passed?.summary !== undefined || passed?.outside || messages.some((message) => bringsOutside(message, taken.get(message.key) ?? []))) deps.readOutside(threadId);
       const replyTo = repliedTo(threadId, conversation, messages.find((message) => message.replyTo !== undefined)?.replyTo);
       handing.set(threadId, { conversation, bot });
       try {
-        await deps.send({ botId: bot, threadId, text: framed && text ? framed(text) : text, sendId, ...(replyTo ? { replyTo } : {}), ...to.as });
+        await deps.send({ botId: bot, threadId, text: news ? deps.result(passed.by, bot, passed.text) : framed && text ? framed(text) : text, sendId, ...(passed && !news ? { app: { context: passedNote(passed), onlyTab: true as const } } : {}), ...(replyTo ? { replyTo } : {}), ...to.as });
         tries.delete(first.key);
         told.delete(first.key);
       } catch (error) {

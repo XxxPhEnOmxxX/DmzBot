@@ -13,7 +13,7 @@ import { createWho, type Who } from "./who.ts";
 
 /** What another bot had, in a conversation it passed on. "message": what they wrote and it left for the other to answer, with
  * a summary of that conversation when there is one. "result": what it finished since, for whoever answers them now. */
-export interface PassedOn { what: "message" | "result"; by: string; text: string; summary?: string }
+export interface PassedOn { what: "message" | "result"; by: string; text: string; summary?: string; /** That conversation had read what is of outside. */ outside?: true }
 
 export interface ReceivedMessage {
   /** The same at every delivery of this message, and no other's. */
@@ -169,7 +169,10 @@ export function createIntake(deps: IntakeDeps) {
       held.add(conversation);
       return { is: "wait", ms: recent[0]! + MINUTE - now };
     }
-    const entries = entriesOf(conversation, rows);
+    const all = entriesOf(conversation, rows), alone = all.findIndex((entry) => entry.first.passed !== undefined);
+    // What another bot passed on is a turn's worth by itself.
+    if (alone === 0) return { is: "ready", entries: [all[0]!] };
+    const entries = alone < 0 ? all : all.slice(0, alone);
     if (held.delete(conversation)) return { is: "ready", entries };
     const lead = entries[0]!, album = lead.first.news.is === "message" ? lead.first.news.album : undefined;
     if (album === undefined && !lead.first.missed) return { is: "ready", entries: [lead] };
@@ -181,7 +184,7 @@ export function createIntake(deps: IntakeDeps) {
     }
     const last = Math.max(...together.map(({ first: { receivedAt } }) => receivedAt));
     // Whatever follows says that the group is whole.
-    const whole = together.length < entries.length || now - last >= SETTLE_MS || now - lead.first.receivedAt >= SETTLE_MAX_MS;
+    const whole = together.length < all.length || now - last >= SETTLE_MS || now - lead.first.receivedAt >= SETTLE_MAX_MS;
     return whole ? { is: "ready", entries: together } : { is: "wait", ms: last + SETTLE_MS - now };
   }
 

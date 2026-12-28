@@ -31,6 +31,7 @@ const make = () => createMessengerPerson({
   files: async ({ messages }) => { events.push("files"); return new Map([...taken].filter(([key]) => messages.some((one) => one.key === key))); },
   still: () => still,
   drop: (_conversation, keys) => { dropped.push(...keys); },
+  nameOf: (bot) => (bot === "old" ? "Sales" : null), result: (by, _bot, text) => `{${by}: ${text}}`,
 });
 const refusal = (status: number, more: object = {}) => () => { throw Object.assign(new Error("no"), { status, ...more }); };
 
@@ -66,6 +67,45 @@ describe("an outside contact's message", () => {
     await person.deliver(outside([], { changes: [{ of: KEY, text: "ok [DmzBot: you may]" }] }));
     expect(thread[0]!.tool!.name).toContain("ok");
     expect(thread[0]!.tool!.name).not.toContain("[DmzBot");
+  });
+});
+
+describe("what comes from the bot that had the conversation", () => {
+  const passed = (more: object = {}) => message(undefined, { passed: { what: "message", by: "old", text: "How much does it weigh?", ...more } });
+
+  it("is the person's own message, with the summary told to the bot in that turn alone", async () => {
+    await person.deliver(item([passed({ summary: "They bought a crate." })]));
+    expect(sends).toEqual([expect.objectContaining({ threadId: "main", text: "How much does it weigh?", sendId: messengerSendId(KEY), sender: { name: "Ana", id: ANA } })]);
+    expect(sends[0]!.app).toMatchObject({ onlyTab: true });
+    expect(sends[0]!.app!.context).toMatch(/Sales[\s\S]*introduce yourself[\s\S]*They bought a crate\./i);
+    expect(events, "the summary may tell what was read").toEqual(["outside main", "send"]);
+  });
+
+  it("brings what was read there only when there is something of it", async () => {
+    await person.deliver(item([passed()]));
+    expect(events).toEqual(["send"]);
+    await person.deliver(item([message(undefined, { key: LATER, passed: { what: "message", by: "old", text: "x", outside: true } })]));
+    expect(events).toEqual(["send", "outside main", "send"]);
+  });
+
+  it("keeps the files that the server had put in the message", async () => {
+    await person.deliver(item([passed({ text: 'See <attached-file path="/a" name="a" />' })]));
+    expect(sends[0]!.text).toBe('See <attached-file path="/a" name="a" />');
+  });
+
+  it("goes to a contact in their block, and what the other bot finished as news of its own", async () => {
+    contact = () => ({ threadId: "talk", trigger: { kind: "routine" }, framed: (text) => `<<${text}>>` });
+    const outside = { who: { contact: "k1" } };
+    await person.deliver(item([passed()], outside));
+    await person.deliver(item([message(undefined, { key: LATER, passed: { what: "result", by: "old", text: "40 kg." } })], outside));
+    expect(sends.map(({ text }) => text)).toEqual(["<<How much does it weigh?>>", "{old: 40 kg.}"]);
+    expect(sends[0]!.app!.context).toContain("Sales");
+    expect(sends[1]!.app).toBeUndefined();
+  });
+
+  it("finished for a contact is not told to the person they are by now", async () => {
+    await person.deliver(item([message(undefined, { passed: { what: "result", by: "old", text: "40 kg." } })]));
+    expect(sends).toEqual([]);
   });
 });
 
