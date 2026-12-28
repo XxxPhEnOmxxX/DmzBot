@@ -244,7 +244,7 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 - Ruling: a marca é a própria linha de `blocks`; não há tabela nova. A 97 (P3) leva as `asked` para o alcance da empresa e acrescenta a referência pelo telefone; as `admin` seguem por canal. Combinado com a exec-95.
 - Ruling: a pasta sai mesmo que outra conversa cite um arquivo dela ou trabalhe nela, ao contrário da limpeza de instalações. Custo se errado: a outra conversa perde o arquivo.
 - Ruling: a pasta sai antes da conversa, que é o que diz quais arquivos são dela; se não puder sair, nada mais é apagado e a ação pode ser repetida.
-- Aberto (Chefe): `runtime.db`, tabela `assignments`, guarda o registro de execução de cada turno com o texto do contato até a poda; vale para toda conversa apagada. `messages.db` e `runtime.db` não usam `secure_delete`.
+- Aberto (Chefe): `runtime.db`, tabela `assignments`, guarda o registro de execução de cada turno com o texto do contato até a poda, 30 dias depois; vale para toda conversa apagada. `messages.db` e `runtime.db` não usam `secure_delete`.
 
 ## Releitura das regras da opção A (2026-12-28)
 
