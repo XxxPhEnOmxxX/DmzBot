@@ -44,7 +44,7 @@ const FIELDS: Record<string, { floor: Any; less?: Any; past: Any; open: Any }> =
   toolsOff: { floor: { toolsOff: ["web"] }, less: { toolsOff: ["web", "voice"] }, past: { toolsOff: [] }, open: { toolsOff: [] } },
   toolsOn: { floor: { capabilityProfile: "support", toolsOn: ["voice"] }, less: { toolsOn: [] }, past: { toolsOn: ["voice", "data"] }, open: { toolsOn: ["voice", "data"] } },
   connectorTools: { floor: { connectorTools: { gmail: { tools: ["GMAIL_A", "GMAIL_B"] } } }, less: { connectorTools: { gmail: { tools: ["GMAIL_A"] } } }, past: { connectorTools: null }, open: { connectorTools: null } },
-  connectorScopes: { floor: { connectorScopes: { apps: { gmail: "read", slack: "write" } } }, less: { connectorScopes: { apps: { gmail: "read" } } }, past: { connectorScopes: { apps: { gmail: "write", slack: "write" } } }, open: { connectorScopes: null } },
+  connectorScopes: { floor: { connectorScopes: { apps: { gmail: "read", slack: "write" } } }, less: { connectorScopes: { apps: { gmail: "read" } } }, past: { connectorScopes: { apps: { gmail: "write", slack: "write" }, accounts: { slack: ["ca_1"] } } }, open: { connectorScopes: null } },
   mcpServers: { floor: { mcpServers: ["one", "two"] }, less: { mcpServers: ["one"] }, past: { mcpServers: null }, open: { mcpServers: null } },
 };
 

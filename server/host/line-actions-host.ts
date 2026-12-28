@@ -15,7 +15,7 @@ import { taskIn } from "../thread-lookup.ts";
 import { createLineActions, doneBy, type Guidance, type LineAct, type LineActions, type LineActionsDeps } from "../work-lines/actions.ts";
 import type { LineAccess } from "../work-lines/access.ts";
 import { createLineHolds } from "../work-lines/hold.ts";
-import type { LineKey } from "../work-lines/lines.ts";
+import type { Line, LineKey } from "../work-lines/lines.ts";
 import type { LinePlaces } from "./line-places.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
 
@@ -128,6 +128,14 @@ export interface LineActionsHostDeps {
 
 const KINDS = { guide: "guided", pause: "paused", resume: "resumed", cancel: "cancelled", take: "taken", return: "returned" } as const satisfies Record<LineAct, LineEventKind>;
 
+/** The conversations of a line that did not end. Last, the one words go to: never a short one beside another; then where its
+ * people wrote last, before where the bot worked last: a routine's conversation is of the same line. */
+export function openSessionsOf({ store, places, answers }: Pick<LineActionsHostDeps, "places" | "answers"> & { store: Pick<Store, "bot"> }, line: Line): string[] {
+  const last = (thread: string) => { const task = taskIn(store.bot(line.bot)?.tasks, thread); return [answers(thread) ? 0 : 1, task?.askedAt ?? 0, task?.updatedAt ?? 0] as const; };
+  const open = places.sessionsOf(line).filter(({ endedAt }) => endedAt === null).map(({ thread }) => ({ thread, at: last(thread) }));
+  return open.sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1] || a.at[2] - b.at[2]).map(({ thread }) => thread);
+}
+
 export function createLineActionsHost(deps: LineActionsHostDeps): LineActions {
   const { store, held, access, personName } = deps;
   const nameOf = (person: string): ResolvedSender => ({ name: personName(person) ?? "", id: person });
@@ -155,12 +163,7 @@ export function createLineActionsHost(deps: LineActionsHostDeps): LineActions {
   return createLineActions({
     line: (id) => deps.lines.registry()?.line(id) ?? null,
     allows: access.allows, reachLine: access.reachLine, holds: held.holds,
-    // Last, the one words go to: never a short one beside another; then where its people wrote last, before where the bot worked last: a routine's conversation is of the same line.
-    openSessions(line) {
-      const last = (thread: string) => { const task = taskIn(store.bot(line.bot)?.tasks, thread); return [deps.answers(thread) ? 0 : 1, task?.askedAt ?? 0, task?.updatedAt ?? 0] as const; };
-      const open = deps.places.sessionsOf(line).filter(({ endedAt }) => endedAt === null).map(({ thread }) => ({ thread, at: last(thread) }));
-      return open.sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1] || a.at[2] - b.at[2]).map(({ thread }) => thread);
-    },
+    openSessions: (line) => openSessionsOf(deps, line),
     working: (botId, threadId) => (store.groupByThread(threadId) ? deps.roomSpeaker(threadId) === botId : deps.threadBusy(botId, threadId)),
     // In a room its members' hand-offs share the conversation: stopping one member is the room's own to say.
     handedOn: (threadId) => !store.groupByThread(threadId) && deps.handedOn(threadId).length > 0,

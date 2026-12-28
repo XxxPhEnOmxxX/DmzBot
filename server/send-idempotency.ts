@@ -3,10 +3,10 @@ import type { RequestAuth } from "./request-auth.ts";
 import type { Message } from "./store.ts";
 import { z } from "zod";
 
-const sendIdSchema = z.string().regex(/^[A-Za-z0-9_-]{16,80}$/).optional();
+export const sendIdSchema = z.string().regex(/^[A-Za-z0-9_-]{16,80}$/);
 
 export function parseSendId(value: unknown): string | undefined {
-  const parsed = sendIdSchema.safeParse(value);
+  const parsed = sendIdSchema.optional().safeParse(value);
   if (!parsed.success) {
     throw Object.assign(new Error("sendId must be a client-generated id"), { status: 400 });
   }
@@ -85,7 +85,7 @@ export function sendFingerprint(text: string, replyToId?: string, channelMode?: 
 export function parseStopId(value: unknown): string | undefined | null {
   if (value === undefined) return undefined;
   const parsed = sendIdSchema.safeParse(value);
-  return parsed.success && parsed.data !== undefined ? parsed.data : null;
+  return parsed.success ? parsed.data : null;
 }
 
 /** One answer per Stop. A phone resends a POST when its pooled connection dies, so a Stop it resends must not stop the
