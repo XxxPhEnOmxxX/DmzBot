@@ -343,3 +343,19 @@ O registro fica na tabela `line_events`, no mesmo arquivo das linhas, então o a
 - Limite, visto no e2e: assumir com um turno em curso para esse turno, e parar o turno cancela também o que ele tinha repassado. Ao devolver, o bot não retoma esse trabalho sozinho. É consequência da decisão do P8 ("assumir para o turno em curso"), não foi mudado, e foi levado ao Chefe.
 
 **Terceira corrida em `procedure.e2e`.** Um teste soltava o turno e o seguinte prendia de novo antes de ele terminar. Agora o primeiro espera o fim (`finished()`).
+
+**Feito: item 5, esquecer uma memória do grupo.** A pessoa pede numa sala e vale na hora. Depois de uma linha de contato publicar um recado ali (`post_to_room`, com mandato `send-pay`), o mesmo pedido vira cartão e a entrada fica (`server/work-lines/procedure.e2e.test.ts`). O teste usa uma sala nova, porque a marca do que uma linha deixou numa sala dura.
+
+**Item 6, automação com horário escrita por uma linha:** já provado na `main` por "leaves for its author to confirm an automation that a line wrote…", no mesmo arquivo (84 e exec-82d).
+
+**Feito: item 7, medidas** (2026-12-28, sem provedor real):
+
+| O quê | Teto | Medido |
+| --- | --- | --- |
+| definições de `lines` e `line_act` | 1.100 bytes | 790 bytes |
+| estado curto com tudo cheio | 1.200 bytes | 1.119 bytes |
+| quadro | 20 linhas e 1.500 bytes | dentro do teto, conferido em `server/work-lines/board.test.ts` |
+
+O quadro fica na parte variável do prompt (`lines-now`, em `server/system-prompt.ts`).
+
+**Falta no P15:** a sessão encerrar depois de um reinício no meio do turno (demanda da 81), a linha de operação e as contagens (P11), os charters, `docs/pausing-bots.md`, o registro e o relatório.
