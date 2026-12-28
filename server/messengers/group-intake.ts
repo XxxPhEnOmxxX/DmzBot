@@ -28,6 +28,7 @@ const WHOLE: Record<GroupMode, boolean> = { called: false, follows: true, acts: 
 export const isWritten = (message: Incoming): message is Written => message.is === "message" || message.is === "edit" || message.is === "delete";
 
 export function keepsOf(standing: Standing | null, message: Incoming, { answersBot, blocked, known }: GroupFacts): Keep {
+  // Redundant on purpose: a group that is not active has no mode either, so each of the first two checks covers the other.
   if (standing?.is !== "active" || !Object.hasOwn(WHOLE, standing.mode) || standing.bots.length === 0) return "nothing";
   const whole = WHOLE[standing.mode], since = standing.readsSince;
   if (blocked || !isWritten(message) || (since === null ? whole : message.at < since)) return "nothing";
