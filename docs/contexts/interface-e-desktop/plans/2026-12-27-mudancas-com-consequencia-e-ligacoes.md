@@ -72,6 +72,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 - **Produz:** no grupo, `assembling`; na ligação, `origin: "agreed" | "administration"`, `madeBy` e `readerId` (de quem é a conversa que atende); em `org_changes`, `touched: { key, after }[]`. Só colunas novas. Grupo e ligação que já existem leem `false` e `agreed`.
 - **Teste vermelho:** banco da versão anterior abre e lê os padrões; ligação sem `readerId` continua lida por `grantedBy`; valor de origem desconhecido recusa a linha.
 - **ADR:** os itens da ADR 0023 que mudam, como a spec lista. Entra aceita: o usuário decidiu U1 a U5 em 2026-12-28.
+- **Feito em 2026-12-28:** `identity.db` 15 e [ADR 0038](../../../architecture/decisions/0038-ligacao-da-administracao-e-entre-bots-pessoais.md). “De quem é a conversa” é uma função só, `linkReader` (`shared/agent-link.ts`), que a abertura da conversa e a leitura na web já usam. Na ligação da administração sem leitor gravado, ninguém lê: não cai em `grantedBy`.
 
 ### T2 — Conferir dentro do gravar [srv]
 
@@ -191,7 +192,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 
 ### T18 — Fechamento [ds]
 
-- Charters de Interface e desktop, Servidor e conversas e Identidade e acesso; linha de emenda na ADR 0023; ajuda do produto; registro, ledger e relatório.
+- Charters de Interface e desktop, Servidor e conversas e Identidade e acesso; ajuda do produto; registro, ledger e relatório.
 - Rodada no Chrome contra servidor isolado, com quem administra, quem gerencia um grupo e quem só conversa, nos dois idiomas.
 - Avisar a [99](../../../changes/registro/2026-12-27-99.md), que depende desta.
 

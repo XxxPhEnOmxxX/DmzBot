@@ -341,6 +341,15 @@ describe("what it has", () => {
     expect(config.nodes.of(NODE)).toBe("memory");
   });
 
+  it("counts what it has before the items come", async () => {
+    const { items, nodes } = VIEW;
+    try {
+      Object.assign(VIEW, { items: [], nodes: nodes.map((one) => (one.id === NODE ? { ...one, has: { mcp: ["stock"], app: ["gmail"], memory: ["notes.md"] } } : one)) });
+      await as("owner");
+      expect($("[data-card-families]")!.textContent).toContain("Tools · 2");
+    } finally { Object.assign(VIEW, { items, nodes }); }
+  });
+
   it("opens the field of a step that is missing", async () => {
     await as("owner");
     const steps = [...document.querySelectorAll<HTMLElement>('[data-card-row="missing"] li button')];

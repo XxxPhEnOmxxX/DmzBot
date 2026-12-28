@@ -3,7 +3,7 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
-import type { StudioItem, StudioView } from "../../../../shared/studio";
+import type { StudioItem, StudioNode, StudioView } from "../../../../shared/studio";
 import type { ManagedSkill } from "../../bot-settings/use-managed-skills";
 import { createStudioConfig, OpenNodeContext } from "../open/studio-config";
 
@@ -24,13 +24,13 @@ const item = (name: string, more: Partial<StudioItem> = {}): StudioItem => ({ id
 const SEEN = { stamp: "Library text", everyBot: false, groups: [], bots: ["led", "b2"] };
 const FROM_GROUP = { origin: { kind: "inherited" as const, from: "unit:buy" } }, BLOCKED = { origin: { kind: "blocked" as const, from: "unit:buy" } };
 
-let host: HTMLDivElement, slot: HTMLDivElement, root: Root, items: StudioItem[], unavailable: string[], skills: ManagedSkill[], pool: ManagedSkill[], staged: unknown[];
+let host: HTMLDivElement, slot: HTMLDivElement, root: Root, items: StudioItem[], unavailable: string[], has: StudioNode["has"], stale: boolean, skills: ManagedSkill[], pool: ManagedSkill[], staged: unknown[];
 let library: Record<string, { enabled: boolean; everyBot: boolean; bots: string[]; text: string }>, calls: { method: string; path: string; body?: any }[], refuse: Record<string, string>, reload: ReturnType<typeof vi.fn<() => void>>;
 
 const settle = () => act(async () => { for (let turn = 0; turn < 60; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
 const draw = async () => {
-  const view: StudioView = { version: "1", root: "company", places: [], links: [], unavailable, items, nodes: [{ id: "bot:led", kind: "bot", name: "Cotações", can: [] }, { id: "unit:buy", kind: "unit", name: "Compras", can: [] }] };
-  await act(async () => root.render(h(OpenNodeContext.Provider, { value: { slot, side: undefined, config: createStudioConfig(), bring: () => {} } }, h(SkillsNode, { bot: "bot:led", view, hold: () => () => {}, reload }))));
+  const view: StudioView = { version: "1", root: "company", places: [], links: [], unavailable, items, nodes: [{ id: "bot:led", kind: "bot", name: "Cotações", can: [], ...(has && { has }) }, { id: "unit:buy", kind: "unit", name: "Compras", can: [] }] };
+  await act(async () => root.render(h(OpenNodeContext.Provider, { value: { slot, side: undefined, config: createStudioConfig(), bring: () => {} } }, h(SkillsNode, { bot: "bot:led", view, hold: () => () => {}, stale, reload }))));
   await settle();
 };
 const row = (name: string) => host.querySelector<HTMLElement>(`[data-studio-item="bot:led/skill/${name}"]`)!;
@@ -46,7 +46,7 @@ beforeEach(() => {
   setLocale("en");
   fixture.may = new Set(["bots.manage", "server.manage"]); fixture.mine = true; fixture.library = true;
   fixture.bots = [{ id: "led", name: "Cotações", threadId: "t1", createdBy: "p1", tasks: [], messages: [] }, { id: "b2", name: "Two", createdBy: "p1" }, { id: "b3", name: "Three", createdBy: "p1" }, { id: "b4", name: "Other", createdBy: "p2" }];
-  items = []; skills = []; pool = []; staged = []; unavailable = []; calls = []; refuse = {}; reload = vi.fn<() => void>();
+  items = []; skills = []; pool = []; staged = []; unavailable = []; has = undefined; stale = false; calls = []; refuse = {}; reload = vi.fn<() => void>();
   library = { pesquisa: { enabled: true, everyBot: false, bots: ["led", "b2"], text: "Library text" } };
   vi.stubGlobal("confirm", vi.fn(() => true));
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
@@ -300,6 +300,20 @@ it("does not tell what did not load as none, and offers no switch it is not sure
   delete refuse["GET /api/bots/led/skills"]; skills = [skill("notas")];
   await press(named("Try again", host));
   expect(toggle("notas")).not.toBeNull();
+});
+
+it("says it is loading before its items came, offers another try when they could not be read, and none where there is none", async () => {
+  has = { skill: ["notas"] };
+  await draw();
+  expect(host.querySelector("[data-studio-waiting]")?.textContent).toBe("Loading…");
+  expect(host.textContent).not.toContain("This bot has no skills yet");
+  stale = true;
+  await draw();
+  await press(named("Try again", host));
+  expect(reload).toHaveBeenCalledTimes(1);
+  has = { mcp: ["estoque"] };
+  await draw();
+  expect(host.textContent).toContain("This bot has no skills yet");
 });
 
 it("tells what waits for an answer in the chat", async () => {
