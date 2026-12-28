@@ -12,8 +12,6 @@ const SERVER_ONLY_DMZ: ReadonlySet<string> = new Set([
   "DMZ_MCP_LIST_CACHE", "DMZ_MCP_LIST_WAIT_MS",
   // Only the desktop app reads it now (electron/android-device.mjs); the USB phone left the server and its boxes (2026-12-14-26).
   "DMZ_ADB_PATH",
-  // The error code of a fetch the fixed blocks refused (safe-fetch.ts), not a setting: nothing reads it from an environment.
-  "DMZ_FIXED_BLOCK",
   // Where the backup leaves how it went: the server alone reads it, to warn who manages the bots (server-backup-alert.ts).
   "DMZ_BACKUP_STATUS_DIR",
   "DMZ_COMPOSIO_WEB", "DMZ_ACP_LIMIT_QUIET_MS", "DMZ_ACP_NO_SIGNS_STOP_MS", "DMZ_ACP_PLAN_LINES", "DMZ_ACP_QUIET_NOTICE_MS",

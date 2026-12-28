@@ -24,6 +24,17 @@ export interface Candidate {
   evidence?: string;
 }
 
+/** What someone in a conversation said they will do. `quote`: the exact words, still to be found where they were said. */
+export interface Commitment {
+  by: "person" | "bot";
+  quote: string;
+  what: string;
+  /** YYYY-MM-DD. */
+  due?: string;
+  /** As in a Candidate. */
+  from?: number;
+}
+
 export function topicFileName(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const name = raw.toLowerCase().replace(/\.md$/, "").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").slice(0, 40);
@@ -65,8 +76,9 @@ export function captureItemLimit(conversations: number): number {
 
 const clip = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, LINE_MAX);
 
-/** One conversation per entry of `conversations`; `turns` is the same as a single one. */
-export function capturePrompt(input: { botName: string; turns?: readonly CaptureTurn[]; conversations?: readonly (readonly CaptureTurn[])[]; notebook: string; today: string; topics?: string }): string {
+/** One conversation per entry of `conversations`; `turns` is the same as a single one. `commitments`: those whose promises
+ * are listed too. */
+export function capturePrompt(input: { botName: string; turns?: readonly CaptureTurn[]; conversations?: readonly (readonly CaptureTurn[])[]; notebook: string; today: string; topics?: string; commitments?: readonly boolean[] }): string {
   const said = (line: RoomLine) =>
     line.by === "person" ? `Person: ${clip(line.text)}`
     : line.by === "other" ? `${clip(line.name).slice(0, 40)} (another person): ${clip(line.text)}`
@@ -86,6 +98,7 @@ export function capturePrompt(input: { botName: string; turns?: readonly Capture
     : transcript(conversations[0] ?? []);
   const room = conversations.some(isRoom);
   const limit = captureItemLimit(conversations.length);
+  const promising = conversations.flatMap((_, i) => (input.commitments?.[i] ? [i + 1] : []));
   const notebook = input.notebook.trim() ? input.notebook.trim().slice(-NOTEBOOK_MAX) : "(empty)";
   return [
     `${CAPTURE_MARKER} for an assistant named ${input.botName}. You have no tools. Read only what is below. Today is ${weekday(input.today)}, ${input.today}.`,
@@ -115,6 +128,7 @@ export function capturePrompt(input: { botName: string; turns?: readonly Capture
       "- From a line marked (another person): only facts about the shared work (a project, a client, a deadline) and decisions that person made for it, said in their name. Never a fact about the Person from their words, and never aboutUser.",
       `- From a line marked (another bot): only an outcome that bot verified (it shows what was checked or done) or a decision the Person agreed to. Never its suggestions, plans, guesses, opinions or claims that something was done without evidence, and never what it says about the Person: that is a claim, not the Person's words.`,
     ] : []),
+    ...(promising.length ? [`- ${promising.length < conversations.length ? `In conversation ${promising.join(", ")}, also` : "Also"} list each promise still open, the Person's or ${input.botName}'s, to do something later: {${many ? '"from", ' : ""}"commitment": "person"|"bot", "quote": "the exact words", "what": "short, in their language", "due": "YYYY-MM-DD or omit"}. Never one with an "if", nor what others said.`] : []),
     `- Judge the Person's words yourself. What ${input.botName} said it would or would not remember does not decide what you keep.`,
     "- aboutUser is true only for a durable fact about the Person themselves that any of their assistants should know (a diet, where they live, their company, how they like to be spoken to).",
     "",
@@ -216,6 +230,27 @@ export function parseCandidates(text: string, today: string, max = MAX_CANDIDATE
   return out;
 }
 
+export function parseCommitments(text: string, today: string, max = MAX_CANDIDATES): Commitment[] {
+  const parsed = jsonPayload(text), out: Commitment[] = [];
+  for (const item of Array.isArray(parsed) ? parsed : []) {
+    if (!item || typeof item !== "object") continue;
+    const { commitment: by, quote, what, due, from: rawFrom } = item as Record<string, unknown>, from = Number(rawFrom);
+    if ((by !== "person" && by !== "bot") || typeof quote !== "string" || typeof what !== "string") continue;
+    const words = quote.replace(/\s+/g, " ").trim(), told = what.replace(/\s+/g, " ").trim().slice(0, TEXT_MAX);
+    if (!words || !told) continue;
+    out.push({ by, quote: words, what: told, ...(isMemoryDate(due) && due >= today ? { due } : {}), ...(rawFrom != null && Number.isInteger(from) && from >= 1 ? { from } : {}) });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+/** What was promised in each conversation of the call that was asked for it. One that names no conversation, with several
+ * in the call, is of none. */
+export function promisedIn(answer: string, today: string, asked: readonly boolean[]): Commitment[][] {
+  const all = asked.some(Boolean) ? parseCommitments(answer, today, captureItemLimit(asked.length)) : [];
+  return asked.map((wanted, i) => (wanted ? all.filter(({ from }) => asked.length === 1 || from === i + 1) : []));
+}
+
 const SENTENCE_END = /[.!?\n\u3002\uff01\uff1f\u061f]/u;
 const QUESTION = /[?\uff1f\u061f]/u;
 const HYPOTHETICAL = /\b(?:suppose|supposing|imagine|pretend|hypothetical(?:ly)?|let'?s say|let us say|what if)\b/i;
@@ -223,8 +258,9 @@ const HYPOTHETICAL = /\b(?:suppose|supposing|imagine|pretend|hypothetical(?:ly)?
  * "imagina" is small talk ("you're welcome"), so it counts only as "imagina que". */
 const HYPOTHETICAL_PT = /\b(?:suponha(?:mos)?|supondo|supor|imagine(?:mos)?|imagina(?:r)? que|imaginando|finja(?:mos)?|fa(?:z|ca|camos) de conta|hipotetic\w*|digamos)\b|^\W*(?:mas )?e se\b/i;
 
-/** Whether `evidence` sits in `said` as a statement: not inside a question, not in a "suppose…" sentence. */
-function statedIn(said: string, evidence: string): boolean {
+/** Whether `evidence` sits in `said` as a statement: not inside a question, not in a "suppose…" sentence nor in one that
+ * `unless` matches (on folded accents). */
+export function statedIn(said: string, evidence: string, unless?: RegExp): boolean {
   const text = foldForMatch(said);
   const quote = foldForMatch(evidence).replace(/[\s.!]+$/, "");
   if (quote.length < 3 || QUESTION.test(quote)) return false;
@@ -234,7 +270,7 @@ function statedIn(said: string, evidence: string): boolean {
     const rest = text.slice(at + quote.length);
     const stop = rest.search(SENTENCE_END);
     const sentence = text.slice(start, at + quote.length + (stop < 0 ? rest.length : stop + 1));
-    if (!QUESTION.test(sentence.slice(-1)) && !HYPOTHETICAL.test(sentence) && !HYPOTHETICAL_PT.test(foldAccents(sentence).trimStart())) return true;
+    if (!QUESTION.test(sentence.slice(-1)) && !HYPOTHETICAL.test(sentence) && !HYPOTHETICAL_PT.test(foldAccents(sentence).trimStart()) && !unless?.test(foldAccents(sentence).trimStart())) return true;
   }
   return false;
 }
