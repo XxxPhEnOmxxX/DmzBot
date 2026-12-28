@@ -283,7 +283,7 @@ Fica para o último passo do roadmap. Roteiro guardado com o Chefe: `orquestraca
 - **Textos:** saem 53 chaves órfãs. O que mandava ao "Team map" manda ao Studio: catálogos, servidor, `shared/`, protocolo do celular e guias. O nome da ação `open-team-map` não muda, por ser do protocolo, nem o histórico de novidades e os comentários do código. No guia do site saem três menções a menus do mapa que já não existem.
 - **As três menções não são furo de paridade** (pergunta do Chefe): o mapa de hoje também não tem essas funções; seu menu de grupo só tem instruções e memória, que o Studio tem.
   - Renomear e excluir departamento: os textos e o diálogo saíram em 2026-12-26, na 13-11 (`12848c6d81`, `618a8c1afe`, `679221f164`). Hoje se renomeia e se arquiva o grupo na página Grupos.
-  - "Who reports to whom": o texto não aparece em `src/` em nenhum commit do repositório. Hoje o dono do bot se troca pelo `ShareBotDialog`, aberto só pela lista de acessos (`AccessOverview`).
+  - "Who reports to whom": o texto não aparece em `src/` em nenhum commit do repositório. Hoje o dono do bot se troca pelo menu do bot na lista de bots (`SidebarBotMenu`).
 - **Goldens:** nenhum cita o mapa antigo.
 - **Ensaio na ponta `662a38f9c4`:** typecheck, lint e i18n:check verdes; 88 arquivos e 965 testes (os tocados e o primeiro lote de `src/`).
 - **Suíte de `src/` com a retirada:** 1.348 arquivos em 20 lotes, sobre `cacbe35e34`, antes dos três últimos arquivos e do `c9a12a6bd0`. Duas reprovações. O teste da seta única conferia o foco cedo demais: corrigido e verde. `pdf-viewer.dom` falha igual sem a retirada, porque o `node_modules` desta worktree é um atalho e o Vite recusa o arquivo.
