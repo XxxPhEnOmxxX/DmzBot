@@ -6429,7 +6429,7 @@
   "botAccess.tools.customSaved": "Seleção personalizada salva",
   "botAccess.capabilities.title": "Capacidades",
   "botAccess.capabilities.description": "O que este bot sabe fazer. Desative o que ele não usa.",
-  "botAccess.capabilities.applies": "As mudanças valem nas conversas novas. Uma conversa já aberta ainda pode usar o que você desligar, e gastar com isso, até recomeçar ou ficar 1 hora parada.",
+  "botAccess.capabilities.applies": "As mudanças valem a partir da próxima mensagem, em todas as conversas dele. Essa mensagem pode demorar alguns segundos a mais.",
   "botAccess.capabilities.refused": "Pedida {count} vezes enquanto desligada",
   "botAccess.capabilities.refused.one": "Pedida 1 vez enquanto desligada",
   "botAccess.capabilities.loading": "Carregando o que este bot pode usar…",
