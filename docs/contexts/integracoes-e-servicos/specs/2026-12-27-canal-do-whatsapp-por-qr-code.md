@@ -71,6 +71,8 @@ Conferido em 2026-12-28 no registro do npm, no GitHub e na documentação da ver
 | Script de instalação | um, que só confere a versão do Node. O pnpm do projeto não o executa |
 | Segurança | 14 avisos publicados, 13 deles em dezembro de 2026. Entre os corrigidos: aceitar servidor falso, baixar mídia de endereço escolhido por quem envia, falsificar mensagem e derrubar o processo à distância |
 
+**Versão escolhida em 2026-12-28: 7.3.1.** Decisão do usuário, relatada pelo Chefe: entra sem completar os sete dias, porque as anteriores têm avisos que só ela corrige. É exceção desta versão; a regra da U1 segue valendo para as próximas e para as dependências. O usuário também aceitou as dependências indiretas, que esta tabela não listava, com três cuidados: `lru-cache` 11.6.4 e `protococktail` 3.1058448691.0 fixados, nenhum script de instalação liberado e `ws` 8.23.0 ou mais nova. O `protobufjs`, que vem com o `protococktail`, traz um segundo script, que só avisa sobre versões.
+
 **Os 14 avisos pesam dos dois lados.** Mostram que há quem procure e corrija, e que a biblioteca lida mal com dado hostil com alguma frequência. Por isso W1, a rede fechada (seção 10) e a versão exata.
 
 **Alternativa: não usar biblioteca.** Diferente do Telegram, aqui não existe API pública. Seria preciso escrever e manter:
@@ -233,7 +235,7 @@ A conexão se apresenta como “DmzBot” na lista de aparelhos, para que o dono
 | depois da confirmação, antes de `receive` | está no diário |
 | depois de `receive`, antes de sair do diário | é oferecida de novo e descartada pelo id, como na 84 |
 
-O ponto de encaixe existe na biblioteca: a opção `makeSignalRepository`, documentada para trocar a parte que abre as mensagens. A conexão embrulha a original e inclui a gravação do diário na transação dela. Que transações aninhadas gravam juntas, e que nada é confirmado antes, foi lido no código, não na documentação. Por isso **a primeira tarefa do plano é a prova**: matar o processo em cada uma das quatro linhas da tabela. Se o encaixe não sustentar, a spec volta ao Chefe antes de qualquer outra tarefa.
+O ponto de encaixe existe na biblioteca: a opção `makeSignalRepository`, documentada para trocar a parte que abre as mensagens. A conexão embrulha a original e põe a entrada do diário **dentro** da transação em que ela abre a mensagem; por fora não serve, porque a biblioteca solta a trava da sessão antes de a transação de fora gravar. **A prova veio primeiro**, e sustentou: em 2026-12-28 o processo foi morto 20 vezes em cada uma das quatro linhas da tabela, sem perder nem repetir mensagem, e nada foi confirmado antes de gravado. O encaixe usa um detalhe não documentado da biblioteca; se ele mudar, a linha se encerra sem confirmar. Cada atualização passa por essa prova.
 
 **Como fica atômico com a biblioteca em linha própria.** A linha não tem o banco; o servidor tem.
 
