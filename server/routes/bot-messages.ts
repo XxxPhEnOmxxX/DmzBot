@@ -66,8 +66,10 @@ const mcpCardAnswerer = (auth: RequestAuth) => ({
 export interface BotMessageRouteDeps {
   store: Pick<Store,
     | "activeLeaf" | "activePath" | "appendMessage" | "bot" | "botByThread" | "bots" | "groupByThread" | "messagesFor"
-    | "patchMessage" | "patchTask" | "projectBotForTask" | "setActiveLeaf" | "setTaskAskedAt" | "taskByThread" | "tasks">;
+    | "patchMessage" | "patchTask" | "projectBotForTask" | "setActiveLeaf" | "taskByThread" | "tasks">;
   registry: Pick<ProviderRegistry, "get">;
+  /** A person's own words went into the conversation (host/line-front.ts). */
+  personAsked(botId: string, threadId: string, message: Message): void;
   /** On a Team Cloud shared bot chat: true when a line @-tags teammates without tagging the bot, so the line is posted without waking the bot. */
   skipBotForPersonMention?(bot: BotRecord, threadId: string, text: string, mentions?: readonly string[]): boolean;
   routines(): RoutineManager | null;
@@ -445,7 +447,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
           ...(item.pointedRefs ? { pointed: item.pointedRefs } : {}),
         }));
         const asked = messages.filter((_, index) => !held.items[index]?.unattended && !held.items[index]?.peerAsk).at(-1);
-        if (asked) store.setTaskAskedAt(bot.id, bot.threadId, asked.at);
+        if (asked) deps.personAsked(bot.id, bot.threadId, asked);
         for (const message of messages) handoffs.steered(bot.threadId, steerTarget, instance?.instanceId, message.id);
         const queueIds = held.items.map((item) => item.messageId);
         settleHeldSteeredQueue(held);

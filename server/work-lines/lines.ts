@@ -43,6 +43,8 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
     keyed: db.prepare(`SELECT ${LINE} FROM lines WHERE bot = ? AND origin = ? AND source = ? AND ref = ?`),
     one: db.prepare(`SELECT ${LINE} FROM lines WHERE id = ?`),
     add: db.prepare("INSERT INTO lines (id, bot, origin, source, ref, label, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)"),
+    arrivedBy: db.prepare("SELECT arrived_by AS channel FROM lines WHERE id = ?"),
+    setArrivedBy: db.prepare("UPDATE lines SET arrived_by = ? WHERE id = ?"),
     label: db.prepare("UPDATE lines SET label = ? WHERE id = ?"),
     ofThread: db.prepare(`SELECT ${LINE.replace("id,", "lines.id,")} FROM lines JOIN sessions ON sessions.line = lines.id WHERE sessions.thread = ?`),
     ofBot: db.prepare(`SELECT ${LINE} FROM lines WHERE bot = ? ORDER BY rowid`),
@@ -101,6 +103,9 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
       if (pausedAt === null && takenBy === null) rows.dropHold.run(line); else rows.setHold.run(line, pausedAt, takenBy, takenAt);
     },
     heldLines: (): string[] => rows.heldLines.all().map((row) => String(row.line)),
+    /** The channel its last message came in by; null: none was told. */
+    arrivedBy: (line: string): string | null => (rows.arrivedBy.get(line) as { channel: string | null } | undefined)?.channel ?? null,
+    setArrivedBy(line: string, channel: string): void { rows.setArrivedBy.run(channel, line); },
     lineOfThread,
     linesOf: (bot: string): Line[] => rows.ofBot.all(bot).map((row) => lineOf(row)!),
     /** Oldest first. */

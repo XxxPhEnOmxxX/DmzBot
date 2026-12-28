@@ -64,7 +64,7 @@ export function createMandateGate(deps: {
   generationOf(threadId: string): string | undefined;
   /** Told of a refusal of the door's own: what the mandate would allow and the door does not, or could not check. */
   refused?(turn: TurnRef, tool: string, cls: ActionClass | undefined, reason: "needs-person" | "unchecked"): void;
-} & Pick<HeldActionsDeps, "roomOf" | "triggerKind"> & Partial<Pick<HeldActionsDeps, "savedToolClass">>) {
+} & Pick<HeldActionsDeps, "roomOf" | "triggerKind"> & Partial<Pick<HeldActionsDeps, "savedToolClass" | "operatingBot">>) {
   /** The turn running in a conversation now, for a door that was not handed one. */
   const turnOf = (botId: string, threadId: string): TurnRef => ({ botId, threadId, generation: deps.generationOf(threadId) ?? "" });
 

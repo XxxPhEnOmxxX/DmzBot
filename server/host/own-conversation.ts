@@ -19,10 +19,14 @@ export interface OwnConversationDeps {
 
 export type PersonConversationDeps = Omit<OwnConversationDeps, "sees" | "actorKey">;
 
+/** The main one of the person's own conversations with the bot, by their key. */
+export const personMainThread = ({ store, privateTo }: Pick<PersonConversationDeps, "store" | "privateTo">, person: string, botId: string): string | undefined =>
+  mainThread(store.tasks(botId).filter((task) => privateTo(task.threadId) === person));
+
 /** The person's own conversation with the bot, by their key: the main one of theirs, or a new one. */
 export function createPersonConversation(deps: PersonConversationDeps) {
   return (person: string, bot: BotRecord): string => {
-    const own = mainThread(deps.store.tasks(bot.id).filter((task) => deps.privateTo(task.threadId) === person));
+    const own = personMainThread(deps, person, bot.id);
     if (own) return own;
     const start = deps.startsOn(bot), model = start.modelSelection && deps.startable(start.modelSelection) ? start.modelSelection : undefined;
     const task = deps.store.createTask(bot.id, undefined, false, undefined, undefined, model && start.approvalMode === "ask" ? "ask" : undefined, model, undefined,
