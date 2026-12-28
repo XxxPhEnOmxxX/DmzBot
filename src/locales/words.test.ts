@@ -13,7 +13,9 @@ it("English copy says Organization and installation, not Organisation or workspa
 
 // Identifiers, IPC channels and error codes keep "workspace", so the guard names retired phrases, not the word.
 const HARDCODED = [
-  "src/components/VoiceSettings.tsx", "src/components/bot-settings/AccessSection.tsx",
+  "src/components/VoiceSettings.tsx", "src/components/bot-settings/AccessSection.tsx", "src/components/bot-settings/AppsCard.tsx",
+  "src/components/bot-settings/ConnectorScopesControl.tsx", "src/components/bot-settings/ConnectorToolsGrants.tsx",
+  "src/components/bot-settings/McpServersCard.tsx", "src/components/bot-settings/WorkingFolder.tsx",
   "src/components/BrowserPanel.tsx", "src/lib/call-capability.ts", "server/container-computer.ts",
 ];
 const RETIRED = [
