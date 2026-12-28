@@ -330,7 +330,8 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     bannedSessionEnded: (id) => identity.recordAudit({ actor: "system", event: "agents.messenger-banned", details: channelNamed(messengers.channel(id) ?? { id, name: "" }) }),
   });
   const reply = createMessengerReply({
-    store, conversationOf: trace.conversationOf, personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, saidSince: trace.saidSince, enqueue: outbox.enqueue, say: notices.work, ownerOf: (conversation) => (trace.isGroup(conversation) ? undefined : owners.ownerOf(conversation)),
+    // What came of a call in a group is told there by a turn that no message began.
+    store, conversationOf: (key) => trace.conversationOf(key) ?? callers.of(key)?.conversation ?? null, quotesOf: (key) => callers.of(key)?.quotes, personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, saidSince: trace.saidSince, enqueue: outbox.enqueue, say: notices.work, ownerOf: (conversation) => (trace.isGroup(conversation) ? undefined : owners.ownerOf(conversation)),
     undone: deps.undone, finished(conversation, key, bot, text, failed) { owners.finished(conversation, key, bot, text, failed); intake.wake(conversation); },
     file(path) { const ref = basename(path), found = openStoredFile(ref); return found && { ref, bytes: found.size }; },
   });

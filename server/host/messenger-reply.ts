@@ -22,6 +22,8 @@ export interface MessengerReplyDeps {
   store: Pick<Store, "activePath">;
   /** The conversation a message came in by; null when none is known by that key. */
   conversationOf(key: string): string | null;
+  /** The service's own id of the message this one answers, in a group. */
+  quotesOf(key: string): string | undefined;
   personId(key: string): string | null;
   /** Whether someone linked to nobody writes in this conversation: what is said to them is for no person here. */
   contact(threadId: string): boolean;
@@ -110,12 +112,12 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
       const lines = path.filter((line) => line.role === "bot" && (line.turnId === turnId || line.sentInTurn === turnId));
       const text = path[final]?.text?.trim() ? path[final]!.text! : undefined, files = filesOf(lines), message = (path[final] ?? lines.at(-1))?.id;
       if (message === undefined || (text === undefined && !files.length) || deps.alreadyOut(threadId, message)) return;
-      const { key, ...where } = from;
+      const { key, ...where } = from, quotes = deps.quotesOf(key);
       if (passedOn(from, bot.id)) {
         if (text !== undefined) deps.finished(where.conversation, key, bot.id, text, deps.undone(bot.id, threadId));
         return;
       }
-      deps.enqueue({ ...where, purpose: "reply", bot: bot.id, ...(text === undefined ? {} : { text }), ...(files.length ? { files } : {}), from: { thread: threadId, message } });
+      deps.enqueue({ ...where, purpose: "reply", bot: bot.id, ...(quotes === undefined ? {} : { quotes }), ...(text === undefined ? {} : { text }), ...(files.length ? { files } : {}), from: { thread: threadId, message } });
     },
   };
   return {
