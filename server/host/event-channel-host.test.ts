@@ -53,6 +53,23 @@ describe("the entry channels of a server", () => {
     expect(host.authorOf(thread)).toBeNull();
   });
 
+  it.each([[true, "stays open while something keeps it"], [false, "closes by its events alone, as before the single line"]] as const)("with the single line %s, a subject past its time %s", async (singleLine, _what) => {
+    const asked: string[] = [], use = { at: Infinity };
+    const { host, lent, id, send } = world({ singleLine: () => singleLine, usedAt: (thread) => { asked.push(thread); return use.at; } });
+    host.start();
+    send("e1");
+    await vi.advanceTimersByTimeAsync(5_000);
+    const { batchRef, subjectRef } = lent.seen.runs[0]!, turn = { id: "run-1", botId: "a", webhookId: id, batchRef: batchRef!, subjectRef: subjectRef! }, thread = host.wake.threadOf(turn)!;
+    host.wake.prompt({ ...turn, threadId: thread });
+    lent.seen.runs[0]!.status = "completed"; host.wake.runChanged({ ...lent.seen.runs[0]!, threadId: thread } as never);
+    await vi.advanceTimersByTimeAsync(170 * 3_600_000);
+    expect(host.channels.conversations.about(thread) !== null).toBe(singleLine);
+    expect(asked.length > 0).toBe(singleLine);
+    use.at = Date.now() - 168 * 3_600_000;
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(host.channels.conversations.about(thread)).toBeNull();
+  });
+
   /** Work orders in north, whose bot gave one to south in its turn. */
   async function passed() {
     const one = world(), { host, lent } = one, { id } = host.channels.create({ flow: flowOf((node) => { delete node("call").needs; }), slots: { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] }, backup: { bots: ["a"] } }, log: true, by: "p_author" });

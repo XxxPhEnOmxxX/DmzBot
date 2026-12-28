@@ -174,6 +174,10 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 
 - `ChatView.automation` (“one header over a report”) e `TeamCanvas.gestures` (“ArrowLeft”) falham às vezes; a exec-86c tem o padrão.
 
+## Pedido da 82 (exec-82d, 2026-12-28)
+
+Falta a tela do prazo das conversas paradas, por ligação entre canal e bot (decisão do Chefe). O servidor está pronto: `GET /api/messengers` traz `links[].idleHours` (número de horas, `"never"`, ou nulo para o padrão de 168), e as operações `link_bot` e `change_link` do Studio aceitam `idleHours`. De 1 a 8.760 horas; mudar não pede confirmação. Só tem efeito com `features.singleLine` ligada.
+
 ## Religar app (2026-12-28)
 
 - **Ruling: uma lembrança só, no próprio bot** (`connectorScopes.off`), em vez de procurar a última mudança do Studio: só o Studio gravava lá, e quem desligava pela janela não deixava nada para devolver. `changes.last` saiu.
