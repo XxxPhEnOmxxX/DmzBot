@@ -209,9 +209,12 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
       const asked = one as Asked;
       return planned(viewer, asked, "family" in asked ? await resourceOf(viewer, asked) : null).outcome;
     },
-    async run(viewer, [one], record, _via, by) {
+    async run(viewer, [one], { expect, record }, _via, by) {
       const asked = one as Asked;
       const { outcome, write } = planned(viewer, asked, "family" in asked ? found.get(asked) ?? await resourceOf(viewer, asked) : null);
+      // It was found by who asked first, and is given by who asks now.
+      if ("family" in asked && !may(viewer.auth, "connectors.manage")) throw denied();
+      expect(outcome);
       const settled = write(by);
       try {
         record(outcome);

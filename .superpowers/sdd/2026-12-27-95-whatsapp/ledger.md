@@ -10,7 +10,10 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 | P1 | feito nesta branch: a prova de queda sustentou o desenho (abaixo) |
 | P2 | feito nesta branch: teste vermelho antes; vinte proteções retiradas uma a uma, todas pegas (uma só depois de o teste ganhar a citação de visualização única) |
 | P3 | feito nesta branch, antes do P1: testes vermelhos antes; doze proteções retiradas, todas pegas (uma só depois de o teste ganhar a virada do dia) |
-| P4 em diante | a fazer |
+| P4 | feito nesta branch: vermelho antes; 23 proteções retiradas uma a uma, todas pegas (duas só depois de o teste melhorar: telefone apagado na recusa do código e nada gravado antes de parear) |
+| P5a, receber | feito nesta branch: testes vermelhos antes; 17 proteções retiradas uma a uma, todas pegas |
+| P5b, contato por telefone por dia | a fazer; o Chefe aceitou a divisão em 2026-12-28 |
+| P6 em diante | a fazer |
 
 ## Decisões e riscos
 
@@ -64,3 +67,23 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 - Ruling (P2): a mesma foto ou vídeo em segunda qualidade é ignorada, porque a principal chega à parte.
 - Para o P5: edição que chega com uma segunda cifra (`secretEncryptedMessage`) sai como `unreadable: sealed`; a linha precisa abri-la com o segredo da mensagem original antes do diário. `readNews` descarta grupos, que são da 96.
 - Para o P7: a referência da mídia (`FileRef`) leva a chave do arquivo e o que é preciso para pedi-lo de novo ao celular.
+- Revisão do Chefe (P2): identidade nova para quem chega só com telefone, aceita, com condição: no P5, teto ou poda desses contatos sem vínculo, com teste. O risco está na spec até lá. Edição selada: não vira mensagem nova nem altera a antiga; o bot segue com o texto antigo.
+- Prova de queda sobre a `main` (`0c8871902d` mais o P2), 2026-12-28: 80 mortes, 311 s, nenhuma perda, repetição, confirmação antes do disco nem prazo estourado.
+- Ruling (P4): nada da sessão é gravado antes de o celular aceitar. A credencial vai ao disco e só então a biblioteca responde ao celular. Para isso a linha troca o ouvinte de `pair-success` da biblioteca por um que grava antes e depois chama o dela; se a biblioteca passar a parear de outro jeito, a linha encerra em vez de seguir sem a garantia.
+- Ruling (P4): a conta é informada antes de a credencial ser gravada. Número já aberto em outro canal é recusado ali: não fica sessão, e o celular não chega a listar o aparelho.
+- Ruling (P4): código recusado pelo WhatsApp apaga o telefone e mostra o QR Code na mesma abertura. Não pede outro código.
+- Ruling (P4): 515 religa por dentro uma vez por minuto; outro antes disso é queda, para a espera do supervisor valer.
+- Ruling (P4): a biblioteca não avisa quando o celular pede chave de acesso. O estado é `unpaired`; o texto do P9 cita a possibilidade. Conferir na prova real.
+- Ruling (P4): a entrega do diário ao núcleo já está ligada, porque o fim da sessão depende dela. O P5 acrescenta a procura do identificador, a edição selada e o teto.
+- Decisão do Chefe (P4, núcleo): `banned` também apaga a sessão, com registro na auditoria (`agents.messenger-banned`, sem conteúdo). O que foi digitado fica, como o token; a conexão do Telegram nunca diz `banned`. Por isso o ramo não foi separado por canal. Se o servidor morrer antes de apagar, a partida seguinte termina. A auditoria fica em outro banco: morrer entre os dois repete a linha, nunca a perde.
+- Para o P6: `send` ainda responde `later`. Durante um 515 o estado segue `on`, então o envio precisa esperar a linha voltar.
+- A exec-84a assumiu a 95 no lugar da exec-86c, a partir do P4.
+- Achado (P5a): se a consulta do identificador oculto falha ou não responde, a biblioteca recusa a mensagem ao WhatsApp, e ela se perde. A linha passou a tratar isso como “não se sabe quem é”, com prazo de 10 s. Teste: a mensagem chega como de desconhecido e só é confirmada depois de guardada.
+- Ruling (P5a): a procura do identificador é a da própria biblioteca, que abre a mensagem já com o LID. A linha só o aproveita.
+- Ruling (P5a): o segredo de uma mensagem é gravado junto com ela. A biblioteca só o gravaria depois; uma queda no meio deixaria a edição sem abrir. Vence em 30 dias (U5d) e sai com a conversa.
+- Ruling (P5a): a edição selada é aberta na linha, antes do diário, pela função da biblioteca, que confere se quem edita é quem escreveu. A que não abre fica no log como `sealed` e não muda nada.
+- Ruling (P5a): a mensagem que não abre é anotada na sessão por 14 dias, o prazo em que a biblioteca ainda a pede ao celular. O aviso de 2 minutos sobrevive a reinício e sai uma vez. Visualização única cai na mesma regra.
+- Ruling (P5a): conteúdo recuperado só é aceito do próprio número, e leva o autor e a hora que a mensagem original trazia. Custo se errado: a recuperada que chega depois de 14 dias aparece com o que o celular disser dela.
+- Ruling (P5a): mensagem de grupo não é aberta; o grupo é dito uma vez por abertura, como `joined`, e fica pendente. O resto é da 96.
+- Ruling (P5a): a entrada do diário e o segredo levam a conversa do contrato (conta mais LID), para sumirem com ela.
+- A prova de queda passou ao caminho inteiro: conexão, diário e entrada do núcleo, até o bot. Na versão curta, 2 mortes por linha, sustentou. As 80 mortes nesse caminho ainda não rodaram.

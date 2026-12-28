@@ -88,22 +88,30 @@ function answered(context: Fields, chat: string): Pick<Message, "replyTo" | "quo
   return { replyTo, quoted: { ...(by?.by === "lid" ? { from: { id: by.user } } : {}), ...(text === undefined ? {} : { text }), ...(media.length ? { media } : {}) } };
 }
 
+/** With another account it is another conversation: the ids of messages are only told apart within one. */
+const directOf = (account: string, lid: string | undefined, phone: string | undefined): string => `${account}/${lid ?? `phone/${phone}`}`;
+/** The conversation of these addresses of one person, by the id the core knows it by; null when they are no person's. */
+export function conversationOf(account: string, ...given: unknown[]): string | null {
+  const found = given.map(addressOf), lid = found.find((one) => one?.by === "lid")?.user, phone = found.find((one) => one?.by === "phone")?.user;
+  return lid || phone ? directOf(account, lid, phone) : null;
+}
+
 const NOTHING: Read = { is: "nothing" };
 
 /** `account` is the channel's own account, by the id it is known by. */
 export function readNews(entry: unknown, account: string): Read {
-  const { key: keyed, at: sentAt, name: shown, message } = fields(entry), key = fields(keyed), id = words(key.id), chat = words(key.remoteJid);
+  const { key: keyed, at: sentAt, name: shown, message, unopened } = fields(entry), key = fields(keyed), id = words(key.id), chat = words(key.remoteJid);
   if (!id || !chat) return { is: "unreadable", type: "entry" };
   const addresses = [addressOf(chat), addressOf(key.remoteJidAlt)], lid = addresses.find((one) => one?.by === "lid")?.user, phone = addresses.find((one) => one?.by === "phone")?.user;
   if (!addresses[0]) return NOTHING;
 
   const at = timeOf(sentAt) ?? Date.now(), name = words(shown), fromMe = key.fromMe === true;
-  // With another account it is another conversation: the ids of messages are only told apart within one.
-  const conversation: Incoming["conversation"] = { id: `${account}/${lid ?? `phone/${phone}`}`, kind: "direct" };
+  const conversation: Incoming["conversation"] = { id: directOf(account, lid, phone), kind: "direct" };
   // Security: a phone changes hands, so it identifies nobody. Known by it alone, each message is from somebody new, and no
   // link made with one holds for the next.
   const from: Sender = fromMe ? { id: account } : { id: lid ?? `unknown/${id}`, ...(phone ? { phone: `+${phone}` } : {}), ...(name ? { name } : {}) };
   const envelope = { at, conversation, from };
+  if (unopened === true) return { is: "news", message: { is: "message", id, ...envelope, unsupported: "other", forwarded: false, mentioned: false, ownNumber: fromMe } };
 
   const { inside, passedOn, once, association } = contentOf(message), protocol = fields(inside.protocolMessage), target = fields(protocol.key), of = words(target.id);
   if (inside.protocolMessage) {

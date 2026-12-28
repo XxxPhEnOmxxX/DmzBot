@@ -5,30 +5,45 @@
 import { existsSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 
-import type { DriverContext } from "../driver.ts";
-import type { Journal } from "./whatsapp-qr-journal.ts";
+import type { DriverContext, SessionEntry } from "../driver.ts";
+import type { Arrived } from "./whatsapp-qr-unopened.ts";
 
 /** What the thread asks; `ask` is answered under the same `id`. A commit carries whole values, never what changed in them. */
 export type LineAsks =
   | { id: number; ask: "read"; names: string[] }
   | { id: number; ask: "names"; kind: string }
-  | { id: number; ask: "commit"; write: { name: string; value: Uint8Array }[]; remove: string[]; opened?: { conversation: string; value: Uint8Array } };
+  | { id: number; ask: "commit"; write: { name: string; value: Uint8Array; conversation?: string; until?: number }[]; remove: string[]; opened?: (Omit<Arrived, "value"> & { value: Uint8Array })[] };
 export type LineSays =
   | { say: "log"; level: LogLevel; code: string | null }
+  /** Whose session it is. Of an account just paired, it comes before the session is written, and the phone is told after. */
+  | { say: "account"; lid: string; phone: string }
+  /** Security: `value` opens the account to whoever reads it. */
+  | { say: "pairing"; show: "qr" | "code"; value: string; until: number }
+  /** WhatsApp gave no code for that phone; the QR code goes on. */
+  | { say: "pairing"; show: "refused" }
   | { say: "connection"; is: "open" }
+  /** A message came and does not open; `value` is what is known of it, as in the journal. */
+  | { say: "unopened"; conversation: string; value: { key: Record<string, unknown>; at: number; name?: string } }
+  /** Something was written in this group, and let go. */
+  | { say: "group"; id: string }
+  /** Every code went by and none was used. */
+  | { say: "connection"; is: "unpaired" }
   | { say: "connection"; is: "closed"; status: number | null }
   /** The last thing said by a thread that ends itself. */
   | { say: "over"; why: LineOver };
 export type LineAnswer = { id: number; values: [string, Uint8Array][] } | { id: number; names: string[] } | { id: number; done: true };
-export type LineOrder = { do: "close" };
+export type LineOrder = { do: "close" } | { do: "code"; phone: string };
 export type LogLevel = "warn" | "error";
 /** `closed`: it was asked to. Whatever else it is, the session is as good as it was. */
 export type LineOver = "closed" | "commit" | "late" | "unkept" | "crashed";
 
 export interface LinkOptions {
   session: DriverContext["session"];
-  journal: Journal;
+  /** What to write of a message the thread opened, in the same commit as the key it spends. */
+  journal: { entry(arrived: Arrived): { write: SessionEntry; remove?: readonly string[]; kept(): void } };
   said(what: Exclude<LineSays, { say: "over" }>): void;
+  /** Pairs by a code typed on this phone, digits alone, in place of the QR code. */
+  phone?: string;
   /** Only the tests pass another thread. */
   thread?: { file: URL; data: unknown };
 }
@@ -42,7 +57,7 @@ function threadFile(): URL {
   return existsSync(source) ? source : new URL("./whatsapp-qr.worker.js", import.meta.url);
 }
 
-export function openLink({ session, journal, said, thread }: LinkOptions) {
+export function openLink({ session, journal, said, phone, thread }: LinkOptions) {
   const worker = new Worker(thread?.file ?? threadFile(), {
     // Security: the variables of the server hold secrets, and its flags may load code; the thread gets neither.
     workerData: thread?.data, execArgv: [], env: {},
@@ -51,6 +66,8 @@ export function openLink({ session, journal, said, thread }: LinkOptions) {
   });
   worker.stdout.resume();
   worker.stderr.resume();
+  // Before any answer, so the thread has it when it opens.
+  if (phone) worker.postMessage({ do: "code", phone } satisfies LineOrder);
   let over: LineOver | null = null, closing = false;
   let end: (why: LineOver) => void;
   const ended = new Promise<LineOver>((done) => { end = done; });
@@ -65,10 +82,10 @@ export function openLink({ session, journal, said, thread }: LinkOptions) {
     const answer = (value: LineAnswer) => worker.postMessage(value);
     if (asked.ask === "read") return answer({ id: asked.id, values: [...session.read(asked.names)] });
     if (asked.ask === "names") return answer({ id: asked.id, names: session.names(asked.kind) });
-    const entry = asked.opened && journal.entry({ conversation: asked.opened.conversation, value: Buffer.from(asked.opened.value) });
-    session.commit({ write: [...asked.write.map(({ name, value }) => ({ name, value: Buffer.from(value) })), ...(entry ? [entry.write] : [])], remove: asked.remove });
+    const entries = (asked.opened ?? []).map((one) => journal.entry({ ...one, value: Buffer.from(one.value) }));
+    session.commit({ write: [...asked.write.map((one) => ({ ...one, value: Buffer.from(one.value) })), ...entries.map(({ write }) => write)], remove: [...asked.remove, ...entries.flatMap(({ remove }) => remove ?? [])] });
     answer({ id: asked.id, done: true });
-    entry?.kept();
+    for (const { kept } of entries) kept();
   }
 
   worker.on("message", (message: LineAsks | LineSays) => {

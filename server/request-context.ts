@@ -11,12 +11,15 @@ const ALLOWED: ReadonlyArray<{ write: RegExp; why: string }> = [
 ];
 
 /** A closed set of named purposes. Only the code that owns one activates it, around the one call that writes. */
-export type WritePurpose = "own-dmzbot";
+export type WritePurpose = "own-dmzbot" | "engine-status";
 
 /** What a GET may write inside a purpose, each with why. The identity.db stays refused there. */
 const PURPOSES: Readonly<Record<WritePurpose, ReadonlyArray<{ write: RegExp; why: string }>>> = {
   "own-dmzbot": [
     { write: /^a file$/, why: "a person's first request makes their own DmzBot (spec 2026-12-13-04, decision 7): once, idempotent, and from nothing the request carries" },
+  ],
+  "engine-status": [
+    { write: /^a file$/, why: "what an engine answered when it was last read, for the next start: about the engines, and from nothing the request carries" },
   ],
 };
 
@@ -38,7 +41,7 @@ const AREAS = new Set(`
   browser-sites bursts caches calendar-calls capability-profiles check-backs cli-candidates cli-test cloud
   computers config connectors decider decisions decisions.csv demands desktop-viewer diagnostics email event-channels
   events external-agents files general-context groups health helpers identity images inbox instances internal keys limit-resets live
-  local-app-files local-apps logins mcp me media messengers needs-you network-connectors notifications opencode org
+  local-app-files local-apps logins mcp me media messengers needs-you network-connectors new-bot notifications opencode org
   org-library owner-page-files page-files pair paused plan-usage postiz presence profile public-links
   published-apps published-pages resource-grants routine-runs routines search seats server
   settings setup-import share side-question skill-burger-draft skill-burger-summary
