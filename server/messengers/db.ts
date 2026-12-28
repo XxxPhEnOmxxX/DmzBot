@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createSeal, MESSENGERS_KEY_FILE, readSeal, type Seal } from "./seal.ts";
 
 export const MESSENGERS_DB_FILE = "messengers.db";
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 /** The operation of the channels; who has access to what is in identity.db. Every `ref` is a keyed reference and every
  * `sealed` a sealed value (seal.ts): the table refuses anything else in their place. `channel`, `bot`, `thread` and `by`
@@ -25,7 +25,12 @@ const SCHEMA_VERSION = 5;
  * group_members: who wrote in a group, by a reference that holds in it alone; `label` is their number there and `sealed` the
  * name they show, and nothing else of them is kept. group_marks: how far a bot read, and the session of its line it has open.
  * group_reads: what the service lets the bot do in it. group_notices: when a channel was last told of groups waiting for a
- * decision, and whether any came since. */
+ * decision, and whether any came since.
+ * `last_at` is null for who never wrote: the bot wrote first. stops: who asked for no more, and until where it holds
+ * (`scope`, blocks.ts), by every reference known of them, and nothing here says who. matters: what a conversation a bot started is about, and who asked for it. starts: each time a bot wrote first,
+ * which the limits count, also after the contact is forgotten; `fresh` when they had never written. same_texts: the mark of
+ * a text sent to someone new. held_links: a link that starts nothing until someone lets it. messages_left: what strangers
+ * left for the owner of a personal bot. In outbox, `answering` is when what it answers was received, and `matter` what it is about. */
 const REFUSALS = "CREATE TABLE refusals (channel TEXT PRIMARY KEY, why TEXT NOT NULL CHECK (why IN ('banned', 'signed-out', 'credentials', 'in-use', 'unpaired')), at INTEGER NOT NULL) STRICT;";
 const ADDRESSES = "CREATE TABLE addresses (channel TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT;";
 const PAUSES = "CREATE TABLE pauses (link TEXT PRIMARY KEY, why TEXT NOT NULL, at INTEGER NOT NULL) STRICT;";
@@ -45,6 +50,9 @@ CREATE TABLE group_reads (
   conversation TEXT PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE, reads TEXT NOT NULL CHECK (reads IN ('all', 'mentioned')), writes INTEGER NOT NULL CHECK (writes IN (0, 1))
 ) STRICT;
 CREATE TABLE group_notices (channel TEXT PRIMARY KEY, at INTEGER NOT NULL, owed INTEGER NOT NULL CHECK (owed IN (0, 1))) STRICT;`;
+const SESSIONS_GO = `CREATE TRIGGER sessions_conversation AFTER DELETE ON conversations BEGIN
+  DELETE FROM sessions WHERE channel = OLD.channel AND conversation = OLD.ref;
+END;`;
 const SESSIONS = `
 CREATE TABLE sessions (
   channel TEXT NOT NULL, kind TEXT NOT NULL CHECK (length(kind) = 43), ref TEXT NOT NULL CHECK (length(ref) = 43),
@@ -53,26 +61,54 @@ CREATE TABLE sessions (
 CREATE INDEX sessions_kind ON sessions(channel, kind);
 CREATE INDEX sessions_conversation_of ON sessions(channel, conversation) WHERE conversation IS NOT NULL;
 CREATE INDEX sessions_until ON sessions(until) WHERE until IS NOT NULL;
-CREATE TRIGGER sessions_conversation AFTER DELETE ON conversations BEGIN
-  DELETE FROM sessions WHERE channel = OLD.channel AND conversation = OLD.ref;
-END;
+${SESSIONS_GO}
 CREATE TABLE accounts (channel TEXT PRIMARY KEY, ref TEXT NOT NULL CHECK (length(ref) = 43), changed_at INTEGER NOT NULL, sealed BLOB) STRICT;
 CREATE TABLE reconfirmed (
   channel TEXT NOT NULL, ref TEXT NOT NULL CHECK (length(ref) = 43), at INTEGER NOT NULL, PRIMARY KEY (channel, ref)
 ) STRICT;`;
-const SCHEMA = `
-CREATE TABLE meta (key TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT;
-CREATE TABLE contacts (
+const CONTACTS = `CREATE TABLE contacts (
   id TEXT PRIMARY KEY, channel TEXT NOT NULL, ref TEXT NOT NULL CHECK (length(ref) = 43), sealed BLOB NOT NULL,
-  first_at INTEGER NOT NULL, last_at INTEGER NOT NULL, refused_at INTEGER, UNIQUE (channel, ref)
-) STRICT;
-CREATE TABLE conversations (
+  first_at INTEGER NOT NULL, last_at INTEGER, refused_at INTEGER, UNIQUE (channel, ref)
+) STRICT;`;
+const CONVERSATIONS = `CREATE TABLE conversations (
   id TEXT PRIMARY KEY, channel TEXT NOT NULL, ref TEXT NOT NULL CHECK (length(ref) = 43), kind TEXT NOT NULL CHECK (kind IN ('direct', 'group')),
   contact TEXT REFERENCES contacts(id) ON DELETE CASCADE, sealed BLOB NOT NULL, owner TEXT, owner_since INTEGER,
-  pending INTEGER NOT NULL DEFAULT 0, last_at INTEGER NOT NULL, UNIQUE (channel, ref)
+  pending INTEGER NOT NULL DEFAULT 0, last_at INTEGER, UNIQUE (channel, ref)
 ) STRICT;
 CREATE INDEX conversations_contact ON conversations(contact);
-CREATE INDEX conversations_owner ON conversations(owner);
+CREATE INDEX conversations_owner ON conversations(owner);`;
+const STARTS = `
+ALTER TABLE outbox ADD COLUMN answering INTEGER;
+ALTER TABLE outbox ADD COLUMN matter TEXT;
+CREATE TABLE stops (
+  scope TEXT NOT NULL, ref TEXT NOT NULL CHECK (length(ref) = 43), at INTEGER NOT NULL, PRIMARY KEY (scope, ref)
+) STRICT;
+CREATE TABLE matters (
+  id TEXT PRIMARY KEY, conversation TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, bot TEXT NOT NULL,
+  way TEXT NOT NULL CHECK (way IN ('order', 'automation', 'own')), by TEXT, thread TEXT, sealed BLOB NOT NULL,
+  opened_at INTEGER NOT NULL, spoke_at INTEGER NOT NULL, owes INTEGER NOT NULL DEFAULT 0 CHECK (owes IN (0, 1)), off_told_at INTEGER, closed_at INTEGER, why TEXT
+) STRICT;
+CREATE INDEX matters_conversation ON matters(conversation);
+CREATE INDEX matters_open ON matters(spoke_at) WHERE closed_at IS NULL;
+CREATE TABLE starts (
+  id TEXT PRIMARY KEY, channel TEXT NOT NULL, link TEXT NOT NULL, contact TEXT REFERENCES contacts(id) ON DELETE SET NULL, matter TEXT REFERENCES matters(id) ON DELETE SET NULL,
+  way TEXT NOT NULL CHECK (way IN ('order', 'automation', 'own')), by TEXT, out TEXT, fresh INTEGER NOT NULL CHECK (fresh IN (0, 1)), at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX starts_contact ON starts(contact, at);
+CREATE INDEX starts_matter ON starts(matter);
+CREATE INDEX starts_link ON starts(link, at);
+CREATE TABLE same_texts (link TEXT NOT NULL, ref TEXT NOT NULL CHECK (length(ref) = 43), start TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (link, ref, start)) STRICT;
+CREATE INDEX same_texts_at ON same_texts(at);
+CREATE TABLE held_links (link TEXT PRIMARY KEY, why TEXT NOT NULL, at INTEGER NOT NULL) STRICT;
+CREATE TABLE messages_left (
+  number INTEGER PRIMARY KEY AUTOINCREMENT, channel TEXT NOT NULL, ref TEXT NOT NULL CHECK (length(ref) = 43), sealed BLOB NOT NULL, at INTEGER NOT NULL, told_at INTEGER
+) STRICT;
+CREATE INDEX messages_left_from ON messages_left(channel, ref);
+CREATE INDEX messages_left_at ON messages_left(at);`;
+const SCHEMA = `
+CREATE TABLE meta (key TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT;
+${CONTACTS}
+${CONVERSATIONS}
 CREATE TABLE inbox (
   number INTEGER PRIMARY KEY AUTOINCREMENT, conversation TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
   ref TEXT NOT NULL CHECK (length(ref) = 43), at INTEGER NOT NULL, received_at INTEGER NOT NULL, batch INTEGER, sealed BLOB, UNIQUE (conversation, ref)
@@ -105,13 +141,16 @@ ${ADDRESSES}
 ${SESSIONS}
 ${PAUSES}
 ${GROUPS}
+${STARTS}
 `;
 const KEY_CHECK = "key";
 
 const versionOf = (db: DatabaseSync) => Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
 
 /** Version 1 to 2 (2026-12-27-94) brought `addresses`, and 2 to 3 (2026-12-27-95) the sessions and the accounts, both with
- * more reasons in `refusals`, which only a new table takes. 3 to 4 (2026-12-27-84) brought `pauses`, and 4 to 5 (2026-12-27-96) what is kept of a group. One step for each version, with the tables of that version. */
+ * more reasons in `refusals`, which only a new table takes. 3 to 4 (2026-12-27-84) brought `pauses`, and 4 to 5 (2026-12-27-96) what is kept of a group.
+ * 5 to 6 (2026-12-27-97) brought what a bot starts, contacts who never wrote, and who asked for no more in a table of its own: from before,
+ * all that is known is the channel it was asked on. One step for each version, with the tables of that version. */
 function migrate(db: DatabaseSync, from: number): void {
   if (from < 2) db.exec(ADDRESSES);
   if (from < 3) {
@@ -122,6 +161,15 @@ function migrate(db: DatabaseSync, from: number): void {
   }
   if (from < 4) db.exec(PAUSES);
   if (from < 5) db.exec(`${GROUPS} INSERT INTO group_ids (channel, ref, conversation) SELECT channel, ref, id FROM conversations WHERE kind = 'group';`);
+  if (from < 6) {
+    // Nothing goes with a table that is dropped: the references are not followed meanwhile (openMessengers).
+    for (const [name, made] of [["contacts", CONTACTS], ["conversations", CONVERSATIONS]] as const) {
+      db.exec(`CREATE TEMP TABLE kept AS SELECT * FROM ${name}; DROP TABLE ${name}; ${made} INSERT INTO ${name} SELECT * FROM kept; DROP TABLE kept;`);
+    }
+    db.exec(`${SESSIONS_GO} ${STARTS}
+      INSERT INTO stops (scope, ref, at) SELECT 'channel/' || channel, ref, at FROM blocks WHERE why = 'asked';
+      DELETE FROM blocks WHERE why = 'asked';`);
+  }
 }
 
 /** Written beside its place and moved there whole, so a file in place that has no tables is damage, not a first start. */
@@ -180,12 +228,13 @@ export function openMessengers(dataDir: string) {
     if (version > SCHEMA_VERSION) throw new Error(`${MESSENGERS_DB_FILE} was written by a newer version of DmzBot (schema ${version}, this build knows ${SCHEMA_VERSION}). Update the server before starting it.`);
     if (!check || !seal.open("key-check", KEY_CHECK, check.sealed)) throw new Error(`${MESSENGERS_KEY_FILE} is not the key ${MESSENGERS_DB_FILE} was sealed with. Nothing was changed. ${keyLost}`);
     // FULL, since a service that was told a message is stored never sends it again.
-    db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY");
+    db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = OFF; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY");
     if (version < SCHEMA_VERSION) try {
       transaction(() => { migrate(db, version); db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`); });
     } catch (error) {
       throw new Error(`${MESSENGERS_DB_FILE} could not be brought to this version of DmzBot (${error instanceof Error ? error.message : String(error)}). What it holds was left as it was.`, { cause: error });
     }
+    db.exec("PRAGMA foreign_keys = ON");
   } catch (error) {
     db.close();
     throw error;

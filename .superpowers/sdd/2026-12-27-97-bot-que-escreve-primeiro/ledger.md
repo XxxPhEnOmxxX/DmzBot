@@ -6,7 +6,8 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-bot-que-escreve-pr
 | --- | --- |
 | P1 | na `main` (#934); **a primeira prova passou** |
 | P2 | feito na branch `dev/2026-12-28-97-contrato`, sobre a do P1 |
-| P3 em diante | esperam o P10 da 84, já escrito pela exec-84a |
+| P3 | feito na branch `dev/2026-12-28-97-pedido-de-parar` |
+| P4 em diante | a seguir |
 
 ## Resultado do P1
 
@@ -24,7 +25,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-bot-que-escreve-pr
 - Ruling (P1), diferente do plano: `answers()` continua olhando só a finalidade, para permissão, dono e nova tentativa. A hora só decide diante do pedido de parar. Exigi-la em tudo mudaria quem pode mandar hoje, e isso é do P4.
 - Ruling (P1): um turno que começa depois de outro já ter terminado, sem mensagem nova no meio, não nasceu da pessoa. Consequência aceita: para quem pediu para parar e voltou a escrever, o resultado que um colega traz num segundo turno fica só na web.
 - Ruling (P1): aviso do servidor sem mensagem dita vale para a última recebida. Só o aviso sem bot sai sobre a própria mensagem que pediu para parar.
-- U3 e U4: `stoppedAt`, em `gate.ts`, é o único lugar que diz até onde o pedido alcança. Hoje: o canal, e some com o contato apagado.
+- U3 e U4: desde o P3, `reachOf`, em `blocks.ts`, é o único lugar que diz até onde o pedido alcança.
 - Risco: um turno que terminou sem nenhum texto do bot não deixa marca de fim, e o seguinte passa por resposta. Só importa a quem pediu para parar e escreveu depois. O P4 resolve, com a origem do turno vinda do servidor.
 - Não coberto: turno despertado de verdade num servidor inteiro. A regra foi provada sobre o caminho da conversa, e que o despertar não grava linha da pessoa foi lido no código. O reenvio pelo protocolo é do P2 e do P15, e o operador é do P13.
 
@@ -42,3 +43,16 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-bot-que-escreve-pr
 - `blocks.ts` tem `asksToStop`, `asksToReturn`, `wishOf` e `createBlocks`; `blocks.at` não recua. `forgetBlocks`, em `contacts.ts`, é o único ponto que decide o que sobra ao apagar um contato: é onde entra a U4.
 - O que o operador escreve sai como `reply`, com `answering` igual à última mensagem do contato, então a regra do P1 já vale para ele. O limite de 24 horas é do P13.
 - O botão de sair previsto na spec foi retirado: só texto digitado conta como pedido.
+
+## P3
+
+- Ruling: `stops (scope, ref, at)`. O alcance é `org/<tipo>` ou `own/<dono>/<tipo>`, então canal refeito cai no mesmo. O bloqueio do administrador segue em `blocks`, por canal.
+- Ruling: uma linha por referência, sem ligar uma à outra. “Voltar” solta só o que a pessoa mostra agora: o identificador e o telefone. Ligadas, quem herdou um número traria de volta quem pediu para parar. Custo aceito: quem é conhecido por identificadores diferentes em dois canais pode ter de escrever “voltar” em cada um.
+- Ruling: o telefone é gravado quando a pessoa pede, e completado se o serviço só o disser depois (`seen`).
+- Ruling: a migração não conhece os canais, que estão no `identity.db`. O pedido antigo fica com o alcance `channel/<id>` e passa ao da empresa quando a pessoa volta a escrever.
+- Ruling: `mayResend` passa a devolver o que já era resposta, mesmo de antes do pedido, como a spec diz. A coluna `answering` permite distinguir.
+- Ruling: `contacts` e `conversations` são recriadas para `last_at` nulo, com as referências desligadas só durante a migração.
+- Diferente do plano: `held_channels` virou `held_links`, porque a parada por texto igual é da ligação. A marca de restauração é um arquivo, `messengers-restored`, que o script pode deixar sem abrir o banco.
+- Para o P5: ligar `createRestored`, com a tela que libera. Sem isso, a marca fica no disco sem efeito.
+- Para a 98: o alcance usa o tipo da conexão. Se a API oficial do WhatsApp for outro tipo, os dois são o mesmo serviço e precisam do mesmo alcance.
+- Não coberto: o telefone é comparado só pelos algarismos. O mesmo número com e sem o nono dígito não é reconhecido.
