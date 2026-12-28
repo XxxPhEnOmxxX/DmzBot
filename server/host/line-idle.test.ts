@@ -11,13 +11,13 @@ import { createLineIdle, type LineIdle } from "./line-idle.ts";
 
 const HOUR = 3_600_000, REF = (n: number) => String(n).padStart(43, "k");
 let dir: string, lines: WorkLines, now: number, idle: LineIdle, tasks: TaskRecord[];
-let is: { on: boolean; readable: boolean; demands: boolean; hours: IdleHours; open: Set<string>; closedAt: Map<string, number>; works: Set<string>; asks: Set<string>; waits: Set<string>; held: Set<string>; channel: Set<string> };
+let is: { on: boolean; readable: boolean; demands: boolean; hours: IdleHours; open: Set<string>; closedAt: Map<string, number>; works: Set<string>; asks: Set<string>; awaits: Set<string>; waits: Set<string>; held: Set<string>; channel: Set<string> };
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-line-idle-"));
   now = 0; tasks = [];
   lines = openWorkLines(dir, { now: () => now });
-  is = { on: true, readable: true, demands: true, hours: 168, open: new Set(), closedAt: new Map(), works: new Set(), asks: new Set(), waits: new Set(), held: new Set(), channel: new Set() };
+  is = { on: true, readable: true, demands: true, hours: 168, open: new Set(), closedAt: new Map(), works: new Set(), asks: new Set(), awaits: new Set(), waits: new Set(), held: new Set(), channel: new Set() };
   idle = createLineIdle({
     on: () => is.on, now: () => now, lines: { registry: () => (is.readable ? lines : null) },
     store: {
@@ -25,7 +25,7 @@ beforeEach(() => {
       setTaskClosedBy(_bot: string, thread: string, closedBy: TaskRecord["closedBy"]) { Object.assign(tasks.find(({ threadId }) => threadId === thread)!, { closedBy }); },
     } as never,
     demands: () => (is.demands ? { openFor: ({ thread }) => is.open.has(thread), lastClosedFor: ({ thread }) => is.closedAt.get(thread) ?? 0 } : undefined),
-    held: (line) => is.held.has(line), works: (_bot, thread) => is.works.has(thread), asks: (thread) => is.asks.has(thread), ofChannel: (thread) => is.channel.has(thread),
+    held: (line) => is.held.has(line), works: (_bot, thread) => is.works.has(thread), asks: (thread) => is.asks.has(thread), awaits: (thread) => is.awaits.has(thread), ofChannel: (thread) => is.channel.has(thread),
     waits: (_line, thread) => is.waits.has(thread), idleHours: () => is.hours,
   });
 });
@@ -67,15 +67,15 @@ it("leaves to its entry channel the conversation that one has open", () => {
 });
 
 it("is kept for as long as something holds it, however long that is", () => {
-  for (const what of ["open", "works", "asks", "waits"] as const) {
+  for (const what of ["open", "works", "asks", "awaits", "waits"] as const) {
     session(what); is[what].add(what);
   }
   is.held.add(session("held"));
   now = 90_000 * HOUR; idle.sweep();
-  expect(Object.values(outcomes())).toEqual([OPEN, OPEN, OPEN, OPEN, OPEN]);
-  for (const what of ["open", "works", "asks", "waits", "held"] as const) is[what].clear();
+  expect(Object.values(outcomes())).toEqual([OPEN, OPEN, OPEN, OPEN, OPEN, OPEN]);
+  for (const what of ["open", "works", "asks", "awaits", "waits", "held"] as const) is[what].clear();
   idle.sweep();
-  expect(Object.values(outcomes())).toEqual([DONE, DONE, DONE, DONE, DONE]);
+  expect(Object.values(outcomes())).toEqual([DONE, DONE, DONE, DONE, DONE, DONE]);
 });
 
 it("counts its time again from when its last demand closed, and from when it was let go", () => {

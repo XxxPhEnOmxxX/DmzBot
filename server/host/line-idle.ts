@@ -22,6 +22,8 @@ export interface LineIdleDeps {
   works(botId: string, threadId: string): boolean;
   /** A question there has no answer yet. */
   asks(threadId: string): boolean;
+  /** Work it handed to a teammate or a room is not back yet. */
+  awaits(threadId: string): boolean;
   /** Something came in or is to go out by the line's messenger, and has not yet. */
   waits(line: Line, threadId: string): boolean;
   /** An entry channel has this conversation open. */
@@ -39,7 +41,7 @@ export function createLineIdle(deps: LineIdleDeps) {
     const registry = lines.registry(), line = registry?.lineOfThread(threadId), demands = deps.demands();
     if (!registry || !line || !demands) return Infinity;
     const at = { line: line.id, thread: threadId };
-    if (deps.held(line.id) || demands.openFor(at) || deps.works(line.bot, threadId) || deps.asks(threadId) || deps.waits(line, threadId)) return Infinity;
+    if (deps.held(line.id) || demands.openFor(at) || deps.works(line.bot, threadId) || deps.asks(threadId) || deps.awaits(threadId) || deps.waits(line, threadId)) return Infinity;
     return Math.max(registry.sessionOf(threadId)?.openedAt ?? 0, registry.heldAt(line.id), store.taskByThread(line.bot, threadId)?.updatedAt ?? 0, demands.lastClosedFor(at));
   }
   function close(botId: string, threadId: string): void {
