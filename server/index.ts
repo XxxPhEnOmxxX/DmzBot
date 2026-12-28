@@ -1971,6 +1971,9 @@ function selectableInstances<T extends SelectableInstance>(instances: readonly T
 async function defaultSelection(saved: ModelSelection | null = cfg.defaultModelSelection ?? null, instances?: readonly SelectableInstance[]) {
   return selectDefaultModelSelection(selectableInstances<SelectableInstance>(instances ?? await registry.describe()), saved ?? undefined, selectionContext);
 }
+const reusedEngines = (age: { ms: number; maxAgeMs: number }) => registry.describe({ reuse: { ...age, changed: () => broadcast({ kind: "config", ...configStatus() }) } });
+/** What a bot made with no model named runs on, and what New bot offers. */
+const newBotSelection = () => suggestedSelection<SelectableInstance>({ reused: reusedEngines, fresh: () => registry.describe(), select: (instances) => defaultSelection(undefined, instances) });
 const selectionContext = {
   answered: (instance: SelectableInstance) => testedAi.answered(instance), // what its test message showed (server/tested-ai.ts)
 };
@@ -10060,7 +10063,7 @@ ROUTES.push(createBotCreateRoutes({
   store, cfg, presetStore, orgInstallStatuses,
   maxWorkspaceBots: MAX_WORKSPACE_BOTS,
   routines: () => routines,
-  storedAvatarExists, defaultSelection, checkedModelSelection, wireBot, serverPeople: identity.people,
+  storedAvatarExists, defaultSelection: newBotSelection, checkedModelSelection, wireBot, serverPeople: identity.people,
   personaliseSetupCard: (bot) => setupSuggestions.personalise(bot.id), units: orgSetup.newBot, sees: (auth, botId) => visibleTo(viewerFor(auth)).bot(botId),
   copyUsageCap: (from, to) => { const caps = cfg.usageCaps, own = caps?.bots?.[from]; if (own) { saveConfig({ usageCaps: { ...caps, bots: { ...caps.bots, [to]: { ...own } } } }); Object.assign(cfg, loadConfig()); } },
 }), createTeamOwnerRoutes({ directory: identity.people, audienceMoved: (bot) => announceAudience({ store, publicGroupState, broadcast, audienceChanged }, bot), store, presence: teamPresence.of, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: decisionActorFor(auth) }), sees: (auth, botId) => visibleTo(viewerFor(auth)).bot(botId), publicBot }));
@@ -10195,7 +10198,7 @@ ROUTES.push(createTeamRoutes({
   publicBot,
   publicGroupState,
   groupWithThread,
-  defaultSelection,
+  defaultSelection: newBotSelection,
   packageImportDeps,
   structure: orgSetup.backupStructure, templateGroup: orgSetup.templateGroup, personOf: (auth) => (auth.kind === "session" ? personKey(auth.session) : null), awaitingAuthors: (items, kind) => automationAuthority.awaiting(items, kind), threadShown, effective: capabilityProfiles.effective, botShown: (auth) => (botId) => visibleTo(viewerFor(auth)).bot(botId), botEdited: (auth) => (botId) => visibleTo(viewerFor(auth)).level(botId) === "edit", limitsBeside, record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: adminActorFor(auth) }), routineShown: (auth) => (routine) => routineWhole(routine, visibleTo(viewerFor(auth))),
 }));
@@ -11778,7 +11781,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         }
         const placed = orgSetup.groupedCreation.forCreate(internalCapability, body.group); if (placed && "error" in placed) return json(res, placed.status!, { error: placed.error }); const asked = body.modelSelection !== undefined ? body.modelSelection : placed?.modelSelection; let selection: ModelSelection;
         if (asked === undefined) {
-          const copied = fields.modelSelection && checkedModelSelection(fields.modelSelection, undefined, true); selection = copied && copied.ok && !validateModelProposal(copied.selection) ? copied.selection : await defaultSelection();
+          const copied = fields.modelSelection && checkedModelSelection(fields.modelSelection, undefined, true); selection = copied && copied.ok && !validateModelProposal(copied.selection) ? copied.selection : await newBotSelection();
         } else {
           const checked = checkedModelSelection(asked, undefined, true, true);
           if (!checked.ok) return json(res, checked.status, refusalBody(checked));
@@ -12217,8 +12220,8 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     }
 
     if (method === "GET" && path === "/api/bot-defaults") {
-      const defaults = structuredClone(cfg.newBotDefaults ?? newBotDefaultsSchema.parse({})), reused = (ms: number) => registry.describe({ reuse: { ms, maxAgeMs: SUGGESTION_MAX_AGE_MS, changed: () => broadcast({ kind: "config", ...configStatus() }) } }), modelSelection = await suggestedSelection({ reused: (age) => reused(age.ms), fresh: () => registry.describe(), select: (instances) => defaultSelection(undefined, instances) });
-      const checker = url.searchParams.get("checker") === "1" ? otherProviderSelection(selectableInstances<SelectableInstance>(await reused(ENGINE_LIST_REUSE_MS)), defaults.profile.modelSelection?.instanceId ? defaults.profile.modelSelection : modelSelection, selectionContext) : undefined;
+      const defaults = structuredClone(cfg.newBotDefaults ?? newBotDefaultsSchema.parse({})), modelSelection = await newBotSelection();
+      const checker = url.searchParams.get("checker") === "1" ? otherProviderSelection(selectableInstances<SelectableInstance>(await reusedEngines({ ms: ENGINE_LIST_REUSE_MS, maxAgeMs: SUGGESTION_MAX_AGE_MS })), defaults.profile.modelSelection?.instanceId ? defaults.profile.modelSelection : modelSelection, selectionContext) : undefined;
       return json(res, 200, { defaults, modelSelection, suggestedName: pickBotName(store.bots.map(bot => bot.name)), ...(checker === undefined ? {} : { checkerModelSelection: checker }) });
     }
     if (method === "POST" && path === "/api/bot-defaults/skills/preview") {

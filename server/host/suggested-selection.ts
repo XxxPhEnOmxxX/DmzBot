@@ -5,12 +5,12 @@ import { ENGINE_LIST_REUSE_MS } from "../harness/registry.ts";
 export const SUGGESTION_MAX_AGE_MS = 10 * 60_000;
 
 /**
- * The engine and model New bot offers. Answered from the status reads the engine list already holds, so opening New bot
- * spawns no CLI; when those reads name no engine (nothing was ready, or nothing was read yet) every engine is read
+ * The engine and model New bot offers, and a bot made with no model named gets. Answered from the status reads the engine
+ * list already holds, so neither waits for a CLI; when those reads name no engine (nothing was ready, or nothing was read yet) every engine is read
  * again first, so one installed or signed in from a terminal a moment ago is found.
  *
- * Known open risk: nothing checks the offer's engine status again before the bot is made. An engine removed or signed
- * out outside the app within SUGGESTION_MAX_AGE_MS of its last read can be offered once; the bot is then made on it and
+ * Known open risk: nothing checks the engine's status again before the bot is made. An engine removed or signed
+ * out outside the app within SUGGESTION_MAX_AGE_MS of its last read can be picked once; the bot is then made on it and
  * its first turn reports the engine's own sign-in or missing-CLI problem.
  */
 export async function suggestedSelection<Instance>(engines: {
