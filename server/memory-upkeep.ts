@@ -6,7 +6,7 @@ import type { MemoryModelRun, MemoryModelStatus } from "../shared/memory-model.t
 import { writeFileAtomic } from "./atomic.ts";
 import { baseBotId } from "./audience.ts";
 import { DATA_DIR } from "./config.ts";
-import { CaptureBuffer, captureItemLimit, capturePrompt, captureSize, heldBySkill, newCandidates, parseCandidates, statedInConversation, worthCapturing, type Candidate, type CaptureBatch, type CaptureTurn } from "./memory-capture.ts";
+import { CaptureBuffer, captureItemLimit, capturePrompt, captureSize, heldBySkill, newCandidates, parseCandidates, promisedIn, statedInConversation, worthCapturing, type Candidate, type CaptureBatch, type CaptureTurn, type Commitment } from "./memory-capture.ts";
 import { DREAM_FIRST_LOOKBACK_MS, DREAM_MIN_CONVERSATIONS, dreamPrompt, parseDream, type DreamConversation } from "./memory-dream.ts";
 import { checkDreamFacts } from "./memory-fact-checks.ts";
 import { factIdentity, isExpired, lineFactIdentity, notebookIdentities, parseMemoryEntries } from "./memory-entries.ts";
@@ -69,6 +69,8 @@ export interface UpkeepDeps {
   sourceLabel: (botId: string, threadId: string) => string;
   /** Asked again at capture, so a turn queued before a visibility change is dropped. */
   mayCapture?: (botId: string, threadId: string) => boolean;
+  /** What a call also hears promised, where it is wanted (host/commitments-host.ts). */
+  commitments?: { wanted(threadId: string): boolean; noticed(threadId: string, turnIds: string[], items: Commitment[]): void };
   restoreTurn?: (botId: string, threadId: string, turnId: string) => CaptureTurn | null;
   /** The person's chats with a bot since a time, for a dream; without it a bot cannot dream. */
   conversations?: (botId: string, since: number) => DreamConversation[];
@@ -426,8 +428,9 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
       return report;
     }
     ensureWorkspace(id);
-    const today = memoryDate(now());
+    const today = memoryDate(now()), promises = conversations.map(({ threadId, turns }) => !turns.some(({ room }) => room) && deps.commitments?.wanted(threadId) === true);
     const answer = await ask(id, engine, capturePrompt({
+      commitments: promises,
       botName: bot.name,
       conversations: conversations.map((conversation) => conversation.turns),
       notebook: readRaw(id, "MEMORY.md") ?? "",
@@ -448,6 +451,7 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
     if (!upkeepEnabled(deps.bot(id))) return off;
     const still = conversations.map((conversation) => allowed(conversation.threadId));
     if (!still.some(Boolean)) return refused;
+    for (const [i, own] of promisedIn(answer, today, promises).entries()) if (still[i] && own.length) deps.commitments!.noticed(conversations[i]!.threadId, conversations[i]!.turns.flatMap(({ turnId }) => turnId ?? []), own);
     const skillTexts = deps.skillTexts?.(id) ?? [];
     const filed = attribute(parseCandidates(answer, today, captureItemLimit(conversations.length)), conversations, still).flatMap((item) => {
       const turns = conversations[item.at]!.turns;

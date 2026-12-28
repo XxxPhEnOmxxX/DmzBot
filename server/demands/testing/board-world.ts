@@ -9,6 +9,7 @@ import { createLineAccess, type LineAction } from "../../work-lines/access.ts";
 import type { NamedKey } from "../../work-lines/lines.ts";
 import { testLines } from "../../work-lines/testing/test-lines.ts";
 import { createDemandCommands } from "../commands.ts";
+import { ownStatement } from "../commitments.ts";
 import { openDemandLifecycle } from "../lifecycle.ts";
 import { createDemandCounts } from "../counts.ts";
 import { createDemandPrompt } from "../prompt.ts";
@@ -57,12 +58,13 @@ export function boardWorld() {
     leadsHere: (bot, thread) => (bot === "plum" && thread === "t-room" ? "g1" : null),
   });
   const outside = new Set<string>(), prompt = createDemandPrompt({ view, life, clean: (demand) => !life.wordsLost(demand) && !life.writtenIn(demand).some((thread) => outside.has(thread)) });
-  const commands = createDemandCommands({
+  const noted: [string, string][] = [], commands = createDemandCommands({
     life, access, view, now: () => clock.now, uses, reaches: uses,
     ofThread: (thread, bot) => { const line = registry.lineOfThread(thread); return line?.bot === bot ? { id: line.id, label: line.label ?? "", origin: line.origin } : null; },
     line: registry.line, lineFor: registry.lineFor, leads: (bot, unit) => bot === "plum" && unit === "g1",
     authorize: (...asked) => { authorized.push(asked); return { ok: true }; }, stop: (bot, thread) => { stopped.push([bot, thread]); }, inherit: (from, to) => { inherited.push([from, to]); },
     wordsOf: (thread, who) => wrote.filter(([at, by]) => at === thread && by === who).map(([, , text]) => text),
+    promised: (thread, who, quote) => wrote.some(([at, by, text]) => at === thread && by === who && ownStatement(text, quote)), noted: (thread, { id }) => { noted.push([thread, id]); },
   });
 
   const line = (bot: string, key: Partial<NamedKey> = {}) => registry.lineFor({ bot, origin: "person", source: "", ref: ANA, ...key }).id;
@@ -86,5 +88,5 @@ export function boardWorld() {
     watched.insert(one, { assignmentId: one.id, at: clock.now, kind: "started" } as never);
     return { demand: life.demands.demandsOfRun(one.id)[0]!, /** Its next turn. */ again: () => { watched.update(one, { assignmentId: one.id, at: clock.now, kind: "started" } as never); }, end: () => { watched.update({ ...one, status: "completed" }, { assignmentId: one.id, at: 2, kind: "settled" } as never); } };
   };
-  return { life, registry, view, prompt, outside, ...commands, lines, add, run, spend, countsOf: createDemandCounts({ demands: life.demands, usage: (from) => spent.filter(({ at }) => Date.parse(at) >= from) }), clock, broken, off, handed, lost, recorded, stopped, inherited, authorized, wrote, get: (id: string) => life.demands.get(id)! };
+  return { life, registry, view, prompt, outside, ...commands, lines, add, run, spend, countsOf: createDemandCounts({ demands: life.demands, usage: (from) => spent.filter(({ at }) => Date.parse(at) >= from) }), clock, broken, off, handed, lost, recorded, stopped, inherited, authorized, wrote, noted, get: (id: string) => life.demands.get(id)! };
 }
