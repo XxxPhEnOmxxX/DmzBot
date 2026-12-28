@@ -36,12 +36,12 @@ const keyOf = async (cookie: string): Promise<string> => {
 const skills = async (): Promise<string[]> => (await ok("GET", `/api/bots/${bot}/skills`)).skills.map((one: { name: string }) => one.name);
 
 /** A channel of its own, since each is reviewed at most once a day. */
-async function line(name: string, order: string, origin?: "contact" | "group") {
+async function line(name: string, order: string, origin?: "contact" | "group", classes = ["write", "delete", "grant-access"]) {
   const nodes = flow.nodes.map((node) => { const { needs: _needs, ...rest } = node as typeof node & { needs?: unknown }; return rest.type === "wait" ? { ...rest, ms: 300 } : rest; });
   const { id } = (await ok("POST", "/api/event-channels", { edits: [{ channel: { name } }, ...nodes.map((node) => ({ add: node })), ...flow.links.map((link) => ({ link })), { slot: "north-team", to: { bots: [bot] } }, { slot: "south-team", to: { bots: [bot] } }] })).channel as { id: string };
   const { secret } = await ok("POST", `/api/event-channels/${id}/secret`, { revision: 1, confirmed: true }) as { secret: string };
   // The mandate allows it, so only the line itself refuses.
-  await ok("PUT", `/api/automations/${id}/mandate`, { classes: ["write", "delete", "grant-access"], native: "refused", outside: "refuse" });
+  await ok("PUT", `/api/automations/${id}/mandate`, { classes, native: "refused", outside: "refuse" });
   await ok("POST", `/api/event-channels/${id}/state`, { to: "on", revision: 1, confirmed: true });
   const port = Number(/dmzbot server on http:\/\/127\.0\.0\.1:(\d+)/.exec(server.output())![1]) + 1;
   const body = { event: "NoteAdded", eventId: `${name}-1`, sentAt: "2026-12-23T12:00:00Z", note: { text: SAID, createdAt: "2026-12-23T12:00:00Z", order: { id: order, status: "new", assigneeId: null, region: "north" } } };
@@ -231,6 +231,28 @@ it("holds the work a line hands to a room to the rules of that line, past a rest
   expect(await tries(thread, env.DMZ_BOT_ID, "Asked")).toEqual([201, 201, 201]);
   await finished();
 }, 240_000);
+
+it("asks the person before it forgets for the group in a turn of theirs that reads what a line posted in the room", async () => {
+  // A room no line has been in: what one leaves there lasts.
+  const { id: clean, threadId: thread } = (await ok("POST", "/api/groups", { name: "Shed", memberIds: [bot, other] })).group as { id: string; threadId: string };
+  const unit = (await ok("GET", "/api/bots")).bots.find((one: any) => one.id === other).unitId as string;
+  const kept = async () => ((await ok("GET", `/api/team-memory?unit=${unit}`)).entries as { name: string; status: string }[]).filter(({ status }) => status === "accepted").map(({ name }) => name);
+  for (const name of ["Alpha", "Beta"]) await ok("POST", `/api/team-memory?unit=${unit}`, { kind: "term", name, detail: "Kept by hand" });
+  const forgets = async (words: string, name: string) => {
+    rmSync(gate, { force: true });
+    expect((await server.answer("POST", `/api/groups/${clean}/messages`, owner, {}, { text: `@Packer ${words}` })).status).toBe(202);
+    await started(words);
+    const { status, body } = await call("team-memory", thread, { action: "forget", kind: "term", name }, other);
+    await finished();
+    return [status, (body as { state?: string }).state];
+  };
+  expect([await forgets("Tidy the first", "Alpha"), (await kept()).includes("Alpha")], "asked for by the person alone").toEqual([[201, "applied"], false]);
+  rmSync(gate, { force: true });
+  const opened = await line("Posting", "mango-posting", "contact", ["send-pay"]);
+  expect(await tool("post-to-room", opened, { groupId: clean, message: SAID })).toBeLessThan(300);
+  await finished();
+  expect([(await forgets("Tidy the second", "Beta"))[1], (await kept()).includes("Beta")]).toEqual(["pending", true]);
+}, 120_000);
 
 it("leaves for its author to confirm an automation that a line wrote, in its own conversation, a room or another bot's, and cuts its turns until then", async () => {
   const raw = async (path: string, body: object) => {
