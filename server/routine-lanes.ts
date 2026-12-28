@@ -68,14 +68,24 @@ export function occurrenceRow(run: RoutineRun): RoutineRun {
   return run.laneId === undefined || run.laneId === run.routineId ? run : { ...run, routineId: run.laneId };
 }
 
+/** The conversation a subject goes on in, and whether a turn is going on there. */
+export interface SubjectWork { thread: string; works: boolean }
+
+/** Whether queued `run` goes to the session beside its subject's own conversation, which works. One that already began
+ * stays where it did. */
+export const goesBeside = (run: RoutineRun, runs: readonly RoutineRun[], work: SubjectWork | null | undefined): boolean =>
+  run.threadId !== undefined ? run.beside === true
+    : Boolean(work && (work.works || runs.some((other) => other.id !== run.id && other.threadId === work.thread && ["running", "waiting"].includes(other.status))));
+
 /** Whether queued `run` waits its turn. A run that takes turns (a scheduled one, one that keeps one conversation, one
  * with a subject) waits for a run of its lane at work; any run waits for a stop on its lane still going on. A subject is
  * a lane of its own inside its trigger, and keeps its order: a run also waits for an earlier one still queued, so one
- * that waits to start again is not passed. `runs` oldest first. */
+ * that waits to start again is not passed. Those in a session beside the subject's own conversation (`beside`) take turns
+ * among themselves alone. `runs` oldest first. */
 export function heldBehind(run: RoutineRun, runs: readonly RoutineRun[], owner: (Lanes & { id: string }) | undefined, scheduled: boolean,
-  turn: { live(run: RoutineRun): boolean; stopping(run: RoutineRun): boolean }): boolean {
+  turn: { live(run: RoutineRun): boolean; stopping(run: RoutineRun): boolean }, beside = false): boolean {
   const subject = run.subjectRef;
-  const mine = (other: RoutineRun) => (owner ? onLane(other, owner, run.botId) : other.routineId === run.routineId) && (subject === undefined || other.subjectRef === subject);
+  const mine = (other: RoutineRun) => (owner ? onLane(other, owner, run.botId) : other.routineId === run.routineId) && (subject === undefined || (other.subjectRef === subject && (other.threadId === undefined || (other.beside === true) === beside)));
   if ((scheduled || run.sameConversation || subject !== undefined) && runs.some((other) => other.id !== run.id && mine(other) && (["running", "waiting"].includes(other.status) || turn.live(other)))) return true;
   if (runs.some((other) => mine(other) && turn.stopping(other))) return true;
   return subject !== undefined && runs.slice(0, runs.findIndex((other) => other.id === run.id)).some((other) => other.status === "queued" && mine(other));

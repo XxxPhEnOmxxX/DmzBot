@@ -31,7 +31,7 @@ function world() {
     operators: { isOperator: (_bot: string, who: OperatorKey) => operators.has(who), recordUse: () => {} },
     people: { byKey: () => ({ state: "active" }) } as never, audienceOf, visibleFor: () => ({ seesAudience: () => true, level: () => "chat" }) as never, sees: () => true,
     pages: { messagePage: () => null, messagePageBefore: () => null } as never, personName: () => "Ana",
-    actions: { held: { holds: { held: () => null, paused: () => false, takenBy: () => null } }, store, threadBusy: () => false, drain: () => {} } as never,
+    actions: { held: { holds: { held: () => null, paused: () => false, takenBy: () => null } }, store, answers: () => false, threadBusy: () => false, drain: () => {} } as never,
     askersOf: () => askers, outside: (threadId) => threadId === "t-api", waits: (_bot, threadId) => waiting.has(threadId), mainOf: () => "t-main",
     readAcross: (threadId) => { marks.push(threadId); }, inherit: (from, to) => { marks.push(`${from} > ${to}`); },
   });

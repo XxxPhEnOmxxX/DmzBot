@@ -199,6 +199,7 @@ export function loadRun(run: RoutineRun): RoutineRun {
     checkKey: typeof run.checkKey === "string" && /^[\w-]{1,128}$/.test(run.checkKey) ? run.checkKey : undefined,
     subjectRef: runRef(run.subjectRef),
     batchRef: runRef(run.batchRef),
+    beside: run.beside === true ? true : undefined,
     urgent: run.urgent === true ? true : undefined,
     dueAt: instant(run.dueAt),
     busyMs: instant(run.busyMs),
@@ -207,7 +208,7 @@ export function loadRun(run: RoutineRun): RoutineRun {
     wakeRetries: loadWakeRetries(run.wakeRetries),
     wakeRetryUntil: instant(run.wakeRetryUntil),
   };
-  return withoutUndefined(loaded, ["laneId", "subjectRef", "batchRef", "timeoutMinutes", "access", "deliver", "computer", "checkKey", "urgent", "dueAt", "busyMs", "workedMs", "skipped", "wakeRetries", "wakeRetryUntil", "useLentComputer"]);
+  return withoutUndefined(loaded, ["laneId", "subjectRef", "batchRef", "beside", "timeoutMinutes", "access", "deliver", "computer", "checkKey", "urgent", "dueAt", "busyMs", "workedMs", "skipped", "wakeRetries", "wakeRetryUntil", "useLentComputer"]);
 }
 
 const REQUEST_ACTIONS = new Set<RoutineRequestOperation["action"]>(["create", "update", "pause", "resume", "run_now", "delete"]);
