@@ -182,6 +182,8 @@ Falta a tela do prazo das conversas paradas, por ligação entre canal e bot (de
 
 Emenda de ordem do Chefe: a T20 depende só do P8b da 94, e não da 94 inteira. Ela passa a incluir a conferência do modal no Chrome contra o Telegram falso, com captura. O P9 da 94, com bot real, vem depois da T20.
 
+O mesmo vale para o WhatsApp, combinado com a exec-86c: a conferência do modal sai do P9 da 95 e vem para a T20. A T20 ganhou também o texto do convite recusado a quem nunca abriu a web.
+
 ## Religar app (2026-12-28)
 
 - **Ruling: uma lembrança só, no próprio bot** (`connectorScopes.off`), em vez de procurar a última mudança do Studio: só o Studio gravava lá, e quem desligava pela janela não deixava nada para devolver. `changes.last` saiu.

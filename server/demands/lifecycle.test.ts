@@ -33,7 +33,7 @@ function fixture(more: Partial<DemandLifecycleDeps> & { off?: boolean } = {}) {
       lineOf: ({ bot, thread, person }) => ({ id: sessions.has(thread) ? `line-${thread}` : `line-${bot}-${person ?? thread}`, label: sessions.has(thread) ? "Order" : "", session: sessions.has(thread) }),
       rootLine: () => null,
       words: { writing: (thread) => writing.has(thread), pending: (thread) => pending.has(thread) },
-      sessionDone: (thread) => { ended.push(thread); }, log: (line) => { logged.push(line); }, ...deps,
+      conversationLost: () => false, sessionDone: (thread) => { ended.push(thread); }, log: (line) => { logged.push(line); }, ...deps,
     })) }),
   });
   const begin = (text: string, { thread = "t-kiwi", bot = "kiwi", ...rest }: { thread?: string; bot?: string; goalRunId?: string; groupId?: string; demand?: string; outside?: boolean } = {}) => {
