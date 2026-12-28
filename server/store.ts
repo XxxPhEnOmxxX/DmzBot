@@ -4,6 +4,7 @@ import { join } from "node:path"; import { isDeepStrictEqual } from "node:util";
 import { writeFileAtomic } from "./atomic.ts"; import { BOTS_FILE, persistedPin, type RegistryDurability, type RegistryStore } from "./registry-store.ts"; import { createRegistry } from "./registry-dual.ts"; import { discardNativeLog } from "./drivers/native.ts";
 import { commitRegistryChange, deferrablePatch, keptRevocation, saveRegistryFor, touchesPermissions } from "./registry-save.ts";
 import { rosterOrEmpty } from "./registry-stop.ts";
+import { connectionsOf } from "../shared/connections.ts";
 import { closeDamagedLimits } from "./stored-limits.ts";
 import { parseToolScope, toolScopeWidens } from "../shared/tool-scope.ts"; import { grantScopedApps, rememberedScopes } from "../shared/connector-scopes.ts"; import { dropRetiredApps } from "./retired-apps.ts";
 import { reorderInPlace } from "../shared/bot-order.ts"; import { trimOutboundPolicy } from "../shared/outbound.ts";
@@ -1116,7 +1117,7 @@ export class Store {
     profile: Partial<
       Pick<
         BotRecord,
-        "name" | "title" | "description" | "soul" | "color" | "avatarId" | "mascotExpression" | "mascotBody" | "mascotFaceColor" | "mascotBodyColor" | "mascotMaterial" | "modelSelection" | "cwd" | "visibility" | "toolScope" | "createdBy" | "reportsTo"
+        "name" | "title" | "description" | "soul" | "color" | "avatarId" | "mascotExpression" | "mascotBody" | "mascotFaceColor" | "mascotBodyColor" | "mascotMaterial" | "modelSelection" | "cwd" | "visibility" | "toolScope" | "connections" | "createdBy" | "reportsTo"
       >
     > = {},
     opts: {
@@ -1126,6 +1127,7 @@ export class Store {
   ): BotRecord {
     const toolScope = parseToolScope(profile.toolScope);
     if (!toolScope.ok) throw new Error(toolScope.error);
+    const connections = connectionsOf(profile);
     const name = profile.name?.trim() || pickBotName(this.bots.map((b) => b.name));
     const bot: BotRecord = {
       id: opts.id ?? newId(),
@@ -1142,6 +1144,7 @@ export class Store {
       ...(profile.mascotBody ? { mascotBody: profile.mascotBody } : {}),
       ...this.newBotSharing(profile.visibility, newBotOwner(profile)),
       ...(toolScope.scope ? { toolScope: toolScope.scope } : {}),
+      ...(connections.length ? { connections } : {}),
       unread: false,
       modelSelection: this.newBotSelection(profile.modelSelection),
       resumeCursors: {},

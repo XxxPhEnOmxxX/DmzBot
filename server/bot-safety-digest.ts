@@ -5,7 +5,7 @@
 import type { BotRecord, TaskRecord } from "./store.ts";
 
 export const BOT_SAFETY_FIELDS = [
-  "approvalMode", "autoApprove", "alwaysAllow", "approvalGrant", "toolScope", "toolsOff", "toolsOn", "capabilityProfile", "connectorTools", "connectorScopes",
+  "approvalMode", "autoApprove", "alwaysAllow", "approvalGrant", "connections", "toolScope", "toolsOff", "toolsOn", "capabilityProfile", "connectorTools", "connectorScopes",
   "outbound", "networkAllow", "composio", "computer", "cloudBackend", "autoStartVps", "vpsAlias", "localVm", "browser", "browserProfile", "mcpServers", "phoneApps", "cwd",
   "helperModel", "memoryEnabled", "memoryUpkeep", "memoryLearnAboutMe", "voiceNotes", "xResearch", "teamFilesEdit",
   "reportsTo", "visibility", "access", "onlyPeopleAdded", "createdBy", "hidden",

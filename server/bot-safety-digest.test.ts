@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { BOT_SAFETY_FIELDS, botSafetyDigest, THREAD_SAFETY_FIELDS } from "./bot-safety-digest.ts";
 import type { BotRecord } from "./store.ts";
+import { CLOSED_WHEN_DAMAGED } from "./stored-limits.ts";
 
 /** The reference digest: every listed field, each value as JSON. The fast digest must move exactly when this one does. */
 function referenceDigest(bot: Record<string, unknown>): string {
@@ -126,6 +127,10 @@ function partition(pool: unknown[], seed: number, bases: number, jsonOnly: boole
 const BASES = 4_000; // 28,000 bots each run, every pair among them compared
 
 describe("botSafetyDigest", () => {
+  it("lists every limit of a bot and what is connected to it", () => {
+    expect(Object.keys(CLOSED_WHEN_DAMAGED).filter((field) => !(BOT_SAFETY_FIELDS as readonly string[]).includes(field))).toEqual([]);
+  });
+
   it("names every listed field: setting or changing any one moves the digest, on a thread with no other safety field too", () => {
     for (const key of BOT_SAFETY_FIELDS) {
       const before = { id: "b", tasks: [] }, after = { ...before, [key]: "x" }, changed = { ...before, [key]: "y" };
