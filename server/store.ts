@@ -183,7 +183,7 @@ const messagesFile = (threadId: string) => join(DATA_DIR, `messages-${threadId}.
 
 
 /** What an older server saved about a place or a lead no longer in use (ADR 0033): dropped as it is read. */
-const RETIRED_FIELDS = ["section", "chiefOfStaff", "managedSections"];
+export const RETIRED_FIELDS = ["section", "chiefOfStaff", "managedSections"] as const;
 function dropRetiredFields(record: object): boolean {
   const had = RETIRED_FIELDS.filter((key) => key in record);
   for (const key of had) delete (record as Record<string, unknown>)[key];

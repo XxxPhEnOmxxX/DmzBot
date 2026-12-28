@@ -430,7 +430,7 @@ Liberado pela U1; só depois da paridade verde.
   - A lista de `@` de apps (`use-mention-apps`) toma ausência por “tudo liberado”: passa a não oferecer nenhum. Só muda para quem tem `connectors.manage` sem editar o bot; sem essa permissão a lista já vinha vazia. A tela de Apps, para a mesma pessoa, não conta o bot entre os que usam o app.
   - `place-view` segue tomando ausência por “computador permitido”. A spec dizia o contrário, mas negar faria a tela afirmar “ferramentas desligadas” em quase todo bot, o que seria falso.
   - A janela e o painel de hoje diriam “sem instruções” e “pasta particular”: no lugar desses campos aparece “Só quem pode editar este bot vê isto.”
-  - `duplicateBot` copia as instruções, mas o menu da barra só oferece “Duplicar” a quem administra, que segue recebendo tudo: nada se perde. O plano confere os outros lugares que chamam a ação.
+  - “Duplicar” não depende do que a tela recebeu: desde 2026-12-28 o servidor lê a origem e faz a cópia, só para quem tem `bots.manage` (`server/bot-copy.ts`).
 - **Conteúdo** de memória, instruções e linhas nunca vai para o armazenamento do navegador, nem como rascunho.
 - **Segredos:** chave da API aparece uma vez, como hoje; valor de cofre e credencial de canal, nunca.
 - **Bot trabalhando:** o que hoje fica travado durante o turno continua travado, com o motivo; o resto vale no próximo turno e diz isso.
