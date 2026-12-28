@@ -5,7 +5,6 @@ import { threadLinkUrl } from "../../shared/thread-link.ts";
 import type { TaskResponse, WireBot, WireTask } from "../../shared/wire.ts";
 import { validateBotCwd } from "../bot-cwd.ts";
 import type { ModelSelection, ProviderInstance } from "../contracts.ts";
-import type { Coordinator } from "../coordinator.ts";
 import type { Handoffs } from "../delta-context.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import { taskCreationKey } from "../send-idempotency.ts";
@@ -37,7 +36,6 @@ export interface TaskRouteDeps {
   sideConversations: Pick<SideConversations, "get" | "drop">;
   /** A shared company workspace: Full access comes only from its operator. */
   routines(): Pick<RoutineManager, "isActiveThread"> | null;
-  coordinator: Pick<Coordinator, "cancelDirect">;
   handoffs: Pick<Handoffs, "forget">;
   skillReview: Pick<SkillReview, "dropThread">;
   threadStarters: Pick<ThreadStarters, "set">;
@@ -82,7 +80,7 @@ export interface TaskRouteDeps {
 /** `deleteTasks`: the same deletion for the server's own use (a person leaving a Team Cloud, host/team-member-left.ts). */
 export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTasks(botId: string, threadIds: string[]): ReturnType<TaskRouteDeps["store"]["deleteTasks"]> } {
   const {
-    store, coordinator, handoffs, skillReview, threadStarters, titleRegenerations, automaticTitles,
+    store, handoffs, skillReview, threadStarters, titleRegenerations, automaticTitles,
     directTurnGenerationByThread, actorKey,
     supportsApprovalMode, threadBusy, broadcast, notificationListed, publicBot, wireBot, wireTask, pageSize, messagePage, checkedModelSelection,
     checkedTaskModelSwitch, threadTitleGate, generateThreadTitle, settleDirectFollowup, clearTurnDigestState,
@@ -100,7 +98,6 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
   };
   const deleteTasks = (botId: string, threadIds: string[]) => {
     const stagedSkillCleanups = new Map(threadIds.map((threadId) => [threadId, stagedSkillCleanupsForThread(threadId)]));
-    for (const threadId of threadIds) coordinator.cancelDirect(threadId, "The source conversation was deleted");
     const result = store.deleteTasks(botId, threadIds);
     for (const threadId of result?.deleted ?? []) {
       clearTurnDigestState(threadId);

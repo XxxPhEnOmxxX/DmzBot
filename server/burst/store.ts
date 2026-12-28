@@ -80,6 +80,7 @@ export function openBurstStore(dataDir: string) {
     db.exec("PRAGMA busy_timeout = 5000");
     db.exec("PRAGMA journal_mode = WAL");
     db.exec("PRAGMA synchronous = NORMAL");
+    db.exec("PRAGMA secure_delete = ON");
     db.exec("PRAGMA journal_size_limit = 67108864");
     db.exec("PRAGMA temp_store = MEMORY");
   }
@@ -89,6 +90,7 @@ export function openBurstStore(dataDir: string) {
     updateBurst: db.prepare("UPDATE bursts SET json = ?, phase = ? WHERE id = ?"),
     getBurst: db.prepare("SELECT json FROM bursts WHERE id = ?"),
     activeBursts: db.prepare("SELECT json FROM bursts WHERE phase IN ('running', 'merging') ORDER BY created_at"),
+    allBursts: db.prepare("SELECT json FROM bursts"),
     deleteBurst: db.prepare("DELETE FROM bursts WHERE id = ?"),
     oldBursts: db.prepare("SELECT id FROM bursts WHERE phase IN ('done', 'cancelled') AND created_at < ?"),
     insertChild: db.prepare("INSERT INTO burst_children (burst_id, seq, json, status) VALUES (?, ?, ?, ?)"),
@@ -242,6 +244,33 @@ export function openBurstStore(dataDir: string) {
     },
     childrenIn(burstId: string, status: BurstChildStatus): BurstChild[] {
       return rows.childrenIn.all(burstId, status).map(parseChild);
+    },
+    /** Those these conversations started, not ended yet or ended. */
+    startedIn(threads: readonly string[]): BurstRecord[] {
+      return rows.allBursts.all().map(parseBurst).filter((burst) => threads.includes(burst.threadId));
+    },
+    /** Security invariant: of these conversations nothing is left, not in the journal either. A burst goes with the one
+     * that started it. A part whose own conversation goes loses its result: it was that conversation's. */
+    forgetThreads(threads: readonly string[]): void {
+      transaction(() => {
+        for (const row of rows.allBursts.all()) {
+          const burst = parseBurst(row);
+          if (threads.includes(burst.threadId)) { rows.deleteChildren.run(burst.id); rows.deleteBurst.run(burst.id); continue; }
+          let changed = false;
+          for (const child of rows.childrenOf.all(burst.id).map(parseChild)) {
+            if (child.threadId === undefined || !threads.includes(child.threadId)) continue;
+            const { threadId: _thread, result: _result, error: _error, ...rest } = child;
+            // Said as cancelled, so that a merge still to come does not take it for a part with nothing to say.
+            const status = child.status === "done" ? "cancelled" : child.status;
+            burst.counts[child.status] -= 1;
+            burst.counts[status] += 1;
+            writeChild({ ...rest, status });
+            changed = true;
+          }
+          if (changed) writeBurst(burst);
+        }
+      });
+      if (file !== ":memory:") db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get();
     },
     prune(before: number): number {
       const old = rows.oldBursts.all(before) as Array<{ id: string }>;

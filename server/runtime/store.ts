@@ -110,6 +110,8 @@ export interface RuntimeStore {
   inbox(owner: Owner, undeliveredOnly?: boolean): InboxItem[];
   markDelivered(ids: string[], at: number): void;
   prune(before: number): number;
+  /** Rows read are remembered by their text: this lets go of it. */
+  dropRead(): void;
   close(): void;
 }
 
@@ -241,6 +243,7 @@ export function openRuntimeStore(path: string): RuntimeStore {
     db.exec("PRAGMA busy_timeout = 5000");
     db.exec("PRAGMA journal_mode = WAL");
     db.exec("PRAGMA synchronous = NORMAL");
+    db.exec("PRAGMA secure_delete = ON");
     db.exec("PRAGMA journal_size_limit = 67108864");
     db.exec("PRAGMA temp_store = MEMORY");
   }
@@ -403,6 +406,10 @@ export function openRuntimeStore(path: string): RuntimeStore {
         }
         return removed;
       });
+    },
+    dropRead() {
+      assignmentMemo.clear();
+      assignmentMemoChars = 0;
     },
     close() {
       db.close();
