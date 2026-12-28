@@ -62,10 +62,12 @@ it("reaches no app and no MCP server that its editor wrote into the bot and nobo
     await ok(owner, "PUT", "/api/resource-grants/app/slack", { scope: "bots", bots: [bot.id] });
     expect(await call("SLACK_LIST_CHANNELS")).toMatchObject({ refused: false });
     expect(apps.calls.map((one) => one.tool)).toEqual(["SLACK_LIST_CHANNELS"]);
-    // What the release leaves open: the editor alone lifts a limit put on a released app.
+    // The release opens nothing the bot's own limit closes, and the editor does not lift the one who manages put (A18).
     await ok(owner, "PATCH", `/api/bots/${bot.id}`, { connectorScopes: { apps: {} } });
     expect(await call("SLACK_LIST_CHANNELS")).toMatchObject({ refused: true });
-    await ok(editor, "PATCH", `/api/bots/${bot.id}`, { connectorScopes: null });
+    expect((await server.answer("PATCH", `/api/bots/${bot.id}`, editor, {}, { connectorScopes: null })).status).toBe(403);
+    expect(await call("SLACK_LIST_CHANNELS")).toMatchObject({ refused: true });
+    await ok(owner, "PATCH", `/api/bots/${bot.id}`, { connectorScopes: null });
     expect(await call("SLACK_LIST_CHANNELS")).toMatchObject({ refused: false });
 
     // An app nobody remembers the accounts of comes back from the Studio in none, and is used in the one picked after.
