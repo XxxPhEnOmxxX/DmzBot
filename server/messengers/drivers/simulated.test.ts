@@ -3,10 +3,23 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionState, DriverContext, Incoming, MessengerConnection, Outgoing, PairingStep } from "../driver.ts";
 import { memorySession, messengerContract, type ContractRig } from "../testing/contract.ts";
 import { PROFILES } from "../testing/profiles.ts";
-import { createSimulated, type SimulatedDriver } from "./simulated.ts";
+import { createSimulated, type SimulatedDriver, type SimulatedService } from "./simulated.ts";
 
 const channel = { id: "ch_1", kind: "simulated", settings: {} };
 
+const groupsOf = (service: SimulatedService): NonNullable<ContractRig["groups"]> => {
+  const at = (id: string) => ({ conversation: { id, kind: "group" as const }, from: { id: "admin" } });
+  return {
+    account: "Desk",
+    put: (group) => { service.write({ is: "joined", bot: true, ...at(group) }); },
+    takeOut: (group) => { service.write({ is: "left", ...at(group) }); },
+    move(group, to) { for (let time = 0; time < 2; time += 1) service.write({ is: "moved", to, ...at(group) }); return true; },
+    let(group, may) { service.write({ is: "group", ...may, ...at(group) }); return true; },
+    write: ({ group, sender, text, calls = false, quoted }) => service.write({
+      is: "message", ...at(group), from: { id: sender }, text, mentioned: calls, ...(quoted ? { replyTo: "m0", quoted: { from: { id: quoted.sender }, text: quoted.text } } : {}),
+    }),
+  };
+};
 /** `learns`: a service that knows no names, whose connection finds its own address out as it opens. */
 const rig = (options: Parameters<typeof createSimulated>[0], learns = false) => () => {
   const driver = createSimulated(options), service = driver.service(channel.id);
@@ -27,9 +40,14 @@ const rig = (options: Parameters<typeof createSimulated>[0], learns = false) => 
     arrived: () => service.sent().map(({ text }) => text ?? ""),
     answerNext: (answer) => service.answerNext(answer === "later" ? { is: "later", afterMs: 5 } : answer === "refused" ? { is: "refused", why: "blocked" } : { is: "unknown" }),
     hold: () => service.hold(),
+    knows: (phone, sender) => { service.knows(phone, { id: sender, conversation: `with-${sender}` }); },
+    askAgain: async (text) => service.askAgain(text) !== null,
+    ...(driver.can.groups === "none" ? {} : { groups: groupsOf(service) }),
   } satisfies ContractRig;
 };
 for (const [name, can] of Object.entries(PROFILES)) messengerContract(`simulated, ${name}`, rig({ can }));
+messengerContract("simulated, in no group", rig({ can: { ...PROFILES.free, groups: "none" } }));
+messengerContract("simulated, with no list of its groups", rig({ can: PROFILES.replies, lists: false }));
 messengerContract("simulated, with an address it learns", rig({ address: "https://learnt.invalid/bot" }, true));
 
 describe("the simulated channel", () => {
@@ -41,7 +59,7 @@ describe("the simulated channel", () => {
     const got: Incoming[] = [], states: ConnectionState[] = [], steps: PairingStep[] = [];
     const opening = driver.open({
       channel: { ...channel, id }, secrets: { read: () => null, write: () => {}, clear: () => {} }, session: memorySession(), cursor: { read: () => point, write: (value) => { point = value; } },
-      receive: receive ?? (async (message) => { got.push(message); }), state: (next) => { states.push(next); }, address: () => {}, pairing: (step) => { steps.push(step); }, signal: stop.signal,
+      receive: receive ?? (async (message) => { got.push(message); }), state: (next) => { states.push(next); }, address: () => {}, pairing: (step) => { steps.push(step); }, mayResend: () => true, signal: stop.signal,
     });
     void opening.then((one) => open.push(one), () => {});
     return { opening, got, states, steps, at: () => point };
@@ -80,7 +98,7 @@ describe("the simulated channel", () => {
     hears(fresh);
     open.push(await fresh.open({
       channel, secrets: { read: () => null, write: () => {}, clear: () => {} }, session: memorySession(), cursor: { read: () => before.at(), write: () => {} },
-      receive: async ({ id }) => { got.push(id); }, state: () => {}, address: () => {}, pairing: () => {}, signal: new AbortController().signal,
+      receive: async ({ id }) => { got.push(id); }, state: () => {}, address: () => {}, pairing: () => {}, mayResend: () => true, signal: new AbortController().signal,
     }));
     await vi.waitFor(() => expect(got.length).toBeGreaterThan(0));
   });

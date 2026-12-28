@@ -201,7 +201,9 @@ Quem escreve sem vínculo válido é contato: sem conta e sem acesso.
 | ligação que não aceita desconhecidos | idem |
 | ligação que aceita | linha própria: `lineFor({ bot, origin: "contact", source: canal, ref })`, com o `ref` calculado com chave secreta |
 
-O turno de um contato não tem pessoa. Age com o mandato da ligação, em nome de quem a ligou, e para se essa pessoa perde a permissão (ADR 0021). O texto do contato entra cercado como dado e marca a conversa como leitura de fora (ADR 0022). Só grava nas notas da própria linha. Pedido de aprovação do motor nunca vira pergunta ao contato: o mandato decide.
+O turno de um contato não tem pessoa. Age com o mandato da ligação, em nome de quem a ligou, e para se essa pessoa perde a permissão (ADR 0021). O texto do contato entra cercado como dado e marca a conversa como leitura de fora (ADR 0022). Só grava nas notas da própria linha. Pedido de aprovação do motor nunca vira pergunta ao contato: o mandato decide. Não há a quem perguntar nessa conversa, então mandato que manda esperar vale como recusa, também quando o servidor desperta o bot ali.
+
+**A conversa de um contato não encerra quando a demanda fecha** (decisão do Chefe, 2026-12-28, por delegação). É conversa, e não evento: o que o contato escreve depois (“e o outro?”) depende do que acabou de ser dito. A origem `contact` vale, nesse ponto, como `person` e `room`. A sessão encerra na transferência, no cancelamento por um operador e no bloqueio ou na remoção do contato. Encerrar por inatividade ainda não existe na linha única; se entrar, é por ela.
 
 Quando um contato se vincula, a linha antiga continua sendo de contato, e a pessoa passa a falar na linha dela. Nada é copiado.
 

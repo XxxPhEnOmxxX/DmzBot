@@ -4,7 +4,7 @@ import { join } from "node:path"; import { isDeepStrictEqual } from "node:util";
 import { writeFileAtomic } from "./atomic.ts"; import { BOTS_FILE, persistedPin, type RegistryDurability, type RegistryStore } from "./registry-store.ts"; import { createRegistry } from "./registry-dual.ts"; import { discardNativeLog } from "./drivers/native.ts";
 import { commitRegistryChange, deferrablePatch, keptRevocation, saveRegistryFor, touchesPermissions } from "./registry-save.ts";
 import { rosterOrEmpty } from "./registry-stop.ts";
-import { parseToolScope, toolScopeWidens } from "../shared/tool-scope.ts"; import { grantScopedApps } from "../shared/connector-scopes.ts"; import { dropRetiredApps } from "./retired-apps.ts";
+import { parseToolScope, toolScopeWidens } from "../shared/tool-scope.ts"; import { grantScopedApps, rememberedScopes } from "../shared/connector-scopes.ts"; import { dropRetiredApps } from "./retired-apps.ts";
 import { reorderInPlace } from "../shared/bot-order.ts"; import { trimOutboundPolicy } from "../shared/outbound.ts";
 import { botOwner, ownerEmail } from "../shared/bot-owner.ts";  import { reshowWhenMoved } from "../shared/default-bot.ts";
 import { removeBotFolder, soulFile, soulHash, writeSoulMirror } from "./bot-folder.ts"; import { ACTIVITY_BUSY, RoomActivities } from "./room-activities.ts";
@@ -183,7 +183,7 @@ const messagesFile = (threadId: string) => join(DATA_DIR, `messages-${threadId}.
 
 
 /** What an older server saved about a place or a lead no longer in use (ADR 0033): dropped as it is read. */
-const RETIRED_FIELDS = ["section", "chiefOfStaff", "managedSections"];
+export const RETIRED_FIELDS = ["section", "chiefOfStaff", "managedSections"] as const;
 function dropRetiredFields(record: object): boolean {
   const had = RETIRED_FIELDS.filter((key) => key in record);
   for (const key of had) delete (record as Record<string, unknown>)[key];
@@ -1316,6 +1316,7 @@ export class Store {
       if (!parsed.ok) throw new Error(parsed.error);
       patch = { ...patch, connectorTools: parsed.grants };
     }
+    if (patch.connectorScopes) patch = { ...patch, connectorScopes: rememberedScopes(bot.connectorScopes, patch.connectorScopes) };
     if (Object.hasOwn(patch, "toolScope")) {
       const parsed = parseToolScope(patch.toolScope);
       if (!parsed.ok) throw new Error(parsed.error);

@@ -9,6 +9,8 @@ const LINES = {
 } as const satisfies Record<IntakeNotice, ServerLineKey>;
 
 const WORK = { waits: "server.messengers.workWaits", failed: "server.messengers.turnFailed", stopped: "server.messengers.turnStopped", noFiles: "server.messengers.filesNotTaken" } as const satisfies Record<string, ServerLineKey>;
+/** Someone outside has no web to look at. */
+const TO_CONTACT = { ...WORK, failed: "server.messengers.contactTurnFailed", noFiles: "server.messengers.contactNoFiles" } as const satisfies Record<keyof typeof WORK, ServerLineKey>;
 
 export interface NoticeDeps {
   enqueue(item: OutItem): string;
@@ -23,10 +25,11 @@ export function createNotices({ enqueue, personIn, language }: NoticeDeps) {
     say(conversation: string, what: IntakeNotice): void {
       enqueue({ conversation, purpose: "notice", text: words(conversation, LINES[what]) });
     },
-    /** How the work asked for in this conversation goes. `waits` (I7) is once for each wait: whoever calls it counts. */
-    work(conversation: string, bot: string, how: keyof typeof WORK): void {
+    /** How the work asked for in this conversation goes. `waits` (I7) is once for each wait: whoever calls it counts.
+     * `answering`: the key of the message that asked for it, null when none did, and the last one received when not said. */
+    work(conversation: string, bot: string, how: keyof typeof WORK, answering?: string | null): void {
       const person = personIn(conversation);
-      enqueue({ conversation, purpose: "notice", bot, ...(person === null ? {} : { person }), text: words(conversation, WORK[how]) });
+      enqueue({ conversation, purpose: "notice", bot, ...(person === null ? {} : { person }), ...(answering === undefined ? {} : { answering }), text: words(conversation, (person === null ? TO_CONTACT : WORK)[how]) });
     },
   };
 }

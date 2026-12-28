@@ -10,7 +10,7 @@ type Line = ReturnType<TurnRecords["lines"]>[number];
 const said = (id: string, person?: string, more: Partial<Line> = {}): Line => ({ id, role: "user", ...(person ? { sender: { id: person } } : {}), ...more });
 const handedFor = (person?: string): WorkOrigin => ({ kind: "user", request: "File the notes", ...(person ? { person } : {}) });
 
-function world(records: { unconfirmed?: string[]; threads?: Record<string, Line[]>; nodes?: Record<string, { id: string; rootId: string; root: string }>; handed?: Record<string, string>; routines?: Record<string, string>; far?: readonly string[]; authors?: Record<string, string>; runs?: Record<string, string>; items?: Record<string, string>; external?: Record<string, { id: string; person: string; beyond: string[] }>; reach?: Record<string, string> } = {}) {
+function world(records: { contacts?: Record<string, { person: string | null; item?: string }>; unconfirmed?: string[]; threads?: Record<string, Line[]>; nodes?: Record<string, { id: string; rootId: string; root: string }>; handed?: Record<string, string>; routines?: Record<string, string>; far?: readonly string[]; authors?: Record<string, string>; runs?: Record<string, string>; items?: Record<string, string>; external?: Record<string, { id: string; person: string; beyond: string[] }>; reach?: Record<string, string> } = {}) {
   return createTurnActors({
     lines: (threadId) => records.threads?.[threadId] ?? [],
     root: (workId) => { const node = records.nodes?.[workId]; return node && { id: node.rootId, threadId: node.root }; },
@@ -23,6 +23,7 @@ function world(records: { unconfirmed?: string[]; threads?: Record<string, Line[
     unconfirmed: (id) => records.unconfirmed?.includes(id) === true,
     unconfirmedRun: (runId) => records.unconfirmed?.includes(runId) === true,
     externalOfWork: (workId) => records.external?.[workId],
+    contactOf: (threadId) => records.contacts?.[threadId],
     externalPerson: (id) => records.reach?.[id],
   });
 }
@@ -325,6 +326,49 @@ describe("work handed on by an agent from outside", () => {
     expect(turns.turnActorOf("t", "g1")).toBeNull();
     reach.xa_one = ANA;
     expect(turns.turnActorOf("t", "g1")).toBe(ANA);
+  });
+});
+
+describe("a turn of an outside contact's conversation", () => {
+  const nodes = { child: { id: "child", rootId: "gone", root: "talk" } };
+  it("is the link's work, for whoever answers for it, and no person's request, whoever wrote the line", () => {
+    const turns = world({ contacts: { talk: { person: ANA, item: "link" } }, reach: { link: ANA }, threads: { talk: [said("m1"), said("m2", DIEGO)] } });
+    turns.directTurn("talk", "g1", request("g1", { messageId: "m1" }), {});
+    turns.directTurn("talk", "g2", request("g2", { messageId: "m2" }), {});
+    for (const generation of ["g1", "g2"]) {
+      expect(turns.byAutomation("talk", generation)).toBe(true);
+      expect(turns.automationOf("talk", generation)).toBe("link");
+      expect(turns.askersOf("talk", generation)).toEqual([]);
+      expect(turns.turnActorOf("talk", generation)).toBe(ANA);
+      expect(turns.throughMessenger("talk", generation), "nothing administrative").toBe(true);
+    }
+  });
+
+  it("stays so when the server wakes the bot there, with nobody in it", () => {
+    const turns = world({ contacts: { talk: { person: ANA, item: "link" } }, reach: { link: ANA }, authors: { r1: DIEGO } });
+    turns.directTurn("talk", "g1", request("g1"), { wake: { automation: "r1" } });
+    expect(turns.woken("talk", "g1")).toBe(true);
+    expect(turns.automationOf("talk", "g1")).toBe("link");
+    expect(turns.throughMessenger("talk", "g1")).toBe(true);
+  });
+
+  it("acts for nobody once they no longer answer for it, or nobody does", () => {
+    const reach: Record<string, string> = { link: ANA }, turns = world({ contacts: { talk: { person: ANA, item: "link" }, shut: { person: null } }, reach });
+    turns.directTurn("talk", "g1", request("g1"), {});
+    turns.directTurn("shut", "g1", request("g1"), {});
+    delete reach.link;
+    expect([turns.turnActorOf("talk", "g1"), turns.turnActorOf("shut", "g1")]).toEqual([null, null]);
+    expect(turns.byAutomation("shut", "g1"), "still nobody's request").toBe(true);
+    expect(turns.automationOf("shut", "g1")).toBeUndefined();
+  });
+
+  it("stays so in the work it hands on, after a restart too, whatever person was saved with that work", () => {
+    const turns = world({ nodes, contacts: { talk: { person: ANA, item: "link" } }, reach: { link: ANA }, handed: { child: ANA } });
+    turns.directTurn("elsewhere", "g1", undefined, { workId: "child" });
+    expect(turns.byAutomation("elsewhere", "g1")).toBe(true);
+    expect(turns.automationOf("elsewhere", "g1")).toBe("link");
+    expect(turns.askersOf("elsewhere", "g1")).toEqual([]);
+    expect(turns.throughMessenger("elsewhere", "g1")).toBe(true);
   });
 });
 

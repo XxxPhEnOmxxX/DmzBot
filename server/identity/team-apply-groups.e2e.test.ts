@@ -84,4 +84,50 @@ describe("team apply on a server", () => {
     const back = await dmz(["team", "apply", out, "--as", "owner@example.test", "--check"]);
     expect(back.code, back.err + back.out).toBe(0);
   }, 120_000);
+
+  const limited = (name: string, approval: string, cwd: string) => `version: 1
+teams:
+  - name: Billing
+bots:
+  - name: ${name}
+    team: Billing
+    approval: ${approval}
+    computer: "off"
+    cwd: ${cwd}
+    browser: false
+    tools:
+      deny: ["mcp:mail:*"]
+`;
+  const LIMITS = { computer: "off", browser: false, toolScope: { deny: ["mcp:mail:*"] } };
+  const apply = async (text: string) => {
+    const path = join(dir, "limited.yaml");
+    writeFileSync(path, text);
+    return dmz(["team", "apply", path, "--as", "owner@example.test"]);
+  };
+  const named = async (name: string) => ((await ok("GET", "/api/bots?messages=0")).bots as Json[]).find((one) => one.name === name);
+
+  it("leaves no bot behind when one of its limits is refused", async () => {
+    const applied = await apply(limited("Refused", "ask", join(dir, "no-such-folder")));
+    expect(applied.code).toBe(1);
+    expect(applied.err).toContain("no-such-folder");
+    expect(await named("Refused")).toBeUndefined();
+  }, 120_000);
+
+  it("never shows a new bot without the limits its file gives it, and in its group from the first", async () => {
+    const stream = server.stream(owner);
+    await stream.waitFor(() => true);
+    const applied = await apply(limited("Teller", "edits", dir));
+    expect(applied.code, applied.err + applied.out).toBe(0);
+    const bot = (await named("Teller"))!;
+    expect(bot).toMatchObject({ ...LIMITS, approvalMode: "edits", cwd: dir });
+    const shown = stream.events.flatMap(({ data }) => [data.bot, ...(Array.isArray(data.bots) ? data.bots : [])] as Json[]).filter((one) => one?.id === bot.id);
+    stream.close();
+    expect(shown.length).toBeGreaterThan(0);
+    for (const one of shown) {
+      expect(one).toMatchObject({ ...LIMITS, cwd: dir });
+      expect(["ask", "edits"]).toContain(one.approvalMode);
+      expect(one.unitId).toBe(bot.unitId);
+    }
+    expect((await ok("GET", "/api/org") as { movable: Json[] }).movable.find((one) => one.id === bot.id)!.unitId).toEqual(expect.any(String));
+  }, 120_000);
 });

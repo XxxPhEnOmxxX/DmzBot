@@ -186,6 +186,19 @@ O nosso código não aceitava o que a documentação aceita: o DeepSeek recusava
 - P7, corrigido depois da entrega: o aviso “não consegui terminar” saía antes de outro motor assumir e responder. O aviso agora espera a troca. Se a mensagem foi reenviada, nada é dito; se espera o login do motor, sai o aviso de espera; se nada mais vem, sai o de falha.
 - P7: na web, com canal existente e pessoa vinculada, o que o motor recebe (argumentos, prompt, instruções e configuração das ferramentas) é idêntico ao de antes do canal. A comparação é entre duas pessoas novas de mesma permissão, sem o que nunca se repete: ids, tokens, pastas temporárias e hora. O catálogo do servidor `agents` é função desse ambiente. As listas de `browser` e `data`, respondidas pelo servidor, não foram comparadas à parte.
 - P7: com 20 trabalhos abertos, a pessoa é respondida pelo canal sem que nenhum precise acabar.
+- P8, **decisão do Chefe (2026-12-28), opção A:** a sessão da conversa de um contato não encerra porque a demanda fechou. Encerra na transferência, no cancelamento por operador e, no P10, no bloqueio ou na remoção.
+- P8: não existe na linha única encerramento de sessão por inatividade; as varreduras dela só tratam de quem assumiu a linha e do relógio das demandas. Faltaria uma varredura que encerrasse a sessão de contato sem mensagem nem demanda aberta há um prazo a decidir. O Chefe leva à 82.
+- P8: a ligação aberta a desconhecidos é uma automação do tipo `messenger`, cujo responsável é quem a ligou. O mandato é lido da própria ligação e não se dá pela tela de automações.
+- P8: `outside: "wait"` vale como recusa em todo turno de contato: comum, despertado pelo servidor ou que publica página. **Decisão minha**, dentro da spec: ninguém responde naquela conversa.
+- P8: turno despertado (81) na conversa de um contato tem a autoridade da ligação, e não a da automação ou da pessoa da demanda.
+- P8: a nota da própria linha dava 403 `bots.manage`, com um endereço da web que o contato não pode usar. Agora só as notas da linha se gravam, e a recusa não manda o contato à web.
+- P8: turno de contato não disputa a vaga do bot e tem o limite de trabalho sem ninguém olhando.
+- P8: o texto do contato aparece cercado também na tela do operador, como nos canais de entrada.
+- P8: `messengers.db` na versão 4 (`pauses`); a 3 é da 95, já na main.
+- P7, segunda parte: cada tipo de conexão registra o que a saída não mostra. Tabela e cartão nunca vão como tais, porque a conversão os troca; anexo depende do que o serviço aceita. A linha guarda o tipo da conexão, e não o canal: canais do mesmo tipo mostram o mesmo, e o nome dado ao canal não vai ao banco das linhas.
+- P7, segunda parte: vale quando a mensagem entra na conversa, e não quando fica na fila. Referência que o módulo não conhece não muda nada.
+- P7, segunda parte, limite: a nota não olha a permissão de mídia da ligação. Sem ela, o bot só sabe que o arquivo não foi quando a saída o barra.
+- P10, lado da linha: `contacts.end(channel, contact, person)` para o turno, descarta a fila da conversa e encerra a sessão em todos os bots do canal, pelo mesmo caminho do cancelamento por operador. Se uma falha, as outras encerram, e quem pediu fica sabendo. Falta chamá-lo no bloqueio e na remoção, depois do P1 da 97.
 
 ## Automação com mandato (decidida: opção A, P7-A)
 

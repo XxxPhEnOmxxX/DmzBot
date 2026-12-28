@@ -4,7 +4,7 @@ import { basename } from "node:path";
 
 import { failedTurnCause } from "../../shared/failed-turn.ts";
 import { lastNonReceipt } from "../../src/lib/receipts.ts";
-import { messengerKeyOf } from "../messenger-lines.ts";
+import { alreadyAnswered, messengerKeyOf } from "../messenger-lines.ts";
 import type { OutFile } from "../messengers/convert.ts";
 import type { OutItem } from "../messengers/outbox.ts";
 import type { Message, Store } from "../store.ts";
@@ -22,12 +22,14 @@ export interface MessengerReplyDeps {
   /** The conversation a message came in by; null when none is known by that key. */
   conversationOf(key: string): string | null;
   personId(key: string): string | null;
+  /** Whether someone linked to nobody writes in this conversation: what is said to them is for no person here. */
+  contact(threadId: string): boolean;
   /** Whether this line was handed to the way out before. */
   alreadyOut(threadId: string, messageId: string): boolean;
   /** Null when it is no longer there. */
   file(path: string): { ref: string; bytes: number } | null;
   enqueue(item: OutItem): unknown;
-  say(conversation: string, botId: string, what: "failed" | "stopped" | "waits"): void;
+  say(conversation: string, botId: string, what: "failed" | "stopped" | "waits", answering: string | null): void;
 }
 
 const KINDS = { image: "image", file: "document", audio: "audio" } as const;
@@ -35,10 +37,13 @@ const KINDS = { image: "image", file: "document", audio: "audio" } as const;
 export function createMessengerReply(deps: MessengerReplyDeps) {
   /** Security invariant: a line only names the conversation it came by. Whether that one is still the person's, and the
    * bot's to answer, the way out checks as the answer leaves (messengers/gate.ts). */
-  function asked(line: Message | undefined): { conversation: string; person: string } | null {
+  function asked(threadId: string, read: readonly Message[]): { conversation: string; person?: string; answering: string | null } | null {
+    const at = read.findLastIndex((one) => one.role === "user"), line = read[at];
     const key = line && !line.peerAsk && !line.relayed ? messengerKeyOf(line.sendId) : null;
     const conversation = key === null ? null : deps.conversationOf(key), person = line?.sender?.id === undefined ? null : deps.personId(line.sender.id);
-    return conversation === null || person === null ? null : { conversation, person };
+    if (conversation === null) return null;
+    const to = { conversation, answering: alreadyAnswered(read, at) ? null : key };
+    return person !== null ? { ...to, person } : deps.contact(threadId) && !line?.sender ? to : null;
   }
 
   const filesOf = (lines: readonly Message[]): OutFile[] => lines.flatMap((line) => line.attachments ?? []).flatMap((file) => {
@@ -51,24 +56,24 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
     noteLanded({ bot, threadId, turnId, stoppedByPerson, internal, ending }: SettledReply, note: { path: string; mime: string }): void {
       if (!turnId || ending || stoppedByPerson || internal) return;
       const path = deps.store.activePath(threadId), final = path.findLastIndex((line) => line.role === "bot" && line.kind === "text" && line.turnId === turnId);
-      const from = final < 0 ? null : asked(path.slice(0, final).findLast((line) => line.role === "user")), found = from && deps.file(note.path);
+      const from = final < 0 ? null : asked(threadId, path.slice(0, final)), found = from && deps.file(note.path);
       if (!from || !found) return;
       const files: OutFile[] = [{ ...found, kind: "audio", name: basename(note.path), mime: note.mime }];
-      deps.enqueue({ conversation: from.conversation, purpose: "reply", bot: bot.id, person: from.person, files, from: { thread: threadId, message: path[final]!.id } });
+      deps.enqueue({ ...from, purpose: "reply", bot: bot.id, files, from: { thread: threadId, message: path[final]!.id } });
     },
 
     turnSettled({ bot, threadId, turnId, stoppedByPerson, internal, ending, carriesOn }: SettledReply): void {
       if (!turnId) return;
       const path = deps.store.activePath(threadId);
       const final = path.findLastIndex((line) => line.role === "bot" && line.kind === "text" && line.turnId === turnId);
-      const read = final < 0 ? path : path.slice(0, final), from = asked(read.findLast((line) => line.role === "user"));
+      const read = final < 0 ? path : path.slice(0, final), from = asked(threadId, read);
       if (!from) return;
       if (ending || stoppedByPerson) {
         // It goes on by itself, or gave way to a newer message, whose turn answers.
         const goesOn = ending?.stop?.handoffPath !== undefined || (ending?.interrupted === true && failedTurnCause(lastNonReceipt(path)?.tool?.name ?? "") === null);
-        if (stoppedByPerson) deps.say(from.conversation, bot.id, "stopped");
+        if (stoppedByPerson) deps.say(from.conversation, bot.id, "stopped", from.answering);
         else if (!internal && !goesOn) {
-          const say = (how: "again" | "waits" | null) => { if (how !== "again") deps.say(from.conversation, bot.id, how ?? "failed"); };
+          const say = (how: "again" | "waits" | null) => { if (how !== "again") deps.say(from.conversation, bot.id, how ?? "failed", from.answering); };
           if (carriesOn) void carriesOn.catch(() => null).then(say).catch((error: unknown) => console.error(`messengers: a notice was not handed over (${error instanceof Error ? error.name : "unknown"})`));
           else say(null);
         }
@@ -77,7 +82,7 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
       const lines = path.filter((line) => line.role === "bot" && (line.turnId === turnId || line.sentInTurn === turnId));
       const text = path[final]?.text?.trim() ? path[final]!.text! : undefined, files = filesOf(lines), message = (path[final] ?? lines.at(-1))?.id;
       if (message === undefined || (text === undefined && !files.length) || deps.alreadyOut(threadId, message)) return;
-      deps.enqueue({ conversation: from.conversation, purpose: "reply", bot: bot.id, person: from.person, ...(text === undefined ? {} : { text }), ...(files.length ? { files } : {}), from: { thread: threadId, message } });
+      deps.enqueue({ ...from, purpose: "reply", bot: bot.id, ...(text === undefined ? {} : { text }), ...(files.length ? { files } : {}), from: { thread: threadId, message } });
     },
   };
 }

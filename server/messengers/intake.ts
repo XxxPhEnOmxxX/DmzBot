@@ -5,6 +5,7 @@
 import type { Attend } from "./attend.ts";
 import type { MessengerDb } from "./db.ts";
 import type { Incoming, IncomingMedia, Sender } from "./driver.ts";
+import { isWritten, keepsOf, keptOf, type Standing, type Written } from "./group-intake.ts";
 import type { Brought } from "./invites.ts";
 import { shownName } from "./sender.ts";
 import { createWho, type Who } from "./who.ts";
@@ -56,6 +57,8 @@ export interface IntakeDeps {
   waitsForYes(channel: string, sender: Sender): boolean;
   deliver: Deliver;
   notice(conversation: string, what: IntakeNotice): void;
+  /** Whether a bot was let into a group, and what it reads there. Without it none was. */
+  groups?: { standing(conversation: string): Standing | null };
   /** These messages will not be delivered: what was fetched for them can go. Said before they are forgotten. */
   unwanted?(conversation: string, keys: readonly string[]): void;
   log?(line: string): void;
@@ -68,8 +71,7 @@ const PER_MINUTE = 20;
 const SETTLE_MS = 1_500, SETTLE_MAX_MS = 30_000;
 const RETRY_MS = 1_000, RETRY_MAX_MS = 5 * MINUTE;
 
-type Kept = Extract<Incoming, { is: "message" | "edit" | "delete" }>;
-interface Row { number: number; ref: string; batch: number | null; receivedAt: number; news: Kept; missed: boolean }
+interface Row { number: number; ref: string; batch: number | null; receivedAt: number; news: Written; missed: boolean }
 interface Entry { rows: Row[]; first: Row; text?: string; gone: boolean }
 type Next = { is: "none" } | { is: "wait"; ms: number } | { is: "ready"; entries: Entry[] };
 
@@ -79,7 +81,7 @@ export function createIntake(deps: IntakeDeps) {
   const who = createWho({ store, spaceOf: (channel) => deps.service(channel).space, personOf: deps.personOf });
   const running = new Set<string>(), held = new Set<string>(), lately = new Map<string, number[]>();
   const stop = new AbortController();
-  let cleaned = 0;
+  let cleaned = 0, untold = false;
 
   const keyOf = (conversation: string, id: string) => refOf(`message/${conversation}`, id);
   const row = (number: number) => `inbox/${number}`;
@@ -99,13 +101,23 @@ export function createIntake(deps: IntakeDeps) {
     db.prepare("DELETE FROM inbox WHERE sealed IS NULL AND received_at < ?").run(cleaned - REMEMBERED_MS);
   }
 
+  /** False when it is there already. */
+  function add(conversation: string, { id, at }: Incoming, kept: object): boolean {
+    const made = db.prepare("INSERT INTO inbox (conversation, ref, at, received_at) VALUES (?, ?, ?, ?) ON CONFLICT (conversation, ref) DO NOTHING").run(conversation, keyOf(conversation, id), at, Date.now());
+    if (made.changes === 0) return false;
+    const number = Number(made.lastInsertRowid);
+    db.prepare("UPDATE inbox SET sealed = ? WHERE number = ?").run(store.seal("incoming", row(number), JSON.stringify(kept)), number);
+    clean();
+    return true;
+  }
+
   /** What still waits in the conversation, in order. */
   function waiting(conversation: string): Row[] {
     return db.prepare("SELECT number, ref, batch, received_at, sealed FROM inbox WHERE conversation = ? AND sealed IS NOT NULL ORDER BY number").all(conversation).flatMap((one) => {
       const number = Number(one.number), opened = store.open("incoming", row(number), one.sealed as Uint8Array);
       if (!opened) return [];
-      const { missed, ...news } = JSON.parse(opened.toString("utf8")) as Kept & { missed: boolean };
-      return [{ number, ref: String(one.ref), batch: one.batch === null ? null : Number(one.batch), receivedAt: Number(one.received_at), news: news as Kept, missed }];
+      const { missed, ...news } = JSON.parse(opened.toString("utf8")) as Written & { missed: boolean };
+      return [{ number, ref: String(one.ref), batch: one.batch === null ? null : Number(one.batch), receivedAt: Number(one.received_at), news: news as Written, missed }];
     });
   }
 
@@ -160,7 +172,7 @@ export function createIntake(deps: IntakeDeps) {
   }
 
   const messageOf = (conversation: string, { first, text }: Entry): ReceivedMessage => {
-    const news = first.news as Extract<Kept, { is: "message" }>;
+    const news = first.news as Extract<Written, { is: "message" }>;
     return {
       key: first.ref, at: news.at, ...(text === undefined ? {} : { text }), ...(news.media?.length ? { media: news.media } : {}),
       ...(news.replyTo === undefined ? {} : { replyTo: keyOf(conversation, news.replyTo) }), ...(news.choice === undefined ? {} : { choice: news.choice }),
@@ -250,6 +262,36 @@ export function createIntake(deps: IntakeDeps) {
     }
     running.delete(conversation);
   }
+  /** Null when it cannot be told: the message is let go, and does not come again. */
+  function standingOf(conversation: string): Standing | null {
+    try {
+      const standing = deps.groups?.standing(conversation) ?? null;
+      untold = false;
+      return standing;
+    } catch (error) {
+      if (!untold) log(`messengers: the standing of a group could not be read (${error instanceof Error ? error.name : "unknown"}); what is written there is let go`);
+      untold = true;
+      return null;
+    }
+  }
+
+  /** Nothing of the message is written before what is kept of it is decided. */
+  function receiveInGroup(channel: string, message: Incoming, missed: boolean): void {
+    if (!isWritten(message) && !(message.is === "joined" && message.bot)) return;
+    transaction(() => {
+      const id = who.conversationOf(channel, message), standing = standingOf(id);
+      if (standing?.is !== "active" || !isWritten(message)) return;
+      const space = deps.service(channel).space, has = (sql: string, ...values: string[]) => db.prepare(sql).get(...values) !== undefined;
+      const keep = keepsOf(standing, message, {
+        // Redundant on purpose: `keyOf` is already of this conversation, so it and the condition on it cover each other.
+        answersBot: message.is === "message" && message.replyTo !== undefined && has("SELECT 1 FROM outbox WHERE conversation = ? AND sent_ref = ?", id, keyOf(id, message.replyTo)),
+        blocked: has("SELECT 1 FROM blocks WHERE channel = ? AND ref = ?", channel, refOf(space, message.from.id)),
+        known: message.is !== "message" && has("SELECT 1 FROM inbox WHERE conversation = ? AND ref = ?", id, keyOf(id, message.of)),
+      });
+      if (keep !== "nothing") add(id, message, { ...keptOf(message, keep), missed, keep });
+    });
+  }
+
   const wake = (conversation: string) => {
     if (stop.signal.aborted || running.has(conversation)) return;
     running.add(conversation);
@@ -259,27 +301,19 @@ export function createIntake(deps: IntakeDeps) {
   return {
     /** Resolves once it is stored, and rejects when it was not. */
     async receive(channel: string, message: Incoming, { missed = false }: { missed?: boolean } = {}): Promise<void> {
-      if (message.conversation.kind === "group") {
-        if (message.is === "message" || (message.is === "joined" && message.bot)) transaction(() => who.conversationOf(channel, message));
-        return;
-      }
-      if (message.is === "reaction" || message.is === "joined" || (message.is === "message" && message.ownNumber)) return;
+      if (message.conversation.kind === "group") return receiveInGroup(channel, message, missed);
+      if (!isWritten(message) || (message.is === "message" && message.ownNumber)) return;
       const conversation = transaction(() => {
         const id = who.conversationOf(channel, message);
-        const made = db.prepare("INSERT INTO inbox (conversation, ref, at, received_at) VALUES (?, ?, ?, ?) ON CONFLICT (conversation, ref) DO NOTHING").run(id, keyOf(id, message.id), message.at, Date.now());
-        if (made.changes === 0) return null;
-        const number = Number(made.lastInsertRowid);
-        db.prepare("UPDATE inbox SET sealed = ? WHERE number = ?").run(store.seal("incoming", row(number), JSON.stringify({ ...message, missed })), number);
-        clean();
-        return id;
+        return add(id, message, { ...message, missed }) ? id : null;
       });
       if (conversation !== null) wake(conversation);
     },
 
-    /** What waited when the server stopped. Call it once the deliveries can be taken. */
+    /** What waited when the server stopped, in direct conversations. Call it once the deliveries can be taken. */
     resume(): void {
       clean();
-      for (const one of db.prepare("SELECT DISTINCT conversation FROM inbox WHERE sealed IS NOT NULL").all()) wake(String(one.conversation));
+      for (const one of db.prepare("SELECT DISTINCT i.conversation FROM inbox i JOIN conversations v ON v.id = i.conversation WHERE i.sealed IS NOT NULL AND v.kind = 'direct'").all()) wake(String(one.conversation));
     },
 
     /** What is under way comes again at the next start. */

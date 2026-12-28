@@ -13,6 +13,9 @@ type Resolved = RuntimeEvent & { type: "request.resolved" };
 /** A question asked in a turn with no person in the conversation ends its run after this long. */
 export const QUESTION_WAIT_MS = 60 * 60_000;
 
+/** What a run that waits for its responsible to allow an action says it waits for. */
+export const RESPONSIBLE_WAIT = "Waiting for the person responsible to approve an action";
+
 interface RoutineAsk {
   requestId?: string;
   approval: boolean;

@@ -27,6 +27,7 @@ const demandSchema = z.object({
     onBehalfOf: z.string().optional(),
   }),
   rootLine: z.object({ origin: z.enum(["person", "room", "item", "contact", "group"]), id: z.string().min(1).nullable() }).nullable().optional(),
+  run: z.object({ id: z.string().min(1), thread: z.string().min(1).optional(), unconfirmed: z.literal(true).optional() }).optional(),
   owes: z.enum(DEMAND_OWERS),
   person: z.string().min(1).nullable(),
   title: z.string().max(DEMAND_LIMITS.title).refine(title => title.trim() !== "", { message: "must not be empty" }),
@@ -42,6 +43,7 @@ const demandSchema = z.object({
   idleWakes: z.number().int().nonnegative(),
   quote: z.string().max(DEMAND_LIMITS.quote),
   evidence: z.string().max(DEMAND_LIMITS.evidence),
+  answer: z.object({ by: z.enum(["person", "operator"]), text: z.string().max(DEMAND_LIMITS.answer) }).optional(),
   version: z.number().int().positive(),
   createdAt: time,
   updatedAt: time,
@@ -94,7 +96,14 @@ export interface DemandFilter {
   person?: string;
   /** Due for a check by then, earliest first. */
   checkBy?: number;
+  /** Of one of these bots, or of one of these groups and nobody's yet. */
+  among?: { bots: readonly string[]; units: readonly string[] };
+  /** Without what was asked and settled in one turn (rules.ts `isQuiet`). */
+  shown?: true;
 }
+
+/** What the last change someone made replaced. `before` null: it made the demand. */
+export interface DemandUndo { version: number; by: DemandActor; before: Demand | null; link?: DemandLink }
 
 export interface DemandStore {
   /** The caller names no id, version or stamp: the event's time is the demand's. */
@@ -102,14 +111,19 @@ export interface DemandStore {
   /** Throws DemandConflictError when `version` is no longer the current one. */
   update(id: string, version: number, patch: DemandPatch, event: DemandEventInput): Demand;
   get(id: string): Demand | undefined;
-  /** Urgent first, then by due date, then by arrival. */
+  /** Urgent first, then by due date, then by arrival; the closed ones, the last closed first. */
   list(filter: DemandFilter, page?: { limit: number; offset?: number }): Demand[];
+  count(filter: DemandFilter): number;
   /** The earliest check later than this time; null when there is none. */
   nextCheckAfter(at: number): number | null;
   /** Oldest first. */
   events(id: string): DemandEvent[];
   /** The history row goes to `from`; a link already there changes nothing. */
   link(from: string, to: string, kind: DemandLinkKind, event: DemandEventInput): void;
+  unlink(link: DemandLink, event: DemandEventInput): void;
+  /** One for each demand, the last. Null takes it away. */
+  keepUndo(id: string, undo: DemandUndo | null): void;
+  undoOf(id: string): DemandUndo | undefined;
   /** Both directions. */
   linksOf(id: string): DemandLink[];
   /** `run` is the Assignment this demand is worked on in, and `thread` the conversation it runs in. */
@@ -193,6 +207,10 @@ const SCHEMA = `
     PRIMARY KEY (run_id, demand_id)
   ) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS demand_wakes_demand ON demand_wakes(demand_id);
+  CREATE TABLE IF NOT EXISTS demand_undo (
+    demand_id TEXT PRIMARY KEY,
+    json TEXT NOT NULL
+  ) WITHOUT ROWID;
 `;
 
 type Row = Record<string, unknown>;
@@ -245,6 +263,10 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     nextCheck: db.prepare("SELECT min(next_check_at) AS at FROM demands WHERE next_check_at > ?"),
     events: db.prepare("SELECT * FROM demand_events WHERE demand_id = ? ORDER BY id"),
     link: db.prepare("INSERT OR IGNORE INTO demand_links (from_id, to_id, kind) VALUES (?, ?, ?)"),
+    unlink: db.prepare("DELETE FROM demand_links WHERE from_id = ? AND to_id = ? AND kind = ?"),
+    keepUndo: db.prepare("INSERT INTO demand_undo (demand_id, json) VALUES (?, ?) ON CONFLICT (demand_id) DO UPDATE SET json = excluded.json"),
+    dropUndo: db.prepare("DELETE FROM demand_undo WHERE demand_id = ?"),
+    undo: db.prepare("SELECT json FROM demand_undo WHERE demand_id = ?"),
     links: db.prepare("SELECT from_id, to_id, kind FROM demand_links WHERE from_id = ?1 OR to_id = ?1 ORDER BY from_id, to_id, kind"),
     addRun: db.prepare("INSERT OR IGNORE INTO demand_runs (demand_id, run_id, thread_id, at) VALUES (?, ?, ?, (SELECT count(*) FROM demand_runs WHERE demand_id = ?1))"),
     addWake: db.prepare("INSERT OR IGNORE INTO demand_wakes (run_id, demand_id) VALUES (?, ?)"),
@@ -262,7 +284,7 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     ofLine: db.prepare("SELECT id FROM demands WHERE line = ?"),
     ofBot: db.prepare("SELECT id FROM demands WHERE owner = ?"),
     remove: ["DELETE FROM demand_events WHERE demand_id = ?1", "DELETE FROM demand_links WHERE from_id = ?1 OR to_id = ?1",
-      "DELETE FROM demand_runs WHERE demand_id = ?1", "DELETE FROM demand_wakes WHERE demand_id = ?1", "DELETE FROM demands WHERE id = ?1"].map(sql => db.prepare(sql)),
+      "DELETE FROM demand_runs WHERE demand_id = ?1", "DELETE FROM demand_wakes WHERE demand_id = ?1", "DELETE FROM demand_undo WHERE demand_id = ?1", "DELETE FROM demands WHERE id = ?1"].map(sql => db.prepare(sql)),
   };
 
   const columns = (d: Demand): SQLInputValue[] => [
@@ -287,6 +309,23 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     if (!demand) throw new Error(`runtime.db: demand ${id} does not exist`);
     return demand;
   };
+  function chosen(filter: DemandFilter): { where: string; params: SQLInputValue[] } {
+    const where: string[] = [], params: SQLInputValue[] = [];
+    if (filter.open !== undefined) where.push(filter.open ? OPEN : `NOT (${OPEN})`);
+    for (const column of ["owner", "line", "unit"] as const) {
+      const value = filter[column];
+      if (value !== undefined) { where.push(`${column} = ?`); params.push(value); }
+    }
+    if (filter.person !== undefined) { where.push("(person = ? OR requester_person = ?)"); params.push(filter.person, filter.person); }
+    if (filter.checkBy !== undefined) { where.push("next_check_at <= ?"); params.push(filter.checkBy); }
+    if (filter.among) {
+      where.push("(owner IN (SELECT value FROM json_each(?)) OR (owner IS NULL AND unit IN (SELECT value FROM json_each(?))))");
+      params.push(JSON.stringify(filter.among.bots), JSON.stringify(filter.among.units));
+    }
+    if (filter.shown) where.push(`NOT (status IN ('done', 'unconfirmed') AND json_extract(json, '$.version') = 2
+      AND EXISTS (SELECT 1 FROM demand_runs WHERE demand_id = demands.id AND run_id NOT LIKE 'made:%'))`);
+    return { where: where.length ? ` WHERE ${where.join(" AND ")}` : "", params };
+  }
   const remove = (rows: unknown[]): number => {
     for (const row of rows as Row[]) for (const statement of statements.remove) statement.run(String(row.id));
     return rows.length;
@@ -319,19 +358,15 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     },
     get,
     list(filter, page) {
-      const where: string[] = [];
-      const params: SQLInputValue[] = [];
-      if (filter.open !== undefined) where.push(filter.open ? OPEN : `NOT (${OPEN})`);
-      for (const column of ["owner", "line", "unit"] as const) {
-        const value = filter[column];
-        if (value !== undefined) { where.push(`${column} = ?`); params.push(value); }
-      }
-      if (filter.person !== undefined) { where.push("(person = ? OR requester_person = ?)"); params.push(filter.person, filter.person); }
-      if (filter.checkBy !== undefined) { where.push("next_check_at <= ?"); params.push(filter.checkBy); }
-      const order = filter.checkBy === undefined ? "urgent DESC, due_at IS NULL, due_at, created_at, rowid" : "next_check_at, created_at, rowid";
-      const sql = `SELECT id, json FROM demands${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY ${order}${page ? " LIMIT ? OFFSET ?" : ""}`;
+      const { where, params } = chosen(filter);
+      const order = filter.checkBy !== undefined ? "next_check_at, created_at, rowid" : filter.open === false ? "closed_at DESC, rowid DESC" : "urgent DESC, due_at IS NULL, due_at, created_at, rowid";
+      const sql = `SELECT id, json FROM demands${where} ORDER BY ${order}${page ? " LIMIT ? OFFSET ?" : ""}`;
       if (page) params.push(page.limit, page.offset ?? 0);
       return timeBlocking("runtimeReads", () => (db.prepare(sql).all(...params) as Row[]).map(readDemand));
+    },
+    count(filter) {
+      const { where, params } = chosen(filter);
+      return Number((db.prepare(`SELECT count(*) AS n FROM demands${where}`).get(...params) as { n: number }).n);
     },
     nextCheckAfter(at) {
       const { at: next } = statements.nextCheck.get(at) as { at: number | null };
@@ -348,6 +383,20 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
         existing(to);
         if (statements.link.run(from, to, kind).changes > 0) writeEvent(demand, event, to);
       });
+    },
+    unlink({ from, to, kind }, rawEvent) {
+      runtime.transaction(() => {
+        const event = checkedEvent(rawEvent), demand = existing(from);
+        if (statements.unlink.run(from, to, kind).changes > 0) writeEvent(demand, event, to);
+      });
+    },
+    keepUndo(id, undo) {
+      if (undo) statements.keepUndo.run(id, JSON.stringify(undo));
+      else statements.dropUndo.run(id);
+    },
+    undoOf(id) {
+      const row = statements.undo.get(id) as { json: string } | undefined;
+      return row && JSON.parse(row.json) as DemandUndo;
     },
     linksOf(id) {
       return (statements.links.all(id) as Row[]).map(row =>

@@ -23,7 +23,11 @@ export interface DemandRequester { kind: (typeof REQUESTER_KINDS)[number]; ref: 
 /** The line of work a request came in by, whatever conversation it is done in. `id` is null when it cannot be told which. */
 export interface RootLine { origin: LineOrigin; id: string | null }
 
-export const DEMAND_LIMITS = { title: 120, need: 400, quote: 400, evidence: 200, label: 40 } as const;
+/** The automation's run a demand came by, or its notice. `thread`: the conversation opened for that run alone.
+ * Security: `unconfirmed` stays once the automation is confirmed: the words this run was given were not. */
+export interface DemandRun { id: string; thread?: string; unconfirmed?: true }
+
+export const DEMAND_LIMITS = { title: 120, need: 400, quote: 400, evidence: 200, label: 40, answer: 400 } as const;
 
 export interface Demand {
   /** Short and opaque: a conversation and the tools name the demand by it. It grants nothing. */
@@ -39,6 +43,8 @@ export interface Demand {
   /** Security: what its turns may change follows this line, also once the work was handed on. Null when it came by none;
    * absent only in a demand older than this field. */
   rootLine?: RootLine | null;
+  /** Absent when no automation began it. */
+  run?: DemandRun;
   owes: DemandOwer;
   /** The person who answers for it: always set while a person owes the next step. */
   person: string | null;
@@ -61,6 +67,8 @@ export interface Demand {
   /** The requester's own words. */
   quote: string;
   evidence: string;
+  /** Said on a board and not yet heard by a turn of the bot. */
+  answer?: { by: "person" | "operator"; text: string };
   version: number;
   createdAt: number;
   updatedAt: number;
@@ -99,3 +107,55 @@ export interface DemandEvent extends DemandEventInput {
 export const DEMAND_LINK_KINDS = ["part", "depends", "related"] as const;
 export type DemandLinkKind = (typeof DEMAND_LINK_KINDS)[number];
 export interface DemandLink { from: string; to: string; kind: DemandLinkKind }
+
+/** What a reader is given who may know only where it stands: nothing of what it is about. */
+export interface DemandOutline {
+  view: "outline";
+  id: string;
+  /** The kind of work, as the configuration calls it. */
+  label: string;
+  status: DemandStatus;
+  owner: { id: string; name: string } | null;
+  version: number;
+  /** The reader is who owes the next step. */
+  yours?: true;
+  /** The reader operates the bot: opening it gives the rest, and is on record. */
+  opens?: true;
+}
+export interface DemandRow extends Omit<DemandOutline, "view" | "opens"> {
+  view: "all";
+  title: string;
+  need: string;
+  owes: DemandOwer;
+  reason: DemandReason | null;
+  urgent: boolean;
+  dueAt: number | null;
+  nextCheckAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+}
+export type DemandSeen = DemandOutline | DemandRow;
+
+/** Whoever asked or changed it, by name. */
+export interface DemandParty { kind: DemandRequester["kind"] | "server"; name?: string }
+export interface DemandDetail extends DemandRow {
+  quote: string;
+  evidence: string;
+  answer: { by: "person" | "operator"; text: string } | null;
+  requester: DemandParty;
+  person: string | null;
+  parts: { open: number; total: number };
+  links: { kind: DemandLinkKind; from: string; to: string; other: DemandSeen }[];
+  events: { kind: DemandEventKind; at: number; by: DemandParty; status: DemandStatus }[];
+}
+/** An action that waits for the reader's yes. */
+export interface DemandAsk { id: string; tool: string; target?: string }
+export type DemandOpened = (DemandOutline | DemandDetail) & { asks?: DemandAsk[] };
+
+/** `GET /api/demands/mine`, `/api/bots/:id/demands` and `/api/org/units/:id/demands`: `?page=`, and `?closed=1` for what ended. */
+export interface DemandsPage { demands: DemandSeen[]; total: number }
+export const DEMAND_ACTIONS = ["update", "assign", "take", "link", "answer", "authorize", "close", "cancel", "reopen", "undo"] as const;
+export type DemandAction = (typeof DEMAND_ACTIONS)[number];
+/** `GET /api/demands/:id`, `POST /api/demands` and `POST /api/demands/:id/actions`. `can`: what the reader may do now; each asks again. `demand`
+ * null: what they did took it from their sight. */
+export interface DemandReply { demand: DemandOpened | null; can: DemandAction[] }

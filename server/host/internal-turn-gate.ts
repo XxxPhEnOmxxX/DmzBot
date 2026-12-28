@@ -50,7 +50,7 @@ export function createInternalTurnGate({ people, bot, body, readsRoom, web, onRe
       if (!line || line.turn === "off") return undeclared;
       const refused = ({ permission, reason }: TurnRefusal) => {
         onRefused?.(capability, permission, reason, `${method} ${line.path}`);
-        return reason === "actor-lacks" && onlyOnWeb(capability.actor, permission)
+        return reason === "actor-lacks" && !body.contact?.(capability.threadId) && onlyOnWeb(capability.actor, permission)
           ? { ...agentPermissionRefusal(permission), ...userError("serverError.agents.permissionOnWeb", { permission, link: web?.() ?? "" }) } : agentPermissionRefusal(permission);
       };
       const least = turns.mayTurn(capability, line.turn);

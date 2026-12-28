@@ -6,7 +6,8 @@ export type MediaKind = "image" | "document" | "audio" | "voice";
 export type MediaLimits = Readonly<Record<MediaKind, number>>;
 
 export interface MessengerAbilities {
-  /** Whether a bot may write to someone who never wrote: to anyone, only from an approved template, or never. */
+  /** Whether a bot may write to someone who never wrote: to anyone, only from an approved template, or never. "never" is
+   * about the first message alone: who wrote once is still written to, within `replyWindowMs`. */
   starts: "free" | "template" | "never";
   /** How long after someone's last message they may still be answered; null when always. */
   replyWindowMs: number | null;
@@ -86,6 +87,9 @@ export interface DriverContext {
   /** Resolves once the message is stored. When it rejects, the connection offers the same message again, with the same id. */
   receive(message: Incoming): Promise<void>;
   state(next: ConnectionState): void;
+  /** Asked before a connection that keeps what it sent gives it again to who could not read it, by its `Outgoing.id`.
+   * Never throws: false when it is not to go, or that cannot be told. */
+  mayResend(id: string): boolean;
   /** Security: a step opens the account to whoever reads it, so it never goes to a log. */
   pairing(step: PairingStep): void;
   /** Aborted, it is as if `close` had been called; an `open` still under way rejects. */
@@ -97,8 +101,17 @@ export interface MessengerConnection {
   send(message: Outgoing): Promise<Sent>;
   /** Lets go of a signal the service does not have. */
   show(conversation: string, what: "read" | "typing"): Promise<void>;
-  /** Writes the file to `to` part by part, and stops at once when `to` rejects, with its error. */
+  /** Writes the file to `to` part by part, and stops at once when `to` rejects, with its error. Rejects
+   * with a `status` when asking for it again would change nothing. */
   media(ref: string, to: MediaSink): Promise<void>;
+  /** Who has this phone, in full international form, and the conversation with them; null when nobody at the service does.
+   * Only where the service tells. Rejects when it could not ask. Privacy: it writes to nobody, and the core asks it only of
+   * someone a person ordered written to, for a service holds many such questions against the account. */
+  find?(phone: string): Promise<{ id: string; conversation: string } | null>;
+  /** Takes the bot's account out of a group. False when it could not, and it may still be there. */
+  leave?(conversation: string): Promise<boolean>;
+  /** The groups the account is in, where the service lists them. Rejects when it could not ask. */
+  groups?(): Promise<readonly { id: string; name?: string }[]>;
   /** Waits for what is being stored; a send with no answer yet ends as `unknown`. May be called again. */
   close(): Promise<void>;
 }
@@ -157,7 +170,10 @@ export type Incoming = Envelope & (
     /** It came with something this connection does not read: alone, its sender is told so. */
     unsupported?: "sticker" | "location" | "contact" | "poll" | "other";
     forwarded: boolean;
-    /** The bot was called by its account's name in a group. */
+    /** What `replyTo` says, where the service brings it along. Security: it comes inside the message of whoever answers,
+     * so it is nobody's word, not even when it is said to be the bot's or theirs. */
+    quoted?: { from?: Sender; text?: string; media?: readonly IncomingMedia[] };
+    /** The bot was called in a group by the service's own mark. Its name typed, or an answer to it, is not that. */
     mentioned: boolean;
     /** Sent from the channel's own account, on another device. */
     ownNumber: boolean;
@@ -168,6 +184,13 @@ export type Incoming = Envelope & (
   | { is: "reaction"; of: string; reaction: string | null }
   /** Someone entered the group: the bot's own account, or `from`. */
   | { is: "joined"; bot: boolean }
+  /** The bot's own account is no longer in the group, or there is no such group any more. `from`, in this and in what
+   * follows, is whoever did it, or the account itself when the service does not say. */
+  | { is: "left" }
+  /** The group goes on as another conversation. It may be told more than once. */
+  | { is: "moved"; to: string }
+  /** What the bot may do in the group now: read all that is written or only what calls it, and write. */
+  | { is: "group"; reads: "all" | "mentioned"; writes: boolean }
 );
 
 export interface OutMedia {

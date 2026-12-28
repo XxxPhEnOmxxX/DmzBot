@@ -7,8 +7,9 @@ import { createSending, pause, SEND_TIMES, TELEGRAM, unknownToken } from "./tele
 import { readUpdate, UPDATE_TYPES, type Bot, type Tap } from "./telegram-updates.ts";
 
 /** `readS`: how long Telegram holds a read with nothing new, in its own seconds. `busyMs`: how long another reader of the
- * same bot is taken for this server's own last read, not yet over there. */
-const TIMES = { readS: 50, readMs: 65_000, busyMs: 60_000, busyRetryMs: 3_000, storeMs: 1_000, ...SEND_TIMES };
+ * same bot is taken for this server's own last read, not yet over there. `goodbyeMs`: how long a message on its way is
+ * waited for once this closes: cut, nobody would know whether it arrived, and it would be said twice. */
+const TIMES = { readS: 50, readMs: 65_000, busyMs: 60_000, busyRetryMs: 3_000, storeMs: 1_000, goodbyeMs: 3_000, ...SEND_TIMES };
 type Times = typeof TIMES;
 const STORE_TRIES = 5;
 /** Telegram draws another start for its numbers after a week with nothing new. A number kept from before that would
@@ -80,8 +81,8 @@ export function createTelegram({ fetch, now = Date.now, times: given }: { fetch:
     const { signal } = context;
     signal.throwIfAborted();
     context.state({ is: "connecting" });
-    const token = context.secrets.read("token")?.toString("utf8").trim() ?? "", stop = new AbortController();
-    const api = createTelegramApi({ token: () => token, fetch, signal: stop.signal });
+    const token = context.secrets.read("token")?.toString("utf8").trim() ?? "", stop = new AbortController(), cut = new AbortController();
+    const [api, sends] = [stop, cut].map(({ signal: until }) => createTelegramApi({ token: () => token, fetch, signal: until })) as [TelegramApi, TelegramApi];
     const refuse = (why: RefusedBecause): never => { context.state({ is: "refused", why }); throw new Error(`Telegram refused the connection: ${why}`); };
     const ask = async <T>(method: string): Promise<T> => {
       const answer = await api.call<T>(method, {});
@@ -91,7 +92,14 @@ export function createTelegram({ fetch, now = Date.now, times: given }: { fetch:
     };
 
     let bot: Bot | undefined;
-    const finish = () => { signal.removeEventListener("abort", finish); stop.abort(); if (bot) reading.delete(bot.id); bot = undefined; };
+    const finish = () => {
+      if (stop.signal.aborted) return;
+      signal.removeEventListener("abort", finish);
+      stop.abort();
+      setTimeout(() => { cut.abort(); }, times.goodbyeMs).unref();
+      if (bot) reading.delete(bot.id);
+      bot = undefined;
+    };
     signal.addEventListener("abort", finish);
     try {
       const me = await ask<{ id?: unknown; username?: unknown } | null>("getMe"), id = me?.id, username = me?.username;
@@ -110,7 +118,7 @@ export function createTelegram({ fetch, now = Date.now, times: given }: { fetch:
       finish();
       context.state(end);
     };
-    const sending = createSending({ api, bot, stop: stop.signal, times, unknownToken: () => ended({ is: "refused", why: "credentials" }) });
+    const sending = createSending({ api, sends, bot, stop: stop.signal, times, unknownToken: () => ended({ is: "refused", why: "credentials" }) });
     const bringing = read({ api, bot, context, stop: stop.signal, now, times, tapped: sending.answer }).catch((): ConnectionState => ({ is: "down" })).then((end) => { if (end) ended(end); });
     return {
       send: sending.send, show: sending.show, media: sending.media,

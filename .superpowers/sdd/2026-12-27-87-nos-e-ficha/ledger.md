@@ -132,3 +132,77 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 - **Fica como é:** desligar um app apaga o limite dele, e religá-lo na janela volta com todas as contas. Só o desbloqueio do Studio devolve o que havia.
 - Os tipos `connectorScopes` do bot não tinham `accounts`, e por isso o compilador não acusava. Agora usam `ConnectorScopes`.
 - `widensConnectorScopes`, que diz se uma mudança amplia o acesso, existe com teste e ninguém a chama.
+
+## Correção de 2026-12-28 — a cópia de bot nasce com os limites da origem
+
+- **Vermelho em servidor real:** `bot-copy.e2e.test.ts`, seis casos, os seis vermelhos antes do código.
+- **Quem copia é o servidor:** `POST /api/bots { copyOf, name? }` lê a origem e grava tudo antes do primeiro salvamento. Copiar pela tela não servia: ela fazia um POST com três campos e um PATCH depois, e quem copia pode não receber todas as restrições. Só com `bots.manage`; bot que a pessoa não vê responde 404; outro campo no pedido, 400.
+- **Guarda:** `COPY_TREATMENT` (`server/bot-copy.ts`) diz como a cópia trata cada campo do bot. Campo novo sem resposta não compila; os de `BOT_SAFETY_FIELDS` falham também no teste.
+- **O que cai para o mais fechado:** acesso total e “sempre permitir” sem `bots.trust`; computador e pasta sem `bots.trust`; Live própria sem `providers.manage`. Personalizado vira “pedir” para todos, porque nenhum bot nasce assim. A resposta traz `closed` e a tela diz.
+- **Ruling:** sem `bots.trust`, a cópia de um bot em “automático” ligado a um servidor próprio fica sem computador: o automático dela cairia em outra máquina.
+- **Ruling:** origem sem nível de aprovação continua sem nível. Vale o padrão do servidor, o mesmo de qualquer bot novo.
+- **Audiência:** as mesmas pessoas, cada uma no nível que tinha; antes, quem só via passava a conversar. O dono da origem conversa. Bot aberto a todos gera cópia particular, como antes. Contas desativadas ficam fora.
+- **Fora do registro do bot, também copiados:** o teto de uso próprio e as skills da biblioteca que a origem recusou.
+- **Não vai na cópia:** mandatos e automações, operadores, ligações, grupo, memória, conversas, skills próprias e atribuídas. São acesso ou história, e a cópia começa sem eles.
+- **Passa a ir, além dos limites:** estilo de resposta, modelos reserva, de imagem e de memória e as outras preferências do bot. A voz e a aparência continuam próprias.
+
+### Irmãos conferidos
+
+| Caminho | Apps | `toolsOff` | MCP |
+| --- | --- | --- | --- |
+| Pacote importado | nenhum | os do pacote | sem lista no pacote, vinham **todos os liberados**; agora nenhum |
+| Backup restaurado | nenhum | os do backup | vêm **todos os liberados**; a exec-84b corrige na 2026-12-28-02 |
+| Bot novo com modelo (preset) | padrão de bot novo | padrão | padrão: o modelo não descreve um bot com limites |
+| Arquivo de equipe (linha de comando) | conforme o arquivo | conforme | conforme, mas em dois pedidos: cria e depois aplica |
+
+- O pacote gravava os limites depois do primeiro salvamento; agora antes. O backup faz o mesmo e fica com a exec-84b.
+- O backup não guarda o nível de aprovação, e um bot em “pedir” volta no padrão do servidor: também na 2026-12-28-02.
+- **Aberto, à espera do Chefe:** o arquivo de equipe cria o bot aberto e o fecha no pedido seguinte.
+- **Backup sem instruções nem restrições desde o #901:** causa na T2, porque o recorte reconhece o bot por `id` e o backup usa `key`. A correção é da exec-84b (2026-12-28-02).
+
+### `widensConnectorScopes`
+
+- **Onde era chamada:** em `bot-patch.ts`, até `bc48ec1c00` (2026-12-14-26). Um pedido sem sessão, vindo da própria máquina, que ampliasse os níveis de app era recusado com 409 enquanto houvesse bot trabalhando, para um bot não se ampliar sozinho.
+- **Esse caminho acabou:** as rotas só aceitam sessão. O que falta é outro: ampliar o acesso de um bot a um app não pede nada além de editar o bot.
+- **Onde caberia:** no `PATCH` do bot e na T3, junto da decisão sobre `connectors.manage`. Não ligada.
+
+### Prova na tela
+
+- Servidor isolado e Chrome, com uma pessoa que tem `bots.create` e `bots.manage`. “Duplicar” mandou um pedido só; a cópia de um bot em acesso total e computador local nasceu em “pedir” e sem computador, com as mesmas restrições, e o aviso apareceu no topo da conversa.
+
+### Corridas anotadas
+
+- `ChatView.automation` (“one header over a report”) e `TeamCanvas.gestures` (“ArrowLeft”) falham às vezes; a exec-86c tem o padrão.
+
+## Religar app (2026-12-28)
+
+- **Ruling: uma lembrança só, no próprio bot** (`connectorScopes.off`), em vez de procurar a última mudança do Studio: só o Studio gravava lá, e quem desligava pela janela não deixava nada para devolver. `changes.last` saiu.
+- **Ruling: a lembrança é do servidor.** `rememberedScopes`, em `store.patchBot`, a lê do bot gravado e ignora a do pedido; a única exceção é o bot ainda sem limites, que tinha todos os apps inteiros: o que o pedido diz dele nunca é mais do que ele tinha. Virar sempre "write" ali abria a lembrança da cópia de bot (vermelho em `bot-copy.e2e`).
+- **Ruling: a única conta conectada vira limite**, para uma conta ligada depois não chegar ao bot sem escolha. Custo: entrar de novo troca o id da conta, e o bot limitado fica sem ela até alguém escolher outra vez. Já era assim para todo bot limitado por conta. Aceito pelo Chefe, com a condição de a tela dizer o porquê: a janela e o Avançado dizem que a conta não está mais conectada ou entrou de novo, e a janela pede outra, no mesmo nível (`accountsGone`).
+- **Ruling: conta de cada pessoa não vira limite** (`companyAccounts`): o bot a usa só com a própria pessoa.
+- **Ruling: desbloquear pelo Studio um app sem lembrança** passa de leitura e escrita para só leitura, em todas as contas, e o sim diz isso. O Studio ainda não pergunta as contas: entra com a tela (T6).
+- **Ruling: quem herda não lembra, quem copia lembra.** O bot que um líder cria não recebe a lembrança dele (`inherited-apps.ts`); a cópia de bot leva a da origem, como leva os outros limites.
+- **Vermelho antes:** `bot-config-parity.e2e` em servidor real: Gmail só leitura e uma conta voltava "write" e sem limite.
+- **Na tela:** Chrome, Composio falso. GitHub (uma conta) ligou só leitura nela; Slack (duas) não gravou nada até a escolha; desligar e ligar devolveu os dois.
+
+### Liberação da organização na hora do uso
+
+- **Medido** (`unreleased-by-patch.e2e`): app e servidor MCP gravados pelo PATCH, por quem só edita o bot, e não liberados: não montam, a ponte recusa, e nada chega ao Composio. Com a liberação, a mesma chamada passa.
+- **Aberto, espera o usuário:** no app já liberado, a mesma pessoa desfaz sozinha o limite posto pelo dono. Falta: em `bot-patch.ts`, sem `connectors.manage`, restringir sim e ampliar não, com a mesma checagem em `composio`, `connectorTools`, `connectorScopes` e `mcpServers`; as células da matriz; o Studio, que pergunta o mesmo.
+
+### Aviso ao dono quando a conta troca de id (anotado, sem código)
+
+Hoje o bot limitado a uma conta que saiu ou entrou de novo fica sem o app em silêncio: só quem abre os apps dele lê o porquê. Pelo código, sem exercitar:
+
+- **Quem avisa:** a caixa pessoal (`server/host/person-inbox.ts`): `tellOnce` para o dono do bot, ou para quem responde pelo bot da organização, e `over` quando outra conta for escolhida. Já é usada em `messenger-host.ts`.
+- **Quando:** depois que as conexões da empresa mudam e são lidas de novo (`connectionsChanged` e `verifiedConnectedServiceSlugs` em `composio.ts`; `readTeamApps` em `team-connections-host.ts`), comparando com `connectorScopes.accounts` de cada bot. A regra é a de `accountsGone`, que precisaria sair de `src/lib` para `shared`.
+- **Reforço:** a recusa `reason: "account"` no uso (`server/index.ts` e `connector-gate.ts`) pega o que a leitura perder, como uma conta que saiu fora do DmzBot.
+- **Cuidado:** não avisar com a lista de contas ilegível ou vazia, nem durante a reconexão, em que a conta antiga sai antes de a nova entrar.
+
+## `team apply` cria com os limites (2026-12-28)
+
+- **Vermelho antes** (`team-apply-groups.e2e`, servidor real): o bot nascia em acesso total, fora do grupo, sem seleção de ferramentas; com `cwd` inexistente, o segundo pedido era recusado e o bot ficava assim.
+- **Ruling: tudo no `POST /api/bots`** (`settings` e `unitId`), que já aceitava os campos. Nenhuma rota mudou.
+- **Ruling: "Aceitar edições" nasce em "Pedir".** O servidor não cria bot nesse nível; o segundo pedido só sobe, e se falhar o bot fica no mais fechado.
+- **Ruling: o grupo entra junto,** porque o perfil de capacidades do grupo só é aplicado na criação; antes o bot do arquivo não o recebia.
+- **Não muda:** arquivo sem `approval` segue o padrão do servidor, hoje acesso total, e o arquivo não tem campo para apps nem MCP.

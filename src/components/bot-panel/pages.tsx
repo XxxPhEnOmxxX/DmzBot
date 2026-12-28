@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Plus, Server, Users } from "lucide-react";
 
-import { appSwitchPatch } from "@/lib/bot-app-access";
+import { accountsFor, accountsGone, appSwitchPatch } from "@/lib/bot-app-access";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { useFeature } from "@/lib/use-feature";
 import { t } from "@/lib/i18n";
@@ -12,6 +12,7 @@ import { MEMORY_INDEX, ownMemoryHistory, saveMemoryDoc } from "@/lib/memory";
 import { openExternalLink } from "@/lib/app-links";
 import type { Bot } from "@/state/store";
 import { connectAppFromBot } from "../AppGrantPrompt";
+import { AccountChoice } from "../AccountChoice";
 import { ServiceIcon } from "../ServiceIcon";
 import { BotLinksPage } from "../agent-links/AgentLinks";
 import { useWorkingFolder } from "../bot-settings/AccessSection";
@@ -65,9 +66,29 @@ function AppsList({ bot, derived }: PageContext) {
   const servers = allServers ? mcpServersOfBot(allServers, bot.id) : [];
   const mounted = new Set(mcpServersForBot(servers, bot.mcpServers, bot.id).map((server) => server.name));
 
-  const toggle = (app: BotApp) => {
-    const next = appSwitchPatch(bot, apps.connectedSlugs, app.slug, app.scope === null);
+  /** The app being switched on whose accounts are asked first, and those picked. */
+  const [picking, setPicking] = useState<{ slug: string; ids: string[] } | null>(null);
+
+  const save = (app: BotApp, on: boolean, accounts?: string[]) => {
+    const next = appSwitchPatch(bot, apps.connectedSlugs, app.slug, on, accounts);
     if (Object.keys(next).length > 0) patch(next);
+    setPicking(null);
+  };
+  const toggle = (app: BotApp) => {
+    const { ask, use } = app.scope === null ? accountsFor(bot, app.slug, app.company) : {};
+    if (!ask) return save(app, app.scope === null, use);
+    setPicking(picking?.slug === app.slug ? null : { slug: app.slug, ids: [] });
+  };
+  const gone = (app: BotApp) => app.scope !== null && accountsGone(bot, app.slug, app.company);
+  const pickedFor = (app: BotApp) => (picking?.slug === app.slug ? picking.ids : []);
+  /** What the switch gives, where it is less than everything. */
+  const limits = (app: BotApp): string => {
+    if (gone(app)) return t("apps.accountGone", { name: bot.name });
+    const ids = app.scope && bot.connectorScopes?.accounts?.[app.slug];
+    return [
+      ...(app.scope === "read" ? [t("botPanel.apps.onlyReads")] : []),
+      ...(ids ? [t("botPanel.apps.inAccounts", { accounts: ids.map((id) => app.accounts?.find((one) => one.id === id)?.alias ?? id).join(", ") })] : []),
+    ].join(" ");
   };
   const toggleServer = (name: string) => {
     if (bot.busy || mcpError) return;
@@ -92,7 +113,13 @@ function AppsList({ bot, derived }: PageContext) {
             <ServiceIcon key={`${app.card.logo}:${app.card.domain}`} card={app.card} className="size-7 shrink-0" />
             <div className="min-w-0 flex-1">
               <div className="truncate text-[14px] font-medium text-ink">{app.label}</div>
-              {withheld("app", app.slug) && <div className="text-[12px] text-ink-secondary"><WithheldHint /></div>}
+              {withheld("app", app.slug)
+                ? <div className="text-[12px] text-ink-secondary"><WithheldHint /></div>
+                : limits(app) && <div data-app-limits className="text-[12px] text-ink-secondary">{limits(app)}</div>}
+              {(gone(app) || (picking?.slug === app.slug && app.scope === null)) && <div className="mt-2 flex flex-col items-start gap-2">
+                <AccountChoice app={app.label} accounts={app.company ?? []} value={pickedFor(app)} onChange={(ids) => setPicking({ slug: app.slug, ids })} />
+                <button type="button" disabled={!pickedFor(app).length || Boolean(bot.busy)} onClick={() => save(app, true, pickedFor(app))} className="ui-button ui-button-sm ui-button-primary">{t("apps.useAccounts")}</button>
+              </div>}
             </div>
             {!withheld("app", app.slug) && <BotSwitch
               color={bot.color}

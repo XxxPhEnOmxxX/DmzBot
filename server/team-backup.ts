@@ -4,7 +4,8 @@ import { botBodyId } from "../shared/bot-body.ts";
 import { takeImportName } from "../shared/import-name.ts";
 import type { BackupStructure } from "./team-backup-structure.ts";
 import { MAX_TEAM_BACKUP_BYTES, parseTeamBackup, TEAM_BACKUP_GROUPS_LEFT_OUT, TEAM_BACKUP_GROUPS_NOT_RESTORED, TEAM_BACKUP_WAYS_IN, type BackupTask, type BackupUnit, type TeamBackup } from "../shared/team-backup.ts";
-import { helperModelAllowed, type BotVisibility } from "../shared/wire.ts";
+import type { BotVisibility } from "../shared/wire.ts";
+import { limitsOf, restoredLevel, restoredLimits, threadLevelOf } from "./team-backup-fields.ts";
 import type { BotRecord, GroupRecord, Message, Store, TaskRecord } from "./store.ts";
 import type { Routine, RoutineManager } from "./routines.ts";
 import { savedAuthor, type Editor } from "./host/automation-authority.ts";
@@ -66,19 +67,22 @@ function carriedWork(work: BackupUnit["work"], carried: ReadonlySet<string>): Pi
   return Object.keys(kept).length ? { work: kept } : {};
 }
 
-/** `shown`: on a Team Cloud someone else's private chat is never in the exporting person's backup. */
-export function createTeamBackup(store: Store, routines: Routine[], name: string, shown: (threadId: string) => boolean = () => true, effective: (bot: BotRecord) => BotRecord = (bot) => bot, ways?: { webhooks: readonly WebhookTrigger[]; apps: readonly AppTrigger[] }, structure?: BackupStructure | null): TeamBackup {
+/** `shown`: on a Team Cloud someone else's private chat is never in the exporting person's backup. Security: a bot they
+ * may not edit (`access.edits`) stays out whole: its instructions and limits are not theirs to read. `access.sees` is who
+ * they are told is missing. */
+export function createTeamBackup(store: Store, routines: Routine[], name: string, shown: (threadId: string) => boolean = () => true, effective: (bot: BotRecord) => BotRecord = (bot) => bot, ways?: { webhooks: readonly WebhookTrigger[]; apps: readonly AppTrigger[] }, structure?: BackupStructure | null, access: { sees(botId: string): boolean; edits(botId: string): boolean } = { sees: () => true, edits: () => true }): TeamBackup {
   const warnings: string[] = [];
   const history = (record: BotRecord | GroupRecord): BackupTask[] => {
     const tasks = record.tasks?.length ? record.tasks : [{ threadId: record.threadId, title: "Conversation", createdAt: record.createdAt }];
     return tasks.filter((task) => shown(task.threadId)).map((task) => ({
       key: task.threadId, title: task.title, createdAt: task.createdAt,
+      approvalMode: "modelSelection" in record ? threadLevelOf(record, task) : undefined,
       titleFromFirstMessage: "titleFromFirstMessage" in task && task.titleFromFirstMessage || undefined,
       titleMode: "titleMode" in task ? task.titleMode : undefined,
       outside: "outside" in task && task.outside || undefined,
       openedBy: "openedBy" in task && task.openedBy
         ? { botId: task.openedBy.botId, name: task.openedBy.name, at: task.openedBy.at,
-            ...(task.openedBy.kind && task.openedBy.kind !== "channel" && task.openedBy.kind !== "link" ? { kind: task.openedBy.kind } : {}) }
+            ...(task.openedBy.kind && task.openedBy.kind !== "channel" && task.openedBy.kind !== "contact" && task.openedBy.kind !== "link" ? { kind: task.openedBy.kind } : {}) }
         : undefined,
       closedBy: "closedBy" in task && task.closedBy && "botId" in task.closedBy
         ? { botId: task.closedBy.botId, name: task.closedBy.name, at: task.closedBy.at }
@@ -97,7 +101,11 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
   };
   // A bot none of whose conversations the exporter may read (another member's own DmzBot) is not theirs to export.
   const histories = new Map(store.bots.map((bot) => [bot.id, history(bot)]));
-  const exported = store.bots.filter((bot) => histories.get(bot.id)!.length > 0);
+  const readable = store.bots.filter((bot) => histories.get(bot.id)!.length > 0), exported = readable.filter((bot) => access.edits(bot.id));
+  if (!exported.length) throw new Error("A backup holds only bots you may edit and have a conversation with, and there is none.");
+  const unread = store.bots.filter((bot) => histories.get(bot.id)!.length === 0 && access.sees(bot.id)).length, locked = readable.length - exported.length;
+  if (locked) warnings.push(`${locked} bot(s) are not included because you may not edit them.`);
+  if (unread) warnings.push(`${unread} bot(s) are not included because none of their conversations is yours to read.`);
   const botIds = new Set(exported.map((bot) => bot.id));
   const groups = store.groups.map((group) => {
     const memberIds = group.memberIds.filter((id) => botIds.has(id));
@@ -133,10 +141,10 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
   if (!tree && exported.some((bot) => bot.unitId)) warnings.push(TEAM_BACKUP_GROUPS_LEFT_OUT);
   if (tree?.withheld) warnings.push(`${tree.withheld} group(s) go without their context and defaults: you do not manage them.`);
   const unitKeys = new Set(tree?.units.map((unit) => unit.key));
-  if (elsewhere) warnings.push(`${elsewhere} routine(s) are not included because their bot or room is not in this backup: its conversations are not yours to read.`);
+  if (elsewhere) warnings.push(`${elsewhere} routine(s) are not included because their bot or room is not in this backup: its conversations are not yours to read, or the bot is not yours to edit.`);
   const document = parseTeamBackup({
     format: "dmzbot.backup", version: 1, name, exportedAt: Date.now(),
-    warnings,
+    warnings, ...(locked + unread ? { botsLeftOut: locked + unread } : {}),
     bots: exported.map((bot) => ({
       key: bot.id, name: bot.name, title: bot.title, description: bot.description, soul: bot.soul,
       color: bot.color,
@@ -146,11 +154,8 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       hidden: Boolean(bot.hidden), playbooks: bot.playbooks ?? [],
       // Grants travel so the team's shape survives, but the import still lands every bot grant-less.
       ...(bot.connectorTools ? { connectorTools: structuredClone(bot.connectorTools) } : {}),
-      ...(bot.toolScope !== undefined ? { toolScope: structuredClone(bot.toolScope) } : {}),
       // What it goes without travels; the profile that says so is this installation's.
-      ...(({ toolsOff, memoryEnabled }) => ({ ...(toolsOff?.length ? { toolsOff: [...toolsOff] } : {}), ...(memoryEnabled === false ? { memoryEnabled } : {}) }))(effective(bot)),
-      // A bot kept off the helper model stays off it wherever its notes and chats land.
-      ...(helperModelAllowed(bot) ? {} : { helperModel: false }),
+      ...limitsOf(effective(bot)),
       memory: memoryFor(bot.id),
       ...(bot.unitId && unitKeys.has(bot.unitId) ? { unitKey: bot.unitId, ...(bot.unitSubgroups ? { unitSubgroups: true as const } : {}) } : {}),
       // Someone else's private chat selected: the backup opens on the first conversation it carries instead.
@@ -220,13 +225,10 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
         // who may see the imported team is the importing admin's choice
         ...(options.visibility ? { visibility: options.visibility } : {}),
         ...(options.createdBy ? { createdBy: options.createdBy } : {}),
-      }, { seedMessages: false });
+        // Limited before its first save: it is never on disk with more than the original had.
+      }, { seedMessages: false, settle: (made) => void store.patchBot(made.id, { ...restoredLimits(source), hidden: source.hidden, playbooks: source.playbooks }) });
       bots.push(bot);
       botIds.set(source.key, bot.id);
-      store.patchBot(bot.id, { composio: false, computer: "off", browser: false, autoApprove: false,
-        connectorTools: {}, toolScope: source.toolScope, hidden: source.hidden, playbooks: source.playbooks,
-        ...(source.toolsOff?.length ? { toolsOff: source.toolsOff } : {}), ...(source.memoryEnabled === false ? { memoryEnabled: false } : {}),
-        ...(source.helperModel === false ? { helperModel: false } : {}) });
       if (source.memory) restoreMemory(bot.id, source.memory);
     }
     for (const source of backup.bots) {
@@ -237,6 +239,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
           activity: "idle" as const, busy: false, unread: false,
           ...(task.titleFromFirstMessage ? { titleFromFirstMessage: true } : {}), ...(task.titleMode ? { titleMode: task.titleMode } : {}), ...(task.outside ? { outside: true } : {}),
         };
+        if (task.approvalMode) Object.assign(record, restoredLevel(task.approvalMode));
         const opener = task.openedBy && botIds.get(task.openedBy.botId);
         if (task.openedBy && opener) record.openedBy = { botId: opener, name: task.openedBy.name, at: task.openedBy.at, ...(task.openedBy.kind ? { kind: task.openedBy.kind } : {}) };
         const closer = task.closedBy && botIds.get(task.closedBy.botId);

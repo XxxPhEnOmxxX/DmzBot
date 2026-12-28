@@ -367,7 +367,7 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
     if (ref && ends) {
       const dropped = batches.drop(channel.id, ref);
       cancelled.push(...present(dropped));
-      if (effect.is === "state" && effect.set === "closed") { subjects.unmiss(channel.id, ref); over(channel.id, ref); }
+      if (effect.is === "state" && effect.set === "closed") { subjects.unmiss(channel.id, ref); over(channel.id, ref, event.type ?? channel.flow.name); }
       else {
         if (subject!.before?.status !== "silenced") subjects.silence(channel.id, ref, 0, at);
         for (const { events, since } of dropped) subjects.silence(channel.id, ref, events, since);
@@ -396,7 +396,7 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
     return { ...done, ...answer("held", held.why, { slot }), effect: "wake", held };
   }
   /** A subject that ended takes along its conversation, its owner and what its bots still asked. */
-  function over(channel: string, ref: string): void { conversations.endSubject(channel, ref); subjects.place(channel, ref, null); questions.withdraw(channel, ref); }
+  function over(channel: string, ref: string, event?: string): void { conversations.endSubject(channel, ref, event); subjects.place(channel, ref, null); questions.withdraw(channel, ref); }
 
   /** The outcomes of one delivery in the file, and what the ignored ones looked like: once for each reason, however many of
    * its items came to it. */

@@ -35,8 +35,9 @@ import {
   type ConnectorVerb,
 } from "@/lib/connector-grants";
 import { inputCls } from "./field";
-import type { ConnectorScope, ConnectorScopes } from "../../../shared/connector-scopes";
-import type { ConnectorAccount } from "@/lib/connector-status";
+import { withAppOff, withAppOn, type ConnectorScope, type ConnectorScopes } from "../../../shared/connector-scopes";
+import { companyAccounts, type ConnectorAccount } from "@/lib/connector-status";
+import { accountsGone } from "@/lib/bot-app-access";
 import type { useBotSettingsDerived } from "./useBotSettingsDerived";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useReloadWebhooks } from "@/state/reload-routines";
@@ -693,7 +694,7 @@ export function AccessSection({
         {connectedAppsEnabled && notManaged && apps.phase === "unknown" && <p className="mt-3 text-[12px] text-ink-secondary">{t("botSettings.appsNotManaged")}</p>}
         {connectedAppsEnabled && inventoryReady && (
           <>
-            {!draft && <ConnectorScopesControl connectedSlugs={connectedSlugs} hidden={withheldApps.map((app) => app.slug)} labels={appLabels} accounts={appAccounts} scopes={bot.connectorScopes} onChange={(connectorScopes) => patch({ connectorScopes })} />}
+            {!draft && <ConnectorScopesControl name={bot.name} connectedSlugs={connectedSlugs} hidden={withheldApps.map((app) => app.slug)} labels={appLabels} accounts={appAccounts} scopes={bot.connectorScopes} onChange={(connectorScopes) => patch({ connectorScopes })} />}
             <ConnectorToolsGrants bot={bot} patch={patch} slugs={connectedSlugs} shown={releasedSlugs} />
             {withheldApps.length > 0 && (
               <ul data-withheld-apps className="mt-3 divide-y divide-hairline/40 rounded-lg border border-hairline/40">
@@ -827,7 +828,9 @@ export function AccessSection({
   );
 }
 
-export function ConnectorScopesControl({ connectedSlugs, hidden = [], labels = {}, accounts = {}, scopes, onChange }: {
+export function ConnectorScopesControl({ name, connectedSlugs, hidden = [], labels = {}, accounts = {}, scopes, onChange }: {
+  /** the bot's name */
+  name: string;
   connectedSlugs: string[];
   /** Apps not released to the bot: they get no row, and their saved limits stay as they are. */
   hidden?: string[];
@@ -840,17 +843,11 @@ export function ConnectorScopesControl({ connectedSlugs, hidden = [], labels = {
 }) {
   const limited = scopes !== undefined;
   const slugs = [...new Set([...connectedSlugs, ...Object.keys(scopes?.apps ?? {})])].filter((slug) => !hidden.includes(slug)).sort();
-  const emit = (apps: ConnectorScopes["apps"], limits: Record<string, string[]>) =>
-    onChange(Object.keys(limits).length ? { apps, accounts: limits } : { apps });
+  // Off keeps what the app had, and on again has its accounts back at the level pressed.
   const setScope = (slug: string, scope: ConnectorScope | null) => {
-    const apps = { ...scopes?.apps };
-    const limits = { ...scopes?.accounts };
-    if (scope) apps[slug] = scope;
-    else {
-      delete apps[slug];
-      delete limits[slug];
-    }
-    emit(apps, limits);
+    if (!scope) return onChange(withAppOff(scopes, [], slug));
+    const on = scopes?.apps[slug] ? scopes : withAppOn(scopes ?? { apps: {} }, slug);
+    onChange({ ...on, apps: { ...on.apps, [slug]: scope } });
   };
   // No limit means every account, also ones connected later; once a box is changed the ticked ids stay a limit, so a
   // later account is allowed only when it is ticked too. Ids no longer connected are dropped.
@@ -858,7 +855,7 @@ export function ConnectorScopesControl({ connectedSlugs, hidden = [], labels = {
   const allowedIds = (slug: string) => scopes?.accounts?.[slug]?.filter((id) => connectedIds(slug).includes(id)) ?? connectedIds(slug);
   const setAccount = (slug: string, id: string, on: boolean) => {
     const ids = allowedIds(slug).filter((one) => one !== id).concat(on ? [id] : []);
-    emit({ ...scopes?.apps }, { ...scopes?.accounts, [slug]: ids });
+    onChange({ ...scopes, apps: { ...scopes?.apps }, accounts: { ...scopes?.accounts, [slug]: ids } });
   };
   return <div className="mt-3">
     <div className="flex items-center justify-between gap-4">
@@ -887,6 +884,7 @@ export function ConnectorScopesControl({ connectedSlugs, hidden = [], labels = {
               {account.alias ?? account.id}
             </label>;
           })}
+          {accountsGone({ connectorScopes: scopes }, slug, companyAccounts({ connected: true, accounts: accounts[slug] })) && <p className="w-full text-[12px] text-ink-secondary">{t("apps.accountGone", { name })}</p>}
         </fieldset>}
       </div>)}
     </div>}

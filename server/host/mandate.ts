@@ -47,6 +47,8 @@ export interface MandateDeps {
     byAutomation(threadId: string, generation: string): boolean;
     askersOf(threadId: string, generation: string): readonly string[];
   };
+  /** The mandate of what keeps its own, a messenger's link: it is read there and given there, never here. */
+  standing?(id: string): { mandate: Mandate; by: string } | undefined;
   runOf(threadId: string, generation: string): string | undefined;
   /** A run that follows up a wait a person's own turn set: theirs, as today. */
   waitSetByPerson(runId: string): boolean;
@@ -136,8 +138,10 @@ export function createMandate(deps: MandateDeps) {
 
   /** The automation's mandate as it stands now; one given by whoever is no longer its author is none. */
   function current(item: AutomationItem): Mandate {
-    const given = mandates.get(item.id);
-    return given && given.by === item.createdBy ? given.mandate : NOTHING;
+    const own = deps.standing?.(item.id), given = own ?? mandates.get(item.id);
+    if (!given || given.by !== item.createdBy) return NOTHING;
+    // Nobody who could say yes is in a contact's conversation, so none of its turns waits, a woken one or for a page either.
+    return own ? { ...own.mandate, outside: "refuse" } : given.mandate;
   }
 
   function behind(turn: TurnRef): Behind | null {
@@ -435,6 +439,7 @@ export function createMandate(deps: MandateDeps) {
     const mandate = mandateSchema.parse(asked);
     const item = deps.authority.item(id), subject = item && deps.authority.subjectOf(id);
     if (!item || !subject || item.createdBy !== by.person) throw forbidden("Only the person responsible for this automation gives its mandate.");
+    if (deps.standing?.(id)) throw forbidden("What a channel lets whoever is unknown ask for is set with the channel.");
     const bots = item.botIds ?? [item.botId];
     // Security: a new name is one the screen offers, so nobody names an agent they have not been shown.
     const known = new Set([...(current(item).mayAsk ?? []).map((one) => `${one.kind}/${one.id}`), ...(deps.peersOf?.(bots) ?? []).map((one) => `bot/${one.id}`)]);
@@ -466,6 +471,23 @@ export function createMandate(deps: MandateDeps) {
       // The engine runs at the bot's level, as with the person there.
       if (demand && !item) return demand.person !== null && demand.stands() ? null : false;
       return Boolean(item && subject && subject.kind !== "link" && !outside(item, subject, { ...turn, cls: "native", tool: "native" }));
+    },
+    /** Whether this automation may do such a thing alone with this bot, as things stand. For what a turn is told
+     * beforehand: it records nothing, and the gate still decides each call. */
+    mayAlone(id: string, botId: string, cls: ActionClass, tool: string): boolean {
+      try {
+        const item = deps.authority.item(id), subject = item && deps.authority.subjectOf(id);
+        return Boolean(item && subject && !outside(item, subject, { botId, threadId: "", generation: "", cls, tool }));
+      } catch {
+        return false;
+      }
+    },
+    /** This call had a no, or no answer in time, in this run: what it acts on, in short. Decides and spends nothing. */
+    turnedDown(action: ActionAsk): string | null {
+      const { item, subject, demand } = behind(action) ?? {}, runId = deps.runOf(action.threadId, action.generation);
+      if (!item || !subject || demand || runId === undefined || !outside(item, subject, action)) return null;
+      const call = identified(action), prior = pendings.all().findLast((one) => !one.page && one.runId === runId && sameCall(one, call) && !one.used);
+      return prior?.state === "refused" || prior?.state === "expired" ? prior.target ?? "" : null;
     },
     onSettled(heard: (settled: PendingAction) => void): void { listeners.push(heard); },
     /** Whether this run still waits: for an answer, or for its bot to hear one. A public page's wait holds no run. */
@@ -522,8 +544,8 @@ export function createMandate(deps: MandateDeps) {
         classes: Boolean(person) && bots.every((botId) => mayAuthorise(person!, botId)),
         native: Boolean(person) && bots.every((botId) => mayFree(person!, botId)),
         botAsksFirst: bots.some((botId) => deps.botAsksBeforeSending(botId)),
-        // An agent from outside has no run of ours to go on after an answer: what would wait is refused.
-        wait: deps.authority.subjectOf(id)?.kind !== "external-agent",
+        // An agent from outside and a messenger's contact have no run of ours to go on after an answer: what would wait is refused.
+        wait: !["external-agent", "messenger"].includes(deps.authority.subjectOf(id)?.kind ?? ""),
         pages: Boolean(person && item) && mayPublish(person!) && mayAuthorise(person!, item!.botId),
       };
     },

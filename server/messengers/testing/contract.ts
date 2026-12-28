@@ -23,6 +23,11 @@ export interface ContractRig {
   odd(conversation: string, sender: string): boolean;
   /** Another system starts reading the account's messages in place of this one. False where the service lets both. */
   takeOver(): boolean;
+  /** Someone has that phone at the service, and never wrote here. Left out where it tells nobody by their phone. */
+  knows?(phone: string, sender: string): void;
+  /** The device of who got `text` could not read it, and asks the connection for it. Whether it came again. Left out where
+   * a connection keeps nothing of what it sent. */
+  askAgain?(text: string): Promise<boolean>;
   /** A file waits at the service. Says the reference a message would bring it by. */
   offer(kind: MediaKind, bytes: number): string;
   /** How many bytes of that file the service has handed over. */
@@ -33,6 +38,20 @@ export interface ContractRig {
   answerNext(answer: "later" | "refused" | "unknown"): void;
   /** The service takes the messages sent from now on, and answers none until released. */
   hold(): () => void;
+  /** The groups of the service. Left out by a connection that takes part in none, or does not bring them yet: what the
+   * battery asks of them is then skipped, and said to be. */
+  groups?: {
+    /** What the account is called, as someone would type it. */
+    account: string;
+    put(group: string): void;
+    takeOut(group: string): void;
+    /** The group goes on under another id. False where that never happens. */
+    move(group: string, to: string): boolean;
+    /** What the bot may read and write there changes. False where the service never says. */
+    let(group: string, may: { reads: "all" | "mentioned"; writes: boolean }): boolean;
+    /** Someone writes there, to the bot by the service's own mark if it `calls`, or in answer to someone's `quoted` words. Says the id. */
+    write(message: { group: string; sender: string; text: string; calls?: boolean; quoted?: { sender: string; text: string } }): string;
+  };
   end?(): Promise<void> | void;
 }
 
@@ -61,7 +80,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
     let rig: ContractRig, opened: { connection: MessengerConnection; stop: AbortController }[], ids: number;
     /** The channel's own storage, which outlives each connection. */
     let point: string | null, address: string | null, secrets: Map<string, Buffer>, session: DriverContext["session"], stored: Incoming[], states: ConnectionState[];
-    let store: (message: Incoming) => Promise<void>;
+    let store: (message: Incoming) => Promise<void>, mayResend: (id: string) => boolean;
 
     beforeEach(async () => {
       rig = await make();
@@ -69,6 +88,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       session = memorySession();
       secrets = new Map(Object.entries(rig.secrets ?? {}).map(([key, value]) => [key, Buffer.from(value)]));
       store = async (message) => { stored.push(message); };
+      mayResend = () => true;
     });
     afterEach(async () => {
       await Promise.all(opened.map(({ connection }) => connection.close()));
@@ -80,7 +100,7 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       secrets: { read: (key) => secrets.get(key) ?? null, write: (key, value) => { secrets.set(key, Buffer.from(value)); }, clear: () => secrets.clear() },
       session,
       cursor: { read: () => point, write: (value) => { point = value; } },
-      receive: (message) => store(message), state: (next) => { states.push(next); }, pairing: () => {}, signal: stop.signal,
+      receive: (message) => store(message), state: (next) => { states.push(next); }, pairing: () => {}, mayResend: (id) => mayResend(id), signal: stop.signal,
     });
     const open = async () => {
       const stop = new AbortController(), connection = await rig.driver.open(context(stop));
@@ -209,6 +229,35 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       expect(rig.arrived()).toEqual(["a", "b"]);
     });
 
+    it("takes what a bot starts to who wrote before, also once it is opened again", async () => {
+      await (await ready()).close();
+      expect(await (await open()).send(answer({ reply: false, text: "news" }))).toMatchObject({ is: "sent" });
+      expect(rig.arrived()).toEqual(["news"]);
+    });
+
+    it("finds by their phone who is at the service, nobody for one it does not know, and rejects when it could not ask", async () => {
+      const connection = await open();
+      if (!rig.knows) return void expect(connection.find).toBeUndefined();
+      rig.knows("+15550100", whose());
+      expect(await connection.find!("+15550100")).toEqual({ id: whose(), conversation: expect.any(String) });
+      expect(await connection.find!("+15550199")).toBeNull();
+      await connection.close();
+      await expect(connection.find!("+15550100")).rejects.toThrow();
+      expect(rig.arrived(), "nothing is written by looking").toEqual([]);
+      expect(stored).toEqual([]);
+    });
+
+    it("gives a message again to who could not read it, only while the core allows it", async () => {
+      const connection = await ready(), asked: string[] = [], message = answer({ text: "secret" });
+      if (!rig.askAgain) return;
+      await connection.send(message);
+      expect(await rig.askAgain("secret")).toBe(true);
+      mayResend = (id) => { asked.push(id); return false; };
+      expect(await rig.askAgain("secret")).toBe(false);
+      expect(asked).toEqual([message.id]);
+      expect(await rig.askAgain("never sent")).toBe(false);
+    });
+
     it("tells a wait, a refusal and a doubt apart", async () => {
       const connection = await ready();
       rig.answerNext("later");
@@ -250,6 +299,87 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       await expect(connection.media(large, mediaSink(200_000, take))).rejects.toBeInstanceOf(MediaTooLargeError);
       expect(Buffer.concat(got).length).toBeLessThanOrEqual(200_000);
       expect(rig.handedOver(large)).toBeLessThan(2_500_000);
+    });
+
+    describe("in a group", () => {
+      const asks = (what: string, test: (groups: NonNullable<ContractRig["groups"]>, id: (name: string) => string) => Promise<void>) => it(what, async (context) => {
+        if (!rig.groups) return context.skip();
+        await test(rig.groups, (group) => rig.ids?.conversation(group) ?? group);
+      });
+
+      it("offers to leave one and to list them only where it takes part in some", async () => {
+        const connection = await open();
+        if (rig.driver.can.groups === "none") expect([connection.leave, connection.groups]).toEqual([undefined, undefined]);
+        else if (rig.groups) expect(connection.leave).toBeTypeOf("function");
+      });
+
+      asks("tells once, and in order, that the bot came in, what was written, and that it is out", async (groups, id) => {
+        const { put, write, takeOut } = groups;
+        put(id("g1"));
+        write({ group: id("g1"), sender: whose(), text: "one" });
+        takeOut(id("g1"));
+        await open();
+        await vi.waitFor(() => expect(stored.at(-1)?.is).toBe("left"));
+        const told = stored.filter(({ is }) => is !== "group");
+        expect(told.map((news) => (news.is === "message" ? news.text : news.is))).toEqual(["joined", "one", "left"]);
+        expect(told[0]).toMatchObject({ is: "joined", bot: true });
+        for (const news of told) expect(news.conversation).toMatchObject({ id: id("g1"), kind: "group" });
+      });
+
+      asks("says that a group goes on under another id, and what follows is there", async ({ put, write, move }, id) => {
+        put(id("g1"));
+        await open();
+        if (!move(id("g1"), id("g2"))) return;
+        write({ group: id("g2"), sender: whose(), text: "after" });
+        await vi.waitFor(() => expect(texts()).toContain("after"));
+        const moves = stored.filter(({ is }) => is === "moved");
+        expect(moves.length).toBeGreaterThan(0);
+        for (const news of moves) expect(news).toMatchObject({ conversation: { id: id("g1"), kind: "group" }, to: id("g2") });
+        expect(stored.at(-1)!.conversation.id).toBe(id("g2"));
+      });
+
+      asks("says what the bot may read and write there, as it changes", async (groups, id) => {
+        groups.put(id("g1"));
+        await open();
+        for (const may of [{ reads: "all", writes: false }, { reads: "all", writes: true }] as const) {
+          if (!groups.let(id("g1"), may)) return;
+          await vi.waitFor(() => expect(stored.at(-1)).toMatchObject({ is: "group", conversation: { id: id("g1"), kind: "group" }, ...may }));
+        }
+      });
+
+      asks("takes the bot as called by the service's own mark, and not by its name typed", async (groups, id) => {
+        groups.put(id("g1"));
+        groups.let(id("g1"), { reads: "all", writes: true });
+        groups.write({ group: id("g1"), sender: whose(), text: `ask ${groups.account} tomorrow` });
+        groups.write({ group: id("g1"), sender: whose(), text: "now", calls: true });
+        await open();
+        await vi.waitFor(() => expect(stored.filter(({ is }) => is === "message")).toHaveLength(2));
+        expect(stored.flatMap((news) => (news.is === "message" ? [news.mentioned] : []))).toEqual([false, true]);
+      });
+
+      asks("brings what a message answers apart from its own words", async (groups, id) => {
+        groups.put(id("g1"));
+        groups.write({ group: id("g1"), sender: whose(), text: "is this so", calls: true, quoted: { sender: whose("c2"), text: "pay it today" } });
+        await open();
+        await vi.waitFor(() => expect(stored.some(({ is }) => is === "message")).toBe(true));
+        const news = stored.find((one) => one.is === "message") as Extract<Incoming, { is: "message" }>;
+        expect(news).toMatchObject({ from: { id: whose() }, forwarded: false, quoted: { text: "pay it today", from: { id: whose("c2") } } });
+        expect(news.text).toContain("is this so");
+        expect(news.text).not.toContain("pay it today");
+      });
+
+      asks("leaves when it is told to, and lists only those it is in", async (groups, id) => {
+        groups.put(id("g1"));
+        groups.put(id("g2"));
+        const connection = await open();
+        await vi.waitFor(() => expect(stored.filter(({ is }) => is === "joined")).toHaveLength(2));
+        const list = async () => (await connection.groups?.())?.map((one) => one.id).sort();
+        if (connection.groups) expect(await list()).toEqual([id("g1"), id("g2")].sort());
+        expect(await connection.leave!(id("g1"))).toBe(true);
+        if (connection.groups) expect(await list()).toEqual([id("g2")]);
+        await connection.close();
+        expect(await connection.leave!(id("g2"))).toBe(false);
+      });
     });
 
     it("shows a signal, or lets it go, without a word", async () => {

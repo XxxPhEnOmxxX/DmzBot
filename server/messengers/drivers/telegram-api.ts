@@ -22,10 +22,13 @@ export class TelegramCallError extends Error {
   override name = "TelegramCallError";
   readonly method: string;
   readonly code: number | Lost | "bad-path";
-  constructor(method: string, code: TelegramCallError["code"]) {
+  /** Only when asking again would change nothing: the core then stops asking. */
+  declare readonly status?: number;
+  constructor(method: string, code: TelegramCallError["code"], { final = false } = {}) {
     super(`Telegram did not do ${method}: ${code}`);
     this.method = method;
     this.code = code;
+    if (final && typeof code === "number") Object.assign(this, { status: code });
   }
 }
 
