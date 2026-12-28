@@ -28,6 +28,14 @@ describe("a limit saved in a shape nobody reads", () => {
     expect(closed({ networkAllow: [] })).toMatchObject({ fields: [], bot: { networkAllow: [] } });
   });
 
+  it.each([["x"], [{ slack: { level: "tudo" } }], [{ slack: { level: "write", accounts: "x" } }], [{ slack: { level: "write", accounts: [] } }], [{ slack: null }]])(
+    "forgets what a switched-off app had when it reads %j, so it returns as one the bot never had, and keeps the apps that are on", (off) => {
+      const on = { apps: { gmail: "read" }, accounts: { gmail: ["ca_1"] } };
+      expect(closed({ connectorScopes: { ...on, off } })).toMatchObject({ fields: ["connectorScopes"], bot: { connectorScopes: on } });
+      expect(closed({ connectorScopes: { ...on, off } }).bot.connectorScopes).not.toHaveProperty("off");
+      expect(closed({ connectorScopes: { apps: "x", off } }).bot.connectorScopes).toEqual({ apps: {} });
+    });
+
   it("turns off every group for a profile that does not exist, which would turn off none", () => {
     const seen = closed({ capabilityProfile: "sumiu", toolsOn: ["web"], toolsOff: ["data"] });
     expect(seen.bot).toMatchObject({ toolsOff: [...TOOL_GROUPS] });
@@ -48,7 +56,7 @@ describe("a limit saved in a shape nobody reads", () => {
 
   it("changes nothing of a bot whose limits are all readable, nor adds what it never had", () => {
     const fine = { approvalMode: "auto", autoApprove: true, toolsOff: ["web"], capabilityProfile: "support", toolScope: { deny: ["native:Bash"] }, composio: true, connectorTools: { gmail: { tools: "*" } },
-      connectorScopes: { apps: { gmail: "read" }, accounts: { gmail: ["ca_1"] } }, mcpServers: ["crm"], outbound: { policy: "allow" }, networkAllow: ["*.example.com:443"], browser: true, computer: "cloud",
+      connectorScopes: { apps: { gmail: "read" }, accounts: { gmail: ["ca_1"] }, off: { slack: { level: "write", accounts: ["ca_2"] } } }, mcpServers: ["crm"], outbound: { policy: "allow" }, networkAllow: ["*.example.com:443"], browser: true, computer: "cloud",
       visibility: { people: ["p_aaaaaaaaaaaaaaaaaaaaaa"] }, access: { everyone: "chat", people: {} }, memoryEnabled: true, cwd: "/srv", alwaysAllow: ["Bash"] };
     for (const fields of [fine, {}]) expect(closed(fields)).toEqual({ fields: [], bot: { id: "b", name: "Cotador", ...fields } });
   });

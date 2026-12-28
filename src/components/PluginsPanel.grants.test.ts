@@ -153,7 +153,7 @@ describe("after connecting an app of the company", () => {
     await connectApollo();
     expect(prompt()?.textContent).toContain("Which bots can use Apollo?");
     expect(option("Nobody yet").checked).toBe(true);
-    expect(prompt()!.textContent).toContain("Releasing it also turns the app on in the chosen bots.");
+    expect(prompt()!.textContent).toContain("Releasing it also turns the app on in the chosen bots");
     expect(sent()).toEqual([]);
     expect(writes()).toEqual([]);
     expect(toast()).toBeNull();
@@ -171,11 +171,11 @@ describe("after connecting an app of the company", () => {
     await release("All bots");
     expect(fixture.puts).toEqual([["/api/resource-grants/app/apollo", { scope: "all" }]]);
     expect(writes()).toEqual([
-      { type: "updateBot", botId: "scout", patch: { connectorScopes: { apps: { slack: "read", apollo: "write" } } } },
-      { type: "updateBot", botId: "ada", patch: { connectorTools: { slack: { tools: "*" }, apollo: { tools: "*" } } } },
+      { type: "updateBot", botId: "scout", patch: { connectorScopes: { apps: { slack: "read", apollo: "read" }, accounts: { apollo: ["ca_new"] } } } },
+      { type: "updateBot", botId: "ada", patch: { connectorScopes: { apps: { slack: "write", apollo: "read" }, accounts: { apollo: ["ca_new"] } }, connectorTools: { slack: { tools: "*" }, apollo: { tools: "*" } } } },
     ]);
     expect(prompt()).toBeNull();
-    expect(toast()?.textContent).toBe("Your bots can now use Apollo.Change");
+    expect(toast()?.textContent).toContain("Your bots can now read Apollo.");
     expect(tile().textContent).toContain("Used by all bots");
   });
 
@@ -185,8 +185,27 @@ describe("after connecting an app of the company", () => {
     await connectApollo();
     await release("These bots", "Ada");
     expect(sent()).toEqual([{ scope: "bots", bots: ["ada"] }]);
-    expect(writes()).toEqual([{ type: "updateBot", botId: "ada", patch: { composio: true, connectorScopes: { apps: { apollo: "write" } } } }]);
+    expect(writes()).toEqual([{ type: "updateBot", botId: "ada", patch: { composio: true, connectorScopes: { apps: { apollo: "read" }, accounts: { apollo: ["ca_new"] } } } }]);
     expect(tile().textContent).toContain("Used by Ada");
+  });
+
+  it("asks which of several accounts a bot that never had it gets, and gives back what it had to one that did", async () => {
+    const accounts = [{ id: "ca_1", alias: "work", status: "ACTIVE" }, { id: "ca_2", alias: "home", status: "ACTIVE" }];
+    fixture.services = { apollo: { connected: true, accounts } };
+    fixture.state.bots = [bot("scout", { connectorScopes: { apps: {} } }), bot("ada", { connectorScopes: { apps: {}, off: { apollo: { level: "write", accounts: ["ca_1"] } } } })];
+    showAppGrantNotice({ slug: "apollo", text: "x" });
+    await open();
+    await click(toast()!.querySelector("button")!);
+    await flush();
+    await click(option("All bots"));
+    expect((button(prompt()!, "Save") as HTMLButtonElement).disabled).toBe(true);
+    await click(option("home"));
+    await click(button(prompt()!, "Save"));
+    await flush();
+    expect(writes().map((write) => write.patch)).toEqual([
+      { connectorScopes: { apps: { apollo: "read" }, accounts: { apollo: ["ca_2"] } } },
+      { connectorScopes: { apps: { apollo: "write" }, accounts: { apollo: ["ca_1"] } } },
+    ]);
   });
 
   it("starts the bot it was connected from as checked, under these bots", async () => {

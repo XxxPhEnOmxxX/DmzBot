@@ -230,13 +230,39 @@ describe("a bot's configuration beside its routes", () => {
     const sent = async () => (await ok(root, "GET", "/api/bots")).bots.find((one: { id: string }) => one.id === bot.id);
     const flip = async (slug: string, on: boolean) => { await ok(root, "PATCH", `/api/bots/${bot.id}`, appSwitchPatch(await sent(), ["gmail", "slack", "email"], slug, on)); return (await sent()).connectorScopes; };
     await ok(root, "PATCH", `/api/bots/${bot.id}`, { connectorScopes: { apps: { gmail: "write", slack: "read" }, accounts: { gmail: ["ca_vendas"], slack: ["ca_loja"] } } });
-    expect(await flip("email", true)).toEqual({ apps: { gmail: "write", slack: "read", email: "write" }, accounts: { gmail: ["ca_vendas"], slack: ["ca_loja"] } });
+    expect(await flip("email", true)).toEqual({ apps: { gmail: "write", slack: "read", email: "read" }, accounts: { gmail: ["ca_vendas"], slack: ["ca_loja"] } });
     const left = await flip("slack", false);
-    expect(left).toEqual({ apps: { gmail: "write", email: "write" }, accounts: { gmail: ["ca_vendas"] } });
+    expect(left).toMatchObject({ apps: { gmail: "write", email: "read" }, accounts: { gmail: ["ca_vendas"] } });
     expect(connectorAccessDecision(left, [{ slug: "GMAIL_SEND_EMAIL", account: "ca_diretoria" }])).toMatchObject({ ok: false, reason: "account" });
     // Left out from the Studio too.
     await ok(root, "POST", "/api/studio/apply", { operations: [{ op: "set_bot_app", bot: bot.id, app: "email", blocked: true }] });
-    expect((await sent()).connectorScopes).toEqual({ apps: { gmail: "write" }, accounts: { gmail: ["ca_vendas"] } });
+    expect((await sent()).connectorScopes).toMatchObject({ apps: { gmail: "write" }, accounts: { gmail: ["ca_vendas"] } });
+  }, 60_000);
+
+  it("gives an app switched back on the level and accounts it had, whoever switched it off, and a new one only reading", async () => {
+    const connected = ["gmail", "slack", "github", "email"];
+    const { bot } = await ok(root, "POST", "/api/bots", { name: "Liga e desliga", visibility: "everyone" });
+    const sent = async () => (await ok(root, "GET", "/api/bots")).bots.find((one: { id: string }) => one.id === bot.id);
+    const set = (patch: unknown) => ok(root, "PATCH", `/api/bots/${bot.id}`, patch);
+    const flip = async (slug: string, on: boolean, accounts?: string[]) => { await set(appSwitchPatch(await sent(), connected, slug, on, accounts)); return (await sent()).connectorScopes; };
+    const asBefore = { apps: { gmail: "read", slack: "write" }, accounts: { gmail: ["ca_1"] } };
+    await set({ connectorScopes: asBefore });
+    expect((await flip("gmail", false)).apps).toEqual({ slack: "write" });
+    expect(await flip("gmail", true)).toEqual(asBefore);
+    // Switched off by a list that says nothing of it, as the Advanced settings send.
+    await set({ connectorScopes: { apps: { slack: "write" } } });
+    expect(await flip("gmail", true)).toEqual(asBefore);
+    // Left out in the Studio, switched on in the window.
+    await ok(root, "POST", "/api/studio/apply", { operations: [{ op: "set_bot_app", bot: bot.id, app: "email", blocked: true }] });
+    expect(await flip("github", true, ["ca_9"])).toMatchObject({ apps: { github: "read" }, accounts: { gmail: ["ca_1"], github: ["ca_9"] } });
+    // What was before is the server's to say, not the request's.
+    await set({ connectorScopes: { apps: {}, off: { discord: { level: "write" }, gmail: { level: "write" } } } });
+    expect(await flip("discord", true)).toMatchObject({ apps: { discord: "read" } });
+    expect(await flip("gmail", true)).toMatchObject({ apps: { gmail: "read" }, accounts: { gmail: ["ca_1"] } });
+    // A bot nobody limited had everything.
+    await set({ connectorScopes: null });
+    await flip("slack", false);
+    expect((await flip("slack", true)).apps.slack).toBe("write");
   }, 60_000);
 
   it("lets the same people leave an app or a skill out from the Studio as by the bot's own routes", async () => {

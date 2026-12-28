@@ -6,7 +6,7 @@ import { api, type Bot } from "@/state/store";
 import type { ConnectorScope } from "../../../shared/connector-scopes";
 import { EMAIL_SLUG, type EmailStatus } from "../../../shared/email";
 import { preloadConnectedApps, type ConnectorInventory } from "@/lib/connected-apps";
-import type { ConnectorAccount } from "@/lib/connector-status";
+import { companyAccounts, type ConnectorAccount } from "@/lib/connector-status";
 import type { ToolkitCard } from "../ServiceIcon";
 import { cardsBySlug, loadAppCards, onAppCatalog } from "@/lib/app-catalog-cache";
 
@@ -20,6 +20,8 @@ export interface BotApp {
   scope: ConnectorScope | null;
   /** the app's connected accounts, when the inventory lists them */
   accounts?: ConnectorAccount[];
+  /** those of them the company's bots can be limited to */
+  company?: ConnectorAccount[];
 }
 
 export interface BotApps {
@@ -69,6 +71,7 @@ export function botAppsFrom(
       card: { logo: card?.logo ?? null, domain: card?.domain ?? null, label },
       scope: botAppScope(bot, slug),
       accounts: inventory.services[slug]?.accounts ?? [],
+      company: companyAccounts(inventory.services[slug]),
     };
   });
   return { phase: "ready", apps, connectedSlugs };
