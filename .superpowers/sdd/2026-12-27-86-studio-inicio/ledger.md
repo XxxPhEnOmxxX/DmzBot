@@ -371,3 +371,10 @@ Nos dois servidores, com Revisora, coordenadora da Engenharia, movida ao Jurídi
 - **Outro bot já coordena (Versoes):** o desfazer é recusado (409, `stale`), a tela diz que os grupos mudaram desde então, Versoes continua e Revisora fica no Jurídico.
 
 Com isso, as 16 linhas da matriz estão cobertas pelo Studio, com a linha 13 vista por resposta trocada na página.
+
+### S15 aplicada: o mapa antigo saiu (2026-12-28, `f6164a2ebc`, main até #912 em `fb4aa4c759`)
+
+- **Saiu:** só os 18 arquivos da lista do plano; `team-canvas-computers.test.ts` virou `map-computers.test.ts`; 53 textos e as exportações sem uso. Nenhuma importação deles sobra. "Team map" fica no id de ação `open-team-map`, em `releases.json`, em comentários e em nomes de teste.
+- **Com a retirada, sobre a main até #907:** typecheck, lint, i18n e contraste limpos; `src/` inteira, 1.354 arquivos em 20 lotes; 45 arquivos de `server/`, `shared/`, `scripts/` e `evals/` (textos trocados, goldens, Studio); 11 e2e de interface, com `automations-journey` e `published-apps`.
+- **Depois do #912:** typecheck, lint, i18n e 145 arquivos focados. Os e2e e a suíte inteira não se repetiram.
+- **Falhas que não são da retirada**, iguais na `origin/main` (`53afad3826`) sem a branch: `BotSettingsDialog.simple` (9), `ApprovalCard` (1, falta a palavra de `line_act`), `routes/studio` (1, espera `{}` e o desfazer devolve `undefined`), `server-word-contracts` (1, texto em inglês de `serverError.messengers.code`) e `pdf-viewer.dom` (só com `node_modules` em atalho). Levado ao Chefe; não corrigido aqui.
