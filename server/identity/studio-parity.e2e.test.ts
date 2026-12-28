@@ -165,6 +165,36 @@ describe("the Studio's reading beside today's screens", () => {
   }, 60_000);
 });
 
+describe("reading it by branch", () => {
+  const asked = async (cookie: string, ...open: string[]): Promise<StudioView> => studioViewSchema.parse(await ok(cookie, "GET", `/api/studio?open=${open.join(",")}`));
+
+  it("says of a closed branch the names the whole reading says, and of an open one the same items", async () => {
+    for (const profile of PROFILES) {
+      const whole = await studio(who[profile]), open = `bot:${bots["Till-Bot"]}`, view = await asked(who[profile], open);
+      const closed = view.nodes.flatMap(({ id, has }) => Object.entries(has ?? {}).flatMap(([family, names]) => names.map((one) => {
+        const [name, key] = typeof one === "string" ? [one, one] : one;
+        return [`${id}/${family}/${key}`, name];
+      })));
+      if (profile === "owner") expect(closed.length).toBeGreaterThan(5);
+      const ids = (items: StudioView["items"]) => items.map(({ id, name }) => [id, name]);
+      expect([...closed, ...ids(view.items)].sort(), profile).toEqual(ids(whole.items).sort());
+      expect(view.items.every((item) => whole.items.some((one) => JSON.stringify(one) === JSON.stringify(item))), profile).toBe(true);
+      expect(view.nodes.map(({ has: _has, ...node }) => node), profile).toEqual(whole.nodes);
+    }
+  });
+
+  it("answers for a branch the person does not see as for one that does not exist", async () => {
+    const hidden = `bot:${bots["North-Secret-Bot"]}`, none = await asked(who.member, "bot:nobody");
+    expect((await studio(who.member)).nodes.map(({ id }) => id)).not.toContain(hidden);
+    expect(await asked(who.member, hidden)).toEqual(none);
+    // One they see without what it has stays so.
+    const kept = (await studio(who.orgOnly)).nodes.find(({ items }) => items === "withheld")!;
+    const view = await asked(who.orgOnly, kept.id);
+    expect(view.nodes.find(({ id }) => id === kept.id)).toEqual(kept);
+    expect(view.items.filter(({ holder }) => holder === kept.id)).toEqual([]);
+  });
+});
+
 describe("reading it again", () => {
   it("answers 304 while nothing the person sees changed, a bot hidden from them included", async () => {
     const { version } = await studio(who.ungrouped), etag = `"${version}"`;

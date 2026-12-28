@@ -391,6 +391,19 @@ describe("what a bot has", () => {
     expect(retry).toHaveBeenCalledTimes(1);
   });
 
+  it("draws the name of what a bot has before its items come, and the rest once they do", () => {
+    const led = (id: string) => id === "bot:led", mine = base.items.filter(({ holder }) => led(holder)), has: Record<string, string[]> = {};
+    for (const { family, name } of mine) (has[family] ??= []).push(name);
+    const banco = `${LED}/family:bot:led:mcp/bot:led%2Fmcp%2FBanco`;
+    draw({ view: { ...base, nodes: base.nodes.map((one) => (led(one.id) ? { ...one, has } : one)), items: base.items.filter(({ holder }) => !led(holder)) } });
+    zoom(at[4]);
+    press("Open Tools, 3 inside");
+    expect(text(banco)).toBe("Banco");
+    draw({ view: base });
+    expect(text(banco)).toContain("Banco");
+    expect(text(banco)).not.toBe("Banco");
+  });
+
   it("stays out of Simple", () => {
     setAdvancedMode(false);
     draw();
