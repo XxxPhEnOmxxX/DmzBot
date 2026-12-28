@@ -52,6 +52,8 @@ export interface DemandAuthorityDeps {
   /** Tells the conversation what waits. `unknown`: only because nothing tells what was read before a conversation of it was
    * started fresh or deleted. */
   show(turn: TurnRef, what: string, unknown: boolean): void;
+  /** Something was refused because no person and no automation is behind this demand. */
+  alone(demand: Demand): void;
   mandates: Pick<MandateHost, "pendings" | "answer" | "told" | "onSettled">;
 }
 
@@ -68,12 +70,13 @@ export function createDemandAuthority(deps: DemandAuthorityDeps) {
   function automationOf(demand: Demand): string | undefined {
     const { origin, requester } = demand, known = (id: string | null | undefined) => (id && deps.automation(id) ? id : undefined);
     if (origin.kind === "person") return undefined;
+    if (demand.automation !== undefined) return known(demand.automation);
     if (origin.kind === "routine") return known(origin.ref);
     if (requester.kind === "channel") return known(deps.sourceOf(requester.ref));
     if (requester.kind === "routine") return known(requester.ref);
     const life = deps.life(), first = life?.demands.runsOf(demand.id)[0], root = first === undefined ? undefined : deps.rootOf(first);
     const above = root === undefined || root === first ? undefined : life!.demands.demandsOfRun(root).find(({ id }) => id !== demand.id);
-    return above && above.requester.kind !== "bot" ? automationOf(above) : undefined;
+    return above && (above.automation !== undefined || above.requester.kind !== "bot") ? automationOf(above) : undefined;
   }
 
   function source(turn: TurnRef): DemandWork | undefined {
@@ -94,6 +97,7 @@ export function createDemandAuthority(deps: DemandAuthorityDeps) {
         deps.show(turn, target ? `${tool} (${target})` : tool, unknown);
       },
       needsPerson: () => { life?.needsPerson(ids); },
+      alone: () => { if (demand) deps.alone(demand); },
       closed: (id) => { const one = get(id); return !one || isClosed(one.status); },
     };
   }

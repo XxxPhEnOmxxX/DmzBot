@@ -61,6 +61,14 @@ beforeEach(() => {
 });
 afterEach(() => { configureUnitContext(null); expect(verifyAudit(identity.db)).toMatchObject({ ok: true }); identity.close(); rmSync(dir, { recursive: true, force: true }); });
 
+it("knows who answers for a group, or for the nearest one above, with or without a resource bot", () => {
+  expect([work.answersFor(south), work.answersFor(desk), work.answersFor("none")]).toEqual([gina.key, gina.key, null]);
+  structure.setPerson("cli", desk, rui.id, "responsible");
+  expect(work.answersFor(desk)).toBe(rui.key);
+  disable(rui.id);
+  expect(work.answersFor(desk)).toBe(gina.key);
+});
+
 describe("the resource bot of a group", () => {
   it("is set by who manages the group and nobody else, with its audit line in the same write", () => {
     expect(refusal(() => set(rui, { bot: "Ada" }))).toBe("denied");

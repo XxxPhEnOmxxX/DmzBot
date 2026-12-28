@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ActionAsk } from "../../shared/mandate.ts";
-import type { NewDemand } from "../../shared/demands.ts";
+import type { DemandPatch, NewDemand } from "../../shared/demands.ts";
 import { openRuntimeStore } from "../runtime/store.ts";
 import { createDemandAuthority, opensCard } from "./authority.ts";
 import { openDemandLifecycle } from "./lifecycle.ts";
@@ -33,13 +33,13 @@ describe("what would open a card with the person there", () => {
 function world() {
   const runtime = openRuntimeStore(":memory:"), lost = new Set<string>();
   const life = openDemandLifecycle(runtime, { now: () => 1_000, who: () => null, lineOf: () => null, rootLine: () => null, words: { writing: () => false, pending: () => false }, conversationLost: (thread) => lost.has(thread), sessionDone: () => {}, log: () => {} });
-  const shown: unknown[] = [], where: { outside: boolean; fullAccess: boolean } = { ...at };
+  const shown: unknown[] = [], told: string[] = [], where: { outside: boolean; fullAccess: boolean } = { ...at };
   const pendings: any[] = [], answers: unknown[] = [], roots = new Map<string, string>(), woken = new Set<string>(["g"]), gone = new Set<string>();
   let running: string[] = [], heard: (one: any) => void = () => {};
   const authority = createDemandAuthority({
     life: () => ({ ...life, demandsOfTurn: () => running }), rootOf: (run) => roots.get(run), sourceOf: (line) => (line === "l-item" ? "c1" : null),
     automation: (id) => (id === "c1" || id === "r1"), woken: (_thread, generation) => woken.has(generation), may: ({ person }) => !gone.has(person ?? ""),
-    where: () => where, show: (_turn, what, unknown) => { shown.push([what, unknown]); },
+    where: () => where, show: (_turn, what, unknown) => { shown.push([what, unknown]); }, alone: ({ id }) => { told.push(id); },
     mandates: {
       pendings: () => pendings, told: (id) => { pendings.find((one) => one.id === id).told = true; }, onSettled: (listener) => { heard = listener; },
       answer: (id, allow, person) => { answers.push([id, allow, person]); const one = pendings.find((p) => p.id === id); one.state = allow ? "allowed" : "refused"; heard(one); return true; },
@@ -52,7 +52,7 @@ function world() {
     return demand;
   };
   const waits = (id: string, person = ANA) => { pendings.push({ id: `p-${id}`, subject: { kind: "demand", id }, demands: [id], responsible: person, state: "waiting", tool: "send_mail", target: "to: x" }); life.askedYes([id], person); };
-  return { lost, shown, where, authority, life, open, waits, pendings, answers, roots, gone, turn: { botId: "kiwi", threadId: "t", generation: "g" }, run: (...ids: string[]) => { running = ids; } };
+  return { told, lost, shown, where, authority, life, open, waits, pendings, answers, roots, gone, turn: { botId: "kiwi", threadId: "t", generation: "g" }, run: (...ids: string[]) => { running = ids; } };
 }
 
 describe("whose authority it has", () => {
@@ -64,6 +64,26 @@ describe("whose authority it has", () => {
     expect(authority.automationOf(open({ origin: { kind: "outside", source: "webhook" }, requester: { kind: "routine", ref: "gone" } })), "one that was deleted").toBeUndefined();
     roots.set("part", "root");
     expect(authority.automationOf(open({ origin: { kind: "outside", source: "webhook" }, requester: { kind: "bot", ref: "mango" } }, "part")), "work handed on keeps its origin").toBe("c1");
+  });
+
+  it("is the one of the turn a bot opened it in, as that automation is now, and what was handed on from it has it too", () => {
+    const { authority, open, roots, life } = world(), by = { requester: { kind: "bot", ref: "kiwi" }, person: null } as const, outside = { kind: "outside", source: "webhook" } as const;
+    expect(authority.automationOf(open({ ...by, origin: outside, automation: "c1" }, "made"))).toBe("c1");
+    roots.set("next", "made");
+    expect(authority.automationOf(open({ ...by, origin: outside }, "next"))).toBe("c1");
+    const kept = open({ ...by, origin: outside, automation: "c1" });
+    expect(life.demands.update(kept.id, kept.version, { title: "Socks", automation: "r1" } as DemandPatch, { kind: "updated", at: 2, by: { kind: "server" } })?.automation, "no later change gives it another").toBe("c1");
+    expect(authority.automationOf(open({ ...by, origin: outside, automation: "gone" })), "one that was deleted").toBeUndefined();
+    expect(authority.automationOf(open({ ...by, origin: outside })), "none is made up").toBeUndefined();
+  });
+
+  it("tells of the demand that had nobody behind it, and of none in a turn that has none", () => {
+    const { authority, open, run, turn, told } = world(), one = open({ person: null, requester: { kind: "bot", ref: "kiwi" }, origin: { kind: "outside", source: "peer" } });
+    run(one.id);
+    authority.source(turn)!.alone();
+    run();
+    authority.source(turn)!.alone();
+    expect(told).toEqual([one.id]);
   });
 
   it("is read from the turn's own demands, and from none in a turn nobody woke", () => {

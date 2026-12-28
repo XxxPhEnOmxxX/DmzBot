@@ -138,6 +138,8 @@ Um turno que o servidor começa por causa de uma demanda não tem ninguém prese
 
 - pedido de uma pessoa: vale a autoridade dela agora, dentro do dono e da configuração do bot (ADR 0012);
 - pedido de automação: vale o mandato dela (ADR 0021);
+- demanda sem pessoa e sem automação: não faz nada que dependa de autorização, em nenhum nível, nem com comando em “sempre permitir”; quem responde pelo grupo recebe um aviso na caixa de entrada, uma vez por demanda, sem o texto dela;
+- demanda que um bot abre no turno de uma automação: herda a automação, e com ela o mandato, conferido a cada ação;
 - pedido de outro bot: vale a origem dele, sem crescer.
 
 O que precisaria de aprovação não abre cartão. O servidor recusa a ação, guarda qual era, pelo resumo e sem os argumentos, e põe a demanda em “aguardando autorização”. O pedido fica à vista na conversa e no quadro, sem prazo de motor. O sim abre um turno novo, em que só aquela ação passa, uma vez. O não encerra o caminho, e o bot segue sem ela ou fecha.
@@ -188,6 +190,7 @@ Apto é o membro sem pausa e com quem pediu alcança. Sem nenhum, a demanda segu
 
 **A sessão do líder** (decisão do Chefe de 2026-12-28, por delegação; antes a spec dizia “na linha do grupo”). O que o líder responde na sala, a sala lê, e os membros só podem saber tipo, estado e dono. Por isso:
 
+- ela abre sem as ferramentas do motor; onde o motor não sabe tirá-las, o líder recebe só o tipo da demanda (decisão do usuário de 2026-12-28, ainda por implementar);
 - só quem opera o bot líder lê essa sessão, com registro; na sala, o quadro mostra tipo, estado e novo dono;
 - ali o líder só lê e atribui: o servidor recusa qualquer outra ferramenta do DmzBot, para o texto não sair por ela;
 - se o pedido nasceu na linha de um contato, de um item ou de um grupo de fora, ou se o texto repete algo que não pode sair da conversa de origem, o líder recebe só tipo, prazo e urgência;
