@@ -82,9 +82,10 @@ describe("webhooks and app events in a team backup", () => {
     const from = server([ADMIN, DIEGO]), to = server();
     from.webhooks.create({ name: "Leads", prompt: "Read the lead.", botId: "bot" }, { person: DIEGO, viaBot: true, unconfirmed: true });
     from.webhooks.create({ name: "Mine", prompt: "Read mine.", botId: "bot" }, { person: ADMIN, viaBot: true, unconfirmed: true });
-    const file = exportAutomations(from.webhooks.list(), [], new Set(["bot"]), new Set());
+    await from.apps.create({ botId: "bot", name: "Mentions", prompt: "Answer.", app: "slack", event: "SLACK_MESSAGE", config: {} }, { person: DIEGO, viaBot: true, unconfirmed: true });
+    const file = exportAutomations(from.webhooks.list(), from.apps.list(), new Set(["bot"]), new Set());
     await restoreAutomations(to, JSON.parse(JSON.stringify(file)), new Map([["bot", "new-bot"]]), new Map(), { person: ADMIN });
-    expect(to.webhooks.list().map(({ unconfirmed }) => unconfirmed)).toEqual([true, true]);
+    expect([...to.webhooks.list(), ...to.apps.list()].map(({ unconfirmed }) => unconfirmed)).toEqual([true, true, true]);
   });
 
   it("leaves off, to whoever restores, one whose author is nobody, and takes no marker from the file", async () => {

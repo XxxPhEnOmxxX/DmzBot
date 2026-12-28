@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ConnectionState, DriverContext, Incoming, MessengerConnection, Outgoing, PairingStep } from "../driver.ts";
-import { messengerContract, type ContractRig } from "../testing/contract.ts";
+import { memorySession, messengerContract, type ContractRig } from "../testing/contract.ts";
 import { PROFILES } from "../testing/profiles.ts";
 import { createSimulated, type SimulatedDriver } from "./simulated.ts";
 
@@ -40,7 +40,7 @@ describe("the simulated channel", () => {
     let point: string | null = null;
     const got: Incoming[] = [], states: ConnectionState[] = [], steps: PairingStep[] = [];
     const opening = driver.open({
-      channel: { ...channel, id }, secrets: { read: () => null, write: () => {}, clear: () => {} }, cursor: { read: () => point, write: (value) => { point = value; } },
+      channel: { ...channel, id }, secrets: { read: () => null, write: () => {}, clear: () => {} }, session: memorySession(), cursor: { read: () => point, write: (value) => { point = value; } },
       receive: receive ?? (async (message) => { got.push(message); }), state: (next) => { states.push(next); }, address: () => {}, pairing: (step) => { steps.push(step); }, signal: stop.signal,
     });
     void opening.then((one) => open.push(one), () => {});
@@ -79,7 +79,7 @@ describe("the simulated channel", () => {
     const fresh = createSimulated(), got: string[] = [];
     hears(fresh);
     open.push(await fresh.open({
-      channel, secrets: { read: () => null, write: () => {}, clear: () => {} }, cursor: { read: () => before.at(), write: () => {} },
+      channel, secrets: { read: () => null, write: () => {}, clear: () => {} }, session: memorySession(), cursor: { read: () => before.at(), write: () => {} },
       receive: async ({ id }) => { got.push(id); }, state: () => {}, address: () => {}, pairing: () => {}, signal: new AbortController().signal,
     }));
     await vi.waitFor(() => expect(got.length).toBeGreaterThan(0));

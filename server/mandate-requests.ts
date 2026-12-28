@@ -6,7 +6,7 @@ import type { ApprovalMode } from "../shared/approval-mode.ts";
 import { autoVerdict } from "./auto-approve.ts";
 import type { ToolClass } from "../shared/action-class.ts";
 import type { ProviderAdapter, RuntimeEvent } from "./contracts.ts";
-import type { ActionAsk, SettledAnswer } from "../shared/mandate.ts";
+import type { ActionAsk, SettledAnswer, TurnRef, UnattendedTurn } from "../shared/mandate.ts";
 import type { MandateHost } from "./host/mandate.ts";
 import { mcpCallClass } from "./mcp-door.ts";
 import { providerRequestTool } from "./provider-tool-allow.ts";
@@ -71,10 +71,8 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
     }
   }
 
-  /** Null lets the request through; else what the engine is told, or the wait it is parked on. */
-  function refusal(event: RequestOpened, asker: Bot): string | null | { pendingId: string; action: ActionAsk } {
-    const turn = { botId: asker.id, threadId: event.threadId, generation: deps.generationOf(event.threadId) ?? "" };
-    const unattended = deps.mandates.unattended(turn)!;
+  /** What a request is, as the mandate asks about it; null when a route or a look answers for it. */
+  function described(event: RequestOpened, asker: Bot, turn: TurnRef, override: UnattendedTurn["override"]): ActionAsk | null {
     const servers = deps.ownServers(asker.id);
     const piOwn = piServerAsk(event, servers);
     const named = piOwn ?? providerRequestTool(event.tool, event.summary, servers);
@@ -82,14 +80,20 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
     const computer = !piOwn && named?.server === "computer";
     if (computer && COMPUTER_READS.has(named.tool)) return null;
     const own = named && !computer;
-    const cls = own ? mcpCallClass(named.server, named.tool, undefined, unattended.override(named.tool, named.server) ?? deps.savedToolClass([named.server], named.tool)) : "native";
-    if (cls === null) return null;
+    const cls = own ? mcpCallClass(named.server, named.tool, undefined, override(named.tool, named.server) ?? deps.savedToolClass([named.server], named.tool)) : "native";
     // The call as the engine describes it, with the whole command line where that is shortened, tells one from another.
-    const action: ActionAsk = { ...turn, cls, tool: named?.tool ?? event.tool, args: { command: event.summary, ...(event.commandLine === undefined ? {} : { line: event.commandLine }) }, ...(named ? { server: named.server } : {}) };
+    return cls === null ? null : { ...turn, cls, tool: named?.tool ?? event.tool, args: { command: event.summary, ...(event.commandLine === undefined ? {} : { line: event.commandLine }) }, ...(named ? { server: named.server } : {}) };
+  }
+
+  /** Null lets the request through; else what the engine is told, or the wait it is parked on. */
+  function refusal(event: RequestOpened, asker: Bot): string | null | { pendingId: string; action: ActionAsk } {
+    const turn = { botId: asker.id, threadId: event.threadId, generation: deps.generationOf(event.threadId) ?? "" };
+    const action = described(event, asker, turn, deps.mandates.unattended(turn)!.override);
+    if (!action) return null;
     const answer = deps.mandates.ask(action);
     if (answer.kind === "refuse") return answer.message;
     if (answer.kind === "wait") return { pendingId: answer.pendingId, action };
-    if (cls !== "native") return null;
+    if (action.cls !== "native") return null;
     // "Free" is the bot's level: what it would approve without a card goes on.
     const verdict = autoVerdict(deps.level(asker.id, event.threadId), event.tool, { requiresExplicitApproval: event.requiresExplicitApproval, summary: event.summary });
     return heldAtSafetyFloor(event, verdict).approve ? null : LEVEL;
@@ -108,7 +112,9 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
       let message: string | null | { pendingId: string; action: ActionAsk };
       try {
         const generation = deps.generationOf(event.threadId) ?? "";
-        if (!deps.mandates.unattended({ botId: asker.id, threadId: event.threadId, generation })) return false;
+        const unattended = deps.mandates.unattended({ botId: asker.id, threadId: event.threadId, generation });
+        // For a person's demand the bot's level and what they saved come first (inPlaceOfCard).
+        if (!unattended || unattended.woken) return false;
         message = refusal(event, asker);
       } catch {
         message = UNSURE;
@@ -127,6 +133,21 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
         }).catch((error: unknown) => console.error("[mandate] Could not answer a waiting request.", error)).finally(release);
         return true;
       }
+      reply(event, asker, say, message);
+      return true;
+    },
+    /** Asked where a permission card is about to open: true when the server woke the bot, and the request was answered here. */
+    inPlaceOfCard(event: RequestOpened, asker: Bot, say: Say): boolean {
+      if (event.requestType === "question" || event.questions?.length) return false;
+      let message: string | null = UNSURE;
+      try {
+        const turn = { botId: asker.id, threadId: event.threadId, generation: deps.generationOf(event.threadId) ?? "" };
+        const unattended = deps.mandates.unattended(turn);
+        if (!unattended?.woken) return false;
+        const action = described(event, asker, turn, unattended.override);
+        const answer = action && deps.mandates.ask({ ...action, opensCard: true });
+        message = answer === null || answer.kind === "allow" ? null : answer.kind === "refuse" ? answer.message : UNSURE;
+      } catch { /* what cannot be told is refused */ }
       reply(event, asker, say, message);
       return true;
     },

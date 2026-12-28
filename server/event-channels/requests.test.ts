@@ -74,6 +74,8 @@ describe("what a bot changes in a channel", () => {
     expect(waits(id)).toBe(true);
     change(id, quieter);
     expect(waits(id), "a change asked on the web confirms nothing else").toBe(true);
+    requests.answer(asked(requests.turnOn(far, id, at(id), "watch")).id, "ana", true);
+    expect([store.get(id)!.state, waits(id)], "the card to watch confirms nothing").toEqual(["watching", true]);
     requests.answer(asked(requests.turnOn(far, id, at(id), "on")).id, "ana", true);
     expect([store.get(id)!.state, waits(id)]).toEqual(["on", false]);
 
@@ -89,6 +91,14 @@ describe("what a bot changes in a channel", () => {
     expect(() => store.confirm(id, at(id) - 1, "ana")).toThrow(/changed/);
     store.confirm(id, at(id), "ana");
     expect(waits(id)).toBe(false);
+
+  });
+
+  it("is confirmed by another person who saves it changed, and answers for it from then on", () => {
+    const id = store.create({ flow: load("contact-form"), slots, log: true, by: "ana", unconfirmed: true }).id, { flow, log } = store.get(id)!;
+    store.revise(id, at(id), { flow: { ...flow, name: "Read by Bea" }, slots, log, by: "bea", unconfirmed: false });
+    expect(store.get(id)).toMatchObject({ author: "bea" });
+    expect(store.get(id)).not.toHaveProperty("unconfirmed");
   });
 
   it("keeps every channel of a file from before the mark, and none of them waits", () => {

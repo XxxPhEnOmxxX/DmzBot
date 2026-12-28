@@ -3,7 +3,7 @@
 // refusals and tells the responsible; the door only tells of its own (`refused`, host/work-events.ts).
 // Security invariant: what cannot be told is refused.
 import type { ActionClass } from "../shared/action-class.ts";
-import type { TurnRef } from "../shared/mandate.ts";
+import type { ActionAsk, TurnRef } from "../shared/mandate.ts";
 import { classOf, type ClassOfCall } from "./action-class.ts";
 import { readsDuringHold } from "./browser/dispatch.ts";
 import { describesCall, HELD_ROUTES, type HeldActionsDeps, type What } from "./host/held-actions.ts";
@@ -20,6 +20,7 @@ export type GateVerdict = null | { ok: true } | { ok: false; text: string };
 
 const UNSURE = "Not done: DmzBot could not check what this automation may do by itself.";
 const WAITING = "Not done: this is waiting for the person responsible for the automation. Do not try it again now: you will be told their answer.";
+const THEIRS = "Not done: only a card of the person's does this, and nobody is in this turn. Tell them what you need and ask them to write here; then ask for it again.";
 const PERSON = "Not done: this needs a person to confirm it, and nobody is watching this run.";
 
 /** The routes with a card of their own, as the tool each one is. */
@@ -56,6 +57,8 @@ const NATIVE_ROUTES: Readonly<Record<string, (body: Body) => string | null>> = {
 export const describesDoor = (path: string): boolean => describesCall(path) || Object.hasOwn(OWN_TOOLS, path) || Object.hasOwn(NATIVE_ROUTES, path);
 
 const imports = (body: Body): boolean => body.action === "import" || (Array.isArray(body.skills) && body.skills.some((one) => (one as Body | null)?.action === "import"));
+/** In a turn the server woke a bot for, an agent link too: its route has no other way (agent-links/tool.ts). */
+const cardOfTheirs = (tool: string, body: Body): boolean => cardOnly(tool, body) || tool === "agent_link";
 /** Calls that only ever go on with a person's card (direct-apply.ts, the bot deletion card). */
 const cardOnly = (tool: string, body: Body): boolean => tool === "propose_bot_deletion" || (tool === "skill_manage" && imports(body));
 
@@ -73,18 +76,24 @@ export function createMandateGate(deps: {
     try { deps.refused?.(turn, tool, cls, reason); } catch (error) { console.error("mandate gate: could not tell of a refusal", error); }
   };
 
-  function calls({ botId, threadId, generation }: TurnRef, asked: readonly GateCall[]): GateVerdict {
+  function calls({ botId, threadId, generation }: TurnRef, asked: readonly GateCall[], again = false): GateVerdict {
     const turn = { botId, threadId, generation };
     try {
       const unattended = deps.mandates.unattended(turn);
       if (!unattended) return null;
+      const acts: ActionAsk[] = [];
       for (const { tool, server, args, own } of asked) {
         const override = unattended.override(tool, server);
         const cls: ActionClass | null = own
           ? mcpCallClass(server!, tool, own.declared, override ?? deps.savedToolClass?.(own.servers, tool))
           : classOf({ tool, server, args, threadId, override });
         if (cls === null) continue;
-        const answer = deps.mandates.ask({ ...turn, cls, tool, args, ...(server ? { server } : {}) });
+        acts.push({ ...turn, cls, tool, args, ...(server ? { server } : {}), ...(again ? { again } : {}) });
+      }
+      // One call that does several things waits as one, and its yes is for all of them.
+      const { woken } = unattended, first = woken && acts.find((one) => woken.opensCard(one));
+      for (const act of first ? [asked.length === 1 ? first : { ...first, args: asked.map(({ tool, args }) => ({ tool, args })), opensCard: true as const }] : acts) {
+        const answer = deps.mandates.ask(act);
         if (answer.kind === "not-unattended") return null;
         if (answer.kind !== "allow") return { ok: false, text: answer.kind === "refuse" ? answer.message : WAITING };
       }
@@ -140,6 +149,12 @@ export function createMandateGate(deps: {
         return UNSURE;
       }
       if (!what) return null;
+      try {
+        const woken = cardOfTheirs(what.tool, call) && classOf({ tool: what.tool, server: "agents", args: what.args, threadId: turn.threadId }) !== null ? deps.mandates.unattended(turn)?.woken : undefined;
+        if (woken) { woken.needsPerson(); return THEIRS; }
+      } catch {
+        return UNSURE;
+      }
       const verdict = calls(turn, [what.mcp
         ? { tool: what.mcp.tool, server: what.mcp.server, args: what.args, own: what.mcp }
         : { tool: what.tool, server: "agents", args: what.args }]);

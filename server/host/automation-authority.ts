@@ -11,7 +11,7 @@ import { withWholeAuthority } from "../request-context.ts";
 import { userErrorThrown } from "../user-errors.ts";
 
 /** Who is making or changing an item: a person themselves, or a bot's turn that person asked for ("" for nobody). */
-export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true; /** The person taking it over (host/take.ts). */ take?: true; /** Only the server restoring a backup: what it makes is off and waits for this person, who need not edit the bot yet. */ restored?: true; /** Undo of a change that had taken it over: it goes back to this person (kept-changes.ts). */ givesBack?: true; /** They see only its summary (ADR 0027): a change that would make it theirs waits for the take over. */ summaryOnly?: true; /** The turn asking holds words that came through a messenger or from outside: what they write waits for its author. */ unconfirmed?: true; /** Undoes a change from its receipt, which does not show all the words. */ undoes?: true; /** On the screen, its author says yes to the words as they were at this `updatedAt`. */ confirms?: number }
+export interface Editor { person: string; viaBot?: true; /** The server finishing a stopped turn of theirs; never from a request. */ continuation?: true; /** The person taking it over (host/take.ts). */ take?: true; /** Only the server restoring a backup: what it makes is off and waits for this person, who need not edit the bot yet. */ restored?: true; /** Undo of a change that had taken it over: it goes back to this person (kept-changes.ts). */ givesBack?: true; /** They see only its summary (ADR 0027): a change that would make it theirs waits for the take over. */ summaryOnly?: true; /** The turn asking holds words that came through a messenger or from outside: what they write waits for its author. */ unconfirmed?: true; /** On the screen, its author says yes to the words as they were at this `updatedAt`. */ confirms?: number }
 /** `external-agent` (host/external-agents.ts) is not made by a person: it takes no permission of an area, only a responsible
  * who reaches its bot. */
 export type AutomationKind = "routine" | "webhook" | "app" | "channel" | "external-agent" | "bot-api";
@@ -109,7 +109,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
     }
     if (!changed || !by) return {};
     if (by.unconfirmed) return { unconfirmed: true };
-    return by.viaBot || by.continuation || by.take || by.givesBack || by.summaryOnly || by.undoes ? {} : { unconfirmed: undefined };
+    return by.viaBot || by.continuation || by.take || by.givesBack || by.summaryOnly ? {} : { unconfirmed: undefined };
   };
   function judged(kind: AutomationKind, item: AutomationItem, change: { botIds: readonly string[]; changed: boolean; enabled?: boolean }, by: Editor | undefined): Omit<Claimed, "unconfirmed"> {
     mayWire(kind, change.botIds.filter((botId) => botId !== item.botId), by);

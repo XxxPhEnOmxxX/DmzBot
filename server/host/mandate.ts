@@ -25,6 +25,8 @@ const MESSAGES: Record<MandateRefusal, string> = {
   "responsible-lacks": "Whoever is responsible for this automation may not do that now, so it was not done. Go on with what you can.",
   "bot-rule": "This bot always asks before sending and nobody is here to answer, so it was not sent. Go on with what you can.",
   "no-answer": "Nobody approved this, so it was not done. Go on with what you can.",
+  "asks-first": "Not done yet: it waits for the yes of the person this is for, however long that takes. Do not try it again now: you will be woken with their answer. Go on with what you can.",
+  "said-no": "The person said no to this. Do not try it again; go on without it.",
   "unknown-mandate": "Nobody is watching this work and there is no authorisation for it, so it was not done. Go on with what you can.",
 };
 const refuse = (reason: MandateRefusal): Extract<MandateAnswer, { kind: "refuse" }> => ({ kind: "refuse", reason, message: MESSAGES[reason] });
@@ -81,6 +83,22 @@ export interface AskedPeer { id: string; name?: string; link?: string }
 export interface LinkWork { subject: WorkSubject; responsible?: string; classes: readonly ActionClass[] }
 export type LinkSource = (turn: TurnRef) => LinkWork | undefined;
 
+/** What the server woke a bot for (demands/authority.ts). `person`: who it is for; null when it cannot be told, and then
+ * nothing is done. */
+export interface DemandWork {
+  ids: readonly string[];
+  person: string | null;
+  /** They have an account and reach the bot now. */
+  stands(): boolean;
+  /** With them there, it would open a card. */
+  opensCard(action: ActionAsk): boolean;
+  held(ids: readonly string[], person: string, tool: string, target?: string): void;
+  needsPerson(): void;
+  closed(demand: string): boolean;
+}
+export type DemandSource = (turn: TurnRef) => DemandWork | undefined;
+interface Behind { item?: AutomationItem; subject?: WorkSubject; link?: LinkWork; demand?: DemandWork }
+
 /** Whether `next` lets the automation do nothing that `was` did not. */
 export function narrows(next: Mandate, was: Mandate): boolean {
   const within = <T>(some: readonly T[] | undefined, all: readonly T[] | undefined) => (some ?? []).every((one) => all?.some((other) => JSON.stringify(other) === JSON.stringify(one)));
@@ -96,7 +114,9 @@ export function createMandate(deps: MandateDeps) {
   const clocks = new Map<string, ReturnType<typeof setTimeout>>();
   const listeners: Array<(settled: PendingAction) => void> = [];
   const digestOf = createActionDigest(deps.pendingFile);
-  let linkOf: LinkSource | undefined;
+  let linkOf: LinkSource | undefined, demandOf: DemandSource | undefined;
+  /** Each yes that went through, by the turn it did in. */
+  const passed = new Map<string, string>();
   const now = () => deps.now?.() ?? Date.now();
 
   const has = (person: string, permission: Permission) => deps.permissionsOf(person)?.has(permission) === true;
@@ -120,15 +140,17 @@ export function createMandate(deps: MandateDeps) {
     return given && given.by === item.createdBy ? given.mandate : NOTHING;
   }
 
-  function behind(turn: TurnRef): { item?: AutomationItem; subject?: WorkSubject; link?: LinkWork } | null {
+  function behind(turn: TurnRef): Behind | null {
     const link = linkOf?.(turn);
     if (link) return { subject: link.subject, link };
+    const demand = demandOf?.(turn);
     if (deps.turns.byAutomation(turn.threadId, turn.generation)) {
       const id = deps.turns.automationOf(turn.threadId, turn.generation);
       const item = id === undefined ? undefined : deps.authority.item(id);
       const subject = item && deps.authority.subjectOf(item.id);
-      return item && subject ? { item, subject } : {};
+      return item && subject ? { item, subject, ...(demand ? { demand } : {}) } : {};
     }
+    if (demand) return { demand };
     if (deps.turns.askersOf(turn.threadId, turn.generation).length) return null;
     const runId = deps.runOf(turn.threadId, turn.generation);
     if (runId !== undefined && deps.waitSetByPerson(runId)) return null;
@@ -138,8 +160,9 @@ export function createMandate(deps: MandateDeps) {
   function unattended(turn: TurnRef): UnattendedTurn | null {
     const found = behind(turn);
     if (!found) return null;
-    const { item, subject } = found;
+    const { item, subject, demand } = found;
     const runId = deps.runOf(turn.threadId, turn.generation);
+    if (demand && !item) return { ...(demand.person === null ? {} : { responsible: demand.person }), override: () => undefined, woken: demand };
     return {
       ...(subject ? { subject } : {}),
       ...(item?.createdBy ? { responsible: item.createdBy } : found.link?.responsible ? { responsible: found.link.responsible } : {}),
@@ -154,7 +177,8 @@ export function createMandate(deps: MandateDeps) {
   }
 
   function record(type: WorkEvent["type"], about: { subject?: WorkSubject; responsible?: string; runId?: string }, threadId: string, cls: string, tool: string, reason?: string): void {
-    if (!about.subject) return;
+    // A demand has its own history.
+    if (!about.subject || about.subject.kind === "demand") return;
     deps.log.record({
       at: now(), type, subject: about.subject, threadId, cls: cls as ActionAsk["cls"], tool, needsAttention: type !== "mandate-answered",
       ...(about.responsible ? { responsible: about.responsible } : {}), ...(about.runId ? { runId: about.runId } : {}), ...(reason ? { reason } : {}),
@@ -181,8 +205,9 @@ export function createMandate(deps: MandateDeps) {
     return { ...action, target: action.target ?? actionTarget(args), digest: digestOf(args) };
   }
   type Identified = ReturnType<typeof identified>;
-  const sameCall = (pending: PendingAction, action: Identified): boolean => pending.botId === action.botId && pending.cls === action.cls && pending.tool === action.tool
-    && pending.server === action.server && pending.target === action.target && pending.digest === action.digest && pending.threadId === action.threadId;
+  const sameAction = (pending: PendingAction, action: Identified): boolean => pending.botId === action.botId && pending.cls === action.cls && pending.tool === action.tool
+    && pending.server === action.server && pending.target === action.target && pending.digest === action.digest;
+  const sameCall = (pending: PendingAction, action: Identified): boolean => sameAction(pending, action) && pending.threadId === action.threadId;
 
   /** A settled wait answering its call: once, and what was taken away since the answer still wins. */
   function settledFor(pending: PendingAction, { item, subject }: { item?: AutomationItem; subject?: WorkSubject }): MandateAnswer {
@@ -214,6 +239,44 @@ export function createMandate(deps: MandateDeps) {
     return { kind: "wait", pendingId: pending.id };
   }
 
+  const turnKey = ({ threadId, generation }: TurnRef): string => `${threadId}\n${generation}`;
+  const demandsOf = (pending: PendingAction): readonly string[] => (pending.subject.kind === "demand" ? pending.demands ?? [pending.subject.id] : []);
+
+  /** What a woken bot may do only with a yes: it waits with no end, and the turn goes on without it. `person`: whose yes.
+   * One question at a time for a demand, so a yes is for the one that was shown. */
+  function askFirst({ ids, held, closed }: DemandWork, action: Identified, person: string, page?: PendingAction["page"]): MandateAnswer {
+    const [first] = ids;
+    if (first === undefined) return refuse("unknown-mandate");
+    for (const one of pendings.all()) if (one.state === "waiting" && demandsOf(one).length && demandsOf(one).every(closed)) close(one, "expired");
+    const own = pendings.all().filter((one) => demandsOf(one).some((id) => ids.includes(id)));
+    if (action.again && own.some((one) => one.used && one.responsible === person && passed.get(one.id) === turnKey(action) && sameAction(one, action))) return { kind: "allow" };
+    const prior = page ? undefined : own.findLast((one) => !one.page && !one.used && one.state !== "expired" && one.responsible === person && sameAction(one, action));
+    if (prior?.state === "allowed") {
+      pendings.patch(prior.id, { used: true, told: true });
+      passed.set(prior.id, turnKey(action));
+      return { kind: "allow" };
+    }
+    if (prior?.state === "refused") return refuse("said-no");
+    // Whoever it waited for is no longer who may answer.
+    for (const one of own) if (one.state === "waiting" && one.responsible !== person) close(one, "expired");
+    if (!own.some((one) => pendings.get(one.id)?.state === "waiting")) {
+      pendings.add({
+        id: randomUUID(), botId: action.botId, threadId: action.threadId, generation: action.generation, cls: action.cls, tool: action.tool,
+        ...(action.server === undefined ? {} : { server: action.server }), ...(action.target === undefined ? {} : { target: action.target }), digest: action.digest,
+        subject: { kind: "demand", id: first }, demands: [...ids], responsible: person, ...(page ? { page } : {}), reason: "asks-first", state: "waiting", at: now(),
+      });
+      held(ids, person, action.tool, action.target);
+    }
+    return refuse("asks-first");
+  }
+
+  /** The person's authority as it is now, and the bot's level as if they were there. */
+  function decideDemand(demand: DemandWork, action: ActionAsk): MandateAnswer {
+    if (demand.person === null) return refuse("unknown-mandate");
+    if (!demand.stands()) return refuse("responsible-lacks");
+    return action.opensCard || demand.opensCard(action) ? askFirst(demand, identified(action), demand.person) : { kind: "allow" };
+  }
+
   /** What the link releases, under the person who released it: allowed or refused, never a card or a wait. */
   function decideLink(link: LinkWork, action: ActionAsk, runId: string | undefined): MandateAnswer {
     const person = link.responsible;
@@ -232,12 +295,14 @@ export function createMandate(deps: MandateDeps) {
     const { item, subject } = found;
     const runId = deps.runOf(action.threadId, action.generation);
     if (found.link) return decideLink(found.link, action, runId);
+    if (found.demand && !item) return decideDemand(found.demand, action);
     if (!item || !subject) {
       deps.refused(action, runId === undefined ? {} : { runId }, action.cls, action.tool);
       return refuse("unknown-mandate");
     }
     const reason = outside(item, subject, action);
     if (!reason) return { kind: "allow" };
+    if (found.demand && item.createdBy && current(item).outside === "wait" && !deps.confined(item.id) && !deps.authority.blocked(subject.kind as never, item)) return askFirst(found.demand, identified(action), item.createdBy);
     // Waiting takes a run that goes on after the answer; without one it is a refusal.
     if (item.createdBy && current(item).outside === "wait" && !deps.confined(item.id) && runId !== undefined && deps.resumable(runId, action.botId, action.threadId)) {
       const call = identified(action);
@@ -279,11 +344,11 @@ export function createMandate(deps: MandateDeps) {
     record("mandate-answered", pending, pending.threadId, pending.cls, pending.tool, state);
     for (const done of waiters.get(pending.id) ?? []) done(answerOf({ ...pending, state }));
     waiters.delete(pending.id);
-    if (!pending.page) for (const heard of listeners) heard({ ...pending, state });
+    if (!pending.page || pending.subject.kind === "demand") for (const heard of listeners) heard({ ...pending, state });
   }
 
   function arm(pending: PendingAction): void {
-    if (clocks.has(pending.id)) return;
+    if (clocks.has(pending.id) || pending.expiresAt === undefined) return;
     const clock = setTimeout(() => {
       const still = pendings.get(pending.id);
       if (still?.state === "waiting") close(still, "expired");
@@ -303,6 +368,10 @@ export function createMandate(deps: MandateDeps) {
     const outsideFor = (reason: MandateRefusal, wait = false): PageAnswer => ({ kind: "outside", reason, wait });
     const { item, subject } = found;
     if (subject?.kind === "link") return outsideFor("outside-link");
+    if (found.demand && !item) {
+      const { person, stands } = found.demand;
+      return person === null || person !== page.person || !stands() || !mayPublish(person) ? outsideFor("responsible-lacks") : outsideFor("asks-first", true);
+    }
     if (!item || !subject) return outsideFor("unknown-mandate");
     const person = item.createdBy;
     if (!person || person !== page.person || !mayPublish(person) || !mayAuthorise(person, turn.botId)
@@ -385,7 +454,9 @@ export function createMandate(deps: MandateDeps) {
     nativeFree(turn: TurnRef): boolean | null {
       const found = behind(turn);
       if (!found) return null;
-      const { item, subject } = found;
+      const { item, subject, demand } = found;
+      // The engine runs at the bot's level, as with the person there.
+      if (demand && !item) return demand.person !== null && demand.stands() ? null : false;
       return Boolean(item && subject && subject.kind !== "link" && !outside(item, subject, { ...turn, cls: "native", tool: "native" }));
     },
     /** Whether this automation may do such a thing alone with this bot, as things stand. For what a turn is told
@@ -418,7 +489,7 @@ export function createMandate(deps: MandateDeps) {
     answer(pendingId: string, allow: boolean, person: string): boolean {
       const pending = pendings.get(pendingId);
       if (!pending || pending.state !== "waiting" || pending.responsible !== person) return false;
-      if (now() >= pending.expiresAt) {
+      if (pending.expiresAt !== undefined && now() >= pending.expiresAt) {
         close(pending, "expired");
         return false;
       }
@@ -500,10 +571,11 @@ export function createMandate(deps: MandateDeps) {
     /** Whether this page already waits for its person, so a later run does not change the copy they will see. */
     pageWaits: (pageId: string): boolean => pendings.all().some((one) => one.state === "waiting" && one.page?.pageId === pageId),
     waitForPage(turn: TurnRef, page: NonNullable<PendingAction["page"]>, title: string, reason: MandateRefusal): void {
-      const found = behind(turn);
+      const found = behind(turn), asked = { ...turn, cls: "send-pay" as const, tool: PAGE_TOOL, target: title };
+      if (found?.demand && (found.item ? found.item.createdBy : found.demand.person)) return void askFirst(found.demand, identified(asked), (found.item ? found.item.createdBy : found.demand.person)!, page);
       if (!found?.item?.createdBy || !found.subject) return;
       const kept = reason === "bot-rule" || reason === "responsible-lacks" ? reason : "outside-mandate";
-      open(identified({ ...turn, cls: "send-pay", tool: PAGE_TOOL, target: title }), found.item, found.subject, kept, deps.runOf(turn.threadId, turn.generation), page);
+      open(identified(asked), found.item, found.subject, kept, deps.runOf(turn.threadId, turn.generation), page);
     },
     onPageSettled(settle: typeof pageSettled): void {
       pageSettled = settle;
@@ -511,6 +583,7 @@ export function createMandate(deps: MandateDeps) {
       for (const one of pendings.all()) if (one.page && (one.state === "refused" || one.state === "expired")) settle(one.page, one.responsible, false);
     },
     registerLinkSource(source: LinkSource): void { linkOf = source; },
+    registerDemandSource(source: DemandSource): void { demandOf = source; },
 
     /** The classes the automation behind this turn may use; null when no automation is behind it. */
     originClasses(threadId: string, generation: string): readonly ActionClass[] | null {

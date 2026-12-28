@@ -381,6 +381,32 @@ describe("running a channel", () => {
     expect(await to("on")).toMatchObject({ status: 200, body: { channel: { state: "on" } } });
   });
 
+  it("is confirmed by who turns it on or saves it here, once they were shown all of it, when a messenger's words wrote it", async () => {
+    const written = async () => {
+      const { as, channels } = await world();
+      const { id } = channels.create({ flow, slots: { "north-team": { bots: ["a"] }, "south-team": { bots: ["b"] } }, log: true, by: keyOf(maker), unconfirmed: true });
+      channels.newSecret(id, "secret");
+      const waits = async () => (await as(maker)("GET", `/${id}`)).body.channel.unconfirmed;
+      return { id, channels, waits, to: (state: string) => as(maker)("POST", `/${id}/state`, { to: state, revision: channels.get(id)!.revision, confirmed: true }), put: (edits: object[]) => as(maker)("PUT", `/${id}`, { revision: channels.get(id)!.revision, edits, confirmed: true }) };
+    };
+    const one = await written();
+    expect(await one.waits()).toBe(true);
+    expect((await one.to("watching")).status).toBe(200);
+    expect(await one.waits(), "only watched").toBe(true);
+    expect((await one.to("on")).status).toBe(200);
+    expect(await one.waits()).toBeUndefined();
+
+    await one.to("paused");
+    const { flow: now, slots, log } = one.channels.get(one.id)!;
+    one.channels.revise(one.id, 1, { flow: { ...now, name: "Far" }, slots, log, by: keyOf(maker), unconfirmed: true });
+    expect((await one.to("on")).status).toBe(200);
+    expect(await one.waits(), "back on with nothing shown").toBe(true);
+
+    const other = await written();
+    expect((await other.put([rename("Read here")])).status).toBe(200);
+    expect(await other.waits()).toBeUndefined();
+  });
+
   it("keeps answering in the name of whoever turned it on when another person pauses it or only watches", async () => {
     const { as, id, channels } = await world(), to = (who: RequestAuth, state: string) => as(who)("POST", `/${id}/state`, { to: state, revision: 1, confirmed: true });
     channels.newSecret(id, "secret");

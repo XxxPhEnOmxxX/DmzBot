@@ -5,12 +5,14 @@ import type { GroupGoalRunStatus } from "../../shared/group-goal-run.ts";
 import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../../shared/bot-limit.ts";
 import { BOT_MANAGERS_KEY } from "../audience.ts";
 import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "../cloud-sharing.ts";
+import { createDemandAuthority, type CardRules, type DemandAuthority } from "../demands/authority.ts";
 import { createDemandClock, type DemandClock, type DemandClockDeps } from "../demands/clock.ts";
 import { type DemandLifecycle, type DemandLine, openDemandLifecycle } from "../demands/lifecycle.ts";
 import type { RuntimeStore } from "../runtime/store.ts";
 import type { Store } from "../store.ts";
 import { noteWorkWaiting } from "../waiting-order.ts";
 import { createDemandWakes, type DemandWakesDeps } from "./demand-wakes.ts";
+import type { MandateHost } from "./mandate.ts";
 import type { EventChannelThreads } from "./event-channel-thread.ts";
 import type { createTurnActors } from "./turn-actor.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
@@ -31,7 +33,15 @@ export interface DemandsHostDeps {
   active(threadId: string): boolean;
   workDone: EventChannelThreads["workDone"];
   /** What waking a bot takes; without it nothing is woken. */
-  wakes?: Omit<DemandWakesDeps, "lines" | "demands" | "handedByMessenger"> & Pick<DemandClockDeps, "held" | "heldLine" | "busy" | "full"> & { handedByMessenger(run: string): boolean };
+  wakes?: Omit<DemandWakesDeps, "lines" | "demands" | "handedByMessenger" | "automationOf"> & Pick<DemandClockDeps, "held" | "heldLine" | "busy" | "full"> & { handedByMessenger(run: string): boolean };
+  /** What a woken turn may do, and where its answers are kept; without it nothing is answered. */
+  authority?: {
+    mandates: Pick<MandateHost, "pendings" | "answer" | "told" | "onSettled" | "registerDemandSource">;
+    automation(id: string): boolean;
+    woken(thread: string, generation: string): boolean;
+    where(bot: string, thread: string): CardRules;
+    show(thread: string, bot: string, what: string): void;
+  };
 }
 
 /** A refusal that ends by itself, however long it takes: a pause, a conversation or a bot at work, a setting being changed. */
@@ -43,8 +53,14 @@ const PERSON = /^p_[\w-]{22}$/;
 const NOBODY: ReadonlySet<string> = new Set([CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY, BOT_MANAGERS_KEY]);
 const known = (person: string | null): person is string => person !== null && PERSON.test(person) && !NOBODY.has(person);
 
-export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn, writing, active, workDone, wakes }: DemandsHostDeps) {
-  let life: DemandLifecycle | undefined, clock: DemandClock | undefined;
+export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn, writing, active, workDone, wakes, authority: gate }: DemandsHostDeps) {
+  let life: DemandLifecycle | undefined, clock: DemandClock | undefined, runs: RuntimeStore | undefined, turn: ReturnType<typeof createDemandWakes> | undefined;
+  const authority: DemandAuthority | undefined = on && gate ? createDemandAuthority({
+    life: () => life, rootOf: (run) => runs?.get(run)?.rootId, sourceOf: (line) => lines.registry()?.line(line)?.source || null,
+    automation: gate.automation, woken: gate.woken, may: (demand) => turn?.may(demand) === true, mandates: gate.mandates,
+    where: ({ botId, threadId }) => gate.where(botId, threadId), show: ({ threadId, botId }, what) => { gate.show(threadId, botId, what); },
+  }) : undefined;
+  if (authority) gate!.mandates.registerDemandSource(authority.source);
 
   function lineOf({ bot, thread, room, person }: { bot: string; thread: string; room?: string; person: string | null }): DemandLine | null {
     const registry = lines.registry();
@@ -91,18 +107,21 @@ export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn
       }
     });
     life = opened;
+    runs = runtime;
     return opened;
   };
 
   /** From the boot's end on: before it, no turn may begin. */
   function start(): void {
     if (!life || !wakes || clock) return;
-    const { demands, free, why, halt, wakeFailed } = life, turn = createDemandWakes({
+    const { demands, free, why, halt, wakeFailed } = life, wake = createDemandWakes({
       ...wakes, lines, demands: () => demands, handedByMessenger: (demand) => demands.runsOf(demand.id).some((run) => wakes.handedByMessenger(run)),
+      automationOf: (demand) => authority?.automationOf(demand),
     });
+    turn = wake;
     clock = createDemandClock({
       demands, free, why, stop: halt, failed: wakeFailed, now: Date.now, held: wakes.held, heldLine: wakes.heldLine, busy: wakes.busy, full: wakes.full,
-      may: turn.may, place: turn.place, start: turn.start, waiting: ({ id, line }, { thread }) => { noteWorkWaiting(id, { thread, line }); },
+      may: wake.may, place: wake.place, start: wake.start, ...(authority ? { answers: authority.answers, heard: authority.heard } : {}), waiting: ({ id, line }, { thread }) => { noteWorkWaiting(id, { thread, line }); },
       waits: (error) => WAITS.has(String((error as { code?: unknown } | null)?.code)), log: (line) => { console.error(`demands: ${line}`); },
     });
   }
@@ -115,6 +134,9 @@ export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn
     wordsWritten: (threadId: string): void => { life?.wordsWritten(threadId); },
     goalEnded: (threadId: string, runId: string, status: Exclude<GroupGoalRunStatus, "working">): void => { life?.goalEnded(threadId, runId, status); },
     sessionCancelled: (threadId: string, person: string | null): void => { life?.sessionCancelled(threadId, person); },
+    /** The person's yes or no to what a demand waits for. */
+    authorize: (demand: string, by: string, answer: "yes" | "no"): ReturnType<DemandAuthority["authorize"]> => authority?.authorize(demand, by, answer) ?? { ok: false, refused: "not-waiting" },
+    wokenWork: (work: string): ReturnType<DemandAuthority["wokenWork"]> => authority?.wokenWork(work),
     /** The line this execution's work came in by, as the demands of its tree say: null for none, undefined when no demand says it. */
     rootLineOf: (run: string): RootLine | null | undefined => life?.rootLineOf(run),
     /** The demands of the turns running in this conversation. */
