@@ -13,7 +13,7 @@ Lido no código, sem executar nada: nenhum teste, typecheck, lint ou servidor, p
 - **Perda de ligação ao mover** sai como “concedido” em `impact.ts`; pela Q11 é encaminhamento.
 - **Entre pessoas, a web não faz nada hoje** (`webActions`), e o ajuste “ninguém” pausa as ligações existentes.
 
-**Perguntas:** 11 ao Chefe. Decididas por ele em 2026-12-28, pela recomendação: P7 a P11. Aguardam o usuário: U1 a U6; a U5 foi dividida em liberar (a) e perguntar ou pedir trabalho (b).
+**Perguntas:** 11 ao Chefe. Decididas por ele em 2026-12-28, pela recomendação: P7 a P11. Levadas ao usuário: U1 a U6; a U5 foi dividida em liberar (a) e perguntar ou pedir trabalho (b).
 
 ## Revisão do Chefe (2026-12-28)
 
@@ -26,4 +26,11 @@ Spec aprovada no que não aguarda o usuário.
 
 ## Plano (2026-12-28)
 
-Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: espera vaga na VM para a Entrega A, ou as respostas de U1 a U6, que atualizam as seções da spec.
+Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: espera vaga na VM para a Entrega A.
+
+## Respostas do usuário (2026-12-28, relatadas pelo Chefe)
+
+- **U1 a U4, U5a e U6:** pela recomendação da spec.
+- **U5b, diferente da spec:** fica “perguntar” entre bots pessoais, com a resposta voltando a quem perguntou, e sai só “pedir trabalho”. Foi a recomendação que o Chefe levou.
+- **Consequência:** a ligação nasce com “avisar” e pode ganhar “perguntar”; a resposta é conteúdo de fora para quem perguntou; “só a confirmação de entrega” (Q17c) vale para o recado. Mudaram a U5, a tabela de quem pode, a T14 e os itens da ADR. O aceite da ADR está liberado.
+- **Ruling: T13 e T14 na mesma entrega,** para as duas formas mudarem de uma vez.
