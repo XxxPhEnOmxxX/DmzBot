@@ -5,7 +5,7 @@ import { t } from "@/lib/i18n";
 import { useFeature } from "@/lib/use-feature";
 import type { Bot } from "@/state/store";
 import { isBurgerSource } from "../../../shared/skill-burger/saved";
-import { skillSwitchOn, useManagedSkills } from "../bot-settings/SkillsSection";
+import { skillSwitchOn, useManagedSkills } from "../bot-settings/use-managed-skills";
 import { panelMemoryNotes } from "./memory-notes";
 import { NavRow } from "./rows";
 import { useMemoryDoc } from "./use-memory-doc";
