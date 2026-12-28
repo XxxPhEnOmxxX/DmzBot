@@ -4220,6 +4220,7 @@
   "activity.action.capability-profile.update": "Changed a capability profile",
   "activity.action.bot.delete": "Deleted a bot",
   "activity.action.bot.backup": "Took away a backup of the bots",
+  "activity.action.bot.limits-closed": "Closed limits of a bot that were damaged on disk",
   "activity.action.secret.create": "Added a secret to the Vault",
   "activity.action.secret.update": "Changed a secret in the Vault",
   "activity.action.secret.delete": "Deleted a secret from the Vault",

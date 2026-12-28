@@ -4,8 +4,8 @@ import type { ToolScope } from "./tool-scope";
 
 /** Data shared by the default template and an individual creation draft. */
 export type BotDefaultsProfile = Partial<Pick<WireBot,
-  "name" | "title" | "description" | "soul" | "notifications" | "avatarId" | "avatarUrl" | "avatarCrop" |
-  "mascotBody" | "mascotFaceColor" | "mascotBodyColor" | "mascotMaterial" | "color" | "voice" | "speakReplies" | "modelSelection" |
+  "name" | "title" | "description" | "soul" | "notifications" | "avatarId" | "avatarUrl" | "avatarCrop" | "avatarZoom" | "avatarFocusX" | "avatarFocusY" |
+  "mascotBody" | "mascotFaceColor" | "mascotBodyColor" | "mascotMaterial" | "color" | "voice" | "voicePlaybackRate" | "speakReplies" | "replyStyle" | "lightPeerTurns" | "modelSelection" |
   "cloudBackend" | "autoStartVps" | "approvalMode" | "alwaysAllow" |
   "composio" | "browser" | "voiceNotes"
 >> & {
@@ -15,6 +15,7 @@ export type BotDefaultsProfile = Partial<Pick<WireBot,
   browserProfile?: string | null;
   mcpServers?: string[] | null;
   toolScope?: ToolScope | null;
+  connectorTools?: WireBot["connectorTools"] | null;
   parkDirectMessages?: boolean;
   helperModel?: boolean;
   /** null or absent: follows the installation's `tts.everyReply`. */

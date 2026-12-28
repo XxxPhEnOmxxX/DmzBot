@@ -4201,6 +4201,7 @@
   "activity.action.capability-profile.update": "Alterou um perfil de capacidades",
   "activity.action.bot.delete": "Excluiu um bot",
   "activity.action.bot.backup": "Baixou um backup dos bots",
+  "activity.action.bot.limits-closed": "Fechou limites de um bot que estavam danificados no disco",
   "activity.action.secret.create": "Guardou um segredo no Cofre",
   "activity.action.secret.update": "Mudou um segredo do Cofre",
   "activity.action.secret.delete": "Apagou um segredo do Cofre",
