@@ -200,3 +200,4 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Demanda de outra linha, em conversa que leu conteúdo de fora,** pede o sim da pessoa antes de mudar, como `line_act`. As da própria linha não pedem.
 - **Linha pausada ou assumida** continua no quadro da 82 mesmo quando uma demanda já a mostra, porque só ele diz que está parada.
 - **`open` aceita `owes: person`.** A regra da frase literal para compromisso é do P12.
+- **Teste da 82 ajustado** (`work-lines-front.e2e.test.ts`): esperava a sessão em andamento no quadro das linhas. Agora a demanda a representa, então o teste confere o quadro das demandas, sem título para o operador, e pega o id da linha pela lista. A linha pausada continua no quadro da 82.
