@@ -232,9 +232,20 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 - Ruling: pergunta que aceita qualquer texto não engole “parar”, como na web; a mensagem segue e interrompe o trabalho.
 - Ruling: o texto do aviso de interrupção não diz “de novo”, porque também sai quando o trabalho é interrompido na web. Custo se errado: trocar uma frase.
 - Ruling: só o que quem assumiu digita na web vai ao interlocutor. Texto que um bot escreveu a pedido da pessoa, de outro operador ou de outro bot fica só na conversa. Quem não tem nome cadastrado assina “Alguém da equipe”.
-- Aberto: `task-workspaces/<bot>/<conversa>`, a pasta dos arquivos que o bot fez, fica ao apagar contato. A D8 fala em conversa, notas e identificador. Decisão do usuário, por ser exclusão de dados.
 - Aberto: conta vinculada a uma pessoa continua vinculada depois de “apagar contato”; o vínculo tem a própria tela.
 - Aberto (P15): quando a saída barra o que o operador escreveu (contato bloqueado, permissão retirada), a web ainda não mostra.
 - Ruling: `gate.ts` continua o único lugar que decide o que sai depois de um pedido ou de um bloqueio; o P10 só grava em `blocks` e encerra as sessões.
 - Ruling: o registro da 82 (`line_events`) sobrevive à linha e, ao apagar contato, fica: não tem conteúdo nem identificador do contato, só ids internos, tipo, autor e hora.
 - A catraca da auditoria dos canais passou a ver `recordAudit`, que escapava dela.
+
+## Apagar contato, decisão do usuário (2026-12-28)
+
+- Decisão do usuário, repassada pelo Chefe: a marca do pedido de parar e a do bloqueio ficam; a pasta de arquivos da conversa sai. Emenda na spec, seção 11.
+- Ruling: a marca é a própria linha de `blocks`; não há tabela nova. A 97 (P3) leva as `asked` para o alcance da empresa e acrescenta a referência pelo telefone; as `admin` seguem por canal. Combinado com a exec-95.
+- Ruling: a pasta sai mesmo que outra conversa cite um arquivo dela ou trabalhe nela, ao contrário da limpeza de instalações. Custo se errado: a outra conversa perde o arquivo.
+- Ruling: a pasta sai antes da conversa, que é o que diz quais arquivos são dela; se não puder sair, nada mais é apagado e a ação pode ser repetida.
+- Aberto (Chefe): `runtime.db`, tabela `assignments`, guarda o registro de execução de cada turno com o texto do contato até a poda; vale para toda conversa apagada. `messages.db` e `runtime.db` não usam `secure_delete`.
+
+## Releitura das regras da opção A (2026-12-28)
+
+- 101 regras: as 90, mais 11 vindas da 81, do P8 e do #944. Nenhuma das 90 perdeu o teste. D02, D03 e D05 (demanda acordada) não tinham teste que falhasse e ganharam. Tabela em `orquestracao/prova-opcao-a-84.md`.

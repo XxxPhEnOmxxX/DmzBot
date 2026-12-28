@@ -282,7 +282,12 @@ A lista é por canal e vale para todos os bots dele. Entra pelo pedido da pessoa
 
 Só conta o texto que a pessoa digitou na própria mensagem: nada encaminhado, vindo com arquivo, citado ou de botão. A decisão é do servidor, nunca do modelo. Se quem pediu escreve de novo, a conversa segue em outra sessão da mesma linha, com as notas.
 
-O bloqueio do administrador e o pedido da pessoa têm o mesmo destino em “apagar contato”: hoje os dois são apagados (D8). Se fica uma marca embaralhada é pergunta aberta ao usuário, e vale para os dois.
+**Emenda à D8 (decisão do usuário, 2026-12-28, repassada pelo Chefe: “sim” às duas perguntas).**
+
+1. “Apagar contato” não apaga o pedido de parar nem o bloqueio do administrador. Fica uma marca embaralhada: a linha de `blocks`, com a referência calculada com a chave do módulo, o canal, o motivo, a hora e, no bloqueio, o id de quem bloqueou. Não tem nome, telefone nem conversa. Quem escrever de novo continua barrado, e o administrador pode liberar.
+2. “Apagar contato” apaga também a pasta com os arquivos que o bot fez naquelas conversas, com cada bot do canal. Ela sai antes da conversa: se não puder sair (cópia de segurança em curso, por exemplo), a conversa fica, a ação falha e pode ser repetida. Outra conversa que cite um desses arquivos deixa de encontrá-lo.
+
+O que “apagar contato” ainda deixa, por não estar na decisão: a auditoria (quem apagou, em qual canal e quando, sem o contato); os registros internos de linha e de consumo, só com ids; o registro de execução de cada turno em `runtime.db`, que pode citar o que o contato escreveu até ser podado; o que o bot passou a outro bot, na conversa desse outro bot; o que um bot gravou fora da conversa; e as cópias de segurança já feitas. Em `messages.db` e `runtime.db`, o que é apagado não é sobrescrito no disco.
 
 ### 12. Operador (L9)
 
