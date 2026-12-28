@@ -294,6 +294,13 @@ describe("demand store: what leaves", () => {
     expect(store.prune(NOW - 30 * DAY)).toBe(0);
   });
 
+  it("keeps that a deleted conversation wrote in a demand, and nothing that says which", () => {
+    const runtime = openRuntime(), store = open(runtime), one = store.insert(asked(), opened());
+    for (const thread of ["thread-1", "thread-2", "thread-3"]) store.addHeard(one.id, thread);
+    store.forgetThread("thread-1"); store.forgetThread("thread-2");
+    expect(store.heardIn(one.id)).toEqual(["", "thread-3"]);
+  });
+
   it("forgets a line's demands and a bot's, and no other", () => {
     const runtime = openRuntime();
     const store = open(runtime);
@@ -338,5 +345,26 @@ describe("demand store: the file it shares", () => {
     expect(raw.prepare("SELECT count(*) AS n FROM demands").get()).toEqual({ n: 1 });
     raw.close();
     expect(open(openRuntime(path)).demandsOfRun("run-1").map(d => d.id)).toEqual([demand.id]);
+  });
+});
+
+describe("a deleted conversation", () => {
+  it("takes its own, and leaves of the others neither its id, the words they came from nor what could be undone", () => {
+    const store = open(), run = (id: string, thread: string) => ({ id, thread });
+    const own = store.insert(asked(), opened());
+    store.addRun(own.id, "r1", "thread-1");
+    const shared = store.insert(asked({ origin: { kind: "person", source: "chat", ref: "thread-1", quote: "please send the July order" }, run: run("r2", "thread-1") }), opened());
+    store.addRun(shared.id, "r2", "thread-1");
+    store.addRun(shared.id, "r3", "thread-2");
+    store.keepUndo(shared.id, { version: 1, by: { kind: "server" }, before: shared });
+    const other = store.insert(asked({ origin: { kind: "person", source: "chat", ref: "thread-2", quote: "mine" }, quote: "mine" }), opened());
+    store.addRun(other.id, "r4", "thread-2");
+    store.addRun(other.id, "r5", "thread-1");
+    expect(store.forgetThread("thread-1")).toBe(1);
+    expect(store.get(own.id)).toBeUndefined();
+    const left = store.get(shared.id)!;
+    expect([JSON.stringify(left).includes("thread-1"), left.quote, left.origin.quote, left.title, left.need]).toEqual([false, "", undefined, "Send the July order", "The supplier's price"]);
+    expect([store.undoOf(shared.id), store.threadsOf(shared.id)]).toEqual([undefined, ["thread-2"]]);
+    expect(store.get(other.id), "what came from elsewhere keeps its words").toMatchObject({ quote: "mine", origin: { quote: "mine" } });
   });
 });

@@ -144,6 +144,7 @@ export interface DemandStore {
   threadsOf(id: string): string[];
   /** Its words were changed in this conversation, of another line: no execution of it runs there. */
   addHeard(id: string, thread: string): void;
+  /** Empty: one that was deleted, and nothing says which. */
   heardIn(id: string): string[];
   /** A bot's open demands and those closed since then, each with its executions. */
   worked(owner: string, since: number): WorkedDemand[];
@@ -160,6 +161,7 @@ export interface DemandStore {
   /** Removes what closed before that time; an open demand is never pruned. */
   prune(before: number): number;
   /** A deleted conversation: what was worked on in no other goes with it. Returns how many went. */
+  /** One that also ran elsewhere stays, without this conversation's id, the words that opened it here and its undo. */
   forgetThread(thread: string): number;
   forgetLine(line: string): number;
   forgetBot(bot: string): number;
@@ -307,6 +309,8 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     lastClosedFor: db.prepare("SELECT max(closed_at) AS at FROM demands WHERE line = ?1 OR id IN (SELECT demand_id FROM demand_runs WHERE thread_id = ?2)"),
     onlyIn: db.prepare(`SELECT DISTINCT demand_id AS id FROM demand_runs r WHERE thread_id = ?1
       AND NOT EXISTS (SELECT 1 FROM demand_runs o WHERE o.demand_id = r.demand_id AND o.thread_id <> ?1)`),
+    naming: db.prepare("SELECT id, json FROM demands WHERE instr(json, ?1) > 0 OR id IN (SELECT demand_id FROM demand_runs WHERE thread_id = ?1)"),
+    undoNaming: db.prepare("DELETE FROM demand_undo WHERE instr(json, ?) > 0"),
     leaveThread: db.prepare("DELETE FROM demand_runs WHERE thread_id = ?"),
     closedBefore: db.prepare("SELECT id FROM demands WHERE closed_at < ?"),
     ofLine: db.prepare("SELECT id FROM demands WHERE line = ?"),
@@ -318,6 +322,7 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
       JOIN assignment_events e ON e.assignment_id = a.id AND e.kind = 'started'
       WHERE a.assignee_thread_id IN (SELECT r.thread_id FROM demand_runs r JOIN demands d ON d.id = r.demand_id
         WHERE d.owner = ? AND (d.closed_at IS NULL OR d.closed_at >= ?)) ORDER BY e.at, e.id`),
+    leaveHeard: db.prepare("UPDATE OR REPLACE demand_heard SET thread_id = '' WHERE thread_id = ?"),
     addHeard: db.prepare("INSERT OR IGNORE INTO demand_heard (demand_id, thread_id) VALUES (?, ?)"),
     heardIn: db.prepare("SELECT thread_id FROM demand_heard WHERE demand_id = ? ORDER BY thread_id"),
     remove: ["DELETE FROM demand_events WHERE demand_id = ?1", "DELETE FROM demand_links WHERE from_id = ?1 OR to_id = ?1",
@@ -485,7 +490,17 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     forgetThread(thread) {
       return runtime.transaction(() => {
         const removed = remove(statements.onlyIn.all(thread));
+        for (const demand of (statements.naming.all(thread) as Row[]).map(readDemand)) {
+          const { ref, quote: _quote, ...origin } = demand.origin, { thread: at, ...run } = demand.run ?? { id: "" };
+          const here = ref === thread;
+          statements.update.run(...columns({
+            ...demand, origin: here ? origin : demand.origin, quote: here ? "" : demand.quote, ...(at === thread ? { run } : {}),
+          }));
+          statements.dropUndo.run(demand.id);
+        }
+        statements.undoNaming.run(thread);
         statements.leaveThread.run(thread);
+        statements.leaveHeard.run(thread);
         return removed;
       });
     },

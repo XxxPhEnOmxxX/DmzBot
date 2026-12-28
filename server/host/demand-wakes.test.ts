@@ -22,7 +22,7 @@ function world(more: Partial<DemandWakesDeps> = {}) {
   const direct: unknown[][] = [], room: unknown[][] = [], inherited: string[][] = [], byMessenger = new Set<string>();
   let made = 0;
   const wakes = createDemandWakes({
-    lines, demands: () => demands, wordsFrom: demands.threadsOf,
+    lines, demands: () => demands, wordsFrom: demands.threadsOf, wordsLost: () => false, markUnknown: () => {},
     store: {
       bot: (id: string) => (id === "gone" ? undefined : { id, name: "Kiwi" }), taskByThread: (_bot: string, thread: string) => tasks.get(thread), groupByThread: (thread: string) => rooms.get(thread),
       createTask: (_bot: string, title: string, _activate: boolean, _project: undefined, openedBy: object) => { const task = { threadId: `new-${++made}`, title, openedBy }; tasks.set(task.threadId, task); return task; },
@@ -127,6 +127,14 @@ describe("whose turn it is", () => {
     const fx = world();
     await started(fx, fx.open(fx.line("person", ANA), {}, "old", "t-1"));
     expect(fx.inherited).toEqual([["old", "t-1"]]);
+  });
+
+  it("is marked, and as if a messenger were behind it, when where its words were written is gone", async () => {
+    for (const lost of [true, false]) {
+      const marked: string[] = [], fx = world({ wordsLost: () => lost, markUnknown: (thread) => { marked.push(thread); } });
+      const wake = (await started(fx, fx.open(fx.line("person", ANA), {}, "t-1")))[3] as { origin: { messenger?: true } };
+      expect([marked, wake.origin.messenger]).toEqual(lost ? [["t-1"], true] : [[], undefined]);
+    }
   });
 
   it("takes the demands once, so a second execution of the same turn counts no other wake", async () => {
