@@ -38,7 +38,8 @@ import { closeMessageDb,
   attachmentNameIndex,
   threadsReferencing,
   threadsWithCardsSince,
-  updateMessage, describeMissingFts5 } from "./message-db.ts";
+  updateMessage } from "./message-db.ts";
+import { describeMissingFts5 } from "./cjk-search.ts";
 import type { NotificationLogEntry } from "../shared/notification.ts";
 import { withPeerProvenance } from "./peer-provenance.ts";
 import { Store, type Message } from "./store.ts";
