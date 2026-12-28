@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { z } from "zod";
 
-import type { ConnectorScope, ConnectorScopes } from "../../shared/connector-scopes.ts";
+import { withAppOff, withAppOn, type ConnectorScopes } from "../../shared/connector-scopes.ts";
 import { EMAIL_SLUG } from "../../shared/email.ts";
 import type { StudioImpactLine } from "../../shared/studio.ts";
 import { canonicalToolkitSlug } from "../composio-project.ts";
@@ -30,8 +30,6 @@ export interface ChoiceFamilyDeps {
     /** Every app a bot here could reach, the company's and each person's. */
     connected(): Promise<readonly string[]>;
     released(botId: string, app: string): boolean;
-    /** What undoes the last standing change that has all of `asked`. */
-    last(asked: Readonly<Record<string, string | boolean>>): StoredOperation[] | null;
     save(viewer: StudioViewer, bot: BotRecord, next: AppChoice): void;
   };
   skills: {
@@ -63,10 +61,6 @@ const stale = () => new StudioRefusal(409, "stale", "server.studio.refused.since
 const stored = (undo: PutBack) => undo as unknown as StoredOperation;
 const planned = (outcome: Partial<FamilyOutcome> & Pick<FamilyOutcome, "lines">, write: () => void = () => {}): Planned =>
   ({ outcome: { shown: [], gains: [], losses: [], hidden: false, confirm: false, undoable: true, undo: [], kept: [], ...outcome }, write });
-const without = <T>(record: Readonly<Record<string, T>>, app: string): Record<string, T> =>
-  Object.fromEntries(Object.entries(record).filter(([slug]) => canonicalToolkitSlug(slug) !== app));
-const scoped = (apps: ConnectorScopes["apps"], accounts: Record<string, string[]>): ConnectorScopes => (Object.keys(accounts).length ? { apps, accounts } : { apps });
-
 export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps): OperationFamily {
   const sayTo = (viewer: StudioViewer) => (key: ServerLineKey, params?: Record<string, string | number>) => serverLine(language?.(viewer.person), key, params);
   const botSeen = (viewer: StudioViewer, id: string) => {
@@ -91,19 +85,12 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
   /** The levels without an app the tool list leaves out: saved with one, it would get its tools back (`grantScopedApps`). */
   const levels = ({ scopes, tools }: Chosen): ConnectorScopes | null => {
     if (!scopes || !tools) return scopes;
-    const kept = <T>(record: Record<string, T> = {}) => Object.fromEntries(Object.entries(record).filter(([slug]) => Object.hasOwn(tools, slug)));
-    return scoped(kept(scopes.apps), kept(scopes.accounts));
+    // What the list leaves out is off already: it goes back as it was, like any other.
+    return Object.keys(scopes.apps).filter((slug) => !Object.hasOwn(tools, slug)).reduce<ConnectorScopes>((rest, slug) => withAppOff(rest, [], slug), scopes);
   };
   const save = (viewer: StudioViewer, bot: BotRecord, { scopes, tools }: Chosen) => apps.save(viewer, bot, { connectorScopes: scopes ?? undefined, connectorTools: tools ?? undefined });
   const told = (viewer: StudioViewer, gain: boolean, family: "app" | "skill", name: string, who: string): StudioImpactLine =>
     ({ family, meaning: "granted", text: sayTo(viewer)(gain ? "server.studio.impact.gain" : "server.studio.impact.loss", { who, what: sayTo(viewer)(`server.studio.impact.${family}`, { name }) }) });
-
-  /** The level and the accounts an app had when it was last left out here. */
-  function before(botId: string, app: string): { level: ConnectorScope; accounts?: string[] } {
-    const undo = apps.last({ op: "set_bot_app", bot: botId, app, blocked: true })?.[0] as Extract<PutBack, { op: "set_bot_app" }> | undefined;
-    const had = undo?.to.scopes;
-    return { level: had?.apps[app] ?? "write", ...(had?.accounts?.[app] ? { accounts: had.accounts[app] } : {}) };
-  }
 
   function choosingApp(viewer: StudioViewer, asked: z.infer<typeof appSchema>, connected: readonly string[]): Planned {
     const say = sayTo(viewer), bot = forApps(viewer, asked.bot), app = canonicalToolkitSlug(asked.app), { blocked } = asked;
@@ -117,18 +104,15 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
     let to: Chosen;
     if (blocked) {
       // No list is every app. The first one left out makes it a list, and never with an app the tool list leaves out.
-      const others = scopes?.apps ?? Object.fromEntries((tools ? Object.keys(tools) : known).map((slug) => [slug, "write" as const]));
-      to = { scopes: scoped(without(others, app), without(scopes?.accounts ?? {}, app)), tools };
+      to = { scopes: withAppOff(scopes ?? undefined, tools ? Object.keys(tools) : known, app), tools };
       if (!scopes && !tools) lines.push(say("server.studio.apps.listed", { who }));
     } else {
-      const had = before(bot.id, app), off = scopes !== null && !Object.hasOwn(scopes.apps, app);
-      const level = off ? had.level : scopes?.apps[app] ?? "write", accounts = off ? had.accounts : scopes?.accounts?.[app];
-      to = {
-        scopes: off ? scoped({ ...scopes.apps, [app]: level }, { ...scopes.accounts, ...(accounts ? { [app]: accounts } : {}) }) : scopes,
-        tools: tools && !Object.hasOwn(tools, app) ? { ...tools, [app]: { tools: "*" } } : tools,
-      };
+      // Out of the tool list of a bot nobody limited: it had never been on, and the others stay as they are.
+      const listed = scopes ?? { apps: Object.fromEntries(Object.keys(tools ?? {}).map((slug) => [slug, "write" as const])) };
+      const next = Object.hasOwn(listed.apps, app) ? listed : withAppOn(listed, app), level = next.apps[app], accounts = next.accounts?.[app];
+      to = { scopes: next, tools: tools && !Object.hasOwn(tools, app) ? { ...tools, [app]: { tools: "*" } } : tools };
       lines.push(say(level === "read" ? "server.studio.apps.read" : "server.studio.apps.write", { who }));
-      if (accounts) lines.push(say("server.studio.apps.accounts", { count: accounts.length }));
+      lines.push(accounts ? say("server.studio.apps.accounts", { count: accounts.length }) : say("server.studio.apps.everyAccount"));
     }
     const impact = [told(viewer, !blocked, "app", app, who)];
     return planned({
