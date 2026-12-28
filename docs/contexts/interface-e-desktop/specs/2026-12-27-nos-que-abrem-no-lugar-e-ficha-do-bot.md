@@ -1,6 +1,6 @@
 # Spec — Nós que abrem no lugar e ficha do bot (2026-12-27-87)
 
-Mudança [2026-12-27-87](../../../changes/registro/2026-12-27-87.md), Studio S3. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D), [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (C-Q, L, N e I) e [grilling da linha única](../../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/grilling.md) (R). **Aprovada pelo Chefe em 2026-12-27, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md); U1 e U2 pendentes do usuário.**
+Mudança [2026-12-27-87](../../../changes/registro/2026-12-27-87.md), Studio S3. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D), [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (C-Q, L, N e I) e [grilling da linha única](../../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/grilling.md) (R). **Aprovada pelo Chefe em 2026-12-27, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md); U1 e U2 pendentes do usuário.** [Plano](../plans/2026-12-27-nos-que-abrem-no-lugar-e-ficha-do-bot.md).
 
 Contratos usados: a [leitura e as operações da 85](../../servidor-e-conversas/specs/2026-12-27-leitura-unica-da-estrutura.md), o [Studio da 86](2026-12-27-studio-como-pagina-inicial.md), as [linhas e o operador da 82](../../servidor-e-conversas/specs/2026-12-27-chave-de-isolamento-e-operador.md), as [demandas da 81](../../servidor-e-conversas/specs/2026-12-27-demandas-e-despertar.md) e os [canais da 84](../../integracoes-e-servicos/specs/2026-12-27-nucleo-do-modulo-de-canais.md).
 
@@ -397,7 +397,7 @@ No idioma do arquivo; só entram com o código (E9).
 
 Só com a U1 respondida com sim e a paridade verde.
 
-- **Janela e painel:** `src/components/BotSettingsDialog.tsx`; em `src/components/bot-panel/`, as cascas (`PanelShell`, `PanelHero`, `DetailsTab`, `SettingsPage`, `SettingPopup`, `AdvancedSettingsRow`, `pages`, `side-panel`); `src/lib/last-bot-section.ts`; e os testes só deles.
+- **Janela e painel:** `src/components/BotSettingsDialog.tsx`; em `src/components/bot-panel/`, as cascas (`PanelShell`, `PanelHero`, `DetailsTab`, `SettingsPage`, `SettingPopup`, `AdvancedSettingsRow`, `pages` e o registro delas, `page-registry.ts`); `src/lib/last-bot-section.ts`; e os testes só deles.
 - **Ficam:** os componentes de `src/components/bot-settings/`, que viram o corpo dos nós, blocos e modais e que `NewBotDialog` também usa; e os de `bot-panel/` que outras telas importam. A lista exata, arquivo a arquivo, é do plano.
 
 ## Segurança e operação
