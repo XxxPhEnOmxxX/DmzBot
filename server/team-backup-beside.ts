@@ -54,3 +54,13 @@ export function createLimitsBeside({ holds, caps, saveCaps }: LimitsBesideDeps):
     forget: (botId) => saveCap(botId, undefined),
   });
 }
+
+/** Gives a new bot what `from` have outside their records: each skill any of them has off, and the lowest of their caps. */
+export function inheritLimitsBeside({ read, write }: Pick<LimitsBeside, "read" | "write">, from: readonly string[], botId: string): void {
+  const held = from.map(read), off = (kind: "library" | "engine" | "imported") => [...new Set(held.flatMap(({ skillsOff }) => skillsOff?.[kind] ?? []))];
+  const cap = Object.fromEntries(CAP_FIELDS.flatMap(({ field }) => {
+    const set = held.flatMap(({ usageCap }) => usageCap?.[field] ?? []);
+    return set.length ? [[field, Math.min(...set)]] : [];
+  })) as CapLimits;
+  write(botId, { paused: false, skillsOff: { library: off("library"), engine: off("engine"), imported: off("imported") }, ...(Object.keys(cap).length ? { usageCap: cap } : {}) });
+}

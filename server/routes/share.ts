@@ -409,7 +409,7 @@ export function createShareToolRoute(deps: Omit<ShareRouteDeps, "bots" | "routin
         }
         if (path && !deps.localFolders && !ctx.roots.some((root) => within(root, path))) return reply(403, "That folder isn't one you can read here.");
         const folder = await readImport(link ? { url: link } : { path }, toolReaders(ctx));
-        return reply(201, addedWords(addTemplate(folder, { ...await deps.importDeps(null), author: botEditor(ctx.actor, ctx.unconfirmed) }, deps)));
+        return reply(201, addedWords(addTemplate(folder, { ...await deps.importDeps(null), maker: ctx.bot, author: botEditor(ctx.actor, ctx.unconfirmed) }, deps)));
       }
       if (body.action === "publish_to_repo") {
         const target = repoTarget({ repo: body.repo, folder: body.path, direct: body.direct });

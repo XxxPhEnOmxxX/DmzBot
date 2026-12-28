@@ -12,6 +12,7 @@ import {
 import type { PresetRegistry } from "./presets.ts";
 import type { Routine, RoutineInput, RoutineManager } from "./routines.ts";
 import type { SkillListing, SkillPackageStamp } from "./skills.ts";
+import { neverWiderThan } from "./never-wider.ts";
 import type { BotRecord, GroupRecord, InstalledPackageMetadata, Store } from "./store.ts";
 import { importedLimits } from "./team-backup-fields.ts";
 import { importedMemberProfile, type ParsedTeamManifest, type TeamManifestMember } from "./team-manifest.ts";
@@ -65,6 +66,8 @@ export interface PackageImportDeps {
   /** The most bots this workspace holds, every plan alike. */
   maxBots?: number;
   presets?: PresetRegistry;
+  /** The bot that is bringing the package in: what arrives is never more open than it. */
+  maker?: BotRecord;
   /** A Team Cloud: the member adding the package, who looks after its bots. */
   createdBy?: string;
   /** Server mode: whose the routines it brings are. */
@@ -289,7 +292,10 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
           ...(deps.createdBy ? { createdBy: deps.createdBy } : {}),
         },
         // Its limits before its first save, and closed what they leave out (absence would mean allowed); its own connections come below.
-        { seedMessages: false, settle: (made) => void store.patchBot(made.id, importedLimits(agent ?? { name: member.name })) },
+        { seedMessages: false, settle: (made) => {
+          store.patchBot(made.id, importedLimits(agent ?? { name: member.name }));
+          if (deps.maker) store.patchBot(made.id, neverWiderThan(store.bot(made.id) ?? made, deps.maker, store.profileOff));
+        } },
       );
       importedBots.push(created);
       botIds.set(member.key, created.id);
