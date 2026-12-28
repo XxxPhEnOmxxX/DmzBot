@@ -30,6 +30,9 @@ export function createHandedLines({ on, lines, lineOf, isLine }: HandedLinesDeps
     return from === to ? null : closedKey(to, root, line?.label ?? null);
   }
   return {
+    /** Whether more of the work may go there: a session of handed on work that ended is not begun again, and the next one is
+     * of the same line. */
+    goesOn(threadId: string): boolean { const session = lines.registry()?.sessionOf(threadId); return !session?.rootLine || session.endedAt === null; },
     /** A conversation was just opened for the work. Before anything is read or written in it, since its line says whose
      * memory it has. */
     opened(turn: HandingTurn, from: { bot: string }, to: { bot: string; threadId: string }): void {

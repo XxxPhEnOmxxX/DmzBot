@@ -72,6 +72,14 @@ it("in a bot's own other conversation goes on in the item's line, and with a con
   expect(lines.sessionsFrom(contact.id)).toEqual([{ thread: "w2", line: null, work: "n1" }]);
 });
 
+it("goes on in the conversation it has until that session ends, and any other conversation is as it was", () => {
+  const first = start("item"), hand = handed({ t1: first.id });
+  hand.opened({ threadId: "t1" }, { bot: "kiwi" }, { bot: "mango", threadId: "w1" });
+  expect([hand.goesOn("w1"), hand.goesOn("t1"), hand.goesOn("chat")]).toEqual([true, true, true]);
+  for (const thread of ["w1", "t1"]) lines.endSession(thread, "done");
+  expect([hand.goesOn("w1"), hand.goesOn("t1")]).toEqual([false, true]);
+});
+
 it("is none for a person's work, for work whose line is not known, and while the single line is off", () => {
   const first = start("item");
   handed({}).opened({ threadId: "chat" }, { bot: "kiwi" }, { bot: "mango", threadId: "w1" });
