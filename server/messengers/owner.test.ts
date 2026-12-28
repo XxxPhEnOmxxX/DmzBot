@@ -20,7 +20,7 @@ async function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "dmz-owner-")), delivered: Received[] = [], ended = vi.fn(async () => {}), untold = vi.fn(), brought = vi.fn(() => null);
   let store = openMessengers(dir);
   const make = () => createIntake({
-    store, service: () => ({ space: "one" }), personOf: () => null, brought, waitsForYes: () => false, ended, untold, notice() {},
+    store, service: () => ({ space: "one" }), personOf: () => null, brought, waitsForYes: () => false, askAgain: () => null, ended, untold, notice() {},
     attends: ({ owner }) => ({ bot: owner ?? "orders", link: "l", by: owner ? "owner" : "default", as: "contact" }), deliver: async (item) => { delivered.push(item); },
   });
   let intake = make(), owners = createOwners(store);
