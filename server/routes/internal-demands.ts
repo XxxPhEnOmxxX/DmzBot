@@ -19,7 +19,7 @@ const id = ID.optional(), owes = z.enum(DEMAND_OWERS).optional(), urgent = z.boo
 const CALL = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("list") }),
   z.strictObject({ action: z.literal("read"), id }),
-  z.strictObject({ action: z.literal("open"), title: TEXT, need: TEXT.optional(), owes, check: WHEN.optional(), due: WHEN.optional(), urgent, to: z.literal("group").optional() }),
+  z.strictObject({ action: z.literal("open"), title: TEXT, need: TEXT.optional(), owes, check: WHEN.optional(), due: WHEN.optional(), urgent, evidence: TEXT.optional(), to: z.literal("group").optional() }),
   z.strictObject({ action: z.literal("update"), id, title: TEXT.optional(), need: TEXT.optional(), owes, check: WHEN.optional(), due: WHEN.optional(), urgent }),
   z.strictObject({ action: z.literal("close"), id, evidence: TEXT.optional() }),
   z.strictObject({ action: z.literal("same"), id: ID }),
@@ -39,6 +39,7 @@ const REFUSED: Record<Exclude<DemandRefusal, "missing">, string> = {
   nothing: "Nothing to do: there is no change of yours to undo, or this turn was asked nothing of its own.", bad: `Not done. ${USAGE}`,
 };
 const PERSONS = "Not done: a person owes that step. It closes with evidence that is their own words, copied exactly from a message they wrote in this conversation since it opened. If the step is yours now, update owes to bot.";
+const PROMISED = "Not done: what a person will do is opened only with evidence that is their own words, copied exactly from what they wrote in this private conversation, with no \"if\" in it. If this turn only waits for them, update owes to person instead.";
 
 export interface InternalDemandsDeps {
   /** `features.singleLine`. */
@@ -81,9 +82,9 @@ export function createInternalDemandsRoutes(deps: InternalDemandsDeps) {
 
   function commandOf(call: Exclude<Call, { action: "list" | "read" }>, who: DemandAsker): DemandCommand | { error: string } {
     if (call.action === "open") {
-      const { title, need, owes, urgent, check, due, to } = call, unit = to === undefined ? undefined : view.bot(who.self!)?.unit ?? null, checkAt = when(check), dueAt = when(due === "none" ? undefined : due);
+      const { title, need, owes, urgent, check, due, evidence, to } = call, unit = to === undefined ? undefined : view.bot(who.self!)?.unit ?? null, checkAt = when(check), dueAt = when(due === "none" ? undefined : due);
       if (unit === null) return { error: "Not done: you are in no group." };
-      return { do: "create", title, ...(need === undefined ? {} : { need }), ...(owes ? { owes } : {}), ...(unit ? { unit } : {}), ...(urgent === undefined ? {} : { urgent }), ...(checkAt === undefined ? {} : { checkAt }), ...(dueAt === undefined ? {} : { dueAt }) };
+      return { do: "create", title, ...(need === undefined ? {} : { need }), ...(owes ? { owes } : {}), ...(unit ? { unit } : {}), ...(urgent === undefined ? {} : { urgent }), ...(checkAt === undefined ? {} : { checkAt }), ...(dueAt === undefined ? {} : { dueAt }), ...(evidence === undefined ? {} : { quote: evidence }) };
     }
     const id = meant(who, call.id);
     if (typeof id !== "string") return id;
@@ -148,7 +149,7 @@ export function createInternalDemandsRoutes(deps: InternalDemandsDeps) {
     if (!done.ok) {
       const owed = command.do === "close" && done.refused === "not-yours" ? life.demands.get(command.id) : undefined;
       if (done.refused === "missing") return json(res, 404, { error: MISSING });
-      return json(res, done.refused === "bad" ? 400 : 409, { error: owed?.owes === "person" ? PERSONS : REFUSED[done.refused] });
+      return json(res, done.refused === "bad" ? 400 : 409, { error: owed?.owes === "person" ? PERSONS : command.do === "create" && done.refused === "not-yours" ? PROMISED : REFUSED[done.refused] });
     }
     const { demand } = done, next = demand.nextCheckAt === null ? "" : `; looked at again ${stamp(demand.nextCheckAt)}`;
     // Privacy: no title, since it may be of another line.

@@ -16,7 +16,7 @@ import type { DemandAsker, DemandView } from "./view.ts";
 /** `version`: the one the change was decided on; another change since then refuses it. */
 interface Of { id: string; version?: number }
 export type DemandCommand =
-  | { do: "create"; title: string; need?: string; bot?: string; unit?: string; owes?: DemandOwer; dueAt?: number; checkAt?: number; urgent?: boolean }
+  | { do: "create"; title: string; need?: string; bot?: string; unit?: string; owes?: DemandOwer; dueAt?: number; checkAt?: number; urgent?: boolean; /** What the person said they will do, for a turn to open it as theirs. */ quote?: string }
   | (Of & { do: "update"; title?: string; need?: string; owes?: DemandOwer; dueAt?: number | null; checkAt?: number; urgent?: boolean })
   | (Of & { do: "assign"; to: string })
   | (Of & { do: "take" })
@@ -55,6 +55,10 @@ export interface DemandCommandsDeps {
   inherit(from: string, to: string): void;
   /** What this person wrote themselves in this conversation since then. */
   wordsOf(thread: string, person: string, since: number): readonly string[];
+  /** They said in this private conversation of theirs, in these words, that they will do it (host/commitments-host.ts). */
+  promised(thread: string, person: string, quote: string): boolean;
+  /** Tells them there what a bot noted as theirs. */
+  noted(thread: string, demand: Demand): void;
 }
 
 class Refused extends Error {
@@ -150,12 +154,14 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
     return person === null ? null : deps.lineFor({ bot, origin: "person", source: "", ref: person }).id;
   }
 
-  function create(who: DemandAsker, { title, need = "", bot, unit, owes = "bot", dueAt, checkAt, urgent = false }: DemandCommand & { do: "create" }): Demand {
+  function create(who: DemandAsker, { title, need = "", bot, unit, owes = "bot", dueAt, checkAt, urgent = false, quote = "" }: DemandCommand & { do: "create" }): Demand {
     const screen = view.atScreen(who), person = who.person ?? null, by = actorOf(who), self = who.self;
     if (who.bot !== undefined || (screen === undefined && (self === undefined || who.thread === undefined))) refuse("missing");
     const name = titled(title);
     if (unit !== undefined ? bot !== undefined || owes !== "bot" : screen !== undefined ? bot === undefined : bot !== undefined && bot !== self) refuse("bad");
     if (owes === "person" && person === null) refuse("no-person");
+    const theirs = owes === "person" && screen === undefined;
+    if (theirs && !deps.promised(who.thread!, person!, quote)) refuse("not-yours");
     let line: Pick<Line, "id" | "label"> | null = null;
     if (unit !== undefined) { if (screen !== undefined ? view.group(screen, unit) === null : view.bot(self!)?.unit !== unit && !deps.leads(self!, unit)) refuse("missing"); }
     else if (screen !== undefined) line = view.bot(bot!) && deps.uses(screen, bot!) ? deps.lineFor({ bot: bot!, origin: "person", source: "", ref: screen }) : refuse("missing");
@@ -166,6 +172,8 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
       title: name, need: said(need, DEMAND_LIMITS.need), label: clip(line?.label ?? "", DEMAND_LIMITS.label), status: line === null ? "unassigned" : owes === "bot" ? "active" : "waiting", reason: null, urgent,
       dueAt: dueAt ?? null, nextCheckAt: checkAt === undefined && screen !== undefined && line !== null && owes === "bot" ? now() : later(checkAt), asked: 0, askedAt: null, idleWakes: 0, quote: screen !== undefined ? name : "", evidence: "",
     };
+    // Their answer to being asked goes on with it, as with what they asked for.
+    if (theirs) Object.assign(input, { requester: { kind: "person", ref: person! }, quote: said(quote, DEMAND_LIMITS.quote), nextCheckAt: later(checkAt ?? dueAt) } satisfies Partial<NewDemand>);
     const made = kept(who, null, write.make(input, by));
     heardIn(who, made);
     return made;
@@ -299,6 +307,7 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
     runDemand(who: DemandAsker, command: DemandCommand): DemandResult {
       try {
         const demand = write.together(() => run(who, command));
+        if (command.do === "create" && who.self !== undefined && demand.owes === "person") deps.noted(who.thread!, demand);
         if (command.do === "cancel" || (command.do === "undo" && demand.status === "cancelled")) for (const { bot, thread } of life.onlyFor(demand.id)) if (thread !== who.thread) deps.stop(bot, thread, who.person);
         return { ok: true, demand };
       } catch (error) {

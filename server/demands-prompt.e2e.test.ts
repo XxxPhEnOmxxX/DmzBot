@@ -9,6 +9,7 @@ import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import type { DemandDetail, DemandReply, DemandRow, DemandsPage } from "../shared/demands.ts";
 import { agentsToolList } from "./drivers/agents-mcp.ts";
 import { createPeopleDirectory } from "./identity/people-directory.ts";
+import type { Message } from "./store.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
@@ -66,6 +67,7 @@ it("keeps open what the bot says is left, with its date, tells the next turn of 
   expect(first.tools).toContain("demands");
   const kept = await first.demands({ action: "update", owes: "person", need: "the sizes", check: "in 5 hours" });
   expect(kept).toMatchObject({ status: 200, text: expect.stringMatching(/waits for the person/) });
+  expect(await first.demands({ action: "open", title: "Pay", owes: "person", evidence: "I will pay" }), "words nobody said").toMatchObject({ status: 409 });
   await done();
   const [open] = await mine();
   expect(open).toMatchObject({ status: "waiting", owes: "person", need: "the sizes" });
@@ -111,3 +113,17 @@ it("tells an operator that another line has something open and no more, until th
   expect((await detail(open!.id)).need).toBe("two quotes");
   await done();
 }, 180_000);
+
+it("notes at once what they said they would do, only by their own words, with a line they can undo", async () => {
+  const turn = await say(ana, own.ana, "I will send the photo by Friday. I will pay, if I can.");
+  const open = (evidence: string) => turn.demands({ action: "open", title: "Send the photo", owes: "person", due: "in 3 days", evidence });
+  expect(await open("I will pay")).toMatchObject({ status: 409, text: expect.stringMatching(/copied exactly/) });
+  expect(await open("I will send the photo by Friday")).toMatchObject({ status: 200 });
+  const noted = async () => ((await ok(ana, "GET", `/api/threads/${own.ana}/messages`)).messages as Message[]).flatMap(({ card }) => (card?.commitment ? [card] : []));
+  const [card, ...more] = await noted();
+  expect([card, more]).toMatchObject([{ autoApplied: true, commitment: { what: "Send the photo", quote: "I will send the photo by Friday", due: expect.stringMatching(/^\d{4}-\d\d-\d\d$/) } }, []]);
+  expect((await mine()).find(({ id }) => id === card!.commitment!.demand)).toMatchObject({ status: "waiting", owes: "person" });
+  await ok(ana, "POST", `/api/threads/${own.ana}/undo`, { requestId: card!.requestId });
+  expect((await mine()).find(({ id }) => id === card!.commitment!.demand)).toBeUndefined();
+  await done();
+});

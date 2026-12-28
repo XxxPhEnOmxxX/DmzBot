@@ -335,6 +335,20 @@ describe("what a turn says of its own demand", () => {
     expect(fx.runDemand(who, { do: "same", id: fx.add("ana").id })).toEqual({ ok: false, refused: "not-yours" });
   });
 
+  it("opens as theirs what they said they would do, by their own words alone, and tells them once it is kept", () => {
+    const fx = turnOfAna(), said = "até sexta eu mando a planilha", open = (quote?: string, who = fx.who) => fx.runDemand(who, { do: "create", title: "Send the sheet", owes: "person", dueAt: 9_000, ...(quote === undefined ? {} : { quote }) });
+    fx.wrote.push(["t-ana", ANA, "Oi! Até sexta eu mando a planilha."], ["t-ana", ANA, "Se der, eu mando a foto."], ["t-ana", BOB, "Eu mando a lista"]);
+    for (const words of [undefined, "", "eu mando a foto", "Eu mando a lista", "Até sábado eu mando"]) expect([words, open(words)]).toEqual([words, { ok: false, refused: "not-yours" }]);
+    expect(fx.noted).toEqual([]);
+    const made = ok(open(said));
+    expect(made).toMatchObject({ status: "waiting", owes: "person", person: ANA, quote: said, requester: { kind: "person", ref: ANA }, dueAt: 9_000, nextCheckAt: 9_000 });
+    expect(kinds(fx, made.id)).toEqual([["opened", { kind: "bot", ref: "kiwi" }]]);
+    expect(fx.noted).toEqual([["t-ana", made.id]]);
+    ok(fx.runDemand({ person: ANA }, { do: "create", bot: "kiwi", title: "Mine", owes: "person" }));
+    ok(fx.runDemand(fx.who, { do: "create", title: "Call back" }));
+    expect(fx.noted, "what they or the bot made for itself needs no telling").toHaveLength(1);
+  });
+
   it("ends the person's step only by words that person wrote, copied exactly", () => {
     const fx = turnOfAna(), mine = fx.add("ana", { status: "waiting", owes: "person" });
     fx.wrote.push(["t-ana", ANA, "Pronto,  já mandei a planilha."]);

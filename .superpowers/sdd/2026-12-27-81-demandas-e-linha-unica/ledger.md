@@ -250,3 +250,18 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Tabela nova `demand_heard`**, só acréscimo: guarda a conversa em que as palavras foram escritas. Fica fora de `demand_runs`, que decide onde a demanda acorda, o que conta como trabalho e o que sai com a conversa.
 - **`writtenIn`** junta as duas. Usam: o despertar e o `read` (por `wordsFrom`), o título no quadro do prompt e a guarda do que sobe ao bot de recurso.
 - **Limite:** a tabela guarda qual conversa, não o que ela leu. Se a pessoa apagar essa conversa ou começar do zero nela antes de a demanda acordar, a marca se perde.
+
+### P12: compromisso e promessa (2026-12-28)
+
+- **O modelo só aponta.** A leitura em lote da memória devolve também `commitments`, na mesma chamada (até 400 bytes a mais). O servidor procura a frase de novo nas mensagens gravadas daquele turno; o texto que foi ao modelo não serve de prova.
+- **Palavra da própria pessoa** (`ownWords`, `demands/commitments.ts`): fica de fora o que foi colado em bloco, encaminhado, citado com `>`, entre aspas duplas, em bloco de código ou no nome de um anexo. Texto curto colado sem marca não dá para distinguir. A mesma regra passou a valer para a frase que fecha o passo da pessoa (P10), que antes aceitava texto encaminhado.
+- **Condição e dúvida** recusam a frase inteira: “se”, “caso” no início da oração, “talvez”, “quando der”, `if`, `unless`, `maybe`, `might`. Vale só para compromisso; a memória segue com a regra da 78. O “se” reflexivo na mesma frase também recusa: perde-se um compromisso, e não se inventa nenhum.
+- **Só na conversa privada da pessoa:** `privateTo` tem de ser quem escreveu. Conversa compartilhada, sala, contato e rotina ficam fora.
+- **A demanda herda** linha, bot e origem da demanda daquele turno (`demandsAt`, `lifecycle.ts`), com a marca de palavras não confirmadas.
+- **Quem pediu é a própria pessoa,** também pela ferramenta. Assim, quando ela responde à cobrança, o turno continua a mesma demanda.
+- **Datas:** o prazo da pessoa vence no fim do dia, e a verificação é ali. A promessa do bot desperta às 9 h do dia prometido, ou em uma hora se esse horário já passou. Sem dia, 24 h.
+- **Ferramenta:** `open` com `owes: person` exige a frase em `evidence`. Antes aceitava sem (P11). Na tela, a pessoa cria o que é dela sem frase.
+- **A linha com Desfazer** é um cartão já aplicado (`OptionCardData.commitment`) e usa `POST /api/threads/:id/undo`. Só a pessoa desfaz, enquanto a demanda estiver aberta. Peça nova na tela: só o texto do cartão. A promessa do bot não gera linha, porque nada foi anotado para a pessoa.
+- **Não duplica:** o que já foi anotado depois daquela mensagem, desfeito ou não; o passo que o bot já deixou para a pessoa com `need`; o que o bot manteve aberto ou abriu naquele turno.
+- **Limite:** a leitura em lote só existe na conversa principal da pessoa com o bot (`threadScoped`, regra anterior). Nas outras conversas dela vale só a ferramenta, e uma promessa que o bot não registrar se perde. Cobrir exigiria chamada nova, que o plano proíbe.
+- **Uma pergunta por pessoa:** a regra já existia em `escalate.ts`, só com teste de unidade. O e2e novo falha quando ela é retirada.

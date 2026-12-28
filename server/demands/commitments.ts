@@ -38,6 +38,12 @@ export function ownWords(text: string): string {
     .replace(/^[ \t]*>.*$/gm, LEFT_OUT).replace(/"[^"\n]*"|“[^”\n]*”|«[^»\n]*»/g, LEFT_OUT);
 }
 
+/** Security: whether they said it themselves, as something they will do: whole words of it, in no question, "if" or maybe. */
+export function ownStatement(text: string, quote: string): boolean {
+  const words = ownWords(text);
+  return saysLiterally(words, quote) && statedIn(words, quote, DOUBT);
+}
+
 const short = (text: string, max: number): string => clip(redactSecretsInText(text), max);
 
 export function createCommitments(deps: CommitmentsDeps) {
@@ -83,10 +89,7 @@ export function createCommitments(deps: CommitmentsDeps) {
     noticed(thread: string, turns: readonly string[], items: readonly Commitment[]): Demand[] {
       const spoken = turns.flatMap((id) => deps.turn(thread, id) ?? []);
       return items.flatMap((item) => {
-        const turn = spoken.findLast(({ said, replied }) => {
-          const words = ownWords(item.by === "person" ? said : replied);
-          return saysLiterally(words, item.quote) && statedIn(words, item.quote, DOUBT);
-        });
+        const turn = spoken.findLast(({ said, replied }) => ownStatement(item.by === "person" ? said : replied, item.quote));
         const made = turn && deps.life()?.write.together(() => accept(thread, item, turn));
         return made ? [made] : [];
       });

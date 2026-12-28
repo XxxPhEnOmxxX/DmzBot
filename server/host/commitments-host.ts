@@ -2,7 +2,7 @@
 // and the line with Undo that says what was noted as theirs.
 import type { Demand } from "../../shared/demands.ts";
 import { newId } from "../contracts.ts";
-import { type Commitments, type CommitmentsDeps, createCommitments, type SpokenTurn } from "../demands/commitments.ts";
+import { type Commitments, type CommitmentsDeps, createCommitments, ownStatement, ownWords, type SpokenTurn } from "../demands/commitments.ts";
 import { UNDO_STALE } from "../direct-apply.ts";
 import type { Commitment } from "../memory-capture.ts";
 import { serverLine } from "../server-lines.ts";
@@ -33,6 +33,10 @@ export function spokenTurn(path: readonly Message[], turnId: string): SpokenTurn
 export function createCommitmentsHost(deps: CommitmentsHostDeps) {
   const { store, life, privateTo } = deps, two = (n: number) => String(n).padStart(2, "0");
   const dayOf = (at: number): string => { const { year, month, day } = wallOf(at, deps.zone()); return `${year}-${two(month)}-${two(day)}`; };
+  const written = (thread: string, person: string, since = 0): string[] => store.messagesFor(thread).flatMap((message) => {
+    const by = message.kind === "text" && message.at >= since ? personOrigin([message]) : null;
+    return by?.kind === "person" && by.person === person && message.text ? [message.text] : [];
+  });
   function show(thread: string, { id, title, quote, dueAt }: Demand): void {
     store.appendMessage(thread, { role: "bot", kind: "options", card: {
       title: serverLine(deps.language(thread), "server.demands.noted", { what: title }), subtitle: "", options: [], requestId: newId(), answered: "allow", autoApplied: true,
@@ -52,6 +56,10 @@ export function createCommitmentsHost(deps: CommitmentsHostDeps) {
     noticed(thread: string, turns: readonly string[], items: readonly Commitment[]): void {
       try { commitments.noticed(thread, turns, items); } catch (error) { console.error(`demands: what was promised was not kept (${error instanceof Error ? error.name : "error"})`); }
     },
+    /** For a bot that notes it there and then. */
+    promised: (thread: string, person: string, quote: string): boolean => privateTo(thread) === person && written(thread, person).some((text) => ownStatement(text, quote)),
+    /** What they typed themselves in this conversation since then. */
+    wordsOf: (thread: string, person: string, since: number): string[] => written(thread, person, since).map(ownWords),
     undo(thread: string, requestId: string, person: string | null | undefined): Undone {
       const message = store.messagesFor(thread).find(({ card }) => card?.requestId === requestId), card = message?.card;
       if (!message || !card?.commitment) return { claimed: false };

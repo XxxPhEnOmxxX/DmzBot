@@ -39,6 +39,15 @@ function fixture() {
   return { host, rows, demand, set: (next: Demand | undefined) => { current = next; } };
 }
 
+it("takes as promised only what that person typed, as a statement, in their own private conversation", () => {
+  const { host, rows } = fixture();
+  rows.push(user("I will send the sheet", 1), user("I will pay, if I can", 2), user("I will call", 3, { sender: { id: RUI, name: "Rui" } }), user("> I will write", 4), bot("I will check", 5, "e1"));
+  const kept = ["I will send the sheet", "I will pay", "I will call", "I will write", "I will check"].map((words) => host.promised("t", ANA, words));
+  expect(kept).toEqual([true, false, false, false, false]);
+  expect(host.wordsOf("t", ANA, 2).map((text) => text.trim())).toEqual(["I will pay, if I can", "\uFFFC"]);
+  expect(host.promised("t", RUI, "I will call"), "a guest in Ana's conversation").toBe(false);
+});
+
 it("shows one line with what was noted, its day and their words, already applied", () => {
   const { host, rows, demand } = fixture();
   host.show("t", demand);
