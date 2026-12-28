@@ -205,7 +205,7 @@ Hoje o bot limitado a uma conta que saiu ou entrou de novo fica sem o app em sil
 
 - **Vermelho antes** (`team-apply-groups.e2e`, servidor real): o bot nascia em acesso total, fora do grupo, sem seleção de ferramentas; com `cwd` inexistente, o segundo pedido era recusado e o bot ficava assim.
 - **Ruling: tudo no `POST /api/bots`** (`settings` e `unitId`), que já aceitava os campos. Nenhuma rota mudou.
-- **Ruling: "Aceitar edições" nasce em "Pedir".** O servidor não cria bot nesse nível; o segundo pedido só sobe, e se falhar o bot fica no mais fechado.
+- **Superado pelo #949:** o servidor já cria bot em "Aceitar edições", e o comando manda o nível no único pedido. Antes: **Ruling: "Aceitar edições" nasce em "Pedir".** O servidor não cria bot nesse nível; o segundo pedido só sobe, e se falhar o bot fica no mais fechado.
 - **Ruling: o grupo entra junto,** porque o perfil de capacidades do grupo só é aplicado na criação; antes o bot do arquivo não o recebia.
 - **Não muda:** arquivo sem `approval` segue o padrão do servidor, hoje acesso total, e o arquivo não tem campo para apps nem MCP.
 
