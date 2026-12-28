@@ -13,6 +13,8 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-telegram.
 | P5 | feito: ordem, gravação, confirmação, numeração sorteada, disputa |
 | P6 | feito: texto, arquivo, ritmo, respostas; bateria comum inteira contra o falso |
 | P7 | feito: botões; seis proteções de P5 a P7 retiradas uma a uma, e os testes pegaram todas |
+| P8a | feito: conectar, convidar, convite vencido, bloquear, apagar e canal pessoal, só pelas rotas; seis proteções retiradas uma a uma, e os testes pegaram todas |
+| P8b | espera o P11 da 84 |
 
 ## Decisões e riscos
 
@@ -36,3 +38,6 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-telegram.
 - Ruling (P8): resposta cuja chegada ninguém conhece, porque o servidor morreu sem aviso, sai uma segunda vez. É a regra da 84 (“para quem espera resposta, o silêncio é pior”), e o Telegram não tem como reconhecer a repetição. Custo: uma resposta em dobro numa queda brusca bem naquele instante.
 - Resposta em dobro no e2e de queda: o motor falso responde em 0,3 s, e o servidor ainda mandava a resposta entre a ordem de morrer e a morte. O falso agora ignora o que um servidor morto ainda peça.
 - Ruling (P8): os três exemplos usam o DmzBot da pessoa. Bot da empresa e troca de bot no canal ficam para depois do P11 da 84.
+- Emenda de ordem (Chefe, 28/12): P8a, P8b, T20 da 87, P9, P10. O P8 e o modal da 87 esperavam um pelo outro. A linha do registro não vale em produção antes da conferência do disco (U3).
+- P8a: os testes são de código que já existia, então passaram sem vermelho de falta. A prova de que mordem são as mutações: convite sem prazo, bloqueio ignorado, regra do canal pessoal não conferida ao conectar, conexão recusada que ficava gravada, dois canais no mesmo bot e link do convite na resposta da rota.
+- Sobra (P8a), sem código: quem tem conta e nunca abriu a web ainda não tem o próprio DmzBot, e o convite para ela é recusado com “não há pessoa ativa com esse nome que este canal atenda”. A frase não diz o motivo. Raro, porque aceitar a conta já abre a web.
