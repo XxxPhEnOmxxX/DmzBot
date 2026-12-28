@@ -22,7 +22,7 @@ type Treatment = "same" | "trust" | "ruled" | "new" | "left";
 export const COPY_TREATMENT = {
   // What it may do.
   approvalMode: "ruled", autoApprove: "ruled", alwaysAllow: "ruled", approvalGrant: "left",
-  toolScope: "same", toolsOff: "same", toolsOn: "same", capabilityProfile: "same",
+  connections: "same", toolScope: "same", toolsOff: "same", toolsOn: "same", capabilityProfile: "same",
   composio: "same", connectorTools: "same", connectorScopes: "same", mcpServers: "same", outbound: "same", phoneApps: "same",
   browser: "same", browserProfile: "ruled", recordBrowserSteps: "same", networkAllow: "same",
   helperModel: "same", memoryEnabled: "same", memoryUpkeep: "same", memoryLearnAboutMe: "same",

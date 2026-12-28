@@ -29,6 +29,13 @@ describe("how a copy treats each field of a bot", () => {
   });
 });
 
+it("a copy is connected to what its source is, and to nothing when the source is not", () => {
+  const listed = source({ connections: ["web"] }), { record } = copiedRecord(listed, copier("all"));
+  expect(record.connections).toEqual(["web"]);
+  expect(record.connections).not.toBe(listed.connections);
+  expect(copiedRecord(source(), copier("all")).record.connections).toBeUndefined();
+});
+
 describe("the approval level of a copy", () => {
   const level = (fields: Partial<BotRecord>, who = copier("all")) => {
     const { record, closed } = copiedRecord(source(fields), who);
