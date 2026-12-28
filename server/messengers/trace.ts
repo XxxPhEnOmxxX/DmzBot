@@ -5,6 +5,11 @@ import type { MessengerDb } from "./db.ts";
 export function createTrace({ db }: Pick<MessengerDb, "db">) {
   return {
     conversationOf: (key: string): string | null => (db.prepare("SELECT conversation FROM inbox WHERE ref = ?").get(key)?.conversation as string | undefined) ?? null,
+    receivedAt: (key: string): number | null => (db.prepare("SELECT received_at AS at FROM inbox WHERE ref = ?").get(key)?.at as number | undefined) ?? null,
+    placeOf(conversation: string): { channel: string; contact: string } | null {
+      const row = db.prepare("SELECT channel, contact FROM conversations WHERE id = ? AND kind = 'direct'").get(conversation);
+      return row && typeof row.contact === "string" ? { channel: String(row.channel), contact: row.contact } : null;
+    },
     channelOf: (key: string): string | null =>
       (db.prepare("SELECT channel FROM conversations WHERE id = (SELECT conversation FROM inbox WHERE ref = ?)").get(key)?.channel as string | undefined) ?? null,
     /** The line that the bot's message `key` is. */

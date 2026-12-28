@@ -115,6 +115,6 @@ describe("what a bot finished after it passed the conversation on", () => {
     finished("The crate weighs 40 kg.");
     await wake();
     expect(delivered).toHaveLength(1);
-    expect(untold.mock.calls).toEqual([["orders"]]);
+    expect(untold.mock.calls).toEqual([["orders", "c"]]);
   });
 });

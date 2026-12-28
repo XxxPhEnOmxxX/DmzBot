@@ -23,6 +23,7 @@ function world() {
   registry.stateFacts("t-item-2", { status: "waiting", blocked: "question" });
   const reached = vi.fn((who: { person?: string }, line: string) => ({ ok: who.person === "op" || (who.person === "ana" && line !== ids.contact) }));
   const acted = vi.fn(async (_who: unknown, _line: string, _action: string, _text?: string): Promise<ActResult> => ({ ok: true, changed: true }));
+  const passed = vi.fn((_person: string, _line: unknown, _to: string, _summary?: boolean) => ({ ok: true, to: "Stock" }));
   const messages = [
     { id: "m1", at: 1, role: "user", kind: "text", text: "Where is it?" },
     { id: "m2", at: 2, role: "bot", kind: "activity", tool: { name: "Read", itemId: "i", ok: true, input: "/secret/path", output: "secret-output" } },
@@ -39,7 +40,7 @@ function world() {
     registry: () => (broken ? null : registry), bot: (id) => id === "orders", sees: (auth) => auth.kind === "session" && auth.session.id !== "bo", person: (auth) => (auth.kind === "session" ? auth.session.id : null),
     linesOf: (bot) => registry.linesOf(bot), sessionsOf: (line) => registry.sessionsOf(line.id), stateOf: (_line, thread) => { const state = registry.stateOf(thread); return queued.has(thread) ? { ...state!, status: "queued" as const, at: 1 } : state; },
     shows: (person, line) => person === "op" || (person === "ana" && (line.id === ids.ana || line.id === ids.item)), reachLine: reached,
-    act: acted, holdOf: (line) => ({ paused: line.id === ids.contact, takenBy: line.id === ids.item ? { person: "op", at: 7 } : null }), personName: (key) => (key === "op" ? "Olga" : key),
+    transfer: passed as never, mayTransfer: (person) => person === "op", act: acted, holdOf: (line) => ({ paused: line.id === ids.contact, takenBy: line.id === ids.item ? { person: "op", at: 7 } : null }), personName: (key) => (key === "op" ? "Olga" : key),
     handedOn: (_person, line) => (line.id === ids.item ? [{ bot: "Scale", room: null }, { bot: "Packer", room: "Yard" }] : []),
     nameOf: (line) => (line.origin === "person" ? "Ana" : null), notes: (line) => (line.id === ids.item ? "- Fragile" : ""),
     page: (thread, before, limit) => (thread === "t-item-2" ? { messages: messages.filter(({ id }) => !before || id < before).slice(-limit) as never, hasMore: before === undefined && limit < 3 } : { messages: [], hasMore: false }),
@@ -47,7 +48,8 @@ function world() {
   let broken = false, off = false;
   const get = (who: RequestAuth, path = "", bot = "orders") => callRoute(route, { method: "GET", path: `/api/bots/${bot}/lines${path}`, auth: who });
   const post = (who: RequestAuth, line: string, body: unknown) => callRoute(route, { method: "POST", path: `/api/bots/orders/lines/${line}/actions`, auth: who, body });
-  return { queued, registry, ids, get, post, acted, reached, messages, breakIt: () => { broken = true; }, turn: (on: boolean) => { off = !on; } };
+  const pass = (who: RequestAuth, line: string, body: unknown) => callRoute(route, { method: "POST", path: `/api/bots/orders/lines/${line}/transfer`, auth: who, body });
+  return { passed, pass, queued, registry, ids, get, post, acted, reached, messages, breakIt: () => { broken = true; }, turn: (on: boolean) => { off = !on; } };
 }
 
 it("tells whom the work of a line was handed to, and nothing of what it is", async () => {
@@ -55,6 +57,20 @@ it("tells whom the work of a line was handed to, and nothing of what it is", asy
   const { lines } = (await get(as("op"))).body as { lines: { id: string; handedOn: unknown }[] };
   expect(lines.find(({ id }) => id === ids.item)!.handedOn).toEqual([{ bot: "Scale", room: null }, { bot: "Packer", room: "Yard" }]);
   expect(lines.find(({ id }) => id === ids.contact)!.handedOn).toEqual([]);
+});
+
+it("passes a line's conversation to another bot for who may, and says why not", async () => {
+  const { pass, ids, passed } = world();
+  expect(await pass(as("op"), ids.contact, { to: "stock" })).toMatchObject({ status: 200, body: { to: "Stock" } });
+  expect(passed.mock.calls).toEqual([["op", expect.objectContaining({ id: ids.contact }), "stock", undefined]]);
+  for (const who of [as("ana"), as("bo"), as("op", true), TURN]) expect((await pass(who, ids.contact, { to: "stock" })).status).toBe(404);
+  for (const body of [{}, { to: "stock", by: "ana" }]) expect((await pass(as("op"), ids.contact, body)).status).toBe(400);
+  for (const [result, key] of [[{ ok: false, why: "no-bot", others: [] }, "transferNoBot"], [{ ok: false, why: "not-here" }, "transferNotHere"], [{ ok: false, why: "not-owner" }, "transferNotOwner"]] as const) {
+    passed.mockReturnValueOnce(result as never);
+    expect(await pass(as("op"), ids.contact, { to: "x" })).toMatchObject({ status: 409, body: { errorKey: `serverError.messengers.${key}` } });
+  }
+  passed.mockReturnValueOnce({ ok: false, why: "taken", by: "op" } as never);
+  expect(await pass(as("op"), ids.contact, { to: "x" })).toMatchObject({ status: 409, body: { errorKey: "serverError.lines.taken" } });
 });
 
 it("lists the lines who asks may see, with where each stands and no content", async () => {

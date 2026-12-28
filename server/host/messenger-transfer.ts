@@ -55,7 +55,7 @@ export interface MessengerTransferDeps {
   giveBack(threadId: string): void;
   readOutside(threadId: string): boolean;
   wake(conversation: string): void;
-  /** Throws nothing: it is done by then. */
+  /** Throws when it cannot be written. */
   record(by: PassedBy, channel: string, from: string, to: string): void;
   language: LineLanguage;
 }
@@ -108,12 +108,13 @@ export function createMessengerTransfer(deps: MessengerTransferDeps) {
     const passed = [...unread, ...deps.takeQueued(bot, thread)].map(({ key: asked, text }, at) => ({
       key: asked, what: "message", by: bot, text: person === null ? contacts.unframed(text) : text, ...(at === 0 && told !== undefined ? { summary: told } : {}), ...outside,
     } satisfies { key: string } & PassedOn));
+    // On record before it happens: what cannot be written down is not done.
+    deps.record(by, place.channel, bot, other);
     const moved = owners.move({ conversation, from: bot, to: other, by: kind, passed });
     if (moved !== "moved") return { ok: false, why: moved };
     if (person === null) contacts.handOver(place.channel, place.contact, bot, other, by);
     deps.giveBack(thread);
     deps.wake(conversation);
-    deps.record(by, place.channel, bot, other);
     return { ok: true, to: nameOf(other) ?? "" };
   }
 
@@ -129,6 +130,11 @@ export function createMessengerTransfer(deps: MessengerTransferDeps) {
   }
 
   return {
+    /** The conversation the turn there answers; null when it is of no messenger, or another bot has it. */
+    answering(threadId: string, botId: string): { conversation: string; key: string } | null {
+      const read = store.activePath(threadId).findLast((line) => line.role === "user"), key = read && !read.relayed && !read.peerAsk ? messengerKeyOf(read.sendId) : null, conversation = key === null ? null : deps.conversationOf(key);
+      return conversation !== null && owners.ownerOf(conversation) === botId ? { conversation, key: key! } : null;
+    },
     transfer: (asked: TransferAsk): Transferred => pass(asked, store.activePath(asked.thread)),
 
     /** The answer to that question, by whoever may answer the card. Null: it is no card of these. */

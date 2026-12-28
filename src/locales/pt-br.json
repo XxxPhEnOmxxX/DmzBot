@@ -8896,6 +8896,7 @@
   "activity.tool.team.checkBack": "Verificar depois",
   "activity.tool.team.eventChannel": "Canal de entrada",
   "activity.tool.team.demands": "Trabalho em aberto",
+  "activity.tool.team.messenger": "Conversa de mensageiro",
   "activity.tool.team.lineAct": "Agiu numa linha de trabalho",
   "activity.tool.team.lines": "Linhas de trabalho",
   "serverError.request.bodyTimeout": "O pedido demorou demais. Confira a conexão e tente novamente.",

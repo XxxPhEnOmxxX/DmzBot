@@ -72,7 +72,7 @@ export interface IntakeDeps {
   /** Whether a bot was let into a group, and what it reads there. Without it none was. */
   groups?: { standing(conversation: string): Standing | null };
   /** What this bot finished was told to nobody, since they asked for no more or an admin blocked them. */
-  untold?(bot: string): void;
+  untold?(bot: string, channel: string): void;
   /** These messages will not be delivered: what was fetched for them can go. Said before they are forgotten. */
   unwanted?(conversation: string, keys: readonly string[]): void;
   log?(line: string): void;
@@ -233,7 +233,7 @@ export function createIntake(deps: IntakeDeps) {
     const at = { channel, contact, owner: place.owner as string | null };
     let sender = entries[0]!.first.news.from;
     if (blocks.standing(channel, contact).admin) {
-      for (const { first: { passed } } of entries) if (passed?.what === "result") deps.untold?.(passed.by);
+      for (const { first: { passed } } of entries) if (passed?.what === "result") deps.untold?.(passed.by, channel);
       for (const entry of entries) if (!entry.gone && !entry.first.passed) await wished(conversation, at, entry);
       deps.unwanted?.(conversation, entries.flatMap(({ first }) => (first.news.is === "message" ? first.ref : [])));
       return forget(entries.flatMap((entry) => entry.rows));
@@ -246,7 +246,7 @@ export function createIntake(deps: IntakeDeps) {
       if (entry.first.passed) {
         // What it asks of the server was dealt with when it came. What a bot finished is told to nobody once they asked for no more.
         if (entry.first.passed.what === "message" || blocks.standing(channel, contact).asked === null) left.push(entry);
-        else { forget(entry.rows); deps.untold?.(entry.first.passed.by); }
+        else { forget(entry.rows); deps.untold?.(entry.first.passed.by, channel); }
         continue;
       }
       if (await wished(conversation, at, entry)) continue;

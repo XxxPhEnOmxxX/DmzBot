@@ -26,7 +26,7 @@ const owner = () => db.db.prepare("SELECT owner FROM conversations").get()!.owne
 const waiting = () => db.db.prepare("SELECT number, sealed FROM inbox WHERE sealed IS NOT NULL ORDER BY number").all().map((row) => (JSON.parse(db.open("incoming", `inbox/${row.number}`, row.sealed as Uint8Array)!.toString("utf8")) as { passed: Record<string, unknown> }).passed);
 function make(from = "sales") {
   db.db.prepare("UPDATE conversations SET owner = ?").run(from);
-  const botOf = (one: MessengerLink) => ("bot" in one.to ? one.to.bot : null), messengers = { channel: () => ({ id: "c", owner: null }) as never, linksOf: () => links, botOf, linkFor: (_c: string, bot: string) => links.find((one) => botOf(one) === bot) ?? null };
+  const botOf = (one: Pick<MessengerLink, "to">) => ("bot" in one.to ? one.to.bot : null), messengers = { channel: () => ({ id: "c", owner: null }) as never, linksOf: () => links, botOf, linkFor: (_c: string, bot: string) => links.find((one) => botOf(one) === bot) ?? null };
   const deps: MessengerTransferDeps = {
     owners: createOwners(db), conversationOf: createTrace(db).conversationOf, placeOf: () => ({ channel: "c", contact: "rui" }), messengers, nameOf: (bot) => NAMES[bot] ?? null,
     attends: createAttend({ messengers, uses: (_person, bot) => uses.includes(bot), nameOf: (bot) => NAMES[bot] ?? null }), takesStrangers: () => true,
