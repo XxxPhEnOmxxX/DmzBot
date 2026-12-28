@@ -24,6 +24,7 @@ import {
 } from "./admin-activity.ts";
 import { bindDecisionRetention, DEFAULT_DECISION_RETENTION_DAYS, type DecisionRow } from "./decision-log.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
+import { isSetupField } from "./team-backup-fields.ts";
 
 const dirs: string[] = [];
 const tempDir = () => {
@@ -269,6 +270,7 @@ it("records what a bot goes without, its profile and its exceptions", () => {
 it("records what is connected to a bot and what is taken off it", () => {
   const before = botAuditSnapshot({ id: "b", connections: ["web", "data"] }), after = botAuditSnapshot({ id: "b", connections: ["web", "browser"] });
   expect(botChangeRows({ id: "b" }, before, after)).toEqual([expect.objectContaining({ action: "bot.update", changed: ["connections"], before: { connections: ["web", "data"] }, after: { connections: ["web", "browser"] } })]);
+  expect(isSetupField("connections"), "its values are for who edits the bot").toBe(true);
 });
 
 it("records explicit tool selection and connected-app permission changes", () => {

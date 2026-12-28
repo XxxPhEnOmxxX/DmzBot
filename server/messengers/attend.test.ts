@@ -2,10 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { MessengerChannel, MessengerLink } from "../identity/messengers.ts";
 import { createAttend, type AttendDeps } from "./attend.ts";
+import { testLink } from "./testing/link.ts";
 
-const link = (id: string, bot: string | null, more: Partial<MessengerLink> = {}): MessengerLink => ({
-  id, channel: "c", to: bot === null ? { own: true } : { bot }, permissions: ["reply-direct"], strangers: false, mandate: null, mandateBy: null, default: false, idleHours: null, ...more,
-});
+const link = (id: string, bot: string | null, more: Partial<MessengerLink> = {}): MessengerLink => testLink({ id, to: bot === null ? { own: true } : { bot }, strangers: false, default: false, ...more });
 const NAMES: Record<string, string> = { orders: "Orders", press: "Prensa São João", "of-lia": "Lia's helper", "of-bo": "Bo's helper", x: "X" };
 
 /** Lia uses every bot but `closed`; the bots in `dead` no longer serve. */
