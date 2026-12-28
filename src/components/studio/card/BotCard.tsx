@@ -6,11 +6,14 @@ import { useStoreSelector } from "@/state/store-select";
 import { useBotOverview } from "../../bot-settings/useBotOverview";
 import { TryAsking } from "../../bot-panel/TryAsking";
 import type { StudioConfig } from "../open/studio-config";
+import { AloneBlock } from "./AloneBlock";
 import { CardHolder, useCard, useCardDraft } from "./card-hold";
 import { CardTop } from "./CardTop";
 import { FamiliesLine } from "./FamiliesLine";
 import { HowBlock } from "./HowBlock";
 import { MissingBlock } from "./MissingBlock";
+import { VoiceBlock } from "./VoiceBlock";
+import { WhereBlock } from "./WhereBlock";
 import { WhoBlock } from "./WhoBlock";
 
 /** Everything about one bot, on one page. What a person may not see of it is not drawn, and not asked for either. */
@@ -30,5 +33,8 @@ function Blocks({ bot, view }: { bot: Bot; view: StudioView }) {
     <MissingBlock waiting={state === "needs-you"} overview={overview} onField={(field) => { if (field === "instructions") setInstructions(true); else description.type(description.draft?.text ?? bot.description, bot.description); }} />
     <WhoBlock instructions={instructions} onInstructions={setInstructions} />
     <HowBlock />
+    <WhereBlock />
+    <AloneBlock overview={overview} />
+    <VoiceBlock />
   </div>;
 }

@@ -28,7 +28,6 @@ export function VoiceSection({
   const canChooseService = useCan("providers.manage", "bots.manage") === true && (advanced || override !== undefined);
   const provider = override?.provider ?? live?.provider;
   const liveVoicePicker = (override || live?.configured) && provider !== "fish" && provider !== "elevenlabs";
-  const fishAgentId = override?.provider === "fish" ? override.fishAgentId ?? "" : "";
 
   return (
     <div className="flex flex-col gap-4">
@@ -40,30 +39,7 @@ export function VoiceSection({
             <div className="text-[15px] font-medium text-ink">{t("voice.liveCall.title")}</div>
             <div className="mt-0.5 text-ink-secondary">{t("voice.liveCall.help")}</div>
           </div>
-          {canChooseService && <label className="flex items-center justify-between gap-2">
-            <span className="text-ink-secondary">{t("call.live.provider")}</span>
-            <Select size="sm" value={override?.provider ?? ""} onChange={(event) => {
-              const provider = event.target.value;
-              patch({ liveOverride: provider === "fish" || provider === "openai" ? { provider } : null });
-            }}>
-              <option value="">{t("voice.liveCall.workspaceProvider")}</option>
-              <option value="openai">{t("call.live.provider.openai")}</option>
-              <option value="fish">{t("call.live.provider.fish")}</option>
-            </Select>
-          </label>}
-          {canChooseService && override?.provider === "fish" && <label className="flex flex-col gap-1 text-ink-secondary">
-            {t("voice.liveCall.fishAgentId")}
-            <input key={`${bot.id}:${fishAgentId}`} defaultValue={fishAgentId} type="text" maxLength={128} pattern="[A-Za-z0-9_\-]{1,128}"
-              className="rounded-lg border border-hairline bg-inset px-3 py-2 text-ink invalid:border-danger"
-              onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur(); }}
-              onBlur={(event) => {
-                const id = event.currentTarget.value.trim();
-                event.currentTarget.value = id;
-                if (!event.currentTarget.reportValidity() || id === fishAgentId) return;
-                patch({ liveOverride: id ? { provider: "fish", fishAgentId: id } : { provider: "fish" } });
-              }} />
-            <span className="text-[12px] text-ink-tertiary">{t("voice.liveCall.fishAgentHelp")}</span>
-          </label>}
+          {canChooseService && <CallService bot={bot} patch={patch} />}
           {liveVoicePicker && <BotLiveVoiceSelect bot={bot} gemini={provider === "gemini"} onChange={(liveVoice) => patch({ liveVoice })} />}
           <div className="text-[12px] text-ink-tertiary">{t("call.live.voiceNext")}</div>
         </div>
@@ -88,4 +64,35 @@ export function VoiceSection({
       </div>
     </div>
   );
+}
+
+/** Which service takes this bot's calls, and its agent there. */
+export function CallService({ bot, patch }: { bot: Bot; patch: ReturnType<typeof useBotSettingsDerived>["patch"] }) {
+  const override = bot.liveOverride, fishAgentId = override?.provider === "fish" ? override.fishAgentId ?? "" : "";
+  return <>
+    <label className="flex items-center justify-between gap-2">
+      <span className="text-ink-secondary">{t("call.live.provider")}</span>
+      <Select size="sm" value={override?.provider ?? ""} onChange={(event) => {
+        const provider = event.target.value;
+        patch({ liveOverride: provider === "fish" || provider === "openai" ? { provider } : null });
+      }}>
+        <option value="">{t("voice.liveCall.workspaceProvider")}</option>
+        <option value="openai">{t("call.live.provider.openai")}</option>
+        <option value="fish">{t("call.live.provider.fish")}</option>
+      </Select>
+    </label>
+    {override?.provider === "fish" && <label className="flex flex-col gap-1 text-ink-secondary">
+      {t("voice.liveCall.fishAgentId")}
+      <input key={`${bot.id}:${fishAgentId}`} defaultValue={fishAgentId} type="text" maxLength={128} pattern="[A-Za-z0-9_\-]{1,128}"
+        className="rounded-lg border border-hairline bg-inset px-3 py-2 text-ink invalid:border-danger"
+        onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) event.currentTarget.blur(); }}
+        onBlur={(event) => {
+          const id = event.currentTarget.value.trim();
+          event.currentTarget.value = id;
+          if (!event.currentTarget.reportValidity() || id === fishAgentId) return;
+          patch({ liveOverride: id ? { provider: "fish", fishAgentId: id } : { provider: "fish" } });
+        }} />
+      <span className="text-[12px] text-ink-tertiary">{t("voice.liveCall.fishAgentHelp")}</span>
+    </label>}
+  </>;
 }
