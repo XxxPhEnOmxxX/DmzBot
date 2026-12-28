@@ -56,6 +56,16 @@ it("closes the connection of a channel that a deleted bot left with nobody", asy
   await host.stop();
 });
 
+it("says what each kind of messenger cannot show", async () => {
+  const host = createMessengerHost({
+    dataDir: mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({}),
+    identity: { people: { byKey: () => null }, serverName: () => "s", messengers: { judgeWith() {}, channels: () => [] }, messengerPeople: () => ({}) },
+  } as unknown as MessengerHostDeps);
+  expect(host.ways.routes).toContainEqual({ channel: "simulated", supports: { table: false, card: false, attachment: true } });
+  expect([host.ways.cameBy("messenger-forged"), host.ways.cameBy("of-the-web")]).toEqual([null, null]);
+  await host.stop();
+});
+
 it("makes a link with the address the channel's connection told of", async () => {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), channel = { id: "ch", kind: "simulated", name: "Office", on: true, owner: null, settings: {} };
   const store = openMessengers(dataDir);
