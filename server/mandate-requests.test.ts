@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { ActionAsk, MandateAnswer } from "../shared/mandate.ts";
 import type { RuntimeEvent } from "./contracts.ts";
 import { createMandateRequests } from "./mandate-requests.ts";
 
@@ -225,5 +226,36 @@ describe("Pi's question about the person's own MCP server", () => {
     expect((await send("Allow crm:list_leads?", { provider: "opencode" })).answer).toBe("deny");
     expect((await send("Allow other:list_leads?", PI)).answer).toBe("deny");
     expect(asked.map((one) => one.cls)).toEqual(["native", "native"]);
+  });
+});
+
+describe("a permission request in a turn the server woke a bot for", () => {
+  const event = (more: object = {}) => ({ type: "request.opened", requestType: "permission", requestId: "r1", threadId: "t1", turnId: "u1", tool: "Bash", summary: "ls", ...more }) as unknown as Opened;
+  const bot = { id: "b1", name: "Clive", modelSelection: { instanceId: "claude" } };
+  function woken(answer: MandateAnswer, person = false) {
+    const asked: ActionAsk[] = [], answered: unknown[] = [], said: string[] = [];
+    const requests = createMandateRequests({
+      mandates: { unattended: () => (person ? null : { override: () => undefined, woken: { opensCard: () => false, needsPerson: () => {} } }), nativeFree: () => null, ask: (action) => { asked.push(action); return answer; } },
+      settled: () => new Promise(() => {}), told: () => {}, claim: () => () => {}, generationOf: () => "g1", level: () => "ask", ownServers: () => ({}), savedToolClass: () => undefined,
+      adapter: () => ({ respondToRequest: async (_thread, _request, decision) => { answered.push(decision); return "allowed-once"; }, interruptTurn: async () => {} }), stale: () => false, release: () => {}, notRun: () => {}, decide: () => {},
+    });
+    return { requests, asked, answered, say: (line: { tool: { name: string } }) => said.push(line.tool.name) };
+  }
+
+  it("meets the bot's level and what the person saved first, and only what would open a card is asked", async () => {
+    const f = woken({ kind: "refuse", reason: "asks-first", message: "Waits for them." });
+    expect(f.requests.engineTurn("b1", "t1", "edits")).toEqual({ approvalMode: "edits", watched: true });
+    expect(f.requests.answers(event(), bot, f.say)).toBe(false);
+    expect(f.requests.inPlaceOfCard(event(), bot, f.say)).toBe(true);
+    expect(f.asked).toMatchObject([{ cls: "native", tool: "Bash", args: { command: "ls" }, opensCard: true }]);
+    await vi.waitFor(() => expect(f.answered).toEqual([{ behavior: "deny", message: "Waits for them." }]));
+  });
+
+  it("goes on with a yes, and leaves a question and a person's turn their card", async () => {
+    const f = woken({ kind: "allow" });
+    expect(f.requests.inPlaceOfCard(event(), bot, f.say)).toBe(true);
+    await vi.waitFor(() => expect(f.answered).toEqual([{ behavior: "allow" }]));
+    expect(f.requests.inPlaceOfCard(event({ requestType: "question" }), bot, f.say)).toBe(false);
+    expect(woken({ kind: "allow" }, true).requests.inPlaceOfCard(event(), bot, f.say)).toBe(false);
   });
 });
