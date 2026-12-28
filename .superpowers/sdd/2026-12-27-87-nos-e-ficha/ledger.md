@@ -316,5 +316,6 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Ruling: instruções gravam ao salvar, não a cada tecla.** O texto espera como rascunho, inclusive acima do limite. Se as instruções salvas mudaram enquanto a pessoa escrevia, o modal avisa.
 - **“O que falta”** leva também ao que espera um sim, para quem conversa com o bot.
 - **Corrigido na peça:** `PackageProvenance` pedia a biblioteca da organização a quem o servidor recusa; agora só pede quem gere o servidor.
+- **Corrigido na loja:** conferência, modelo de imagem e cache limpos no servidor saíam do quadro e continuavam na tela; a chave ficaria ligada depois de desligar. É o caso que a T6 achou nas listas, em campos que todos veem.
 - **Esc num campo aberto** segue a ordem da spec: fecha o nó, e o rascunho espera.
 - **A 390 px** o nó passa da borda no mapa da prévia. No celular a ficha é página cheia (T14).
