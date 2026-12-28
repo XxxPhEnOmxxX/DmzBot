@@ -3,17 +3,20 @@
 // with no name of anyone for who manages the bot or answers for its group.
 // GET /api/bots/<id>/lines/<line>?session=&before=&limit= → one line: its sessions, its notes and a page of messages.
 // POST /api/bots/<id>/lines/<line>/actions {action, text?, session?} → guides, pauses, resumes, cancels, takes over or gives back.
+// POST /api/bots/<id>/lines/<line>/reply {text, sendId} → what whoever took it over writes to who it is with (host/line-reply.ts).
 // POST /api/bots/<id>/lines/<line>/transfer {to, summary?} → another bot of the channel answers who writes there (host/messenger-transfer.ts).
 // Security: this is the only way an operator reaches a line that is not theirs, so it answers for itself who may
 // (work-lines/access.ts): a person's own session, never a script token or a turn. Whoever may not is told nothing is there.
-import type { LineActed, LineDetail, LineOperationView, LinesPage, LineView } from "../../shared/work-lines.ts";
+import type { LineActed, LineDetail, LineOperationView, LineOut, LineReplySent, LinesPage, LineView } from "../../shared/work-lines.ts";
 import type { OperatorKey } from "../../shared/bot-operators.ts";
 import { z } from "zod";
 
 import { boundRetentionDays } from "../decision-log.ts";
+import type { LineReply } from "../host/line-reply.ts";
 import { pageSize } from "../host/message-pages.ts";
 import type { Transferred } from "../host/messenger-transfer.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { sendIdSchema } from "../send-idempotency.ts";
 import type { Message } from "../store.ts";
 import { userError } from "../user-errors.ts";
 import type { Asker, LineAction, Reach } from "../work-lines/access.ts";
@@ -24,9 +27,11 @@ import type { SessionState } from "../work-lines/session-state.ts";
 import { lineMessage, lineView } from "../work-lines/view.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
-const LINES = /^\/api\/bots\/([\w-]{1,128})\/lines(?:\/(counts|[\w-]{1,128})(?:\/(actions|transfer))?)?$/;
+const LINES = /^\/api\/bots\/([\w-]{1,128})\/lines(?:\/(counts|[\w-]{1,128})(?:\/(actions|transfer|reply))?)?$/;
 const BODY = z.object({ action: z.enum(["guide", "pause", "resume", "cancel", "take", "return"]), text: z.string().max(20_000).optional(), session: z.string().max(128).optional() }).strict();
 const TRANSFER = z.object({ to: z.string().min(1).max(200), summary: z.boolean().optional() }).strict();
+const REPLY = z.object({ text: z.string().max(20_000), sendId: sendIdSchema }).strict();
+const NOT_SAID = { "not-taken": "serverError.lines.notTaken", "no-session": "serverError.lines.ended", conflict: "serverError.send.idReused", asked: "serverError.lines.askedForNoMore", blocked: "serverError.lines.blockedByAdmin" } as const;
 const NOT_PASSED = { "no-bot": "serverError.messengers.transferNoBot", "not-here": "serverError.messengers.transferNotHere", "not-owner": "serverError.messengers.transferNotOwner", "back-and-forth": "serverError.messengers.transferNotOwner" } as const;
 const REFUSED = { here: [409, "serverError.lines.badAction"], "no-words": [400, "serverError.lines.noWords"], "no-session": [409, "serverError.lines.noSession"], room: [409, "serverError.lines.room"] } as const;
 const DAY_MS = 24 * 60 * 60_000, WINDOW_MS = 30 * DAY_MS, EVENTS_MAX = 200;
@@ -51,6 +56,9 @@ export interface WorkLinesRouteDeps {
   /** Whether they may pass on who writes in this line: whoever could take it over. */
   mayTransfer(person: string, line: Line): boolean;
   transfer?(person: string, line: Line, to: string, summary?: boolean): Transferred;
+  reply?: LineReply;
+  /** What became of what an operator wrote to who the line is with; null for anything else. */
+  outOf?(threadId: string, message: Message): LineOut | null;
   holdOf(line: Line): { paused: boolean; takenBy: { person: string; at: number } | null };
   handedOn(person: string, line: Line, sessions: readonly LineSession[]): LineView["handedOn"];
   personName(key: string): string;
@@ -110,6 +118,17 @@ export function createWorkLinesRoutes(deps: WorkLinesRouteDeps): RouteHandler {
       if (done.ok) return json(res, 200, { to: "to" in done ? done.to : "" });
       return json(res, 409, done.why === "taken" ? userError("serverError.lines.taken", { person: deps.personName(done.by) }) : userError(NOT_PASSED[done.why]));
     }
+    const told = (thread: string, message: Message) => lineMessage(message, deps.operates(person, botId) ? deps.outOf?.(thread, message) : null);
+    if (actions === "reply") {
+      if (!deps.reply || !deps.operates(person, botId)) return missing();
+      const parsed = REPLY.safeParse(await readBody(req));
+      if (!parsed.success) return json(res, 400, userError("serverError.lines.badAction"));
+      if (!parsed.data.text.trim()) return json(res, 400, userError("serverError.lines.noReply"));
+      const said = deps.reply(person, line.id, parsed.data.text, parsed.data.sendId);
+      if (said.ok) return json(res, 200, { repeated: said.repeated, session: said.thread, message: told(said.thread, said.message) } satisfies LineReplySent);
+      if (said.why === "missing") return missing();
+      return json(res, 409, said.why === "taken" ? userError("serverError.lines.taken", { person: deps.personName(said.by) }) : userError(NOT_SAID[said.why]));
+    }
     if (actions) {
       const parsed = BODY.safeParse(await readBody(req));
       if (!parsed.success) return json(res, 400, userError("serverError.lines.badAction"));
@@ -128,7 +147,7 @@ export function createWorkLinesRoutes(deps: WorkLinesRouteDeps): RouteHandler {
     return json(res, 200, {
       line: view(line, sessions), notes: session === null ? "" : deps.notes(line, session), session,
       sessions: latest.slice(0, SESSIONS).map(({ thread, openedAt, endedAt, outcome }) => ({ thread, openedAt, endedAt, outcome, state: deps.stateOf(line, thread) })),
-      messages: page.messages.map(lineMessage), earlier: page.hasMore ? page.messages[0]?.id ?? null : null,
+      messages: page.messages.map((message) => told(session ?? "", message)), earlier: page.hasMore ? page.messages[0]?.id ?? null : null,
     } satisfies LineDetail);
   };
 }
