@@ -225,6 +225,15 @@ describe("the contacts of a channel", () => {
     expect(vi.mocked(deps.bindByHand).mock.calls).toEqual([[admin, "k-ana", lia]]);
     expect(vi.mocked(deps.forgetContact).mock.calls).toEqual([[admin, "k-ana"]]);
   });
+
+  it("are said to be blocked, freed or deleted only once they are", async () => {
+    const { call, admin, shared, wrote, deps } = fixture(), { id } = shared();
+    wrote(id, { id: "ana" });
+    for (const [method, end, done] of [["POST", "/block", deps.block], ["POST", "/unblock", deps.unblock], ["DELETE", "", deps.forgetContact]] as const) {
+      vi.mocked(done as () => Promise<void>).mockRejectedValueOnce(new Error("still working"));
+      await expect(call(admin, method, `/${id}/contacts/k-ana${end}`), method + end).rejects.toThrow("still working");
+    }
+  });
 });
 
 describe("an invitation", () => {

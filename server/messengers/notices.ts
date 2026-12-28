@@ -4,13 +4,14 @@ import type { IntakeNotice } from "./intake.ts";
 import type { OutItem } from "./outbox.ts";
 
 const LINES = {
+  stopped: "server.messengers.noMoreMessages", returned: "server.messengers.messagesAgain", chosen: "server.messengers.stopWasAnswer",
   offered: "server.messengers.codeOffered", invited: "server.messengers.inviteOpened", linked: "server.messengers.accountLinked", taken: "server.messengers.accountTaken",
   limit: "server.messengers.tooManyTries", refused: "server.messengers.nobodyAnswers", unsupported: "server.messengers.kindNotRead",
 } as const satisfies Record<IntakeNotice, ServerLineKey>;
 
 const WORK = { waits: "server.messengers.workWaits", failed: "server.messengers.turnFailed", stopped: "server.messengers.turnStopped", noFiles: "server.messengers.filesNotTaken" } as const satisfies Record<string, ServerLineKey>;
 /** Someone outside has no web to look at. */
-const TO_CONTACT = { ...WORK, failed: "server.messengers.contactTurnFailed", noFiles: "server.messengers.contactNoFiles" } as const satisfies Record<keyof typeof WORK, ServerLineKey>;
+const TO_CONTACT = { ...WORK, failed: "server.messengers.contactTurnFailed", stopped: "server.messengers.contactTurnStopped", noFiles: "server.messengers.contactNoFiles" } as const satisfies Record<keyof typeof WORK, ServerLineKey>;
 
 export interface NoticeDeps {
   enqueue(item: OutItem): string;
