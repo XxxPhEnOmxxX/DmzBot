@@ -231,6 +231,15 @@ describe("a link", () => {
     await expect(service.preview(boss, [change(3, 0)])).rejects.toMatchObject({ status: 400 });
   });
 
+  it("is made with its time, which its record keeps, and undoing takes it away", async () => {
+    const { service, boss, shared, messengers, db } = fixture(), { id } = shared();
+    const done = await service.apply(boss, [{ op: "link_bot", channel: id, revision: 1, to: { bot: "deliveries" }, idleHours: 24 }]);
+    expect(messengers.linkFor(id, "deliveries")).toMatchObject({ idleHours: 24 });
+    expect(JSON.parse(String(db.prepare("SELECT operations FROM org_changes WHERE id = ?").get(done.change)!.operations))).toMatchObject([{ op: "link_bot", idleHours: 24 }]);
+    await service.undo(boss, done.change!);
+    expect(messengers.linkFor(id, "deliveries")).toBeNull();
+  });
+
   it("asks a yes to go when its bot has conversations there", async () => {
     const { service, boss, admin, shared, messengers, owners } = fixture(), { id } = shared();
     const link = messengers.link(admin, id, 1, { bot: "deliveries" }).id, own = messengers.link(admin, id, 2, { own: true }).id;

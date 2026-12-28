@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { EVERYDAY_PERMISSIONS, PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { noteWrite } from "../request-context.ts";
 
-export const IDENTITY_SCHEMA_VERSION = 12;
+export const IDENTITY_SCHEMA_VERSION = 13;
 
 /** The schema of version 1, as the 07 shipped it. A new file is born with it and then migrated like an old one. */
 export const SCHEMA_V1 = `
@@ -479,9 +479,9 @@ INSERT INTO org_version (id, version) VALUES (1, 0);
     GROUP BY profile_id HAVING count(*) = ?`).run(...ADMINISTRATIVE_BEFORE_V5, ADMINISTRATIVE_BEFORE_V5.length);
 }
 
-/** Version 11 to 12 (2026-12-27-82): after how many hours with nothing said a conversation of a link ends. Null: the
+/** Version 12 to 13 (2026-12-27-82): after how many hours with nothing said a conversation of a link ends. Null: the
  * server's own (shared/idle-hours.ts); 0: never. */
-function migrateToV12(db: DatabaseSync): void {
+function migrateToV13(db: DatabaseSync): void {
   if (db.prepare("SELECT 1 FROM pragma_table_info('messenger_links') WHERE name = 'idle_hours'").get()) return;
   db.exec("ALTER TABLE messenger_links ADD COLUMN idle_hours INTEGER CHECK (idle_hours BETWEEN 0 AND 8760)");
 }
@@ -631,6 +631,15 @@ export function openIdentityDb(dataDir: string): DatabaseSync {
           throw new Error(`identity.db could not be upgraded to schema 12 (${file}); it stays at schema 11: ${error instanceof Error ? error.message : String(error)}`);
         }
         db.exec("PRAGMA user_version = 12");
+        at = 12;
+      }
+      if (at === 12) {
+        try {
+          migrateToV13(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 13 (${file}); it stays at schema 12: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 13");
       }
     });
     guardWrites(db);
