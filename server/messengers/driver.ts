@@ -48,16 +48,36 @@ export interface MessengerDriver {
   open(context: DriverContext): Promise<MessengerConnection>;
 }
 
-/** `in-use`: the credential is good, but another system reads the messages of the account. */
-export type RefusedBecause = "banned" | "signed-out" | "credentials" | "in-use";
-/** After `down` or `refused` a connection does nothing more: the core closes it, and opens another when it is time. */
-export type ConnectionState = { is: "off" | "connecting" | "pairing" | "on" | "down" } | { is: "refused"; why: RefusedBecause };
+/** `in-use`: the credential is good, but another system reads the messages of the account. `unpaired`: nobody took the
+ * pairing step in time, and none is made again until someone asks. */
+export type RefusedBecause = "banned" | "signed-out" | "credentials" | "in-use" | "unpaired";
+/** After `down` or `refused` a connection does nothing more: the core closes it, and opens another when it is time.
+ * `limited`: the service lets the account answer, but not start; `until` null when it does not say when that ends. It lasts
+ * until the connection says `on` again without it. */
+export type ConnectionState = { is: "off" | "connecting" | "pairing" | "down" } | { is: "on"; limited?: { until: number | null } } | { is: "refused"; why: RefusedBecause };
 /** What the person does to pair the account, good until `until`; null when there is nothing left to do. */
 export type PairingStep = { show: "qr" | "code"; value: string; until: number } | null;
+
+export interface SessionEntry {
+  /** `kind/id`. */
+  name: string;
+  value: Buffer;
+  /** The service's own id of the conversation it belongs to, and goes with. */
+  conversation?: string;
+  /** When it is deleted, whatever happens. */
+  until?: number;
+}
 
 export interface DriverContext {
   channel: MessengerRef;
   secrets: { read(name: string): Buffer | null; write(name: string, value: Buffer): void; clear(): void };
+  /** A session made of many parts. `commit` keeps the whole change or, when it throws, none of it, and what it kept is on
+   * disk once it returns; a name both removed and written ends up written. Names are as hidden as values. */
+  session: {
+    read(names: readonly string[]): Map<string, Buffer>;
+    names(kind: string): string[];
+    commit(change: { write?: readonly SessionEntry[]; remove?: readonly string[] }): void;
+  };
   /** The point up to which everything is stored. A connection writes it only after `receive` resolves. */
   cursor: { read(): string | null; write(value: string): void };
   /** What `link` needs and only an open connection learns, such as the account's public name. Kept until the credential
@@ -87,6 +107,8 @@ export type Sent =
   | { is: "sent"; id: string }
   /** A limit of the service: nothing left. */
   | { is: "later"; afterMs: number }
+  /** The connection holds it back for the sake of the account: nothing left, and nothing is wrong. */
+  | { is: "later"; afterMs: number; paced: true }
   | { is: "refused"; why: RefusedSend }
   /** It may have left. */
   | { is: "unknown" };

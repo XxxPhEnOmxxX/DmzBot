@@ -283,6 +283,139 @@ describe("a service that refuses the account", () => {
   });
 });
 
+describe("an account nobody paired in time", () => {
+  const step = () => ({ show: "qr", value: "take-this-account", until: Date.now() + MINUTE }) as const;
+
+  it("waits for someone to ask again, through a restart, with no notice and nothing left of the attempt", async () => {
+    const f = fixture({ setup: [{ name: "phone", secret: true, optional: true }] }), supervisor = f.make(), service = f.service.service("one");
+    service.askToPair(step());
+    await supervisor.connect("one", { phone: "p" });
+    await pass();
+    f.contexts[0]!.session.commit({ write: [{ name: "creds/me", value: Buffer.from("half") }] });
+    service.refuse("unpaired");
+    await pass(60 * MINUTE);
+    expect(supervisor.stateOf("one")).toEqual({ is: "refused", why: "unpaired" });
+    expect(f.told).toEqual([]);
+    expect(f.opens).toHaveLength(1);
+    expect(f.store.db.prepare("SELECT count(*) AS n FROM sessions").get()).toEqual({ n: 0 });
+    await supervisor.stop();
+    const again = f.make();
+    f.channels.delete("two");
+    again.start();
+    await pass(60 * MINUTE);
+    expect(again.stateOf("one")).toEqual({ is: "refused", why: "unpaired" });
+    expect([f.opens.length, f.told]).toEqual([1, []]);
+    service.accept();
+    await again.connect("one", {});
+    await pass();
+    expect(again.stateOf("one")).toEqual({ is: "on" });
+  });
+
+  it("is not out while someone pairs it, and is told ten minutes after it was on and fell", async () => {
+    const f = fixture(), supervisor = f.make(), service = f.service.service("one");
+    service.askToPair(step());
+    await supervisor.connect("one", {});
+    await pass(11 * MINUTE);
+    expect(supervisor.stateOf("one")).toEqual({ is: "pairing" });
+    expect(f.told).toEqual([]);
+    service.accept();
+    await pass();
+    expect(supervisor.stateOf("one")).toEqual({ is: "on" });
+    service.askToPair(step());
+    service.fall();
+    await pass(10 * MINUTE - 1);
+    expect(f.told).toEqual([]);
+    await pass(1);
+    expect(f.told, "nobody asked for this pairing").toEqual(["one down"]);
+  });
+
+  it("counts the ten minutes from when the pairing gave way to something else", async () => {
+    let context!: DriverContext;
+    const f = fixture({ open: async (given) => { context = given; return new Promise<never>((_, fail) => { given.signal.addEventListener("abort", () => fail(new Error("stopped"))); }); } }), supervisor = f.make();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await supervisor.connect("one", {});
+    await pass(5 * MINUTE);
+    context.state({ is: "pairing" });
+    await pass(20 * MINUTE);
+    context.state({ is: "connecting" });
+    await pass(10 * MINUTE - 1);
+    expect(f.told).toEqual([]);
+    await pass(1);
+    expect(f.told).toEqual(["one down"]);
+  });
+});
+
+describe("an account the service limited", () => {
+  const full = async () => {
+    const f = fixture(), supervisor = f.make();
+    supervisor.start();
+    await pass();
+    f.over.length = 0;
+    return { ...f, supervisor, one: f.service.service("one") };
+  };
+
+  it("stays on and says until when, told once and over when the limit is", async () => {
+    const f = await full(), until = Date.now() + 60 * MINUTE;
+    f.one.limit({ until });
+    f.one.limit({ until });
+    await pass(20 * MINUTE);
+    expect(f.supervisor.stateOf("one")).toEqual({ is: "on", limited: { until } });
+    expect(f.supervisor.connectionOf("one"), "it goes on answering").not.toBeNull();
+    expect([f.told, f.over, f.opens.length]).toEqual([["one limited"], [], 2]);
+    f.one.limit({ until: null });
+    await pass();
+    expect(f.supervisor.stateOf("one"), "a new end is shown, and not told again").toEqual({ is: "on", limited: { until: null } });
+    expect(f.told).toEqual(["one limited"]);
+    f.one.limit(null);
+    await pass();
+    expect(f.supervisor.stateOf("one")).toEqual({ is: "on" });
+    expect(f.over).toEqual(["one"]);
+  });
+
+  it("is not told again after a short fall, and is after a notice that took its place", async () => {
+    const f = await full();
+    f.one.limit({ until: null });
+    f.one.fall();
+    await pass(MINUTE);
+    expect(f.supervisor.stateOf("one")).toEqual({ is: "on", limited: { until: null } });
+    expect([f.told, f.over]).toEqual([["one limited"], []]);
+    f.one.askToPair({ show: "qr", value: "v", until: Date.now() + MINUTE });
+    f.one.fall();
+    await pass(11 * MINUTE);
+    f.one.accept();
+    await pass();
+    expect(f.told).toEqual(["one limited", "one down", "one limited"]);
+  });
+});
+
+describe("the session kept for a connection", () => {
+  it("is out of its reach once it is closed", async () => {
+    const f = fixture(), supervisor = f.make();
+    await supervisor.connect("one", {});
+    await pass();
+    f.contexts[0]!.session.commit({ write: [{ name: "key/1", value: Buffer.from("new") }] });
+    await supervisor.connect("one", {});
+    await pass();
+    const old = f.contexts[0]!.session, current = f.contexts[1]!.session;
+    expect(() => old.commit({ write: [{ name: "key/1", value: Buffer.from("old") }] })).toThrow(/closed/);
+    expect(() => old.read(["key/1"])).toThrow(/closed/);
+    expect(() => old.names("key")).toThrow(/closed/);
+    expect(current.read(["key/1"]).get("key/1")?.toString(), "connecting again with nothing typed keeps it").toBe("new");
+  });
+
+  it("loses what is past its time even while the channel is quiet", async () => {
+    const f = fixture(), supervisor = f.make();
+    supervisor.start();
+    await pass();
+    f.contexts[0]!.session.commit({ write: [{ name: "sent/1", value: Buffer.from("x"), until: Date.now() + 5 * MINUTE }] });
+    const left = () => f.store.db.prepare("SELECT count(*) AS n FROM sessions").get();
+    await pass(4 * MINUTE);
+    expect(left()).toEqual({ n: 1 });
+    await pass(60 * MINUTE);
+    expect(left()).toEqual({ n: 0 });
+  });
+});
+
 describe("the credential", () => {
   const setup: SetupField[] = [{ name: "token", secret: true }, { name: "account", secret: false }];
   const token = (context: DriverContext) => context.secrets.read("token")?.toString();

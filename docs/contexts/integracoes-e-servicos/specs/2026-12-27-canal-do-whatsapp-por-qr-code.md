@@ -1,6 +1,6 @@
 # Spec — Canais C3: WhatsApp via QR Code (2026-12-27-95)
 
-**Proposta em 2026-12-28, emendada no mesmo dia a pedido do Chefe.** W1 a W9 aceitas pelo Chefe como recomendadas, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1, U2, U3 e U5 esperam o usuário; U4 já vale. Código da conexão só com U1; entrada no registro de conexões só com U2.
+**Aprovada pelo Chefe em 2026-12-28, por delegação, depois das emendas pedidas.** W1 a W9 aceitas pelo Chefe como recomendadas, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1, U2, U3 e U5 esperam o usuário; U4 já vale. Código da conexão só com U1; entrada no registro de conexões só com U2.
 
 Mudança [2026-12-27-95](../../../changes/registro/2026-12-27-95.md). ADR: [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md), sem mudança. Base: a [spec da 84](2026-12-27-nucleo-do-modulo-de-canais.md), cujo contrato esta conexão cumpre, e a [spec da 94](2026-12-27-canal-do-telegram.md), que já passou pelo mesmo caminho. Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I).
 
@@ -201,7 +201,7 @@ A linha própria não abre o banco nem a chave do módulo: pede e grava a sessã
 | A2 | `RefusedBecause` ganha `unpaired` | ninguém leu o QR Code a tempo. Como queda, o supervisor geraria códigos para sempre, sem ninguém olhando | o canal para e a tela oferece “Gerar outro código”. Não avisa o administrador |
 | A3 | `ConnectionState` `on` ganha `limited`, com a data de fim | a conta está travada ou perto da cota, mas responde (Q36) | o nó mostra o estado, e o administrador é avisado uma vez |
 | A4 | `Sent` `later` ganha `paced` | espera de ritmo não é falha. Hoje cada `later` gasta uma das 6 tentativas, e uma mensagem esperando a vez seria dada como perdida | não gasta tentativa e não segura a resposta que vem atrás na mesma conversa. Depois de 24 horas de espera, falha e diz por quê |
-| A5 | Pareamento não conta como queda | o relógio de 10 minutos da 84 começa já no pareamento e pode avisar que caiu um canal que nunca esteve no ar | na abertura pedida por uma pessoa, o relógio só corre depois do primeiro `on` |
+| A5 | Pareamento não conta como queda | o relógio de 10 minutos da 84 começa já no pareamento e pode avisar que caiu um canal que nunca esteve no ar | na abertura pedida por uma pessoa, o relógio para enquanto o canal pareia e recomeça do zero quando sai do pareamento sem estar no ar. Pareamento que ninguém pediu continua contando |
 | A6 | `DriverContext.account(id)`: a conexão diz de qual conta é a sessão e recebe um caderno preso a essa conta | L11: vínculos a reconfirmar quando o número muda. Hoje o núcleo não percebe a troca, e o endereço não serve de sinal, porque no Telegram ele muda sem trocar de conta | guarda a referência da conta. Conta diferente da anterior marca os vínculos do canal como “a reconfirmar” (seção 10). O caderno sobrevive ao fim da sessão, para o ritmo não zerar, e some com o canal. Quem não chama `account` não muda em nada |
 
 O banco de canais sobe para a versão 3 uma vez só, com todas as tabelas dos seis. Nenhum acréscimo cita o WhatsApp.

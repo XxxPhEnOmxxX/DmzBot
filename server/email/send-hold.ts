@@ -22,7 +22,7 @@ export interface EmailSendHoldDeps {
   /** The conversation holds lasting changes (risk-gate.ts). */
   holds(botId: string, threadId: string): boolean;
   /** The door of a turn nobody watches (mandate-gate.ts): it decides there, and no card follows. */
-  mandate?(botId: string, threadId: string, tool: string, args: Record<string, unknown>): GateVerdict;
+  mandate?(botId: string, threadId: string, tool: string, args: Record<string, unknown>, again?: boolean): GateVerdict;
 }
 
 const size = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
@@ -48,11 +48,12 @@ export function createEmailSendHold(deps: EmailSendHoldDeps): EmailSendHold {
   const send = async ({ botId, threadId, from, input }: EmailSendRequest, assertActive: () => void, gone?: AbortSignal): ReturnType<EmailSendHold> => {
     const bot = deps.bot(botId);
     if (!bot) return { ok: false, text: "DmzBot did not send this: this bot no longer exists." };
-    const mandated = () => deps.mandate?.(botId, threadId, EMAIL_SEND_TOOL, {}) ?? null;
+    // The whole message, so a yes to one is not a yes to another.
+    const mandated = (again = false) => deps.mandate?.(botId, threadId, EMAIL_SEND_TOOL, { from, ...input }, again) ?? null;
     const first = mandated();
     if (first) {
       // Asked again right before it goes: what was taken away meanwhile still wins.
-      return first.ok ? { ok: true, dispatch() { const again = mandated(); if (again && !again.ok) throw new EmailError("refused", again.text); } } : first;
+      return first.ok ? { ok: true, dispatch() { const again = mandated(true); if (again && !again.ok) throw new EmailError("refused", again.text); } } : first;
     }
     const recipients = input.to.length + (input.cc?.length ?? 0) + (input.bcc?.length ?? 0);
     const fullAccess = deps.fullAccess(botId, threadId);

@@ -28,7 +28,7 @@ function world(more: Partial<DemandWakesDeps> = {}) {
       createTask: (_bot: string, title: string, _activate: boolean, _project: undefined, openedBy: object) => { const task = { threadId: `new-${++made}`, title, openedBy }; tasks.set(task.threadId, task); return task; },
     } as unknown as DemandWakesDeps["store"],
     conversationOf: (person) => { const thread = `main-${person}`; tasks.set(thread, { threadId: thread }); return thread; },
-    answers: () => false, reaches: () => true, readsRoom: () => true, fromMessenger: (thread) => byMessenger.has(thread), handedByMessenger: () => false,
+    answers: () => false, reaches: () => true, readsRoom: () => true, fromMessenger: (thread) => byMessenger.has(thread), handedByMessenger: () => false, automationOf: ({ origin }) => (origin.kind === "routine" ? origin.ref : undefined),
     inherit: (from, to) => { inherited.push([from, to]); }, markOutside: () => {},
     startDirect: async (...args) => { direct.push(args); args[3].began(); }, startRoom: async (...args) => { room.push(args); args[3].began(); }, ...more,
   });
@@ -108,6 +108,14 @@ describe("whose turn it is", () => {
     const marked: string[] = [], out = world({ markOutside: (thread) => { marked.push(thread); } });
     expect((await started(out, out.open(out.line("item", KEYED), { person: null, origin: { kind: "outside", source: "webhook" } })))[3]).toMatchObject({ origin: { kind: "outside", event: true } });
     expect(marked).toEqual(["t-1"]);
+  });
+
+  it("keeps that words from a messenger are behind it, whoever or whatever asked", async () => {
+    for (const origin of [{ kind: "person", source: "chat", quote: "Order shirts" }, { kind: "routine", source: "routine", ref: "r-9" }, { kind: "outside", source: "webhook" }] as NewDemand["origin"][]) for (const far of [true, false]) {
+      const fx = world(), line = fx.line("item", KEYED);
+      if (far) fx.byMessenger.add("t-1");
+      expect(((await started(fx, fx.open(line, { origin }, "t-1")))[3] as { origin: { messenger?: true } }).origin.messenger).toBe(far || undefined);
+    }
   });
 
   it("is nobody's in a room, where others write too", async () => {

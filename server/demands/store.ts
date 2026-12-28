@@ -113,7 +113,10 @@ export interface DemandStore {
   /** Both directions. */
   linksOf(id: string): DemandLink[];
   /** `run` is the Assignment this demand is worked on in, and `thread` the conversation it runs in. */
-  addRun(demand: string, run: string, thread: string): void;
+  /** `woken`: the server woke the bot with it. */
+  addRun(demand: string, run: string, thread: string, woken?: boolean): void;
+  /** The server woke the bot with this execution, not a person nor an automation. */
+  woke(run: string): boolean;
   demandsOfRun(run: string): Demand[];
   /** Oldest first. */
   runsOf(id: string): string[];
@@ -184,6 +187,12 @@ const SCHEMA = `
   ) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS demand_runs_run ON demand_runs(run_id);
   CREATE INDEX IF NOT EXISTS demand_runs_thread ON demand_runs(thread_id);
+  CREATE TABLE IF NOT EXISTS demand_wakes (
+    run_id TEXT NOT NULL,
+    demand_id TEXT NOT NULL,
+    PRIMARY KEY (run_id, demand_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS demand_wakes_demand ON demand_wakes(demand_id);
 `;
 
 type Row = Record<string, unknown>;
@@ -238,6 +247,8 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     link: db.prepare("INSERT OR IGNORE INTO demand_links (from_id, to_id, kind) VALUES (?, ?, ?)"),
     links: db.prepare("SELECT from_id, to_id, kind FROM demand_links WHERE from_id = ?1 OR to_id = ?1 ORDER BY from_id, to_id, kind"),
     addRun: db.prepare("INSERT OR IGNORE INTO demand_runs (demand_id, run_id, thread_id, at) VALUES (?, ?, ?, (SELECT count(*) FROM demand_runs WHERE demand_id = ?1))"),
+    addWake: db.prepare("INSERT OR IGNORE INTO demand_wakes (run_id, demand_id) VALUES (?, ?)"),
+    woke: db.prepare("SELECT 1 FROM demand_wakes WHERE run_id = ? LIMIT 1"),
     ofRun: db.prepare(`SELECT d.id, d.json FROM demand_runs r JOIN demands d ON d.id = r.demand_id WHERE r.run_id = ?
       ORDER BY d.created_at, d.rowid`),
     threads: db.prepare("SELECT thread_id FROM demand_runs WHERE demand_id = ? GROUP BY thread_id ORDER BY max(at) DESC"),
@@ -251,7 +262,7 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     ofLine: db.prepare("SELECT id FROM demands WHERE line = ?"),
     ofBot: db.prepare("SELECT id FROM demands WHERE owner = ?"),
     remove: ["DELETE FROM demand_events WHERE demand_id = ?1", "DELETE FROM demand_links WHERE from_id = ?1 OR to_id = ?1",
-      "DELETE FROM demand_runs WHERE demand_id = ?1", "DELETE FROM demands WHERE id = ?1"].map(sql => db.prepare(sql)),
+      "DELETE FROM demand_runs WHERE demand_id = ?1", "DELETE FROM demand_wakes WHERE demand_id = ?1", "DELETE FROM demands WHERE id = ?1"].map(sql => db.prepare(sql)),
   };
 
   const columns = (d: Demand): SQLInputValue[] => [
@@ -342,10 +353,12 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
       return (statements.links.all(id) as Row[]).map(row =>
         ({ from: String(row.from_id), to: String(row.to_id), kind: row.kind as DemandLinkKind }));
     },
-    addRun(demand, run, thread) {
+    addRun(demand, run, thread, woken = false) {
       existing(demand);
       statements.addRun.run(demand, run, thread);
+      if (woken) statements.addWake.run(run, demand);
     },
+    woke: (run) => statements.woke.get(run) !== undefined,
     demandsOfRun(run) {
       return (statements.ofRun.all(run) as Row[]).map(readDemand);
     },

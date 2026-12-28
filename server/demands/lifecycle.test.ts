@@ -345,6 +345,59 @@ describe("what is deleted", () => {
   });
 });
 
+describe("what waits for a person's yes", () => {
+  const woken = (fx: ReturnType<typeof fixture>, ids: string[]) => {
+    fx.coordinator.beginTurn({ id: "wake", address: { botId: "kiwi", threadId: "t-kiwi" }, brief: "[woken]", level: "full", origin: { kind: "user", request: "x" }, wakes: ids });
+    return "wake";
+  };
+
+  it("stays so when the turn ends, and the answer brings it back to the bot", async () => {
+    const fx = fixture();
+    await fx.end(fx.begin("Book the room"), { ok: false, text: "limit" });
+    const { id } = fx.only();
+    const turn = woken(fx, [id]);
+    fx.life().askedYes([id], "p_ana");
+    await fx.end(turn);
+    expect(fx.only()).toMatchObject({ status: "authorization", owes: "person", person: "p_ana", reason: null });
+    fx.life().authorized([id], "p_ana");
+    expect(fx.only()).toMatchObject({ status: "active", owes: "bot", nextCheckAt: fx.now(), idleWakes: 0 });
+    expect(fx.life().why(id)).toBe("authorized");
+    expect(fx.life().demands.events(id).at(-1)).toMatchObject({ kind: "authorized", by: { kind: "person", ref: "p_ana" } });
+    fx.sound();
+  });
+
+  it("is the step of every demand of the turn that the bot owes, since the turn does not say which it was for", () => {
+    const fx = fixture();
+    const [a, b] = [fx.begin("One"), fx.begin("Two", { thread: "t-2" })];
+    const [one, two] = fx.all();
+    expect(fx.life().owed([one!.id, two!.id])).toEqual([one!.id, two!.id]);
+    fx.life().askedYes([one!.id], "p_ana");
+    expect(fx.life().owed([one!.id, two!.id])).toEqual([two!.id]);
+    expect(fx.life().owed([one!.id]), "none is the bot's: it is for all of them").toEqual([one!.id]);
+    expect([a, b]).toHaveLength(2);
+  });
+
+  it("is over once the person writes there again, and an answer to what is closed changes nothing", async () => {
+    const fx = fixture();
+    const first = fx.begin("Book the room");
+    fx.life().askedYes([fx.only().id], "p_ana");
+    await fx.end(first);
+    await fx.end(fx.begin("Forget it, use the small one"));
+    expect(fx.only().status).toBe("done");
+    fx.life().authorized([fx.only().id], "p_ana");
+    expect(fx.only().status).toBe("done");
+    fx.sound();
+  });
+
+  it("waits for the person where only a card of theirs does it", async () => {
+    const fx = fixture(), turn = fx.begin("Remove the old bot");
+    fx.life().needsPerson([fx.only().id]);
+    await fx.end(turn);
+    expect(fx.only()).toMatchObject({ status: "waiting", owes: "person", reason: "question" });
+    fx.sound();
+  });
+});
+
 describe("a session someone cancelled", () => {
   it("owes nothing any more, though nothing was running in it", async () => {
     const fx = fixture();
