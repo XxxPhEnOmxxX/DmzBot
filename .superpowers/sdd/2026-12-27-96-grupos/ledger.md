@@ -168,3 +168,8 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - `messenger-asks.ts` leva o cartão com `groupRequest` só aonde `aside(thread, request)` disser (conversa direta de quem pediu, naquele canal); nunca aonde a última mensagem lida veio. Sem ela, fica na web.
 - `groupAsks.answer({ threadId, requestId, behavior, auth })` entra na lista `answerOrgCard` de `index.ts`, junto de `pageLinkTool.answer`: `trust-answers.ts` não muda. A via (web ou mensageiro) sai de `narrowedHere`.
 - `groupAsks.whose(thread, request)` dá pessoa, linha e bot: é de onde a ligação tira o canal para responder `aside`.
+
+### Confinamento da pessoa vinculada: decidido (Chefe, por delegação, 2026-12-28)
+
+- Opção (a): todo turno de grupo é confinado. Substitui o "Pendente do usuário" das respostas do Chefe, acima. Seção 5 da spec, plano (P6) e registro emendados.
+- `framed` diz ao bot para oferecer a conversa direta, com as mesmas palavras a quem quer que peça, para a oferta não dizer quem tem conta.
