@@ -69,3 +69,13 @@
 ### Na tela
 
 Servidor isolado, motor falso, Chrome, 1440 × 900, pessoa que só conversa: lista, conversa, envio e resposta seguem; o painel simples e o avançado mostram o aviso; nenhum valor no HTML e nenhum erro na página. O painel de arquivos não abre nesse servidor e foi conferido só em teste de DOM.
+
+## T4 — nó aberto, rascunho e desfazer (só lib)
+
+- **Vermelho:** os três testes falharam por falta dos módulos; depois, 23 verdes. Nenhuma tela usa isto ainda.
+- `openSize` reserva a caixa do menor zoom em que o nó abre (0,78): 360 px para nó, 440 px para a ficha, até 70% da altura do mapa. Antes de medir, 240 px.
+- `createOpenNodes` ganhou `keep(there)`: quem lê a estrutura diz quais bots ainda existem, e o nó dos outros fecha. O rascunho não é tocado.
+- `createDrafts` guarda também `base`, a versão que o servidor tinha quando a pessoa começou, para salvar depois ainda achar conflito. Só em memória.
+- `changeField` recebe também `field`: mudanças no mesmo campo esperam a vez, e por isso desfazer a primeira de duas responde “mudou depois”. Recusa devolve o motivo e o valor do servidor.
+- **Limite:** o servidor não compara ao gravar. Quem escrever entre a leitura e a gravação de um desfazer não é percebido.
+- **Fica para as telas:** os 10 segundos do “Desfazer”, a marca “Rascunho” e a confirmação ao sair da página (T5 a T7).
