@@ -139,3 +139,13 @@ O driver do Codex já sabe tirar o terminal e a web de um turno. **Nenhum bot no
 - **Formato final do campo, para quem somar outro corte:** ids (`files`, `web`, `subagents`).
 
 **A prova real precisa mostrar**, num turno comum com o terminal fora: usa uma ferramenta do DmzBot e um servidor MCP; responde; não abre cartão; não executa comando nem altera arquivo. E mais dois pontos que o servidor falso não prova: a busca some mesmo com `web_search="disabled"`, e **religar o terminal numa conversa que começou sem ele o traz de volta**. A conversa nasce com `environments: []`, e o turno religado não diz ambiente nenhum.
+
+## T6 — Vale no turno seguinte (2026-12-28)
+
+O que se liga ou desliga **no bot** vale no turno seguinte de cada conversa. O que muda **no perfil** continua a esperar conversa nova, sessão nova ou uma hora. Adiantada em relação à T4, porque cabe inteira fora de `server/index.ts`.
+
+- **As condições do Chefe:** três conversas abertas, uma mudança, e nenhum pedido ao motor até alguém escrever; quem recebe a mensagem relê, e só ela. O cartão de capacidades já diz “Essa mensagem pode demorar alguns segundos a mais”; o cartão de pedido e a prévia são da T10 e da T7.
+- **Ruling: trocar o perfil do bot conta como perfil, não como bot.** Já era assim, e a tela diz “em conversas novas”. Uma exceção ao perfil (`toolsOn`) é do bot e vale na hora. Custo se errado: quem troca o perfil espera até uma hora na conversa aberta.
+- **Três mudanças entre dois turnos dão um só início de motor**, com a mesma conversa retomada. Isso vale com a CLI do Claude a partir da 2.1.267. Antes dela, o driver recomeça a sessão e reenvia a conversa, como já fazia ao desligar a memória.
+- **Risco, sem código:** o aquecimento do cache pode ainda fazer um pedido com o recorte antigo entre a mudança e o turno seguinte, e esse cache não será usado. Já era assim com a memória. A mudança é rara, então não mexi.
+- **Falta para a T4:** a parte das conexões entra em `forTurn` do lado do bot, junto de `capabilitiesOff(bot)`.

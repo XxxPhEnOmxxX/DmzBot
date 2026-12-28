@@ -1,5 +1,5 @@
-// A new conversation's engine is started ahead from the bot's last launch. When that launch was an open conversation's,
-// made before the person turned something off, it is not a new conversation's: nothing starts until a launch has its list.
+// A new conversation's engine is started ahead from the bot's last launch. When that launch was made before the person
+// turned something off, it is not a new conversation's: nothing starts until a launch has its list.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,7 +20,8 @@ const api = async (method: string, path: string, body: unknown = {}): Promise<an
 };
 
 beforeAll(async () => {
-  server = await startIdentityServer({ DMZ_SESSION_IDLE_MS: "60000", DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_READY: readyFile, FAKE_CLAUDE_MCP_RECONNECT: join(dir, "relists.jsonl"), FAKE_CLAUDE_STARTUP_MS: "300" });
+  // The first that reads a changed prompt in a conversation it resumes; one before it starts a session over with what was said.
+  server = await startIdentityServer({ DMZ_SESSION_IDLE_MS: "60000", FAKE_CLAUDE_VERSION: "2.1.267", DMZ_ENGINE_PRESTART: "unmetered", FAKE_CLAUDE_LAUNCHES: launchesFile, FAKE_CLAUDE_READY: readyFile, FAKE_CLAUDE_MCP_RECONNECT: join(dir, "relists.jsonl"), FAKE_CLAUDE_STARTUP_MS: "300" });
   owner = server.ownerCookie();
 }, 120_000);
 afterAll(async () => { await server?.stop(); rmSync(dir, { recursive: true, force: true }); });
@@ -58,11 +59,13 @@ it("starts a new conversation ahead only from a launch with the same capabilitie
   await startsOneAhead("the same list starts ahead");
 
   await api("PATCH", `/api/bots/${bot.id}`, { toolsOff: ["pages", "files"] });
+  await startsNothing("the last launch still has them");
+  const session = launches().map(({ argv }) => argv[argv.indexOf("--session-id") + 1]!), known = launches().length;
   await say(open, "second");
-  const cold = await startsNothing("the open conversation's launch still has them");
-
-  await say(cold, "third");
-  await startsOneAhead("that first cold start left a launch with the new list, Claude's own tools included");
+  const second = launches()[known]!.argv;
+  expect(session, "the same conversation goes on, with all that was said").toContain(second[second.indexOf("--resume") + 1]);
+  expect(second.indexOf("--resume")).toBeGreaterThan(0);
+  await startsOneAhead("the open conversation's next turn left a launch with the new list, Claude's own tools included");
 
   await api("PATCH", `/api/bots/${bot.id}`, { toolsOff: [], capabilityProfile: "chief" });
   const profiled = await startsNothing("the last launch has another list than the profile");
