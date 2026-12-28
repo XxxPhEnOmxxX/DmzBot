@@ -433,3 +433,5 @@ Chrome 153 contra dois servidores isolados com motor falso, chave da linha únic
 - **`headless-chrome.ts`** passa `--no-sandbox` quando `DMZ_BROWSER_SANDBOX=0`, como o `app-frame-shell` já fazia. Sem isso `studio-ui` e `new-group-chat` não subiam na VM.
 - **O mínimo por entrega de tela** está em `docs/verification/README.md`, seção “Screen tests”.
 - **Fora:** sem a variável, o pulo continua como antes.
+- **Segundo gate, sobre a #1056: dois vermelhos, nenhum de produto.** `control-dmz-ui` clicava na busca enquanto a lista ainda abria: medido, o botão anda 131 px em cerca de 150 ms, e no CI, mais rápido que a VM, o clique se perdia. `OPEN_BOT_LIST` agora só responde com a lista parada. `web-app-ui` esperava a conversa, e no celular o app abre na lista por equipe: o roteiro toca no bot.
+- **`web-app-ui` provado sem o build da web:** uma cópia temporária do teste, com o app servido pelo Vite, passou inteira, áreas seguras incluídas. Com o `dist` de verdade, só no gate.
