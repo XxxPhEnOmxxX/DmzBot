@@ -162,10 +162,12 @@ it.each(["finish", "fail"] as const)("tells a delegating bot that the automation
       .find((message: any) => message.roomRequest?.id === requestId && message.roomRequest.phase === "result")?.tool;
     await expect.poll(reported, { timeout: 20_000 }).toBeTruthy();
     if (ending === "finish") {
-      expect(await reported()).toMatchObject({ name: "Delegated Peer replied", ok: true });
-      expect(String((await reported())!.output).startsWith(note)).toBe(true);
-      await expect.poll(() => handoff()?.status, { timeout: 20_000 }).toBe("completed");
-      expect(handoff()!.result.startsWith(note)).toBe(true);
+      // The turn ended well, and the work still comes back as failed: a part of it did not run (2026-12-28-08).
+      const why = "Not all of it was done: Bash was refused, because this work is not authorised for it. What it answered: ";
+      expect(await reported()).toMatchObject({ ok: false });
+      expect((await reported())!.name.startsWith(`Delegated Peer — failed: ${why}`)).toBe(true);
+      await expect.poll(() => handoff()?.status, { timeout: 20_000 }).toBe("failed");
+      expect(handoff()!.result.startsWith(`${why}${note}`)).toBe(true);
     } else {
       expect(await reported()).toMatchObject({ ok: false });
       expect((await reported())!.name).toBe("Delegated Peer — failed: Fixture turn failed. Before it stopped it made 1 tool call: Bash ×1.");

@@ -56,7 +56,7 @@ O resumo, numa frase.
 - **Citação:** “palavras literais do usuário”.
 ```
 
-O `Registro` leva o link do PR e, em feature e remoção, os da spec e do plano. O plano curto e as decisões da mudança ficam no mesmo arquivo. O id vai sem slug no nome para que dois PRs com o mesmo id conflitem em vez de passar. O job `static` confere campos, estados, links e âncoras (`scripts/changes.test.ts`).
+O `Registro` leva o link do PR e, em feature e remoção, os da spec e do plano. O plano curto e as decisões da mudança ficam no mesmo arquivo. O id vai sem slug no nome para que dois PRs com o mesmo id conflitem em vez de passar. O job `static` confere campos, estados, links, âncoras, roadmap e ledgers (`scripts/changes.test.ts`); na máquina, `bash .harness/check-context.sh`. Mudança que toca a interface diz também o nível de [impacto visual](../../.harness/design/classification.md) e o padrão que a cobre.
 
 **Transição.** As mudanças com id até 2026-12-21 que já tinham linha na tabela do [`README.md`](README.md) e entrada no [`decisions.md`](decisions.md) podem terminar no formato antigo; entre elas ainda pode haver conflito de texto. Mudança com id a partir de 2026-12-22 e decisão com essa data ou posterior só entram no formato novo, e o `static` recusa o contrário.
 
@@ -104,13 +104,13 @@ Enquanto valer [decisions.md#windows-fora-do-ci](decisions.md#windows-fora-do-ci
 
 ## Ledger
 
-Em feature e remoção, o ledger (`.superpowers/sdd/<id>-<slug>/ledger.md`) abre com os links da spec, do plano e do grilling e com uma linha de estado no GitHub:
+Em feature e remoção, o ledger (`.superpowers/sdd/<id>-<slug>/ledger.md`) abre com os oito campos do [modelo](../contexts/_templates/ledger.md), obrigatórios em mudança com id a partir de 2026-12-29 ([ADR 0039](../architecture/decisions/0039-dev-workflow-1-4-2.md)), com os links da spec, do plano e do grilling e com uma linha de estado no GitHub:
 
 ```markdown
 Branch: `dev/<id>-<slug>` · PR: [#<n>](<url do PR>) · CI: [execução <id>](<url>) <verde | vermelho: jobs> em <commit>
 ```
 
-A tabela segue igual: tarefa, commit e o teste que falhou primeiro. Ao fim de cada tarefa, atualize a linha de estado com a última execução. Correção e ajuste não têm ledger: o PR é o registro, e o registro de mudanças leva o link do PR.
+A tabela segue igual: tarefa, commit e o teste que falhou primeiro. Ao fim de cada tarefa, atualize a linha de estado com a última execução. Correção e ajuste não têm ledger: o PR é o registro, e o registro de mudanças leva o link do PR. Se param ou mudam de mãos no meio, levam o bloco dos oito campos como checkpoint, conforme a [retomada](../../.harness/retomada.md).
 
 ## Handoff entre sessões
 
@@ -120,7 +120,7 @@ Uma sessão que para no meio da mudança deixa tudo no GitHub e no repositório,
 - o ledger com a última tarefa concluída, a próxima e a linha de estado do CI;
 - o corpo do PR com a lista de tarefas marcada até onde chegou.
 
-Quem retoma lê, nesta ordem: o registro de mudanças, o ledger, `gh pr view <n>` e `gh pr checks <n>`. Com o PR aberto, liga o Auto-fix na sessão nova. Um worktree novo da mesma branch sai de `git fetch origin dev/<id>-<slug>`; a branch publicada é a referência, não a cópia local de outra sessão.
+Quem retoma segue a [retomada](../../.harness/retomada.md) e lê, nesta ordem: o registro de mudanças, o ledger, `gh pr view <n>` e `gh pr checks <n>`. Com o PR aberto, liga o Auto-fix na sessão nova. Um worktree novo da mesma branch sai de `git fetch origin dev/<id>-<slug>`; a branch publicada é a referência, não a cópia local de outra sessão.
 
 ## Custo do Actions
 
