@@ -12,7 +12,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 | P3 | feito nesta branch, antes do P1: testes vermelhos antes; doze proteções retiradas, todas pegas (uma só depois de o teste ganhar a virada do dia) |
 | P4 | feito nesta branch: vermelho antes; 23 proteções retiradas uma a uma, todas pegas (duas só depois de o teste melhorar: telefone apagado na recusa do código e nada gravado antes de parear) |
 | P5a, receber | feito nesta branch: testes vermelhos antes; 17 proteções retiradas uma a uma, todas pegas |
-| P5b, contato por telefone por dia | a fazer; o Chefe aceitou a divisão em 2026-12-28 |
+| P5b, contato por telefone por dia | conexão e recusa de vínculo feitas, 7 proteções retiradas e pegas; falta a junção no núcleo, que espera a versão 7 do `messengers.db` na main (a 8 é desta mudança) |
 | P6 em diante | a fazer |
 
 ## Decisões e riscos
@@ -87,3 +87,8 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 - Ruling (P5a): mensagem de grupo não é aberta; o grupo é dito uma vez por abertura, como `joined`, e fica pendente. O resto é da 96.
 - Ruling (P5a): a entrada do diário e o segredo levam a conversa do contrato (conta mais LID), para sumirem com ela.
 - A prova de queda passou ao caminho inteiro: conexão, diário e entrada do núcleo, até o bot. Na versão curta, 2 mortes por linha, sustentou. As 80 mortes nesse caminho ainda não rodaram.
+- Ruling (P5b, Chefe): contato do dia não vincula, como a W6 já dizia; a condição de vínculo até o fim do dia caiu. `Sender.passing` marca quem o serviço não disse quem é, e a recusa fica em `identity/messenger-people.ts`.
+- Achado (P5b): uma thread do Node não acompanha a troca de `TZ` do processo principal (medido). O dia é calculado sempre no servidor, em `onDay`; na linha, a conversa apagada deixaria sobras depois de uma troca de fuso.
+- Ruling (P5b): apagar ou editar depois da meia-noite uma mensagem de antes, por quem só tem telefone, cai na conversa do novo dia e não altera a anterior. Custo se errado: a edição tardia de um desconhecido não chega.
+- Ruling (P5b): o “pare” continua valendo pelo telefone (97), também para quem herda o número. É o lado fechado, e “volte” o desfaz.
+- Para o P6: não enviar a uma conversa só de telefone cujo dia já passou, porque o número pode ser de outra pessoa.
