@@ -260,7 +260,7 @@ O histórico guarda ids e nomes de campo. Palavra, instrução e nome de grupo n
 | Onde | O quê |
 | --- | --- |
 | `identity.db` | `messenger_triggers` (id, ligação, tipo, nome, quem, instrução, palavras, responsável, ligado, motivo da pausa, revisão, datas) e `messenger_trigger_groups` (gatilho, grupo). Some com a ligação, com o canal ou com o bot |
-| `messengers.db` | `trigger_events`: o que espera, com texto selado e marca embaralhada; `trigger_outages`: queda aberta de cada canal |
+| `messengers.db` | `trigger_events`: o que espera, com texto selado e marca embaralhada; `trigger_overflow`: quantos passaram de 100, sem texto; `trigger_outages`: queda aberta de cada canal |
 | `mandates.json` | o mandato, pelo id do gatilho, como nas outras automações |
 | `event-channels.db` | nada muda |
 

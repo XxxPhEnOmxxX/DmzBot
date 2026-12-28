@@ -176,7 +176,7 @@ Quem entra em segundo renumera. P2 e P3 conferem de novo e avisam o Chefe.
 ### P9 — Falar no grupo
 
 - **Espera:** P6 (portas e marcas) e P11 (fala por iniciativa) da 96 na `main`.
-- **Arquivos:** novo `server/host/messenger-trigger-speech.ts` e teste; `server/host/internal-turn-gate.ts`; a ferramenta de mensageiro que a 97 criou.
+- **Arquivos:** novo `server/host/messenger-trigger-speech.ts` e teste; `server/host/internal-turn-gate.ts`, `server/routes/internal-messenger.ts` e `server/drivers/agents-messenger-tool.ts`, que ganham a ação de falar no grupo do gatilho.
 - **Produz:** `createTurnReach()` com `used(turn, route, call?)` e `onlyGroup(turn): boolean`; `say(turn, text): { ok: true } | { ok: false; why: "mode" | "quiet" | "mandate" | "limit" | "saw-more" | "unknown" }`. O grupo sai do registro do servidor, nunca do pedido.
 - **Como:** `onlyGroup` usa `GROUP_ROUTES` e `mayInGroup` da 96. É falso se o turno usou rota fechada ou conexão não marcada “ler e agir”, se o mandato libera comandos, ou se o motor tem ferramenta própria ligada no turno. O registro fica em memória; reiniciou, é falso.
 - **Teste vermelho:** com tudo certo, uma mensagem sai, pela fila de sempre e contada no teto da 96; cada regra quebrada sozinha recusa com o motivo; ler conexão não marcada e depois pedir para falar, recusa; chamada feita por trabalho repassado conta como do turno que repassou; conexão pessoal com nome igual ao da marcada, recusa; id de grupo mandado pelo modelo, recusado; duas falas ao mesmo tempo na última vaga, sai uma; grupo mudou para Acompanha entre o pedido e a saída, não sai.
@@ -229,7 +229,7 @@ Quem entra em segundo renumera. P2 e P3 conferem de novo e avisam o Chefe.
 
 - **Arquivos:** novos `server/studio/event-channels.ts`, `server/event-channels/routes-to.ts` e testes; `server/studio/automations.ts`, de onde sai a parte do canal; `server/host/studio-host.ts`.
 - **Produz:**
-  - `routesTo(flow: FlowDocument): Record<string, FlowCondition[] | "all">`, por vaga, seguindo as ligações do fluxo do passo “decidir” ao de acordar;
+  - `routesTo(flow: FlowDocument): Record<string, Rule[][] | "all">`, com as regras (`when`) de `registry/nodes/decide.ts`, por vaga, seguindo as ligações do fluxo do passo “decidir” ao de acordar;
   - `readEventChannels(viewer, deps, present)`, com nó, linhas `event-channel` por vaga e destino, e itens `event-filter` (dono: a linha), `event-address`, `event-secret` (`kept` ou `missing`) e `event-mandate` (dono: o nó).
 - **Consome:** `views.sees`, `views.mayChange`, `views.view` e a leitura do mandato. A regra atual de esconder o canal com bot fora da vista não muda.
 - **Teste vermelho:** `routesTo` com um caso, vários para a mesma vaga, “senão”, dois decidir em sequência, destino escolhido por valor e fluxo sem decidir (“all”); cada fluxo de exemplo do repositório passa sem lançar; vaga vazia não gera linha; segredo e endereço com segredo plantados ausentes da resposta inteira, para o administrador também; quem vê e não muda não recebe `event-secret` nem `event-mandate`; quem não vê, nada; falha ao ler um canal não esconde os outros e aparece em `unavailable`; os testes atuais de `automations.test.ts` passam, movidos.
