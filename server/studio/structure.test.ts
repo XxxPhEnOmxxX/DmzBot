@@ -131,6 +131,17 @@ describe("what the reader may do", () => {
     expect(canOf(view, "bot:a", "move_bot")).toEqual({ op: "move_bot", allowed: false, reason: "manages-bot" });
   });
 
+  it("says who manages a bot, which editing it does not give, nor answering for the group of someone's own", () => {
+    const bots = [bot("a", { unitId: "ops", visibility: { people: [LIA] }, access: { everyone: "none", people: { [LIA]: "edit" } } } as never), bot("own", { unitId: "ops", defaultBot: { person: LIA } })];
+    const says = (more: Partial<Parameters<typeof readAs>[1]> = {}) => ["bot:a", "bot:own"].map((node) => canOf(readAs(LIA, { bots, units: [unit("ops")], ...more }), node, "manage_bot"));
+    const yes = { op: "manage_bot", allowed: true }, no = { op: "manage_bot", allowed: false, reason: "manages-bot" };
+    expect(canOf(readAs(LIA, { bots, units: [unit("ops")] }), "bot:a", "set_bot_servers")).toEqual({ op: "set_bot_servers", allowed: true });
+    expect(says()).toEqual([no, no]);
+    readBotResponsibilityWith((id) => bots.find((one) => one.id === id), (person) => person === LIA);
+    expect(says()).toEqual([yes, no]);
+    expect(says({ permissions: ["bots.manage"] })).toEqual([yes, yes]);
+  });
+
   it("says which places may receive a bot: a group for who manages it, and the company for who manages every bot", () => {
     const units = [unit("ops", { manages: true }), unit("tax")];
     const receives = (view: ReturnType<typeof readStructure>) => ["company", "unit:ops", "unit:tax"].map((node) => canOf(view, node, "receive_bot"));
