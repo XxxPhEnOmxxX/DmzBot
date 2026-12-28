@@ -53,6 +53,7 @@ O ciclo de vida entre bots (`runtime.db`) já registra cada **execução**: um t
 | linha de origem | a linha por onde o trabalho entrou (item, contato, grupo ou nenhuma), herdada pelo que for repassado e nunca alterada; as proteções dessa linha valem também no turno despertado |
 | quem deve o passo | `bot`, `person` ou `outside` (R3 Q2) |
 | título e “o que falta” | até 120 e 400 caracteres; conteúdo da chave |
+| nota | o “o que falta” inteiro, até 3.200 caracteres, quando não cabe em 400; dito ao bot ao despertar, fora das telas; conteúdo da chave |
 | tipo | rótulo curto, vindo da configuração do processo, como na 82 (R4 Q6) |
 | estado e motivo | seção 2 |
 | prazo e urgência | prazo opcional; normal ou urgente (R5 Q5) |

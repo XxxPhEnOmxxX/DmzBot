@@ -36,7 +36,7 @@ const raised = ({ bot, cause, count }: DemandRaised, label: string): string =>
 
 function line({ demand: d, why, answers = [], told = [] }: Woken): string {
   return `- ${[
-    `${d.id}: ${said(d.title)}`, standing(d), ...(d.raised ? [raised(d.raised, d.label)] : []), ...(d.need ? [`missing: ${said(d.need)}`] : []),
+    `${d.id}: ${said(d.title)}`, standing(d), ...(d.raised ? [raised(d.raised, d.label)] : []), ...(d.need ? [`missing: ${said(d.note ?? d.need)}`] : []),
     ...(d.reason === "question" ? [`asked ${d.asked === 1 ? "once" : `${d.asked} times`}, no answer noted`] : []),
     ...(d.answer ? [`${d.answer.by === "operator" ? "whoever operates you" : "the person"} answered: ${said(d.answer.text)}`] : []),
     ...(d.reason === "failure" ? ["the last try failed"] : []), ...(d.urgent ? ["urgent"] : []),
