@@ -180,7 +180,8 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 - **Ruling: a lembrança é do servidor.** `rememberedScopes`, em `store.patchBot`, a lê do bot gravado e ignora a do pedido; a única exceção é o bot que tinha todos os apps, que volta a leitura e escrita.
 - **Ruling: a única conta conectada vira limite**, para uma conta ligada depois não chegar ao bot sem escolha. Custo: entrar de novo troca o id da conta, e o bot limitado fica sem ela até alguém escolher outra vez. Já era assim para todo bot limitado por conta.
 - **Ruling: conta de cada pessoa não vira limite** (`companyAccounts`): o bot a usa só com a própria pessoa.
-- **Ruling: desbloquear pelo Studio um app sem lembrança** passa de leitura e escrita para só leitura, em todas as contas, e o sim diz isso. O Studio ainda não pergunta as contas: entra com a tela (T9).
+- **Ruling: desbloquear pelo Studio um app sem lembrança** passa de leitura e escrita para só leitura, em todas as contas, e o sim diz isso. O Studio ainda não pergunta as contas: entra com a tela (T6).
+- **Ruling: quem herda não lembra, quem copia lembra.** O bot que um líder cria não recebe a lembrança dele (`inherited-apps.ts`); a cópia de bot leva a da origem, como leva os outros limites.
 - **Vermelho antes:** `bot-config-parity.e2e` em servidor real: Gmail só leitura e uma conta voltava "write" e sem limite.
 - **Na tela:** Chrome, Composio falso. GitHub (uma conta) ligou só leitura nela; Slack (duas) não gravou nada até a escolha; desligar e ligar devolveu os dois.
 
