@@ -42,7 +42,9 @@ export const WITHHELD = "withheld";
 export const isStructure = (kind: string): boolean => kind !== ITEM && kind !== FAMILY && kind !== WITHHELD;
 
 const keyUnder = (parent: string, id: string) => `${parent}/${id.replace(/[%/]/g, encodeURIComponent)}`;
-const familyId = (holder: string, family: string) => `${FAMILY}:${holder}:${family}`;
+export const familyId = (holder: string, family: string) => `${FAMILY}:${holder}:${family}`;
+
+export const familyKey = (parent: string, holder: string, family: string) => keyUnder(parent, familyId(holder, family));
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);

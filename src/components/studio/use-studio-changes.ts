@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { StudioPreview } from "../../../shared/studio";
 import { t } from "@/lib/i18n";
-import { applyChange, operationOf, previewChange, undoChange, type StudioOperation } from "@/lib/studio/change-api";
+import { applyChange, operationOf, previewChange, undoChange, type ItemOperation, type StudioOperation } from "@/lib/studio/change-api";
 import type { Drop } from "@/lib/studio/drag";
 import type { LocaleKey } from "@/locales";
 
@@ -11,11 +11,13 @@ const REASONS: Readonly<Record<string, LocaleKey>> = {
 /** Why something may not be done, from the code that came with it. */
 export const reasonText = (code: string | undefined): string => t(code !== undefined && Object.hasOwn(REASONS, code) ? REASONS[code]! : "studio.why.other");
 
-/** A move that waits for a yes. */
+/** A change that waits for a yes. */
 export interface Asking {
-  /** The node, and the unit it would go to: node ids. */
+  /** What it is about, by its id; and, of a move, the unit it would go to. */
   node: string;
   unit: string | null;
+  /** Of an item: whether the bot gets it back, and not that it goes without it. */
+  gives?: boolean;
   /** Null while it is being asked for. */
   preview: StudioPreview | null;
   /** Why it has to be looked at again, or why it did not work. */
@@ -53,6 +55,16 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
     try { await work(); } finally { busy.current = false; }
   }, []);
 
+  const ask = useCallback((operation: StudioOperation, about: Pick<Asking, "node" | "unit" | "gives">) => {
+    const mine = question.current = { operation, release: latest.current.hold() };
+    setAsking({ ...about, preview: null, sending: false });
+    void previewChange(operation).then((answer) => {
+      if (question.current !== mine) return;
+      if (answer.ok) setAsking({ ...about, preview: answer.data, sending: false });
+      else { close(); say(answer.message, { node: about.node, failed: true }); }
+    });
+  }, [close, say]);
+
   const drop = useCallback((node: string, to: Drop) => {
     if (busy.current) return;
     close();
@@ -67,14 +79,26 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
       });
       return;
     }
+    ask(operation, { node, unit: to.unit });
+  }, [ask, close, once, say]);
+
+  /** The switch of an item. Leaving it out holds at once, unless the server asks for a yes; taking it back is shown first.
+   * `text` says that it was left out. */
+  const change = useCallback((operation: ItemOperation, { node, text }: { node: string; text: string }) => {
+    if (busy.current) return;
+    close();
+    setNotice(null);
+    if ("blocked" in operation && !operation.blocked) { ask(operation, { node, unit: null, gives: true }); return; }
     const mine = question.current = { operation, release: latest.current.hold() };
-    setAsking({ node, unit: to.unit, preview: null, sending: false });
-    void previewChange(operation).then((answer) => {
+    void once(async () => {
+      const answer = await applyChange(operation);
       if (question.current !== mine) return;
-      if (answer.ok) setAsking({ node, unit: to.unit, preview: answer.data, sending: false });
-      else { close(); say(answer.message, { node, failed: true }); }
+      if (!answer.ok && answer.preview) { setAsking({ node, unit: null, preview: answer.preview, sending: false }); return; }
+      close();
+      if (!answer.ok) say(answer.message, { node, failed: true });
+      else say(text, { node, ...(answer.data.undoable && answer.data.change !== null && { change: answer.data.change }) });
     });
-  }, [close, once, say]);
+  }, [ask, close, once, say]);
 
   const apply = useCallback(() => {
     const mine = question.current, shown = latest.current.asking;
@@ -107,5 +131,5 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
   }, [once, say]);
   const dismiss = useCallback(() => setNotice(null), []);
 
-  return useMemo(() => ({ asking, notice, drop, apply, cancel, undo, dismiss }), [asking, notice, drop, apply, cancel, undo, dismiss]);
+  return useMemo(() => ({ asking, notice, drop, change, apply, cancel, undo, dismiss }), [asking, notice, drop, change, apply, cancel, undo, dismiss]);
 }

@@ -214,3 +214,22 @@ Hoje o bot limitado a uma conta que saiu ou entrou de novo fica sem o app em sil
 - **Ruling: só a tela e o texto.** O servidor lista os apps e os servidores MCP da organização só a quem os gerencia; para os outros a recusa não é falha. A ficha (`bot-panel/pages.tsx`) e o Acesso (`AccessSection.tsx`) dizem isso uma vez, sem alerta nem “tentar de novo”.
 - **Ruling: a linha “Apps” da ficha fica sem valor quando a lista não pôde ser lida,** para todos: “Nenhum ainda” seria uma afirmação sem base.
 - **Não mudou:** a rota e a matriz de permissões. O que falta decidir está em “Liberação da organização na hora do uso”.
+
+## T5 — moldura, item, cartão e modal (2026-12-28)
+
+- **Trilhas** (Chefe, 2026-12-28): A = T10, T11, T12 (exec-86a); B = T6, T8, T7, T9 (exec-86b); T13–T16 em sequência. Catálogos, uma entrega por vez: o que a exec-86b tinha pronto, T5, T10, T6, T8, T11, T7, T12, T9; a tela de “restringir sim, ampliar não” entra depois da T5, conforme ficar pronta. As divisões de `AccessSection`, `MemorySection` e `SkillsSection` ficam com a exec-86b.
+- **Lacuna para a T6:** o mapa não tem gesto para deixar um app fora do bot nem devolvê-lo; `set_bot_app` só existia no servidor. A peça está em `useItemChanges`.
+- **Como uma família desenha o corpo:** `StudioTreeView` recebe `config` (`createStudioConfig()`) e `renderOpen(place)`. A moldura (`OpenNode`) é do mapa; a família entrega só o corpo, com `ItemRow` + `useItemChanges({ hold })`, `ReadingCard` e `NodeModal steps`. `bot` é o id do nó (`bot:led`).
+- **Ruling: nada em `StudioPage.tsx`.** O plano a lista, mas a P4 deixa nó e ficha só na página de prévia até a T13. É lá que `useEscapeLayers({ ...useConfigLayers(config) })` e `useUnsavedGuard` entram na página. Se errado, custa três linhas na T13.
+- **Ruling: um lugar por grupo.** `tools` toma o nó de `mcp` ou de `app`, o que vier antes, e os do mesmo grupo somem enquanto está aberto; família sem nada ganha um nó só enquanto aberta, também no simples. Com a ficha aberta as famílias do bot não são desenhadas.
+- **Ruling: a folga entre colunas segue a altura do nó normal** (`gapBy` em `layout.ts`): pela do nó aberto, abrir um afastava as colunas em centenas de px.
+- **Ruling: o canto do nome é o que não sai do lugar,** e o nó sobe só se cobrir o pé do mapa (minimapa e barra de mensagem) havendo espaço.
+- **Ruling: a câmera segue o nó até o primeiro gesto da pessoa,** para acompanhar o conteúdo que carrega depois de abrir.
+- **Ruling: Esc fecha o nó e devolve o foco** à árvore num toque só. Num passo do modal, Esc volta um passo.
+- **Ruling: como resumo o corpo não fica montado;** voltam o que estava aberto, a rolagem e os rascunhos. Cartão de leitura e escolha não aplicada se perdem.
+- **Rascunho:** nome do campo por `draftField(what, nome)`; é por ele que o nó da família, ou o bot quando ela não está desenhada, diz “Rascunho”.
+- **`shown` da prévia** (o texto inteiro de uma skill) passou a ser desenhado, porque o sim o cobre.
+
+## Linha de base: criar bot (2026-12-28, sem alvo escrito)
+
+Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana de 113 ms; com 40, 52 ms. Tela, “New bot”: 477 e 471 ms; por modelo, 506 e 681 ms. Falta repetir com a VM livre, junto dos 251 ms de abrir um ramo com 300 nós (alvo 200, suspeita).

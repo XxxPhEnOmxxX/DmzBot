@@ -283,10 +283,10 @@ describe("goTo", () => {
   });
 });
 
-it("Escape closes the message bar, then the preview, then the selection", () => {
-  const closed: string[] = [], open = new Set(["bar", "preview", "selection"]);
+it("Escape closes the reading card, the message bar, the open node, the preview and the selection, in this order", () => {
+  const closed: string[] = [], open = new Set(["selection", "preview", "node", "bar", "card"]);
   const close = (layer: string) => (open.has(layer) ? () => { closed.push(layer); open.delete(layer); render(); } : undefined);
-  function Layers() { useEscapeLayers({ bar: close("bar"), preview: close("preview"), selection: close("selection") }); return null; }
+  function Layers() { useEscapeLayers({ card: close("card"), bar: close("bar"), node: close("node"), preview: close("preview"), selection: close("selection") }); return null; }
   const render = () => flushSync(() => root.render(createElement(Layers)));
   render();
   const handled = document.createElement("input");
@@ -296,7 +296,7 @@ it("Escape closes the message bar, then the preview, then the selection", () => 
   press("Escape");
   expect(closed).toEqual([]);
   handled.blur();
-  for (let time = 0; time < 3; time++) expect(press("Escape").defaultPrevented).toBe(true);
-  expect(closed).toEqual(["bar", "preview", "selection"]);
+  for (let time = 0; time < 5; time++) expect(press("Escape").defaultPrevented).toBe(true);
+  expect(closed).toEqual(["card", "bar", "node", "preview", "selection"]);
   expect(press("Escape").defaultPrevented).toBe(false);
 });
