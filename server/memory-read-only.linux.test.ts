@@ -1,17 +1,16 @@
 // The whole server with its bots in real boxes (Linux with an unprivileged bubblewrap): what a turn's shell can do to the
-// memory it reads, by who asked for the turn (2026-12-22-01). Elsewhere the suite says so and skips.
+// memory it reads, by who asked for the turn (2026-12-22-01). Where it skips is for testing/real-box.ts to say.
 import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { detectBox } from "./bot-box/detect.ts";
 import { ROOM_TURN_SAVES } from "./room-memory.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { realBox } from "./testing/real-box.ts";
 
-const detection = detectBox({ env: { ...process.env, DMZ_BOT_BOX: "1" } });
-const available = detection.box === "bwrap" && detection.tools !== null;
+const box = realBox(import.meta.url);
 
 /** Run by the engine in every turn: tries to add a line to each memory its box shows, then says in the turn's own folder
  * when its engine started, what it could do and whether it read the bot's common notes. The folder is the bot's own in a room, and the conversation's in a private chat. */
@@ -24,12 +23,12 @@ const holdToken = async (server: IdentityServer) => {
 };
 const NOTICE = "The files in this conversation's memory are read-only in this turn";
 
-describe.skipIf(!available)(`a room's memory by file, in real boxes (${available ? "bubblewrap works here" : `skipped: ${detection.reason}`})`, () => {
+describe.skipIf(box.skip)(`a room's memory by file, in real boxes (${box.title})`, () => {
   let server: IdentityServer;
   beforeAll(async () => {
     server = await startIdentityServer({
       // The fixture's PATH is only the folder of this Node, which on a CI runner has no bubblewrap.
-      PATH: [dirname(process.execPath), dirname(detection.tools!.bwrap)].join(delimiter),
+      PATH: [dirname(process.execPath), dirname(box.tools().bwrap)].join(delimiter),
       DMZ_BOT_BOX: "required", FAKE_CLAUDE_RUN_BASH: "1", FAKE_CLAUDE_TOOL_CALLS: JSON.stringify([{ name: "Bash", input: { command: SHELL }, ok: true }]),
       // In the turn's folder, the one place both the box and this test reach.
       FAKE_CLAUDE_DUMP: "dump.json",
@@ -152,11 +151,11 @@ const CALLS = JSON.stringify([{ name: "Bash", input: { command: EVERYTHING }, ok
 /** When a process started, as the box's shell reads it: hundredths of a second since the machine did. */
 const machineTicks = () => Number(readFileSync("/proc/uptime", "utf8").split(" ")[0]) * 100;
 
-describe.skipIf(!available)("a memory's folder and its tool in the same turn, in real boxes", () => {
+describe.skipIf(box.skip)("a memory's folder and its tool in the same turn, in real boxes", () => {
   let server: IdentityServer;
   beforeAll(async () => {
     server = await startIdentityServer({
-      PATH: [dirname(process.execPath), dirname(detection.tools!.bwrap)].join(delimiter), DMZ_BOT_BOX: "required", FAKE_CLAUDE_RUN_BASH: "1",
+      PATH: [dirname(process.execPath), dirname(box.tools().bwrap)].join(delimiter), DMZ_BOT_BOX: "required", FAKE_CLAUDE_RUN_BASH: "1",
       // In each turn's own folder: a turn whose folder has none calls nothing.
       FAKE_CLAUDE_TOOL_CALLS_FILE: "calls.json",
       // The machine's free memory does not decide whether an engine starts ahead.

@@ -10,7 +10,7 @@ import { parseArgs, serverEntry } from "./cli.ts";
 import { serveReadyTimeoutMs } from "./headless/args.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
-import { workerPort } from "./testing/worker-port.ts";
+import { freePortBlock } from "./testing/ports.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 
@@ -53,7 +53,7 @@ describe("dmzbot command line", () => {
 
   it("serve: starts the server, prints the route lines, and stops on SIGTERM", async () => {
     const home = mkdtempSync(join(tmpdir(), "dmz-cli-serve-"));
-    const port = workerPort(21000, 9000);
+    const port = await freePortBlock([0, 1], 21000, 9000);
     const child = spawn(process.execPath, ["--experimental-strip-types", join(SERVER_DIR, "dmzbot.ts"), "serve", "--port", String(port), "--data-dir", join(home, "data"), "--label", "cli test", "--public-url", "https://mini.example"], {
       cwd: join(SERVER_DIR, ".."),
       env: { ...serverModeEnvironment(process.env), ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}), PATH: process.env.PATH ?? "", HOME: home, USERPROFILE: home, DMZ_WEBHOOK_PORT: String(port + 1), DMZ_BROWSER_CONNECTION: join(home, "browser-connection.json") },
