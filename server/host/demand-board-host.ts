@@ -118,7 +118,7 @@ export function createDemandBoardHost(deps: DemandBoardHostDeps): RouteHandler {
   demands.onUnassigned(groups.due);
   const prompt = createDemandPrompt({ view, life, clean: (demand, thread) => thread !== undefined && !life.wordsLost(demand) && life.writtenIn(demand).every((from) => deps.taint.covers(thread, from)) });
   deps.front({
-    demandBoard: prompt.demandBoard,
+    demandBoard: prompt.demandBoard, runDemand: commands.runDemand,
     internal: createInternalDemandsRoutes({ on, view, runDemand: commands.runDemand, listed: prompt.listed, life, zone: deps.zone, now: Date.now, readAcross: deps.readAcross, inherit: deps.taint.inherit, markUnknown: (thread) => { deps.taint.markRead(thread, { kind: "unknown" }); } }),
     crosses(who, id) { const demand = life.demands.get(id); return demand !== undefined && view.crosses(who, demand); },
   });

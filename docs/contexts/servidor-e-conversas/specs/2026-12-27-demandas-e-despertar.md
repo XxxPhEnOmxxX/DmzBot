@@ -122,6 +122,8 @@ A resposta de quem devia, o fechamento de uma dependência e a mudança feita po
 
 **Um relógio, não três.** Com a chave ligada, `check_back` passa a gravar a próxima verificação da demanda do turno, e o lembrete de 24 horas do ciclo atual não dispara para execução que tem demanda. As esperas por condição (`wait_until`) continuam, e quando vencem despertam a demanda. O arquivo antigo de retornos só se esvazia. Tirá-lo do código é remoção, com plano próprio.
 
+**Emenda de 2026-12-28, decidida pelo Chefe: o lembrete de 24 horas não some, passa a ser a pergunta da demanda.** O relógio não acorda demanda com execução em curso, e a execução parada na pessoa (`needs_input`) conta como em curso. Calar o lembrete deixaria a pessoa sem aviso até o trabalho fechar, às 72 horas. A intenção é um lembrete, não dois, e não nenhum. Por isso, na execução que tem demanda, o lembrete sai às 24 horas e conta como a próxima pergunta: `asked` sobe um, e a data seguinte segue os espaços do bot e o horário de silêncio da pessoa. Quando o máximo de perguntas já foi atingido, o lembrete não sai, e o trabalho segue o seu prazo de fechar. A execução sem demanda continua como era.
+
 ### 5. Perguntar e parar (R3 Q5, L6, I8)
 
 Quando a pessoa deve o passo, o bot pergunta no máximo três vezes, com os espaços da U4. Conta a primeira pergunta. Depois da terceira sem resposta, para de perguntar. O máximo e os espaços são ajustáveis por bot.
