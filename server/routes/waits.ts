@@ -6,6 +6,7 @@ import { WAIT_HOURS, WAIT_KINDS, type WaitKind } from "../../shared/waits.ts";
 import type { Surface } from "../../shared/wire.ts";
 import type { json as sendJson } from "../harness/http.ts";
 import { expandHome } from "../wait-probes.ts";
+import type { ComeBacks } from "../host/come-backs.ts";
 import { waitList, type NewWaitCondition, type WaitManager } from "../waits.ts";
 import { PASS } from "./table.ts";
 
@@ -170,6 +171,8 @@ export interface WaitRouteContext {
   assignmentId?: () => string | undefined;
   continuationAllowed?: () => boolean;
   hostRefusal: () => string | null;
+  /** What a follow-up of this turn keeps open. Null: its follow-up is a run of its own. */
+  keeps?: () => ReturnType<ComeBacks["waits"]>;
   peer: (nameOrId: string) => { id: string; name: string } | "self" | null;
 }
 
@@ -229,6 +232,8 @@ export function createWaitRoutes(deps: { waits: Pick<WaitManager, "create" | "li
       condition = { kind: request.kind, path: request.path! };
     }
 
+    // Work a bot handed on closes with its own wait, and an older wait's run goes on as it began.
+    const { followUp } = request, keeps = followUp && !assignmentId && !continuation ? ctx.keeps?.() ?? null : null;
     const result = await deps.waits.create({
       botId: ctx.botId,
       threadId: ctx.threadId,
@@ -244,7 +249,7 @@ export function createWaitRoutes(deps: { waits: Pick<WaitManager, "create" | "li
           if (continuation && (!ctx.continuationAllowed?.() || ctx.sourceRefusal("create", assignmentId))) return WAIT_MESSAGES.notPerson;
           return null;
         },
-      } : {}),
+      } : keeps ? { stillAllowed: () => keeps.refusal(request.label, followUp!), hold: keeps.hold } : {}),
     });
     if (result.state === "refused") return void json(res, result.status, { error: result.error });
     if (result.state === "already") return void json(res, 200, { text: request.followUp

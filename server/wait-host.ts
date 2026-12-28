@@ -15,6 +15,8 @@ export interface WaitHostDeps {
   wrote(bot: BotRecord, threadId: string): void;
   notify(notification: Notification | null): void;
   enqueue(input: Parameters<RoutineManager["enqueueWebhook"]>[0]): { id: string };
+  /** The demand it keeps open goes on with it (host/come-backs.ts); false when none does. */
+  wakes?(wait: Parameters<WaitManagerOptions["followUp"]>[0]): boolean;
   now?: () => number;
 }
 
@@ -133,6 +135,7 @@ export function createWaitHost(deps: WaitHostDeps): Pick<WaitManagerOptions, "so
       return true;
     },
     followUp(wait) {
+      if (deps.wakes?.(wait)) return;
       deps.enqueue({
         webhookId: `wait:${wait.id}`,
         webhookName: wait.label,

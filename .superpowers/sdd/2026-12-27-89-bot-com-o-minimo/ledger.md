@@ -161,3 +161,12 @@ A maior parte entrou com a T3, porque os tipos obrigaram. Aqui: a cópia tira `c
 - **Provado pelas rotas**, com a lista posta no disco: cópia por quem pode e por quem não pode, e a lista só na resposta de quem edita o bot.
 - **Cópia feita por um bot não leva conexões.** Esse caminho leva só instruções, função e modelo; o que um bot pode dar é da T13.
 - **Fica para a T7:** a linha de auditoria pela rota, porque nenhuma rota grava o campo ainda. A linha em si e quem vê os valores têm teste.
+
+## T4, parte 2 — `server/index.ts` (2026-12-28)
+
+Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts`.
+
+- **Prova da ligação, sem commit.** Com a linha trocada na árvore local, os e2e de lugar mudaram como a spec diz. Sem conexão nenhuma, turno, sala, conversa fixada na nuvem, rotina na nuvem e escolha de computador fecham (20 vermelhos esperados em 5 arquivos). Só sem o computador, o navegador fica e a nuvem fecha (6 vermelhos esperados em 2 arquivos). A linha voltou antes do merge.
+- **Erro meu, pego ao reler:** `hasComputer` olhava também o Off, e a rotina "na nuvem" de um bot em Off, que hoje roda, passaria a ser recusada. O Off ficou como regra de lugar, em `surface.ts`.
+- **Correção do plano:** o computador da equipe não pede conexão. O preparo dizia o contrário, e a spec vence.
+- **Falta da T4:** o ensaio nos arquivos do censo.

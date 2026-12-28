@@ -58,6 +58,17 @@ describe("the capabilities a conversation goes by", () => {
     expect(send(host, plain, "b")).toEqual(["pages"]);
   });
 
+  it("gives and takes a connection from the next turn, never as the profile's part", async () => {
+    const connected = <T extends SwitchedBot>(bot: T): T => bot.connections?.includes("data") ? bot : { ...bot, toolsOff: [...(bot.toolsOff ?? []), "data"] };
+    const host = createConversationCapabilities({ file, now: () => clock, originOf: () => undefined, effective, connected }), withData: SwitchedBot = { ...plain, connections: ["data"] };
+    expect(host.offInTurn(plain, "a"), "before its first turn").toEqual(["data"]);
+    expect(send(host, plain, "a")).toEqual(["data"]);
+    await host.flush();
+    expect(saved().threads.a.bot.profile).toEqual([]);
+    expect(send(host, withData, "a")).toEqual([]);
+    expect(send(host, plain, "a")).toEqual(["data"]);
+  });
+
   it("takes an exception to the profile from the next turn, for it is the bot's own", () => {
     const host = open();
     expect(send(host, desk, "a")).toEqual(["pages"]);
