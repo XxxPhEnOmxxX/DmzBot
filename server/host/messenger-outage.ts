@@ -1,4 +1,4 @@
-// Tells who has to look that a channel is out, in their inbox, and ends the notice when the channel is back.
+// Tells who has to look that a channel is out or limited, in their inbox, and ends the notice when the channel is back.
 import { serverLine, type LineLanguage, type ServerLineKey } from "../server-lines.ts";
 import type { Outage } from "../messengers/supervisor.ts";
 import { personKeyOf } from "../person-key.ts";
@@ -6,7 +6,7 @@ import type { PersonInbox } from "./person-inbox.ts";
 
 const NOTICES = {
   down: "server.messengers.downNotice", banned: "server.messengers.bannedNotice",
-  "signed-out": "server.messengers.signedOutNotice", credentials: "server.messengers.credentialsNotice", "in-use": "server.messengers.inUseNotice",
+  "signed-out": "server.messengers.signedOutNotice", credentials: "server.messengers.credentialsNotice", "in-use": "server.messengers.inUseNotice", limited: "server.messengers.limitedNotice",
 } as const satisfies Record<Outage, ServerLineKey>;
 const WHYS = Object.keys(NOTICES) as Outage[];
 const about = (channel: string, why: Outage) => `messenger:${channel}:${why}`;
@@ -28,7 +28,7 @@ export function createMessengerOutage(deps: MessengerOutageDeps) {
         const person = personKeyOf(id), language = deps.language(person);
         deps.inbox().tellOnce(person, about(channel, why), {
           kind: "notice", from: { name: "DmzBot" }, notify: "incident",
-          title: serverLine(language, "server.messengers.outTitle", { channel: name }), text: serverLine(language, NOTICES[why], { channel: name }),
+          title: serverLine(language, why === "limited" ? "server.messengers.limitedTitle" : "server.messengers.outTitle", { channel: name }), text: serverLine(language, NOTICES[why], { channel: name }),
         });
       }
     },

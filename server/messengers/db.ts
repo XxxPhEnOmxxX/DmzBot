@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createSeal, MESSENGERS_KEY_FILE, readSeal, type Seal } from "./seal.ts";
 
 export const MESSENGERS_DB_FILE = "messengers.db";
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 /** The operation of the channels; who has access to what is in identity.db. Every `ref` is a keyed reference and every
  * `sealed` a sealed value (seal.ts): the table refuses anything else in their place. `channel`, `bot`, `thread` and `by`
@@ -16,9 +16,27 @@ const SCHEMA_VERSION = 2;
  * stays to know it again; `batch` is the first `number` of what is being delivered together. outbox: `state` is "waiting", "sending", "sent" or "failed", `why` the reason of a failure,
  * `thread` and `message` where it came from, and `sent_ref` the service's id for it. asks: one open in each conversation,
  * and the others wait. blocks: `why` is "asked" by the person or "admin".
- * refusals: the service turned the account away, and nothing opens that channel until someone connects it again. addresses: what a connection said of its own account. */
-const REFUSALS = "CREATE TABLE refusals (channel TEXT PRIMARY KEY, why TEXT NOT NULL CHECK (why IN ('banned', 'signed-out', 'credentials', 'in-use')), at INTEGER NOT NULL) STRICT;";
+ * refusals: the service turned the account away, and nothing opens that channel until someone connects it again. addresses: what a connection said of its own account.
+ * sessions: the parts of a session, whose names tell who someone is, so `kind` and `ref` are references and the name is
+ * in `sealed`; one with a `conversation` goes with it, and one past `until` is gone. accounts: which account a channel
+ * is of, since when, and what is kept for it. reconfirmed: who said, after the account changed, that they are still they. */
+const REFUSALS = "CREATE TABLE refusals (channel TEXT PRIMARY KEY, why TEXT NOT NULL CHECK (why IN ('banned', 'signed-out', 'credentials', 'in-use', 'unpaired')), at INTEGER NOT NULL) STRICT;";
 const ADDRESSES = "CREATE TABLE addresses (channel TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT;";
+const SESSIONS = `
+CREATE TABLE sessions (
+  channel TEXT NOT NULL, kind TEXT NOT NULL CHECK (length(kind) = 43), ref TEXT NOT NULL CHECK (length(ref) = 43),
+  conversation TEXT CHECK (length(conversation) = 43), until INTEGER, sealed BLOB NOT NULL, PRIMARY KEY (channel, ref)
+) STRICT;
+CREATE INDEX sessions_kind ON sessions(channel, kind);
+CREATE INDEX sessions_conversation_of ON sessions(channel, conversation) WHERE conversation IS NOT NULL;
+CREATE INDEX sessions_until ON sessions(until) WHERE until IS NOT NULL;
+CREATE TRIGGER sessions_conversation AFTER DELETE ON conversations BEGIN
+  DELETE FROM sessions WHERE channel = OLD.channel AND conversation = OLD.ref;
+END;
+CREATE TABLE accounts (channel TEXT PRIMARY KEY, ref TEXT NOT NULL CHECK (length(ref) = 43), changed_at INTEGER NOT NULL, sealed BLOB) STRICT;
+CREATE TABLE reconfirmed (
+  channel TEXT NOT NULL, ref TEXT NOT NULL CHECK (length(ref) = 43), at INTEGER NOT NULL, PRIMARY KEY (channel, ref)
+) STRICT;`;
 const SCHEMA = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT;
 CREATE TABLE contacts (
@@ -61,17 +79,22 @@ CREATE TABLE secrets (channel TEXT NOT NULL, name TEXT NOT NULL, sealed BLOB NOT
 CREATE TABLE cursors (channel TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT;
 ${REFUSALS}
 ${ADDRESSES}
+${SESSIONS}
 `;
 const KEY_CHECK = "key";
 
 const versionOf = (db: DatabaseSync) => Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
 
-/** Version 1 to 2 (2026-12-27-94): one more reason in `refusals`, which only a new table takes, and `addresses`. */
-function migrateToV2(db: DatabaseSync): void {
-  const had = db.prepare("SELECT channel, why, at FROM refusals").all();
-  db.exec(`DROP TABLE refusals; ${REFUSALS} ${ADDRESSES}`);
-  const keep = db.prepare("INSERT INTO refusals (channel, why, at) VALUES (?, ?, ?)");
-  for (const { channel, why, at } of had) keep.run(channel!, why!, at!);
+/** Version 1 to 2 (2026-12-27-94) brought `addresses`, and 2 to 3 (2026-12-27-95) the sessions and the accounts. Both have
+ * more reasons in `refusals`, which only a new table takes. One step for each version, with the tables of that version. */
+function migrate(db: DatabaseSync, from: number): void {
+  if (from < 2) db.exec(ADDRESSES);
+  if (from < 3) {
+    const had = db.prepare("SELECT channel, why, at FROM refusals").all();
+    db.exec(`DROP TABLE refusals; ${REFUSALS} ${SESSIONS}`);
+    const keep = db.prepare("INSERT INTO refusals (channel, why, at) VALUES (?, ?, ?)");
+    for (const { channel, why, at } of had) keep.run(channel!, why!, at!);
+  }
 }
 
 /** Written beside its place and moved there whole, so a file in place that has no tables is damage, not a first start. */
@@ -131,8 +154,8 @@ export function openMessengers(dataDir: string) {
     if (!check || !seal.open("key-check", KEY_CHECK, check.sealed)) throw new Error(`${MESSENGERS_KEY_FILE} is not the key ${MESSENGERS_DB_FILE} was sealed with. Nothing was changed. ${keyLost}`);
     // FULL, since a service that was told a message is stored never sends it again.
     db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY");
-    if (version < 2) try {
-      transaction(() => { migrateToV2(db); db.exec("PRAGMA user_version = 2"); });
+    if (version < SCHEMA_VERSION) try {
+      transaction(() => { migrate(db, version); db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`); });
     } catch (error) {
       throw new Error(`${MESSENGERS_DB_FILE} could not be brought to this version of DmzBot (${error instanceof Error ? error.message : String(error)}). What it holds was left as it was.`, { cause: error });
     }
