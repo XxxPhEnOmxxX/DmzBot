@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { liveCardKind } from "../../shared/live-approval.ts";
 import { simpleAsk } from "../messengers/answer-words.ts";
+import { personKeyOf } from "../person-key.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import { asNarrowed } from "../request-context.ts";
 import type { Message } from "../store.ts";
 import type { GroupAsk } from "./messenger-group-call.ts";
 import { createGroupAsks } from "./messenger-group-asks.ts";
@@ -21,6 +24,7 @@ function fixture() {
       messagesFor: (thread: string) => lines[thread] ?? [],
       patchMessage: (thread: string, id: string, patch: object) => { Object.assign(lines[thread]!.find((one) => one.id === id)!, patch); return undefined as never; },
     },
+    personOf: (auth) => { const id = (auth as unknown as { is: string | null }).is; return id === null ? null : { key: personKeyOf(id), id }; },
     direct: () => now.direct, language: () => "en", posted: (thread, title) => { told.push(`${thread}: ${title}`); },
   });
   const ask = (more: Partial<GroupAsk> = {}) => {
@@ -94,6 +98,31 @@ describe("the yes of who asked in a group", () => {
     const long = box.ask({ args: { text: "a".repeat(20_000) } });
     await box.settle();
     expect([nowhere, long, Object.keys(box.lines)]).toEqual([[false], [false], []]);
+  });
+
+  it("is taken from the web and from the messenger as who answers there, and says why it was not", async () => {
+    const box = fixture(), as = (id: string | null) => ({ is: id }) as unknown as RequestAuth, ended = box.ask({ cls: "delete" });
+    await box.settle();
+    const requestId = box.card()!.requestId!, give = (id: string | null, behavior = "allow") => box.asks.answer({ threadId: "ana-sales", requestId, behavior, auth: as(id) });
+    expect([give("leo")!.status, give(null)!.status, give("ana", "answer")!.status]).toEqual([403, 403, 400]);
+    expect(asNarrowed(personKeyOf("ana"), () => give("ana"))!.status, "it deletes: only on the web").toBe(403);
+    expect(box.asks.answer({ threadId: "ana-sales", requestId: "other", behavior: "allow", auth: as("ana") })).toBeNull();
+    expect(ended).toEqual([]);
+    expect(give("ana")).toEqual({ status: 200, body: { ok: true, outcome: "allowed-once" } });
+    expect(give("ana")).toEqual({ status: 200, body: { ok: true, outcome: "unavailable" } });
+    await box.settle();
+    expect(ended).toEqual([true]);
+  });
+
+  it("knows whose each card is, while it waits", async () => {
+    const box = fixture();
+    box.ask();
+    await box.settle();
+    const id = box.card()!.requestId!;
+    expect(box.asks.whose("ana-sales", id)).toEqual({ person: "ana", group: "group-line", bot: "sales" });
+    expect(box.asks.whose("other", id)).toBeNull();
+    box.asks.resolve("ana", "ana-sales", id, false, "web");
+    expect(box.asks.whose("ana-sales", id)).toBeNull();
   });
 
   it("does not outlive the server: the card of another run is over, and so is what waits when it stops", async () => {

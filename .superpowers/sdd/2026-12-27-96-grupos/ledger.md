@@ -162,3 +162,9 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - Em memória: reiniciar encerra o cartão e nada roda.
 - Oito mutantes, oito pegos.
 - Falta na ligação: `trust-answers.ts` chamar `resolve` com a pessoa e a via (web ou mensageiro); `messenger-asks.ts` levar o cartão à conversa direta do mensageiro, porque hoje ele só leva cartão nascido de mensagem de lá; dizer no cartão de que grupo veio o pedido (texto novo); conferir como a web desenha o cartão com `groupRequest`; `src/state/store.tsx` tem tipo próprio de cartão.
+
+### A resposta ao cartão (2026-12-28; sem ligação)
+
+- `messenger-asks.ts` leva o cartão com `groupRequest` só aonde `aside(thread, request)` disser (conversa direta de quem pediu, naquele canal); nunca aonde a última mensagem lida veio. Sem ela, fica na web.
+- `groupAsks.answer({ threadId, requestId, behavior, auth })` entra na lista `answerOrgCard` de `index.ts`, junto de `pageLinkTool.answer`: `trust-answers.ts` não muda. A via (web ou mensageiro) sai de `narrowedHere`.
+- `groupAsks.whose(thread, request)` dá pessoa, linha e bot: é de onde a ligação tira o canal para responder `aside`.

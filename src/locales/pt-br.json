@@ -8813,6 +8813,7 @@
   "serverError.messengers.mail": "Não foi possível enviar o e-mail com o código. Tente de novo ou fale com um administrador.",
   "serverError.messengers.emailFirst": "Antes de vincular, confirme seu e-mail: digite o código que enviamos.",
   "serverError.messengers.refused": "Não foi possível vincular esse mensageiro. Recarregue a página e tente de novo.",
+  "serverError.messengers.groupAskRefused": "Só quem pediu isto no grupo pode responder. O que apaga ou dá acesso se responde na web.",
   "serverError.owner.personal": "{bot} é o DmzBot pessoal de {name}: ele sempre responde a essa pessoa.",
   "serverError.owner.change": "Só os administradores de {team} ou a pessoa a quem {bot} responde podem mudar a quem ele responde.",
   "serverError.owner.notAllowed": "Só quem gerencia bots pode trocar o dono de um bot. Peça a uma dessas pessoas.",

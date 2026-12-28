@@ -21,6 +21,9 @@ export interface MessengerAsksDeps {
   store: Pick<Store, "activePath" | "messagesFor"> & { botByThread(threadId: string): { id: string } | null | undefined };
   conversationOf(key: string): string | null;
   personId(key: string): string | null;
+  /** For what was asked for in a group (messenger-group-asks.ts): who asked, and their direct conversation with the bot on
+   * that channel; null when there is none, and it stays on the web. */
+  aside?(thread: string, request: string): { conversation: string; person: string } | null;
   alreadyOut(thread: string, message: string): boolean;
   /** When that line of the web had left whole; null while it has not. */
   sentAt(thread: string, message: string): number | null;
@@ -52,6 +55,7 @@ export function createMessengerAsks(deps: MessengerAsksDeps) {
   /** The key of the message that a question is part of the answer to; null when its turn was begun by something else. */
   function answering(threadId: string, id: string): string | null {
     const { line, answered } = readBefore(threadId, id);
+    if (lineOf({ thread: threadId, message: id })?.card?.groupRequest) return null;
     return answered ? null : messengerKeyOf(line?.sendId);
   }
 
@@ -92,9 +96,10 @@ export function createMessengerAsks(deps: MessengerAsksDeps) {
   function raise(threadId: string, id: string): void {
     const message = lineOf({ thread: threadId, message: id }), bot = store.botByThread(threadId)?.id;
     if (!message || bot === undefined || !waits(message) || deps.alreadyOut(threadId, id)) return;
-    const from = fromWhom(threadId, message);
+    const request = message.card?.requestId;
+    const from = message.card?.groupRequest ? deps.aside?.(threadId, request ?? "") ?? null : fromWhom(threadId, message);
     if (!from) return;
-    const request = message.card?.requestId, ask = { thread: threadId, message: id, bot, ...from };
+    const ask = { thread: threadId, message: id, bot, ...from };
     if (request === undefined || !simpleAsk(message.card) || !deps.mayAnswer(from.person, threadId, request)) return onTheWeb(ask);
     // The conversation changed hands: what its last bot asked there is answered on the web.
     const current = asks.openIn(from.conversation);

@@ -209,6 +209,7 @@ export const USER_ERROR = {
   "serverError.messengers.mail": "The e-mail with your code could not be sent. Try again, or ask an administrator.",
   "serverError.messengers.emailFirst": "Before linking, confirm your e-mail: type the code we sent you.",
   "serverError.messengers.refused": "This messenger could not be linked. Reload the page and try again.",
+  "serverError.messengers.groupAskRefused": "Only who asked for this in the group can answer it. What deletes or gives access is answered on the web.",
   "serverError.owner.personal": "{bot} is {name}'s own DmzBot: it always reports to them.",
   "serverError.owner.change": "Only {team}'s admins, or the person {bot} reports to, can change who it reports to.",
   "serverError.owner.notAllowed": "Only someone who manages bots can change a bot's owner. Ask one of them.",

@@ -5,8 +5,11 @@ import { randomUUID } from "node:crypto";
 
 import type { OptionCardData } from "../../shared/wire.ts";
 import { redactSecretsInText } from "../redact.ts";
+import type { RequestAuth } from "../request-auth.ts";
+import { narrowedHere } from "../request-context.ts";
 import { serverLine } from "../server-lines.ts";
 import type { Store } from "../store.ts";
+import { userError } from "../user-errors.ts";
 import type { GroupAsk, GroupTurn } from "./messenger-group-call.ts";
 
 const WAIT_MS = 9 * 60_000, SHOWN_MAX = 4_000;
@@ -16,22 +19,38 @@ export type GroupAnswered = "allowed" | "denied" | "over" | "not-theirs" | "only
 
 export interface GroupAsksDeps {
   store: Pick<Store, "appendMessage" | "messagesFor" | "patchMessage">;
+  personOf(auth: RequestAuth): { key: string; id: string } | null;
   /** Where this person talks with the bot alone; null when there is nowhere. */
   direct(person: string, botId: string): string | null;
   language(person: string): string | undefined;
   posted?(threadId: string, title: string): void;
 }
 
-export function createGroupAsks({ store, direct, language, posted }: GroupAsksDeps) {
-  const open = new Map<string, { person: string; threadId: string; web: boolean; end(result: Result): void }>();
+export function createGroupAsks({ store, personOf, direct, language, posted }: GroupAsksDeps) {
+  const open = new Map<string, { person: string; bot: string; group: string; threadId: string; web: boolean; end(result: Result): void }>();
   const lineOf = (threadId: string, request: string) => store.messagesFor(threadId).find(({ card }) => card?.requestId === request && card.groupRequest);
   function patch(threadId: string, request: string, change: Partial<OptionCardData>): void {
     const line = lineOf(threadId, request);
     if (line?.card) store.patchMessage(threadId, line.id, { card: { ...line.card, ...change } });
   }
 
+  /** Null when the card is not one of these. */
+  function resolve(person: string | null, threadId: string, request: string, allow: boolean, from: "web" | "messenger"): GroupAnswered | null {
+    const line = lineOf(threadId, request), waits = open.get(request);
+    if (!line?.card) return null;
+    if (!waits || waits.threadId !== threadId) {
+      if (!line.card.answered && !line.card.expired) patch(threadId, request, { answered: "unavailable", dismissed: true });
+      return "over";
+    }
+    if (person !== waits.person) return "not-theirs";
+    if (waits.web && from !== "web") return "only-web";
+    waits.end(allow ? "allowed" : "denied");
+    return allow ? "allowed" : "denied";
+  }
+
   return {
-    async ask({ botId }: GroupTurn, { person, label, tool, cls, args }: GroupAsk): Promise<boolean> {
+    resolve,
+    async ask({ botId, threadId: group }: GroupTurn, { person, label, tool, cls, args }: GroupAsk): Promise<boolean> {
       const threadId = direct(person, botId), subtitle = redactSecretsInText(`${label}: ${tool}\n${JSON.stringify(args, null, 2)}`);
       // Nobody says yes to what they were not shown.
       if (threadId === null || subtitle.length > SHOWN_MAX) return false;
@@ -47,24 +66,25 @@ export function createGroupAsks({ store, direct, language, posted }: GroupAsksDe
             patch(threadId!, request, { groupRequest: { ...groupRequest, result }, ...(result === "expired" ? { expired: true, options: [] } : { answered: result === "allowed" ? "allow" : "deny" }) });
           } finally { resolve(result === "allowed"); }
         }
-        open.set(request, { person, threadId, web, end });
+        open.set(request, { person, bot: botId, group, threadId, web, end });
         store.appendMessage(threadId, { role: "bot", kind: "options", card: { title, subtitle, options: ["Allow", "Deny"], requestType: "permission", requestId: request, tool, groupRequest } });
         posted?.(threadId, title);
       });
     },
 
-    /** Null when the card is not one of these. */
-    resolve(person: string | null, threadId: string, request: string, allow: boolean, from: "web" | "messenger"): GroupAnswered | null {
-      const line = lineOf(threadId, request), waits = open.get(request);
-      if (!line?.card) return null;
-      if (!waits || waits.threadId !== threadId) {
-        if (!line.card.answered && !line.card.expired) patch(threadId, request, { answered: "unavailable", dismissed: true });
-        return "over";
-      }
-      if (person !== waits.person) return "not-theirs";
-      if (waits.web && from !== "web") return "only-web";
-      waits.end(allow ? "allowed" : "denied");
-      return allow ? "allowed" : "denied";
+    /** As the other cards a person answers (routes/bot-messages.ts), from the web or from a messenger. */
+    answer({ threadId, requestId, behavior, auth }: { threadId: string; requestId: string; behavior: string; auth: RequestAuth }): { status: number; body: Record<string, unknown> } | null {
+      if (!lineOf(threadId, requestId)) return null;
+      if (behavior !== "allow" && behavior !== "deny") return { status: 400, body: { error: "Allow it or deny it." } };
+      const who = personOf(auth), done = resolve(who?.id ?? null, threadId, requestId, behavior === "allow", who && narrowedHere(who.key) ? "messenger" : "web");
+      if (done === "not-theirs" || done === "only-web") return { status: 403, body: userError("serverError.messengers.groupAskRefused") };
+      return { status: 200, body: { ok: true, outcome: done === "allowed" ? "allowed-once" : done === "denied" ? "rejected" : "unavailable" } };
+    },
+
+    /** Who asked, in which line and of which bot, while it waits. */
+    whose(threadId: string, request: string): { person: string; group: string; bot: string } | null {
+      const waits = open.get(request);
+      return waits?.threadId === threadId ? { person: waits.person, group: waits.group, bot: waits.bot } : null;
     },
 
     /** The server stops: what waited was not done. */
