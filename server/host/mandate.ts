@@ -467,6 +467,13 @@ export function createMandate(deps: MandateDeps) {
       if (demand && !item) return demand.person !== null && demand.stands() ? null : false;
       return Boolean(item && subject && subject.kind !== "link" && !outside(item, subject, { ...turn, cls: "native", tool: "native" }));
     },
+    /** This call had a no, or no answer in time, in this run: what it acts on, in short. Decides and spends nothing. */
+    turnedDown(action: ActionAsk): string | null {
+      const { item, subject, demand } = behind(action) ?? {}, runId = deps.runOf(action.threadId, action.generation);
+      if (!item || !subject || demand || runId === undefined || !outside(item, subject, action)) return null;
+      const call = identified(action), prior = pendings.all().findLast((one) => !one.page && one.runId === runId && sameCall(one, call) && !one.used);
+      return prior?.state === "refused" || prior?.state === "expired" ? prior.target ?? "" : null;
+    },
     onSettled(heard: (settled: PendingAction) => void): void { listeners.push(heard); },
     /** Whether this run still waits: for an answer, or for its bot to hear one. A public page's wait holds no run. */
     holds: (runId: string): boolean => pendings.all().some((one) => !one.page && one.runId === runId && !one.told),

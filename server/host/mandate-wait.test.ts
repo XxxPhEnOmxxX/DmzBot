@@ -41,6 +41,7 @@ describe("the continuation of a run that waited", () => {
     expect(f.resumed[0]).toContain("allowed memory_log");
     expect(f.resumed[0]).toContain("said no to send_mail (to: a@b.test)");
     expect(f.resumed[0]).toContain("Nobody answered about delete_trigger");
+    expect(f.resumed[0]).toContain("with only what was allowed");
   });
 
   // The line is all the bot reads about the yes: the label is shortened, and a call made from it is another action.
