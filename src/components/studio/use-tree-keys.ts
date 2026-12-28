@@ -6,14 +6,22 @@ import { nextKey, shownKey } from "@/lib/studio/keys";
 import type { StudioLayout } from "@/lib/studio/layout";
 import type { OpenedChoice } from "@/lib/studio/opened";
 import { branchTo } from "@/lib/studio/search";
-import { detailFor, scaleFor, wholeView } from "@/lib/studio/travel";
+import { detailFor, scaleFor, wholeView, type Arrange } from "@/lib/studio/travel";
 import { isStructure, type StudioTree, type TreeNode } from "@/lib/studio/tree";
 
 /** A place to show and give the focus to, or everything. */
 export type StudioTarget = { key: string } | { all: true };
 
 const ZOOM_STEP = 1.25;
-const ITEM = "[role=treeitem]";
+const ITEM = "[role=treeitem]", OPEN = "[data-studio-open]";
+const CONTROLS = ["button", "input", "select", "textarea"].map((one) => `${one}:not(:disabled):not([tabindex="-1"])`).concat("a[href]", "[tabindex='0']").join();
+
+/** Takes the focus into a node that is open in place. */
+function goInto(item: Element): boolean {
+  const open = item.querySelector(OPEN);
+  (open?.querySelector<HTMLElement>(`[data-studio-open-content] :is(${CONTROLS})`) ?? open?.querySelector<HTMLElement>("button"))?.focus({ preventScroll: true });
+  return open !== null;
+}
 
 interface TreeKeys {
   camera: Camera;
@@ -26,6 +34,7 @@ interface TreeKeys {
   person?: string;
   choice: OpenedChoice;
   goTo?: StudioTarget;
+  arrange?: Arrange;
   onChoice: (choice: OpenedChoice) => void;
   onToggle: (node: TreeNode) => void;
   /** `adds`: to what is selected already, or takes it away from there. */
@@ -38,7 +47,7 @@ interface TreeKeys {
  * The tree under the keyboard: one stop of Tab, which is always drawn, and the keys that go from it. `props` go on the
  * element around the canvas; `land` is asked at each new layout, before anything else holds the map still.
  */
-export function useTreeKeys({ camera, whole, tree, opened, layout, showing, person, choice, goTo, onChoice, onToggle, onSelect, onOpen, onRetry }: TreeKeys) {
+export function useTreeKeys({ camera, whole, tree, opened, layout, showing, person, choice, goTo, arrange, onChoice, onToggle, onSelect, onOpen, onRetry }: TreeKeys) {
   const [current, setCurrent] = useState(tree.root);
   const [focused, setFocused] = useState(false);
   // A node that was put elsewhere takes the keyboard with it.
@@ -59,7 +68,7 @@ export function useTreeKeys({ camera, whole, tree, opened, layout, showing, pers
   const seeAll = () => {
     const size = camera.size();
     if (!size) { camera.fit(layout.bounds); return; }
-    const { view, detail } = wholeView(whole, showing, choice, person, size);
+    const { view, detail } = wholeView(whole, showing, choice, person, size, arrange);
     landing.current = detail === showing.detail ? null : { level: detail, from: showing.detail };
     camera.set(view);
   };
@@ -71,7 +80,7 @@ export function useTreeKeys({ camera, whole, tree, opened, layout, showing, pers
       if (to.level !== showing.detail && to.from === showing.detail) return false;
       landing.current = null;
       if (to.level !== showing.detail) return false;
-      camera.set(wholeView(whole, showing, choice, person, size).view);
+      camera.set(wholeView(whole, showing, choice, person, size, arrange).view);
       return true;
     }
     const box = layout.boxes.get(to.key);
@@ -110,6 +119,8 @@ export function useTreeKeys({ camera, whole, tree, opened, layout, showing, pers
   });
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    // A window opened from a node is in it for React, and an open node has its own keys.
+    if (!event.currentTarget.contains(event.target as Element) || (event.target as Element).closest(OPEN)) return;
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || (event.target as Element).closest("input, textarea, select, [contenteditable]")) return;
     const node = tree.nodes.get(stop)!, branch = node.children.length > 0;
     const zoom = (factor: number) => {
@@ -127,6 +138,7 @@ export function useTreeKeys({ camera, whole, tree, opened, layout, showing, pers
         case " ": if (!event.repeat && isStructure(node.kind)) onSelect(node, true); return true;
         case "Enter":
           if (event.repeat) return true;
+          if (!event.shiftKey && goInto(event.target as Element)) return true;
           if (event.shiftKey) { if (branch && node.key !== tree.root) onToggle(node); }
           else if (node.missing) onRetry();
           else if (node.kind === "bot") onOpen(node);
@@ -153,6 +165,7 @@ export function useTreeKeys({ camera, whole, tree, opened, layout, showing, pers
     inside.current = true;
     setFocused(true);
     setCurrent(key);
+    if (target.closest(OPEN)) return;
     // A click lands on a button of the node: the keys go on from the node itself.
     if (target !== item) { item.focus({ preventScroll: true }); return; }
     if (!moving.current && item.matches(":focus-visible")) reveal(key);
@@ -164,8 +177,11 @@ export function useTreeKeys({ camera, whole, tree, opened, layout, showing, pers
     setFocused(false);
   };
 
+  /** The focus to a place, once it is drawn. */
+  const take = (key: string) => { asked.current = true; setCurrent(key); };
+
   return {
-    stop, land,
+    stop, land, take,
     /** The place in focus, or null while the focus is elsewhere. */
     focused: focused ? stop : null,
     props: { ref: element, role: "tree", "aria-multiselectable": true, "aria-label": t("studio.tree"), onKeyDown, onFocus, onBlur, onPointerDownCapture: () => { landing.current = null; } },

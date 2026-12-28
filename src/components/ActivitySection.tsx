@@ -41,8 +41,10 @@ export function ActivityRow({ entry }: { entry: ActivityEntry }) {
               {(entry.changed ?? Object.keys({ ...entry.before, ...entry.after })).map((path) => (
                 <div key={path} className="contents">
                   <dt className="font-mono text-ink-secondary">{path}</dt>
-                  <dd className="min-w-0 break-all font-mono text-ink">{formatValue(entry.before?.[path])}</dd>
-                  <dd className="min-w-0 break-all font-mono text-ink">{formatValue(entry.after?.[path])}</dd>
+                  {entry.valuesHidden?.includes(path) ? <dd className="col-span-2 min-w-0 text-ink-secondary">{t("activity.valuesHidden")}</dd> : <>
+                    <dd className="min-w-0 break-all font-mono text-ink">{formatValue(entry.before?.[path])}</dd>
+                    <dd className="min-w-0 break-all font-mono text-ink">{formatValue(entry.after?.[path])}</dd>
+                  </>}
                 </div>
               ))}
             </dl>

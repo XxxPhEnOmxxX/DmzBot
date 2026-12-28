@@ -143,7 +143,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     // The connection refuses at once what it cannot open with, and then the registry keeps nothing.
     const opening = deps.transaction(() => {
       messengers.connect(me, channel.id, asked.data.revision, settings);
-      return connections.connect(channel.id, fields);
+      return connections.connect(channel.id, fields, me);
     });
     deps.changed();
     await opening;

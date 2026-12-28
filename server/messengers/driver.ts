@@ -84,6 +84,10 @@ export interface DriverContext {
   /** What `link` needs and only an open connection learns, such as the account's public name. Kept until the credential
    * changes. */
   address(value: string): void;
+  /** Said by a connection that can tell which account it is of, before `open` resolves; the service's own id of it. What it
+   * gives is a notebook of that account, which outlives the session. Throws when the channel was of another account and
+   * nobody asked to connect it: the channel is `signed-out`, and the connection lets go. */
+  account(id: string): { read(): Buffer | null; write(value: Buffer): void };
   /** Resolves once the message is stored. When it rejects, the connection offers the same message again, with the same id. */
   receive(message: Incoming): Promise<void>;
   state(next: ConnectionState): void;

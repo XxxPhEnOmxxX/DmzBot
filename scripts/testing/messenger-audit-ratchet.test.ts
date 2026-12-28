@@ -27,6 +27,7 @@ const ALLOWED: Record<string, string> = {
   'changed: "initiative"': "a word of ours",
   'reason: "responsible"': "a word of ours",
   "how": "a word of ours: how the person was linked",
+  'how: "again"': "a word of ours: the person said again that an account is theirs",
   "kind": "a word of ours: the service",
   "kind: at.kind": "the same",
   'permissions: permissions.join(", ")': "words of ours",
