@@ -16,6 +16,10 @@ vi.mock("pdfjs-dist", () => {
     getDocument: () => ({ promise: Promise.resolve(pdf), destroy: async () => undefined }),
   };
 });
+// Nothing here runs the worker or reads pdf.js's own files, and Vite refuses their addresses where node_modules is a link
+// to another checkout.
+vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => ({ default: "worker.mjs" }));
+vi.mock("@/lib/pdf-assets", () => ({ BundledCMapReader: class {}, BundledStandardFonts: class {} }));
 
 import PdfViewer from "./PdfViewer";
 

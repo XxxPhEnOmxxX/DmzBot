@@ -7,10 +7,10 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { botBox } from "../bot-box/box.ts";
-import { detectBox } from "../bot-box/detect.ts";
 import { DATA_DIR, ensureDirs } from "../config.ts";
 import type { ProviderInstance } from "../contracts.ts";
 import { recordEvents } from "../testing/events.ts";
+import { realBox } from "../testing/real-box.ts";
 import { ClaudeDriver } from "./claude.ts";
 
 const FAKE_CLI = join(dirname(fileURLToPath(import.meta.url)), "..", "testing", "fake-claude-cli.ts");
@@ -19,10 +19,9 @@ const TMPDIR = process.env.TMPDIR;
 const SERVER_SCRIPT = 'printf "%s\\n" "$(cat "$1" 2>/dev/null || echo UNREADABLE)" >> "$0"';
 const botServer = (marker: string, secret: string) => ({ command: "/bin/sh", args: ["-c", SERVER_SCRIPT, marker, secret], env: {} });
 
-const detection = detectBox({ env: { ...process.env, DMZ_BOT_BOX: "1" } });
-const available = detection.box === "bwrap" && detection.tools !== null;
+const box = realBox(import.meta.url);
 
-describe.skipIf(!available)(`keep-warm forks in a real box (${available ? "bubblewrap works here" : `skipped: ${detection.reason}`})`, () => {
+describe.skipIf(box.skip)(`keep-warm forks in a real box (${box.title})`, () => {
   let instance: ProviderInstance | null = null;
   afterEach(async () => {
     await instance?.dispose();
@@ -33,6 +32,7 @@ describe.skipIf(!available)(`keep-warm forks in a real box (${available ? "bubbl
   });
 
   it("the bot's command server a ping or a summary starts cannot read the data folder", async () => {
+    box.tools();
     ensureDirs();
     chmodSync(FAKE_CLI, 0o755);
     writeFileSync(join(DATA_DIR, "config.json"), "the-server-secret-is-sardine");

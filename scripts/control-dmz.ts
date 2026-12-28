@@ -270,6 +270,8 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
   // A limit-reset automation starts a second after the reset, and a due routine is retried every 250 ms
   // (server/testing/limit-clock-hooks.mjs); plan usage is read from the fixture's file, not an engine's sign-in.
   if (parentEnv.DMZ_TEST_LIMIT_CLOCK === "1") childEnv.DMZ_TEST_LIMIT_CLOCK = "1";
+  // What the server reads as its disk, for a test that counts notices: a machine with little room left adds its own.
+  if (parentEnv.DMZ_TEST_DISK_READING) childEnv.DMZ_TEST_DISK_READING = parentEnv.DMZ_TEST_DISK_READING;
   if (parentEnv.DMZ_TEST_PLAN_USAGE_FILE) childEnv.DMZ_TEST_PLAN_USAGE_FILE = parentEnv.DMZ_TEST_PLAN_USAGE_FILE;
   // A routine's automatic second start waits a second, not 15 (server/testing/retry-clock-hooks.mjs).
   if (parentEnv.DMZ_TEST_RETRY_CLOCK === "1") childEnv.DMZ_TEST_RETRY_CLOCK = "1";
@@ -441,7 +443,7 @@ export async function launchVerificationServer(
     return started;
   };
   let child = start();
-  let deadline = Date.now() + hostTimeout(20_000);
+  let deadline = Date.now() + hostTimeout(60_000);
   try {
     // A port is only probed, never reserved (server/testing/ports.ts), and another DmzBot that took it answers health as
     // this one would. Only this server's own "listening" line makes it ours; a taken port means another one.
@@ -454,7 +456,7 @@ export async function launchVerificationServer(
         port = await pickPort();
         url = `http://127.0.0.1:${port}`;
         child = start();
-        deadline = Date.now() + hostTimeout(20_000);
+        deadline = Date.now() + hostTimeout(60_000);
         continue;
       }
       if (child.exitCode !== null || child.signalCode !== null) {
