@@ -190,6 +190,8 @@ export function createDemandsHost({ on, conversationLost, lines, store, actors, 
     wokenWork: (work: string): ReturnType<DemandAuthority["wokenWork"]> => authority?.wokenWork(work),
     /** The line this execution's work came in by, as the demands of its tree say: null for none, undefined when no demand says it. */
     rootLineOf: (run: string): RootLine | null | undefined => life?.rootLineOf(run),
+    /** Whether the person may be reminded of this execution now. */
+    reminds: (run: string): boolean => life?.reminds(run) ?? true,
     /** The demands of the turns running in this conversation. */
     ofTurn: (threadId: string): string[] => life?.demandsOfTurn(threadId) ?? [],
   };

@@ -98,14 +98,15 @@ export function createComeBacks(deps: ComeBacksDeps) {
     return [...old.list(bot, thread), ...waiting((at) => at.bot === bot && at.thread === thread)].sort((a, b) => a.dueAt - b.dueAt);
   }
 
-  /** Whoever asks was already told whether they may (routes/check-backs.ts). `by`: the person; without it, the bot itself. */
-  function cancel(id: string, by?: string): CheckBackRecord | null {
+  /** Whoever asks was already told whether they may (routes/check-backs.ts). `by`: the person, null when this
+   * server knows none; without it, the bot itself. */
+  function cancel(id: string, by?: string | null): CheckBackRecord | null {
     const at = pending.get(id), demand = life()?.demands.get(id);
     if (!at || !demand) return old.cancel(id);
     settle();
     if (!pending.has(id)) return null;
     const record = recordOf(demand, at);
-    end(demand, by === undefined ? { kind: "bot", ref: at.bot } : { kind: "person", ref: by });
+    end(demand, by === undefined ? { kind: "bot", ref: at.bot } : by === null ? { kind: "server" } : { kind: "person", ref: by });
     settle();
     return record;
   }
@@ -162,6 +163,8 @@ export function createComeBacks(deps: ComeBacksDeps) {
         },
       };
     },
+    /** It left the list; one that came has woken its demand already. */
+    waitEnded(wait: WaitRecord): void { if (wait.ending?.status !== "fired") this.waitOver(wait); },
     /** The wait came, ran out or was cancelled. False: nothing here goes on with it. */
     waitOver({ demand: id, label, followUp = "", ending }: WaitRecord): boolean {
       const demand = id === undefined ? undefined : life()?.demands.get(id);

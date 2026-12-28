@@ -23,8 +23,8 @@ function world() {
     },
     life: () => (on ? fx.life : undefined), waits: () => waits, now: () => fx.clock.now, zone: () => "UTC", language: () => undefined,
     store: {
-      messagesFor: () => rows, appendMessage: (_thread, message) => push(message),
-      patchMessage: (_thread, id, patch) => { const row = rows.find((one) => one.id === id)!; Object.assign(row, patch); return row; },
+      messagesFor: () => rows, appendMessage: (_thread: string, message: object) => push(message),
+      patchMessage: (_thread: string, id: string, patch: Partial<Message>) => { const row = rows.find((one) => one.id === id)!; Object.assign(row, patch); return row; },
     } as never,
     pendingLine: () => rows.findLast(({ checkBack }) => checkBack?.status === "pending")?.checkBack?.id ?? null,
   });

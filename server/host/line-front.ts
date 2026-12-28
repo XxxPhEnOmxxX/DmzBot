@@ -3,8 +3,10 @@
 // not fit where their answer goes. All of it is there only with `features.singleLine`.
 import { audienceMember } from "../audience.ts";
 import { cameByMessenger } from "../messenger-lines.ts";
+import type { DemandCommands } from "../demands/commands.ts";
 import { type DemandBoard, DEMANDS_ROWS, NO_BOARD } from "../demands/prompt.ts";
 import type { DemandAsker } from "../demands/view.ts";
+import type { ComeBackTurn } from "./come-backs.ts";
 import type { DemandsTurn } from "../routes/internal-demands.ts";
 import { createInternalLinesRoutes, type LinesTurn } from "../routes/internal-lines.ts";
 import { PASS, type RouteHandler } from "../routes/pass.ts";
@@ -28,6 +30,7 @@ const KEEPS_OPEN = { id: "keeps-open", label: "Leaving work open",
 export interface FrontDemands {
   demandBoard(who: DemandAsker): DemandBoard;
   internal(turn: DemandsTurn): RouteHandler;
+  runDemand: DemandCommands["runDemand"];
   /** This demand is in a line that is theirs only as an operator. */
   crosses(who: DemandAsker, id: string): boolean;
 }
@@ -129,6 +132,11 @@ export function createLineFront(deps: LineFrontDeps) {
     routes: replies,
     /** The host of the demands asks who may read a line, so it comes after this one. */
     withDemands(one: FrontDemands): void { demands = one; },
+    /** For what else a turn keeps open (come-backs.ts); null where no demands are for it. */
+    demandTurn({ botId, threadId, generation }: { botId: string; threadId: string; generation: string }): ComeBackTurn | null {
+      const who = demandAsker(botId, threadId, generation);
+      return who && demands ? { who, runDemand: demands.runDemand } : null;
+    },
     /** Whether a call of the tool changes a demand of another line. */
     demandElsewhere({ botId, threadId, generation }: { botId: string; threadId: string; generation: string }, { action, id, to }: Record<string, unknown>): boolean {
       const who = action === "list" || action === "read" ? null : demandAsker(botId, threadId, generation);

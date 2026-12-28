@@ -131,7 +131,7 @@ it("puts what is open first, tells no session twice, and hands demands to whoeve
   let rows = 1;
   front.withDemands({
     demandBoard: (who) => { asked.push(who); return { text: "\n\nOPEN", rows, threads: new Set(["t-item"]) }; },
-    internal: ({ who }) => async ({ json, res }) => { asked.push(who); return json(res, 200, {}); }, crosses: (_who, id) => id === "far",
+    internal: ({ who }) => async ({ json, res }) => { asked.push(who); return json(res, 200, {}); }, crosses: (_who, id) => id === "far", runDemand: () => { throw new Error("not called here"); },
   });
   expect(said("t-main")).toMatch(/^\n\nOPEN/);
   expect(said("t-main"), "its demand stands for it").not.toContain(" item: working");
