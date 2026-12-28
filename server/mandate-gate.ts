@@ -92,11 +92,15 @@ export function createMandateGate(deps: {
       }
       // One call that does several things waits as one, and its yes is for all of them.
       const { woken } = unattended, first = woken && acts.find((one) => woken.opensCard(one));
+      // Every one is asked before any answer counts: a yes to one would be spent while another has still to be asked.
+      let refusal: string | null = null, waits = false;
       for (const act of first ? [asked.length === 1 ? first : { ...first, args: asked.map(({ tool, args }) => ({ tool, args })), opensCard: true as const }] : acts) {
         const answer = deps.mandates.ask(act);
         if (answer.kind === "not-unattended") return null;
-        if (answer.kind !== "allow") return { ok: false, text: answer.kind === "refuse" ? answer.message : WAITING };
+        if (answer.kind === "refuse") refusal ??= answer.message;
+        else if (answer.kind === "wait") waits = true;
       }
+      if (refusal !== null || waits) return { ok: false, text: refusal ?? WAITING };
       return { ok: true };
     } catch {
       if (asked[0]) tell(turn, asked[0].tool, undefined, "unchecked");
