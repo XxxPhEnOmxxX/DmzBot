@@ -55,7 +55,7 @@ A quarta que toca esta spec é a do convite: “Convite por link exige confirma�
 
 **Três exemplos, de processos diferentes.**
 
-- *Assistente pessoal.* Lia abre o link do convite, o Telegram mostra “Iniciar”, ela toca e fica vinculada. Manda uma nota de voz: “me lembra o que ficou da reunião”. O bot transcreve, trata como fala dela e responde em texto. A conversa está também na web.
+- *Assistente pessoal.* Lia abre o link do convite, o Telegram mostra “Iniciar”, ela toca, confirma na web e fica vinculada. Manda uma nota de voz: “me lembra o que ficou da reunião”. O bot transcreve, trata como fala dela e responde em texto. A conversa está também na web.
 - *Manutenção.* Um técnico vinculado manda três fotos da prensa num álbum, com a legenda “vazando óleo”. O bot recebe tudo num turno só e pergunta “Abro a ordem?”, com os botões Sim e Não. Ele toca Sim, os botões somem e o bot segue.
 - *Recebimento de mercadoria.* Uma conferente encaminha o PDF de uma nota, de 3 MB, e pede para comparar com o pedido. O PDF entra como conteúdo de fora. Depois ela manda um vídeo de 45 MB: o Telegram não entrega a bots arquivo acima de 20 MB, e ela recebe o aviso de que o arquivo é grande demais.
 
@@ -220,18 +220,19 @@ Valem as regras da 84 (seção da pessoa vinculada), sem mudança. São dois lin
 | O que vai no `start` | sorteio de 128 bits | 6 dígitos |
 | Prazo | 72 horas | 10 minutos |
 | Como chega | só por e-mail, à pessoa convidada; nem quem convida vê | na web, na sessão dela |
-| Confirmação | não há: a primeira mensagem prende o vínculo | na web, com senha de novo e o nome de quem enviou, antes do sim |
+| Confirmação | na web, com senha de novo, até 24 horas depois de aberto | na web, com senha de novo e o nome de quem enviou, antes do sim |
 
 Os dois servem uma vez só. O código não carrega nome, e-mail nem id da pessoa: é um sorteio, guardado no servidor só como referência.
 
 **Quando outra pessoa abre o link:**
 
-- **Convite ainda não usado.** Quem tocar em “Iniciar” primeiro fica vinculado como a pessoa convidada. O link vale como o de redefinir senha: quem o tem é tratado como o dono do e-mail. A convidada recebe aviso de vínculo novo, por e-mail e na web, e pode desfazer; o próximo turno já não o usa.
+- **Convite ainda não usado.** Tocar em “Iniciar” deixa o vínculo pendente. A pessoa convidada confirma na web, com a senha de novo, ou recusa. Até o sim, quem abriu recebe um só aviso fixo e nenhum turno roda. A pendência vale 24 horas a partir da abertura.
+- **Convite já aberto, à espera do sim.** Outra conta que abra o mesmo link não toma o lugar da primeira: lê que o convite não serve para ela.
 - **Convite já usado ou vencido.** Não vincula. Quem abriu é tratado como desconhecido.
 - **Quem abre já está vinculado a outra pessoa.** Recebe “Este convite ou código não serve para esta conta”, e o convite continua valendo.
 - **Código de 6 dígitos.** Quem envia não fica vinculado: a web mostra o nome dele, e a pessoa recusa.
 
-**Decidido pelo usuário em 2026-12-28:** o convite por link também exige confirmação na web (“Todas recomendações”). A regra é do núcleo, vale para todos os canais e entra pela 84. Enquanto ela não estiver na `main`, vale o que está descrito acima; quando entrar, esta seção passa a descrevê-la. A conexão do Telegram não muda: segue entregando o código do link em `startToken`.
+**Decidido pelo usuário em 2026-12-28:** o convite por link também exige confirmação na web (“Todas recomendações”). A regra é do núcleo, vale para todos os canais e está na [spec da 84](2026-12-27-nucleo-do-modulo-de-canais.md), que manda em caso de diferença. A conexão do Telegram não muda: entrega o código do link em `startToken`.
 
 ### 7. Botões
 
@@ -333,6 +334,6 @@ O campo do token nunca volta preenchido.
 | mensagem duplicada quando a resposta do Telegram se perde | uma repetição só, já decidida na 84; o Telegram não oferece chave |
 | códigos de erro mudarem | decisão pelo código, texto só para achar conversa inexistente e erro de formatação; o desconhecido vira `unsupported`, sem repetir |
 | o banco não grava e o canal para | é o certo, para não perder mensagem; o canal fica em `down` e o administrador é avisado depois de 10 minutos |
-| convite reenviado vincula a pessoa errada | aviso à convidada e desfazer; confirmação na web, decidida em 2026-12-28, que entra pela 84 |
+| convite reenviado vincula a pessoa errada | aviso à convidada e desfazer; confirmação na web antes de valer |
 | nome do bot mudar e o convite antigo quebrar | `getMe` a cada abertura; convites novos usam o nome atual |
 | pessoa bloquear o bot | `blocked` no envio seguinte, sem insistir |

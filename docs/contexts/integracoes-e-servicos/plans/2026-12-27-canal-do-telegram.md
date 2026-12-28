@@ -132,7 +132,7 @@ Charter de Integrações, tabela do contrato na spec da 84, registro, ledger e r
 | Rede | um destino novo, `api.telegram.org`, só com canal ligado |
 | Dependência, serviço, plugin | nenhum |
 | Serviço real | só no P9 |
-| Fora deste plano | grupos, bot que escreve primeiro, telas, e a confirmação do convite na web, que entra pela 84 |
+| Fora deste plano | grupos, bot que escreve primeiro, telas, e a confirmação do convite na web, que é da 84 |
 
 **Desfazer:** tirar a conexão do registro. O cadastro fica, sem conectar.
 
