@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createSeal, MESSENGERS_KEY_FILE, readSeal, type Seal } from "./seal.ts";
 
 export const MESSENGERS_DB_FILE = "messengers.db";
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 /** The operation of the channels; who has access to what is in identity.db. Every `ref` is a keyed reference and every
  * `sealed` a sealed value (seal.ts): the table refuses anything else in their place. `channel`, `bot`, `thread` and `by`
@@ -21,6 +21,7 @@ const SCHEMA_VERSION = 7;
  * in `sealed`; one with a `conversation` goes with it, and one past `until` is gone. accounts: which account a channel
  * is of, since when, and what is kept for it. reconfirmed: who said, after the account changed, that they are still they.
  * pauses: a link that answers nobody unknown now, since who answers for it may not (host/messenger-mandate.ts).
+ * contact_refs: a passing id a contact was known by before the service said who they are (contact-refs.ts).
  * group_ids: every id of the service that ever pointed to a group, whose conversation has the one it goes by now.
  * group_members: who wrote in a group, by a reference that holds in it alone; `label` is their number there and `sealed` the
  * name they show, and nothing else of them is kept. group_marks: how far a bot read, and the session of its line it has open.
@@ -80,6 +81,11 @@ CREATE INDEX conversations_owner ON conversations(owner);`;
 const PASSES = `
 ALTER TABLE conversations ADD COLUMN passes INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE conversations ADD COLUMN passes_at INTEGER;`;
+const CONTACT_REFS = `
+CREATE TABLE contact_refs (
+  channel TEXT NOT NULL, ref TEXT NOT NULL CHECK (length(ref) = 43), contact TEXT NOT NULL REFERENCES contacts(id) ON DELETE CASCADE, PRIMARY KEY (channel, ref)
+) STRICT;
+CREATE INDEX contact_refs_contact ON contact_refs(contact);`;
 const STARTS = `
 ALTER TABLE outbox ADD COLUMN answering INTEGER;
 ALTER TABLE outbox ADD COLUMN matter TEXT;
@@ -146,6 +152,7 @@ ${PAUSES}
 ${GROUPS}
 ${STARTS}
 ${PASSES}
+${CONTACT_REFS}
 `;
 const KEY_CHECK = "key";
 
@@ -154,7 +161,8 @@ const versionOf = (db: DatabaseSync) => Number((db.prepare("PRAGMA user_version"
 /** Version 1 to 2 (2026-12-27-94) brought `addresses`, and 2 to 3 (2026-12-27-95) the sessions and the accounts, both with
  * more reasons in `refusals`, which only a new table takes. 3 to 4 (2026-12-27-84) brought `pauses`, and 4 to 5 (2026-12-27-96) what is kept of a group.
  * 5 to 6 (2026-12-27-97) brought what a bot starts, contacts who never wrote, and who asked for no more in a table of its own: from before,
- * all that is known is the channel it was asked on. 6 to 7 (2026-12-27-84) brought how often bots passed a conversation on.
+ * all that is known is the channel it was asked on. 6 to 7 (2026-12-27-84) brought how often bots passed a conversation on,
+ * and 7 to 8 (2026-12-27-95) the ids a contact was known by before.
  * One step for each version, with the tables of that version. */
 function migrate(db: DatabaseSync, from: number): void {
   if (from < 2) db.exec(ADDRESSES);
@@ -176,6 +184,7 @@ function migrate(db: DatabaseSync, from: number): void {
       DELETE FROM blocks WHERE why = 'asked';`);
   }
   if (from < 7) db.exec(PASSES);
+  if (from < 8) db.exec(CONTACT_REFS);
 }
 
 /** Written beside its place and moved there whole, so a file in place that has no tables is damage, not a first start. */

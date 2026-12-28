@@ -2,7 +2,7 @@
 // its structure (a group's member counts as one, without what happened on it), who administers sees every link's
 // structure, anyone else sees nothing of it; the conversation and the
 // name of a refused tool go only to who granted the link, who reads that conversation anyway.
-import type { AgentLink, LinkEnd, LinkPolicy, Released } from "../../shared/agent-link.ts";
+import { linkReader, type AgentLink, type LinkEnd, type LinkPolicy, type Released } from "../../shared/agent-link.ts";
 import type { LinkView, LinkViewEnd, LinkWebAction, OutsideEntry } from "../../shared/agent-link-view.ts";
 import { appsReleased, classesReleased, usesReleased } from "./apps.ts";
 import { controls, grants, linkStatus, type LinkFacts } from "./policy.ts";
@@ -44,7 +44,7 @@ export function readsExchange(link: AgentLink, viewer: string, facts: LinkFacts)
 export function requestReader(link: AgentLink, viewer: string, facts: LinkFacts): ((askerBotId: string) => boolean) | null {
   if (link.state === "ended") return null;
   if (betweenGroups(link)) return facts.answersFor(viewer, link.from.id) || facts.answersFor(viewer, link.to.id) ? () => true : null;
-  if (link.grantedBy === viewer || controls(facts, viewer, link.to)) return () => true;
+  if (linkReader(link) === viewer || controls(facts, viewer, link.to)) return () => true;
   const member = link.from.kind === "group" && facts.groupsOf(viewer).includes(link.from.id);
   return member || controls(facts, viewer, link.from) ? (botId) => controls(facts, viewer, { kind: "bot", id: botId }) : null;
 }

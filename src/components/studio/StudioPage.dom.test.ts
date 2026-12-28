@@ -12,8 +12,8 @@ import { PHONE_LAYOUT } from "@/lib/use-media-query";
 import type { StudioReading } from "@/lib/studio/use-studio";
 import { initialState, type Action, type AppState, type Bot } from "@/state/store";
 
-const live = vi.hoisted(() => ({ reading: {} as unknown, reload: vi.fn(), activity: vi.fn() }));
-vi.mock("@/lib/studio/use-studio", () => ({ useStudio: () => ({ ...(live.reading as object), reload: live.reload, hold: () => () => {} }) }));
+const live = vi.hoisted(() => ({ reading: {} as unknown, reload: vi.fn(), activity: vi.fn(), open: [] as (string[] | undefined)[] }));
+vi.mock("@/lib/studio/use-studio", () => ({ useStudio: (open?: ReadonlySet<string>) => { live.open.push(open && [...open]); return { ...(live.reading as object), reload: live.reload, hold: () => () => {} }; } }));
 vi.mock("@/lib/studio/use-map-activity", () => ({ useMapActivity: (shown: boolean) => { live.activity(shown); return EMPTY_TEAM_MAP_SNAPSHOT; } }));
 let state: AppState, dispatch: Mock<(action: Action) => void>;
 vi.mock("@/state/store", async (original) => ({ ...await original<typeof import("@/state/store")>(), useStore: () => ({ state, dispatch }) }));
@@ -327,6 +327,19 @@ describe("the camera", () => {
     expect(world()).toBe(closed);
     expect(item("bot:led")).toBeUndefined();
     expect(JSON.stringify({ ...localStorage })).not.toMatch(/Contas|Conciliador|Aurora/);
+  });
+
+  it("asks from the first reading for the items of the bots left with something open", async () => {
+    live.open.length = 0;
+    await open();
+    expect(live.open[0], "nothing is read before it is known whose choices they are").toBeUndefined();
+    expect(live.open.find((one) => one)).toEqual([]);
+    root.unmount();
+    root = createRoot(container);
+    localStorage.setItem(`dmz-studio-opened:${JSON.stringify(["e1", "ana"])}`, JSON.stringify({ open: ["company/bot:led/family:bot:led:mcp"], closed: [] }));
+    live.open.length = 0;
+    await open();
+    expect(live.open.find((one) => one)).toEqual(["bot:led"]);
   });
 
   it("shows everything when nothing is left where the person was", async () => {
