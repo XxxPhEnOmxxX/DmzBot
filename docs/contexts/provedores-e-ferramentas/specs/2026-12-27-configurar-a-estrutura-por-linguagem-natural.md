@@ -18,7 +18,7 @@ Nenhuma outra decisão de produto ficou aberta: o grilling respondeu as demais.
 
 | Pergunta | Resposta | Onde |
 | --- | --- | --- |
-| A tela pode ter ação que o bot não tem? | Não. A exceção é canal, só pela web. | Q10, N3 |
+| A tela pode ter ação que o bot não tem? | Não, salvo canal e operador, que são só pela web. | Q10, N3; [spec da 82](../../servidor-e-conversas/specs/2026-12-27-chave-de-isolamento-e-operador.md), aprovada pelo usuário |
 | Com a autoridade de quem o bot age? | De quem pediu, limitada também pelo dono do bot. | Q10, ADR 0012 |
 | O que espera o sim? | O que dá acesso ou não tem volta, com prévia no Studio. | Q10, Q12 |
 | Com quem fala a barra sem menção? | Com o bot principal, e leva a seleção. | Q10 |
@@ -33,7 +33,7 @@ Nenhuma outra decisão de produto ficou aberta: o grilling respondeu as demais.
 
 | Nº | Pergunta | Recomendação |
 | --- | --- | --- |
-| P1 | “Quem usa” e “Operadores” passam a poder mudar pela conversa? | Sim, como operações do executor, sempre com sim quando ampliam. É o que a Q10 manda, e hoje nenhuma ferramenta as cobre. |
+| P1 | “Quem usa” o bot passa a poder mudar pela conversa? | Sim, como operação do executor, com sim quando amplia. É o que a Q10 e a ADR 0014 (4.2) mandam, e hoje nenhuma ferramenta o faz. “Operadores” continua só na web, como a 82 decidiu. |
 | P2 | Em conversa que leu conteúdo de fora (ADR 0022), a mudança comum vale na hora? | Não: toda mudança pela ferramenta nova espera o sim. Pausar um setor também causa dano, e o pedido pode ter vindo do texto lido. |
 | P3 | Quais bots recebem a ferramenta? | O bot principal de cada pessoa e os que já recebem `group_setup`. Os demais não a usam e não pagam por ela. |
 
@@ -62,7 +62,7 @@ Nenhuma outra decisão de produto ficou aberta: o grilling respondeu as demais.
 
 ## Escopo
 
-**Incluído:** a ferramenta `studio`; a tabela operação → ferramenta, com catraca; operações `set_bot_audience` e `set_bot_operators`; os campos da ficha que faltam em `app_settings`; a seleção do mapa junto da mensagem; a prévia pendente e o destaque no Studio; desfazer pela conversa uma mudança do histórico; liberação e servidores MCP pela conversa entrando no mesmo registro.
+**Incluído:** a ferramenta `studio`; a tabela operação → ferramenta, com catraca; a operação `set_bot_audience`; os campos da ficha que faltam em `app_settings`; a seleção do mapa junto da mensagem; a prévia pendente e o destaque no Studio; desfazer pela conversa uma mudança do histórico; liberação e servidores MCP pela conversa entrando no mesmo registro.
 
 **Fora, e onde entra:**
 
@@ -70,6 +70,7 @@ Nenhuma outra decisão de produto ficou aberta: o grilling respondeu as demais.
 | --- | --- |
 | Bot que reorganiza a estrutura sem pedido, por rotina, evento ou iniciativa | fora por decisão; exige grilling próprio |
 | Configurar canal, vínculo de mensageiro e política de canal pela conversa | nunca (N3, ADR 0035) |
+| Conceder ou retirar operador | nunca pela conversa: “nenhuma ferramenta concede” (82) |
 | Ver ou escrever segredo, chave da API do bot e cofre | nunca pela conversa; o bot diz o lugar na tela |
 | Conceder conexão da 89 pela conversa | o pedido é da 89; o sim é só pela web (P7 dela) |
 | Rascunho com várias mudanças, aplicado de uma vez | recusado na Q12 |
@@ -105,11 +106,11 @@ A tabela vive no código (`server/studio/bot-tools.ts`), com uma entrada por ope
 | `set_bot_app`, `set_bot_skill` | `studio` | passam a aceitar o bot |
 | `set_bot_servers` | `studio`, um servidor por vez | passa a aceitar o bot |
 | `release_resource`, `withdraw_resource` | `mcp_server` | a ferramenta passa a usar o executor |
-| `set_bot_audience`, `set_bot_operators` | `studio` | operações novas (P1) |
+| `set_bot_audience` | `studio` | operação nova (P1) |
 | ligações (88) | `agent_link` | nada muda |
 | `connect_bot`, `disconnect_bot` (89) | as da 89 | nada muda |
 | desfazer do histórico (88) | `studio` | operação `undo`, sozinha na chamada |
-| canais, ligação de canal, políticas, inícios | nenhuma: `web-only` | a recusa diz onde fica no Studio |
+| canais, ligação de canal, políticas, inícios; operadores, se virarem operação | nenhuma: `web-only` | a recusa diz onde fica no Studio |
 
 **Ficha do bot.** Atributo continua em `app_settings`, que já cobre nome, cor, modelo, aprovação, voz, avisos, memória, navegador, computador, rede e capacidades. Entram em `bots.settings` os que a matriz da 87 mostra e ele não tem: modelos de reserva, modelo de imagem, conferir trabalho e quem confere, turnos leves, pesquisa na web, e envio em seu nome. Da lista “sempre permitido”, só remover: acrescentar nasce de um cartão de permissão, também na tela.
 
@@ -195,7 +196,6 @@ As rotas `/api/studio/*` seguem a regra da 85: só sessão de pessoa, nunca toke
 | bloquear app, skill ou servidor num bot | quem o faz na ficha | não |
 | desbloquear | idem, até o piso | sim |
 | quem usa o bot | `bots.manage` | ao ampliar |
-| operadores | quem a rota de hoje aceita; nunca em bot pessoal | ao incluir |
 | liberar recurso | quem administra as conexões | sim |
 | retirar recurso | idem | não |
 | desfazer do histórico | regra da 88 | quando muda acesso |
