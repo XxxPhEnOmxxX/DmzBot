@@ -7,6 +7,7 @@ import { atLeast, type BotAccessLevel } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import { deleteAttachments, openStoredFile } from "../attachments.ts";
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
+import { messengerKeyOf } from "../messenger-lines.ts";
 import type { IdentityServices, ServerIdentity } from "../identity/service.ts";
 import { permissionGaps } from "../messengers/abilities.ts";
 import { createAsks } from "../messengers/asks.ts";
@@ -20,7 +21,7 @@ import { createInvites, giveConversation, serviceOf } from "../messengers/invite
 import { createMedia } from "../messengers/media.ts";
 import { createNotices } from "../messengers/notices.ts";
 import { createOutbox } from "../messengers/outbox.ts";
-import { driverOf } from "../messengers/registry.ts";
+import { driverOf, kinds } from "../messengers/registry.ts";
 import { signatureOf } from "../messengers/sign.ts";
 import { createSupervisor } from "../messengers/supervisor.ts";
 import { createTrace } from "../messengers/trace.ts";
@@ -33,6 +34,7 @@ import type { Hearing } from "../tts/hearing.ts";
 import { userError } from "../user-errors.ts";
 import { onWorkWaiting } from "../waiting-order.ts";
 import type { AutomationAuthority } from "./automation-authority.ts";
+import type { LineFrontDeps } from "./line-front.ts";
 import type { MandateDeps } from "./mandate.ts";
 import { createMessengerAsks, type MessengerAsksDeps } from "./messenger-asks.ts";
 import { keepIncoming, voiceNoteOf } from "./messenger-files.ts";
@@ -50,6 +52,8 @@ export interface MessengerHostDeps {
   store: Pick<Store, "bot" | "bots" | "messagesFor" | "activePath" | "appendMessage" | "botByThread" | "onChange"> & MessengerContactDeps["store"];
   lines: MessengerContactDeps["lines"];
   authority: Pick<AutomationAuthority, "register" | "check" | "blocked">;
+  /** Stops and ends a session of work (host/line-front.ts). */
+  endSession: MessengerContactDeps["endSession"];
   /** A person's own DmzBot, made if they have none yet. */
   ensureOwn(key: string): BotRecord | null;
   level(key: string, botId: string): BotAccessLevel;
@@ -82,9 +86,14 @@ export interface MessengerHost {
   sessionEnded(threadId: string): void;
   /** For the turns of outside contacts (turn-actor.ts, mandate.ts): whose they are, and what they may do. */
   contactOf: NonNullable<TurnRecords["contactOf"]>;
+  /** Where answers go out by a messenger (host/line-front.ts), one for each kind of connection. */
+  ways: NonNullable<LineFrontDeps["messengers"]>;
   responsible(link: string): string | undefined;
   standing: NonNullable<MandateDeps["standing"]>;
 }
+
+/** Tables and cards become something else on the way out (messengers/convert.ts, asks.ts). */
+const ROUTES = kinds.map((kind) => ({ channel: kind, supports: { table: false, card: false, attachment: Object.values(driverOf(kind)!.can.media.out).some((most) => most > 0) } }));
 
 const NOT_WORKING: RouteHandler = async ({ res, path, json }) => (path.startsWith("/api/me/messengers") ? json(res, 503, userError("serverError.messengers.unavailable")) : PASS);
 
@@ -111,7 +120,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   catch (error) {
     console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
     return { routes: NOT_WORKING, start() {}, async stop() {}, turnSettled() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {},
-      contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), responsible: () => undefined, standing: () => undefined };
+      ways: { routes: ROUTES, cameBy: () => null }, contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), responsible: () => undefined, standing: () => undefined };
   }
 
   const ofChannel = (channel: MessengerRef) => {
@@ -136,7 +145,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     give: giveConversation(db),
   });
   const strangers = createMessengerMandate({ messengers, authority: deps.authority, db: db.db });
-  const contacts = createMessengerContact({ db: db.db, store, lines: deps.lines, channelName: (channel) => messengers.channel(channel)?.name ?? null });
+  const contacts = createMessengerContact({ db: db.db, store, lines: deps.lines, endSession: deps.endSession, channelName: (channel) => messengers.channel(channel)?.name ?? null });
   const personOf = accounts.personOf, trace = createTrace(db);
   const outage = createMessengerOutage({ inbox: deps.inbox, channels: messengers, language: deps.personLanguage });
   const gate = createGate({ store: db, messengers, service, personOf });
@@ -190,7 +199,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     },
   });
   const supervisor = createSupervisor({
-    store: db, channels: messengers, driverOf, receive: intake.receive, changed: (channel) => outbox.changed(channel), out: outage.out, over: outage.over,
+    store: db, channels: messengers, driverOf, receive: intake.receive, mayResend: gate.mayResend, changed: (channel) => outbox.changed(channel), out: outage.out, over: outage.over,
   });
   const reply = createMessengerReply({
     store, conversationOf: trace.conversationOf, personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, enqueue: outbox.enqueue, say: notices.work,
@@ -232,6 +241,13 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       if (!contacts.has(threadId)) return undefined;
       const at = contacts.of(threadId), link = at && messengers.linkFor(at.channel, at.bot);
       return link && strangers.standing(link.id) ? { person: strangers.responsible(link.id), item: link.id } : { person: null };
+    },
+    ways: {
+      routes: ROUTES,
+      cameBy(sendId) {
+        const key = messengerKeyOf(sendId), channel = key === null ? null : trace.channelOf(key);
+        return channel === null ? null : messengers.channel(channel)?.kind ?? null;
+      },
     },
     responsible: (link) => strangers.responsible(link) ?? undefined,
     standing: strangers.standing,

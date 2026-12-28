@@ -1,4 +1,5 @@
 // The server's side of reading across lines of work (work-lines/access.ts, ADR 0034) and its routes.
+import { defaultBotPerson } from "../../shared/default-bot.ts";
 import { layerId, memberAudience, roomAudience, subjectAudience, audienceMember, type Audience } from "../audience.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
 import type { BotOperators } from "../identity/bot-operators.ts";
@@ -10,9 +11,12 @@ import { createWorkLinesRoutes } from "../routes/work-lines.ts";
 import type { Message, Store } from "../store.ts";
 import { loadedThreadNotes, readThreadNotes } from "../thread-notes.ts";
 import { taskIn } from "../thread-lookup.ts";
+import type { UsageRow } from "../usage-ledger.ts";
 import { createLineAccess } from "../work-lines/access.ts";
 import type { Line } from "../work-lines/lines.ts";
+import { createLineOperation } from "../work-lines/operation.ts";
 import type { SessionState } from "../work-lines/session-state.ts";
+import { mayManageBot } from "./bot-manages.ts";
 import { createLineActionsHost, type LineActionsHostDeps } from "./line-actions-host.ts";
 import type { LinePlaces } from "./line-places.ts";
 import type { messagePages } from "./message-pages.ts";
@@ -34,6 +38,8 @@ export interface LineAccessHostDeps {
   stateOf(line: Line, thread: string): SessionState | null;
   pages: Pick<ReturnType<typeof messagePages>, "messagePage" | "messagePageBefore">;
   personName(key: string): string | null | undefined;
+  /** The usage ledger's rows from then on. */
+  usage(from: number): UsageRow[];
   actions: Omit<LineActionsHostDeps, "lines" | "places" | "access" | "personName">;
 }
 
@@ -42,7 +48,7 @@ export function lineAudience(line: Line): Audience {
   return line.origin === "room" && line.ref !== null ? roomAudience(line.ref) : subjectAudience(line.id);
 }
 
-export function createLineAccessHost({ on, lines, places, store, operators, people, audienceOf, visibleFor, sees, stateOf, pages, personName, actions }: LineAccessHostDeps) {
+export function createLineAccessHost({ on, lines, places, store, operators, people, audienceOf, visibleFor, sees, stateOf, pages, personName, usage, actions }: LineAccessHostDeps) {
   const access = createLineAccess({
     line: (id) => (on() ? lines.registry()?.line(id) ?? null : null),
     ofThread: places.ofThread,
@@ -69,8 +75,16 @@ export function createLineAccessHost({ on, lines, places, store, operators, peop
     const found: { messages: unknown[]; hasMore?: boolean } | null = before === undefined ? pages.messagePage(thread, limit) : pages.messagePageBefore(thread, before, limit);
     return found && { messages: found.messages as Message[], ...(found.hasMore === undefined ? {} : { hasMore: found.hasMore }) };
   }
+  const operation = createLineOperation({ registry: lines.registry, linesOf: places.linesOf, sessionsOf: places.sessionsOf, usage });
   const routes: RouteHandler = createWorkLinesRoutes({
-    on, stateOf, nameOf, notes, page,
+    on, stateOf, nameOf, notes, page, operation,
+    operates: (person, botId) => access.operates({ person }, botId),
+    // Someone's own DmzBot is nobody else's to look at, whoever manages the bots.
+    manages(auth, botId) { const bot = store.bot(botId), own = bot && defaultBotPerson(bot); return own ? auth.kind === "session" && personKey(auth.session) === own : mayManageBot(auth, botId); },
+    nameOfActor(who) {
+      const key = who.slice(who.indexOf(":") + 1);
+      return (who.startsWith("bot:") ? store.bot(key)?.name : personName(key) ?? people.byKey(key)?.name) || null;
+    },
     act, holdOf: ({ id }) => ({ paused: actions.held.holds.paused(id), takenBy: actions.held.holds.takenBy(id) }), personName: (key) => personName(key) ?? "",
     registry: lines.registry, bot: (id) => { const bot = store.bot(id); return Boolean(bot && !bot.hidden); }, sees,
     person: (auth) => { const key = auth.kind === "session" ? personKey(auth.session) : null; return key !== null && people.byKey(key)?.state === "active" ? key : null; },

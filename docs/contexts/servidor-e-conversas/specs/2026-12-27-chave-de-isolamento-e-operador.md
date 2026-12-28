@@ -71,7 +71,7 @@ A cada turno a frente recebe o **quadro**: linha, tipo, situação, desde quando
 
 Trabalho longo pedido na frente vai para uma sessão da mesma linha, pela ferramenta que já abre conversas. Chegando algo novo numa linha de canal ocupada:
 
-- `answer`: abre-se uma sessão curta da mesma linha, com o estado da que trabalha. Ela responde e pode orientar a outra, que segue;
+- `answer`: abre-se uma sessão curta da mesma linha, com o estado da que trabalha. Ela responde e, quando o canal tem mandato de gravar, pode orientar a outra, que segue;
 - `wait`: espera a vez, como hoje.
 
 Com `features.singleLine` desligada, todo canal espera a vez, qualquer que seja a configuração dele, exatamente como antes da 82. (Emenda do Chefe, 2026-12-27, em consequência da [decisão do usuário](../../../changes/decisions/2026-12-27-chave-da-linha-unica.md) pela opção A: nada da linha única muda para quem usa até o último passo do roadmap.)

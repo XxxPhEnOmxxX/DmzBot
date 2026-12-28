@@ -1,6 +1,6 @@
 // A demand follows its executions: it opens in the write that begins one, and each end of a turn decides what is left of
 // it, whatever ended the turn. It never decides for the execution: a demand that cannot be written is logged and left.
-import { DEMAND_LIMITS, isClosed, isFollowed, type Demand, type DemandActor, type DemandEventKind, type DemandPatch, type DemandReason, type DemandRequester, type DemandRun, type RootLine } from "../../shared/demands.ts";
+import { DEMAND_LIMITS, isClosed, isFollowed, type Demand, type DemandActor, type DemandEventKind, type DemandPatch, type DemandReason, type DemandRequester, type DemandRun, type NewDemand, type RootLine } from "../../shared/demands.ts";
 import { type FollowUps, USUAL_FOLLOW_UPS } from "../../shared/follow-ups.ts";
 import type { GroupGoalRunStatus } from "../../shared/group-goal-run.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
@@ -8,6 +8,7 @@ import { stoppedByPerson } from "../host/finished-work.ts";
 import { clip } from "../host/text-clip.ts";
 import type { RoutineRun } from "../routines.ts";
 import type { RuntimeStore } from "../runtime/store.ts";
+import type { Origin } from "../../shared/work-origin.ts";
 import { isTerminal } from "../runtime/tree.ts";
 import type { Assignment, EventKind } from "../runtime/types.ts";
 import type { AutomationSource } from "./automation-source.ts";
@@ -45,6 +46,8 @@ export interface DemandLifecycleDeps {
   /** The way up to a resource bot; without it nothing goes up. */
   raise?: EscalateDeps;
   sessionDone(thread: string, outcome: "done" | "cancelled"): void;
+  /** The work of this execution was handed over from a messenger. */
+  handedByMessenger?(run: string): boolean;
   log(line: string): void;
   /** A demand was written: a check may be due sooner. */
   changed?(): void;
@@ -180,7 +183,7 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     const free = open.filter((d) => d.owner === root.assignee.botId && !runs(d.id));
     if (by) return free.find((d) => d.run?.id === by.id) ?? free.find((d) => requester.kind === "channel" && same(d.requester, requester) && d.status === "waiting" && d.owes === "outside");
     return free.find((d) => (same(d.requester, requester) || ((d.run !== undefined || d.raised !== undefined) && requester.kind === "person" && d.person === requester.ref))
-      && ((d.reason === "failure" && d.title === title) || (requester.kind === "person" && d.owes === "person" && (d.reason === "question" || d.reason === "no-answer" || d.status === "authorization"))));
+      && ((d.reason === "failure" && d.title === title) || (requester.kind === "person" && d.owes === "person")));
   }
 
   /** Undefined when this execution's tree has no demand to say it. */
@@ -246,7 +249,11 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
   }
 
   function ended(demand: Demand, run: Assignment, end: TurnEnd): void {
-    const turn = (unchangedSinceWoken(demand.id) ? afterWake : afterTurn)(demand, end, now()), patch = end.kind === "failed" ? turn : spaced(demand, turn, end.declared?.checkAt);
+    // Someone changed it while this turn ran, so it is looked at again and not settled by an answer that did not know.
+    if (end.kind === "answered" && demand.status === "active" && reasons.has(demand.id)) return;
+    const turn = (unchangedSinceWoken(demand.id) ? afterWake : afterTurn)(demand, end, now()), decided = end.kind === "failed" ? turn : spaced(demand, turn, end.declared?.checkAt);
+    // What came back to a resource bot is kept: the bot that waits for it is told in those words (toldFromAbove).
+    const patch: DemandPatch = demand.answer !== undefined && !demand.raised && end.kind !== "failed" && Object.keys(decided).length ? { ...decided, answer: undefined } : decided;
     const kind: DemandEventKind = patch.status === undefined ? "updated" : isClosed(patch.status) ? "closed" : patch.status === "stalled" ? "stalled" : end.kind === "asked" ? "asked" : "updated";
     change(demand, patch, kind, kind === "asked" ? bot(run) : SERVER);
   }
@@ -259,8 +266,8 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     const thread = threadOf(run);
     if (run.status === "completed") {
       if (partsOpen(demand.id)) return ended(demand, run, { kind: "handed-on" });
-      // The resource bot was woken to ask its person: what it said there is the question.
-      if (demand.raised && demand.status === "active" && demands.woke(run.id)) return ended(demand, run, { kind: "asked" });
+      // The resource bot was woken to ask its person: what it said there is the question, unless they had answered on the board.
+      if (demand.raised && !demand.answer && demand.status === "active" && demands.woke(run.id)) return ended(demand, run, { kind: "asked" });
       if (demand.status !== "active" || !(demand.run || inSession(demand, thread))) return ended(demand, run, { kind: "answered" });
       const waiting = answered.get(thread) ?? new Map<string, { run: string; version: number }>();
       waiting.set(demand.id, { run: run.id, version: demand.version });
@@ -314,9 +321,43 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     });
   }
 
+  const liveRuns = (demand: string): Assignment[] => demands.runsOf(demand).flatMap((id) => { const run = runtime.get(id); return run && !isTerminal(run) ? [run] : []; });
+  /** Security: a title a bot wrote stands for nobody's words, so work with none of theirs counts as from outside. */
+  const originOf = ({ origin }: Assignment): Origin => (origin.kind === "person" && !origin.quote ? { kind: "outside", source: "peer" } : origin);
+
   return {
     demands,
     rootLineOf,
+    /** For commands.ts alone, which says who may. Throws what the store does. */
+    write: {
+      together: <T>(work: () => T): T => runtime.transaction(work),
+      change(demand: Demand, patch: DemandPatch, kind: DemandEventKind, by: DemandActor, why?: WakeReason): Demand {
+        const next = change(demand, patch, kind, by);
+        if (why) reasons.set(demand.id, why);
+        return next;
+      },
+      make(input: NewDemand, by: DemandActor): Demand {
+        const made = demands.insert(input, { kind: "opened", at: now(), by });
+        deps.changed?.();
+        return made;
+      },
+      /** What this conversation read may be in its words, so where the demand goes on takes that in (host/demand-wakes.ts). */
+      saidIn(demand: string, thread: string): void { if (!demands.threadsOf(demand).includes(thread)) demands.addRun(demand, `made:${thread}`, thread); },
+      told: (): void => { deps.changed?.(); },
+    },
+    working: runs,
+    /** The turns that go on for this demand and for no other open one. */
+    onlyFor: (demand: string): { bot: string; thread: string }[] => liveRuns(demand).filter(({ id }) => demands.demandsOfRun(id).every((one) => one.id === demand || isClosed(one.status)))
+      .map((run) => ({ bot: run.assignee.botId, thread: threadOf(run) })),
+    /** Where the work of the turn that goes on in this conversation came from; null when none does. */
+    cameFrom(thread: string): Pick<NewDemand, "origin" | "rootLine" | "run"> | null {
+      const live = runtime.all({ nonTerminal: true, assigneeThreadId: thread }).filter(({ status }) => status === "running");
+      if (!live.length) return null;
+      const origins = live.map((run) => originOf(runtime.get(run.rootId) ?? run)), first = (["outside", "routine", "person"] as const).flatMap((kind) => origins.filter((one) => one.kind === kind))[0]!;
+      return { origin: first.quote === undefined ? first : { ...first, quote: shown(first.quote, DEMAND_LIMITS.quote) }, rootLine: mostClosed(live.map((run) => cameBy(run, demands.demandsOfRun(run.id)))),
+        // Security: words nobody confirmed stay so in what a turn makes of them. The id is no run's, so none goes on with it.
+        ...(live.some((run) => [run.id, run.rootId].some((id) => deps.handedByMessenger?.(id) || demands.demandsOfRun(id).some((one) => one.run?.unconfirmed))) ? { run: { id: `made:${live[0]!.id}`, unconfirmed: true as const } } : {}) };
+    },
     /** The same store, with each execution's demand in its own write. */
     watch(store: RuntimeStore): RuntimeStore {
       return {
@@ -391,7 +432,7 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
       const woken = demands.events(id).findLast(({ kind }) => kind === "woken")?.at ?? 0;
       return (up?.childrenOf(id) ?? []).flatMap((child) => {
         if (!isClosed(child.status) || child.status === "cancelled" || woken >= child.closedAt!) return [];
-        const origin = lastRun(child.id)?.origin, words = child.evidence || (origin?.kind === "person" ? shown(origin.quote ?? "", DEMAND_LIMITS.quote) : "");
+        const last = lastRun(child.id), origin = last && !demands.woke(last.id) ? last.origin : undefined, words = child.evidence || (origin?.kind === "person" ? shown(origin.quote ?? "", DEMAND_LIMITS.quote) : child.answer?.text);
         return words ? [words] : [];
       });
     },

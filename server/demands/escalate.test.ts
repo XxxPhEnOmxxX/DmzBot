@@ -104,6 +104,28 @@ describe("what a bot cannot settle", () => {
     fx.sound();
   });
 
+  it("comes back too when the answer was given on the board, with no word in the conversation", async () => {
+    const fx = fixture();
+    await fx.fail("Order shirts");
+    const [original] = fx.of("kiwi"), [child] = fx.raised();
+    await fx.end(fx.begin("wake", { bot: "helper", thread: "t-bea", wakes: [child!.id] }));
+    fx.life().write.change(fx.get(child!), { status: "active", owes: "bot", reason: null, asked: 0, askedAt: null, answer: { by: "person", text: "Use the old price" }, nextCheckAt: fx.now() }, "answered", { kind: "person", ref: "p_bea" }, "answer");
+    fx.pass(1_000);
+    await fx.end(fx.begin("wake", { bot: "helper", thread: "t-bea", wakes: [child!.id] }));
+    expect(fx.get(child!).status).toBe("done");
+    expect(fx.life().toldFromAbove(original!.id)).toEqual(["Use the old price"]);
+    fx.sound();
+  });
+
+  it("is answered by the person's next word when the last turn failed, or when someone wrote that they owe it", async () => {
+    const fx = fixture();
+    await fx.end(fx.begin("Order shirts"));
+    const made = fx.life().demands.insert({ ...fx.of("kiwi")[0]!, status: "waiting", owes: "person", reason: null, nextCheckAt: fx.now() + DAY }, { kind: "opened", at: fx.now(), by: { kind: "server" } });
+    fx.life().demands.addRun(made.id, "before", "t-kiwi");
+    await fx.end(fx.begin("the blue ones"));
+    expect(fx.get(made).status).toBe("done");
+  });
+
   it("brings back one that had stalled, and only tells one that waits for a yes: the answer is no yes", async () => {
     const fx = fixture();
     fx.begin("Order shirts", { thread: "t-1" }); fx.life().halt(fx.of("kiwi")[0]!, "no-answer");

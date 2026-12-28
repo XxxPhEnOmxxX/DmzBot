@@ -1,6 +1,6 @@
 # Spec — Canais C5: o bot que escreve primeiro (2026-12-27-97)
 
-**Proposta em 2026-12-28, com as emendas pedidas pelo Chefe.** E1 a E14 foram aceitas pelo Chefe como recomendadas, em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1 a U6 esperam o usuário. [Plano](../plans/2026-12-27-bot-que-escreve-primeiro.md) proposto; sem código.
+**Aprovada pelo Chefe em 2026-12-28, com emendas.** E1 a E14 foram aceitas pelo Chefe como recomendadas, em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1 a U6 esperam o usuário. [Plano](../plans/2026-12-27-bot-que-escreve-primeiro.md) aprovado no mesmo dia.
 
 Mudança [2026-12-27-97](../../../changes/registro/2026-12-27-97.md). ADRs: [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) (canais e saída única), [0021](../../../architecture/decisions/0021-mandato-das-automacoes.md) (mandato), [0022](../../../architecture/decisions/0022-conteudo-de-fora.md) (conteúdo de fora), [0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md) (linha e operador) e [0036](../../../architecture/decisions/0036-demanda-retomada-pelo-servidor.md) (demanda retomada). Base: as specs da [84](2026-12-27-nucleo-do-modulo-de-canais.md), da [94, Telegram](2026-12-27-canal-do-telegram.md), da [95, WhatsApp](2026-12-27-canal-do-whatsapp-por-qr-code.md) e da [96, grupos](2026-12-27-canais-em-grupo.md), e a da [81, demandas](../../servidor-e-conversas/specs/2026-12-27-demandas-e-despertar.md). Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I). As do [grilling da linha única](../../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/grilling.md) vêm com LU.
 
@@ -245,7 +245,14 @@ A tabela da 95 (seção 9) deixou três casos “em parte”. Aqui eles avançam
 
 ### 6. Parar, para sempre
 
-**Como a pessoa pede.** As frases exatas e a ferramenta da 84; o botão de sair, nas conexões que têm botões; e, no Telegram, bloquear o bot. A primeira mensagem a cada contato termina com uma linha fixa do servidor: “Para não receber mais mensagens, responda PARAR.” (U6). A linha volta no início seguinte, se passaram 30 dias desde a última vez. Sai uma confirmação, que diz como voltar.
+**Como a pessoa pede.** Escrevendo as frases exatas da 84, pela ferramenta dela e, no Telegram, bloqueando o bot. **Emenda de 2026-12-28** (decisão do Chefe, por delegação, na [spec da 84](2026-12-27-nucleo-do-modulo-de-canais.md), seção 11):
+
+- **Contato de fora:** “parar” vale sempre como pedido.
+- **Pessoa vinculada, com o bot trabalhando para ela naquela conversa:** “parar” interrompe o trabalho, e o aviso diz que escrever de novo pede para não receber mais mensagens.
+- **Pessoa vinculada, com uma pergunta aberta que tem “parar” entre as opções:** vale como resposta, com aviso de como pedir.
+- **Só conta o texto digitado na própria mensagem.** Encaminhada, com arquivo ou toque em opção não é pedido. Por isso não há botão de sair: a linha fixa diz a palavra, e serve igual em todo serviço.
+
+**O que o bot diz de saída.** A primeira mensagem a cada contato termina com uma linha fixa do servidor: “Para não receber mais mensagens, responda PARAR.” (U6). A linha volta no início seguinte, se passaram 30 dias desde a última vez. Sai uma confirmação, que diz como voltar.
 
 **O que acontece.** O que está na fila para ela falha. Os assuntos abertos com ela fecham, e quem pediu fica sabendo que ela não quer mais mensagens. Se o serviço já tinha recebido uma mensagem no mesmo instante, ela chega: isso não se desfaz.
 

@@ -566,6 +566,28 @@ describe("asking another agent through a link (2026-12-13-14 L8)", () => {
 });
 
 // A turn answering a link (L6b): what the link releases, under its owner; never a card, never a wait.
+describe("what an automation may do alone, before anything is asked", () => {
+  it("follows its mandate as it stands, and records nothing", () => {
+    const { mandates, log, refused, waiting, blocked, permissions } = setup();
+    const may = () => mandates.mayAlone("r1", "bot", "write", "line_act");
+    expect([may(), mandates.mayAlone("gone", "bot", "write", "line_act")]).toEqual([false, false]);
+    mandates.give("r1", mandate({ classes: ["write"], outside: "wait" }), marcos);
+    expect([may(), mandates.mayAlone("r1", "bot", "delete", "line_act")]).toEqual([true, false]);
+    const told = log.events().length;
+    blocked.add("r1");
+    expect(may()).toBe(false);
+    blocked.clear();
+    permissions.set(MARCOS, new Set(["routines.create"]));
+    expect(may()).toBe(false);
+    expect([log.events().length, refused, waiting]).toEqual([told, [], []]);
+  });
+
+  it("is nothing when it cannot be told", () => {
+    const { mandates } = setup({ authority: { item: () => { throw new Error("unreadable"); }, subjectOf: () => undefined, blocked: () => undefined } });
+    expect(mandates.mayAlone("r1", "bot", "write", "line_act")).toBe(false);
+  });
+});
+
 describe("a turn answering a link", () => {
   const linked = (classes: Array<"send-pay" | "write">, over: Partial<MandateDeps> = {}, responsible: string | undefined = MARCOS) => {
     const made = setup(over);

@@ -132,3 +132,44 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 - **Fica como é:** desligar um app apaga o limite dele, e religá-lo na janela volta com todas as contas. Só o desbloqueio do Studio devolve o que havia.
 - Os tipos `connectorScopes` do bot não tinham `accounts`, e por isso o compilador não acusava. Agora usam `ConnectorScopes`.
 - `widensConnectorScopes`, que diz se uma mudança amplia o acesso, existe com teste e ninguém a chama.
+
+## Correção de 2026-12-28 — a cópia de bot nasce com os limites da origem
+
+- **Vermelho em servidor real:** `bot-copy.e2e.test.ts`, seis casos, os seis vermelhos antes do código.
+- **Quem copia é o servidor:** `POST /api/bots { copyOf, name? }` lê a origem e grava tudo antes do primeiro salvamento. Copiar pela tela não servia: ela fazia um POST com três campos e um PATCH depois, e quem copia pode não receber todas as restrições. Só com `bots.manage`; bot que a pessoa não vê responde 404; outro campo no pedido, 400.
+- **Guarda:** `COPY_TREATMENT` (`server/bot-copy.ts`) diz como a cópia trata cada campo do bot. Campo novo sem resposta não compila; os de `BOT_SAFETY_FIELDS` falham também no teste.
+- **O que cai para o mais fechado:** acesso total e “sempre permitir” sem `bots.trust`; computador e pasta sem `bots.trust`; Live própria sem `providers.manage`. Personalizado vira “pedir” para todos, porque nenhum bot nasce assim. A resposta traz `closed` e a tela diz.
+- **Ruling:** sem `bots.trust`, a cópia de um bot em “automático” ligado a um servidor próprio fica sem computador: o automático dela cairia em outra máquina.
+- **Ruling:** origem sem nível de aprovação continua sem nível. Vale o padrão do servidor, o mesmo de qualquer bot novo.
+- **Audiência:** as mesmas pessoas, cada uma no nível que tinha; antes, quem só via passava a conversar. O dono da origem conversa. Bot aberto a todos gera cópia particular, como antes. Contas desativadas ficam fora.
+- **Fora do registro do bot, também copiados:** o teto de uso próprio e as skills da biblioteca que a origem recusou.
+- **Não vai na cópia:** mandatos e automações, operadores, ligações, grupo, memória, conversas, skills próprias e atribuídas. São acesso ou história, e a cópia começa sem eles.
+- **Passa a ir, além dos limites:** estilo de resposta, modelos reserva, de imagem e de memória e as outras preferências do bot. A voz e a aparência continuam próprias.
+
+### Irmãos conferidos
+
+| Caminho | Apps | `toolsOff` | MCP |
+| --- | --- | --- | --- |
+| Pacote importado | nenhum | os do pacote | sem lista no pacote, vinham **todos os liberados**; agora nenhum |
+| Backup restaurado | nenhum | os do backup | vêm **todos os liberados**; a exec-84b corrige na 2026-12-28-02 |
+| Bot novo com modelo (preset) | padrão de bot novo | padrão | padrão: o modelo não descreve um bot com limites |
+| Arquivo de equipe (linha de comando) | conforme o arquivo | conforme | conforme, mas em dois pedidos: cria e depois aplica |
+
+- O pacote gravava os limites depois do primeiro salvamento; agora antes. O backup faz o mesmo e fica com a exec-84b.
+- O backup não guarda o nível de aprovação, e um bot em “pedir” volta no padrão do servidor: também na 2026-12-28-02.
+- **Aberto, à espera do Chefe:** o arquivo de equipe cria o bot aberto e o fecha no pedido seguinte.
+- **Backup sem instruções nem restrições desde o #901:** causa na T2, porque o recorte reconhece o bot por `id` e o backup usa `key`. A correção é da exec-84b (2026-12-28-02).
+
+### `widensConnectorScopes`
+
+- **Onde era chamada:** em `bot-patch.ts`, até `bc48ec1c00` (2026-12-14-26). Um pedido sem sessão, vindo da própria máquina, que ampliasse os níveis de app era recusado com 409 enquanto houvesse bot trabalhando, para um bot não se ampliar sozinho.
+- **Esse caminho acabou:** as rotas só aceitam sessão. O que falta é outro: ampliar o acesso de um bot a um app não pede nada além de editar o bot.
+- **Onde caberia:** no `PATCH` do bot e na T3, junto da decisão sobre `connectors.manage`. Não ligada.
+
+### Prova na tela
+
+- Servidor isolado e Chrome, com uma pessoa que tem `bots.create` e `bots.manage`. “Duplicar” mandou um pedido só; a cópia de um bot em acesso total e computador local nasceu em “pedir” e sem computador, com as mesmas restrições, e o aviso apareceu no topo da conversa.
+
+### Corridas anotadas
+
+- `ChatView.automation` (“one header over a report”) e `TeamCanvas.gestures` (“ArrowLeft”) falham às vezes; a exec-86c tem o padrão.

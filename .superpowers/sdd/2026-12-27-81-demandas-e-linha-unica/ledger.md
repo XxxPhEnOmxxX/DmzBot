@@ -180,4 +180,26 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **O silêncio do humano** segura o primeiro turno da filha, que já é a pergunta.
 - **A filha não age por ninguém:** origem de fora, sem a autoridade do humano; linha de origem da original, que limita o que os turnos dela mudam. “O que falta” só vai se a guarda da linha deixar; se foi escrito depois de ler conteúdo de fora, a filha desperta marcada. Resposta dada por mensageiro volta com essa marca.
 - **Defeito achado no e2e:** o relógio e a regra liam a hora em momentos diferentes, e a pergunta vencida era adiada em laço (2.772 versões). A hora da rodada agora é passada à regra; teste com relógio que anda enquanto é lido.
+- **Resposta pelo quadro (P10):** na filha, o turno que ela desperta é a resposta, e não outra pergunta; as palavras voltam à original como se tivessem sido ditas na conversa.
+- **A próxima palavra da pessoa responde** toda demanda em que ela deve o passo naquela conversa, também depois de um turno que falhou ou quando alguém escreveu no quadro que o passo é dela. Antes, só com o motivo “pergunta”.
 - **Limites até o P11:** o bot de recurso não tem como dizer que resolveu sozinho, então todo primeiro turno da filha vale como pergunta; e a primeira mensagem do humano depois dela vale como resposta, ainda que fale de outra coisa.
+
+### P10, sem as contagens (2026-12-28)
+
+- **Uma porta de leitura** (`demands/view.ts`): tudo, só tipo, estado e dono, ou nada. Quem opera o bot não recebe título na lista, só a marca `opens`; abrir a demanda grava antes, como na 82. Sem conseguir gravar, 404.
+- **Quem pediu ou deve o passo não ganha com isso o título** de uma linha que não pode ler (a de um contato): vê onde está, `yours`, e as ações que esperam o sim dele. Continua podendo responder e autorizar.
+- **Uma porta de mudança** (`demands/commands.ts`), para tela e bot. O histórico guarda quem fez, então `by` difere; o resto é igual. A tela desperta o bot na hora; o turno marca a data que disser, ou 24 h.
+- **O bot não autoriza, não responde pela pessoa e não cancela o pedido dela.** Fecha só o passo que é dele. Fechar o passo da pessoa com a palavra dela citada fica para o P11/P12, que conferem a frase na mensagem.
+- **O gesto da pessoa fecha como “concluída”**, sem exigir evidência; o fechamento do bot sem evidência é “sem confirmação”.
+- **A resposta do quadro** fica no campo opcional `answer` da demanda até o turno que a ouve. Não vai como mensagem: quem responde pode não ter acesso à conversa, e dois caminhos despertariam o bot duas vezes.
+- **O sim é por ação:** a rota exige `ask`, o id da ação que foi mostrada.
+- **Mudança durante o turno:** o fim com resposta não fecha a demanda que alguém mudou enquanto ele corria; ela desperta de novo.
+- **Demanda criada num turno** guarda a conversa em `demand_runs` com o id `made:<conversa>`, que não é execução. Assim o despertar herda o que aquela conversa leu. Leva também a origem e a linha de origem do turno, e a marca `unconfirmed`, para um bot não transformar palavras de fora em pedido da pessoa.
+- **Trocar o dono:** o conteúdo de contato ou item vai para a mesma chave no outro bot, e só por quem opera os dois. O da pessoa vai para a linha dela. O que foi dito numa sala não vai para a conversa de uma pessoa pela mão dela. Com turno em andamento, recusa.
+- **Desfazer** só a última mudança, guardada na tabela nova `demand_undo`, e só enquanto nada veio depois. Sai junto com a demanda.
+- **Cancelar** para o turno que trabalha só naquela demanda.
+- **Auditoria:** mudar a linha de outro grava `agents.line-demand-changed`.
+- **`bot-visibility.ts`:** a guarda geral barrava o operador que não usa o bot; `/api/bots/:id/demands` responde por si, como `/lines`.
+- **Leitor novo de `features.singleLine`:** `host/demand-board-host.ts`. Desligada, as rotas dão 404 e nenhum aviso `demands` sai.
+- **Fica para o P11:** o passo e a data que o bot declara no próprio turno precisam chegar ao fim dele como `declared` (`rules.ts`); hoje o fim com resposta marcaria 24 h por cima.
+- **Fica para depois do P11 da 82:** `demandCounts`, `counts.ts` e a rota das contagens.

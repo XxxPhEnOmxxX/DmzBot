@@ -5,12 +5,13 @@ import { audienceMember } from "../audience.ts";
 import { cameByMessenger } from "../messenger-lines.ts";
 import { createInternalLinesRoutes, type LinesTurn } from "../routes/internal-lines.ts";
 import type { RouteHandler } from "../routes/pass.ts";
+import { dropQueuedMessages } from "../steer-queue.ts";
 import type { PromptPart } from "../system-prompt.ts";
 import type { Message, Store } from "../store.ts";
 import { taskIn } from "../thread-lookup.ts";
 import type { Asker } from "../work-lines/access.ts";
 import { createBoard, stateNow } from "../work-lines/board.ts";
-import { createReplyRoutes, routeNote } from "../work-lines/reply-route.ts";
+import { createReplyRoutes, type ReplyRoute, routeNote, WEB_ROUTE } from "../work-lines/reply-route.ts";
 import { createLineAccessHost, type LineAccessHostDeps } from "./line-access-host.ts";
 
 /** Its id is what puts it in the prompt's volatile half: it changes whenever a line does. */
@@ -26,6 +27,8 @@ export interface LineFrontDeps extends Omit<LineAccessHostDeps, "stateOf"> {
   waits(botId: string, threadId: string): boolean;
   /** The conversation this person comes back to with the bot. */
   mainOf(person: string, botId: string): string | undefined;
+  /** The messengers this server has a connection for, and which of them a line sent with this id came by. */
+  messengers?: { routes: readonly ReplyRoute[]; cameBy(sendId: string): string | null };
   readAcross(threadId: string): void;
   inherit(from: string, to: string): void;
 }
@@ -54,6 +57,7 @@ export function createLineFront(deps: LineFrontDeps) {
   }
 
   const replies = createReplyRoutes({ registry: () => (on() ? lines.registry() : null) });
+  for (const route of deps.messengers?.routes ?? []) replies.registerRoute(route);
   const board = createBoard({
     linesOf: places.linesOf, sessionsOf: places.sessionsOf, stateOf, shows: access.shows, heldNow,
     ownLine: (botId, threadId) => places.ofThread(threadId, botId),
@@ -75,7 +79,7 @@ export function createLineFront(deps: LineFrontDeps) {
   });
 
   return {
-    web, connected, lineOf,
+    web, connected, lineOf, access,
     routes: replies,
     /** For the volatile half of a turn's prompt; empty with nothing to tell. */
     part(botId: string, threadId: string, generation: string): PromptPart {
@@ -88,11 +92,18 @@ export function createLineFront(deps: LineFrontDeps) {
         return { ...PART, text: "" };
       }
     },
-    /** A person's own words went into the conversation. What a messenger brings says itself which one it was. */
+    /** The words of whoever this conversation is with went into it. */
     personAsked(botId: string, threadId: string, message: Pick<Message, "at"> & Partial<Pick<Message, "sendId" | "relayed">>): void {
       store.setTaskAskedAt(botId, threadId, message.at);
-      const line = message.relayed || cameByMessenger(message) ? null : lineOf(botId, threadId);
-      if (line !== null) replies.arrivedBy(line, "web");
+      if (message.relayed) return;
+      const by = cameByMessenger(message) ? deps.messengers?.cameBy(message.sendId!) ?? null : WEB_ROUTE.channel, line = by === null ? null : lineOf(botId, threadId);
+      if (line !== null) replies.arrivedBy(line, by!);
+    },
+    /** Ends a session of work for the server itself, or for a person who may do it by another way than its line. */
+    async endSession(botId: string, threadId: string, person: string | null): Promise<void> {
+      if (actions.threadBusy(botId, threadId)) await actions.stopThread(botId, threadId, person === null ? undefined : { name: deps.personName(person) ?? "", id: person });
+      dropQueuedMessages(threadId);
+      actions.endSession(threadId, person);
     },
     internal: (turn: LinesTurn): RouteHandler => internal(turn),
   };

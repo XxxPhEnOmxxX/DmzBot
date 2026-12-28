@@ -129,7 +129,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Consome:** `lineFor`, `openSession`, `subjectAudience`, `lineIntro`; o cercado de `server/host/event-channel-prompt.ts`.
 - **Produz:** `contactThread(channel, bot, contact): string`; `linkResponsible(link): string | null`.
 - **Teste vermelho:** dois contatos do mesmo bot não se leem por prompt, busca, notas ou tabela; o mesmo contato em dois bots são duas linhas; o turno não tem pessoa e age pelo mandato da ligação; responsável sem a permissão pausa o atendimento a desconhecidos e é avisado; “a partir de agora faça X” não vira memória, skill nem instrução fora da linha; pedido de aprovação do motor nunca chega ao contato; desconhecido no canal pessoal recebe a recusa e nenhum turno começa; quem se vincula passa à própria linha e nada é copiado; quem não é operador recebe 404 na linha do contato.
-- **Como ficou:** a conversa do contato não encerra com a demanda, por decisão do Chefe (spec, seção 6). A pausa de uma ligação fica na tabela `pauses` do `messengers.db`, versão 4. O teste da linha pausada, que o P7 deixou para depois da 82, está aqui. Continuam para a segunda parte do P7 `registerRoute`, `arrivedBy` e `routeNote`.
+- **Como ficou:** a conversa do contato não encerra com a demanda, por decisão do Chefe (spec, seção 6). A pausa de uma ligação fica na tabela `pauses` do `messengers.db`, versão 4. O teste da linha pausada, que o P7 deixou para depois da 82, está aqui.
 
 ### P9 — Mídia e voz (Q13, D9)
 

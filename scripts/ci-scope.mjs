@@ -40,6 +40,7 @@ export const AREA_CHECKS = {
 /** Tests outside src/ and scripts/ that load a renderer file (beyond SRC_OUTSIDE_RENDERER) or read one by its
  * path; with them in "web-tests", a renderer change runs every test that can see it. */
 export const RENDERER_TESTS_ELSEWHERE = [
+  "server/identity/team-backup-config.e2e.test.ts",
   "server/app-settings/places.test.ts",
   "server/identity/shared-bot-always-allow.e2e.test.ts",
   "server/app-settings/server-network.e2e.test.ts",
@@ -200,6 +201,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/admin-activity-more.e2e.test.ts",
   "server/identity/bot-authored-activity.e2e.test.ts",
   "server/identity/bot-config-parity.e2e.test.ts",
+  "server/identity/bot-copy.e2e.test.ts",
   "server/identity/bot-config-seen.e2e.test.ts",
   "server/identity/bot-config-ways-out.e2e.test.ts",
   "server/identity/bot-operators.e2e.test.ts",
@@ -213,12 +215,14 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/messenger-automation.e2e.test.ts",
   "server/messenger-asks.e2e.test.ts",
   "server/messenger-person.e2e.test.ts",
+  "server/messenger-telegram.e2e.test.ts",
   "server/messenger-group-discard.e2e.test.ts",
   "server/work-lines/procedure.e2e.test.ts",
   "server/work-lines-access.e2e.test.ts",
   "server/work-lines-actions.e2e.test.ts",
   "server/work-lines-front.e2e.test.ts",
   "server/mandate-yes-once.e2e.test.ts",
+  "server/demands-board.e2e.test.ts",
   "server/demands-restart.e2e.test.ts",
   "server/demands-follow-up.e2e.test.ts",
 ];
@@ -284,6 +288,7 @@ export const VITEST_SUBSETS = {
       "server/messengers/drivers/telegram.test.ts",
       "server/messengers/operations.test.ts",
       "server/messengers/outbox.test.ts",
+      "server/messengers/stop.test.ts",
       "server/routes/studio.test.ts",
       "server/studio/changes.test.ts",
       "server/studio/choice-operations.test.ts",

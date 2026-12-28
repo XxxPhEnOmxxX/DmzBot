@@ -69,7 +69,7 @@ const NOBODY: ReadonlySet<string> = new Set([CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY
 const known = (person: string | null): person is string => person !== null && PERSON.test(person) && !NOBODY.has(person);
 
 export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn, writing, active, runFor, workDone, wakes, followUps, quietUntil, raises, authority: gate }: DemandsHostDeps) {
-  let life: DemandLifecycle | undefined, clock: DemandClock | undefined, runs: RuntimeStore | undefined, turn: ReturnType<typeof createDemandWakes> | undefined;
+  let life: DemandLifecycle | undefined, clock: DemandClock | undefined, runs: RuntimeStore | undefined, turn: ReturnType<typeof createDemandWakes> | undefined, heard: (() => void) | undefined;
   const authority: DemandAuthority | undefined = on && gate ? createDemandAuthority({
     life: () => life, rootOf: (run) => runs?.get(run)?.rootId, sourceOf: (line) => lines.registry()?.line(line)?.source || null,
     automation: gate.automation, woken: gate.woken, may: (demand) => turn?.may(demand) === true, mandates: gate.mandates,
@@ -107,7 +107,7 @@ export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn
 
   const open = (runtime: RuntimeStore): DemandLifecycle => {
     const opened = openDemandLifecycle(runtime, {
-      now: Date.now, lineOf, rootLine, sessionDone, ...(runFor ? { automations: createAutomationSource({ forThread: runFor }) } : {}), changed: () => { clock?.poke(); }, followUps, quietUntil,
+      now: Date.now, lineOf, rootLine, sessionDone, ...(wakes ? { handedByMessenger: wakes.handedByMessenger } : {}), ...(runFor ? { automations: createAutomationSource({ forThread: runFor }) } : {}), changed: () => { clock?.poke(); heard?.(); }, followUps, quietUntil,
       ...(raises ? { raise: { ...createDemandRaises({ ...raises, lineFor: (bot, person) => lines.registry()?.lineFor({ bot, origin: "person", source: "", ref: person }).id ?? null }, (demand) => life?.demands.threadsOf(demand) ?? []), automationOf: (demand) => authority?.automationOf(demand) } } : {}),
       log: (line) => { console.error(`demands: ${line}`); },
       who({ id, assignee: { destination: { threadId } } }) {
@@ -157,10 +157,14 @@ export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn
     wordsWritten: (threadId: string): void => { life?.wordsWritten(threadId); },
     goalEnded: (threadId: string, runId: string, status: Exclude<GroupGoalRunStatus, "working">): void => { life?.goalEnded(threadId, runId, status); },
     sessionCancelled: (threadId: string, person: string | null): void => { life?.sessionCancelled(threadId, person); },
+    /** For the boards (demand-board-host.ts). Undefined with the single line off. */
+    life: (): DemandLifecycle | undefined => life,
+    onChange(listener: () => void): void { heard = listener; },
+    asks: (demand: string, person: string): ReturnType<DemandAuthority["asks"]> => authority?.asks(demand, person) ?? [],
     runChanged: (run: RoutineRun): void => { life?.runChanged(run); },
     subjectClosed: (threadId: string, event: string): void => { life?.subjectClosed(threadId, event); },
     /** The person's yes or no to what a demand waits for. */
-    authorize: (demand: string, by: string, answer: "yes" | "no"): ReturnType<DemandAuthority["authorize"]> => authority?.authorize(demand, by, answer) ?? { ok: false, refused: "not-waiting" },
+    authorize: (demand: string, by: string, answer: "yes" | "no", ask?: string): ReturnType<DemandAuthority["authorize"]> => authority?.authorize(demand, by, answer, ask) ?? { ok: false, refused: "not-waiting" },
     wokenWork: (work: string): ReturnType<DemandAuthority["wokenWork"]> => authority?.wokenWork(work),
     /** The line this execution's work came in by, as the demands of its tree say: null for none, undefined when no demand says it. */
     rootLineOf: (run: string): RootLine | null | undefined => life?.rootLineOf(run),
@@ -168,3 +172,5 @@ export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn
     ofTurn: (threadId: string): string[] => life?.demandsOfTurn(threadId) ?? [],
   };
 }
+
+export type DemandsHost = ReturnType<typeof createDemandsHost>;

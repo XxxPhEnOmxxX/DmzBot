@@ -10,7 +10,7 @@ import { withTransaction } from "./db.ts";
 
 const LINE_EVENTS = {
   read: "agents.line-read", guide: "agents.line-guided", pause: "agents.line-paused", resume: "agents.line-resumed",
-  cancel: "agents.line-cancelled", take: "agents.line-taken", return: "agents.line-returned",
+  cancel: "agents.line-cancelled", take: "agents.line-taken", return: "agents.line-returned", demand: "agents.line-demand-changed",
 } as const satisfies Record<LineAction, AuditEventName>;
 
 /** What this module learns from the server: the bots, the people and the links live outside it. */
