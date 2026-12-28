@@ -122,3 +122,24 @@ describe("the boards", () => {
     for (const scope of [{ kind: "me" }, { kind: "bot", id: "kiwi" }] as const) expect(view.boardOf({ person: ANA }, scope, 0, true)).toMatchObject({ total: 1, demands: [{ id: urgent.id, status: "done" }] });
   });
 });
+
+describe("a person's own bot", () => {
+  const ids = (fx: ReturnType<typeof boardWorld>, who: Parameters<typeof fx.view.owedIn>[0]) => fx.view.owedIn(who).map(({ demand, seen }) => [demand.id, seen.view]);
+  it("tells them, where only they read, what is theirs with every bot, and nothing of anybody else's", () => {
+    const fx = boardWorld(), theirs = fx.add("ana"), with_ = fx.add("plum", { urgent: true });
+    fx.clock.now += 1;
+    const own = fx.add("own");
+    fx.registry.openSession(fx.lines.own, "t-own"); fx.clock.now += 1;
+    fx.add("bob"); fx.add("contact"); fx.add("item");
+    const owes = fx.add("contact", { owes: "person", person: ANA, status: "waiting" });
+    expect(ids(fx, { person: ANA, self: "own", thread: "t-own" })).toEqual([[with_.id, "all"], [theirs.id, "all"], [own.id, "all"], [owes.id, "outline"]]);
+  });
+  it("tells it nowhere else, to nobody else and by no other bot", () => {
+    const fx = boardWorld(), own = fx.add("own");
+    fx.add("plum");
+    for (const who of [{ person: ANA, self: "own", thread: "t-shared" }, { self: "own", thread: "t-own" }, { person: BOB, self: "own", thread: "t-own" }, { person: ANA, self: "own", thread: "t-own", bot: "lime" }]) {
+      expect(ids(fx, who).filter(([id]) => id !== own.id), JSON.stringify(who)).toEqual([]);
+    }
+    expect(ids(fx, { person: ANA, self: "kiwi", thread: "t-own" })).toEqual([]);
+  });
+});

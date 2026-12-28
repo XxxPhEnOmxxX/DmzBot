@@ -153,7 +153,8 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 
 ### P13 — Demanda de grupo e quadro da pessoa (R4 Q4; R5 Q1 a Q3)
 
-- **Arquivos:** novos `server/demands/assign.ts` e teste; `server/demands/{commands,view,prompt}.ts`; `server/event-channels/distribute.ts`, só se `pickBot` precisar sair de lá.
+- **Arquivos:** novos `server/demands/{assign,group-line}.ts`, `server/host/demand-groups.ts`, `server/demands-group.e2e.test.ts` e testes; `server/demands/{clock,commands,lifecycle,view,wake-prompt}.ts`; `server/host/{demand-board-host,demand-wakes,demands-host,internal-turn-gate}.ts`; `server/index.ts`. `pickBot` ficou onde estava.
+- **Por onde o líder recebe o que atribuir** (decisão do Chefe de 2026-12-28): numa sessão própria, fora da sala, de linha com a audiência fechada que contatos e grupos de fora já têm. Spec, seção 9.
 - **Consome:** `coordinatorsOf`, `membersOf`, `pickBot`, `reachable`, `org_unit_work`.
 - **Teste vermelho:** com líder, ele é despertado e atribui; o líder que não atribui até a verificação perde a vez para a regra; `load`, `order` e `type` escolhem quem a spec diz; pausado ou fora do alcance de quem pediu não recebe; sem apto, fica sem dono e tenta de novo; dois membros que pegam ao mesmo tempo, um consegue; trocar o dono muda a linha e não leva notas; o quadro do setor soma os grupos abaixo; o bot pessoal lista o que a pessoa tem em outros bots, só na conversa privada dela, e nenhuma demanda alheia.
 
