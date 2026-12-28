@@ -6,7 +6,7 @@
 | --- | --- |
 | Slug | `provedores-e-ferramentas` |
 | Estado | complete |
-| Revisão | 2026-12-15 |
+| Revisão | 2026-12-28 |
 | Índices | [Roadmap](../../../ROADMAP.md) · [Contextos](../README.md) |
 
 ## Propósito e fronteira
@@ -92,6 +92,7 @@ Segredos: chaves de API entram por variável de ambiente ou `config.json` e são
   O barramento `server/harness/bus.ts` junta esses eventos, grava o log por thread e os entrega ao servidor. A união também inclui `turn.progress` (`packages/phone-protocol/src/turn-progress.ts`), que só vai ao vivo.
 - **MCP e ferramentas:**
   - Catálogo de agentes: `server/drivers/agents-catalog.ts`. A `channel_event` só existe na conversa de um canal de entrada que declara evento devolvido pelo bot; quem confere o turno é `server/routes/channel-event.ts` (2026-12-24-15). `lines` e `line_act` só existem com `features.singleLine` ligada; quem alcança cada linha é conferido a cada chamada em `server/routes/internal-lines.ts` (ADR 0034, 2026-12-27-82).
+  - `lines` lista e lê; `line_act` orienta, pausa, retoma e cancela (`server/drivers/agents-lines-tool.ts`). Assumir e devolver uma linha é só na web. Quem pede vem do turno, nunca do argumento, e uma linha fora do alcance recebe a mesma resposta de uma que não existe. O que se lê de outra linha chega como dado e marca a conversa. `line_act` é da classe `write`: num turno sem pessoa, só com mandato de gravar. A sessão que responde ao lado de uma que trabalha é ensinada a orientá-la só quando esse mandato existe.
   - Ponte, portão e OAuth: `server/mcp-bridge.ts`, `server/mcp-gate.ts`, `server/mcp-oauth.ts`.
   - Proxy do harness para browser, computer e dados: `server/harness-mcp-proxy.ts`.
   - O MCP de controle para agentes externos fica em `scripts/mcp-server.ts` ([docs/mcp-server.md](../../mcp-server.md)).
@@ -112,6 +113,7 @@ Código por grupo:
   - Cofre de logins: `server/vault/`.
 - **Skills:** `server/skill-*`, `server/skills-*`, `server/skill-burger/`, `server/skill-ownership/` e as skills empacotadas em `skills/`.
 - **Modelos auxiliares:** `server/decider/`, `server/extractor/` e `server/suggested-reply/`. A política de roteamento de sala continua em `server/room-*`. Cada decisão ou extração respondida entra no registro de uso como linha do modelo auxiliar (`server/helper-usage.ts`), no bot e na conversa a que pertence.
+- **Revisão do que uma linha ensina** (2026-12-27-82), com `features.singleLine` ligada ou não: a revisão de skills de uma sessão de item, contato ou grupo recebe as instruções do bot e os passos que ele deu, só por nomes conhecidos, e nunca mensagem, argumento ou resultado (`server/host/line-review.ts`, `server/work-lines/procedure.ts`). Uma guarda recusa a mudança que traga um valor visto na sessão (`server/work-lines/key-guard.ts`). A mudança vale na hora.
 - **Hook do Claude Code:** `server/hooks/`.
 
 Testes:
