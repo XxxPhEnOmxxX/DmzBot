@@ -26,6 +26,12 @@ const run = (status: RoutineRun["status"], startedAt: number, extra: Partial<Rou
 });
 const automation = (runs: RoutineRun[], overrides: Partial<Routine> = {}): Automation => automationsFrom({ routines: [routine(overrides)], webhooks: [], runs })[0]!;
 
+it("says which version its author reads when its words wait for their yes", () => {
+  const made = automationsFrom({ routines: [routine({ unconfirmed: true, updatedAt: 7 })], webhooks: [webhook({ unconfirmed: true, updatedAt: 8 })], runs: [] });
+  expect(made.map(({ id, unconfirmed }) => [id, unconfirmed]).sort()).toEqual([["brief", { seen: 7 }], ["hook", { seen: 8 }]]);
+  expect(automation([]).unconfirmed).toBeUndefined();
+});
+
 describe("the plain sentence", () => {
   it("says when, who and what for a schedule, turning the instructions into a short phrase addressed to the person", () => {
     expect(automationSentence(automation([]), "Scout")).toBe("Every weekday at 9 AM, Scout sends you a summary of your inbox");

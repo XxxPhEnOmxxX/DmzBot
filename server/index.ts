@@ -7706,12 +7706,12 @@ async function undoAppliedChange(res: ServerResponse, threadId: string, requestI
   // The proposing bot comes from the conversation, never from the card payload.
   const botId = message.from?.botId ?? store.botByThread(threadId)?.id;
   if (!botId) return json(res, 400, { error: "this change has no valid owner" });
-  let result: UndoResult = { claimed: false }; const undoer: Editor | undefined = by && { ...by, undoes: true };
+  let result: UndoResult = { claimed: false };
   if (card.routineRequest) {
-    const undone = routineRequests.undo({ botId, threadId, requestId, by: undoer });
+    const undone = routineRequests.undo({ botId, threadId, requestId, by });
     result = undone;
   } else if (card.webhookRequest || card.appTriggerRequest) {
-    result = card.webhookRequest ? webhookRequests.undo({ botId, threadId, requestId, by: undoer }) : await appTriggers.undo({ botId, threadId, requestId, by: undoer });
+    result = card.webhookRequest ? webhookRequests.undo({ botId, threadId, requestId, by }) : await appTriggers.undo({ botId, threadId, requestId, by });
   } else if (card.waitRequest) {
     result = card.undone ? { claimed: true, state: "already_undone" } : cancelWaitFromCard(botWaits, store, { botId, threadId, messageId: message.id, waitId: card.waitRequest.waitId }) ? { claimed: true, state: "undone" } : { claimed: true, state: "invalid", ...userError("serverError.wait.alreadyEnded"), status: 409 };
   } else if (card.profileRequest || card.modelRequest) {

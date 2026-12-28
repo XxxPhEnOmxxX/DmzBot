@@ -84,6 +84,14 @@ const panel = async (extra: Record<string, unknown> = {}) => {
 };
 
 describe("the follow-up in the panel", () => {
+  it("shows that its words wait for its author, only while they do", async () => {
+    await panel();
+    expect(container.querySelector("[data-automation-unconfirmed]")).toBeNull();
+    root?.unmount();
+    await panel({ unconfirmed: true });
+    expect(container.querySelector("[data-automation-unconfirmed]")).not.toBeNull();
+  });
+
   it("says who answers for it and what was refused, how many times", async () => {
     await panel();
     expect(container.textContent).toContain("Responsible: you");
