@@ -16,6 +16,7 @@ const LINES: Record<MessengerRefusal | "stopping", ServerLineKey> = {
   default: "server.messengers.refused.default",
   permission: "server.messengers.refused.permission",
   strangers: "server.messengers.refused.strangers",
+  idle: "server.messengers.refused.idle",
   mandate: "server.messengers.refused.mandate",
   off: "server.messengers.refused.off",
   person: "server.messengers.refused.person",

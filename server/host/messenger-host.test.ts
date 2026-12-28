@@ -56,6 +56,23 @@ it("closes the connection of a channel that a deleted bot left with nobody", asy
   await host.stop();
 });
 
+it("gives a line the time of its bot's link, or the server's own, also over a messengers.db it cannot read", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  for (const readable of [true, false]) {
+    const dataDir = mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), times: Record<string, unknown> = { hours: 24, always: "never", plain: null };
+    if (!readable) writeFileSync(join(dataDir, "messengers.db"), "not a database");
+    const host = createMessengerHost({
+      dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({}),
+      identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({}),
+        messengers: { judgeWith() {}, channels: () => [], linkFor: (channel: string, bot: string) => (channel === "ch" && bot in times ? { idleHours: times[bot] } : null) } },
+    } as unknown as MessengerHostDeps);
+    const at = (source: string, bot: string) => host.quiet.idleHours({ source, bot, origin: "contact", ref: "r" } as never);
+    expect([at("ch", "hours"), at("ch", "always"), at("ch", "plain"), at("ch", "unlinked"), at("gone", "hours")]).toEqual([24, "never", 168, 168, 168]);
+    expect(host.quiet.waits({ source: "ch", ref: "r", origin: "contact" } as never), "what cannot be known keeps the session").toBe(!readable);
+    await host.stop();
+  }
+});
+
 it("says what each kind of messenger cannot show", async () => {
   const host = createMessengerHost({
     dataDir: mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({}),
