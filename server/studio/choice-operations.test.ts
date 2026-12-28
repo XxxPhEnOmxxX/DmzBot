@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { grantScopedApps, type ConnectorScopes } from "../../shared/connector-scopes.ts";
+import { grantScopedApps, rememberedScopes, type ConnectorScopes } from "../../shared/connector-scopes.ts";
 import type { ConnectorToolGrant } from "../../shared/wire.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { personKeyOf } from "../person-key.ts";
@@ -27,9 +27,9 @@ const make = () => {
     families: [choiceFamily({
       bots: () => bots as unknown as BotRecord[],
       apps: {
-        connected: () => connected(), released: (_bot, app) => !held.has(app), last: changes.last,
+        connected: () => connected(), released: (_bot, app) => !held.has(app),
         // As the store saves it, which gives tools to every app that has a level.
-        save: (_viewer, bot, next) => { saves++; const one = bots.find((each) => each.id === bot.id)!; Object.assign(one, next); if (next.connectorScopes) grantScopedApps(one); },
+        save: (_viewer, bot, next) => { saves++; const one = bots.find((each) => each.id === bot.id)!; Object.assign(one, next, next.connectorScopes && { connectorScopes: rememberedScopes(one.connectorScopes, next.connectorScopes) }); if (next.connectorScopes) grantScopedApps(one); },
       },
       skills: {
         find: (_viewer, _bot, name) => skills[name] ?? null,
@@ -67,7 +67,7 @@ describe("leaving an app out of a bot", () => {
     expect(await service.preview(viewer(), app(true))).toMatchObject({ confirm: false, undoable: true });
     const { change } = await service.apply(viewer(), app(true));
     // The email the server gives by itself has no connection to be listed by, and stays too.
-    expect(till().connectorScopes).toEqual({ apps: { slack: "write", email: "write" } });
+    expect(till().connectorScopes).toEqual({ apps: { slack: "write", email: "write" }, off: { gmail: { level: "write" } } });
     await service.undo(viewer(), change!);
     expect(till().connectorScopes).toBeUndefined();
   });
@@ -75,20 +75,20 @@ describe("leaving an app out of a bot", () => {
   it("does not give the bot an app its tool list leaves out", async () => {
     till().connectorTools = { gmail: { tools: "*" } };
     await make().apply(viewer(), app(true));
-    expect(till().connectorScopes).toEqual({ apps: {} });
+    expect(till().connectorScopes).toEqual({ apps: {}, off: { gmail: { level: "write" } } });
   });
 
   it("never turns on another app its tool list leaves out, blocking or unblocking", async () => {
     Object.assign(till(), { connectorScopes: { apps: { gmail: "read", slack: "write" } }, connectorTools: { gmail: { tools: "*" } } });
     const service = make();
     await service.apply(viewer(), app(true));
-    expect([till().connectorScopes, Object.keys(till().connectorTools!)]).toEqual([{ apps: {} }, ["gmail"]]);
+    expect([till().connectorScopes, Object.keys(till().connectorTools!)]).toEqual([{ apps: {}, off: { gmail: { level: "read" }, slack: { level: "write" } } }, ["gmail"]]);
     await yes(service, viewer(), app(false));
-    expect([till().connectorScopes, Object.keys(till().connectorTools!)]).toEqual([{ apps: { gmail: "read" } }, ["gmail"]]);
+    expect([till().connectorScopes, Object.keys(till().connectorTools!)]).toEqual([{ apps: { gmail: "read" }, off: { slack: { level: "write" } } }, ["gmail"]]);
     Object.assign(till(), { connectorScopes: { apps: { gmail: "read", slack: "write" } } });
     const { change } = await service.apply(viewer(), app(true));
     await service.undo(viewer(), change!);
-    expect([till().connectorScopes, Object.keys(till().connectorTools!)]).toEqual([{ apps: { gmail: "read" } }, ["gmail"]]);
+    expect([till().connectorScopes, Object.keys(till().connectorTools!)]).toEqual([{ apps: { gmail: "read" }, off: { slack: { level: "write" } } }, ["gmail"]]);
   });
 
   it("gives back the level, the accounts and the tools it had, after a yes that says so", async () => {
@@ -96,7 +96,7 @@ describe("leaving an app out of a bot", () => {
     till().connectorTools = { gmail: { tools: ["GMAIL_FETCH"] }, slack: { tools: "*" } };
     const before = structuredClone(till()), service = make();
     await service.apply(viewer(), app(true));
-    expect(till().connectorScopes).toEqual({ apps: { slack: "write" }, accounts: { slack: ["ca_2"] } });
+    expect(till().connectorScopes).toEqual({ apps: { slack: "write" }, accounts: { slack: ["ca_2"] }, off: { gmail: { level: "read", accounts: ["ca_1"] } } });
     expect(till().connectorTools).toEqual(before.connectorTools);
     expect(await refused(service.apply(viewer(), app(false)))).toEqual({ status: 409, code: "confirm" });
     const seen = await service.preview(viewer(), app(false));
@@ -106,13 +106,14 @@ describe("leaving an app out of a bot", () => {
     expect(till()).toEqual(before);
   });
 
-  it("says it gives reading and writing when nothing is known of before", async () => {
+  it("gives only reading, and says so, when nothing is known of before", async () => {
     till().connectorScopes = { apps: {} };
     till().connectorTools = { slack: { tools: "*" } };
     const seen = await make().preview(viewer(), app(false));
-    expect(seen.lines.join("\n")).toMatch(/read and write/);
+    expect(seen.lines.join("\n")).toMatch(/only read/);
+    expect(seen.lines.join("\n")).toMatch(/every connected account/);
     await yes(make(), viewer(), app(false));
-    expect(till()).toMatchObject({ connectorScopes: { apps: { gmail: "write" } }, connectorTools: { slack: { tools: "*" }, gmail: { tools: "*" } } });
+    expect(till()).toMatchObject({ connectorScopes: { apps: { gmail: "read" } }, connectorTools: { slack: { tools: "*" }, gmail: { tools: "*" } } });
   });
 
   it("changes nothing when repeated", async () => {

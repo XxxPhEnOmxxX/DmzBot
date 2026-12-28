@@ -36,7 +36,7 @@ const AREAS = new Set(`
   admin-activity admin-activity.csv agent-addresses agent-links agent-network announcements app-triggers
   attachment-storage attachments auth automations boat bot-defaults bot-presets bots box brand browser-engine
   browser-sites bursts caches calendar-calls capability-profiles check-backs cli-candidates cli-test cloud
-  computers config connectors decider decisions decisions.csv desktop-viewer diagnostics email event-channels
+  computers config connectors decider decisions decisions.csv demands desktop-viewer diagnostics email event-channels
   events external-agents files general-context groups health helpers identity images inbox instances internal keys limit-resets live
   local-app-files local-apps logins mcp me media messengers needs-you network-connectors notifications opencode org
   org-library owner-page-files page-files pair paused plan-usage postiz presence profile public-links

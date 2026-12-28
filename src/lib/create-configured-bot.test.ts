@@ -21,6 +21,7 @@ describe("configured bot creation", () => {
       const body = JSON.parse(String(init?.body ?? "{}"));
       bodies.push(body);
       if (init?.method === "PATCH") bot = { ...bot, ...body };
+      if (path === "/api/bots") bot = { ...bot, ...body.settings };
       return { bot };
     }) as unknown as typeof api;
     return { draft, events, bodies, request };
@@ -103,7 +104,7 @@ describe("configured bot creation", () => {
     f.draft.patch({ toolScope: { allow: [], deny: ["mcp:mail:send"] } });
     await createConfiguredBot(f.draft, f.request, persistBotUpdate);
     expect(f.bodies[0]).toMatchObject({ settings: { toolScope: { allow: [], deny: ["mcp:mail:send"] } } });
-    expect(f.bodies[1]).not.toHaveProperty("toolScope");
+    expect(f.events).toEqual(["POST /api/bots"]);
   });
 
   it("keeps the server-completed workspace effort when applying draft settings", async () => {
@@ -112,7 +113,8 @@ describe("configured bot creation", () => {
     f.draft.setModel({ instanceId: selection.instanceId, model: selection.model });
     const result = await createConfiguredBot(f.draft, f.request, persistBotUpdate);
     expect(f.bodies[0]).toMatchObject({ modelSelection: { instanceId: "claude", model: "sonnet" }, requireAvailableModel: true });
-    expect(f.bodies[1]).not.toHaveProperty("modelSelection");
+    expect(f.bodies[0]).not.toHaveProperty("settings.modelSelection");
+    expect(f.events).toEqual(["POST /api/bots"]);
     expect(result.bot.modelSelection).toEqual(selection);
   });
 
@@ -140,9 +142,9 @@ describe("configured bot creation", () => {
     const f = fixture("full");
     const result = await createConfiguredBot(f.draft, f.request, persistBotUpdate);
     expect(result.bot).toMatchObject({ approvalMode: "full" });
-    expect(f.events).toEqual(["POST /api/bots", "PATCH /api/bots/created", "PATCH /api/bots/created/tasks/initial"]);
-    expect(f.bodies[1]).toMatchObject({ approvalMode: "full" });
-    expect(f.bodies[2]).toEqual({ approvalMode: "full" });
+    expect(f.events).toEqual(["POST /api/bots", "PATCH /api/bots/created/tasks/initial"]);
+    expect(f.bodies[0]).toMatchObject({ settings: { approvalMode: "full" } });
+    expect(f.bodies[1]).toEqual({ approvalMode: "full" });
     for (const body of f.bodies) expect(body).not.toHaveProperty("confirmFullAccess");
   });
 
@@ -150,20 +152,22 @@ describe("configured bot creation", () => {
     const f = fixture("custom");
     await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate)).rejects.toThrow("server administrator");
     expect(f.events).toEqual(["POST /api/bots", "DELETE /api/bots/created"]);
+    expect(f.bodies[0], "asking until it is raised").toMatchObject({ settings: { approvalMode: "ask" } });
   });
 
-  for (const fail of [1, 2]) {
-    it(`rolls back when approval save ${fail} fails`, async () => {
-      const f = fixture("full", fail);
-      await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate)).rejects.toThrow("Grant rejected");
-      expect(f.events.at(-1)).toBe("DELETE /api/bots/created");
-    });
-  }
+  it("rolls back when the first conversation's approval save fails", async () => {
+    const f = fixture("full", 1);
+    await expect(createConfiguredBot(f.draft, f.request, persistBotUpdate)).rejects.toThrow("Grant rejected");
+    expect(f.events.at(-1)).toBe("DELETE /api/bots/created");
+  });
 
-  it("does not set the initial thread when the bot save returns the wrong mode", async () => {
+  it("does not set the initial thread when the bot was made at another level", async () => {
     const f = fixture("full");
-    const update = vi.fn(async () => ({ ...f.draft.bot, id: "created", threadId: "initial", approvalMode: "ask" }) as Bot);
-    await expect(createConfiguredBot(f.draft, f.request, update)).rejects.toThrow("was not granted");
+    const lower = (async (path: string, init?: RequestInit) => {
+      const answer = await f.request<{ bot: Bot }>(path, init);
+      return { bot: { ...answer.bot, approvalMode: "ask" } };
+    }) as typeof api;
+    await expect(createConfiguredBot(f.draft, lower, persistBotUpdate)).rejects.toThrow("was not granted");
     expect(f.events).toEqual(["POST /api/bots", "DELETE /api/bots/created"]);
   });
 
@@ -201,13 +205,13 @@ describe("configured bot creation", () => {
       const f = templated();
       const result = await createConfiguredBot(f.draft, f.request, persistBotUpdate);
       expect(result.warnings).toEqual([]);
-      expect(f.events.slice(0, 2)).toEqual(["POST /api/bots", "PATCH /api/bots/created"]);
+      expect(f.events[0]).toBe("POST /api/bots");
       expect(f.events.at(-1)).toBe("PATCH /api/routines/routine-1");
-      expect(f.events.slice(2, -1).sort()).toEqual([...setup].sort());
+      expect(f.events.slice(1, -1).sort()).toEqual([...setup].sort());
       const at = (event: string) => f.events.indexOf(event);
       expect(at(setup[0]!)).toBeLessThan(at(setup[1]!));
       expect(at(setup[2]!)).toBeLessThan(at(setup[3]!));
-      expect(f.events.slice(2, 5).sort()).toEqual([setup[0]!, setup[2]!, setup[4]!].sort());
+      expect(f.events.slice(1, 4).sort()).toEqual([setup[0]!, setup[2]!, setup[4]!].sort());
       expect(f.widest()).toBe(3);
     });
 

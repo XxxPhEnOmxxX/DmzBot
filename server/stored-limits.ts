@@ -30,7 +30,13 @@ export const CLOSED_WHEN_DAMAGED = {
   // Read as "nothing allowed" by every tool, and refused with its reason as a turn starts.
   toolScope: rule(() => true, undefined),
   toolsOff: rule((value) => parseToolsOff(value) !== null, TOOL_GROUPS), toolsOn: rule(strings, []), capabilityProfile: dropped(isCapabilityProfileId),
-  composio: flag, connectorTools: rule((value) => parseConnectorTools(value).ok, {}), connectorScopes: rule((value) => normalizeConnectorScopes(value) !== null, { apps: {} }), mcpServers: rule(strings, []),
+  composio: flag, connectorTools: rule((value) => parseConnectorTools(value).ok, {}), mcpServers: rule(strings, []),
+  connectorScopes: {
+    reads: (value) => normalizeConnectorScopes(value) !== null,
+    // What a switched-off app had gives nothing until it is on again: alone in being damaged, it is forgotten, and that app
+    // returns as one the bot never had, only reading.
+    closed: (value) => normalizeConnectorScopes({ ...Object(value), off: {} }) ?? { apps: {} },
+  },
   outbound: rule((value) => normalizeOutboundPolicy(value) !== null, { policy: "ask" }),
   networkAllow: {
     reads: (value) => { const read = readDestinationList(value); return read !== null && "list" in read; },

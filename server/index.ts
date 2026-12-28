@@ -557,7 +557,7 @@ import { createRoomHoldRoutes } from "./routes/room-holds.ts";
 import { checkedGroupResponder, createGroupRoutes } from "./routes/groups.ts";
 import { createChannelRoutes } from "./routes/channels.ts";
 import { createTaskRoutes } from "./routes/tasks.ts";
-import { createTeamRoutes } from "./routes/teams.ts";
+import { createTeamRoutes } from "./routes/teams.ts"; import { createLimitsBeside } from "./team-backup-beside.ts";
 import { createThreadModelRoutes } from "./routes/thread-models.ts";
 import { createUndoRoutes } from "./routes/undo.ts";
 import { createDesktopViewer, desktopViewerUrl } from "./routes/desktop-viewer.ts";
@@ -10180,7 +10180,7 @@ ROUTES.push(createTeamRoutes({
   groupWithThread,
   defaultSelection,
   packageImportDeps,
-  structure: orgSetup.backupStructure, templateGroup: orgSetup.templateGroup, personOf: (auth) => (auth.kind === "session" ? personKey(auth.session) : null), awaitingAuthors: (items, kind) => automationAuthority.awaiting(items, kind), threadShown, effective: capabilityProfiles.effective, botShown: (auth) => (botId) => visibleTo(viewerFor(auth)).bot(botId), botEdited: (auth) => (botId) => visibleTo(viewerFor(auth)).level(botId) === "edit", record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: adminActorFor(auth) }), routineShown: (auth) => (routine) => routineWhole(routine, visibleTo(viewerFor(auth))),
+  structure: orgSetup.backupStructure, templateGroup: orgSetup.templateGroup, personOf: (auth) => (auth.kind === "session" ? personKey(auth.session) : null), awaitingAuthors: (items, kind) => automationAuthority.awaiting(items, kind), threadShown, effective: capabilityProfiles.effective, botShown: (auth) => (botId) => visibleTo(viewerFor(auth)).bot(botId), botEdited: (auth) => (botId) => visibleTo(viewerFor(auth)).level(botId) === "edit", limitsBeside: createLimitsBeside({ holds: botHolds, caps: () => cfg.usageCaps, saveCaps: (usageCaps) => { saveConfig({ usageCaps }); Object.assign(cfg, loadConfig()); } }), record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: adminActorFor(auth) }), routineShown: (auth) => (routine) => routineWhole(routine, visibleTo(viewerFor(auth))),
 }));
 const share = createShareWiring({ dataDir: DATA_DIR, group: orgSetup.groupShared, templateGroup: orgSetup.templateGroup, effective: capabilityProfiles.effective, bots: () => store.bots, groups: () => store.groups, routines: () => routines?.listRoutines() ?? [], botFolder: workspaceDir, collectTeamSkills: skillExport(skillsHost).collectTeamSkills, skillFiles: skillsHost.readBotSkillFiles, access: () => null, selfHosted: true, localFolders: true,
   visibleBot: (auth) => (botId) => visibleTo(viewerFor(auth)).bot(botId), visibleRoutine: (auth) => (routine) => routineCarry(routine, visibleTo(viewerFor(auth))), routinesShownTo: (person) => (routine) => routineCarry(routine, viewOf(person)), patchMessage: (threadId, messageId, patch) => void store.patchMessage(threadId, messageId, patch), importDeps: async () => packageImportDeps(await defaultSelection()), publicBot, publicGroup: publicGroupState, broadcast, personOf: (auth) => ((auth.kind === "session") ? personKey(auth.session) : null), who: (auth) => (auth.kind === "session" ? teamHost.personName(personKey(auth.session)) ?? auth.session.email ?? undefined : undefined), github: { cfg: () => cfg, composio, personApps: () => teamConnections.personApps(), appsAccess: (person) => teamConnections.people.appsAccess(person) } }); ROUTES.push(share.routes);

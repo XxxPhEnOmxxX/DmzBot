@@ -42,6 +42,7 @@ export const AREA_CHECKS = {
 export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/team-backup-config.e2e.test.ts",
   "server/identity/stored-limits.e2e.test.ts",
+  "server/identity/create-closed.e2e.test.ts",
   "server/app-settings/places.test.ts",
   "server/identity/shared-bot-always-allow.e2e.test.ts",
   "server/app-settings/server-network.e2e.test.ts",
@@ -203,6 +204,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/bot-authored-activity.e2e.test.ts",
   "server/identity/bot-config-parity.e2e.test.ts",
   "server/identity/bot-copy.e2e.test.ts",
+  "server/identity/unreleased-by-patch.e2e.test.ts",
   "server/identity/bot-config-seen.e2e.test.ts",
   "server/identity/bot-config-ways-out.e2e.test.ts",
   "server/identity/bot-operators.e2e.test.ts",

@@ -2,6 +2,7 @@ import { supportsIpe } from "@/state/ipe-capability";
 import { api, persistBotUpdate, persistTaskApproval, type Bot } from "@/state/store";
 import type { Routine } from "./routines";
 import type { BotCreationDraft } from "./bot-creation-draft";
+import type { BotDefaultsProfile } from "../../shared/new-bot-defaults";
 import { imageAttachmentFromFile } from "./composer-attachments";
 import type { BotVisibility } from "../../shared/wire";
 import { botAvatarUrlFromStoredPath } from "../../shared/bot-avatar";
@@ -45,6 +46,16 @@ export async function turnOnRoutines(routines: ReadonlyArray<{ id: string; name:
   return warnings;
 }
 
+/** What the server makes a bot with (`settings`). Security: a bot made first and limited after is open in between, and stays
+ * open when the second request never lands, so whatever is here goes in the request that makes it. */
+export const MADE_WITH = {
+  name: true, title: true, description: true, soul: true, notifications: true, avatarId: true, avatarUrl: true, avatarCrop: true,
+  avatarZoom: true, avatarFocusX: true, avatarFocusY: true, mascotBody: true, mascotFaceColor: true, mascotBodyColor: true, mascotMaterial: true,
+  voice: true, voicePlaybackRate: true, speakReplies: true, replyStyle: true, lightPeerTurns: true, color: true, mascotExpression: true,
+  modelSelection: true, computer: true, cloudBackend: true, autoStartVps: true, cwd: true, approvalMode: true, alwaysAllow: true, composio: true,
+  browser: true, browserProfile: true, mcpServers: true, connectorTools: true, toolScope: true, parkDirectMessages: true, voiceNotes: true, voiceNoteEveryReply: true, helperModel: true,
+} satisfies Record<keyof BotDefaultsProfile, true>;
+
 /** File setup and native consent finish before routine activation can affect other work. */
 export async function createConfiguredBot(
   draft: BotCreationDraft,
@@ -63,27 +74,29 @@ export async function createConfiguredBot(
   const avatarId = chosenAvatar && await supportsIpe() ? chosenAvatar : undefined;
   const profile = { ...look, ...(avatarId ? { avatarId } : {}) };
   if (!profile.name?.trim()) throw new Error(t("newBot.nameRequired"));
+  const { name, title, description, ...chosen } = profile;
+  // Custom is never a new bot's level: it is made asking, and raised once it exists.
+  const custom = chosen.approvalMode === "custom";
+  const has = (key: string) => Object.hasOwn(MADE_WITH, key);
+  const settings = { ...Object.fromEntries(Object.entries(chosen).filter(([key]) => has(key))),
+    ...(custom ? { approvalMode: "ask" } : {}), ...(setToolScope ? { toolScope } : {}) };
+  const after = { ...Object.fromEntries(Object.entries(chosen).filter(([key]) => !has(key))),
+    ...(custom ? { approvalMode: "custom" as const } : {}), ...draft.consent };
   const preset = canCustomize ? draft.preset : undefined;
   const chosenAi = modelSelection?.instanceId && modelSelection.model ? { modelSelection, requireAvailableModel: true } : {};
   const response = await request<{ bot: Bot; paused?: true }>("/api/bots", {
-    method: "POST", body: JSON.stringify({ name: profile.name, title: profile.title,
-      description: profile.description, ...chosenAi,
+    method: "POST", body: JSON.stringify({ name, title, description, ...chosenAi,
       useDefaults: false, ...(visibility !== undefined ? { visibility } : {}), ...(reportsTo ? { reportsTo } : {}), ...(unitId ? { unitId } : {}),
-      ...(avatarId || setToolScope ? { settings: {
-        ...(setToolScope ? { toolScope } : {}), ...(avatarId ? { avatarId } : {}) } } : {}),
+      ...(Object.keys(settings).length ? { settings } : {}),
       ...(preset ? { preset: preset.id } : {}) }),
   });
   let bot = response.bot;
   const routines: Array<{ id: string; name: string; enabled: boolean }> = [];
   const warnings: string[] = [];
   try {
-    const patched = await update(bot.id, { ...profile, ...draft.consent }, new AbortController().signal,
-      request, bot);
-    bot = { ...bot, ...patched };
+    if (Object.keys(after).length) bot = { ...bot, ...await update(bot.id, after, new AbortController().signal, request, bot) };
+    if (profile.approvalMode !== undefined && bot.approvalMode !== profile.approvalMode) throw new Error(t("newBot.approvalNotGranted"));
     if (profile.approvalMode === "full" || profile.approvalMode === "custom") {
-      if (patched.approvalMode !== profile.approvalMode) {
-        throw new Error(t("newBot.approvalNotGranted"));
-      }
       const granted = await persistTaskApproval(bot.id, bot.threadId, {
         approvalMode: profile.approvalMode,
       }, request);
