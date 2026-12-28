@@ -78,6 +78,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   row(["GET"], "/api/me/messengers", "account"),
   row(["POST"], "/api/me/messengers/codes", "account"),
   row(["POST"], "/api/me/messengers/codes/:id/confirm", "account"),
+  row(["DELETE"], "/api/me/messengers/codes/:id", "account"),
   row(["DELETE"], "/api/me/messengers/:id", "account"),
   need("tokens.create", "/api/identity/me/tokens", ["POST"], "a script token is made by a person who may, and never by another token"),
 
