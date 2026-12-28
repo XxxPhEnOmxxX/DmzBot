@@ -215,7 +215,8 @@ Usa a tabela `blocks`, que já existe, com a marca posta direto no banco: não e
 
 - **Espera:** P15 da 84.
 - **Arquivos:** `server/host/messenger-operator.ts`, `server/routes/work-lines.ts` e testes, `src/locales/*`.
-- **Teste vermelho:** depois de “parar”, 409 com o texto da spec, e nada na fila; a pessoa volta a escrever, e o operador responde por até 24 horas; no minuto seguinte, não; mensagem escrita antes e ainda na fila não sai; nenhum parâmetro passa por cima; bloqueio do administrador corta tudo; início do operador entra na auditoria e nos limites; com a linha assumida, o bot não inicia.
+- **Teste vermelho:** depois de “parar”, 409 com o texto da spec, e nada na fila; a pessoa volta a escrever, e o operador responde por até 24 horas; no minuto seguinte, não; mensagem escrita antes e ainda na fila não sai; nenhum parâmetro passa por cima; bloqueio do administrador corta tudo; início do operador entra na auditoria e nos limites; com a linha assumida, o bot não inicia. **Quem nunca pediu para parar:** com a sessão aberta e a linha assumida, a resposta sai mesmo dias depois da última mensagem, sem linha em `starts`; com a sessão fechada, escrever passa pelo portão de início, é recusado onde a regra do canal recusa, conta no limite do dia e fica no registro.
+- **De onde parte:** a rota `reply` do P15 da 84 recusa com 409 `serverError.lines.ended` quando não há sessão. O caminho que reabre a conversa nasce aqui, sobre `starts`, junto com o teste de que não há outro.
 - **Commit:** `feat(integracoes-e-servicos): operador também respeita o pedido de parar (2026-12-27-97)`.
 
 ### P14 — Telegram
