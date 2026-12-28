@@ -1,11 +1,12 @@
 // PUT /api/bots/<id>/access { everyone, people }: who may use a bot, set whole (the app's Undo puts the previous one back).
 // `people` are keys, only who manages bots changes it, and a new person must have an active account. The bot's visibility
-// follows in the same write so the rest of the server's "who sees it" checks stay true.
+// follows in the same write so the rest of the server's "who sees it" checks stay true. `seen`, the sharing it was made
+// over, refuses the change with 409 once the bot has another.
 import type { BotAccess } from "../../shared/bot-access.ts";
 import { sameAccess, visibilityFromAccess } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
 import type { WireBot } from "../../shared/wire.ts";
-import { accessOf, parseBotAccess, peopleHere, sameAudience } from "../bot-visibility.ts";
+import { accessOf, parseBotAccess, peopleHere, sameAudience, STORED } from "../bot-visibility.ts";
 import { refusalFor } from "../host/bot-access-gate.ts";
 import type { AdminActionRow } from "../admin-activity.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
@@ -77,7 +78,12 @@ export function createBotAccessRoutes(deps: BotAccessRouteDeps): RouteHandler {
     const body = await readBody(req);
     const current = store.bot(bot.id);
     if (!current) return json(res, 404, userError("serverError.bot.missing"));
-    const parsed = parseBotAccess(body, serverEntries(current, serverPeople));
+    const { seen, ...next } = Object(body) as { seen?: unknown };
+    const over = seen === undefined ? undefined : parseBotAccess(seen, STORED);
+    if (over && !over.ok) return json(res, 400, { error: over.error });
+    // Security: the list goes whole, so one made over another list would give back what someone else took away since.
+    if (over && !sameAccess(accessOf(current), over.access)) return json(res, 409, userError("serverError.botAccess.changedSince"));
+    const parsed = parseBotAccess(next, serverEntries(current, serverPeople));
     if (!parsed.ok) return json(res, 400, { error: parsed.error });
     const settled = settledAccess(current, parsed.access, () => true);
     if (!settled.ok) return json(res, 400, { error: settled.error });

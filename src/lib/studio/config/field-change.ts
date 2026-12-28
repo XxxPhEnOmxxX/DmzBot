@@ -1,6 +1,6 @@
 // A change that holds at once and can be taken back (2026-12-27-87): undoing writes the value from before by the same route,
-// and only while the field still has what the person put there. The server compares nothing, so someone who writes between
-// the reading and the writing of an undo is not seen.
+// and only while the field still has what the person put there. Someone who writes between a reading and its writing is
+// caught only by a route that takes what was `seen`.
 
 export type Undone = "undone" | "changed-since" | { failed: string };
 /** `value` is what the server has after refusing; absent when that could not be read either. */
@@ -11,8 +11,8 @@ export interface FieldChange<T> {
   field: string;
   /** What the server has now, not what the screen last heard. */
   read(): Promise<T>;
-  /** May answer the value as the server kept it, when it is not the one sent. */
-  write(value: T): Promise<T | void>;
+  /** `seen` is what the server had when read. May answer the value as the server kept it, when it is not the one sent. */
+  write(value: T, seen: T): Promise<T | void>;
   /** The value, or how to work it out from what the server has now, for a list that goes whole. */
   to: T | ((now: T) => T);
 }
@@ -41,15 +41,16 @@ export function changeField<T>({ field, read, write, to }: FieldChange<T>): Prom
   return inTurn(field, async (): Promise<Changed<T>> => {
     let before: T, put: T, next: T;
     try { before = await read(); next = typeof to === "function" ? (to as (now: T) => T)(before) : to; } catch (error) { return { refused: words(error) }; }
-    try { put = (await write(next)) ?? next; } catch (error) {
+    try { put = (await write(next, before)) ?? next; } catch (error) {
       try { return { refused: words(error), value: await read() }; } catch { return { refused: words(error) }; }
     }
     let undone = false, asked: Promise<Undone> | null = null;
     const undo = async (): Promise<Undone> => {
       if (undone) return "undone";
       try {
-        if (!same(await read(), put)) return "changed-since";
-        await write(before);
+        const now = await read();
+        if (!same(now, put)) return "changed-since";
+        await write(before, now);
         undone = true;
         return "undone";
       } catch (error) { return { failed: words(error) }; }

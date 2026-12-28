@@ -55,7 +55,7 @@ function ChangePeople() {
   // The list goes whole: over what is there now, for a change made while the question waited to stand.
   const keep = async (change: AccessChange, at: string) => write<BotAccess>({
     field: `${bot.id}:access`, to: change, read: () => readAccess(bot.id),
-    write: async (access) => accessOfBot(await saveAccess(bot.id, access)),
+    write: async (access, seen) => accessOfBot(await saveAccess(bot.id, access, seen)),
   }, { at: spot(at), said: t("common.saved") });
   const take = (change: AccessChange, choice: AccessChoice) => {
     if (choice.to !== choice.from && atLeast(choice.to, choice.from)) setAsked({ change, choice, sending: false });
@@ -129,7 +129,7 @@ function OperatorsRow() {
   const keep = async (change: (now: OperatorKey[]) => OperatorKey[]) => write<OperatorKey[]>({
     field: `${bot.id}:operators`, to: change,
     read: async () => { const now = await read(); setList(now); return keysOf(now); },
-    write: async (next) => { const now = await api<BotOperatorsView>(path, { method: "PUT", body: JSON.stringify({ operators: next }) }); setList(now); return keysOf(now); },
+    write: async (next, seen) => { const now = await api<BotOperatorsView>(path, { method: "PUT", body: JSON.stringify({ operators: next, seen }) }); setList(now); return keysOf(now); },
   }, { at: "operators", said: t("common.saved") });
   const apply = async () => {
     setAsked({ ...asked!, sending: true });

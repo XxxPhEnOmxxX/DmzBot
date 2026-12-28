@@ -6,7 +6,7 @@ import { startIdentityServer, type IdentityServer } from "../../server/testing/i
 
 const signedIn = vi.hoisted(() => ({ api: (async () => { throw new Error("nobody is signed in"); }) as (path: string, init?: RequestInit) => Promise<unknown> }));
 vi.mock("@/state/store", () => ({ api: (path: string, init?: RequestInit) => signedIn.api(path, init) }));
-const { changeAccess, readAccess, undoAccess, withPerson } = await import("../../src/components/bot-access/access.ts");
+const { changeAccess, readAccess, saveAccess, undoAccess, withPerson } = await import("../../src/components/bot-access/access.ts");
 
 let server: IdentityServer, ana: string, bia: string, bot: string, carla: string, davi: string;
 
@@ -46,4 +46,12 @@ it("gives nobody back to a bot, in a change or in its undo, when someone else to
   await as(ana, () => changeAccess(bot, (now) => withPerson(now, carla, "view")));
   await as(bia, () => undoAccess(bot, change));
   expect((await as(ana, () => readAccess(bot))).people).toEqual({ [carla]: "view", [davi]: "view" });
+});
+
+it("refuses the one who writes between another person's reading and writing, and keeps what the other did", async () => {
+  await as(ana, () => changeAccess(bot, () => ({ everyone: "none", people: { [carla]: "edit", [davi]: "view" } })));
+  const read = await as(bia, () => readAccess(bot));
+  await as(ana, () => changeAccess(bot, (now) => withPerson(now, carla, null)));
+  await expect(as(bia, () => saveAccess(bot, withPerson(read, davi, "chat"), read))).rejects.toThrow(/^409 .*changedSince/);
+  expect((await as(ana, () => readAccess(bot))).people).toEqual({ [davi]: "view" });
 });

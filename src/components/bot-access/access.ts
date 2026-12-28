@@ -47,8 +47,9 @@ export async function saveOwner(botId: string, email: string): Promise<Bot> {
   return answer.bot;
 }
 
-export async function saveAccess(botId: string, access: BotAccess): Promise<Bot> {
-  const answer = await api<{ bot: Bot }>(`/api/bots/${botId}/access`, { method: "PUT", body: JSON.stringify(access) });
+/** `seen` is the sharing this one was made over: the server refuses it once that is not what it has. */
+export async function saveAccess(botId: string, access: BotAccess, seen: BotAccess): Promise<Bot> {
+  const answer = await api<{ bot: Bot }>(`/api/bots/${botId}/access`, { method: "PUT", body: JSON.stringify({ ...access, seen }) });
   return answer.bot;
 }
 
@@ -62,11 +63,10 @@ export async function readAccess(botId: string): Promise<BotAccess> {
 }
 
 /** Security: the route takes the whole list, so a change goes over what the server has now. Sending the screen's own copy
- * would give back what someone else took away since. The server compares nothing: a write between this reading and this
- * writing is not seen. */
+ * would give back what someone else took away since; a write between this reading and this writing is refused. */
 export async function changeAccess(botId: string, change: AccessChange): Promise<{ before: BotAccess; after: BotAccess }> {
   const before = await readAccess(botId), after = change(before);
-  await saveAccess(botId, after);
+  await saveAccess(botId, after, before);
   return { before, after };
 }
 

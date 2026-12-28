@@ -16,9 +16,11 @@ vi.mock("@/state/store", async (importOriginal) => ({
       if (server.unread) throw new Error("The server did not answer.");
       return { bots: server.bot ? [server.bot] : [] };
     }
-    server.calls.push({ path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    const { seen, ...body } = init?.body ? JSON.parse(String(init.body)) : {};
+    if (path.endsWith("/access")) expect(seen, "what it goes over").toEqual(server.bot?.access);
+    server.calls.push({ path, body: init?.body ? body : undefined });
     if (server.refuse) throw new Error(server.refuse);
-    if (path.endsWith("/access")) server.bot = { ...server.bot!, access: JSON.parse(String(init!.body)) };
+    if (path.endsWith("/access")) server.bot = { ...server.bot!, access: body };
     return { bot: server.bot ?? {} };
   }),
   useStore: () => ({ state: { config: server.team ? { team: { id: "team-acme", name: "Acme" } } : {} }, dispatch: vi.fn() }),

@@ -60,9 +60,10 @@ function Operators({ botId }: { botId: string }) {
     setError("");
     setView({ ...view, operators: to(view.operators) });
     try {
-      setView(await api<BotOperatorsView>(path, { method: "PUT", body: JSON.stringify({ operators: to((await api<BotOperatorsView>(path)).operators).map((one) => one.key) }) }));
+      const now = (await api<BotOperatorsView>(path)).operators, keysOf = (list: OperatorView[]) => list.map(({ key }) => key);
+      setView(await api<BotOperatorsView>(path, { method: "PUT", body: JSON.stringify({ operators: keysOf(to(now)), seen: keysOf(now) }) }));
     } catch (cause) {
-      setView(before);
+      setView(await api<BotOperatorsView>(path).catch(() => before));
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setBusy(false);

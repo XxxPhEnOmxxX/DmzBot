@@ -86,10 +86,10 @@ beforeEach(() => {
     if (path.endsWith("/operators")) {
       if (!oneLine || profile === "personal-owner") { refused.push(path); return reply(404, { error: "no" }); }
       const mayChange = ["manager", "responsible"].includes(profile);
-      if (init?.method === "PUT") { const body = JSON.parse(String(init.body)) as { operators: string[] }; writes.push([path, body]); operators = body.operators.map((key) => ({ key, name: key.endsWith(ANA) ? "Ana" : "Bia" })); }
+      if (init?.method === "PUT") { const { seen, ...body } = JSON.parse(String(init.body)) as { operators: string[]; seen: string[] }; expect(seen, "what it goes over").toEqual(operators.map(({ key }) => key)); writes.push([path, body]); operators = body.operators.map((key) => ({ key, name: key.endsWith(ANA) ? "Ana" : "Bia" })); }
       return reply(200, { operators, mayChange, ...(mayChange && { connectable: [] }) });
     }
-    if (path.endsWith("/access")) { const access = JSON.parse(String(init!.body)) as object; writes.push([path, access]); if (refuse) return reply(400, { error: refuse }); saved = { ...saved, access }; return reply(200, { bot: saved }); }
+    if (path.endsWith("/access")) { const { seen, ...access } = JSON.parse(String(init!.body)) as { seen: object }; expect(seen, "what it goes over").toEqual(saved.access); writes.push([path, access]); if (refuse) return reply(400, { error: refuse }); saved = { ...saved, access }; return reply(200, { bot: saved }); }
     if (path.endsWith("/new-key")) { writes.push([path, null]); return reply(200, { ...botApi, canManage: true, key: "sk-planted-key" }); }
     if (path.endsWith("/bot-api")) { const canManage = [...SETS_UP, "editor"].includes(profile); if (init?.method === "POST") { writes.push([path, JSON.parse(String(init.body))]); botApi = { ...botApi, enabled: true }; } return reply(200, { ...botApi, canManage }); }
     if (path.endsWith("/library")) return reply(200, library);

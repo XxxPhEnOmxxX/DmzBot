@@ -13,10 +13,11 @@ vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: vi.fn(async (path: string, init?: RequestInit) => {
     if (path === "/api/bots?messages=0") return { bots: server.kept ?? server.bots };
-    server.calls.push({ path, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    const { seen: _seen, ...body } = init?.body ? JSON.parse(String(init.body)) : {};
+    server.calls.push({ path, body: init?.body ? body : undefined });
     const changed = /^\/api\/bots\/(\w+)\/access$/.exec(path)?.[1];
     if (!changed) return server.answer;
-    server.kept = ((server.kept ?? server.bots) as Bot[]).map((one) => (one.id === changed ? { ...one, access: JSON.parse(String(init!.body)) } : one));
+    server.kept = ((server.kept ?? server.bots) as Bot[]).map((one) => (one.id === changed ? { ...one, access: body } : one));
     return { bot: (server.kept as Bot[]).find((one) => one.id === changed) };
   }),
   useStore: () => ({ state: { config: { team: server.team }, bots: server.bots }, dispatch: vi.fn() }),

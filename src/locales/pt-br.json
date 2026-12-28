@@ -8771,6 +8771,8 @@
   "serverError.operators.notActive": "Só uma pessoa com a conta ativa pode ser operadora.",
   "serverError.operators.notConnected": "Só um bot conectado a este pode operá-lo. Conecte os dois antes.",
   "serverError.operators.invalid": "Não foi possível ler a lista de operadores. Recarregue a página e tente de novo.",
+  "serverError.operators.changedSince": "Outra pessoa acabou de mudar os operadores, por isso nada foi salvo. Confira a lista e tente de novo.",
+  "serverError.botAccess.changedSince": "Outra pessoa acabou de mudar quem usa este bot, por isso nada foi salvo. Confira a lista e tente de novo.",
   "serverError.lines.badWindow": "Não é possível mostrar este período. Recarregue a página e tente de novo.",
   "serverError.lines.unreadable": "O trabalho deste bot não pode ser lido agora. Peça a quem cuida do servidor para olhar o registro dele.",
   "serverError.lines.badAction": "Isso não é algo que se faça com uma linha de trabalho. Recarregue a página e tente de novo.",

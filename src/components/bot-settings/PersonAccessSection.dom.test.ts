@@ -17,10 +17,11 @@ vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: vi.fn(async (path: string, init?: RequestInit) => {
     if (path === "/api/bots?messages=0") return { bots: [server.bot] };
-    server.calls.push({ path, method: init?.method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    const { seen: _seen, ...access } = JSON.parse(String(init!.body));
+    server.calls.push({ path, method: init?.method, body: access });
     if (server.hold) await new Promise<void>((resolve) => { server.hold = resolve; });
     if (server.fail) throw new Error("boom");
-    server.bot = { ...server.bot, access: JSON.parse(String(init!.body)) };
+    server.bot = { ...server.bot, access };
     return { bot: server.bot };
   }),
 }));

@@ -12,8 +12,9 @@ const server = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method: st
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: vi.fn(async (path: string, init?: RequestInit) => {
-    const body = init?.body ? JSON.parse(String(init.body)) as { operators: string[] } : undefined;
-    server.calls.push({ path, method: init?.method ?? "GET", body });
+    const body = init?.body ? JSON.parse(String(init.body)) as { operators: string[]; seen: string[] } : undefined;
+    server.calls.push({ path, method: init?.method ?? "GET", body: body && { operators: body.operators } });
+    if (body) expect(body.seen, "what it goes over").toEqual((server.view as BotOperatorsView).operators.map(({ key }) => key));
     if (server.refuse) throw new Error(server.refuse);
     if (body) server.view = { ...server.view as BotOperatorsView, operators: body.operators.map((key) => KNOWN.find((one) => one.key === key)) };
     return server.view;

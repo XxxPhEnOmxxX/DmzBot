@@ -82,6 +82,12 @@ it("works a change out from what is there now, and writes nothing when that cann
   expect(people.write).toHaveBeenCalledTimes(2);
 });
 
+it("tells the write what it goes over, in the change and in its undo", async () => {
+  const title = server("um");
+  await done(await changeField({ field: "l:title", ...title, to: "dois" })).undo();
+  expect(title.write.mock.calls).toEqual([["dois", "um"], ["um", "dois"]]);
+});
+
 it("undoes once, however many times it is asked", async () => {
   const title = server("um");
   const { undo } = done(await changeField({ field: "i:title", ...title, to: "dois" }));
