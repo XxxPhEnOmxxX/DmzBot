@@ -29,6 +29,8 @@ describe("what is sent", () => {
     vi.stubGlobal("fetch", undone);
     expect((await undoChange("c1")).ok).toBe(true);
     expect(sent(undone)[0]).toBe("/api/studio/changes/c1/undo");
+    vi.stubGlobal("fetch", answer(200, { notice: "Fiscal ficou sem coordenador." }));
+    expect(await undoChange("c1")).toEqual({ ok: true, data: { notice: "Fiscal ficou sem coordenador." } });
   });
 });
 

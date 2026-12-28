@@ -357,3 +357,8 @@ Continua aberta só a linha 5 (coordenação no desfazer), que vem pela `main`.
 ### Sobra: o motivo do repasse não chega à tela
 
 `liveEdges` (`server/runtime-coordinator.ts`) não manda o motivo em `/api/team-map`; o Studio e o mapa antigo preveem mostrá-lo. Mandar ao mapa texto escrito pelo bot é decisão à parte (Chefe). Sem motivo, a lista não deixa espaço nem rótulo vazio (`parity.dom`).
+
+### Desfazer que deixa algo por fazer (2026-12-28)
+
+- `POST /api/studio/changes/:id/undo` passa a responder `{ notice? }` (correção da 85, ainda fora da main). Com `notice`, o texto do servidor toma o lugar de "Desfeito", em `role="alert"`, com o ícone de atenção e as quebras de linha, e fica até a pessoa fechar ou fazer outra mudança. Sem `notice`, nada muda.
+- Vermelho visto antes, no componente. A prova nos dois servidores espera a correção entrar na main.

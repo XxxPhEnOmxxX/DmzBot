@@ -161,6 +161,21 @@ describe("undoing", () => {
     expect(notice()!.textContent).toContain("The groups changed since.");
     expect(button("Undo")).toBeUndefined();
   });
+  it("says what it could not put back, and stays until it is closed", async () => {
+    await applied();
+    const left = "Ana is back in Payments.\nPayments has no coordinator: ask who manages it.";
+    answers = [{ status: 200, body: { notice: left } }];
+    await act(() => button("Undo")!.click());
+    expect(notice()!.textContent).toContain(left);
+    expect(notice()!.textContent).not.toContain("Undone");
+    expect(notice()!.getAttribute("role"), "read out at once").toBe("alert");
+    expect(button("Undo")).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(60_000);
+    flushSync(() => {});
+    expect(notice(), "is not taken away by the time").not.toBeNull();
+    await act(() => button("Close")!.click());
+    expect(notice()).toBeNull();
+  });
   it("is not offered for what cannot be undone", async () => {
     answers = [{ status: 200, body: { change: "c1", undoable: false } }];
     await act(() => changes.drop("bot:a", arrange));

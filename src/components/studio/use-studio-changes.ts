@@ -23,7 +23,7 @@ export interface Asking {
   sending: boolean;
 }
 /** What was done, or why it was not. `change` is there while it can be undone. */
-export interface Notice { key: number; text: string; /** What it is about, by its id. */ node?: string; change?: string; failed?: boolean; sending?: boolean }
+export interface Notice { key: number; text: string; /** What it is about, by its id. */ node?: string; change?: string; failed?: boolean; /** Something is left to do: read out at once, and there until it is closed. */ stays?: boolean; sending?: boolean }
 
 export type StudioChanges = ReturnType<typeof useStudioChanges>;
 
@@ -100,7 +100,9 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
     void once(async () => {
       setNotice({ ...shown, sending: true });
       const answer = await undoChange(change);
-      say(answer.ok ? t("studio.undone") : answer.message, { node, ...(!answer.ok && { failed: true }) });
+      if (!answer.ok) say(answer.message, { node, failed: true });
+      else if (answer.data.notice) say(answer.data.notice, { node, stays: true });
+      else say(t("studio.undone"), { node });
     });
   }, [once, say]);
   const dismiss = useCallback(() => setNotice(null), []);

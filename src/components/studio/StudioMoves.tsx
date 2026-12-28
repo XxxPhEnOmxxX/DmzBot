@@ -29,7 +29,7 @@ export function useStudioMoves({ view, hold }: { view: StudioView; hold: () => (
       onDrop: drop, hold,
       landing: asking && { node: asking.node, unit: asking.unit },
       question: asking && <MovePreview name={name(asking.node)} to={asking.unit === null ? null : name(asking.unit)} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel} />,
-      over: !asking && notice && <UndoNotice key={notice.key} text={notice.text} node={notice.node} change={notice.change} failed={notice.failed} sending={notice.sending} onUndo={undo} onDone={dismiss} />,
+      over: !asking && notice && <UndoNotice key={notice.key} text={notice.text} node={notice.node} change={notice.change} failed={notice.failed} stays={notice.stays} sending={notice.sending} onUndo={undo} onDone={dismiss} />,
     };
   }, [view, hold, asking, notice, drop, apply, cancel, undo, dismiss]);
 }
