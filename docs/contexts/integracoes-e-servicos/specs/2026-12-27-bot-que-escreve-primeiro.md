@@ -245,7 +245,14 @@ A tabela da 95 (seção 9) deixou três casos “em parte”. Aqui eles avançam
 
 ### 6. Parar, para sempre
 
-**Como a pessoa pede.** As frases exatas e a ferramenta da 84; o botão de sair, nas conexões que têm botões; e, no Telegram, bloquear o bot. A primeira mensagem a cada contato termina com uma linha fixa do servidor: “Para não receber mais mensagens, responda PARAR.” (U6). A linha volta no início seguinte, se passaram 30 dias desde a última vez. Sai uma confirmação, que diz como voltar.
+**Como a pessoa pede.** Escrevendo as frases exatas da 84, pela ferramenta dela e, no Telegram, bloqueando o bot. **Emenda de 2026-12-28** (decisão do Chefe, por delegação, na [spec da 84](2026-12-27-nucleo-do-modulo-de-canais.md), seção 11):
+
+- **Contato de fora:** “parar” vale sempre como pedido.
+- **Pessoa vinculada, com o bot trabalhando para ela naquela conversa:** “parar” interrompe o trabalho, e o aviso diz que escrever de novo pede para não receber mais mensagens.
+- **Pessoa vinculada, com uma pergunta aberta que tem “parar” entre as opções:** vale como resposta, com aviso de como pedir.
+- **Só conta o texto digitado na própria mensagem.** Encaminhada, com arquivo ou toque em opção não é pedido. Por isso não há botão de sair: a linha fixa diz a palavra, e serve igual em todo serviço.
+
+**O que o bot diz de saída.** A primeira mensagem a cada contato termina com uma linha fixa do servidor: “Para não receber mais mensagens, responda PARAR.” (U6). A linha volta no início seguinte, se passaram 30 dias desde a última vez. Sai uma confirmação, que diz como voltar.
 
 **O que acontece.** O que está na fila para ela falha. Os assuntos abertos com ela fecham, e quem pediu fica sabendo que ela não quer mais mensagens. Se o serviço já tinha recebido uma mensagem no mesmo instante, ela chega: isso não se desfaz.
 

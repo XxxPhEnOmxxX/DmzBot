@@ -6,7 +6,8 @@ export type MediaKind = "image" | "document" | "audio" | "voice";
 export type MediaLimits = Readonly<Record<MediaKind, number>>;
 
 export interface MessengerAbilities {
-  /** Whether a bot may write to someone who never wrote: to anyone, only from an approved template, or never. */
+  /** Whether a bot may write to someone who never wrote: to anyone, only from an approved template, or never. "never" is
+   * about the first message alone: who wrote once is still written to, within `replyWindowMs`. */
   starts: "free" | "template" | "never";
   /** How long after someone's last message they may still be answered; null when always. */
   replyWindowMs: number | null;
@@ -86,6 +87,9 @@ export interface DriverContext {
   /** Resolves once the message is stored. When it rejects, the connection offers the same message again, with the same id. */
   receive(message: Incoming): Promise<void>;
   state(next: ConnectionState): void;
+  /** Asked before a connection that keeps what it sent gives it again to who could not read it, by its `Outgoing.id`.
+   * Never throws: false when it is not to go, or that cannot be told. */
+  mayResend(id: string): boolean;
   /** Security: a step opens the account to whoever reads it, so it never goes to a log. */
   pairing(step: PairingStep): void;
   /** Aborted, it is as if `close` had been called; an `open` still under way rejects. */
@@ -100,6 +104,10 @@ export interface MessengerConnection {
   /** Writes the file to `to` part by part, and stops at once when `to` rejects, with its error. Rejects
    * with a `status` when asking for it again would change nothing. */
   media(ref: string, to: MediaSink): Promise<void>;
+  /** Who has this phone, in full international form, and the conversation with them; null when nobody at the service does.
+   * Only where the service tells. Rejects when it could not ask. Privacy: it writes to nobody, and the core asks it only of
+   * someone a person ordered written to, for a service holds many such questions against the account. */
+  find?(phone: string): Promise<{ id: string; conversation: string } | null>;
   /** Takes the bot's account out of a group. False when it could not, and it may still be there. */
   leave?(conversation: string): Promise<boolean>;
   /** The groups the account is in, where the service lists them. Rejects when it could not ask. */
