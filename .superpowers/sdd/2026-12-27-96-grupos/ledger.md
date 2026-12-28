@@ -138,3 +138,10 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - Rotas "connection" (`mcp-call`, `connectors/mcp`) ficam fechadas até existir a chamada pelo servidor com `mayInGroup`.
 - `memory`, conferido **por leitura**: a linha abre como `contact`, então é `isSubject` e a política só deixa gravar as notas da própria conversa. Falta a prova rodada no servidor.
 - Falta ligar em `index.ts` (linha do `createInternalTurnGate`), depois da exec-82a: `inGroup` lê a origem da linha.
+
+### O que o motor recebe num turno de grupo (`messenger-group-turn.ts`, 2026-12-28; sem ligação)
+
+- `GROUP_TURN`: `ask`, `guestConfined`, sem imagem do motor e sem `files`, `web` e `subagents`. Só `guestConfined` deixava no Claude seis ferramentas próprias (arquivos da pasta e busca) e no Codex os ajudantes.
+- Prova rodada com os três motores FALSOS (Claude, Codex, API de chat): conferem o que mandamos ao motor, não o que o motor real faz com isso. A prova com CLI real fica devida. Cinco retiradas, cinco pegas.
+- `builtInsOff` vai direto, sem passar por `builtInsOff()` de `tool-groups.ts`, que tira do Codex o que o interruptor da pessoa não alcança.
+- Falta na ligação: a pergunta à pessoa (`ask_user`) segue oferecida; em grupo ninguém a responde na tela. Decidir se some ou se vira texto. E `mcpFromUserConfig` não pode ser montado.
