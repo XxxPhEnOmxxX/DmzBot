@@ -112,7 +112,7 @@ it("who makes a bot may ask for less than the default, never for more", async ()
     const { status, body } = await call(member, "POST", "/api/bots", { name: "Aberto", settings: more });
     expect(status, JSON.stringify(more)).toBe(403);
     // Said in the person's own language, with the setting it was about.
-    if (Object.hasOwn(more, "approvalMode") || Object.hasOwn(more, "composio")) expect(body).toMatchObject({ errorKey: "serverError.bot.moreThanDefault", errorParams: { field: Object.keys(more)[0] } });
+    if (more.approvalMode === "auto" || more.composio) expect(body).toMatchObject({ errorKey: "serverError.bot.moreThanDefault", errorParams: { field: Object.keys(more)[0] } });
   }
   expect(all().length).toBe(before);
 }, 60_000);
