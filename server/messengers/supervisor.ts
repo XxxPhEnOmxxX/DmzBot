@@ -23,6 +23,8 @@ export interface SupervisorDeps {
   driverOf(kind: string): MessengerDriver | null;
   /** Resolves once the message is stored. `missed`: it was written before the channel came on, so it waited. */
   receive(channel: string, message: Incoming, how: { missed: boolean }): Promise<void>;
+  /** Whether what was sent by that id may be given again (gate.ts). */
+  mayResend(channel: string, id: string): boolean;
   changed?(channel: string, state: ConnectionState): void;
   /** Once for each outage since the server started. */
   out(channel: string, why: Outage): void;
@@ -184,6 +186,10 @@ export function createSupervisor(deps: SupervisorDeps) {
           if (next.is === "pairing" && line.asked) stopClock(line); else startClock(line);
           enter(line, next);
         }
+      },
+      mayResend(id) {
+        try { return !attempt.closed && deps.mayResend(line.id, id); }
+        catch (error) { warn("whether a message may go again could not be told", line.id, error); return false; }
       },
       pairing(step) { if (!attempt.over) pairing.give(line.id, step); },
       signal: attempt.stop.signal,

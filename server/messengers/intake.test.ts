@@ -31,7 +31,7 @@ function fixture(more: Partial<IntakeDeps> = {}) {
   const attends = vi.fn((_conversation: { channel: string; owner: string | null }, person: string | null, _text: string): Attend => person ? { bot: "orders", link: "l1", by: "default", as: "person" } : { refuse: "strangers" });
   const persons: Record<string, string> = { "id-lia": "p_lia" };
   const make = () => createIntake({
-    store, service: () => ({ space: "one" }), attends, brought: () => null, waitsForYes: () => false,
+    store, service: () => ({ space: "one" }), attends, brought: () => null, waitsForYes: () => false, ended: async () => {},
     personOf: (_space, ref) => { const found = Object.keys(persons).find((id) => store.refOf("one", id) === ref); return found ? persons[found]! : null; },
     deliver: async (item) => { delivered.push(item); }, notice: (conversation, what) => { notices.push([conversation, what]); }, log: (line) => { logged.push(line); }, ...more,
   });

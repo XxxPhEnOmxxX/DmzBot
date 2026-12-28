@@ -11,12 +11,12 @@ import { createMessengerContact } from "./messenger-contact.ts";
 
 const LIA = "l".repeat(43), RUI = "r".repeat(43);
 let dir: string, lines: WorkLines, readable: boolean, tasks: Array<TaskRecord & { bot: string; creationKey?: string }>, words: string[], cut: boolean;
-let ended: unknown[][], fails: string | undefined;
+let ended: unknown[][], fails: string | undefined, works: string[];
 let contacts: ReturnType<typeof createMessengerContact>;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-contact-"));
-  lines = openWorkLines(dir); readable = true; tasks = []; words = []; cut = false; ended = []; fails = undefined;
+  lines = openWorkLines(dir); readable = true; tasks = []; words = []; cut = false; ended = []; fails = undefined; works = [];
   const db = new DatabaseSync(":memory:");
   db.exec("CREATE TABLE contacts (id TEXT, channel TEXT, ref TEXT)");
   for (const [id, channel, ref] of [["lia", "office", LIA], ["rui", "office", RUI], ["lia-2", "shop", LIA]]) db.prepare("INSERT INTO contacts VALUES (?, ?, ?)").run(id!, channel!, ref!);
@@ -26,6 +26,11 @@ beforeEach(() => {
       ended.push([bot, threadId, person]);
       if (threadId === fails) throw new Error("the engine is stuck");
       lines.endSession(threadId, "cancelled");
+    },
+    busy: (_bot, threadId) => works.includes(threadId),
+    deleteTasks(bot, threadIds) {
+      tasks = tasks.filter((task) => task.bot !== bot || !threadIds.includes(task.threadId));
+      for (const threadId of threadIds) lines.forgetThread(threadId);
     },
     db, channelName: () => "Office", now: () => new Date(2026, 11, 28, 9, 5).getTime(),
     lines: { registry: () => (readable ? lines : null), refusal: () => new Error("the lines cannot be read") } as never,
@@ -129,6 +134,41 @@ describe("a contact who is not to be served any more", () => {
     await contacts.end("shop", "lia", null);
     await contacts.end("office", "gone", null);
     expect(ended).toEqual([]);
+  });
+});
+
+describe("a contact who is to be forgotten", () => {
+  it("has every conversation gone, also the ended, with every bot of that channel and nobody else's", async () => {
+    const first = contacts.contactThread("office", "a", "lia"), line = lines.lineOfThread(first)!.id;
+    lines.endSession(first, "done");
+    const open = [contacts.contactThread("office", "a", "lia"), contacts.contactThread("office", "b", "lia")];
+    const others = [contacts.contactThread("office", "a", "rui"), contacts.contactThread("shop", "a", "lia-2")];
+    await contacts.erase("office", LIA, "p_boss");
+    expect(ended.map(([, thread]) => thread)).toEqual(open);
+    expect(tasks.map(({ threadId }) => threadId)).toEqual(others);
+    expect(lines.line(line)).toBeNull();
+    await contacts.erase("office", LIA, "p_boss");
+    expect(ended).toHaveLength(2);
+  });
+
+  it("leaves no line that never had a conversation, which a stop can leave", async () => {
+    const line = lines.lineFor({ bot: "a", origin: "contact", source: "office", ref: LIA }).id;
+    await contacts.erase("office", LIA, null);
+    expect(lines.line(line)).toBeNull();
+  });
+
+  it("waits for the turn to be over, and keeps the conversation of one that will not stop, to be asked again", async () => {
+    const [slow, other] = [contacts.contactThread("office", "a", "lia"), contacts.contactThread("office", "b", "lia")];
+    works = [slow];
+    setTimeout(() => { works = []; }, 150);
+    await contacts.erase("office", LIA, null);
+    expect(tasks).toEqual([]);
+    const stuck = contacts.contactThread("office", "a", "lia");
+    fails = stuck;
+    await expect(contacts.erase("office", LIA, null)).rejects.toThrow("stuck");
+    expect([tasks.map(({ threadId }) => threadId), other]).toEqual([[stuck], other]);
+    readable = false;
+    await expect(contacts.erase("office", LIA, null)).rejects.toThrow("cannot be read");
   });
 });
 
