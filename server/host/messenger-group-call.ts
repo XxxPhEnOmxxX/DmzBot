@@ -15,7 +15,7 @@ export interface GroupAsk { person: string; connection: string; label: string; t
 type Outcome = "refused" | "no" | "done" | "failed" | "unsure";
 
 export interface GroupCallsDeps {
-  /** Whose words began this turn; null when it cannot be told. */
+  /** Whose words began this turn, as they stand now, also once it ended; null when it cannot be told. */
   reachOf(turn: GroupTurn): GroupReach | null;
   /** The marks of the group, as they are now. */
   toolsOf(threadId: string): readonly GroupTool[];
@@ -29,15 +29,22 @@ export interface GroupCallsDeps {
   ask(turn: GroupTurn, what: GroupAsk): Promise<boolean>;
   /** For the record of what a bot did: never the values, nor the answer. */
   record(row: { turn: GroupTurn; connection: string; tool: string; outcome: Outcome }): void;
+  /** What came of a call that waited for a yes, for the bot to say in the group. */
+  settled(turn: GroupTurn, end: { connection: string; tool: string; text: string }): void;
   callMs?: number;
 }
 
 export const GROUP_DONE = "Done. What it answered is not shown here.";
+export const GROUP_WAITS = "It waits for the confirmation of who asked, sent to them outside the group. Say only: a confirmation is needed, and it was sent to who asked. You will be told how it ended; do not call this again.";
 export const GROUP_NOT_DONE = "Not done. Say only that it was not done.";
 export const GROUP_UNSURE = "It was sent, and whether it was done could not be confirmed. Say only that, and do not send it again.";
+const stable = (value: unknown): string => JSON.stringify(value, (_key, one: unknown) =>
+  one && typeof one === "object" && !Array.isArray(one) ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => (a < b ? -1 : 1))) : one);
 const CALL_MS = 60_000, ANSWER_BYTES = 64 * 1024;
 
-export function createGroupCalls({ reachOf, toolsOf, bot, connects, open, classOf, ask, record, callMs = CALL_MS }: GroupCallsDeps) {
+export function createGroupCalls({ reachOf, toolsOf, bot, connects, open, classOf, ask, record, settled, callMs = CALL_MS }: GroupCallsDeps) {
+  /** What waits for a yes. */
+  const waiting = new Set<string>();
   /** An answer in time, or a throw. */
   async function within<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const signal = AbortSignal.timeout(callMs);
@@ -66,28 +73,38 @@ export function createGroupCalls({ reachOf, toolsOf, bot, connects, open, classO
         return found?.answer.ok ? { ...found.answer, person: found.person, cls, server: opened.server } : null;
       }
 
-      let going: NonNullable<Awaited<ReturnType<typeof judge>>>;
-      try {
-        const first = await judge();
-        if (!first) return end("refused", NOT_IN_GROUP);
-        going = first;
-        if (first.ask) {
+      type Going = NonNullable<Awaited<ReturnType<typeof judge>>>;
+      async function make({ result, server }: Going): Promise<string> {
+        const quiet = result === "done-only";
+        try {
+          const answer = await within((signal) => server.call(tool, args, signal)), failed = !answer.ok || answer.body.isError === true;
+          if (quiet) return end(failed ? "failed" : "done", failed ? GROUP_NOT_DONE : GROUP_DONE);
+          const said = answer.ok ? answer.body.structuredContent ?? contentText(answer.body) : answer.text;
+          const fitted = fitResult(typeof said === "string" ? redactSecretsInText(said) : JSON.parse(redactSecretsInText(JSON.stringify(said))) as unknown, ANSWER_BYTES).value;
+          return end(failed ? "failed" : "done", typeof fitted === "string" ? fitted : JSON.stringify(fitted));
+        } catch { return end("unsure", GROUP_UNSURE); }
+      }
+      async function asked(first: Going): Promise<string> {
+        try {
           if (!(await ask(turn, { person: first.person, connection, label: first.server.label, tool, cls: first.cls!, args: structuredClone(args) }))) return end("no", GROUP_NOT_DONE);
           const again = await judge();
           if (!again || again.person !== first.person || again.cls !== first.cls || again.result !== first.result) return end("refused", GROUP_NOT_DONE);
-          going = again;
-        }
-      } catch { return end("failed", GROUP_NOT_DONE); }
+          return await make(again);
+        } catch { return end("failed", GROUP_NOT_DONE); }
+      }
 
-      const quiet = going.result === "done-only";
       try {
-        const answer = await within((signal) => going.server.call(tool, args, signal));
-        const failed = !answer.ok || answer.body.isError === true;
-        if (quiet) return end(failed ? "failed" : "done", failed ? GROUP_NOT_DONE : GROUP_DONE);
-        const said = answer.ok ? answer.body.structuredContent ?? contentText(answer.body) : answer.text;
-        const fitted = fitResult(typeof said === "string" ? redactSecretsInText(said) : JSON.parse(redactSecretsInText(JSON.stringify(said))) as unknown, ANSWER_BYTES).value;
-        return end(failed ? "failed" : "done", typeof fitted === "string" ? fitted : JSON.stringify(fitted));
-      } catch { return end("unsure", GROUP_UNSURE); }
+        const first = await judge();
+        if (!first) return end("refused", NOT_IN_GROUP);
+        if (!first.ask) return await make(first);
+        const key = stable([turn.threadId, turn.botId, first.person, connection, tool, args]);
+        if (!waiting.has(key)) {
+          waiting.add(key);
+          void asked(first).finally(() => { waiting.delete(key); }).then((text) => { settled(turn, { connection, tool, text }); })
+            .catch((error: unknown) => console.error(`messengers: the end of a call was not told in its group (${error instanceof Error ? error.name : "unknown"})`));
+        }
+        return GROUP_WAITS;
+      } catch { return end("failed", GROUP_NOT_DONE); }
     },
   };
 }

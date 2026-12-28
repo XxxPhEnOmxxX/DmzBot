@@ -1,15 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { ActionClass } from "../../shared/action-class.ts";
 import type { GateBot } from "../connector-gate.ts";
 import type { GroupTool } from "../identity/messenger-groups.ts";
-import { createGroupCalls, GROUP_DONE, GROUP_NOT_DONE, GROUP_UNSURE } from "./messenger-group-call.ts";
+import { createGroupCalls, GROUP_DONE, GROUP_NOT_DONE, GROUP_UNSURE, GROUP_WAITS } from "./messenger-group-call.ts";
 import { NOT_IN_GROUP, type GroupReach } from "./messenger-group-reach.ts";
 
 const PLANTED = "PLANTED-4471", TURN = { botId: "sales", threadId: "g", generation: "1" };
 
 function fixture(mark: GroupTool["mark"] = "act") {
-  const calls: { tool: string; args: unknown }[] = [], asked: unknown[] = [], recorded: { outcome: string }[] = [];
+  const calls: { tool: string; args: unknown }[] = [], asked: unknown[] = [], recorded: { outcome: string }[] = [], settled: string[] = [];
   const now = {
     reach: { person: "ana" } as GroupReach | null, own: true, bot: { id: "sales", name: "Sales" } as GateBot | undefined,
     tools: [{ bot: "sales", connection: "crm", mark, reads: ["find"] }] as GroupTool[],
@@ -25,9 +25,16 @@ function fixture(mark: GroupTool["mark"] = "act") {
     },
     classOf: (_connection, tool): ActionClass | null => (now.listed.find(({ name }) => name === tool)?.annotations ? null : "write"),
     ask: async (_turn, what) => { asked.push(structuredClone(what)); return now.yes(); },
-    record: (row) => { recorded.push(row); }, callMs: 60,
+    record: (row) => { recorded.push(row); }, settled: (_turn, { text }) => { settled.push(text); }, callMs: 60,
   });
-  return { now, calls, asked, recorded, run: (tool = "save", args: Record<string, unknown> = { client: "Eve" }, connection = "crm") => group.call(TURN, { connection, tool, args }) };
+  /** What the model is told in the end: at once, or once the person answered. */
+  async function run(tool = "save", args: Record<string, unknown> = { client: "Eve" }, connection = "crm"): Promise<string> {
+    const before = settled.length, said = await group.call(TURN, { connection, tool, args });
+    if (said !== GROUP_WAITS) { expect(settled).toHaveLength(before); return said; }
+    await vi.waitFor(() => expect(settled).toHaveLength(before + 1));
+    return settled.at(-1)!;
+  }
+  return { now, calls, asked, recorded, settled, group, run };
 }
 
 describe("a call to a marked connection in a group", () => {
@@ -52,6 +59,20 @@ describe("a call to a marked connection in a group", () => {
     expect(await box.run(), "nor when it takes too long").toBe(GROUP_UNSURE);
     expect(JSON.stringify(box.recorded)).not.toContain(PLANTED);
     expect(box.recorded).toHaveLength(5);
+  });
+
+  it("does not keep the turn waiting for a person, nor asks the same twice while it waits", async () => {
+    const box = fixture();
+    let say!: (yes: boolean) => void;
+    box.now.yes = () => new Promise((resolve) => { say = resolve; });
+    const call = (args: Record<string, unknown>) => box.group.call(TURN, { connection: "crm", tool: "save", args });
+    expect(await call({ client: "Eve", at: 1 })).toBe(GROUP_WAITS);
+    expect(await call({ at: 1, client: "Eve" }), "the same values").toBe(GROUP_WAITS);
+    expect([box.asked.length, box.calls.length, box.settled.length]).toEqual([1, 0, 0]);
+    say(true);
+    await vi.waitFor(() => expect(box.settled).toEqual([GROUP_DONE]));
+    expect(await call({ client: "Eve", at: 1 }), "a yes is for once").toBe(GROUP_WAITS);
+    expect(box.asked).toHaveLength(2);
   });
 
   it("under act only, reads nothing, and is asked nothing", async () => {
