@@ -49,6 +49,20 @@ describe("server mode: memory and folders by audience", () => {
     expect(host.ownersChat({ ...scout, reportsTo: DIEGO } as typeof scout, "diego-chat")).toBe(true);
   });
 
+  it("lets the two bots of work handed on from a line read each other's part, with a memory each, and nothing else of the line it goes on in", () => {
+    const by = (kind: string, threadId?: string) => ({ botId: "fox", name: "Fox", at: 1, kind, ...(threadId ? { threadId } : {}) });
+    const bots = [{ id: "fox", createdBy: ANA, tasks: [{ threadId: "event", openedBy: by("channel") }] }, { id: "scout", createdBy: ANA, tasks: [{ threadId: "work", openedBy: by("work", "event") }, { threadId: "own", openedBy: by("channel") }] }];
+    const LINE: Record<string, string> = { event: "a", work: "b", own: "b" };
+    const host = createCloudTeamHost({
+      dataDir: mkdtempSync(join(tmpdir(), "dmz-server-host-")), starters: new Map(), markers: new Set(["nobody"]), nobody: "nobody",
+      store: { groupByThread: () => undefined, botByThread: (id) => bots.find(({ tasks }) => tasks.some(({ threadId }) => threadId === id)) as never },
+      lines: { keyOf: (id) => LINE[id] ?? id, botOf: () => undefined, rootOf: (id) => (id === "work" ? "a" : null) },
+    });
+    expect([host.memoryIds("fox", "event"), host.memoryIds("scout", "work")]).toEqual([["fox--subject-a", "fox"], ["scout--subject-b", "scout"]]);
+    expect([host.readableFrom("event")("work"), host.readableFrom("work")("event"), host.readableFrom("event")("own"), host.readableFrom("own")("event")]).toEqual([true, true, false, false]);
+    expect([host.subjectOf("work"), host.workOf("work"), host.sameWork("work", "event"), host.sameWork("own", "event")]).toEqual(["b", "a", true, false]);
+  });
+
   it("does not hand Ana's memory to a turn in Diego's conversation", () => {
     const host = server();
     expect(host.memoryIds("scout", "diego-chat")).toEqual([`scout--member-${DIEGO}`, "scout"]);
