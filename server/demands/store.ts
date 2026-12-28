@@ -31,6 +31,7 @@ const demandSchema = z.object({
   }),
   rootLine: z.object({ origin: z.enum(["person", "room", "item", "contact", "group"]), id: z.string().min(1).nullable() }).nullable().optional(),
   run: z.object({ id: z.string().min(1), thread: z.string().min(1).optional(), unconfirmed: z.literal(true).optional() }).optional(),
+  automation: z.string().min(1).optional(),
   raised: z.object({ bot: z.string().min(1), cause: z.enum([...DEMAND_REASONS, "authorization"]), count: z.number().int().positive(), by: z.string().min(1).optional() }).optional(),
   owes: z.enum(DEMAND_OWERS),
   person: z.string().min(1).nullable(),
@@ -392,7 +393,7 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
         const current = existing(id);
         if (current.version !== version) throw new DemandConflictError(id, version, current.version);
         const status = patch.status ?? current.status;
-        const demand = valid({ ...current, ...patch, rootLine: current.rootLine, version: version + 1, updatedAt: event.at,
+        const demand = valid({ ...current, ...patch, rootLine: current.rootLine, automation: current.automation, version: version + 1, updatedAt: event.at,
           closedAt: isClosed(status) ? current.closedAt ?? event.at : null });
         statements.update.run(...columns(demand));
         writeEvent(demand, event);

@@ -240,10 +240,10 @@ describe("Pi's question about the person's own MCP server", () => {
 describe("a permission request in a turn the server woke a bot for", () => {
   const event = (more: object = {}) => ({ type: "request.opened", requestType: "permission", requestId: "r1", threadId: "t1", turnId: "u1", tool: "Bash", summary: "ls", ...more }) as unknown as Opened;
   const bot = { id: "b1", name: "Clive", modelSelection: { instanceId: "claude" } };
-  function woken(answer: MandateAnswer, person = false) {
+  function woken(answer: MandateAnswer, person = false, free: boolean | null = null) {
     const asked: ActionAsk[] = [], answered: unknown[] = [], said: string[] = [];
     const requests = createMandateRequests({
-      mandates: { unattended: () => (person ? null : { override: () => undefined, woken: { opensCard: () => false, needsPerson: () => {} } }), nativeFree: () => null, ask: (action) => { asked.push(action); return answer; } },
+      mandates: { unattended: () => (person ? null : { override: () => undefined, woken: { opensCard: () => false, needsPerson: () => {} } }), nativeFree: () => free, ask: (action) => { asked.push(action); return answer; } },
       settled: () => new Promise(() => {}), told: () => {}, claim: () => () => {}, generationOf: () => "g1", level: () => "ask", ownServers: () => ({}), savedToolClass: () => undefined,
       adapter: () => ({ respondToRequest: async (_thread, _request, decision) => { answered.push(decision); return "allowed-once"; }, interruptTurn: async () => {} }), stale: () => false, release: () => {}, notRun: () => {}, decide: () => {},
     });
@@ -257,6 +257,14 @@ describe("a permission request in a turn the server woke a bot for", () => {
     expect(f.requests.inPlaceOfCard(event(), bot, f.say)).toBe(true);
     expect(f.asked).toMatchObject([{ cls: "native", tool: "Bash", args: { command: "ls" }, opensCard: true }]);
     await vi.waitFor(() => expect(f.answered).toEqual([{ behavior: "deny", message: "Waits for them." }]));
+  });
+
+  it("asks the mandate before the bot's level where nobody stands behind it, whatever was always allowed", async () => {
+    const f = woken({ kind: "refuse", reason: "unknown-mandate", message: "No authorisation." }, false, false);
+    expect(f.requests.engineTurn("b1", "t1", "full")).toEqual({ approvalMode: "ask", nativeAsks: true });
+    expect(f.requests.answers(event(), bot, f.say)).toBe(true);
+    await vi.waitFor(() => expect(f.answered).toEqual([{ behavior: "deny", message: "No authorisation." }]));
+    expect(f.asked).toMatchObject([{ cls: "native", tool: "Bash" }]);
   });
 
   it("goes on with a yes, and leaves a question and a person's turn their card", async () => {

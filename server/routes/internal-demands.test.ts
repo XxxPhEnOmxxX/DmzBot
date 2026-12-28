@@ -101,6 +101,16 @@ it("opens, closes, joins, links, takes and undoes", async () => {
   expect(get(/\b(d\w{8})\b/.exec(group.text)![1]!)).toMatchObject({ owner: null, unit: "g1" });
 });
 
+it("opens what the person said they would do with their words as evidence, and says what is asked for without them", async () => {
+  const { ask, get, run, wrote } = world();
+  run("t-ana");
+  wrote.push(["t-ana", ANA, "I will send the sheet by Friday."]);
+  for (const evidence of [undefined, "I will send the list"]) expect(await ask({ action: "open", title: "Send the sheet", owes: "person", evidence })).toMatchObject({ status: 409, text: expect.stringMatching(/words, copied exactly/) });
+  const { text, status: code } = await ask({ action: "open", title: "Send the sheet", owes: "person", evidence: "I will send the sheet by Friday" }) as { status: number; text: string };
+  expect(code).toBe(200);
+  expect(get(/\b(d\w{8})\b/.exec(text)![1]!)).toMatchObject({ owes: "person", quote: "I will send the sheet by Friday" });
+});
+
 it("refuses what it does not know, a yes among it, a time that passed, and says why", async () => {
   const { ask, add, run } = world(), one = add("ana", { status: "waiting", owes: "person" });
   run("t-ana");

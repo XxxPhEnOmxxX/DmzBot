@@ -154,3 +154,42 @@ it("asks again by the messenger the person wrote by, but not one who asked there
     expect(out("rui-phone"), "on the web alone").toEqual(["Morning."]);
   } finally { await server.stop(); await removeTempDir(folder); }
 }, hostTimeout(300_000));
+
+it("asks a person once: what they left unanswered does not go up to them again by the resource bot, and another's does", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "dmz-demands-once-")), replies = join(folder, "replies.json");
+  writeFileSync(replies, JSON.stringify({ "HELLO": "Hi.", "could not go on": "WHAT-SHOULD-KIWI-DO" }));
+  const server = await startIdentityServer({ FAKE_CLAUDE_MARKER_REPLIES: replies, FAKE_CLAUDE_MARKERS_LATEST: "1" }, { features });
+  const files = inside(server);
+  try {
+    const owner = server.ownerCookie(), gina = server.cookieFor(["bots.create"]), rui = server.cookieFor([]);
+    const ok = async (who: string, method: string, path: string, body?: unknown) => { const answer = await server.answer(method, path, who, {}, body); expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300); return answer.body as any; };
+    const [kiwi, helper] = [(await ok(owner, "POST", "/api/bots", { name: "Kiwi", visibility: "everyone" })).bot, (await ok(owner, "POST", "/api/bots", { name: "Helper", visibility: "everyone" })).bot];
+    const unit = (await ok(owner, "POST", "/api/org/units", { name: "Sales" })).unit.id as string;
+    const ginaId = server.database((db) => String(db.prepare("SELECT id FROM people WHERE email = 'person1@example.test'").get()!.id));
+    await ok(owner, "PUT", `/api/org/units/${unit}/people/${ginaId}`, { role: "responsible" });
+    for (const { id } of [kiwi, helper]) await ok(owner, "PUT", `/api/bots/${id}/unit`, { unitId: unit });
+    for (const who of [gina, rui]) {
+      const { threadId } = (await ok(who, "POST", `/api/bots/${kiwi.id}/tasks`, { title: "Mine" })).task;
+      await ok(who, "POST", `/api/bots/${kiwi.id}/messages`, { text: "HELLO", threadId, sendId: randomUUID() });
+    }
+    await until(() => files.demands().map(({ status }) => status)).toEqual(["done", "done"]);
+
+    const [hers, his] = files.demands();
+    expect(hers!.person).not.toBe(his!.person);
+    let first = "", second = "";
+    await server.restart(() => {
+      server.database((db) => { db.prepare("INSERT INTO org_unit_work (unit_id, resource_bot_id, resource_person_id, pick, types) VALUES (?, ?, ?, 'load', '[]')").run(unit, helper.id, ginaId); });
+      files.noQuiet(hers!.person!, his!.person!);
+      first = files.owe(hers!, 3, { label: "Hers" });
+      second = files.owe(his!, 3, { label: "His" });
+    });
+    const one = (id: string) => files.demands().find((demand) => demand.id === id)!, raised = () => files.demands().filter((demand) => demand.raised);
+    await until(() => [one(first), one(second)]).toMatchObject([{ status: "stalled", reason: "no-answer" }, { status: "stalled", reason: "no-answer" }]);
+    // Rui's goes up to Gina, so the way up works; and it is the only thing she is asked by that bot.
+    await until(() => raised().map(({ title, status, person, asked }) => ({ title, status, person, asked })))
+      .toEqual([{ title: "Kiwi needs help: nobody answered it (His)", status: "waiting", person: hers!.person, asked: 1 }]);
+    const said = async (thread: string) => ((await ok(gina, "GET", `/api/threads/${thread}/messages?limit=50`)).messages as { role: string; kind: string; text?: string }[]).filter(({ role, kind }) => role === "bot" && kind === "text").map(({ text }) => text);
+    expect(await said(raised()[0]!.thread)).toEqual(["WHAT-SHOULD-KIWI-DO"]);
+    expect(await said(hers!.thread), "nor a fourth time by the first").toEqual(["Hi."]);
+  } finally { await server.stop(); await removeTempDir(folder); }
+}, hostTimeout(300_000));
