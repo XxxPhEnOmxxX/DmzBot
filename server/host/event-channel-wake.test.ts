@@ -38,7 +38,7 @@ function world({ started = true, of = flow, singleLine = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-wake-"));
   const bots = ["a", "b"].map((id) => ({ id, name: id.toUpperCase(), tasks: [] as TaskRecord[] }));
   const talk = new Map<string, HeardMessage[]>(), turns: { bot: string; thread: string; prompt: string }[] = [], news: ChannelNews[] = [];
-  const at = { refuses: undefined as AutomationPause | undefined, full: false, busy: false, talking: new Set<string>(), paused: new Set<string>(), channel: "" };
+  const at = { refuses: undefined as AutomationPause | undefined, full: false, noPlace: false, busy: false, talking: new Set<string>(), paused: new Set<string>(), channel: "" };
   const store = {
     bot: (id: string) => bots.find((bot) => bot.id === id) ?? null,
     tasks: (id: string) => store.bot(id)?.tasks ?? [],
@@ -56,9 +56,9 @@ function world({ started = true, of = flow, singleLine = false } = {}) {
     const channels = openEventChannels(dir), threads = createEventChannelThreads({ channels, store: store as never, lines });
     let live = true;
     const routines: RoutineManager = new RoutineManager({
-      file: join(dir, "routines.json"), botState: (_id, beside) => (at.busy && !beside ? "busy" : "ready"), pausedText: (id) => (at.paused.has(id) ? "paused" : null), held: (id) => at.paused.has(id), createTask: () => null, joinConversation: (run, beside) => wake.threadOf(run, beside), subjectWork: (run) => wake.subjectWork(run),
+      file: join(dir, "routines.json"), botState: (_id, beside) => (at.busy && !beside ? "busy" : "ready"), pausedText: (id) => (at.paused.has(id) ? "paused" : null), held: (id) => at.paused.has(id), createTask: () => null, joinConversation: (run, beside) => wake.threadOf(run, beside), conversationOver: (run) => wake.conversationOver(run), subjectWork: (run) => wake.subjectWork(run),
       batchPrompt: (run) => wake.prompt(run), onRunChanged: (run) => { if (live) wake.runChanged(run); },
-      startTurn: async (bot, thread, prompt) => { turns.push({ bot, thread, prompt }); talk.set(thread, [...talk.get(thread) ?? [], { role: "user", kind: "text", text: prompt }]); },
+      startTurn: async (bot, thread, prompt) => { if (at.noPlace) throw Object.assign(new Error("no place"), { code: "thread_limit" }); turns.push({ bot, thread, prompt }); talk.set(thread, [...talk.get(thread) ?? [], { role: "user", kind: "text", text: prompt }]); },
     });
     const wake = createEventChannelWake({ ownerLacks: () => [],
       channels, threads, check: () => { if (at.refuses) wake.source.pause(at.channel, at.refuses); return at.refuses; }, tell: (one) => { news.push(one); },
@@ -85,7 +85,7 @@ function world({ started = true, of = flow, singleLine = false } = {}) {
   const left = () => { const raw = new DatabaseSync(join(dir, CHANNELS_DB_FILE), { readOnly: true }); const { n } = raw.prepare("SELECT count(*) AS n FROM batches").get() as { n: number }; raw.close(); return n; };
   const files = () => readdirSync(dir).map((file) => readFileSync(join(dir, file)).toString("latin1")).join("");
   const restart = () => { box.stop(); Object.assign(box, open()); };
-  return { dir, box, at, bots, turns, talk, news, send, pass, end, left, files, restart };
+  return { lines, dir, box, at, bots, turns, talk, news, send, pass, end, left, files, restart };
 }
 
 describe("a notice of an entry channel", () => {
@@ -112,6 +112,44 @@ describe("a notice of an entry channel", () => {
     expect(one.turns[1]).toMatchObject({ thread: one.turns[0]!.thread });
     const rules = "Leia a ordem e diga o próximo passo.";
     expect(one.turns.map(({ prompt }) => prompt.includes(rules))).toEqual([true, false]);
+  });
+
+  it.each([["all its work before is done", "done"], ["someone cancelled it", "cancelled"]] as const)("goes to the next session of its line when it found no place and %s meanwhile", async (_why, outcome) => {
+    const one = world({ singleLine: true });
+    one.send(order());
+    await one.pass();
+    const { thread } = one.turns[0]!, { threads, routines } = one.box, closed = () => one.bots[0]!.tasks.map((task) => Boolean(task.closedBy));
+    one.end(thread);
+    one.send(note());
+    one.at.noPlace = true;
+    await one.pass();
+    expect(routines.runForThread(thread)).toMatchObject({ status: "queued", retryAt: expect.any(Number) });
+    if (outcome === "done") threads.workDone(thread, "done"); else threads.cancel(thread);
+    expect(closed()).toEqual([true]);
+    one.at.noPlace = false;
+    await one.pass(60_000);
+    expect(one.turns).toHaveLength(2);
+    expect(one.turns[1]!.thread).not.toBe(thread);
+    expect(one.turns[1]!.prompt).toContain(WORD);
+    expect(closed()).toEqual([true, false]);
+    expect(one.lines.registry()!.sessionsOf(one.lines.registry()!.lineOfThread(thread)!.id).map((session) => [session.thread, session.outcome])).toEqual([[thread, outcome], [one.turns[1]!.thread, null]]);
+  });
+
+  it("goes back to the conversation it was to be in while that goes on, or while the single line is off", async () => {
+    for (const singleLine of [true, false]) {
+      const one = world({ singleLine });
+      one.send(order());
+      await one.pass();
+      const { thread } = one.turns[0]!;
+      one.end(thread);
+      one.send(note());
+      one.at.noPlace = true;
+      await one.pass();
+      if (!singleLine) one.box.threads.workDone(thread, "done");
+      one.at.noPlace = false;
+      await one.pass(60_000);
+      expect(one.turns.map((turn) => turn.thread)).toEqual([thread, thread]);
+    }
   });
 
   it("leaves nothing of the event in a file once its turn ended, well or not", async () => {

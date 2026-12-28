@@ -9288,6 +9288,7 @@
   "serverError.operators.notActive": "Only a person with an active account can be an operator.",
   "serverError.operators.notConnected": "Only a bot connected to this one can operate it. Connect the two first.",
   "serverError.operators.invalid": "The list of operators could not be read. Reload the page and try again.",
+  "serverError.lines.badWindow": "This period can't be shown. Reload the page and try again.",
   "serverError.lines.unreadable": "The work of this bot can't be read right now. Ask whoever manages the server to look at its log.",
   "serverError.lines.badAction": "That isn't something to do with a line of work. Reload the page and try again.",
   "serverError.lines.noWords": "Write what the bot should do.",
