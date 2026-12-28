@@ -245,7 +245,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     accountChanged: (id, actor) => identity.recordAudit({ actor, event: "agents.messenger-account-changed", details: channelNamed(messengers.channel(id) ?? { id, name: "" }) }),
   });
   const reply = createMessengerReply({
-    store, conversationOf: trace.conversationOf, personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, enqueue: outbox.enqueue, say: notices.work,
+    store, conversationOf: trace.conversationOf, personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, saidSince: trace.saidSince, enqueue: outbox.enqueue, say: notices.work,
     file(path) { const ref = basename(path), found = openStoredFile(ref); return found && { ref, bytes: found.size }; },
   });
   const outside = createContacts({
@@ -257,6 +257,20 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     messengers, connections: supervisor, registry: { kinds, driverOf }, store: db, blocks, transaction: org.transaction, people: accounts, bindByHand: invites.bindByHand, ...outside,
     names: { bot: nameOf, person: (id) => people.byKey(personKeyOf(id))?.name ?? null }, seesBot: deps.seesBot, language: languageOf, changed: studioChanged,
   });
+  /** The server may have stopped between the end of a turn and its answer being on its way. One at a time, with room for
+   * everything else that a server just started has to do. */
+  let stopping = false;
+  async function takeUpAnswers(): Promise<void> {
+    for (const { conversation, channel, contact, bot: botId } of trace.lately()) {
+      await new Promise((resolve) => { setImmediate(resolve); });
+      if (stopping) return;
+      try {
+        const bot = store.bot(botId), personId = gate.personIn(conversation);
+        const threadId = bot && (personId === null ? contacts.openThread(channel, botId, contact) : deps.conversation(personKeyOf(personId), bot));
+        if (bot && threadId) reply.takeUp(bot, threadId);
+      } catch (error) { console.error(`messengers: an answer from before the restart was not looked for (${error instanceof Error ? error.name : "unknown"})`); }
+    }
+  }
   const deaf = [onWorkWaiting(({ thread }) => person.workWaits(thread)), store.onChange(asks.changed)];
 
   return {
@@ -274,8 +288,10 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       intake.resume();
       outbox.resume();
       asks.resume();
+      void takeUpAnswers().catch((error: unknown) => console.error(`messengers: the answers from before the restart were not looked for (${error instanceof Error ? error.name : "unknown"})`));
     },
     async stop() {
+      stopping = true;
       for (const end of deaf) end();
       asks.close();
       intake.close();
