@@ -6,6 +6,7 @@ import { isModelVariant } from "./contracts.ts";
 import { normalizeCronSchedule } from "../shared/routine-schedule.ts";
 import { parseToolScope, type ToolScope } from "../shared/tool-scope.ts";
 import { MAX_MCP_SERVERS_TOTAL } from "./mcp-registry.ts";
+import { parseConnectorTools } from "./connector-tools.ts";
 
 const strings = (max: number, length: number) => z.array(z.string().max(length)).max(max);
 const clock = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
@@ -48,6 +49,7 @@ export const botDefaultsProfileSchema = z.preprocess(withoutRetiredFields, profi
   mcpServers: strings(MAX_MCP_SERVERS_TOTAL, 100).nullable().optional(),
   toolScope: z.custom<ToolScope>((value) => value !== undefined && parseToolScope(value).ok, "Invalid tool selection")
     .transform((value) => { const parsed = parseToolScope(value); return parsed.ok ? parsed.scope! : value; }).nullable().optional(),
+  connectorTools: z.custom<Record<string, { tools: "*" | string[] }>>((value) => parseConnectorTools(value).ok, "connectorTools is not valid").nullable().optional(),
   parkDirectMessages: z.boolean().optional(),
   voiceNotes: z.boolean({ error: "voiceNotes must be true or false" }).optional(),
   voiceNoteEveryReply: z.boolean({ error: "voiceNoteEveryReply must be true, false or null" }).nullable().optional(),
