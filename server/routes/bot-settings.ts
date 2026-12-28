@@ -190,7 +190,13 @@ export function createBotSettingsRoutes(deps: BotSettingsRouteDeps): RouteHandle
     if (m && ["GET", "POST", "DELETE"].includes(method)) {
       if (!canManageCommandAllowlist(auth)) return json(res, 403, { error: "Only the owner or an admin can manage command permissions." });
       const bot = requestedTaskBot(m[1], url.searchParams.get("threadId") ?? undefined);
-      if (method === "GET" && !m[2]) return json(res, 200, commandAllowlistResponse(bot));
+      // Security: where a bot works is its setup, which only who may edit it sees, whatever else they may do.
+      const answer = (): CommandAllowlistResponse => {
+        const whole = commandAllowlistResponse(bot);
+        return deps.levelOf(auth, bot.id) === "edit" ? whole
+          : { ...whole, rules: whole.rules.map((rule) => ({ ...rule, cwd: "" })), context: { ...whole.context, cwd: null } };
+      };
+      if (method === "GET" && !m[2]) return json(res, 200, answer());
       if (method === "POST" && !m[2]) {
         const candidate = commandAllowlistCandidate(await readBody(req));
         if (!candidate) return json(res, 400, { error: "Enter an exact command without secret values, an absolute working folder, and a provider." });
@@ -199,11 +205,11 @@ export function createBotSettingsRoutes(deps: BotSettingsRouteDeps): RouteHandle
           return json(res, 400, { error: "This provider does not supply structured command approvals." });
         }
         commandAllowlist.add(bot.id, candidate);
-        return json(res, 200, commandAllowlistResponse(bot));
+        return json(res, 200, answer());
       }
       if (method === "DELETE" && m[2]) {
         commandAllowlist.remove(bot.id, m[2]);
-        return json(res, 200, commandAllowlistResponse(bot));
+        return json(res, 200, answer());
       }
       return json(res, 405, { error: "Unsupported command allowlist operation" });
     }

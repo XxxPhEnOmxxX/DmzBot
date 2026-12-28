@@ -249,8 +249,16 @@ export function configChangeRows(before: unknown, after: unknown): Array<Omit<Ad
 export const BOT_AUDIT_FIELDS = [
   "approvalMode", "autoApprove", "alwaysAllow", "toolScope", "toolsOff", "toolsOn", "capabilityProfile", "memoryEnabled", "connectorScopes", "connectorTools", "computer", "cloudBackend", "autoStartVps", "vpsAlias",
   "cwd", "composio", "browser", "browserProfile", "mcpServers",
+  "outbound", "phoneApps", "localVm", "teamFilesEdit", "xResearch", "voiceNotes", "memoryUpkeep", "memoryLearnAboutMe",
   "parkDirectMessages", "followUps", "hidden", "modelSelection", "helperModel", "checkWork", "visibility",
 ] as const;
+
+/** What a bot may do that is not in the list above, and the line it leaves. */
+export const LIMITS_RECORDED_ELSEWHERE = {
+  networkAllow: "the audit's own line, with the places put in and taken out (host/agent-network.ts)",
+  access: "the audit's own line for a bot's sharing (routes/bot-access.ts)",
+  approvalGrant: "the way to a level, recorded as approvalMode",
+} as const;
 
 /** A Team Cloud's bots are everyone's: who renamed one, recoloured it or changed its instructions is recorded too. */
 export const TEAM_BOT_AUDIT_FIELDS = [...BOT_AUDIT_FIELDS, "name", "title", "description", "soul", "color"] as const;
