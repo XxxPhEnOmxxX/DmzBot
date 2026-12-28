@@ -67,3 +67,43 @@ export interface LineDetail {
   /** What `before` takes for the page before this one. */
   earlier: string | null;
 }
+
+export const LINE_EVENT_KINDS = ["opened", "working", "done", "handed-over", "failed", "cancelled", "paused", "resumed", "taken", "returned", "guided"] as const;
+export type LineEventKind = (typeof LINE_EVENT_KINDS)[number];
+
+export interface LineTally {
+  sessions: number;
+  /** As they stand now; the four after it are of those that ended in the time asked for. */
+  open: number;
+  done: number;
+  handedOver: number;
+  failed: number;
+  cancelled: number;
+  turns: number;
+  /** From the start to the end of each session that ended. */
+  durationMs: number;
+  /** Null: no turn has a known cost. */
+  costUsd: number | null;
+  /** The turns whose cost is not known. */
+  unpriced: number;
+}
+/** `label`: what the configuration calls this kind of line. */
+export interface LineCounts { since: number; total: LineTally; kinds: (LineTally & { origin: LineOrigin; label: string | null })[] }
+/** One thing that happened to a line, with nothing of what is said in it. The names are for the bot's operators alone. */
+export interface LineEventView {
+  id: number;
+  line: string;
+  origin: LineOrigin;
+  label: string | null;
+  /** The person or the room, when the line is of one. */
+  name: string | null;
+  kind: LineEventKind;
+  at: number;
+  /** Null: the bot's own work, or the server. */
+  by: { kind: "person" | "bot"; name: string | null } | null;
+  /** The line that goes on, when it was handed over. */
+  to: string | null;
+  costUsd: number | null;
+}
+/** `GET /api/bots/:id/lines/counts?since=&before=&limit=`: the latest event first. `earlier`: what `before` takes for the page before. */
+export interface LineOperationView { counts: LineCounts; events: LineEventView[]; earlier: number | null }

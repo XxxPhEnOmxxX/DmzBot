@@ -5,6 +5,7 @@ import { sendTunnelJson } from "./tunnel-gzip.ts";
 export { gzipTunnelReplies } from "./tunnel-gzip.ts";
 
 const jsonHooks = new WeakMap<ServerResponse, (body: unknown) => unknown>();
+const files = new WeakSet<object>();
 const parsedBodies = new WeakMap<IncomingMessage, unknown>();
 
 /** Every JSON body sent on this response passes through `hook` (it may return a narrowed copy); later hooks run after earlier ones. */
@@ -12,6 +13,14 @@ export function onJsonBody(res: ServerResponse, hook: (body: unknown) => unknown
   const previous = jsonHooks.get(res);
   jsonHooks.set(res, previous ? (body) => hook(previous(body)) : hook);
 }
+
+/** Marks an answer as a file its reader brings back later: it is sent as made, never narrowed to its reader, or it would
+ * come back with less than it left with. Security: whoever makes the file puts in it only what the reader may have. */
+export function asFile<T extends object>(document: T): T {
+  files.add(document);
+  return document;
+}
+export const isFile = (body: unknown): boolean => typeof body === "object" && body !== null && files.has(body);
 
 export function parsedBodyOf(req: IncomingMessage): unknown {
   return parsedBodies.get(req);
