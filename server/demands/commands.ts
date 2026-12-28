@@ -117,7 +117,7 @@ export function createDemandCommands(deps: DemandCommandsDeps) {
       case "authorize": return only(named(who, demand), demand.status === "authorization" ? null : "not-waiting");
       case "close": return closed ? only(as !== null, "closed") : only(!free && (endsAs(who, demand) !== null || (demand.owes === "person" && who.self !== undefined && as === "own")));
       case "cancel": return only(as === "operator" || (as === "own" && web) || (free && leads(who, demand.unit)), closed ? "closed" : null);
-      case "reopen": return only(as !== null || named(who, demand) || (free && leads(who, demand.unit)), closed || demand.status === "stalled" ? null : "open");
+      case "reopen": return only(as !== null || named(who, demand) || (free && leads(who, demand.unit)), demand.status === "transferred" ? "closed" : closed || demand.status === "stalled" ? null : "open");
       case "undo": {
         const undo = demands.undoOf(demand.id), by = actorOf(who), did = undo?.by.kind === by.kind && "ref" in undo.by && "ref" in by && undo.by.ref === by.ref;
         return only(as !== null || did, !undo ? "nothing" : undo.version !== demand.version ? "changed" : (undo.before && undo.before.owner !== demand.owner ? working() : null));

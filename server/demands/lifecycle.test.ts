@@ -413,3 +413,58 @@ describe("a session someone cancelled", () => {
     fx.sound();
   });
 });
+
+describe("a session whose conversation another bot took over", () => {
+  const passed = () => {
+    const from = new Map<string, string>(), fx = fixture({ passedFrom: (thread) => from.get(thread) ?? null });
+    fx.sessions.add("t-kiwi");
+    return { ...fx, take: (thread: string, of: string) => { fx.sessions.add(thread); from.set(thread, of); } };
+  };
+  const change = (fx: ReturnType<typeof passed>, patch: object) => { const demand = fx.only(); fx.life().write.change(demand, patch, "updated", { kind: "server" }); };
+
+  it("ends what it owed as passed on, and what the other bot opens goes on from it with its date and the questions already asked", async () => {
+    const fx = passed();
+    await fx.end(fx.begin("Order 7", { outside: true }), cards());
+    change(fx, { dueAt: 5_000, asked: 2, askedAt: 4_000 });
+    const [old] = fx.all();
+    fx.life().sessionPassed("t-kiwi", { kind: "bot", ref: "kiwi" });
+    expect(fx.only()).toMatchObject({ status: "transferred", reason: null, nextCheckAt: null, closedAt: fx.now() });
+    expect(fx.life().demands.events(old!.id).at(-1)).toMatchObject({ kind: "transferred", by: { kind: "bot", ref: "kiwi" } });
+    fx.take("t-lime", "t-kiwi");
+    const turn = fx.begin("Order 7", { outside: true, bot: "lime", thread: "t-lime" });
+    const [next] = fx.open();
+    expect(next).toMatchObject({ owner: "lime", status: "active", dueAt: 5_000, asked: 2, askedAt: 4_000 });
+    expect(fx.life().demands.linksOf(next!.id)).toEqual([{ from: next!.id, to: old!.id, kind: "continues" }]);
+    await fx.end(turn);
+    await fx.end(fx.begin("Another matter", { outside: true, bot: "lime", thread: "t-lime" }));
+    expect(fx.all().find(({ title }) => title === "Another matter")).toMatchObject({ dueAt: null, asked: 0 });
+    fx.sound();
+  });
+
+  it("goes on from the earliest date and the most questions of all that it owed", async () => {
+    const fx = passed();
+    await fx.end(fx.begin("One", { outside: true }), cards());
+    change(fx, { dueAt: 9_000, asked: 1 });
+    await fx.end(fx.begin("Two", { outside: true }), cards("card-2"));
+    const two = fx.all().find(({ title }) => title === "Two")!;
+    fx.life().write.change(two, { dueAt: 7_000, asked: 3 }, "updated", { kind: "server" });
+    fx.life().sessionPassed("t-kiwi", { kind: "server" });
+    fx.take("t-lime", "t-kiwi");
+    fx.begin("One", { outside: true, bot: "lime", thread: "t-lime" });
+    expect(fx.open()).toMatchObject([{ dueAt: 7_000, asked: 3 }]);
+    expect(fx.life().demands.linksOf(fx.open()[0]!.id)).toHaveLength(2);
+    fx.sound();
+  });
+
+  it("keeps what waits for work handed on until its result, and the turn that passed it on opens nothing again", async () => {
+    const fx = passed(), turn = fx.begin("Weigh the crate", { outside: true }), child = fx.hand(turn, "pear", "Weigh it");
+    fx.life().sessionPassed("t-kiwi", { kind: "bot", ref: "kiwi" });
+    expect(fx.all().map(({ status }) => status)).not.toContain("transferred");
+    expect(child).toBeDefined();
+    const other = passed(), asked = other.begin("Pass me on", { outside: true });
+    other.life().sessionPassed("t-kiwi", { kind: "bot", ref: "kiwi" });
+    await other.end(asked);
+    expect(other.only()).toMatchObject({ status: "transferred" });
+    other.sound();
+  });
+});
