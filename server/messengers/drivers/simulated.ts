@@ -33,7 +33,8 @@ const gate = () => {
 const keep = <T>(list: T[], one: T): void => { list.push(one); if (list.length > KEPT) list.shift(); };
 
 /** The service's side of one channel. */
-function createService(can: MessengerAbilities) {
+function createService(can: MessengerAbilities, lists: boolean) {
+  const groups = new Map<string, { id: string; name?: string }>();
   const birth = randomUUID(), files = new Map<string, { bytes: Uint8Array; given: number }>(), heard = new Map<string, number>();
   const sent: Arrived[] = [], shown: { conversation: string; what: "read" | "typing" }[] = [], answers: { answer: Answer; left: boolean }[] = [];
   const connections = new Set<(state: ConnectionState) => void>(), waiting = new Set<() => void>();
@@ -52,18 +53,29 @@ function createService(can: MessengerAbilities) {
   const on = (): ConnectionState => (limited ? { is: "on", limited } : { is: "on" });
   const say = (state: ConnectionState) => { for (const one of connections) one(state); };
 
+  /** The groups the account is in, by what is told of them. */
+  const follow = (news: Incoming) => {
+    const { id, kind, name } = news.conversation, group = (at: string) => groups.set(at, { id: at, ...(name === undefined ? {} : { name }) });
+    if (kind !== "group") return;
+    if (news.is === "joined" && news.bot) group(id);
+    else if (news.is === "left") groups.delete(id);
+    else if (news.is === "moved" && groups.delete(id)) group(news.to);
+  };
+  const write = (what: SimulatedNews): string => {
+    const base = { id: randomUUID(), at: Date.now(), ...what };
+    const message = (base.is === "message" ? { forwarded: false, mentioned: false, ownNumber: false, ...base } : base) as Incoming;
+    news.push({ number: ++last, message });
+    heard.set(message.conversation.id, Math.max(message.at, heard.get(message.conversation.id) ?? 0));
+    follow(message);
+    wake();
+    return message.id;
+  };
+
   return {
     /** For whoever plays the people and the service. */
     outside: {
       /** Says the id of the news. */
-      write(what: SimulatedNews): string {
-        const base = { id: randomUUID(), at: Date.now(), ...what };
-        const message = (base.is === "message" ? { forwarded: false, mentioned: false, ownNumber: false, ...base } : base) as Incoming;
-        news.push({ number: ++last, message });
-        heard.set(message.conversation.id, Math.max(message.at, heard.get(message.conversation.id) ?? 0));
-        wake();
-        return message.id;
-      },
+      write,
       /** A file to bring by reference in a message's `media`. */
       offer(bytes: Uint8Array): string {
         const ref = randomUUID();
@@ -91,6 +103,13 @@ function createService(can: MessengerAbilities) {
     },
     change,
     on,
+    lists,
+    groups: () => [...groups.values()],
+    leave(id: string): boolean {
+      if (!groups.has(id)) return false;
+      write({ is: "left", conversation: { id, kind: "group" }, from: { id: "the-account" } });
+      return true;
+    },
     connections,
     refusal: () => refusal,
     step: () => step,
@@ -127,7 +146,7 @@ function createService(can: MessengerAbilities) {
 type Service = ReturnType<typeof createService>;
 export type SimulatedService = Service["outside"];
 
-async function connect(service: Service, context: DriverContext): Promise<MessengerConnection> {
+async function connect(service: Service, context: DriverContext, can: MessengerAbilities): Promise<MessengerConnection> {
   const { signal, cursor } = context, stop = new AbortController();
   signal.throwIfAborted();
   const refused = () => {
@@ -187,6 +206,8 @@ async function connect(service: Service, context: DriverContext): Promise<Messen
         await to.write(part);
       }
     },
+    ...(can.groups === "none" ? {} : { leave: async (group: string) => !stop.signal.aborted && service.leave(group) }),
+    ...(can.groups === "none" || !service.lists ? {} : { async groups() { stop.signal.throwIfAborted(); return service.groups(); } }),
     async close() {
       finish();
       await Promise.allSettled([bringing, ...sending]);
@@ -199,12 +220,12 @@ export interface SimulatedDriver extends MessengerDriver {
   service(channel: string): SimulatedService;
 }
 
-/** `address`: what each connection finds out of its own account as it opens; until then `link` knows none. */
-export function createSimulated({ can = EVERYTHING, space = "simulated", address }: { can?: MessengerAbilities; space?: string; address?: string } = {}): SimulatedDriver {
+/** `lists`: whether it tells which groups the account is in. `address`: what each connection finds out of its own account as it opens; until then `link` knows none. */
+export function createSimulated({ can = EVERYTHING, space = "simulated", address, lists = true }: { can?: MessengerAbilities; space?: string; address?: string; lists?: boolean } = {}): SimulatedDriver {
   const services = new Map<string, Service>();
   const serviceOf = (channel: string): Service => {
     let own = services.get(channel);
-    if (!own) services.set(channel, own = createService(can));
+    if (!own) services.set(channel, own = createService(can, lists));
     return own;
   };
   return {
@@ -214,7 +235,7 @@ export function createSimulated({ can = EVERYTHING, space = "simulated", address
       return at === undefined ? null : `${at}?${new URLSearchParams({ [can.opensBy === "start-link" ? "start" : "text"]: text })}`;
     },
     async open(context) {
-      const connection = await connect(serviceOf(context.channel.id), context);
+      const connection = await connect(serviceOf(context.channel.id), context, can);
       if (address !== undefined) context.address(address);
       return connection;
     },
