@@ -1,6 +1,7 @@
 import { editorOf } from "../host/automation-authority.ts";
 
 import type { BotCreateResponse, WireBot } from "../../shared/wire.ts";
+import { copiedRecord } from "../bot-copy.ts";
 import { freshLook, NEW_BOT_FINISH } from "../bot-look.ts";
 import { validateBotCwd } from "../bot-cwd.ts";
 import { parseBotProfilePatch } from "../bot-profile.ts";
@@ -20,6 +21,7 @@ import type { UnitDefaults } from "../../shared/org.ts";
 import { may, memberBotCreateViolation, type RequestAuth } from "../request-auth.ts";
 import { permissionRefusal, trustRefusal } from "../identity/trust-fields.ts";
 import type { RoutineManager } from "../routines.ts";
+import { librarySkillOptOuts, setLibrarySkillOptOut } from "../skill-library.ts";
 import { installOrgSkill, installSkill, parseSkillMd, setSkillEnabled } from "../skills.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { writeMemoryFile, writeMemoryTopic } from "../workspace.ts";
@@ -44,7 +46,10 @@ export interface BotCreateRouteDeps {
   serverPeople: Pick<PeopleDirectory, "isActive">;
   /** Starts writing personal answers for a new bot's setup card; never awaited. */
   personaliseSetupCard?(bot: BotRecord): void;
-  /** The lead bot of a scope changed: these bots' flags did. */
+  /** Whether whoever asks sees this bot at all. */
+  sees(auth: RequestAuth, botId: string): boolean;
+  /** Gives the second bot the first one's own usage cap, when it has one. */
+  copyUsageCap(from: string, to: string): void;
   /** Making a bot straight into a group. */
   units?: NewBotUnit;
 }
@@ -85,12 +90,52 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
     maxWorkspaceBots: MAX_WORKSPACE_BOTS,
     storedAvatarExists, defaultSelection, checkedModelSelection, wireBot,
   } = deps;
+  const answered = (bot: BotRecord) => ({
+    ...wireBot(bot),
+    messages: store.messagesFor(bot.threadId),
+    activeLeafId: store.activeLeaf(bot.threadId),
+  });
+
+  /** POST /api/bots { copyOf, name? }: a copy of a bot, made whole by the server (bot-copy.ts). */
+  function copyBot(auth: RequestAuth, body: Record<string, unknown>): { status: number; body: object } {
+    if (!may(auth, "bots.manage")) return { status: 403, body: permissionRefusal("bots.manage") };
+    const other = Object.keys(body).find((key) => key !== "copyOf" && key !== "name");
+    if (other) return { status: 400, body: { error: `a copy takes only a name, not "${other}"` } };
+    const source = typeof body.copyOf === "string" && deps.sees(auth, body.copyOf) ? store.bot(body.copyOf) : null;
+    if (!source) return { status: 404, body: userError("serverError.bot.missing") };
+    const named = parseBotProfilePatch({ name: body.name === undefined ? `${source.name.slice(0, 95)} copy` : body.name as string }, true);
+    if (!named.ok) return { status: 400, body: refusalText(named.error) };
+    if (store.bots.length >= MAX_WORKSPACE_BOTS) return { status: 409, body: userError("serverError.bot.limit", { max: MAX_WORKSPACE_BOTS }) };
+    const person = auth.kind === "session" ? personKey(auth.session) : null;
+    const { record, closed } = copiedRecord(source, {
+      person, may: (permission) => may(auth, permission), active: (key) => deps.serverPeople.isActive(key),
+      browserProfile: (id) => (cfg.browserProfiles ?? []).some((profile) => profile.id === id),
+    });
+    const look = freshLook(store.bots);
+    const bot = store.createBot({
+      ...named.patch, title: source.title, description: source.description, soul: source.soul, modelSelection: structuredClone(source.modelSelection),
+      color: look?.color, mascotBody: look?.mascotBody, mascotMaterial: NEW_BOT_FINISH,
+      ...(person ? { createdBy: person } : {}), visibility: record.visibility,
+    }, { settle: (made) => {
+      // These two are kept outside the record: written first, so a copy that was saved has them.
+      for (const skill of librarySkillOptOuts(source.id)) setLibrarySkillOptOut(made.id, skill, true);
+      deps.copyUsageCap(source.id, made.id);
+      store.patchBot(made.id, record);
+    } });
+    deps.personaliseSetupCard?.(bot);
+    return { status: 201, body: { bot: answered(bot), ...(closed.length ? { closed } : {}) } satisfies BotCreateResponse<ReturnType<typeof store.messagesFor>[number]> };
+  }
+
   return async ({ req, res, path, method, auth, json, readBody }) => {
     const routines = deps.routines();
     if (method === "POST" && path === "/api/bots") {
       let body = await readBody(req);
       if (!body || typeof body !== "object" || Array.isArray(body)) {
         return json(res, 400, { error: "bot must be a JSON object" });
+      }
+      if (body.copyOf !== undefined) {
+        const copy = copyBot(auth, body);
+        return json(res, copy.status, copy.body);
       }
       {
         const trusted = trustRefusal(auth, body);
@@ -241,11 +286,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       return json(res, 201, {
         ...(warnings.length ? { warnings } : {}),
         ...(routinesToTurnOn.length ? { routinesToTurnOn } : {}),
-        bot: {
-          ...wireBot(bot),
-          messages: store.messagesFor(bot.threadId),
-          activeLeafId: store.activeLeaf(bot.threadId),
-        },
+        bot: answered(bot),
       } satisfies BotCreateResponse<ReturnType<typeof store.messagesFor>[number]>);
     }
     return PASS;
