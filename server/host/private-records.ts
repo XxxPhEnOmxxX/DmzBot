@@ -4,6 +4,7 @@
 import type { AdminActionRow } from "../admin-activity.ts";
 import { routineVisible, type RoutineRef, type VisibleSet } from "../bot-visibility.ts";
 import type { DecisionRow } from "../decision-log.ts";
+import { isSetupField } from "../team-backup-fields.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import { decisionWords } from "../setup-card-view.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
@@ -81,14 +82,20 @@ export function createPrivateRecords(deps: PrivateRecordsDeps) {
       const own = (row: AdminActionRow) => row.actor.kind === "bot" && hidesBot(visible, row.actor.botId, false);
       return (row: AdminActionRow): boolean => !visible.filtersThreads || !own(row) && (row.target?.kind !== "bot" || !row.target.id || !hidesBot(visible, row.target.id, false));
     },
-    /** Security invariant: who audits sees that a bot changed, when, by whom and in what; what it was and what it is now
-     * are its setup, which only who edits it sees. */
+    /** Security invariant: who audits sees that a bot changed, when, by whom and in what; what it is set up with, only who
+     * edits it. Who may reach the bot (its sharing, its owner, its group) is what an audit is for, and stays. */
     adminActionRow(auth: RequestAuth) {
       const visible = deps.visibleFor(auth);
       return (row: AdminActionRow): AdminActionRow => {
-        if (row.target?.kind !== "bot" || (!row.before && !row.after) || (row.target.id && seesSetup(auth, visible, row.target.id))) return row;
-        const { before, after, ...kept } = row;
-        return { ...kept, changed: row.changed ?? [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])], valuesHidden: true };
+        const { before, after, ...kept } = row, fields = [...new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})])];
+        const hidden = row.target?.kind === "bot" ? fields.filter(isSetupField) : [];
+        if (!hidden.length || (row.target?.id && seesSetup(auth, visible, row.target.id))) return row;
+        const shown = (values: Record<string, unknown> | undefined) => {
+          const left = Object.entries(values ?? {}).filter(([field]) => !isSetupField(field));
+          return left.length ? Object.fromEntries(left) : undefined;
+        };
+        const was = shown(before), now = shown(after);
+        return { ...kept, changed: row.changed ?? fields, ...(was ? { before: was } : {}), ...(now ? { after: now } : {}), valuesHidden: hidden };
       };
     },
     /** The same of the audit's line on the places one bot reaches, which who looks after the network sees too. */

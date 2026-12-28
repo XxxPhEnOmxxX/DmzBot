@@ -4238,7 +4238,7 @@
   "activity.changed": "Alterações: {paths}",
   "activity.before": "Antes",
   "activity.after": "Depois",
-  "activity.valuesHidden": "Só quem pode editar este bot vê os valores.",
+  "activity.valuesHidden": "Só quem pode editar este bot vê este valor.",
   "activity.actor.loopback": "Este computador",
   "activity.actor.worker": "Serviço local",
   "activity.actor.cli": "Linha de comando",

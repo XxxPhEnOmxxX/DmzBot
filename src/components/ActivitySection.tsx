@@ -33,8 +33,7 @@ export function ActivityRow({ entry }: { entry: ActivityEntry }) {
               {t("activity.changed", { paths: (entry.changed ?? []).join(", ") || "—" })}
             </button>
           )}
-          {detail && open && entry.type === "admin" && entry.valuesHidden && <p className="mt-1 text-[12px] text-ink-secondary">{t("activity.valuesHidden")}</p>}
-          {detail && open && entry.type === "admin" && !entry.valuesHidden && (
+          {detail && open && entry.type === "admin" && (
             <dl className="mt-1 grid grid-cols-[auto_1fr_1fr] gap-x-3 gap-y-0.5 rounded-lg bg-inset p-2 text-[12px]">
               <dt />
               <dd className="text-ink-secondary">{t("activity.before")}</dd>
@@ -42,8 +41,10 @@ export function ActivityRow({ entry }: { entry: ActivityEntry }) {
               {(entry.changed ?? Object.keys({ ...entry.before, ...entry.after })).map((path) => (
                 <div key={path} className="contents">
                   <dt className="font-mono text-ink-secondary">{path}</dt>
-                  <dd className="min-w-0 break-all font-mono text-ink">{formatValue(entry.before?.[path])}</dd>
-                  <dd className="min-w-0 break-all font-mono text-ink">{formatValue(entry.after?.[path])}</dd>
+                  {entry.valuesHidden?.includes(path) ? <dd className="col-span-2 min-w-0 text-ink-secondary">{t("activity.valuesHidden")}</dd> : <>
+                    <dd className="min-w-0 break-all font-mono text-ink">{formatValue(entry.before?.[path])}</dd>
+                    <dd className="min-w-0 break-all font-mono text-ink">{formatValue(entry.after?.[path])}</dd>
+                  </>}
                 </div>
               ))}
             </dl>

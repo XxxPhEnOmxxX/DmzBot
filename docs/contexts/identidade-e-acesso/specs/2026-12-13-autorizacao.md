@@ -60,7 +60,7 @@ Fica em `shared/identity/permissions.ts`, com identificador estável em inglês 
 | `people.manage` | Gerenciar pessoas | Convidar, escolher o perfil, desativar, desbloquear e encerrar sessões |
 | `profiles.manage` | Gerenciar perfis | Criar, editar, duplicar e excluir perfis |
 | `security.manage` | Segurança do servidor e SMTP | Domínio de convites e servidor de e-mail |
-| `audit.view` | Ver auditoria | Página Auditoria, atividade de administração e exportação. De um bot que a pessoa não edita, mostra quem mudou, quando e qual campo, sem o valor (decisão do usuário de 2026-12-28, [2026-12-28-04](../../../changes/registro/2026-12-28-04.md)) |
+| `audit.view` | Ver auditoria | Página Auditoria, atividade de administração e exportação. De um bot que a pessoa não edita, mostra quem mudou, quando e qual campo; o valor, só do que diz quem acessa o bot, nunca da configuração dele (decisão do usuário de 2026-12-28, [2026-12-28-04](../../../changes/registro/2026-12-28-04.md)) |
 | `agents.network` | Gerenciar a rede dos agentes | A que endereços os agentes chegam |
 | `providers.manage` | Provedores de IA e chaves | Provedores, modelos, chaves e serviços de voz e imagem |
 | `connectors.manage` | Conectores da organização | Apps, servidores MCP, caixas de e-mail e cofres compartilhados |
