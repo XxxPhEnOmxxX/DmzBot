@@ -92,7 +92,7 @@ describe("a code asked for on the web", () => {
   });
 
   it("does not serve expired, used, replaced or on another channel", async () => {
-    const { people, channel, clock, lia } = fixture(), [one, two] = [channel("One").id, channel("Two").id], first = people.startCode(lia, one);
+    const { people, channel, clock, linked, lia, bo } = fixture(), [one, two] = [channel("One").id, channel("Two").id], first = people.startCode(lia, one);
     people.startCode(lia, two);
     expect(people.offerCode(two, LIA, first.code)).toBe("none");
     const second = people.startCode(lia, one);
@@ -103,6 +103,8 @@ describe("a code asked for on the web", () => {
     expect(await people.confirmCode(lia, second.id), "the same yes again").toEqual({ is: "linked", id: people.of(lia).linked[0]!.id });
     people.unbind(lia, people.of(lia).linked[0]!.id);
     expect(await refusal(() => people.confirmCode(lia, second.id)), "and it brings back no link undone").toBe("code");
+    await linked(one, bo);
+    expect(await refusal(() => people.confirmCode(lia, second.id)), "nor says anything of whose it is now").toBe("code");
     const third = people.startCode(lia, one);
     people.offerCode(one, LIA, third.code);
     clock.advance(10 * MINUTE);
