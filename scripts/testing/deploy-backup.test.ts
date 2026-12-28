@@ -501,6 +501,18 @@ describe.skipIf(!posix)("deploy/restore.sh", () => {
     expect(readdirSync(machine.install).filter((name) => name.startsWith(".restore"))).toEqual([]);
   });
 
+  it("holds what bots would start by the messengers, which may not know who asked for no more since", () => {
+    const machine = vm(), marker = join(machine.data, ".dmzbot", "messengers-restored");
+    put(join(machine.data, ".dmzbot", "messengers.db"), `${SQLITE}messengers`);
+    expect(machine.backup({ DMZ_BACKUP_DAY: "2026-12-15" }).code).toBe(0);
+    expect(existsSync(marker)).toBe(false);
+    machine.writeKey();
+    const result = machine.restore([join(machine.backups, "daily", "dmzbot-2026-12-15.tar.age"), "--identity-file", machine.key]);
+    expect(result.code, result.out).toBe(0);
+    expect(statSync(marker).uid).toBe(statSync(join(machine.data, ".dmzbot")).uid);
+    expect(result.out).toMatch(/what bots start by themselves .* is held until an administrator/i);
+  });
+
   it("says it restored only once the server answers its healthcheck", () => {
     const { machine, file } = backedUp();
     machine.writeKey();

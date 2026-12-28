@@ -80,6 +80,13 @@ find data -mindepth 1 -maxdepth 1 ! -name lost+found -exec mv -t "$ASIDE" -- {} 
 find "$WORK/data" -mindepth 1 -maxdepth 1 ! -name lost+found -exec mv -t data -- {} +
 chown --reference="$WORK/data" data
 chmod --reference="$WORK/data" data
+# The backup may be from before someone asked for no more messages (server/messengers/restored.ts).
+HELD=''
+if [ -f data/.dmzbot/messengers.db ]; then
+  { : >data/.dmzbot/messengers-restored && chown --reference=data/.dmzbot data/.dmzbot/messengers-restored; } \
+    || fail "The backup's data is in place, but what bots start by the messengers could not be held, so the server stays stopped. Create the empty file $INSTALL_DIR/data/.dmzbot/messengers-restored, then run, in $INSTALL_DIR: docker compose run --rm --no-deps $SERVICE dmzbot identity sessions revoke --all && docker compose up -d. The data from before the restore is in $ASIDE. $key_note"
+  HELD=1
+fi
 
 if ! docker compose run --rm --no-deps -T "$SERVICE" dmzbot identity sessions revoke --all; then
   fail "The backup's data is in place, but its sessions could not be ended, so the server stays stopped. Run, in $INSTALL_DIR: docker compose run --rm --no-deps $SERVICE dmzbot identity sessions revoke --all && docker compose up -d. The data from before the restore is in $ASIDE. $key_note"
@@ -96,4 +103,5 @@ until healthy; do
   sleep 2
 done
 say "Restored $FILE. Every session was ended: everyone signs in again. $key_note"
+[ -z "$HELD" ] || say "What bots start by themselves by the messengers is held until an administrator lets it: someone may have asked for no more messages after this backup."
 say "The data from before the restore is in $ASIDE. Remove it once all is well."

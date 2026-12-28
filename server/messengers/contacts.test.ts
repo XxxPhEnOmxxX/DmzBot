@@ -13,7 +13,7 @@ const ends: (() => void)[] = [];
 afterEach(() => { for (const end of ends.splice(0)) end(); });
 
 function fixture(more: Partial<ContactsDeps> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "dmz-contacts-")), store = openMessengers(dir), blocks = createBlocks(store), calls: unknown[][] = [];
+  const dir = mkdtempSync(join(tmpdir(), "dmz-contacts-")), store = openMessengers(dir), blocks = createBlocks(store, () => "org/one"), calls: unknown[][] = [];
   ends.push(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
   const wrote = (channel: string, who: string) => {
     const id = `${who}-${channel}`, talk = `talk-${id}`, ref = store.refOf("one", who);
@@ -66,8 +66,9 @@ describe("a contact forgotten", () => {
     for (const id of [lia, kept[0]!]) for (const why of ["asked", "admin"] as const) blocks.block("a", id, why, null, 5);
     await forgetContact("p_admin", lia);
     expect(store.db.prepare("SELECT id FROM contacts ORDER BY id").all().map(({ id }) => id)).toEqual([kept[1], kept[0]]);
-    expect(["conversations", "inbox", "outbox", "reconfirmed", "blocks"].map(count)).toEqual([2, 4, 2, 2, 4]);
-    expect(store.db.prepare("SELECT * FROM blocks WHERE ref = ? ORDER BY why").all(ref).map((row) => ({ ...row })), "with nothing that says who they are").toEqual(["admin", "asked"].map((why) => ({ channel: "a", ref, why, by: null, at: 5 })));
+    expect(["conversations", "inbox", "outbox", "reconfirmed", "blocks"].map(count)).toEqual([2, 4, 2, 2, 2]);
+    const left = (table: string) => store.db.prepare(`SELECT * FROM ${table} WHERE ref = ?`).all(ref).map((row) => ({ ...row }));
+    expect([left("blocks"), left("stops")], "with nothing that says who they are").toEqual([[{ channel: "a", ref, why: "admin", by: null, at: 5 }], [{ scope: "org/one", ref, at: 5 }]]);
     expect(calls).toEqual([
       ["erase", "a", ref, "p_admin"], ["unwanted", "talk-lia-a", [store.refOf("talk-lia-a", "waits")]], ["record", "p_admin", "agents.messenger-contact-forgotten", "a"], ["erase", "a", ref, "p_admin"],
     ]);
