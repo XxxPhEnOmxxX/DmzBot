@@ -371,3 +371,18 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 ### T11, intermitente anotado (2026-12-28, exec-86a)
 
 - `scripts/testing/get-side-effect-ratchet.test.ts` falhou uma vez em `6bf8e8aa59`, em 2026-12-28 por volta das 17h30, com a VM em carga acima de 40: `GET wrote: /api/bot-defaults -> a file`. Passou na rodada anterior e em três repetições sozinho. Causa não achada; a T11 não muda código do servidor. Se voltar, guardar qual arquivo foi gravado (Chefe).
+
+## T12 — ficha: quem usa, de fora para dentro, o que fez (2026-12-28, exec-86a)
+
+- **Onde:** `WhoUsesBlock`, `OutsideBlock` e `DoneBlock`, em `src/components/studio/card/`. Só na prévia até a T13. `BotCard` passa a exigir `hold`, que segura a leitura do mapa enquanto uma mudança de setor espera o sim.
+- **Prévia e sim:** dar mais acesso (a uma pessoa ou a todos), novo operador, mudar de setor e abrir aos subsetores (as duas últimas com a prévia do servidor, da 86). Tirar acesso e tirar operador valem na hora, com Desfazer.
+- **Ruling: a lista de acesso e a de operadores vão inteiras, mas montadas sobre o que há no servidor na hora de gravar.** Com a prévia esperando, outra pessoa podia tirar alguém e o “Aplicar” o devolveria. Entre a leitura e a gravação continua havendo um instante descoberto, como em todo campo da ficha. Custo se errado: `keep`, em `WhoUsesBlock.tsx`. A tela de acesso de hoje continua gravando sobre o que ela mostra.
+- **Ruling: quem edita e não gere bots lê quem usa**, só com quem recebeu acesso e o nível de todos. É a matriz (ver: quem edita; mudar: `bots.manage`).
+- **Ruling: sem webhook, sem linha.** Webhook se cria nas automações; aqui a linha só lista os do bot, ou a falha de leitura. O servidor já filtra a lista por pessoa.
+- **Entregas:** no cartão de leitura, só de webhook que a pessoa vê inteiro (`contentHidden` as esconde). O interruptor aparece a quem edita com `webhooks.create`; a recusa do servidor aparece no próprio webhook.
+- **Chave da API:** só no estado da janela; fechar a tira do DOM (testado com chave plantada). Trocar confirma na própria janela.
+- **“Não compartilhados”:** a regra da T1 é a da biblioteca de hoje: só o que saiu das conversas que a pessoa recebe. A linha mostra os três mais novos entre páginas, apps e arquivos compartilhados; os não compartilhados não têm data comum e ficam na janela, marcados.
+- **“De todos os bots”** é o filtro da mesma janela, nos dois modos.
+- **Histórico:** a volta das instruções é um passo da janela, e a recusa aparece nela, não no aviso da página.
+- **Peças comuns mexidas, sem mudar a tela de hoje:** `PersonAccessSection` (`taker`), `OperatorsList` e `BotLibraries`/`LibraryFilter` extraídas, `BotApiCard` (`titled`), `useBotHistory` (`onRefused`), `useBotField` (`write`), `useStudioChanges` (`move`).
+- **Vermelho antes:** 35 testes da ficha pelas linhas que não existiam (outros 3 caíram por defeito do meu mock, corrigido) e, depois, o da lista antiga gravada.
