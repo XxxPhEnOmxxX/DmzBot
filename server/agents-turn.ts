@@ -21,7 +21,7 @@ export interface AgentsConversation {
   /** An entry channel opened it, and takes events from its bot (`listsChannelEvent`): whoever starts the turn, the tool is
    * listed, and a turn that is not the channel's is refused when it calls it. */
   channelEvents?: boolean;
-  /** `features.singleLine`: lines and line_act are listed, on every turn of every conversation. */
+  /** `features.singleLine`: lines, line_act and demands are listed, on every turn of every conversation. */
   lines?: boolean;
   /** `x`: a research credential is held (a treg key or a plan's); `research`: research works for it too; `appHosting`:
    * the plan's included app hosting reaches this server; `teammateSkills`: the server's setting, "off" leaving the

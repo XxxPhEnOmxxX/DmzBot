@@ -3,17 +3,21 @@ import type { VisibleSet } from "../bot-visibility.ts";
 import { atLeast } from "../../shared/bot-access.ts";
 import { defaultBotPerson } from "../../shared/default-bot.ts";
 import { createDemandCommands } from "../demands/commands.ts";
+import { createDemandPrompt } from "../demands/prompt.ts";
 import { createDemandView, type DemandBot } from "../demands/view.ts";
 import type { createManages } from "../identity/manages.ts";
 import type { Org } from "../identity/org.ts";
 import type { PeopleDirectory } from "../identity/people-directory.ts";
 import { personKey } from "../person-key.ts";
+import { createInternalDemandsRoutes } from "../routes/internal-demands.ts";
 import type { RouteHandler } from "../routes/table.ts";
 import { createDemandsRoutes } from "../routes/demands.ts";
 import type { BotRecord, Store } from "../store.ts";
 import type { LineAccess } from "../work-lines/access.ts";
 import type { DemandsHost } from "./demands-host.ts";
+import type { FrontDemands } from "./line-front.ts";
 import type { LinePlaces } from "./line-places.ts";
+import { personOrigin } from "./turn-actor.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
 
 export interface DemandBoardHostDeps {
@@ -22,7 +26,7 @@ export interface DemandBoardHostDeps {
   lines: Pick<WorkLinesHost, "registry">;
   places: Pick<LinePlaces, "ofThread">;
   access: LineAccess;
-  store: Pick<Store, "bot"> & { readonly bots: readonly BotRecord[] };
+  store: Pick<Store, "bot" | "groupByThread" | "messagesFor"> & { readonly bots: readonly BotRecord[] };
   people: Pick<PeopleDirectory, "byKey" | "permissionsOf">;
   org: Pick<Org, "read">;
   manages: Pick<ReturnType<typeof createManages>, "managesUnit" | "managesBot">;
@@ -30,7 +34,12 @@ export interface DemandBoardHostDeps {
   visibleFor(person: { key: string; email: string }): VisibleSet;
   personName(key: string): string | null | undefined;
   stopThread(bot: string, thread: string, person?: string): Promise<void>;
-  inherit(from: string, to: string): void;
+  /** turn-taint.ts. */
+  taint: { inherit(from: string, to: string): void; covers(to: string, from: string): boolean };
+  readAcross(thread: string): void;
+  zone(): string;
+  /** Hands the turns' side to the front of the bot's work. */
+  front(demands: FrontDemands): void;
   announce(): void;
 }
 
@@ -52,6 +61,7 @@ export function createDemandBoardHost(deps: DemandBoardHostDeps): RouteHandler {
   const uses = (key: string, bot: string): boolean => { const visible = own(key); return visible !== null && visible.bot(bot) && atLeast(visible.level(bot), "chat"); };
   const living = (id: string) => { const unit = org.read().units.get(id); return unit && !unit.archived ? unit : null; };
 
+  const leads = (bot: string, unit: string) => org.read().coordinators.get(unit) === bot && living(unit) !== null && botOf(store.bot(bot)) !== null;
   const view = createDemandView({
     demands: life.demands, access, bot: (id) => botOf(store.bot(id)), bots: () => store.bots.flatMap((bot) => { const one = botOf(bot); return one ? [{ id: bot.id, ...one }] : []; }),
     sees(key, id) {
@@ -69,6 +79,7 @@ export function createDemandBoardHost(deps: DemandBoardHostDeps): RouteHandler {
       for (const at of found) for (const unit of org.read().units.values()) if (unit.parentId === at && !unit.archived) found.add(unit.id);
       return [...found];
     },
+    leadsHere(bot, thread) { const unit = store.groupByThread(thread)?.unitId; return unit !== undefined && leads(bot, unit) ? unit : null; },
     personName: (key) => deps.personName(key) ?? "", asks: demands.asks,
   });
   const commands = createDemandCommands({
@@ -76,9 +87,15 @@ export function createDemandBoardHost(deps: DemandBoardHostDeps): RouteHandler {
     ofThread(thread, bot) { const id = places.ofThread(thread, bot); return id === null ? null : lines.registry()?.line(id) ?? null; },
     line: (id) => lines.registry()?.line(id) ?? null,
     lineFor(key) { const registry = lines.registry(); if (!registry) throw new Error("the lines of work cannot be read"); return registry.lineFor(key); },
-    leads: (bot, unit) => org.read().coordinators.get(unit) === bot && living(unit) !== null && botOf(store.bot(bot)) !== null,
-    authorize: demands.authorize, inherit: deps.inherit,
+    leads, authorize: demands.authorize, inherit: deps.taint.inherit,
+    wordsOf: (thread, person, since) => store.messagesFor(thread).flatMap((message) => { const by = message.kind === "text" && message.at >= since ? personOrigin([message]) : null; return by?.kind === "person" && by.person === person && message.text ? [message.text] : []; }),
     stop(bot, thread, person) { deps.stopThread(bot, thread, person).catch((error: unknown) => { console.error(`demands: a cancelled one's turn was not stopped (${error instanceof Error ? error.name : "error"})`); }); },
+  });
+  const prompt = createDemandPrompt({ view, life, clean: (demand, thread) => thread !== undefined && life.demands.threadsOf(demand).every((from) => deps.taint.covers(thread, from)) });
+  deps.front({
+    demandBoard: prompt.demandBoard,
+    internal: createInternalDemandsRoutes({ on, view, runDemand: commands.runDemand, listed: prompt.listed, life, zone: deps.zone, now: Date.now, readAcross: deps.readAcross, inherit: deps.taint.inherit }),
+    crosses(who, id) { const demand = life.demands.get(id); return demand !== undefined && view.crosses(who, demand); },
   });
   return createDemandsRoutes({
     on, view, ...commands, get: life.demands.get,
