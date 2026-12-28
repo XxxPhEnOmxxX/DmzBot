@@ -389,3 +389,11 @@ Com isso, as 16 linhas da matriz estão cobertas pelo Studio, com a linha 13 vis
 - **Quadros por segundo na mesma carga, arrastar:** 300, 39 → 46; 1.200, 20 → 41. Os alvos (50 e 45) são de máquina livre: **não confirmados aqui**. Abrir ramo com 300, antes do conserto: mediana de 60 a 109 ms, dentro dos 200.
 - **Aparência:** 32 vistas comparadas pixel a pixel, antes e depois (três visões, duas aparências, RTL, chegando por arrasto). Traços no mesmo lugar, com até uns 2 px nas curvas longas, que o Chrome aproximava, e a fase do tracejado igual. Uma mudança para melhor: a área de um setor maior que a tela não some mais quando os cartões dele estão longe.
 - **Erro meu no caminho:** a primeira explicação (só os ramos da árvore) estava errada, e a primeira medição também: o trajeto dependia da velocidade. Refeita com trajeto fixo.
+
+### Documentos, teste de escala e e2e (2026-12-28)
+
+- **DESIGN.md:** só o texto da P3; a §18 cobre os cinco assuntos que a tabela lista (três pesos, três sinais, foco, linha é permissão, balões). `context.md`: entra "Studio" e mudam "Sidebar", "Grupos na interface" e "Ligações entre agentes". `docs/verification/studio.md` traz as provas, a medição e a pendência dela.
+- **`scale.test.ts`:** no máximo 200 nós na página, com 30, 300 e 1.200, tudo aberto, nas quatro visões, em três telas, até 3840 × 2160. Com o teto trocado por 900, reprova 4 dos 15 casos (433 e 436 nós).
+- **`studio-ui.e2e.test.ts`:** app real no motor falso, com mouse e teclas do navegador. Passou em 148 s com a VM cheia; duas tentativas antes caíram no prazo de 60 s da primeira abertura (Vite frio), agora de 300 s. Entrou em `ci.yml`, `ci-scope.mjs` e nos dois arquivos de pesos; o peso (60) é estimado. Nenhum workflow disparado.
+- **Celular no e2e:** é o mesmo navegador estreitado, então o mapa volta ao ponto deixado no computador. A primeira abertura num celular sem histórico não está nele.
+- **Falhas da `main` até o #923, de outras mudanças:** 2 em `ci-scope.test.ts` (`messenger-group-discard.e2e` da 96 e `telegram.test` da 94 fora das listas). Levadas ao Chefe.
