@@ -31,7 +31,7 @@ function fixture(more: Partial<IntakeDeps> = {}) {
   const attends = vi.fn((_conversation: { channel: string; owner: string | null }, person: string | null, _text: string): Attend => person ? { bot: "orders", link: "l1", by: "default", as: "person" } : { refuse: "strangers" });
   const persons: Record<string, string> = { "id-lia": "p_lia" };
   const make = () => createIntake({
-    store, service: () => ({ space: "one" }), attends, brought: () => null,
+    store, service: () => ({ space: "one" }), attends, brought: () => null, waitsForYes: () => false,
     personOf: (_space, ref) => { const found = Object.keys(persons).find((id) => store.refOf("one", id) === ref); return found ? persons[found]! : null; },
     deliver: async (item) => { delivered.push(item); }, notice: (conversation, what) => { notices.push([conversation, what]); }, log: (line) => { logged.push(line); }, ...more,
   });
@@ -320,6 +320,24 @@ describe("a code or an invitation", () => {
     expect(box.notices.map(([, what]) => what)).toEqual(["offered", "linked", "limit", "taken"]);
     expect(box.attends).not.toHaveBeenCalled();
     expect(box.waiting()).toBe(0);
+  });
+
+  it("opened and not confirmed gets one fixed notice and no turn, not even where strangers are answered", async () => {
+    let waits = true;
+    const attends = vi.fn((): Attend => ({ bot: "orders", link: "l1", by: "default", as: "contact" }));
+    const box = fixture({ attends, brought: (_channel, _sender, { text }) => (text === "token" ? { is: "invited" } : null), waitsForYes: (_channel, sender) => waits && sender.id === EVE.id });
+    for (const text of ["token", "hello?", "anyone?"]) await box.receive(message(text, { from: EVE }));
+    await box.settle();
+    expect(box.notices.map(([, what]) => what)).toEqual(["invited"]);
+    expect([attends.mock.calls.length, box.delivered, box.waiting()]).toEqual([0, [], 0]);
+    await box.settle(DAY);
+    await box.receive(message("still?", { from: EVE }));
+    await box.settle();
+    expect(box.notices.map(([, what]) => what)).toEqual(["invited", "invited"]);
+    waits = false;
+    await box.receive(message("now", { from: EVE }));
+    await box.settle();
+    expect(box.texts()).toEqual(["now"]);
   });
 
   it("over the limit is an ordinary message from who is already linked", async () => {
