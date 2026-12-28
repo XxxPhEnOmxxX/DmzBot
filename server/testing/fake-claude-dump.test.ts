@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { expect, it } from "vitest";
+import { STATE_MARKER } from "../work-lines/session-state.ts";
 import { removeTempDir, waitForExit } from "./cleanup.ts";
 
 it.each(["stream", "text", "text-fallback"])("%s capture stays complete while another process writes it", async (mode) => {
@@ -126,6 +127,18 @@ it("keeps a new bot's setup answers out of every turn and one-shot capture, fail
     const started = Date.now();
     expect(await ask({ FAKE_CLAUDE_SETUP_DELAY_MS: "1500" })).toEqual({ code: 0, stdout: '["Sort my receipts"]' });
     expect(Date.now() - started).toBeGreaterThanOrEqual(1500);
+  } finally {
+    await removeTempDir(home);
+  }
+});
+
+it("keeps the writing of a session's state out of the turn's capture, which a test may be reading, and in the one-shot's own", async () => {
+  const home = mkdtempSync(join(tmpdir(), "dmz-claude-dump-")), dump = join(home, "capture.json"), textDump = join(home, "text.json");
+  try {
+    await oneShot(home, `${STATE_MARKER}.`, { FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_DUMP: dump });
+    expect(existsSync(dump)).toBe(false);
+    await oneShot(home, `${STATE_MARKER}.`, { FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_TEXT_DUMP: textDump });
+    expect([existsSync(dump), JSON.parse(readFileSync(textDump, "utf8")).prompt]).toEqual([false, `${STATE_MARKER}.`]);
   } finally {
     await removeTempDir(home);
   }
