@@ -9,6 +9,7 @@ import type { CapabilityProfileId } from "../../../shared/capability-profiles";
 import { TOOL_GROUPS, type ToolGroup } from "../../../shared/tool-groups";
 import { Select } from "../Select";
 import { Switch } from "../SettingsPrimitives";
+import { InlinePreview } from "../studio/open/InlinePreview";
 import { CAPABILITIES_WAIT_MS } from "./bot-capabilities";
 
 export interface ProfilePatch { toolsOn?: CapabilityId[]; capabilityProfile?: CapabilityProfileId | null; browser?: boolean }
@@ -99,7 +100,7 @@ export function useCapabilityProfiles(manages: boolean): CapabilityProfiles {
 /** The bot's profile, at the top of its Capabilities card: choosing it and, for all its bots, adjusting it. Only a
  * measured profile is offered. A bot tied to one that is not (it takes the API, as the measuring does) says so here, with
  * the way out. */
-export function CapabilityProfile({ bot, profiles, patch }: { bot: Bot; profiles: CapabilityProfiles; patch: (patch: ProfilePatch) => void }) {
+export function CapabilityProfile({ bot, profiles, patch, previews = false }: { bot: Bot; profiles: CapabilityProfiles; patch: (patch: ProfilePatch) => void; previews?: boolean }) {
   const [applied, setApplied] = useState<CapabilityProfileId | null>(null), [adjusting, setAdjusting] = useState(false);
   const id = useId(), opener = useRef<HTMLButtonElement>(null);
   /** For a button that goes away once used: the keyboard keeps its place. */
@@ -152,7 +153,7 @@ export function CapabilityProfile({ bot, profiles, patch }: { bot: Bot; profiles
             <button ref={opener} type="button" className="ui-button ui-button-sm" aria-expanded={adjusting} aria-controls={`${id}-adjust`} onClick={() => setAdjusting(!adjusting)}>{t("botAccess.profile.adjust")}</button>
             {current.altered && <span className="text-[13px] text-ink-secondary">{t("botAccess.profile.altered")}</span>}
           </div>
-          <div id={`${id}-adjust`} hidden={!adjusting}>{adjusting && <Adjust bot={bot} profile={current} profiles={profiles} andStay={andStay} />}</div>
+          <div id={`${id}-adjust`} hidden={!adjusting}>{adjusting && <Adjust bot={bot} profile={current} profiles={profiles} andStay={andStay} previews={previews} />}</div>
         </div>
       )}
     </section>
@@ -164,8 +165,9 @@ export const profileName = (one: Profile) => t(`botAccess.profile.${one.id}`);
 /** How far a change to a profile goes. */
 export const profileReach = (count: number) => count === 0 ? t("botAccess.profile.reach.none") : count === 1 ? t("botAccess.profile.reach.one") : t("botAccess.profile.reach", { count });
 
-/** The switches of a profile, for all its bots. `bot` is the one whose card this is in; Settings has none. */
-export function Adjust({ bot, profile, profiles, andStay }: { bot?: Bot; profile: Profile; profiles: CapabilityProfiles; andStay: (act: () => void) => () => void }) {
+/** The switches of a profile, for all its bots. `bot` is the one whose card this is in; Settings has none. With `previews`,
+ * what gives its bots more waits for a yes. */
+export function Adjust({ bot, profile, profiles, andStay, previews = false }: { bot?: Bot; previews?: boolean; profile: Profile; profiles: CapabilityProfiles; andStay: (act: () => void) => () => void }) {
   const others = profile.bots.filter((one) => one.id !== bot?.id), touched = profiles.touched === profile.id;
   const keeping = others.flatMap((one) => {
     const keeps = one.keeps.filter((id) => profile.off.includes(id));
@@ -173,7 +175,14 @@ export function Adjust({ bot, profile, profiles, andStay }: { bot?: Bot; profile
   });
   const label = (id: ToolGroup) => t(`botAccess.capabilities.${id}`);
   const lost = (id: ToolGroup) => lostWithout(id, (one) => !profile.off.some((off) => off === one));
-  const toggle = (id: ToolGroup) => profiles.adjust(profile, profile.off.includes(id) ? profile.off.filter((one) => one !== id) : [...profile.off, id]);
+  /** What waits for a yes: one capability, or the original list. */
+  const [asking, setAsking] = useState<ToolGroup | "original" | null>(null);
+  const change = (id: ToolGroup) => profiles.adjust(profile, profile.off.includes(id) ? profile.off.filter((one) => one !== id) : [...profile.off, id]);
+  const toggle = (id: ToolGroup) => { if (previews && profile.off.includes(id)) return setAsking(id); setAsking(null); change(id); };
+  const preview = (id: ToolGroup | "original") => asking === id && <InlinePreview
+    title={id === "original" ? t("botAccess.profile.restore") : t("botAccess.profile.turnOn", { capability: label(id) })} sending={false}
+    preview={{ mark: "", confirm: true, lines: [profileReach(others.length + (bot ? 1 : 0))], shown: [], gains: id === "original" ? [] : [{ family: "capability", meaning: "granted", text: label(id) }], losses: [], hidden: false, undoable: true }}
+    onApply={() => { setAsking(null); if (id === "original") profiles.adjust(profile, null); else change(id); }} onCancel={() => setAsking(null)} />;
   return (
     <div className="mt-3 border-b border-hairline pb-4">
       {bot && <p className="text-[13px] text-ink-secondary">{profileReach(others.length + 1)}</p>}
@@ -191,16 +200,17 @@ export function Adjust({ bot, profile, profiles, andStay }: { bot?: Bot; profile
       {touched && profiles.failed === "save" && <p role="alert" className="mt-2 text-[13px] text-danger">{t("botAccess.profile.saveError")}</p>}
       <div className="mt-3 flex flex-col gap-3">
         {TOOL_GROUPS.map((id) => (
-          <div key={id} data-profile-capability={id} className="flex items-center justify-between gap-4 text-[13px] text-ink">
+          <div key={id} data-profile-capability={id} className="text-[13px] text-ink"><div className="flex items-center justify-between gap-4">
             <div className="min-w-0 flex-1">
               {label(id)}
               {lost(id) && <div className="text-pretty text-ink-secondary">{t(lost(id)!)}</div>}
             </div>
             <Switch checked={!profile.off.includes(id)} aria-label={`${t("botAccess.profile.title")}: ${label(id)}`} onClick={() => toggle(id)} />
-          </div>
+          </div>{preview(id)}</div>
         ))}
       </div>
-      {profile.altered && <button type="button" className="ui-button ui-button-sm mt-3" onClick={andStay(() => profiles.adjust(profile, null))}>{t("botAccess.profile.restore")}</button>}
+      {profile.altered && <button type="button" className="ui-button ui-button-sm mt-3" onClick={previews ? () => setAsking("original") : andStay(() => profiles.adjust(profile, null))}>{t("botAccess.profile.restore")}</button>}
+      {preview("original")}
     </div>
   );
 }

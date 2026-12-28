@@ -36,6 +36,16 @@ it("a copy is connected to what its source is, and to nothing when the source is
   expect(copiedRecord(source(), copier("all")).record.connections).toBeUndefined();
 });
 
+it("a copy is given the source's computer by who may trust a bot with one, and by anyone else all but that", () => {
+  const listed = source({ connections: ["web", "browser", "computer"] });
+  expect(copiedRecord(listed, copier(["bots.manage", "bots.trust"]))).toMatchObject({ record: { connections: ["web", "browser", "computer"] }, closed: [] });
+  const { record, closed } = copiedRecord(listed, copier(["bots.manage"]));
+  expect(record.connections).toEqual(["web", "browser"]);
+  expect(closed).toEqual(["computer"]);
+  expect(copiedRecord({ ...listed, computer: "cloud" }, copier(["bots.manage"])).closed, "said once").toEqual(["computer"]);
+  expect(copiedRecord(source({ connections: ["web"] }), copier(["bots.manage"])).closed).toEqual([]);
+});
+
 describe("the approval level of a copy", () => {
   const level = (fields: Partial<BotRecord>, who = copier("all")) => {
     const { record, closed } = copiedRecord(source(fields), who);

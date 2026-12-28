@@ -80,6 +80,26 @@ describe("a copy of a bot", () => {
     expect(closed?.sort()).toEqual(["alwaysAllow", "approvalMode", "computer", "cwd"]);
   });
 
+  it("is connected to what its source is, less the computer for who may not trust a bot with one, and only who edits it sees that", async () => {
+    const id = await make({}, "Conectado"), connections = ["web", "browser", "computer"];
+    await server.restart((dataDir) => {
+      const file = join(dataDir, "bots.json"), bots = JSON.parse(readFileSync(file, "utf8")) as Saved[];
+      Object.assign(bots.find((bot) => bot.id === id)!, { connections });
+      writeFileSync(file, JSON.stringify(bots));
+    });
+    expect(await copy(owner, id)).toMatchObject({ record: { connections }, closed: undefined });
+    const { record, closed } = await copy(server.cookieFor(COPIER), id);
+    expect(record.connections).toEqual(["web", "browser"]);
+    expect(closed).toEqual(["computer"]);
+
+    const reader = server.cookieFor(["bots.create"]);
+    await ok(owner, "PUT", `/api/bots/${id}/access`, { everyone: "chat", people: {} });
+    const seen = async (cookie: string) => ((await ok(cookie, "GET", "/api/bots")).bots as Saved[]).find((bot) => bot.id === id)!;
+    expect((await seen(owner)).connections).toEqual(connections);
+    expect(await seen(reader)).toMatchObject({ name: "Conectado" });
+    expect(await seen(reader)).not.toHaveProperty("connections");
+  });
+
   it("is shared with the same people at the same level, and never with more", async () => {
     const reader = server.cookieFor(["bots.create"]), copier = server.cookieFor(COPIER);
     const [reads, copies] = [await keyOf(reader), await keyOf(copier)];

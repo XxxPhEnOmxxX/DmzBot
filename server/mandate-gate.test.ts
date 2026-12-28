@@ -7,13 +7,13 @@ import { createMandateGate, describesDoor } from "./mandate-gate.ts";
 
 const turn = { botId: "b", threadId: "t", generation: "g" };
 
-function gate(options: { attended?: boolean; answer?: MandateAnswer; broken?: boolean } = {}) {
+function gate(options: { attended?: boolean; answer?: MandateAnswer; broken?: boolean; messengerTurn?: boolean } = {}) {
   const ask = vi.fn((_action: ActionAsk): MandateAnswer => options.answer ?? { kind: "allow" });
   const unattended = () => {
     if (options.broken) throw new Error("boom");
     return options.attended ? null : { override: () => undefined };
   };
-  return { ask, gate: createMandateGate({ mandates: { unattended, ask, turnedDown: () => null }, generationOf: () => "g", roomOf: () => "room", triggerKind: () => "webhook" }) };
+  return { ask, gate: createMandateGate({ mandates: { unattended, ask, turnedDown: () => null }, generationOf: () => "g", roomOf: () => "room", triggerKind: () => "webhook", messengerTurn: () => options.messengerTurn === true }) };
 }
 
 const send = { tool: "GMAIL_SEND_EMAIL", server: "composio", args: {} };
@@ -47,6 +47,15 @@ describe("the door of a turn nobody watches", () => {
   it("asks the mandate for a look change too: nobody asked for this turn, so there is no own look", () => {
     const f = gate({ answer: refused });
     expect(f.gate.route(turn, "/api/internal/app-settings", { action: "set", id: "theme", value: "x" })).toBe("Not allowed.");
+  });
+
+  it("lets the turn that answers a messenger pass that conversation on, and asks the mandate for any other call of that tool", () => {
+    const path = "/api/internal/messenger", pass = { action: "transfer", to: "Stock" }, f = gate({ answer: refused, messengerTurn: true });
+    expect(f.gate.route(turn, path, pass)).toBeNull();
+    expect(f.ask).not.toHaveBeenCalled();
+    expect(f.gate.route(turn, path, { action: "stop_messages" })).toBe("Not allowed.");
+    expect(f.ask).toHaveBeenCalledWith(expect.objectContaining({ cls: "write", tool: "messenger", args: { action: "elsewhere", asked: "stop_messages" } }));
+    expect(gate({ answer: refused }).gate.route(turn, path, pass)).toBe("Not allowed.");
   });
 
   it("lets through what the mandate allows", () => {

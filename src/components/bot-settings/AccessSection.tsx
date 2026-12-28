@@ -216,13 +216,14 @@ export function AccessSection({
                         ? t("botAccess.browser.enabled")
                         : t("botAccess.browser.disabled")}
             </div>
+            {bot.busy && <div className="mt-0.5 text-[12px] text-ink-secondary">{t("botAccess.heldInTurn")}</div>}
             <ProposalStatus bot={bot} kind="owner" />
           </div>
           <Switch
             checked={browserEnabled && bot.computer !== "off"}
             aria-label={t("botAccess.browser.allow")}
             disabled={
-              bot.computer === "off" ||
+              bot.busy || bot.computer === "off" ||
               (!browserEnabled && ((!desktopBrowser && !browserInstallable) || !browserFeature || !canUseBrowser))
             }
             onClick={() => patch({ browser: !browserAllowed })}

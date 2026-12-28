@@ -401,11 +401,12 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     onlyFor: (demand: string): { bot: string; thread: string }[] => liveRuns(demand).filter(({ id }) => demands.demandsOfRun(id).every((one) => one.id === demand || isClosed(one.status)))
       .map((run) => ({ bot: run.assignee.botId, thread: threadOf(run) })),
     /** Where the work of the turn that goes on in this conversation came from; null when none does. */
-    cameFrom(thread: string): Pick<NewDemand, "origin" | "rootLine" | "run"> | null {
+    cameFrom(thread: string): Pick<NewDemand, "origin" | "rootLine" | "run" | "automation"> | null {
       const live = runtime.all({ nonTerminal: true, assigneeThreadId: thread }).filter(({ status }) => status === "running");
       if (!live.length) return null;
       const origins = live.map((run) => originOf(runtime.get(run.rootId) ?? run)), first = (["outside", "routine", "person"] as const).flatMap((kind) => origins.filter((one) => one.kind === kind))[0]!;
-      return { origin: first.quote === undefined ? first : { ...first, quote: shown(first.quote, DEMAND_LIMITS.quote) }, rootLine: mostClosed(live.map((run) => cameBy(run, demands.demandsOfRun(run.id)))),
+      const [automation, ...others] = live.map((run) => deps.who(run)?.automation);
+      return { ...(automation !== undefined && others.every((one) => one === automation) ? { automation } : {}), origin: first.quote === undefined ? first : { ...first, quote: shown(first.quote, DEMAND_LIMITS.quote) }, rootLine: mostClosed(live.map((run) => cameBy(run, demands.demandsOfRun(run.id)))),
         // Security: words nobody confirmed stay so in what a turn makes of them. The id is no run's, so none goes on with it.
         ...(live.some((run) => [run.id, run.rootId].some((id) => deps.handedByMessenger?.(id) || demands.demandsOfRun(id).some((one) => one.run?.unconfirmed))) ? { run: { id: `made:${live[0]!.id}`, unconfirmed: true as const } } : {}) };
     },
@@ -509,6 +510,11 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     /** The demands of the turns running in this conversation. */
     demandsOfTurn: (thread: string): string[] => [...new Set(runtime.all({ nonTerminal: true, assigneeThreadId: thread })
       .filter(({ status }) => status === "running").flatMap(({ id }) => demands.demandsOfRun(id).map((demand) => demand.id)))],
+    /** Those of the last execution begun in this conversation by then, ended or not. */
+    demandsAt(thread: string, at: number): Demand[] {
+      const run = runtime.all({ assigneeThreadId: thread }).filter(({ createdAt }) => createdAt <= at).at(-1);
+      return run ? demands.demandsOfRun(run.id) : [];
+    },
     wordsWritten: settle,
     goalEnded(thread: string, goalRunId: string, status: GoalEnd): void {
       if (status === "paused") return;

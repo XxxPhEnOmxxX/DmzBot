@@ -230,6 +230,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/messenger-telegram-routes.e2e.test.ts",
   "server/messenger-telegram.e2e.test.ts",
   "server/messenger-group-discard.e2e.test.ts",
+  "server/messenger-operator.e2e.test.ts",
   "server/messengers.e2e.test.ts",
   "server/work-lines/procedure.e2e.test.ts",
   "server/work-lines-access.e2e.test.ts",
@@ -242,6 +243,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/demands-prompt.e2e.test.ts",
   "server/demands-restart.e2e.test.ts",
   "server/demands-follow-up.e2e.test.ts",
+  "server/demands-commitments.e2e.test.ts",
   "server/demands-group.e2e.test.ts",
   "server/work-lines.e2e.test.ts",
 ];
@@ -263,6 +265,7 @@ export const VITEST_SUBSETS = {
       "scripts/testing/secret-card-descriptions.test.ts",
       "scripts/testing/upstream-ref-ratchet.test.ts",
       "server/host/brief-words.test.ts",
+      "server/host/commitments-host.test.ts",
       "server/email/send-hold.test.ts",
       "server/host/messenger-group-notices.test.ts",
       "server/messengers/group-operations.test.ts",

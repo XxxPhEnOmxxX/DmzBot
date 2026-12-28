@@ -20,11 +20,11 @@ import type { BotRecord, Store } from "../store.ts";
 import type { UsageRow } from "../usage-ledger.ts";
 import type { LineAccess } from "../work-lines/access.ts";
 import type { SeenValues } from "../work-lines/key-guard.ts";
+import type { CommitmentsHost } from "./commitments-host.ts";
 import { createDemandGroups } from "./demand-groups.ts";
 import type { DemandsHost } from "./demands-host.ts";
 import type { FrontDemands } from "./line-front.ts";
 import type { LinePlaces } from "./line-places.ts";
-import { personOrigin } from "./turn-actor.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
 
 export interface DemandBoardHostDeps {
@@ -39,7 +39,7 @@ export interface DemandBoardHostDeps {
   access: LineAccess;
   /** Whom the counts of a bot's work are for, and the usage ledger (line-access-host.ts). */
   counted: { sees(auth: RequestAuth, botId: string): boolean; usage(from: number): UsageRow[] };
-  store: Pick<Store, "bot" | "groupByThread" | "messagesFor"> & { readonly bots: readonly BotRecord[] };
+  store: Pick<Store, "bot" | "groupByThread"> & { readonly bots: readonly BotRecord[] };
   people: Pick<PeopleDirectory, "byKey" | "permissionsOf">;
   org: Pick<Org, "read">;
   manages: Pick<ReturnType<typeof createManages>, "managesUnit" | "managesBot">;
@@ -49,6 +49,8 @@ export interface DemandBoardHostDeps {
   stopThread(bot: string, thread: string, person?: string): Promise<void>;
   /** turn-taint.ts. */
   taint: { inherit(from: string, to: string): void; covers(to: string, from: string): boolean; markRead(threadId: string, source: { kind: "unknown" }): void };
+  /** What people say in a conversation (commitments-host.ts). */
+  said: Pick<CommitmentsHost, "wordsOf" | "promised" | "show">;
   readAcross(thread: string): void;
   zone(): string;
   /** Hands the turns' side to the front of the bot's work. */
@@ -102,7 +104,7 @@ export function createDemandBoardHost(deps: DemandBoardHostDeps): RouteHandler {
     line: (id) => lines.registry()?.line(id) ?? null,
     lineFor(key) { const registry = lines.registry(); if (!registry) throw new Error("the lines of work cannot be read"); return registry.lineFor(key); },
     leads, authorize: demands.authorize, inherit: deps.taint.inherit,
-    wordsOf: (thread, person, since) => store.messagesFor(thread).flatMap((message) => { const by = message.kind === "text" && message.at >= since ? personOrigin([message]) : null; return by?.kind === "person" && by.person === person && message.text ? [message.text] : []; }),
+    wordsOf: deps.said.wordsOf, promised: deps.said.promised, noted: deps.said.show,
     stop(bot, thread, person) { deps.stopThread(bot, thread, person).catch((error: unknown) => { console.error(`demands: a cancelled one's turn was not stopped (${error instanceof Error ? error.name : "error"})`); }); },
   });
   const groups = createDemandGroups({

@@ -131,11 +131,18 @@ export function createMessengerTransfer(deps: MessengerTransferDeps) {
     } });
   }
 
+  /** The conversation of the message the turn there answers, whoever has it by now; null when it is of no messenger. */
+  function asked(threadId: string): { conversation: string; key: string } | null {
+    const read = store.activePath(threadId).findLast((line) => line.role === "user"), key = read && !read.relayed && !read.peerAsk ? messengerKeyOf(read.sendId) : null, conversation = key === null ? null : deps.conversationOf(key);
+    return conversation === null ? null : { conversation, key: key! };
+  }
+
   return {
-    /** The conversation the turn there answers; null when it is of no messenger, or another bot has it. */
+    asked,
+    /** The same, only while the bot has it. */
     answering(threadId: string, botId: string): { conversation: string; key: string } | null {
-      const read = store.activePath(threadId).findLast((line) => line.role === "user"), key = read && !read.relayed && !read.peerAsk ? messengerKeyOf(read.sendId) : null, conversation = key === null ? null : deps.conversationOf(key);
-      return conversation !== null && owners.ownerOf(conversation) === botId ? { conversation, key: key! } : null;
+      const from = asked(threadId);
+      return from && owners.ownerOf(from.conversation) === botId ? from : null;
     },
     transfer: (asked: TransferAsk): Transferred => pass(asked, store.activePath(asked.thread)),
 
