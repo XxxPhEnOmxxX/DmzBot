@@ -8,7 +8,7 @@ import { DATA_DIR } from "./config.ts";
 import { CaptureBuffer, captureItemLimit, capturePrompt, MAX_CANDIDATES, parseCandidates, TRIVIAL_BYTES, worthCapturing, type CaptureTurn } from "./memory-capture.ts";
 import { flushMemoryJournal, readMemoryJournal } from "./memory-journal.ts";
 import { ORGANIZE_MARKER } from "./memory-organize.ts";
-import { CAPTURE_MAX_TURNS, createMemoryUpkeep, MODEL_TIMEOUT_MS, type UpkeepBot } from "./memory-upkeep.ts";
+import { CAPTURE_MAX_TURNS, createMemoryUpkeep, MODEL_TIMEOUT_MS, type UpkeepBot, type UpkeepDeps } from "./memory-upkeep.ts";
 import { closeMessageDb } from "./message-db.ts";
 import { readMemoryTopic, workspaceDir, WORKSPACES_DIR } from "./workspace.ts";
 
@@ -118,7 +118,8 @@ describe("capture calls", () => {
   let closed: Set<string>;
   let transcript: Map<string, CaptureTurn>;
 
-  const loop = () => createMemoryUpkeep({
+  const loop = (more: Partial<UpkeepDeps> = {}) => createMemoryUpkeep({
+    ...more,
     bots: () => bots,
     bot: (id) => bots.find((bot) => bot.id === id),
     engine: (botId) => ({
@@ -198,6 +199,47 @@ describe("capture calls", () => {
     expect(captures[0]!.prompt).toContain("6 separate conversations");
     for (let i = 1; i <= 6; i += 1) expect(captures[0]!.prompt).toContain(`Conversation ${i}:\nPerson: ${note(i)}\nScout: ${ACK}`);
     expect(memory(LEAD.id)).toContain('from chat "t3" (noticed) · The person keeps bees on the roof');
+  });
+
+  it("hands over what was promised from the same call, to the conversation it was said in, and never from a group chat", async () => {
+    const heard: unknown[] = [], asked: string[] = [];
+    answer = () => JSON.stringify([
+      { from: 1, commitment: "person", quote: "I will send it", what: "Send it" }, { from: 2, commitment: "bot", quote: "I will check", what: "Check" },
+      { from: 3, commitment: "person", quote: "in the room", what: "x" }, { commitment: "person", quote: "said where?", what: "x" }, { from: 4, commitment: "person", quote: "in a shared one", what: "x" },
+      { from: 1, text: "The person keeps bees on the roof", kind: "fact", evidence: "the person keeps bees on the roof" },
+    ]);
+    const upkeep = loop({ commitments: { wanted: (threadId) => { asked.push(threadId); return threadId !== "t4"; }, noticed: (...said) => { heard.push(said); } } });
+    for (const [thread, turnId] of [["t1", "e1"], ["t1", "e2"], ["t2", "e3"], ["t4", "e5"]] as const) upkeep.noteTurn(LEAD.id, thread, { person: note(1), bot: ACK, turnId });
+    upkeep.noteTurn(LEAD.id, "t3", { person: note(1), bot: ACK, turnId: "e4", room: [{ by: "person", name: "Person", text: note(1) }] });
+    for (const thread of ["t1", "t2", "t3", "t4"]) upkeep.flushThread(thread);
+    await upkeep.idle();
+    expect(captures).toHaveLength(1);
+    const order = [...captures[0]!.prompt.matchAll(/^Conversation (\d)/gm)].length;
+    expect(order).toBe(4);
+    expect(captures[0]!.prompt).toContain('"commitment": "person"|"bot"');
+    expect(asked).not.toContain("t3");
+    expect(heard).toEqual([
+      ["t1", ["e1", "e2"], [expect.objectContaining({ by: "person", quote: "I will send it" })]],
+      ["t2", ["e3"], [expect.objectContaining({ by: "bot", quote: "I will check" })]],
+    ]);
+    expect(memory(LEAD.id)).toContain("The person keeps bees on the roof");
+  });
+
+  it("asks for no promise where none is wanted, nor hands one over once the conversation is closed to it", async () => {
+    const heard: unknown[] = [], commitments = { wanted: () => false, noticed: (...said: unknown[]) => { heard.push(said); } };
+    answer = () => { closed.add("t1"); return JSON.stringify([{ commitment: "person", quote: "I will send it", what: "Send it" }]); };
+    const off = loop({ commitments });
+    off.noteTurn(LEAD.id, "t1", { person: note(1), bot: ACK, turnId: "e1" });
+    off.flushThread("t1");
+    await off.idle();
+    expect(captures[0]!.prompt).not.toContain("commitment");
+    closed.clear();
+    const on = loop({ commitments: { ...commitments, wanted: () => true } });
+    on.noteTurn(LEAD.id, "t1", { person: note(1), bot: ACK, turnId: "e1" });
+    on.flushThread("t1");
+    await on.idle();
+    expect(captures).toHaveLength(2);
+    expect(heard).toEqual([]);
   });
 
   it("gives two bots a call each, one after the other, never two at once", async () => {
