@@ -26,7 +26,7 @@ export const COPY_TREATMENT = {
   composio: "same", connectorTools: "same", connectorScopes: "same", mcpServers: "same", outbound: "same", phoneApps: "same",
   browser: "same", browserProfile: "ruled", recordBrowserSteps: "same", networkAllow: "same",
   helperModel: "same", memoryEnabled: "same", memoryUpkeep: "same", memoryLearnAboutMe: "same",
-  voiceNotes: "same", xResearch: "same", teamFilesEdit: "same",
+  voiceNotes: "same", xResearch: "same", teamFilesEdit: "same", managerLimits: "same",
   // Where it works.
   computer: "trust", cloudBackend: "trust", autoStartVps: "trust", vpsAlias: "trust", localVm: "trust", cwd: "trust",
   // Who sees it and who answers for it.

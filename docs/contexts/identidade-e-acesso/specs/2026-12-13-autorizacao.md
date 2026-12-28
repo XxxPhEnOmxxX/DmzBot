@@ -66,7 +66,7 @@ Fica em `shared/identity/permissions.ts`, com identificador estável em inglês 
 | `connectors.manage` | Conectores da organização | Apps, servidores MCP, caixas de e-mail e cofres compartilhados |
 | `usage.manage` | Consumo e limites | Consumo, custos e tetos |
 | `server.manage` | Configurações e backup do servidor | Configurações gerais, atualização, diagnóstico, armazenamento e backup |
-| `bots.manage` | Gerenciar bots de todos | Ver, editar e excluir qualquer bot, sem ler conversas nem memória pessoal |
+| `bots.manage` | Gerenciar bots de todos | Ver, editar e excluir qualquer bot, sem ler conversas nem memória pessoal. O limite que fecha num bot de outra pessoa é um piso: o dono fecha mais, e não abre além dele (decisão do usuário de 2026-12-28, [2026-12-28-04](../../../changes/registro/2026-12-28-04.md)) |
 | `bots.trust` | Liberar acesso total e computadores aos bots | Nível de aprovação Total, computadores, pastas e programas que rodam no servidor |
 
 **De uso.**

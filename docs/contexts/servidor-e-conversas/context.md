@@ -51,12 +51,12 @@ Arquivos soltos na raiz de `server/` sem grupo de prefixo pertencem a esta área
 - **Dono do bot:** quem o criou, até uma troca; recebe as perguntas do bot (`server/bot-owners.ts`, `server/ask-routing.ts`).
 - **Acesso ao bot:** ver, conversar ou editar, por pessoa (`shared/bot-access.ts`). Um bot novo é só do dono e de quem tem `bots.manage`.
 - **DmzBot próprio:** cada pessoa tem o seu, criado na primeira requisição autenticada e nunca liberado a outra (`server/host/own-dmzbot.ts`).
-- **Versão das capacidades:** a lista de capacidades desligadas com que uma conversa nasceu, por conversa e bot, gravada no primeiro turno (`server/host/conversation-capabilities.ts`). O que é capacidade e perfil é de [Provedores e ferramentas](../provedores-e-ferramentas/context.md).
+- **Versão das capacidades:** a lista do perfil com que uma conversa nasceu e o que faltou ao último turno dela, por conversa e bot (`server/host/conversation-capabilities.ts`). O que é capacidade e perfil é de [Provedores e ferramentas](../provedores-e-ferramentas/context.md).
 - **Rotina:** tarefa recorrente de um bot que roda como turno (`server/routines.ts`). **Rajada (burst):** vários filhos de um turno viram um resultado só (`server/burst/`).
 
 Invariantes:
 
-- Recorte não é revogação. Ligar ou desligar capacidade ou perfil vale em conversa nova; a aberta só adota a lista atual quando a sessão do motor recomeça ou após 1 hora sem pedido. Tirar permissão (`toolScope`, `mcpServers`, `xResearch`, navegador) vale no turno seguinte, também na conversa aberta. Perder `conversation-capabilities.json` só faz cada conversa adotar a lista atual ([spec](../provedores-e-ferramentas/specs/2026-12-22-catalogo-de-capacidades.md)).
+- Recorte não é revogação. Ligar ou desligar capacidade no bot vale no turno seguinte de cada conversa, que relê a conversa uma vez pelo preço cheio; nada é pedido ao motor antes disso. Ajustar ou trocar o perfil vale em conversa nova; a aberta só adota a lista atual do perfil quando a sessão do motor recomeça ou após 1 hora sem pedido. Tirar permissão (`toolScope`, `mcpServers`, `xResearch`, navegador) vale no turno seguinte, também na conversa aberta. Perder `conversation-capabilities.json` só faz cada conversa adotar a lista atual ([spec](../provedores-e-ferramentas/specs/2026-12-22-catalogo-de-capacidades.md)).
 - `server/admission.ts` é puro: sem IO, sem leitura de store e sem chamada a driver.
 - `server/runtime/store.ts` recusa linha de outro build em vez de ler pela metade. `server/message-db.ts` não valida na leitura: confia no JSON que ele mesmo gravou.
 - O que a versão N grava, a versão N-1 lê (`server/data-format.ts`; [CONTRIBUTING.md](../../../CONTRIBUTING.md), seção Changing how data is stored).
