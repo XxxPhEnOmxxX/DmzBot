@@ -1,6 +1,10 @@
 // Which conversation a message came by, and which line of the web one is: asked of messengers.db by references that only
 // its key makes, so nobody names a conversation by guessing.
 import type { MessengerDb } from "./db.ts";
+import type { Undelivered } from "./outbox.ts";
+
+/** Where what was handed to the way out stands. */
+export type LeftAs = { is: "going" | "sent" } | { is: "failed"; why: Undelivered };
 
 const DAY = 86_400_000;
 
@@ -18,6 +22,11 @@ export function createTrace({ db }: Pick<MessengerDb, "db">) {
     lineOf: (conversation: string, key: string): string | null =>
       (db.prepare("SELECT message FROM outbox WHERE conversation = ? AND sent_ref = ?").get(conversation, key)?.message as string | null | undefined) ?? null,
     alreadyOut: (thread: string, message: string): boolean => db.prepare("SELECT 1 FROM outbox WHERE thread = ? AND message = ?").get(thread, message) !== undefined,
+    leftAs(thread: string, message: string): LeftAs | null {
+      const row = db.prepare("SELECT state, why FROM outbox WHERE thread = ? AND message = ? ORDER BY number LIMIT 1").get(thread, message);
+      if (!row) return null;
+      return row.state === "failed" ? { is: "failed", why: row.why as Undelivered } : { is: row.state === "sent" ? "sent" : "going" };
+    },
     /** Whether the bot said anything there from then on, the server's word on its work included, sent or not. */
     saidSince: (conversation: string, at: number): boolean => db.prepare("SELECT 1 FROM outbox WHERE conversation = ? AND bot IS NOT NULL AND created_at >= ?").get(conversation, at) !== undefined,
     /** The direct conversations with a bot that someone wrote in during the last day anything happened, the last first: the

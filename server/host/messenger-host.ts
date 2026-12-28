@@ -54,6 +54,7 @@ import { keepIncoming, voiceNoteOf } from "./messenger-files.ts";
 import { createMessengerContact, isContactThread, type MessengerContactDeps } from "./messenger-contact.ts";
 import { createMessengerMandate } from "./messenger-mandate.ts";
 import { createMessengerOutage } from "./messenger-outage.ts";
+import { isReply } from "./line-reply.ts";
 import { createMessengerOperator } from "./messenger-operator.ts";
 import { createMessengerPerson } from "./messenger-person.ts";
 import { createMessengerReply, type SettledReply } from "./messenger-reply.ts";
@@ -172,7 +173,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   catch (error) {
     console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
     return { routes: NOT_WORKING, start() {}, async stop() {}, turnSettled() {}, workLost() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, tool: () => async () => PASS, listsTool: () => false, answersThere: () => false, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
-      ways: { routes: ROUTES, cameBy: () => null, files: () => false }, contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), quiet: { waits: ({ origin }) => origin === "contact", idleHours }, responsible: () => undefined, standing: () => undefined };
+      ways: { routes: ROUTES, cameBy: () => null, files: () => false, outOf: (_threadId, message) => (isReply(message) ? { is: "failed", why: "unreadable" } : null), isOut: () => false, barred: () => null }, contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), quiet: { waits: ({ origin }) => origin === "contact", idleHours }, responsible: () => undefined, standing: () => undefined };
   }
 
   const ofChannel = (channel: MessengerRef) => {
@@ -321,6 +322,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       } catch (error) { console.error(`messengers: an answer from before the restart was not looked for (${error instanceof Error ? error.name : "unknown"})`); }
     }
   }
+  const operator = createMessengerOperator({ store, conversationOf: trace.conversationOf, personId: idOf, contact: contacts.has, enqueue: outbox.enqueue, language: languageOf, leftAs: trace.leftAs });
   const deaf = [onWorkWaiting(({ thread }) => person.workWaits(thread)), store.onChange(asks.changed)];
 
   return {
@@ -369,7 +371,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     botGone(botId, name) {
       for (const channel of messengers.botGone(botId, name)) void supervisor.disconnect(channel).catch((error: unknown) => console.error(`messengers: a channel did not close (${error instanceof Error ? error.name : "unknown"})`));
     },
-    operatorWrote: createMessengerOperator({ store, conversationOf: trace.conversationOf, personId: idOf, contact: contacts.has, enqueue: outbox.enqueue, language: languageOf }),
+    operatorWrote: operator.wrote,
     sessionEnded: contacts.settle,
     tool: createInternalMessengerRoutes({ transfer: transfers.transfer, stop: stopMessages }),
     answersThere: (threadId) => transfers.asked(threadId) !== null,
@@ -389,7 +391,12 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return link && strangers.standing(link.id) ? { person: strangers.responsible(link.id), item: link.id } : { person: null };
     },
     ways: {
-      routes: ROUTES,
+      routes: ROUTES, outOf: operator.outOf, isOut: trace.alreadyOut,
+      barred({ origin, source, ref }) {
+        const contact = origin === "contact" ? db.db.prepare("SELECT id FROM contacts WHERE channel = ? AND ref = ?").get(source, ref)?.id : undefined;
+        const { asked, admin } = contact === undefined ? { asked: null, admin: false } : blocks.standing(source, String(contact));
+        return admin ? "blocked" : asked === null ? null : "asked";
+      },
       files(botId, threadId) {
         const line = store.activePath(threadId).findLast((one) => one.role === "user" && messengerKeyOf(one.sendId) !== null), key = line && messengerKeyOf(line.sendId), channel = key ? trace.channelOf(key) : null;
         const who = line?.sender?.id === undefined ? null : idOf(line.sender.id);
