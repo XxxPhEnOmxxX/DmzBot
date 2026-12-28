@@ -25,6 +25,7 @@ const ALLOWED: Record<string, string> = {
   'changed: changed.join(", ")': "words of ours: the names of what changed",
   'changed: ["connection", ...(same(settings, at.settings) ? [] : ["settings"]), ...(at.on ? [] : ["on"])].join(", ")': "words of ours",
   'changed: "on"': "a word of ours",
+  '...(idleHours === link.idleHours ? {} : { idleHours: idleHours ?? "default" })': "a number of hours the administrator chose, or a word of ours",
   'reason: "policy"': "a word of ours",
   'to: typeof next === "string" ? next : next.only.join(", ")': "the company's policy: a word of ours, or ids of people",
 };
