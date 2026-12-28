@@ -12,6 +12,7 @@ import { createGate, type Purpose } from "./gate.ts";
 import { createNotices } from "./notices.ts";
 import { createOutbox, type Outcome, type OutItem } from "./outbox.ts";
 import { signatureOf } from "./sign.ts";
+import { testLink } from "./testing/link.ts";
 import { PROFILES } from "./testing/profiles.ts";
 import { createWho } from "./who.ts";
 import "../server-line-packs.ts";
@@ -31,7 +32,7 @@ function fixture({ can = PROFILES.replies as MessengerAbilities, permissions = [
     return made;
   };
   const lia = conversationWith("lia"), eve = conversationWith("eve");
-  const link = (bot: string): MessengerLink => ({ id: bot, channel: "c", to: { bot }, permissions, strangers: true, mandate: null, mandateBy: null, default: bot === "orders", idleHours: null });
+  const link = (bot: string): MessengerLink => testLink({ id: bot, to: { bot }, permissions, default: bot === "orders" });
   const now = { changed: 0, on: true, up: true, links: [link("orders")], files: { f1: "bytes" } as Record<string, string>, voice: null as (() => Promise<{ bytes: Buffer; mime: string } | null>) | null };
   const converted: number[] = [];
   const sent: Outgoing[] = [], answers: (Sent | Promise<Sent>)[] = [], outcomes: Outcome[] = [], logged: string[] = [];
@@ -52,7 +53,11 @@ function fixture({ can = PROFILES.replies as MessengerAbilities, permissions = [
   ends.push(() => { void outbox.close(); store.close(); rmSync(dir, { recursive: true, force: true }); });
   return {
     dir, now, link, converted, sent, answers, outcomes, logged, lia, eve, get outbox() { return outbox; }, get store() { return store; },
-    send: (text: string, more: Partial<OutItem> = {}) => outbox.enqueue({ conversation: lia, purpose: "reply", bot: "orders", person: "lia", text, ...more }),
+    send(text: string, more: Partial<OutItem> = {}) {
+      const out = outbox.enqueue({ conversation: lia, purpose: "reply", bot: "orders", person: "lia", text, ...more });
+      if (more.purpose === "notify-user" || more.purpose === "to-contact") store.db.prepare("INSERT INTO starts (id, channel, link, way, out, fresh, at) VALUES (?, 'c', 'l', 'order', ?, 0, 1)").run(`start-${out}`, out);
+      return out;
+    },
     texts: () => sent.map(({ text }) => text), whys: () => outcomes.map((one) => one.why ?? one.state), settle: (ms = 0) => vi.advanceTimersByTimeAsync(ms),
     restart() { void outbox.close(); store.close(); store = openMessengers(dir); outbox = make(); outbox.resume(); },
     left: () => Number(store.db.prepare("SELECT count(*) AS n FROM outbox WHERE sealed IS NOT NULL").get()!.n),
@@ -282,6 +287,31 @@ describe("the watch over a conversation", () => {
     expect(box.texts()).toEqual(["secret-text"]);
     expect(box.logged.length).toBeGreaterThan(0);
     expect(box.logged.join()).not.toContain("secret-text");
+  });
+});
+
+describe("what a bot starts", () => {
+  const started = (box: ReturnType<typeof fixture>, text: string) => box.send(text, { purpose: "notify-user" });
+  it("does not leave once its way is taken from the link, also what was waiting, and answers still do", async () => {
+    const box = fixture({ can: { ...PROFILES.replies, starts: "free" } });
+    started(box, "one");
+    await box.settle();
+    box.now.up = false;
+    started(box, "two");
+    box.now.links = box.now.links.map((link) => ({ ...link, start: { ways: ["own"], orders: "users", perDay: 20 } }));
+    box.now.up = true;
+    box.outbox.changed("c");
+    box.send("answer");
+    await box.settle(MINUTE);
+    expect(box.texts()).toEqual([expect.stringContaining("one"), expect.stringContaining("answer")]);
+    expect(box.whys()).toEqual(["sent", "no-permission", "sent"]);
+  });
+
+  it("does not leave when the way it was started is not recorded", async () => {
+    const box = fixture({ can: { ...PROFILES.replies, starts: "free" } });
+    box.outbox.enqueue({ conversation: box.lia, purpose: "notify-user", bot: "orders", person: "lia", text: "from nowhere" });
+    await box.settle();
+    expect([box.sent, box.whys()]).toEqual([[], ["no-permission"]]);
   });
 });
 
