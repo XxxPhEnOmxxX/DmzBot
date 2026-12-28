@@ -76,3 +76,14 @@ Lido no código para os ajustes, sem executar:
 Nenhum teste nem typecheck rodado: só documentos, por pedido do Chefe.
 
 **Decisões do usuário (2026-12-28, pelo Chefe):** P1, P5, P7, P8 e P9 como recomendadas; prova do Codex autorizada, com o usuário presente. A spec e o plano não têm mais ponto em aberto.
+
+## T3 — campo, ADR, ajudante e censo (2026-12-28)
+
+O campo existe e não muda nada: nenhum leitor o usa, e nenhuma rota o grava.
+
+- **`shared/connections.ts`:** cada capacidade diz se é do mínimo (memória, conversas e cartões, pela P1) ou se é conectada. Uma nova não compila sem dizer. `connectionsOf` trata ausente, vazio e ilegível como a mesma coisa. Fez o papel do `readConnections` do plano; `server/connections.ts` fica para a T4.
+- **O compilador pediu parte da T5 já aqui.** Um campo novo do bot tem de responder ao backup, à cópia, ao `neverWiderThan` e à carga. Entraram também o recorte de quem não edita, a auditoria e o resumo de segurança do salvamento (`bot-safety-digest.ts`), que garante que uma conexão tirada vá ao disco. Ficam para a T5: `computer` na cópia sem `bots.trust`, o piso e as provas pelas rotas.
+- **Padrão do administrador não é bot.** `limitsOfDefaults` passa a dizer que não limita conexão. Sem isso, ele seria lido como um bot sem nada, e fecharia todo bot de membro na virada.
+- **Backup:** o campo está como “fechado” até a T9. O arquivo ainda não o leva.
+- **Ajudante:** `withOnly` e `withEverything` em `server/testing/bot-with-everything.ts`. Nenhum teste existente mudou ainda: quem precisa sai do ensaio da T4.
+- **Mutação:** tirar o campo do recorte, da auditoria, da cópia ou dos padrões derruba o teste de cada um. O do resumo de segurança foi visto vermelho antes.
