@@ -536,3 +536,38 @@ describe("a thread's own computer", () => {
     expect(plan.note).toMatch(/No computer is mounted instead/);
   });
 });
+
+describe("a bot no computer is connected to", () => {
+  const plan = (input: Partial<Parameters<typeof resolveSurface>[0]>) => resolveSurface({ destination: undefined, browserOn: true, computerOn: false, ...input });
+
+  it("works in the browser it has, on Auto or set to the cloud", () => {
+    expect(plan({})).toEqual({ computer: "off", browser: true, pinned: null, note: "" });
+    expect(plan({ destination: "browser" })).toEqual({ computer: "off", browser: true, pinned: null, note: "" });
+    expect(plan({ destination: "cloud" })).toMatchObject({ computer: "off", browser: true, pinned: null, note: expect.stringMatching(/no computer is connected/i) });
+  });
+
+  it("is given none by a conversation pinned to the cloud, and is told", () => {
+    expect(plan({ pinnedSurface: "cloud" })).toMatchObject({ computer: "off", browser: true, pinned: null, note: expect.stringMatching(/no computer is connected/i) });
+    expect(plan({ pinnedSurface: "cloud", browserOn: false })).toMatchObject({ computer: "off", browser: false, pinned: null });
+    expect(plan({ pinnedSurface: "browser" })).toMatchObject({ computer: "off", browser: true, pinned: "browser", note: "" });
+  });
+
+  it("with no browser either has nowhere to work, and never hears that a person turned it off", () => {
+    const nowhere = plan({ browserOn: false });
+    expect(nowhere).toMatchObject({ computer: "off", browser: false, pinned: null });
+    expect(nowhere.note).toMatch(/no computer and no built-in browser/i);
+    expect(nowhere.note).not.toMatch(/Works on/);
+    expect([isOffPlace(undefined, undefined, false, false), isOffPlace(undefined, "cloud", false, false)]).toEqual([true, true]);
+    expect([isOffPlace(undefined, undefined, true, false), isOffPlace(undefined, "cloud", true, false)]).toEqual([false, false]);
+  });
+
+  it("stays Off where the person said Off", () => {
+    expect(plan({ destination: "off" })).toEqual(resolveSurface({ destination: "off", browserOn: true }));
+    expect(isOffPlace("off", undefined, true, false)).toBe(true);
+  });
+
+  it("reads its saved place as where it does work", () => {
+    expect([effectivePlace(undefined, true, false), effectivePlace("cloud", true, false), effectivePlace("cloud", false, false)]).toEqual(["browser", "browser", "off"]);
+    expect([effectivePlace(undefined, true), effectivePlace("cloud", false), effectivePlace("off", true, false)]).toEqual([undefined, "cloud", "off"]);
+  });
+});
