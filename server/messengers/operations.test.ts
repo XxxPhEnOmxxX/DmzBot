@@ -45,7 +45,7 @@ function fixture({ language }: { language?: string } = {}) {
       messengers, disconnect, changed, starting, transaction: (work) => withTransaction(db, work), personId: (key) => ids.get(key)!,
       held: () => owners, names: { bot: (id) => bots[id]?.name ?? null, unit: () => "Sales team" }, language: () => language,
     })],
-    changes, version: () => 1, personId: (key) => ids.get(key)!,
+    asNow: (who) => who, changes, version: () => 1, personId: (key) => ids.get(key)!,
   });
   const caller = (id: string): StudioViewer => ({
     person: personKeyOf(id), auth: { kind: "session", session: { id: "s", userId: id } } as unknown as RequestAuth,

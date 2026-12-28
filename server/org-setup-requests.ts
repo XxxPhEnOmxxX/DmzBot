@@ -100,7 +100,7 @@ export function createOrgSetupRequests({ org, bots, store, changes, personId, st
     return { preview, brings: [...told, ...(moves.some((one) => !one || one.hidden) ? [sayTo(person)("server.studio.impact.hidden")] : [])] };
   }
   const run = (person: string, operations: readonly Operation[], record: (outcome: FamilyOutcome | Outcome) => void): void => {
-    if (operations.some(isArrange)) arrange(person, (family, viewer) => family.run(viewer, operations, record, "bot", personId(person)));
+    if (operations.some(isArrange)) arrange(person, (family, viewer) => family.run(viewer, operations, { expect: () => {}, record }, "bot", personId(person)));
     else groups.run(person, operations as OrgOperation[], "bot", { sees: seenBy(person), record });
   };
   /** Runs them and keeps the change, in one transaction; what was already so leaves none. */

@@ -45,9 +45,10 @@ export function arrangeFamily({ layout, tree, transaction, language }: ArrangeFa
   return {
     operations: { arrange: { paths: ["screen", "bot"], input: arrangeSchema, alone: true } },
     rehearse: (viewer, asked) => look(viewer, one(asked)).outcome,
-    run(viewer, asked, record, _via, by) {
-      const { nodes, places, outcome } = look(viewer, one(asked));
+    run(viewer, asked, { expect, record }, _via, by) {
       transaction(() => {
+        const { nodes, places, outcome } = look(viewer, one(asked));
+        expect(outcome);
         record(outcome);
         layout.arrange({ by, nodes, places }, one(asked));
       });
