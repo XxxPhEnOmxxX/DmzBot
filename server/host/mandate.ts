@@ -209,6 +209,10 @@ export function createMandate(deps: MandateDeps) {
     && pending.server === action.server && pending.target === action.target && pending.digest === action.digest;
   const sameCall = (pending: PendingAction, action: Identified): boolean => sameAction(pending, action) && pending.threadId === action.threadId;
 
+  const turnKey = ({ threadId, generation }: TurnRef): string => `${threadId}\n${generation}`;
+  /** Its yes already let this call through in this turn: a door asks a second time right before the call goes. */
+  const wentThrough = (pending: PendingAction, turn: TurnRef, person: string): boolean => pending.used === true && pending.responsible === person && passed.get(pending.id) === turnKey(turn);
+
   /** A settled wait answering its call: once, and what was taken away since the answer still wins. */
   function settledFor(pending: PendingAction, { item, subject }: { item?: AutomationItem; subject?: WorkSubject }): MandateAnswer {
     if (pending.state !== "allowed") return refuse(pending.state === "refused" ? pending.reason : "no-answer");
@@ -239,7 +243,6 @@ export function createMandate(deps: MandateDeps) {
     return { kind: "wait", pendingId: pending.id };
   }
 
-  const turnKey = ({ threadId, generation }: TurnRef): string => `${threadId}\n${generation}`;
   const demandsOf = (pending: PendingAction): readonly string[] => (pending.subject.kind === "demand" ? pending.demands ?? [pending.subject.id] : []);
 
   /** What a woken bot may do only with a yes: it waits with no end, and the turn goes on without it. `person`: whose yes.
@@ -249,7 +252,7 @@ export function createMandate(deps: MandateDeps) {
     if (first === undefined) return refuse("unknown-mandate");
     for (const one of pendings.all()) if (one.state === "waiting" && demandsOf(one).length && demandsOf(one).every(closed)) close(one, "expired");
     const own = pendings.all().filter((one) => demandsOf(one).some((id) => ids.includes(id)));
-    if (action.again && own.some((one) => one.used && one.responsible === person && passed.get(one.id) === turnKey(action) && sameAction(one, action))) return { kind: "allow" };
+    if (action.again && own.some((one) => sameAction(one, action) && wentThrough(one, action, person))) return { kind: "allow" };
     const prior = page ? undefined : own.findLast((one) => !one.page && !one.used && one.state !== "expired" && one.responsible === person && sameAction(one, action));
     if (prior?.state === "allowed") {
       pendings.patch(prior.id, { used: true, told: true });
@@ -307,12 +310,17 @@ export function createMandate(deps: MandateDeps) {
     if (item.createdBy && current(item).outside === "wait" && !deps.confined(item.id) && runId !== undefined && deps.resumable(runId, action.botId, action.threadId)) {
       const call = identified(action);
       // One wait per call and run, however many times it is asked, across a restart too; a no is not asked again.
-      const prior = pendings.all().findLast((one) => !one.page && one.runId === runId && sameCall(one, call) && !one.used);
+      const asked = pendings.all().filter((one) => !one.page && one.runId === runId && sameCall(one, call));
+      if (action.again && !deps.authority.blocked(subject.kind as never, item) && asked.some((one) => wentThrough(one, call, item.createdBy!))) return { kind: "allow" };
+      const prior = asked.findLast((one) => !one.used);
       if (!prior) return open(call, item, subject, reason, runId);
       if (prior.state === "waiting") return { kind: "wait", pendingId: prior.id };
       const settled = settledFor(prior, found);
       // It goes through here: a later turn told to call it again would do it twice.
-      if (settled.kind === "allow") pendings.patch(prior.id, { told: true });
+      if (settled.kind === "allow") {
+        pendings.patch(prior.id, { told: true });
+        passed.set(prior.id, turnKey(call));
+      }
       return settled;
     }
     const about = { subject, ...(item.createdBy ? { responsible: item.createdBy } : {}), ...(runId === undefined ? {} : { runId }) };

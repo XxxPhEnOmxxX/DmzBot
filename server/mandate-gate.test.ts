@@ -216,6 +216,25 @@ describe("a call of a person's own MCP server with nobody watching (2026-12-13-1
   });
 });
 
+describe("a call of several that waits", () => {
+  const mail = (to: string) => ({ ...send, args: { to } });
+  function each(answers: Record<string, MandateAnswer>) {
+    const ask = vi.fn((action: ActionAsk): MandateAnswer => answers[(action.args as { to: string }).to]!);
+    return { ask, gate: createMandateGate({ mandates: { unattended: () => ({ override: () => undefined }), ask }, generationOf: () => "g", roomOf: () => "room", triggerKind: () => "webhook" }) };
+  }
+
+  it("asks about all of them at once, so no yes is spent while another is still to be asked", () => {
+    const f = each({ a: { kind: "wait", pendingId: "1" }, b: { kind: "wait", pendingId: "2" } });
+    expect(f.gate.calls(turn, [mail("a"), mail("b")])).toMatchObject({ ok: false, text: expect.stringContaining("waiting for the person responsible") });
+    expect(f.ask).toHaveBeenCalledTimes(2);
+  });
+
+  it("says no when any of them is refused", () => {
+    const f = each({ a: { kind: "wait", pendingId: "1" }, b: refused });
+    expect(f.gate.calls(turn, [mail("a"), mail("b")])).toEqual({ ok: false, text: "Not allowed." });
+  });
+});
+
 describe("the door of a turn the server woke a bot for", () => {
   function woken(cards: string[], answer: MandateAnswer = refused) {
     const ask = vi.fn((action: ActionAsk): MandateAnswer => (cards.includes(action.tool) ? answer : { kind: "allow" })), needsPerson = vi.fn();

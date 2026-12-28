@@ -40,11 +40,19 @@ const inherited = (from: string | undefined, leftOut = false): Came =>
   ({ origin: { kind: leftOut ? "blocked" : "inherited", ...(from === undefined ? {} : { from }) }, meaning: "granted" });
 
 /** Which of what is released to it a bot uses. */
-export type ToolChoice = Pick<BotRecord, "mcpServers" | "composio" | "connectorTools">;
+export type ToolChoice = Pick<BotRecord, "mcpServers" | "composio" | "connectorTools" | "connectorScopes">;
 /** Whether the bot itself goes without this resource, released to it or not. */
 export const leavesOut = (bot: ToolChoice, family: "mcp" | "app", name: string): boolean => (family === "mcp"
   ? Boolean(bot.mcpServers && !bot.mcpServers.includes(name))
-  : bot.composio === false || (bot.connectorTools !== undefined && !Object.hasOwn(bot.connectorTools, name)));
+  : bot.composio === false || (bot.connectorTools !== undefined && !Object.hasOwn(bot.connectorTools, name)) || (bot.connectorScopes !== undefined && !Object.hasOwn(bot.connectorScopes.apps, name)));
+
+type ShownSkills = ReturnType<typeof shownSkills>;
+/** How a bot by itself goes without a skill it is shown, or null when it can't: one given to it alone is taken away, and
+ * the project's comes with the folder. */
+export function skillKind(skill: Pick<ShownSkills["skills"][number], "origin" | "via">): "own" | "imported" | "native" | "library" | null {
+  if (skill.origin === "library") return skill.via === "everyBot" || skill.via === "group" ? "library" : null;
+  return skill.origin === undefined || skill.origin === "private" ? "own" : skill.origin === "imported" || skill.origin === "native" ? skill.origin : null;
+}
 
 export interface OriginDeps {
   /** Whom each resource is released to. */
@@ -127,7 +135,10 @@ export function readItems(viewer: StudioViewer, deps: ItemsDeps): { items: Studi
       if (!released) return [];
       const leftOut = leavesOut(bot, "app", slug);
       const how = came(targets, bot.id, appResource(slug), leftOut);
-      return [item(nodeId("bot", bot.id), "app", slug, how, { ...(leftOut && how.origin.kind === "own" ? { state: "off" } : {}), can: how.origin.kind === "own" ? [withdraw] : [] })];
+      return [item(nodeId("bot", bot.id), "app", slug, how, { ...(leftOut && how.origin.kind === "own" ? { state: "off" } : {}), can: [
+        visible.level(bot.id) !== "edit" ? action("set_bot_app", false, "manages-bot") : action("set_bot_app", bot.composio !== false, "apps-off"),
+        ...(how.origin.kind === "own" ? [withdraw] : []),
+      ] })];
     }))];
   });
 
@@ -135,10 +146,12 @@ export function readItems(viewer: StudioViewer, deps: ItemsDeps): { items: Studi
     const { skills, library = [] } = deps.skills(bot, auth);
     const by = (via: LibraryGrant | undefined, leftOut = false): Came =>
       (via === "everyBot" ? inherited(STUDIO_ROOT, leftOut) : via === "group" && bot.unitId ? inherited(nodeId("unit", bot.unitId), leftOut) : OWN);
+    // Who is told the bot's items is who its skill routes let in.
+    const can = [action("set_bot_skill", true, "manages-bot")];
     return [
       // One on all of a person's bots, or brought in for every bot of the server, comes from no node of the tree.
-      ...skills.map((skill) => item(holder, "skill", skill.name, skill.allBots || skill.origin === "imported" ? inherited(undefined) : by(skill.via), skill.enabled ? {} : { state: "off" })),
-      ...refusedSkills(bot, library).map((skill) => item(holder, "skill", skill.name, by(skill.via, true), skill.enabled ? {} : { state: "off" })),
+      ...skills.map((skill) => item(holder, "skill", skill.name, skill.allBots || skill.origin === "imported" ? inherited(undefined) : by(skill.via), { ...(skill.enabled ? {} : { state: "off" }), ...(skillKind(skill) ? { can } : {}) })),
+      ...refusedSkills(bot, library).map((skill) => item(holder, "skill", skill.name, by(skill.via, true), { ...(skill.enabled ? {} : { state: "off" }), can })),
     ];
   });
 
