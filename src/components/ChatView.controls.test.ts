@@ -52,6 +52,7 @@ vi.mock("./ModelPicker", () => ({ ModelPicker: (props: ComponentProps<typeof Mod
 } }));
 
 const { ChatView, ErrorRow, FailedTurnRow } = await import("./ChatView");
+const { ChatPaneContext } = await import("./studio/chat-pane");
 const { claudeUpdateTarget } = await import("@/lib/failed-turn");
 const { activityPreview } = await import("@/lib/failed-turn");
 afterAll(() => vi.unstubAllGlobals());
@@ -109,17 +110,31 @@ describe("the header's right side", () => {
     expect(controls).toContain('title="Stop this turn"');
   });
 
-  it("leaves Advanced mode's model, computer and ⋯ exactly as they were, the inspector unlocked", () => {
+  it("leaves Advanced mode's model, computer and ⋯ as they were, with New thread in it and the inspector unlocked", () => {
     fixture.advanced = true;
     const { markup } = header();
     expect(markup).toContain("data-test-model-control");
     expect(markup).toContain('data-tour="computer"');
     expect(markup).toContain('data-testid="chat-more"');
     const more = fixture.menus.find((menu) => menu.ariaLabel === "More")!;
-    expect(more.items.map((item) => item.key)).toEqual(["find", "start-fresh", "review-now", "publish", "copy", "download", "activity", "inspector"]);
+    expect(more.items.map((item) => item.key)).toEqual(["find", "new-thread", "start-fresh", "review-now", "publish", "copy", "download", "activity", "inspector"]);
     const inspector = more.items.find((item) => item.key === "inspector")!;
     expect(inspector.disabled).toBeFalsy();
     expect(inspector.heading).toBeUndefined();
+  });
+});
+
+describe("the header beside the map", () => {
+  it("leaves the row to the bot and its controls, with the chat's activity under it", () => {
+    fixture.advanced = true;
+    const order = (beside: boolean) => {
+      const markup = renderToStaticMarkup(createElement(ChatPaneContext, { value: { beside, onClose: () => {} } }, createElement(ChatView, { bot })));
+      const at = { activity: markup.indexOf(`aria-label="${en["chat.automation.activity"]}"`), bot: markup.indexOf("data-chathead-identity"), close: markup.indexOf("data-chat-pane-close") };
+      expect(Math.min(...Object.values(at))).toBeGreaterThan(-1);
+      return Object.entries(at).sort(([, one], [, other]) => one - other).map(([name]) => name);
+    };
+    expect(order(false)).toEqual(["activity", "bot", "close"]);
+    expect(order(true)).toEqual(["bot", "close", "activity"]);
   });
 });
 
@@ -695,6 +710,16 @@ describe("the composer of a bot this person manages without reading", () => {
 });
 
 const { awayFromMainThread, openBot } = await import("@/state/store");
+
+it("has no New thread button in its header, in either mode: it is in the ⋯ menu", () => {
+  const before = fixture.advanced;
+  try {
+    for (const advanced of [true, false]) {
+      fixture.advanced = advanced;
+      expect(renderToStaticMarkup(createElement(ChatView, { bot })), String(advanced)).not.toContain("data-new-thread");
+    }
+  } finally { fixture.advanced = before; }
+});
 
 describe("the way back to the bot's own conversation", () => {
   const visiting: Bot = {

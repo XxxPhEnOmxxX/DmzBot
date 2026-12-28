@@ -7,6 +7,12 @@ import { useTeamPeople } from "@/state/team-people";
 import { activityUnread, forYouCount, inboxFixes } from "./inbox/inbox-view";
 import { inboxAttentionEntries, unreadConversations } from "./inbox/InboxActive";
 
+/** What Inbox holds, for a button that stands in for the whole list. */
+export function useInboxNews(): { pending: boolean; unread: boolean } {
+  const entry = useInboxEntry();
+  return { pending: (entry?.count ?? 0) > 0, unread: entry?.activity === true };
+}
+
 type InboxEntry = { count: number; activity: boolean; shown: string; label: string; open: boolean; toggle: () => void };
 
 function useInboxEntry(onOpened?: () => void): InboxEntry | null {

@@ -161,3 +161,23 @@ it("comes back from the apps page reached from the list, and stays open as the p
   await show(START);
   expect(expanded(), "closing the apps page is not going somewhere").toBe("true");
 });
+
+it("has no way back to the list from the Studio, which is where back leaves the app", async () => {
+  await press('[aria-label="Open bot list"]');
+  await show({ ...START, view: "studio" });
+  expect(expanded()).toBe("false");
+  expect(backSteps()).toBe(0);
+});
+
+it("goes back to the list from a bot whose row closed it as the chat changed", async () => {
+  await show({ ...START, view: "studio" });
+  await press('[aria-label="Open bot list"]');
+  await act(async () => {
+    container.querySelector<HTMLElement>('[data-row="close"]')!.click();
+    root.render(h(Shell, { place: { ...START, selectedId: "picked" } }));
+  });
+  expect(expanded()).toBe("false");
+  expect(backSteps()).toBe(1);
+  await press("[data-back]");
+  expect(expanded()).toBe("true");
+});

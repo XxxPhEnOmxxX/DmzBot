@@ -58,18 +58,24 @@ export function shownBalloons(all: readonly Happening[], visible: ReadonlySet<st
 
 const LINE_MAX = 160;
 
-/** The first line of the last thing the bot said in the person's conversation, cleaned as the list cleans it. Null when
+/** The first line of what a bot said, cleaned as the list cleans it. */
+export function replyLine(said: string): string | null {
+  // Masked whole before it is cut: half a secret no longer looks like one.
+  for (const line of citationPreviewText(redactSecretsInText(said)).split(/\r?\n/)) {
+    const text = plainPreviewText(line);
+    if (text) return text.length > LINE_MAX ? `${[...text].slice(0, LINE_MAX).join("")}…` : text;
+  }
+  return null;
+}
+
+/** The first line of the last thing the bot said in the person's conversation. Null when
  * the last word is not the bot's, or the person does not read its conversations. */
 export function newestReply(bot: Pick<Bot, "messages" | "activeLeafId" | "settingsOnly">): { id: string; text: string } | null {
   if (!readsChats(bot)) return null;
   const last = lastPreviewable(visibleMessages(bot));
   if (last?.role !== "bot" || last.kind !== "text" || !last.text || isClientCancellation(last.text)) return null;
-  // Masked whole before it is cut: half a secret no longer looks like one.
-  for (const line of citationPreviewText(redactSecretsInText(last.text)).split(/\r?\n/)) {
-    const text = plainPreviewText(line);
-    if (text) return { id: last.id, text: text.length > LINE_MAX ? `${[...text].slice(0, LINE_MAX).join("")}…` : text };
-  }
-  return null;
+  const text = replyLine(last.text);
+  return text === null ? null : { id: last.id, text };
 }
 
 interface Named { id: string; name: string }

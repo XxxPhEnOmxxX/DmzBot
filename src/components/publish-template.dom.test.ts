@@ -40,6 +40,8 @@ vi.mock("./Avatar", () => ({ BotAvatar: () => null, MascotAvatar: () => null }))
 const { ChatMoreMenu } = await import("./ChatMoreMenu");
 const { BotContextMenu } = await import("./SidebarBotMenu");
 const { PublishTemplateHost } = await import("./publish-template");
+// Loaded on its first use, which on a busy machine takes longer than waitFor waits.
+await (await import("./lazy-screens")).ShareTemplateDialog.preload();
 
 const bot: Bot = {
   id: "scout", threadId: "thread-scout", name: "Scout", title: "", description: "", soul: "",

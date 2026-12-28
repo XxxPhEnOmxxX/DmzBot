@@ -1,0 +1,27 @@
+// The groups a channel is in, as the Studio shows them (2026-12-27-96). Security invariant: how each stands and what was
+// decided, never what was written there; its name is written by someone outside, and goes as one short line.
+import type { MessengerGroupView } from "../../shared/messengers.ts";
+import type { MessengerGroups } from "../identity/messenger-groups.ts";
+
+const NAME_MAX = 80;
+export const groupTitle = (name: string | null): string | null => (name ?? "").replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim().slice(0, NAME_MAX) || null;
+
+/** What the channels know of a group. */
+export interface FoundGroup extends Pick<MessengerGroupView, "readsAll" | "writes" | "waiting" | "lastAt"> { id: string; name: string | null }
+
+export interface GroupViewDeps {
+  groups: Pick<MessengerGroups, "group">;
+  found(channel: string): readonly FoundGroup[];
+  /** The name of a person, by their id. */
+  person(id: string): string | null;
+}
+
+export const groupViews = ({ groups, found, person }: GroupViewDeps) => (channel: string): MessengerGroupView[] => found(channel).flatMap(({ name, ...known }) => {
+  const group = groups.group(known.id);
+  if (!group) return [];
+  const { state, mode, bots, tools, responsible, initiativePausedAt, batch, revision } = group;
+  return [{
+    ...known, name: groupTitle(name), state, mode, bots, tools: tools.map(({ bot, connection, mark }) => ({ bot, connection, mark })),
+    responsible: responsible === null ? null : person(responsible), initiativePaused: initiativePausedAt !== null, batch, revision,
+  }];
+});

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { StudioLink, StudioView } from "../../../shared/studio";
 import { focusOf } from "./focus";
-import { drawnLinks, linksInUse } from "./lines";
+import { drawnLinks, drawnWork, handedNow, linksInUse, type Handed } from "./lines";
 import { buildTree } from "./tree";
 
 const link = (id: string, from: string, to: string, state = "active"): StudioLink => ({ id, from, to, kind: "agent", state, can: [] });
@@ -107,5 +107,44 @@ describe("the links in use", () => {
 
   it("leaves out one that is not in force", () => {
     for (const state of ["paused", "pending", "expired", "ended"]) expect(used([link("l1", "bot:recon", "bot:tests", state)], "bot:recon", "bot:tests")).toEqual([]);
+  });
+});
+
+describe("the work under way", () => {
+  const handed = (from: string, to: string, queued = false): Handed => ({ from, to, ...(queued && { queued }) });
+  const lines = (work: Handed[], drawn: ReadonlySet<string> = everything, links: StudioLink[] = []) =>
+    drawnWork(tree, drawn, work, drawnLinks(view(links), tree, drawn, "activity", null, linksInUse(tree, links, work))).lines;
+
+  it("is what the server says, the waiting apart from the running", () => {
+    expect(handedNow({ running: [{ sourceBotId: "a", targetBotId: "b", threadId: "t" }], queued: [{ sourceBotId: "b", targetBotId: "c" }] }))
+      .toEqual([{ from: "bot:a", to: "bot:b" }, { from: "bot:b", to: "bot:c", queued: true }]);
+  });
+
+  it("has a line with no link at all, inside one unit too", () => {
+    expect(lines([handed("bot:recon", "bot:orders")])).toEqual([{ from: RECON, to: `${PAY}/bot:orders`, count: 1, queued: false, both: false, ends: [["bot:recon", "bot:orders"]] }]);
+  });
+
+  it("is one between two closed units, with the count, and none inside a closed one", () => {
+    expect(lines([handed("bot:recon", "bot:tests"), handed("bot:orders", "bot:notes"), handed("bot:recon", "bot:orders")], closed(PAY, LAB))).toMatchObject([{ from: PAY, to: LAB, count: 2, both: false }]);
+  });
+
+  it("is running when any of it is, and goes both ways when it does", () => {
+    expect(lines([handed("bot:recon", "bot:tests", true), handed("bot:tests", "bot:recon")])).toMatchObject([{ count: 2, queued: false, both: true }]);
+    expect(lines([handed("bot:recon", "bot:tests", true)])).toMatchObject([{ queued: true }]);
+  });
+
+  it("leaves to the link in use the work that runs through it between the same two nodes", () => {
+    const own = link("l1", "bot:recon", "bot:tests"), units = link("l3", "unit:pay", "unit:lab");
+    expect(lines([handed("bot:recon", "bot:tests")], everything, [own])).toEqual([]);
+    expect(lines([handed("bot:recon", "bot:tests", true)], everything, [own]), "waiting, it uses no link yet").toHaveLength(1);
+    expect(lines([handed("bot:recon", "bot:tests")], everything, [units]), "the line of the units does not say which bots").toHaveLength(1);
+  });
+
+  it("says nothing of a bot that is not in the reading", () => {
+    expect(lines([handed("bot:recon", "bot:hidden"), handed("bot:hidden", "bot:tests")])).toEqual([]);
+  });
+
+  it("puts no link in use while it only waits", () => {
+    expect([...linksInUse(tree, [link("l1", "bot:recon", "bot:tests")], [handed("bot:recon", "bot:tests", true)])]).toEqual([]);
   });
 });
