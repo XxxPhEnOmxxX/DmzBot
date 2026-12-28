@@ -234,3 +234,12 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Demanda que mudou de bot** leva as execuções que já teve.
 - **Fora da conta:** o resumo de estado da linha (`line-state`), que é de um modelo auxiliar e de nenhuma execução.
 - **Achado no servidor real:** `pathSubject` (`bot-visibility.ts`) só deixava passar `demands` exato, e quem opera sem conversar com o bot recebia 404.
+
+### Correção depois do P8: a marca de leitura de fora vai com as palavras (2026-12-28)
+
+- **Defeito achado pela exec-81a e provado em servidor real:** a filha que o bot de recurso fechava voltava à original sem a marca do que ele tinha lido de fora. O bot que esperava agia sem pedir o sim.
+- **`wordsFrom`** (`demands/lifecycle.ts`) diz em que conversas foram escritas as palavras de uma demanda: as dela, as das filhas que voltaram e, na filha, as da original quando o que falta subiu. O despertar e o `read` da ferramenta herdam dali. A marca do mensageiro usa a mesma lista.
+- **`threadsOf` não mudou:** o despertar escolhe a conversa por ele.
+- **Filha cancelada ou aberta não marca a original:** nada dela foi dito ali.
+- **Cuidado com o motor falso:** a resposta da pessoa volta no texto do despertar, então o marcador dela casa também no turno do outro bot. O marcador desse turno vem antes no arquivo de chamadas.
+- **Outros caminhos, por leitura:** trabalho repassado marca nos dois sentidos; a resposta do quadro são palavras da própria pessoa; o cartão é lido por pessoas. Ficam dois casos: `heardIn` (`commands.ts`), quando um operador muda, de outra linha, uma demanda que ainda não teve conversa; e a transferência da 84, que troca a marca `line` por `messenger`.

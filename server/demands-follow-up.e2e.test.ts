@@ -2,7 +2,7 @@
 // resource bot, whose person's words bring the first bot back; and a question asked again leaves by the messenger, but
 // never to who asked there to be left alone.
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -46,7 +46,7 @@ function inside({ dumpPath }: IdentityServer) {
   return { demands, owe, noQuiet };
 }
 
-it("goes up to the resource bot when nobody answers, and comes back with the words of its person", async () => {
+it.each([["", false], [", and with what that bot read from outside: what the first one does next waits for a yes", true]] as const)("goes up to the resource bot when nobody answers, and comes back with the words of its person%s", async (_name, outside) => {
   const folder = mkdtempSync(join(tmpdir(), "dmz-demands-up-")), replies = join(folder, "replies.json"), calls = join(folder, "calls.json");
   writeFileSync(replies, JSON.stringify({ "HELLO": "Hi.", "could not go on": "WHAT-SHOULD-KIWI-DO", "brought back": "GOING-ON", "the menu": "Soup.", "the old price": "Told." }));
   const server = await startIdentityServer({ FAKE_CLAUDE_MARKER_REPLIES: replies, FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TOOL_CALLS_FILE: calls }, { features });
@@ -56,6 +56,7 @@ it("goes up to the resource bot when nobody answers, and comes back with the wor
     const ok = async (who: string, method: string, path: string, body?: unknown) => { const answer = await server.answer(method, path, who, {}, body); expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300); return answer.body as any; };
     const said = async (who: string, thread: string) => JSON.stringify(await ok(who, "GET", `/api/threads/${thread}/messages?limit=50`));
     const [kiwi, helper] = [(await ok(owner, "POST", "/api/bots", { name: "Kiwi", visibility: "everyone" })).bot, (await ok(owner, "POST", "/api/bots", { name: "Helper", visibility: "everyone" })).bot];
+    await ok(owner, "PATCH", `/api/bots/${kiwi.id}`, { approvalMode: "full" });
     const unit = (await ok(owner, "POST", "/api/org/units", { name: "Sales" })).unit.id as string;
     const ginaId = server.database((db) => String(db.prepare("SELECT id FROM people WHERE email = 'person1@example.test'").get()!.id));
     await ok(owner, "PUT", `/api/org/units/${unit}/people/${ginaId}`, { role: "responsible" });
@@ -91,9 +92,18 @@ it("goes up to the resource bot when nobody answers, and comes back with the wor
     await ok(gina, "POST", `/api/bots/${helper.id}/messages`, { text: "What is on the menu today?", threadId: thread, sendId: randomUUID() });
     await until(() => files.demands().find(({ title }) => title === "What is on the menu today?")).toMatchObject({ status: "done", owner: helper.id });
     expect([one(raised.id), one(original)], "she wrote of something else").toMatchObject([{ status: "waiting", owes: "person", asked: 1 }, { status: "stalled" }]);
-    writeFileSync(calls, JSON.stringify({ "Use the old price": [{ server: "agents", name: "demands", input: { action: "same", id: raised.id } }] }));
+    writeFileSync(calls, JSON.stringify({
+      // First: that turn has her words in it too.
+      "brought back": [{ server: "agents", name: "memory_log", input: { text: "The old price holds." } }],
+      "Use the old price": [...(outside ? [{ server: "data", name: "data_sql", input: { sql: "SELECT 1 AS one" } }] : []), { server: "agents", name: "demands", input: { action: "same", id: raised.id } }],
+    }));
     await ok(gina, "POST", `/api/bots/${helper.id}/messages`, { text: "Use the old price", threadId: thread, sendId: randomUUID() });
     await until(() => said(owner, first!.thread)).toContain("GOING-ON");
+    const kept = readdirSync(join(server.dumpPath, ".."), { recursive: true, encoding: "utf8" }).filter((path) => path.endsWith(".md") && path.includes(kiwi.id)).some((path) => readFileSync(join(server.dumpPath, "..", path), "utf8").includes("The old price holds."));
+    const asked = (await said(owner, first!.thread)).includes("Waiting for a yes: memory_log");
+    expect([asked, kept], "what the bot brought back does as much as it read").toEqual([outside, !outside]);
+    if (outside) await until(() => one(original)).toMatchObject({ status: "authorization", owes: "person" });
+    if (outside) return;
     await until(() => [one(raised.id).status, one(original).status]).toEqual(["done", "done"]);
     expect(files.demands().filter((demand) => demand.raised)).toHaveLength(1);
   } finally { await server.stop(); await removeTempDir(folder); }
