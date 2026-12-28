@@ -63,7 +63,7 @@ export function boardWorld() {
   const add = (at: keyof typeof lines | null, more: Partial<NewDemand> = {}) => {
     const of = at === null ? null : registry.line(lines[at])!, asked = of?.origin === "person" ? of.ref! : null;
     return life.demands.insert({
-      line: of?.id ?? null, owner: of?.bot ?? null, unit: at === null ? "g1" : null, requester: asked ? { kind: "person", ref: asked } : { kind: "channel", ref: of?.id ?? "c1" },
+      line: of?.id ?? null, owner: of?.bot ?? null, unit: at === null ? "g1" : null, requester: { kind: asked ? "person" : "channel", ref: asked ?? of?.id ?? "c1" },
       origin: { kind: asked ? "person" : "outside", source: asked ? "chat" : "webhook" }, rootLine: null, owes: "bot", person: asked, title: "Secret title", need: "Secret need", label: of?.label ?? "",
       status: at === null ? "unassigned" : "active", reason: null, urgent: false, dueAt: null, nextCheckAt: 90_000, asked: 0, askedAt: null, idleWakes: 0, quote: "Secret quote", evidence: "", ...more,
     }, { kind: "opened", at: clock.now, by: { kind: "server" } });
