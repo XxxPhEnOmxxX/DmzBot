@@ -191,14 +191,14 @@ it.each(["paused", "taken"] as const)("wakes nobody in a line that is %s, and do
 
 it("sends up what failed to the resource bot, and what its person says by a messenger comes back marked so", async () => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
-  const BEA = personKeyOf("bea"), messenger = new Set<string>(), started: { bot: string; thread: string; prompt: string; messenger: boolean }[] = [];
+  const BEA = personKeyOf("bea"), carried: [string, string][] = [], messenger = new Set<string>(), started: { bot: string; thread: string; prompt: string; messenger: boolean }[] = [];
   let fx: ReturnType<typeof world>;
   fx = world({
     raises: { bot: (id) => ({ name: id, unitId: "u-1" }), resourceOf: () => ({ bot: "helper", person: BEA }), seen: () => null, readOutside: () => false, language: () => undefined },
     actors: { turnActorOf: (thread) => (thread === "t-bea" ? BEA : ANA), automationOf: () => undefined },
     wakes: {
       store: { bot: (id: string) => ({ id, name: id }), taskByThread: () => ({}), groupByThread: () => undefined, createTask: () => null } as never, conversationOf: () => "t-bea", answers: () => false,
-      reaches: () => true, readsRoom: () => true, fromMessenger: (thread) => messenger.has(thread), handedByMessenger: () => false, inherit: () => {}, markOutside: () => {},
+      reaches: () => true, readsRoom: () => true, fromMessenger: (thread) => messenger.has(thread), handedByMessenger: () => false, inherit: (from, to) => { carried.push([from, to]); }, markOutside: () => {},
       held: () => false, busy: () => false, full: () => false, heldLine: () => null,
       startDirect: async (bot, { thread }, prompt, wake) => {
         const id = `w-${started.length}`;
@@ -224,6 +224,7 @@ it("sends up what failed to the resource bot, and what its person says by a mess
   await vi.advanceTimersByTimeAsync(60_000);
   expect(started[1]).toMatchObject({ bot: "kiwi", thread: "t-1", messenger: true });
   expect(started[1]!.prompt).toContain("Use the old price");
+  expect(carried, "what was read where those words were written goes with them, and what nobody quoted does not").toEqual([["t-bea", "t-1"]]);
   fx.host.stop();
 });
 
