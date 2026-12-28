@@ -49,8 +49,9 @@ export interface DemandClockDeps {
 
 export interface DemandClock { poke(): void; stop(): void }
 
-/** Security invariant: one turn acts for one person, and what came from outside shares none with what did not. */
-const whose = ({ person, origin }: Demand): string => JSON.stringify([person, origin.kind, origin.kind === "person" ? "" : origin.source, origin.kind === "routine" ? origin.ref ?? "" : ""]);
+/** Security invariant: one turn acts for one person, and what came from outside shares none with what did not. A run that
+ * has a conversation of its own goes on in it alone. */
+const whose = ({ person, origin, run }: Demand): string => JSON.stringify([person, run?.thread ?? "", origin.kind, origin.kind === "person" ? "" : origin.source, origin.kind === "routine" ? origin.ref ?? "" : ""]);
 
 const least = (values: readonly (number | null)[]): number | null => values.reduce<number | null>((min, value) => (value === null ? min : min === null ? value : Math.min(min, value)), null);
 

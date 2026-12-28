@@ -16,6 +16,8 @@ export interface EventChannelThreadsDeps {
   store: Pick<Store, "bot" | "tasks" | "taskByThread" | "createTask" | "setTaskClosedBy">;
   /** Someone took this conversation over: its work ending does not end it, since they still answer in it. */
   kept?(threadId: string): boolean;
+  /** The flow ended the subject of this conversation, by an event of this type. */
+  subjectClosed?(threadId: string, event: string): void;
   now?(): number;
 }
 
@@ -25,7 +27,7 @@ const keyOf = (batch: string) => `event-channel:${batch}`;
 /** A title is cut at 80 characters (task-record.ts), and what follows the name tells one conversation from another. */
 const NAME_MAX = 54;
 
-export function createEventChannelThreads({ channels, store, lines, kept = () => false, now = Date.now }: EventChannelThreadsDeps) {
+export function createEventChannelThreads({ channels, store, lines, kept = () => false, subjectClosed, now = Date.now }: EventChannelThreadsDeps) {
   const { conversations } = channels;
   const listeners: ((thread: string) => void)[] = [];
 
@@ -33,9 +35,10 @@ export function createEventChannelThreads({ channels, store, lines, kept = () =>
   function settle(): void {
     const registry = lines.registry();
     if (!registry) return;
-    for (const { thread, bot } of conversations.ended()) {
+    for (const { thread, bot, event } of conversations.ended()) {
       const owner = store.bot(bot), task = store.taskByThread(bot, thread);
       if (owner && task && !task.closedBy) store.setTaskClosedBy(bot, thread, { botId: owner.id, name: owner.name, at: now() });
+      if (event !== undefined) subjectClosed?.(thread, event);
       registry.endSession(thread, "done");
       conversations.settled(thread);
       for (const tell of listeners) tell(thread);

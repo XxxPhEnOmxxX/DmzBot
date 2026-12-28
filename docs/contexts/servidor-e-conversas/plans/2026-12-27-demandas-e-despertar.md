@@ -1,6 +1,6 @@
 # Plano — Demanda com ciclo de vida, despertar pelo servidor e quadros (2026-12-27-81)
 
-**Aprovado pelo Chefe em 2026-12-27, por delegação do usuário** ([decisão](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md)). A U1 da spec foi decidida no mesmo dia, depois da resposta do usuário, e nenhum passo fica bloqueado por ela. P1 a P8 e P10 a P15 estão liberados, conforme as dependências entre os passos, da 82 e da 85. O P9 não depende do P6, mas ainda não foi liberado.
+**Aprovado pelo Chefe em 2026-12-27, por delegação do usuário** ([decisão](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md)). A U1 da spec foi decidida no mesmo dia, depois da resposta do usuário, e nenhum passo fica bloqueado por ela. Todos os passos estão liberados, conforme as dependências entre eles, da 82 e da 85. O P9 foi liberado pelo Chefe em 2026-12-28: esperava o corte nas automações criadas ou alteradas pelo mensageiro, que entrou no #892 e foi provado regra a regra no #912.
 
 Mudança [2026-12-27-81](../../../changes/registro/2026-12-27-81.md). Spec: [2026-12-27-demandas-e-despertar](../specs/2026-12-27-demandas-e-despertar.md). ADR: [0036](../../../architecture/decisions/0036-demanda-retomada-pelo-servidor.md), aceita. Segue as decisões U1 a U5 da spec; o fim deste plano diz quais passos mudam se uma delas for revista.
 

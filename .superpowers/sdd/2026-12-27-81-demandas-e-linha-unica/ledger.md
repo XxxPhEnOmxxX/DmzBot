@@ -13,14 +13,7 @@
 | P6 | feito | a mesma |
 | P10, depois P8 | próximos, nessa ordem (Chefe, 2026-12-28) | |
 | P11 a P15 | liberados em 2026-12-27, com a U1 decidida; esperam os passos de que dependem | |
-| P9 | sem liberação do Chefe; nada no plano o segura (ver abaixo) | |
-
-### O que segura o P9
-
-Só a liberação. O registro da mudança (2026-12-27) e o cabeçalho do plano dizem que ele "ainda não foi liberado", sem escrever o motivo.
-
-- **Dependências do plano:** o P5, na `main` (#883), e os contratos do P2 a P5 da 82 (`lineFor`, `lineOfThread`, `openSession`, `endSession`, `closeState`), já usados pelo P3 e pelo P5. Não depende do P6.
-- **Cuidados ao liberar, que não são bloqueio:** mexe em `server/routines.ts` e em `server/host/event-channel-wake.ts`, também tocados pela 84 (#892); e a execução de automação com texto não confirmado tem de continuar cortada na demanda que ela abrir.
+| P9 | liberado pelo Chefe em 2026-12-28; em execução pela exec-81b, depois o P8 | |
 
 ## Decisões de execução
 
@@ -140,3 +133,16 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Segunda conferência da mesma chamada:** aplicativos e e-mail perguntam duas vezes, a segunda logo antes de sair. O campo `again` faz a segunda reconhecer o sim já usado naquele turno, só para demandas. No e-mail, o pedido passou a levar a mensagem inteira, para o sim de uma não servir a outra; isso vale também para automações.
 - **Achado fora do escopo:** numa automação com `outside: "wait"`, o sim é gasto na primeira conferência e a segunda volta a esperar, então a chamada aprovada não sai. É anterior ao P6 (confirmado em `host/mandate.ts` com teste descartável); avisado ao Chefe.
 - **Fica para o P10:** as rotas e telas que chamam `demandsHost.authorize`, e a auditoria. Até lá, nada na tela responde a pendência de uma demanda; com a chave desligada, nenhuma nasce.
+
+### P9 (exec-81b, 2026-12-28)
+
+- **A conversa da execução é a sessão, na linha da pessoa autora.** Não se cria linha própria para a rotina: mudaria a memória e as permissões. A sessão encerra só no registro das linhas; a conversa e o registro da execução ficam como eram.
+- **`Demand.run`** (opcional, no json, sem versão nova do banco): `id` da execução, ou do aviso no canal; `thread`, só quando a conversa foi aberta para ela; `unconfirmed`, que mantém o corte da 84 mesmo que a execução saia do histórico ou a automação seja confirmada depois. É interno: nenhuma leitura o mostra.
+- **Conversa que não é só da execução não encerra:** a mesma conversa em todas, a dos resultados, a de uma espera e a sala.
+- **Quem encerrou a execução se lê dela, não do turno.** A fila grava o estado antes de parar o turno. Prazo, limite e substituição são do servidor e não cancelam a demanda. Parada da pessoa cancela, e pausar ou apagar a rotina enquanto ela espera conta como parada, como já era. A causa no coordenador não mudou, para nada mudar com a chave desligada.
+- **A resposta da pessoa** escrita na conversa continua a demanda da rotina, quando é ela quem deve o passo.
+- **Mesma execução tentada de novo continua a demanda; a seguinte abre outra**, também na conversa compartilhada. Aviso relançado é o mesmo aviso, com outra execução.
+- **Execução que espera a autorização do responsável** deixa a demanda aguardando autorização. Antes fecharia com o fim do turno.
+- **Título** é o nome da automação, nunca o texto dela, que pode trazer conteúdo de evento. **Rótulo** só o da configuração do canal; rotina fica sem.
+- **Fim do assunto:** só o evento que o fluxo manda fechar fecha as demandas, com o tipo do evento como evidência. Vencer por falta de movimento, apagar o canal e passar a outro bot não fecham. O tipo fica na coluna nova `ended_by` de `conversations`, gravada junto com o fim, para uma parada no meio não o perder.
+- **O relógio** não junta num turno execuções que têm conversa própria.
