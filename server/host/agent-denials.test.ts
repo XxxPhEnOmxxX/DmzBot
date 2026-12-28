@@ -210,3 +210,22 @@ it("tells who answers for a bot, once for each demand, that nobody was behind it
   for (const demand of ["d1", "d1", "d2"]) open().alone(ANA, { botId: "b1", demand });
   expect(sent).toEqual([1, 2].map(() => ({ to: ANA, text: expect.stringMatching(/^Scout was woken for work with no person behind it/) })));
 });
+
+it("tells whoever answers for an automation once for each demand it was woken for, and not at each wake", () => {
+  const demands = new Map<string, string[] | undefined>(), { denials, told, runs } = setup({ demandsOf: ({ generation }) => demands.get(generation ?? "") });
+  const refuse = (generation: string, of: string[] | undefined) => {
+    demands.set(generation, of);
+    denials.refused(turn(generation), { subject: routine.subject, responsible: ANA }, "native", "Bash");
+    denials.flush(turn(generation));
+    return told.splice(0).length;
+  };
+  expect([refuse("w1", ["d1"]), refuse("w2", ["d1"]), refuse("w3", ["d1", "d2"]), refuse("w4", ["d2"])]).toEqual([1, 0, 1, 0]);
+  expect([refuse("w5", []), refuse("w6", [])], "woken for one that is gone: once for the automation").toEqual([1, 0]);
+  expect([refuse("c1", undefined), refuse("c2", undefined)], "a turn nobody woke, as ever").toEqual([1, 1]);
+  runs.set("w7", {});
+  demands.set("w7", ["d3"]);
+  denials.deny(turn("w7"), "publish.create", "actor-lacks", "POST pages/publish");
+  denials.flush(turn("w7"));
+  expect(told.splice(0)).toHaveLength(1);
+  expect(refuse("w8", ["d3"]), "a permission it lacks counts too").toBe(0);
+});

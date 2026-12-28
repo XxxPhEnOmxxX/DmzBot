@@ -140,7 +140,10 @@ describe("resources, tools left out and pauses from the screen", () => {
     expect((await tool("notas"))?.origin.kind).toBe("blocked");
     expect((await tool("planilha"))?.origin.kind).toBe("inherited");
     expect((await ok(owner, "GET", "/api/resource-grants")).grants["mcp:notas"].groups).toContain(pay);
-    await apply(rui, { ...block, blocked: false });
+    // Who edits the bot takes it out; giving it back takes managing connections.
+    const back = [{ ...block, blocked: false }], { mark } = await ok(rui, "POST", "/api/studio/preview", { operations: back });
+    expect(await call(rui, "POST", "/api/studio/apply", { operations: back, mark })).toMatchObject({ status: 403, body: { code: "denied" } });
+    await apply(owner, { ...block, blocked: false });
     expect((await tool("notas"))?.origin.kind).toBe("inherited");
     const rows = (await ok(owner, "GET", "/api/admin-activity")).entries as { action: string; changed?: string[] }[];
     expect(rows.filter((row) => row.action === "bot.update" && row.changed?.includes("mcpServers"))).toHaveLength(2);
@@ -160,7 +163,10 @@ describe("resources, tools left out and pauses from the screen", () => {
     await server.restart();
     expect((await levels()).connectorScopes, "a restart gives nothing back").toEqual(left);
     expect(await call(rui, "POST", "/api/studio/apply", { operations: [{ ...block, blocked: false }] })).toMatchObject({ status: 409, body: { code: "confirm", preview: { confirm: true } } });
-    await apply(rui, { ...block, blocked: false });
+    // Who edits the bot takes it out; giving it back takes managing connections.
+    const back = [{ ...block, blocked: false }], { mark } = await ok(rui, "POST", "/api/studio/preview", { operations: back });
+    expect(await call(rui, "POST", "/api/studio/apply", { operations: back, mark })).toMatchObject({ status: 403, body: { code: "denied" } });
+    await apply(owner, { ...block, blocked: false });
     expect((await levels()).connectorScopes, "nothing stays remembered of an app that is on").toEqual({ apps: { email: "write" } });
     const rows = (await ok(owner, "GET", "/api/admin-activity")).entries as { action: string; changed?: string[] }[];
     // Set once by its route, then blocked and unblocked here.

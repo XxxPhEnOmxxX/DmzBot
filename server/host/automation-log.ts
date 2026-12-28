@@ -44,6 +44,15 @@ export function createAutomationLog({ file, max = KEPT }: { file: string; max?: 
     // none yet, or unreadable: an empty log
   }
   const save = () => writeFileAtomic(file, JSON.stringify({ v: 1, events, told }), { mode: 0o600 });
+  /** The same as claimNotice, of several at once: true when one of them is new. */
+  function claimAny(keys: readonly string[]): boolean {
+    const fresh = keys.filter((key) => !told.includes(key));
+    if (fresh.length === 0) return false;
+    told = [...told, ...fresh].slice(-max);
+    save();
+    return true;
+  }
+
   return {
     record(event: WorkEvent): void {
       const clean = eventSchema.parse(event);
@@ -56,12 +65,14 @@ export function createAutomationLog({ file, max = KEPT }: { file: string; max?: 
     events: (): readonly WorkLine[] => events,
     /** True the first time it is asked about a run, across restarts: its responsible is told once. */
     claimNotice(runId: string): boolean {
-      if (told.includes(runId)) return false;
-      told = [...told, runId].slice(-max);
-      save();
-      return true;
+      return claimAny([runId]);
     },
+    claimAny,
   };
 }
+
+/** What a notice about a turn DmzBot woke is once for: each demand it was woken for or, with none left, the automation. */
+export const wokenKeys = (demands: readonly string[], subject: { kind: string; id: string } | undefined): string[] =>
+  demands.length ? demands.map((id) => `demand:${id}`) : subject ? [`${subject.kind}:${subject.id}`] : [];
 
 export type AutomationLog = ReturnType<typeof createAutomationLog>;

@@ -35,7 +35,7 @@ const deps = (): MessengerPersonDeps => ({
   files: async ({ messages }) => { events.push("files"); return new Map([...taken].filter(([key]) => messages.some((one) => one.key === key))); },
   still: () => still,
   drop: (_conversation, keys) => { dropped.push(...keys); },
-  nameOf: (bot) => (bot === "old" ? "Sales" : null), result: (by, _bot, text) => `{${by}: ${text}}`,
+  nameOf: (bot) => (bot === "old" ? "Sales" : null), result: (by, _bot, text, failed) => `{${by}: ${failed ? "failed" : text}}`,
 });
 const make = () => createMessengerPerson(deps());
 const refusal = (status: number, more: object = {}) => () => { throw Object.assign(new Error("no"), { status, ...more }); };
@@ -118,6 +118,12 @@ describe("what comes from the bot that had the conversation", () => {
     expect(sends.map(({ text }) => text)).toEqual(["<<How much does it weigh?>>", "{old: 40 kg.}"]);
     expect(sends[0]!.app!.context).toContain("Sales");
     expect(sends[1]!.app).toBeUndefined();
+  });
+
+  it("tells whoever has the conversation that the work failed, though there is nothing else to say", async () => {
+    contact = () => ({ threadId: "talk", trigger: { kind: "routine" }, framed: (text) => `<<${text}>>` });
+    await person.deliver(item([message(undefined, { passed: { what: "result", by: "old", text: "", failed: true } })], { who: { contact: "k1" } }));
+    expect(sends.map(({ text }) => text)).toEqual(["{old: failed}"]);
   });
 
   it("finished for a contact is not told to the person they are by now", async () => {

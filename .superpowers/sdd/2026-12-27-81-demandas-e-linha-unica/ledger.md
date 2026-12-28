@@ -294,7 +294,8 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Um adaptador, `server/host/come-backs.ts`, decide entre a demanda e o caminho antigo.** `check-backs.ts` e `waits.ts` seguem como eram. Com a chave desligada, ou num turno sem linha, tudo vai pelo caminho antigo; os testes antigos dos três passam sem alteração.
 - **`check_back` grava a próxima verificação da demanda do turno.** Se ela já espera algo (outro retorno, uma espera, a pessoa), ou se o turno responde a várias, nasce uma demanda própria. Assim continuam valendo vários retornos por conversa.
 - **A linha na conversa, com Cancelar, continua**, com o id da demanda no lugar do id do retorno. Depois de um reinício, as linhas pendentes são achadas por consulta às mensagens salvas; não há arquivo novo. Cancelar encerra a demanda.
-- **Limites mantidos:** um minuto, 90 dias, 10 por conversa, 50 por bot e 10 seguidos sem ninguém escrever. Os seguidos contam também as esperas cumpridas. Nota e condição somam até 330 caracteres; acima disso há recusa clara, para não cortar em silêncio.
+- **Limites mantidos:** um minuto, 90 dias, 10 por conversa, 50 por bot e 10 seguidos sem ninguém escrever. Os seguidos contam também as esperas cumpridas.
+- **O texto inteiro vai com a demanda.** O `need` tem 400 caracteres porque é o “o que falta” que as telas mostram em cada linha. A primeira entrega recusava nota e condição (e rótulo e `follow_up` da espera) acima de 330 somados; o Chefe não aceitou, porque hoje passam. Agora, quando o texto não cabe no `need`, a demanda guarda tudo em `note` (até 3.200, o que as duas ferramentas aceitam), sem segredos. O despertar diz ao bot a nota inteira, as telas mostram só o começo, e a nota sai quando o `need` muda.
 - **`wait_until` deixa a demanda esperando o que é de fora** e a acorda ao cumprir ou ao vencer. Hoje a espera vencida só avisa na conversa; com a chave ligada, o bot também acorda para dizer o que faltou, como pede a spec. A verificação da própria demanda fica uma hora depois do prazo da espera, como garantia.
 - **Não passam pela demanda:** a espera pedida por trabalho que outro bot entregou e a continuação de uma espera antiga.
 - **Lembrete de 24 horas:** divergência entre a spec e o código, decidida pelo Chefe em 2026-12-28 e escrita na seção 4 da spec. `reminds` em `lifecycle.ts`.
@@ -308,6 +309,17 @@ Decisão do usuário, trazida pelo Chefe (“Todas recomendações”); condiç�
 - **Herança:** `Demand.automation`, gravado só na criação, por `cameFrom`. Medido em servidor real: demanda aberta em turno de rotina já herdava, pela origem; em turno de canal não herdava, e com a regra nova seria recusada mesmo com mandato livre. Trabalho repassado por canal ou rotina também segue o mandato.
 - **Agente de fora** não passa autoridade adiante, como antes.
 - **Aviso:** quem responde pelo grupo da demanda, ou do bot; sem grupo, o dono do bot. Não vai à pessoa do bot de recurso, se for outra. Uma vez por demanda, também depois de reinício.
-- **Sessão do líder:** não tem pessoa, então em acesso total os quatro pedidos que passavam agora são recusados. Tirar as ferramentas do motor (A) continua por fazer.
-- **Limite que já existia:** num trabalho repassado a partir de um canal, o bot não consegue abrir demanda (`missing`), porque aquela conversa não tem linha. Não mexido.
-- **Recusa de automação em turno acordado** avisa o responsável a cada turno, e não uma vez: turno acordado não tem execução. Já era assim nas demandas de rotina; agora vale também para as herdadas de canal.
+- **Sessão do líder:** não tem pessoa, então em acesso total os quatro pedidos que passavam agora são recusados. As ferramentas do motor saem na seção seguinte.
+- **Lacuna aberta:** num trabalho repassado a partir de um canal, o bot não consegue abrir demanda, porque aquela conversa não tem linha (`deps.ofThread` nulo em `create`). Ele recebe erro claro (404, “There is no such work here for who asks…”), não silêncio. Não corrigir por ora (Chefe, 2026-12-28).
+- **Recusa de automação em turno acordado** avisava o responsável a cada turno, porque turno acordado não tem execução. Corrigido na seção seguinte.
+
+## Sessão do líder sem as ferramentas do motor (2026-12-28)
+
+A outra decisão do usuário; com a anterior, condição para ligar `features.singleLine`.
+
+- **O corte** (`host/lead-turn.ts`): `files`, `web` e `subagents` se somam ao que o bot já tinha desligado, e o escopo do turno fica só com `native:*` e `mcp:agents:*`, sem passar do que o bot já tinha. Apps conectados e servidores MCP nem são montados. É corte, não trava: quem recusa é o mandato.
+- **Só o tipo** onde `leavesOut` não garante os três (Codex até a prova real, os outros motores, provedores por API) e quando o Claude carrega os servidores da própria máquina, que o escopo não filtra.
+- **Troca de motor:** as palavras são escritas antes de o turno começar, e um motor de reserva pode assumir. Nesse caso o turno não começa (`assertCut`), e a regra do grupo entrega a demanda na conferência seguinte. O turno que só leva o tipo segue.
+- **Se quem opera o bot escrever na sessão do líder** depois de trocar o motor, o turno corre: é pessoa autorizada a ler aquela conversa, e o pedido é dela.
+- **Aviso de recusa em turno acordado:** uma vez por demanda; sem demanda viva, uma vez por automação. A recusa ao pedir a outro bot segue a mesma regra, por motivo. Vale também depois de reinício.
+- **Medido em servidor real, nos três níveis:** o turno do líder vai sem as seis ferramentas conferidas e só com o servidor `agents`; numa conversa comum, o mesmo bot segue com elas e com o servidor próprio.

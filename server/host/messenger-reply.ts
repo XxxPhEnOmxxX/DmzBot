@@ -5,6 +5,7 @@ import { basename } from "node:path";
 import { failedTurnCause } from "../../shared/failed-turn.ts";
 import { lastNonReceipt } from "../../src/lib/receipts.ts";
 import { alreadyAnswered, messengerKeyOf } from "../messenger-lines.ts";
+import type { HandoffView } from "../coordinator.ts";
 import type { OutFile } from "../messengers/convert.ts";
 import type { OutItem } from "../messengers/outbox.ts";
 import type { Message, Store } from "../store.ts";
@@ -26,8 +27,10 @@ export interface MessengerReplyDeps {
   contact(threadId: string): boolean;
   /** The bot that has the conversation. */
   ownerOf(conversation: string): string | null;
-  /** What this bot finished for a contact that another has now. `key`: of the message it goes back to. */
-  finished(conversation: string, key: string, botId: string, text: string): void;
+  /** What this bot finished for a contact that another has now. `key`: of the message it goes back to. `failed`: some or all of it did not get done. */
+  finished(conversation: string, key: string, botId: string, text: string, failed: boolean): void;
+  /** Whether some of what the turn now ending there had handed on did not get done. */
+  undone(botId: string, threadId: string): boolean;
   /** Whether this line was handed to the way out before. */
   alreadyOut(threadId: string, messageId: string): boolean;
   /** Whether the bot said anything there from then on (messengers/trace.ts). */
@@ -38,7 +41,12 @@ export interface MessengerReplyDeps {
   say(conversation: string, botId: string, what: "failed" | "stopped" | "waits", answering: string | null): void;
 }
 
+const REMEMBERED = 1_000;
 const KINDS = { image: "image", file: "document", audio: "audio" } as const;
+
+/** Whether some of the work a turn handed on, oldest first, did not get done, nor by the same bot when asked again. */
+export const undoneAmong = (work: readonly Pick<HandoffView, "botId" | "status" | "reply">[]): boolean => work.some(({ botId, status, reply }, at) =>
+  reply !== "none" && (status === "failed" || status === "cancelled") && !work.slice(at + 1).some((later) => later.botId === botId && later.status === "completed"));
 
 export function createMessengerReply(deps: MessengerReplyDeps) {
   /** Security invariant: a line only names the conversation it came by. Whether that one is still the person's, and the
@@ -56,6 +64,18 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
     const found = deps.file(file.path);
     return found ? [{ ...found, kind: KINDS[file.kind], name: ("name" in file ? file.name : undefined) ?? basename(file.path), mime: file.mime }] : [];
   });
+
+  // Whose work ended with nothing done, told once: a turn cut short and the request it belonged to both end.
+  const lost = new Set<string>();
+  /** The bot answered them before it passed them on, so what ends now is the work it had handed on. */
+  const passedOn = (from: NonNullable<ReturnType<typeof asked>>, botId: string) => from.person === undefined && from.answering === null && deps.ownerOf(from.conversation) !== botId;
+  function sayLost(from: NonNullable<ReturnType<typeof asked>>, botId: string): void {
+    const id = `${botId}/${from.key}`;
+    if (lost.has(id)) return;
+    deps.finished(from.conversation, from.key, botId, "", true);
+    lost.add(id);
+    if (lost.size > REMEMBERED) lost.delete(lost.values().next().value!);
+  }
 
   const hand = {
     /** The voice note made of an answer, ready after it left: it goes where the answer went. */
@@ -77,9 +97,10 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
       if (ending || stoppedByPerson) {
         // It goes on by itself, or gave way to a newer message, whose turn answers.
         const goesOn = ending?.stop?.handoffPath !== undefined || (ending?.interrupted === true && failedTurnCause(lastNonReceipt(path)?.tool?.name ?? "") === null);
-        if (stoppedByPerson) deps.say(from.conversation, bot.id, "stopped", from.answering);
-        else if (!internal && !goesOn) {
-          const say = (how: "again" | "waits" | null) => { if (how !== "again") deps.say(from.conversation, bot.id, how ?? "failed", from.answering); };
+        const end = (what: "failed" | "stopped" | "waits") => { if (passedOn(from, bot.id)) sayLost(from, bot.id); else deps.say(from.conversation, bot.id, what, from.answering); };
+        if (stoppedByPerson) end("stopped");
+        else if (!goesOn && (!internal || passedOn(from, bot.id))) {
+          const say = (how: "again" | "waits" | null) => { if (how !== "again") end(how ?? "failed"); };
           if (carriesOn) void carriesOn.catch(() => null).then(say).catch((error: unknown) => console.error(`messengers: a notice was not handed over (${error instanceof Error ? error.name : "unknown"})`));
           else say(null);
         }
@@ -89,9 +110,8 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
       const text = path[final]?.text?.trim() ? path[final]!.text! : undefined, files = filesOf(lines), message = (path[final] ?? lines.at(-1))?.id;
       if (message === undefined || (text === undefined && !files.length) || deps.alreadyOut(threadId, message)) return;
       const { key, ...where } = from;
-      // It answered them before it passed them on, so this is what the work it had handed on came to.
-      if (where.person === undefined && where.answering === null && deps.ownerOf(where.conversation) !== bot.id) {
-        if (text !== undefined) deps.finished(where.conversation, key, bot.id, text);
+      if (passedOn(from, bot.id)) {
+        if (text !== undefined) deps.finished(where.conversation, key, bot.id, text, deps.undone(bot.id, threadId));
         return;
       }
       deps.enqueue({ ...where, purpose: "reply", bot: bot.id, ...(text === undefined ? {} : { text }), ...(files.length ? { files } : {}), from: { thread: threadId, message } });
@@ -99,6 +119,11 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
   };
   return {
     ...hand,
+    /** Work this conversation had handed on is over, with no turn there to read what came of it. */
+    workLost(bot: { id: string }, threadId: string): void {
+      const from = asked(threadId, deps.store.activePath(threadId));
+      if (from && from.person === undefined && deps.ownerOf(from.conversation) !== bot.id) sayLost(from, bot.id);
+    },
     /** The answer of the last turn that ended in this conversation, when the server stopped before handing it over. */
     takeUp(bot: { id: string }, threadId: string): void {
       const path = deps.store.activePath(threadId), at = path.findLastIndex((line) => line.role === "bot" && line.kind === "text" && line.turnTerminal === true), final = path[at];

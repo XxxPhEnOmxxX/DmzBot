@@ -122,7 +122,7 @@ describe.each([1, 2, 3, 4, 5])("a database of the messengers of version %i", (fr
     CREATE TABLE refusals (channel TEXT PRIMARY KEY, why TEXT NOT NULL CHECK (why IN ('banned', 'signed-out', 'credentials'${from < 2 ? "" : ", 'in-use'"})), at INTEGER NOT NULL) STRICT;`;
   /** The two tables as they were while everyone in them had written. */
   const everyoneWrote = (db: DatabaseSync) => {
-    db.exec("PRAGMA foreign_keys = OFF; ALTER TABLE outbox DROP COLUMN answering; ALTER TABLE outbox DROP COLUMN matter;");
+    db.exec("PRAGMA foreign_keys = OFF; ALTER TABLE outbox DROP COLUMN answering; ALTER TABLE outbox DROP COLUMN matter; ALTER TABLE conversations DROP COLUMN passes; ALTER TABLE conversations DROP COLUMN passes_at;");
     for (const name of ["contacts", "conversations"]) {
       const made = db.prepare("SELECT sql FROM sqlite_master WHERE tbl_name = ? AND sql IS NOT NULL ORDER BY type = 'table' DESC").all(name).map(({ sql }) => String(sql).replace("last_at INTEGER,", "last_at INTEGER NOT NULL,"));
       db.exec(`CREATE TEMP TABLE was AS SELECT * FROM ${name}; DROP TABLE ${name}; ${made.join(";")}; INSERT INTO ${name} SELECT * FROM was; DROP TABLE was;`);
@@ -143,14 +143,14 @@ describe.each([1, 2, 3, 4, 5])("a database of the messengers of version %i", (fr
 
   it("is brought to this one with all it had, takes the new refusals, and is as one made today", () => {
     const { dir, had } = old(), { db } = open(dir);
-    const { blocks, outbox, ...rest } = all(db) as Record<string, Record<string, unknown>[]>;
-    expect({ ...rest, outbox: outbox!.map(({ answering, matter, ...row }) => { expect([answering, matter]).toEqual([null, null]); return row; }) }).toEqual({ ...had, blocks: undefined });
+    const { blocks, outbox, conversations, ...rest } = all(db) as Record<string, Record<string, unknown>[]>;
+    expect({ ...rest, outbox: outbox!.map(({ answering, matter, ...row }) => { expect([answering, matter]).toEqual([null, null]); return row; }), conversations: conversations!.map(({ passes, passes_at, ...row }) => { expect([passes, passes_at]).toEqual([0, null]); return row; }) }).toEqual({ ...had, blocks: undefined });
     expect(blocks, "what an admin said stays where it was").toEqual(had.blocks!.filter(({ why }: { why?: unknown }) => why === "admin"));
     const [asked] = db.prepare("SELECT scope, ref, at FROM stops").all();
     expect(asked, "who asked for no more is still not written to there").toEqual({ scope: "channel/ch_1", ref: blocks![0]!.ref, at: 5 });
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     expect(had.refusals).toEqual([{ channel: "ch_2", why: "banned", at: 7 }]);
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 6 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 7 });
     expect(db.prepare("SELECT channel, ref, conversation FROM group_ids").all(), "a group is found by the id it had").toEqual(db.prepare("SELECT channel, ref, id AS conversation FROM conversations WHERE kind = 'group'").all());
     expect(db.prepare("SELECT id, pending FROM conversations WHERE kind = 'group'").all()).toEqual([{ id: "g1", pending: 1 }]);
     db.exec("INSERT INTO refusals VALUES ('ch_3', 'in-use', 8), ('ch_4', 'unpaired', 9)");
@@ -166,6 +166,18 @@ describe.each([1, 2, 3, 4, 5])("a database of the messengers of version %i", (fr
     expect(all(db)).toEqual(had);
     db.close();
   });
+});
+
+it("a database of the messengers of version 6 gets the count of how often bots passed a conversation on, and keeps the rest", () => {
+  const dir = folder(), one = openMessengers(dir);
+  fill(one);
+  const rows = (db: DatabaseSync) => db.prepare("SELECT id, ref, owner FROM conversations ORDER BY id").all(), had = rows(one.db);
+  one.db.exec("ALTER TABLE conversations DROP COLUMN passes; ALTER TABLE conversations DROP COLUMN passes_at; PRAGMA user_version = 6");
+  one.close();
+  const { db } = open(dir), sql = (from: DatabaseSync) => from.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all();
+  expect(rows(db)).toEqual(had);
+  expect(db.prepare("SELECT DISTINCT passes, passes_at FROM conversations").all()).toEqual([{ passes: 0, passes_at: null }]);
+  expect(sql(db)).toEqual(sql(open(folder()).db));
 });
 
 describe("someone who never wrote", () => {
