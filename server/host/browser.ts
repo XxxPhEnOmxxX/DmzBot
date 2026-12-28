@@ -1,6 +1,7 @@
 // The bots' browser as the server hosts it: the engine's runtime and live view, which session a bot's browser is, and
 // the integration a turn mounts. browserEngine.engine picks agent-browser (the default) or the new Chrome engine; a
 // person's own Chrome (My Chrome) stays on agent-browser either way.
+import { hasBrowser } from "../connections.ts";
 import { previewBoxes } from "../bot-box/preview.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -448,7 +449,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
     usedBrowserSessions.set(session, spec);
     await prepareBrowserSessionState(status.binaryPath, session, { env: spec.env, persistent: profile !== "guest" && !attachesToChrome(spec.env), isCurrent: () => {
       const current = store.bot(botId);
-      return !!current && current.browser !== false && builtInBrowserEnabled(cfg)
+      return !!current && hasBrowser(current) && builtInBrowserEnabled(cfg)
         && currentBrowserSession(current.id, current.browserProfile, audience) === session
         && (!turn || activeInternalGenerationByThread.get(turn.threadId) === turn.generation);
     } });
@@ -552,7 +553,7 @@ export function createBrowserHost(deps: BrowserHostDeps) {
   /** The browser a thread's bot would start; a temporary one has no session until its first call. My Chrome is the person's own. */
   function threadBrowser(threadId: string): { session: string | undefined; spec: Spec | undefined } | null {
     const bot = store.botByThread(threadId);
-    if (!bot || bot.browser === false || bot.computer === "off" || !builtInBrowserEnabled(cfg) || usesMyChrome(bot.browserProfile)) return null;
+    if (!bot || !hasBrowser(bot) || bot.computer === "off" || !builtInBrowserEnabled(cfg) || usesMyChrome(bot.browserProfile)) return null;
     const audience = browserAudience(threadId);
     const session = bot.browserProfile === "guest" ? temporaryBrowserSessions.get(bot.id + audienceBrowserSuffix(audience)) : currentBrowserSession(bot.id, bot.browserProfile, audience);
     return { session, spec: session === undefined ? undefined : usedBrowserSessions.get(session) };

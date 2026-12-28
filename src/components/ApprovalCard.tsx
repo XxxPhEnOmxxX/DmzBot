@@ -2,6 +2,7 @@ import { useContext, useState, type ReactNode } from "react";
 import { Check, Clock3, ShieldCheck, Undo2, X } from "lucide-react";
 import { api, ApiError, StoreContext, type Bot, type Message, type OptionCardData } from "@/state/store";
 import { shareLearnedSkillsMode } from "@/lib/feature-flags";
+import { namesLocale } from "@/lib/clock-time";
 import { cn } from "@/lib/cn";
 import { activeLocale, t, tFromServer } from "@/lib/i18n";
 import { OutsideSourcesNote, saidBySources } from "@/components/OutsideSourcesNote";
@@ -207,6 +208,11 @@ function plainWhen(schedule: RoutineRequestSchedule): string {
 export function appliedChange(card: OptionCardData, name: string): { line: string; canUndo: boolean; cancels?: boolean } | undefined {
   const setting = card.appSettingRequest;
   if (setting) return { line: t("approval.applied.appSetting", { name, title: `${setting.label}: ${approvalDetailText(card)}` }), canUndo: true };
+  const noted = card.commitment;
+  if (noted) {
+    const when = noted.due ? new Intl.DateTimeFormat(namesLocale(), { weekday: "short", day: "numeric", month: "short" }).format(new Date(`${noted.due}T12:00:00`)) : "";
+    return { line: when ? t("approval.applied.commitmentBy", { when, title: noted.what }) : t("approval.applied.commitment", { title: noted.what }), canUndo: true };
+  }
   const routine = card.routineRequest;
   if (routine) {
     const operation = routine.operation;
@@ -281,6 +287,7 @@ export function appliedChange(card: OptionCardData, name: string): { line: strin
 
 /** What Details shows under an applied change: for a teammate skills batch, each teammate's change. */
 export function appliedDetails(card: OptionCardData, name: string): string {
+  if (card.commitment) return `“${card.commitment.quote}”`;
   if (activeLocale() !== "en" && card.waitRequest) return t("approval.applied.waitFollowUp", { name, followUp: card.waitRequest.followUp ?? "" });
   return card.skillRequest?.teammates && card.skillRequest.preview ? card.skillRequest.preview : card.subtitle;
 }

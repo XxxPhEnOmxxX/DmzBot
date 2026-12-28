@@ -1,4 +1,5 @@
 // fill_login for one turn: filled by the server as one browser action, answered with a status in words, never a value.
+import { hasBrowser } from "../connections.ts";
 import { loginPageCheck } from "../../shared/logins.ts";
 import type { Surface } from "../../shared/wire.ts";
 import type { BotLogins } from "../bot-logins.ts";
@@ -54,7 +55,7 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
     const notHere = where ? `. On the screen of ${where} it cannot prove which site a box belongs to, so it never types one there` : "";
     const signIn = where ? `Call request_sign_in so the person signs in on ${where}.` : "Call request_sign_in instead.";
     if (!deps.browserSelectable(current)) {
-      const why = current.browser === false || current.computer === "off" || !deps.builtInBrowserOn()
+      const why = !hasBrowser(current) || current.computer === "off" || !deps.builtInBrowserOn()
         ? "the built-in browser is off for you here"
         : "your browser is not available here: it is not installed yet, or this AI model cannot use browser tools";
       return { ok: false, text: where ? `${onlyInBrowser()}${notHere}, and ${why}. ${signIn}` : `fill_login works in the built-in browser, and this conversation has none. ${signIn}` };
@@ -85,7 +86,7 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
     const email = typeof rawEmail === "string" && rawEmail.trim() ? rawEmail.trim().slice(0, 320) : undefined;
     if (place !== "browser") return elsewhere(bot, capability, place, email !== undefined, consent);
     const current = deps.current(bot, threadId);
-    if (current.browser === false || current.computer === "off" || !deps.builtInBrowserOn()) {
+    if (!hasBrowser(current) || current.computer === "off" || !deps.builtInBrowserOn()) {
       return { ok: false, text: "The built-in browser is off for you here, so fill_login has nothing to fill. Call request_sign_in instead." };
     }
     const browser = await deps.target(current, threadId);
@@ -129,7 +130,7 @@ export function createFillLoginTurn(deps: FillLoginTurnDeps) {
     const threadId = turn.threadId;
     if (deps.place(bot, threadId) !== "browser") return undefined;
     const current = deps.current(bot, threadId);
-    if (current.browser === false || current.computer === "off" || !deps.builtInBrowserOn()) return undefined;
+    if (!hasBrowser(current) || current.computer === "off" || !deps.builtInBrowserOn()) return undefined;
     const browser = await deps.target(current, threadId);
     if (!browser || !deps.claim(turn, `browser:${browser.session}`)) return undefined;
     const data = await deps.loginInput(browser.session, browser.spec, browser.env).engine(["get", "url"]);

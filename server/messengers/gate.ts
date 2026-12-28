@@ -1,11 +1,12 @@
 // Whether a message may leave, asked each time one is about to (spec, section 9). Security invariant: what was allowed
 // when it was written counts for nothing here, and in doubt it stays.
-import type { MessengerPermission } from "../../shared/messengers.ts";
+import type { MessengerPermission, StartWay } from "../../shared/messengers.ts";
 import type { MessengerChannel, MessengerLink, Messengers } from "../identity/messengers.ts";
 import { permissionGaps } from "./abilities.ts";
 import type { Blocks } from "./blocks.ts";
 import type { MessengerDb } from "./db.ts";
 import type { MessengerAbilities } from "./driver.ts";
+import { ruleOf } from "./start-rule.ts";
 
 /** Why something is said: an answer, a question of a bot's, a word of the server's own, or what a bot starts. */
 export type Purpose = "reply" | "question" | "notice" | "notify-user" | "to-contact" | "to-group";
@@ -14,6 +15,8 @@ export const answers = (purpose: Purpose): boolean => purpose === "reply" || pur
 
 export interface Leaving { conversation: string; purpose: Purpose; /** None: the server speaks. */ bot?: string; /** Whom it was written for; none: a contact, or a group. */ person?: string;
   /** When what it answers was received here (`received_at`); null or none: nobody there wrote for it to exist. */ answering?: number | null;
+  /** Of what a bot starts, how it came to. */
+  way?: StartWay;
   /** When it was written. */
   written?: number;
 }
@@ -77,6 +80,8 @@ export function createGate({ store: { db }, blocks, messengers, service, personO
         if (!link) return no("no-link");
         const permission = direct && purpose !== "to-group" ? PERMISSION[purpose] : "groups";
         if (!link.permissions.includes(permission) || permissionGaps(can)[permission] || place.pending === 1) return no("no-permission");
+        // What started with nobody knows whom behind does not leave.
+        if (direct && !answers(purpose) && !(leaving.way && ruleOf(link).ways.includes(leaving.way))) return no("no-permission");
         if (direct && answers(purpose) && person === undefined && !link.strangers) return no("no-permission");
       } else if (purpose !== "notice") return no("no-link");
       // The phone may have changed hands since this was written.

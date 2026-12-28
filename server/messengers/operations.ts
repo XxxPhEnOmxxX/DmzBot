@@ -5,19 +5,20 @@ import { z } from "zod";
 
 import { DEFAULT_IDLE_HOURS, idleHoursSchema } from "../../shared/idle-hours.ts";
 import { mandateSchema, type Mandate } from "../../shared/mandate.ts";
-import { MESSENGER_PERMISSIONS, type LinkTarget, type MessengerPermission, type PersonalPolicy, type Place } from "../../shared/messengers.ts";
+import { MESSENGER_PERMISSIONS, NO_STARTS, startRuleSchema, type LinkTarget, type MessengerPermission, type PersonalPolicy, type Place, type StartRule, type StartWay } from "../../shared/messengers.ts";
 import { MessengerError, type MessengerChannel, type MessengerLink, type Messengers } from "../identity/messengers.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import type { FamilyOutcome, OperationFamily } from "../studio/apply.ts";
 import type { StoredOperation } from "../studio/changes.ts";
 import type { StudioViewer } from "../studio/structure.ts";
 import type { MessengerDb } from "./db.ts";
+import { ruleOf, starts, widens } from "./start-rule.ts";
 
 const id = z.string().min(1).max(128);
 const name = z.string().max(400);
 const place = z.discriminatedUnion("at", [z.strictObject({ at: z.literal("company") }), z.strictObject({ at: z.literal("unit"), id }), z.strictObject({ at: z.literal("bot"), id })]);
 const target = z.union([z.strictObject({ bot: id }), z.strictObject({ own: z.literal(true) })]);
-const grants = { permissions: z.array(z.enum(MESSENGER_PERMISSIONS)).max(MESSENGER_PERMISSIONS.length).optional(), strangers: z.boolean().optional(), mandate: mandateSchema.nullable().optional(), idleHours: idleHoursSchema.nullable().optional() };
+const grants = { permissions: z.array(z.enum(MESSENGER_PERMISSIONS)).max(MESSENGER_PERMISSIONS.length).optional(), strangers: z.boolean().optional(), mandate: mandateSchema.nullable().optional(), start: startRuleSchema.nullable().optional(), idleHours: idleHoursSchema.nullable().optional() };
 const policy = z.union([z.enum(["allow", "forbid"]), z.strictObject({ only: z.array(z.string().max(64)).min(1).max(20) })]);
 /** The channel and the revision its author saw. */
 const seen = { channel: id, revision: z.number().int().positive() };
@@ -42,6 +43,7 @@ const MAY: Record<MessengerPermission, ServerLineKey> = {
   "reply-direct": "server.messengers.may.reply-direct", "start-user": "server.messengers.may.start-user", "write-contact": "server.messengers.may.write-contact",
   groups: "server.messengers.may.groups", media: "server.messengers.may.media", "manage-group": "server.messengers.may.manage-group",
 };
+const STARTS_BY: Record<Exclude<StartWay, "order">, ServerLineKey> = { automation: "server.messengers.start.automation", own: "server.messengers.start.own" };
 const MANDATE_CLASSES: readonly [Mandate["classes"][number], ServerLineKey][] = [
   ["send-pay", "server.messengers.mandate.pay"], ["write", "server.messengers.mandate.write"],
   ["delete", "server.messengers.mandate.delete"], ["grant-access", "server.messengers.mandate.grant-access"],
@@ -100,6 +102,11 @@ export function messengerFamily({ messengers, held, disconnect, transaction, per
       return `${say("server.messengers.mandate.may", { what: may.join(", ") || say("server.messengers.mandate.nothing") })} ${rest}`;
     };
 
+    const startWords = ({ ways, orders, perDay }: StartRule, where: { bot: string; channel: string }): string => {
+      const how = ways.map((way) => say(way !== "order" ? STARTS_BY[way] : orders === "users" ? "server.messengers.start.users" : "server.messengers.start.keepers"));
+      return how.length ? say("server.messengers.change.starts", { ...where, how: how.join("; "), count: perDay }) : say("server.messengers.change.startsNone", where);
+    };
+
     const channelAt = (channel: string): MessengerChannel => {
       const found = messengers.channel(channel);
       if (!found || !messengers.maySee(by, channel)) throw new MessengerError("missing");
@@ -113,19 +120,23 @@ export function messengerFamily({ messengers, held, disconnect, transaction, per
     const revisionOf = (channel: string) => messengers.channel(channel)!.revision;
 
     /** What a link gives now that it did not before, in words, and whether that waits for a yes. */
-    function widened(before: Pick<MessengerLink, "permissions" | "strangers" | "mandate" | "idleHours"> | null, after: MessengerLink, channel: MessengerChannel): Pick<Done, "lines" | "confirm"> & { shown: string[] } {
+    function widened(before: Pick<MessengerLink, "permissions" | "strangers" | "mandate" | "start" | "idleHours"> | null, after: MessengerLink, channel: MessengerChannel): Pick<Done, "lines" | "confirm"> & { shown: string[] } {
       const had = before?.permissions ?? ["reply-direct"], bot = botNamed(after.to), where = { bot, channel: channel.name };
       const more = after.permissions.filter((one) => !had.includes(one)), less = had.filter((one) => !after.permissions.includes(one));
       const opens = after.strangers && !before?.strangers, closes = Boolean(before?.strangers) && !after.strangers;
+      const ruled = before ? ruleOf(before) : NO_STARTS, rule = ruleOf(after);
+      // Security: the number is of every bot of the channel, so the risk to it is read before it grows.
+      const riskier = widens(ruled, rule) || (rule.ways.length > 0 && more.some((one) => starts([one])));
       const governs = after.strangers && (opens || !same(after.mandate, before?.mandate));
       return {
         lines: [
           ...(more.length ? [say("server.messengers.change.more", { ...where, what: mayWords(more) })] : []), ...(less.length ? [say("server.messengers.change.less", { ...where, what: mayWords(less) })] : []),
           ...(opens ? [say("server.messengers.change.opens", where)] : closes ? [say("server.messengers.change.closes", where)] : governs ? [say("server.messengers.change.mandate", where)] : []),
+          ...(starts(after.permissions) && !same(rule, ruled) ? [startWords(rule, where)] : []),
           ...(after.idleHours === (before?.idleHours ?? null) ? [] : [after.idleHours === "never" ? say("server.messengers.change.idleNever", where) : say("server.messengers.change.idle", { ...where, hours: after.idleHours ?? DEFAULT_IDLE_HOURS })]),
         ],
-        shown: governs && after.mandate ? [mandateWords(after.mandate)] : [],
-        confirm: more.length > 0 || governs,
+        shown: [...(governs && after.mandate ? [mandateWords(after.mandate)] : []), ...(riskier ? [say("server.messengers.start.risk")] : [])],
+        confirm: more.length > 0 || governs || riskier,
       };
     }
 
@@ -165,28 +176,28 @@ export function messengerFamily({ messengers, held, disconnect, transaction, per
         return { lines: [say("server.messengers.change.removed", { channel: before.name })], confirm: true, kept: [{ op: "remove_channel", channel, name: before.name }], undo: [], closed: [channel] };
       },
 
-      link_bot({ channel, revision, to, permissions, strangers, mandate, idleHours, default: first }) {
+      link_bot({ channel, revision, to, permissions, strangers, mandate, start, idleHours, default: first }) {
         const at = channelAt(channel), had = messengers.linksOf(channel);
         if (!seesTarget(to)) throw new MessengerError("target");
         const { id: link } = messengers.link(by, channel, revision, to);
-        if (permissions || strangers !== undefined || mandate !== undefined || idleHours !== undefined) messengers.changeLink(by, channel, revisionOf(channel), link, { permissions, strangers, mandate, idleHours });
+        if (permissions || strangers !== undefined || mandate !== undefined || start || idleHours !== undefined) messengers.changeLink(by, channel, revisionOf(channel), link, { permissions, strangers, mandate, start, idleHours });
         if (first) messengers.change(by, channel, revisionOf(channel), { default: link });
         const made = linkAt(channel, link), wide = widened(null, made, at), former = had.find((one) => one.default);
         const now = revisionOf(channel);
         return {
           ...wide, lines: [say("server.messengers.change.linked", { bot: botNamed(to), channel: at.name }), ...wide.lines, ...(first ? [say("server.messengers.change.default", { channel: at.name, bot: botNamed(to) })] : [])],
-          kept: [{ op: "link_bot", channel, link, to, permissions: made.permissions, strangers: made.strangers, ...(made.mandate ? { mandate: made.mandate } : {}), ...(made.idleHours === null ? {} : { idleHours: made.idleHours }) }],
+          kept: [{ op: "link_bot", channel, link, to, permissions: made.permissions, strangers: made.strangers, ...(made.mandate ? { mandate: made.mandate } : {}), ...(made.start ? { start: made.start } : {}), ...(made.idleHours === null ? {} : { idleHours: made.idleHours }) }],
           // The only link of a channel is its default, and a default goes only with an heir.
           undo: made.default && !former ? [] : [{ op: "unlink_bot", channel, revision: now, link, ...(made.default ? { heir: former!.id } : {}) }],
         };
       },
 
-      change_link({ channel, revision, link, permissions, strangers, mandate, idleHours }) {
+      change_link({ channel, revision, link, permissions, strangers, mandate, start, idleHours }) {
         const at = channelAt(channel), before = linkAt(channel, link);
-        const after = messengers.changeLink(by, channel, revision, link, { permissions, strangers, mandate, idleHours });
+        const after = messengers.changeLink(by, channel, revision, link, { permissions, strangers, mandate, start, idleHours });
         const now = revisionOf(channel);
         if (now === at.revision) return { lines: [], confirm: false, kept: [], undo: [] };
-        const given = (one: MessengerLink) => ({ permissions: one.permissions, strangers: one.strangers, mandate: one.mandate, idleHours: one.idleHours });
+        const given = (one: MessengerLink) => ({ permissions: one.permissions, strangers: one.strangers, mandate: one.mandate, start: one.start, idleHours: one.idleHours });
         return { ...widened(before, after, at), kept: [{ op: "change_link", channel, link, ...given(after) }], undo: [{ op: "change_link", channel, revision: now, link, ...given(before) }] };
       },
 
@@ -202,7 +213,7 @@ export function messengerFamily({ messengers, held, disconnect, transaction, per
             ...(count ? [say(count === 1 ? "server.messengers.change.conversations.one" : "server.messengers.change.conversations", { count })] : []),
           ],
           confirm: count > 0, kept: [{ op: "unlink_bot", channel, link, to }],
-          undo: [{ op: "link_bot", channel, revision: revisionOf(channel), to, permissions: before.permissions, strangers: before.strangers, ...(before.mandate ? { mandate: before.mandate } : {}), ...(before.idleHours === null ? {} : { idleHours: before.idleHours }), ...(before.default ? { default: true } : {}) }],
+          undo: [{ op: "link_bot", channel, revision: revisionOf(channel), to, permissions: before.permissions, strangers: before.strangers, ...(before.mandate ? { mandate: before.mandate } : {}), ...(before.start ? { start: before.start } : {}), ...(before.idleHours === null ? {} : { idleHours: before.idleHours }), ...(before.default ? { default: true } : {}) }],
         };
       },
 
