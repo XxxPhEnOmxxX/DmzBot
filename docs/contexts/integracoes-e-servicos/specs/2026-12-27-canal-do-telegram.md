@@ -1,6 +1,6 @@
 # Spec — Canais C2: Telegram (2026-12-27-94)
 
-**Aprovada pelo Chefe em 2026-12-27, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md); U2, U3 e U4 pendentes do usuário.**
+**Aprovada pelo Chefe em 2026-12-27, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md); U2, U3 e U4 respondidas pelo usuário em 2026-12-28.**
 
 Mudança [2026-12-27-94](../../../changes/registro/2026-12-27-94.md). ADR: [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md), sem mudança. Base: a [spec da 84](2026-12-27-nucleo-do-modulo-de-canais.md), cujo contrato esta conexão cumpre. Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I).
 
@@ -38,6 +38,14 @@ O contrato foi lido na `main` em `7f89d44860`. A exigência das marcas de nota d
 | U2 | Fazer a prova final com um bot real? É uso de serviço real. | Sim, com um bot criado pelo usuário só para teste, no ambiente funcional, com o token digitado por ele na web. Nenhum teste automático usa esse bot. |
 | U3 | Os termos do Telegram para desenvolvedores exigem que dado de usuário fique “sempre cifrado em repouso”, com a chave guardada à parte. O selo do módulo cobre o banco de canais; a conversa entregue ao bot é guardada como as conversas da web. Isso basta? | Conferir a proteção do disco do servidor antes de ligar canal com contato externo. Não verifiquei se o disco atual é cifrado. |
 | U4 | O Telegram deixa encaminhar escondendo o autor. Uma nota de voz passada assim deve chegar sem marca e contar como fala da pessoa. A decisão de 2026-12-27 citava só “aplicativo modificado”. Ela continua valendo? | Sim: a pessoa escolheu mandar aquilo como seu, como quem cola um texto. A prova real (U2) confirma o comportamento, que a documentação não descreve. |
+
+**Respostas do usuário, 2026-12-28, repassadas pelo Chefe.** A seis perguntas apresentadas juntas, ele respondeu: “Todas recomendações”. As três desta spec, como foram perguntadas:
+
+- **U2.** “Prova final do Telegram com um bot real de teste, com o token digitado por você? Recomendo sim, no fim da 94.” Fica liberada para o fim; o token é digitado por ele, na hora combinada pelo Chefe.
+- **U3.** “Conferir a cifra do disco antes de ligar canal com contato externo, pelos termos do Telegram? Recomendo sim.” Vira condição: antes de um canal real aceitar contato externo, confere-se a proteção do disco do servidor onde ele roda, e o resultado vai ao usuário.
+- **U4.** “Nota de voz encaminhada sem autor conta como fala da pessoa? Recomendo manter.” Mantida.
+
+A quarta que toca esta spec é a do convite: “Convite por link exige confirmação na web? […] Recomendo sim.” Está na seção 6.
 
 ## Objetivo e experiência
 
@@ -223,7 +231,7 @@ Os dois servem uma vez só. O código não carrega nome, e-mail nem id da pessoa
 - **Quem abre já está vinculado a outra pessoa.** Recebe “Este convite ou código não serve para esta conta”, e o convite continua valendo.
 - **Código de 6 dígitos.** Quem envia não fica vinculado: a web mostra o nome dele, e a pessoa recusa.
 
-**A decidir com a 84:** exigir também no convite a confirmação com o nome de quem abriu. Recomendo manter como está. A confirmação fecharia o caso do e-mail reenviado, mas obrigaria a pessoa a voltar à web, que é o passo que o convite existe para evitar. A regra é do núcleo e vale para todos os canais, então qualquer mudança entra pela 84.
+**Decidido pelo usuário em 2026-12-28:** o convite por link também exige confirmação na web (“Todas recomendações”). A regra é do núcleo, vale para todos os canais e entra pela 84. Enquanto ela não estiver na `main`, vale o que está descrito acima; quando entrar, esta seção passa a descrevê-la. A conexão do Telegram não muda: segue entregando o código do link em `startToken`.
 
 ### 7. Botões
 
@@ -291,7 +299,7 @@ O campo do token nunca volta preenchido.
 - **Conteúdo de fora.** Encaminhada, arquivo e mensagem de outro bot marcam a conversa como tendo lido de fora.
 - **Rede.** Um destino só, HTTPS, pelas travas fixas do servidor.
 - **Log.** Só tipo de erro, método e id do canal. Nunca texto, nome, id do Telegram ou endereço.
-- **Termos do Telegram.** Pedem cifra em repouso (U3), apagar dado a pedido, que “apagar contato” atende, e política de privacidade. Sem política própria, vale a padrão do Telegram; quem opera a instalação confere se ela serve.
+- **Termos do Telegram.** Pedem cifra em repouso (U3: conferir o disco antes de aceitar contato externo), apagar dado a pedido, que “apagar contato” atende, e política de privacidade. Sem política própria, vale a padrão do Telegram; quem opera a instalação confere se ela serve.
 
 ## Verificação e mudança
 
@@ -325,6 +333,6 @@ O campo do token nunca volta preenchido.
 | mensagem duplicada quando a resposta do Telegram se perde | uma repetição só, já decidida na 84; o Telegram não oferece chave |
 | códigos de erro mudarem | decisão pelo código, texto só para achar conversa inexistente e erro de formatação; o desconhecido vira `unsupported`, sem repetir |
 | o banco não grava e o canal para | é o certo, para não perder mensagem; o canal fica em `down` e o administrador é avisado depois de 10 minutos |
-| convite reenviado vincula a pessoa errada | aviso à convidada e desfazer; confirmação a decidir com a 84 |
+| convite reenviado vincula a pessoa errada | aviso à convidada e desfazer; confirmação na web, decidida em 2026-12-28, que entra pela 84 |
 | nome do bot mudar e o convite antigo quebrar | `getMe` a cada abertura; convites novos usam o nome atual |
 | pessoa bloquear o bot | `blocked` no envio seguinte, sem insistir |
