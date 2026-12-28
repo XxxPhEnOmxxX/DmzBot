@@ -361,6 +361,7 @@ export const USER_ERROR = {
   "serverError.vps.tooMuchMemory": "{server} has about {memory} GB of memory. Choose {memory} GB or less.",
   "serverError.automation.gone": "This automation was deleted, or you can't see it.",
   "serverError.automation.confirmAuthor": "Only its author can confirm this automation.",
+  "serverError.skill.changedSince": "This skill changed since you saw it, or reaches more bots now. Look at it again.",
   "serverError.automation.confirmChanged": "This automation changed since you opened it. Read it again, then confirm.",
   "serverError.automation.confirmVersion": "This request does not say which version was read.",
   "serverError.eventChannel.gone": "This channel was deleted, or you can't see it.",
