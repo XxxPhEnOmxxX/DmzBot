@@ -85,11 +85,11 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
       const conversation = conversationOf(jidDecode(creds.me!.lid)!.user, key.remoteJid, key.remoteJidAlt);
       return conversation === null || !key.id ? [] : [{ conversation, id: key.id, value: Buffer.from(JSON.stringify({ key, at: Number(at) * 1000, name: name ?? undefined, message: plainOf(message) })), ...(phone ? { phone } : {}) }];
     };
-    const describe = async (ciphertext: Uint8Array, opened: Uint8Array, from: string, auth: Parameters<typeof unsealed>[2]): Promise<Described | null> => {
+    const describe = async (ciphertext: Uint8Array, opened: Uint8Array, from: string, { keys: stored }: { keys: SignalKeyStore }): Promise<Described | null> => {
       const node = carriers.get(ciphertext);
       if (!node) return null;
       try {
-        const message = proto.Message.decode(unpadRandomMax16(opened)), { me } = auth.creds;
+        const message = proto.Message.decode(unpadRandomMax16(opened)), { me } = creds;
         const { key: given, messageTimestamp: at, pushName } = decodeMessageNode(node, me!.id, me!.lid ?? "").fullMessage;
         if (node.attrs.category === "peer") {
           // What the account's own devices tell each other is not a message, but for those its phone was asked for.
@@ -107,7 +107,7 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
         cleanMessage(cleaned, me!.id, me!.lid ?? "");
         const secretId = secret && getMessageSecretKeyId(cleaned.key, me!.id);
         return {
-          opened: entryOf(key, at, pushName, await unsealed(cleaned.key, message, auth) ?? message),
+          opened: entryOf(key, at, pushName, await unsealed(cleaned.key, message, { creds, keys: stored }) ?? message),
           // The library keeps it too, only later: killed in between, an edit of this message would not open.
           ...(secretId ? { parts: { "message-secret": { [secretId]: { secret: Buffer.from(secret), timestampS: Number(at) } } } } : {}),
         };
