@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { appSwitchPatch, botAppScope, withBotApp } from "./bot-app-access";
+import { accountsFor, appSwitchPatch, botAppScope } from "./bot-app-access";
 
 describe("what one bot may do with a connected app", () => {
   it("is everything while nobody has scoped the bot", () => {
@@ -27,66 +27,65 @@ describe("what one bot may do with a connected app", () => {
   });
 });
 
-describe("switching one app on or off for a bot", () => {
-  it("keeps the accounts its other apps are limited to, and drops those of the app switched off", () => {
-    const scopes = { apps: { gmail: "write" as const, slack: "read" as const }, accounts: { gmail: ["ca_1"], slack: ["ca_2"] } };
-    expect(withBotApp(scopes, [], "github", true)).toEqual({ apps: { gmail: "write", slack: "read", github: "write" }, accounts: scopes.accounts });
-    expect(withBotApp(scopes, [], "slack", false)).toEqual({ apps: { gmail: "write" }, accounts: { gmail: ["ca_1"] } });
-    expect(withBotApp({ apps: { gmail: "write" }, accounts: { gmail: ["ca_1"] } }, [], "gmail", false)).toEqual({ apps: {} });
+describe("the patch one app switch saves", () => {
+  const connected = ["gmail", "slack", "github"];
+  const scoped = { apps: { gmail: "read" as const, slack: "write" as const }, accounts: { gmail: ["ca_1"], slack: ["ca_2"] } };
+
+  it("keeps the other apps as they are, and what the one switched off had", () => {
+    expect(appSwitchPatch({ connectorScopes: scoped }, connected, "gmail", false)).toEqual({
+      connectorScopes: { apps: { slack: "write" }, accounts: { slack: ["ca_2"] }, off: { gmail: { level: "read", accounts: ["ca_1"] } } },
+    });
+    expect(scoped.apps.gmail).toBe("read");
   });
 
-  const connected = ["gmail", "slack", "github"];
+  it("gives the level and the accounts back, whatever else was switched meanwhile", () => {
+    let bot = { connectorScopes: scoped } as Parameters<typeof appSwitchPatch>[0];
+    for (const [slug, on] of [["gmail", false], ["slack", false], ["gmail", true], ["slack", true]] as const) bot = { ...bot, ...appSwitchPatch(bot, connected, slug, on) };
+    expect(bot.connectorScopes).toEqual(scoped);
+  });
 
-  it("turns every-app into a list of the others when the first app goes off", () => {
-    expect(withBotApp(undefined, connected, "github", false)).toEqual({ apps: { gmail: "write", slack: "write" } });
+  it("turns every-app into a list of the others when the first goes off, and back to writing when it returns", () => {
+    const off = appSwitchPatch({}, connected, "github", false);
+    expect(off).toEqual({ connectorScopes: { apps: { gmail: "write", slack: "write" }, off: { github: { level: "write" } } } });
+    expect(appSwitchPatch(off, connected, "github", true).connectorScopes!.apps.github).toBe("write");
+  });
+
+  it("starts an app the bot never had only reading, in the accounts picked", () => {
+    expect(appSwitchPatch({ connectorScopes: { apps: {} } }, connected, "gmail", true, ["ca_1"])).toEqual({ connectorScopes: { apps: { gmail: "read" }, accounts: { gmail: ["ca_1"] } } });
+    expect(appSwitchPatch({ composio: false }, connected, "gmail", true)).toEqual({ composio: true, connectorScopes: { apps: { gmail: "read" } } });
   });
 
   it("changes nothing when the switch already says so", () => {
-    expect(withBotApp(undefined, connected, "gmail", true)).toBeUndefined();
-    expect(withBotApp({ apps: { gmail: "write" } }, connected, "gmail", true)).toBeUndefined();
-    expect(withBotApp({ apps: { gmail: "write" } }, connected, "slack", false)).toBeUndefined();
+    expect(appSwitchPatch({}, connected, "gmail", true)).toEqual({});
+    expect(appSwitchPatch({ connectorScopes: scoped }, connected, "gmail", true)).toEqual({});
+    expect(appSwitchPatch({ connectorScopes: scoped }, connected, "github", false)).toEqual({});
   });
 
-  it("adds and removes one app on a scoped bot without touching the others", () => {
-    const scoped = { apps: { gmail: "read" as const } };
-    expect(withBotApp(scoped, connected, "slack", true)).toEqual({ apps: { gmail: "read", slack: "write" } });
-    expect(withBotApp({ apps: { gmail: "read", slack: "write" } }, connected, "slack", false)).toEqual({ apps: { gmail: "read" } });
-    expect(scoped).toEqual({ apps: { gmail: "read" } });
-  });
-
-  it("keeps a list a list: the last app off leaves an empty list, not every app", () => {
-    expect(withBotApp({ apps: { gmail: "write" } }, connected, "gmail", false)).toEqual({ apps: {} });
-  });
-
-  it("keeps a read-only app read-only when it is already on", () => {
-    expect(withBotApp({ apps: { gmail: "read" } }, connected, "gmail", true)).toBeUndefined();
+  it("gives tools only to the app its tool list left out, and leaves the listed ones writing", () => {
+    const bot = { connectorTools: { gmail: { tools: ["GMAIL_SEND_EMAIL"] } } };
+    expect(appSwitchPatch(bot, connected, "slack", true)).toEqual({
+      connectorScopes: { apps: { gmail: "write", slack: "read" } },
+      connectorTools: { gmail: { tools: ["GMAIL_SEND_EMAIL"] }, slack: { tools: "*" } },
+    });
+    expect(appSwitchPatch(bot, connected, "gmail", false)).toEqual({ connectorScopes: { apps: {}, off: { gmail: { level: "write" } } } });
+    expect(appSwitchPatch({ ...bot, connectorScopes: { apps: {} } }, connected, "gmail", true)).toEqual({ connectorScopes: { apps: { gmail: "read" } } });
   });
 });
 
-describe("the patch one app switch saves", () => {
-  const connected = ["gmail", "youtube"];
+describe("the accounts an app goes on in", () => {
+  const one = [{ id: "ca_1" }], two = [{ id: "ca_1" }, { id: "ca_2" }];
+  const had = (accounts?: string[]) => ({ connectorScopes: { apps: {}, off: { gmail: { level: "read" as const, ...(accounts ? { accounts } : {}) } } } });
 
-  it("gives the app every tool when the bot's tool list leaves it out", () => {
-    const bot = { connectorTools: { gmail: { tools: ["GMAIL_SEND_EMAIL"] } } };
-    expect(appSwitchPatch(bot, connected, "youtube", true)).toEqual({
-      connectorTools: { gmail: { tools: ["GMAIL_SEND_EMAIL"] }, youtube: { tools: "*" } },
-    });
+  it("are the only one there is, or asked, for an app the bot never had", () => {
+    expect(accountsFor({}, "gmail", one)).toEqual({ use: ["ca_1"] });
+    expect(accountsFor({}, "gmail", two)).toEqual({ ask: two });
+    expect(accountsFor({}, "gmail", [])).toEqual({});
   });
 
-  it("keeps the tools already chosen for the app", () => {
-    const bot = { connectorScopes: { apps: {} }, connectorTools: { youtube: { tools: ["YOUTUBE_UPLOAD_VIDEO"] } } };
-    expect(appSwitchPatch(bot, connected, "youtube", true)).toEqual({ connectorScopes: { apps: { youtube: "write" } } });
-  });
-
-  it("leaves the tool list alone when the switch goes off", () => {
-    const bot = { connectorTools: { youtube: { tools: "*" as const } } };
-    expect(appSwitchPatch(bot, connected, "youtube", false)).toEqual({ connectorScopes: { apps: { gmail: "write" } } });
-  });
-
-  it("turns the bot's apps on with only that app when they were off", () => {
-    expect(appSwitchPatch({ composio: false }, connected, "youtube", true)).toEqual({
-      composio: true,
-      connectorScopes: { apps: { youtube: "write" } },
-    });
+  it("are as they were for one it had, unless none of those is left", () => {
+    expect(accountsFor(had(["ca_1"]), "gmail", two)).toEqual({});
+    expect(accountsFor(had(), "gmail", two)).toEqual({});
+    expect(accountsFor(had(["ca_gone"]), "gmail", one)).toEqual({ ask: one });
+    expect(appSwitchPatch(had(["ca_gone"]), [], "gmail", true, ["ca_1"])).toEqual({ connectorScopes: { apps: { gmail: "read" }, accounts: { gmail: ["ca_1"] } } });
   });
 });

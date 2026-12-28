@@ -1,4 +1,4 @@
-import type { ConnectorScope, ConnectorScopes } from "../../shared/connector-scopes.ts";
+import { withAppOff, withAppOn, type AppAsItWas, type ConnectorScope, type ConnectorScopes } from "../../shared/connector-scopes.ts";
 import type { ConnectorToolGrant } from "../../shared/wire.ts";
 import { isConnectorToolsRecordShape } from "./connector-grants.ts";
 
@@ -19,45 +19,42 @@ export function botAppScope(bot: AccessBot, slug: string): ConnectorScope | null
   return bot.connectorScopes.apps[slug] ?? null;
 }
 
-/** Every other app keeps its level and the accounts the bot is limited to; an app switched off loses both. */
-export function withBotApp(
-  scopes: ConnectorScopes | undefined,
-  connected: readonly string[],
-  slug: string,
-  on: boolean,
-): ConnectorScopes | undefined {
-  if (!scopes) {
-    if (on) return undefined;
-    const apps: Record<string, ConnectorScope> = {};
-    for (const other of connected) if (other !== slug) apps[other] = "write";
-    return { apps };
-  }
-  const apps = { ...scopes.apps };
-  if (on) {
-    if (apps[slug]) return undefined;
-    apps[slug] = "write";
-  } else {
-    if (!apps[slug]) return undefined;
-    delete apps[slug];
-  }
-  const accounts = Object.fromEntries(Object.entries(scopes.accounts ?? {}).filter(([app]) => Object.hasOwn(apps, app) && app !== slug));
-  return Object.keys(accounts).length ? { apps, accounts } : { apps };
+/** What an app would have if it were switched on now: what it had before, or null for one the bot never had, which starts
+ * only reading, in the accounts the person chooses. */
+export function appBefore(bot: AccessBot, slug: string): AppAsItWas | null {
+  const off = bot.connectorScopes?.off;
+  return off && Object.hasOwn(off, slug) ? off[slug]! : null;
 }
 
-/** The first app switched on while the bot's apps are off turns them on with only that app granted. */
+/** In which accounts an app goes on: as they were, the only one there is, or those the person has to pick (`ask`). Accounts
+ * that are all gone, as signing in again leaves them, are asked about again. */
+export function accountsFor<T extends { id: string }>(bot: AccessBot, slug: string, accounts: readonly T[] = []): { ask?: readonly T[]; use?: string[] } {
+  const was = appBefore(bot, slug);
+  if (!accounts.length || (was && (!was.accounts || accounts.some(({ id }) => was.accounts!.includes(id))))) return {};
+  return !was && accounts.length === 1 ? { use: [accounts[0]!.id] } : { ask: accounts };
+}
+
+/** What one app's switch saves. Going on, it gives back what the app had; `accounts` are those accountsFor found
+ * or the person picked. The first app switched on while the bot's apps are off turns them on with only that app granted. */
 export function appSwitchPatch(
   bot: AccessBot,
   connected: readonly string[],
   slug: string,
   on: boolean,
+  accounts?: readonly string[],
 ): AccessBot {
-  const enabling = on && bot.composio === false;
-  const connectorScopes = enabling && !bot.connectorScopes
-    ? { apps: { [slug]: "write" as const } }
-    : withBotApp(bot.connectorScopes, connected, slug, on);
+  const scopes = bot.connectorScopes, enabling = on && bot.composio === false, leftOut = toolsLeaveOut(bot, slug);
+  let connectorScopes: ConnectorScopes | undefined;
+  if (!on) {
+    if (scopes ? Object.hasOwn(scopes.apps, slug) : !leftOut) connectorScopes = withAppOff(scopes, connected.filter((one) => !toolsLeaveOut(bot, one)), slug);
+  } else if (!scopes && (enabling || leftOut)) {
+    // A bot with no levels gives every app everything: a list keeps the new one from getting it too.
+    const others = enabling ? [] : Object.keys(bot.connectorTools!);
+    connectorScopes = withAppOn({ apps: Object.fromEntries(others.map((one) => [one, "write" as const])) }, slug, accounts);
+  } else if (scopes && !Object.hasOwn(scopes.apps, slug)) connectorScopes = withAppOn(scopes, slug, accounts);
   return {
     ...(enabling ? { composio: true } : {}),
     ...(connectorScopes ? { connectorScopes } : {}),
-    ...(on && toolsLeaveOut(bot, slug) ? { connectorTools: { ...bot.connectorTools, [slug]: { tools: "*" as const } } } : {}),
+    ...(on && leftOut ? { connectorTools: { ...bot.connectorTools, [slug]: { tools: "*" as const } } } : {}),
   };
 }

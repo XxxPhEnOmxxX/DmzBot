@@ -42,4 +42,14 @@ describe("ConnectorScopesControl accounts", () => {
     flushSync(() => box("work").click());
     expect(changes).toEqual([{ apps: { gmail: "read" }, accounts: { gmail: ["ca_home"] } }]);
   });
+
+  it("brings the accounts back with an app put on again, at the level pressed", () => {
+    const changes: Parameters<typeof ConnectorScopesControl>[0]["scopes"][] = [], press = (label: string) => flushSync(() => [...host.querySelectorAll("button")].find((button) => button.textContent === label)!.click());
+    render({ apps: { gmail: "read" }, accounts: { gmail: ["ca_work"] } }, (next) => changes.push(next as never));
+    press("Off");
+    expect(changes[0]).toEqual({ apps: {}, off: { gmail: { level: "read", accounts: ["ca_work"] } } });
+    render(changes[0], (next) => changes.push(next as never));
+    press("Read & write");
+    expect(changes[1]).toEqual({ apps: { gmail: "write" }, accounts: { gmail: ["ca_work"] } });
+  });
 });

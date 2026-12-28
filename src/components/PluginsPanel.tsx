@@ -779,6 +779,7 @@ export function PluginsPanel() {
             app={cards?.find((card) => card.slug === appGrants.changing)?.label ?? appGrants.changing}
             slug={appGrants.changing}
             bots={appGrants.bots}
+            accounts={appGrants.accounts}
             initial={appGrants.grants ? choiceOf(appGrants.grants[appResourceOf(appGrants.changing)]) : null}
             seed={appGrants.seed}
             onDone={appGrants.done}

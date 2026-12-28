@@ -19,6 +19,45 @@ export interface ConnectorScopes {
   apps: Record<string, ConnectorScope>;
   /** toolkit slug → the connected-account ids this bot may use in that app. An app with no entry: every account. */
   accounts?: Record<string, string[]>;
+  /** What each app had when it was switched off, given back when it is switched on again. It gives nothing by itself. */
+  off?: Record<string, AppAsItWas>;
+}
+
+export interface AppAsItWas { level: ConnectorScope; /** Absent: every account. */ accounts?: string[] }
+
+const scopesOf = (apps: ConnectorScopes["apps"], accounts: Record<string, string[]>, off: Record<string, AppAsItWas>): ConnectorScopes =>
+  ({ apps, ...(Object.keys(accounts).length ? { accounts } : {}), ...(Object.keys(off).length ? { off } : {}) });
+const without = <T>(record: Readonly<Record<string, T>> | undefined, slug: string): Record<string, T> =>
+  Object.fromEntries(Object.entries(record ?? {}).filter(([one]) => one !== slug));
+const own = <T>(record: Readonly<Record<string, T>> | undefined, slug: string): T | undefined => (record && Object.hasOwn(record, slug) ? record[slug] : undefined);
+const asItIs = (scopes: ConnectorScopes, slug: string): AppAsItWas | undefined => {
+  const level = own(scopes.apps, slug), accounts = own(scopes.accounts, slug);
+  return level && { level, ...(accounts ? { accounts } : {}) };
+};
+
+/** `scopes` without one app, which is remembered as it was. No scopes is every app, so they become a list of `others`. */
+export function withAppOff(scopes: ConnectorScopes | undefined, others: readonly string[], slug: string): ConnectorScopes {
+  if (!scopes) return scopesOf(Object.fromEntries(others.filter((one) => one !== slug).map((one) => [one, "write" as const])), {}, { [slug]: { level: "write" } });
+  const was = asItIs(scopes, slug) ?? own(scopes.off, slug);
+  return scopesOf(without(scopes.apps, slug), without(scopes.accounts, slug), { ...without(scopes.off, slug), ...(was ? { [slug]: was } : {}) });
+}
+
+/** `scopes` with one app on again, as it was when it was switched off. Security: one with nothing to go back to only reads,
+ * and `chosen` are the accounts the person picked just now, so that a plain switch never gives writing nobody asked for. */
+export function withAppOn(scopes: ConnectorScopes, slug: string, chosen?: readonly string[]): ConnectorScopes {
+  const was = own(scopes.off, slug), level = was?.level ?? "read", accounts = chosen?.length ? [...chosen] : was?.accounts;
+  return scopesOf({ ...scopes.apps, [slug]: level }, { ...without(scopes.accounts, slug), ...(accounts ? { [slug]: accounts } : {}) }, without(scopes.off, slug));
+}
+
+/** `next` as it is saved over `before`. Security: what an app had is read from the saved bot, never taken from the request:
+ * an app the request leaves out is remembered as it was, and one it says was off counts only for a bot that had every app. */
+export function rememberedScopes(before: ConnectorScopes | undefined, next: ConnectorScopes): ConnectorScopes {
+  const off: Record<string, AppAsItWas> = {};
+  for (const slug of new Set([...Object.keys(before?.apps ?? {}), ...Object.keys(before?.off ?? {}), ...(before ? [] : Object.keys(next.off ?? {}))])) {
+    if (Object.hasOwn(next.apps, slug)) continue;
+    off[slug] = before ? (asItIs(before, slug) ?? own(before.off, slug))! : { level: "write" };
+  }
+  return scopesOf(next.apps, next.accounts ?? {}, off);
 }
 
 const TOOLKIT_SLUG = /^(?!__proto__$)[a-z0-9_][a-z0-9_-]{0,63}$/;
@@ -74,8 +113,7 @@ export function normalizeConnectorScopes(value: unknown): ConnectorScopes | null
     if (scope !== "read" && scope !== "write") return null;
     apps[slug] = scope;
   }
-  const rawAccounts = (value as { accounts?: unknown }).accounts;
-  if (rawAccounts === undefined) return { apps };
+  const { accounts: rawAccounts = {}, off: rawOff = {} } = value as { accounts?: unknown; off?: unknown };
   if (!rawAccounts || typeof rawAccounts !== "object" || Array.isArray(rawAccounts)) return null;
   const accounts: Record<string, string[]> = Object.create(null);
   for (const [key, ids] of Object.entries(rawAccounts as Record<string, unknown>)) {
@@ -85,7 +123,15 @@ export function normalizeConnectorScopes(value: unknown): ConnectorScopes | null
     // A limit for an app the bot may not use at all says nothing; dropping it keeps it from waking if the app is turned on.
     if (Object.hasOwn(apps, slug)) accounts[slug] = [...new Set(ids)];
   }
-  return Object.keys(accounts).length ? { apps, accounts } : { apps };
+  if (!rawOff || typeof rawOff !== "object" || Array.isArray(rawOff)) return null;
+  const off: Record<string, AppAsItWas> = Object.create(null);
+  for (const [key, was] of Object.entries(rawOff as Record<string, unknown>)) {
+    const slug = key.trim().toLowerCase(), { level, accounts: ids } = Object(was) as { level?: unknown; accounts?: unknown };
+    if (!TOOLKIT_SLUG.test(slug) || (level !== "read" && level !== "write")) return null;
+    if (ids !== undefined && (!Array.isArray(ids) || !ids.length || !ids.every((id) => typeof id === "string" && ACCOUNT_ID.test(id)))) return null;
+    if (!Object.hasOwn(apps, slug)) off[slug] = { level, ...(ids ? { accounts: [...new Set(ids as string[])] } : {}) };
+  }
+  return scopesOf(apps, accounts, off);
 }
 
 /** The toolkit a call belongs to: the longest known toolkit its slug starts with, else the part before the first underscore. */

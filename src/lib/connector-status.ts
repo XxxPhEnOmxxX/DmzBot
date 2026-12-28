@@ -29,6 +29,10 @@ export function hasActiveConnection(state: ConnectorStatus | undefined): boolean
   return accounts.length ? accounts.some((account) => ACTIVE.test(account.status)) : state?.connected === true;
 }
 
+/** The company's working accounts of an app, which a bot can be limited to. Each person's own are never the bot's to list. */
+export const companyAccounts = (state: ConnectorStatus | undefined): ConnectorAccount[] =>
+  (state?.own ? [] : (state?.accounts ?? []).filter((account) => ACTIVE.test(account.status)));
+
 export function needsReconnect(account: ConnectorAccount): boolean {
   return !ACTIVE.test(account.status) && !UNFINISHED.test(account.status);
 }
