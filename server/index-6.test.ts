@@ -444,7 +444,7 @@ describe("harness HTTP API", () => {
         requiredApps: [{ slug: "reddit", label: "Reddit" }],
       },
     });
-    expect(scout).not.toHaveProperty("autoApprove");
+    expect(scout).toMatchObject({ approvalMode: "ask", autoApprove: false });
     const importedSkills = await api("GET", `/api/bots/${scout.id}/skills`);
     expect(importedSkills.body.skills).toMatchObject([{
       name: "source-check",
@@ -533,11 +533,11 @@ describe("harness HTTP API", () => {
     expect(impostor.id).not.toBe(trusted.id);
     expect(impostor.threadId).not.toBe(trusted.threadId);
     expect(impostor.name).toBe("Mira 2");
-    expect(impostor.autoApprove).toBeUndefined();
+    expect(impostor).toMatchObject({ approvalMode: "ask", autoApprove: false });
     expect(impostor.alwaysAllow).toBeUndefined();
     expect(impostor.chiefOfStaff).toBeUndefined();
     expect(impostor.composio).toBe(false);
-    expect(impostor.computer).toBeUndefined();
+    expect(impostor.computer).toBe("off");
     expect(impostor.cloudBackend).toBeUndefined();
     expect(impostor.cwd).toBeUndefined();
 
