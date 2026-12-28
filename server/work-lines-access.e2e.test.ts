@@ -23,7 +23,7 @@ const operators = (keys: string[]) => send(owner, "PUT", `/api/bots/${bot}/opera
 const reads = () => server.database((db) => db.prepare("SELECT actor, target, details FROM audit WHERE event = 'agents.line-read' ORDER BY seq").all()) as { actor: string; target: string | null; details: string }[];
 
 beforeAll(async () => {
-  server = await startIdentityServer();
+  server = await startIdentityServer({}, { features: { singleLine: true } });
   owner = server.ownerCookie();
   [admin, chats, op] = [server.cookieFor(["bots.manage"]), server.cookieFor([]), server.cookieFor([])];
   bot = (await send(owner, "POST", "/api/bots", { name: "Orders", visibility: "everyone" })).bot.id;

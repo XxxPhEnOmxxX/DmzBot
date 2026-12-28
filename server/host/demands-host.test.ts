@@ -24,7 +24,7 @@ function world(more: Partial<DemandsHostDeps> = {}) {
   const active = new Set<string>(), closed: string[][] = [], standIns = new Set<string>();
   const host = createDemandsHost({
     on: true, lines, store: { onChange: (listener) => { changed = listener; return () => {}; } }, standIn: (id) => standIns.has(id),
-    actors: { turnActorOf: () => ANA, automationOf: () => undefined }, writing: () => false,
+    actors: { turnActorOf: () => ANA, automationOf: () => undefined }, writing: () => false, subjectOf: (thread) => lines.keyOf(thread) === thread ? null : lines.keyOf(thread),
     active: (thread) => active.has(thread), workDone: (thread, outcome) => { closed.push([thread, outcome]); }, ...more,
   });
   cleanups.push(() => { lines.close(); try { runtime.close(); } catch { /* the test closed it */ } rmSync(dir, { recursive: true, force: true }); });
@@ -70,6 +70,15 @@ describe("the line a demand is owed in", () => {
     fx.standIns.add("r-2"); fx.inSession("t-9"); fx.run("r-2", fx.at("t-9"));
     expect(fx.life.demands.list({})).toEqual([]);
     expect(fx.lines.registry()!.linesOf("kiwi")).toHaveLength(1);
+  });
+
+  it("keeps the line the work came from, also of a conversation that a line opened, and is a contact's when it cannot be told", () => {
+    const subjects = new Map<string, string>(), fx = world({ subjectOf: (thread) => subjects.get(thread) ?? null }), line = fx.inSession("t-9");
+    subjects.set("t-9", line.id).set("t-side", line.id).set("t-lost", "line-gone");
+    for (const thread of ["t-9", "t-side", "t-lost", "t-1"]) fx.run(`r-${thread}`, fx.at(thread));
+    const item = { origin: "item", id: line.id };
+    expect(["t-9", "t-side", "t-lost", "t-1"].map((thread) => fx.host.rootLineOf(`r-${thread}`))).toEqual([item, item, { origin: "contact", id: null }, null]);
+    expect(fx.host.rootLineOf("never-ran")).toBeUndefined();
   });
 
   it("is written nowhere while the single line is off", () => {
@@ -123,6 +132,31 @@ describe("what ends with the last demand", () => {
     vi.advanceTimersByTime(1_000);
     expect(fx.closed).toEqual([["t-9", "done"]]);
   });
+});
+
+it.each(["paused", "taken"] as const)("wakes nobody in a line that is %s, and does once that ends", async (how) => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  let line = "", hold: "paused" | "taken" | null = how;
+  const began: string[] = [], asked: string[] = [];
+  const fx = world({ wakes: {
+    store: { bot: (id: string) => ({ id, name: "Kiwi" }), taskByThread: (_bot: string, threadId: string) => ({ threadId }), groupByThread: () => undefined, createTask: () => null } as never,
+    conversationOf: () => "t-1", reaches: () => true, readsRoom: () => true, fromMessenger: () => false, handedByMessenger: () => false, inherit: () => {}, markOutside: () => {},
+    held: () => false, busy: () => false, full: () => false, heldLine: (id) => { asked.push(id); return hold; },
+    startDirect: async (_bot, { thread }, _prompt, wake) => { began.push(thread); wake.began(); }, startRoom: async () => {},
+  } });
+  fx.complete(fx.run("r-1"), { status: "failed" });
+  await vi.advanceTimersByTimeAsync(1);
+  const [demand] = fx.life.demands.list({ open: true });
+  line = demand!.line!;
+  fx.host.start();
+  await vi.advanceTimersByTimeAsync(25 * 60 * 60_000);
+  expect(began).toEqual([]);
+  expect(new Set(asked), "asked by the line, not by a conversation").toEqual(new Set([line]));
+  expect(fx.life.demands.get(demand!.id)).toMatchObject({ idleWakes: 0 });
+  hold = null;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(began).toContain("t-1");
+  fx.host.stop();
 });
 
 it("forgets what a deleted conversation or bot was owed", () => {

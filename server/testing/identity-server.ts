@@ -76,11 +76,12 @@ const isFree = (port: number): Promise<boolean> => new Promise((resolve) => {
   probe.listen(port, "127.0.0.1", () => probe.close(() => resolve(true)));
 });
 
-export async function startIdentityServer(extraEnv: Record<string, string> = {}): Promise<IdentityServer> {
+export async function startIdentityServer(extraEnv: Record<string, string> = {}, config: Record<string, unknown> = {}): Promise<IdentityServer> {
   const dataDir = mkdtempSync(join(tmpdir(), "dmz-identity-ratchet-"));
   mkdirSync(join(dataDir, "tmp"), { recursive: true });
   writeFileSync(join(dataDir, "config.json"), JSON.stringify({
     instances: { claude: { driver: "claudeAgent", displayName: "Fixture", config: { cli: join(ROOT, "server", "testing", "fake-claude-cli.ts") } } },
+    ...config,
   }));
   let port = await freePortBlock([0, 1]);
   const environment = () => ({

@@ -33,11 +33,15 @@ export interface OutboxDeps {
   webOf(item: Leaving & Pick<OutItem, "from">): string | null;
   /** What opens a file from its start; null when it is no longer there. */
   fileOf(ref: string, bot: string | undefined): (() => AsyncIterable<Uint8Array>) | null;
+  /** A recording as a voice note; null when it cannot be one, and it goes as it is. */
+  voiceOf?(file: OutFile, maxBytes: number, signal: AbortSignal): Promise<{ bytes: Buffer; mime: string } | null>;
   language(person?: string): string | undefined;
   log?(line: string): void;
 }
 
 const DAY = 86_400_000, REMEMBERED_MS = 30 * DAY;
+/** Some sixteen minutes: a voice note waits sealed in its row. */
+const VOICE_MAX_BYTES = 4 * 1024 * 1024;
 const TRIES = 6, FIRST_WAIT_MS = 2_000, WAIT_GROWS = 3, LONGEST_WAIT_MS = 5 * 60_000;
 
 const WORDS = {
@@ -46,8 +50,9 @@ const WORDS = {
   fileOnWeb: "server.messengers.fileOnWeb", fileNotSent: "server.messengers.fileNotSent",
 } as const satisfies Record<ConvertLine, ServerLineKey>;
 
-/** What waits, sealed. `pieces` is what it became when it began to leave, and `next` the first that did not. */
-interface Held { text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true }
+/** What waits, sealed. `pieces` is what it became when it began to leave, and `next` the first that did not.
+ * `voices`: the voice notes made of its recordings, in base64 by the `ref` of each; there once that was tried. */
+interface Held { text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; voices?: Record<string, string> }
 interface Row { id: string; conversation: string; purpose: Purpose; bot?: string; person?: string; thread?: string; message?: string; state: "waiting" | "sending"; attempts: number; due: number; held: Held | null }
 
 export function createOutbox(deps: OutboxDeps) {
@@ -117,7 +122,22 @@ export function createOutbox(deps: OutboxDeps) {
     db.prepare("UPDATE outbox SET state = 'waiting', attempts = 0, due_at = ?, sealed = ? WHERE id = ?").run(Date.now(), sealed(row.id, { ...rest, next }), row.id);
   }
 
-  function mediaOf(file: NonNullable<Piece["file"]>, bot: string | undefined): OutMedia | null {
+  async function withVoices(held: Held, max: number): Promise<Held> {
+    const voices: Record<string, string> = {}, files: OutFile[] = [];
+    for (const file of held.files ?? []) {
+      const note = file.kind === "audio" ? await deps.voiceOf?.(file, Math.min(max, VOICE_MAX_BYTES), stop.signal) : null;
+      if (note) voices[file.ref] = note.bytes.toString("base64");
+      files.push(note ? { ...file, kind: "voice", name: `${file.name.replace(/\.[^.]*$/, "")}.ogg`, mime: note.mime, bytes: note.bytes.length } : file);
+    }
+    return { ...held, files, voices };
+  }
+
+  function mediaOf(file: NonNullable<Piece["file"]>, bot: string | undefined, voices: Held["voices"]): OutMedia | null {
+    const voice = "ref" in file ? voices?.[file.ref] : undefined;
+    if (voice !== undefined) {
+      const content = Buffer.from(voice, "base64");
+      return { kind: file.kind, name: file.name, mime: file.mime, bytes: content.length, read: async function* () { yield content; } };
+    }
     if (!("content" in file)) {
       const read = deps.fileOf(file.ref, bot);
       return read && { kind: file.kind, name: file.name, mime: file.mime, bytes: file.bytes, read };
@@ -140,6 +160,13 @@ export function createOutbox(deps: OutboxDeps) {
     if (wait > 0) { await sleep(wait); return true; }
     const connection = deps.connectionOf(leave.channel);
     if (!connection) return false;
+    if (leave.media && can.media.out.voice > 0 && !held.voices && held.files?.some(({ kind }) => kind === "audio")) {
+      const made = await withVoices(held, can.media.out.voice);
+      if (stop.signal.aborted) return false;
+      db.prepare("UPDATE outbox SET sealed = ? WHERE id = ?").run(sealed(row.id, made), row.id);
+      // It took a while: whether it may leave is asked again.
+      return true;
+    }
 
     const { bot, person } = row, words = deps.language(person ?? undefined);
     const pieces = held.pieces ?? convert(held, can, {
@@ -147,7 +174,7 @@ export function createOutbox(deps: OutboxDeps) {
       media: leave.media, signature: bot === undefined || row.purpose === "notice" ? null : deps.signatureOf(leave.channel, bot),
       say: (line, params) => serverLine(words, WORDS[line], params),
     });
-    const next = held.next ?? 0, piece = pieces[next]!, media = piece.file && mediaOf(piece.file, bot);
+    const next = held.next ?? 0, piece = pieces[next]!, media = piece.file && mediaOf(piece.file, bot, held.voices);
     if (piece.file && !leave.media) { settle(row, "failed", "no-permission"); return true; }
     if (media === null) { settle(row, "failed", "no-file"); return true; }
     const place = db.prepare("SELECT sealed FROM conversations WHERE id = ?").get(conversation), opened = place && store.open("conversation", conversation, place.sealed as Uint8Array);

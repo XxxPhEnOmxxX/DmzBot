@@ -87,7 +87,7 @@ Branch `dev/2026-12-27-84-contrato`.
 - P7, falta: a ligação do P14. As rotas exigem `block`, `unblock` e `forgetContact`, que são do P10; perguntado ao Chefe.
 - P7, em aberto: rotina criada num turno do canal roda depois com a autoridade inteira do autor. Decidir no P12, quando o cartão puder ser respondido pelo canal.
 
-## Passos da exec-84b (P13, P14 e a parte de áudio do P9)
+## Passos da exec-84b (P13, P14 e P9)
 
 Branch `dev/2026-12-27-84-supervisor`.
 
@@ -96,6 +96,7 @@ Branch `dev/2026-12-27-84-supervisor`.
 | P13 | feito | `server/messengers/{secrets,pairing,supervisor}.test.ts` e `server/host/messenger-outage.test.ts` (módulos ausentes); `person-inbox.test.ts` (sem `tellOnce` e `over`); `identity/messengers.test.ts` (sem `toTell`); depois, o relógio que ficava armado quando um canal caía junto com a parada do servidor. Dez defeitos plantados em cópias do supervisor derrubaram cada um o seu teste. |
 | P14 | feito | `server/messengers/operations.test.ts`, `server/studio/channels.test.ts` e `server/routes/messengers.test.ts` (módulos ausentes); depois, o fechamento da conexão que recebia argumentos a mais. Dezessete defeitos plantados em cópias derrubaram cada um o seu teste. |
 | P9, só o áudio | feito, sem ligar ao servidor | `server/messengers/audio.test.ts` e `server/tts/ogg-opus.test.ts` (módulos ausentes); `server/tts/hearing.test.ts` (sem `hearingOf`; depois, o cancelamento que Fish e Scribe ignoravam); `scripts/docker-image.test.ts` (sem `ffmpeg`). |
+| P9, o resto | feito | `server/messengers/media.test.ts` (módulo ausente); `messenger-person`, `messenger-reply`, `reply-voice-notes`, `intake`, `outbox`, `attachments`, `audio` e `hearing` (função ausente ou resposta errada). E2e novo: `server/messenger-files.e2e.test.ts`. |
 
 ### Decisões dentro do plano
 
@@ -150,14 +151,26 @@ O nosso código não aceitava o que a documentação aceita: o DeepSeek recusava
 - P9: não há limite de conversões ao mesmo tempo. Cada uma usa uma thread de decodificação; o limite por contato é do P10.
 - P9: com o `ffmpeg` na imagem, os quadros de vídeo de `server/turn-video.ts`, que já o procuravam no `PATH`, também passam a funcionar no servidor.
 - P9, combinado com a exec-84a, para quem terminar o passo: a entrada chama `hear` em `messenger-person.deliver`, no lugar de `fileNotRead`. A entrega é tentada até três vezes, então o texto precisa ficar guardado, para não transcrever e pagar de novo. A saída entra em `outbox.ts`, antes de `convert()`, e não em `messenger-reply.ts`; a nota convertida precisa de `ref` próprio, para o reenvio mandar o mesmo arquivo.
-- P9: faltam `media.ts` (`takeMedia`), a permissão de mídia, a transcrição marcada na mensagem, o isolamento do arquivo por linha e `reply-voice-notes.ts`. Dependem do P7.
+- P9: quando o transcritor recusa o formato que a documentação dizia aceitar (400, 415 ou 422), `hear` converte para WAV e tenta uma vez mais. Pedido do Chefe, porque no Scribe “aceita Ogg” é inferência.
+- P9: `createMedia(...).take(item)` guarda o que baixou e o que transcreveu junto da mensagem, selado, até a entrega. Assim a nova tentativa e o reinício não baixam nem pagam de novo. Não há coluna nova: é um campo a mais no conteúdo selado de `inbox`.
+- P9: falha ao baixar devolve a mensagem para nova tentativa por três minutos; depois ela segue sem o arquivo, com o motivo. Cada download tem dois minutos.
+- P9: mensagem que no fim não é de ninguém (apagada antes da entrega, sem quem atenda, recusada de vez) leva junto os arquivos que já tinham sido guardados.
+- P9: depois de baixar, o servidor confere de novo se a pessoa ainda tem aquele bot por aquela ligação, porque o download pode demorar.
+- P9: sem a permissão de mídia, nada é baixado e a pessoa recebe um aviso fixo. Só com arquivo, não há turno; com texto junto, o bot sabe que veio um arquivo e não foi baixado.
+- P9: todo arquivo e toda transcrição marcam a conversa como tendo lido de fora, como manda a spec. A gravação de voz da própria pessoa é apresentada ao bot como o que ela gravou; o áudio encaminhado ou anexado, como fala de alguém desconhecido.
+- P9: marca de anexo escrita no texto, na transcrição ou no nome é neutralizada: só é anexo o arquivo que veio. É isso que impede uma linha de abrir o arquivo de outra pelo canal.
+- P9: imagem só vai como imagem se os bytes forem PNG, JPEG, GIF ou WebP. Além de 10 imagens ou 40 MB por turno, o resto vai como arquivo comum, para o turno não ser recusado.
+- P9: a nota de voz convertida fica selada na linha de `outbox`, com até 4 MB, e some quando a mensagem sai. O reenvio manda o mesmo arquivo. Depois de converter, a saída confere de novo se a mensagem pode sair.
+- P9: “nota de voz em toda resposta” fica pronta depois de a resposta sair; agora segue como outra mensagem, para onde a resposta foi. De turno que falhou não vai nota.
+- P9, **defeito do P7 corrigido:** a saída abria os anexos com `openAttachment`, que só serve imagem, MP3 e WAV. PDF, planilha e qualquer outro arquivo do bot sumiam sem aviso. Entrou `openStoredFile`.
+- P9, **conversão real provada** em 2026-12-27 na VM, com o `ffmpeg` 8.0.1 que o usuário autorizou instalar: WAV, MP3, M4A, AAC, FLAC, WebM e Ogg viram WAV e nota de voz; o que passa dos limites é recusado. A lista de reprodução com nome `.ogg` é recusada; de controle, sem o leitor fixo o mesmo arquivo foi aceito. AMR não foi provado. A imagem usa o `ffmpeg` do Debian bookworm, outra versão, e não foi construída.
 - Chefe (2026-12-27): a ligação do P14 ao servidor sai do P7 e vai para o P10, que fornece `block`, `unblock` e `forgetContact`.
 - P7, corrigido depois da entrega: a mensagem que o servidor reenvia sozinho (troca de motor por cota e retomada depois do login) perdia a marca do canal. O turno repetido voltava a ter a autoridade inteira da pessoa, contra a D4, e a resposta ficava só na web. `sentAgainAs` mantém a marca do canal; mensagem da web continua sem id no reenvio. Repetir ou editar pela web é ato na web e fica como está.
 - P7, corrigido depois da entrega: o aviso “não consegui terminar” saía antes de outro motor assumir e responder. O aviso agora espera a troca. Se a mensagem foi reenviada, nada é dito; se espera o login do motor, sai o aviso de espera; se nada mais vem, sai o de falha.
 - P7: na web, com canal existente e pessoa vinculada, o que o motor recebe (argumentos, prompt, instruções e configuração das ferramentas) é idêntico ao de antes do canal. A comparação é entre duas pessoas novas de mesma permissão, sem o que nunca se repete: ids, tokens, pastas temporárias e hora. O catálogo do servidor `agents` é função desse ambiente. As listas de `browser` e `data`, respondidas pelo servidor, não foram comparadas à parte.
 - P7: com 20 trabalhos abertos, a pessoa é respondida pelo canal sem que nenhum precise acabar.
 
-## Automação com mandato (aguarda o usuário)
+## Automação com mandato (decidida: opção A, P7-A)
 
 Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, com o mesmo resultado em todas as rodadas. Nada foi corrigido.
 
@@ -167,3 +180,15 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 - **Não testado:** troca de texto de webhook, de app e de canal de entrada com mandato. Pelo código, a regra é a mesma. Webhook novo pelo canal se aplica na hora.
 - **Opções levadas ao usuário pelo Chefe:** A (recomendada), a automação guarda que o texto veio do canal e roda com o corte até a pessoa confirmar na web; B, recusar pelo canal mudança em automação com mandato; C, aceitar.
 - **Trava:** nenhum canal real antes de a decisão estar implementada (P16).
+
+### P7-A: decisão e escolhas
+
+- **Usuário (2026-12-27, repassado pelo Chefe):** “Prossiga com as recomendações.”, em resposta a três perguntas juntas; vale a opção A. Citação e regra na emenda da ADR 0021.
+- Uma marca só (`unconfirmed`) serve ao canal e à linha de item ou evento (caso da exec-82d). A pergunta fica em `server/host/unconfirmed-words.ts`: palavras de mensageiro no turno, turno de evento de fora ou linha de trabalho aberta de fora, inclusive por repasse a sala ou a outro bot (`createTurnLine`, da exec-82d). Linha de pessoa ou de sala não conta; tipo desconhecido conta.
+- O corte é o das permissões administrativas. O mandato continua liberando enviar e escrever, como a opção A diz.
+- Vale a marca da execução ou a da automação: confirmar não libera a execução que já levava o texto antigo, e marcar alcança a que estava na fila.
+- Reenvio: a troca de motor no fim do turno e a retomada depois do login só reenviam pedido da própria pessoa, nunca turno de automação. A troca no começo do turno mantém o id da execução, e o e2e prova o corte com o outro motor.
+- Marcado ao lado: continuação depois do limite de uso, quando o turno parado tinha palavras de mensageiro; desfazer uma exclusão devolve a marca; backup leva a marca.
+- `wait` não leva autor à execução, e `check-back` guarda a origem com a marca: nenhum dos dois precisou mudar.
+- P12 (avisado à exec-84b): o cartão de ligar canal de entrada não pode ser respondido pelo mensageiro sem passar a origem, porque o sim tira a marca.
+- A trava de forma do banco dos canais de entrada recebeu valor novo, com a versão 3 mantida: as colunas entram onde faltam e nenhum canal se perde (testado com um arquivo sem elas).

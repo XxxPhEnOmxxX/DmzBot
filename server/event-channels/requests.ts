@@ -14,7 +14,7 @@ import { findEntry } from "./registry/schema.ts";
 import type { EventChannels } from "./store.ts";
 
 /** Who a change is for. `outside`: an event from another system started this turn. */
-export interface Asker { person: string; bot: string; thread: string; outside: boolean }
+export interface Asker { person: string; bot: string; thread: string; outside: boolean; /** What it writes waits for its author on the web (host/automation-authority.ts). */ unconfirmed?: true }
 
 /** What still keeps a channel from being turned on, as codes (server/host/event-channel-readiness.ts). */
 export interface Unready { code: string; slot?: string; bot?: string; need?: string }
@@ -68,10 +68,10 @@ function moves(channel: Channel, mode: TurnOnMode): boolean {
 export function createChannelRequests(store: EventChannels, { readiness, now = Date.now }: { /** Of a channel as it is, or as a change would leave it. */ readiness(channel: Pick<Channel, "id" | "flow" | "slots" | "unit">, author: string, to: "on" | "watching"): Unready[]; now?: () => number }): ChannelRequests {
   const done = (channel: string, revision: number, cancelled: string[] = []): RequestOutcome => ({ is: "done", channel, revision, cancelled });
 
-  function apply(channel: Channel, asks: RequestedChange, person: string, card?: string): RequestOutcome {
+  function apply(channel: Channel, asks: RequestedChange, person: string, unconfirmed: true | undefined, card?: string): RequestOutcome {
     const { id, revision } = channel;
     if ("change" in asks) {
-      const revised = unlessForbidden(() => store.revise(id, revision, { ...asks.change, by: person, ...(card === undefined ? {} : { card }) }));
+      const revised = unlessForbidden(() => store.revise(id, revision, { ...asks.change, by: person, ...(card === undefined ? {} : { card }), ...(unconfirmed ? { unconfirmed } : {}) }));
       return revised === "forbidden" ? refused("forbidden") : done(id, revised.revision);
     }
     if ("delete" in asks) return done(id, revision, store.delete(id, asks.delete).cancelled);
@@ -91,7 +91,7 @@ export function createChannelRequests(store: EventChannels, { readiness, now = D
     return unready.length ? refused("unready", { unready }) : null;
   }
 
-  function ask({ person, bot, thread, outside }: Asker, id: string, revision: number | null, wants: (channel: Channel) => RequestedChange | FlowProblem[]): RequestOutcome {
+  function ask({ person, bot, thread, outside, unconfirmed }: Asker, id: string, revision: number | null, wants: (channel: Channel) => RequestedChange | FlowProblem[]): RequestOutcome {
     if (outside) return refused("outside");
     const channel = store.get(id);
     if (!channel) return refused("gone");
@@ -101,8 +101,8 @@ export function createChannelRequests(store: EventChannels, { readiness, now = D
     const stop = blocked(channel, asks, person);
     if (stop) return stop;
     const lines = needsCard(channel, asks);
-    if (!lines.length) return apply(channel, asks, person);
-    const request: ChannelRequest = { id: `cr_${randomBytes(12).toString("base64url")}`, channel: id, revision: channel.revision, asks, lines, by: { person, bot, thread }, at: now() };
+    if (!lines.length) return apply(channel, asks, person, unconfirmed);
+    const request: ChannelRequest = { id: `cr_${randomBytes(12).toString("base64url")}`, channel: id, revision: channel.revision, asks, lines, by: { person, bot, thread }, at: now(), ...(unconfirmed ? { unconfirmed } : {}) };
     store.addRequest(request);
     return { is: "asks", request };
   }
@@ -115,7 +115,7 @@ export function createChannelRequests(store: EventChannels, { readiness, now = D
       if (asker.outside) return refused("outside");
       const made = applyEdits(NEW_CHANNEL, edits);
       if (!made.ok) return refused("invalid", { problems: made.problems });
-      const { id, revision: first } = store.create({ ...contentOf(made), by: asker.person });
+      const { id, revision: first } = store.create({ ...contentOf(made), by: asker.person, ...(asker.unconfirmed ? { unconfirmed: true } : {}) });
       return done(id, first);
     },
     turnOn: (asker, channel, revision, mode) => ask(asker, channel, revision, () => ({ turnOn: mode })),
@@ -138,7 +138,9 @@ export function createChannelRequests(store: EventChannels, { readiness, now = D
       const lines = needsCard(channel, request.asks);
       if (JSON.stringify(lines) !== JSON.stringify(request.lines)) { store.takeRequest(id); return refused("gone"); }
       if (!store.takeRequest(id)) return refused("gone");
-      const outcome = apply(channel, request.asks, person, id);
+      const outcome = apply(channel, request.asks, person, request.unconfirmed, id);
+      // The card to turn it on shows all of it, and whoever says yes answers for it from then on.
+      if (outcome.is === "done" && "turnOn" in request.asks && request.asks.turnOn === "on") store.confirm(channel.id, channel.revision, person);
       // Someone else may still say yes.
       if (outcome.is === "refused" && outcome.why === "forbidden") store.addRequest(request);
       return outcome;

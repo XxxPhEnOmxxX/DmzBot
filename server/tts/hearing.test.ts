@@ -63,6 +63,11 @@ describe("hearingOf", () => {
     for (const file of files) expect(file.bytes).toEqual(audio);
   });
 
+  it("says with which status the service refused, so another format can be tried", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 400 })));
+    for (const each of [fishCfg, elevenCfg, deepseekCfg]) await expect(hearingOf(each)!.transcribe(oggBytes(1), "audio/ogg")).rejects.toMatchObject({ status: 400 });
+  });
+
   it("stops hearing when it is told to, with every provider", async () => {
     vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => new Promise((_resolve, reject) => {
       if (init.signal?.aborted) reject(init.signal.reason);

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { CoordinatorHost, HostTurnResult } from "../coordinator.ts";
 import { RuntimeCoordinator } from "../runtime-coordinator.ts";
 import { isQuiet } from "./rules.ts";
+import type { RootLine } from "../../shared/demands.ts";
 import { checkDemands } from "./invariants.ts";
 import { type DemandLifecycle, type DemandLifecycleDeps, openDemandLifecycle } from "./lifecycle.ts";
 
@@ -30,6 +31,7 @@ function fixture(more: Partial<DemandLifecycleDeps> & { off?: boolean } = {}) {
     ...(off ? {} : { demands: (runtime) => (life = openDemandLifecycle(runtime, {
       now: () => now, who: ({ origin }) => ({ person: origin.kind === "person" ? "p_ana" : null }),
       lineOf: ({ bot, thread, person }) => ({ id: sessions.has(thread) ? `line-${thread}` : `line-${bot}-${person ?? thread}`, label: sessions.has(thread) ? "Order" : "", session: sessions.has(thread) }),
+      rootLine: () => null,
       words: { writing: (thread) => writing.has(thread), pending: (thread) => pending.has(thread) },
       sessionDone: (thread) => { ended.push(thread); }, log: (line) => { logged.push(line); }, ...deps,
     })) }),
@@ -205,6 +207,62 @@ describe("work handed on", () => {
   });
 });
 
+describe("the line that a demand's work came from", () => {
+  const CONTACT = { origin: "contact", id: "line-c" } as const, ITEM = { origin: "item", id: "line-i" } as const;
+  const from = (lines: Record<string, RootLine>, asked: string[] = []) => fixture({ rootLine: (thread) => { asked.push(thread); return lines[thread] ?? null; } });
+  const lines = (fx: ReturnType<typeof fixture>) => fx.all().map(({ rootLine }) => rootLine);
+
+  it("is the one its tree began in, through a room and a third bot, never where the work was handed to", async () => {
+    const asked: string[] = [], fx = from({ "t-kiwi": CONTACT, "t-room": ITEM, "t-lima": ITEM }, asked);
+    const turn = fx.begin("Where is my order?", { outside: true });
+    const room = fx.hand(turn, "mango", "Find the order", "t-room");
+    await fx.tick();
+    fx.hand(room.id, "lima", "Ask the carrier", "t-lima", {}, { botId: "mango", threadId: "t-room" });
+    expect(lines(fx)).toEqual([CONTACT, CONTACT, CONTACT]);
+    expect(new Set(asked)).toEqual(new Set(["t-kiwi"]));
+    fx.sound();
+  });
+
+  it("is none for a person's own request, and for what it hands on", () => {
+    const fx = from({ "t-mango": CONTACT }), turn = fx.begin("Plan the trip");
+    fx.hand(turn, "mango", "Find a hotel");
+    expect(lines(fx)).toEqual([null, null]);
+    expect(fx.life().rootLineOf(turn)).toBeNull();
+    expect(fx.life().rootLineOf("never-ran")).toBeUndefined();
+  });
+
+  it("goes with a woken turn into what it hands on, though that turn began elsewhere", async () => {
+    const fx = from({ "t-kiwi": CONTACT }), turn = fx.begin("Where is my order?", { outside: true });
+    const part = fx.hand(turn, "mango", "Find the order", "t-room");
+    await fx.end(turn);
+    await fx.tick();
+    await fx.end(part.id, cards());
+    fx.coordinator.releaseParked(part.id, "closed");
+    const open = fx.open().find(({ owner }) => owner === "mango")!;
+    fx.coordinator.beginTurn({ id: "woken", address: { botId: "mango", threadId: "t-room" }, brief: "Woken", level: "full", origin: { kind: "user", request: "" }, wakes: [open.id] } as never);
+    expect(fx.life().rootLineOf("woken")).toEqual(CONTACT);
+    const next = fx.hand("woken", "lima", "Ask the carrier", "t-lima", {}, { botId: "mango", threadId: "t-room" });
+    expect(fx.all().find(({ owner }) => owner === "lima")?.rootLine).toEqual(CONTACT);
+    expect(fx.life().rootLineOf(next.id)).toEqual(CONTACT);
+    fx.sound();
+  });
+
+  it.each([
+    ["a contact's before an item's", [ITEM, CONTACT], CONTACT],
+    ["a group's before an item's", [ITEM, { origin: "group", id: "line-g" }], { origin: "group", id: "line-g" }],
+    ["an item's before none", [null, ITEM], ITEM],
+    ["one written before this was kept as a contact's", [ITEM, undefined], { origin: "contact", id: null }],
+  ] as const)("is the most closed of several: %s", (_what, of, expected) => {
+    const fx = from({}), { demands } = fx.life();
+    const { id: _id, version: _version, createdAt: _created, updatedAt: _updated, closedAt: _closed, rootLine: _line, ...base } = (fx.begin("One"), fx.only());
+    for (const rootLine of of) {
+      const demand = demands.insert({ ...base, ...(rootLine === undefined ? {} : { rootLine }) }, { kind: "opened", at: fx.now(), by: { kind: "server" } });
+      demands.addRun(demand.id, "several", "t-room");
+    }
+    expect(fx.life().rootLineOf("several")).toEqual(expected);
+  });
+});
+
 describe("a goal", () => {
   const goal = { goalRunId: "goal-1", thread: "t-room", groupId: "g-1" };
   it("is one demand over all its steps and bots, and ends with the goal", async () => {
@@ -284,5 +342,21 @@ describe("what is deleted", () => {
     await fx.end(fx.begin("Open", { thread: "t-2" }), cards());
     await fx.tick(31 * DAY);
     expect(fx.all().map((d) => d.title)).toEqual(["Open"]);
+  });
+});
+
+describe("a session someone cancelled", () => {
+  it("owes nothing any more, though nothing was running in it", async () => {
+    const fx = fixture();
+    fx.sessions.add("t-kiwi");
+    await fx.end(fx.begin("Order 7", { outside: true }), cards());
+    expect(fx.only()).toMatchObject({ status: "waiting" });
+    fx.life().sessionCancelled("t-kiwi", "p_op");
+    await flush();
+    expect(fx.only()).toMatchObject({ status: "cancelled", nextCheckAt: null });
+    expect(fx.life().demands.events(fx.only().id).at(-1)).toMatchObject({ kind: "cancelled", by: { kind: "person", ref: "p_op" } });
+    fx.life().sessionCancelled("t-kiwi", "p_op");
+    expect(fx.ended).toEqual(["t-kiwi"]);
+    fx.sound();
   });
 });

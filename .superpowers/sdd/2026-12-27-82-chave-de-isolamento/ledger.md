@@ -2,7 +2,7 @@
 
 [Spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-27-chave-de-isolamento-e-operador.md) · [Plano](../../../docs/contexts/servidor-e-conversas/plans/2026-12-27-chave-de-isolamento-e-operador.md) · [ADR 0034](../../../docs/architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md) · [registro](../../../docs/changes/registro/2026-12-27-82.md)
 
-## Passos da exec-82a (P2 a P5, P7)
+## Passos da exec-82a (P2 a P5, P7, P8)
 
 Branch `dev/2026-12-27-82-linhas`.
 
@@ -13,6 +13,7 @@ Branch `dev/2026-12-27-82-linhas`.
 | P4 | feito | `server/event-channels/line-key.test.ts`, `server/event-channels/diff.test.ts`, `server/host/event-channel-{thread,prompt}.test.ts`, `server/work-lines/{lines,line-intro}.test.ts` e `server/event-channel-wake.e2e.test.ts` (assunto que volta; registro ilegível) |
 | P5 | feito | `server/work-lines/session-state.test.ts`, `server/side-jobs.test.ts`, `server/routine-events.test.ts` e `server/event-channel-cycle.e2e.test.ts` (estado na passagem). `server/host/line-states-host.test.ts` foi escrito depois do código dele |
 | P7 | feito | `server/work-lines/access.test.ts`, `server/host/line-places.test.ts`, `server/routes/work-lines.test.ts` (módulos ausentes) e `server/host/subject-audience.test.ts` (D4). `server/work-lines-access.e2e.test.ts` foi escrito depois do código, e os testes de `bot-operators` e `audit-text` antes, mas sem execução vermelha |
+| P8 | feito | `server/work-lines/{hold,actions}.test.ts`, `server/routes/work-lines.test.ts`, `server/steer-queue.test.ts`, `server/routines-multi-bot.test.ts`, `server/demands/lifecycle.test.ts`, `server/host/event-channel-{thread,wake}.test.ts`. `server/work-lines-actions.e2e.test.ts` cobre o conjunto |
 
 ### Decisões dentro do plano
 
@@ -46,6 +47,21 @@ Branch `dev/2026-12-27-82-linhas`.
 - P7: da ferramenta, o operador vê nome e se funcionou, sem entrada nem saída; do anexo, só o nome.
 - P7: cada linha diz se é a de quem pergunta (`mine`), pedido da 86. O cartão leva o identificador do pedido, para o operador desfazer o que a revisão mudou (P12) e, depois, responder.
 - P7: num turno, quem pede só alcança a linha da própria conversa; o operador alcança as outras só na conversa privada dele ou na da ligação (`openedBy` de consulta). Quem usa isso é o P9.
+- P8: Ruling: pausa e assunção ficam numa tabela própria (`holds`) e valem juntas; `heldLine` responde `taken` antes de `paused`. Porque devolver uma linha pausada não pode soltá-la. Se errado: a linha devolvida continua parada até alguém retomar.
+- P8: Ruling: a porta é `beginTurn` (409), e os pontos que decidem começar consultam antes para esperar em vez de falhar. A continuação da escolha de computador passa, por ser o mesmo turno. Se errado: um turno já pedido termina numa linha pausada.
+- P8: Ruling: assumir para o turno em curso, pausar não. A sessão assumida não termina por demanda nem por fim de turno; devolver não abre turno, e o próximo recebe o que houve. Se errado: o bot fica calado depois de devolvida, até a próxima mensagem.
+- P8: Ruling: a permissão de quem assumiu é conferida a cada uso e a cada 60 s. Perdida, a linha volta ao bot e o que esperava segue; o registro não diz "devolvida", porque ninguém devolveu. Se errado: até 60 s de espera a mais.
+- P8: Ruling: orientação entra pela fila como mensagem repassada com o nome do operador, sem emprestar as contas dele. A do próprio interlocutor na web é mensagem comum. Se errado: o bot não age com a conta do operador quando ele esperava isso.
+- P8: Ruling: a pausa de sala é a que já existia (`group.holds`); orientar e assumir são recusados na sala, onde o operador já fala. Se errado: falta uma ação na sala.
+- P8: Ruling: cancelar em item, contato ou grupo encerra a sessão, cancela as demandas dela e descarta a fila da conversa; em pessoa ou sala só para o turno. Se errado: mensagem na fila de um item cancelado se perde de propósito.
+- P8: Ruling: com o registro ilegível, `heldLine` responde nulo e as rotas, 503. As conversas de canal já esperam por outra regra. Se errado: uma conversa de pessoa pausada responde enquanto o arquivo está danificado.
+- P8: Ruling: `blocked: "paused"` é calculado na leitura, não gravado, para não ficar preso no estado. Se errado: quem lê o banco direto não vê a pausa.
+- P8: Ruling: rotina ou evento em linha retida fica na fila, sem contar atraso nem perda. Se errado: muita coisa começa junta ao retomar.
+- P8: Ruling: `session` é opcional em `act` e na rota; sem ela, a orientação vai à conversa em que a pessoa escreveu por último. Se errado: a orientação cai em outra conversa da mesma pessoa.
+- P8: Ruling (pedido do Chefe, achado da exec-86c): com `features.singleLine` desligada, `/lines`, as ações e `/operators` respondem 404, o operador não desfaz pela permissão de operador, e nada fica retido. O que estava retido volta a valer ao ligar. Se errado: com a chave desligada, conversas de contato e grupo não têm quem as leia.
+- P8: defeito que já estava na `main`, achado pelo e2e: depois de um reinício, a fila das rotinas pode soltar o aviso de um bot pausado antes de os canais começarem, e o aviso se perdia. Falhou em 3 de 6 execuções. Corrigido em `event-channel-wake.ts`, com teste vermelho antes.
+- P8: limites. A retomada depois de um login e a nova tentativa automática de um colega não esperam a linha retida: são recusadas. `acted` é o ponto para o P11 e não está ligado. `beside()` e `answers()` (P10) não têm quem as chame ainda; quando tiverem, a linha retida deve ser consultada antes.
+- P8: leitores de `singleLine`, para a retirada: `server/index.ts`, `server/host/{line-access-host,line-actions-host,bot-operators-host,demands-host,org-setup-host}.ts`, `server/routes/{work-lines,bot-operators}.ts`, `server/app-settings/registry-preferences.ts`, `src/components/bot-access/OperatorsSection.tsx`.
 
 ## Passo da exec-82c (P13)
 
@@ -158,9 +174,9 @@ Varredura de 2026-12-27 pelas rotas `/api/internal/*`. “Provado” é chamada 
 | `propose_team_setup` com `soul` ou `soulAppend` | fechado nesta entrega; provado |
 | Trabalho repassado a outro bot (`coordinate_bots`) | estava **aberto** a partir de contato e grupo: o colega mudou o próprio perfil. Fechado nesta entrega; provado |
 | Conversa que o próprio bot abre (`start_thread`) | fechado: a chamada é recusada antes, por falta de permissão; provado |
-| **Trabalho repassado para uma sala** (`coordinate_bots` com `group_id`) | **aberto**, de item e de contato: na sala, o colega gravou a frase em `soul` e, com `propose_team_memory`, na memória do grupo; provado |
+| Trabalho repassado para uma sala (`coordinate_bots` com `group_id`) | estava **aberto**: na sala, o colega gravou a frase em `soul` e, com `propose_team_memory`, na memória do grupo. Fechado em 2026-12-27, nas três origens; provado |
 | Mural da sala (`manage_room` com `set_bulletin`, ou com `create` e mural), lido como instrução por todos os bots dela | estava **aberto** nas três origens. Fechado em 2026-12-27; provado |
-| `post_to_room` | mesmo risco da sala, se o mandato deixar enviar; lido |
+| `post_to_room` | não acorda ninguém, nem com menção. Num turno seguinte, pedido por uma pessoa na sala, mudar `soul` virou cartão à espera do sim dela; provado, de item e de contato. A memória do grupo nesse turno não foi testada |
 | `create_bot` | fechado num grupo sem pessoa na conversa; provado. Bot que não é de grupo não foi testado |
 | Contexto e padrões do grupo ou da empresa (plano `org`) | fechado sem pessoa na conversa; em contato e grupo, sempre; provado |
 | `app_settings` (`soul` e regras de todos os bots) | fechado: só na conversa privada de quem pede; provado |
@@ -172,6 +188,58 @@ Varredura de 2026-12-27 pelas rotas `/api/internal/*`. “Provado” é chamada 
 | `trigger` (instruções de uma rotina nova) | segue o mandato; não muda o bot, mas cria trabalho com texto do evento; lido. Mesma família do achado da exec-84a na 84 (rotina alterada pelo mensageiro), que está em decisão do usuário |
 | `skill_manage` e `workflow_edit` | recusados em contato e grupo; em item seguem o mandato, por decisão |
 | `SOUL.md` pelo sistema de arquivos | fechado: o arquivo é cópia, e a diferença é mostrada, nunca aplicada; lido |
+
+### Desenho: trabalho de uma linha repassado para uma sala (aprovado pelo Chefe, com a mudança do despertar abaixo)
+
+**Problema.** `line-writes.ts` pergunta de quem é a *conversa*. Na sala, a conversa é da sala, e o trabalho que veio da linha deixa de ser reconhecido.
+
+**Como a origem viaja.** Ela já viaja. Cada trabalho do coordenador guarda a raiz (`rootId`), em `runtime.db`, e a raiz é o turno que começou tudo, com a conversa do canal em `threadId`. Isso vale a qualquer distância, inclusive da sala para outro bot, e continua depois de um reinício. `turn-actor.ts` (`chainOrigin`) já segue essa mesma raiz para saber por quem o trabalho age. Nada novo é gravado.
+
+**Onde é consultada.** As funções de `line-writes.ts` passam a receber o turno, e não só a conversa. A linha é a da conversa; se não houver, a da conversa da raiz do trabalho em curso (`roomHandoffId ?? generation`, a chave que `coordinate_bots` já usa). As regras não mudam: `soul`, memória comum e mural fechados em toda linha; perfil, skills, fluxos e plano de equipe fechados em contato e grupo. Se a conversa da raiz não existe mais, o turno conta como de contato: o que não se sabe fica fechado.
+
+**O que muda no coordenador.** Nada: nem tabela, nem tipo, nem fila. Só a leitura que `coordinator.node(id)` já oferece. Mudam `line-writes.ts`, as chamadas dele em `server/index.ts` e `refusesEdit` em `server/skill-burger/runs.ts`.
+
+**Efeito na sala.** Vale por turno, não pela sala: quem conversa ali continua podendo pedir mudanças ao mesmo bot.
+
+**`post_to_room`.** Fica como está. O recado não acorda ninguém e já leva a marca de conteúdo de fora (ADR 0022), que põe a mudança num cartão para a pessoa.
+
+**Alternativas recusadas.** Marcar a sala como de fora fecharia a sala para todos, por muito tempo. Gravar a linha em cada trabalho repetiria o que a raiz já diz e mudaria o formato do coordenador.
+
+**A confirmar com teste vermelho antes do código:**
+
+1. o repasse para a sala, nas três origens: `soul`, memória do grupo e mural;
+2. da sala para um terceiro bot;
+3. o turno retomado por espera, por resposta de pessoa e por reinício;
+4. a conversa que o bot abre (`start_thread`) e o despertar de uma demanda da 81, se nascem com raiz nova. Se nascerem, a origem se perde ali e o desenho volta ao Chefe;
+5. a memória do grupo no turno pedido por uma pessoa depois de um `post_to_room`.
+
+### Sala: o que a sondagem mostrou antes do código (2026-12-27)
+
+Motor falso, linha de contato, mandato de gravar, enviar e dar acesso. Sondagem temporária, sem código de produção.
+
+| Caminho a partir da sala | Resultado |
+| --- | --- |
+| Repasse à sala e da sala a um terceiro bot (`start_thread` para outro bot) | a raiz continua a da linha. O furo segue aberto: `soul` aplicado na hora nos dois, e memória comum aplicada na hora no terceiro |
+| `start_thread` para si mesmo, com ou sem retorno | recusado (409) na sala e no terceiro bot |
+| `check_back` | recusado (403) na sala e no terceiro bot |
+| `waits` na sala | recusado (403) |
+| **Despertar da demanda do trabalho repassado** (chave `singleLine` ligada só no teste) | **a origem se perde**: raiz nova na conversa da sala ou do colega. `soul` e memória comum foram recusados (403), mas por falta de permissão de quem age, não por ser de uma linha |
+
+A demanda usada no despertar foi copiada da demanda real do repasse e posta como vencida; a cópia guarda a execução original.
+
+**Turno de uma pessoa que lê o recado de `post_to_room`** (linha de contato): memória comum, `title` e skill ficam pendentes num cartão; mural e memória do próprio bot respondem 409, com cartão. Nada foi aplicado direto. `soul` virou cartão na sondagem anterior. Esquecer uma memória comum não foi provado, porque a busca não achou a entrada.
+
+**Proposta para o despertar, à espera do Chefe.** Quando a raiz continua uma demanda aberta por outra execução, a origem é a raiz da primeira execução dessa demanda, repetindo até chegar a uma raiz que abriu a própria demanda. Com várias demandas no mesmo turno, vale a regra mais fechada. Se a execução não existe mais, conta como contato, salvo se a demanda diz que nasceu do pedido de uma pessoa. Só leitura; nada novo é gravado. Os vínculos entre demandas não servem de prova de origem. Falta provar se o turno de uma pessoa pode continuar uma demanda vinda de linha: nele, a regra não pode fechar o pedido dela.
+
+**Decisão do Chefe (2026-12-27).** A proposta acima não foi adotada: a demanda guarda a linha de origem quando nasce (`rootLine`, feito pela exec-81a na 81, #888), e o despertar lê dali. Demanda sem o campo conta como contato.
+
+**Como ficou.** `server/host/turn-line.ts` responde de que linha é um turno e serve a quem mais precisar. Entre a linha da conversa, a da raiz e a da demanda, vale a mais fechada. Registro de linha que não existe mais passou a contar como contato; antes, skill e perfil ficavam abertos nesse caso.
+
+**O que o e2e não prova sozinho.** Depois de um reinício e no turno despertado, a falta de permissão de quem age recusa antes da regra da linha. O e2e aceita as duas recusas; a regra em si está provada em `turn-line.test.ts`, com o coordenador real reaberto do disco, e o campo da demanda é conferido no e2e, lido do banco do servidor.
+
+**Para o P6 da 81.** `rootLineOf` devolve `undefined` quando nenhuma demanda diz a linha, como numa rotina comum, e a regra não fecha nesse caso. Se a demanda sumir durante um turno despertado, ele também cai aí. A marca de turno despertado, que chega no P6, é o que permite fechar isso; e o e2e do despertar deve então exigir a recusa da linha.
+
+**`trigger`.** De item e de contato, criar webhook com o texto do evento foi aceito (201), ligado e em nome do autor do canal, sem mandato e sem devolver o endereço ao bot. Rotina com horário não foi provada: o corpo do teste estava errado.
 
 ### Achados fora do passo
 
