@@ -20,11 +20,11 @@ const ok = async (method: string, path: string, body?: unknown): Promise<Any> =>
 const all = () => JSON.parse(readFileSync(join(dirname(server.dumpPath), "bots.json"), "utf8")) as Any[];
 const files = (dir: string): string[] => readdirSync(dir).flatMap((name) => { const path = join(dir, name); return statSync(path).isDirectory() ? files(path) : [path]; });
 
-/** The folder a bot's template is, by path. */
+/** The folder a bot's template is, by path. Only the template's own folder is walked: the rest of the server's is
+ * alive, and a running Chrome keeps links there that lead to no file. */
 async function templateOf(botId: string): Promise<Record<string, string>> {
-  const known = new Set(files(dirname(server.dumpPath)));
-  await ok("POST", "/api/share/export", { botId });
-  const made = files(dirname(server.dumpPath)).find((path) => path.endsWith("/bot.md") && !known.has(path))!;
+  const { id } = await ok("POST", "/api/share/export", { botId });
+  const made = files(join(dirname(server.dumpPath), "share", id)).find((path) => path.endsWith("/bot.md"))!;
   return Object.fromEntries(files(dirname(made)).map((path) => [path.slice(dirname(made).length + 1), readFileSync(path, "utf8")]));
 }
 async function added(sent: Record<string, string>): Promise<{ bot: Any; answer: Any }> {
