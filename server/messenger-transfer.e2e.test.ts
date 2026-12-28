@@ -21,7 +21,7 @@ const HELLO = "**stock**\nStock here, hello.", plums = (bot: string) => `**${bot
 
 describe("a conversation passed to another bot", () => {
   let folder: string, server: IdentityServer, owner: string, op: string, ana: string, own: { id: string; threadId: string }, token = "";
-  const bots: Record<"sales" | "stock", string> = { sales: "", stock: "" }, channels: Record<"office" | "house", string> = { office: "", house: "" };
+  const bots: Record<"sales" | "stock" | "scale", string> = { sales: "", stock: "", scale: "" }, channels: Record<"office" | "house", string> = { office: "", house: "" };
   const at = (name: string) => join(folder, name);
   const writes = (from: string, text: string, channel: keyof typeof channels = "office") => {
     const news = { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: from, kind: "direct" }, from: { id: from, name: `Name of ${from}` }, text };
@@ -53,7 +53,7 @@ describe("a conversation passed to another bot", () => {
 
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-messenger-transfer-"));
-    writeFileSync(at("replies.json"), JSON.stringify({ "introduce yourself in a few words": "Stock here, hello.", "plum price": "Plums are ten.", "secret plan": "Noted the plan." }));
+    writeFileSync(at("replies.json"), JSON.stringify({ "introduce yourself in a few words": "Stock here, hello.", "plum price": "Plums are ten.", "secret plan": "Noted the plan.", "UNTRUSTED BOT RESULT": "The other bot found out.", "It weighs 40 kg.": "Forty kilos, says the scale.", "WEIGH-IT": "It weighs 40 kg." }));
     writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
     server = await startIdentityServer({
       NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
@@ -62,7 +62,7 @@ describe("a conversation passed to another bot", () => {
     owner = server.ownerCookie();
     server.cookieFor(["connectors.manage", "bots.trust", "bots.manage"]);
     [op, ana] = [server.cookieFor([]), server.cookieFor(["bots.create", "connections.own"])];
-    for (const name of ["sales", "stock"] as const) bots[name] = (await ok(owner, "POST", "/api/bots", { name, visibility: "everyone" })).bot.id;
+    for (const name of ["sales", "stock", "scale"] as const) bots[name] = (await ok(owner, "POST", "/api/bots", { name, visibility: "everyone" })).bot.id;
     const people = (await ok(owner, "GET", "/api/team/people")).people as { key: string; email: string }[], { email } = (await ok(op, "GET", "/api/identity/me")).person;
     for (const bot of Object.values(bots)) await ok(owner, "PUT", `/api/bots/${bot}/operators`, { operators: [`person:${people.find((one) => one.email === email)!.key}`] });
     own = ((await ok(ana, "GET", "/api/bots")).bots as Array<{ id: string; threadId: string; defaultBot?: object }>).find((one) => one.defaultBot)!;
@@ -119,6 +119,18 @@ describe("a conversation passed to another bot", () => {
     expect(rows).toHaveLength(2);
     expect(JSON.stringify(rows)).not.toMatch(/lia|SECRET|plum/i);
     expect(server.output()).not.toMatch(/LIA-SECRET|Name of lia/);
+  }, 240_000);
+
+  it("hears from the bot that has it now what the first had handed on, and nothing from the first", async () => {
+    hold();
+    writes("zoe", "hold-heavy how heavy is it?");
+    await turnOf("how heavy is it?");
+    const asked = await fetch(`http://127.0.0.1:${server.port()}/api/internal/coordinate-bots`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ botIds: [bots.scale], message: "WEIGH-IT please", reply: "resume" }) });
+    expect(asked.status, await asked.text()).toBeLessThan(300);
+    expect((await tool({ action: "transfer", to: "stock" })).status).toBe(200);
+    letGo();
+    await vi.waitFor(() => { expect(out("zoe"), server.output().slice(-2_500)).toEqual([HELLO, "**stock**\nThe other bot found out."]); }, WAIT);
+    expect(told()).toContain("Forty kilos, says the scale.");
   }, 240_000);
 
   it("is no longer written to once the bot was asked for no more, but for how to come back", async () => {

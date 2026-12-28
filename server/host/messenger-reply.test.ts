@@ -75,7 +75,8 @@ describe("a bot that passed the contact's conversation on", () => {
 
   it("tells whoever has it what the work it had handed on came to, once", () => {
     path = [theirs("q"), last("I will look.", { turnId: "before" }), last("It weighs 40 kg.")];
-    settle();
+    // The server itself begins the turn that reads what a colleague answered.
+    settle({ internal: true });
     expect([finished, out]).toEqual([[["talk", KEY, "bot", "It weighs 40 kg."]], []]);
   });
 

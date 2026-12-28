@@ -89,7 +89,7 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
       const { key, ...where } = from;
       // It answered them before it passed them on, so this is what the work it had handed on came to.
       if (where.person === undefined && where.answering === null && deps.ownerOf(where.conversation) !== bot.id) {
-        if (text !== undefined && !internal) deps.finished(where.conversation, key, bot.id, text);
+        if (text !== undefined) deps.finished(where.conversation, key, bot.id, text);
         return;
       }
       deps.enqueue({ ...where, purpose: "reply", bot: bot.id, ...(text === undefined ? {} : { text }), ...(files.length ? { files } : {}), from: { thread: threadId, message } });
