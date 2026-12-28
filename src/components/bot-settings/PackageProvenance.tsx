@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 
 import type { Bot } from "@/state/store";
 import { packageProvenance, type OrgLibraryInstall, type OrgLibraryListing } from "@/lib/org-library";
+import { useCan } from "@/lib/use-permission";
 import { useBotEditor } from "./BotEditorContext";
 
 export function PackageProvenance({ bot }: { bot: Bot }) {
   const { request, draft } = useBotEditor();
   const [installs, setInstalls] = useState<OrgLibraryInstall[]>([]);
-  const org = bot.installedPackage?.source === "org";
+  // The library answers only who manages the server.
+  const reads = useCan("server.manage"), org = reads && bot.installedPackage?.source === "org";
 
   useEffect(() => {
     if (!org || draft) return;

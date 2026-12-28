@@ -21,7 +21,7 @@ describe("the lines and line_act tools", () => {
     for (const env of [{}, { DMZ_LINES: "0" }] as Record<string, string>[]) expect(listed(env).filter((name) => NAMES.includes(name))).toEqual([]);
     const on = listed({ DMZ_LINES: "1", DMZ_TOOLS_OFF: CAPABILITY_IDS.join(",") });
     expect(on).toEqual(expect.arrayContaining(NAMES));
-    expect(listed({ DMZ_LINES: "1" }).filter((name) => !NAMES.includes(name))).toEqual(listed());
+    expect(listed({ DMZ_LINES: "1" }).filter((name) => ![...NAMES, "demands"].includes(name))).toEqual(listed());
   });
 
   it("offer no way to take a line over, and class acting as a change", () => {
