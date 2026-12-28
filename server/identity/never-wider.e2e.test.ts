@@ -79,11 +79,17 @@ it("a copy a bot makes is no more open than its source, nor than who made it", a
   const lead = await make("Chefia", { toolsOff: ["web"], networkAllow: ["example.com", "one.example"] });
   const source = await make("Origem", { ...OFF, approvalMode: "ask", capabilityProfile: "support", toolScope: { deny: ["native:Write"] }, networkAllow: ["one.example", "two.example"], composio: false, connectorTools: {}, mcpServers: [], soul: "Siga a tabela." });
   await ok(owner, "PUT", `/api/bots/${source.id}/unit`, { unitId: unit });
+  await server.restart((dataDir) => {
+    const file = join(dataDir, "bots.json"), bots = JSON.parse(readFileSync(file, "utf8")) as Any[];
+    for (const [id, connections] of [[lead.id, ["web", "data"]], [source.id, ["web", "browser", "computer"]]]) Object.assign(bots.find((bot) => bot.id === id)!, { connections });
+    writeFileSync(file, JSON.stringify(bots));
+  });
   const asLead = await turnOf(lead, unit);
   const made = await asLead("/api/internal/create-bot", spec("Copiado", { instructions: "", copyFromBotId: source.id }));
   expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
   expect(named("Copiado")).toMatchObject({ ...OFF, approvalMode: "ask", capabilityProfile: "support", toolsOff: ["web"], toolScope: { deny: ["native:Write"] },
     networkAllow: ["one.example"], composio: false, connectorTools: {}, mcpServers: [], soul: expect.stringContaining("Siga a tabela.") });
+  expect(named("Copiado"), "a bot lends its words and its role, not what it is connected to").not.toHaveProperty("connections");
 }, 120_000);
 
 it("an administrator's closed defaults hold for who cannot set them aside, and give nothing", async () => {

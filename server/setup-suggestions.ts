@@ -3,6 +3,7 @@
 // name. While they are written the card takes no pick, and they change only in the change that ends that wait, so a
 // letter key always picks a job the person could read. Without anything to go on the fixed answers (initial-greeting.ts)
 // show; when no one can write them, the card keeps what it shows.
+import { hasBrowser } from "./connections.ts";
 import { coordinatesGroup, unitName } from "./unit-access.ts";
 import { redactSecretsInText } from "../shared/redact.ts";
 import { appLabel } from "./app-event-catalog.ts";
@@ -429,7 +430,7 @@ export function setupSuggestionsFor(host: SetupSuggestionsHost) {
     withinBudget: host.withinBudget,
     writer: host.writer,
     facts: (bot) => suggestionBasis(bot, { bots: host.store.bots, shared: host.shared(), aboutMe: host.config().profile?.aboutMe,
-      languageCode: host.languageCode(bot.threadId), canBrowse: host.engine(bot)?.browserMcp === true && host.browserOn() && bot.browser !== false }),
+      languageCode: host.languageCode(bot.threadId), canBrowse: host.engine(bot)?.browserMcp === true && host.browserOn() && hasBrowser(bot) }),
     apps: (bot) => {
       if (!host.engine(bot)?.composioMcp || bot.composio === false || !host.apps.configured()) return null;
       const allowed = bot.connectorTools ? new Set(Object.keys(bot.connectorTools)) : null;
