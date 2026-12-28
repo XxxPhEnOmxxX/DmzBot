@@ -58,6 +58,20 @@ describe("a skill given to a group", () => {
     expect(await has(bots.own)).toBeUndefined();
   }, 30_000);
 
+  it("is not turned on again by who saw it before one more group had it", async () => {
+    const row = await listed(), { stamp } = await ok(owner, "GET", "/api/skills-library/till-closing");
+    const seen = { stamp, everyBot: row.everyBot, groups: row.groups, bots: (row.assignedBots as Json[]).map((bot) => bot.id) };
+    await ok(owner, "PATCH", "/api/skills-library/till-closing", { enabled: false });
+    // It has no bot yet; the ones that join it later would get the skill.
+    const empty = ((await ok(owner, "POST", "/api/org/units", { name: "Leste" })).unit as Json).id as string;
+    await give(owner, [south, empty]);
+    const refused = await call(owner, "PATCH", "/api/skills-library/till-closing", { enabled: true, seen });
+    expect(refused).toMatchObject({ status: 409, body: { errorKey: "serverError.skill.changedSince" } });
+    expect((await listed()).enabled).toBe(false);
+    await give(owner, [south]);
+    await ok(owner, "PATCH", "/api/skills-library/till-closing", { enabled: true, seen });
+  }, 30_000);
+
   it("is gained by a bot that joins the group and lost by one that leaves", async () => {
     await ok(owner, "PUT", `/api/bots/${bots.beside.id}/unit`, { unitId: south });
     expect(await has(bots.beside)).toMatchObject({ via: "group" });

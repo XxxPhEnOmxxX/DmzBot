@@ -1,4 +1,7 @@
-import { readFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Window } from "happy-dom";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -46,6 +49,19 @@ describe("app-host.html", () => {
     // One script, no policy of its own, and nothing that could reach the network.
     expect(committed.match(/<script/g)).toHaveLength(1);
     expect(committed).not.toMatch(/Content-Security-Policy|https?:\/\/(?!www\.w3\.org)/);
+  });
+
+  it("stays the same when only a type changes in what it is built from", async () => {
+    const root = fileURLToPath(new URL("../../", import.meta.url));
+    const copy = mkdtempSync(join(tmpdir(), "app-host-types-"));
+    try {
+      for (const dir of ["shared", "packages/phone-protocol/src"]) cpSync(join(root, dir), join(copy, dir), { recursive: true });
+      const wire = join(copy, "packages/phone-protocol/src/wire.ts");
+      writeFileSync(wire, `${readFileSync(wire, "utf8")}\nexport interface OnlyAType { ${"D".repeat(200)}?: string; ${"q".repeat(200)}?: string }\n`);
+      expect(await buildAppHostHtml(join(copy, "shared/app-frame/"))).toBe(await buildAppHostHtml());
+    } finally {
+      rmSync(copy, { recursive: true, force: true });
+    }
   });
 });
 
