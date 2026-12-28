@@ -165,6 +165,29 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Turno cortado por reinício** (achado da exec-82a no P3): a execução recomeçada vinha com outro texto e abria uma segunda demanda; a primeira e a sessão ficavam abertas. Acontecia no canal e na rotina. Agora continua a da mesma execução; provado em `demands-restart.e2e.test.ts`, vermelho na `main` pura.
 - **Instabilidade anterior ao P9:** `event-channel-wake.e2e.test.ts:368` falhou 1 vez em 3 na `main` pura e 1 em 3 aqui. A conversa do assunto encerra 1 s depois da demanda, e o teste posta o aviso seguinte nessa janela.
 
+### P8 (exec-81b, 2026-12-28)
+
+- **O que conta como pergunta:** o fim do turno que deixou a pessoa devendo o passo, e o do turno despertado que não mudou isso. A do cartão, a do “aguardando autorização” e a que o bot declara contam como primeira. Turno que falhou não conta.
+- **Data dita pelo bot só adia.** Vale a mais tarde entre ela e o espaço da U4: um bot não encurta os espaços ao declarar uma data.
+- **Qualquer palavra da pessoa na conversa** zera também a contagem das outras perguntas dela ali. Elas continuam esperando, com a próxima um dia depois.
+- **Um destino, uma pergunta (I8):** vale onde a última mensagem da pessoa chegou pelo mensageiro, lido da conversa. Não usa `replyRoute`, como o plano dizia: a 84 não registrou rota nenhuma ali, e a leitura daria sempre a web. A da frente é a perguntada por último; as outras esperam a data dela, sem contar.
+- **Pedido de parar:** quem barra é o portão da 97 (`answering`, P1 dela), na hora de sair. A pergunta barrada conta, aparece na web e, no fim das três, a demanda sobe. O P8 só entra depois desse P1: sem ele, `demands-follow-up.e2e.test.ts` falha, porque a cobrança chega a quem pediu para parar.
+- **`Demand.raised`** (opcional, no json, sem versão nova do banco): bot de origem, motivo, contagem e a automação. Só a filha o tem.
+- **A original guarda o seu estado** (parada, em falha ou aguardando autorização) e espera pela ligação `depends`. Não vira “esperando”: o motivo dela é o que decide a tentativa seguinte e o que o quadro mostra.
+- **Aguardando autorização** sobe e continua perguntando a quem pode dar o sim. A resposta do bot de recurso só acorda o bot com a informação; o estado não muda (U2).
+- **Uma filha aberta por original**, e uma por automação, motivo e bot de recurso. Filha parada também recebe a ocorrência nova, para uma rotina que falha não recomeçar as perguntas.
+- **A filha se desfaz** quando nenhuma original precisa mais dela, também quando o bot ou a conversa de origem é apagado.
+- **O silêncio do humano** segura o primeiro turno da filha, que já é a pergunta.
+- **A filha não age por ninguém:** origem de fora, sem a autoridade do humano; linha de origem da original, que limita o que os turnos dela mudam. “O que falta” só vai se a guarda da linha deixar; se foi escrito depois de ler conteúdo de fora, a filha desperta marcada. Resposta dada por mensageiro volta com essa marca.
+- **Defeito achado no e2e:** o relógio e a regra liam a hora em momentos diferentes, e a pergunta vencida era adiada em laço (2.772 versões). A hora da rodada agora é passada à regra; teste com relógio que anda enquanto é lido.
+- **Resposta pelo quadro (P10):** na filha, o turno que ela desperta é a resposta, e não outra pergunta.
+- **Resposta na conversa (com o P11, decisão do Chefe de 2026-12-28):** a mensagem do humano abre a própria demanda. O bot de recurso diz com `same` que ela responde à filha, ou fecha a filha citando as palavras dele. As palavras ficam em `answer` e voltam à original, também se aquele turno falhar. Mensagem sobre outra coisa não zera a contagem da filha. Se o bot esquecer o `same`, a pessoa é perguntada de novo: erra para o lado seguro.
+- **O bot de recurso resolve sozinho** fechando a filha com a evidência, que volta à original.
+- **Uma pergunta por pessoa (decisão do Chefe de 2026-12-28):** se o humano do bot de recurso já é a pessoa perguntada (resposta, sim ou parada sem resposta), a demanda não sobe, e a filha que só servia a ela é cancelada. Falha sobe.
+- **A original que ainda espera:** se o bot dela declara no turno que o passo é dele, ela fica esperando e a filha continua. Sem declarar, a resposta fecha a original e cancela a filha.
+- **Passo da pessoa declarado com `demands`** conta como a primeira pergunta, e o turno despertado que só atualiza a demanda conta como a seguinte. Sem isso eram quatro perguntas em vez de três. A data que o bot dá fica gravada, mas o relógio não pergunta antes do espaço da U4.
+- **A próxima palavra da pessoa** só responde sozinha a pergunta feita pelo servidor (cartão, sim ou parada). O passo declarado pelo bot espera `same` ou as palavras dela, como o P11 pede.
+
 ### P10, sem as contagens (2026-12-28)
 
 - **Uma porta de leitura** (`demands/view.ts`): tudo, só tipo, estado e dono, ou nada. Quem opera o bot não recebe título na lista, só a marca `opens`; abrir a demanda grava antes, como na 82. Sem conseguir gravar, 404.
