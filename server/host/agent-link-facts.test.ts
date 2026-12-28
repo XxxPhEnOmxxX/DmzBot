@@ -72,7 +72,7 @@ describe("what the link rules learn from the server", () => {
 });
 
 describe("what the link rules learn about groups", () => {
-  const unit = (id: string, parentId: string | null = null, archived = false) => [id, { id, parentId, name: id, label: "", defaultLevel: "chat" as const, archived }] as const;
+  const unit = (id: string, parentId: string | null = null, archived = false) => [id, { id, parentId, name: id, label: "", defaultLevel: "chat" as const, archived, assembling: false }] as const;
   const units = new Map([unit("sales"), unit("north", "sales"), unit("old", null, true)]);
   const members = new Map([
     ["sales", new Map([["ana", "member" as const], ["gina", "responsible" as const]])],
@@ -121,7 +121,7 @@ describe("what the link rules learn about groups", () => {
 });
 
 describe("what the link rules learn about a group's bots", () => {
-  const unit = (id: string, archived = false) => [id, { id, parentId: null, name: id, label: "", defaultLevel: "chat" as const, archived }] as const;
+  const unit = (id: string, archived = false) => [id, { id, parentId: null, name: id, label: "", defaultLevel: "chat" as const, archived, assembling: false }] as const;
   const units = new Map([unit("sales"), unit("north"), unit("old", true)]);
   const grouped: Record<string, object> = {
     lead: { id: "lead", unitId: "sales" }, clerk: { id: "clerk", unitId: "sales" }, hidden: { id: "hidden", unitId: "north", hidden: true },

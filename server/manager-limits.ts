@@ -77,10 +77,10 @@ function changed(bot: BotRecord, patch: Limits): BotRecord {
 const askedBy = (patch: Limits, field: Alone): string => (Object.hasOwn(patch, field) || field !== "connectorTools" ? field : "connectorScopes");
 
 /** What a bot reaches through the company's connections. */
-const CONNECTIONS = ["composio", "connectorTools", "connectorScopes", "mcpServers"] as const satisfies readonly Alone[];
+export const CONNECTION_LIMITS = ["composio", "connectorTools", "connectorScopes", "mcpServers"] as const satisfies readonly Alone[];
 /** The field of `patch` that turns on or widens an app or an MCP server of the bot; null when none does. */
 export function widensConnections(bot: BotRecord, patch: Limits): string | null {
-  const after = changed(bot, patch), field = CONNECTIONS.find((one) => !within(one, after, bot));
+  const after = changed(bot, patch), field = CONNECTION_LIMITS.find((one) => !within(one, after, bot));
   return field ? askedBy(patch, field) : null;
 }
 

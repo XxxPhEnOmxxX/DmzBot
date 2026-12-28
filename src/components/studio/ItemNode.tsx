@@ -31,15 +31,16 @@ export function FamilyNode({ onRetry, ...placed }: PlacedNode & { onRetry: () =>
 }
 
 export function ItemNode({ item, from, ...placed }: PlacedNode & {
-  item: StudioItem;
+  /** Left out while only its name came. */
+  item?: StudioItem;
   /** The name of where it came from, for who may know it. */
   from?: string;
 }) {
-  const how = itemNote(item, from);
-  return <StudioNodeFrame {...placed} name={item.name}>
+  const { name } = placed.node, how = item && itemNote(item, from);
+  return <StudioNodeFrame {...placed} name={name}>
     <div className="flex size-full flex-col justify-center px-2">
-      <span title={item.name} className={cn("truncate text-[13px] leading-[18px]", item.origin.kind === "blocked" ? "text-ink-tertiary" : "text-ink")}><bdi>{itemName(item)}</bdi></span>
-      <span title={how} className={cn("truncate text-ink-secondary", NODE_NOTE)}>{how}</span>
+      <span title={name} className={cn("truncate text-[13px] leading-[18px]", item?.origin.kind === "blocked" ? "text-ink-tertiary" : "text-ink")}><bdi>{item ? itemName(item) : name}</bdi></span>
+      {how && <span title={how} className={cn("truncate text-ink-secondary", NODE_NOTE)}>{how}</span>}
     </div>
   </StudioNodeFrame>;
 }

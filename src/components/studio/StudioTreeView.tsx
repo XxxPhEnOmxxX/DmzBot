@@ -79,7 +79,7 @@ const DrawnNode = memo(function DrawnNode({ onChoose, onRetry, state, item, from
     case "person": return <PersonNode {...placed} inactive={state === "inactive"} onChoose={choose} />;
     case FAMILY: return <FamilyNode {...placed} onRetry={onRetry} />;
     case WITHHELD: return <WithheldNode {...placed} />;
-    case ITEM: return item ? <ItemNode {...placed} item={item} from={from} /> : null;
+    case ITEM: return <ItemNode {...placed} item={item} from={from} />;
     default: return <PlainNode {...placed} onChoose={choose} />;
   }
 });

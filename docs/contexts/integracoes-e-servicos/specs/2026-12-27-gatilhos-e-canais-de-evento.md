@@ -1,6 +1,6 @@
 # Spec — Canais C7: gatilhos e canais de evento na família “Canais” (2026-12-27-99)
 
-**Proposta em 2026-12-28 e revista no mesmo dia, com as decisões do Chefe; espera as respostas do usuário a U1 a U4.** [Plano](../plans/2026-12-27-gatilhos-e-canais-de-evento.md) proposto; sem código.
+**Aprovada em 2026-12-28 pelo Chefe, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** U1 a U4 esperam o usuário; até lá vale a última coluna da tabela. [Plano](../plans/2026-12-27-gatilhos-e-canais-de-evento.md) aprovado; sem código.
 
 Mudança [2026-12-27-99](../../../changes/registro/2026-12-27-99.md). ADRs: [0020](../../../architecture/decisions/0020-canal-de-entrada.md) (canal de evento), [0021](../../../architecture/decisions/0021-mandato-das-automacoes.md) (mandato), [0022](../../../architecture/decisions/0022-conteudo-de-fora.md) (conteúdo de fora), [0027](../../../architecture/decisions/0027-quem-ve-cada-automacao.md) (quem vê a automação), [0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md) (linha) e [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) (mensageiros). Base: as specs da [84](2026-12-27-nucleo-do-modulo-de-canais.md), da [96, grupos](2026-12-27-canais-em-grupo.md), da [97](2026-12-27-bot-que-escreve-primeiro.md) e da [88](../../interface-e-desktop/specs/2026-12-27-mudancas-com-consequencia-e-ligacoes.md). Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I).
 
@@ -125,6 +125,7 @@ Um gatilho pertence a **uma ligação** entre um canal de conversa e um bot. A l
 | nome | até 60 letras; é como aparece em Automações |
 | grupos | em `word` e `newcomer`, a lista escolhida, com ao menos um. Não há “todos”: grupo novo só entra por decisão de alguém (Q35) |
 | palavras | em `word`, de 1 a 20, cada uma com 2 a 60 letras |
+| freio | em `word` e `newcomer`, quantos disparos por pessoa e por grupo a cada dez minutos: 3 e 20 de início, ajustáveis de 1 a 20 e de 1 a 100 por quem administra o canal |
 | instrução | o que o bot deve fazer, escrita pelo responsável, até 4.000 letras |
 | responsável e mandato | os da ADR 0021 |
 
@@ -160,7 +161,7 @@ Um gatilho pertence a **uma ligação** entre um canal de conversa e um bot. A l
 
 1. O acontecimento é gravado **antes** de a conexão receber a confirmação, selado, na mesma transação da mensagem.
 2. Acontecimentos do mesmo gatilho e grupo se juntam: um minuto para palavra, dois para pessoa nova, até 20 por trabalho. Canal que caiu não espera.
-3. **Freio de abuso**, por janela de dez minutos em cada gatilho e grupo: até 3 acontecimentos da mesma pessoa e até 20 do grupo inteiro. O que passa disso é descartado sem guardar texto, e só é contado. A conta fica no banco e não zera ao reiniciar.
+3. **Freio de abuso**, por janela de dez minutos em cada gatilho e grupo: até 3 acontecimentos da mesma pessoa e até 20 do grupo inteiro, valores iniciais que quem administra o canal ajusta. O que passa disso é descartado sem guardar texto, e só é contado. A conta fica no banco e não zera ao reiniciar.
 4. Há um trabalho por vez para cada gatilho e grupo. O que chega enquanto ele roda espera o próximo.
 5. Passando de 100 à espera, os seguintes também só são contados. O trabalho lê “e mais N, não guardados”, e o responsável é avisado uma vez por dia.
 6. Na hora de começar, tudo é relido: gatilho, ligação, permissão, grupo, modo, responsável. O que deixou de valer é descartado, e o texto selado some.
@@ -266,7 +267,7 @@ O histórico guarda ids e nomes de campo. Palavra, instrução e nome de grupo n
 
 | Onde | O quê |
 | --- | --- |
-| `identity.db` | `messenger_triggers` (id, ligação, tipo, nome, instrução, palavras, responsável, ligado, motivo da pausa, revisão, datas) e `messenger_trigger_groups` (gatilho, grupo). Some com a ligação, com o canal ou com o bot |
+| `identity.db` | `messenger_triggers` (id, ligação, tipo, nome, freio, instrução, palavras, responsável, ligado, motivo da pausa, revisão, datas) e `messenger_trigger_groups` (gatilho, grupo). Some com a ligação, com o canal ou com o bot |
 | `messengers.db` | `trigger_events`: o que espera, com texto selado e marca embaralhada; `trigger_overflow`: quantos foram descartados, sem texto; `trigger_lines`: linha que “viu mais”; `trigger_outages`: queda aberta de cada canal |
 | `mandates.json` | o mandato, pelo id do gatilho, como nas outras automações |
 | `event-channels.db` | nada muda |

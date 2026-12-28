@@ -34,3 +34,13 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
 - **U5b, diferente da spec:** fica “perguntar” entre bots pessoais, com a resposta voltando a quem perguntou, e sai só “pedir trabalho”. Foi a recomendação que o Chefe levou.
 - **Consequência:** a ligação nasce com “avisar” e pode ganhar “perguntar”; a resposta é conteúdo de fora para quem perguntou; “só a confirmação de entrega” (Q17c) vale para o recado. Mudaram a U5, a tabela de quem pode, a T14 e os itens da ADR. O aceite da ADR está liberado.
 - **Ruling: T13 e T14 na mesma entrega,** para as duas formas mudarem de uma vez.
+
+## Código
+
+- **T2 (2026-12-28).** Vermelho lido: 11 testes. Verde nas quatro famílias do Studio e nas duas dos mensageiros.
+  - **Quem pede é relido** depois da última espera (`asNow`): fica o que o pedido trouxe e o perfil ainda dá. Conta desativada recusa.
+  - **Achado e corrigido:** criar um grupo e mover um bot para ele na mesma chamada nunca aceitava o sim. O aviso “sem bot de recurso” levava o id do grupo novo, outro a cada ensaio, e a marca mudava.
+  - **Colisão de nomes:** o executor acha a família só pelo nome da operação, e `org_changes` guarda só esse nome. Duas famílias com o mesmo nome agora impedem o servidor de montar o executor. `server/messengers/group-operations.ts`, ainda sem ligação, declara `change_group`, que já é a do setor: precisa de outro nome antes de ser ligada. A ativação de setor será `activate_unit`.
+  - **Fica como está:** `resume_link_starts` e `release_starts` escrevem depois da transação, no mesmo passo e sem espera; se essa escrita falhar, sobra a linha no histórico, e repetir funciona.
+- **T1 (2026-12-28).** `identity.db` 15: `org_units.assembling`, `agent_links.origin`, `made_by` e `reader_id`, `org_changes.touched`. Vermelho lido: 19 testes. Nada ainda grava os campos novos: T3 (`touched`), T5 (`assembling`) e T12 (ligação da administração).
+  - **Mais fechado que o plano:** o plano dizia que ligação sem `readerId` é lida por `grantedBy`. Isso vale só para a combinada; a da administração sem leitor não é lida por ninguém.

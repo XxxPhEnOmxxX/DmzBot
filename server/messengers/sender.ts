@@ -9,7 +9,7 @@ export const shownName = (name: string): string => [...name.replace(/\s+/g, " ")
 
 export function sealSender(seal: Pick<Seal, "seal">, purpose: SealPurpose, row: string, sender: Sender): Uint8Array {
   const name = sender.name === undefined ? "" : shownName(sender.name);
-  return seal.seal(purpose, row, JSON.stringify({ id: sender.id, ...(sender.phone ? { phone: sender.phone } : {}), ...(name ? { name } : {}) }));
+  return seal.seal(purpose, row, JSON.stringify({ id: sender.id, ...(sender.passing ? { passing: true } : {}), ...(sender.phone ? { phone: sender.phone } : {}), ...(name ? { name } : {}) }));
 }
 
 export function openSender(seal: Pick<Seal, "open">, purpose: SealPurpose, row: string, sealed: Uint8Array): Sender | null {

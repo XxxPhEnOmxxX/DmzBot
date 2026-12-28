@@ -10,7 +10,7 @@ import { createHappenings, handedTo, newestReply } from "@/lib/studio/happenings
 import { areaOf, loadArea, saveArea, showsAny, viewOf } from "@/lib/studio/kept-area";
 import { layoutTree } from "@/lib/studio/layout";
 import { handedNow } from "@/lib/studio/lines";
-import { loadOpened, saveOpened, type OpenedChoice, type OpenedScope } from "@/lib/studio/opened";
+import { loadOpened, openBots, saveOpened, type OpenedChoice, type OpenedScope } from "@/lib/studio/opened";
 import { useListShown } from "@/lib/studio/list-shown";
 import { buildTree, type TreeNode } from "@/lib/studio/tree";
 import { useMapActivity } from "@/lib/studio/use-map-activity";
@@ -54,9 +54,21 @@ function useScope(): OpenedScope | null | undefined {
   return useMemo(() => (environment === null || person === null ? null : environment === undefined || person === undefined ? undefined : { environment, person }), [environment, person]);
 }
 
+const NOTHING: OpenedChoice = new Map();
+
+/** The bots whose items the map draws, the same set while they are the same. */
+function useOpenBots(choice: OpenedChoice | undefined): ReadonlySet<string> | undefined {
+  const ids = choice && JSON.stringify([...openBots(choice)].sort());
+  return useMemo(() => (ids === undefined ? undefined : new Set(JSON.parse(ids) as string[])), [ids]);
+}
+
 /** The organisation, and what its bots are doing. `shown`: the map is on the screen, not under the conversation. */
 export function StudioPage({ shown, chatOpen }: { shown: boolean; chatOpen: boolean }) {
-  const studio = useStudio(), scope = useScope();
+  const scope = useScope(), kept = useMemo(() => (scope === undefined ? undefined : scope ? loadOpened(scope) : NOTHING), [scope]);
+  const [chosen, setChosen] = useState<{ of: typeof scope; choice: OpenedChoice }>();
+  const choice = chosen?.of === scope && chosen ? chosen.choice : kept;
+  const choose = (next: OpenedChoice) => { setChosen({ of: scope, choice: next }); if (scope) saveOpened(scope, next); };
+  const studio = useStudio(useOpenBots(choice));
   const { view, status, reload, hold } = studio;
   if (!view) return <div role="region" aria-label={t("studio.map")} className="flex size-full items-center justify-center bg-app p-6">
     {status === "failed" ? <LoadFailed text={t("studio.failed")} onRetry={reload} className="max-w-sm" /> : <Loading data-studio-loading="" />}
@@ -65,8 +77,8 @@ export function StudioPage({ shown, chatOpen }: { shown: boolean; chatOpen: bool
     {status === "stale" && <LoadFailed text={t("studio.stale")} onRetry={reload} className="border-b border-hairline px-4 py-2 max-md:ps-14" />}
     {!view.nodes.some(({ kind }) => kind === "bot") && <NoBots />}
     <div className="min-h-0 flex-1">
-      {scope === undefined ? <div className="flex size-full items-center justify-center"><Loading data-studio-loading="" /></div>
-        : <StudioMap key={scope ? JSON.stringify([scope.environment, scope.person]) : ""} view={view} scope={scope} shown={shown} chatOpen={chatOpen} onRetry={reload} hold={hold} />}
+      {scope === undefined || !choice ? <div className="flex size-full items-center justify-center"><Loading data-studio-loading="" /></div>
+        : <StudioMap key={scope ? JSON.stringify([scope.environment, scope.person]) : ""} view={view} scope={scope} choice={choice} choose={choose} shown={shown} chatOpen={chatOpen} onRetry={reload} hold={hold} />}
     </div>
   </div>;
 }
@@ -79,17 +91,15 @@ function NoBots() {
   </div>;
 }
 
-function StudioMap({ view, scope, shown, chatOpen, onRetry, hold }: { view: StudioView; scope: OpenedScope | null; shown: boolean; chatOpen: boolean; onRetry: () => void; hold: () => () => void }) {
+function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold }: { view: StudioView; scope: OpenedScope | null; choice: OpenedChoice; choose: (next: OpenedChoice) => void; shown: boolean; chatOpen: boolean; onRetry: () => void; hold: () => () => void }) {
   const advanced = useAdvancedMode(), me = useViewerEmail(), person = me === undefined ? undefined : nodeId("person", me);
   const { bots, selectedId, connected } = useStoreSelector((state) => ({ bots: state.bots, selectedId: state.selectedId, connected: state.connected }), sameFields);
   const openTreeBot = useOpenTreeBot(), activity = useMapActivity(shown);
   const [kept] = useState(() => scope && loadArea(scope));
   const [camera] = useState(() => createCamera({ x: 0, y: 0, scale: kept?.scale ?? 1 }));
   const [detail] = useState(() => createDetail(camera));
-  const [choice, setChoice] = useState<OpenedChoice>(() => (scope ? loadOpened(scope) : new Map()));
   const [goTo, setGoTo] = useState<StudioTarget | undefined>(() => (kept ? undefined : { all: true }));
   const [listed, setListed] = useListShown();
-  const choose = (next: OpenedChoice) => { setChoice(next); if (scope) saveOpened(scope, next); };
   const [look, setLook] = useState(OPENS_WITH);
   const tree = useMemo(() => buildTree(view), [view]), work = useMemo(() => handedNow(activity), [activity]);
   const { focus, selected, chosen, point, select, toggle, preview, selection } = useStudioFocus(tree);

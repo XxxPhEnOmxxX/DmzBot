@@ -17,7 +17,8 @@ import { journalMemoryWrite } from "../memory-journal.ts";
 import { mergeBotCreationDefaults } from "../bot-creation-defaults.ts";
 import { resolveBotCreationDefaults } from "../new-bot-defaults.ts";
 import { floorOf } from "../manager-limits.ts";
-import { ASKED_CLOSED, limitsOfDefaults, neverWiderThan, onlyNarrows } from "../never-wider.ts";
+import { ASKED_CLOSED, neverWiderThan, onlyNarrows } from "../never-wider.ts";
+import { newBotAnswer, newBotStart, type NewBotCompany } from "../new-bot-start.ts";
 import { PRESET_UNAVAILABLE_MESSAGE, applyPresetToBot, presetOffered, type OrgInstallStatus, type PresetStore } from "../presets.ts";
 import type { UnitDefaults } from "../../shared/org.ts";
 import { may, memberBotCreateViolation, type RequestAuth } from "../request-auth.ts";
@@ -54,6 +55,8 @@ export interface BotCreateRouteDeps {
   copyUsageCap(from: string, to: string): void;
   /** Making a bot straight into a group. */
   units?: NewBotUnit;
+  /** What the company connected, for telling what a new bot would reach. */
+  company(): NewBotCompany;
 }
 
 export interface NewBotUnit {
@@ -128,8 +131,15 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
     return { status: 201, body: { bot: answered(bot), ...(closed.length ? { closed } : {}) } satisfies BotCreateResponse<ReturnType<typeof store.messagesFor>[number]> };
   }
 
-  return async ({ req, res, path, method, auth, json, readBody }) => {
+  return async ({ req, res, path, method, auth, json, readBody, url }) => {
     const routines = deps.routines();
+    if (method === "GET" && path === "/api/new-bot") {
+      const unitId = url.searchParams.get("unitId") ?? undefined;
+      const refused = unitId === undefined ? null : deps.units?.refusal(auth, unitId) ?? null;
+      if (refused) return json(res, refused.status, refused.body);
+      const group = unitId === undefined ? undefined : deps.units?.startsWith(unitId);
+      return json(res, 200, await newBotAnswer(auth, newBotStart(auth, cfg.newBotDefaults, group), group, unitId, deps.company(), store.profileOff ?? (() => [])));
+    }
     if (method === "POST" && path === "/api/bots") {
       let body = await readBody(req);
       if (!body || typeof body !== "object" || Array.isArray(body)) {
@@ -169,10 +179,10 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       const effectiveDefaults = mergeBotCreationDefaults(cfg.newBotDefaults, group);
       const template = resolveBotCreationDefaults(effectiveDefaults, body);
       const settings = template.profile;
-      const limits = heldToDefaults ? limitsOfDefaults(effectiveDefaults?.profile) : null;
+      const { held: limits, closedOnly } = newBotStart(auth, cfg.newBotDefaults, group);
       if (limits) {
         const asked = Object(body.settings) as Record<string, unknown>, less = onlyNarrows(asked, limits);
-        const more = ASKED_CLOSED.find((field) => asked[field] !== undefined && asked[field] !== null && !less.has(field));
+        const more = closedOnly.find((field) => asked[field] !== undefined && asked[field] !== null && !less.has(field));
         if (more) return json(res, 403, userError("serverError.bot.moreThanDefault", { field: more }));
       }
       if (body.preset !== undefined && (typeof body.preset !== "string" || !/^[\w-]{1,64}$/.test(body.preset))) {
@@ -245,7 +255,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           mascotExpression: ordinary.mascotExpression ?? undefined,
           avatarUrl: ordinary.avatarUrl || undefined,
           computer: ordinary.computer ?? undefined, cwd: checkedCwd.cwd ?? undefined,
-          mcpServers: ordinary.mcpServers ?? undefined, connectorTools: ordinary.connectorTools ?? undefined,
+          mcpServers: ordinary.mcpServers ?? undefined, connectorTools: ordinary.connectorTools ?? undefined, connectorScopes: ordinary.connectorScopes ?? undefined,
           browserProfile: ordinary.browserProfile || undefined,
           voiceNoteEveryReply: ordinary.voiceNoteEveryReply ?? undefined,
           autoApprove: ordinary.approvalMode === "auto",
@@ -255,7 +265,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         } as Partial<BotRecord>);
         if (limits) store.patchBot(made.id, {
           ...neverWiderThan(store.bot(made.id) ?? made, limits, store.profileOff),
-          managerLimits: floorOf({ ...limits, ...(group?.capabilityProfile ? { capabilityProfile: group.capabilityProfile } : {}) }),
+          ...(heldToDefaults ? { managerLimits: floorOf({ ...limits, ...(group?.capabilityProfile ? { capabilityProfile: group.capabilityProfile } : {}) }) } : {}),
         });
       } });
       const createdRoutines: Array<{ id: string; name: string; enabled: boolean }> = [];

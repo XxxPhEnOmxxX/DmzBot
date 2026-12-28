@@ -13,13 +13,14 @@ import { createMessengerContact } from "./messenger-contact.ts";
 const LIA = "l".repeat(43), RUI = "r".repeat(43);
 let dir: string, lines: WorkLines, readable: boolean, tasks: Array<TaskRecord & { bot: string; creationKey?: string }>, words: string[], saidAt: number, cut: boolean;
 let ended: unknown[][], fails: string | undefined, works: string[], dropped: string[], filesStay: string[];
-let contacts: ReturnType<typeof createMessengerContact>, passedOn: unknown[][];
+let contacts: ReturnType<typeof createMessengerContact>, passedOn: unknown[][], known: DatabaseSync;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-contact-"));
   lines = openWorkLines(dir); readable = true; tasks = []; words = []; saidAt = 0; cut = false; ended = []; fails = undefined; works = []; dropped = []; filesStay = []; passedOn = [];
   const db = new DatabaseSync(":memory:");
-  db.exec("CREATE TABLE contacts (id TEXT, channel TEXT, ref TEXT)");
+  known = db;
+  db.exec("CREATE TABLE contacts (id TEXT, channel TEXT, ref TEXT); CREATE TABLE contact_refs (channel TEXT, ref TEXT, contact TEXT)");
   for (const [id, channel, ref] of [["lia", "office", LIA], ["rui", "office", RUI], ["lia-2", "shop", LIA]]) db.prepare("INSERT INTO contacts VALUES (?, ?, ?)").run(id!, channel!, ref!);
   const tasksOf = (bot: string) => tasks.filter((task) => task.bot === bot);
   contacts = createMessengerContact({
@@ -66,6 +67,8 @@ describe("a contact's conversation", () => {
         INSERT INTO inbox (conversation, ref, at, received_at, sealed) VALUES ('c', '${LIA}', 1, 1, x'00')`);
       const { waits } = createMessengerContact({ db } as never);
       expect([waits(at), waits({ ...at, ref: RUI }), waits({ ...at, source: "shop" })]).toEqual([true, false, false]);
+      db.exec(`INSERT INTO contact_refs (channel, ref, contact) VALUES ('office', '${"d".repeat(43)}', 'lia')`);
+      expect(waits({ ...at, ref: "d".repeat(43) }), "by an id they were known by before").toBe(true);
       db.exec("UPDATE inbox SET sealed = NULL");
       expect(waits(at)).toBe(false);
       db.exec("INSERT INTO outbox (id, conversation, purpose, state, created_at, due_at) VALUES ('o', 'c', 'reply', 'waiting', 1, 1)");
@@ -82,6 +85,32 @@ describe("a contact's conversation", () => {
     const others = [contacts.contactThread("office", "a", "rui"), contacts.contactThread("office", "b", "lia"), contacts.contactThread("shop", "a", "lia-2")];
     expect(new Set([talk, ...others]).size).toBe(4);
     expect(lines.lineOfThread(talk)).toMatchObject({ bot: "a", origin: "contact", source: "office", ref: LIA });
+  });
+
+  describe("of someone the service named only later", () => {
+    const DAY = "d".repeat(43);
+    /** Their contact of before is now the one of who they turned out to be. */
+    const named = () => { known.exec(`DELETE FROM contacts WHERE id = 'day'; INSERT INTO contact_refs VALUES ('office', '${DAY}', 'lia')`); };
+    beforeEach(() => { known.exec(`INSERT INTO contacts VALUES ('day', 'office', '${DAY}')`); });
+
+    it("goes on where it was", () => {
+      const talk = contacts.contactThread("office", "a", "day");
+      named();
+      expect(contacts.contactThread("office", "a", "lia")).toBe(talk);
+      expect(contacts.openThread("office", "a", "lia")).toBe(talk);
+      contacts.handOver("office", "lia", "a", "b", { bot: "a" });
+      expect(passedOn).toEqual([[talk, { bot: "a" }]]);
+    });
+
+    it("stays the one they had, when they had one, and the other ends and goes with it", async () => {
+      const theirs = contacts.contactThread("office", "a", "lia"), talk = contacts.contactThread("office", "a", "day");
+      named();
+      expect(contacts.contactThread("office", "a", "lia")).toBe(theirs);
+      await contacts.end("office", "lia", null);
+      expect(ended.map(([, thread]) => thread).sort()).toEqual([theirs, talk].sort());
+      await contacts.erase("office", LIA, null);
+      expect(tasks).toEqual([]);
+    });
   });
 
   it("is opened by the contact, under a title that tells nothing of them and is no other's", () => {
