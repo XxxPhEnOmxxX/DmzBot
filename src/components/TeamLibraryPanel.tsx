@@ -24,6 +24,8 @@ export interface TeamImportResult {
   members: number;
   presets?: number;
   connections?: number;
+  /** The bots whose list of places did not travel. */
+  networkClosed?: string[];
 }
 
 /** What the preview is of: a community template folder (added through Import, as its link), an older community team
@@ -161,6 +163,7 @@ export function TeamLibraryPanel({
         name,
         members: added.bots.length,
         ...(connections ? { connections } : {}),
+        networkClosed: added.networkClosed,
       });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
@@ -196,7 +199,7 @@ export function TeamLibraryPanel({
       const response = (await api("/api/org-library/add", {
         method: "POST",
         body: JSON.stringify({ packageId: entry.packageId, ...agreedOf(pending?.team, agreed) }),
-      })) as { alreadyAdded: boolean; bots?: Bot[]; groups?: Group[]; routines?: Routine[]; connections?: unknown[] };
+      })) as { alreadyAdded: boolean; bots?: Bot[]; groups?: Group[]; routines?: Routine[]; connections?: unknown[]; networkClosed?: string[] };
       for (const bot of response.bots ?? []) dispatch({ type: "botAdded", bot });
       for (const group of response.groups ?? []) dispatch({ type: "groupPatched", group });
       for (const routine of response.routines ?? []) dispatch({ type: "routinePatched", routine });
@@ -208,6 +211,7 @@ export function TeamLibraryPanel({
           name: entry.name,
           members: response.bots!.length,
           ...(response.connections?.length ? { connections: response.connections.length } : {}),
+          networkClosed: response.networkClosed,
         });
         return;
       }

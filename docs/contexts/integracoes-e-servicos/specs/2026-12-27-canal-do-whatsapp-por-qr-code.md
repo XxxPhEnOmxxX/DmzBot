@@ -1,6 +1,6 @@
 # Spec — Canais C3: WhatsApp via QR Code (2026-12-27-95)
 
-**Aprovada pelo Chefe em 2026-12-28, por delegação, depois das emendas pedidas.** W1 a W9 aceitas pelo Chefe como recomendadas, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1, U2, U3 e U5 esperam o usuário; U4 já vale. Código da conexão só com U1; entrada no registro de conexões só com U2.
+**Aprovada pelo Chefe em 2026-12-28, por delegação, depois das emendas pedidas.** W1 a W9 aceitas pelo Chefe como recomendadas, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1, U2, U3 e U5 aceitas pelo usuário em 2026-12-28 ([respostas do usuário](../../../changes/decisions/2026-12-28-respostas-dos-canais.md)); U4 já vale.
 
 Mudança [2026-12-27-95](../../../changes/registro/2026-12-27-95.md). ADR: [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md), sem mudança. Base: a [spec da 84](2026-12-27-nucleo-do-modulo-de-canais.md), cujo contrato esta conexão cumpre, e a [spec da 94](2026-12-27-canal-do-telegram.md), que já passou pelo mesmo caminho. Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I).
 
@@ -44,6 +44,8 @@ O contrato foi lido no commit `53afad3826`, com o banco de canais na versão 2.
 | W9 | Oferecer botões? | Não; pergunta com opções vai numerada em texto. A biblioteca consegue enviar botões, mas a documentação dela diz que foram feitos para contas comerciais e que cada aplicativo os trata de um jeito. Botão oficial é da [98](../../../changes/registro/2026-12-27-98.md) (Q29). |
 
 ### Do usuário
+
+**Respondidas em 2026-12-28:** o usuário aceitou todas as recomendações ([respostas do usuário](../../../changes/decisions/2026-12-28-respostas-dos-canais.md)). A última coluna fica como histórico.
 
 | Nº | Pergunta | Recomendação | O que vale até a resposta |
 | --- | --- | --- | --- |
@@ -391,7 +393,7 @@ A documentação não garante que todo 403 seja banimento, então o texto diz �
 - **O que esperava na saída** para o número antigo falha, em vez de sair por outro número.
 - **Voltar ao mesmo número** não é troca: nada se reconfirma.
 
-**Remover o canal.** Se U5b for aprovada, a conexão se retira da lista de aparelhos do celular antes de a sessão ser apagada. Sem rede, apaga assim mesmo e a tela pede para retirar à mão.
+**Remover o canal.** A conexão se retira (U5b) da lista de aparelhos do celular antes de a sessão ser apagada. Sem rede, apaga assim mesmo e a tela pede para retirar à mão.
 
 ## Interfaces e UX
 

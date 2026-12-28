@@ -27,6 +27,8 @@ export interface ImportedTemplate {
   groups?: Group[];
   routines?: Routine[];
   appsToConnect?: number;
+  /** The bots whose list of places did not travel. */
+  networkClosed?: string[];
 }
 
 const post = (body: unknown) => ({ method: "POST", body: JSON.stringify(body) });
@@ -86,10 +88,15 @@ export async function addImport(source: ImportSource, dispatch: (action: Action)
   return added;
 }
 
-export function addedLine(added: Pick<ImportedTemplate, "appsToConnect"> & { loose?: true }): string {
+/** What a bot brought by a file starts without, and where to give it back. */
+export const closedLine = (networkClosed: readonly string[] = []): string => [
+  t("templateImport.arrivedClosed"), ...(networkClosed.length ? [t("templateImport.networkClosed", { names: networkClosed.join(", ") })] : []),
+].join(" ");
+
+export function addedLine(added: Pick<ImportedTemplate, "appsToConnect" | "networkClosed"> & { loose?: true }): string {
   const apps = added.appsToConnect ?? 0;
   const line = apps === 0 ? t("templateImport.added") : apps === 1 ? t("templateImport.addedAppOne") : t("templateImport.addedAppMany", { count: apps });
-  return added.loose ? `${line} · ${t("templateImport.addedLoose")}` : line;
+  return [added.loose ? `${line} · ${t("templateImport.addedLoose")}` : line, closedLine(added.networkClosed)].join(". ");
 }
 
 /** "2 bots · 3 skills · 2 routines (paused) · 1 app", leaving out what the template has none of (bots only for a whole team). */

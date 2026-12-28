@@ -1,5 +1,7 @@
 # ADR 0034 — A memória isolada é da chave, e o bot pode ter operadores
 
+> **Emendada em 2026-12-28** (mudanças 2026-12-27-96 e 2026-12-27-97): o dono lê o que o bot pessoal dele conversa com gente de fora, e quem mandou escrever recebe a resposta. Ver [a emenda](#emenda-de-2026-12-28-o-dono-lê-o-que-o-bot-pessoal-conversa-com-gente-de-fora). O texto original não muda.
+
 | Campo | Valor |
 | --- | --- |
 | Estado | accepted |
@@ -46,3 +48,17 @@ No [grilling](../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/gri
 ## Migração e verificação
 
 Só acréscimo: arquivo de linhas e tabela de operadores. Conversas existentes não são migradas; a de canal sem linha gravada continua nomeada por ela mesma. Provas: duas chaves do mesmo bot nunca se leem; a mesma chave em duas sessões se lembra; cada concessão, retirada, leitura e ação tem registro; administrador sem concessão recebe 404; o bot pessoal recusa operador.
+
+## Emenda de 2026-12-28: o dono lê o que o bot pessoal conversa com gente de fora
+
+**Motivo.** O item 3 faz do operador a única exceção de leitura entre chaves, e o item 5 diz que o bot pessoal nunca tem operador. Com os canais, o bot pessoal passa a ter linhas de grupo e de contato externo, e ninguém poderia conferir o que ele disse e guardou nelas. E quem manda o bot escrever a alguém não poderia ler a resposta.
+
+**Decisão do usuário.** Em 2026-12-28, “Todas recomendações”, relatado pelo Chefe: U4 da [spec dos grupos](../../contexts/integracoes-e-servicos/specs/2026-12-27-canais-em-grupo.md) e U1 da [spec do bot que escreve primeiro](../../contexts/integracoes-e-servicos/specs/2026-12-27-bot-que-escreve-primeiro.md). Ver o [registro](../../changes/decisions/2026-12-28-respostas-dos-canais.md).
+
+1. **O dono lê** as linhas de grupo e de contato externo do bot pessoal dele, só na web. Só lê: não assume a linha nem escreve por ela.
+2. **Não é operador.** O item 5 continua: o bot pessoal não tem operador, ninguém concede esta leitura e ela não passa a outra pessoa nem a outro bot.
+3. **Não alcança** a conversa de outro usuário do DmzBot, que segue privada. Vale só para gente de fora e para grupo.
+4. **Quem mandou escrever recebe a resposta** àquele assunto, e só a ele, enquanto está aberto. O bot a traz para a conversa de quem pediu, em até 1.200 bytes, cercada como dado e com a marca de conteúdo de fora (ADR 0022). A linha do contato continua fechada para quem pediu.
+5. **Os itens 6 a 8 valem aqui:** registro antes de cada leitura, permissão conferida a cada uso, e o que foi lido não vira memória, skill nem instrução.
+
+Vale a partir da entrega que implementa cada parte: P7 da 96 e P8 da 97.

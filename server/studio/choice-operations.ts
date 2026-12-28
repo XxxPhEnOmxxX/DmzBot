@@ -30,6 +30,8 @@ export interface ChoiceFamilyDeps {
     /** Every app a bot here could reach, the company's and each person's. */
     connected(): Promise<readonly string[]>;
     released(botId: string, app: string): boolean;
+    /** Each person uses it with their own connection, so there is no account of the company's to pick. */
+    eachPersons(app: string): boolean;
     save(viewer: StudioViewer, bot: BotRecord, next: AppChoice): void;
   };
   skills: {
@@ -109,10 +111,14 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
     } else {
       // Out of the tool list of a bot nobody limited: it had never been on, and the others stay as they are.
       const listed = scopes ?? { apps: Object.fromEntries(Object.keys(tools ?? {}).map((slug) => [slug, "write" as const])) };
-      const next = Object.hasOwn(listed.apps, app) ? listed : withAppOn(listed, app), level = next.apps[app], accounts = next.accounts?.[app];
+      let next = Object.hasOwn(listed.apps, app) ? listed : withAppOn(listed, app);
+      // Security: with nothing known of before, which accounts it had is not known either. Nobody is there to pick them, so
+      // it is on in none, and who edits the bot picks them on its page.
+      if (next !== listed && !Object.hasOwn(listed.off ?? {}, app) && app !== EMAIL_SLUG && !apps.eachPersons(app)) next = { ...next, accounts: { ...next.accounts, [app]: [] } };
+      const level = next.apps[app], accounts = next.accounts?.[app];
       to = { scopes: next, tools: tools && !Object.hasOwn(tools, app) ? { ...tools, [app]: { tools: "*" } } : tools };
       lines.push(say(level === "read" ? "server.studio.apps.read" : "server.studio.apps.write", { who }));
-      lines.push(accounts ? say("server.studio.apps.accounts", { count: accounts.length }) : say("server.studio.apps.everyAccount"));
+      lines.push(accounts?.length === 0 ? say("server.studio.apps.noAccount", { who }) : accounts ? say("server.studio.apps.accounts", { count: accounts.length }) : say("server.studio.apps.everyAccount"));
     }
     const impact = [told(viewer, !blocked, "app", app, who)];
     return planned({

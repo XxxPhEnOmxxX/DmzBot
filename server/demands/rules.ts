@@ -58,7 +58,8 @@ export function afterTurn(d: Demand, end: TurnEnd, now: number): DemandPatch {
     case "handed-on":
       return { ...need, status: "waiting", owes: "bot", reason: "depends", nextCheckAt };
     case "answered":
-      if (declared) {
+      // One that waits already does so by what was declared, or by what came after it.
+      if (declared && d.status === "active") {
         const step: DemandPatch = declared.owes === "bot" ? { status: "active", owes: "bot" }
           : declared.owes === "person" ? waitOnPerson(d) : { status: "waiting", owes: "outside" };
         return { ...need, ...step, reason: null, nextCheckAt };

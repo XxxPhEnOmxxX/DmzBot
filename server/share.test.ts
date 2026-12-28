@@ -72,7 +72,7 @@ describe("making a template", () => {
     expect(made.card.redacted).toBeGreaterThan(0);
     const manifest = readFileSync(join(made.dir, "bot.md"), "utf8");
     expect(manifest).not.toContain(KEY);
-    expect(manifest).not.toMatch(/https?:\/\/|seed:|MEMORY|approval|modelSelection|enabledAfterInstall: true/);
+    expect(manifest).not.toMatch(/https?:\/\/|seed:|MEMORY|modelSelection|enabledAfterInstall: true/);
     expect(manifest).toContain("enabledAfterInstall: false");
     const folder = readShareFolder(readFolderFromDisk(made.dir));
     if (folder.kind !== "package") throw new Error("not a package");

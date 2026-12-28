@@ -104,6 +104,11 @@ export function createTurnTaint({ file, onRead, onAcross }: { file: string; /** 
     add(to, sources);
     if (across(sources)) onAcross?.(to);
   };
+  /** Whether `to` already holds whatever `from` read, so that words of the one mark nothing new in the other. */
+  const covers = (to: string, from: string): boolean => {
+    const has = readSources(to);
+    return from === to || readSources(from).every((source) => has.some((one) => same(one, source)));
+  };
   /** The conversation was deleted. */
   const forget = (threadId: string): void => {
     guarded.delete(threadId); pending.delete(threadId);
@@ -117,6 +122,7 @@ export function createTurnTaint({ file, onRead, onAcross }: { file: string; /** 
 
   return {
     inherit,
+    covers,
     markRead: read,
     /** A turn mounts MCP servers of the person's own. Behind the door (`behindDoor`) each call, resource and request of
      * the server marks there. With no door, an engine that doesn't say which server a call ran on can't mark at the

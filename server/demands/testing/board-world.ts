@@ -9,6 +9,7 @@ import type { NamedKey } from "../../work-lines/lines.ts";
 import { testLines } from "../../work-lines/testing/test-lines.ts";
 import { createDemandCommands } from "../commands.ts";
 import { openDemandLifecycle } from "../lifecycle.ts";
+import { createDemandPrompt } from "../prompt.ts";
 import { createDemandView } from "../view.ts";
 
 export const person = (name: string): string => `p_${name.padEnd(22, "x")}`;
@@ -24,7 +25,7 @@ const ITEM = "k".repeat(43), CONTACT = "c".repeat(43);
 export function boardWorld() {
   const runtime = openRuntimeStore(":memory:"), registry = testLines().registry()!;
   const clock = { now: 1_000 }, broken = { audit: false }, off = new Set<string>(), handed = new Set<string>();
-  const recorded: [string, string, LineAction][] = [], stopped: [string, string][] = [], inherited: [string, string][] = [], authorized: unknown[][] = [];
+  const recorded: [string, string, LineAction][] = [], stopped: [string, string][] = [], inherited: [string, string][] = [], authorized: unknown[][] = [], wrote: [string, string, string][] = [];
   const life = openDemandLifecycle(runtime, {
     now: () => clock.now, who: () => ({ person: ANA }), rootLine: () => null, words: { writing: () => false, pending: () => false }, sessionDone: () => {}, handedByMessenger: (run) => handed.has(run), log: (line) => { throw new Error(line); },
     lineOf: ({ bot, thread, person: of }) => { const line = registry.lineOfThread(thread) ?? (of === null ? null : registry.lineFor({ bot, origin: "person", source: "", ref: of })); return line && { id: line.id, label: line.label ?? "", session: false }; },
@@ -47,12 +48,15 @@ export function boardWorld() {
     group: (who, unit) => (!(unit in units) ? null : who === ORG || (who === HEAD && unit !== "g3") ? "manages" : who === MEMBER && unit === "g1" ? "member" : null),
     below: (unit) => Object.keys(units).filter((id) => id === unit || units[id] === unit),
     personName: (key) => key.slice(2).replace(/x+$/u, ""), asks: () => [],
+    leadsHere: (bot, thread) => (bot === "plum" && thread === "t-room" ? "g1" : null),
   });
+  const outside = new Set<string>(), prompt = createDemandPrompt({ view, life, clean: (demand) => !life.demands.threadsOf(demand).some((thread) => outside.has(thread)) });
   const commands = createDemandCommands({
     life, access, view, now: () => clock.now, uses, reaches: uses,
     ofThread: (thread, bot) => { const line = registry.lineOfThread(thread); return line?.bot === bot ? { id: line.id, label: line.label ?? "", origin: line.origin } : null; },
     line: registry.line, lineFor: registry.lineFor, leads: (bot, unit) => bot === "plum" && unit === "g1",
     authorize: (...asked) => { authorized.push(asked); return { ok: true }; }, stop: (bot, thread) => { stopped.push([bot, thread]); }, inherit: (from, to) => { inherited.push([from, to]); },
+    wordsOf: (thread, who) => wrote.filter(([at, by]) => at === thread && by === who).map(([, , text]) => text),
   });
 
   const line = (bot: string, key: Partial<NamedKey> = {}) => registry.lineFor({ bot, origin: "person", source: "", ref: ANA, ...key }).id;
@@ -76,5 +80,5 @@ export function boardWorld() {
     watched.insert(one, { assignmentId: one.id, at: 1, kind: "started" } as never);
     return { demand: life.demands.demandsOfRun(one.id)[0]!, end: () => { watched.update({ ...one, status: "completed" }, { assignmentId: one.id, at: 2, kind: "settled" } as never); } };
   };
-  return { life, registry, view, ...commands, lines, add, run, clock, broken, off, handed, recorded, stopped, inherited, authorized, get: (id: string) => life.demands.get(id)! };
+  return { life, registry, view, prompt, outside, ...commands, lines, add, run, clock, broken, off, handed, recorded, stopped, inherited, authorized, wrote, get: (id: string) => life.demands.get(id)! };
 }
