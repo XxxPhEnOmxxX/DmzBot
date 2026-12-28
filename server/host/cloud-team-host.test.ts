@@ -191,6 +191,15 @@ describe("server mode: folders, git and the consolidation follow the audience", 
       }
     });
 
+    it("is told the common notes alone where it has no files, with no word of a folder nor where one is", () => {
+      writeMemoryFile("scout", "- The common herring");
+      const { host } = at();
+      expect(host.sharedNotesPrompt("scout", "ana-chat", { files: false })).toBe("\n\nthe server's shared notes with you (read-only here; what you save in this conversation stays with it):\n- The common herring");
+      expect(at(() => false).host.sharedNotesPrompt("scout", "ana-chat", { files: false })).toBe("");
+      writeMemoryFile("scout", "");
+      expect(host.sharedNotesPrompt("scout", "ana-chat", { files: false })).toBe("");
+    });
+
     it("with its memory on is told the same bytes as before", () => {
       writeMemoryFile("scout", "- The common herring");
       const before = `\n\nYour shared folder (${workspaceDir("scout")}) holds the server's notes and skills: in this conversation they are read-only, and writing there fails. Save what you learn here with your memory tools, and make files in your working folder.`

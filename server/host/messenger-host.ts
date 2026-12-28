@@ -148,7 +148,7 @@ export interface MessengerHost {
   /** An operator passes on who writes in one of these conversations, the last that a messenger's came in. */
   transfer(person: string, botId: string, threads: readonly string[], to: string, summary?: boolean): Transferred;
   /** The answer to a question of a transfer; null when the card is none. */
-  passAnswered: MessengerTransfer["answered"];
+  passAnswered(args: Parameters<MessengerTransfer["answered"]>[0] & { auth: RequestAuth }): ReturnType<MessengerTransfer["answered"]>;
   /** For the turns of outside contacts (turn-actor.ts, mandate.ts): whose they are, and what they may do. */
   contactOf: NonNullable<TurnRecords["contactOf"]>;
   /** Where answers go out by a messenger (host/line-front.ts), one for each kind of connection. */
@@ -297,7 +297,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     conversation(personId, botId) { const bot = store.bot(botId); return bot ? deps.conversation(personKeyOf(personId), bot) : null; },
     personOf(auth) { const key = auth.kind === "session" ? personKey(auth.session) : null, id = key === null ? null : idOf(key); return key === null || id === null ? null : { key, id }; },
     nameOfPerson: (id) => people.byKey(personKeyOf(id))?.name ?? null,
-    tell: (personId, item) => { deps.inbox().deliver(personKeyOf(personId), { kind: "notice", from: { name: "DmzBot" }, ...item }); },
+    tell: (personId, item) => { deps.inbox().deliver(personKeyOf(personId), { kind: "notice", from: { name: "DmzBot" }, notify: "incident", ...item }); },
   });
   const asks = createMessengerAsks({
     aside: groupTurns.aside,
@@ -436,7 +436,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     sessionEnded: contacts.settle,
     tool: createInternalMessengerRoutes({ transfer: transfers.transfer, stop: stopMessages }),
     answersThere: (threadId) => transfers.asked(threadId) !== null,
-    listsTool: (threadId) => (contacts.has(threadId) && groups.of(threadId) === null) || (store.botByThread(threadId) !== undefined && store.messagesFor(threadId).some(cameByMessenger)),
+    listsTool: (threadId) => groups.of(threadId) === null && (contacts.has(threadId) || (store.botByThread(threadId) !== undefined && store.messagesFor(threadId).some(cameByMessenger))),
     transfer(person, bot, threads, to, summary) {
       let done: Transferred = { ok: false, why: "not-here" };
       for (const thread of threads) {

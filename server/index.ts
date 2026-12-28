@@ -3800,7 +3800,7 @@ async function respondToCard(input: {
   const refused = liveDecisionRefusal(card);
   if (refused) return { ok: false, status: 409, error: refused };
   let result: CardRespondResult = { ok: true };
-  await answeringCardAs(auth, threadId, requestId, async () => { const passed = messengerHost.passAnswered({ threadId, requestId, behavior, message }); if (passed) { if (passed.status >= 400) result = { ok: false, status: passed.status, error: String(passed.body.error) }; return; }
+  await answeringCardAs(auth, threadId, requestId, async () => { const passed = messengerHost.passAnswered({ threadId, requestId, behavior, message, auth }); if (passed) { if (passed.status >= 400) result = { ok: false, status: passed.status, error: String(passed.body.error) }; return; }
     const outcome = await answerRequest(
       threadId, botForThread(bot.id, threadId)?.modelSelection.instanceId ?? "", requestId, behavior, message,
       { id: bot.id, name: bot.name },
@@ -6781,7 +6781,7 @@ async function beginTurn(
         // Volatile, so a teammate starting or finishing never changes the stable half.
         teamAvailabilityPart(coordinationPrompt ? sectionPeers : []),
         { id: "recent", label: "Recent work", text: recentWorkPrompt(recentWork(recentWorkSources(bot), bot, { userName: cfg.profile?.name?.trim() || "User", currentThreadId: threadId, ...recentWorkFilter(threadId) })) },
-        { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(teamHost.layer(bot.id, threadId), memoryOpts) }, { id: "memory", label: "Memory", text: memoryNotesPrompt(teamHost.layer(bot.id, threadId), { ...memoryOpts, ...(apiFenced ? { topics: false as const } : {}) }) + linkTurns.ownerMemory(bot.id, threadId, memoryOpts.enabled) + threadNotesPrompt(threadNotesHome(bot.id, threadId) ?? bot.id, threadId, { ...memoryOpts, enabled: memoryOpts.enabled !== false && threadNotesHome(bot.id, threadId) !== null, scoped: threadScoped(bot.id, threadId), consult: isConsultThread(store.taskByThread(bot.id, threadId)) }) + teamHost.sharedNotesPrompt(bot.id, threadId) + memoryFolderNotice({ writable: memoryPolicy.folder(bot.id, threadId), boxOn: botBox.enabled(), ...memoryOpts }) },
+        { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(teamHost.layer(bot.id, threadId), memoryOpts) }, { id: "memory", label: "Memory", text: memoryNotesPrompt(teamHost.layer(bot.id, threadId), { ...memoryOpts, ...(apiFenced ? { topics: false as const } : {}) }) + linkTurns.ownerMemory(bot.id, threadId, memoryOpts.enabled) + threadNotesPrompt(threadNotesHome(bot.id, threadId) ?? bot.id, threadId, { ...memoryOpts, enabled: memoryOpts.enabled !== false && threadNotesHome(bot.id, threadId) !== null, scoped: threadScoped(bot.id, threadId), consult: isConsultThread(store.taskByThread(bot.id, threadId)) }) + teamHost.sharedNotesPrompt(bot.id, threadId, { files: !inGroup }) + memoryFolderNotice({ writable: memoryPolicy.folder(bot.id, threadId), boxOn: botBox.enabled(), ...memoryOpts }) },
         // liveBot predates awaited setup work; an assignment PUT in that window must still reach this prompt.
         { id: "skills", label: "Skills index", text: can.skillsIndex(Boolean(privateWorkspace), Boolean(integrations.agents),
           (opensFiles) => skillsHost.skillsIndex(store.bot(bot.id) ?? bot, threadId, instance, cwd ?? null, undefined, opensFiles)) },
