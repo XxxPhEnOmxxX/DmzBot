@@ -294,3 +294,9 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 - Limite: cobrança agendada de demanda que espera um colega, numa conversa já transferida, abre outra sessão na linha antiga; nada dela sai ao contato.
 - Achado da exec-81b, corrigido com teste: as marcas do que a conversa leu (inclusive `line`) passam com ela. Antes chegava só a marca de mensageiro, e o que veio de outra linha podia ir para skill ou memória.
 - Troca de dono do P13 (resposta da exec-81b): fica encerrar e ligar, porque a troca mantém título e histórico e recusa turno em andamento. Se a demanda nova um dia copiar texto da antiga, as marcas vão junto (`wordsFrom`).
+
+### P11, correção: rota `messenger` retida (exec-82a, 2026-12-28)
+
+- Defeito do P11: a rota interna `messenger` não estava em `HELD_ROUTES`, e a ferramenta estava na classe das que nunca pedem nada. Um turno marcado por conteúdo de fora parava mensagens sem ninguém confirmar. `held-actions.test.ts` ficou vermelho na `main`: a entrega do P11 não rodou `server/host` inteiro.
+- Ruling (Chefe): transferir a própria conversa de canal passa; o resto é retido.
+- Ruling: sem pessoa no turno, quem decide é o mandato da ligação, como em toda ação retida. Uma ligação autorizada a “escrever” continua parando mensagens a pedido.

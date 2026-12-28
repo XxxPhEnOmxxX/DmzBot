@@ -15,7 +15,7 @@ import { setReleaseSource, type InternalAddress } from "../internal-addresses.ts
 import { AppConnections } from "../mcp-app-connections.ts";
 import { McpOAuthManager } from "../mcp-oauth.ts";
 import { probeMcpServer } from "../mcp-probe.ts";
-import { connectorFetch, createSafeFetch, safeFetch } from "../safe-fetch.ts";
+import { connectorFetch, createSafeFetch, FIXED_BLOCK_CODE, safeFetch } from "../safe-fetch.ts";
 import { FAKE_POSTIZ_KEY, startFakePostiz, type FakePostiz } from "../testing/fake-postiz.ts";
 import { mcpConnector, setPostizReleaseConfig } from "./release.ts";
 import { createPostiz } from "./service.ts";
@@ -90,7 +90,7 @@ describe("who the connector is", () => {
 });
 
 describe("a company server's address released for `mcp`", () => {
-  const blocked = { cause: { code: "DMZ_FIXED_BLOCK" } };
+  const blocked = { cause: { code: FIXED_BLOCK_CODE } };
   const get = (url: string, name = "erp") => connectorFetch(mcpConnector(name))(url);
 
   it("is reached only by that server's requests, and only while it is on the `mcp` list", async () => {
@@ -124,7 +124,7 @@ describe("a company server's address released for `mcp`", () => {
 
 describe("safeFetch", () => {
   const get = (url: string, name = "postiz") => connectorFetch(mcpConnector(name))(url, { headers: bearer });
-  const blocked = { cause: { code: "DMZ_FIXED_BLOCK" } };
+  const blocked = { cause: { code: FIXED_BLOCK_CODE } };
 
   it("reaches the released Postiz only when the request is marked with its connector", async () => {
     expect((await get(keyUrl())).status).toBeLessThan(500);
