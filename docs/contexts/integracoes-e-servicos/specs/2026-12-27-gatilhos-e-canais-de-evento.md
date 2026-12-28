@@ -87,7 +87,7 @@ No Studio, tudo por onde o mundo de fora chega a um bot aparece como “Canais�
 | novo editor de fluxo do canal de evento | não há; o de hoje abre pelo nó |
 | saída, reação e enquete como gatilho; expressão regular; palavra julgada por modelo | não pedido |
 
-**Travas.** Palavra e pessoa nova dependem da 96 com Acompanha e o prazo de 30 dias na `main`. Todos dependem da correção [2026-12-28-08](../../../changes/registro/2026-12-27-81.md), que guarda a automação de origem no trabalho repassado. As operações dependem do T2 e do T3 da 88. A parte do canal de evento não depende da 96.
+**Travas.** Palavra e pessoa nova dependem da 96 com Acompanha e o prazo de 30 dias na `main`. Todos dependem da correção `2026-12-28-08` (ainda em branch, da exec-95), que guarda a automação de origem no trabalho repassado. As operações dependem do T2 e do T3 da 88. A parte do canal de evento não depende da 96.
 
 ## O que já existe
 
