@@ -346,7 +346,7 @@ Igual nos dois servidores, com Versoes → Revisora (mesmo setor) e Conciliador 
 - **Motivo do repasse:** nunca aparece com servidor real, nem no mapa antigo: `liveEdges` (`server/runtime-coordinator.ts`) não o envia. Não é perda do Studio.
 - **Visual:** com o mapa inteiro à vista, a linha entre dois cartões vizinhos fica quase toda atrás do botão "⋯"; no nível 3 lê-se bem.
 
-Continua aberta só a linha 5 (coordenação no desfazer), que vem pela `main`.
+A linha 5 (coordenação no desfazer) fechou depois, com a correção da `main`: ver o fim deste ledger.
 
 ### Curva fora do "⋯" e legenda das duas linhas (28/12)
 
@@ -361,4 +361,13 @@ Continua aberta só a linha 5 (coordenação no desfazer), que vem pela `main`.
 ### Desfazer que deixa algo por fazer (2026-12-28)
 
 - `POST /api/studio/changes/:id/undo` passa a responder `{ notice? }` (correção da 85, ainda fora da main). Com `notice`, o texto do servidor toma o lugar de "Desfeito", em `role="alert"`, com o ícone de atenção e as quebras de linha, e fica até a pessoa fechar ou fazer outra mudança. Sem `notice`, nada muda.
-- Vermelho visto antes, no componente. A prova nos dois servidores espera a correção entrar na main.
+- Vermelho visto antes, no componente. Com as permissões de hoje o aviso não se produz em servidor real (diz o Chefe); fica o teste de componente.
+
+### Linha 5 fechada: mover e desfazer de um coordenador (2026-12-28, main até #906 em `0c5d59f109`)
+
+Nos dois servidores, com Revisora, coordenadora da Engenharia, movida ao Jurídico pelo menu e pela prévia (que avisa a perda):
+
+- **Desfazer:** ela volta à Engenharia e volta a coordenar, também depois de recarregar; "Undone".
+- **Outro bot já coordena (Versoes):** o desfazer é recusado (409, `stale`), a tela diz que os grupos mudaram desde então, Versoes continua e Revisora fica no Jurídico.
+
+Com isso, as 16 linhas da matriz estão cobertas pelo Studio, com a linha 13 vista por resposta trocada na página.
