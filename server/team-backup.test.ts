@@ -182,6 +182,16 @@ describe("additive portable team backups", () => {
     expect(inFile()).toBeUndefined();
   });
 
+  it("writes the limits kept beside the record before the bot is saved, and takes them back when the import fails", () => {
+    const { store, routines } = fixture();
+    const backup = createTeamBackup(store, routines.listRoutines(), "Beside"), wrote: string[] = [], forgot: string[] = [];
+    const beside = { read: () => ({}), write: (id: string) => { wrote.push(id); if (wrote.length === 2) throw new Error("fixture write failure"); }, forget: (id: string) => void forgot.push(id) };
+    const before = store.bots.length;
+    expect(() => importTeamBackup(store, routines, backup, selection(), { beside })).toThrow("fixture write failure");
+    expect(store.bots).toHaveLength(before);
+    expect(forgot).toEqual(wrote);
+  });
+
   it("carries what each bot goes without, its profile's part included, and leaves the profile here", () => {
     const { store, routines, chief, scout } = fixture();
     store.patchBot(chief.id, { toolsOff: ["pages"], capabilityProfile: "analyst", toolsOn: ["voice"] });
