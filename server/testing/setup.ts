@@ -30,6 +30,9 @@ delete process.env.CODEX_HOME;
 delete process.env.GROK_HOME;
 // Pi turns copy from the person's Pi agent folder ($PI_CODING_AGENT_DIR or ~/.pi/agent): keep it in the throwaway home.
 delete process.env.PI_CODING_AGENT_DIR;
+// A run started from a Claude Code session inherits that session's settings and tokens. None is the test server's, and
+// the bot box refuses to start an engine that would hold one of them.
+for (const name of Object.keys(process.env)) if (name === "CLAUDECODE" || name.startsWith("CLAUDE_CODE_")) delete process.env[name];
 // The canonical event log's bounds are server settings; a developer's shell must not shrink a test bus's queue.
 for (const name of ["DMZ_EVENT_LOG_BATCH_LINES", "DMZ_EVENT_LOG_QUEUE_BYTES", "DMZ_EVENT_LOG_QUEUE_EVENTS", "DMZ_EVENT_LOG_DRAIN_THREADS"]) delete process.env[name];
 // No server in a test downloads the project's announcement cards; its tests hand the store a fake fetch.

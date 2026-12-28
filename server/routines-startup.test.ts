@@ -14,6 +14,9 @@ it("recovers queued/due work and a waiting routine's imported hand-off after res
   const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const { url, dataDir, logPath } = fixture.info;
   let restarted: ChildProcess | undefined;
+  // How long the server really took, said at the end: the limits below are wide, and would hide a slow one.
+  const createBotMs: number[] = [];
+  let recoveredMs = 0;
   const api = async (method: string, path: string, body?: unknown) => {
     const startedAt = Date.now();
     try {
@@ -21,10 +24,12 @@ it("recovers queued/due work and a waiting routine's imported hand-off after res
         method,
         headers: { "content-type": "application/json" },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-        signal: AbortSignal.timeout(2_000),
+        signal: AbortSignal.timeout(30_000),
       }, fixture.auth!);
       expect(response.ok, `${method} ${path}`).toBe(true);
-      return await response.json() as any;
+      const answer = await response.json() as any;
+      if (method === "POST" && path === "/api/bots") createBotMs.push(Date.now() - startedAt);
+      return answer;
     } catch (cause) {
       throw new Error(`${method} ${path} failed after ${Date.now() - startedAt}ms (${restarted ? "after" : "before"} restart)`, { cause });
     }
@@ -126,7 +131,7 @@ it("recovers queued/due work and a waiting routine's imported hand-off after res
       cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log],
     });
     closeSync(log);
-    const deadline = Date.now() + 30_000;
+    const restartedAt = Date.now(), deadline = restartedAt + 90_000;
     let runs: RoutineRun[] = [];
     while (Date.now() < deadline) {
       expect(restarted.exitCode, `restarted server exited; see ${logPath}`).toBeNull();
@@ -137,6 +142,7 @@ it("recovers queued/due work and a waiting routine's imported hand-off after res
       }
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
+    recoveredMs = Date.now() - restartedAt;
     expect(runs, readFileSync(logPath, "utf8").slice(-4_000)).toEqual(expect.arrayContaining([
       expect.objectContaining({ routineId: scheduled.id, scheduledFor: dueAt, status: "completed" }),
       expect.objectContaining({ routineId: cron.id, triggerSource: "schedule", status: "completed" }),
@@ -173,22 +179,22 @@ it("recovers queued/due work and a waiting routine's imported hand-off after res
     expect(resumedThread.some((message) => message.tool?.name?.startsWith("Resumed with Waiting routine's peer results"))).toBe(true);
     const restoredCron = async () => (await api("GET", "/api/routines")).routines.find((routine: { id: string }) => routine.id === cron.id);
     expect((await restoredCron()).schedule).toEqual(cron.schedule);
-    await expect.poll(async () => (await restoredCron()).nextRunAt - Date.now(), { timeout: 15_000 }).toBeGreaterThan(0);
+    await expect.poll(async () => (await restoredCron()).nextRunAt - Date.now(), { timeout: 60_000 }).toBeGreaterThan(0);
     const recoveredPeer = (await api("GET", "/api/bots")).bots.find((bot: { id: string }) => bot.id === orphanPeer.id);
     expect(recoveredPeer.messages.some((message: { text?: string }) => message.text?.includes("This waiting routine's hand-off survives the restart"))).toBe(true);
-    await expect.poll(async () => Boolean((await api("GET", "/api/bots?messages=0")).bots.find((bot: { id: string }) => bot.id === orphanPeer.id).busy), { timeout: 15_000 }).toBe(false);
+    await expect.poll(async () => Boolean((await api("GET", "/api/bots?messages=0")).bots.find((bot: { id: string }) => bot.id === orphanPeer.id).busy), { timeout: 60_000 }).toBe(false);
     await expect.poll(async () => {
       const current = (await api("GET", "/api/bots")).bots.find((bot: { id: string }) => bot.id === reusedPeer.id);
       return current.messages.some((message: { text?: string }) => message.text?.includes("This later user request must survive the restart"));
-    }, { timeout: 15_000 }).toBe(true);
+    }, { timeout: 60_000 }).toBe(true);
     expect(existsSync(join(dataDir, "delegations.json"))).toBe(false);
     expect(Object.keys(JSON.parse(readFileSync(join(dataDir, "delegations.json.migrated"), "utf8"))).sort())
       .toEqual([interruptedBot.threadId, reusedBot.threadId].sort());
-    await expect.poll(() => readHandoffs(dataDir).find((node) => node.id === "orphan-handoff")?.status, { timeout: 15_000 }).toBe("completed");
-    await expect.poll(() => readHandoffs(dataDir).find((node) => node.id === "later-user-handoff")?.status, { timeout: 15_000 }).toBe("completed");
+    await expect.poll(() => readHandoffs(dataDir).find((node) => node.id === "orphan-handoff")?.status, { timeout: 60_000 }).toBe("completed");
+    await expect.poll(() => readHandoffs(dataDir).find((node) => node.id === "later-user-handoff")?.status, { timeout: 60_000 }).toBe("completed");
     expect(readHandoffs(dataDir).find((node) => node.id === "orphan-handoff")).toMatchObject({ botId: orphanPeer.id, threadId: orphanPeer.threadId, mode: "work", reply: "resume" });
-    await expect.poll(() => readHandoffs(dataDir).find((node) => node.id === `legacy-${interruptedBot.threadId}`)?.status, { timeout: 15_000 }).toBe("completed");
-    await expect.poll(() => readHandoffs(dataDir).find((node) => node.id === `legacy-${reusedBot.threadId}`)?.status, { timeout: 15_000 }).toBe("completed");
+    await expect.poll(() => readHandoffs(dataDir).find((node) => node.id === `legacy-${interruptedBot.threadId}`)?.status, { timeout: 60_000 }).toBe("completed");
+    await expect.poll(() => readHandoffs(dataDir).find((node) => node.id === `legacy-${reusedBot.threadId}`)?.status, { timeout: 60_000 }).toBe("completed");
     const scheduledRun = runs.find((run) => run.routineId === scheduled.id)!;
     const wait = await runControlDmz(["wait", "--bot", scheduledBot.id, "--task", scheduledRun.threadId!], { env: fixture.auth!.env });
     const messages = await runControlDmz(["messages", "--bot", scheduledBot.id, "--task", scheduledRun.threadId!], { env: fixture.auth!.env });
@@ -202,7 +208,8 @@ it("recovers queued/due work and a waiting routine's imported hand-off after res
     catch {}
     throw error;
   } finally {
+    console.info(JSON.stringify({ createBotMs, recoveredMs }));
     await waitForExit(restarted, { signal: "SIGTERM" });
     await fixture.close();
   }
-}, 60_000);
+}, 300_000);

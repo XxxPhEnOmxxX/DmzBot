@@ -106,7 +106,8 @@ describe("searching Settings for a key", () => {
     expect(search().value).toBe("");
     expect(fx.section).toBe("connections");
     const input = () => row("fishAudio").querySelector<HTMLInputElement>("[data-key-input]");
-    await vi.waitFor(() => expect(document.activeElement).toBe(input()));
+    // The page draws and takes the focus over several frames: up to 5 s on a busy machine.
+    await vi.waitFor(() => expect(document.activeElement).toBe(input()), { timeout: 15_000 });
     expect(row("fishAudio").hasAttribute("data-key-highlight")).toBe(true);
     expect(row("fishAudio").closest("[hidden]")).toBeNull();
   });

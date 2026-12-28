@@ -222,7 +222,9 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 1
 /** Long enough for a navigation that was going to reach a loopback server to have done so. */
 const settle = () => delay(1_500);
 
-describe.skipIf(!enabled)("a bot's page in Chrome, framed through the shell", () => {
+// Chrome does not open for root with its sandbox on.
+const rootSandboxed = process.getuid?.() === 0 && process.env.DMZ_BROWSER_SANDBOX !== "0";
+describe.skipIf(!enabled || rootSandboxed)(`a bot's page in Chrome, framed through the shell${rootSandboxed ? " (skipped: as root, set DMZ_BROWSER_SANDBOX=0)" : ""}`, () => {
   let scratch = "", origin = "", sinkOrigin = "";
   let apps: ChatApps;
   let browser: Awaited<ReturnType<typeof openChrome>>;
