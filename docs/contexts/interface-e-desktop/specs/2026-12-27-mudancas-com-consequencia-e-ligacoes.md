@@ -1,6 +1,6 @@
 # Spec — Mudanças com consequência e ligações no mapa (2026-12-27-88)
 
-Mudança [2026-12-27-88](../../../changes/registro/2026-12-27-88.md), Studio S4. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D) e [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (L). **Em revisão.** Seis pontos aguardam o usuário (U1 a U6): cada um tem uma seção própria, com a recomendação como texto provisório. Nenhum código que dependa deles antes da resposta.
+Mudança [2026-12-27-88](../../../changes/registro/2026-12-27-88.md), Studio S4. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D) e [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (L). **Aprovada pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), salvo seis pontos que aguardam o usuário (U1 a U6):** cada um tem uma seção própria, com a recomendação como texto provisório. Nenhum código que dependa deles antes da resposta. [Plano](../plans/2026-12-27-mudancas-com-consequencia-e-ligacoes.md).
 
 Contratos usados: a [leitura e as operações da 85](../../servidor-e-conversas/specs/2026-12-27-leitura-unica-da-estrutura.md), o [Studio da 86](2026-12-27-studio-como-pagina-inicial.md), os [nós e a ficha da 87](2026-12-27-nos-que-abrem-no-lugar-e-ficha-do-bot.md), as [conexões da 89](../../provedores-e-ferramentas/specs/2026-12-27-bot-com-o-minimo-e-conexoes.md), o bot de recurso das [demandas da 81](../../servidor-e-conversas/specs/2026-12-27-demandas-e-despertar.md) e as [ligações entre agentes](../../servidor-e-conversas/specs/2026-12-24-ligacoes-entre-agentes.md).
 
@@ -127,9 +127,11 @@ O que a pessoa não pode ler continua resumido em “algo mais muda”, sem nome
 
 - **A marca** é um campo do grupo no `identity.db`, gravado na mesma transação que o cria. Nunca há um instante em que o grupo existe e está ativo.
 - **O efeito** é o da pausa, e desce pela árvore. `held` (`server/host/bot-holds.ts`), a pergunta que todo início de trabalho já faz, passa a considerar a marca.
-- **Não é a pausa comum.** “Retomar” não ativa, e “retomar todos” também não. Uma equipe pode ter as duas. O mapa mostra “Em montagem”, com palavra, a quem gerencia o grupo; os outros veem o bot “pausado”, como hoje. A recusa a quem escreve ao bot diz que a equipe ainda está sendo montada.
+- **Não é a pausa comum.** “Retomar” não ativa, e “retomar todos” também não. Uma equipe pode ter as duas. O mapa mostra “Em montagem”, com palavra, a quem gerencia o grupo; os outros veem o bot “pausado”, como hoje.
+- **A recusa** a quem escreve ao bot diz “em montagem” só a quem gerencia o grupo. Aos outros, aos bots que lhe repassam trabalho e quando não se sabe quem pergunta, sai o texto de hoje da pausa pelo grupo (`server.botHeldGroup`): dizer que a equipe nunca foi ativada seria contar mais do que “pausado” conta.
 - **Mover um bot para lá** o pausa. A prévia diz isso como perda. Tirá-lo de lá o devolve ao estado do destino.
-- **Quem cria:** tela, bot, importação e restauração de backup. Todos passam pela mesma criação, e todos nascem em montagem.
+- **Quem cria:** tela, bot, importação de um pacote e restauração de um **backup de equipe**. Todos criam grupos novos nesta instalação, pela mesma criação, e todos nascem em montagem, mesmo que na origem estivessem ativos.
+- **Restaurar o servidor inteiro não é criar.** `deploy/restore.sh`, com o backup do deploy, devolve os dados como estavam: grupo ativo volta ativo, em montagem volta em montagem, e ninguém é pausado. Os dois casos têm teste.
 - **Ativar** é `activate_group` `{ group }`, com prévia e sim, por quem gerencia o grupo. A prévia lista os bots que começam a trabalhar e o que falta. Subgrupo em montagem continua em montagem. Desfazer devolve a marca.
 - **Criada por um bot:** a resposta diz que a equipe espera a ativação. Ele pode propor `activate_group`, e a pessoa dá o sim no cartão. Num turno sem pessoa, ninguém ativa: quem responde pela automação recebe o aviso, uma vez, na caixa de entrada.
 
@@ -176,7 +178,8 @@ A lista avisa e não impede. Bot que a pessoa não vê não é nomeado nem conta
 5. **Hora marcada.** Com hora no recado e sem resposta do dono, o bot o lembra uma vez, naquela hora. A hora sozinha não cria tarefa.
 6. **Quem pediu recebe “entregue”** e nada mais: nem leitura, nem resposta, nem se virou tarefa. Se a pessoa quiser responder, manda um recado dela, por uma ligação no outro sentido.
 7. Se a entrega falhar, ou a ligação deixar de valer, quem pediu recebe “não entregue”, sem o motivo do outro lado.
-8. O teto de rodadas da ligação vale também aqui, contra excesso. Bot pausado ainda recebe: a linha é da pessoa, não um trabalho do bot.
+8. **Apagar apaga.** O texto e o nome de quem pediu existem só na conversa do dono e na linha da caixa de entrada que aponta para ela. Apagar a conversa ou o contato ([2026-12-28-05](../../../changes/registro/2026-12-28-05.md)) tira os dois e o lembrete marcado. O recado não passa pelo registro de execuções, e o histórico nunca o guarda.
+9. O teto de rodadas da ligação vale também aqui, contra excesso. Bot pausado ainda recebe: a linha é da pessoa, não um trabalho do bot.
 
 ### Histórico e desfazer (L12, P9)
 
@@ -340,7 +343,7 @@ Vale para o mapa, para as rotas e para a operação chamada por um bot: quem dec
 
 ## Verificação e mudança
 
-- **Testes:** unidade nas regras de ligação, no que cada operação toca e na marca; servidor isolado com motor falso para cada célula das duas tabelas, para permissão perdida entre prévia e gravar, para cada caminho que inicia trabalho num grupo em montagem, para o recado (entrega com o bot parado, hora marcada, resposta que não volta, conversa apagada), para a conversa da ligação que o administrador tenta ler, e para o desfazer com mudanças no meio, iguais e diferentes.
+- **Testes:** unidade nas regras de ligação, no que cada operação toca e na marca; servidor isolado com motor falso para cada célula das duas tabelas, para permissão perdida entre prévia e gravar, para cada caminho que inicia trabalho num grupo em montagem, para o backup de equipe (volta em montagem) e o do servidor inteiro (volta como estava), para a recusa lida por quem gerencia e por quem não gerencia, para o recado (entrega com o bot parado, hora marcada, resposta que não volta; conversa e contato apagados, com os bytes dos arquivos e bancos sem o texto nem o nome; `org_changes` sem o texto), para a conversa da ligação que o administrador tenta ler, e para o desfazer com mudanças no meio, iguais e diferentes.
 - **Tela:** arraste e menu com o mesmo resultado, teclado, leitor de tela, RTL, 390, 1024 e 1440 px, nas duas aparências.
 - **ADR nova**, com o próximo número livre. Emenda a [ADR 0023](../../../architecture/decisions/0023-ligacoes-entre-agentes.md) nos itens 2.1 (o administrador também concede), 2.3 (há ação na web), 2.4 (a ligação da administração não se desfaz pelos dois lados), 3 e 4 (entre bots pessoais, só recado, com confirmação de entrega). Substitui a decisão do usuário de 2026-12-24 no que a Q17 mudou. Só é aceita com as respostas da U1 à U5.
 - **Ordem:** depende da 87 na `main` para a ficha e o seletor de visões. Depende da 89 só para soltar ferramenta sobre um bot e para a conexão que falta. A [99](../../../changes/registro/2026-12-27-99.md) depende desta.
@@ -351,7 +354,7 @@ Vale para o mapa, para as rotas e para a operação chamada por um bot: quem dec
 | Risco | Resposta |
 | --- | --- |
 | Administrador ler, por uma ligação que criou, conversa de bot pessoal | dono da conversa separado de quem fez a ligação; teste próprio |
-| Setor criado e esquecido em montagem, com pessoas achando que o bot quebrou | palavra no mapa, recusa que diz o motivo, aviso a quem pode ativar |
+| Setor criado e esquecido em montagem, com pessoas achando que o bot quebrou | palavra no mapa e na recusa a quem gerencia; aos outros, a recusa diz quem procurar |
 | Um caminho que inicia trabalho não perguntar a `held` | teste por caminho, a partir da lista de quem já pergunta |
 | Desfazer antigo devolver acesso sem ninguém notar | prévia e sim sempre no histórico; permissão de agora |
 | Mudança por fora do histórico | rotas antigas sobre as operações; teste contra escrita nova |

@@ -15,4 +15,11 @@ Lido no código, sem executar nada: nenhum teste, typecheck, lint ou servidor, p
 
 **Perguntas:** 11 ao Chefe. Decididas por ele em 2026-12-28, pela recomendação: P7 a P11. Aguardam o usuário: U1 a U6; a U5 foi dividida em liberar (a) e perguntar ou pedir trabalho (b).
 
-**Leituras minhas, a conferir na revisão:** a “hora marcada” da Q17c é a que vem no recado, com um lembrete só; importação e restauração também nascem em montagem; turno sem pessoa não ativa equipe; a ligação da administração pausa se quem a criou perde a permissão, como na ADR 0023.
+## Revisão do Chefe (2026-12-28)
+
+Spec aprovada no que não aguarda o usuário.
+
+- **Confirmado:** um lembrete só, na hora que vem no recado; turno sem pessoa não ativa equipe; a ligação da administração pausa se quem a criou perde a permissão, e outro administrador a assume; “as pessoas de um grupo” pedindo a uma pessoa entram no par da U5 (o Chefe diz isso ao usuário); aumento de escopo do histórico.
+- **Ajustado:** importação e backup de equipe nascem em montagem, e a restauração do servidor inteiro não muda o estado; apagar a conversa ou o contato apaga o recado.
+- **Conferido, texto da recusa:** `server.botHeldGroup` diz hoje o bot, o grupo e quem retoma. “Em montagem” contaria a mais que a equipe nunca foi ativada. Fica só para quem gerencia; `text()` e `handoff()` (`server/host/bot-holds.ts`) não recebem a pessoa hoje, então, sem ela, vale o texto da pausa.
+- **Achado:** a linha da caixa de entrada (`person-inbox.json`) guarda um trecho do texto. Apagar o recado precisa alcançá-la.
