@@ -1,6 +1,7 @@
 // The channels people talk to bots through: where each one is, which bots answer on it and what each may do there (ADR
 // 0035). In code a channel is a messenger: "channel" already names the rooms and the event channels.
 
+import type { IdleHours } from "./idle-hours.ts";
 import type { Mandate } from "./mandate.ts";
 
 /** What a link between a bot and a channel may allow, in the order the screen shows. */
@@ -79,6 +80,8 @@ export interface MessengerLinkView {
   /** The name of who answers for it. */
   mandateBy: string | null;
   default: boolean;
+  /** After how long with nothing said a conversation with someone outside ends; null: the server's own time. */
+  idleHours: IdleHours | null;
   /** False once its bot may no longer serve the channel. */
   serves: boolean;
 }
