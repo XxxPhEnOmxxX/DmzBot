@@ -149,7 +149,7 @@ describe("the thread of the WhatsApp connection", () => {
     expect(one.received).toEqual([]);
     const out = JSON.stringify(said);
     for (const secret of [creds.noiseKey, creds.signedIdentityKey, creds.signedPreKey.keyPair]) for (const form of ["base64", "hex"] as const) expect(out).not.toContain(Buffer.from(secret.private).toString(form));
-    for (const what of said) expect(Object.keys(what).toSorted(), out).toEqual(what.say === "log" ? ["code", "level", "say"] : expect.arrayContaining(["is", "say"]));
+    for (const what of said) expect(Object.keys(what).toSorted(), out).toEqual(what.say === "log" ? ["code", "level", "say"] : what.say === "account" ? ["lid", "phone", "say"] : expect.arrayContaining(["is", "say"]));
   }, 60_000);
 });
 

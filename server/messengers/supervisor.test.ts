@@ -42,8 +42,8 @@ function fixture({ setup = [], ...more }: { setup?: SetupField[]; open?: (contex
       } catch (error) { left(); throw error; }
     },
   };
-  const got: { channel: string; message: Incoming; missed: boolean }[] = [], states: string[] = [], told: string[] = [], over: string[] = [], moved: string[] = [];
-  const io = { mayResend: (_channel: string, _id: string): boolean => true, receive: async (channel: string, message: Incoming, { missed }: { missed: boolean }) => { got.push({ channel, message, missed }); } };
+  const got: { channel: string; message: Incoming; missed: boolean }[] = [], states: string[] = [], told: string[] = [], over: string[] = [], moved: string[] = [], wiped: string[] = [];
+  const io = { wiped: (channel: string): void => { wiped.push(channel); }, mayResend: (_channel: string, _id: string): boolean => true, receive: async (channel: string, message: Incoming, { missed }: { missed: boolean }) => { got.push({ channel, message, missed }); } };
   const make = (): Supervisor => {
     const made = createSupervisor({
       store, driverOf: (kind) => (kind === "simulated" ? driver : null),
@@ -51,7 +51,7 @@ function fixture({ setup = [], ...more }: { setup?: SetupField[]; open?: (contex
       receive: (channel, message, how) => io.receive(channel, message, how), mayResend: (channel, id) => io.mayResend(channel, id),
       changed: (channel, state) => { states.push(`${channel} ${state.is}`); },
       out: (channel, why) => { told.push(`${channel} ${why}`); }, over: (channel) => { over.push(channel); },
-      accountChanged: (channel, by) => { moved.push(`${channel} ${by}`); },
+      accountChanged: (channel, by) => { moved.push(`${channel} ${by}`); }, bannedSessionEnded: (channel) => { io.wiped(channel); },
     });
     ends.push(() => made.stop());
     return made;
@@ -59,7 +59,7 @@ function fixture({ setup = [], ...more }: { setup?: SetupField[]; open?: (contex
   ends.push(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
   const say = (text: string, conversation = "c1", channel = "one") => service.service(channel).write({ is: "message", text, conversation: { id: conversation, kind: "direct" }, from: { id: `of-${conversation}` } });
   const texts = (channel = "one") => got.filter((one) => one.channel === channel).map(({ message }) => (message.is === "message" ? message.text : message.is));
-  return { store, channels, service, opens, contexts, got, states, told, over, moved, io, make, say, texts, most: () => most, live: (channel: string) => live.get(channel) ?? 0 };
+  return { store, channels, service, opens, contexts, got, states, told, over, moved, wiped, io, make, say, texts, most: () => most, live: (channel: string) => live.get(channel) ?? 0 };
 }
 const refusal = (work: () => unknown) => { try { work(); } catch (error) { if (error instanceof ConnectError || error instanceof FieldError) return error.code; throw error; } return "done"; };
 
@@ -282,6 +282,68 @@ describe("a service that refuses the account", () => {
     f.service.service("one").refuse("signed-out");
     await pass();
     expect(f.store.db.prepare("SELECT name FROM secrets").all().map(({ name }) => name)).toEqual(["token"]);
+  });
+});
+
+describe("a service that bans the account", () => {
+  const TOKEN: SetupField[] = [{ name: "token", secret: true }];
+  const parts = (f: ReturnType<typeof fixture>) => f.store.db.prepare("SELECT channel FROM sessions").all().map(({ channel }) => channel);
+  async function banned(io: (f: ReturnType<typeof fixture>) => void = () => {}) {
+    const f = fixture({ setup: TOKEN }), supervisor = f.make();
+    io(f);
+    for (const id of ["one", "two"]) await supervisor.connect(id, { token: "t" }, "admin");
+    await pass();
+    for (const context of f.contexts) context.session.commit({ write: [{ name: "creds/me", value: Buffer.from("s") }] });
+    f.service.service("one").refuse("banned");
+    await pass();
+    return { f, supervisor };
+  }
+
+  it("takes the session with it, says so once, and keeps what was typed and the other channels", async () => {
+    const { f, supervisor } = await banned();
+    expect(supervisor.stateOf("one")).toEqual({ is: "refused", why: "banned" });
+    expect(parts(f)).toEqual(["two"]);
+    expect(f.wiped).toEqual(["one"]);
+    expect(f.store.db.prepare("SELECT channel, name FROM secrets ORDER BY channel").all().map((row) => ({ ...row }))).toEqual([{ channel: "one", name: "token" }, { channel: "two", name: "token" }]);
+    await supervisor.stop();
+    f.make().start();
+    await pass();
+    expect(f.wiped).toEqual(["one"]);
+  });
+
+  it("says nothing of a session where there was none", async () => {
+    const f = fixture({ setup: TOKEN }), supervisor = f.make();
+    await supervisor.connect("one", { token: "t" }, "admin");
+    await pass();
+    f.service.service("one").refuse("banned");
+    await pass();
+    expect(f.wiped).toEqual([]);
+  });
+
+  it("is not said of a session that ended some other way", async () => {
+    const f = fixture(), supervisor = f.make();
+    supervisor.start();
+    await pass();
+    f.contexts[0]!.session.commit({ write: [{ name: "creds/me", value: Buffer.from("s") }] });
+    f.service.service("one").refuse("signed-out");
+    await pass();
+    expect([parts(f), f.wiped]).toEqual([[], []]);
+  });
+
+  it("cut short before the session went, ends it when the server starts again", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    let stopped = true;
+    const { f, supervisor } = await banned((one) => { one.io.wiped = (channel) => { if (stopped) throw new Error("the server died"); one.wiped.push(channel); }; });
+    expect(parts(f), "neither gone nor said").toHaveLength(2);
+    expect(f.wiped).toEqual([]);
+    await supervisor.stop();
+    stopped = false;
+    const again = f.make();
+    again.start();
+    await pass();
+    expect(again.stateOf("one")).toEqual({ is: "refused", why: "banned" });
+    expect(parts(f)).toEqual(["two"]);
+    expect(f.wiped).toEqual(["one"]);
   });
 });
 
