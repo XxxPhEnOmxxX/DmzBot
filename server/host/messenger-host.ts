@@ -35,7 +35,7 @@ import { createMessengerRoutes, type MessengerRouteDeps } from "../routes/messen
 import { createMyMessengersRoutes } from "../routes/my-messengers.ts";
 import { isStopCommand } from "../room-holds.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
-import type { BotRecord, Store } from "../store.ts";
+import type { BotRecord, Message, Store } from "../store.ts";
 import { studioChanged } from "../studio/live.ts";
 import type { Hearing } from "../tts/hearing.ts";
 import { userError } from "../user-errors.ts";
@@ -48,6 +48,7 @@ import { keepIncoming, voiceNoteOf } from "./messenger-files.ts";
 import { createMessengerContact, isContactThread, type MessengerContactDeps } from "./messenger-contact.ts";
 import { createMessengerMandate } from "./messenger-mandate.ts";
 import { createMessengerOutage } from "./messenger-outage.ts";
+import { createMessengerOperator } from "./messenger-operator.ts";
 import { createMessengerPerson } from "./messenger-person.ts";
 import { createMessengerReply, type SettledReply } from "./messenger-reply.ts";
 import type { PersonInbox } from "./person-inbox.ts";
@@ -98,6 +99,8 @@ export interface MessengerHost {
   /** The voice note of an answer, once it is there. */
   noteLanded(turn: SettledReply, note: { path: string; mime: string }): void;
   botGone(botId: string, name: string): void;
+  /** Someone who took a line over wrote this in it, on the web (host/line-actions-host.ts). */
+  operatorWrote(botId: string, threadId: string, message: Message): void;
   /** An operator ended the session of this conversation. */
   sessionEnded(threadId: string): void;
   /** For the turns of outside contacts (turn-actor.ts, mandate.ts): whose they are, and what they may do. */
@@ -135,7 +138,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   try { db = openMessengers(deps.dataDir); }
   catch (error) {
     console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
-    return { routes: NOT_WORKING, start() {}, async stop() {}, turnSettled() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {},
+    return { routes: NOT_WORKING, start() {}, async stop() {}, turnSettled() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {},
       ways: { routes: ROUTES, cameBy: () => null, files: () => false }, contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), responsible: () => undefined, standing: () => undefined };
   }
 
@@ -277,6 +280,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     botGone(botId, name) {
       for (const channel of messengers.botGone(botId, name)) void supervisor.disconnect(channel).catch((error: unknown) => console.error(`messengers: a channel did not close (${error instanceof Error ? error.name : "unknown"})`));
     },
+    operatorWrote: createMessengerOperator({ store, conversationOf: trace.conversationOf, personId: idOf, contact: contacts.has, enqueue: outbox.enqueue, language: languageOf }),
     sessionEnded: contacts.settle,
     contactOf(threadId) {
       if (!contacts.has(threadId)) return undefined;

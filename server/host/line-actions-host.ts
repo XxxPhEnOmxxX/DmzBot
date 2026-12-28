@@ -106,6 +106,8 @@ export interface LineActionsHostDeps extends Pick<LineActionsDeps, "acted"> {
   answers(threadId: string): boolean;
   /** What one conversation read of outside comes with what is said from it in another. */
   inherit?(from: string, to: string): void;
+  /** What whoever took the line wrote there on the web goes to who the line is with, where they wrote from. */
+  outside?(botId: string, threadId: string, message: Message): void;
   /** The conversation has lines no turn read. */
   wrote(bot: BotRecord, threadId: string): void;
 }
@@ -123,7 +125,9 @@ export function createLineActionsHost(deps: LineActionsHostDeps): LineActions {
     // request of the person whose line it is: both follow from `relayed` (turn-actor.ts, peer-provenance.ts).
     const row = { role: "user", kind: "text", text, sender, relayed: true, operator: from === undefined ? "person" : "bot" } as const satisfies Omit<Message, "id" | "at">;
     if (held.holds.held(id) === "taken") {
-      store.appendMessage(thread, row);
+      const written = store.appendMessage(thread, row);
+      // Only their own words, typed on the web: not another operator's, nor what a bot wrote for them.
+      if (who.thread === undefined && who.person !== undefined && held.holds.takenBy(id)?.person === who.person) deps.outside?.(bot, thread, written);
       const owner = store.bot(bot);
       if (owner) deps.wrote(owner, thread);
       return;
