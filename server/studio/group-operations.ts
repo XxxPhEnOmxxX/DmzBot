@@ -45,7 +45,7 @@ export function groupFamily({ operations, impact, changed }: GroupFamilyDeps): O
   const outcomeOf = (done: Outcome, moves: readonly Impact[]): FamilyOutcome => {
     const gains = moves.flatMap((one) => one.gains), losses = moves.flatMap((one) => one.losses), hidden = moves.some((one) => one.hidden);
     return {
-      ...(done.warnings.length ? { warnings: done.warnings } : {}), lines: done.lines, shown: done.shown, undo: done.undo, undoable: done.undoable, kept: done.kept, gains, losses, hidden,
+      ...(done.warnings.length ? { warnings: done.warnings } : {}), lines: done.lines, shown: done.shown, undo: done.undo, undoable: done.undoable, kept: done.kept, notices: done.notices, gains, losses, hidden,
       confirm: done.confirm || done.takes || gains.length > 0 || losses.length > 0 || hidden,
       ...(moves.length ? { stays: moves[0]!.stays } : {}),
     };

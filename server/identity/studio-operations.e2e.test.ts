@@ -76,6 +76,38 @@ describe("moving a bot from the screen", () => {
   });
 });
 
+const leads = async (group: string) => ((await ok(owner, "GET", "/api/org")).units as { id: string; coordinatorId?: string }[]).find((one) => one.id === group)?.coordinatorId ?? null;
+const moved = async (cookie: string, group: string): Promise<string> => {
+  const { mark } = await ok(cookie, "POST", "/api/studio/preview", { operations: move(group) });
+  return (await ok(cookie, "POST", "/api/studio/apply", { operations: move(group), mark })).change;
+};
+
+describe("taking back, from the screen, a move of the bot that coordinated its group", () => {
+  // Whoever may put a bot back in a group may choose its coordinator too, as the permissions stand: the notice for who may
+  // not is proved in operations.test.ts and changes.test.ts.
+  it("makes it the coordinator again, for the responsible and for who manages the bots", async () => {
+    for (const cookie of [rui, server.cookieFor(["bots.manage"])]) {
+      await ok(owner, "PUT", `/api/org/units/${pay}/coordinator`, { botId: bot });
+      const change = await moved(cookie, tax);
+      expect(await leads(pay)).toBeNull();
+      expect(await ok(cookie, "POST", `/api/studio/changes/${change}/undo`)).toEqual({});
+      expect([await parentOf(`bot:${bot}`), await leads(pay)]).toEqual([`unit:${pay}`, bot]);
+    }
+  }, 60_000);
+
+  it("does not take the place of a bot chosen since", async () => {
+    await ok(owner, "PUT", `/api/org/units/${pay}/coordinator`, { botId: bot });
+    const other = (await ok(owner, "POST", "/api/bots", { name: "Substituto" })).bot.id as string;
+    await ok(owner, "PUT", `/api/bots/${other}/unit`, { unitId: pay });
+    const change = await moved(owner, tax);
+    await ok(owner, "PUT", `/api/org/units/${pay}/coordinator`, { botId: other });
+    expect(await call(owner, "POST", `/api/studio/changes/${change}/undo`)).toMatchObject({ status: 409, body: { code: "stale" } });
+    expect(await leads(pay)).toBe(other);
+    await ok(owner, "PUT", `/api/org/units/${pay}/coordinator`, { botId: null });
+    await moved(owner, pay);
+  }, 60_000);
+});
+
 describe("arranging from the screen", () => {
   it("is the same order for everyone, and stays with a responsible's branch", async () => {
     const order = async (cookie: string) => (await studio(cookie)).places.filter((place) => place.node.startsWith("unit:") && place.parent === "company").sort((a, b) => a.order! - b.order!).map((place) => [place.node, place.side]);
@@ -143,7 +175,9 @@ describe("the same operation by the screen and by the bot", () => {
       return { status, body: body as any };
     };
     const catalog = async () => (await server.answer("GET", "/api/internal/team-setup-catalog", undefined, { authorization })).body;
-    return { botId, propose, catalog };
+    const undo = (requestId: string) => ok(cookie, "POST", `/api/threads/${threadId}/undo`, { requestId });
+    const card = async (requestId: string) => ((await ok(cookie, "GET", `/api/threads/${threadId}/messages`)).messages as { card?: { requestId?: string; undone?: boolean; undoneNote?: string } }[]).find((one) => one.card?.requestId === requestId)?.card;
+    return { botId, propose, catalog, undo, card };
   }
   const stored = <T>(read: (db: DatabaseSync) => T): T => {
     const db = new DatabaseSync(join(dirname(server.dumpPath), "identity.db"), { readOnly: true });
@@ -170,6 +204,27 @@ describe("the same operation by the screen and by the bot", () => {
     expect([first.via, first.bot, second.via, second.bot]).toEqual(["screen", null, "bot", botId]);
     expect([first.label, second.label]).toEqual(["Loja", "Loja"]);
     expect(second.same).toEqual(first.same);
+  }, 90_000);
+
+  it("makes the bot coordinate again when the card's Undo returns it, and when the screen undoes what the bot did", async () => {
+    await ok(owner, "PUT", `/api/org/units/${pay}/coordinator`, { botId: bot });
+    const mover = server.cookieFor(["bots.manage"]), { propose, undo, card } = await turnOf(mover, "take it out");
+    const takeOut = async () => {
+      const { status, body } = await propose({ op: "move_bot", bot, group: "none" });
+      expect([status, body.applied], JSON.stringify(body)).toEqual([201, true]);
+      expect(await leads(pay)).toBeNull();
+      return body.requestId as string;
+    };
+    const asked = await takeOut();
+    await undo(asked);
+    expect([await parentOf(`bot:${bot}`), await leads(pay)]).toEqual([`unit:${pay}`, bot]);
+    expect((await card(asked))?.undone).toBe(true);
+
+    await takeOut();
+    const change = stored((db) => String(db.prepare("SELECT id FROM org_changes ORDER BY rowid DESC LIMIT 1").get()!.id));
+    await ok(mover, "POST", `/api/studio/changes/${change}/undo`);
+    expect([await parentOf(`bot:${bot}`), await leads(pay)]).toEqual([`unit:${pay}`, bot]);
+    expect(stored((db) => db.prepare("SELECT undone_at FROM org_changes WHERE id = ?").get(change)!.undone_at)).not.toBeNull();
   }, 90_000);
 
   it("arranges for everyone, telling the open map", async () => {

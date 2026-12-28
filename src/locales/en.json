@@ -9763,6 +9763,7 @@
   "server.org.workTypesNone": "\"{group}\" no longer names bots by type.",
   "server.org.noResource": "\"{group}\" has no resource bot: what its bots cannot settle stops there, waiting for someone to look.",
   "server.org.coordinatorCleared": "\"{group}\" no longer has a coordinator.",
+  "server.org.coordinatorNotBack": "{bot} is back in \"{group}\", but the group has no coordinator now, because you can't choose one. Someone responsible for the group, or who manages the company's groups, can choose it again.",
   "server.org.coordinatorReach.closed": "{bot} will reach the bots of this group and of the groups below it, and no other group.",
   "server.org.coordinatorReach.coordinators": "{bot} will reach the bots of this group and of the groups below it, and the coordinators of the other groups.",
   "server.org.coordinatorReach.open": "Every group's bots already reach each other on this installation, so this adds no reach until that setting changes.",
