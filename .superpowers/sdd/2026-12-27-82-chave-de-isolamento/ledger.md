@@ -186,8 +186,9 @@ O e2e achou um defeito que as unidades não viam: a extra que passava o assunto 
 
 **Provas pendentes para o P15** (pedido do Chefe): a regra de linha no despertar e no reinício por e2e que não dependa da recusa por permissão; o esquecimento de memória comum no turno de quem lê um recado.
 
-- **Em aberto, com o Chefe (2026-12-28):** com o P9 na main, a sessão ao lado foi testada orientando a outra por `line_act`. O portão do mandato recusou: `line_act` é da classe “write” e o turno do canal roda sem ninguém presente. A spec diz que ela pode orientar. Falta decidir se orientar a outra sessão da mesma linha segue exigindo mandato de gravar.
-- Como orientar a outra sessão entra no texto só quando a ferramenta existir (`line_act`, do P9). Decidido com o Chefe em 2026-12-27: o P10 é entregue depois do P8 sem essa parte, e ela entra depois do P9. O plano foi corrigido.
+- P10: Ruling (Chefe, 2026-12-28): orientar a outra sessão segue o mandato. `line_act` é da classe “write”; sem mandato de gravar, o texto não fala dela e a chamada é recusada. Se errado: canal sem esse mandato não consegue avisar a sessão que trabalha.
+- Ligado em 2026-12-28, com e2e dos dois lados em `event-channel-cycle.e2e.test.ts`: sem mandato, sem texto e recusa; com mandato, a orientação chega uma vez à sessão que trabalha. `mandates.mayAlone` responde sem registrar nada, e o portão segue decidindo cada chamada.
+- **Defeito corrigido em 2026-12-28 (só com `singleLine` ligada):** um aviso sem vaga volta à fila guardando a conversa e tenta de novo em 30 s. Se a sessão encerrava nesse meio-tempo, pelo fim das demandas (P5) ou por cancelamento, o aviso rodava na conversa encerrada, fora da linha. Agora, ao começar, ele abre a sessão seguinte da linha (`conversationOver` em `server/routines.ts`). A primeira correção segurava a sessão aberta até a execução terminar; foi trocada porque não tinha teto: um aviso preso na fila a manteria aberta para sempre (pergunta do Chefe). Se foi o fluxo que encerrou o assunto, a conversa e as demandas dela (P9 da 81) são fechadas antes de o aviso seguir: sem isso ele recebia de volta a mesma conversa, achada pela chave do aviso.
 - Ordem combinada: P8 na `main`, P10, entrega, P11.
 
 ### Caminhos de um turno de linha até instruções ou memória comum
@@ -281,6 +282,23 @@ A demanda usada no despertar foi copiada da demanda real do repasse e posta como
   - Fica como estava, por decisão: título e descrição do bot, que também vão para o que ele lê a cada turno, e as skills.
 - **`propose_team_setup` também mudava `soul`: fechado** (Chefe, 2026-12-27, por delegação; mesma decisão do usuário, aplicada a um caminho que a pergunta não citava). Vermelho lido: o plano pôs a frase do evento nas instruções do colega.
 - Rodando como root, 7 testes de `skill-library` e `skill-rename-recovery` falham porque `chmod 0500` não vale para root; um de `skill-wrap-api` falha com `TMPDIR` longo, que corta a mensagem.
+
+### P11: linha de operação e contagens (2026-12-28)
+
+O registro fica na tabela `line_events`, no mesmo arquivo das linhas, então o acontecimento e a mudança são gravados juntos. `server/work-lines/operation.ts` guarda, conta e aplica a retenção; a rota é `GET /api/bots/:id/lines/counts?since=&before=&limit=`.
+
+**Decisões dentro do plano:**
+
+- Ruling: o custo de cada acontecimento é o que a conversa gastou dele até o próximo. Assim a soma dos acontecimentos bate com a contagem, e as duas com o livro de uso. Se errado: o custo aparece na linha vizinha.
+- Ruling: o custo de uma linha é o dos turnos das conversas dela. A escrita do estado curto usa uma conversa própria no livro de uso e fica fora. Se errado: falta esse custo na contagem da linha; ele segue no uso do bot.
+- Ruling: duração é do início ao fim das sessões que encerraram. Uma sessão aberta conta como aberta, sem duração. Se errado: conversas longas de pessoas parecem não ter tempo.
+- Ruling: quem administra vê a contagem do DmzBot próprio de alguém só se for a própria pessoa, como nas conversas dele. Se errado: falta uma visão de uso que o administrador já tem no livro.
+- Ruling: `since` não passa da retenção dos registros de decisão (180 dias por padrão). Antes disso não há acontecimento, e o custo contaria trabalho a mais.
+- Uma linha que o operador perdeu por deixar de operar o bot fica como devolvida, sem autor.
+- A pausa de um bot feita dentro da própria sala, fora das ações de linha, não entra no registro.
+- Falha ao gravar uma ação (pausar, assumir) não desfaz a ação; o servidor avisa no log.
+
+**Achado do e2e:** ao cancelar, parar o turno às vezes encerrava a sessão antes do cancelamento, e o autor se perdia. Quem cancelou agora completa a autoria desse registro.
 
 ### P15: preparação (exec-82a, 2026-12-28)
 

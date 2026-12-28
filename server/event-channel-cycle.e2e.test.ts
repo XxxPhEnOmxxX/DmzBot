@@ -232,7 +232,7 @@ it("shows what it ignored by its shape alone, and forgets it when asked", async 
   expect((await shown()).groups).toEqual([]);
 }, 60_000);
 
-// Last: it turns the single line on, which every turn after it would follow.
+// Last, with the one after it: it turns the single line on, which every turn from here on follows.
 it("with the single line on, takes the event and the question of a session beside the subject's own, which works", async () => {
   rmSync(at("release"), { force: true });
   await server.restart((dir) => { const config = join(dir, "config.json"), saved = JSON.parse(readFileSync(config, "utf8")); writeFileSync(config, JSON.stringify({ ...saved, features: { ...saved.features, singleLine: true } })); });
@@ -258,4 +258,34 @@ it("with the single line on, takes the event and the question of a session besid
   expect(await one.threads("South"), "the subject has one bot at a time").toEqual([]);
   writeFileSync(at("release"), "");
   try { expect((await asked(await one.talk("South")))[0]).toContain('note: "from-a-person"'); } finally { rmSync(at("release"), { force: true }); }
+}, 180_000);
+
+it("with the single line on, a session beside guides the one that works only where the channel may write by itself", async () => {
+  rmSync(at("release"), { force: true });
+  const one = await channel("Guided"), mandate = `/api/automations/${one.id}/mandate`;
+  const found = (known: readonly string[]) => until(async () => { const next = (await one.threads("North")).find(({ threadId }) => !known.includes(threadId)); expect(next).toBeTruthy(); return next!.threadId; });
+  const closed = (threadId: string) => until(async () => { expect((await one.threads("North")).find((each) => each.threadId === threadId)!.closedBy).toBeTruthy(); });
+  await one.post("crates-held");
+  const main = await found([]);
+  await until(async () => { expect((await one.threads("North"))[0]!.busy).toBe(true); });
+  const db = new DatabaseSync(join(dirname(server.dumpPath), WORK_LINES_DB_FILE), { readOnly: true }), { line } = db.prepare("SELECT line FROM sessions WHERE thread = ?").get(main) as { line: string };
+  db.close();
+  try {
+    writeFileSync(at("calls.json"), JSON.stringify({ "tell-the-other": [{ server: "agents", name: "line_act", input: { action: "guide", line: line.slice(0, 8), text: "count-the-chairs" } }], ...CALLS }));
+    await one.post("crates-held", {}, "tell-the-other");
+    const without = await found([main]);
+    await closed(without);
+    expect((await asked(without))[0]).not.toContain("line_act");
+    // The rule holds whatever the words say.
+    expect((await messages(without)).find(({ tool }) => tool?.name === "line_act")?.tool).toMatchObject({ ok: false });
+    await ok("PUT", mandate, { classes: ["write"], native: "refused", outside: "refuse" });
+    await one.post("crates-held", {}, "tell-the-other");
+    const given = await found([main, without]);
+    await closed(given);
+    expect((await asked(given))[0]).toContain(`line_act with action guide and line ${line.slice(0, 8)}`);
+    expect((await messages(given)).find(({ tool }) => tool?.name === "line_act")?.tool).toMatchObject({ ok: true });
+    writeFileSync(at("release"), "");
+    // Once, from the call that was let through.
+    await until(async () => { expect((await asked(main)).filter((text) => text.includes("count-the-chairs"))).toHaveLength(1); });
+  } finally { writeFileSync(at("release"), ""); writeFileSync(at("calls.json"), JSON.stringify(CALLS)); }
 }, 180_000);

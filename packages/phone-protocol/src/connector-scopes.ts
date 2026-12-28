@@ -50,12 +50,13 @@ export function withAppOn(scopes: ConnectorScopes, slug: string, chosen?: readon
 }
 
 /** `next` as it is saved over `before`. Security: what an app had is read from the saved bot, never taken from the request:
- * an app the request leaves out is remembered as it was, and one it says was off counts only for a bot that had every app. */
+ * an app the request leaves out is remembered as it was, and one it says was off counts only for a bot with no levels yet,
+ * which had every app whole: whatever is said of it there is no more than it had. */
 export function rememberedScopes(before: ConnectorScopes | undefined, next: ConnectorScopes): ConnectorScopes {
   const off: Record<string, AppAsItWas> = {};
   for (const slug of new Set([...Object.keys(before?.apps ?? {}), ...Object.keys(before?.off ?? {}), ...(before ? [] : Object.keys(next.off ?? {}))])) {
     if (Object.hasOwn(next.apps, slug)) continue;
-    off[slug] = before ? (asItIs(before, slug) ?? own(before.off, slug))! : { level: "write" };
+    off[slug] = before ? (asItIs(before, slug) ?? own(before.off, slug))! : next.off![slug]!;
   }
   return scopesOf(next.apps, next.accounts ?? {}, off);
 }

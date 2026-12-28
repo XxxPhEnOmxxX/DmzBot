@@ -539,8 +539,9 @@ export type PathSubject =
   | { kind: "attachment"; name: string };
 
 export function pathSubject(path: string): PathSubject | null {
-  // Who reaches a bot's lines of work is not who sees the bot: the route itself says (routes/work-lines.ts).
-  if (/^\/api\/bots\/[\w-]+\/lines(?:\/|$)/.test(path)) return null;
+  // Who reaches a bot's lines of work is not who sees the bot, nor who reads what it owes: each route says
+  // (routes/work-lines.ts, routes/demands.ts).
+  if (/^\/api\/bots\/[\w-]+\/(?:lines(?:\/|$)|demands$)/.test(path)) return null;
   let m = /^\/api\/bots\/([\w-]+)(?:\/|$)/.exec(path);
   if (m && m[1] !== "order") return { kind: "bot", id: m[1]! };
   m = /^\/api\/threads\/([\w-]+)(?:\/|$)/.exec(path);

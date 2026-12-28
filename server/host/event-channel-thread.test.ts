@@ -19,7 +19,7 @@ afterEach(() => { vi.restoreAllMocks(); for (const clean of cleanups.splice(0).r
 let tick = 0;
 const order = (more: object = {}) => ({ event: "OrderChanged", eventId: `t${++tick}`, sentAt: "2026-12-22T12:00:00Z", order: { id: 7, status: "new", assigneeId: null, region: "north", updatedAt: "2026-12-22T12:00:00Z", ...more } });
 
-function world(edit?: (flow: FlowDocument) => void, damaged = false, kept?: (threadId: string) => boolean, subjectClosed?: (thread: string, event: string) => void) {
+function world(edit?: (flow: FlowDocument) => void, damaged = false, kept?: (threadId: string) => boolean, guides?: (channel: string, bot: string) => boolean, subjectClosed?: (thread: string, event: string) => void) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-thread-")), clock = { now: Date.UTC(2026, 11, 22, 12) };
   const flow = flowOf("work-orders");
   edit?.(flow);
@@ -47,7 +47,7 @@ function world(edit?: (flow: FlowDocument) => void, damaged = false, kept?: (thr
       return task ?? null;
     },
   };
-  const threads = createEventChannelThreads({ channels, store: store as never, lines, ...(kept ? { kept } : {}), ...(subjectClosed ? { subjectClosed } : {}), now: () => clock.now });
+  const threads = createEventChannelThreads({ channels, store: store as never, lines, ...(kept ? { kept } : {}), ...(guides ? { guides } : {}), ...(subjectClosed ? { subjectClosed } : {}), now: () => clock.now });
   const send = (body: unknown) => channels.apply(channel, (known) => decide(channels.get(channel)!.flow, { body, header: () => undefined }, known));
   /** One notice, up to its batch. */
   const wake = (more: object = {}) => {
@@ -291,8 +291,19 @@ describe("the line of work a conversation is a session of", () => {
     expect(one.threads.intro(first)).toBe("");
   });
 
+  it("closes a conversation whose subject the flow ended, with what it owed, before the notice that opened it goes to another", () => {
+    const told: string[][] = [], one = world(undefined, false, undefined, undefined, (thread, event) => { told.push([thread, event]); });
+    const batch = one.wake(), first = one.threads.open(batch, "a");
+    expect(one.threads.over(first)).toBe(false);
+    one.send(order({ status: "closed" }));
+    expect(told).toEqual([]);
+    expect(one.threads.over(first)).toBe(true);
+    expect(told.map(([thread]) => thread)).toEqual([first]);
+    expect(one.threads.open(batch, "a")).not.toBe(first);
+  });
+
   it("tells of the event that ended its subject, once, and of no other end", () => {
-    const told: string[][] = [], one = world(undefined, false, undefined, (thread, event) => { told.push([thread, event]); });
+    const told: string[][] = [], one = world(undefined, false, undefined, undefined, (thread, event) => { told.push([thread, event]); });
     const first = one.wake(), thread = one.threads.open(first, "a");
     one.done(first);
     one.send(order({ status: "closed" }));
@@ -346,8 +357,8 @@ describe("a conversation someone acts on", () => {
 });
 
 describe("a session beside one that works", () => {
-  const working = (edit?: (flow: FlowDocument) => void) => {
-    const one = world(edit), batch = one.wake(), main = one.threads.open(batch, "a");
+  const working = (edit?: (flow: FlowDocument) => void, guides?: (channel: string, bot: string) => boolean) => {
+    const one = world(edit, false, undefined, guides), batch = one.wake(), main = one.threads.open(batch, "a");
     // Its turn began, and does not end.
     one.channels.queued(batch.id, batch.id);
     one.channels.start(batch.id);
@@ -396,6 +407,15 @@ describe("a session beside one that works", () => {
     const beside = one.threads.beside(one.wake({ status: "doing" }), "a")!;
     expect(one.threads.intro(beside)).toContain("Goal: Sort the batch");
     expect(one.threads.intro(one.main)).toBe("");
+  });
+
+  it("is told how to guide the other only where this channel lets that bot act alone", () => {
+    const asked: string[][] = [], one = working(undefined, (...of) => { asked.push(of); return true; });
+    const beside = one.threads.beside(one.wake({ status: "doing" }), "a")!;
+    expect(one.threads.intro(beside)).toContain(`line_act with action guide and line ${one.line().slice(0, 8)}`);
+    expect(asked).toEqual([[one.channel, "a"]]);
+    const two = working();
+    expect(two.threads.intro(two.threads.beside(two.wake({ status: "doing" }), "a")!)).not.toContain("line_act");
   });
 
   it("is of nothing else: no open conversation, another bot, or notices that each have their own", () => {
