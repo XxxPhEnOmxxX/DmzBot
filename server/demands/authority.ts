@@ -2,7 +2,7 @@
 // Security invariants: nothing here grants or keeps a permission, every answer is worked out as it is asked; a yes is one
 // action's, once, and only from whoever that action waits for.
 import type { ActionAsk, TurnRef } from "../../shared/mandate.ts";
-import { type Demand, isClosed } from "../../shared/demands.ts";
+import { type Demand, type DemandAsk, isClosed } from "../../shared/demands.ts";
 import type { OutboundPolicy } from "../../shared/outbound.ts";
 import type { DemandWork, MandateHost } from "../host/mandate.ts";
 import type { Wake } from "../host/turn-actor.ts";
@@ -107,9 +107,11 @@ export function createDemandAuthority(deps: DemandAuthorityDeps) {
       const [first] = demands.demandsOfRun(root), automation = first && automationOf(first);
       return automation === undefined ? {} : { automation };
     },
-    /** The person's answer to what this demand waits for. `by` is a person key from the server's own session, never a bot. */
-    authorize(demand: string, by: string, answer: "yes" | "no"): Authorized {
-      const one = get(demand), pending = asked(demand).find(({ state }) => state === "waiting");
+    /** What waits for this person's yes, as `authorize` takes it. */
+    asks: (demand: string, person: string): DemandAsk[] => asked(demand).flatMap(({ id, state, responsible, tool, target }) => (state === "waiting" && responsible === person ? [{ id, tool, ...(target ? { target } : {}) }] : [])),
+    /** The person's answer to what this demand waits for; `ask`: to that action and no other. `by` is a person key from the server's own session, never a bot. */
+    authorize(demand: string, by: string, answer: "yes" | "no", ask?: string): Authorized {
+      const one = get(demand), pending = asked(demand).find(({ id, state }) => state === "waiting" && (ask === undefined || id === ask));
       if (!one || isClosed(one.status) || !pending) return { ok: false, refused: "not-waiting" };
       if (pending.responsible !== by || !deps.may({ ...one, person: by })) return { ok: false, refused: "not-yours" };
       return mandates.answer(pending.id, answer === "yes", by) ? { ok: true } : { ok: false, refused: "not-waiting" };
