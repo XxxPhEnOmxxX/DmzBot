@@ -5,7 +5,7 @@ import { messengerSendId } from "../messenger-lines.ts";
 import type { OutItem } from "../messengers/outbox.ts";
 import { personKeyOf } from "../person-key.ts";
 import type { Message } from "../store.ts";
-import { createMessengerReply, type SettledReply } from "./messenger-reply.ts";
+import { createMessengerReply, type SettledReply, undoneAmong } from "./messenger-reply.ts";
 
 const ANA = personKeyOf("ana"), KEY = "a".repeat(43), OTHER = "b".repeat(43);
 const line = (id: string, more: Partial<Message>): Message => ({ id, at: 0, role: "bot", kind: "text", text: id, ...more }) as Message;
@@ -13,12 +13,12 @@ const far = (id: string, key = KEY, more: Partial<Message> = {}) => line(id, { r
 const web = (id: string) => line(id, { role: "user", sendId: "web-0123456789abcdef", sender: { name: "Ana", id: ANA } });
 const last = (id: string, more: Partial<Message> = {}) => line(id, { turnId: "t", turnTerminal: true, ...more });
 
-let since: number[] = [], path: Message[], out: OutItem[], finished: unknown[][], owner: string, told: string[], toldOf: (string | null | undefined)[], sent: string[], contact = false;
+let undone = false, since: number[] = [], path: Message[], out: OutItem[], finished: unknown[][], owner: string, told: string[], toldOf: (string | null | undefined)[], sent: string[], contact = false;
 const make = () => createMessengerReply({
   store: { activePath: () => path },
   conversationOf: (key) => ({ [KEY]: "talk", [OTHER]: "elsewhere" })[key] ?? null,
   personId: (key) => (key === ANA ? "ana" : null),
-  contact: () => contact, ownerOf: () => owner, finished: (...one) => { finished.push(one); },
+  contact: () => contact, ownerOf: () => owner, undone: () => undone, finished: (...one) => { finished.push(one); },
   alreadyOut: (_thread, message) => sent.includes(message),
   saidSince: (conversation, at) => conversation === "talk" && since.some((one) => one >= at),
   file: (at) => (at === "/gone" ? null : { ref: at.slice(1), bytes: 7 }),
@@ -29,7 +29,13 @@ const turn = { bot: { id: "bot" }, threadId: "main", turnId: "t", stoppedByPerso
 const settle = (more: Partial<SettledReply> = {}) => make().turnSettled({ ...turn, ...more });
 const failed = (more: object = {}) => ({ ending: { stop: undefined, cause: "Error: secret path /x", interrupted: false, ...more } });
 
-beforeEach(() => { since = []; path = []; out = []; told = []; toldOf = []; sent = []; contact = false; finished = []; owner = "bot"; });
+beforeEach(() => { undone = false; since = []; path = []; out = []; told = []; toldOf = []; sent = []; contact = false; finished = []; owner = "bot"; });
+
+it("work handed on is undone when a part failed or was stopped, unless the same bot did it later", () => {
+  const work = (...all: [string, "failed" | "cancelled" | "completed" | "running", ("none" | "resume")?][]) => undoneAmong(all.map(([botId, status, reply = "resume"]) => ({ botId, status, reply })));
+  expect([work(["a", "failed"]), work(["a", "cancelled"], ["b", "completed"]), work(["a", "completed"], ["a", "failed"])]).toEqual([true, true, true]);
+  expect([work(), work(["a", "completed"], ["b", "running"]), work(["a", "failed"], ["a", "completed"]), work(["a", "failed", "none"])]).toEqual([false, false, false, false]);
+});
 
 describe("the voice note made of an answer, which is ready after it", () => {
   const note = { path: "/note", mime: "audio/mpeg" };
@@ -78,13 +84,45 @@ describe("a bot that passed the contact's conversation on", () => {
     path = [theirs("q"), last("I will look.", { turnId: "before" }), last("It weighs 40 kg.")];
     // The server itself begins the turn that reads what a colleague answered.
     settle({ internal: true });
-    expect([finished, out]).toEqual([[["talk", KEY, "bot", "It weighs 40 kg."]], []]);
+    expect([finished, out]).toEqual([[["talk", KEY, "bot", "It weighs 40 kg.", false]], []]);
   });
 
-  it("does not tell the words of the very turn that passed it on, nor of one that failed", () => {
+  it("says that it failed when some of that work did not get done, or the turn that reads it does not", async () => {
+    path = [theirs("q"), last("I will look.", { turnId: "before" }), last("They could not weigh it.")];
+    undone = true;
+    settle({ internal: true });
+    expect(finished).toEqual([["talk", KEY, "bot", "They could not weigh it.", true]]);
+    finished = [];
+    path = [theirs("q"), last("I will look.", { turnId: "before" }), last("Half.")];
+    settle({ internal: true, ...failed() });
+    expect([finished, told], "never the cause nor half an answer").toEqual([[["talk", KEY, "bot", "", true]], []]);
+  });
+
+  it("says so once, also when the work ends with no turn to read it", () => {
+    path = [theirs("q"), last("I will look.", { turnId: "before" })];
+    const reply = make();
+    reply.workLost({ id: "bot" }, "main");
+    reply.workLost({ id: "bot" }, "main");
+    reply.turnSettled({ ...turn, internal: true, ...failed() });
+    expect(finished).toEqual([["talk", KEY, "bot", "", true]]);
+  });
+
+  it("says nothing of it while the bot has the conversation, of the message it passed on, nor when the turn goes on by itself", async () => {
+    const reply = make(), before = [theirs("q"), last("I will look.", { turnId: "before" })];
+    path = [theirs("q")];
+    reply.workLost({ id: "bot" }, "main");
+    path = before;
+    settle({ internal: true, ...failed(), carriesOn: Promise.resolve("again") });
+    settle({ internal: true, ...failed({ stop: { handoffPath: "/x" } }) });
+    owner = "bot";
+    reply.workLost({ id: "bot" }, "main");
+    await Promise.resolve();
+    expect(finished).toEqual([]);
+  });
+
+  it("does not tell the words of the very turn that passed it on", () => {
     path = [theirs("q"), last("Passed on.")];
     settle();
-    path = [theirs("q"), last("I will look.", { turnId: "before" }), last("Half.")];
     settle(failed());
     expect(finished).toEqual([]);
   });

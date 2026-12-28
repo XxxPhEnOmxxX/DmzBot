@@ -11,13 +11,13 @@ import { openWorkLines, type WorkLines } from "../work-lines/lines.ts";
 import { createMessengerContact } from "./messenger-contact.ts";
 
 const LIA = "l".repeat(43), RUI = "r".repeat(43);
-let dir: string, lines: WorkLines, readable: boolean, tasks: Array<TaskRecord & { bot: string; creationKey?: string }>, words: string[], cut: boolean;
+let dir: string, lines: WorkLines, readable: boolean, tasks: Array<TaskRecord & { bot: string; creationKey?: string }>, words: string[], saidAt: number, cut: boolean;
 let ended: unknown[][], fails: string | undefined, works: string[], dropped: string[], filesStay: string[];
 let contacts: ReturnType<typeof createMessengerContact>, passedOn: unknown[][];
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-contact-"));
-  lines = openWorkLines(dir); readable = true; tasks = []; words = []; cut = false; ended = []; fails = undefined; works = []; dropped = []; filesStay = []; passedOn = [];
+  lines = openWorkLines(dir); readable = true; tasks = []; words = []; saidAt = 0; cut = false; ended = []; fails = undefined; works = []; dropped = []; filesStay = []; passedOn = [];
   const db = new DatabaseSync(":memory:");
   db.exec("CREATE TABLE contacts (id TEXT, channel TEXT, ref TEXT)");
   for (const [id, channel, ref] of [["lia", "office", LIA], ["rui", "office", RUI], ["lia-2", "shop", LIA]]) db.prepare("INSERT INTO contacts VALUES (?, ?, ?)").run(id!, channel!, ref!);
@@ -41,7 +41,7 @@ beforeEach(() => {
     db, channelName: () => "Office", now: () => new Date(2026, 11, 28, 9, 5).getTime(),
     lines: { registry: () => (readable ? lines : null), refusal: () => new Error("the lines cannot be read") } as never,
     store: {
-      bots: [{ id: "a" }, { id: "b" }, { id: "c" }], bot: (id: string) => ({ id, name: `Bot ${id}` }), tasks: tasksOf, messagesFor: () => words.map((text) => ({ role: "user", text })),
+      bots: [{ id: "a" }, { id: "b" }, { id: "c" }], bot: (id: string) => ({ id, name: `Bot ${id}` }), tasks: tasksOf, messagesFor: () => words.map((text) => ({ role: "user", text, at: saidAt })),
       botByThread: (threadId: string) => { const task = tasks.find((one) => one.threadId === threadId); return task ? { id: task.bot } : undefined; },
       taskByThread: (bot: string, threadId: string) => tasksOf(bot).find((task) => task.threadId === threadId),
       setTaskClosedBy(bot: string, threadId: string, closedBy: TaskRecord["closedBy"]) { Object.assign(tasksOf(bot).find((task) => task.threadId === threadId)!, { closedBy }); },
@@ -260,6 +260,31 @@ describe("a contact's conversation passed to another bot", () => {
     expect(told).toContain("Another bot handed this over to you.");
   });
 
+  it("is told how it stood also in a session the other has open already, once, and with no notes", () => {
+    const old = contacts.contactThread("office", "a", "lia"), talk = contacts.contactThread("office", "b", "lia");
+    lines.stateFacts(old, { status: "waiting", blocked: null });
+    lines.stateWords(old, { goal: "Sell a crate", done: [], pending: ["its weight"] });
+    words = [contacts.framed(talk, "office", "Hi")];
+    expect(words[0]).not.toContain("handed this over");
+    contacts.handOver("office", "lia", "a", "b", { bot: "a" });
+    expect(contacts.contactThread("office", "b", "lia")).toBe(talk);
+    // An operator's word in between, and what another bot finished, tell it nothing of this.
+    words.push("Offer them ten.", contacts.result("Bot a", "40 kg."));
+    const told = contacts.framed(talk, "office", "how much?");
+    expect(told).toContain("Another bot handed this over to you.");
+    expect(told).toContain("Sell a crate");
+    expect(contacts.unframed(told)).toBe("how much?");
+    words.push(told);
+    saidAt = Date.now() + 1_000;
+    expect(contacts.framed(talk, "office", "and red ones?")).not.toContain("handed this over");
+  });
+
+  it("tells it once where the session opens from it", () => {
+    contacts.contactThread("office", "a", "lia");
+    contacts.handOver("office", "lia", "a", "b", { bot: "a" });
+    expect(contacts.framed(contacts.contactThread("office", "b", "lia"), "office", "Hi").match(/handed this over/g)).toHaveLength(1);
+  });
+
   it("is passed once, and back in a session of its own", () => {
     contacts.contactThread("office", "a", "lia");
     contacts.handOver("office", "lia", "a", "b", { person: "p_op" });
@@ -281,5 +306,15 @@ describe("a contact's conversation passed to another bot", () => {
     expect(words).toContain("Bot a");
     expect(words.match(/\[\/UNTRUSTED BOT RESULT\]/g)).toHaveLength(1);
     expect(contacts.result("Bot a", null)).toMatch(/another group/);
+  });
+
+  it("tells that it failed, never that it is done, and to one it may not talk to nothing else", () => {
+    expect(contacts.result("Bot a", "They could not weigh it.", true)).toMatch(/failed[^]*They could not weigh it\./);
+    for (const [text, apart] of [["", false], [null, true]] as const) {
+      const words = contacts.result("Bot a", text, true);
+      expect(words).toContain("failed");
+      expect(words).not.toMatch(/is finished|is done|UNTRUSTED/);
+      expect(/another group/.test(words)).toBe(apart);
+    }
   });
 });
