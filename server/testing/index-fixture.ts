@@ -19,6 +19,7 @@ import { ownerAt, seedFixturePerson, seedIdentity, type FixtureOwner, type Fixtu
 import { personKeyOf } from "../person-key.ts";
 import { openSse, type SseRecorder } from "./sse.ts";
 import { workerPort } from "./worker-port.ts";
+import { SERVER_READY_MS } from "./server-ready.ts";
 
 /** The stubs' state the tests set: one object, since a test file cannot assign another module's `let`. */
 export const fx = {
@@ -160,7 +161,7 @@ export const expectStoppedTestServerCleanly = (serverChild: ChildProcess, captur
   const requestedWindowsStop = process.platform === "win32"
     && serverChild.exitCode === null
     && serverChild.signalCode === "SIGTERM";
-  expect(serverChild.exitCode === 0 || requestedWindowsStop, capturedStderr).toBe(true);
+  expect(serverChild.exitCode === 0 || requestedWindowsStop, `the server stopped with code ${serverChild.exitCode}, signal ${serverChild.signalCode}: ${capturedStderr}`).toBe(true);
 };
 
 export const waitForIsolatedServer = async (
@@ -168,7 +169,7 @@ export const waitForIsolatedServer = async (
   port: number,
   capturedStderr: () => string,
 ): Promise<void> => {
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + SERVER_READY_MS;
   let lastObservedHealth = "none";
   for (;;) {
     if (serverChild.exitCode !== null || serverChild.signalCode !== null) {
@@ -1310,7 +1311,7 @@ export function useIndexServer(options: { env?: Readonly<Record<string, string>>
       stderr = "";
       child = start();
       child.stderr!.on("data", (c) => (stderr += c));
-      const deadline = Date.now() + 20_000;
+      const deadline = Date.now() + SERVER_READY_MS;
       let up = false;
       let lastHealth = "none";
       while (!up) {

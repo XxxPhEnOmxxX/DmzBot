@@ -1,6 +1,6 @@
 // The demands of this server's work (demands/lifecycle.ts): whose line each is owed in, whom it is for, and what ends or
 // goes with it. Nothing is opened nor written while the single line is off.
-import type { Demand, RootLine } from "../../shared/demands.ts";
+import type { Demand, DemandActor, RootLine } from "../../shared/demands.ts";
 import type { FollowUps } from "../../shared/follow-ups.ts";
 import type { GroupGoalRunStatus } from "../../shared/group-goal-run.ts";
 import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../../shared/bot-limit.ts";
@@ -57,7 +57,7 @@ export interface DemandsHostDeps {
     automation(id: string): boolean;
     woken(thread: string, generation: string): boolean;
     where(bot: string, thread: string): CardRules;
-    show(thread: string, bot: string, what: string): void;
+    show(thread: string, bot: string, what: string, unknown: boolean): void;
   };
 }
 
@@ -75,7 +75,7 @@ export function createDemandsHost({ on, conversationLost, lines, store, actors, 
   const authority: DemandAuthority | undefined = on && gate ? createDemandAuthority({
     life: () => life, rootOf: (run) => runs?.get(run)?.rootId, sourceOf: (line) => lines.registry()?.line(line)?.source || null,
     automation: gate.automation, woken: gate.woken, may: (demand) => turn?.may(demand) === true, mandates: gate.mandates,
-    where: ({ botId, threadId }) => gate.where(botId, threadId), show: ({ threadId, botId }, what) => { gate.show(threadId, botId, what); },
+    where: ({ botId, threadId }) => gate.where(botId, threadId), show: ({ threadId, botId }, what, unknown) => { gate.show(threadId, botId, what, unknown); },
   }) : undefined;
   if (authority) gate!.mandates.registerDemandSource(authority.source);
 
@@ -94,6 +94,11 @@ export function createDemandsHost({ on, conversationLost, lines, store, actors, 
     return line ? { origin: line.origin, id: line.id } : { origin: "contact", id: null };
   }
 
+  function passedFrom(thread: string): string | null {
+    const registry = lines.registry(), line = registry?.lineOfThread(thread);
+    return line ? registry!.sessionsOf(line.id).find((one) => one.thread === thread)?.from ?? null : null;
+  }
+
   function sessionDone(thread: string, outcome: "done" | "cancelled", again = true): void {
     // A contact's is a conversation, not an event: what they write next follows from what was just said.
     if (lines.registry()?.lineOfThread(thread)?.origin === "contact") return;
@@ -109,7 +114,7 @@ export function createDemandsHost({ on, conversationLost, lines, store, actors, 
 
   const open = (runtime: RuntimeStore): DemandLifecycle => {
     const opened = openDemandLifecycle(runtime, {
-      now: Date.now, lineOf, rootLine, sessionDone, conversationLost, ...(wakes ? { handedByMessenger: wakes.handedByMessenger } : {}), ...(runFor ? { automations: createAutomationSource({ forThread: runFor }) } : {}), changed: () => { clock?.poke(); heard?.(); }, followUps, quietUntil,
+      now: Date.now, lineOf, rootLine, passedFrom, sessionDone, conversationLost, ...(wakes ? { handedByMessenger: wakes.handedByMessenger } : {}), ...(runFor ? { automations: createAutomationSource({ forThread: runFor }) } : {}), changed: () => { clock?.poke(); heard?.(); }, followUps, quietUntil,
       ...(raises ? { raise: { ...createDemandRaises({ ...raises, lineFor: (bot, person) => lines.registry()?.lineFor({ bot, origin: "person", source: "", ref: person }).id ?? null }, (demand) => (life?.wordsLost(demand) === false ? life.writtenIn(demand) : [])), automationOf: (demand) => authority?.automationOf(demand) } } : {}),
       log: (line) => { console.error(`demands: ${line}`); },
       who({ id, assignee: { destination: { threadId } } }) {
@@ -156,6 +161,7 @@ export function createDemandsHost({ on, conversationLost, lines, store, actors, 
     ...(on ? { open } : {}),
     wordsWritten: (threadId: string): void => { life?.wordsWritten(threadId); },
     goalEnded: (threadId: string, runId: string, status: Exclude<GroupGoalRunStatus, "working">): void => { life?.goalEnded(threadId, runId, status); },
+    sessionPassed: (threadId: string, by: DemandActor): void => { life?.sessionPassed(threadId, by); },
     sessionCancelled: (threadId: string, person: string | null): void => { life?.sessionCancelled(threadId, person); },
     /** For the boards (demand-board-host.ts). Undefined with the single line off. */
     life: (): DemandLifecycle | undefined => life,

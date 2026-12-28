@@ -20,6 +20,8 @@ import { SkillsNode } from "./SkillsNode";
 const may = [{ op: "set_bot_skill" as const, allowed: true }];
 const skill = (name: string, more: Partial<ManagedSkill> = {}): ManagedSkill => ({ name, description: `What ${name} does`, enabled: true, source: "acme/skills", warnings: [], origin: "private", ...more });
 const item = (name: string, more: Partial<StudioItem> = {}): StudioItem => ({ id: `bot:led/skill/${name}`, holder: "bot:led", family: "skill", name, meaning: "assigned", origin: { kind: "own" }, can: may, ...more });
+/** What the library skill of the fixture was when it was shown. */
+const SEEN = { stamp: "Library text", everyBot: false, groups: [], bots: ["led", "b2"] };
 const FROM_GROUP = { origin: { kind: "inherited" as const, from: "unit:buy" } }, BLOCKED = { origin: { kind: "blocked" as const, from: "unit:buy" } };
 
 let host: HTMLDivElement, slot: HTMLDivElement, root: Root, items: StudioItem[], unavailable: string[], skills: ManagedSkill[], pool: ManagedSkill[], staged: unknown[];
@@ -56,8 +58,12 @@ beforeEach(() => {
     if (path === "/api/bots/led/skills") return reply({ installed: [], imported: [{ name: "vinda", files: 1, scripts: 0, leftOut: [] }] }, 201);
     if (path === "/api/skills-library") return reply({ skills: Object.entries(library).map(([name, one]) => ({ name, enabled: one.enabled, everyBot: one.everyBot, assignedBots: one.bots.map((id) => ({ id, name: id })) })) });
     const wide = /^\/api\/skills-library\/(.+)$/.exec(path)?.[1];
+    if (wide && method === "PATCH" && body.seen) {
+      const { stamp, everyBot, groups, bots } = body.seen, now = library[wide]!;
+      if (stamp !== now.text || (now.everyBot && !everyBot) || groups.length || now.bots.some((id) => !bots.includes(id))) return reply({ error: "Since", errorKey: "serverError.skill.changedSince" }, 409);
+    }
     if (wide && method === "PATCH") { library[wide]!.enabled = body.enabled; for (const one of skills) if (one.name === wide) one.enabled = body.enabled; return reply({ skill: {} }); }
-    if (wide) return reply({ text: library[wide]!.text });
+    if (wide) return reply({ text: library[wide]!.text, stamp: library[wide]!.text });
     if (path.endsWith("/all-bots") && method === "POST") return reply({ name: "notas", kept: ["Three"], failed: [] });
     if (path === "/api/studio/apply") return reply({ change: "c1", undoable: true });
     if (path === "/api/studio/preview") return reply({ mark: "m1", confirm: true, lines: ["It goes back"], shown: ["The whole text"], gains: [], losses: [], hidden: false, undoable: true });
@@ -108,7 +114,7 @@ describe("the switch of a library skill given to this bot", () => {
     expect(wrote()).toEqual([["PATCH", "/api/skills-library/pesquisa", { enabled: false }]]);
     expect(row("pesquisa").textContent).toContain("Off for every bot: pesquisa");
     await press(named("Undo", row("pesquisa")));
-    expect(wrote().at(-1)).toEqual(["PATCH", "/api/skills-library/pesquisa", { enabled: true }]);
+    expect(wrote().at(-1)).toEqual(["PATCH", "/api/skills-library/pesquisa", { enabled: true, seen: SEEN }]);
   });
 
   it("is not undone once more bots have it, or its text changed: that is no longer what was turned off", async () => {
@@ -119,7 +125,8 @@ describe("the switch of a library skill given to this bot", () => {
       Object.assign(library.pesquisa, change);
       calls = [];
       await press(named("Undo", row("pesquisa")));
-      expect(wrote(), JSON.stringify(change)).toEqual([]);
+      expect(library.pesquisa!.enabled, JSON.stringify(change)).toBe(false);
+      expect(wrote()).toEqual([["PATCH", "/api/skills-library/pesquisa", { enabled: true, seen: SEEN }]]);
       expect(row("pesquisa").textContent).toContain("Someone changed this after you");
       await act(async () => root.unmount()); root = createRoot(host);
     }
@@ -133,7 +140,7 @@ describe("the switch of a library skill given to this bot", () => {
     expect(preview()).toContain("Library text");
     expect(wrote()).toEqual([]);
     await press(named("Apply"));
-    expect(wrote()).toEqual([["PATCH", "/api/skills-library/pesquisa", { enabled: true }]]);
+    expect(wrote()).toEqual([["PATCH", "/api/skills-library/pesquisa", { enabled: true, seen: SEEN }]]);
   });
 
   it("brings the question into sight again once its text is in: Apply is under it", async () => {
@@ -150,7 +157,7 @@ describe("the switch of a library skill given to this bot", () => {
     await press(toggle("pesquisa"));
     library.pesquisa!.bots = ["led", "b2", "b3"];
     await press(named("Apply"));
-    expect(wrote()).toEqual([]);
+    expect(library.pesquisa!.enabled).toBe(false);
     expect(preview()).toContain("3 bots get it");
     expect(preview()).toContain("This changed meanwhile");
   });

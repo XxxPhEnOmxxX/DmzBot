@@ -6,7 +6,7 @@ import { basename, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { removeTempDir } from "./cleanup.ts";
-import { formatLeakReport, isAlive, leakReport, removeRunRoot, runRootIn, setupRunRoot, sweepRunRoots } from "./global-setup.ts";
+import { formatLeakReport, isAlive, leakReport, removeRunRoot, runRootIn, setupRunRoot, SKIPPED_SUITES, skippedReport, sweepRunRoots } from "./global-setup.ts";
 
 const bases: string[] = [];
 afterEach(async () => { for (const base of bases.splice(0)) await removeTempDir(base); });
@@ -139,5 +139,17 @@ describe("the report of what the tests left", () => {
     await teardown();
     expect(lines.join("\n")).toContain("dmz-media-router-");
     expect(existsSync(runRootIn(dir))).toBe(false);
+  });
+});
+
+describe("the suites that prove a protection and skipped", () => {
+  it("are counted once each at the end of the run, with the reason, and nothing is said when none skipped", async () => {
+    const dir = base(), said: string[] = [];
+    const teardown = await setupRunRoot(dir, (line) => said.push(line));
+    expect(skippedReport(runRootIn(dir))).toEqual([]);
+    const line = (suite: string) => `${JSON.stringify({ suite, why: "no box here" })}\n`;
+    writeFileSync(join(runRootIn(dir), SKIPPED_SUITES), line("a.linux.test.ts") + line("a.linux.test.ts") + line("b.linux.test.ts"));
+    await teardown();
+    expect(said).toEqual(["2 box suites skipped, so what they protect was NOT proven:", "  a.linux.test.ts: no box here", "  b.linux.test.ts: no box here"]);
   });
 });

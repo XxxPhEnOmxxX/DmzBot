@@ -78,7 +78,8 @@ it("DmzBot's creation uses the workspace default or a validated explicit model w
     expect(bots.find((bot: any) => bot.id === chief.id).modelSelection).toEqual(chiefModel);
     for (const [id, modelSelection] of [[first.id, defaultModel], [second.id, explicit]]) {
       expect(bots.find((bot: any) => bot.id === id)).toMatchObject({
-        modelSelection, approvalMode: "full", autoApprove: false, connectorScopes: { apps: { gmail: "read" } },
+        // Never more open than the bot that made it, which asks.
+        modelSelection, approvalMode: "ask", autoApprove: false, connectorScopes: { apps: { gmail: "read" } },
         soul: "Complete assigned work.",
       });
     }

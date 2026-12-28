@@ -65,6 +65,16 @@ export function createLineHoldsHost({ on, lines, places, store, operators, roomH
   return {
     holds, released,
     heldLine: holds.heldLine,
+    /** The key of whoever took the line of this conversation over. */
+    keeperOf(botId: string, threadId: string): string | null {
+      const line = on() ? places.ofThread(threadId, botId) : null;
+      return line === null ? null : holds.takenBy(line)?.person ?? null;
+    },
+    /** Whoever the line was with has gone on to another bot: nobody keeps it any more. */
+    giveBack(threadId: string): void {
+      const bot = on() ? store.botByThread(threadId) : undefined, id = bot ? places.ofThread(threadId, bot.id) : null, line = id === null ? null : lines.registry()?.line(id);
+      if (line && holds.giveBack(line.id)) released(line);
+    },
     /** Whether the line this run works in is held: that of its conversation, or of the one it would open. */
     heldRun(run: RoutineRun, { channel, conversation, person }: RunPlaces): boolean {
       if (!on() || !holds.any() || run.target === "room-goal") return false;

@@ -510,12 +510,13 @@ describe("ClaudeDriver turns (fake CLI)", () => {
   it("keeps the last known sign-in when auth status times out, as it does behind an open Keychain prompt", async () => {
     const release = join(fx.scratch, "release-auth");
     writeFileSync(release, "");
-    // `auth status` gives up after 1 s here, not the driver's 8 s: the held call times out the same way, sooner.
+    // `auth status` gives up after 1 s here, not the driver's 8 s: the held call times out the same way, sooner. The one
+    // before it keeps the driver's time, which a busy machine may need just to start it.
     const execCli = procs.execCli;
     let timedOut = 0;
     const shortAuth = vi.spyOn(procs, "execCli").mockImplementation((cli, args, options, callback) => {
       if (args[0] !== "auth" || args[1] !== "status") return execCli(cli, args, options, callback);
-      return execCli(cli, args, { ...options, timeout: 1_000 }, (error, ...rest) => {
+      return execCli(cli, args, { ...options, ...(existsSync(release) ? {} : { timeout: 1_000 }) }, (error, ...rest) => {
         if ((error as { killed?: boolean } | null)?.killed) timedOut += 1;
         callback(error, ...rest);
       });

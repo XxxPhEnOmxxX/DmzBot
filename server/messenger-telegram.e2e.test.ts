@@ -1,9 +1,8 @@
 // Telegram as a channel of a real server, with a fake engine and a fake Telegram that only the server under test reaches
-// (messengers/testing/telegram-server.ts). The connection is in no server's registry yet. Still to come here, with the
-// parts of the core they need: connecting, inviting and the rule of people's own channels by the server's routes, which it
-// does not have yet, and blocking, and passing to another bot.
+// (messengers/testing/telegram-server.ts). The connection is in no server's registry yet (messengers/registry.ts).
+// What is done on the web, from connecting to passing to another bot, is in messenger-telegram-routes.e2e.test.ts.
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { connect } from "node:net";
 import type { AddressInfo } from "node:net";
@@ -20,6 +19,7 @@ import { startTelegram, type TelegramServer } from "./messengers/testing/telegra
 import { serverLine } from "./server-lines.ts";
 import { oggBytes } from "./testing/audio-fixtures.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { liveFiles } from "./testing/live-files.ts";
 
 type Any = Record<string, any>;
 type Bot = { id: string; threadId: string };
@@ -212,7 +212,7 @@ describe("Telegram", () => {
     const backup = (await server.answer("POST", "/api/teams/export", boss, {}, { format: "backup" })), audit = await server.answer("GET", "/api/identity/audit?limit=100", boss);
     expect([backup.status, audit.status]).toEqual([200, 200]);
     const data = dirname(server.dumpPath), places = new Map<string, Buffer>([["the log", Buffer.from(server.output())], ["the backup", Buffer.from(JSON.stringify(backup.body))], ["the audit", Buffer.from(JSON.stringify(audit.body))]]);
-    for (const entry of readdirSync(data, { recursive: true, withFileTypes: true })) if (entry.isFile()) places.set(join(entry.parentPath, entry.name).slice(data.length + 1), readFileSync(join(entry.parentPath, entry.name)));
+    for (const [name, bytes] of liveFiles(data)) places.set(name, bytes);
     expect([...places.keys()].filter((name) => name.endsWith(".db")).length).toBeGreaterThan(1);
     const holding = (mark: string) => [...places].filter(([, bytes]) => bytes.includes(mark)).map(([name]) => name);
     expect(holding("leaking oil").length, "it looks where things are").toBeGreaterThan(0);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isFreshStart, readingLost, sinceFreshStart, startFresh } from "./fresh-start.ts";
+import { isFreshStart, readingLost, sinceFreshStart, startedFreshSince, startFresh } from "./fresh-start.ts";
 import { Store, type Message } from "./store.ts";
 
 const ids = (rows: readonly { id: string }[]) => rows.map((row) => row.id);
@@ -68,10 +68,17 @@ describe("starting fresh", () => {
 });
 
 describe("whether what a conversation read can still be told", () => {
-  const line = (at: number, fresh = false) => ({ id: `m${at}`, at, role: "bot", kind: fresh ? "compaction" : "text", ...(fresh ? { compaction: { summary: "", firstKeptId: "", foldedThroughId: "", tokensBefore: 0, by: "person", fresh } } : { text: "hi" }) }) as unknown as Message;
-  const store = (messages: Message[] | null, there = true) => ({ botByThread: () => (there ? { id: "b" } : null), groupByThread: () => undefined, messagesFor: () => { if (!messages) throw new Error("unreadable"); return messages; } }) as unknown as Parameters<typeof readingLost>[0];
+  const found = (there: boolean) => ({ botByThread: () => (there ? { id: "b" } : null), groupByThread: () => undefined }) as unknown as Parameters<typeof readingLost>[0];
   it("is not once it is deleted, cannot be read, or was started fresh since", () => {
-    expect([store([line(5)], false), store(null), store([line(5), line(20, true), line(30)]), store([line(10, true)])].map((one) => readingLost(one, "t", 10))).toEqual([true, true, true, true]);
-    expect([store([line(5, true), line(12)]), store([])].map((one) => readingLost(one, "t", 10)), "fresh before it, it holds all that was read since").toEqual([false, false]);
+    const broken = () => { throw new Error("unreadable"); };
+    expect([readingLost(found(false), "t", 10, () => false), readingLost(found(true), "t", 10, broken), readingLost(found(true), "t", 10, () => true), readingLost(found(true), "t", 10, () => false)]).toEqual([true, true, true, false]);
+  });
+  it("reads from what is saved whether it was started fresh, and from when", () => {
+    const store = new Store(() => ({ instanceId: "fixture", model: "fixture-model" }));
+    const bot = store.createBot({ name: "Ava", description: "Kind words" }, { seedMessages: false });
+    store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "first", at: 1 });
+    expect(startedFreshSince(bot.threadId, 0)).toBe(false);
+    const { at } = startFresh(store, bot.id, bot.threadId)!;
+    expect([startedFreshSince(bot.threadId, at), startedFreshSince(bot.threadId, at + 1), startedFreshSince("another", 0)]).toEqual([true, false, false]);
   });
 });
