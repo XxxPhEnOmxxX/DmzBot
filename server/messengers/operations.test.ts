@@ -57,7 +57,8 @@ function fixture({ language }: { language?: string } = {}) {
   const personal = () => messengers.add(lia, { kind: "simulated", name: "Mine", place: { at: "bot", id: "of-lia" } });
   const stored = () => ["messenger_channels", "messenger_links", "org_changes", "audit", "settings"].map((table) => JSON.stringify(db.prepare(`SELECT * FROM ${table}`).all()));
   const only = () => messengers.channels()[0]!;
-  return { db, admin, lia, boss, member, messengers, service, yes, shared, personal, stored, only, hidden, owners, disconnect, changed };
+  const secondBoss = () => { const { id } = activePerson(db, "second@acme.test", "admin"); ids.set(personKeyOf(id), id); return caller(id); };
+  return { db, admin, lia, boss, member, secondBoss, messengers, service, yes, shared, personal, stored, only, hidden, owners, disconnect, changed };
 }
 const refused = async (work: Promise<unknown>) => {
   try { await work; } catch (error) { if (error instanceof StudioRefusal) return { status: error.status, code: error.code, preview: error.preview }; throw error; }
@@ -203,6 +204,16 @@ describe("a link", () => {
   it("is refused what the kind of channel cannot do", async () => {
     const { service, boss, shared, messengers } = fixture(), { id } = shared("mute"), link = messengers.linksOf(id)[0]!.id;
     expect(await refused(service.preview(boss, [{ op: "change_link", channel: id, revision: 1, link, permissions: ["media"] }]))).toMatchObject({ status: 400, code: "permission" });
+  });
+
+  it("does not open the channel to strangers by the undo of who was not shown the mandate", async () => {
+    const { service, boss, secondBoss, admin, shared, messengers } = fixture(), { id } = shared(), link = messengers.linksOf(id)[0]!.id;
+    messengers.changeLink(admin, id, 1, link, { strangers: true, mandate: MANDATE });
+    const { change } = await service.apply(boss, [{ op: "change_link", channel: id, revision: 2, link, strangers: false }]);
+    expect(await refused(service.undo(secondBoss(), change!))).toMatchObject({ status: 409, code: "not-undoable" });
+    expect(messengers.linksOf(id)[0]).toMatchObject({ strangers: false });
+    await service.undo(boss, change!);
+    expect(messengers.linksOf(id)[0]).toMatchObject({ strangers: true, mandate: MANDATE });
   });
 
   it("comes back whole when unlinking is undone: permissions, strangers, mandate and default", async () => {

@@ -10,6 +10,7 @@ import { createOrg } from "../identity/org.ts";
 import { findRoute } from "../identity/route-gate.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
 import { permissionGaps } from "../messengers/abilities.ts";
+import { createBlocks } from "../messengers/blocks.ts";
 import { openMessengers } from "../messengers/db.ts";
 import type { MessengerDriver, Sender } from "../messengers/driver.ts";
 import { createSimulated } from "../messengers/drivers/simulated.ts";
@@ -43,7 +44,7 @@ function fixture() {
   closes.push(() => connections.stop());
   const changed = vi.fn();
   const deps: MessengerRouteDeps = {
-    messengers, connections, registry, store, changed, transaction: (work) => withTransaction(db, work),
+    messengers, connections, registry, store, changed, blocks: createBlocks(store, () => "org/one"), transaction: (work) => withTransaction(db, work),
     people: { invite: vi.fn(async () => ({ until: 9 })), personOf: (space, ref) => linked.get(`${space}/${ref}`) ?? null },
     bindByHand: vi.fn(), block: vi.fn(), unblock: vi.fn(), forgetContact: vi.fn(),
     names: { bot: (id) => bots[id]?.name ?? null, person: (id) => ({ [admin]: "Admin", [lia]: "Lia" })[id] ?? null }, seesBot: (_auth, id) => !hidden.has(id), language: () => undefined,
@@ -186,12 +187,14 @@ describe("the contacts of a channel", () => {
     const { call, admin, lia, shared, wrote, store } = fixture(), { id } = shared();
     wrote(id, { id: "hidden-id", name: "Ana", phone: PHONE }, 5).link(lia);
     wrote(id, { id: "second" }, 9);
-    store.db.prepare("INSERT INTO blocks (channel, ref, why, at) SELECT channel, ref, 'asked', 1 FROM contacts WHERE id = 'k-second'").run();
+    store.db.prepare("INSERT INTO stops (scope, ref, at) SELECT 'org/one', ref, 1 FROM contacts WHERE id = 'k-second'").run();
     const { body } = await call(admin, "GET", `/${id}/contacts`);
     expect(body).toEqual({ contacts: [
       { id: "k-second", name: null, phoneEnd: null, firstAt: 9, lastAt: 9, linked: false, person: null, blocked: ["asked"] },
       { id: "k-hidden-id", name: "Ana", phoneEnd: "4321", firstAt: 5, lastAt: 5, linked: true, person: { id: lia, name: "Lia" }, blocked: [] },
     ], next: null });
+    store.db.exec("UPDATE contacts SET last_at = NULL WHERE id = 'k-second'");
+    expect((await call(admin, "GET", `/${id}/contacts`)).body, "a bot wrote first, and they never did").toMatchObject({ contacts: [{ id: "k-second", firstAt: 9, lastAt: null }, { id: "k-hidden-id" }] });
     expect(JSON.stringify(await Promise.all(["", `/${id}`, `/${id}/pairing`].map((path) => call(admin, "GET", path))))).not.toMatch(/Ana|4321/);
   });
 

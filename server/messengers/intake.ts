@@ -3,7 +3,7 @@
 // Security invariants: who writes and who answers are asked again at each delivery; a code or an invitation never
 // reaches a bot; the log never has content, an id or a name.
 import type { Attend } from "./attend.ts";
-import { createBlocks, wishOf } from "./blocks.ts";
+import { type Blocks, wishOf } from "./blocks.ts";
 import type { MessengerDb } from "./db.ts";
 import type { Incoming, IncomingMedia, Sender } from "./driver.ts";
 import { isWritten, keepsOf, keptOf, type Standing, type Written } from "./group-intake.ts";
@@ -50,6 +50,7 @@ export type IntakeNotice = "stopped" | "returned" | "chosen" | "offered" | "invi
 
 export interface IntakeDeps {
   store: Pick<MessengerDb, "db" | "transaction" | "seal" | "open" | "refOf">;
+  blocks: Pick<Blocks, "standing" | "about" | "block" | "unblock" | "seen">;
   service(channel: string): { space: string };
   personOf(channel: string, space: string, ref: string): string | null;
   attends(conversation: { channel: string; owner: string | null }, person: string | null, text: string): Attend;
@@ -85,9 +86,9 @@ interface Entry { rows: Row[]; first: Row; text?: string; gone: boolean }
 type Next = { is: "none" } | { is: "wait"; ms: number } | { is: "ready"; entries: Entry[] };
 
 export function createIntake(deps: IntakeDeps) {
-  const { store, attends, brought, deliver, notice } = deps, { db, transaction, refOf } = store;
+  const { store, attends, brought, blocks, deliver, notice } = deps, { db, transaction, refOf } = store;
   const log = deps.log ?? ((line: string) => console.warn(line));
-  const blocks = createBlocks(store), who = createWho({ store, spaceOf: (channel) => deps.service(channel).space, personOf: deps.personOf });
+  const who = createWho({ store, spaceOf: (channel) => deps.service(channel).space, personOf: deps.personOf });
   const running = new Set<string>(), held = new Set<string>(), lately = new Map<string, number[]>();
   const stop = new AbortController();
   let cleaned = 0, untold = false;
@@ -328,11 +329,11 @@ export function createIntake(deps: IntakeDeps) {
     transaction(() => {
       const id = who.conversationOf(channel, message), standing = standingOf(id);
       if (standing?.is !== "active" || !isWritten(message)) return;
-      const space = deps.service(channel).space, has = (sql: string, ...values: string[]) => db.prepare(sql).get(...values) !== undefined;
+      const { asked, admin } = blocks.about(channel, refOf(deps.service(channel).space, message.from.id), message.from.phone), has = (sql: string, ...values: string[]) => db.prepare(sql).get(...values) !== undefined;
       const keep = keepsOf(standing, message, {
         // Redundant on purpose: `keyOf` is already of this conversation, so it and the condition on it cover each other.
         answersBot: message.is === "message" && message.replyTo !== undefined && has("SELECT 1 FROM outbox WHERE conversation = ? AND sent_ref = ?", id, keyOf(id, message.replyTo)),
-        blocked: has("SELECT 1 FROM blocks WHERE channel = ? AND ref = ?", channel, refOf(space, message.from.id)),
+        blocked: asked !== null || admin,
         known: message.is !== "message" && has("SELECT 1 FROM inbox WHERE conversation = ? AND ref = ?", id, keyOf(id, message.of)),
       });
       if (keep !== "nothing") add(id, message, { ...keptOf(message, keep), missed, keep });
@@ -352,6 +353,7 @@ export function createIntake(deps: IntakeDeps) {
       if (!isWritten(message) || (message.is === "message" && message.ownNumber)) return;
       const conversation = transaction(() => {
         const id = who.conversationOf(channel, message);
+        blocks.seen(channel, String(db.prepare("SELECT contact FROM conversations WHERE id = ?").get(id)!.contact));
         return add(id, message, { ...message, missed }) ? id : null;
       });
       if (conversation !== null) wake(conversation);

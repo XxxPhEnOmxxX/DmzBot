@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MessengerPermission } from "../../shared/messengers.ts";
 import type { MessengerChannel, MessengerLink } from "../identity/messengers.ts";
+import { createBlocks } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
 import type { MessengerAbilities, MessengerConnection, Outgoing, Sent } from "./driver.ts";
 import { createGate, type Purpose } from "./gate.ts";
@@ -37,7 +38,7 @@ function fixture({ can = PROFILES.replies as MessengerAbilities, permissions = [
   const connection = { send: async (message: Outgoing) => { sent.push(message); return answers.shift() ?? { is: "sent", id: `s${++ids}` }; } } as unknown as MessengerConnection;
   const messengers = { channel: () => ({ id: "c", on: now.on } as MessengerChannel), linksOf: () => now.links, linkFor: (_channel: string, bot: string) => now.links.find((one) => "bot" in one.to && one.to.bot === bot) ?? null };
   const make = () => {
-    const service = () => ({ space: "one", can }), gate = createGate({ store, service, messengers, accountBefore: (_channel, at) => at <= now.changed, personOf: (_channel, _space, ref) => ref === store.refOf("one", "lia") ? "lia" : null });
+    const service = () => ({ space: "one", can }), gate = createGate({ store, blocks: createBlocks(store, () => "org/one"), service, messengers, accountBefore: (_channel, at) => at <= now.changed, personOf: (_channel, _space, ref) => ref === store.refOf("one", "lia") ? "lia" : null });
     const outbox = createOutbox({
       store, gate, service, connectionOf: () => now.up ? connection : null, signatureOf: (channel, bot) => signatureOf({ messengers, nameOf: (one) => `Bot ${one}` }, channel, bot),
       webOf: () => WEB, language: () => "en", log: (line) => { logged.push(line); },
@@ -377,7 +378,7 @@ describe("a message that waits its turn, for the sake of the account", () => {
     box.answers.push(paced(HOUR));
     start(box);
     await box.settle(MINUTE);
-    box.store.db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES ('c', ?, 'asked', NULL, 1)").run(box.store.refOf("one", "lia"));
+    box.store.db.prepare("INSERT INTO stops (scope, ref, at) VALUES ('org/one', ?, 1)").run(box.store.refOf("one", "lia"));
     await box.settle(HOUR);
     expect(box.sent).toHaveLength(1);
     expect(box.whys()).toEqual(["blocked"]);

@@ -6,6 +6,7 @@ import { routineVisible, type RoutineRef, type VisibleSet } from "../bot-visibil
 import type { DecisionRow } from "../decision-log.ts";
 import { isSetupField } from "../team-backup-fields.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
+import { mayManageBot } from "./bot-manages.ts";
 import { decisionWords } from "../setup-card-view.ts";
 import type { OptionCardData } from "../../shared/wire.ts";
 import type { AuditEvent } from "../../shared/identity/types.ts";
@@ -36,7 +37,7 @@ export function createPrivateRecords(deps: PrivateRecordsDeps) {
     botId !== undefined && (deps.botExists(botId) ? !visible.bot(botId) : hiddenThread);
   /** Whether the reader is shown how this bot is set up; one that is gone is left to who manages every bot. */
   const seesSetup = (auth: RequestAuth, visible: VisibleSet, botId: string): boolean =>
-    (deps.botExists(botId) ? visible.level(botId) === "edit" : may(auth, "bots.manage"));
+    (deps.botExists(botId) ? visible.level(botId) === "edit" : mayManageBot(auth, botId));
   return {
     /** Security invariant: a row from someone else's private conversation, private routine or own DmzBot keeps its
      * amounts, time, model and person, and loses everything that says what it was: the conversation's id, the routine's
