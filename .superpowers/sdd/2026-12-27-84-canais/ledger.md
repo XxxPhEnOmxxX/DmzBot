@@ -175,6 +175,12 @@ O nosso código não aceitava o que a documentação aceita: o DeepSeek recusava
 - P12: “sim” gravado em nota de voz é mensagem, e não resposta: só texto e toque respondem.
 - P12, limite: se o servidor cair entre responder o cartão e esquecer a mensagem, a mesma mensagem volta e segue como mensagem comum. Não responde a pergunta seguinte, que saiu depois dela.
 - P12: o DmzBot próprio nasce sem pedir permissão, então pelo canal só aparecem pedidos de quem escolheu “perguntar”, dos bots que perguntam e as perguntas do próprio bot.
+- P4, emenda de 2026-12-28 (convite confirmado na web; pergunta e resposta na spec, seção 5):
+  - A pendência fica na própria linha de `messenger_codes`, como a do código. Não há migração.
+  - Prazo do sim: 24 horas desde a abertura. **Decisão minha**: o usuário pediu que expirasse, sem dizer quando.
+  - A recusa encerra o convite inteiro, e não só aquela conta: o link vazou. A pessoa pode pedir um código na web ou outro convite.
+  - A conversa passa ao bot do convite só na confirmação, dentro da mesma transação do vínculo. Se o servidor cair entre os dois bancos, a conversa pode já ter dono sem haver vínculo, e a pessoa confirma de novo.
+  - Repetir o sim devolve o mesmo vínculo enquanto ele existir. Serve ao clique duplo e à outra aba.
 - Chefe (2026-12-27): a ligação do P14 ao servidor sai do P7 e vai para o P10, que fornece `block`, `unblock` e `forgetContact`.
 - P7, corrigido depois da entrega: a mensagem que o servidor reenvia sozinho (troca de motor por cota e retomada depois do login) perdia a marca do canal. O turno repetido voltava a ter a autoridade inteira da pessoa, contra a D4, e a resposta ficava só na web. `sentAgainAs` mantém a marca do canal; mensagem da web continua sem id no reenvio. Repetir ou editar pela web é ato na web e fica como está.
 - P7, corrigido depois da entrega: o aviso “não consegui terminar” saía antes de outro motor assumir e responder. O aviso agora espera a troca. Se a mensagem foi reenviada, nada é dito; se espera o login do motor, sai o aviso de espera; se nada mais vem, sai o de falha.

@@ -29,6 +29,8 @@ export interface FamilyOutcome extends Omit<StudioPreview, "mark"> {
   undo: StoredOperation[];
   /** What changed, as `org_changes` keeps it; empty when it was already so. */
   kept: StoredOperation[];
+  /** What an undo could not put back, in the person's language. */
+  notices?: string[];
 }
 
 export interface OperationFamily {
@@ -140,8 +142,9 @@ export function createStudioOperations({ families, changes, version, personId }:
       return applied;
     }),
 
-    /** While the structure is as the change left it, for whoever may do what undoes it. */
-    undo: (viewer: StudioViewer, id: string): Promise<void> => told(async () => {
+    /** While the structure is as the change left it, for whoever may do what undoes it. `notice` is what it could not put
+     * back, to be shown in place of a plain "undone". */
+    undo: (viewer: StudioViewer, id: string): Promise<{ notice?: string }> => told(async () => {
       const change = changes.find(id);
       if (!change) throw new StudioRefusal(404, "missing", "server.studio.refused.missing");
       const undone = () => new StudioRefusal(409, "undone", "server.studio.refused.undone");
@@ -151,7 +154,12 @@ export function createStudioOperations({ families, changes, version, personId }:
       const family = familyOf(change.undo[0]!.op);
       if (!family) throw new StudioRefusal(409, "not-undoable", "server.studio.refused.notUndoable");
       const by = personId(viewer.person);
-      await family.run(viewer, change.undo, () => { if (!changes.undone(id, by)) throw undone(); }, "screen", by);
+      let notice = "";
+      await family.run(viewer, change.undo, ({ notices = [] }) => {
+        if (!changes.undone(id, by)) throw undone();
+        notice = notices.join("\n");
+      }, "screen", by);
+      return notice ? { notice } : {};
     }),
   };
 }

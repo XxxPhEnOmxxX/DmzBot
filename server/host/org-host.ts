@@ -159,6 +159,7 @@ export function createOrgHost(deps: OrgHostDeps) {
       if (tell) deps.coordinatorChanged?.(unitId, former, botId);
       return { unitId, former, next: botId };
     },
+    coordinatorOf: (unitId: string): string | null => org.read().coordinators.get(unitId) ?? null,
     coordinatorTold: (unitId: string, former: string | null, next: string | null): void => deps.coordinatorChanged?.(unitId, former, next),
     /** Absent while the single line is off. */
     work: deps.work && {
