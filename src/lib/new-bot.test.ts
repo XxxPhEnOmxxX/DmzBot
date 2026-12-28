@@ -33,7 +33,7 @@ function server(answer: Partial<BotDefaultsAnswer> = {}, fail?: { on: "POST" | "
     if (fail?.on === method) throw new Error(fail.error);
     if (path === "/api/bots" && method === "POST") {
       bot = { id: "created", threadId: "created-main", name: body.name, title: "", description: "", soul: "", color: "green", notifications: true,
-        unread: false, messages: [], section: body.section, modelSelection: body.modelSelection ?? { instanceId: "", model: "" } } as Bot;
+        unread: false, messages: [], section: body.section, modelSelection: body.modelSelection ?? { instanceId: "", model: "" }, ...body.settings } as Bot;
       return paused ? { bot, paused: true } : { bot };
     }
     if (path === "/api/bots/created" && method === "PATCH") { bot = { ...bot!, ...body }; return { bot }; }
@@ -118,7 +118,7 @@ describe("New bot", () => {
   it("makes a bot at once from the New bot defaults and opens its chat", async () => {
     const { calls, request, created } = server();
     const sent = await newBot(request);
-    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual(["GET /api/bot-defaults", "POST /api/bots", "PATCH /api/bots/created"]);
+    expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual(["GET /api/bot-defaults", "POST /api/bots"]);
     expect(created()).toMatchObject({ name: "Pixel", modelSelection: { instanceId: "claude", model: "sonnet" }, requireAvailableModel: true, useDefaults: false });
     expect(created()).not.toHaveProperty("reportsTo");
     expect(sent).toEqual([{ type: "botAdded", bot: expect.objectContaining({ id: "created", name: "Pixel" }), preserveSelection: false }]);
@@ -194,7 +194,7 @@ describe("New bot", () => {
     const sent = await newBot(request);
     expect(created()).not.toHaveProperty("modelSelection");
     expect(created()).not.toHaveProperty("requireAvailableModel");
-    expect(calls.find((call) => call.method === "PATCH")!.body).not.toHaveProperty("modelSelection");
+    expect(calls.map((call) => call.method)).toEqual(["GET", "POST"]);
     expect(sent.map((action) => action.type)).toEqual(["botAdded"]);
   });
 
@@ -222,20 +222,22 @@ describe("New bot", () => {
   });
 
   it.each(["POST", "PATCH"] as const)("a failure (%s) shows one plain error and leaves no bot behind", async (on) => {
-    const { calls, request } = server({}, { on, error: "this workspace is limited to 200 bots" });
+    // At Full access the first conversation is raised after the bot is made.
+    const full = { defaults: { profile: { approvalMode: "full" as const }, memory: {}, skills: [], routines: [] } };
+    const { calls, request } = server(full, { on, error: "this workspace is limited to 200 bots" });
     const sent = await newBot(request);
     expect(sent).toEqual([{ type: "error", message: "Couldn't make a new bot: this workspace is limited to 200 bots" }]);
     if (on === "PATCH") expect(calls.at(-1)).toMatchObject({ method: "DELETE", path: "/api/bots/created" });
     expect(fixture.track).not.toHaveBeenCalled();
     const onError = vi.fn();
-    expect(await newBot(server({}, { on, error: "offline" }).request, { onError })).toEqual([]);
+    expect(await newBot(server(full, { on, error: "offline" }).request, { onError })).toEqual([]);
     expect(onError).toHaveBeenCalledWith("Couldn't make a new bot: offline");
   });
 
   it("starts a bot whose defaults say Auto on this computer on Ask, and says so", async () => {
     const { calls, request } = server({ defaults: { profile: { approvalMode: "auto", computer: "local" }, memory: {}, skills: [], routines: [] } });
     const sent = await newBot(request);
-    expect(calls.find((call) => call.method === "PATCH")!.body).toMatchObject({ approvalMode: "ask" });
+    expect(calls.at(-1)).toMatchObject({ path: "/api/bots", body: { settings: { approvalMode: "ask", computer: "local" } } });
     expect(sent.at(-1)).toEqual({ type: "notice", notice: { kind: "note", botName: null,
       text: "Pixel will ask before acting. To let it act on this computer by itself, choose Approve for me in its settings." } });
   });
