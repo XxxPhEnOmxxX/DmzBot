@@ -225,6 +225,15 @@ Hoje o bot limitado a uma conta que saiu ou entrou de novo fica sem o app em sil
 - **Na tela:** Chrome, duas contas de Slack: a ficha explica, pede as contas e grava só a escolhida.
 - **Não mudou:** no Avançado, ligar um app sem lembrança pelo nível ainda o liga em todas as contas, marcadas à vista logo abaixo.
 
+## Desfazer no Studio só devolve o que a pessoa poderia dar (2026-12-28)
+
+- **Defeito, provado em servidor real:** outro editor desfazia o corte de app, de servidor MCP e de skill feito por quem gerencia ou por outro responsável (6 de 6), sem sim e sem ler o texto da skill.
+- **Ruling: a trava fica em `server/studio/apply.ts`,** para toda família. Quem tirou app ou servidor do bot desfaz o próprio corte por 60 s, contados no servidor; depois disso, ou se foi outra pessoa, só com `connectors.manage`. Os 60 s cobrem o aviso de 10 s, que fica mais tempo sob o ponteiro.
+- **Ruling: quem não é o autor não desfaz o que, feito direto, mostraria um texto para ler:** religar skill própria ou importada, e reabrir canal a desconhecidos sob um mandato.
+- **Conferidos e certos:** mover, coordenar, arranjar, trabalho e pessoas do grupo, liberar recurso e pausar leem a permissão de quem desfaz, como na ação direta. O desfazer do cartão do bot já era só de quem pediu.
+- **Continua livre:** desfazer o que só deu acesso, porque isso restringe.
+- **Falta, com a exec-85b:** o “desbloquear” direto e o PATCH ainda deixam qualquer editor ampliar; e o piso do gerente valer para o desfazer do autor.
+
 ## Seções de acesso, memória e skills divididas (2026-12-28)
 
 - **Para quê:** a parte de T6, T7 e T8 que tira os controles de dentro das seções, para os nós do mapa os usarem. Sem mudar comportamento.

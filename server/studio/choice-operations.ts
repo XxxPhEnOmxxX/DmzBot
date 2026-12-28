@@ -150,7 +150,9 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
     }
     const bot = forSkills(viewer, asked.bot), skill = skills.find(viewer, bot, asked.skill);
     if (!skill || skill.blocked === asked.to || skill.stamp !== asked.stamp) throw stale();
-    return planned({ lines: [] }, () => { if (!skills.set(viewer, bot, skill, asked.to)) throw stale(); });
+    // On again, it is a text to read, which only who turned it off is known to have had there.
+    const reads = !asked.to && (skill.kind === "own" || skill.kind === "imported");
+    return planned({ lines: [], ...(reads ? { confirm: true, shown: [skills.text(viewer, bot, asked.skill) ?? ""] } : {}) }, () => { if (!skills.set(viewer, bot, skill, asked.to)) throw stale(); });
   }
 
   /** The apps each asked operation was rehearsed with: the run then waits for nothing, so that nothing changes between
@@ -169,7 +171,7 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
     ("to" in asked ? puttingBack(viewer, asked) : asked.op === "set_bot_app" ? choosingApp(viewer, asked, known) : choosingSkill(viewer, asked));
 
   return {
-    operations: { set_bot_app: { paths: ["screen"], input: appSchema, alone: true }, set_bot_skill: { paths: ["screen"], input: skillSchema, alone: true } },
+    operations: { set_bot_app: { paths: ["screen"], input: appSchema, alone: true, givenBackBy: ({ blocked }) => (blocked === true ? "connectors.manage" : null) }, set_bot_skill: { paths: ["screen"], input: skillSchema, alone: true } },
     async rehearse(viewer, [one]) {
       const asked = one as Asked;
       if (asked.op === "set_bot_app") forApps(viewer, asked.bot);
