@@ -3,13 +3,15 @@
 **Aprovado pelo Chefe em 2026-12-28**, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). [Spec](../specs/2026-12-27-bot-que-escreve-primeiro.md) · [ADR 0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [ADR 0021](../../../architecture/decisions/0021-mandato-das-automacoes.md) · [ADR 0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md) · [registro](../../../changes/registro/2026-12-27-97.md).
 
 - **E1 a E14:** aceitas pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).
-- **U1 a U6:** com o usuário.
+- **U1 a U6:** aceitas pelo usuário em 2026-12-28.
 
 **Objetivo:** um bot escreve primeiro, a usuário ou a gente de fora, por ordem, por automação autorizada ou para cumprir o que prometeu, e para de vez quando pedem.
 
 **Arquitetura:** a decisão continua num lugar só, `gate.ts`, que ganha a origem do que sai. Regra, assunto, recado e marcas ficam no núcleo dos canais; quem monta os turnos fica no hospedeiro. As conexões ganham duas funções. **Stack:** a do projeto, sem dependência nova.
 
 ## Onde cada resposta do usuário trava
+
+**Nada aqui trava mais.** Em 2026-12-28 o usuário aceitou todas as recomendações ([respostas do usuário](../../../changes/decisions/2026-12-28-respostas-dos-canais.md)). A tabela fica como histórico, e onde o plano diz “com U…”, a parte está liberada.
 
 | Pergunta | Sem o sim | O que segue andando |
 | --- | --- | --- |
