@@ -295,9 +295,31 @@ export function createIntake(deps: IntakeDeps) {
     if (left.length) lately.set(conversation, [...lately.get(conversation) ?? [], Date.now()]);
   }
 
+  /** Many write at once, and each turn that begins keeps the server busy for a moment: one conversation at a time, with
+   * whatever else waits served in between. None waits for another's end. Null: it may begin now. */
+  const line: (() => void)[] = [];
+  let begun = false;
+  /** Two rounds of the event loop: what is due in this one, and what it brings, runs first. */
+  const later = (go: () => void) => setImmediate(() => { setImmediate(go); });
+  function room(): void {
+    const go = line.shift();
+    if (!go) { begun = false; return; }
+    go();
+    later(room);
+  }
+  function inTurn(): Promise<void> | null {
+    if (begun) return new Promise((resolve) => { line.push(resolve); });
+    begun = true;
+    later(room);
+    return null;
+  }
+
   async function run(conversation: string): Promise<void> {
     for (let failures = 0; !stop.signal.aborted;) {
       try {
+        const turn = inTurn();
+        if (turn) await turn;
+        if (stop.signal.aborted) break;
         const found = next(conversation);
         if (found.is === "none") break;
         if (found.is === "wait") { await sleep(found.ms); continue; }
