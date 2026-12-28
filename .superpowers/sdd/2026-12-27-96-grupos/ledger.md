@@ -153,3 +153,12 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - Ruling: resposta que não veio a tempo é "enviado, não se sabe", e o bot é mandado não repetir. Custo se errado: uma ação não feita que alguém terá de conferir.
 - Doze mutantes: onze pegos; o outro dá o mesmo resultado (nulo estoura e cai em "não foi feito").
 - Falta: aplicativo conectado (`connectors/mcp`) por este caminho; quem monta a ferramenta que o modelo chama no lugar do MCP próprio; `askAside`, que responde `ask`; ligar `classOf` com a classe salva pela pessoa e o que o servidor declara.
+
+### O sim fora do grupo (`messenger-group-asks.ts`, 2026-12-28; sem ligação)
+
+- Ruling: a chamada que espera o sim **não prende o turno**. Devolve na hora o aviso de confirmação pedida (`GROUP_WAITS`), e o fim chega por `settled`, para o bot dizer no grupo. O mesmo pedido, com os mesmos valores, não é perguntado duas vezes enquanto espera. Por isso `reachOf(turn)` tem de responder também depois do turno encerrado.
+- O cartão nasce na conversa direta da pessoa com o bot, com o campo `groupRequest` (o nome terminado em `Request` já o esconde do bot em `turn-taint.ts`). Só ela responde, uma vez, em nove minutos. Apagar e dar acesso: `web: true`, só na tela.
+- Ruling: se os valores não cabem inteiros no cartão (4.000 caracteres), a resposta é não; ninguém aprova o que não viu. Custo: pedido com texto muito longo não se faz pelo grupo.
+- Em memória: reiniciar encerra o cartão e nada roda.
+- Oito mutantes, oito pegos.
+- Falta na ligação: `trust-answers.ts` chamar `resolve` com a pessoa e a via (web ou mensageiro); `messenger-asks.ts` levar o cartão à conversa direta do mensageiro, porque hoje ele só leva cartão nascido de mensagem de lá; dizer no cartão de que grupo veio o pedido (texto novo); conferir como a web desenha o cartão com `groupRequest`; `src/state/store.tsx` tem tipo próprio de cartão.

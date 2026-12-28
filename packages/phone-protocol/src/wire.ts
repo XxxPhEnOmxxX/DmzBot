@@ -631,6 +631,8 @@ export interface OptionCardData extends WaitCardField, ComputerAskField, AccessR
   /** `revision`: the entry as it applied without a person, so Undo can tell it changed since (or as a waiting card shows it). `forget`: a removal. */
   teamMemoryRequest?: { section: string; entryId: string; kind: string; revision?: string; forget?: true };
   /** heldAction: a lasting call refused until the yes (server/host/held-actions.ts). outsideSources: kinds read (server/turn-taint.ts). */
+  /** What someone asked for in a messenger's group, for them alone to answer. `web`: only there. */
+  groupRequest?: { tool: string; web?: true; result?: "allowed" | "denied" | "expired" };
   heldAction?: { tool: string; result?: "allowed" | "denied" | "expired"; resumed?: true }; outsideSources?: string[];
   title: string;
   subtitle: string;
