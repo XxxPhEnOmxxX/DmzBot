@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Plus, Server, Users } from "lucide-react";
 
-import { accountsFor, accountsGone, accountsGoneText, appSwitchPatch } from "@/lib/bot-app-access";
+import { accountsFor, appSwitchPatch } from "@/lib/bot-app-access";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { useFeature } from "@/lib/use-feature";
 import { t } from "@/lib/i18n";
@@ -26,6 +26,7 @@ import { OnlyEditors } from "../bot-settings/OnlyEditors";
 import { configHidden } from "@/lib/bot-config-seen";
 import { useCan } from "@/lib/use-permission";
 import { useBotApps, type BotApp } from "../bot-settings/useBotApps";
+import { appLimitsText, appNeedsAccounts } from "../bot-settings/app-limits";
 import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
 import { ThreadsPage } from "./Conversations";
 import { RoutinesPage } from "./Routines";
@@ -80,18 +81,8 @@ function AppsList({ bot, derived }: PageContext) {
     if (!ask) return save(app, app.scope === null, use);
     setPicking(picking?.slug === app.slug ? null : { slug: app.slug, ids: [] });
   };
-  const gone = (app: BotApp) => app.scope !== null && accountsGone(bot, app.slug, app.company);
+  const gone = (app: BotApp) => appNeedsAccounts(bot, app);
   const pickedFor = (app: BotApp) => (picking?.slug === app.slug ? picking.ids : []);
-  /** What the switch gives, where it is less than everything. */
-  const limits = (app: BotApp): string => {
-    if (gone(app)) return t(accountsGoneText(bot, app.slug), { name: bot.name });
-    const ids = app.scope && bot.connectorScopes?.accounts?.[app.slug];
-    if (ids && !ids.length) return t("apps.accountNone", { name: bot.name });
-    return [
-      ...(app.scope === "read" ? [t("botPanel.apps.onlyReads")] : []),
-      ...(ids ? [t("botPanel.apps.inAccounts", { accounts: ids.map((id) => app.accounts?.find((one) => one.id === id)?.alias ?? id).join(", ") })] : []),
-    ].join(" ");
-  };
   const toggleServer = (name: string) => {
     if (bot.busy || mcpError) return;
     patch({ mcpServers: mcpSwitch(servers, bot.mcpServers, name) });
@@ -117,7 +108,7 @@ function AppsList({ bot, derived }: PageContext) {
               <div className="truncate text-[14px] font-medium text-ink">{app.label}</div>
               {withheld("app", app.slug)
                 ? <div className="text-[12px] text-ink-secondary"><WithheldHint /></div>
-                : limits(app) && <div data-app-limits className="text-[12px] text-ink-secondary">{limits(app)}</div>}
+                : appLimitsText(bot, app) && <div data-app-limits className="text-[12px] text-ink-secondary">{appLimitsText(bot, app)}</div>}
               {(gone(app) || (picking?.slug === app.slug && app.scope === null)) && <div className="mt-2 flex flex-col items-start gap-2">
                 <AccountChoice app={app.label} accounts={app.company ?? []} value={pickedFor(app)} onChange={(ids) => setPicking({ slug: app.slug, ids })} />
                 <button type="button" disabled={!pickedFor(app).length || Boolean(bot.busy)} onClick={() => save(app, true, pickedFor(app))} className="ui-button ui-button-sm ui-button-primary">{t("apps.useAccounts")}</button>
