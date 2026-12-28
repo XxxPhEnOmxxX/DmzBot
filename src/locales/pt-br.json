@@ -6278,6 +6278,7 @@
   "apps.noBotsMatch": "Nenhum bot corresponde.",
   "apps.botsCanRead": "Seus bots já podem ler {app}. Para deixar um deles alterar algo lá, mude o nível nas configurações de Acesso do bot.",
   "apps.whichAccounts": "Contas de {app} que o bot pode usar",
+  "apps.accountGone": "{name} está sem este app: a conta a que estava limitado não está mais conectada ou entrou de novo. Escolha a conta que ele pode usar.",
   "apps.useAccounts": "Usar estas contas",
   "apps.botsCanUse": "Seus bots já podem usar {app}.",
   "apps.noBotsUse": "Nenhum bot usa {app} ainda.",

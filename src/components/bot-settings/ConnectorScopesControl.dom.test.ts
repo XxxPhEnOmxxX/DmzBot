@@ -24,7 +24,7 @@ afterEach(() => {
 describe("ConnectorScopesControl accounts", () => {
   const accounts = { gmail: [{ id: "ca_work", alias: "work", status: "ACTIVE" }, { id: "ca_home", alias: "home", status: "ACTIVE" }] };
   const render = (scopes: Parameters<typeof ConnectorScopesControl>[0]["scopes"], onChange: (next: unknown) => void) =>
-    flushSync(() => root.render(createElement(ConnectorScopesControl, { connectedSlugs: ["gmail"], accounts, scopes, onChange })));
+    flushSync(() => root.render(createElement(ConnectorScopesControl, { name: "Scout", connectedSlugs: ["gmail"], accounts, scopes, onChange })));
   const box = (alias: string) => [...host.querySelectorAll("label")].find((label) => label.textContent === alias)!.querySelector("input")!;
 
   it("keeps a limit when the last unticked account is ticked back", () => {
@@ -51,5 +51,13 @@ describe("ConnectorScopesControl accounts", () => {
     render(changes[0], (next) => changes.push(next as never));
     press("Read & write");
     expect(changes[1]).toEqual({ apps: { gmail: "write" }, accounts: { gmail: ["ca_work"] } });
+  });
+
+  it("says why the app does not work once none of its accounts is connected any more", () => {
+    const text = "can't use this app now";
+    render({ apps: { gmail: "read" }, accounts: { gmail: ["ca_gone"] } }, () => {});
+    expect(host.textContent).toContain(text);
+    render({ apps: { gmail: "read" }, accounts: { gmail: ["ca_work"] } }, () => {});
+    expect(host.textContent).not.toContain(text);
   });
 });

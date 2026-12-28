@@ -1443,6 +1443,19 @@ describe("the drill-in pages", () => {
     expect(patch).toHaveBeenLastCalledWith({ connectorScopes: { apps: { gmail: "read", slack: "write", github: "read" } } });
   });
 
+  it("says why a bot is left without an app whose account was signed in again, and lets another be picked at the same level", () => {
+    const now = [{ id: "ca_new", alias: "work", status: "ACTIVE" }];
+    fixture.apps = { phase: "ready", connectedSlugs: ["gmail"], apps: [{ ...app("gmail", "write"), accounts: now, company: now }] };
+    const scopes = { apps: { gmail: "write" as const, slack: "read" as const }, accounts: { gmail: ["ca_old"], slack: ["ca_2"] } };
+    const lost = body("apps", makeBot({ connectorScopes: scopes }));
+    expect(lost.html).toContain("Scout can&#x27;t use this app now");
+    expect(lost.html).not.toContain("ca_old");
+    expect(lost.html).toContain("data-account-choice");
+    const kept = body("apps", makeBot({ connectorScopes: { ...scopes, accounts: { gmail: ["ca_new"] } } }));
+    expect(kept.html).toContain("Accounts: work");
+    expect(kept.html).not.toContain("data-account-choice");
+  });
+
   it("switching an app on while apps are off for the bot turns them on with only that app", () => {
     fixture.derived.connectedAppsEnabled = false;
     fixture.apps = { phase: "ready", connectedSlugs: ["gmail", "slack"], apps: [app("gmail", null), app("slack", null)] };

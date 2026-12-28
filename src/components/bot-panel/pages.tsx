@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Plus, Server, Users } from "lucide-react";
 
-import { accountsFor, appSwitchPatch } from "@/lib/bot-app-access";
+import { accountsFor, accountsGone, appSwitchPatch } from "@/lib/bot-app-access";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { useFeature } from "@/lib/use-feature";
 import { t } from "@/lib/i18n";
@@ -66,18 +66,21 @@ function AppsList({ bot, derived }: PageContext) {
   /** The app being switched on whose accounts are asked first, and those picked. */
   const [picking, setPicking] = useState<{ slug: string; ids: string[] } | null>(null);
 
-  const save = (app: BotApp, accounts?: string[]) => {
-    const next = appSwitchPatch(bot, apps.connectedSlugs, app.slug, app.scope === null, accounts);
+  const save = (app: BotApp, on: boolean, accounts?: string[]) => {
+    const next = appSwitchPatch(bot, apps.connectedSlugs, app.slug, on, accounts);
     if (Object.keys(next).length > 0) patch(next);
     setPicking(null);
   };
   const toggle = (app: BotApp) => {
     const { ask, use } = app.scope === null ? accountsFor(bot, app.slug, app.company) : {};
-    if (!ask) return save(app, use);
+    if (!ask) return save(app, app.scope === null, use);
     setPicking(picking?.slug === app.slug ? null : { slug: app.slug, ids: [] });
   };
+  const gone = (app: BotApp) => app.scope !== null && accountsGone(bot, app.slug, app.company);
+  const pickedFor = (app: BotApp) => (picking?.slug === app.slug ? picking.ids : []);
   /** What the switch gives, where it is less than everything. */
   const limits = (app: BotApp): string => {
+    if (gone(app)) return t("apps.accountGone", { name: bot.name });
     const ids = app.scope && bot.connectorScopes?.accounts?.[app.slug];
     return [
       ...(app.scope === "read" ? [t("botPanel.apps.onlyReads")] : []),
@@ -110,9 +113,9 @@ function AppsList({ bot, derived }: PageContext) {
               {withheld("app", app.slug)
                 ? <div className="text-[12px] text-ink-secondary"><WithheldHint /></div>
                 : limits(app) && <div data-app-limits className="text-[12px] text-ink-secondary">{limits(app)}</div>}
-              {picking?.slug === app.slug && app.scope === null && <div className="mt-2 flex flex-col items-start gap-2">
-                <AccountChoice app={app.label} accounts={app.company ?? []} value={picking.ids} onChange={(ids) => setPicking({ slug: app.slug, ids })} />
-                <button type="button" disabled={!picking.ids.length || Boolean(bot.busy)} onClick={() => save(app, picking.ids)} className="ui-button ui-button-sm ui-button-primary">{t("apps.useAccounts")}</button>
+              {(gone(app) || (picking?.slug === app.slug && app.scope === null)) && <div className="mt-2 flex flex-col items-start gap-2">
+                <AccountChoice app={app.label} accounts={app.company ?? []} value={pickedFor(app)} onChange={(ids) => setPicking({ slug: app.slug, ids })} />
+                <button type="button" disabled={!pickedFor(app).length || Boolean(bot.busy)} onClick={() => save(app, true, pickedFor(app))} className="ui-button ui-button-sm ui-button-primary">{t("apps.useAccounts")}</button>
               </div>}
             </div>
             {!withheld("app", app.slug) && <BotSwitch

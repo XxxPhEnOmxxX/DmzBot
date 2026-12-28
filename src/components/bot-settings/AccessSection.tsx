@@ -36,7 +36,8 @@ import {
 } from "@/lib/connector-grants";
 import { inputCls } from "./field";
 import { withAppOff, withAppOn, type ConnectorScope, type ConnectorScopes } from "../../../shared/connector-scopes";
-import type { ConnectorAccount } from "@/lib/connector-status";
+import { companyAccounts, type ConnectorAccount } from "@/lib/connector-status";
+import { accountsGone } from "@/lib/bot-app-access";
 import type { useBotSettingsDerived } from "./useBotSettingsDerived";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useReloadWebhooks } from "@/state/reload-routines";
@@ -689,7 +690,7 @@ export function AccessSection({
         </div>
         {connectedAppsEnabled && inventoryReady && (
           <>
-            {!draft && <ConnectorScopesControl connectedSlugs={connectedSlugs} hidden={withheldApps.map((app) => app.slug)} labels={appLabels} accounts={appAccounts} scopes={bot.connectorScopes} onChange={(connectorScopes) => patch({ connectorScopes })} />}
+            {!draft && <ConnectorScopesControl name={bot.name} connectedSlugs={connectedSlugs} hidden={withheldApps.map((app) => app.slug)} labels={appLabels} accounts={appAccounts} scopes={bot.connectorScopes} onChange={(connectorScopes) => patch({ connectorScopes })} />}
             <ConnectorToolsGrants bot={bot} patch={patch} slugs={connectedSlugs} shown={releasedSlugs} />
             {withheldApps.length > 0 && (
               <ul data-withheld-apps className="mt-3 divide-y divide-hairline/40 rounded-lg border border-hairline/40">
@@ -823,7 +824,9 @@ export function AccessSection({
   );
 }
 
-export function ConnectorScopesControl({ connectedSlugs, hidden = [], labels = {}, accounts = {}, scopes, onChange }: {
+export function ConnectorScopesControl({ name, connectedSlugs, hidden = [], labels = {}, accounts = {}, scopes, onChange }: {
+  /** the bot's name */
+  name: string;
   connectedSlugs: string[];
   /** Apps not released to the bot: they get no row, and their saved limits stay as they are. */
   hidden?: string[];
@@ -877,6 +880,7 @@ export function ConnectorScopesControl({ connectedSlugs, hidden = [], labels = {
               {account.alias ?? account.id}
             </label>;
           })}
+          {accountsGone({ connectorScopes: scopes }, slug, companyAccounts({ connected: true, accounts: accounts[slug] })) && <p className="w-full text-[12px] text-ink-secondary">{t("apps.accountGone", { name })}</p>}
         </fieldset>}
       </div>)}
     </div>}

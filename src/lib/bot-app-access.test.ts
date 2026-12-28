@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountsFor, appSwitchPatch, botAppScope } from "./bot-app-access";
+import { accountsFor, accountsGone, appSwitchPatch, botAppScope } from "./bot-app-access";
 
 describe("what one bot may do with a connected app", () => {
   it("is everything while nobody has scoped the bot", () => {
@@ -87,5 +87,15 @@ describe("the accounts an app goes on in", () => {
     expect(accountsFor(had(), "gmail", two)).toEqual({});
     expect(accountsFor(had(["ca_gone"]), "gmail", one)).toEqual({ ask: one });
     expect(appSwitchPatch(had(["ca_gone"]), [], "gmail", true, ["ca_1"])).toEqual({ connectorScopes: { apps: { gmail: "read" }, accounts: { gmail: ["ca_1"] } } });
+  });
+
+  it("are gone when none the bot was limited to is connected, and then others take their place at the same level", () => {
+    const bot = { connectorScopes: { apps: { gmail: "write" as const, slack: "read" as const }, accounts: { gmail: ["ca_gone"], slack: ["ca_9"] } } };
+    expect(accountsGone(bot, "gmail", one)).toBe(true);
+    expect(appSwitchPatch(bot, [], "gmail", true, ["ca_1"])).toEqual({ connectorScopes: { apps: bot.connectorScopes.apps, accounts: { gmail: ["ca_1"], slack: ["ca_9"] } } });
+    expect(accountsGone(bot, "gmail", [...one, { id: "ca_gone" }])).toBe(false);
+    // Unread, or each person's own: nothing is known to be gone.
+    expect(accountsGone(bot, "gmail", [])).toBe(false);
+    expect(accountsGone({ connectorScopes: { apps: { gmail: "write" } } }, "gmail", one)).toBe(false);
   });
 });

@@ -34,8 +34,14 @@ export function accountsFor<T extends { id: string }>(bot: AccessBot, slug: stri
   return !was && accounts.length === 1 ? { use: [accounts[0]!.id] } : { ask: accounts };
 }
 
+/** The app is on, limited to accounts that are all gone: signing in again gives an account another id. */
+export function accountsGone(bot: AccessBot, slug: string, connected: readonly { id: string }[] = []): boolean {
+  const limit = bot.connectorScopes?.accounts?.[slug];
+  return Boolean(limit && connected.length && !connected.some(({ id }) => limit.includes(id)));
+}
+
 /** What one app's switch saves. Going on, it gives back what the app had; `accounts` are those accountsFor found
- * or the person picked. The first app switched on while the bot's apps are off turns them on with only that app granted. */
+ * or the person picked, which also replace those of one that is on. The first app switched on while the bot's apps are off turns them on with only that app granted. */
 export function appSwitchPatch(
   bot: AccessBot,
   connected: readonly string[],
@@ -52,6 +58,7 @@ export function appSwitchPatch(
     const others = enabling ? [] : Object.keys(bot.connectorTools!);
     connectorScopes = withAppOn({ apps: Object.fromEntries(others.map((one) => [one, "write" as const])) }, slug, accounts);
   } else if (scopes && !Object.hasOwn(scopes.apps, slug)) connectorScopes = withAppOn(scopes, slug, accounts);
+  else if (scopes && accounts?.length) connectorScopes = { ...scopes, accounts: { ...scopes.accounts, [slug]: [...accounts] } };
   return {
     ...(enabling ? { composio: true } : {}),
     ...(connectorScopes ? { connectorScopes } : {}),

@@ -6438,6 +6438,7 @@
   "apps.noBotsMatch": "No bots match.",
   "apps.botsCanRead": "Your bots can now read {app}. To let one change things there, set its level in the bot's Access settings.",
   "apps.whichAccounts": "{app} accounts the bot may use",
+  "apps.accountGone": "{name} can't use this app now: the account it was limited to is gone or was signed in again. Pick the account it may use.",
   "apps.useAccounts": "Use these accounts",
   "apps.botsCanUse": "Your bots can now use {app}.",
   "apps.noBotsUse": "No bot uses {app} yet.",
