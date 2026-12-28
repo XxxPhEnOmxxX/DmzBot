@@ -1,6 +1,7 @@
 // What a refusal for want of a permission leaves behind (ADR 0021, item 4; the refusal itself is internal-turn-gate.ts):
 // a line in the conversation, one per permission in a turn; on the Audit page, one per permission and route, counted and
-// written when the turn ends; for unattended work, a line in the automation log and one notice to its responsible per run.
+// written when the turn ends; for unattended work, a line in the automation log and one notice to its responsible per run,
+// or per demand when the server woke the turn for one: each wake is a turn, and none of them has a run.
 // Security invariant: none of it carries a body, a query or words of the conversation, and none of it can undo the refusal.
 import { join } from "node:path";
 
@@ -11,7 +12,7 @@ import type { TurnRefusal } from "../identity/turn-authority.ts";
 import { serverLine } from "../server-lines.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 import type { AutomationAuthority } from "./automation-authority.ts";
-import { createAutomationLog, type AutomationLog, type WorkEvent } from "./automation-log.ts";
+import { createAutomationLog, wokenKeys, type AutomationLog, type WorkEvent } from "./automation-log.ts";
 
 export interface DeniedTurn { botId: string; threadId: string; generation?: string; actor?: string }
 /** Unattended work: the automation and run behind it, when the server still knows them. */
@@ -24,6 +25,8 @@ export interface AgentDenialsDeps {
   notice(threadId: string, botId: string, permission: Permission): void;
   /** Null for a turn a person asked for. */
   unattended(turn: Required<Pick<DeniedTurn, "threadId" | "generation">>): UnattendedRun | null;
+  /** What the server woke this turn for; undefined when it woke it for nothing. */
+  demandsOf?(turn: DeniedTurn): readonly string[] | undefined;
   tell(person: string, news: { botId: string; count: number; subject?: WorkEvent["subject"]; reason?: string }): void;
   log: AutomationLog;
   now?(): number;
@@ -33,12 +36,14 @@ interface Pending {
   botId: string;
   actor?: string;
   run: UnattendedRun | null;
+  woken?: readonly string[];
   lines: Map<string, { permission: Permission; route: string; count: number }>;
 }
 
 interface MandateRefused {
   botId: string;
   run: UnattendedRun & { responsible?: string };
+  woken?: readonly string[];
   lines: Map<string, { cls: string; tool: string; count: number }>;
 }
 
@@ -50,14 +55,20 @@ export function createAgentDenials(deps: AgentDenialsDeps) {
   const turns = new Map<string, Pending>();
   /** What the mandate refused in each turn (host/mandate.ts, which records the run's line itself). */
   const mandated = new Map<string, MandateRefused>();
-  const tellOnce = (person: string, botId: string, count: number, run: UnattendedRun, reason?: string) => attempt(() => {
-    if (!run.runId || deps.log.claimNotice(run.runId)) deps.tell(person, { botId, count, ...(run.subject ? { subject: run.subject } : {}), ...(reason ? { reason } : {}) });
+  const tellOnce = (person: string, botId: string, count: number, run: UnattendedRun, woken?: readonly string[], reason?: string) => attempt(() => {
+    const keys = woken ? wokenKeys(woken, run.subject).map((key) => `refused:${key}`) : run.runId ? [run.runId] : [];
+    if (keys.length === 0 || deps.log.claimAny(keys)) deps.tell(person, { botId, count, ...(run.subject ? { subject: run.subject } : {}), ...(reason ? { reason } : {}) });
   });
+  const wokenFor = (turn: DeniedTurn): Pick<Pending, "woken"> => {
+    let woken: readonly string[] | undefined;
+    attempt(() => { woken = deps.demandsOf?.(turn); });
+    return woken ? { woken } : {};
+  };
   const settleMandate = (key: string) => {
     const refused = mandated.get(key);
     if (!refused) return;
     mandated.delete(key);
-    const { botId, run } = refused;
+    const { botId, run, woken } = refused;
     let count = 0;
     for (const line of refused.lines.values()) {
       count += line.count;
@@ -66,14 +77,14 @@ export function createAgentDenials(deps: AgentDenialsDeps) {
         details: { bot: botId, botName: deps.botName(botId) ?? "", class: line.cls, tool: line.tool, count: line.count },
       }));
     }
-    if (run.responsible) tellOnce(run.responsible, botId, count, run);
+    if (run.responsible) tellOnce(run.responsible, botId, count, run, woken);
   };
   const keyOf = (threadId: string, generation = "") => `${threadId}\n${generation}`;
   const settle = (key: string) => {
     const pending = turns.get(key);
     if (!pending) return;
     turns.delete(key);
-    const { botId, actor, run } = pending;
+    const { botId, actor, run, woken } = pending;
     const botName = deps.botName(botId) ?? "";
     let count = 0;
     for (const line of pending.lines.values()) {
@@ -83,7 +94,7 @@ export function createAgentDenials(deps: AgentDenialsDeps) {
         details: { bot: botId, botName, permission: line.permission, route: line.route, count: line.count },
       }));
     }
-    if (run && actor) tellOnce(actor, botId, count, run);
+    if (run && actor) tellOnce(actor, botId, count, run, woken);
   };
   return {
     deny(turn: DeniedTurn, permission: Permission, reason: TurnRefusal["reason"], route: string): void {
@@ -92,7 +103,7 @@ export function createAgentDenials(deps: AgentDenialsDeps) {
       if (!pending) {
         let run: UnattendedRun | null = null;
         attempt(() => { run = deps.unattended({ threadId: turn.threadId, generation: turn.generation ?? "" }); });
-        pending = { botId: turn.botId, ...(turn.actor ? { actor: turn.actor } : {}), run, lines: new Map() };
+        pending = { botId: turn.botId, ...(turn.actor ? { actor: turn.actor } : {}), run, ...wokenFor(turn), lines: new Map() };
         turns.set(key, pending);
       }
       if (![...pending.lines.values()].some((line) => line.permission === permission)) attempt(() => deps.notice(turn.threadId, turn.botId, permission));
@@ -118,11 +129,11 @@ export function createAgentDenials(deps: AgentDenialsDeps) {
         ...(turn.actor ? { responsible: turn.actor } : {}), reason, needsAttention: true,
       }));
       // An internal address has no Audit line, so its notice says what happened itself.
-      if (turn.actor) tellOnce(turn.actor, turn.botId, 1, { subject, runId }, reason === "internal-address" ? reason : undefined);
+      if (turn.actor) tellOnce(turn.actor, turn.botId, 1, { subject, runId }, undefined, reason === "internal-address" ? reason : undefined);
     },
     refused(turn: DeniedTurn, run: UnattendedRun & { responsible?: string }, cls: string, tool: string): void {
       const key = keyOf(turn.threadId, turn.generation);
-      const refused = mandated.get(key) ?? { botId: turn.botId, run, lines: new Map() };
+      const refused = mandated.get(key) ?? { botId: turn.botId, run, ...wokenFor(turn), lines: new Map() };
       mandated.set(key, refused);
       const id = `${cls}\n${tool}`, line = refused.lines.get(id);
       refused.lines.set(id, { cls, tool, count: (line?.count ?? 0) + 1 });
@@ -152,6 +163,7 @@ export interface AgentDenialsHostDeps {
   turns: { byAutomation(threadId: string, generation: string): boolean };
   /** The run the conversation's turn was started by, when it was started by one. */
   runOf(threadId: string, generation: string): string | undefined;
+  demandsOf?: AgentDenialsDeps["demandsOf"];
   inbox(): { deliver(to: string, delivery: { kind: "message"; from: { name: string; botId?: string }; text: string; title: string; notify: "incident" }): unknown };
   language(person: string): string | undefined;
 }
@@ -190,6 +202,7 @@ export function createAgentDenialsHost(deps: AgentDenialsHostDeps): AgentDenials
       const subject = runId ? deps.authority()?.subjectOfRun(runId) : undefined;
       return { ...(runId ? { runId } : {}), ...(subject ? { subject } : {}) };
     },
+    ...(deps.demandsOf ? { demandsOf: deps.demandsOf } : {}),
     tell: (person, { botId, count, subject, reason }) => send(person, botId, "server.automations.refusedTitle", reason === "internal-address" ? "server.automations.internalAddressNotice" : "server.automations.refusedNotice", { name: nameOf(botId, subject), count }),
   });
   return {
