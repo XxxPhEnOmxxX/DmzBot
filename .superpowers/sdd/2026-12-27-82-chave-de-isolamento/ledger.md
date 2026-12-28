@@ -310,6 +310,8 @@ Nada daqui foi escrito ainda. “Já coberto” é o que tem teste na `main`.
 - Linha de operação e contagens nos dois processos: P11.
 - Charters, `docs/pausing-bots.md`, registro e relatório: o texto final depende do P10 e do P11. O que descreve pausa e assunção de linha pode ser escrito antes.
 
-**Correção da corrida em `procedure.e2e`.** Cinco de cinco rodadas verdes em lote (119 testes cada). A revisão de skill fica desligada nos testes que não tratam dela, e volta quando nada mais está em curso. Desligada, o turno não é contado (`noteTurn`), então nada é revisado depois. O arquivo é da exec-82d.
+**Corridas em `procedure.e2e`: duas.** A revisão de skill fica desligada nos testes que não tratam dela, e volta quando nada mais está em curso; desligada, o turno não é contado (`noteTurn`). Substitui a espera de 3 s. A segunda: a chamada que escreve o estado curto, com `mcpConfig` nulo, tomava o lugar do turno no arquivo que o teste lê. Corrigida no motor falso (`fake-claude-cli.ts`), com teste vermelho antes, e vale para todo e2e com `singleLine`.
+
+**Falta do P9, corrigida aqui.** `line_act` entrou no cartão de aprovação sem texto próprio, e `src/components/ApprovalCard.test.ts` ficou vermelho na `main`. A entrega do P9 não rodou os testes de `src/` que listam ferramentas.
 
 **`app-frame-shell-ui.e2e`.** Verde na VM (23 testes) com `DMZ_BROWSER_SANDBOX=0`: o sandbox do Chrome não sobe neste container. Sem a variável, o teste diz só "Chrome did not start".
