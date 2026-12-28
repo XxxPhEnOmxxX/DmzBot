@@ -56,3 +56,5 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 - Para o P5: mensagem recuperada pelo celular, quando a original não abre, chega dentro de uma mensagem da própria conta, que o diário não guarda. Guardar também. A conversa da entrada é o LID; trocar pela conversa do contrato (conta mais LID), para sumir com ela.
 - Para o P8: a linha própria entra em `scripts/bundle-server.mjs`, com os arquivos WebAssembly.
 - Emenda no P9 (Chefe, 2026-12-28, relatada pela exec-82d): a conferência do modal no Chrome passa à T20 da 87, e o P9 não espera mais o modal. O P9 ganha o texto para quem ainda não abriu a web.
+- Regra (Chefe, 2026-12-28): toda troca de versão do Baileys ou do `libsignal` repete as 80 mortes antes de entrar. Conferido até aqui: Baileys 7.3.1, `libsignal` 7.0.1, `baileys-core` 0.6.1.
+- Revisão do Chefe (P1): encaixe dentro da transação e os dois arquivos a mais, aceitos; a emenda do P9 é dele. Pendente: repetir as 80 mortes sobre a `main` com o P1 dentro, em hora de carga baixa.
