@@ -23,7 +23,8 @@ beforeAll(async () => {
   apps.accounts.notion = [{ id: "ca_loja", alias: "Loja", status: "ACTIVE" }, { id: "ca_marca", alias: "MARCA-DE-OUTRA-CONTA", status: "ACTIVE" }] as never;
   apps.accounts.slack = [{ id: "ca_time", alias: "Time", status: "ACTIVE" }] as never;
   server = await startIdentityServer({ ...apps.env }, { mcpServers: Object.fromEntries(["um", "dois"].map((name) => [name, { command: process.execPath, args: ["--version"], enabled: true }])) });
-  editor = server.cookieFor(["bots.create"]);
+  // Turning an app on takes managing connections (connections-only-close.e2e.test.ts).
+  editor = server.cookieFor(["bots.create", "connectors.manage"]);
   manager = server.cookieFor(["bots.manage"]);
   bot = (await ok(editor, "POST", "/api/bots", { name: "Vendas" })).bot.id;
 }, 150_000);

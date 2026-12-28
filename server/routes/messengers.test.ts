@@ -38,13 +38,14 @@ function fixture() {
   const wired: MessengerDriver = { kind: "wired", can: { ...plain.can, groups: "none" }, setup: [{ name: "token", secret: true }, { name: "region", secret: false }, { name: "note", secret: false, optional: true }], identitySpace: plain.identitySpace, link: plain.link, open: plain.open };
   const registry = createRegistry([simulated, wired]);
   const bots: Record<string, { name: string; owner: string | null; own: boolean }> = { quotes: { name: "Quotes", owner: null, own: false }, deliveries: { name: "Deliveries", owner: null, own: false }, "of-lia": { name: "Lia's", owner: lia, own: true } };
-  const messengers = createMessengers(db, org.read), hidden = new Set<string>(), linked = new Map<string, string>();
+  const messengers = createMessengers(db, org.read), hidden = new Set<string>(), linked = new Map<string, string>(), started = new Map<string, number>();
   messengers.judgeWith({ bot: (id) => bots[id] ?? null, ownBotOf: () => null, gaps: (kind) => { const driver = registry.driverOf(kind); return driver && permissionGaps(driver.can); } });
   const connections = createSupervisor({ store, channels: messengers, driverOf: registry.driverOf, receive: async () => undefined, mayResend: () => false, out: () => undefined, over: () => undefined, accountChanged: () => undefined });
   closes.push(() => connections.stop());
   const changed = vi.fn();
   const deps: MessengerRouteDeps = {
     messengers, connections, registry, store, changed, blocks: createBlocks(store, () => "org/one"), transaction: (work) => withTransaction(db, work),
+    starting: { limits: { today: (link) => started.get(link) ?? 0, held: (link) => (started.has(link) ? "same-text" : null) }, heldAfterRestore: () => started.has("backup") },
     people: { invite: vi.fn(async () => ({ until: 9 })), personOf: (space, ref) => linked.get(`${space}/${ref}`) ?? null },
     bindByHand: vi.fn(), block: vi.fn(), unblock: vi.fn(), forgetContact: vi.fn(),
     names: { bot: (id) => bots[id]?.name ?? null, person: (id) => ({ [admin]: "Admin", [lia]: "Lia" })[id] ?? null }, seesBot: (_auth, id) => !hidden.has(id), language: () => undefined,
@@ -64,7 +65,7 @@ function fixture() {
     await vi.waitFor(() => expect(connections.stateOf(id).is).toBe("on"));
     return id;
   };
-  return { db, store, admin, gina, lia, bo, desk, simulated, messengers, connections, deps, hidden, linked, changed, call, shared, personal, wrote, on };
+  return { db, store, admin, gina, lia, bo, desk, simulated, messengers, connections, deps, hidden, started, linked, changed, call, shared, personal, wrote, on };
 }
 const ROUTES = [["GET", ""], ["GET", "/kinds"], ["GET", "/c1"], ["POST", "/c1/connect"], ["POST", "/c1/disconnect"], ["GET", "/c1/pairing"], ["GET", "/c1/contacts"], ["POST", "/c1/contacts/k1/block"], ["POST", "/c1/contacts/k1/unblock"],
   ["POST", "/c1/contacts/k1/bind"], ["DELETE", "/c1/contacts/k1"], ["POST", "/c1/invites"], ["POST", "/c1/simulate"]] as const;
@@ -90,6 +91,13 @@ describe("/api/messengers", () => {
     }
   });
 
+  it("says that starts wait after a backup to who administers the channels alone", async () => {
+    const { call, admin, lia, started } = fixture();
+    expect((await call(admin, "GET")).body.startsHeld).toBe(false);
+    started.set("backup", 1);
+    expect([(await call(admin, "GET")).body.startsHeld, "startsHeld" in (await call(lia, "GET")).body]).toEqual([true, false]);
+  });
+
   it("shows a channel to who manages channels, who answers for its group and its owner; only the first and the last change it", async () => {
     const { call, admin, gina, lia, desk, shared, personal } = fixture();
     shared();
@@ -104,7 +112,7 @@ describe("/api/messengers", () => {
   });
 
   it("says of each link what it may do, and hides a bot out of sight", async () => {
-    const { call, admin, messengers, shared, hidden } = fixture(), { id } = shared("wired");
+    const { call, admin, messengers, shared, hidden, started } = fixture(), { id } = shared("wired");
     messengers.link(admin, id, 1, { bot: "deliveries" });
     const { body } = await call(admin, "GET", `/${id}`);
     expect(body).toMatchObject({ id, kind: "wired", name: "Front desk", place: { at: "company" }, own: false, on: false, state: "off", revision: 2, manages: true, hidden: false, gaps: { groups: "no-groups" } });
@@ -112,6 +120,8 @@ describe("/api/messengers", () => {
     expect(body.links, "neither may start anything").toMatchObject([{ start: null }, { start: null }]);
     messengers.changeLink(admin, id, 2, messengers.linksOf(id)[0]!.id, { permissions: ["reply-direct", "start-user"] });
     expect((await call(admin, "GET", `/${id}`)).body.links, "an order alone, while nobody said").toMatchObject([{ start: { ways: ["order"], orders: "users", perDay: 20 } }, { start: null }]);
+    started.set(messengers.linksOf(id)[0]!.id, 7);
+    expect((await call(admin, "GET", `/${id}`)).body.links).toMatchObject([{ startedToday: 7, startsHeld: "same-text" }, { startedToday: 0, startsHeld: null }]);
     hidden.add("deliveries");
     const less = (await call(admin, "GET", `/${id}`)).body;
     expect(less).toMatchObject({ hidden: true });

@@ -59,7 +59,7 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   channels: Pick<EventChannelHost, "channels" | "views">;
   automations: Pick<AutomationsDeps, "routines" | "webhooks" | "appTriggers">;
   /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
-  messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf">;
+  messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf">;
   /** The pauses as their own route makes them. */
   pauses: Pick<BotHoldRouteDeps, "holds" | "groups" | "stop" | "audit">;
   /** A row of the admin activity log. */
@@ -122,12 +122,13 @@ export function createStudioHost({ store, identity, visible, resources, computer
       return { person: key, auth, visible: visible(auth) };
     },
   });
-  /** The change with the floor it leaves (bot-floor.ts), or a refusal: nobody goes past what who manages the bot closed. */
-  const withFloor = (auth: RequestAuth, id: string, next: Partial<BotRecord>): Partial<BotRecord> => {
+  /** The change with the floor it leaves (bot-floor.ts), or a refusal: nobody goes past what who manages the bot closed,
+   * nor turns on an app or a server without managing connections, unless it puts back (`back`) what they just took out. */
+  const withFloor = (auth: RequestAuth, id: string, next: Partial<BotRecord>, back?: boolean): Partial<BotRecord> => {
     const bot = store.bot(id);
     if (!bot) return next;
-    const held = heldToFloor({ people: identity.people, profileOff: store.profileOff ?? (() => []) }, auth, bot, next);
-    if ("past" in held) throw new StudioRefusal(403, "denied", "server.org.failed.denied");
+    const held = heldToFloor({ people: identity.people, profileOff: store.profileOff ?? (() => []) }, auth, bot, next, { back });
+    if (!("patch" in held)) throw new StudioRefusal(403, "denied", "server.org.failed.denied");
     return held.patch;
   };
   const operations = createStudioOperations({
@@ -142,9 +143,9 @@ export function createStudioHost({ store, identity, visible, resources, computer
         bots: () => store.bots, language,
         apps: {
           connected: async () => [...await resources.connectedApps(), ...resources.personApps()], released: resources.appReleased, eachPersons: (app) => resources.personApps().includes(app),
-          save({ auth }, { id, connectorScopes, connectorTools }, next) {
+          save({ auth }, { id, connectorScopes, connectorTools }, next, back) {
             const { managerLimits } = store.bot(id) ?? {}, before = structuredClone({ connectorScopes, connectorTools, managerLimits });
-            const patch = withFloor(auth, id, next), saved = store.patchBot(id, patch);
+            const patch = withFloor(auth, id, next, back), saved = store.patchBot(id, patch);
             if (saved && !saved.defaultBot?.person) for (const row of botChangeRows(saved, before, { ...next, managerLimits: saved.managerLimits })) record(auth, row);
           },
         },
@@ -171,8 +172,8 @@ export function createStudioHost({ store, identity, visible, resources, computer
       }),
       resourceFamily({
         release, bots: () => store.bots, units: () => identity.org.read().units, cutTakesEffect: resources.cutTakesEffect, language,
-        saveServers({ auth }, { id, mcpServers }, next) {
-          const before = structuredClone(store.bot(id)?.managerLimits), saved = store.patchBot(id, withFloor(auth, id, { mcpServers: next }));
+        saveServers({ auth }, { id, mcpServers }, next, back) {
+          const before = structuredClone(store.bot(id)?.managerLimits), saved = store.patchBot(id, withFloor(auth, id, { mcpServers: next }, back));
           // A person's own bot is not the team's: what they do with it is never an admin's to read.
           if (saved && !saved.defaultBot?.person) for (const row of botChangeRows(saved, { mcpServers, managerLimits: before }, { mcpServers: next, managerLimits: saved.managerLimits })) record(auth, row);
         },

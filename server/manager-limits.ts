@@ -67,16 +67,31 @@ export function floorAfter(before: BotRecord, after: BotRecord, profileOff: Prof
   return orNone(floor);
 }
 
+/** The bot with the change, as it is saved: an app switched on by its level is given its tools whole. */
+function changed(bot: BotRecord, patch: Limits): BotRecord {
+  const after: BotRecord = { ...bot, ...patch };
+  if (patch.connectorScopes) grantScopedApps(after);
+  return after;
+}
+/** What the person changed, when it is an app's level that gave back its tools. */
+const askedBy = (patch: Limits, field: Alone): string => (Object.hasOwn(patch, field) || field !== "connectorTools" ? field : "connectorScopes");
+
+/** What a bot reaches through the company's connections. */
+const CONNECTIONS = ["composio", "connectorTools", "connectorScopes", "mcpServers"] as const satisfies readonly Alone[];
+/** The field of `patch` that turns on or widens an app or an MCP server of the bot; null when none does. */
+export function widensConnections(bot: BotRecord, patch: Limits): string | null {
+  const after = changed(bot, patch), field = CONNECTIONS.find((one) => !within(one, after, bot));
+  return field ? askedBy(patch, field) : null;
+}
+
 /** The field of `patch` that takes the bot past its floor, for who does not manage it; null when none does. What the bot
  * already has past it (an app given to it since) is not theirs to lose by saving something else. */
 export function pastFloor(bot: BotRecord, patch: Limits, profileOff: ProfileOff): string | null {
   const floor = bot.managerLimits;
   if (!floor) return null;
-  const after: BotRecord = { ...bot, ...patch };
-  // An app switched on by its level is given its tools whole.
-  if (patch.connectorScopes) grantScopedApps(after);
+  const after = changed(bot, patch);
   const past = ALONE.find((field) => floor[field] !== undefined && !within(field, after, floor) && !within(field, after, bot));
-  if (past) return Object.hasOwn(patch, past) || past !== "connectorTools" ? past : "connectorScopes";
+  if (past) return askedBy(patch, past);
   return floor.capabilityProfile && !profileWithin(after, floor, profileOff) && !profileWithin(after, bot, profileOff) ? "toolsOn" : null;
 }
 

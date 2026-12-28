@@ -334,6 +334,8 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         }
         patch.fallback = chain;
       }
+      // Said below, after whether they may turn the app on at all.
+      let unpicked: string | undefined;
       // null clears back to every connected app.
       if (body.connectorScopes !== undefined) {
         if (body.connectorScopes === null) patch.connectorScopes = undefined;
@@ -341,7 +343,7 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
           const scopes = normalizeConnectorScopes(body.connectorScopes);
           if (!scopes) return json(res, 400, { error: "connectorScopes must be { apps: { <toolkit>: read | write }, accounts?: { <toolkit>: [account ids] } } or null" });
           for (const app of appsWithoutAccounts(existingBot?.connectorScopes, scopes, deps.personApps?.() ?? [])) {
-            if (!await deps.usedWithoutAccount?.(app).catch(() => false)) return json(res, 400, userError("serverError.bot.pickAccounts", { app }));
+            if (!await deps.usedWithoutAccount?.(app).catch(() => false)) { unpicked = app; break; }
           }
           patch.connectorScopes = scopes;
         }
@@ -721,6 +723,8 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       delete patch.unread;
       const floored = store.bot(m[1]), held = floored && heldToFloor({ people: deps.serverPeople, profileOff: store.profileOff ?? (() => []) }, auth, floored, patch as Partial<BotRecord>);
       if (held && "past" in held) return json(res, 403, userError("serverError.bot.managerLimit", { field: held.past }));
+      if (held && "connections" in held) return json(res, 403, userError("serverError.bot.connectionsClosed", { field: held.connections }));
+      if (unpicked !== undefined) return json(res, 400, userError("serverError.bot.pickAccounts", { app: unpicked }));
       if (held) Object.assign(patch, held.patch);
       if (Array.isArray(patch.alwaysAllow)) dropRemovedGrants(store, deps.turnBots?.values() ?? [], m[1], patch.alwaysAllow);
       if (profile.patch.soul !== undefined || profile.patch.avatarCrop || Object.hasOwn(profile.patch, "avatarUrl")) {
