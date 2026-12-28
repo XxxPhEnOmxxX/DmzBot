@@ -2920,7 +2920,7 @@ const handedLines: HandedLineDeps | undefined = { store, mainThread: (botId) => 
     report: (child, parent) => {
       askCards.closed(child); if (child.outcome === "expired" && child.cards?.length) stopCards(child.threadId, new Set(child.cards));
       if (!parent) {
-        if (child.status !== "completed" && !child.groupId) messengerHost.workLost(child.botId, child.threadId); endParkedRoot(parkedSeats, child, (botId, threadId) => store.taskByThread(botId, threadId)?.activity, (botId, threadId) => store.setTaskActivity(botId, threadId, "idle"));
+        if (child.status !== "completed" && !child.groupId && coordinator.children(child.id).some(({ reply }) => reply !== "none")) messengerHost.workLost(child.botId, child.threadId); endParkedRoot(parkedSeats, child, (botId, threadId) => store.taskByThread(botId, threadId)?.activity, (botId, threadId) => store.setTaskActivity(botId, threadId, "idle"));
         const followupEnded = followupEndedRoots.has(child.id);
         const followupLine = followupEndedRoots.get(child.id);
         followupEndedRoots.delete(child.id);

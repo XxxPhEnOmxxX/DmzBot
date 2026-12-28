@@ -71,7 +71,7 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
   const passedOn = (from: NonNullable<ReturnType<typeof asked>>, botId: string) => from.person === undefined && from.answering === null && deps.ownerOf(from.conversation) !== botId;
   function sayLost(from: NonNullable<ReturnType<typeof asked>>, botId: string): void {
     const id = `${botId}/${from.key}`;
-    if (lost.has(id) || !passedOn(from, botId)) return;
+    if (lost.has(id)) return;
     deps.finished(from.conversation, from.key, botId, "", true);
     lost.add(id);
     if (lost.size > REMEMBERED) lost.delete(lost.values().next().value!);
@@ -119,10 +119,10 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
   };
   return {
     ...hand,
-    /** The work this conversation waited for is over, with no turn there to read what came of it. */
+    /** Work this conversation had handed on is over, with no turn there to read what came of it. */
     workLost(bot: { id: string }, threadId: string): void {
       const from = asked(threadId, deps.store.activePath(threadId));
-      if (from) sayLost(from, bot.id);
+      if (from && from.person === undefined && deps.ownerOf(from.conversation) !== bot.id) sayLost(from, bot.id);
     },
     /** The answer of the last turn that ended in this conversation, when the server stopped before handing it over. */
     takeUp(bot: { id: string }, threadId: string): void {

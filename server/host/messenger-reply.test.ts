@@ -107,10 +107,14 @@ describe("a bot that passed the contact's conversation on", () => {
     expect(finished).toEqual([["talk", KEY, "bot", "", true]]);
   });
 
-  it("says nothing of it while the bot has the conversation, of the message it passed on, nor when the turn goes on by itself", async () => {
-    const reply = make(), before = [theirs("q"), last("I will look.", { turnId: "before" })];
+  it("says so when the very turn that passed it on is stopped, and with it what that one had handed on", () => {
     path = [theirs("q")];
-    reply.workLost({ id: "bot" }, "main");
+    make().workLost({ id: "bot" }, "main");
+    expect(finished).toEqual([["talk", KEY, "bot", "", true]]);
+  });
+
+  it("says nothing of it while the bot has the conversation, nor when the turn goes on by itself", async () => {
+    const reply = make(), before = [theirs("q"), last("I will look.", { turnId: "before" })];
     path = before;
     settle({ internal: true, ...failed(), carriesOn: Promise.resolve("again") });
     settle({ internal: true, ...failed({ stop: { handoffPath: "/x" } }) });
