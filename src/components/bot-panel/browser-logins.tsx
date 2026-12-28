@@ -13,7 +13,7 @@ export function BrowserLogins({ bot, browserEnabled, onOpenBrowser }: {
   onOpenBrowser: () => void;
 }) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
-  const canManageConnectors = useCan("connectors.manage");
+  const readsSites = useCan("connectors.manage", "server.manage");
   const profileId = bot.browserProfile ?? "";
   const profile = (state.config?.browserProfiles ?? []).find((candidate) => candidate.id === profileId);
   const temporary = profileId === "guest";
@@ -32,8 +32,8 @@ export function BrowserLogins({ bot, browserEnabled, onOpenBrowser }: {
         <NoteRow>{t("settings.profiles.myChromeHint")}</NoteRow>
       ) : (
         <>
-          {/* Security: reading and clearing a browser's sign-ins is the owner's or an admin's; the server refuses anyone else. */}
-          {canManageConnectors === true && (profileId === "" || profile) && (
+          {/* Security: reading and clearing a browser's sign-ins takes both permissions; the server refuses anyone else. */}
+          {readsSites === true && (profileId === "" || profile) && (
             <ColRow>
               <SignedInSites bare key={`${bot.id}:${profileId}`} target={{ bot: bot.id }} sharedBy={sharedBy} disabled={Boolean(bot.busy)} />
             </ColRow>

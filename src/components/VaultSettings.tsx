@@ -57,11 +57,17 @@ export function useShowsBotVault(): boolean {
   return true;
 }
 
-/** With `botId`, one bot's view: only what that bot may use, and anything added starts kept to it. */
-export function VaultSettings({ botId }: { botId?: string } = {}) {
+/** An item someone asked to delete; `erase` never rejects, and the list says what went wrong. */
+export interface VaultErasing { name: string; erase: () => Promise<void> }
+
+/** With `botId`, one bot's view: only what that bot may use, and anything added starts kept to it. `onErase` asks for the
+ * yes somewhere else than on the row; `onLeave` is told before the whole Vault opens. */
+export function VaultSettings({ botId, onErase, onLeave }: { botId?: string; onErase?: (asked: VaultErasing) => void; onLeave?: () => void } = {}) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields), allBots = useBotsApartFromTurns(), dispatch = useStoreDispatch();
   const canManageConnectors = useCan("connectors.manage");
   const member = canManageConnectors === false;
+  // Saving and changing a company's secret takes this besides.
+  const keepsSecrets = useCan("server.manage") !== false;
   const bots = allBots.map((bot) => ({ id: bot.id, name: bot.name }));
   const newItemBots: LoginBots = botId ? [botId] : "all";
   const [logins, setLogins] = useState<LoginSummary[] | null>(null);
@@ -120,8 +126,12 @@ export function VaultSettings({ botId }: { botId?: string } = {}) {
     setDeleting(null);
     setAdding(kind);
   };
-  const remove = async (id: string, kind: "login" | "secret") => {
-    if (deleting !== id) { setDeleting(id); return; }
+  const remove = (id: string, kind: "login" | "secret", name: string) => {
+    if (onErase) onErase({ name, erase: () => erase(id, kind) });
+    else if (deleting !== id) setDeleting(id);
+    else void erase(id, kind);
+  };
+  const erase = async (id: string, kind: "login" | "secret") => {
     setBusy(true);
     setKeysOff([]);
     try {
@@ -135,9 +145,9 @@ export function VaultSettings({ botId }: { botId?: string } = {}) {
   };
   const rowButtons = (id: string, kind: "login" | "secret", name: string, onChange: () => void) => (
     <div className="flex shrink-0 gap-1">
-      {!member && <button type="button" className={ROW_BUTTON} disabled={busy} onClick={onChange}
+      {!member && (kind === "login" || keepsSecrets) && <button type="button" className={ROW_BUTTON} disabled={busy} onClick={onChange}
         aria-label={kind === "login" ? t("settings.logins.changeFor", { site: name }) : t("settings.vault.secret.changeFor", { name })}>{t("settings.logins.change")}</button>}
-      <button type="button" className={ROW_BUTTON} disabled={busy} onClick={() => void remove(id, kind)}
+      <button type="button" className={ROW_BUTTON} disabled={busy} onClick={() => remove(id, kind, name)}
         aria-label={deleting === id ? t("settings.logins.deleteConfirm") : kind === "login" ? t("settings.logins.deleteFor", { site: name }) : t("settings.vault.secret.deleteFor", { name })}>
         <Trash2 size={13} />{deleting === id ? t("settings.logins.deleteConfirm") : t("settings.logins.delete")}
       </button>
@@ -243,7 +253,7 @@ export function VaultSettings({ botId }: { botId?: string } = {}) {
           </button>
           {menu && (
             <div className="popover-surface absolute end-0 top-full z-10 mt-1 flex min-w-[11rem] flex-col rounded-[12px] p-1" data-vault-add data-look="popover">
-              {ADD_CHOICES.map(([kind, key]) => (
+              {ADD_CHOICES.filter(([kind]) => kind === "login" || keepsSecrets).map(([kind, key]) => (
                 <button key={kind} type="button" className="h-8 rounded-lg px-2 text-start text-[14px] leading-5 text-ink hover:bg-menu-hover" onClick={() => startAdding(kind)}>{t(key)}</button>
               ))}
             </div>
@@ -292,7 +302,7 @@ export function VaultSettings({ botId }: { botId?: string } = {}) {
       </SettingsGroup>
       {botId && <SettingsRows>
         <div data-vault-open-all className="contents">
-          <SettingsLinkRow title={t("botSettings.vault.openAll")} subtitle={t("botSettings.vault.openAllHint")} onClick={() => dispatch({ type: "toggleAppSettings", open: true, section: "vault" })} />
+          <SettingsLinkRow title={t("botSettings.vault.openAll")} subtitle={t("botSettings.vault.openAllHint")} onClick={() => { onLeave?.(); dispatch({ type: "toggleAppSettings", open: true, section: "vault" }); }} />
         </div>
       </SettingsRows>}
       {!member && !botId && <SettingsGroup label={t("settings.vault.elsewhere")} block="vault-more">
