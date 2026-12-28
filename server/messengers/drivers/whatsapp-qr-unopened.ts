@@ -3,6 +3,7 @@
 // should it come later, is not taken for the same.
 import type { DriverContext, SessionEntry } from "../driver.ts";
 import type { Journal, JournalEntry } from "./whatsapp-qr-journal.ts";
+import { onDay } from "./whatsapp-qr-news.ts";
 
 const KIND = "unopened", DAY = 86_400_000;
 export const UNOPENED_MS = 2 * 60_000;
@@ -10,12 +11,13 @@ export const UNOPENED_MS = 2 * 60_000;
 const KEPT_MS = 14 * DAY;
 
 /** What the thread opened. `phone`: it came by the phone of the account, which says less of who wrote it. */
-export interface Arrived extends JournalEntry { id: string; phone?: boolean }
-interface Kept { due: number | null; conversation: string; said: Record<string, unknown> & { key: Record<string, unknown> } }
+export interface Arrived extends JournalEntry { id: string; at: number; phone?: boolean }
+interface Kept { due: number | null; conversation: string; said: Record<string, unknown> & { key: Record<string, unknown>; at: number } }
 
 export function createUnopened({ session, journal, waitMs = UNOPENED_MS }: { session: DriverContext["session"]; journal: Pick<Journal, "entry">; waitMs?: number }) {
   const timers = new Map<string, NodeJS.Timeout>();
   let closed = false;
+  /** Without the day: sent again, a message may be of the next. */
   const nameOf = (conversation: string, id: string) => `${KIND}/${conversation}/${id}`;
   const read = (name: string): Kept | null => { const value = session.read([name]).get(name); return value ? JSON.parse(value.toString()) as Kept : null; };
   const kept = (name: string, value: Kept): SessionEntry => ({ name, value: Buffer.from(JSON.stringify(value)), conversation: value.conversation, until: Date.now() + KEPT_MS });
@@ -45,13 +47,13 @@ export function createUnopened({ session, journal, waitMs = UNOPENED_MS }: { ses
     add(conversation: string, said: Kept["said"]): void {
       const name = nameOf(conversation, String(said.key.id));
       if (closed || read(name)) return;
-      session.commit({ write: [kept(name, { due: Date.now() + waitMs, conversation, said })] });
+      session.commit({ write: [kept(name, { due: Date.now() + waitMs, conversation: onDay(conversation, said.at), said })] });
       wait(name, waitMs);
     },
     /** What to write of a message that opened, with what is no longer waited for. */
-    entry({ id, conversation, value, phone }: Arrived): { write: SessionEntry; remove: string[]; kept(): void } {
+    entry({ id, at, conversation, value, phone }: Arrived): { write: SessionEntry; remove: string[]; kept(): void } {
       const name = phone ? session.names(KIND).find((one) => one.endsWith(`/${id}`)) : nameOf(conversation, id), one = name === undefined ? null : read(name);
-      const given = phone && one ? { conversation: one.conversation, value: Buffer.from(JSON.stringify({ ...JSON.parse(value.toString()) as object, ...one.said })) } : { conversation, value };
+      const given = phone && one ? { conversation: one.conversation, value: Buffer.from(JSON.stringify({ ...JSON.parse(value.toString()) as object, ...one.said })) } : { conversation: onDay(conversation, at), value };
       const entry = journal.entry(given);
       return { write: entry.write, remove: one ? [name!] : [], kept() { if (name !== undefined) { clearTimeout(timers.get(name)); timers.delete(name); } entry.kept(); } };
     },

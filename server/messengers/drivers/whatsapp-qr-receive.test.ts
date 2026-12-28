@@ -1,10 +1,12 @@
 import { randomBytes } from "node:crypto";
 import { messageSecretCrypto, proto } from "baileys";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Incoming } from "../driver.ts";
+import type { Incoming, SessionEntry } from "../driver.ts";
 import type { FakePerson } from "../testing/fake-whatsapp.ts";
 import { fixture, OURS, WAIT } from "../testing/whatsapp-qr-fixture.ts";
+
+afterEach(() => { vi.unstubAllEnvs(); });
 
 const ANA = { phone: "5511900000002", lid: "90000000000002" }, BIA = { phone: "5511900000003", lid: "90000000000003" };
 const BY_PHONE = { from: `${ANA.phone}@s.whatsapp.net`, addressing_mode: "pn", sender_pn: null };
@@ -21,10 +23,10 @@ const recovered = (id: string, message: proto.IMessage): proto.IMessage => ({ pr
 const PEER = { attrs: { category: "peer", notify: null, sender_pn: null } };
 
 /** The connection without its supervisor. `written` is told the kinds of what is about to be written, each time. */
-async function alone(f: Fixture, written: (kinds: string[]) => void): Promise<{ received: Incoming[] }> {
+async function alone(f: Fixture, written: (kinds: string[], entries: readonly SessionEntry[]) => void): Promise<{ received: Incoming[] }> {
   const session = f.vault.sessionOf("one"), received: Incoming[] = [];
   const connection = await f.driver.open({
-    channel: { id: "one", kind: "whatsapp-qr", settings: {} }, session: { ...session, commit(change) { written((change.write ?? []).map(({ name }) => name.split("/")[0]!)); session.commit(change); } },
+    channel: { id: "one", kind: "whatsapp-qr", settings: {} }, session: { ...session, commit(change) { written((change.write ?? []).map(({ name }) => name.split("/")[0]!), change.write ?? []); session.commit(change); } },
     secrets: f.vault.secretsOf("one"), cursor: f.vault.cursorOf("one"), address: () => {}, account: () => ({ read: () => null, write: () => {} }), receive: async (one) => { received.push(one); }, mayResend: () => true,
     signal: new AbortController().signal, state: () => {}, pairing: (step) => { if (step) f.fake.scan(step.value, OURS); },
   });
@@ -92,10 +94,26 @@ describe("someone known by the phone alone", () => {
     await f.ready();
     if (how !== "does not know") f.fake.breakLookup(how === "fails to tell" ? "broken" : "silent");
     const id = await ana(f).write("oi", undefined, { attrs: BY_PHONE });
-    expect((await news(f, 1))[0]).toMatchObject({ id, from: { id: `unknown/${id}`, phone: `+${ANA.phone}` } });
+    expect((await news(f, 1))[0]).toMatchObject({ id, from: { passing: true, phone: `+${ANA.phone}` } });
     await vi.waitFor(() => { expect(f.fake.confirmations).toEqual([{ id, how: expect.not.stringContaining("ack") }]); }, WAIT);
   }, 60_000);
 });
+
+it("keeps what is of a phone's conversation under the day the server is in, as the core does, also after its zone changes", async () => {
+  // It is another day in each, at any time.
+  vi.stubEnv("TZ", "Etc/GMT+12");
+  const kept: SessionEntry[] = [], f = await fixture(), { received } = await alone(f, (_kinds, written) => { kept.push(...written); });
+  vi.stubEnv("TZ", "Etc/GMT-14");
+  await ana(f).write({ conversation: "oi", messageContextInfo: { messageSecret: Buffer.alloc(32, 7) } }, undefined, { attrs: BY_PHONE });
+  await vi.waitFor(() => { expect(received).toHaveLength(1); }, WAIT);
+  const { id } = received[0]!.conversation, day = new Intl.DateTimeFormat("en-CA", { timeZone: "Etc/GMT-14" }).format(received[0]!.at);
+  expect(id).toBe(`${OURS.lid}/phone/${ANA.phone}/${day}`);
+  const of = (kind: string) => kept.filter(({ name }) => name.startsWith(`${kind}/`)).map(({ conversation }) => conversation);
+  expect(new Set(of("journal"))).toEqual(new Set([id]));
+  expect(new Set(of("message-secret"))).toEqual(new Set([id]));
+  await ana(f).write("não abre", undefined, { attrs: BY_PHONE, spoiled: true });
+  await vi.waitFor(() => { expect(of("unopened")).toEqual([id]); }, WAIT);
+}, 60_000);
 
 it("is confirmed to WhatsApp only once it is kept, also from someone it could not name", async () => {
   const f = await fixture(), before: number[] = [], { received } = await alone(f, (kinds) => { if (kinds.includes("journal")) before.push(f.fake.confirmations.length); });
@@ -103,7 +121,7 @@ it("is confirmed to WhatsApp only once it is kept, also from someone it could no
   const id = await ana(f).write("oi", undefined, { attrs: BY_PHONE });
   await vi.waitFor(() => { expect(f.fake.confirmations.map((one) => one.id)).toEqual([id]); }, WAIT);
   expect(before, "nothing was confirmed when it was about to be kept").toEqual([0]);
-  await vi.waitFor(() => { expect(received).toEqual([expect.objectContaining({ id, text: "oi", from: expect.objectContaining({ id: `unknown/${id}` }) })]); }, WAIT);
+  await vi.waitFor(() => { expect(received).toEqual([expect.objectContaining({ id, text: "oi", from: expect.objectContaining({ passing: true }) })]); }, WAIT);
 }, 60_000);
 
 describe("a message that does not open", () => {
