@@ -113,7 +113,7 @@ describe("the links in use", () => {
 describe("the work under way", () => {
   const handed = (from: string, to: string, queued = false): Handed => ({ from, to, ...(queued && { queued }) });
   const lines = (work: Handed[], drawn: ReadonlySet<string> = everything, links: StudioLink[] = []) =>
-    drawnWork(tree, drawn, work, drawnLinks(view(links), tree, drawn, "activity", null, linksInUse(tree, links, work)));
+    drawnWork(tree, drawn, work, drawnLinks(view(links), tree, drawn, "activity", null, linksInUse(tree, links, work))).lines;
 
   it("is what the server says, the waiting apart from the running", () => {
     expect(handedNow({ running: [{ sourceBotId: "a", targetBotId: "b", threadId: "t" }], queued: [{ sourceBotId: "b", targetBotId: "c" }] }))

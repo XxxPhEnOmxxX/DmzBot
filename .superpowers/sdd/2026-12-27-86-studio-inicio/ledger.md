@@ -331,6 +331,6 @@ Não visto em servidor real: repasse na fila (o motor falso não o produziu; há
 
 Decisão do Chefe (28/12), com emenda na spec. Linha de contas, distinta dos traços das ligações; fila com espaçamento, palavra e legenda próprios. `drawnWork` em `lines.ts`; a rota não mudou.
 
-- **Decidido aqui:** o que corre por uma ligação em uso, entre os mesmos dois nós, não ganha segunda linha. Vários repasses do mesmo par viram um, com a contagem; se algum corre, a linha corre.
+- **Decidido aqui:** o que corre por uma ligação em uso, entre os mesmos dois nós, não ganha segunda linha (confirmado pelo Chefe); a nota da ligação diz "Trabalho em andamento" no lugar de "Em uso". O que está na fila tem a linha de contas também aí. A lista mostra o estado nos dois casos. Vários repasses do mesmo par viram um, com a contagem; se algum corre, a linha corre.
 - **Defeito achado pelo teste, corrigido:** linha entre dois nós da coluna mais externa corre por fora de todos e era cortada como fora da vista. Valia também para as ligações. A nota dessas linhas não achava lugar entre cartões empilhados; agora vai para o lado de fora.
 - **Visto no Chrome, pela prévia com dados fictícios:** as duas aparências, RTL, 390 px no simples, de longe e de perto; com movimento reduzido a animação fica desligada. **Não visto em servidor real:** a repetir na paridade da exec-86c.

@@ -84,16 +84,20 @@ export interface DrawnWork extends Pick<DrawnLink, "from" | "to" | "count" | "bo
   ends: readonly (readonly [from: string, to: string])[];
 }
 
+/** Whether work running from one node to the other is told by this line. */
+const carries = (link: DrawnLink, from: string, to: string): boolean => link.inUse && ((link.from === from && link.to === to) || (link.both && link.from === to && link.to === from));
+
 /** The lines of the work itself, with or without a link that lets it through. What runs over one of `links` that is in
- * use, between the same two nodes, is told by that one. */
-export function drawnWork(tree: StudioTree, drawn: Pick<ReadonlySet<string>, "has">, work: readonly Handed[], links: readonly DrawnLink[]): DrawnWork[] {
-  const shownAt = shownIn(tree, drawn);
+ * use, between the same two nodes, is told by that one: it is in `over`. */
+export function drawnWork(tree: StudioTree, drawn: Pick<ReadonlySet<string>, "has">, work: readonly Handed[], links: readonly DrawnLink[]): { lines: DrawnWork[]; over: ReadonlySet<DrawnLink> } {
+  const shownAt = shownIn(tree, drawn), over = new Set<DrawnLink>();
   const groups = new Map<string, { from: string; to: string; count: number; both: boolean; queued: boolean; ends: [string, string][] }>();
   for (const one of work) {
     const ends = endsOf(shownAt, one.from, one.to);
     if (!ends) continue;
     const { from, to } = ends, queued = one.queued === true;
-    if (!queued && links.some((link) => link.inUse && ((link.from === from && link.to === to) || (link.both && link.from === to && link.to === from)))) continue;
+    const through = queued ? undefined : links.find((link) => carries(link, from, to));
+    if (through) { over.add(through); continue; }
     const back = groups.get(`${to}\n${from}`), group = back ?? groups.get(`${from}\n${to}`);
     if (!group) { groups.set(`${from}\n${to}`, { from, to, count: 1, both: false, queued, ends: [[one.from, one.to]] }); continue; }
     group.count++;
@@ -101,7 +105,7 @@ export function drawnWork(tree: StudioTree, drawn: Pick<ReadonlySet<string>, "ha
     group.ends.push([one.from, one.to]);
     if (back) group.both = true;
   }
-  return [...groups.values()];
+  return { lines: [...groups.values()], over };
 }
 
 /** The links that let this work through: those between the two bots, or else those between the units or people they are

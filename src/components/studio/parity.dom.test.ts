@@ -221,6 +221,19 @@ describe("the work between bots", () => {
     expect(named("Who hands work to whom · 1"), "the list says the same to who does not see the line").toBeDefined();
   });
 
+  it("tells in the list too the work that runs through a link, running or waiting", async () => {
+    state = { ...state, bots: [...state.bots, bot("far", "De outra equipe")] };
+    for (const [going, word] of [["running", "Working"], ["queued", "Queued"]] as const) {
+      live.activity = { ...EMPTY_TEAM_MAP_SNAPSHOT, [going]: [{ sourceBotId: "led", targetBotId: "far", threadId: "far-9" }] };
+      await open();
+      await look("Activity");
+      await click("Who hands work to whom · 1");
+      expect(document.querySelector("[data-studio-handoffs] li")!.textContent).toContain(word);
+      flushSync(() => root.unmount());
+      root = createRoot(container);
+    }
+  });
+
   it("draws the one that waits apart, and none for a bot the person does not see", async () => {
     live.activity = { ...EMPTY_TEAM_MAP_SNAPSHOT, queued: [{ sourceBotId: "led", targetBotId: "rel" }, { sourceBotId: "led", targetBotId: "secret" }] };
     await open();

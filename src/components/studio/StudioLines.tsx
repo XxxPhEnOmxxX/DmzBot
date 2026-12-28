@@ -54,8 +54,8 @@ function curveOf(tree: StudioTree, { from, to }: Pick<DrawnLink, "from" | "to">,
 }
 
 /** What the note of a line says: how many it stands for, and in what state it is where the legend does not tell. */
-function noteOf({ count, inUse, state }: DrawnLink, worded: boolean): string[] {
-  return [...(count > 1 ? [String(count)] : []), ...(inUse ? [t("studio.link.inUse")] : worded && state !== "active" ? [linkWord(state)] : [])];
+function noteOf({ count, inUse, state }: DrawnLink, worded: boolean, working: boolean): string[] {
+  return [...(count > 1 ? [String(count)] : []), ...(inUse ? [t(working ? WORK.running.word : "studio.link.inUse")] : worded && state !== "active" ? [linkWord(state)] : [])];
 }
 
 const LINK_OFF = 0.22, WORK_OFF = 0.34;
@@ -63,13 +63,15 @@ const LINK_OFF = 0.22, WORK_OFF = 0.34;
 /** The lines under the nodes: from each one to its branch, the permissions between them and the work under way. `lit` is what does not
  * fade, everything when null, and `way` the way from the company to the node in focus. The links are read out by StudioLinks, the work by its list.
  * Widths and dashes are written larger the further the level is: the map is scaled by CSS, which `vector-effect` misses. */
-export const StudioLines = memo(function StudioLines({ tree, layout, seen, detail, links, work, focus, lit, way }: {
+export const StudioLines = memo(function StudioLines({ tree, layout, seen, detail, links, work, over, focus, lit, way }: {
   tree: StudioTree;
   layout: StudioLayout;
   seen: Box;
   detail: Detail;
   links: readonly DrawnLink[];
   work: readonly DrawnWork[];
+  /** The links that stand for work running between the same two nodes: they say so. */
+  over: ReadonlySet<DrawnLink>;
   /** The id of the node in focus. */
   focus: string | null;
   lit: ReadonlySet<string> | null;
@@ -87,7 +89,7 @@ export const StudioLines = memo(function StudioLines({ tree, layout, seen, detai
   const drawn = links.map((link) => ({ link, key: `${link.from}\n${link.to}`, faded: focus !== null && !link.inUse && !isOf(link, tree, focus), ...curveOf(tree, link, boxes, LINK_OFF) })).filter(({ bounds }) => touches(bounds, seen));
   const going = work.map((one) => ({ one, key: `${one.from}\n${one.to}`, faded: focus !== null && !isWorkOf(one, tree, focus), ...curveOf(tree, one, boxes, WORK_OFF) })).filter(({ bounds }) => touches(bounds, seen));
   const noted = [
-    ...drawn.map(({ link, key, faded, line }) => ({ key, faded, line, says: noteOf(link, focus !== null && !faded), of: "link", title: link.links.map((one) => linkSentence(tree, one)).join("\n") })),
+    ...drawn.map(({ link, key, faded, line }) => ({ key, faded, line, says: noteOf(link, focus !== null && !faded, over.has(link)), of: "link", title: link.links.map((one) => linkSentence(tree, one)).join("\n") })),
     ...going.map(({ one, key, faded, line }) => ({ key: `work\n${key}`, faded, line, says: [...(one.count > 1 ? [String(one.count)] : []), ...(one.queued ? [t(WORK.queued.word)] : [])], of: "work", title: undefined })),
   ].filter(({ says }) => says.length > 0);
   // Wide enough for the words, by eye: the text is not measured.

@@ -308,6 +308,19 @@ describe("the work under way", () => {
     expect(strokes().map((line) => line.parentElement!.classList.contains("opacity-25"))).toEqual([false, true]);
   });
 
+  it("says its state on the link it runs through, and has a line of its own while it waits", () => {
+    const said = () => [...container.querySelectorAll("[data-studio-link-note]")].map((note) => note.textContent);
+    work = [{ from: "bot:led", to: "bot:fix" }];
+    show("activity");
+    expect([lines(), strokes(), said()]).toEqual([["active"], [], ["Work in progress"]]);
+    show("structure");
+    expect(said(), "out of the activity it is only a permission in use").toEqual(["In use"]);
+    work = [...work, { from: "bot:led", to: "bot:fix", queued: true }];
+    show("activity");
+    expect(said()).toEqual(["Work in progress"]);
+    expect(notes()).toEqual(["Waiting in line"]);
+  });
+
   it("has a legend only for what there is", () => {
     work = [];
     show("activity");
