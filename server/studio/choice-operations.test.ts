@@ -7,7 +7,7 @@ import { personKeyOf } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
 import "../server-line-packs.ts";
-import { createStudioOperations, OWN_UNDO_MS, StudioRefusal } from "./apply.ts";
+import { createStudioOperations, OWN_UNDO_MS, StudioRefusal, type OperationFamily } from "./apply.ts";
 import { createChanges } from "./changes.ts";
 import { choiceFamily, type SkillFacts } from "./choice-operations.ts";
 import type { StudioViewer } from "./structure.ts";
@@ -23,10 +23,13 @@ const viewer = (...permissions: string[]): StudioViewer => ({
 });
 /** Who acts, when it is not the first person, and how long after the change. */
 let actor: string | null, later: number;
+/** What happens between looking at a change and making it, and what each person may do by then. */
+let between: () => void, asNow: (viewer: StudioViewer) => StudioViewer | null;
+const interrupted = (family: OperationFamily): OperationFamily => ({ ...family, rehearse: async (...args) => { const seen = await family.rehearse(...args); between(); return seen; } });
 const make = () => {
   const changes = createChanges(identity.db);
   return createStudioOperations({
-    families: [choiceFamily({
+    families: [interrupted(choiceFamily({
       bots: () => bots as unknown as BotRecord[],
       apps: {
         connected: () => connected(), released: (_bot, app) => !held.has(app), eachPersons: (app) => app === "calendar",
@@ -38,8 +41,8 @@ const make = () => {
         text: (_viewer, _bot, name) => skills[name]?.text || null,
         set: (_viewer, _bot, { name }, blocked) => { saves++; skills[name]!.blocked = blocked; return true; },
       },
-    })],
-    changes, version: () => 1, personId: () => actor ?? bossId, now: () => Date.now() + later,
+    }))],
+    asNow: (who) => asNow(who), changes, version: () => 1, personId: () => actor ?? bossId, now: () => Date.now() + later,
   });
 };
 const refused = async (work: Promise<unknown>) => {
@@ -52,7 +55,7 @@ const yes = async (service: ReturnType<typeof make>, who: StudioViewer, operatio
 const till = () => bots[0]!;
 
 beforeEach(() => {
-  identity = temporaryIdentity(); actor = null; later = 0;
+  identity = temporaryIdentity(); actor = null; later = 0; between = () => {}; asNow = (who) => who;
   bossId = activePerson(identity.db, "admin@x.test", "admin").id;
   bots = [{ id: "till", name: "Caixa", createdBy: "person:other" }];
   unseen = new Set(); editable = new Set(["till"]); held = new Set(); connected = async () => ["gmail", "slack"]; saves = 0;
@@ -99,6 +102,25 @@ describe("undoing what somebody took away", () => {
     someoneElse();
     expect(await refused(service.undo(viewer("bots.manage", "connectors.manage"), change!))).toEqual({ status: 409, code: "not-undoable" });
     expect(skills.notes!.blocked).toBe(true);
+  });
+});
+
+describe("what changes between looking and writing", () => {
+  const meanwhile = (work: () => void) => { between = () => { between = () => {}; work(); }; };
+
+  it("a skill whose text changed after the yes is shown again, and stays off", async () => {
+    const service = make(), who = viewer("bots.manage"), { mark } = await service.preview(who, skill(false));
+    meanwhile(() => { Object.assign(skills.notes!, { text: "# Other", stamp: "two" }); });
+    expect(await refused(service.apply(who, skill(false), mark))).toEqual({ status: 409, code: "changed" });
+    expect([skills.notes!.blocked, saves]).toEqual([true, 0]);
+  });
+
+  it("who may give apps when it is looked at, and not when it is written, does not give one back", async () => {
+    const service = make(), { change } = await service.apply(viewer(), app(true)), left = structuredClone(till());
+    later = OWN_UNDO_MS + 1000;
+    meanwhile(() => { asNow = () => viewer(); });
+    expect(await refused(service.undo(viewer("connectors.manage"), change!))).toEqual({ status: 409, code: "not-undoable" });
+    expect(till()).toEqual(left);
   });
 });
 

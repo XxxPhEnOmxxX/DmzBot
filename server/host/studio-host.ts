@@ -185,6 +185,13 @@ export function createStudioHost({ store, identity, visible, resources, computer
       }),
     ],
     changes: identity.studio.changes, version: host.version, personId,
+    /** Security: what the request came with and the profile still gives: a permission given meanwhile waits for the next. */
+    asNow({ person: key, auth }) {
+      const permissions = identity.people.permissionsOf(key);
+      if (!permissions || auth.kind !== "session" || !auth.principal) return null;
+      const held = auth.principal.permissions, now: RequestAuth = { ...auth, principal: { ...auth.principal, permissions: new Set([...permissions].filter((one) => held.has(one))) } };
+      return { person: key, auth: now, visible: visible(now) };
+    },
   });
   return createStudioRoutes({ studio, operations, language, viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) });
 }
