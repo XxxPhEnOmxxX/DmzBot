@@ -41,7 +41,7 @@ const REFUSED = {
   unreachable: [409, "serverError.demands.unreachable"], "no-person": [400, "serverError.demands.noPerson"], nothing: [409, "serverError.demands.nothing"], bad: [400, "serverError.demands.bad"],
 } as const satisfies Record<DemandRefusal, readonly [number, UserErrorKey]>;
 
-export interface DemandsRouteDeps extends DemandCommands {
+export interface DemandsRouteDeps extends Pick<DemandCommands, "runDemand" | "may"> {
   /** `features.singleLine`: with it off nothing of this is there. */
   on(): boolean;
   /** The key of the active person behind a session. */

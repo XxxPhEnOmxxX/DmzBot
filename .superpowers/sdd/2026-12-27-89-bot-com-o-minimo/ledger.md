@@ -74,3 +74,5 @@ Lido no código para os ajustes, sem executar:
 - **P4:** o recorte por conversa guarda `toolsOff` de propósito até o cache do prompt expirar. A T6 desfaz isso para o que muda no bot, e por isso espera os números da T2.
 
 Nenhum teste nem typecheck rodado: só documentos, por pedido do Chefe.
+
+**Decisões do usuário (2026-12-28, pelo Chefe):** P1, P5, P7, P8 e P9 como recomendadas; prova do Codex autorizada, com o usuário presente. A spec e o plano não têm mais ponto em aberto.
