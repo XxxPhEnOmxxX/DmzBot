@@ -27,7 +27,7 @@ const make = () => {
     families: [choiceFamily({
       bots: () => bots as unknown as BotRecord[],
       apps: {
-        connected: () => connected(), released: (_bot, app) => !held.has(app),
+        connected: () => connected(), released: (_bot, app) => !held.has(app), eachPersons: (app) => app === "calendar",
         // As the store saves it, which gives tools to every app that has a level.
         save: (_viewer, bot, next) => { saves++; const one = bots.find((each) => each.id === bot.id)!; Object.assign(one, next, next.connectorScopes && { connectorScopes: rememberedScopes(one.connectorScopes, next.connectorScopes) }); if (next.connectorScopes) grantScopedApps(one); },
       },
@@ -106,14 +106,25 @@ describe("leaving an app out of a bot", () => {
     expect(till()).toEqual(before);
   });
 
-  it("gives only reading, and says so, when nothing is known of before", async () => {
+  it("gives only reading, in no account until someone picks them, and says so, when nothing is known of before", async () => {
     till().connectorScopes = { apps: {} };
     till().connectorTools = { slack: { tools: "*" } };
     const seen = await make().preview(viewer(), app(false));
     expect(seen.lines.join("\n")).toMatch(/only read/);
-    expect(seen.lines.join("\n")).toMatch(/every connected account/);
+    expect(seen.lines.join("\n")).toMatch(/none of its accounts until someone picks/);
+    expect(seen.lines.join("\n")).not.toMatch(/every connected account/);
     await yes(make(), viewer(), app(false));
-    expect(till()).toMatchObject({ connectorScopes: { apps: { gmail: "read" } }, connectorTools: { slack: { tools: "*" }, gmail: { tools: "*" } } });
+    expect(till()).toMatchObject({ connectorScopes: { apps: { gmail: "read" }, accounts: { gmail: [] } }, connectorTools: { slack: { tools: "*" }, gmail: { tools: "*" } } });
+  });
+
+  it("asks for no account where there is none of the company's to pick, nor in an app it had in all of them", async () => {
+    connected = async () => ["gmail", "calendar"];
+    till().connectorScopes = { apps: {}, off: { gmail: { level: "write" } } };
+    for (const name of ["calendar", "email", "gmail"]) {
+      expect((await make().preview(viewer(), app(false, name))).lines.join("\n"), name).toMatch(/every connected account/);
+      await yes(make(), viewer(), app(false, name));
+    }
+    expect(till().connectorScopes).toEqual({ apps: { calendar: "read", email: "read", gmail: "write" } });
   });
 
   it("changes nothing when repeated", async () => {

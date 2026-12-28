@@ -28,7 +28,7 @@ describe("a limit saved in a shape nobody reads", () => {
     expect(closed({ networkAllow: [] })).toMatchObject({ fields: [], bot: { networkAllow: [] } });
   });
 
-  it.each([["x"], [{ slack: { level: "tudo" } }], [{ slack: { level: "write", accounts: "x" } }], [{ slack: { level: "write", accounts: [] } }], [{ slack: null }]])(
+  it.each([["x"], [{ slack: { level: "tudo" } }], [{ slack: { level: "write", accounts: "x" } }], [{ slack: { level: "write", accounts: [7] } }], [{ slack: null }]])(
     "forgets what a switched-off app had when it reads %j, so it returns as one the bot never had, and keeps the apps that are on", (off) => {
       const on = { apps: { gmail: "read" }, accounts: { gmail: ["ca_1"] } };
       expect(closed({ connectorScopes: { ...on, off } })).toMatchObject({ fields: ["connectorScopes"], bot: { connectorScopes: on } });

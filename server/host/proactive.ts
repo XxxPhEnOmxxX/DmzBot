@@ -104,6 +104,9 @@ export interface ProactiveDeps {
 /** The connected apps one request is made to: the place's, or a person's own. */
 type Installation = { cfg: AppConfig; as?: BrokerAccess };
 
+/** Named for a bot no account was picked for: a read that names none would run in the only one there is. */
+const NO_ACCOUNT = "none";
+
 export function createProactive(deps: ProactiveDeps) {
   const { store, cfg, composio } = deps;
   const readsOver = (at: () => Installation | null) => createConnectedReads({
@@ -123,7 +126,7 @@ export function createProactive(deps: ProactiveDeps) {
       return Object.fromEntries(READ_APPS.flatMap((app) => {
         const active = (services[app]?.accounts ?? []).filter((one) => /^active$/i.test(one.status)).map((one) => one.id);
         const allowed = accountLimit(scopes, app);
-        if (allowed) return [[app, active.find((id) => allowed.includes(id)) ?? allowed[0]!]];
+        if (allowed) return [[app, active.find((id) => allowed.includes(id)) ?? allowed[0] ?? NO_ACCOUNT]];
         return active.length > 1 ? [[app, active[0]!]] : [];
       }));
     },
@@ -131,7 +134,7 @@ export function createProactive(deps: ProactiveDeps) {
       const scopes = botId ? store.bot(botId)?.connectorScopes : undefined;
       return Object.fromEntries(READ_APPS.flatMap((app) => {
         const allowed = accountLimit(scopes, app);
-        return allowed ? [[app, allowed[0]!]] : [];
+        return allowed ? [[app, allowed[0] ?? NO_ACCOUNT]] : [];
       }));
     },
     // Asked again at every request: what was someone's to read may no longer be.

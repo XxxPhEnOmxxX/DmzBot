@@ -10,6 +10,8 @@ import {
   normalizeConnectorScopes,
   toolkitOf,
   widensConnectorScopes,
+  withAppOff,
+  withAppOn,
 } from "./connector-scopes.ts";
 
 describe("toolkitOf", () => {
@@ -171,12 +173,23 @@ describe("grantScopedApps", () => {
 describe("per-account limits", () => {
   const scopes = normalizeConnectorScopes({ apps: { gmail: "write", slack: "read" }, accounts: { gmail: ["ca_work"] } })!;
 
-  it("keeps an account list, and refuses an empty or malformed one", () => {
+  it("keeps an account list, an empty one too, and refuses a malformed one", () => {
     expect(scopes.accounts).toEqual({ gmail: ["ca_work"] });
-    expect(normalizeConnectorScopes({ apps: { gmail: "read" }, accounts: { gmail: [] } })).toBeNull();
+    expect(normalizeConnectorScopes({ apps: { gmail: "read" }, accounts: { gmail: [] } })).toEqual({ apps: { gmail: "read" }, accounts: { gmail: [] } });
     expect(normalizeConnectorScopes({ apps: { gmail: "read" }, accounts: { gmail: ["bad id"] } })).toBeNull();
     expect(normalizeConnectorScopes({ apps: { gmail: "read" }, accounts: ["ca_work"] })).toBeNull();
     expect(normalizeConnectorScopes({ apps: { gmail: "read" }, accounts: {} })).toEqual({ apps: { gmail: "read" } });
+  });
+
+  it("lets nothing through in an app whose accounts nobody picked, and tells the bot so", () => {
+    const none = normalizeConnectorScopes({ apps: { gmail: "read", slack: "read" }, accounts: { gmail: [] } })!;
+    for (const account of [undefined, "ca_work"]) {
+      expect(connectorAccessDecision(none, [{ slug: "GMAIL_FETCH_EMAILS", ...(account ? { account } : {}) }])).toMatchObject({ ok: false, reason: "account" });
+    }
+    expect(describeConnectorScopes(none)).toMatch(/gmail[^.]*nobody has picked/i);
+    expect(describeConnectorScopes(none)).not.toMatch(/account id {2,}/);
+    expect(widensConnectorScopes(none, { ...none, accounts: { gmail: ["ca_work"] } })).toBe(true);
+    expect(withAppOn(withAppOff(none, [], "gmail"), "gmail")).toEqual({ apps: { gmail: "read", slack: "read" }, accounts: { gmail: [] } });
   });
 
   it("drops a limit for an app the bot may not use", () => {
