@@ -463,6 +463,19 @@ it("every link is recorded and told by e-mail, and no code, token, id, phone or 
   } finally { vi.restoreAllMocks(); }
 });
 
+describe("an account of the person's", () => {
+  it("is told to them alone, with the channels it is of", async () => {
+    const { people, channel, linked, lia, bo, refOf, db } = fixture(), at = channel().id, other = channel("Support").id;
+    channel("Far", { space: "two" });
+    await linked(at);
+    const id = people.of(lia).linked[0]!.id;
+    expect(people.accountOf(lia, id)).toEqual({ ref: refOf(LIA), phone: LIA.phone, channels: [at, other] });
+    expect([people.accountOf(bo, id), people.accountOf(lia, "gone")]).toEqual([null, null]);
+    db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(lia);
+    expect(people.accountOf(lia, id)).toBeNull();
+  });
+});
+
 describe("an identity, once the channel is of another account", () => {
   const moved = async () => {
     const f = fixture(), at = f.channel().id, link = await f.linked(at);

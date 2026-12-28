@@ -22,7 +22,7 @@ let handed: unknown[][], woken: string[], audits: unknown[][], returned: string[
 
 const line = (id: string, more: Partial<Message>): Message => ({ id, at: 0, role: "bot", kind: "text", text: id, ...more }) as Message;
 const theirs = (key: string, text: string): Message => line(key, { role: "user", text, sendId: messengerSendId(key), ...(contact ? {} : { sender: { name: "Ana", id: ANA } }) });
-const linked = (bot: string, more: Partial<MessengerLink> = {}): MessengerLink => ({ id: `l-${bot}`, channel: "c", to: { bot }, permissions: ["reply-direct"], strangers: true, mandate: null, mandateBy: null, default: false, ...more });
+const linked = (bot: string, more: Partial<MessengerLink> = {}): MessengerLink => ({ id: `l-${bot}`, channel: "c", to: { bot }, permissions: ["reply-direct"], strangers: true, mandate: null, mandateBy: null, default: false, idleHours: null, ...more });
 const owner = () => db.db.prepare("SELECT owner FROM conversations").get()!.owner;
 const waiting = () => db.db.prepare("SELECT number, sealed FROM inbox WHERE sealed IS NOT NULL ORDER BY number").all().map((row) => (JSON.parse(db.open("incoming", `inbox/${row.number}`, row.sealed as Uint8Array)!.toString("utf8")) as { passed: Record<string, unknown> }).passed);
 function make(from = "sales") {

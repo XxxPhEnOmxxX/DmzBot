@@ -23,6 +23,13 @@ function fixture() {
   return { store, who, at, sealedOf, bytes };
 }
 
+it("says when someone wrote, also when a bot had written to them first", () => {
+  const { store, at } = fixture(), id = at("v", "direct"), last = () => store.db.prepare("SELECT v.last_at AS talk, k.last_at AS who FROM conversations v JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(id);
+  store.db.exec("UPDATE contacts SET last_at = NULL; UPDATE conversations SET last_at = NULL");
+  expect(at("v", "direct")).toBe(id);
+  expect(last()).toEqual({ talk: 5, who: 5 });
+});
+
 describe("a group", () => {
   it("is one, by every id that ever pointed to it, and keeps the id it goes by now", () => {
     const { store, at, sealedOf } = fixture(), id = at("group-old", "group", "Sales");

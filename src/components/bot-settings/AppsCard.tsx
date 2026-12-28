@@ -69,7 +69,7 @@ export function AppsCard({ bot, derived }: { bot: Bot; derived: ReturnType<typeo
     {connectedAppsEnabled && notManaged && apps.phase === "unknown" && <p className="mt-3 text-[12px] text-ink-secondary">{t("botSettings.appsNotManaged")}</p>}
     {connectedAppsEnabled && inventoryReady && (
       <>
-        {!draft && <ConnectorScopesControl name={bot.name} connectedSlugs={connectedSlugs} hidden={withheldApps.map((app) => app.slug)} labels={appLabels} accounts={appAccounts} scopes={bot.connectorScopes} onChange={(connectorScopes) => patch({ connectorScopes })} />}
+        {!draft && <ConnectorScopesControl name={bot.name} connectedSlugs={connectedSlugs} hidden={withheldApps.map((app) => app.slug)} labels={appLabels} accounts={appAccounts} eachPersons={apps.apps.flatMap((app) => (app.eachPersons ? [app.slug] : []))} scopes={bot.connectorScopes} onChange={(connectorScopes) => patch({ connectorScopes })} />}
         <ConnectorToolsGrants bot={bot} patch={patch} slugs={connectedSlugs} shown={releasedSlugs} />
         {withheldApps.length > 0 && (
           <ul data-withheld-apps className="mt-3 divide-y divide-hairline/40 rounded-lg border border-hairline/40">

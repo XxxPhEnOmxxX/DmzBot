@@ -203,7 +203,9 @@ Quem escreve sem vínculo válido é contato: sem conta e sem acesso.
 
 O turno de um contato não tem pessoa. Age com o mandato da ligação, em nome de quem a ligou, e para se essa pessoa perde a permissão (ADR 0021). O texto do contato entra cercado como dado e marca a conversa como leitura de fora (ADR 0022). Só grava nas notas da própria linha. Pedido de aprovação do motor nunca vira pergunta ao contato: o mandato decide. Não há a quem perguntar nessa conversa, então mandato que manda esperar vale como recusa, também quando o servidor desperta o bot ali.
 
-**A conversa de um contato não encerra quando a demanda fecha** (decisão do Chefe, 2026-12-28, por delegação). É conversa, e não evento: o que o contato escreve depois (“e o outro?”) depende do que acabou de ser dito. A origem `contact` vale, nesse ponto, como `person` e `room`. A sessão encerra na transferência, no cancelamento por um operador e no bloqueio ou na remoção do contato. Encerrar por inatividade ainda não existe na linha única; se entrar, é por ela.
+**A conversa de um contato não encerra quando a demanda fecha** (decisão do Chefe, 2026-12-28, por delegação). É conversa, e não evento: o que o contato escreve depois (“e o outro?”) depende do que acabou de ser dito. A origem `contact` vale, nesse ponto, como `person` e `room`. A sessão encerra na transferência, no cancelamento por um operador e no bloqueio ou na remoção do contato, e por falta de mensagem.
+
+**Encerrar por falta de mensagem** (decisão do Chefe de 2026-12-28, por delegação). A regra é da linha única e está na [spec da 82](../../servidor-e-conversas/specs/2026-12-27-chave-de-isolamento-e-operador.md#2-sessões-e-estado-curto-r2-q4-r6-q2). O padrão é 168 horas. A ligação guarda o seu próprio prazo em `idleHours`, de 1 a 8.760 horas, `"never"`, ou nulo para o padrão. Muda-se pelas operações `link_bot` e `change_link`, sem pedir confirmação. A sessão não encerra enquanto houver mensagem do contato por entregar ao bot ou resposta por enviar.
 
 Quando um contato se vincula, a linha antiga continua sendo de contato, e a pessoa passa a falar na linha dela. Nada é copiado.
 

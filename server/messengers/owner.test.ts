@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createBlocks } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
 import type { Incoming } from "./driver.ts";
 import { createIntake, type Received } from "./intake.ts";
@@ -20,7 +21,7 @@ async function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "dmz-owner-")), delivered: Received[] = [], ended = vi.fn(async () => {}), untold = vi.fn(), brought = vi.fn(() => null);
   let store = openMessengers(dir);
   const make = () => createIntake({
-    store, service: () => ({ space: "one" }), personOf: () => null, brought, waitsForYes: () => false, askAgain: () => null, ended, untold, notice() {},
+    store, blocks: createBlocks(store, () => "org/one"), service: () => ({ space: "one" }), personOf: () => null, brought, waitsForYes: () => false, askAgain: () => null, ended, untold, notice() {},
     attends: ({ owner }) => ({ bot: owner ?? "orders", link: "l", by: owner ? "owner" : "default", as: "contact" }), deliver: async (item) => { delivered.push(item); },
   });
   let intake = make(), owners = createOwners(store);
@@ -108,10 +109,10 @@ describe("what a bot finished after it passed the conversation on", () => {
     expect(delivered.at(-1)).toMatchObject({ bot: "billing", messages: [{ passed: { what: "result", by: "orders", text: "The crate weighs 40 kg." } }] });
   });
 
-  it.each(["asked", "admin"])("goes to nobody once they are blocked (%s), and that is said", async (why) => {
+  it.each(["asked", "admin"] as const)("goes to nobody once they are blocked (%s), and that is said", async (why) => {
     const { move, wake, finished, delivered, untold, store } = await fixture();
     move("orders", "shipping", { passed: undefined });
-    store().db.prepare("INSERT INTO blocks (channel, ref, why, at) SELECT channel, ref, ?, ? FROM contacts").run(why, Date.now());
+    createBlocks(store(), () => "org/one").block("c", String(store().db.prepare("SELECT id FROM contacts").get()!.id), why, null);
     finished("The crate weighs 40 kg.");
     await wake();
     expect(delivered).toHaveLength(1);

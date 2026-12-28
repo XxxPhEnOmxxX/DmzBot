@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { BOT_PAUSED_CODE } from "../../shared/bot-limit.ts";
@@ -7,6 +10,7 @@ import { messengerSendId } from "../messenger-lines.ts";
 import type { Received, ReceivedMessage } from "../messengers/intake.ts";
 import type { TakenFile } from "../messengers/media.ts";
 import { personKeyOf } from "../person-key.ts";
+import { createTurnTaint } from "../turn-taint.ts";
 import type { Message } from "../store.ts";
 import { createMessengerPerson, type MessengerPersonDeps } from "./messenger-person.ts";
 
@@ -16,7 +20,7 @@ const item = (messages: ReceivedMessage[], more: Partial<Received> = {}): Receiv
 
 let taken: Map<string, readonly TakenFile[]>, still: boolean, dropped: string[];
 let sends: DirectSendInput[], thread: Message[], events: string[], answer: () => DirectSendReceipt, queued: string[], person: ReturnType<typeof createMessengerPerson>, contact: MessengerPersonDeps["contact"];
-const make = () => createMessengerPerson({
+const deps = (): MessengerPersonDeps => ({
   store: { messagesFor: () => thread, appendMessage: (_thread, line) => { const made = { id: `m${thread.length}`, at: 0, ...line } as Message; thread.push(made); return made; } },
   person: (key) => (key === ANA ? { name: "Ana", email: "ana@acme.test" } : null),
   conversation: (key, bot) => (key === ANA && bot === "bot" ? "main" : null),
@@ -33,6 +37,7 @@ const make = () => createMessengerPerson({
   drop: (_conversation, keys) => { dropped.push(...keys); },
   nameOf: (bot) => (bot === "old" ? "Sales" : null), result: (by, _bot, text) => `{${by}: ${text}}`,
 });
+const make = () => createMessengerPerson(deps());
 const refusal = (status: number, more: object = {}) => () => { throw Object.assign(new Error("no"), { status, ...more }); };
 
 beforeEach(() => {
@@ -86,6 +91,18 @@ describe("what comes from the bot that had the conversation", () => {
     expect(events).toEqual(["send"]);
     await person.deliver(item([message(undefined, { key: LATER, passed: { what: "message", by: "old", text: "x", read: [{ kind: "line" }, { kind: "email" }] } })]));
     expect(events).toEqual(["send", "outside main", "line+email main", "send"]);
+  });
+
+  it("holds back from skills and memory what it had read of another line, and marks nothing it had not", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-messenger-marks-")), taint = createTurnTaint({ file: join(dir, "taint.json") });
+    try {
+      person = createMessengerPerson({ ...deps(), readOutside: (threadId) => taint.markRead(threadId, { kind: "messenger" }), inheritRead: (threadId, sources) => { for (const one of sources) taint.markRead(threadId, one); } });
+      await person.deliver(item([passed({ summary: "They bought a crate." })]));
+      expect(taint.readAcross("main")).toBe(false);
+      taint.markRead("old", { kind: "line" });
+      await person.deliver(item([message(undefined, { key: LATER, passed: { what: "message", by: "old", text: "x", summary: "More.", read: [...taint.readSources("old")] } })]));
+      expect(taint.readAcross("main")).toBe(true);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
   it("keeps the files that the server had put in the message", async () => {

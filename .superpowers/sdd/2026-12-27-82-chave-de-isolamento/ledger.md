@@ -300,6 +300,17 @@ O registro fica na tabela `line_events`, no mesmo arquivo das linhas, então o a
 
 **Achado do e2e:** ao cancelar, parar o turno às vezes encerrava a sessão antes do cancelamento, e o autor se perdia. Quem cancelou agora completa a autoria desse registro.
 
+### Sessão parada (2026-12-28, pedido do Chefe)
+
+`server/host/line-idle.ts` diz quando uma sessão foi usada pela última vez (infinito enquanto algo a segura) e encerra as paradas. O canal de entrada pergunta à mesma função, então a regra é uma só. A decisão está na seção 2 da spec.
+
+- Ruling: a demanda aberta em qualquer sessão da linha segura todas as sessões abertas dela. Se errado: uma sessão ao lado fica aberta por mais tempo.
+- Ruling: a espera do mensageiro é por contato, e não por bot. Se errado: uma resposta de outro bot ao mesmo contato adia o encerramento até sair.
+- Ruling: `held_at` fica na tabela `lines`, porque os acontecimentos têm retenção e podem sumir antes de um prazo de até um ano.
+- `identity.db` passa ao esquema 13 (o 12 é dos grupos, da 96): coluna `idle_hours` em `messenger_links` (nulo é o padrão, 0 é “nunca”).
+- O e2e adianta o relógio do servidor com `server/testing/later-hooks.mjs` e dispara a varredura; nada do servidor muda por causa do teste.
+- Falta a tela do prazo da ligação: anotada na 87.
+
 ### P15: preparação (exec-82a, 2026-12-28)
 
 “Já coberto” é o que tem teste na `main`.
@@ -374,3 +385,9 @@ Pedido pelo Chefe a partir do achado do P15; emenda na spec, item 4.
 - **`handedOn`** na visão da linha: bot e sala, com nome só para quem vê o bot ou a sala; `null` nos outros casos.
 - Ruling: o tempo em que alguém segura a linha, pausada ou assumida, não conta nos prazos do runtime (4 h sem progresso, 24 h na fila). Sem isso, uma linha retida por mais de 4 h perdia a resposta do colega. Usa `away`, que já existia no contrato e ninguém preenchia. Se errado: um pedido fica aberto enquanto a linha estiver retida.
 - Limite: o quadro e as ferramentas do bot (`lines`) não mostram `handedOn`; só a rota do Studio mostra.
+
+### P15: charters de Integrações e de Provedores (exec-82d, 2026-12-28)
+
+- Integrações e serviços: linha do assunto, assunto ocupado, aviso que volta à fila e prazo das conversas paradas. Saiu a frase de que nada no servidor usa `server/messengers/`: `messenger-host.ts` o liga.
+- Provedores e ferramentas: `lines` e `line_act`, o mandato de quem orienta e a revisão do que uma linha ensina. Conferido no código: essa revisão não depende de `features.singleLine` (`isLine` em `server/index.ts` é `teamHost.isSubject`).
+- Só documentos. O que falta da 82 é da exec-82a, que a marca entregue.

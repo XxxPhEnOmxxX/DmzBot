@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 import type { FlowDocument } from "../../shared/event-channel.ts";
+import { DEFAULT_IDLE_HOURS, type IdleHours } from "../../shared/idle-hours.ts";
 import type { RoutineScriptJson } from "../../shared/routines.ts";
 import type { ChannelIgnoredGroup, ChannelIgnoredWhy, ChannelTrailPage, ChannelView } from "../../shared/event-channel-view.ts";
 import type { OnBusy } from "../work-lines/busy-line.ts";
@@ -28,7 +29,6 @@ import { type ChannelRequest, requestRows } from "./request-rows.ts";
 import type { HeaderReader } from "./registry/contract.ts";
 import { graphOf } from "./registry/graph.ts";
 import { channelLists } from "./registry/index.ts";
-import { DEFAULT_IDLE_HOURS } from "./registry/nodes/subject.ts";
 import { insideLimit, subjectLimit } from "./subject-limit.ts";
 import { DEFAULT_DISTRIBUTE, DEFAULT_MAX_WAITING, DEFAULT_PER_MINUTE, DEFAULT_TELL_AFTER_MINUTES } from "./registry/nodes/wake.ts";
 import { findEntry } from "./registry/schema.ts";
@@ -37,7 +37,7 @@ import { createSeal, readSeal, type Seal } from "./seal.ts";
 import { type OpenQuestion, questionRows, type SubjectQuestions } from "./questions.ts";
 import type { Emitted, Signal } from "./signal-contract.ts";
 import { takenType } from "./source-fields.ts";
-import { keeps, type SubjectOwner, type SubjectRules, subjectRows } from "./subjects.ts";
+import { keeps, type SubjectOwner, type SubjectRules, subjectRows, type ConversationUse } from "./subjects.ts";
 import { type TrailLine, trailRows } from "./trail.ts";
 import { userErrorThrown } from "../user-errors.ts";
 
@@ -236,7 +236,7 @@ const present = (runs: readonly { run: string | null }[]): string[] => runs.flat
 const optionOf = (flow: FlowDocument, node: string, option: string): unknown => flow.nodes.find(({ id }) => id === node)?.[option];
 
 function rulesOf(flow: FlowDocument, node: string): SubjectRules {
-  const hours = (optionOf(flow, node, "idleHours") ?? DEFAULT_IDLE_HOURS) as number | "never";
+  const hours = (optionOf(flow, node, "idleHours") ?? DEFAULT_IDLE_HOURS) as IdleHours;
   return { node, idleMs: hours === "never" ? null : hours * HOUR, apart: optionOf(flow, node, "conversation") === "per-event" };
 }
 
@@ -244,7 +244,7 @@ function rulesOf(flow: FlowDocument, node: string): SubjectRules {
  * given to it: when none can, the subject is nobody's again and goes where the flow says. */
 export type SlotAnswers = (channel: Channel, slot: string) => boolean;
 
-export function openEventChannels(dataDir: string, { now = Date.now, authorship, answers = () => true }: { now?: () => number; authorship?: Authorship; answers?: SlotAnswers } = {}): EventChannels {
+export function openEventChannels(dataDir: string, { now = Date.now, authorship, answers = () => true, usedAt }: { now?: () => number; authorship?: Authorship; answers?: SlotAnswers; usedAt?: ConversationUse } = {}): EventChannels {
   const file = openChannelsDb(dataDir), { db, transaction, unhurried } = file;
   let seal: Seal | null = readSeal(dataDir);
   const check = { get: db.prepare("SELECT value FROM meta WHERE key = 'check'"), set: db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('check', ?)") };
@@ -253,7 +253,7 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
   else if (seal?.ref("check") !== expected) seal = null;
 
   const sealed = (): Seal => seal ?? refuse(409, "The key of the event channels is gone. Give each channel a new secret, or put the key's file back and restart.");
-  const channels = channelRows(db), subjects = subjectRows(db, sealed), batches = batchRows(db, sealed), receipts = receiptRows(db), trail = trailRows(db), polls = pollRows(db), asked = requestRows(db), questions = questionRows(db), conversations = conversationRows(db, now), members = memberRows(db), ignored = ignoredRows(db);
+  const channels = channelRows(db), subjects = subjectRows(db, sealed, usedAt), batches = batchRows(db, sealed), receipts = receiptRows(db), trail = trailRows(db), polls = pollRows(db), asked = requestRows(db), questions = questionRows(db), conversations = conversationRows(db, now), members = memberRows(db), ignored = ignoredRows(db);
   if (!seal) db.prepare("UPDATE channels SET state = 'paused', paused_reason = ? WHERE state IN ('on', 'watching')").run(KEY_LOST);
   let unqueued = seal ? batches.unqueued() : [];
 

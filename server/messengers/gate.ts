@@ -3,6 +3,7 @@
 import type { MessengerPermission } from "../../shared/messengers.ts";
 import type { MessengerChannel, MessengerLink, Messengers } from "../identity/messengers.ts";
 import { permissionGaps } from "./abilities.ts";
+import type { Blocks } from "./blocks.ts";
 import type { MessengerDb } from "./db.ts";
 import type { MessengerAbilities } from "./driver.ts";
 
@@ -21,6 +22,7 @@ export type Leave = { ok: true; channel: string; link: MessengerLink | null; med
 
 export interface GateDeps {
   store: Pick<MessengerDb, "db">;
+  blocks: Pick<Blocks, "standing">;
   messengers: { channel(id: string): Pick<MessengerChannel, "id" | "on"> | null; linkFor: Messengers["linkFor"] };
   service(channel: string): { space: string; can: MessengerAbilities };
   /** Who an identity speaks for on the channel now. */
@@ -38,14 +40,9 @@ const PERMISSION: Record<Exclude<Purpose, "to-group">, MessengerPermission> = {
 const answersAfter = (stopped: number, { purpose, bot, answering }: Leaving): boolean =>
   answers(purpose) && typeof answering === "number" && (answering > stopped || (answering === stopped && bot === undefined));
 
-export function createGate({ store: { db }, messengers, service, personOf, accountBefore }: GateDeps) {
+export function createGate({ store: { db }, blocks, messengers, service, personOf, accountBefore }: GateDeps) {
   const no = (why: Kept): Leave => ({ ok: false, why });
-  const placeOf = (conversation: string) => db.prepare("SELECT v.channel, v.kind, v.owner, v.pending, k.ref FROM conversations v LEFT JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
-
-  /** When they asked for no more; null: they did not. The one place that says how far that reaches: this channel. */
-  const stoppedAt = (channel: string, ref: string): number | null =>
-    (db.prepare("SELECT at FROM blocks WHERE channel = ? AND ref = ? AND why = 'asked'").get(channel, ref)?.at as number | undefined) ?? null;
-  const barred = (channel: string, ref: string): boolean => db.prepare("SELECT 1 FROM blocks WHERE channel = ? AND ref = ? AND why = 'admin'").get(channel, ref) !== undefined;
+  const placeOf = (conversation: string) => db.prepare("SELECT v.channel, v.kind, v.owner, v.pending, v.contact, k.ref FROM conversations v LEFT JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
 
   return {
     /** Who the conversation is with, while they are linked. */
@@ -54,17 +51,17 @@ export function createGate({ store: { db }, messengers, service, personOf, accou
       return place && typeof place.ref === "string" ? personOf(String(place.channel), service(String(place.channel)).space, place.ref) : null;
     },
 
-    /** Whether what a connection sent as `id` may go again to who could not read it. Once it is settled its row no longer
-     * says what it answered, so to who asked for no more goes only what left after they did, which was an answer. */
+    /** Whether what a connection sent as `id` may go again to who could not read it. To who asked for no more goes only
+     * what answered them, which they had been given already. */
     mayResend(channel: string, id: string): boolean {
       const [, row] = /^(.+)-\d+$/.exec(id) ?? [];
-      const went = row === undefined ? undefined : db.prepare("SELECT o.person, o.created_at AS at, k.ref FROM outbox o JOIN conversations v ON v.id = o.conversation LEFT JOIN contacts k ON k.id = v.contact WHERE o.id = ? AND v.channel = ?").get(row, channel);
+      const went = row === undefined ? undefined : db.prepare("SELECT o.person, o.purpose, o.answering, o.created_at AS at, v.contact, k.ref FROM outbox o JOIN conversations v ON v.id = o.conversation LEFT JOIN contacts k ON k.id = v.contact WHERE o.id = ? AND v.channel = ?").get(row, channel);
       if (!went || accountBefore(channel, Number(went.at))) return false;
       const ref = went.ref as string | null;
       if (went.person !== null && (ref === null || personOf(channel, service(channel).space, ref) !== went.person)) return false;
       if (ref === null) return true;
-      const stopped = stoppedAt(channel, ref);
-      return !barred(channel, ref) && (stopped === null || Number(went.at) >= stopped);
+      const { asked, admin } = blocks.standing(channel, String(went.contact));
+      return !admin && (asked === null || (answers(went.purpose as Purpose) && went.answering !== null));
     },
 
     mayLeave(leaving: Leaving): Leave {
@@ -86,8 +83,8 @@ export function createGate({ store: { db }, messengers, service, personOf, accou
       if (person !== undefined && (ref === null || personOf(channel.id, space, ref) !== person)) return no("not-linked");
 
       if (ref !== null) {
-        const stopped = stoppedAt(channel.id, ref);
-        if (barred(channel.id, ref) || (stopped !== null && !answersAfter(stopped, leaving))) return no("blocked");
+        const { asked, admin } = blocks.standing(channel.id, String(place.contact));
+        if (admin || (asked !== null && !answersAfter(asked, leaving))) return no("blocked");
       }
       if (direct && bot !== undefined && place.owner !== bot && !(place.owner === null && !answers(purpose))) return no("not-owner");
       return { ok: true, channel: channel.id, link, media: link?.permissions.includes("media") ?? false };
