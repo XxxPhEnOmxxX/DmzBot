@@ -1,5 +1,9 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer } from "../scripts/control-dmz.ts";
+import { SNAPSHOT_REUSE_MS } from "./harness/registry.ts";
 import { openIdentityDb } from "./identity/db.ts";
 import { findPerson } from "./identity/people.ts";
 import { personKeyOf } from "./person-key.ts";
@@ -94,3 +98,22 @@ it("applies independent creation templates through the real isolated HTTP routes
     expect((await api("POST", "/api/bots", { settings: { approvalMode: "ask" } }, 201)).bot.approvalMode).toBe("ask");
   } finally { await fixture.close(); }
 }, 90_000);
+
+it("makes a bot with no model named from the engine status already read, and asks no engine again", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "dmz-new-bot-probes-")), log = join(folder, "probes");
+  const fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_PROBE_LOG: log }, undefined, undefined, undefined, undefined, []);
+  const probes = () => readFileSync(log, "utf8").trim().split("\n").length;
+  const make = async (name: string) => {
+    const response = await fixtureFetch(`${fixture.info.url}/api/bots`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name }) }, fixture.auth!);
+    expect(response.status).toBe(201);
+    return ((await response.json()) as { bot: { modelSelection: { instanceId: string; model: string } } }).bot.modelSelection;
+  };
+  try {
+    const first = await make("First"), before = probes();
+    expect(first).toMatchObject({ instanceId: expect.stringMatching(/./), model: expect.stringMatching(/./) });
+    // Past the few seconds in which any read answers again by itself.
+    await new Promise((resolve) => setTimeout(resolve, SNAPSHOT_REUSE_MS + 1_000));
+    expect(await make("Second")).toEqual(first);
+    expect(probes()).toBe(before);
+  } finally { await fixture.close(); rmSync(folder, { recursive: true, force: true }); }
+}, 120_000);
