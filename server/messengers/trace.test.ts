@@ -56,3 +56,13 @@ it("knows who wrote in the day before the server stopped, however long ago that 
   store.db.prepare("INSERT INTO outbox (id, conversation, purpose, created_at, due_at) VALUES ('o', 'last', 'reply', ?, 1)").run(STOP);
   expect(lately()).toEqual([{ conversation: "last", channel: "c", contact: "k-last", bot: "b" }, { conversation: "early", channel: "c", contact: "k-early", bot: "b" }]);
 });
+
+it("says what became of a line of the web on its way out", () => {
+  const add = store.db.prepare("INSERT INTO outbox (id, conversation, purpose, thread, message, state, why, created_at, due_at) VALUES (?, 'v', 'reply', 't', ?, ?, ?, 1, 1)");
+  add.run("1", "waiting", "waiting", null);
+  add.run("2", "sending", "sending", null);
+  add.run("3", "sent", "sent", null);
+  add.run("4", "failed", "failed", "blocked");
+  const { leftAs } = createTrace(store);
+  expect(["waiting", "sending", "sent", "failed", "other"].map((message) => leftAs("t", message))).toEqual([{ is: "going" }, { is: "going" }, { is: "sent" }, { is: "failed", why: "blocked" }, null]);
+});
