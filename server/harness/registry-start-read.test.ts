@@ -10,6 +10,7 @@ import { removeTempDir } from "../testing/cleanup.ts";
 import { makeFakeDriver, type FakeDriverOptions } from "../testing/fake-driver.ts";
 import { snapshotFrom, STATUS_SAVE_DELAY_MS } from "./engine-status-file.ts";
 import { afterStartupRead } from "../first-engine-read.ts";
+import { enterRequest } from "../request-context.ts";
 import { enginesByUse, ProviderRegistry, SNAPSHOT_DEADLINE_MS, START_READ_STEP_MS } from "./registry.ts";
 
 const AVAILABLE = { state: "available", version: "0.0.0-fake" } as const;
@@ -247,6 +248,18 @@ describe("the start-up read", () => {
 });
 
 describe("the engines' recorded status", () => {
+  it("is kept when a GET is what read the engine, and is not a change that GET makes", async () => {
+    vi.stubEnv("DMZ_GET_WRITES", "throw");
+    const told = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const file = statusFile(), { registry } = await engines({ fake: {} }, { statusFile: file });
+      await new Promise<void>((resolve, reject) => { setImmediate(() => { enterRequest("GET", "/api/bot-defaults"); registry.describe().then(() => { resolve(); }, reject); }); });
+      await new Promise((resolve) => setTimeout(resolve, STATUS_SAVE_DELAY_MS + 200));
+      expect(told.mock.calls).toEqual([]);
+      expect(JSON.parse(readFileSync(file, "utf8")).engines).toMatchObject([{ instanceId: "fake", snapshot: AVAILABLE }]);
+    } finally { vi.unstubAllEnvs(); told.mockRestore(); }
+  });
+
   it("keeps only the fields a snapshot has, and refuses one without a state", () => {
     expect(snapshotFrom({ state: "available", version: null, authenticated: true, account: { email: "a@example.test", token: "x" },
       billing: "subscription", update: { title: "t", message: "m", command: "c" }, warning: { title: "t" }, secret: "x" }))
