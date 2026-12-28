@@ -76,22 +76,22 @@ export function webhooksLine(count: number): string {
 }
 
 /** Starter: the line alone. */
-function BotApiStarter({ className }: { className?: string }) {
+function BotApiStarter({ titled = true, className }: { titled?: boolean; className?: string }) {
   return (
     <div className={cn("rounded-xl bg-card p-4", className)} data-testid="bot-api">
-      <div className="text-[15px] font-medium text-ink">{t("botApi.title")}</div>
+      {titled && <div className="text-[15px] font-medium text-ink">{t("botApi.title")}</div>}
       <div className="mt-0.5 text-[13px] text-ink-secondary" data-testid="bot-api-starter">{t("botApi.starter")}</div>
     </div>
   );
 }
 
 /** The Bot API, the same in the bot panel and in Bot settings: a switch, the key once, the command to paste. */
-export function BotApiCard(props: { bot: Bot; webhooksLink?: boolean; className?: string }) {
+export function BotApiCard(props: { bot: Bot; webhooksLink?: boolean; /** Left out where what holds it already says its name. */ titled?: boolean; className?: string }) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
-  return state.config?.cloudStarter === true ? <BotApiStarter className={props.className} /> : <BotApiSection {...props} />;
+  return state.config?.cloudStarter === true ? <BotApiStarter titled={props.titled} className={props.className} /> : <BotApiSection {...props} />;
 }
 
-function BotApiSection({ bot, webhooksLink = false, className }: { bot: Bot; webhooksLink?: boolean; className?: string }) {
+function BotApiSection({ bot, webhooksLink = false, titled = true, className }: { bot: Bot; webhooksLink?: boolean; titled?: boolean; className?: string }) {
   const state = useStoreSelector((s) => ({ webhooks: s.webhooks, webhooksLoadState: s.webhooksLoadState }), sameFields), dispatch = useStoreDispatch();
   useMinuteTick();
   const [view, setView] = useState<BotApiView | null>(null);
@@ -143,7 +143,7 @@ function BotApiSection({ bot, webhooksLink = false, className }: { bot: Bot; web
     <div className={cn("rounded-xl bg-card p-4", className)} data-testid="bot-api">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <div className="text-[15px] font-medium text-ink">{t("botApi.title")}</div>
+          {titled && <div className="text-[15px] font-medium text-ink">{t("botApi.title")}</div>}
           <div className="mt-0.5 text-[14px] text-ink">{t("botApi.switch")}</div>
           <div className="mt-0.5 text-[13px] text-ink-secondary">{!canManage && view ? t("botApi.notAllowed", { name: bot.name }) : view?.actsAsOwner ? t("botApi.hintAsOwner", { name: bot.name }) : t("botApi.hint", { name: bot.name })}</div>
         </div>
