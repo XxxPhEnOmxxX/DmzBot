@@ -56,3 +56,16 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-bot-que-escreve-pr
 - Para o P5: ligar `createRestored`, com a tela que libera. Sem isso, a marca fica no disco sem efeito.
 - Para a 98: o alcance usa o tipo da conexão. Se a API oficial do WhatsApp for outro tipo, os dois são o mesmo serviço e precisam do mesmo alcance.
 - Não coberto: o telefone é comparado só pelos algarismos. O mesmo número com e sem o nono dígito não é reconhecido.
+
+## P4
+
+- Ruling: a regra é uma coluna da ligação, `messenger_links.start_rule`, em JSON, como o mandato. A revisão que o plano pedia é a do canal, que toda mudança já confere. Regra ilegível: nada inicia.
+- Ruling: uma regra por ligação, para as duas permissões de iniciar, como no plano. A spec pode ser lida como uma por permissão. Automação a contato ainda pede a autorização própria dela (P12).
+- Ruling: `perDay` conta só pessoas de fora. Contar também avisos a usuários calaria um aviso à empresa toda. Padrão de 20: número nosso, sem fonte.
+- Ruling: tirar as duas permissões apaga a regra, e devolvê-las recomeça em “só ordem”. Desfazer traz a regra de volta.
+- Ruling: o portão lê o caminho de `starts`, pela linha da fila. Sem registro, não sai.
+- Ruling: turno de contato não inicia nada, como no plano; a spec o admite no assunto dele. Despertado por uma demanda na conversa do contato, vale como o próprio bot. O P9 decide se amplia.
+- Ruling: turno despertado é sempre “o próprio bot”, mesmo que a demanda seja de uma pessoa ou de uma automação, que vão junto na origem. O envio marcado e já aprovado (“amanhã às 9h”) é do P7, que o cumpre pelo registro do sim, e não pela origem do turno.
+- Limite, para o P6 e o P7: depois de reiniciar o servidor, um trabalho repassado por um **webhook** pode voltar como pedido do autor dele, porque só a rotina é guardada com o trabalho (`turn-actor.ts`). A origem sairia “ordem”. Lido no código, não reproduzido. A contato, o sim da pessoa ainda segura; o aviso a usuário precisa tratar disso antes de ligar a origem.
+- `createStartOrigin` e `permits` não estão ligados a nada. Quem os liga é o P6 e o P7.
+- 29 proteções retiradas uma a uma. Sete sobreviveram à primeira rodada: duas eram redundantes e saíram, e cinco ganharam teste.
