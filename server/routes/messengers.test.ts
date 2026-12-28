@@ -40,7 +40,7 @@ function fixture() {
   const bots: Record<string, { name: string; owner: string | null; own: boolean }> = { quotes: { name: "Quotes", owner: null, own: false }, deliveries: { name: "Deliveries", owner: null, own: false }, "of-lia": { name: "Lia's", owner: lia, own: true } };
   const messengers = createMessengers(db, org.read), hidden = new Set<string>(), linked = new Map<string, string>();
   messengers.judgeWith({ bot: (id) => bots[id] ?? null, ownBotOf: () => null, gaps: (kind) => { const driver = registry.driverOf(kind); return driver && permissionGaps(driver.can); } });
-  const connections = createSupervisor({ store, channels: messengers, driverOf: registry.driverOf, receive: async () => undefined, mayResend: () => false, out: () => undefined, over: () => undefined, accountChanged: () => undefined });
+  const connections = createSupervisor({ store, channels: messengers, driverOf: registry.driverOf, receive: async () => undefined, mayResend: () => false, out: () => undefined, over: () => undefined, accountChanged: () => undefined, bannedSessionEnded: () => undefined });
   closes.push(() => connections.stop());
   const changed = vi.fn();
   const deps: MessengerRouteDeps = {

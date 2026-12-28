@@ -26,12 +26,13 @@ async function fixture({ refs, qrMs, wrong }: { refs?: number; qrMs?: number; wr
   const fake = await startFakeWhatsApp(refs ? { refs } : {});
   clean.push(() => fake.close());
   const driver = createWhatsAppQr({ thread: { file: new URL("../testing/whatsapp-qr-test.worker.ts", import.meta.url), data: { url: fake.url, root: fake.root, ...(qrMs ? { qrMs } : {}), ...(wrong ? { wrong } : {}) } satisfies TestThread } });
-  const states: Record<string, ConnectionState[]> = {}, received: { channel: string; message: Incoming }[] = [], changed = vi.fn(), channels = new Map<string, MessengerRef & { on: boolean }>();
+  const states: Record<string, ConnectionState[]> = {}, received: { channel: string; message: Incoming }[] = [], changed = vi.fn(), wiped = vi.fn(), channels = new Map<string, MessengerRef & { on: boolean }>();
   for (const id of ["one", "two"]) channels.set(id, { id, kind: "whatsapp-qr", settings: {}, on: true });
+  let delay = 0;
   const supervisor = createSupervisor({
     store, channels: { channel: (id) => channels.get(id) ?? null, channels: () => [...channels.values()], mayManage: () => true }, driverOf: () => driver,
-    receive: async (channel, message) => { received.push({ channel, message }); }, mayResend: () => true,
-    changed: (id, state) => { (states[id] ??= []).push(state); }, out: () => {}, over: () => {}, accountChanged: changed,
+    receive: async (channel, message) => { if (delay) await new Promise((done) => { setTimeout(done, delay); }); received.push({ channel, message }); }, mayResend: () => true,
+    changed: (id, state) => { (states[id] ??= []).push(state); }, out: () => {}, over: () => {}, accountChanged: changed, bannedSessionEnded: wiped,
   });
   clean.push(() => supervisor.stop());
   const step = (id = "one") => supervisor.pairingOf(id, "admin"), state = (id = "one") => supervisor.stateOf(id);
@@ -44,7 +45,7 @@ async function fixture({ refs, qrMs, wrong }: { refs?: number; qrMs?: number; wr
     await is({ is: "on" }, id);
   }
   const vault = createVault(store), rows = (id = "one") => (store.db.prepare("SELECT count(*) AS n FROM sessions WHERE channel = ?").get(id) as { n: number }).n;
-  return { dir, store, fake, driver, supervisor, states, received, changed, channels, step, state, shown, is, connect, pair, vault, rows };
+  return { slow: (ms: number) => { delay = ms; }, dir, store, fake, driver, supervisor, states, received, changed, wiped, channels, step, state, shown, is, connect, pair, vault, rows };
 }
 
 describe("the connection to WhatsApp, declared", () => {
@@ -168,6 +169,7 @@ describe("pairing by a code typed on the phone", () => {
     f.fake.refuseCodes();
     await f.connect("one", { phone: OURS.phone });
     expect(await f.shown()).toMatchObject({ show: "qr" });
+    expect(f.vault.secretsOf("one").read("phone"), "gone as soon as it is refused").toBeNull();
     await f.is({ is: "refused", why: "unpaired" });
     expect(f.fake.codesAsked).toHaveLength(1);
     expect(f.vault.secretsOf("one").read("phone")).toBeNull();
@@ -190,7 +192,7 @@ describe("what WhatsApp says when it closes", () => {
   it.each<[string, { tag: string; attrs: Record<string, string>; content: { tag: string; attrs: Record<string, string> }[] }, ConnectionState, boolean]>([
     ["401", ending("401"), { is: "refused", why: "signed-out" }, false],
     ["411", ending("411"), { is: "refused", why: "signed-out" }, false],
-    ["403", ending("403"), { is: "refused", why: "banned" }, true],
+    ["403", ending("403"), { is: "refused", why: "banned" }, false],
     ["440", ending("440", "replaced"), { is: "refused", why: "in-use" }, true],
   ])("%s stops it until someone asks", async (_code, node, state, kept) => {
     const f = await fixture();
@@ -201,7 +203,7 @@ describe("what WhatsApp says when it closes", () => {
     const logins = f.fake.logins.length;
     await new Promise((done) => { setTimeout(done, 1500); });
     expect(f.fake.logins.length).toBe(logins);
-    expect(f.rows() > 0).toBe(kept);
+    await vi.waitFor(() => { expect(f.rows() > 0).toBe(kept); }, WAIT);
   }, 60_000);
 
   it.each(["408", "428", "500", "503"])("%s is a fall, and it comes back with the same session", async (code) => {
@@ -269,6 +271,23 @@ describe("the number of a channel", () => {
     expect(f.supervisor.addressOf("one")).toBe(OTHER.phone);
   }, 90_000);
 
+  it("banned, gives place to another by a new QR code", async () => {
+    const f = await fixture();
+    await f.pair();
+    f.fake.refuseLogins(403);
+    await f.connect();
+    await f.is({ is: "refused", why: "banned" });
+    await vi.waitFor(() => { expect(f.rows()).toBe(0); }, WAIT);
+    expect(f.wiped).toHaveBeenCalledExactlyOnceWith("one");
+    f.fake.refuseLogins(null);
+    await f.connect();
+    expect(await f.shown()).toMatchObject({ show: "qr" });
+    f.fake.scan((await f.shown()).value, OTHER);
+    await f.is({ is: "on" });
+    expect(f.supervisor.addressOf("one")).toBe(OTHER.phone);
+    expect(f.changed).toHaveBeenCalledExactlyOnceWith("one", "admin");
+  }, 90_000);
+
   it("the same again is no change", async () => {
     const f = await fixture();
     await f.pair();
@@ -306,14 +325,16 @@ describe("closed", () => {
 });
 
 describe("what was opened before the session ended", () => {
-  it("is handed over before the session goes", async () => {
+  it.each([["401", "signed-out"], ["403", "banned"]] as const)("is handed over before the session goes, by %s", async (code, why) => {
     const f = await fixture(), ana = f.fake.person("5511900000002", "90000000000002");
     await f.pair();
     await vi.waitFor(() => { expect(f.fake.connected()).toBe(true); }, WAIT);
+    // The core is slow: what was opened is still in the journal when the session ends.
+    f.slow(1000);
     const ids = [await ana.write("um"), await ana.write("dois")];
     await vi.waitFor(() => { expect(f.fake.confirmations).toHaveLength(2); }, WAIT);
-    f.fake.send({ tag: "stream:error", attrs: { code: "401" } });
-    await f.is({ is: "refused", why: "signed-out" });
+    f.fake.send({ tag: "stream:error", attrs: { code } });
+    await f.is({ is: "refused", why });
     expect(f.received.map(({ message }) => message.id)).toEqual(ids);
     expect(f.received[0]!.message).toMatchObject({ conversation: { id: "90000000000001/90000000000002" }, text: "um" });
   }, 60_000);

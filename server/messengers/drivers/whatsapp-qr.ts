@@ -47,7 +47,7 @@ export function createWhatsAppQr({ thread }: Pick<LinkOptions, "thread"> = {}): 
         signal.removeEventListener("abort", abort);
         // Security: at once, so that what the thread has asked for and is not done never is.
         await (last ? link.kill() : link.close());
-        const over = last?.is === "refused" && last.why === "signed-out";
+        const over = last?.is === "refused" && (last.why === "signed-out" || last.why === "banned");
         // The session goes with it, and nobody would send again what was opened.
         if (over && account !== null) await journal.empty();
         known.reject(new Error("This connection is over."));
