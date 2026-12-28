@@ -19,6 +19,8 @@ const UNITS = new Map([["ops", null], ["desk", "ops"], ["tax", null]].map(([id, 
 let identity: ReturnType<typeof temporaryIdentity>, grants: ReturnType<typeof createResourceGrants>;
 let bots: Bot[], unseen: Set<string>, editable: Set<string>, servers: Record<string, unknown>, version: number, apps: () => Promise<string[]>;
 let paused: Set<string>, stopped: string[], saved: string[], bossId: string;
+/** What happens between looking at a change and making it, and what each person may do by then. */
+let between: () => void, asNow: (viewer: StudioViewer) => StudioViewer | null;
 
 const viewer = (...permissions: string[]): StudioViewer => ({
   person: personKeyOf(bossId),
@@ -30,11 +32,12 @@ const other: OperationFamily = {
   operations: { move_bot: { paths: ["screen"], input: { safeParse: (value) => ({ success: true, data: value as { op: string } }) } } },
   rehearse: () => { throw new Error("not reached"); }, run: () => { throw new Error("not reached"); },
 };
+const interrupted = (family: OperationFamily): OperationFamily => ({ ...family, rehearse: async (...args) => { const seen = await family.rehearse(...args); between(); return seen; } });
 const make = () => {
   const bot = (id: string) => bots.find((one) => one.id === id) ?? null;
   const release = createResourceRelease({ grants, mcpServers: () => servers, connectedApps: () => apps(), personApps: () => [], bot, cutTakesEffect: (name) => (name === "notas" ? "next-turn" : "now") });
   return createStudioOperations({
-    families: [resourceFamily({
+    families: [interrupted(resourceFamily({
       release, bots: () => bots, units: () => UNITS, cutTakesEffect: (name) => (name === "notas" ? "next-turn" : "now"),
       saveServers: (_viewer, one, list) => { saved.push(one.id); Object.assign(bot(one.id)!, { mcpServers: list }); },
       pauses: {
@@ -42,8 +45,8 @@ const make = () => {
         manages: (_person, unitId) => unitId === "ops",
         set: (_viewer, { kind, id, paused: on }) => { if (on) paused.add(`${kind}:${id}`); else paused.delete(`${kind}:${id}`); return Promise.resolve().then(() => void stopped.push(id)); },
       },
-    }), other],
-    changes: createChanges(identity.db), version: () => version, personId: () => bossId,
+    })), other],
+    asNow: (viewer) => asNow(viewer), changes: createChanges(identity.db), version: () => version, personId: () => bossId,
   });
 };
 const refused = async (work: Promise<unknown>) => {
@@ -65,7 +68,7 @@ beforeEach(() => {
   grants = createResourceGrants(identity.db);
   grants.readGroupsWith({ botIds: () => bots.map((one) => one.id), lineOf: (id) => unitLine(UNITS as never, bots.find((one) => one.id === id)?.unitId), nameOf: (id) => id });
   servers = { notas: { type: "http", url: "https://notas.example/mcp", enabled: true }, erp: { type: "http", url: "https://erp.example/mcp", enabled: false }, own: { type: "http", url: "https://own.example/mcp", enabled: true, bot: "tax" } };
-  unseen = new Set(); editable = new Set(["till"]); version = 1; apps = async () => ["gmail"]; paused = new Set(); stopped = []; saved = [];
+  unseen = new Set(); editable = new Set(["till"]); version = 1; apps = async () => ["gmail"]; paused = new Set(); stopped = []; saved = []; between = () => {}; asNow = (who) => who;
 });
 afterEach(() => { identity.close(); });
 
@@ -179,6 +182,40 @@ describe("releasing and withdrawing a resource", () => {
     expect(await refused(service.undo(viewer(), change!))).toMatchObject({ status: 403 });
     await service.undo(keeper(), change!);
     expect(targets(mcpResource("notas"))).toEqual([groupTarget("ops")]);
+  });
+});
+
+describe("what changes between looking and writing", () => {
+  const meanwhile = (work: () => void) => { between = () => { between = () => {}; work(); }; };
+
+  it("a release is not given by who lost the permission while the apps were read, nor taken back", async () => {
+    const service = make(), lost = () => { asNow = () => viewer(); }, asked = release("unit:ops", "gmail", "app"), { mark } = await service.preview(keeper(), asked);
+    meanwhile(lost);
+    expect(await refused(service.apply(keeper(), asked, mark))).toMatchObject({ status: 403, code: "denied" });
+    expect([targets(appResource("gmail")), rows()]).toEqual([[], 0]);
+    asNow = (who) => who;
+    const { change } = await service.apply(keeper(), asked, mark), after = targets(appResource("gmail"));
+    apps = async () => { lost(); return ["gmail"]; };
+    expect(await refused(service.undo(keeper(), change!))).toMatchObject({ status: 403, code: "denied" });
+    expect(targets(appResource("gmail"))).toEqual(after);
+  });
+
+  it("a release whose reach changed is shown again, and the grants stay as they were", async () => {
+    const service = make(), asked = release("unit:ops"), { mark } = await service.preview(keeper(), asked);
+    meanwhile(() => { bots.push({ id: "new", name: "Novo", unitId: "ops" }); });
+    const answer = await refused(service.apply(keeper(), asked, mark));
+    expect(answer).toMatchObject({ status: 409, code: "changed" });
+    expect(texts(answer.preview!.gains)).toContain("Novo");
+    expect([targets(mcpResource("notas")), rows()]).toEqual([[], 0]);
+  });
+
+  it("a server put back in a bot after a later choice of its owner is refused", async () => {
+    const service = make();
+    grants.setTargets(mcpResource("notas"), ["all"], "cli");
+    const { change } = await service.apply(viewer(), servers_(true)), count = saved.length;
+    meanwhile(() => { bots[0]!.mcpServers = ["outro"]; });
+    expect(await refused(service.undo(viewer(), change!))).toMatchObject({ status: 409, code: "stale" });
+    expect([bots[0]!.mcpServers, saved.length]).toEqual([["outro"], count]);
   });
 });
 

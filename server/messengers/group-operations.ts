@@ -151,9 +151,13 @@ export function messengerGroupFamily({ groups, connectionView, leave, transactio
       return outcomeOf(done!);
     },
 
-    async run(viewer, operations, record, _via, by) {
+    async run(viewer, operations, { expect, record }, _via, by) {
       const asked = one(operations), views = looked.get(asked) ?? await look(by, asked);
-      transaction(() => record(outcomeOf(perform(viewer, by, asked, views))));
+      transaction(() => {
+        const outcome = outcomeOf(perform(viewer, by, asked, views));
+        expect(outcome);
+        record(outcome);
+      });
       if (asked.op === "refuse_group" || asked.op === "take_out_group") {
         // It is silent there already: one the service keeps in the group is shown as stopped, or refused.
         const left = await leave(asked.group).catch(() => false);

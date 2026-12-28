@@ -9,6 +9,7 @@ import { runControlDmz } from "../control-dmz.ts";
 import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 import { seedFixturePerson } from "../../server/testing/server-fixture.ts";
+import { OPEN_BOT_LIST } from "./ui-nav.ts";
 import { asOwner } from "./ui-owner.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -34,6 +35,7 @@ if (!enabled) console.log("skipping draft visibility UI: set DMZ_UI_E2E=1 to ins
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
     const bots = async () => (await fixtureFetch(`${info.url}/api/bots?messages=0`, {}, asOwner(info)).then(response => response.json())).bots as Array<{ id: string; visibility?: unknown }>;
     const before = await bots();
+    await ui("eval", "--js", OPEN_BOT_LIST);
     await ui("click", "--name", "New or share");
     await ui("click", "--name", "Templates");
     await expect.poll(snapshot, { timeout: 20_000 }).toContain("Add Scout, Researcher");

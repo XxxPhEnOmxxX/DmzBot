@@ -68,7 +68,9 @@ describe("trust controls in the real renderer", () => {
     // The app opens on the Studio: the bot's row opens its chat.
     await expect.poll(() => evaluate(`(() => { document.querySelector('[data-sidebar-bot-row="${bot.id}"]')?.click(); return Boolean(document.querySelector('[data-testid="chat-more"]')); })()`), { timeout: 60_000, interval: 500 }).toBe(true);
     await click("More");
-    await click("Activity");
+    // The map beside the chat has an Activity button too.
+    const [activity] = Object.entries((await ui("snapshot")).refs as Record<string, { name: string; role: string }>).find(([, one]) => one.name === "Activity" && one.role === "menuitem")!;
+    await ui("click", "--ref", `@${activity}`);
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Nothing yet.");
     await runControlDmz(["send", "--bot", bot.id, "--text", "Run the harmless fixture tool.", "--url", info.url], { env: asOwner(info).env });
     await runControlDmz(["wait", "--bot", bot.id, "--timeout", "20", "--url", info.url], { env: asOwner(info).env });

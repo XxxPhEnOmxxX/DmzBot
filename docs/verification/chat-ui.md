@@ -22,8 +22,10 @@ Testing into `.dmz-scratch/verify-tools` (gitignored); later launches reuse
 them. `DMZ_AGENT_BROWSER_PATH` and `AGENT_BROWSER_EXECUTABLE_PATH` take
 precedence when set. The launcher then starts the fixture, pins its language
 to English (`PATCH /api/config`), creates Pepper through the same `new-bot`
-path as [Chat turns](chat-turns.md), mounts the preview, opens it in a headless
-session named `dmz-ui-<port>`, and prints a handle:
+path as [Chat turns](chat-turns.md), mounts the preview, opens it on Pepper's
+conversation (`?chat=<bot id>`, `scripts/testing/preview-place.ts`) in a headless
+session named `dmz-ui-<port>`, and prints a handle. A person with several bots
+starts on the Studio instead: `--studio` opens there.
 
 ```json
 {
