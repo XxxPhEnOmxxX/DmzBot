@@ -310,7 +310,7 @@ Decisão do usuário, trazida pelo Chefe (“Todas recomendações”); condiç�
 - **Agente de fora** não passa autoridade adiante, como antes.
 - **Aviso:** quem responde pelo grupo da demanda, ou do bot; sem grupo, o dono do bot. Não vai à pessoa do bot de recurso, se for outra. Uma vez por demanda, também depois de reinício.
 - **Sessão do líder:** não tem pessoa, então em acesso total os quatro pedidos que passavam agora são recusados. As ferramentas do motor saem na seção seguinte.
-- **Lacuna aberta:** num trabalho repassado a partir de um canal, o bot não consegue abrir demanda, porque aquela conversa não tem linha (`deps.ofThread` nulo em `create`). Ele recebe erro claro (404, “There is no such work here for who asks…”), não silêncio. Não corrigir por ora (Chefe, 2026-12-28).
+- **Lacuna fechada em 2026-12-28:** o trabalho repassado a partir de um canal não era sessão de linha alguma. Ver "Linha do trabalho repassado".
 - **Recusa de automação em turno acordado** avisava o responsável a cada turno, porque turno acordado não tem execução. Corrigido na seção seguinte.
 
 ## Sessão do líder sem as ferramentas do motor (2026-12-28)
@@ -325,3 +325,16 @@ A outra decisão do usuário; com a anterior, condição para ligar `features.si
 - **Medido em servidor real, nos três níveis:** o turno do líder vai sem as seis ferramentas conferidas e só com o servidor `agents`; numa conversa comum, o mesmo bot segue com elas e com o servidor próprio.
 - **Troca de motor, provada de ponta a ponta** (`demands-lead-engine.e2e.test.ts`, 2026-12-28): líder no limite do Claude e Codex de reserva, os dois falsos, com o limite encontrado no turno e já conhecido antes dele. O Codex não recebe nada do grupo; recebe o que uma pessoa escreve ao mesmo bot; e a regra do grupo distribui as duas demandas na conferência seguinte.
 - **Achado da prova:** hoje nenhum turno acordado passa ao motor de reserva. `startTurn` recusa duas vezes: o turno acordado é `cardContinuation` sem `coordination`, e não tem a linha da pessoa que a retomada procura. `assertCut` é a segunda barreira. Contraprova, com as duas recusas tiradas à mão: com `assertCut` o teste passa; sem ele, o Codex recebe o texto da demanda.
+
+## Linha do trabalho repassado (2026-12-28)
+
+Aprovada pelo Chefe, com três condições (memória isolada, visibilidade, contato) e o contrato de `rootLine` para a 99.
+
+- **Contrato:** coluna `root_line` em `sessions`, gravada na escrita que abre a sessão. `sessionsFrom(linha)` devolve `{ thread, line }`, abertas e encerradas, em qualquer profundidade.
+- **Sala, e conversa que já existia ou não tem linha própria:** tabela `handed_into` (linha de origem, conversa, trabalho, se é sala). `sessionsFrom` devolve `{ thread, line: null, work, room? }`, e `work` é o id da execução, porque a conversa da sala tem mais do que esse trabalho. A sala não ganha linha nova.
+- **Duas perguntas separadas** (`conversation-person.ts`): `audienceOf` diz de quem é a memória (a linha nova) e `sourceOf` diz de onde veio o trabalho. Mandato, linha do turno, leitura entre os dois bots e reuso da conversa seguem pela segunda, e por isso não mudaram.
+- **Uma linha fechada por bot e linha de origem**, e não por conversa: antes o bot que ajuda já lembrava do trabalho anterior do mesmo contato, e continua lembrando.
+- **Visibilidade por sessão:** numa linha de item que também tem sessões do próprio bot, quem não lê a origem continua vendo as outras. As notas são um texto só da linha, então pedem ler todas as origens.
+- **Sessão encerrada não é reaproveitada:** o repasse seguinte abre outra, da mesma linha.
+- **Medido:** gravar memória com a ferramenta, em trabalho vindo de contato, é recusado; já era antes desta mudança (mesma prova com a linha nova desligada).
+- **Contraprova:** sem as linhas novas, os casos de item, contato e despertar do e2e falham.
