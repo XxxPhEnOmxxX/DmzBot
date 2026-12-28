@@ -345,3 +345,13 @@ Igual nos dois servidores, com Versoes → Revisora (mesmo setor) e Conciliador 
 - **Visual:** com o mapa inteiro à vista, a linha entre dois cartões vizinhos fica quase toda atrás do botão "⋯"; no nível 3 lê-se bem.
 
 Continua aberta só a linha 5 (coordenação no desfazer), que vem pela `main`.
+
+### Curva fora do "⋯" e legenda das duas linhas (28/12)
+
+- **Causa:** no nível 2 o cartão é baixo e o "⋯" dele, e o do vizinho de baixo, passam da borda onde a linha chegava; o afastamento da curva era em unidades do mapa e encolhia de longe. Geometria em `src/lib/studio/curves.ts`, afastamento em pixels da tela, chegada na faixa livre da borda; vale para ligação e repasse.
+- **Prova:** `curves.test.ts` mede a distância a cada botão nos níveis 2 a 4, dos dois lados, LTR e RTL, com e sem botão de abrir (13 falhas antes). Visto no Chrome pela prévia, com os botões forçados à vista, nos zooms 0,56, 0,6, 0,7 e 0,95. Linha de lado a lado do mapa ainda pode cruzar o botão de um nó no caminho.
+- **Legenda da Atividade:** entra "Ligação em uso", com o traço dela.
+
+### Sobra: o motivo do repasse não chega à tela
+
+`liveEdges` (`server/runtime-coordinator.ts`) não manda o motivo em `/api/team-map`; o Studio e o mapa antigo preveem mostrá-lo. Mandar ao mapa texto escrito pelo bot é decisão à parte (Chefe). Sem motivo, a lista não deixa espaço nem rótulo vazio (`parity.dom`).

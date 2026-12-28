@@ -251,6 +251,16 @@ describe("the work between bots", () => {
     expect(why!.closest("[title]")?.getAttribute("title"), "and is whole on hover").toContain("Conferir o saldo de dezembro");
   });
 
+  it("leaves no room for a reason that did not come", async () => {
+    live.activity = { ...EMPTY_TEAM_MAP_SNAPSHOT, queued: [{ sourceBotId: "led", targetBotId: "rel" }] };
+    await open();
+    await look("Activity");
+    await click("Who hands work to whom · 1");
+    const row = document.querySelector<HTMLElement>("[data-studio-handoffs] li button")!;
+    expect([...row.children].map(({ textContent }) => textContent)).toEqual(["ConciliadorVersões", "Queued"]);
+    expect(row.hasAttribute("title")).toBe(false);
+  });
+
   it("says nothing of it where there is none", async () => {
     await open();
     await look("Activity");

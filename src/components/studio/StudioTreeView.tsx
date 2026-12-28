@@ -211,7 +211,7 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
     onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) pointAt(event.target); }}>
     <div {...keyboard.props} className="size-full"><div {...dragging} onContextMenu={onContextMenu} className={cn("size-full", drag && "cursor-grabbing [&_*]:cursor-grabbing!")}><StudioCanvas camera={camera} layout={layout} kept={keyboard.stop} onBackgroundClick={onBackgroundClick}>
     {(keys) => <>
-      <Ground tree={whole} layout={layout} keys={keys} detail={detail} links={links} work={working} over={over} focus={looked?.id ?? null} lit={lit} way={way} />
+      <Ground tree={whole} shown={tree} layout={layout} keys={keys} detail={detail} links={links} work={working} over={over} focus={looked?.id ?? null} lit={lit} way={way} />
       <Life camera={camera} layout={layout} tree={tree} keys={keys} detail={detail} bots={bots} happenings={happenings}>
         {(balloons, turn) => keys.map((key) => {
           const node = tree.nodes.get(key)!, item = node.kind === ITEM ? items.get(node.id) : undefined;

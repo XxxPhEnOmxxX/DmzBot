@@ -69,7 +69,7 @@ function happen() {
 }
 
 /** The first link in force carries work; the rest goes on with none, inside a unit and between two. */
-const WORK: readonly Handed[] = [...view.links.filter(({ state }) => state === "active").slice(0, 1), { from: "bot:b0", to: "bot:b3" }, { from: "bot:b1", to: "bot:b2", queued: true }, { from: "bot:b4", to: "bot:b1", queued: true }];
+const WORK: readonly Handed[] = [...view.links.filter(({ state }) => state === "active").slice(0, 1), { from: "bot:b0", to: "bot:b3" }, { from: "bot:b0", to: "bot:b12" }, { from: "bot:b2", to: "bot:b5" }, { from: "bot:b1", to: "bot:b2", queued: true }, { from: "bot:b4", to: "bot:b1", queued: true }];
 
 function Preview() {
   const camera = useMemo(() => createCamera({ x: 0, y: 0, scale: Number(params.get("scale")) || 1 }), []);
