@@ -102,3 +102,10 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md
 | configuração MCP e ganchos da própria pessoa no Claude (`mcpFromUserConfig`) | nenhuma do servidor | não montar em grupo; conferir se a sessão mantida aberta não traz a de outro turno |
 
 A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de outra conversa não pode estar nela.
+
+### Respostas do Chefe (2026-12-28)
+
+- **Pendente do usuário:** se o turno da pessoa vinculada também fica confinado em grupo (recomendado), ou se ela pode usar comandos e arquivos com o sim a cada um, como diz a seção 5 da spec. Até lá: confinar todo turno de grupo, que é a base das duas; não emendar a seção 5; não dar por definitivo o texto que oferece a conversa direta.
+- Aceito: motores sem confinamento e o dweb ficam fora de grupos. A rota diz quais motores podem e por quê; a tela é a T21 da 87.
+- Aceito: em “só agir”, o servidor faz a chamada ao MCP próprio e o bot recebe só “feito”. Exige teste de que o resultado não chega ao motor.
+- **Antes de ligar:** a tabela de caminhos precisa de prova rodada em cada motor, e não só de leitura.
