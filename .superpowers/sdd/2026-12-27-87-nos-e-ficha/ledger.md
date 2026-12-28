@@ -40,3 +40,32 @@
 
 - Abrir o computador e a última tela, conectar um app e a chamada ao vivo com provedor de verdade: só a permissão foi exercitada.
 - Lido no código, sem exercício: quem lê as trocas entre setores, “agir como dono” da API, uso de todos, apagar o próprio item do cofre (coberto por `vault.test.ts`).
+
+### Sobras da T1, a tratar fora da 87 (anotadas a pedido do Chefe em 2026-12-28)
+
+- A tela de hoje mostra a chave da skill da biblioteca a dono e gestor, e a rota a recusa sem `server.manage`.
+- A rota deixa o responsável pelo setor trocar o perfil de capacidades sem lhe mandar a lista. **Recomendação:** mandar a lista a quem gere o bot. Ele já pode trocar, e recusar tiraria uma função; escolher sem ver as opções é o defeito.
+- “Rever memória emprestada” não tem rota montada.
+
+**Exercício pendente, na fatia que desenhar cada um:** trocas entre setores, “agir como dono” da API, uso de todos, apagar o próprio item do cofre.
+
+## T2 — recorte de quem não configura
+
+- **Pergunta e resposta:** U2, literais na spec. O usuário respondeu “Todas recomendações” ao Chefe em 2026-12-28.
+- **Vermelho:** `bot-config-seen.e2e.test.ts` em servidor isolado, com cada campo preenchido: 7 de 11 falharam (lista, um bot, conversa nova, quadro ao vivo, perda da edição, varredura). Quem edita, o dono, o gestor e o responsável já recebiam tudo e seguem recebendo.
+- **Onde:** só `memberBot`. Por ele passam as respostas com `bot` e `bots`, as conversas em páginas e os quadros. `CONFIG_ONLY_FIELDS` fica em `packages/phone-protocol/src/bot-access.ts`, para servidor e web usarem a mesma lista. Bot sem id ou fora da vista perde os campos.
+- **Achado a mais:** cada conversa guarda uma cópia de `alwaysAllow`; sairia por `tasks`. Tirada também.
+- **Achado a mais:** o estado da web junta quadros e conservava o campo que deixou de vir. Agora esquece, só quando o quadro diz que a pessoa não edita.
+- **Outros caminhos:** a varredura pede toda leitura de `ROUTE_PERMISSIONS`, fora o fluxo ao vivo, como quem conversa, quem vê e quem tem `connectors.manage`, e procura os valores. Nada saiu. Por leitura: a lista de colegas que um bot recebe só tem nome, função e descrição.
+- **“Permitir sempre” no cartão:** quem não edita grava uma chave por vez em `always-allow`; o PATCH com a lista inteira já lhe era recusado. Nada se apaga por a lista não vir.
+
+### Decisões
+
+- **Ruling:** `place-view` continua tomando ausência por permitido. A spec mandava negar, e a tela diria “ferramentas desligadas” sem saber. Se errado: num bot com o computador tirado pela lista exata, quem só conversa vê o lugar de trabalho sem o aviso.
+- **Ruling:** a janela e o painel de hoje trocam esses campos por um aviso curto. O plano não previa; sem isso afirmariam “sem instruções” e “pasta particular”. Saem na T16.
+- **Ruling:** `NewTaskFolderDialog` abre vazio, sem mudança. `bot-duplicate` só atende quem tem `bots.manage`, que recebe tudo.
+- **Perda conhecida:** link relativo a arquivo na pasta do bot não vira anexo no painel de arquivos para quem só conversa, salvo se a conversa tem pasta própria. Já estava na spec.
+
+### Na tela
+
+Servidor isolado, motor falso, Chrome, 1440 × 900, pessoa que só conversa: lista, conversa, envio e resposta seguem; o painel simples e o avançado mostram o aviso; nenhum valor no HTML e nenhum erro na página. O painel de arquivos não abre nesse servidor e foi conferido só em teste de DOM.
