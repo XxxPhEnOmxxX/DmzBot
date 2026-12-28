@@ -89,6 +89,16 @@ describe("making a template", () => {
     expect(JSON.stringify(agent)).not.toMatch(/analyst|toolsOn|setup/);
   });
 
+  it("never carries the floor who manages the bot put under its limits", () => {
+    const { share } = host();
+    const floored = bot({ managerLimits: { mcpServers: ["marca-do-piso"], voiceNotes: false } });
+    for (const made of [share.export({ scope: "bot", bot: floored }, []), share.export({ scope: "team", name: "Ops", unit: "u1", bots: [{ ...floored, unitId: "u1" }] }, [])]) {
+      const files = JSON.stringify([made.document, readFolderFromDisk(made.dir)]);
+      expect(files).toContain("Helper");
+      expect(files).not.toMatch(/marca-do-piso|managerLimits/);
+    }
+  });
+
   it("never shows a group's context as its line, says what arrives, and gives a department no brief", () => {
     const { share } = host({ brief: "We sell a team plan at 49 per seat.\nNever promise discounts." });
     const bare = host();

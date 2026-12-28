@@ -37,6 +37,10 @@ export function spentUsd(rows: readonly Row[]): number | null {
   return priced.length ? priced.reduce((sum, row) => sum + row.costUsd!, 0) : null;
 }
 
+/** A turn of a bot: not a job of the helper model, nor the call that writes a session's short state after each turn, which the
+ * ledger books under a thread of its own (server/side-jobs.ts). Both still count in what the case cost. */
+const isTurn = (row: Row): boolean => row.trigger?.kind !== "helper" && !row.threadId?.startsWith("line-state-");
+
 export function rowMetrics(rows: readonly Row[]): Pick<RunResult, "turns" | "steps" | "tokens" | "costUsd" | "starts" | "sections"> {
   const tokens: Tokens = { fresh: 0, written: 0, read: 0, output: 0 };
   const sections: Record<string, number> = {};
@@ -52,7 +56,7 @@ export function rowMetrics(rows: readonly Row[]): Pick<RunResult, "turns" | "ste
     for (const [id, [bytes]] of Object.entries(row.sections ?? {})) sections[id] = Math.max(sections[id] ?? 0, bytes);
   }
   return {
-    turns: rows.filter((row) => row.trigger?.kind !== "helper").length,
+    turns: rows.filter(isTurn).length,
     steps: rows.reduce((sum, row) => sum + number(row.steps), 0),
     tokens,
     costUsd: spentUsd(rows),

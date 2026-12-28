@@ -461,7 +461,7 @@ describe("in groups", () => {
     expect(await connection.leave!(there)).toBe(true);
     await vi.waitFor(() => expect(one.got.at(-1)).toMatchObject({ is: "left", from: { id: "123456789" } }));
     expect(await connection.leave!(there), "again").toBe(true);
-    expect(await connection.send({ conversation: there, id: "m1", reply: true, text: "oi" })).toEqual({ is: "refused", why: "blocked" });
+    expect(await connection.send({ conversation: there, id: "m1", reply: true, text: "oi" })).toEqual({ is: "refused", why: "blocked-by-them" });
     expect((await channel("ch_2").connect(undefined, createTelegram({ fetch: createFakeTelegram({ token: TOKEN }).fetch }))).leave, "as it ships, it is in none").toBeUndefined();
   });
 });

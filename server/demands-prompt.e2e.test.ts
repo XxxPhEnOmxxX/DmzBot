@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
@@ -139,13 +140,22 @@ it("wakes the bot as if it had read outside when the conversation that changed t
   await ok(owner, "PUT", `/api/bots/${bot}/operators`, { operators: [`person:${opKey}`] });
   const marks = join(server.dumpPath, "..", "turn-taint.json");
   const reads = (thread: string) => existsSync(marks) ? (JSON.parse(readFileSync(marks, "utf8")) as { threads: Record<string, { kind: string }[]> }).threads[thread]?.map(({ kind }) => kind) ?? [] : [];
+  const runs = <T>(look: (db: DatabaseSync) => T): T => { const db = new DatabaseSync(join(server.dumpPath, "..", "runtime.db"), { readOnly: true }); try { return look(db); } finally { db.close(); } };
+  const heardIn = (id: string) => runs((db) => db.prepare("SELECT thread_id FROM demand_heard WHERE demand_id = ?").all(id).map((row) => row.thread_id));
+  const naming = (text: string) => runs((db) => db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all().map((row) => String(row.name))
+    .filter((table) => db.prepare(`SELECT * FROM "${table}"`).all().some((row) => Object.values(row).some((value) => String(value).includes(text)))));
   for (const [then, title] of [["stays", "Buy violets"], ["is deleted", "Buy tulips"], ["is started fresh", "Buy daisies"]] as const) {
     const made = (await ok(ana, "POST", "/api/demands", { bot, title, checkAt: Date.now() + 86_400_000 })).demand as DemandRow;
     const thread = (await ok(op, "POST", `/api/bots/${bot}/tasks`, { title: "Beside" })).task.threadId as string;
     const turn = await say(op, thread, `About ${made.id}, ${title}`);
     expect(await turn.demands({ action: "update", id: made.id, need: "the colour", check: "tomorrow" })).toMatchObject({ status: 200 });
     await done();
-    if (then === "is deleted") await ok(op, "DELETE", `/api/bots/${bot}/tasks/${thread}`);
+    if (then === "is deleted") {
+      expect(heardIn(made.id)).toEqual([thread]);
+      await ok(op, "DELETE", `/api/bots/${bot}/tasks/${thread}`);
+      expect(heardIn(made.id), "that there was one stays, and not which").toEqual([""]);
+      expect(naming(thread)).toEqual([]);
+    }
     if (then === "is started fresh") await ok(op, "POST", `/api/bots/${bot}/start-fresh`, { threadId: thread });
     const { version } = await detail(made.id), before = prompts();
     await ok(ana, "POST", `/api/demands/${made.id}/actions`, { action: "update", version, urgent: true });

@@ -175,6 +175,7 @@ export function toolLabel(tool?: string): string {
     app_settings: "approval.tool.appSettings",
     event_flow: "approval.tool.eventFlow",
     line_act: "approval.tool.lineAct",
+    messenger: "approval.tool.messenger",
     workflow_edit: "approval.tool.workflowEdit",
     memory_update: "approval.tool.memoryUpdate",
     memory_log: "approval.tool.memoryLog",
