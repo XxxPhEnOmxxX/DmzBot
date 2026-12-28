@@ -521,6 +521,12 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
         for (const demand of demands.openIn(thread)) { const patch = close(demand, "server", event); if (!("refused" in patch)) change(demand, patch, "closed"); }
       });
     },
+    /** Before these conversations are deleted. Throws when it cannot: they are not deleted then. */
+    forgetThreads(threads: readonly string[]): void {
+      let gone = 0;
+      for (const thread of threads) { answered.delete(thread); gone += demands.forgetThread(thread); }
+      if (gone > 0) up?.forgotten();
+    },
     threadGone(thread: string): void { answered.delete(thread); attempt("forget", () => { if (demands.forgetThread(thread) > 0) up?.forgotten(); }); },
     botGone(botId: string): void { attempt("forget", () => { if (demands.forgetBot(botId) > 0) up?.forgotten(); }); },
   };

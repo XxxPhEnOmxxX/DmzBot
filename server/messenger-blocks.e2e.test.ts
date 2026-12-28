@@ -140,8 +140,8 @@ describe("whoever is not to be written to", () => {
       expect(names.filter((name) => name.endsWith("quote.txt"))).toEqual([]);
       for (const key of [line, ...threads]) expect(names.filter((name) => name.includes(key)), key).toEqual([]);
     }, WAIT);
-    // Those two do not overwrite what is deleted, and runtime.db keeps the record of each turn's work for a time.
-    await vi.waitFor(() => { expect(holding(dataDir, ["LIA-SECRET", "Name of lia", "made for lia"]).filter((name) => !/^(?:messages|runtime)\.db/.test(name))).toEqual([]); }, WAIT);
+    // messages.db does not overwrite what is deleted.
+    await vi.waitFor(() => { expect(holding(dataDir, ["LIA-SECRET", "Name of lia", "made for lia"]).filter((name) => !/^messages\.db/.test(name))).toEqual([]); }, WAIT);
     const db = new DatabaseSync(join(dataDir, "messengers.db"), { readOnly: true });
     try { expect(db.prepare("SELECT count(*) AS n FROM conversations").get()!.n).toBe(1); } finally { db.close(); }
     writes("lia", "plum price still blocked");
