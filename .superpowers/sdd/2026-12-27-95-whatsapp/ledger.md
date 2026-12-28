@@ -12,7 +12,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 | P3 | feito nesta branch, antes do P1: testes vermelhos antes; doze proteções retiradas, todas pegas (uma só depois de o teste ganhar a virada do dia) |
 | P4 | feito nesta branch: vermelho antes; 23 proteções retiradas uma a uma, todas pegas (duas só depois de o teste melhorar: telefone apagado na recusa do código e nada gravado antes de parear) |
 | P5a, receber | feito nesta branch: testes vermelhos antes; 17 proteções retiradas uma a uma, todas pegas |
-| P5b, contato por telefone por dia | conexão e recusa de vínculo feitas, 7 proteções retiradas e pegas; falta a junção no núcleo, que espera a versão 7 do `messengers.db` na main (a 8 é desta mudança) |
+| P5b, contato por telefone por dia | feito nesta branch, com a versão 8 do `messengers.db`; 21 proteções retiradas uma a uma, todas pegas |
 | P6 em diante | a fazer |
 
 ## Decisões e riscos
@@ -92,3 +92,8 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 - Ruling (P5b): apagar ou editar depois da meia-noite uma mensagem de antes, por quem só tem telefone, cai na conversa do novo dia e não altera a anterior. Custo se errado: a edição tardia de um desconhecido não chega.
 - Ruling (P5b): o “pare” continua valendo pelo telefone (97), também para quem herda o número. É o lado fechado, e “volte” o desfaz.
 - Para o P6: não enviar a uma conversa só de telefone cujo dia já passou, porque o número pode ser de outra pessoa.
+- Ruling (P5b): a junção vem com a primeira mensagem que traz o identificador e `aliases`. Contato, dono, pergunta aberta, recados, contagem do que o bot iniciou e bloqueio do administrador passam ao estável, numa transação só. A conversa do dia continua, agora do contato estável; as mensagens dela não mudam de lugar, para que uma entrega repetida seja reconhecida.
+- Ruling (P5b): só se junta quem o serviço não havia identificado (`passing`). Sem isso, um alias tomaria um contato conhecido.
+- Ruling (P5b): se o telefone voltar a escrever sem identificador no mesmo dia, é de novo um desconhecido, e se junta na próxima vez. O contrário faria o telefone falar pela pessoa vinculada.
+- Ruling (P5b): a linha do bot fica com a referência com que nasceu, e a busca passa pelas antigas (`contact_refs`). Assim não há escrita em dois bancos que uma queda possa partir. Custo se errado: a linha mostra a referência antiga a quem a ler sem `contact-refs.ts`.
+- Sem teste próprio: `barred`, em `host/messenger-host.ts`, ao olhar o bloqueio por uma referência antiga. A busca que ele usa (`contactBy`) tem teste.
