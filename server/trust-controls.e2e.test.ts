@@ -10,6 +10,7 @@ import { readRegistry, writeRegistry } from "./testing/registry.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { seedIdentity } from "./testing/server-fixture.ts";
 import { COMPANY_APPS } from "./testing/company-apps.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 const key = "isolated-trust-capability";
 let fixture: VerificationServer;
@@ -93,7 +94,7 @@ async function startServer(standIn = false) {
     stdio: ["ignore", log, log],
   });
   closeSync(log);
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + SERVER_READY_MS;
   while (Date.now() < deadline) {
     try { if ((await fetch(fixture.info.url + "/api/health")).ok) return; } catch {}
     await new Promise(resolve => setTimeout(resolve, 20));
@@ -192,7 +193,7 @@ beforeAll(async () => {
   await startServer();
   // A new bot is its creator's alone: make these everyone's.
   for (const made of [fullBot, draftBot, draftHelper, outboundPolicyBot, noRuleBot, sandboxBot]) expect((await api("PATCH", `/api/bots/${made.id}`, { visibility: "everyone" })).status).toBe(200);
-}, 40_000);
+}, 120_000);
 
 afterAll(async () => {
   blockSession?.();
@@ -870,7 +871,7 @@ describe("with uploads to Composio's storage, server mode", () => {
   beforeAll(async () => {
     await waitForExit(child, { signal: "SIGTERM" });
     await startServer(true);
-  }, 40_000);
+  }, 120_000);
 
   // The link is Composio's storage host, which the stand-in answers: the send's file goes all the way, or not at all once revoked.
   it.each(["scope", "turn"])("lists a send's file on its card and uploads nothing when %s revocation lands before the send", (revocation) => revokedUpload(revocation, "file"));

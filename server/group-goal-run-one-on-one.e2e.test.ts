@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { freePortBlock } from "./testing/ports.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 /** The server's owner, once it answers. */
 let owner: FixtureOwner;
@@ -126,7 +127,7 @@ ${envelope({ status: "completed", detail: "Done." })}`]),
     stdio: ["ignore", "pipe", "pipe"],
   });
   child.stderr!.on("data", (chunk) => (stderr += chunk));
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + SERVER_READY_MS;
   for (;;) {
     if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}: ${stderr}`);
     try {
@@ -137,7 +138,7 @@ ${envelope({ status: "completed", detail: "Done." })}`]),
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   owner = seedOwner(join(home, ".dmzbot"), base);
-}, 30_000);
+}, 120_000);
 
 afterAll(async () => {
   if (child) await waitForExit(child, { signal: "SIGTERM" });

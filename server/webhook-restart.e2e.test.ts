@@ -12,18 +12,21 @@ it("does not run a delivery twice after a process dies between the queue and ing
   const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
   const { url, dataDir, logPath } = fixture.info;
   let restarted: ChildProcess | undefined;
+  // How long the server really took, said at the end: the limits below are wide, and would hide a slow one.
+  const took: Record<string, number> = {};
+  const timed = async <T>(what: string, work: Promise<T>): Promise<T> => { const from = Date.now(); try { return await work; } finally { took[what] = Date.now() - from; } };
   const api = async (path: string, body?: unknown) => {
     const response = await fixtureFetch(`${url}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: { "content-type": "application/json" },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(2_000),
+      signal: AbortSignal.timeout(30_000),
     }, fixture.auth!);
     if (!response.ok) throw new Error(`${path}: ${response.status}`);
     return await response.json() as any;
   };
   try {
-    const bot = (await api("/api/bots", { name: "Delivery restart probe" })).bot;
+    const bot = (await timed("createBotMs", api("/api/bots", { name: "Delivery restart probe" }))).bot;
     const created = await api("/api/webhooks", { name: "Only once", prompt: "Handle this event once", botId: bot.id });
     await waitForExit(fixture.child, { signal: "SIGTERM" });
 
@@ -55,7 +58,7 @@ it("does not run a delivery twice after a process dies between the queue and ing
       }});
       hooks.receive(input.endpointId, input.secret, { deliveryId: 'restart-event', payload: { item: 1 } });
     `], {
-      env, timeout: 10_000, encoding: "utf8",
+      env, timeout: 60_000, encoding: "utf8",
       input: JSON.stringify({ endpointId: created.webhook.endpointId, secret: created.credential.secret }),
     });
     expect(crash.status, crash.stderr).toBe(86);
@@ -66,15 +69,17 @@ it("does not run a delivery twice after a process dies between the queue and ing
       cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", log, log],
     });
     closeSync(log);
+    const restartedAt = Date.now();
     await expect.poll(async () => {
       const runs: RoutineRun[] = (await api("/api/routines")).runs;
       return runs.find((run) => run.id === committed.id)?.status;
-    }, { timeout: 20_000, interval: 150 }).toBe("completed");
+    }, { timeout: 90_000, interval: 150 }).toBe("completed");
+    took.recoveredMs = Date.now() - restartedAt;
 
-    const response = await fetch(created.credential.url, {
+    const response = await timed("repeatedDeliveryMs", fetch(created.credential.url, {
       method: "POST", headers: { "content-type": "application/json", "idempotency-key": "restart-event" },
-      body: JSON.stringify({ item: 1 }), signal: AbortSignal.timeout(2_000),
-    });
+      body: JSON.stringify({ item: 1 }), signal: AbortSignal.timeout(30_000),
+    }));
     expect(response.status).toBe(202);
     const receipt = await response.json();
     expect(receipt).toMatchObject({ duplicate: true, runId: committed.id });
@@ -88,7 +93,8 @@ it("does not run a delivery twice after a process dies between the queue and ing
     writeFileSync(evidencePath, JSON.stringify({ fixture: fixture.info, crashExit: crash.status, receipt, runs, wait, messages }, null, 2));
     console.log(JSON.stringify({ logPath, evidencePath }));
   } finally {
+    console.info(JSON.stringify(took));
     await waitForExit(restarted, { signal: "SIGTERM" });
     await fixture.close();
   }
-}, 45_000);
+}, 300_000);

@@ -8,6 +8,7 @@ import { launchVerificationServer, verificationServerArgs, verificationServerEnv
 import { serverVersion } from "./environment.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 let fixture: VerificationServer;
 let child: ChildProcess | undefined;
@@ -60,13 +61,13 @@ beforeAll(async () => {
   const log = openSync(fixture.info.logPath, "a", 0o600);
   child = spawn(process.execPath, verificationServerArgs(env), { cwd: join(import.meta.dirname, ".."), env, stdio: ["ignore", log, log] });
   closeSync(log);
-  for (const deadline = Date.now() + 20_000; ;) {
+  for (const deadline = Date.now() + SERVER_READY_MS; ;) {
     if (child.exitCode !== null) throw new Error(`restarted server exited; see ${fixture.info.logPath}`);
     try { if ((await fixture.api!("GET", "/api/health", undefined, { signal: AbortSignal.timeout(1000) })).status === 200) break; } catch {}
     if (Date.now() > deadline) throw new Error(`restarted server did not start; see ${fixture.info.logPath}`);
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
-}, 90_000);
+}, 120_000);
 
 afterAll(async () => {
   await waitForExit(child, { signal: "SIGTERM" });

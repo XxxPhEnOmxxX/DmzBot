@@ -1,6 +1,6 @@
 // Keep-warm forks in a real box, where one can run: Linux with an unprivileged bubblewrap (a Cloud home, the Fly test
 // machine). Elsewhere the suite says so and skips; claude-keepwarm-box.test.ts proves the plan with a stand-in.
-import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,9 +20,12 @@ const SERVER_SCRIPT = 'printf "%s\\n" "$(cat "$1" 2>/dev/null || echo UNREADABLE
 const botServer = (marker: string, secret: string) => ({ command: "/bin/sh", args: ["-c", SERVER_SCRIPT, marker, secret], env: {} });
 
 const detection = detectBox({ env: { ...process.env, DMZ_BOT_BOX: "1" } });
-const available = detection.box === "bwrap" && detection.tools !== null;
+/** A worktree whose node_modules is a link to another checkout's: the box shows this checkout and not the other, so the
+ * fake engine cannot start in there. */
+const linked = lstatSync(join(dirname(FAKE_CLI), "..", "..", "node_modules"), { throwIfNoEntry: false })?.isSymbolicLink() === true;
+const available = detection.box === "bwrap" && detection.tools !== null && !linked;
 
-describe.skipIf(!available)(`keep-warm forks in a real box (${available ? "bubblewrap works here" : `skipped: ${detection.reason}`})`, () => {
+describe.skipIf(!available)(`keep-warm forks in a real box (${available ? "bubblewrap works here" : `skipped: ${linked ? "node_modules is a link to another checkout" : detection.reason}`})`, () => {
   let instance: ProviderInstance | null = null;
   afterEach(async () => {
     await instance?.dispose();

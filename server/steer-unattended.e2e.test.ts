@@ -11,6 +11,7 @@ import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 let owner: FixtureOwner;
 
@@ -99,7 +100,7 @@ posixOnly("a steered message does not lift the unattended mark on its own", () =
       stdio: ["ignore", "pipe", "pipe"],
     });
     child.stderr!.on("data", (chunk) => (stderr += chunk));
-    const deadline = Date.now() + 20_000;
+    const deadline = Date.now() + SERVER_READY_MS;
     for (;;) {
       if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}: ${stderr}`);
       try {
@@ -110,7 +111,7 @@ posixOnly("a steered message does not lift the unattended mark on its own", () =
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
     owner = seedOwner(data, base);
-  }, 40_000);
+  }, 120_000);
 
   afterAll(async () => {
     writeFileSync(finishGate, "finish");

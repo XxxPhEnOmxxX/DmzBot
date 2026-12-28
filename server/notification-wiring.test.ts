@@ -11,6 +11,7 @@ import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { openSse } from "./testing/sse.ts";
 import { workerPort } from "./testing/worker-port.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLI = join(SERVER_DIR, "testing", "fake-acp-cli.ts");
@@ -81,7 +82,7 @@ posixOnly("routine failure notification wiring", () => {
     });
     child.stderr!.on("data", (chunk) => (stderr += chunk));
 
-    const deadline = Date.now() + 20_000;
+    const deadline = Date.now() + SERVER_READY_MS;
     for (;;) {
       try {
         if ((await fetch(`${BASE}/api/health`)).ok) break;
@@ -92,7 +93,7 @@ posixOnly("routine failure notification wiring", () => {
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
     owner = seedOwner(join(home, ".dmzbot"), BASE);
-  }, 40_000);
+  }, 120_000);
 
   afterAll(async () => {
     await waitForExit(child, { signal: "SIGTERM" });

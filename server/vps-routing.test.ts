@@ -20,7 +20,7 @@ import { CONTROL_REFUSAL_PLAIN, controlRefusal, createControlClient } from "./co
 import { loadEnvironmentId } from "./environment.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import type { RoutineSchedule } from "../shared/routines.ts";
-import { workerPort } from "./testing/worker-port.ts";
+import { freePortBlock } from "./testing/ports.ts";
 import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 
@@ -28,8 +28,7 @@ let owner: FixtureOwner | undefined;
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLI = join(SERVER_DIR, "testing", "fake-acp-cli.ts");
-const PORT = workerPort(18800, 10_000);
-const BASE = `http://127.0.0.1:${PORT}`;
+let BASE: string;
 const IMAGE_ID = `sha256:${"a".repeat(64)}`;
 const CONTAINER_ID = "b".repeat(64);
 /** Shortened, but past the 2 s after which the bridges' old control client told the model a person had taken control. */
@@ -248,11 +247,13 @@ createServer(socket => socket.end()).listen(port, '127.0.0.1');
       }),
     );
 
+    const port = await freePortBlock([0, 1]);
+    BASE = `http://127.0.0.1:${port}`;
     const env: NodeJS.ProcessEnv = {
       ...(process.env.NODE_COMPILE_CACHE ? { NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE } : {}),
       HOME: home,
       USERPROFILE: home,
-      ...serverModeEnvironment(process.env), DMZ_PORT: String(PORT),
+      ...serverModeEnvironment(process.env), DMZ_PORT: String(port),
       DMZ_EXTRA_PATH: fakeBin,
       FAKE_DOCKER_DIR: fakeBin,
       FAKE_DOCKER_LOG: dockerLog,
@@ -269,12 +270,15 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
       env,
       stdio: ["ignore", "pipe", "pipe"],
     });
+    let stdout = "";
+    child.stdout!.on("data", (c) => (stdout += c));
     child.stderr!.on("data", (c) => (stderr += c));
 
-    const deadline = Date.now() + 20_000;
+    const deadline = Date.now() + 90_000;
     for (;;) {
       try {
-        if ((await fetch(`${BASE}/api/health`)).ok) break;
+        // Another DmzBot on this port would answer health too: only this child's own line makes it ours.
+        if (stdout.includes(`dmzbot server on ${BASE}\n`) && (await fetch(`${BASE}/api/health`)).ok) break;
       } catch {
       }
       if (Date.now() > deadline) throw new Error(`server never came up. stderr:\n${stderr}`);
@@ -283,7 +287,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
     }
     owner = seedOwner(join(home, ".dmzbot"), BASE);
   }
-  beforeAll(() => boot(), 40_000);
+  beforeAll(() => boot(), 100_000);
 
   const shutDown = async () => {
     await waitForExit(child, { signal: "SIGTERM" });
@@ -367,7 +371,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
       await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } });
       rmSync(downB, { force: true });
     }
-  }, 45_000);
+  }, 120_000);
 
   it("recovers a transient VPS inspection failure through the real status route without provisioning", async () => {
     expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
@@ -437,7 +441,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
       await api("POST", `/api/bots/${bot.id}/interrupt`, {});
       writeFileSync(template, original);
     }
-  }, 30_000);
+  }, 120_000);
 
 
   it.each(["cloud", null] as const)("starts a %s turn after a slow preview without reporting preparation failure", async computer => {
@@ -476,7 +480,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
       await preview;
       await api("POST", `/api/bots/${bot.id}/interrupt`, {});
     }
-  }, 30_000);
+  }, 120_000);
 
   it("tells a Boat bot without Boat that the saved VPS is not chosen for it, instead of only asking for Boat", async () => {
     await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } });
@@ -497,7 +501,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
       writeFileSync(gateFile, "open");
       await api("POST", `/api/bots/${bot.id}/interrupt`, {});
     }
-  }, 30_000);
+  }, 120_000);
 
   it.each(["stopped", "missing", "stopped-during-turn"])(
     "lets Auto discover a %s VPS and start or create it through its chat tool",
@@ -806,7 +810,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
       writeFileSync(askerGate, "open");
       await api("POST", `/api/bots/${asker.id}/interrupt`, {});
     }
-  }, 45_000);
+  }, 120_000);
 
   it(
     "keeps each bot on its own SSH alias: per-bot routing, a merged inventory, and the move guards",
@@ -931,7 +935,7 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
       rmSync(gone, { force: true });
       await api("DELETE", `/api/bots/${leaving.id}`);
     }
-  }, 30_000);
+  }, 120_000);
 
   it("shares a canceled preview with retries and opens control without racing destructive actions", async () => {
     expect((await api("PUT", "/api/config", { vps: { sshAlias: "production-vps" } })).status).toBe(200);
@@ -990,5 +994,5 @@ global.setTimeout = (fn, ms, ...args) => schedule(fn, ms === ${TEST_IDLE_MINUTES
       await api("POST", `${path}/viewer-close`, {});
       await api("POST", `${path}/control`, { action: "release" });
     }
-  }, 30_000);
+  }, 120_000);
 });

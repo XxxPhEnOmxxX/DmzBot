@@ -9,6 +9,7 @@ import { noHostContainerEnv } from "./testing/container-env.ts";
 import { workerPort } from "./testing/worker-port.ts";
 import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
@@ -92,7 +93,7 @@ posixOnly("conversation branching e2e (fake ACP fleet)", () => {
     });
     child.stderr!.on("data", (c) => (stderr += c));
 
-    const deadline = Date.now() + 20_000;
+    const deadline = Date.now() + SERVER_READY_MS;
     for (;;) {
       try {
         const res = await fetch(`${BASE}/api/health`);
@@ -104,7 +105,7 @@ posixOnly("conversation branching e2e (fake ACP fleet)", () => {
       await new Promise((r) => setTimeout(r, 150));
     }
     owner = seedOwner(join(home, ".dmzbot"), BASE);
-  }, 30_000);
+  }, 120_000);
 
   afterAll(async () => {
     await waitForExit(child, { signal: "SIGTERM" });

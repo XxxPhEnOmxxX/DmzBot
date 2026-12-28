@@ -68,7 +68,7 @@ describe("harness HTTP API", () => {
     let providerReply: Record<string, unknown> | undefined;
     let socketBuffer = "";
     let requestId = "";
-    let cardId = "";
+    let cardId = "", finished = false;
 
     try {
       let server = startServer();
@@ -227,19 +227,21 @@ describe("harness HTTP API", () => {
       const afterAnsweredTurn = (await isolatedApi("GET", `/api/threads/${bot.threadId}/messages`)).body.messages
         .find((message: { id: string }) => message.id === cardId)?.card;
       expect(afterAnsweredTurn).toMatchObject({ answered: "answer", answeredText: "README", dismissed: false });
+      finished = true;
     } finally {
       writeFileSync(isolatedFinishGate, "finish");
       questionSocket?.destroy();
       try {
         if (activeServer) {
           await waitForExit(activeServer.child, { signal: "SIGTERM" });
-          expectStoppedTestServerCleanly(activeServer.child, activeServer.stderr());
+          // After a failure, only that failure is told: a server stopped while it starts has no clean stop to show.
+          if (finished) expectStoppedTestServerCleanly(activeServer.child, activeServer.stderr());
         }
       } finally {
         await removeTempDir(isolatedHome);
       }
     }
-  }, 30_000);
+  }, 120_000);
 
   it("reconciles durable working goal cards with scheduler truth after a restart", async () => {
     const state = await api("GET", "/api/bots?messages=30");

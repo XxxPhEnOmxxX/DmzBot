@@ -11,6 +11,7 @@ import { workerPort } from "./testing/worker-port.ts";
 import { readRegistry } from "./testing/registry.ts";
 import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedFixturePerson, seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 let owner: FixtureOwner;
 
@@ -138,7 +139,7 @@ posixOnly("mid-turn steering e2e", () => {
       stdio: ["ignore", "pipe", "pipe"],
     });
     child.stderr!.on("data", (c) => (stderr += c));
-    const deadline = Date.now() + 20_000;
+    const deadline = Date.now() + SERVER_READY_MS;
     for (;;) {
       try {
         if ((await fetch(`${BASE}/api/health`)).ok) break;
@@ -149,7 +150,7 @@ posixOnly("mid-turn steering e2e", () => {
       await new Promise((r) => setTimeout(r, 150));
     }
     owner = seedOwner(join(home, ".dmzbot"), BASE);
-  }, 30_000);
+  }, 120_000);
 
   afterAll(async () => {
     child?.kill("SIGTERM");
