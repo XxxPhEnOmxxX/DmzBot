@@ -172,6 +172,17 @@ describe("bounded scheduled overlap and run health", () => {
     expect(h.manager.listRuns().filter(run => run.status === "queued")).toHaveLength(0);
   });
 
+  it.each([[true, "waiting"], [false, "failed"]])("a turn cut short with work handed on waits for it only when a person took over (%s)", async (tookOver, status) => {
+    const h = harness(start);
+    h.options.hasPendingDelegations = () => true;
+    h.options.leftWaiting = () => tookOver;
+    h.manager.create(input());
+    h.setNow(start + 5 * 60_000); await h.manager.tick();
+    finish(h, "thread-1", false);
+    const { status: now, finishedAt, error } = h.manager.listRuns()[0]!;
+    expect([now, finishedAt === undefined, error === undefined]).toEqual([status, tookOver, tookOver]);
+  });
+
   it("holds the next scheduled occurrence while a finished run's thread works a follow-up", async () => {
     const h = harness(start);
     const live = new Set<string>();

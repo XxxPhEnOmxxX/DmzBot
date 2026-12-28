@@ -12,7 +12,7 @@ import type {
 
 export interface PartPair { r: string; w: string }
 
-export const AGENT_PARTS = ["name", "title", "description", "soul", "look", "playbooks", "skills", "connections", "approval"] as const;
+export const AGENT_PARTS = ["name", "title", "description", "soul", "look", "playbooks", "skills", "connections", "approval", "limits"] as const;
 export type AgentPart = typeof AGENT_PARTS[number];
 export const ROOM_PARTS = ["name", "bulletin", "members", "defaultResponder"] as const;
 export type RoomPart = typeof ROOM_PARTS[number];
@@ -52,6 +52,9 @@ export function playbookValues(playbooks: ReadonlyArray<Pick<PackagePlaybook, "k
   return playbooks.map(({ key, name, summary, triggers, instructions }) => ({ key, name, summary, triggers: [...triggers], instructions }));
 }
 
+/** What narrows the bot, as its release says it. */
+export const agentLimits = ({ tools, limits }: Pick<PackageAgent, "tools" | "limits">) => ({ off: [...(tools?.off ?? [])].sort(), limits: limits ?? null });
+
 export function agentReleaseValues(agent: PackageAgent, playbooks: ReadonlyMap<string, PackagePlaybook>): Record<AgentPart, unknown> {
   return {
     name: agent.name,
@@ -63,6 +66,7 @@ export function agentReleaseValues(agent: PackageAgent, playbooks: ReadonlyMap<s
     skills: [...(agent.skills ?? [])].sort(),
     connections: [...(agent.connections ?? [])].sort(),
     approval: agent.approval ?? null,
+    limits: agentLimits(agent),
   };
 }
 

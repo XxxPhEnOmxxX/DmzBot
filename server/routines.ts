@@ -255,6 +255,8 @@ export interface RoutineManagerOptions {
   /** A run a restart cut off, before it starts again or fails: its old turn's work must not resume as well. */
   onRunCut?: (run: RoutineRun) => void;
   /** This run has a question open with its responsible (host/mandate-wait.ts): it waits, and no restart starts it again. */
+  /** Someone took this conversation over from the turn that ended: the run goes on waiting for what it handed on. */
+  leftWaiting?: (threadId: string, turnId?: string) => boolean;
   waitsOnResponsible?: (run: RoutineRun) => boolean;
   /** The run's question is timed by what started it (an event channel that withdraws what nobody answers), not here. */
   ownQuestionClock?: (run: RoutineRun) => boolean;
@@ -1258,7 +1260,8 @@ export class RoutineManager {
       const facts = { ...this.failureFacts.get(run.id), stopReason: event.stopReason };
       // A reply delivered beside a refusal (a safety-floor block, or the person's no on a card) completes the run, partly done with the step kept in its error line; any other failure still fails it.
       const delivered = !event.ok && event.stopReason === "tool_error" && facts.partial === true && facts.refusedAfterReply === true && this.hasAnswered(run);
-      if (!event.ok && !delivered) { if (event.stopReason === "interrupted" || event.stopReason === "cancelled") run.endedBy = "interrupted"; this.settleFailure(run, routineFailure(run.error, event.stopReason), facts); return cloneRun(run); }
+      const left = !event.ok && this.options.hasPendingDelegations?.(event.threadId) === true && this.options.leftWaiting?.(event.threadId, event.turnId) === true;
+      if (!event.ok && !delivered && !left) { if (event.stopReason === "interrupted" || event.stopReason === "cancelled") run.endedBy = "interrupted"; this.settleFailure(run, routineFailure(run.error, event.stopReason), facts); return cloneRun(run); }
       this.failureFacts.delete(run.id);
       const waitsOnTeammates = this.options.hasPendingDelegations?.(event.threadId) === true, handoffRefused = waitsOnTeammates ? null : this.options.refusedHandoff?.(event.threadId);
       if (handoffRefused) { const said = typeof handoffRefused === "string" ? { text: handoffRefused } : handoffRefused; this.failRun(Object.assign(run, { partial: (said.partial !== false && this.hasAnswered(run)) || undefined }, said.lendingRefused ? { lendingRefused: true as const } : {}), said.text); queueMicrotask(() => this.tickInBackground()); return cloneRun(run); }

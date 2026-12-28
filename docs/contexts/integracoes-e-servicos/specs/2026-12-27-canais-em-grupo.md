@@ -1,6 +1,6 @@
 # Spec — Canais C4: grupos (2026-12-27-96)
 
-**Aprovada em 2026-12-28 pelo Chefe, com as emendas pedidas.** U1 a U4 seguem com o usuário. G1 e G3 a G14 foram aceitas pelo Chefe como recomendadas, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1 a U4 esperam o usuário. [Plano](../plans/2026-12-27-canais-em-grupo.md) proposto; sem código.
+**Aprovada em 2026-12-28 pelo Chefe, com as emendas pedidas.** G1 e G3 a G14 foram aceitas pelo Chefe como recomendadas, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1 a U4 aceitas pelo usuário em 2026-12-28 ([respostas do usuário](../../../changes/decisions/2026-12-28-respostas-dos-canais.md)). [Plano](../plans/2026-12-27-canais-em-grupo.md) proposto; sem código.
 
 Mudança [2026-12-27-96](../../../changes/registro/2026-12-27-96.md). ADRs: [0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md) (linha e público), [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) (canais), [0022](../../../architecture/decisions/0022-conteudo-de-fora.md) (conteúdo de fora) e [0021](../../../architecture/decisions/0021-mandato-das-automacoes.md) (mandato). Base: as specs da [84](2026-12-27-nucleo-do-modulo-de-canais.md), da [94, Telegram](2026-12-27-canal-do-telegram.md) e da [95, WhatsApp](2026-12-27-canal-do-whatsapp-por-qr-code.md). Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I).
 
@@ -34,7 +34,7 @@ O código foi lido no commit `8cba9a018f`, com o banco de canais na versão 3.
 
 ### De desenho, decididas pelo Chefe em 2026-12-28
 
-A G2 toca a ADR 0034 e foi para o usuário, como U4.
+A G2 toca a ADR 0034 e foi para o usuário, como U4, que a aceitou.
 
 | Nº | Pergunta | Decisão |
 | --- | --- | --- |
@@ -53,6 +53,8 @@ A G2 toca a ADR 0034 e foi para o usuário, como U4.
 | G14 | “Administrar grupo” (adicionar e tirar gente, mudar nome) entra aqui? A tabela da 84 aponta para a 96. | **Não.** O pedido da 96 não traz nenhuma ação dessas, e tirar alguém de um grupo atinge terceiros. A permissão continua indisponível, com o motivo, até uma mudança própria. |
 
 ### Do usuário
+
+**Respondidas em 2026-12-28:** o usuário aceitou todas as recomendações ([respostas do usuário](../../../changes/decisions/2026-12-28-respostas-dos-canais.md)). A última coluna fica como histórico.
 
 | Nº | Pergunta | Recomendação | O que vale até a resposta |
 | --- | --- | --- | --- |
@@ -164,6 +166,8 @@ O responsável do setor vê os canais dele, mas não recebe aviso do que não po
 
 **Avisos de grupo pendente.** No máximo um por canal por dia, com a contagem. Qualquer um pode pôr um número em grupos, e isso não pode virar enxurrada.
 
+**Decisão do Chefe, 2026-12-28.** Nenhum grupo pendente fica mais de um ciclo sem constar num aviso: os que chegam depois do aviso do dia vão, acumulados, no do dia seguinte, mesmo que nenhum outro chegue. Continua sendo um aviso por canal, e não por grupo. O pendente aparece na web na hora, independente do aviso.
+
 A decisão mora no `identity.db`, porque dá acesso: tabela nova, por canal e grupo, com bot, modo, conexões e como cada uma foi marcada, responsável e revisão. A auditoria é gravada na mesma transação, sem o nome do grupo.
 
 ### 2. Os três modos
@@ -235,7 +239,7 @@ Uma linha por **bot × grupo**: `origin: "group"`, público `subject:<linha>`. D
 | a **linha única de uma pessoa** | a linha dela segue com ela da web ao mensageiro. O que ela escreve num grupo fica no grupo |
 | a linha de um **contato** | a mesma pessoa de fora, em conversa direta, tem outra linha |
 
-**Nada passa sozinho entre elas.** Na conversa direta, o bot não cita o que leu no grupo; no grupo, não cita a conversa direta. O quadro da frente (82) mostra ao operador que a linha existe e o estado dela, sem conteúdo. O operador a lê pela frente ou pelo Studio. No bot pessoal não há operador: o dono a lê na web, se U4 for sim, e ninguém assume a linha. Para falar no grupo, ele escreve pelo próprio mensageiro.
+**Nada passa sozinho entre elas.** Na conversa direta, o bot não cita o que leu no grupo; no grupo, não cita a conversa direta. O quadro da frente (82) mostra ao operador que a linha existe e o estado dela, sem conteúdo. O operador a lê pela frente ou pelo Studio. No bot pessoal não há operador: o dono a lê na web (U4), e ninguém assume a linha. Para falar no grupo, ele escreve pelo próprio mensageiro.
 
 As regras da 82 para linha de grupo valem inteiras: não grava memória comum nem de pessoa, não muda instrução, perfil, skill ou fluxo, não monta equipe e não escreve no mural de sala. O que o bot **fez** pode virar procedimento, com a guarda que barra dados do grupo (I2).
 
@@ -364,11 +368,11 @@ Nenhum cita um serviço. Vão antes das conexões, com o canal simulado e a bate
 
 **`quoted` é conteúdo de fora**, mesmo citando a própria pessoa: o trecho chega dentro da mensagem de quem responde, e nada garante que seja igual ao original.
 
-**Banco de canais.** Só tabelas e colunas novas: apelidos de id, membros por referência, marca do lote e pausa da iniciativa. A versão 4 está combinada com a 84; esta usa a seguinte livre, que hoje é a 5. O `identity.db` está na 11 (da 81); a seguinte livre é a 12. No `identity.db`, a tabela da seção 1. Nenhum dado existente é convertido: as conversas de grupo já gravadas são todas pendentes e continuam assim.
+**Banco de canais.** Só tabelas e colunas novas: apelidos de id, membros por referência, marca do lote e pausa da iniciativa. A versão 4 está combinada com a 84; esta usa a 5, e a 6 é da 97. No `identity.db`, a 11 é da 81 e esta usa a 12; a 13 é da 82 e a 14, da 97. No `identity.db`, a tabela da seção 1. Nenhum dado existente é convertido: as conversas de grupo já gravadas são todas pendentes e continuam assim.
 
 ## Interfaces e UX
 
-Operações novas do Studio, todas só pela tela, com revisão esperada e prévia do efeito: **ativar** (bot, modo, conexões, lote), **mudar**, **parar**, **retomar iniciativa**, **recusar**, **tirar o bot**, **reenviar apresentação**, **procurar grupos** e, com U2, **apagar grupo**. O bot não as recebe como ferramenta.
+Operações novas do Studio, todas só pela tela, com revisão esperada e prévia do efeito: **ativar** (bot, modo, conexões, lote), **mudar**, **parar**, **retomar iniciativa**, **recusar**, **tirar o bot**, **reenviar apresentação**, **procurar grupos** e **apagar grupo** (U2). O bot não as recebe como ferramenta.
 
 O leitor devolve o grupo sob o canal: nome, estado, modo, bot, quem ativou, se o serviço deixa ler tudo, se dá para escrever, as conexões com a marca de cada uma, lote pendente em quantidade e última atividade. Nunca texto de mensagem. O desenho é da 87.
 
@@ -415,9 +419,9 @@ O leitor devolve o grupo sob o canal: nome, estado, modo, bot, quem ativou, se o
 
 **Prova real (U3), antes de fechar.** Nos dois grupos de teste: menção, resposta e comando com o modo de privacidade ligado; o mesmo como administrador; apresentação; citação; nota de voz; entrar, sair e voltar; grupo que vira supergrupo; só administradores escrevem; “procurar grupos”; confirmação na conversa direta. O resultado corrige os falsos onde eles divergirem.
 
-**Ordem proposta para o plano:** (1) contrato e simulado; (2) estado, autorização e descarte; (3) Chamado, com autoridade e confirmação; (4) Acompanha e prazo; (5) Atua; (6) Telegram; (7) WhatsApp. As partes 4 e 5 esperam U1. A prova do descarte vem antes de tudo.
+**Ordem proposta para o plano:** (1) contrato e simulado; (2) estado, autorização e descarte; (3) Chamado, com autoridade e confirmação; (4) Acompanha e prazo; (5) Atua; (6) Telegram; (7) WhatsApp. A prova do descarte vem antes de tudo.
 
-**Desfazer:** parar os grupos ou retirar a permissão `groups` da ligação interrompe leitura e fala, sem apagar. **Documentos:** charter de Integrações, contrato na spec da 84, nota na ADR 0034 (só com U4) e a linha de “administrar grupo” na tabela da 84 (G14).
+**Desfazer:** parar os grupos ou retirar a permissão `groups` da ligação interrompe leitura e fala, sem apagar. **Documentos:** charter de Integrações, contrato na spec da 84, nota na ADR 0034 (feita em 2026-12-28) e a linha de “administrar grupo” na tabela da 84 (G14).
 
 ## Riscos
 

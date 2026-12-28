@@ -38,6 +38,8 @@ export interface HeldActionsDeps {
   ownLook(turn: HeldTurn, body: Record<string, unknown>): boolean;
   /** The conversation of a link whose other bot operates this one (host/line-front.ts `connected`). */
   operatingBot?(threadId: string): boolean;
+  /** A demands call that changes one in a line of work that is not the turn's (host/line-front.ts). */
+  demandElsewhere?(turn: HeldTurn, body: Record<string, unknown>): boolean;
   /** Whoever the turn acts for (host/turn-actor.ts). */
   actorOf(threadId: string, generation: string): string | null;
   triggerKind(id: string): "schedule" | "app" | "webhook";
@@ -56,7 +58,7 @@ export interface HeldActionsDeps {
 type Body = Record<string, unknown>;
 /** What a route would do, as the tool classOf knows; null when this call of it asks nothing. */
 export type What = { tool: string; args: Body; mcp?: { servers: string[]; server: string; tool: string; declared: ClassOfCall["declared"] } };
-type Describe = (body: Body, turn: HeldTurn, deps: Pick<HeldActionsDeps, "roomOf" | "triggerKind"> & Partial<Pick<HeldActionsDeps, "ownLook" | "operatingBot">>) => What | null;
+type Describe = (body: Body, turn: HeldTurn, deps: Pick<HeldActionsDeps, "roomOf" | "triggerKind"> & Partial<Pick<HeldActionsDeps, "ownLook" | "operatingBot" | "demandElsewhere">>) => What | null;
 
 const as = (tool: string, more: Body = {}): Describe => (body) => ({ tool, args: { ...body, ...more } });
 /** Reading, organising, answering, or native (commands, files, clicks: not classified). */
@@ -117,6 +119,7 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
   ["event-channel", as("event_flow")],
   // Whoever made another bot an operator of this one said yes to that, and nobody is in their link's conversation to ask.
   ["line-act", (body, turn, deps) => (deps.operatingBot?.(turn.threadId) ? null : { tool: "line_act", args: body })],
+  ["demands", (body, turn, deps) => (deps.demandElsewhere?.(turn, body) && !deps.operatingBot?.(turn.threadId) ? { tool: "demands", args: { ...body, action: "elsewhere" } } : null)],
   ["skill-burgers/edit", as("workflow_edit", { action: "set_when" })],
   ["skill-burgers/undo", as("workflow_edit", { action: "undo" })],
   ["memory", as("memory_update")],

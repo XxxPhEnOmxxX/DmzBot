@@ -22,6 +22,8 @@ export interface LineView {
   paused: boolean;
   /** An operator answers in it in place of the bot. */
   taken: { by: string; mine: boolean; at: number } | null;
+  /** Work it handed on and waits for: to which bot, and in which room when it is there. Never what it is. Null: one whoever asks does not see. */
+  handedOn: { bot: string | null; room: string | null }[];
   since: number;
 }
 /** What `POST /api/bots/:id/lines/:line/actions` takes. `text`: what to say, for `guide` alone; `session`: the conversation to say it in, else the one last used. */

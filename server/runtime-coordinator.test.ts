@@ -983,6 +983,34 @@ describe("RuntimeCoordinator: stops", () => {
   });
 });
 
+describe("RuntimeCoordinator: someone takes over from the turn that runs", () => {
+  it("leaves what it handed on at work, and takes the request up again with the answer", async () => {
+    const w = world(hold);
+    const { node: b } = send(w, chief, "gen-1", undefined, builder, "Build it");
+    w.coordinator.tick();
+    expect(w.coordinator.leaveWaiting("chief-chat"), "its request waits for the teammate").toBe(true);
+    ended(w, "gen-1", false);
+    expect([w.coordinator.node("gen-1")?.status, w.coordinator.node(b.id)?.status, w.host.runs[0]!.signal.aborted]).toEqual(["waiting", "running", false]);
+    await w.host.release(b.id, { ok: true, text: "Built" });
+    w.coordinator.tick();
+    expect(w.host.runs.at(-1)).toMatchObject({ node: { id: "gen-1" } });
+  });
+
+  it("ends a turn that waits for nobody alone: an earlier request of the conversation keeps its own", () => {
+    const w = world(hold);
+    const { node: b } = send(w, chief, "gen-1", undefined, builder, "Build it");
+    ended(w, "gen-1");
+    begun(w, chief, "gen-2", "And the date?");
+    w.coordinator.tick();
+    expect(w.coordinator.leaveWaiting("chief-chat")).toBe(false);
+    // The host's own way of stopping the turn reaches no further meanwhile.
+    w.coordinator.sparingHandoffs(() => w.coordinator.stopAwaitingDirect("chief-chat"));
+    expect([w.coordinator.node("gen-2")?.status, w.coordinator.node("gen-1")?.status, w.coordinator.node(b.id)?.status]).toEqual(["cancelled", "waiting", "running"]);
+    w.coordinator.stopAwaitingDirect("chief-chat");
+    expect(w.coordinator.active()).toEqual([]);
+  });
+});
+
 describe("RuntimeCoordinator: a Stop's cause reaches the close of each thread it ended", () => {
   /** The host's close of hand-off threads, fed by the coordinator's reports as they happen: the due time it gives each thread. */
   const closing = (w: World, openers: Record<string, string> = {}) => {

@@ -1,12 +1,16 @@
 // Templates: a bot or a group written as a folder (shared/share-folder.ts) that can be saved, published to the
 // community repository or imported. Security: an export carries no chats, memory, keys, connection addresses, model,
-// approval level, folders or access lists, and every text passes redactPackageSecrets. An imported folder is untrusted:
+// folders, access lists or the places a bot may reach, and every text passes redactPackageSecrets. What narrows the bot goes
+// with it (team-backup-fields.ts). An imported folder is untrusted:
 // it is read through parsePackageDocument (trust "file") and added by the package importer, additively, with routines
 // paused and connections left for the person to set up.
 import { randomBytes } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+
+import { packageLimits } from "./team-backup-fields.ts";
 
 import {
   PackageFormatError,
@@ -140,7 +144,10 @@ export function creditName(value: unknown): string | null | undefined {
 function scrubbedPackage(document: PackageDocument, names: readonly string[]): { document: PackageDocument; counts: ScrubCounts } {
   const { value, counts } = scrubTree(document.package, { names });
   try {
-    return { document: parsePackageDocument({ ...document, package: value }, { trust: "file" }), counts };
+    // Security: a tool's name with a person's or a key taken out names no tool, so a rule against it would no longer hold.
+    const agents = value.agents.map((agent, index) => (isDeepStrictEqual(agent.limits?.toolScope, document.package.agents[index]!.limits?.toolScope) ? agent
+      : { ...agent, limits: { ...agent.limits, toolScope: { allow: [] } } }));
+    return { document: parsePackageDocument({ ...document, package: { ...value, agents } }, { trust: "file" }), counts };
   } catch (error) {
     throw new ShareError(error instanceof Error ? error.message : "This template can't be published.");
   }
@@ -297,8 +304,8 @@ function templateDocument(document: PackageDocument, bots: readonly BotRecord[],
   const keyed = new Map(Object.entries(botKeys).map(([id, key]) => [key, bots.find((bot) => bot.id === id)]));
   pkg.agents = pkg.agents.map((agent) => {
     const { connections: _connections, seed: _seed, approval: _approval, ...kept } = agent;
-    const off = keyed.get(agent.key)?.toolsOff ?? [];
-    return off.length ? { ...kept, tools: { off: [...off] } } : kept;
+    const bot = keyed.get(agent.key);
+    return bot ? { ...kept, ...packageLimits(bot) } : kept;
   });
   if (pkg.routines) pkg.routines = pkg.routines.map((routine) => ({ ...routine, enabledAfterInstall: false }));
   const { document: redactedDocument, redacted } = redactPackageSecrets({ ...document, package: pkg });

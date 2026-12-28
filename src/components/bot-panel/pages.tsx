@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Plus, Server, Users } from "lucide-react";
 
-import { accountsFor, accountsGone, appSwitchPatch } from "@/lib/bot-app-access";
+import { accountsFor, accountsGone, accountsGoneText, appSwitchPatch } from "@/lib/bot-app-access";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { useFeature } from "@/lib/use-feature";
 import { t } from "@/lib/i18n";
@@ -83,8 +83,9 @@ function AppsList({ bot, derived }: PageContext) {
   const pickedFor = (app: BotApp) => (picking?.slug === app.slug ? picking.ids : []);
   /** What the switch gives, where it is less than everything. */
   const limits = (app: BotApp): string => {
-    if (gone(app)) return t("apps.accountGone", { name: bot.name });
+    if (gone(app)) return t(accountsGoneText(bot, app.slug), { name: bot.name });
     const ids = app.scope && bot.connectorScopes?.accounts?.[app.slug];
+    if (ids && !ids.length) return t("apps.accountNone", { name: bot.name });
     return [
       ...(app.scope === "read" ? [t("botPanel.apps.onlyReads")] : []),
       ...(ids ? [t("botPanel.apps.inAccounts", { accounts: ids.map((id) => app.accounts?.find((one) => one.id === id)?.alias ?? id).join(", ") })] : []),

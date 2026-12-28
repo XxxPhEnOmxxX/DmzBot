@@ -39,3 +39,9 @@ it("says what each answer was, for which action, and that a yes goes through onc
   expect(text).toMatch(/said no to "vm_exec".*do not try it again/);
   expect(text).not.toContain("[Message from your user");
 });
+
+it("has the bot say, with the tool, what cannot move yet: an answer alone would close it", () => {
+  const said = wakePrompt([{ demand: { id: "d1", title: "x", need: "", status: "active", owes: "bot", reason: null, asked: 0, urgent: false, dueAt: null } as never }]);
+  expect(said).toMatch(/What cannot move yet, update with demands: who owes the next step and when to look again\./);
+  expect(said).not.toContain("say so and end");
+});
