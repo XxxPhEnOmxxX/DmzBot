@@ -8,9 +8,10 @@ import { openMessengers } from "./db.ts";
 import type { Incoming } from "./driver.ts";
 import { createIntake, type Received } from "./intake.ts";
 import { createOwners } from "./owner.ts";
+import { goBy, stillClock } from "./testing/clock.ts";
 
 const ends: (() => void)[] = [];
-beforeEach(() => { vi.useFakeTimers({ now: 1_800_000_000_000 }); });
+beforeEach(() => { stillClock(1_800_000_000_000); });
 afterEach(() => { for (const end of ends.splice(0)) end(); vi.useRealTimers(); });
 
 let ids = 0;
@@ -26,15 +27,15 @@ async function fixture() {
   });
   let intake = make(), owners = createOwners(store);
   ends.push(() => { intake.close(); store.close(); rmSync(dir, { recursive: true, force: true }); });
-  const receive = async (text: string) => { await intake.receive("c", message(text)); await vi.advanceTimersByTimeAsync(0); };
+  const receive = async (text: string) => { await intake.receive("c", message(text)); await goBy(); };
   await receive("where is my order?");
   const { conversation, messages: [first] } = delivered[0]!, passed = [{ key: first!.key, what: "message", by: "orders", text: "where is my order?", summary: "They bought a crate." }] as const;
   return {
     dir, conversation, passed, delivered, ended, untold, brought, receive, store: () => store, finished: (text: string) => owners.finished(conversation, first!.key, "orders", text),
     move: (from: string, to: string, more: Partial<Parameters<typeof owners.move>[0]> = {}) => owners.move({ conversation, from, to, by: "bot", passed, ...more }),
     owner: () => store.db.prepare("SELECT owner FROM conversations").get()!.owner,
-    async wake() { intake.wake(conversation); await vi.advanceTimersByTimeAsync(0); },
-    async restart() { intake.close(); store.close(); store = openMessengers(dir); intake = make(); owners = createOwners(store); intake.resume(); await vi.advanceTimersByTimeAsync(0); },
+    async wake() { intake.wake(conversation); await goBy(); },
+    async restart() { intake.close(); store.close(); store = openMessengers(dir); intake = make(); owners = createOwners(store); intake.resume(); await goBy(); },
   };
 }
 
