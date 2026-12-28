@@ -80,6 +80,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   row(["POST"], "/api/me/messengers/codes/:id/confirm", "account"),
   row(["DELETE"], "/api/me/messengers/codes/:id", "account"),
   row(["DELETE"], "/api/me/messengers/:id", "account"),
+  row(["POST"], "/api/me/messengers/:id/return", "account"),
   need("tokens.create", "/api/identity/me/tokens", ["POST"], "a script token is made by a person who may, and never by another token"),
 
   // ── People, profiles, security and audit ─────────────────────────────────────────────────────────────────────────────
@@ -207,6 +208,8 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["POST"], "/api/demands"),
   base(["POST"], "/api/demands/:id/actions"),
   base(["GET"], "/api/bots/:id/demands"),
+  // For whom the counts of its lines are; the route answers 404 to anyone else.
+  base(["GET"], "/api/bots/:id/demands/counts"),
   base(["GET"], "/api/org/units/:id/demands"),
   base(["GET"], "/api/bots/:id/memory/mine"),
   base(["GET", "PUT", "DELETE"], "/api/bots/:id/memory/mine/file"),

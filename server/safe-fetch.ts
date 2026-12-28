@@ -112,7 +112,8 @@ async function pour(body: StreamedBody, request: ClientRequest, halt: Promise<vo
   }
 }
 
-const pinned = (addresses: readonly ResolvedAddress[]): LookupFunction => (_host, options, callback) =>
+/** A lookup that answers only with addresses already checked. */
+export const pinnedLookup = (addresses: readonly ResolvedAddress[]): LookupFunction => (_host, options, callback) =>
   options.all ? callback(null, addresses.map(({ address, family }) => ({ address, family }))) : callback(null, addresses[0]!.address, addresses[0]!.family);
 
 function responseOf(answer: IncomingMessage, method: string, url: URL, redirected: boolean): Response {
@@ -148,7 +149,7 @@ export function createSafeFetch(options: SafeFetchOptions = {}): SafeFetch {
       const outgoing: OutgoingHttpHeaders = {};
       headers.forEach((value, name) => { outgoing[name] = value; });
       if (body) outgoing["content-length"] = String(body.length);
-      const request = (url.protocol === "https:" ? httpsRequest : httpRequest)(url, { method, headers: outgoing, lookup: pinned(addresses), agent: false, ...(signal ? { signal } : {}) }, done);
+      const request = (url.protocol === "https:" ? httpsRequest : httpRequest)(url, { method, headers: outgoing, lookup: pinnedLookup(addresses), agent: false, ...(signal ? { signal } : {}) }, done);
       request.on("error", (error) => fail(signal?.aborted ? signal.reason : new TypeError("fetch failed", { cause: error })));
       if (write) write(request);
       else request.end(body);

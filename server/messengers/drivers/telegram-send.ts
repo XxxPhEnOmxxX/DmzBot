@@ -8,7 +8,7 @@ import type { Bot, Tap } from "./telegram-updates.ts";
 
 const MB = 1024 * 1024;
 export const TELEGRAM: MessengerAbilities = {
-  starts: "never", replyWindowMs: null, groups: "existing", groupReads: "by-role", choices: 10, text: { max: 4_096, style: "markdown" },
+  starts: "never", replyWindowMs: null, groups: "none", groupReads: "by-role", choices: 10, text: { max: 4_096, style: "markdown" },
   media: { in: { image: 20 * MB, document: 20 * MB, audio: 20 * MB, voice: 20 * MB }, out: { image: 10 * MB, document: 50 * MB, audio: 50 * MB, voice: 50 * MB } },
   signals: { read: false, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: false, opensBy: "start-link",
 };
@@ -27,20 +27,23 @@ export const pause = (ms: number, stop: AbortSignal) => new Promise<void>((resol
   stop.addEventListener("abort", done);
 });
 
-export interface SendTimes { conversationMs: number; channelMs: number; laterMs: number }
+/** `groupMs`: the time in which a group takes `GROUP_MOST` messages. */
+export interface SendTimes { conversationMs: number; channelMs: number; laterMs: number; groupMs?: number }
+const GROUP_MOST = 20, GROUP_MS = 60_000;
 /** Telegram takes about one message a second in a conversation and thirty in all; past that it refuses for a while. */
 export const SEND_TIMES: SendTimes = { conversationMs: 1_000, channelMs: 1_000 / 30, laterMs: 5_000 };
 
-export interface Sending extends Pick<MessengerConnection, "send" | "show" | "media"> {
+export interface Sending extends Pick<MessengerConnection, "send" | "show" | "media">, Required<Pick<MessengerConnection, "leave">> {
   /** Lets a tapped button go, once what it chose is stored. Nothing waits for it, and nothing changes if it fails. */
   answer(tap: Tap): void;
   /** Resolves once nothing asked for is under way. */
   settled(): Promise<void>;
 }
 
-/** `sends`: for what is said to people, which outlives `stop` for a moment. `unknownToken`: Telegram no longer knows the token. */
-export function createSending({ api, sends = api, bot, stop, times, ...deps }: { api: TelegramApi; sends?: Pick<TelegramApi, "call">; bot: Bot; stop: AbortSignal; times: SendTimes; unknownToken(): void }): Sending {
-  const under = new Set<Promise<unknown>>(), turns = new Map<string, number>();
+/** `sends`: for what is said to people, which outlives `stop` for a moment. `unknownToken`: Telegram no longer knows the token.
+ * `moved`: a group written to goes on under another id. */
+export function createSending({ api, sends = api, bot, stop, times, ...deps }: { api: TelegramApi; sends?: Pick<TelegramApi, "call">; bot: Bot; stop: AbortSignal; times: SendTimes; unknownToken(): void; moved(chat: number, to: number): Promise<void> }): Sending {
+  const under = new Set<Promise<unknown>>(), turns = new Map<string, number>(), minutes = new Map<number, number[]>(), groupMs = times.groupMs ?? GROUP_MS;
   let nextOfAll = 0;
 
   /** Waits for the conversation's turn, and only then for the channel's: who waits long holds up nobody else. */
@@ -52,6 +55,16 @@ export function createSending({ api, sends = api, bot, stop, times, ...deps }: {
     const all = Math.max(performance.now(), nextOfAll);
     nextOfAll = all + times.channelMs;
     await pause(all - performance.now(), stop);
+  }
+
+  /** Zero, and the place is taken; or how long until the group takes one more. Past its limit Telegram refuses for a while,
+   * and an answer to someone would wait for that. */
+  function groupFull(chat: number): number {
+    const now = performance.now(), recent = (minutes.get(chat) ?? []).filter((at) => at > now - groupMs);
+    if (recent.length >= GROUP_MOST) return Math.max(1, Math.ceil(recent[0]! + groupMs - now));
+    for (const [one, times] of minutes) if (times.at(-1)! <= now - groupMs) minutes.delete(one);
+    minutes.set(chat, [...recent, now]);
+    return 0;
   }
 
   /** The chat, or null for a conversation of another bot. */
@@ -78,6 +91,8 @@ export function createSending({ api, sends = api, bot, stop, times, ...deps }: {
     if (media && text.length > CAPTION_MAX) return { is: "refused", why: "too-large" };
 
     for (let formatted = entities.length > 0, asFile = false; ;) {
+      const full = chat < 0 ? groupFull(chat) : 0;
+      if (full) return { is: "later", afterMs: full, paced: true };
       await turn(conversation);
       if (stop.aborted) return later();
       const { method, field } = media ? methodOf(media, asFile) : { method: "sendMessage", field: "" };
@@ -97,6 +112,7 @@ export function createSending({ api, sends = api, bot, stop, times, ...deps }: {
       }
       if (answer.code === "not-sent") return later();
       if (answer.code === "in-doubt" || answer.code >= 500) return { is: "unknown" };
+      if ("movedTo" in answer && answer.movedTo !== undefined) { await deps.moved(chat, answer.movedTo); return later(); }
       if (answer.code === 429) return later("retryAfterMs" in answer ? answer.retryAfterMs : times.laterMs);
       if (unknownToken(answer)) { deps.unknownToken(); return later(); }
       if (answer.code === 403) return { is: "refused", why: "blocked" };
@@ -118,10 +134,21 @@ export function createSending({ api, sends = api, bot, stop, times, ...deps }: {
     await api.download(path, to);
   }
 
+  async function leave(conversation: string): Promise<boolean> {
+    const chat = chatOf(conversation);
+    if (chat === null || chat >= 0 || stop.aborted) return false;
+    const answer = await api.call("leaveChat", { chat_id: chat });
+    if (answer.ok) return true;
+    if (unknownToken(answer)) deps.unknownToken();
+    // Out already, or there is no such group.
+    return answer.code === 403 || ("wrong" in answer && answer.wrong === "chat");
+  }
+
   const tracked = async <T>(work: Promise<T>): Promise<T> => { under.add(work); try { return await work; } finally { under.delete(work); } };
   return {
     send: (message) => tracked(send(message)),
     media: (ref, to) => tracked(media(ref, to)),
+    leave: (conversation) => tracked(leave(conversation)),
     async show(conversation, what) {
       const chat = chatOf(conversation);
       if (what === "typing" && chat !== null && !stop.aborted) await api.call("sendChatAction", { chat_id: chat, action: "typing" });

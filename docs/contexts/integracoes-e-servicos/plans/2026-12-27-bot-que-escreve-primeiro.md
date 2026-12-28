@@ -141,7 +141,7 @@ Usa a tabela `blocks`, que já existe, com a marca posta direto no banco: não e
 ### P3 — A marca que não se perde (U3, U4, E14)
 
 - **Arquivos:** `server/messengers/{db,blocks,contacts,gate}.ts`, `deploy/restore.sh` e testes; novo `server/messengers/restored.ts`.
-- **Banco:** `messengers.db` 6, com tudo o que este plano usa: coluna `answering` em `outbox`; `contacts` e `conversations` que aceitam quem nunca escreveu; `stops (scope, ref, at)`; `matters`; `starts`; `same_texts`; `messages_left`; `held_channels`. Recria-se só a tabela que o SQLite obriga, com os dados copiados.
+- **Banco:** `messengers.db` 6, com tudo o que este plano usa: coluna `answering` em `outbox`; `contacts` e `conversations` que aceitam quem nunca escreveu; `stops (scope, ref, at)`; `matters`; `starts`; `same_texts`; `messages_left`; `held_links`, a ligação parada por texto igual. Recria-se só a tabela que o SQLite obriga, com os dados copiados.
 - **Produz:** `stopped(channel, { id, phone }): boolean`; `stop(…)` e `resume(…, by: "themselves")`; `heldAfterRestore(): boolean` e `release(by)`.
 - **Teste vermelho:** acha por identificador, por telefone e pelos dois; canal removido e recriado, segundo número da empresa e canal pessoal, com e sem U3; apagar o contato, com e sem U4, e a marca que fica não tem nome, telefone nem conversa; só a própria pessoa desfaz, também pela conta dela na web; o administrador não consegue; restaurar pelo script segura automação e o próprio bot, deixa a ordem com aviso, e só quem administra libera; banco da versão anterior sobe sem perder linha, e o servidor antigo recusa o novo.
 - **Commit:** `feat(integracoes-e-servicos): pedido de parar sobrevive a contato apagado, canal novo e cópia antiga (2026-12-27-97)`.
@@ -159,6 +159,7 @@ Usa a tabela `blocks`, que já existe, com a marca posta direto no banco: não e
 - **Arquivos:** novos `server/messengers/{starts,same-text}.ts` e testes; `server/messengers/{gate,notices}.ts`, `shared/identity/audit-events.ts`, `src/locales/*`.
 - **Produz:** `start(request): { ok: true; id } | { ok: false; why }`, que grava a auditoria, depois o registro e a linha da fila; `mayStart(contact, now): { go: true } | { go: false; at?: number; why }`; `sameTextOf(text, name, language): string`.
 - **Teste vermelho, com relógio falso:** terceira do assunto, quinta em 30 dias, menos de um dia, exceção semanal com sim; resposta zera; os três caminhos somam; 19h59, 20h e fuso do servidor; limite do dia da ligação; reiniciar não zera nada; texto igual com espaço, acento, emoji, saudação, nome, hora e valor trocados, em português e inglês; palavra trocada não é igual; o sexto para, avisa uma vez e segura a fila; resposta sai; contato que já escreveu não conta; marca vence em 24 horas; nenhum texto no banco nem na auditoria, lidos em bruto; auditoria que falha: nada sai; queda entre auditoria, registro e fila: nunca um envio sem auditoria, nunca dois envios.
+- **Do P3:** `start` recusa automação e o próprio bot enquanto `heldAfterRestore()`, e o administrador libera na web, por `release`. A tela e o portão entram juntos, antes de existir qualquer início.
 - **Commit:** `feat(integracoes-e-servicos): todo início tem registro, horário e limite (2026-12-27-97)`.
 
 ### P6 — Aviso a usuário (L6)

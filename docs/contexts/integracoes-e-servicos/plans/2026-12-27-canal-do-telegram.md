@@ -41,8 +41,9 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 | P5 | Receber | P4 | C |
 | P6 | Enviar e baixar | P2, P4 | C |
 | P7 | Botões | P5, P6 | C |
-| P8 | Registro, textos e ponta a ponta | P7; 84 (P8, P10, P11, P12, P15); telas da 87 | D |
-| P9 | Prova com bot real | P8; hora combinada pelo Chefe (U2: sim) | D |
+| P8a | Provas pelas rotas, com o Telegram fora do registro | P7; 84 (P8, P10, P12, P15) | D |
+| P8b | Transferência e linha do registro pronta | P8a; 84 P11 | D |
+| P9 | Prova com bot real | 87 T20; hora combinada pelo Chefe (U2: sim); disco conferido (U3) | D |
 | P10 | Fechamento | P9; disco do servidor conferido (U3) | D |
 
 **Entregas.** A vai à `main` antes de C começar. B não depende de A e pode andar ao lado. C entra na `main` sem ligar nada, porque a conexão ainda não está no registro. Disputados: `src/locales/*` no P1 e no P8; `driver.ts`, `db.ts`, `intake.ts` e `testing/contract.ts` no P1.
@@ -110,11 +111,14 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 ### P8 — Registro, textos e ponta a ponta
 
 - **Adiantado em 2026-12-28 (pedido do Chefe):** textos em português e inglês, e `server/messenger-telegram.e2e.test.ts` com os três exemplos, um contato de fora, as quedas, a parada normal e a varredura. A conexão entra só no servidor do teste (`server/messengers/testing/telegram-hooks.mjs`); o registro não mudou, porque o plano não prevê chave desligada e a trava das partes da 84 continua. **Falta:** registro; conectar, convidar e a regra do canal pessoal pelas rotas do servidor, que a 84 liga no P10; bloqueio e transferência; convite vencido; modal no Chrome.
-- **Antes de começar:** conferir na `main` o P8, P10, P11, P12 e P15 da 84 e o modal da 87. Faltando algum, parar e avisar o Chefe.
+- **Emenda de ordem (Chefe, 2026-12-28).** O P8 esperava o modal da 87, e o modal (T20 da 87) esperava a 94. O que se constrói não muda; a ordem passa a ser P8a, P8b, T20 da 87, P9 e P10:
+  - **P8a, já:** conectar, convidar, convite vencido, bloquear, apagar contato e a regra do canal pessoal, pelas rotas do servidor, em `server/messenger-telegram-routes.e2e.test.ts` (novo). O Telegram continua fora do registro.
+  - **P8b, com o P11 da 84 na `main`:** a transferência no ponta a ponta e a linha do registro pronta, mas sem valer em produção enquanto o disco do servidor não for conferido (U3). Como o T20 e os testes enxergam o Telegram até lá é proposta do P8b ao Chefe; chave de configuração nova só com o sim dele.
+  - **Tela:** a conferência do modal no Chrome, contra o Telegram falso e com captura, passa ao T20 da 87, que depende só do P8b.
+- **Antes do P8b:** conferir na `main` o P11 da 84. Faltando, parar e avisar o Chefe.
 - **Arquivos:** `server/messengers/registry.ts`; `src/locales/*`; novo `server/messenger-telegram.e2e.test.ts`.
 - **Costura do teste:** o servidor de teste troca só o `fetch` da conexão pelo falso, por injeção na montagem. Não há variável de ambiente que mude o destino em produção.
 - **Teste vermelho:** os três exemplos da spec; convite aberto por outra pessoa, nos quatro casos da seção 6; servidor derrubado entre receber e gravar e entre enviar e saber que enviou; varredura do token, do id e do nome de teste em arquivos, bancos em bruto, log, auditoria e backup; canal pessoal proibido ou restrito ao Telegram (Q41); a guarda do núcleo segue verde.
-- **Tela:** conferir o modal no Chrome contra o falso, com captura.
 - **Commit:** `feat(integracoes-e-servicos): Telegram disponível como canal (2026-12-27-94)`.
 
 ### P9 — Prova com bot real (U2)

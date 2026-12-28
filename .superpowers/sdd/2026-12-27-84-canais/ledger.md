@@ -249,3 +249,27 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 ## Releitura das regras da opção A (2026-12-28)
 
 - 101 regras: as 90, mais 11 vindas da 81, do P8 e do #944. Nenhuma das 90 perdeu o teste. D02, D03 e D05 (demanda acordada) não tinham teste que falhasse e ganharam. Tabela em `orquestracao/prova-opcao-a-84.md`.
+
+## P16, prova de quedas: dois defeitos (2026-12-28)
+
+- `crash.test.ts` mata o processo antes de cada escrita, e também depois das que são seguidas de algo fora dos arquivos, da chegada à resposta; `messengers.e2e.test.ts` mata um servidor real em nove pontos, com os três exemplos da spec antes, cada canal com um perfil de capacidade. O repasse entre bots fica para o P11.
+- Defeito: a confirmação de “parar” e de “voltar” se perdia, e o “voltar” podia chegar ao bot como mensagem. O aviso do servidor passa a ser gravado na mesma transação que esquece a mensagem.
+- Defeito: resposta pronta não saía se o servidor morresse antes de pô-la na fila. Ao ligar, o servidor confere as conversas diretas em que alguém escreveu nas 24 horas anteriores ao último movimento do banco dos canais.
+- Ruling: se depois da resposta já existe algo do bot ou um aviso sobre o trabalho dele na fila de saída, ela não é retomada. Custo se errado: silêncio num caso raro, em vez de resposta trocada.
+- Aberto: turno que falhou, com o servidor morto antes do aviso de falha: o aviso não é retomado. O mesmo vale para a nota de voz feita depois da resposta, para resposta só com arquivos e para grupos.
+
+## P16, medida de carga (2026-12-28)
+
+`scripts/messenger-load.mjs`, motor falso com turno de 3 s, VM de desenvolvimento com carga entre 41 e 45. Uma rodada de cada; vale a ordem de grandeza.
+
+| Contatos | Porta | Cadência | Respondidos | Repetidas | Resposta: primeira, metade, última | Maior silêncio do servidor | Pico de memória | Processos |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 20 | desligada | antes | 20 | 0 | 23 a 25 s | 10,9 s | não anotado | não anotado |
+| 20 | desligada | depois | 20 | 0 | 15, 22 e 33 s | 2,1 s | 1.309 MB | 18 |
+| 50 | ligada | antes | 50 | 0 | 65, 86 e 118 s | não medido | 1.826 MB | 29 |
+| 50 | ligada | depois | 50 | 0 | 15, 64 e 104 s | 3,2 s | 1.017 MB | 13 |
+| 50 | desligada | antes | 50 | 0 | 51 a 55 s | não medido | 3.820 MB | 54 |
+
+- Ruling: a cadência deixa duas voltas do laço de eventos entre uma conversa e a seguinte. Sem a porta, a última resposta demora mais (33 s contra 25 s), e o servidor atende o resto nesse tempo. Custo se errado: segundos a mais numa rajada.
+- Aberto (Chefe): 200 contatos, com e sem a porta, esperam memória livre na VM.
+- Aberto (Chefe): parte do custo de começar um turno é `externalPerson`, em `server/host/external-agents.ts`, que relê o arquivo dos agentes de fora a cada vez. Não mexi: o agente de fora está fora do alcance desta mudança.

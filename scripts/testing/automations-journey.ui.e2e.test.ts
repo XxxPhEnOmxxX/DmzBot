@@ -89,7 +89,7 @@ type App = Awaited<ReturnType<typeof openApp>>;
     console.info(JSON.stringify({ logPath: server.logPath, screenshots: join(SHOTS, "notification") }));
     await server.close();
   }
-}, 240_000);
+}, 480_000);
 
 /** The real renderer on `server` in headless Chrome, and what a person does with it. */
 async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir" | "logPath" | "auth">, options: { shots: string; bots: Record<string, string>; advanced?: boolean; diagnose?: (bot: string) => Promise<string> }) {
@@ -106,7 +106,9 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
   // An open that fails hands the caller nothing to close.
   try {
     await browser("set", "viewport", "1280", "800");
-    await browser("open", preview.previewUrl).catch(() => new Promise((done) => setTimeout(done, 90_000))); // TEMP-local
+    // The first page Vite serves can outlast the browser's own wait for it, and goes on loading: what counts is the app.
+    const late = await browser("open", preview.previewUrl).then(() => undefined, (error: unknown) => error);
+    if (late) await expect.poll(() => browser("eval", "Boolean(document.querySelector('[data-sidebar-bot-row]'))").then(({ result }) => result, () => false), { timeout: 120_000, interval: 1_000, message: `the app did not draw after: ${String(late)}` }).toBe(true);
     if (options.advanced) await browser("eval", ENABLE_ADVANCED_UI);
   } catch (error) {
     await close();
@@ -160,12 +162,16 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     // A narrow window keeps the sidebar behind its menu button.
     await evaluate(`document.querySelector('[data-phone-corner]:not([aria-expanded="true"])')?.click(); true`);
     // Advanced keeps Automations in the sidebar; Simple, the preview's mode, in the account menu.
-    // The entry is pressed again until the page answers: a press before the app is ready is lost.
+    // The entry is pressed again until the page answers: a press before the app is ready is lost. Once it took, the
+    // corner is that page's Back, there before the page itself is drawn: pressing it would bring the list back over it.
+    let pressed = false;
     await expect.poll(async () => {
       if ((await text("main h1")) === "Automations") return "Automations";
       await dismissOffer();
       // On a phone-width window the entry is in the menu of the "Tools" round button, under the bot list; the list itself sits behind the corner's button, "Back" on a page and "Open bot list" on the Studio.
-      if (!(await evaluate(openFromSidebar("Automations")))) {
+      if (pressed && await evaluate(`document.querySelector('[data-phone-corner]')?.getAttribute("aria-label") === "Back"`)) return text("main h1");
+      if (await evaluate(openFromSidebar("Automations"))) pressed = true;
+      else {
         await evaluate(`document.querySelector('[data-phone-corner]:not([aria-expanded="true"])')?.click(); if (!document.querySelector('[role="menu"][aria-label="Tools"]')) document.querySelector('button[aria-label="Tools"]')?.click(); true`);
       }
       return text("main h1");

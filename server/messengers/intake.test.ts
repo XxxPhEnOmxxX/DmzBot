@@ -4,16 +4,18 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Attend } from "./attend.ts";
+import { createBlocks } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
 import type { Incoming, Sender } from "./driver.ts";
 import { createIntake, type IntakeDeps, type Received } from "./intake.ts";
 import type { Brought } from "./invites.ts";
+import { goBy, stillClock } from "./testing/clock.ts";
 
 const LIA: Sender = { id: "id-lia", name: "Lia" }, EVE: Sender = { id: "id-eve", name: "Eve", phone: "+5511987654321" };
 const SECOND = 1_000, MINUTE = 60_000, DAY = 86_400_000;
 
 const ends: (() => void)[] = [];
-beforeEach(() => { vi.useFakeTimers({ now: 1_800_000_000_000 }); });
+beforeEach(() => { stillClock(1_800_000_000_000); });
 afterEach(() => { for (const end of ends.splice(0)) end(); vi.useRealTimers(); });
 
 let ids = 0;
@@ -31,7 +33,7 @@ function fixture(more: Partial<IntakeDeps> = {}) {
   const attends = vi.fn((_conversation: { channel: string; owner: string | null }, person: string | null, _text: string): Attend => person ? { bot: "orders", link: "l1", by: "default", as: "person" } : { refuse: "strangers" });
   const persons: Record<string, string> = { "id-lia": "p_lia" };
   const make = () => createIntake({
-    store, service: () => ({ space: "one" }), attends, brought: () => null, waitsForYes: () => false, ended: async () => {},
+    store, blocks: createBlocks(store, () => "org/one"), service: () => ({ space: "one" }), attends, brought: () => null, waitsForYes: () => false, ended: async () => {},
     askAgain: () => null,
     personOf: (_channel, _space, ref) => { const found = Object.keys(persons).find((id) => store.refOf("one", id) === ref); return found ? persons[found]! : null; },
     deliver: async (item) => { delivered.push(item); }, notice: (conversation, what) => { notices.push([conversation, what]); }, log: (line) => { logged.push(line); }, ...more,
@@ -44,7 +46,7 @@ function fixture(more: Partial<IntakeDeps> = {}) {
     /** The process stops here, and another starts over the same files. */
     restart() { intake.close(); store.close(); store = openMessengers(dir); intake = make(); intake.resume(); },
     texts: () => delivered.map((item) => item.messages.map(({ text }) => text).join("+")),
-    settle: (ms = 0) => vi.advanceTimersByTimeAsync(ms),
+    settle: goBy,
     waiting: () => Number(store.db.prepare("SELECT count(*) AS n FROM inbox WHERE sealed IS NOT NULL").get()!.n),
   };
 }
@@ -82,6 +84,14 @@ describe("what is received", () => {
     store.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     const bytes = readFileSync(join(dir, "messengers.db")).toString("latin1");
     for (const secret of ["the press", "id-lia", one.id, "Lia"]) expect(bytes.includes(secret), secret).toBe(false);
+  });
+
+  it("from many at once is given one conversation at a time, with room between for whatever else the server does, and none waits for another's end", async () => {
+    const order: string[] = [], never = new Promise<void>(() => {});
+    const box = fixture({ deliver: async ({ messages }) => { order.push(messages[0]!.text!); setImmediate(() => { order.push("else"); }); await never; } });
+    for (const id of ["id-lia", "id-rui", "id-eva"]) { box.persons[id] = `p-${id}`; await box.receive(message(id, { from: { id } })); }
+    await box.settle();
+    expect(order).toEqual(["id-lia", "else", "id-rui", "else", "id-eva", "else"]);
   });
 
   it("is refused to the connection when it could not be stored", async () => {
@@ -159,7 +169,7 @@ describe("the order", () => {
     let failing = true;
     const tries: number[] = [], box = fixture({ deliver: async () => { tries.push(Date.now()); if (failing) throw new Error("no room for secret-text"); } });
     await box.receive(message("secret-text"));
-    await box.settle(7 * SECOND);
+    for (let second = 0; second < 7; second++) await box.settle(SECOND);
     expect(tries.map((at) => at - tries[0]!)).toEqual([0, 1_000, 3_000, 7_000]);
     failing = false;
     await box.settle(8 * SECOND);
@@ -194,6 +204,7 @@ describe("several messages in one delivery", () => {
   it("are those past the twentieth of a minute, and none is lost", async () => {
     const box = fixture();
     for (let n = 1; n <= 25; n++) await box.receive(message(`t${n}`));
+    await box.settle();
     await box.settle(MINUTE - SECOND);
     expect(box.texts()).toEqual(Array.from({ length: 20 }, (_, n) => `t${n + 1}`));
     await box.settle(2 * SECOND);

@@ -11,7 +11,7 @@ import { createMessengerMandate } from "./messenger-mandate.ts";
 
 const ANA = personKeyOf("ana"), DIEGO = personKeyOf("diego");
 const MANDATE: Mandate = { classes: ["write"], native: "refused", outside: "refuse" };
-const open = { id: "open", channel: "office", to: { bot: "bot" }, permissions: ["reply-direct" as const], strangers: true, mandate: MANDATE as Mandate | null, mandateBy: "ana" as string | null, default: true };
+const open = { id: "open", channel: "office", to: { bot: "bot" }, permissions: ["reply-direct" as const], strangers: true, mandate: MANDATE as Mandate | null, mandateBy: "ana" as string | null, default: true, idleHours: null };
 
 let links: Array<typeof open>, may: Map<string, Set<Permission>>, told: AutomationEvent[], db: DatabaseSync;
 const make = () => {

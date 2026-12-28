@@ -4,7 +4,7 @@ import type { SafeFetch } from "../../safe-fetch.ts";
 import type { ConnectionState, DriverContext, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
 import { createTelegramApi, type Answer, type TelegramApi } from "./telegram-api.ts";
 import { createSending, pause, SEND_TIMES, TELEGRAM, unknownToken } from "./telegram-send.ts";
-import { readUpdate, UPDATE_TYPES, type Bot, type Tap } from "./telegram-updates.ts";
+import { movedNews, readUpdate, UPDATE_TYPES, type Bot, type Tap } from "./telegram-updates.ts";
 
 /** `readS`: how long Telegram holds a read with nothing new, in its own seconds. `busyMs`: how long another reader of the
  * same bot is taken for this server's own last read, not yet over there. `goodbyeMs`: how long a message on its way is
@@ -34,7 +34,7 @@ async function read({ api, bot, context, stop, now, times, tapped }: Reading): P
     if (got.is === "unreadable") console.warn(`channels: an update of Telegram could not be read (${context.channel.id}): ${got.type}`);
     for (let tries = 1; !stop.aborted; tries += 1) {
       try {
-        if (got.is === "news") await context.receive(got.message);
+        if (got.is === "news") for (const one of got.besides ? [got.message, got.besides] : [got.message]) await context.receive(one);
         context.cursor.write(`${bot.id}:${update.update_id + 1}:${now()}`);
         if ("tap" in got && got.tap) tapped(got.tap);
         return true;
@@ -72,7 +72,9 @@ async function read({ api, bot, context, stop, now, times, tapped }: Reading): P
   return null;
 }
 
-export function createTelegram({ fetch, now = Date.now, times: given }: { fetch: SafeFetch; now?: () => number; times?: Partial<Times> }): MessengerDriver {
+/** `groups`: takes part in those that exist. Only the tests say so, until what a group's turn may reach is decided in the
+ * core (2026-12-27-96, P6): declared before that, whoever manages channels could give the permission. */
+export function createTelegram({ fetch, now = Date.now, times: given, groups = false }: { fetch: SafeFetch; now?: () => number; times?: Partial<Times>; groups?: boolean }): MessengerDriver {
   const times = { ...TIMES, ...given };
   /** The bots being read, by id: Telegram gives each message to one reader alone. */
   const reading = new Set<number>();
@@ -102,11 +104,11 @@ export function createTelegram({ fetch, now = Date.now, times: given }: { fetch:
     };
     signal.addEventListener("abort", finish);
     try {
-      const me = await ask<{ id?: unknown; username?: unknown } | null>("getMe"), id = me?.id, username = me?.username;
+      const me = await ask<{ id?: unknown; username?: unknown; can_read_all_group_messages?: unknown } | null>("getMe"), id = me?.id, username = me?.username;
       if (!Number.isSafeInteger(id) || typeof username !== "string" || !NAME.test(username)) throw new Error("Telegram did not say which bot this is.");
       if (reading.has(id as number)) refuse("in-use");
       reading.add(id as number);
-      bot = { id: id as number, username };
+      bot = { id: id as number, username, readsAll: me?.can_read_all_group_messages === true };
       // Security: the address of a webhook is another system's, so it is not repeated anywhere.
       if ((await ask<{ url?: unknown } | null>("getWebhookInfo"))?.url) refuse("in-use");
       context.address(username);
@@ -118,16 +120,24 @@ export function createTelegram({ fetch, now = Date.now, times: given }: { fetch:
       finish();
       context.state(end);
     };
-    const sending = createSending({ api, sends, bot, stop: stop.signal, times, unknownToken: () => ended({ is: "refused", why: "credentials" }) });
+    const self = bot;
+    const sending = createSending({
+      api, sends, bot, stop: stop.signal, times, unknownToken: () => ended({ is: "refused", why: "credentials" }),
+      // Not stored, it is told again by the next message to the old group, which waits meanwhile.
+      async moved(chat, to) {
+        const news = movedNews(self, { id: chat, type: "group" }, to, now());
+        try { if (news) await context.receive(news); } catch { console.warn(`channels: that a group of Telegram has another id was not stored (${context.channel.id})`); }
+      },
+    });
     const bringing = read({ api, bot, context, stop: stop.signal, now, times, tapped: sending.answer }).catch((): ConnectionState => ({ is: "down" })).then((end) => { if (end) ended(end); });
     return {
-      send: sending.send, show: sending.show, media: sending.media,
+      send: sending.send, show: sending.show, media: sending.media, ...(groups ? { leave: sending.leave } : {}),
       async close() { finish(); await Promise.all([bringing, sending.settled()]); },
     };
   }
 
   return {
-    kind: "telegram", can: TELEGRAM, setup: [{ name: "token", secret: true }],
+    kind: "telegram", can: groups ? { ...TELEGRAM, groups: "existing" } : TELEGRAM, setup: [{ name: "token", secret: true }],
     /** Someone's id is the same for every bot. */
     identitySpace: () => "telegram",
     link: ({ address }, text) => (address !== undefined && NAME.test(address) && START.test(text) ? `https://t.me/${address}?start=${text}` : null),

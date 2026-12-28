@@ -1,9 +1,11 @@
 // What is owed, read and changed by its routes (2026-12-27-81, P10), on the real server: a person's request on the screen
 // wakes the bot, each reader is given what is theirs, an operator's reading and change are on record, and the open
 // screens are told that something changed and no more.
+import { dirname } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
-import type { DemandReply, DemandsPage } from "../shared/demands.ts";
+import type { DemandCounts, DemandReply, DemandsPage } from "../shared/demands.ts";
+import { readUsage } from "./usage-ledger.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
 let server: IdentityServer, owner: string, admin: string, ana: string, head: string, member: string, op: string, nobody: string, kiwi: string, plum: string, unit: string, own: string;
@@ -107,3 +109,21 @@ it("lets a group's own wait for a bot, be given to one, and undoes the last chan
   await settled(mine.id);
   expect((await send(ana, "GET", "/api/bots")).bots.find((bot: any) => bot.id === plum)).toBeTruthy();
 }, 150_000);
+
+it("counts them for who operates or manages the bot, as the usage ledger has their turns", async () => {
+  const path = (bot: string) => `/api/bots/${bot}/demands/counts?since=0`, of = async (bot: string) => await send(owner, "GET", path(bot)) as unknown as DemandCounts;
+  const statuses = async (some: Record<string, string>) => Object.fromEntries(await Promise.all(Object.entries(some).map(async ([name, cookie]) => [name, await status(cookie, path(kiwi))])));
+  expect(await statuses({ op, head, admin, owner, ana, member, nobody })).toEqual({ op: 200, head: 200, admin: 200, owner: 200, ana: 404, member: 404, nobody: 404 });
+  expect([await status(ana, path(own)), await status(owner, path(own)), await status(op, path(plum))]).toEqual([200, 404, 404]);
+  // The one line a card shows is a helper's work, of no execution.
+  await vi.waitFor(async () => {
+    const rows = readUsage(dirname(server.dumpPath), { from: new Date(0), to: new Date() }).filter(({ botId, threadId }) => [kiwi, plum].includes(botId) && !threadId.startsWith("line-state")), counts = [await of(kiwi), await of(plum)];
+    const sum = (of: (one: DemandCounts["total"]) => number) => counts.reduce((all, { total }) => all + of(total), 0);
+    expect(rows.length).toBeGreaterThan(2);
+    expect(sum(({ turns }) => turns), "what moved to another bot took its turns with it").toBe(rows.length);
+    expect(sum(({ unpriced }) => unpriced)).toBe(rows.filter(({ costUsd }) => costUsd === null).length);
+    expect(sum(({ costUsd }) => costUsd ?? 0)).toBeCloseTo(rows.reduce((all, { costUsd }) => all + (costUsd ?? 0), 0), 6);
+  }, { timeout: 30_000, interval: 300 });
+  const all = JSON.stringify([await of(kiwi), await of(plum)]);
+  expect(all).not.toMatch(/shirts|Girassol|Lanterna|Marmelo|Anyone|Move me/);
+}, 60_000);

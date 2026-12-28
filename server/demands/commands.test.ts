@@ -343,3 +343,28 @@ describe("what a turn says of its own demand", () => {
     expect(ok(close("já mandei a planilha"))).toMatchObject({ status: "done", evidence: "já mandei a planilha" });
   });
 });
+
+it("changed from another line before it ever had a conversation, still has what was read where its words were written", () => {
+  const fx = boardWorld(), made = ok(fx.runDemand({ person: ANA }, { do: "create", bot: "kiwi", title: "Order shirts", checkAt: 5_000 }));
+  ok(fx.runDemand({ person: OPERATOR, thread: "t-operator", self: "kiwi" }, { do: "update", id: made.id, need: "The size in the file" }));
+  expect(fx.life.wordsFrom(made.id), "its next turn reads as read what the operator's conversation did").toEqual(["t-operator"]);
+  expect(fx.life.demands.threadsOf(made.id), "and it is no place for that turn").toEqual([]);
+  fx.outside.add("t-operator");
+  fx.registry.openSession(fx.lines.ana, "t-ana");
+  const owed = fx.prompt.demandBoard({ person: ANA, thread: "t-ana", self: "kiwi" }).text;
+  expect([owed.includes(made.id), owed.includes("Order shirts")], "on the bot's board, without words that may come from outside").toEqual([true, false]);
+  fx.life.demands.forgetThread("t-operator");
+  expect(fx.life.demands.get(made.id)?.id, "the demand is not that conversation's, and does not go with it").toBe(made.id);
+});
+
+it("counts as read outside when the conversation its words were written in is gone, for that is no longer known", () => {
+  const fx = boardWorld(), made = ok(fx.runDemand({ person: ANA }, { do: "create", bot: "kiwi", title: "Order shirts", checkAt: 5_000 })), own = ok(fx.runDemand({ person: ANA }, { do: "create", bot: "kiwi", title: "Call Bob", checkAt: 5_000 }));
+  ok(fx.runDemand({ person: OPERATOR, thread: "t-operator", self: "kiwi" }, { do: "update", id: made.id, title: "From the file" }));
+  expect(fx.life.wordsLost(made.id)).toBe(false);
+  fx.life.demands.forgetThread("t-operator");
+  expect(fx.life.wordsFrom(made.id), "no conversation to take it from").toEqual([]);
+  expect([fx.life.wordsLost(made.id), fx.life.wordsLost(own.id)]).toEqual([true, false]);
+  fx.registry.openSession(fx.lines.ana, "t-ana");
+  const owed = fx.prompt.demandBoard({ person: ANA, thread: "t-ana", self: "kiwi" }).text;
+  expect([owed.includes(made.id), owed.includes("From the file"), owed.includes("Call Bob")]).toEqual([true, false, true]);
+});
