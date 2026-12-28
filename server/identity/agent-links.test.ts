@@ -41,6 +41,12 @@ describe("agent link store", () => {
     expect(store.get("nope")).toBeNull();
   });
 
+  it("keeps who made a link of the administration apart from who reads it", () => {
+    const store = agentLinkStore(db), made = linkRecord({ origin: "administration", madeBy: "adm", readerId: "bruno", grantedBy: "adm" });
+    store.insert(made);
+    expect(store.get("l1")).toEqual(made);
+  });
+
   it("lists all, or those touching an end", () => {
     const store = agentLinkStore(db);
     store.insert(full);
