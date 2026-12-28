@@ -1,4 +1,4 @@
-import { classifyCompletion } from "./host/turn-completion.ts";
+import "./printed-output-on.ts"; import { classifyCompletion } from "./host/turn-completion.ts";
 import { errorReply } from "./host/error-reply.ts";
 import { startFailureText } from "./start-failure-text.ts";
 import { reserveGmailDrafts } from "./gmail-draft-policy.ts"; import { createDraftGuard, createEmailDraftRoutes, draftIdsIn, showDraftAnswer } from "./email-draft-card.ts"; import { createDraftBlockRoutes } from "./draft-block.ts"; import { createDraftConnection } from "./host/email-draft-host.ts";
