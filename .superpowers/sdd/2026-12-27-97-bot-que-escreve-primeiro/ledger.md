@@ -4,9 +4,9 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-bot-que-escreve-pr
 
 | Passo | Estado |
 | --- | --- |
-| P1 | feito nesta branch; **a primeira prova passou** |
-| P2 | pode começar |
-| P3 em diante | esperam o P10 da 84 |
+| P1 | na `main` (#934); **a primeira prova passou** |
+| P2 | feito na branch `dev/2026-12-28-97-contrato`, sobre a do P1 |
+| P3 em diante | esperam o P10 da 84, já escrito pela exec-84a |
 
 ## Resultado do P1
 
@@ -27,3 +27,18 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-bot-que-escreve-pr
 - U3 e U4: `stoppedAt`, em `gate.ts`, é o único lugar que diz até onde o pedido alcança. Hoje: o canal, e some com o contato apagado.
 - Risco: um turno que terminou sem nenhum texto do bot não deixa marca de fim, e o seguinte passa por resposta. Só importa a quem pediu para parar e escreveu depois. O P4 resolve, com a origem do turno vinda do servidor.
 - Não coberto: turno despertado de verdade num servidor inteiro. A regra foi provada sobre o caminho da conversa, e que o despertar não grava linha da pessoa foi lido no código. O reenvio pelo protocolo é do P2 e do P15, e o operador é do P13.
+
+## P2
+
+- `find?`, `mayResend` e `never` como “só a primeira mensagem”. Dez proteções retiradas uma a uma, e os testes pegaram as dez. Aqui os testes e o código foram escritos juntos, sem a rodada vermelha antes; a retirada das proteções é a prova de que eles medem.
+- Ruling: depois do pedido de parar, só é reenviado o que foi enfileirado depois dele. É mais estrito que a spec: a linha já enviada não guarda a que respondia, então uma resposta anterior ao pedido, que o aparelho da pessoa não conseguiu abrir, também não volta. O P3 traz a coluna que permite distinguir.
+- Ruling: `mayResend` nunca lança. Conexão fechada, banco ilegível ou id desconhecido valem como não. Também não reenvia se o número passou a ser de outra pessoa.
+- Ficou para quem usa: `reachOf` e a conferência do formato do telefone, no P7, porque hoje nada os chamaria.
+- Efeito visível: a permissão “escrever a contato externo” deixa de aparecer indisponível no Telegram. Nada a usa ainda.
+- O caso “`never` recusa quem nunca escreveu” é provado no simulado. O serviço falso do Telegram não o imita ainda (P14). No portão, só passa a existir com o P3, quando puder haver contato que nunca escreveu.
+
+## Do P10 da 84, para os próximos passos
+
+- `blocks.ts` tem `asksToStop`, `asksToReturn`, `wishOf` e `createBlocks`; `blocks.at` não recua. `forgetBlocks`, em `contacts.ts`, é o único ponto que decide o que sobra ao apagar um contato: é onde entra a U4.
+- O que o operador escreve sai como `reply`, com `answering` igual à última mensagem do contato, então a regra do P1 já vale para ele. O limite de 24 horas é do P13.
+- O botão de sair previsto na spec foi retirado: só texto digitado conta como pedido.
