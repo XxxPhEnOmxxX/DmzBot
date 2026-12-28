@@ -121,7 +121,7 @@ Claude Sonnet 5.6, servidor isolado, 5 repetições, mediana. Uma conversa por r
 | Mínimo, dados e web | 35.108 | 26.734 | 37.815 |
 | Mínimo, terminal, web e navegador | 42.579 | 20.215 | 30.050 |
 
-Nos motores por API, terminal e web são do Claude e não contam. O navegador também não apareceu ali: o ambiente de medida não o monta nesse motor.
+Nos motores por API, terminal e web são do Claude e não contam. O navegador também não mudou o número ali; não investiguei por quê, então esta tabela não mede o peso dele.
 
 **Recomendação ao Chefe:** manter a P4 e ligar a regra nova. A mudança é rara e de propósito, paga uma vez, e sem ela o “Conectar” do cartão pareceria não funcionar. O aviso do cartão, “a partir da próxima mensagem”, só é verdade com ela.
 
