@@ -189,3 +189,12 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 
 - **Medido** (`unreleased-by-patch.e2e`): app e servidor MCP gravados pelo PATCH, por quem só edita o bot, e não liberados: não montam, a ponte recusa, e nada chega ao Composio. Com a liberação, a mesma chamada passa.
 - **Aberto, espera o usuário:** no app já liberado, a mesma pessoa desfaz sozinha o limite posto pelo dono. Falta: em `bot-patch.ts`, sem `connectors.manage`, restringir sim e ampliar não, com a mesma checagem em `composio`, `connectorTools`, `connectorScopes` e `mcpServers`; as células da matriz; o Studio, que pergunta o mesmo.
+
+### Aviso ao dono quando a conta troca de id (anotado, sem código)
+
+Hoje o bot limitado a uma conta que saiu ou entrou de novo fica sem o app em silêncio: só quem abre os apps dele lê o porquê. Pelo código, sem exercitar:
+
+- **Quem avisa:** a caixa pessoal (`server/host/person-inbox.ts`): `tellOnce` para o dono do bot, ou para quem responde pelo bot da organização, e `over` quando outra conta for escolhida. Já é usada em `messenger-host.ts`.
+- **Quando:** depois que as conexões da empresa mudam e são lidas de novo (`connectionsChanged` e `verifiedConnectedServiceSlugs` em `composio.ts`; `readTeamApps` em `team-connections-host.ts`), comparando com `connectorScopes.accounts` de cada bot. A regra é a de `accountsGone`, que precisaria sair de `src/lib` para `shared`.
+- **Reforço:** a recusa `reason: "account"` no uso (`server/index.ts` e `connector-gate.ts`) pega o que a leitura perder, como uma conta que saiu fora do DmzBot.
+- **Cuidado:** não avisar com a lista de contas ilegível ou vazia, nem durante a reconexão, em que a conta antiga sai antes de a nova entrar.
