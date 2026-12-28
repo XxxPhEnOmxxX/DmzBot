@@ -16,6 +16,7 @@ import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "../mcp-registry.ts";
 import { journalMemoryWrite } from "../memory-journal.ts";
 import { mergeBotCreationDefaults } from "../bot-creation-defaults.ts";
 import { resolveBotCreationDefaults } from "../new-bot-defaults.ts";
+import { floorOf } from "../manager-limits.ts";
 import { ASKED_CLOSED, limitsOfDefaults, neverWiderThan, onlyNarrows } from "../never-wider.ts";
 import { PRESET_UNAVAILABLE_MESSAGE, applyPresetToBot, presetOffered, type OrgInstallStatus, type PresetStore } from "../presets.ts";
 import type { UnitDefaults } from "../../shared/org.ts";
@@ -252,7 +253,10 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           ...(group?.capabilityProfile ? { capabilityProfile: group.capabilityProfile } : {}),
           ...(typeof unitId === "string" ? { unitId } : {}),
         } as Partial<BotRecord>);
-        if (limits) store.patchBot(made.id, neverWiderThan(store.bot(made.id) ?? made, limits, store.profileOff));
+        if (limits) store.patchBot(made.id, {
+          ...neverWiderThan(store.bot(made.id) ?? made, limits, store.profileOff),
+          managerLimits: floorOf({ ...limits, ...(group?.capabilityProfile ? { capabilityProfile: group.capabilityProfile } : {}) }),
+        });
       } });
       const createdRoutines: Array<{ id: string; name: string; enabled: boolean }> = [];
       try {
