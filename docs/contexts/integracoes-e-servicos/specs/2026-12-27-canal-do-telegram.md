@@ -130,7 +130,7 @@ A conexão usa o `safeFetch` do servidor, sem seguir redirecionamento, sempre pa
 
 | Capacidade do contrato | Valor | Como o Telegram cumpre |
 | --- | --- | --- |
-| `starts` | `never` | A pessoa precisa abrir a conversa. O convite de até 10 pelo dono é feito à mão no Telegram e não muda o valor. Por isso “escrever a contato externo” fica indisponível. |
+| `starts` | `never` | A pessoa precisa abrir a conversa. O convite de até 10 pelo dono é feito à mão no Telegram e não muda o valor. **Emenda de 2026-12-28** (Chefe, por delegação; E7 da [spec da 97](2026-12-27-bot-que-escreve-primeiro.md)): `never` quer dizer “só a quem já escreveu para aquele bot”, porque o Telegram proíbe abrir a conversa, não continuá-la. “Escrever a contato externo” deixa de ficar indisponível e passa a valer com esse limite, a partir da entrega da 97. Até lá continua indisponível. |
 | `replyWindowMs` | `null` | A documentação não põe prazo para responder. |
 | `groups` | `existing` | O bot entra em grupo que já existe. |
 | `groupReads` | `by-role` | Depende do modo de privacidade e de ser administrador. |

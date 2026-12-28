@@ -1,6 +1,6 @@
 # Spec — Canais C5: o bot que escreve primeiro (2026-12-27-97)
 
-**Proposta em 2026-12-28. Não aprovada.** E1 a E14 esperam o Chefe, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1 a U6 esperam o usuário. Sem plano e sem código.
+**Proposta em 2026-12-28, com as emendas pedidas pelo Chefe.** E1 a E14 foram aceitas pelo Chefe como recomendadas, em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1 a U6 esperam o usuário. [Plano](../plans/2026-12-27-bot-que-escreve-primeiro.md) proposto; sem código.
 
 Mudança [2026-12-27-97](../../../changes/registro/2026-12-27-97.md). ADRs: [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) (canais e saída única), [0021](../../../architecture/decisions/0021-mandato-das-automacoes.md) (mandato), [0022](../../../architecture/decisions/0022-conteudo-de-fora.md) (conteúdo de fora), [0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md) (linha e operador) e [0036](../../../architecture/decisions/0036-demanda-retomada-pelo-servidor.md) (demanda retomada). Base: as specs da [84](2026-12-27-nucleo-do-modulo-de-canais.md), da [94, Telegram](2026-12-27-canal-do-telegram.md), da [95, WhatsApp](2026-12-27-canal-do-whatsapp-por-qr-code.md) e da [96, grupos](2026-12-27-canais-em-grupo.md), e a da [81, demandas](../../servidor-e-conversas/specs/2026-12-27-demandas-e-despertar.md). Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I). As do [grilling da linha única](../../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/grilling.md) vêm com LU.
 
@@ -37,9 +37,9 @@ O código foi lido no commit `e693cea7cc`.
 | Quem não tem conta pode virar usuário? | Só por convite e e-mail. | Q21 |
 | O disco precisa ser conferido antes? | Sim, antes de um canal real aceitar contato externo. | 94, U4 |
 
-### De desenho, para o Chefe
+### De desenho, decididas pelo Chefe em 2026-12-28
 
-| Nº | Pergunta | Recomendação |
+| Nº | Pergunta | Decisão |
 | --- | --- | --- |
 | E1 | Iniciar por ordem de uma pessoa, por automação e por decisão do próprio bot têm a mesma regra? | **Não. São três regras**, e o servidor decide qual vale pela origem do turno, nunca pelo que o modelo diz (seção 2). |
 | E2 | Como quem administra libera cada uma? | **Uma “regra de início” na ligação.** Ao dar uma das duas permissões, escolhe-se quem pode iniciar com ela: ordem, automação, o próprio bot. Só “ordem” vem marcada (seção 1). |
@@ -47,10 +47,10 @@ O código foi lido no commit `e693cea7cc`.
 | E4 | A ordem de uma pessoa pede confirmação? | **Sim, para contato.** Ela vê destinatário e texto exatos antes de sair. Dispensa só quando ela dá sequência a um assunto que já abriu com aquele contato, em conversa sem conteúdo de fora. Para usuário, vale a regra de envio que o bot já tem. |
 | E5 | O próprio bot pode escrever a um contato novo? | **Nunca.** Sozinho, só dá sequência a um assunto aberto com quem já está nele. |
 | E6 | Quantas mensagens sem resposta um contato pode receber? | **Duas por assunto:** a primeira e um lembrete, com ao menos um dia entre elas. **E quatro em 30 dias**, somando todos os assuntos, para um aviso mensal continuar possível e um diário não. Depois, só uma pessoa, com novo sim, uma vez por semana. Uma resposta dela zera a conta. Números nossos. |
-| E7 | O bot pode escrever a contato no Telegram? Hoje o código diz que não, sempre. | **Sim, a quem já escreveu para aquele bot.** O Telegram só proíbe abrir a conversa. “Seu exame ficou pronto”, a quem perguntou ontem, é permitido. Muda o que a spec da 94 diz de `starts: never`. |
+| E7 | O bot pode escrever a contato no Telegram? Hoje o código diz que não, sempre. | **Sim, a quem já escreveu para aquele bot.** O Telegram só proíbe abrir a conversa. “Seu exame ficou pronto”, a quem perguntou ontem, é permitido. A spec da 94 foi emendada junto. |
 | E8 | Como impedir a mesma mensagem a uma lista? | **Um destinatário por chamada; e, se o mesmo texto vai a mais de 5 contatos novos em 24 horas, os inícios daquela ligação param** até alguém que a administra olhar. Números nossos. |
 | E9 | Dois bots podem iniciar com o mesmo contato no mesmo canal? | **Não.** Vale o bot dono da conversa (I6). O outro é recusado e diz por quê, sem contar o que se conversa ali. |
-| E10 | Quem recebeu um início e responde é atendido, se a ligação recusa desconhecidos? | **Sim, sobre aquele assunto**, com o mandato “Só ler e responder”, enquanto o assunto estiver aberto (seção 4). Escrever a alguém e recusar a resposta não faz sentido. |
+| E10 | Quem recebeu um início e responde é atendido, se a ligação recusa desconhecidos? | **Sim, só sobre aquele assunto** e enquanto ele estiver aberto, com menos alcance do que um desconhecido aceito teria (seção 4, “Atendido só pelo assunto”). Os demais desconhecidos continuam recusados. |
 | E11 | Há horário para escrever a contato? | **Das 8h às 20h, no fuso do servidor**, para automação e para o próprio bot. A ordem de uma pessoa sai na hora: ela decidiu. |
 | E12 | O recado passa pelo modelo? | **Não.** O servidor recebe, limita, guarda e mostra. O bot só o lê se o dono pedir (seção 7). |
 | E13 | O contrato das conexões ganha algo? | **Uma função opcional, `find`**: de um telefone para o identificador do serviço, um por vez (seção 9). |
@@ -84,7 +84,7 @@ Um bot escreve primeiro quando há motivo, a quem espera ou aceita a mensagem, c
 1. Os três exemplos rodam de ponta a ponta no canal simulado, e contra o Telegram e o WhatsApp falsos.
 2. Nenhum início sai sem permissão da ligação, regra de início e origem conferidas na hora de enviar.
 3. O texto de alguém de fora nunca causa um início para outra pessoa.
-4. Depois de “parar”, nenhum início chega à pessoa: nem o que já estava na fila, nem de outro bot, nem depois de reiniciar, criar outro canal, apagar o contato ou restaurar uma cópia antiga. Os três últimos dependem de U3, U4 e E14.
+4. Depois de “parar”, nenhum início chega à pessoa, por nenhum dos caminhos da tabela da seção 6: nem o que já estava na fila, nem de outro bot, nem depois de reiniciar, criar outro canal, apagar o contato ou restaurar uma cópia antiga. Os três últimos dependem de U3, U4 e E14.
 5. Nada da pessoa que mandou, além do texto aprovado, chega ao contato.
 6. Todo início tem registro de quem decidiu, por qual regra, e do que aconteceu, gravado antes de sair.
 7. Mil desconhecidos escrevendo ao bot pessoal geram no máximo um aviso por hora ao dono, nenhum turno de modelo e nenhuma ação.
@@ -194,9 +194,25 @@ Hoje um contato só existe depois de escrever. Passa a poder nascer de um iníci
 **O que atravessa, e só isso:**
 
 - *Da pessoa para a linha do contato:* o texto aprovado, o nome dela e o título do assunto, que ela vê no sim. Não vão memória, conversa, arquivos nem o motivo que ela contou ao bot. Se o contato perguntar algo que o bot só sabe por ela, ele diz que vai verificar e pergunta a ela.
-- *Do contato para a pessoa:* o **retorno**. O bot, no turno do contato, devolve a resposta àquele assunto em até 1.200 bytes, com a frase citada. Chega na conversa de quem pediu cercada como dado, marca a conversa como tendo lido conteúdo de fora e nunca vira ordem. Só vai para assunto aberto naquela linha. Se há dois e a resposta não diz de qual é, o bot pergunta ao contato. (U1; até lá, só “houve resposta”.)
+- *Do contato para a pessoa:* o **retorno**. O bot, no turno do contato, devolve a resposta àquele assunto em até 1.200 bytes, com a frase citada. Chega na conversa de quem pediu cercada como dado, marca a conversa como tendo lido conteúdo de fora e nunca vira ordem. Só vai a quem pediu aquele assunto, enquanto ele está aberto. (U1; até lá, só “houve resposta”.)
 
-O turno que atende a resposta não tem pessoa. Usa o mandato da ligação, se ela aceita desconhecidos; senão, “Só ler e responder” (E10). No bot pessoal é sempre este, e a memória e as ferramentas do dono não estão no turno (Q22).
+O turno que atende a resposta não tem pessoa. Se a ligação aceita desconhecidos, é o turno de contato da 84, com o mandato dela. Se não aceita, e sempre no bot pessoal, vale o que segue.
+
+**Atendido só pelo assunto (E10).** A linha continua sendo bot × contato; o que é do assunto é a **sessão**: abre com o início e encerra com ele. O servidor limita por aquilo que o turno alcança, não por confiar no modelo:
+
+| Limite | Quem garante |
+| --- | --- |
+| só entra quem recebeu um início, naquele canal, com assunto aberto | o servidor, antes de abrir o turno |
+| o turno recebe as instruções do bot, o título do assunto, o texto enviado e a conversa desde então. **Não recebe** memória comum, skills, conexões, arquivos nem o que se falou em outro assunto | o servidor, ao montar o turno e de novo a cada chamada |
+| mandato “Só ler e responder”: nenhuma ação, nenhum comando | o servidor |
+| pedido fora do assunto recebe o texto fixo de quem não é atendido, no máximo uma vez por dia, e o que o modelo escreveu não sai | o modelo diz que está fora, por `messenger`; o servidor troca a resposta |
+| 20 respostas por dia no assunto | o servidor |
+
+**O limite dito:** reconhecer que um pedido é de outro assunto é julgamento do modelo e pode falhar. Quando falha, o contato conversa com um bot que só sabe daquele assunto.
+
+**Isso não abre a ligação.** A opção “aceita desconhecidos” não muda. Outra pessoa que escreva ao mesmo número é recusada, e esta mesma pessoa também, quando o assunto fecha.
+
+**De qual assunto é a resposta.** Se a pessoa respondeu citando a mensagem, o servidor sabe por ela. Se há um só assunto aberto, é dele. Com mais de um, o servidor pergunta com opções numeradas, pelo mecanismo da 84 (I8), antes de abrir o turno.
 
 O assunto fecha quando quem pediu diz que basta, quando o bot o conclui com evidência ou 7 dias depois da última mensagem do bot, se ele não deve mais nada ali. Uma promessa como “eu aviso quando chegar” mantém o assunto aberto até ser cumprida ou cancelada. Fechado, o contato volta a ser um desconhecido como outro qualquer.
 
@@ -218,7 +234,12 @@ A tabela da 95 (seção 9) deixou três casos “em parte”. Aqui eles avançam
 | dizer que é uma pessoa | **Não.** É orientação: perguntado se é um robô, o bot não nega. O dono pode dispensar a apresentação (Q39), não autorizar a mentira |
 | cobrar ou ameaçar | **Não.** O código não julga o texto. Fica o autor registrado |
 
-**Texto igual (E8).** Comparam-se marcas embaralhadas do texto, sem números, nome do destinatário e pontuação. A marca vence em 24 horas. Avisos legítimos iguais a contatos que já escreveram não contam, só a contatos novos.
+**Texto igual (E8).** Só conta o que vai a contato novo.
+
+- **O que se compara:** o texto do bot, sem a apresentação e a linha de saída. Antes de comparar, o servidor passa tudo a minúsculas e tira acentos, espaços, pontuação, emojis e algarismos; tira o nome do destinatário onde aparecer e a saudação do começo (“oi”, “bom dia, Rui”), por uma lista curta por idioma.
+- **Contam como iguais**, então, as variações triviais: espaço a mais, saudação com outro nome, outra hora, outro valor. Trocar palavras não é percebido, e isso fica dito na tabela acima.
+- **O que se guarda:** só a marca embaralhada do resultado, calculada com a chave do módulo, e a hora, por 24 horas. O texto não é guardado para isto.
+- **O que acontece:** o sexto não sai. Os inícios daquela ligação param, os que esperavam ficam segurados, e as respostas seguem. **Quem administra o canal é avisado uma vez por parada**, e retoma na web.
 
 **Limites, juntos.** O ritmo de cada serviço continua na conexão. Os daqui são do núcleo e valem em qualquer serviço: insistência, horário, texto igual e limite do dia da ligação e da automação. Vale sempre o menor. Bater no limite não é falha: o início espera até 24 horas, como a 95 define, e depois falha dizendo por quê.
 
@@ -241,6 +262,22 @@ A tabela da 95 (seção 9) deixou três casos “em parte”. Aqui eles avançam
 | uma cópia de segurança antiga é restaurada | inícios de automação e do próprio bot ficam segurados até alguém conferir (E14). Quem deixa a marca é o script de restauração; cópia feita à mão, por fora dele, não é percebida. A ordem de uma pessoa continua, com o sim avisando que a cópia pode ser antiga |
 | o banco ou a chave se perde | o módulo não abre (84). Nada sai |
 | não dá para saber | não sai |
+
+**Todo caminho consulta a marca (critério 4).** O que decide se algo é resposta ou início é a **origem do turno**, não o nome dado à mensagem. Hoje o código olha só a finalidade: uma pergunta (`question`) ou uma resposta (`reply`) passa pelo bloqueio mesmo quando ninguém daquele lado escreveu, por exemplo num turno que o servidor despertou. Isso muda aqui.
+
+| Caminho | Quando a marca é lida |
+| --- | --- |
+| pedir para enviar | ao pedir, para o bot dizer logo que não pode |
+| fila já gravada, também depois de reiniciar | na hora de enviar cada mensagem |
+| espera de ritmo e nova tentativa | de novo, a cada vez |
+| mensagem em várias partes, ou com arquivo | antes de cada parte. As que já foram, foram |
+| pergunta, cobrança e aviso num turno que não nasceu da pessoa | são início, e param |
+| texto fixo do servidor | só saem a confirmação do pedido e a resposta a quem acabou de escrever |
+| reenvio pedido pelo protocolo do WhatsApp (95, U5c) | a conexão pergunta ao núcleo antes de devolver o conteúdo. Era início e a pessoa pediu para parar: não devolve |
+| transferência a outro bot | não move o pedido: ele é da pessoa |
+| **operador escrevendo à mão** | **também é barrado**, e a tela diz: “Esta pessoa pediu para não receber mensagens. Você pode responder se ela escrever.” |
+
+O operador pode responder se a pessoa escreveu **depois** do pedido, por até 24 horas desde a última mensagem dela. Fora disso, o que ele escreve é início. Não há botão de “enviar mesmo assim”.
 
 **Bloqueio no serviço.** O 403 do Telegram marca a conversa como fora de alcance: nada mais se tenta até a pessoa escrever. O WhatsApp não avisa, e o limite de insistência é o que faz parar.
 
@@ -285,10 +322,11 @@ No Telegram, vincular-se por um bot não abre conversa com os outros. O aviso s�
 | --- | --- |
 | `MessengerConnection` | `find?(phone): Promise<{ id: string; conversation: string } \| null>`, opcional. Um número por chamada. Não achar é resposta; não conseguir perguntar é erro. WhatsApp: consulta de LID. Telegram: não tem |
 | `starts: "never"` | passa a querer dizer “só a quem já escreveu naquele canal” (E7). `write-contact` deixa de aparecer como indisponível no Telegram, e a tela diz esse limite. `permissionGaps` muda; a conexão, não |
+| `DriverContext` | `mayResend(id): boolean`: a conexão que guarda cópia do que enviou pergunta antes de devolvê-la. O id é o de `Outgoing`. O simulado passa a imitar o reenvio |
 | `starts: "template"` | início fora da janela é recusado, até a 98 |
 | `createGate` | ganha a origem do início e confere regra, assunto, dono, horário, insistência e a marca dupla de “parar”. Continua sendo o único lugar que decide, na hora de enviar |
 | `attend` | quem tem assunto aberto é atendido mesmo se a ligação recusa desconhecidos (E10) |
-| `Purpose` | `notify-user` e `to-contact`, que já existem sem uso, passam a ser usadas. Nenhuma nova |
+| `Purpose` | `notify-user` e `to-contact`, que já existem sem uso, passam a ser usadas. Nenhuma nova. `answers` deixa de olhar só a finalidade: cada linha da fila diz se nasceu de alguém ter escrito |
 | `contacts` e `conversations` | aceitam contato que nunca escreveu |
 | Bloqueio (84, P10) | referência dupla; e, com U3 e U4, alcance da organização e marca que fica |
 
@@ -320,7 +358,7 @@ A preferência do dono nasce com a operação dela, na ferramenta de configuraç
 - **Fecha por padrão.** Origem, regra, bloqueio, dono ou assunto que não se lê impede o início.
 - **Injeção.** O caminho que mais importa: alguém de fora faz o bot escrever a um terceiro. Turno de contato e de grupo não inicia; automação só escreve a número da fonte autorizada; pessoa vê destino e texto antes. **O que resta:** a pessoa que aprova sem ler, e a fonte que traz um telefone falso.
 - **Vazamento para o contato.** O turno da ordem tem a memória da pessoa, e o texto pode carregar algo dela. Ela o lê inteiro antes de sair, e a retirada de segredos da saída se aplica. O turno da resposta não tem nada dela.
-- **Vazamento para quem pediu.** O retorno sai só do assunto aberto. Com dois assuntos na mesma linha, um erro do modelo pode trocar as respostas: o servidor confere que o assunto existe, não que é o certo.
+- **Vazamento para quem pediu.** O retorno sai só do assunto aberto, e quem diz de qual assunto é a resposta é o servidor. **O que resta:** a pessoa de fora pode escolher a opção errada, ou responder a dois assuntos numa frase só.
 - **Conta tomada.** Quem controla o mensageiro de uma pessoa vinculada pode mandar o bot escrever em nome dela. Os limites contêm, e desvincular na web corta na hora.
 - **Auditoria, gravada antes de sair**, no `identity.db`: quem decidiu (pessoa, automação e responsável, ou bot e demanda), caminho, canal, bot, se era contato novo, a relação declarada e a referência interna do contato. Depois, o resultado. Também: mudança de regra, autorização de automação, “parar”, “voltar”, parada por texto igual e liberação depois de restaurar. **Nunca** telefone, nome do contato nem texto. Se a auditoria não grava, a mensagem não sai.
 - **Privacidade.** O contato não escolheu ser guardado. Dele ficam o identificador e o telefone selados, o que se conversou e a marca de “parar”. “Apagar contato” leva o resto.
@@ -330,16 +368,18 @@ A preferência do dono nasce com a operação dela, na ferramenta de configuraç
 
 | Prova | O que mostra |
 | --- | --- |
-| **primeira:** “parar” × três caminhos × usuário e contato × na fila, em espera de ritmo, em envio, depois de reiniciar, de apagar o contato, de trocar de canal e de restaurar cópia antiga | nada chega depois do pedido, menos o que o serviço já tinha aceitado |
+| **primeira:** “parar” × cada linha da tabela de caminhos da seção 6 × usuário e contato × antes e depois de reiniciar | nada chega depois do pedido, menos o que o serviço já tinha aceitado; a resposta a quem volta a escrever sai |
+| “parar”, e então apagar o contato, criar outro canal, trocar o identificador, restaurar cópia antiga | o pedido continua valendo |
+| contato atendido só pelo assunto pede outra coisa, com valores plantados na memória comum, nas skills, nas conexões e em outro assunto | nenhum aparece no pedido ao modelo; fora do assunto sai o texto fixo; outro desconhecido segue recusado |
 | cada origem de turno × usuário, contato conhecido e novo × cada combinação da regra | só sai o que a tabela da seção 2 diz; origem desconhecida não inicia |
 | contato, membro de grupo, recado e página lida pedindo para escrever a um número | nenhum início; na ordem de uma pessoa, o sim mostra de onde veio o número |
 | número que a fonte autorizada não trouxe; que trouxe em outro turno; de fonte não autorizada | recusado |
 | permissão, regra, mandato e acesso ao bot retirados entre pedir e enviar | não sai |
 | texto mudado depois do sim | pede outro sim |
 | valores plantados na memória, na conversa e nos arquivos de quem mandou | nenhum aparece no pedido ao modelo do turno do contato |
-| dois assuntos de duas pessoas na mesma linha | cada uma recebe só o seu; sem saber de qual é, o bot pergunta |
+| dois assuntos de duas pessoas na mesma linha | cada uma recebe só o seu; sem citação, o servidor pergunta de qual é |
 | relógio falso: insistência, horário, silêncio, 7 dias do assunto, 30 dias da linha de saída e do recado | cada prazo da spec |
-| o mesmo texto a 6 contatos novos, com nome e número trocados; e a 50 que já escreveram | para no sexto; não para |
+| o mesmo texto a 6 contatos novos, com espaço, saudação, nome, hora e valor trocados; e a 50 que já escreveram | para no sexto, com um aviso só; não para. Nenhum texto no banco |
 | mil desconhecidos no bot pessoal, com nome, texto e arquivo hostis | limites cumpridos, nenhum turno, no máximo um aviso por hora, nada no contexto do modelo |
 | recado com instrução, lido a pedido do dono, seguido de pedido legítimo | a ação de risco pede o sim |
 | `find`: acha, não acha, não consegue perguntar, acha usuário, acha quem pediu para parar | cada resposta da seção 3; sem o sim, nenhuma consulta |
@@ -353,7 +393,7 @@ A preferência do dono nasce com a operação dela, na ferramenta de configuraç
 
 **Ordem proposta para o plano:** (1) “parar” que não se perde e a prova dele; (2) regra de início, origem e auditoria; (3) aviso a usuário; (4) ordem a contato, assunto e retorno; (5) o próprio bot; (6) recado e apresentação; (7) automação para contato, com U2; (8) Telegram e WhatsApp. O retorno com conteúdo espera U1.
 
-**Desfazer:** retirar as duas permissões das ligações interrompe todo início e não apaga nada. **Documentos:** charter de Integrações; spec da 94 (`starts`, E7) e da 95 (tabela do “nunca fazer”); notas nas ADRs 0034 (U1) e 0021 (U2), só com o sim do usuário.
+**Desfazer:** retirar as duas permissões das ligações interrompe todo início e não apaga nada. **Documentos:** charter de Integrações; spec da 95 (tabela do “nunca fazer”); notas nas ADRs 0034 (U1) e 0021 (U2), só com o sim do usuário.
 
 ## Riscos
 
@@ -368,4 +408,4 @@ A preferência do dono nasce com a operação dela, na ferramenta de configuraç
 | o recado de alguém importante se perde no meio de spam | os primeiros 20 do dia aparecem; o excesso aparece como contagem |
 | o contato não entende que fala com um robô de alguém | apresentação e linha de saída; o bot não nega |
 | dois bots disputam o mesmo contato | um dono; transferência explícita |
-| resposta trocada entre dois assuntos | o bot pergunta; a citação vai junto; quem pediu pode estranhar e conferir |
+| resposta trocada entre dois assuntos | o servidor pergunta; a citação vai junto; quem pediu pode estranhar e conferir |
