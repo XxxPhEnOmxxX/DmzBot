@@ -30,7 +30,7 @@ describe("keyboard-shortcuts", () => {
     expect(shortcutDescription(followUp)).toBe(followUp.description);
     setLocale("pt-br");
     expect(shortcutDescription(followUp)).toBe("Enquanto um bot trabalha: colocar na fila em vez de enviar agora, ou o contrário");
-    expect(shortcutDescription(items.find((item) => item.id === "toggle-sidebar")!)).toBe("Recolher ou expandir a barra lateral");
+    expect(shortcutDescription(items.find((item) => item.id === "toggle-sidebar")!)).toBe("Abrir ou fechar a lista de bots");
   });
 
   it("keeps an uncatalogued shortcut's own description", () => {
@@ -38,9 +38,9 @@ describe("keyboard-shortcuts", () => {
     expect(shortcutDescription({ id: "future-shortcut", description: "Future action", macKeys: [], winKeys: [] })).toBe("Future action");
   });
 
-  it("lists ⌘\\ or Ctrl+\\ for collapsing the sidebar, and matches only that chord", () => {
+  it("lists ⌘\\ or Ctrl+\\ for the bot list, and matches only that chord", () => {
     const item = SHORTCUT_GROUPS.flatMap((group) => group.items).find((entry) => entry.id === "toggle-sidebar")!;
-    expect(item).toMatchObject({ description: "Collapse or expand the sidebar", macKeys: ["⌘", "\\"], winKeys: ["Ctrl", "\\"] });
+    expect(item).toMatchObject({ description: "Open or close the bot list", macKeys: ["⌘", "\\"], winKeys: ["Ctrl", "\\"] });
     const chord = { key: "\\", metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, defaultPrevented: false };
     expect(isSidebarToggle(chord)).toBe(true);
     expect(isSidebarToggle({ ...chord, metaKey: false, ctrlKey: true })).toBe(true);

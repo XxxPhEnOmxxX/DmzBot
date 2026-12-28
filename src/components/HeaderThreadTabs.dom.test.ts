@@ -11,7 +11,7 @@ const store = vi.hoisted(() => ({ state: { bots: [] as unknown[], newChat: null 
 vi.mock("@/lib/use-feature", () => ({ useFeature: (name: string) => name === "threadTabs" && feature.on }));
 vi.mock("@/state/store-select", () => ({ useStoreDispatch: () => dispatch, useStoreSelector: (select: (state: unknown) => unknown) => select(store.state) }));
 
-import { HeaderThreadTabs, useBotHasThreads, useThreadTabsShown } from "./HeaderThreadTabs";
+import { HeaderThreadTabs, useThreadTabsShown } from "./HeaderThreadTabs";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -128,25 +128,19 @@ describe("thread tab strip", () => {
   });
 });
 
-describe("whether the header shows tabs, and Simple's pill switcher", () => {
-  const Probe = () => createElement("output", { "data-tabs": String(useThreadTabsShown()), "data-pill": String(useBotHasThreads("kiwi")) });
-  const render2 = (element: ReturnType<typeof createElement>) => {
-    root = createRoot(document.body.appendChild(document.createElement("div")));
-    act(() => root!.render(element));
-  };
-  const probe = (bot: Bot) => {
+describe("whether the header shows tabs", () => {
+  const Probe = () => createElement("output", { "data-tabs": String(useThreadTabsShown()) });
+  const shown = (bot: Bot) => {
     store.state = { bots: [bot], newChat: null };
-    render2(createElement(Probe));
-    const out = document.querySelector("output")!;
-    return { tabs: out.dataset.tabs, pill: out.dataset.pill };
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    act(() => root!.render(createElement(Probe)));
+    return document.querySelector("output")!.dataset.tabs;
   };
 
-  it("shows tabs for one thread with Thread tabs on, and keeps the pill switcher for two threads or more either way", () => {
-    expect(probe(kiwi([task("main", "Only", 1)], "main"))).toEqual({ tabs: "true", pill: "false" });
+  it("follows Thread tabs, also for a bot with one thread", () => {
+    expect(shown(kiwi([task("main", "Only", 1)], "main"))).toBe("true");
     act(() => root!.unmount());
     feature.on = false;
-    expect(probe(kiwi([task("main", "Only", 1)], "main"))).toEqual({ tabs: "false", pill: "false" });
-    act(() => root!.unmount());
-    expect(probe(kiwi(FIVE, "launch"))).toEqual({ tabs: "false", pill: "true" });
+    expect(shown(kiwi(FIVE, "launch"))).toBe("false");
   });
 });

@@ -1,0 +1,205 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useIdentity } from "@/identity/use-identity";
+import { useViewerEmail } from "@/lib/default-bot";
+import { t } from "@/lib/i18n";
+import { useAdvancedMode } from "@/lib/interface-mode";
+import type { BotState } from "@/lib/studio/bot-state";
+import { brought, createCamera } from "@/lib/studio/camera";
+import { createDetail, openedAt, sizeAt, treeAt, type StudioLook } from "@/lib/studio/detail";
+import { createHappenings, handedTo, newestReply } from "@/lib/studio/happenings";
+import { areaOf, loadArea, saveArea, showsAny, viewOf } from "@/lib/studio/kept-area";
+import { layoutTree } from "@/lib/studio/layout";
+import { handedNow } from "@/lib/studio/lines";
+import { loadOpened, saveOpened, type OpenedChoice, type OpenedScope } from "@/lib/studio/opened";
+import { useListShown } from "@/lib/studio/list-shown";
+import { buildTree, type TreeNode } from "@/lib/studio/tree";
+import { useMapActivity } from "@/lib/studio/use-map-activity";
+import { useStudio } from "@/lib/studio/use-studio";
+import { useServerGrants } from "@/lib/use-permission";
+import { api } from "@/state/api";
+import type { Bot } from "@/state/store";
+import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { nodeId, parseNodeId, type StudioView } from "../../../shared/studio";
+import { LoadFailed, Loading } from "../LoadFailed";
+import { useOpenTreeBot } from "../SidebarGroups";
+import { useActivityExtras } from "./ActivityExtras";
+import type { BotShow } from "./BotNode";
+import { BotWatch } from "./BotWatch";
+import { useStudioTalk } from "./StudioComposer";
+import { StudioList } from "./StudioList";
+import { StudioTopBar } from "./StudioTopBar";
+import { useStudioMoves } from "./StudioMoves";
+import { StudioTreeView } from "./StudioTreeView";
+import { useNodeActions } from "./UnitMenu";
+import { useEscapeLayers } from "./use-escape-layers";
+import { usePickMany } from "./use-pick-many";
+import { useStudioFocus } from "./use-studio-focus";
+import type { StudioTarget } from "./use-tree-keys";
+
+const OPENS_WITH: StudioLook = "structure";
+const NOBODY: readonly { id: string; name: string }[] = [];
+const SAVE_MS = 300;
+
+/** Whose choices of the map to keep; undefined until known, null when it cannot be known, and then nothing is kept. */
+function useScope(): OpenedScope | null | undefined {
+  const identity = useIdentity(), [environment, setEnvironment] = useState<string | null>();
+  useEffect(() => {
+    let here = true;
+    void api("/.well-known/dmzbot/environment", { signal: AbortSignal.timeout(5_000) })
+      .then(({ environmentId }) => (typeof environmentId === "string" ? environmentId : null), () => null)
+      .then((id) => { if (here) setEnvironment(id); });
+    return () => { here = false; };
+  }, []);
+  const person = identity.status === "server" ? identity.me.person.id : identity.failed ? null : undefined;
+  return useMemo(() => (environment === null || person === null ? null : environment === undefined || person === undefined ? undefined : { environment, person }), [environment, person]);
+}
+
+/** The organisation, and what its bots are doing. `shown`: the map is on the screen, not under the conversation. */
+export function StudioPage({ shown, chatOpen }: { shown: boolean; chatOpen: boolean }) {
+  const studio = useStudio(), scope = useScope();
+  const { view, status, reload, hold } = studio;
+  if (!view) return <div role="region" aria-label={t("studio.map")} className="flex size-full items-center justify-center bg-app p-6">
+    {status === "failed" ? <LoadFailed text={t("studio.failed")} onRetry={reload} className="max-w-sm" /> : <Loading data-studio-loading="" />}
+  </div>;
+  return <div role={chatOpen ? "region" : "main"} aria-label={t("studio.map")} data-studio-page className="flex size-full flex-col bg-app text-ink">
+    {status === "stale" && <LoadFailed text={t("studio.stale")} onRetry={reload} className="border-b border-hairline px-4 py-2 max-md:ps-14" />}
+    {!view.nodes.some(({ kind }) => kind === "bot") && <NoBots />}
+    <div className="min-h-0 flex-1">
+      {scope === undefined ? <div className="flex size-full items-center justify-center"><Loading data-studio-loading="" /></div>
+        : <StudioMap key={scope ? JSON.stringify([scope.environment, scope.person]) : ""} view={view} scope={scope} shown={shown} chatOpen={chatOpen} onRetry={reload} hold={hold} />}
+    </div>
+  </div>;
+}
+
+function NoBots() {
+  const dispatch = useStoreDispatch(), create = useServerGrants("bots.create");
+  return <div data-studio-no-bots className="flex flex-wrap items-center justify-center gap-3 border-b border-hairline px-4 py-3 text-[13px] text-ink-secondary max-md:ps-14">
+    {t("app.loading.noBots")}
+    {create && <button type="button" className="ui-button ui-button-primary ui-button-sm" onClick={() => dispatch({ type: "newBot" })}>{t("sidebar.newBot")}</button>}
+  </div>;
+}
+
+function StudioMap({ view, scope, shown, chatOpen, onRetry, hold }: { view: StudioView; scope: OpenedScope | null; shown: boolean; chatOpen: boolean; onRetry: () => void; hold: () => () => void }) {
+  const advanced = useAdvancedMode(), me = useViewerEmail(), person = me === undefined ? undefined : nodeId("person", me);
+  const { bots, selectedId, connected } = useStoreSelector((state) => ({ bots: state.bots, selectedId: state.selectedId, connected: state.connected }), sameFields);
+  const openTreeBot = useOpenTreeBot(), activity = useMapActivity(shown);
+  const [kept] = useState(() => scope && loadArea(scope));
+  const [camera] = useState(() => createCamera({ x: 0, y: 0, scale: kept?.scale ?? 1 }));
+  const [detail] = useState(() => createDetail(camera));
+  const [choice, setChoice] = useState<OpenedChoice>(() => (scope ? loadOpened(scope) : new Map()));
+  const [goTo, setGoTo] = useState<StudioTarget | undefined>(() => (kept ? undefined : { all: true }));
+  const [listed, setListed] = useListShown();
+  const choose = (next: OpenedChoice) => { setChoice(next); if (scope) saveOpened(scope, next); };
+  const [look, setLook] = useState(OPENS_WITH);
+  const tree = useMemo(() => buildTree(view), [view]), work = useMemo(() => handedNow(activity), [activity]);
+  const { focus, selected, chosen, point, select, toggle, preview, selection } = useStudioFocus(tree);
+  useEffect(() => {
+    const places = chatOpen ? tree.places.get(nodeId("bot", selectedId)) : undefined;
+    if (places?.length && !places.some((key) => key === selected)) select(places[0]!);
+    // Only another conversation moves it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatOpen, selectedId]);
+
+  // Back to where the person left the map, unless nothing of it is there any more.
+  const mapSeen = useRef(false);
+  useLayoutEffect(() => {
+    const size = camera.size();
+    if (listed || mapSeen.current) return;
+    mapSeen.current = true;
+    if (!kept || !size) return;
+    const whole = tree, showing = { detail: createDetail(camera).get(), look: OPENS_WITH, advanced };
+    const { boxes } = layoutTree(treeAt(whole, showing), openedAt(whole, { ...showing, choice, person }), sizeAt(showing.detail));
+    if (showsAny(boxes.values(), kept, size)) camera.set(viewOf(kept, size));
+    else setGoTo({ all: true });
+    // Once, the first time the map shows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listed]);
+
+  useEffect(() => {
+    if (!scope) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const save = () => { timer = undefined; const area = areaOf(camera); if (area) saveArea(scope, area); };
+    const leave = camera.subscribe(() => { timer ??= setTimeout(save, SAVE_MS); });
+    return () => { leave(); if (timer !== undefined) { clearTimeout(timer); save(); } };
+  }, [camera, scope]);
+
+  // What was asked of one is not for the other; a map not seen yet opens whole, or where it was left.
+  const show = (list: boolean) => { point(null); setGoTo(list || mapSeen.current || kept ? undefined : { all: true }); setListed(list); };
+
+  const moves = useStudioMoves({ view, hold });
+  const [happenings] = useState(createHappenings);
+  useEffect(() => { happenings.connected(connected); }, [happenings, connected]);
+  const [states, setStates] = useState<ReadonlyMap<string, BotState>>(new Map());
+  const onState = useCallback((id: string, state: BotState) => setStates((held) => (held.get(id) === state ? held : new Map(held).set(id, state))), []);
+
+  const watched = useMemo(() => {
+    const byId = new Map(bots.map((bot) => [bot.id, bot]));
+    return view.nodes.flatMap((node) => {
+      const bot = node.kind === "bot" ? byId.get(parseNodeId(node.id)?.id ?? "") : undefined;
+      return bot ? [{ node: node.id, bot, paused: node.state === "paused" }] : [];
+    });
+  }, [view, bots]);
+  const drawn = useRef(new Map<string, { bot: Bot; state: BotState; show: BotShow }>());
+  const shows = useMemo(() => {
+    const next: typeof drawn.current = new Map();
+    for (const { node, bot, paused } of watched) {
+      const state = states.get(bot.id) ?? (paused ? "paused" : "ready"), held = drawn.current.get(node);
+      next.set(node, held?.bot === bot && held.state === state ? held : { bot, state, show: { bot, state, line: newestReply(bot)?.text } });
+    }
+    drawn.current = next;
+    return new Map([...next].map(([node, { show }]) => [node, show]));
+  }, [watched, states]);
+
+  const talk = useStudioTalk({ who: scope?.person ?? "", shown, chatOpen, tree, chosen, onTake: (id) => chosen.filter((key) => tree.nodes.get(key)!.id === id).forEach(toggle), list: bots, bots: shows, above: moves.question, onOpen: openTreeBot });
+  const picking = usePickMany(toggle);
+  // With a conversation open the selection is its bot, and Escape is the conversation's.
+  useEscapeLayers(shown ? { bar: talk.close, preview, selection: chatOpen ? undefined : selection } : {});
+
+  const extras = useActivityExtras({ shown, look: listed ? OPENS_WITH : look, near: useSyncExternalStore(detail.subscribe, () => detail.get() === 4), bots: talk.bots, list: bots, activity });
+  const { actionsOf, dialogs } = useNodeActions(extras.dressed, extras.manageLinks);
+
+  const page = useRef<HTMLDivElement>(null), wasOpen = useRef(chatOpen);
+  const itemOf = (botId: string) => {
+    const place = `/${nodeId("bot", botId)}`;
+    return [...page.current!.querySelectorAll<HTMLElement>("[role=treeitem], [data-studio-row]")].find(({ dataset }) => dataset.key?.endsWith(place));
+  };
+
+  // A conversation that opens narrows the map: its bot stays in what is left.
+  useLayoutEffect(() => {
+    const item = chatOpen && shown ? itemOf(selectedId) : undefined, room = item?.closest("[data-studio-canvas]")?.getBoundingClientRect();
+    if (!item || !room?.width) return;
+    camera.resize(room);
+    const now = camera.get(), { left, top, width, height } = item.getBoundingClientRect(), { scale } = now;
+    const next = brought(now, { x: (left - room.left - now.x) / scale, y: (top - room.top - now.y) / scale, width: width / scale, height: height / scale }, room);
+    if (next !== now) camera.set(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chatOpen, shown, selectedId]);
+
+  // One that closes leaves the keyboard on its bot.
+  useEffect(() => {
+    const closed = wasOpen.current && !chatOpen;
+    wasOpen.current = chatOpen;
+    if (!closed || (document.activeElement && document.activeElement !== document.body)) return;
+    (itemOf(selectedId) ?? page.current!.querySelector<HTMLElement>("[role=treeitem][tabindex='0'], button[data-studio-row]"))?.focus({ preventScroll: true });
+  }, [chatOpen, selectedId]);
+
+  const open = ({ kind, id }: TreeNode) => { if (kind === "bot") openTreeBot(parseNodeId(id)?.id ?? ""); };
+  return <div ref={page} className="flex size-full flex-col">
+    {watched.map(({ bot, paused }) => {
+      const handed = handedTo(activity, bot.id, bots);
+      return <BotWatch key={bot.id} bot={bot} paused={paused} handed={handed.length ? handed : NOBODY} open={chatOpen && selectedId === bot.id} happenings={happenings} onState={onState} />;
+    })}
+    <div className="shrink-0 border-b border-hairline max-md:ps-12"><StudioTopBar listed={listed} onListed={show} tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={shows} links={view.links} work={work} choice={choice} onChoice={choose} onSelect={select} onGo={setGoTo}>{extras.controls}</StudioTopBar></div>
+    <div className="relative flex min-h-0 flex-1">
+      {/* A desktop dragged from its panel may be let go on the company: CanvasComputers looks for these two marks. */}
+      <div data-team-canvas className="relative min-w-0 flex-1">
+      {listed ? <><StudioList view={view} tree={tree} bots={talk.bots} person={person} choice={choice} onChoice={choose} chosen={chosen} goTo={goTo} onChoose={(node) => { select(node.key); open(node); }} />{moves.over}</>
+      : <div {...picking} className="size-full"><StudioTreeView view={view} camera={camera} look={look} bots={extras.dressed} screens={extras.screens} actionsOf={actionsOf} happenings={happenings} work={work} focus={focus} chosen={chosen} onPoint={point} person={person} choice={choice} onChoice={choose}
+        onChoose={(node) => { select(node.key); open(node); }} onSelect={({ key }, adds) => (adds ? toggle : select)(key)} onOpen={(node) => { select(node.key); open(node); }} onRetry={onRetry} goTo={goTo} moves={moves} onBackgroundClick={() => { if (!talk.open) select(null); }} /></div>}
+      {talk.element}
+      </div>
+      {extras.panel}
+    </div>
+    {dialogs}
+  </div>;
+}

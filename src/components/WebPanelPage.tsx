@@ -33,7 +33,7 @@ export function WebPanelPage() {
 
   // A removed panel leaves nothing to show: go back to the conversation.
   useEffect(() => {
-    if (!panel) dispatch({ type: "showChat" });
+    if (!panel) dispatch({ type: "leavePage" });
   }, [panel, dispatch]);
 
   useEffect(() => {
@@ -168,7 +168,7 @@ function PinnedChatPageView({ panel, page, panels }: { panel: WebPanel; page: Pi
             handle={handle}
             onHeight={() => {}}
             onProblem={() => {}}
-            onTeardownRequested={() => dispatch({ type: "showChat" })}
+            onTeardownRequested={() => dispatch({ type: "leavePage" })}
             fill
           />
         </div>

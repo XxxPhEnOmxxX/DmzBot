@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { ServerFrame } from "../../shared/wire";
 import type { Action, AppState, BotAnnouncement } from "./store";
 import { LAST_CONVERSATION_KEY } from "@/lib/last-conversation";
+import { rememberPlace } from "@/lib/studio/place";
 
 class FixtureEventSource {
   static opened: FixtureEventSource[] = [];
@@ -104,6 +105,7 @@ async function launch() {
   server = structuredClone(scout);
   // A previous scenario must not decide which bot this launch restores.
   localStorage.setItem(LAST_CONVERSATION_KEY, firstBot);
+  rememberPlace({ activeView: "chat", selectedId: firstBot });
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -189,7 +191,7 @@ describe("following a notification", () => {
   });
 
   describe("a spend alert that names no conversation", () => {
-    async function followSpendAlert(botId: string) {
+    async function followSpendAlert(botId: string, lands: string | null) {
       const notification = { id: "n3", at: 3, read: false, kind: "spend", botId, botName: "Scout", threadId: "", title: "Monthly spend limit reached", body: "$1.00 of $1.00 spent this month." } as const;
       stream().send({ kind: "notify", notification }, "run:3");
       await settle();
@@ -198,18 +200,18 @@ describe("following a notification", () => {
       expect(state.notice, "no conversation is gone").toBeNull();
       expect(sent()).toContain("/api/notifications/n3/read");
       expect(state.notifications.find((entry) => entry.id === "n3")?.read).toBe(true);
-      expect(state.revealThread ?? null).toBeNull();
+      expect(state.revealThread?.threadId ?? null).toBe(lands);
     }
 
     it("is read and opens the bot for who has it", async () => {
       await threadsShown(true);
-      await followSpendAlert("scout");
+      await followSpendAlert("scout", "main-chat");
       expect(state.selectedId).toBe("scout");
     });
 
     it("is only read, staying where the person is, for who does not have the bot", async () => {
       await threadsShown(true);
-      await followSpendAlert("not-mine");
+      await followSpendAlert("not-mine", null);
       expect(state.selectedId).toBe("other");
     });
   });
@@ -296,10 +298,12 @@ describe("launching the app on a bot", () => {
     expect(threadsWhenTreeHidden(scoutNow(), {}).map((task) => task.threadId)).toContain("left-behind");
   });
 
-  it("keeps the bot where it was while threads are shown, as it always has", async () => {
+  it("opens its main thread while threads are shown too, leaving the reply the bot was left on unread", async () => {
     await relaunch(true);
     expect(state.selectedId).toBe("scout");
-    expect(sent().some((request) => request.startsWith("/api/bots/scout/tasks/"))).toBe(false);
-    expect(scoutNow().threadId).toBe("left-behind");
+    expect(sent().filter((request) => request.startsWith("/api/bots/scout/tasks/"))).toHaveLength(1);
+    expect(reads()).toEqual([]);
+    expect(scoutNow().threadId).toBe("main-chat");
+    expect(unread("left-behind")).toBe(true);
   });
 });

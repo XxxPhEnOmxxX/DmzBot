@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// The groups as a tree on the team map and the sidebar: every group on the map, on the sidebar only those holding a bot the
-// person sees, all of it by keyboard; with no group, both screens are as they were.
+// The groups as a tree on the sidebar: only those holding a bot the person sees, all of it by keyboard; with no group, the
+// sidebar is as it was.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,10 +13,8 @@ import type { OrgUnitView, OrgView } from "../../shared/org";
 import { GroupTree } from "./GroupTree";
 import { SidebarGroups } from "./SidebarGroups";
 
-vi.mock("./TeamCanvas", () => ({ TeamCanvas: () => createElement("div", { "data-canvas": true }) }));
 const { initialState, StoreContext } = await import("@/state/store");
-const { TeamMapPage } = await import("./TeamMapPage");
-const { setLocale, t } = await import("@/lib/i18n");
+const { setLocale } = await import("@/lib/i18n");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -116,28 +114,5 @@ describe("the sidebar", () => {
     await draw(createElement(SidebarGroups), [BOTS[2]!]);
     expect(host.innerHTML).toBe("");
     expect(sent.filter((request) => request.path === "/api/org")).toEqual([]);
-  });
-});
-
-describe("the team map", () => {
-  const choice = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((one) => one.textContent === label);
-
-  it("offers the groups beside the map, with every group and only the bots the person sees", async () => {
-    serve(view());
-    await draw(createElement(TeamMapPage));
-    expect(host.querySelector("[data-canvas]")).not.toBeNull();
-    expect(items()).toEqual([]);
-    await act(async () => { choice(t("canvas.view.groups"))!.click(); });
-    expect(names()).toEqual(["Norte", "Zeca", "Sul", "Caixa", "Balcão", "Vazio"]);
-    expect(host.querySelector("[data-canvas]")).toBeNull();
-    await act(async () => { choice(t("canvas.view.map"))!.click(); });
-    expect(host.querySelector("[data-canvas]")).not.toBeNull();
-  });
-
-  it("offers no choice where there is no group", async () => {
-    serve(view([]));
-    await draw(createElement(TeamMapPage));
-    expect(host.querySelector('[role="radio"]')).toBeNull();
-    expect(host.querySelector("[data-canvas]")).not.toBeNull();
   });
 });

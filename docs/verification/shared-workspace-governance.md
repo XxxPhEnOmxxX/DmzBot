@@ -62,7 +62,7 @@ pnpm exec vitest run server/bot-visibility.test.ts server/identity/visibility-fi
   its thread and an avatar. As Bob it checks the bot list (bots, rooms,
   teams, computer state), 24 routes to Payroll, its thread, its room, its
   routine and its files (all 404, nothing changed behind them), room and
-  routine creation, search, routines, webhooks and the team map; as Ada the
+  routine creation, search, routines, webhooks and the Studio; as Ada the
   same routes work; Boss and the owner on loopback see everything. Two live
   streams (Ada, Bob) watch a turn in Payroll's thread (Ada sees it, Bob sees
   nothing naming it), then Boss adds Bob (Payroll, its room and its team

@@ -1,0 +1,98 @@
+// @vitest-environment happy-dom
+import { act, createElement as h, useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { StudioNode, StudioView } from "../../../shared/studio";
+import { setLocale } from "@/lib/i18n";
+import type { BotState } from "@/lib/studio/bot-state";
+import { studioFixture } from "@/lib/studio/fixtures";
+import type { OpenedChoice } from "@/lib/studio/opened";
+import { buildTree } from "@/lib/studio/tree";
+import type { Bot } from "@/state/store";
+import type { BotShow } from "./BotNode";
+import { StudioList } from "./StudioList";
+
+vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+const node = (id: string, name: string, more: Partial<StudioNode> = {}): StudioNode => ({ id, kind: id.split(":")[0]!, name, can: [], ...more });
+const view: StudioView = {
+  version: "1", root: "company", links: [], unavailable: [],
+  nodes: [node("company", "Aurora"), node("unit:pay", "Contas a pagar"), node("unit:eng", "Engenharia", { state: "paused" }), node("unit:rel", "Entregas"), node("person:lia", "Lia Moura"), node("bot:led", "Conciliador"), node("bot:rev", "Revisora"), node("bot:help", "Ajudante")],
+  places: [{ node: "unit:pay", parent: "company" }, { node: "unit:eng", parent: "company" }, { node: "unit:rel", parent: "unit:eng" }, { node: "person:lia", parent: "unit:rel" },
+    { node: "bot:led", parent: "unit:pay" }, { node: "bot:rev", parent: "unit:rel" }, { node: "bot:help", parent: "company" }],
+  items: [{ id: "i1", holder: "bot:led", family: "mcp", name: "Planilha", meaning: "granted", origin: { kind: "own" }, can: [] }],
+};
+const show = (id: string, state: BotState, more: Partial<Bot> = {}, line?: string): [string, BotShow] => [`bot:${id}`, { state, line, bot: { id, name: id, color: "green", messages: [], ...more } as unknown as Bot }];
+const shows = new Map([show("led", "working", { unread: true }, "Conferi os boletos."), show("rev", "needs-you"), show("help", "ready")]);
+
+let root: Root, host: HTMLElement, chosen: string[], choice: OpenedChoice;
+function Held({ goTo, of = view, bots = shows }: { goTo?: { key: string }; of?: StudioView; bots?: Map<string, BotShow> }) {
+  const [opened, setOpened] = useState<OpenedChoice>(new Map());
+  choice = opened;
+  return h(StudioList, { view: of, tree: buildTree(of), bots, choice: opened, onChoice: setOpened, chosen: [], goTo, onChoose: ({ id }) => chosen.push(id) });
+}
+const draw = (props: Parameters<typeof Held>[0] = {}) => act(() => root.render(h(Held, props)));
+const row = (id: string) => [...host.querySelectorAll<HTMLElement>("[data-studio-row]")].find(({ dataset }) => dataset.key!.endsWith(id));
+const press = (id: string) => act(() => row(id)!.click());
+
+beforeEach(() => { setLocale("en"); chosen = []; host = document.body.appendChild(document.createElement("div")); root = createRoot(host); });
+afterEach(() => { act(() => root.unmount()); host.remove(); });
+
+it("has the bots by team, each with the words of the map, what is unread and its last line", () => {
+  draw();
+  const team = row("unit:pay")!.closest("li")!;
+  expect(team.contains(row("bot:led")!)).toBe(true);
+  expect(team.contains(row("bot:rev")!)).toBe(false);
+  expect(row("bot:led")!.textContent).toBe("ConciliadorUnreadWorkingConferi os boletos.");
+  expect(row("bot:rev")!.textContent).toContain("Needs you");
+  expect(row("bot:rev")!.textContent).not.toContain("Unread");
+  expect(row("bot:help")!.closest("li")!.parentElement!.closest("li"), "a bot of no team").toBeNull();
+  expect(host.textContent, "what a bot has is for the map").not.toContain("Planilha");
+});
+
+it("closes a team, which then says what waits inside, and opens it again", () => {
+  draw();
+  expect(row("unit:eng")!.getAttribute("aria-expanded")).toBe("true");
+  press("unit:eng");
+  expect(row("bot:rev")).toBeUndefined();
+  expect(row("unit:eng")!.getAttribute("aria-expanded")).toBe("false");
+  expect(row("unit:eng")!.textContent).toContain("1 needs you");
+  expect(row("unit:eng")!.textContent).toContain("Paused");
+  expect([...choice]).toEqual([["company/unit:eng", false]]);
+  press("unit:eng");
+  expect(row("bot:rev")).toBeDefined();
+});
+
+it("says on a closed team that something inside is unread", () => {
+  draw();
+  expect(row("unit:pay")!.textContent).not.toContain("Unread");
+  press("unit:pay");
+  expect(row("unit:pay")!.textContent).toContain("Unread");
+});
+
+it("opens a bot's conversation, and nothing for a person without bots", () => {
+  draw();
+  press("bot:led");
+  expect(chosen).toEqual(["bot:led"]);
+  expect(row("person:lia")!.tagName).toBe("DIV");
+});
+
+it("opens the way to a place that was searched for and gives it the focus", () => {
+  draw();
+  press("unit:eng");
+  draw({ goTo: { key: "company/unit:eng/unit:rel/bot:rev" } });
+  expect(document.activeElement).toBe(row("bot:rev"));
+});
+
+it("is lists inside lists, with names, and every row is tall enough for a finger", () => {
+  draw();
+  const list = host.querySelector("ul")!;
+  expect(list.getAttribute("aria-label")).toBe("Bots by team");
+  expect(row("bot:rev")!.closest("ul")!.parentElement!.closest("ul")!.closest("li")!.contains(row("unit:eng")!)).toBe(true);
+  for (const one of host.querySelectorAll("[data-studio-row]")) expect(one.className).toContain("min-h-11");
+});
+
+it("draws at first no more than the map does of a large organisation", () => {
+  const large = studioFixture(1200);
+  draw({ of: large, bots: new Map() });
+  expect(host.querySelectorAll("[data-studio-row]").length).toBeLessThanOrEqual(60);
+});
