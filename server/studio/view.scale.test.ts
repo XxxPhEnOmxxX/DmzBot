@@ -79,22 +79,26 @@ function company(bots: number) {
     links: async () => ({ links: [], ends: () => [], personalOwner: () => null }) as never,
     layout: { ordered: (places) => [...places] },
   };
-  return () => studioView({ person: LIA, auth, visible }, deps);
+  return (open?: ReadonlySet<string>) => studioView({ person: LIA, auth, visible }, deps, open);
 }
 
+/** The branches a person has open at once, more than fit on a screen. */
+const OPEN = 20;
 // The bots that, with a group for each ten, the company and the reader, make about 30, 300 and 1,200 nodes; and the 300 bots
 // the target of the spec speaks of.
-it.each([[25, 0.1 * MB], [270, MB], [300, MB], [1_090, 4 * MB]])("reads %i bots with 20 items each in at most %i bytes", async (bots, most) => {
-  const read = company(bots), view = await read();
+it.each([[25, 0.2 * MB], [270, MB], [300, MB], [1_090, 2 * MB]])("reads %i bots with 20 items each, 20 of them open, in at most %i bytes", async (bots, most) => {
+  const read = company(bots), closed = await read(new Set());
+  const all = closed.nodes.filter((node) => node.kind === "bot"), open = new Set(all.slice(0, OPEN).map(({ id }) => id)), view = await read(open);
   expect(view.unavailable).toEqual([]);
-  expect(view.nodes.filter((node) => node.kind === "bot")).toHaveLength(bots);
-  expect(view.items.filter((item) => item.holder.startsWith("bot:"))).toHaveLength(bots * ITEMS);
-  const bytes = Buffer.byteLength(JSON.stringify(view));
+  expect(all).toHaveLength(bots);
+  expect(view.items.filter((item) => item.holder.startsWith("bot:"))).toHaveLength(OPEN * ITEMS);
+  expect(view.nodes.reduce((sum, { has }) => sum + Object.values(has ?? {}).flat(1).length, 0)).toBeGreaterThanOrEqual((bots - OPEN) * ITEMS);
+  const size = (one: unknown) => Buffer.byteLength(JSON.stringify(one)), bytes = size(view);
   if (process.env.DMZ_STUDIO_TIMES) {
     const times: number[] = [];
-    for (let turn = 0; turn < 12; turn++) { const at = performance.now(); JSON.stringify(await read()); times.push(performance.now() - at); }
+    for (let turn = 0; turn < 12; turn++) { const at = performance.now(); JSON.stringify(await read(open)); times.push(performance.now() - at); }
     times.sort((a, b) => a - b);
-    console.info(`studio ${view.nodes.length} nodes, ${view.items.length} items: ${bytes} bytes, median ${times[6]!.toFixed(0)} ms, slowest ${times.at(-1)!.toFixed(0)} ms`);
+    console.info(`studio ${view.nodes.length} nodes: ${bytes} bytes (all closed ${size(closed)}), median ${times[6]!.toFixed(0)} ms, slowest ${times.at(-1)!.toFixed(0)} ms`);
   }
   expect(bytes).toBeLessThanOrEqual(most);
 }, 120_000);
