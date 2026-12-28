@@ -437,12 +437,12 @@ describe("team export of a team's rooms", () => {
 });
 
 describe("newBotSettings", () => {
-  it("sends every limit of the file with the bot, and Accept edits as Ask, raised after", async () => {
+  it("sends every limit of the file with the bot, Accept edits too, and nothing after", async () => {
     expect(newBotSettings(priya)).toEqual({ approvalMode: "full", computer: "browser", browser: true, browserProfile: "guest", toolScope: { deny: ["mcp:mail:*"] } });
     expect(newBotSettings({ name: "Bare", manages: [], skills: [] })).toEqual({});
     const { client, writes, state } = workspace();
     await reconcile(client, file({ teams: [], rooms: [], bots: [{ ...priya, team: undefined, approval: "edits" }] }), options());
-    expect(writes).toEqual(["POST /api/bots", "PATCH /api/bots/bot-1"]);
+    expect(writes).toEqual(["POST /api/bots"]);
     expect(state.bots[0]).toMatchObject({ approvalMode: "edits", computer: "browser" });
   });
 });
