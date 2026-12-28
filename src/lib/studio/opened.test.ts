@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { studioFixture } from "./fixtures";
 import { layoutTree } from "./layout";
-import { loadOpened, openedByDefault, openedWith, saveOpened, type OpenedChoice } from "./opened";
+import { openBots, loadOpened, openedByDefault, openedWith, saveOpened, type OpenedChoice } from "./opened";
 import { buildTree } from "./tree";
 
 const kept = new Map<string, string>();
@@ -104,5 +104,15 @@ describe("what a person opened and closed", () => {
     saveOpened(scope, new Map([...tree.nodes.keys()].map((key) => [key, true])));
     const text = [...kept].flat().join("\n");
     for (const { name } of [...view.nodes, ...view.items]) expect(text).not.toContain(name);
+  });
+});
+
+describe("the bots whose items are in sight", () => {
+  it("are those with a family open, not the ones only opened, whatever is above them", () => {
+    const choice = new Map([
+      ["company", true], ["company/unit:x/bot:a", true], ["company/unit:x/bot:b", true], ["company/unit:x/bot:b/family:bot:b:mcp", true],
+      ["company/bot:c/family:bot:c:skill", false], ["company/unit:x/family:unit:x:mcp", true], ["company/bot:b/bot:d%2Fe/family:bot:d%2Fe:app", true],
+    ]);
+    expect([...openBots(choice)]).toEqual(["bot:b", "bot:d/e"]);
   });
 });

@@ -4,7 +4,7 @@
 // origin go out: never an address, a command or a text.
 import { botOwner } from "../../shared/bot-owner.ts";
 import { appResource, botTarget, groupTarget, mcpResource, type ResourceKey } from "../../shared/resource-grants.ts";
-import { nodeId, STUDIO_ROOT, type StudioAction, type StudioItem, type StudioMeaning, type StudioOrigin } from "../../shared/studio.ts";
+import { nodeId, STUDIO_ROOT, studioItemId, type StudioAction, type StudioItem, type StudioMeaning, type StudioOrigin } from "../../shared/studio.ts";
 import type { ResourceGrants } from "../identity/resource-grants.ts";
 import { MEMORY_INDEX, type MemoryOverview } from "../memory-store.ts";
 import { ownDmzBot } from "../host/bot-floor.ts";
@@ -84,7 +84,7 @@ export function readItems(viewer: StudioViewer, deps: ItemsDeps): { items: Studi
   /** Where it came from is named only to who manages connectors (P3). */
   const known = ({ origin: { from, ...origin }, meaning }: Came): Came => ({ origin: releases && from !== undefined ? { ...origin, from } : origin, meaning });
   const item = (holder: string, family: string, name: string, came: Came, more: { state?: string; can?: StudioAction[]; key?: string } = {}): StudioItem =>
-    ({ id: `${holder}/${family}/${more.key ?? name}`, holder, family, name, ...(more.state ? { state: more.state } : {}), ...known(came), can: more.can ?? [] });
+    ({ id: studioItemId(holder, family, more.key ?? name), holder, family, name, ...(more.state ? { state: more.state } : {}), ...known(came), can: more.can ?? [] });
   /** A family is all there or named as missing: half of one would read as the whole. */
   const family = (name: string, read: () => StudioItem[]) => {
     try {
