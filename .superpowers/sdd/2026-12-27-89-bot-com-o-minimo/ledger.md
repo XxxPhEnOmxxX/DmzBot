@@ -126,3 +126,26 @@ Nos motores por API, terminal e web são do Claude e não contam. O navegador ta
 **Recomendação ao Chefe:** manter a P4 e ligar a regra nova. A mudança é rara e de propósito, paga uma vez, e sem ela o “Conectar” do cartão pareceria não funcionar. O aviso do cartão, “a partir da próxima mensagem”, só é verdade com ela.
 
 Roteiro, gancho e dados brutos: `orquestracao/medidas-89-t2/`, fora do repositório, porque o gancho deixa de servir quando a T6 entrar.
+
+**Decisão do Chefe (2026-12-28):** P4 mantida e T6 aprovada, com as duas condições que estão no plano: cada conversa relê só no próprio turno seguinte, e o cartão e a prévia avisam da demora.
+
+## T1 — Codex sem terminal, com o servidor falso (2026-12-28)
+
+O driver do Codex já sabe tirar o terminal e a web de um turno. **Nenhum bot no Codex usa isso ainda:** ele só entra na tabela `leavesOut` depois da prova real.
+
+- **`builtInsOff` leva ids de capacidade**, e não mais nomes de ferramentas do Claude. Cada driver traduz. Para o Claude, o que vai à CLI é o mesmo de antes.
+- **Só o corte:** com `files` fora, saem o terminal, a leitura de imagem e o ambiente de execução; com `web`, a busca do provedor. O nível de aprovação e onde o bot pode escrever ficam como sem o corte. O turno de visitante não mudou.
+- **Codex que não obedece ao corte do terminal não roda o turno**, como já era no de visitante. O corte da web não tem essa conferência: hoje ela só existe na chamada ao vivo.
+- **Formato final do campo, para quem somar outro corte:** ids (`files`, `web`, `subagents`).
+
+**A prova real precisa mostrar**, num turno comum com o terminal fora: usa uma ferramenta do DmzBot e um servidor MCP; responde; não abre cartão; não executa comando nem altera arquivo. E mais dois pontos que o servidor falso não prova: a busca some mesmo com `web_search="disabled"`, e **religar o terminal numa conversa que começou sem ele o traz de volta**. A conversa nasce com `environments: []`, e o turno religado não diz ambiente nenhum.
+
+## T6 — Vale no turno seguinte (2026-12-28)
+
+O que se liga ou desliga **no bot** vale no turno seguinte de cada conversa. O que muda **no perfil** continua a esperar conversa nova, sessão nova ou uma hora. Adiantada em relação à T4, porque cabe inteira fora de `server/index.ts`.
+
+- **As condições do Chefe:** três conversas abertas, uma mudança, e nenhum pedido ao motor até alguém escrever; quem recebe a mensagem relê, e só ela. O cartão de capacidades já diz “Essa mensagem pode demorar alguns segundos a mais”; o cartão de pedido e a prévia são da T10 e da T7.
+- **Ruling: trocar o perfil do bot conta como perfil, não como bot.** Já era assim, e a tela diz “em conversas novas”. Uma exceção ao perfil (`toolsOn`) é do bot e vale na hora. Custo se errado: quem troca o perfil espera até uma hora na conversa aberta.
+- **Três mudanças entre dois turnos dão um só início de motor**, com a mesma conversa retomada. Isso vale com a CLI do Claude a partir da 2.1.267. Antes dela, o driver recomeça a sessão e reenvia a conversa, como já fazia ao desligar a memória.
+- **Risco, sem código:** o aquecimento do cache pode ainda fazer um pedido com o recorte antigo entre a mudança e o turno seguinte, e esse cache não será usado. Já era assim com a memória. A mudança é rara, então não mexi.
+- **Falta para a T4:** a parte das conexões entra em `forTurn` do lado do bot, junto de `capabilitiesOff(bot)`.

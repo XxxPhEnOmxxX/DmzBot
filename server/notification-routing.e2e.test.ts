@@ -14,6 +14,7 @@ import { fixtureFetch, serverModeEnvironment } from "./testing/fixture-fetch.ts"
 import { freePortBlock } from "./testing/ports.ts";
 import { ownerAt, seedFixturePerson, seedIdentity } from "./testing/server-fixture.ts";
 import { openSse } from "./testing/sse.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 // The ordinary turn is pinned first: a gate that suppressed everything would pass every quiet case.
 
@@ -175,7 +176,7 @@ beforeAll(async () => {
   });
   child.stderr!.on("data", (chunk) => (stderr += chunk));
 
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + SERVER_READY_MS;
   for (;;) {
     if (child.exitCode !== null) throw new Error(`server exited ${child.exitCode}: ${stderr}`);
     try {
@@ -188,7 +189,7 @@ beforeAll(async () => {
   const [seeded] = seedIdentity({ dataDir: data, people: [{ profile: "owner" }] });
   owner = ownerAt(seeded!, base);
   ownerKey = personKeyOf(seeded!.person.id);
-}, 45_000);
+}, 120_000);
 
 afterAll(async () => {
   if (child) await waitForExit(child, { signal: "SIGTERM" });

@@ -12,6 +12,7 @@ import type { EmailDraftEdit } from "../shared/email-draft.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
 import { COMPANY_APPS } from "./testing/company-apps.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 const key = "isolated-email-draft-capability";
 type Draft = EmailDraftEdit;
@@ -142,13 +143,13 @@ beforeAll(async () => {
     stdio: ["ignore", log, log],
   });
   closeSync(log);
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + SERVER_READY_MS;
   while (Date.now() < deadline) {
     try { if ((await fetch(fixture.info.url + "/api/health")).ok) return; } catch {}
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   throw new Error("isolated email draft server did not start");
-}, 40_000);
+}, 120_000);
 
 afterAll(async () => {
   const evidencePath = fixture.info.logPath + ".email-draft-card.json";

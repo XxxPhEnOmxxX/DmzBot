@@ -1,6 +1,7 @@
 // Ported from upstream's provider contracts with Promises for Effect and listeners for Stream; shapes and names are kept.
 
 import type { ApprovalMode } from "../shared/approval-mode.ts";
+import type { CapabilityId } from "../shared/capabilities.ts";
 import type { ToolIdentity, ToolScope } from "../shared/tool-scope.ts";
 import type { EffortLevel } from "../shared/wire.ts";
 import type {
@@ -146,9 +147,9 @@ export interface SendTurnInput {
   watched?: true;
   /** Fresh owner selection, independent of execution approval and resume state. */
   toolScope?: ToolScope;
-  /** Claude's own tools the person turned off for this bot, denied to the CLI. A trim: unlike `toolScope` it asks for no
-   * gate and changes no other rule of the turn. */
-  builtInsOff?: readonly string[];
+  /** The capabilities made of the engine's own tools that this turn goes without; its driver knows which tools those are.
+   * A trim: unlike `toolScope` it asks for no gate and changes no other rule of the turn. */
+  builtInsOff?: readonly CapabilityId[];
   /** The engine's own picture tools are off for this turn: no person's message started it, or today's image cap is
    * reached. A driver whose engine makes pictures under the person's sign-in turns that tool off. */
   noEngineImages?: true;

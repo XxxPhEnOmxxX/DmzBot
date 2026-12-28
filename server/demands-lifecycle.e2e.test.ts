@@ -11,7 +11,8 @@ import { hostTimeout } from "./testing/host-timeout.ts";
 import { launchRestartableServer } from "./testing/restartable-server.ts";
 
 it("follow the work of the server from its first message to its end", async () => {
-  const server = await launchRestartableServer({ scripted: true });
+  const from = Date.now(), server = await launchRestartableServer({ scripted: true });
+  console.info(JSON.stringify({ serverReadyMs: Date.now() - from }));
   const api = async (path: string, body?: unknown, method = body === undefined ? "GET" : "POST"): Promise<any> => {
     const response = await fixtureFetch(server.url + path, { method, headers: { "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, server.auth!);
     const parsed = await response.json() as any;
