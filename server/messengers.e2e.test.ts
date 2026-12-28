@@ -1,7 +1,6 @@
-// The three examples of the spec (2026-12-27-84) at the same time on a real server with a fake engine: two people, two
-// contacts and three channels, each of a service as unlike the others as those expected (messengers/testing/profiles.ts).
-// Then the server killed at each step of a message, and what it leaves on the disk. Passing a conversation to another bot
-// is proved with that part.
+// The three examples of the spec (2026-12-27-84) on a real server with a fake engine: two people, three contacts and three
+// channels, each of a service as unlike the others as those expected (messengers/testing/profiles.ts). Then the server
+// killed at each step of a message, and what it leaves on the disk.
 import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
@@ -16,6 +15,7 @@ import { readSeal } from "./messengers/seal.ts";
 import { sealSender } from "./messengers/sender.ts";
 import type { PROFILES } from "./messengers/testing/profiles.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+import { STATE_MARKER } from "./work-lines/session-state.ts";
 
 type Any = Record<string, any>;
 type Bot = { id: string; threadId: string };
@@ -24,7 +24,8 @@ type Channel = "own" | "upkeep" | "buying";
 const WAIT = { timeout: 90_000, interval: 150 }, INVITED = "invitationForLia_22ch_";
 const KIND: Record<Channel, keyof typeof PROFILES> = { own: "replies", upkeep: "free", buying: "templates" };
 const LIA = { id: "phone-lia-7001", name: "Liazinha Zanotti" }, TEC = { id: "phone-tec-7002", name: "Teco Brandaluz" };
-const AVA = { id: "phone-ava-7003", name: "Avaline Morgado", phone: "+5511977700033" }, BEN = { id: "phone-ben-7004", name: "Benvindo Prates" };
+const AVA = { id: "phone-ava-7003", name: "Avaline Morgado", phone: "+5511977700033" }, BEN = { id: "phone-ben-7004", name: "Benvindo Prates" }, CAL = { id: "phone-cal-7005", name: "Calisto Vermelho" };
+const STATE = { goal: "Sell a pallet of tiles", done: ["Tiles priced at twelve"], pending: ["who carries them"] };
 
 describe("people and suppliers by three messengers at once", () => {
   let folder: string, server: IdentityServer, boss: string, lia: string, op: string, liasBot: Bot;
@@ -42,7 +43,7 @@ describe("people and suppliers by three messengers at once", () => {
     return answer.body;
   };
   const web = async () => (await ok(lia, "GET", `/api/threads/${liasBot.threadId}/messages?limit=100`)).messages as Any[];
-  const dump = () => JSON.parse(readFileSync(server.dumpPath, "utf8")) as { askSocket: string; prompt: unknown };
+  const dump = () => JSON.parse(readFileSync(server.dumpPath, "utf8")) as { askSocket: string; prompt: unknown; systemPrompt?: string; mcpConfig: { mcpServers: { agents: { env: Record<string, string> } } } };
   const asks = (socketPath: string, question: string, ...options: string[]) => {
     const socket = connect(socketPath);
     const answer = new Promise<Any>((resolve, reject) => {
@@ -67,11 +68,13 @@ describe("people and suppliers by three messengers at once", () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-messengers-"));
     writeFileSync(at("replies.json"), JSON.stringify({
       "my agenda": "Two meetings today.", "from the desk": "Seen on the web.", "press 3 stopped": "The order is open.", "price of bolts": "Bolts are nine.", "Deliveries, where": "It leaves on Monday.", "after the fall": "Still here.",
+      "price of tiles": "Tiles are twelve.", "introduce yourself in a few words": "We carry them on Friday.", "at what time": "At noon.",
     }));
-    writeFileSync(at("calls.json"), JSON.stringify({ "press 3 stopped": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
+    writeFileSync(at("calls.json"), JSON.stringify(Object.fromEntries(["press 3 stopped", "who carries it"].map((words) => [words, [{ name: "Bash", input: { command: "sleep" }, hold: true }]]))));
+    writeFileSync(at("texts.json"), JSON.stringify({ [STATE_MARKER]: JSON.stringify(STATE) }));
     server = await startIdentityServer({
       NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder, DMZ_TEST_MESSENGER_PROFILES: "1",
-      FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
+      FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"), FAKE_CLAUDE_TEXT_ROUTES: at("texts.json"),
     }, { features: { singleLine: true } });
     boss = server.ownerCookie();
     [lia, op] = [server.cookieFor(["bots.create", "bots.manage"]), server.cookieFor([])];
@@ -152,6 +155,35 @@ describe("people and suppliers by three messengers at once", () => {
     expect(JSON.stringify(await web())).not.toMatch(/bolts|my load|press 3/);
   }, 60_000);
 
+  it("a supplier the first bot passes on is answered by the other, who knows how far it went and signs its own name", async () => {
+    writes("buying", CAL, "price of tiles?");
+    expect((await comes(CAL, "Tiles are twelve.")).text, "the main bot of the channel").toContain("Quotes");
+    // Its state is written after the answer, by a call of its own.
+    await vi.waitFor(async () => {
+      const lines = (await ok(op, "GET", `/api/bots/${bots.Quotes}/lines`)).lines as LineView[], all = await Promise.all(lines.map(async ({ id }) => await ok(op, "GET", `/api/bots/${bots.Quotes}/lines/${id}`) as LineDetail));
+      expect(all.find(({ messages }) => JSON.stringify(messages).includes("price of tiles"))?.sessions[0]?.state).toMatchObject(STATE);
+    }, WAIT);
+
+    rmSync(at("release"), { force: true });
+    writes("buying", CAL, "and who carries it to me?");
+    await vi.waitFor(() => { expect(JSON.stringify(dump().prompt)).toContain("who carries it"); }, WAIT);
+    const passed = await fetch(`http://127.0.0.1:${server.port()}/api/internal/messenger`, {
+      method: "POST", headers: { authorization: `Bearer ${dump().mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ action: "transfer", to: "Deliveries" }),
+    });
+    expect(passed.status, await passed.text()).toBe(200);
+    writeFileSync(at("release"), "");
+
+    expect((await comes(CAL, "We carry them on Friday.")).text).toContain("Deliveries");
+    const { systemPrompt, prompt } = dump(), told = `${systemPrompt}${JSON.stringify(prompt)}`;
+    for (const words of ["who carries it to me?", STATE.goal, STATE.done[0]!, STATE.pending[0]!]) expect(told).toContain(words);
+    expect(told, "how far it went, and not what was said").not.toContain("price of tiles");
+    writes("buying", CAL, "at what time?");
+    expect((await comes(CAL, "At noon.")).text, "it goes on there").toContain("Deliveries");
+    expect(out(CAL).map(({ text }) => text)).toHaveLength(3);
+    const [quotes, deliveries] = [JSON.stringify(await linesOf(bots.Quotes)), JSON.stringify(await linesOf(bots.Deliveries))];
+    expect([quotes.includes("price of tiles"), quotes.includes("at what time"), deliveries.includes("at what time"), deliveries.includes("price of tiles")]).toEqual([true, false, true, false]);
+  }, 300_000);
+
   it.each([
     { step: "kept, and not given yet", write: "SET batch = ?", when: "before" },
     { step: "chosen, and not given yet", write: "SET batch = ?", when: "after" },
@@ -183,8 +215,8 @@ describe("people and suppliers by three messengers at once", () => {
     const holding = (mark: string) => [...places].filter(([, bytes]) => bytes.includes(mark)).map(([name]) => name);
     expect(places.has("messengers.db")).toBe(true);
     expect(holding("price of bolts").length, "it looks where things are").toBeGreaterThan(0);
-    for (const mark of [LIA.id, TEC.id, AVA.id, BEN.id, AVA.phone, INVITED, LIA.name, TEC.name]) expect(holding(mark), mark).toEqual([]);
+    for (const mark of [LIA.id, TEC.id, AVA.id, BEN.id, CAL.id, AVA.phone, INVITED, LIA.name, TEC.name]) expect(holding(mark), mark).toEqual([]);
     // What outsiders say and are called is where their conversation is, and nowhere of the server's own.
-    for (const mark of [AVA.name, BEN.name, "price of bolts"]) for (const place of ["the log", "the audit", "messengers.db", "identity.db"]) expect(holding(mark), `${mark} in ${place}`).not.toContain(place);
+    for (const mark of [AVA.name, BEN.name, CAL.name, "price of bolts", "price of tiles", STATE.goal]) for (const place of ["the log", "the audit", "messengers.db", "identity.db"]) expect(holding(mark), `${mark} in ${place}`).not.toContain(place);
   }, 60_000);
 });
