@@ -328,6 +328,21 @@ describe("a message of a kind that nobody here reads", () => {
     expect(box.notices.map(([, what]) => what)).toEqual(["unsupported", "unsupported"]);
   });
 
+  it("hides neither a choice tapped with it nor a change that came beside it", async () => {
+    const box = fixture(), one = message("wrong");
+    await box.receive({ ...sticker(), choice: "Yes" });
+    await box.settle();
+    expect(box.delivered.map(({ messages }) => messages.map(({ choice }) => choice))).toEqual([["Yes"]]);
+    await box.receive(one);
+    await box.settle();
+    box.attends.mockReturnValue({ bot: "orders", link: "l1", by: "owner", as: "person" });
+    await box.receive(after(one, { is: "edit", text: "right" }), true);
+    await box.receive(sticker(), true);
+    await box.settle(MINUTE);
+    expect(box.delivered.at(-1)).toMatchObject({ messages: [], changes: [{ text: "right" }] });
+    expect(box.notices.map(([, what]) => what)).toEqual(["unsupported"]);
+  });
+
   it("from someone unknown gets only the refusal, once a day", async () => {
     const box = fixture();
     for (let n = 0; n < 3; n++) await box.receive(sticker({ from: EVE }));

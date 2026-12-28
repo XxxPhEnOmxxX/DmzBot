@@ -67,9 +67,10 @@ describe("the secrets of a channel", () => {
       vault.cursorOf(channel).write("1");
       vault.refuse(channel, "banned");
     }
+    for (const channel of ["one", "three", "only-an-address"]) vault.addressOf(channel).write("a");
     vault.forget("one");
     vault.keepOnly(["three"]);
-    for (const table of ["secrets", "cursors", "refusals"]) expect(rows(store, table).map(({ channel }) => channel), table).toEqual(["three"]);
+    for (const table of ["secrets", "cursors", "refusals", "addresses"]) expect(rows(store, table).map(({ channel }) => channel), table).toEqual(["three"]);
   });
 
   it("remember the point and the last refusal", () => {
