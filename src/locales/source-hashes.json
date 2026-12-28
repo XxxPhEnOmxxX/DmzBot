@@ -11561,7 +11561,6 @@
       "serverError.bot.limit": "edf258c1598526f1ace635a8120bb616a94ac20f3fe95c085735c5bdc681518f",
       "serverError.bot.moreThanDefault": "01b259ff71c6e46c206690028e73e7844b47f81c5184ca9ad2152f5a7a6e9a25",
       "serverError.bot.managerLimit": "2c96eb41a7d43be8d1064b6ae2f86dca08d147d41614a5e1c4a7b480b59d8609",
-      "serverError.bot.pickAccounts": "042a2792cc0afc5f2e66a20a2f5963a6df0557fc67e080e0a21fef481f7f5358",
       "serverError.computer.boatUpdating": "373dee1a4cbd3dc2e38ee01f31b2b97202a7ff181e64bc37a195b8e1a647a24e",
       "serverError.computer.vpsUpdating": "3134a1ca338a875aa04d21249f165a94f427a4eda46a131a078fde24fcd0d323",
       "serverError.model.askFirst": "355d761e99aff27530cfb5e7dba8f8cc213f6e7e1ecaab6babe5b92944a4c34d",
@@ -12150,7 +12149,10 @@
       "studio.card.discard": "f9bfa3dc7c8fcdea10ec324b8f3a6876f76fc8f541aa41b2e1da20979064dc0b",
       "studio.card.prompt": "c5781724e75bda7865284a0fa3ee0abb4303a5189c2b0940c91a69f7faafb7e9",
       "studio.card.prompt.hint": "10e0821d134b42339a6b02e81da032a14570dff3686eb5cc0c7a311d19fffbbe",
-      "canvasComputers.whoUses": "8c4bfe0e4301fd1c2756c75d67d54f33abdd408841f289786894bc4ecb0f7dd8"
+      "canvasComputers.whoUses": "8c4bfe0e4301fd1c2756c75d67d54f33abdd408841f289786894bc4ecb0f7dd8",
+      "server.demands.noted": "b87e0d235256b627fd8cea29ff62f7d243e507f404bb1be28f15a31316d9dc71",
+      "approval.applied.commitment": "2fbfb18d2b5920aca0399c6c0b3b97e99338134a0217e2758a79f8df201539a2",
+      "approval.applied.commitmentBy": "db85f16b931128fa873ac7a94923b1860a1479c7b92234d8d36cea30cf4bc2fe"
     }
   }
 }

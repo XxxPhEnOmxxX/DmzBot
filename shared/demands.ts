@@ -52,6 +52,9 @@ export interface Demand {
   rootLine?: RootLine | null;
   /** Absent when no automation began it. */
   run?: DemandRun;
+  /** The automation whose turn a bot opened it in. Security: written by the server alone, and it frees nothing by itself:
+   * what it may do is that automation's mandate, asked again each time. */
+  automation?: string;
   /** Absent in every demand that did not come up from another bot. */
   raised?: DemandRaised;
   owes: DemandOwer;
@@ -87,7 +90,7 @@ export interface Demand {
 /** What the store fills in itself. */
 type Stamped = "id" | "version" | "createdAt" | "updatedAt" | "closedAt";
 export type NewDemand = Omit<Demand, Stamped>;
-export type DemandPatch = Partial<Omit<Demand, Stamped | "requester" | "origin" | "rootLine" | "quote">>;
+export type DemandPatch = Partial<Omit<Demand, Stamped | "requester" | "origin" | "rootLine" | "automation" | "quote">>;
 
 export const DEMAND_EVENT_KINDS = ["opened", "updated", "assigned", "taken", "linked", "asked", "answered", "woken", "authorized",
   "stalled", "closed", "cancelled", "transferred", "reopened", "undone"] as const;

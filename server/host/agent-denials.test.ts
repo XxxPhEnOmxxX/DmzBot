@@ -199,3 +199,14 @@ describe("the notice to whoever answers for the work", () => {
     expect(sent[0]).toContain(words);
   });
 });
+
+it("tells who answers for a bot, once for each demand, that nobody was behind it, and nothing of what it was", () => {
+  const sent: { to: string; text: string }[] = [], dataDir = mkdtempSync(join(folder, "alone-"));
+  const open = () => createAgentDenialsHost({
+    dataDir, store: { bot: () => ({ id: "b1", name: "Scout" }) as never, groupByThread: () => undefined, appendMessage: () => undefined as never },
+    people: { byKey: () => ({ id: "person-ana" }) }, audit: () => {}, authority: () => undefined, turns: { byAutomation: () => false }, runOf: () => undefined,
+    inbox: () => ({ deliver: (to, { text }) => sent.push({ to, text }) }), language: () => "en",
+  });
+  for (const demand of ["d1", "d1", "d2"]) open().alone(ANA, { botId: "b1", demand });
+  expect(sent).toEqual([1, 2].map(() => ({ to: ANA, text: expect.stringMatching(/^Scout was woken for work with no person behind it/) })));
+});

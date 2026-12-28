@@ -13,7 +13,7 @@ export async function callDemandsTool(args: Json, { client }: ToolCallContext): 
 /** At most 1,500 bytes. */
 export const DEMANDS_TOOL_DEFINITION = {
   name: DEMANDS_TOOL,
-  description: "What stays open past this turn. Your answer closes what you were asked, unless you update it first. No id: what this turn was asked. open: something new. update: what is missing (need), who owes the next step, when to look again (check: you are woken then). close: evidence in a few words; a person's step only with their own words, copied exactly. same: what is asked now is the open id. take: one your group has with nobody. assign: to another bot. link: id is part of, depends on or is related to another. undo: your last change.",
+  description: "What stays open past this turn. Your answer closes what you were asked, unless you update it first. No id: what this turn was asked. open: something new; what the person said they will do (owes person) with their exact words as evidence. update: what is missing (need), who owes the next step, when to look again (check: you are woken then). close: evidence in a few words; a person's step only with their own words, copied exactly. same: what is asked now is the open id. take: one your group has with nobody. assign: to another bot. link: id is part of, depends on or is related to another. undo: your last change.",
   inputSchema: {
     type: "object",
     properties: {

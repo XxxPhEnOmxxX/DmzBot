@@ -58,6 +58,15 @@ function fixture(more: Partial<DemandLifecycleDeps> & { off?: boolean } = {}) {
 const cards = (id = "card-1") => ({ cards: { question: "Which size?", ids: [id] } });
 
 describe("a demand and its execution", () => {
+  it("tells a bot's own demand which automation its turn is of, and none when more than one turn or nobody's says it", () => {
+    const of = new Map<string, string | undefined>(), fx = fixture({ who: ({ id }) => ({ person: null, ...(of.get(id) === undefined ? {} : { automation: of.get(id)! }) }) });
+    of.set("turn-1", "c1");
+    fx.begin("An order came", { outside: true });
+    expect(fx.life().cameFrom("t-kiwi")).toMatchObject({ origin: { kind: "outside" }, automation: "c1" });
+    fx.begin("Another", { outside: true, thread: "t-plum", bot: "plum" });
+    expect(fx.life().cameFrom("t-plum")).not.toHaveProperty("automation");
+  });
+
   it("opens with the message, names who asked, and closes in silence with the answer", async () => {
     const fx = fixture();
     const turn = fx.begin("Book\n  the room");
