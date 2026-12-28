@@ -57,7 +57,7 @@ export interface DemandsHostDeps {
     automation(id: string): boolean;
     woken(thread: string, generation: string): boolean;
     where(bot: string, thread: string): CardRules;
-    show(thread: string, bot: string, what: string): void;
+    show(thread: string, bot: string, what: string, unknown: boolean): void;
   };
 }
 
@@ -75,7 +75,7 @@ export function createDemandsHost({ on, conversationLost, lines, store, actors, 
   const authority: DemandAuthority | undefined = on && gate ? createDemandAuthority({
     life: () => life, rootOf: (run) => runs?.get(run)?.rootId, sourceOf: (line) => lines.registry()?.line(line)?.source || null,
     automation: gate.automation, woken: gate.woken, may: (demand) => turn?.may(demand) === true, mandates: gate.mandates,
-    where: ({ botId, threadId }) => gate.where(botId, threadId), show: ({ threadId, botId }, what) => { gate.show(threadId, botId, what); },
+    where: ({ botId, threadId }) => gate.where(botId, threadId), show: ({ threadId, botId }, what, unknown) => { gate.show(threadId, botId, what, unknown); },
   }) : undefined;
   if (authority) gate!.mandates.registerDemandSource(authority.source);
 

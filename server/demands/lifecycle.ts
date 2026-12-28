@@ -492,7 +492,7 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     wordsFrom: (id: string): string[] => [...new Set(sources(id).flatMap((one) => writtenIn(one.id)))],
     /** Security: what they had read cannot be told of one of them, so whoever is told of it counts as having read outside
      * content. Asked at each use, so a stop of the server between the two leaves nothing unmarked. */
-    wordsLost: (id: string): boolean => sources(id).some((one) => demands.heardIn(one.id).some((thread) => thread === "" || deps.conversationLost(thread, one.createdAt))),
+    wordsLost: (id: string): boolean => sources(id).some((one) => [...demands.heardIn(one.id), ...demands.threadsOf(one.id)].some((thread) => thread === "" || deps.conversationLost(thread, one.createdAt))),
     writtenIn,
     halt(demand: Demand, reason: DemandReason): void { attempt("halt", () => { change(demand, { status: "stalled", reason, nextCheckAt: null }, "stalled"); }); },
     /** The server never got to start their turn. */
