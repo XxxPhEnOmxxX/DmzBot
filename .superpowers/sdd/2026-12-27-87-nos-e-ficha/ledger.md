@@ -367,3 +367,7 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Muda também nas telas de hoje:** chave do navegador travada durante o turno; sites com sessão só pedidos por quem gere conexões e servidor; edição dos arquivos da equipe, velocidade e nota de voz em toda resposta limpas no servidor deixam de ficar na tela; linhas do painel alinhadas em RTL.
 - **Vermelho antes:** 48 dos 84 testes da ficha; na loja, os 2 dos campos limpos.
 - **Provado no Chrome:** quem gere, dono e quem só vê; Marinho e Marfim; 1440 e 1024; RTL. **Não provado, fica para a T14:** ficha com servidor real, só teclado, movimento reduzido, 390 px.
+
+### T11, intermitente anotado (2026-12-28, exec-86a)
+
+- `scripts/testing/get-side-effect-ratchet.test.ts` falhou uma vez em `6bf8e8aa59`, em 2026-12-28 por volta das 17h30, com a VM em carga acima de 40: `GET wrote: /api/bot-defaults -> a file`. Passou na rodada anterior e em três repetições sozinho. Causa não achada; a T11 não muda código do servidor. Se voltar, guardar qual arquivo foi gravado (Chefe).
