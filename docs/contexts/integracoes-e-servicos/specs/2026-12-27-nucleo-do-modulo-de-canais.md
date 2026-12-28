@@ -231,6 +231,9 @@ Todo canal tem bot padrão. Trocar ou desligar o padrão exige escolher outro na
 - **Linha assumida.** Só quem a assumiu a transfere; outro operador recebe a recusa de linha assumida. A transferência devolve a linha antiga, e a nova nasce sem ninguém nela.
 - **O sim para o resumo do bot pessoal** é uma pergunta do servidor, com duas opções: com resumo e sem resumo. Ela sai pelo canal como as outras (seção 10), e o servidor lê a resposta no próprio cartão, nunca na palavra do modelo.
 - **`stop_messages`** só grava o pedido em `blocks`. Até onde ele alcança é decidido num lugar só, em `gate.ts`; o alcance pelos canais da empresa vem com a [2026-12-27-97](../../../changes/registro/2026-12-27-97.md).
+- **O que falha também chega.** Se o trabalho repassado falha ou é parado, o bot que tem a conversa recebe que falhou; sem o conteúdo, quando a regra entre setores impede a leitura. A causa técnica não vai.
+- **Ida e volta entre bots:** a contagem fica no `messengers.db`, junto da conversa, para um reinício não reabrir um laço.
+- **Destino com sessão já aberta com o contato:** segue nela, e a primeira mensagem depois da transferência traz o estado final da sessão repassada, sem notas.
 
 ### 8. O caminho de entrada
 

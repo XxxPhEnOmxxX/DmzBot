@@ -285,9 +285,19 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 - Ruling: a auditoria é gravada antes da troca, no mesmo passo síncrono; sem registro, nada muda.
 - Ruling: a ferramenta aparece em conversa que já teve mensagem de mensageiro, não só no turno que responde a uma; fora dele, é recusada. Evita invalidar o cache do catálogo a cada turno.
 - Defeito achado pela prova de ponta a ponta: o turno que retoma com a resposta do colega é interno, e o resultado se perdia. Corrigido, com teste.
-- Limite: se o trabalho repassado falhar depois da transferência, o novo bot não é avisado; a falha fica na conversa antiga, que os operadores leem.
-- Limite: a contagem de ida e volta fica em memória e recomeça quando o servidor reinicia.
-- Limite: destino com sessão ainda aberta com o contato reutiliza essa sessão, sem recontar o estado final.
+- Limite fechado na segunda entrega: se o trabalho repassado falhar depois da transferência, o novo bot é avisado.
+- Limite fechado na segunda entrega: a contagem de ida e volta fica em `messengers.db` 7.
+- Limite fechado na segunda entrega: a sessão reutilizada recebe o estado final na mensagem seguinte.
 - Limite: cobrança agendada de demanda que espera um colega, numa conversa já transferida, abre outra sessão na linha antiga; nada dela sai ao contato.
 - Achado da exec-81b, corrigido com teste: as marcas do que a conversa leu (inclusive `line`) passam com ela. Antes chegava só a marca de mensageiro, e o que veio de outra linha podia ir para skill ou memória.
 - Troca de dono do P13 (resposta da exec-81b): fica encerrar e ligar, porque a troca mantém título e histórico e recusa turno em andamento. Se a demanda nova um dia copiar texto da antiga, as marcas vão junto (`wordsFrom`).
+
+### P11, segunda entrega (exec-82a, 2026-12-28)
+
+- Ruling (Chefe): os três limites do P11 se fecham. A versão 7 do `messengers.db` é desta entrega.
+- A falha chega por três caminhos: o colega não termina e o bot antigo conta; o turno que leria o resultado falha; o pedido acaba sem turno nenhum. Em todos, uma vez só por mensagem.
+- Ruling: um repasse que falhou e que o mesmo bot refez com sucesso não conta como falha.
+- Ruling: do turno que falha não vai texto pela metade nem a causa.
+- `skill_manage` em servidor real: só o bot pessoal aprende por mensageiro, então a prova passa a conversa do bot do canal, que leu outra linha, para o bot pessoal. A recusa é `serverError.line.readAcross`. Sem a marca, a mesma chamada passa da regra.
+- Os três e2e novos foram vistos falhar com cada peça desligada.
+- Limite: o aviso de falha guarda em memória o que já disse; um reinício entre dois avisos do mesmo trabalho pode repetir um.
