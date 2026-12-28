@@ -295,6 +295,20 @@ describe("a bot's configuration beside its routes", () => {
     expect(told.toSorted()).toEqual([...managing].toSorted());
   }, 60_000);
 
+  it("refuses the bot's owner who does not manage it a way to send without asking, and lets who manages it", async () => {
+    await hold([]);
+    const answers = {} as Record<string, number>, kept = async (profile: Profile) => (await ok(who[profile], "GET", "/api/bots")).bots.find((one: { id: string }) => one.id === known[profile].bot).outbound;
+    await ok(root, "PATCH", `/api/bots/${known.owner.bot}`, { outbound: { policy: "ask" } });
+    for (const profile of ["owner", "personal-owner", "editor", "responsible", "manager"] as const) {
+      const before = await kept(profile);
+      answers[profile] = (await send(who[profile], "PATCH", `/api/bots/${known[profile].bot}`, { outbound: { policy: "allow" } })).status;
+      expect(await kept(profile), profile).toEqual(answers[profile] === 403 ? before : { policy: "allow" });
+    }
+    // Who only sees the bot is told which it is.
+    expect(await kept("viewer")).toEqual({ policy: "allow" });
+    expect(answers).toEqual({ owner: 403, "personal-owner": 403, editor: 403, responsible: 200, manager: 200 });
+  }, 60_000);
+
   it("tells an automation's words to its author alone, and to who manages the bot only that it is there", () => {
     expect(told).toEqual({
       routine: { chatter: "full", manager: "summary", responsible: "summary", "personal-owner": "full" },
