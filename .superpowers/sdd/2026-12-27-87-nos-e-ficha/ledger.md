@@ -309,7 +309,7 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 
 - **O que há:** `nodes/SkillsNode.tsx`, `SkillCard.tsx`, `AddSkillModal.tsx` e `use-wide-skill.ts` (o que passa do bot aberto). Nenhuma página o monta até a T13.
 - **Ruling: duas chaves, uma por item.** A chave é deste bot (`set_bot_skill`) sempre que o servidor a oferece. É a da biblioteca, que muda todos os bots, só na skill dada a este bot ou quando a biblioteca a tem desligada: ali a do bot não faria nada. O item diz qual é, e sem `server.manage` mostra o motivo. A do setor ou de todos os bots se desliga para todos pelo menu. Se errado, o alcance dito no item engana.
-- **Ruling: desfazer o desligamento da biblioteca só se ela não alcança mais ninguém e o texto é o mesmo.** Se mais bots a têm, passou a ser de todos ou o texto mudou, não grava e diz. Entre a conferência e a escrita há uma janela: a rota não compara versão.
+- **Ruling: desfazer o desligamento da biblioteca só se ela não alcança mais ninguém e o texto é o mesmo.** Se mais bots a têm, passou a ser de todos ou o texto mudou, não grava e diz. A conferência é do servidor, na mesma etapa da gravação (seção seguinte).
 - **Ruling: ligar relê antes de gravar.** Se alcança mais bots ou o texto mudou desde a prévia, pergunta de novo.
 - **Ruling: o “Ligar” do cartão de leitura abre a pergunta no item,** onde o sim cobre o texto mostrado; não há segundo caminho para ligar.
 - **Remover:** a pergunta de hoje, num só lugar (`skillRemoval`), usado também pela tela de Skills. “Remover de todos os bots” da importada passa a existir com a pasta de origem ainda lá, para `bots.manage`, que a rota já aceitava.
@@ -317,3 +317,12 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Peças comuns tocadas:** `ItemRow` ganha `label` e `menu`; `InlinePreview` volta à vista quando o texto chega (achado no Chrome: “Aplicar” ficava escondido).
 - **Testes:** vermelho antes nos 22 primeiros, contra um componente vazio. As 15 proteções principais foram retiradas uma a uma: 12 pegas de início, e as 3 que passaram ganharam teste.
 - **Provado no Chrome:** quem gere o servidor e pessoa dona do bot sem permissões; inglês e português. **Não provado:** celular; importação por endereço no servidor real (no teste, resposta falsa); importada, nativa, de projeto e do setor na tela.
+
+## Biblioteca: conferir ao gravar (2026-12-28, exec-86b)
+
+- **Pedido do Chefe:** a janela entre conferir e gravar, no desfazer da biblioteca, é a mesma classe do desfazer que não conferia o autor.
+- **Como ficou:** `PATCH /api/skills-library/:name` com `enabled: true` aceita `seen` `{ stamp, everyBot, groups, bots }` e recusa com 409 (`serverError.skill.changedSince`) se os arquivos são outros ou se ela alcança alguém que não alcançava. Alcançar menos passa. `GET /api/skills-library/:name` passa a trazer `stamp`. Sem espera entre a conferência e a gravação.
+- **`seen` com qualquer outro pedido é 400:** aceitar e não conferir enganaria quem o manda.
+- **Vale também para o “Ligar” do nó,** não só para o desfazer.
+- **Fora daqui:** as telas de hoje (Skills do bot e Configurações) ligam sem mandar `seen`, como antes. O nó as substitui na ficha; Configurações continua.
+- **Mutação:** as quatro conferências e o 400 retirados um a um; os cinco pegos.
