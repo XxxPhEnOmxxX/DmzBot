@@ -38,8 +38,8 @@ export interface Sending extends Pick<MessengerConnection, "send" | "show" | "me
   settled(): Promise<void>;
 }
 
-/** `unknownToken`: Telegram no longer knows the token. */
-export function createSending({ api, bot, stop, times, ...deps }: { api: TelegramApi; bot: Bot; stop: AbortSignal; times: SendTimes; unknownToken(): void }): Sending {
+/** `sends`: for what is said to people, which outlives `stop` for a moment. `unknownToken`: Telegram no longer knows the token. */
+export function createSending({ api, sends = api, bot, stop, times, ...deps }: { api: TelegramApi; sends?: Pick<TelegramApi, "call">; bot: Bot; stop: AbortSignal; times: SendTimes; unknownToken(): void }): Sending {
   const under = new Set<Promise<unknown>>(), turns = new Map<string, number>();
   let nextOfAll = 0;
 
@@ -81,7 +81,7 @@ export function createSending({ api, bot, stop, times, ...deps }: { api: Telegra
       await turn(conversation);
       if (stop.aborted) return later();
       const { method, field } = media ? methodOf(media, asFile) : { method: "sendMessage", field: "" };
-      const answer = await api.call<{ message_id?: unknown } | null>(method, {
+      const answer = await sends.call<{ message_id?: unknown } | null>(method, {
         chat_id: chat,
         ...(media ? text && { caption: text, ...(formatted ? { caption_entities: entities } : {}) }
           // With a preview, Telegram would visit the addresses this server writes.
@@ -111,7 +111,7 @@ export function createSending({ api, bot, stop, times, ...deps }: { api: Telegra
 
   async function media(ref: string, to: MediaSink): Promise<void> {
     const max = TELEGRAM.media.in.document, answer = await api.call<{ file_path?: unknown; file_size?: unknown } | null>("getFile", { file_id: ref });
-    if (!answer.ok) throw "wrong" in answer && answer.wrong === "size" ? new MediaTooLargeError(max) : new TelegramCallError("getFile", answer.code);
+    if (!answer.ok) throw "wrong" in answer && answer.wrong === "size" ? new MediaTooLargeError(max) : new TelegramCallError("getFile", answer.code, { final: answer.code === 400 });
     const { file_path: path, file_size: bytes } = answer.result ?? {};
     if (typeof bytes === "number" && bytes > max) throw new MediaTooLargeError(max);
     if (typeof path !== "string") throw new TelegramCallError("getFile", "bad-path");
