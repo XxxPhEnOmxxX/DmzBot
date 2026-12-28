@@ -6,6 +6,7 @@ import type { LineOrigin } from "../work-lines/lines.ts";
 import { createLineOperation } from "../work-lines/operation.ts";
 import { testLines } from "../work-lines/testing/test-lines.ts";
 import { callRoute } from "./call-route.ts";
+import type { LineReplied } from "../host/line-reply.ts";
 import { createWorkLinesRoutes } from "./work-lines.ts";
 
 const as = (id: string, token = false) => ({ kind: "session", session: { id, userId: id, ...(token ? { token: true } : {}) } }) as unknown as RequestAuth;
@@ -29,6 +30,8 @@ function world() {
     { id: "m2", at: 2, role: "bot", kind: "activity", tool: { name: "Read", itemId: "i", ok: true, input: "/secret/path", output: "secret-output" } },
     { id: "m3", at: 3, role: "bot", kind: "text", text: "On its way", turnId: "x", card: { title: "Learned", requestId: "r1", autoApplied: true, answered: "allow", skillRequest: { skillMd: "secret-skill" } } },
   ];
+  const outs = new Set(["m9"]);
+  const answered = vi.fn((_person: string, _line: string, text: string, _sendId: string): LineReplied => ({ ok: true, repeated: false, thread: "t-contact", message: { id: "m9", at: 9, role: "user", kind: "text", text, operator: "person", sender: { name: "Olga", id: "op" } } as never }));
   open("t-op", "person", "op");
   open("t-hall", "room", "op");
   registry.recordLine({ line: ids.item, kind: "paused", actor: "person:op" });
@@ -40,7 +43,7 @@ function world() {
     registry: () => (broken ? null : registry), bot: (id) => id === "orders", sees: (auth) => auth.kind === "session" && auth.session.id !== "bo", person: (auth) => (auth.kind === "session" ? auth.session.id : null),
     linesOf: (bot) => registry.linesOf(bot), sessionsOf: (line) => registry.sessionsOf(line.id), stateOf: (_line, thread) => { const state = registry.stateOf(thread); return queued.has(thread) ? { ...state!, status: "queued" as const, at: 1 } : state; },
     shows: (person, line) => person === "op" || (person === "ana" && (line.id === ids.ana || line.id === ids.item)), reachLine: reached,
-    transfer: passed as never, mayTransfer: (person) => person === "op", act: acted, holdOf: (line) => ({ paused: line.id === ids.contact, takenBy: line.id === ids.item ? { person: "op", at: 7 } : null }), personName: (key) => (key === "op" ? "Olga" : key),
+    reply: answered, outOf: (_thread, { id }) => (outs.has(id) ? { is: "failed", why: "blocked" } : null), transfer: passed as never, mayTransfer: (person) => person === "op", act: acted, holdOf: (line) => ({ paused: line.id === ids.contact, takenBy: line.id === ids.item ? { person: "op", at: 7 } : null }), personName: (key) => (key === "op" ? "Olga" : key),
     handedOn: (_person, line) => (line.id === ids.item ? [{ bot: "Scale", room: null }, { bot: "Packer", room: "Yard" }] : []),
     nameOf: (line) => (line.origin === "person" ? "Ana" : null), notes: (line) => (line.id === ids.item ? "- Fragile" : ""),
     page: (thread, before, limit) => (thread === "t-item-2" ? { messages: messages.filter(({ id }) => !before || id < before).slice(-limit) as never, hasMore: before === undefined && limit < 3 } : { messages: [], hasMore: false }),
@@ -49,7 +52,8 @@ function world() {
   const get = (who: RequestAuth, path = "", bot = "orders") => callRoute(route, { method: "GET", path: `/api/bots/${bot}/lines${path}`, auth: who });
   const post = (who: RequestAuth, line: string, body: unknown) => callRoute(route, { method: "POST", path: `/api/bots/orders/lines/${line}/actions`, auth: who, body });
   const pass = (who: RequestAuth, line: string, body: unknown) => callRoute(route, { method: "POST", path: `/api/bots/orders/lines/${line}/transfer`, auth: who, body });
-  return { passed, pass, queued, registry, ids, get, post, acted, reached, messages, breakIt: () => { broken = true; }, turn: (on: boolean) => { off = !on; } };
+  const say = (who: RequestAuth, line: string, body: unknown) => callRoute(route, { method: "POST", path: `/api/bots/orders/lines/${line}/reply`, auth: who, body });
+  return { outs, answered, say, passed, pass, queued, registry, ids, get, post, acted, reached, messages, breakIt: () => { broken = true; }, turn: (on: boolean) => { off = !on; } };
 }
 
 it("tells whom the work of a line was handed to, and nothing of what it is", async () => {
@@ -71,6 +75,25 @@ it("passes a line's conversation to another bot for who may, and says why not", 
   }
   passed.mockReturnValueOnce({ ok: false, why: "taken", by: "op" } as never);
   expect(await pass(as("op"), ids.contact, { to: "x" })).toMatchObject({ status: 409, body: { errorKey: "serverError.lines.taken" } });
+});
+
+it("sends on what whoever took a line writes, says whether it left, and why not", async () => {
+  const { say, get, ids, answered, outs } = world(), body = { text: "On Monday.", sendId: "a".repeat(20) };
+  expect(await say(as("op"), ids.contact, body)).toEqual({ status: 200, body: { repeated: false, session: "t-contact", message: { id: "m9", at: 9, role: "user", kind: "text", text: "On Monday.", by: "Olga", operator: true, out: { is: "failed", why: "blocked" } } } });
+  expect(answered.mock.calls).toEqual([["op", ids.contact, "On Monday.", body.sendId]]);
+  for (const who of [as("ana"), as("bo"), as("op", true), TURN]) expect((await say(who, ids.contact, body)).status).toBe(404);
+  for (const bad of [{ text: "x" }, { ...body, sendId: "short" }, { ...body, sendId: "messenger/".repeat(3) }, { ...body, by: "ana" }, { ...body, text: "x".repeat(20_001) }]) expect((await say(as("op"), ids.contact, bad)).status).toBe(400);
+  expect(await say(as("op"), ids.contact, { ...body, text: "  " })).toMatchObject({ status: 400, body: { errorKey: "serverError.lines.noReply" } });
+  expect(answered).toHaveBeenCalledTimes(1);
+  for (const [why, status, key] of [["not-taken", 409, "lines.notTaken"], ["no-session", 409, "lines.ended"], ["conflict", 409, "send.idReused"], ["asked", 409, "lines.askedForNoMore"], ["blocked", 409, "lines.blockedByAdmin"], ["missing", 404, "bot.missing"]] as const) {
+    answered.mockReturnValueOnce({ ok: false, why });
+    expect(await say(as("op"), ids.contact, body), why).toMatchObject({ status, body: { errorKey: `serverError.${key}` } });
+  }
+  answered.mockReturnValueOnce({ ok: false, why: "taken", by: "op" });
+  expect(await say(as("op"), ids.contact, body)).toMatchObject({ status: 409, body: { errorKey: "serverError.lines.taken" } });
+  outs.add("m1");
+  const first = async (who: string) => ((await get(as(who), `/${ids.item}?session=t-item-2`)).body.messages as { out?: object }[])[0]!.out;
+  expect([await first("op"), await first("ana")], "for who operates the bot alone").toEqual([{ is: "failed", why: "blocked" }, undefined]);
 });
 
 it("lists the lines who asks may see, with where each stands and no content", async () => {

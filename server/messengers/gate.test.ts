@@ -84,14 +84,14 @@ describe("what may leave", () => {
     };
 
     it.each([["a user", { person: "lia" }], ["a contact", {}]])("is only what answers what they wrote after it, for %s", (_who, who) => {
-      expect(asked({ answering: 101 }, who)).toEqual(["yes", "yes", "yes", "blocked", "blocked"]);
-      for (const answering of [99, 100, null, undefined]) expect(asked({ answering }, who), String(answering)).toEqual(EVERY.map(() => "blocked"));
+      expect(asked({ answering: 101 }, who)).toEqual(["yes", "yes", "yes", "asked", "asked"]);
+      for (const answering of [99, 100, null, undefined]) expect(asked({ answering }, who), String(answering)).toEqual(EVERY.map(() => "asked"));
     });
 
     it("is also the server's own word on the very message that asked, and on none before it", () => {
       const box = fixture();
       box.block("asked", 100);
-      expect([99, 100, 101, null].map((answering) => box.may("notice", { answering }))).toEqual(["blocked", "yes", "yes", "blocked"]);
+      expect([99, 100, 101, null].map((answering) => box.may("notice", { answering }))).toEqual(["asked", "yes", "yes", "asked"]);
     });
   });
 

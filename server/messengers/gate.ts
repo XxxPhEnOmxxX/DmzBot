@@ -17,7 +17,8 @@ export interface Leaving { conversation: string; purpose: Purpose; /** None: the
   /** When it was written. */
   written?: number;
 }
-export type Kept = "channel-off" | "no-link" | "no-permission" | "blocked" | "not-owner" | "not-linked" | "other-account";
+/** `blocked`: by an admin; `asked`: they asked for no more. */
+export type Kept = "channel-off" | "no-link" | "no-permission" | "blocked" | "asked" | "not-owner" | "not-linked" | "other-account";
 export type Leave = { ok: true; channel: string; link: MessengerLink | null; media: boolean } | { ok: false; why: Kept };
 
 export interface GateDeps {
@@ -84,7 +85,8 @@ export function createGate({ store: { db }, blocks, messengers, service, personO
 
       if (ref !== null) {
         const { asked, admin } = blocks.standing(channel.id, String(place.contact));
-        if (admin || (asked !== null && !answersAfter(asked, leaving))) return no("blocked");
+        if (admin) return no("blocked");
+        if (asked !== null && !answersAfter(asked, leaving)) return no("asked");
       }
       if (direct && bot !== undefined && place.owner !== bot && !(place.owner === null && !answers(purpose))) return no("not-owner");
       return { ok: true, channel: channel.id, link, media: link?.permissions.includes("media") ?? false };

@@ -80,7 +80,7 @@ describe.each([["a user", "lia"], ["a contact", null]])("after %s asks for no mo
       box.line(true);
       await goesOn(box);
       expect(box.texts()).toEqual([]);
-      expect(box.whys()).toEqual(["blocked"]);
+      expect(box.whys()).toEqual(["asked"]);
     });
 
     it.each([["its turn", { is: "later", afterMs: 10 * MINUTE, paced: true }], ["another try", { is: "later", afterMs: 10 * MINUTE }]] as const)("of what waited for %s", async (_what, wait) => {
@@ -91,7 +91,7 @@ describe.each([["a user", "lia"], ["a contact", null]])("after %s asks for no mo
       await box.stops();
       await goesOn(box);
       expect(box.texts()).toEqual(["late"]);
-      expect(box.whys()).toEqual(["blocked"]);
+      expect(box.whys()).toEqual(["asked"]);
     });
 
     it("of the parts that had not gone", async () => {
@@ -105,7 +105,7 @@ describe.each([["a user", "lia"], ["a contact", null]])("after %s asks for no mo
       await box.settle();
       await goesOn(box);
       expect(box.sent).toHaveLength(1);
-      expect(box.whys()).toEqual(["blocked"]);
+      expect(box.whys()).toEqual(["asked"]);
     });
 
     it("of a recording that was being converted", async () => {
@@ -119,7 +119,7 @@ describe.each([["a user", "lia"], ["a contact", null]])("after %s asks for no mo
       await box.settle();
       await goesOn(box);
       expect(box.sent).toEqual([]);
-      expect(box.whys()).toEqual(["blocked"]);
+      expect(box.whys()).toEqual(["asked"]);
     });
 
     it("of what nobody wrote for, nor of what was kept before that was told apart", async () => {
@@ -133,7 +133,7 @@ describe.each([["a user", "lia"], ["a contact", null]])("after %s asks for no mo
       box.line(true);
       await box.settle();
       expect(box.texts()).toEqual([]);
-      expect(box.whys()).toEqual(["blocked", "blocked"]);
+      expect(box.whys()).toEqual(["asked", "asked"]);
     });
   });
 
@@ -146,7 +146,7 @@ describe.each([["a user", "lia"], ["a contact", null]])("after %s asks for no mo
     box.line(true);
     await box.settle();
     expect(box.texts()).toEqual(["here you are"]);
-    expect(box.whys()).toEqual(["blocked", "sent"]);
+    expect(box.whys()).toEqual(["asked", "sent"]);
   });
 
   it("the server says that it heard, and nothing of the work asked for before", async () => {
@@ -157,7 +157,7 @@ describe.each([["a user", "lia"], ["a contact", null]])("after %s asks for no mo
     box.notices.say(box.conversation, "unsupported");
     await box.settle();
     expect(box.sent).toHaveLength(1);
-    expect(box.whys()).toEqual(["blocked", "blocked", "sent"]);
+    expect(box.whys()).toEqual(["asked", "asked", "sent"]);
   });
 
   it("what is said of the work asked for before does not leave because they wrote again", async () => {

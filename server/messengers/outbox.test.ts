@@ -381,7 +381,7 @@ describe("a message that waits its turn, for the sake of the account", () => {
     box.store.db.prepare("INSERT INTO stops (scope, ref, at) VALUES ('org/one', ?, 1)").run(box.store.refOf("one", "lia"));
     await box.settle(HOUR);
     expect(box.sent).toHaveLength(1);
-    expect(box.whys()).toEqual(["blocked"]);
+    expect(box.whys()).toEqual(["asked"]);
   });
 });
 
