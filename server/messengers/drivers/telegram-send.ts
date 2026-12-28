@@ -115,7 +115,7 @@ export function createSending({ api, sends = api, bot, stop, times, ...deps }: {
       if ("movedTo" in answer && answer.movedTo !== undefined) { await deps.moved(chat, answer.movedTo); return later(); }
       if (answer.code === 429) return later("retryAfterMs" in answer ? answer.retryAfterMs : times.laterMs);
       if (unknownToken(answer)) { deps.unknownToken(); return later(); }
-      if (answer.code === 403) return { is: "refused", why: "blocked" };
+      if (answer.code === 403) return { is: "refused", why: "blocked-by-them" };
       const said = "wrong" in answer ? answer.wrong : undefined;
       if (said === "chat") return { is: "refused", why: "gone" };
       if (answer.code === 413 || said === "size") return { is: "refused", why: "too-large" };

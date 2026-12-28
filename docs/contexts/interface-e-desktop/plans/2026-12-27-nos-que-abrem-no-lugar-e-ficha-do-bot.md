@@ -141,6 +141,7 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[page]*
 
 - **Arquivos:** `src/components/studio/card/BotCardPage.tsx` e teste (novos); `StudioList` da 86, `src/App.tsx`, `src/lib/phone-back.ts`.
 - **Teste vermelho:** abaixo de 768 px a ficha é página cheia, com os mesmos blocos; uma família expandida por vez; cartão e modal ocupam a tela; voltar fecha um nível por vez até a lista ou a conversa de onde se veio; girar mantém o que estava aberto e o rascunho; alvos de 40 px ou mais; teclado virtual não cobre o campo em edição.
+- **Aceite que vem da T10** (Chefe, 2026-12-28): a ficha provada no Chrome com servidor real, só por teclado, com movimento reduzido e a 390 px, sem nada além da borda.
 
 ### T15 — Setor, empresa e fechamento da entrega [page] [loc] [ds]
 
