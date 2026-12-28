@@ -1,7 +1,7 @@
 // The channels people talk to bots through, in the Studio's reading: each one a node, each link a line and each
 // permission an item of its link (2026-12-27-84). Security invariant: who does not see a channel gets nothing of it, and
 // a link to a bot out of the reader's sight is left out whole.
-import { MESSENGER_PERMISSIONS, type PermissionGaps } from "../../shared/messengers.ts";
+import { MESSENGER_PERMISSIONS, type MessengerGroupView, type PermissionGaps } from "../../shared/messengers.ts";
 import { nodeId, STUDIO_ROOT, type StudioAction, type StudioItem, type StudioLink, type StudioNode, type StudioPlace } from "../../shared/studio.ts";
 import type { Messengers } from "../identity/messengers.ts";
 import { may } from "../request-auth.ts";
@@ -12,6 +12,8 @@ export interface ChannelsDeps {
   /** How its connection is doing. */
   stateOf(channel: string): string;
   gaps(kind: string): PermissionGaps;
+  /** The groups the channel is in; absent where the server has none. */
+  groups?(channel: string): readonly MessengerGroupView[];
   /** The id of the person a bot is of. */
   ownerOf(botId: string): string | null;
   /** The id of who has this key. */
@@ -27,7 +29,12 @@ export interface Channels {
   actions: Map<string, StudioAction[]>;
 }
 
-export function readChannels({ person, auth }: StudioViewer, { messengers, stateOf, gaps, ownerOf, personId }: ChannelsDeps, present: ReadonlySet<string>): Channels {
+/** What may be done with a group, where it stands. */
+const GROUP_OPERATIONS: Record<MessengerGroupView["state"], readonly string[]> = {
+  pending: ["activate_group", "refuse_group"], active: ["change_group", "stop_group", "take_out_group", "refuse_group"], stopped: ["activate_group", "take_out_group", "refuse_group"], refused: ["activate_group"], out: [],
+};
+
+export function readChannels({ person, auth }: StudioViewer, { messengers, stateOf, gaps, groups, ownerOf, personId }: ChannelsDeps, present: ReadonlySet<string>): Channels {
   const me = personId(person), manages = may(auth, "connectors.manage"), own = may(auth, "connections.own");
   const out: Channels = { nodes: [], places: [], items: [], links: [], actions: new Map() };
 
@@ -58,6 +65,22 @@ export function readChannels({ person, auth }: StudioViewer, { messengers, state
           id: `${id}/channel-permission/${permission}`, holder: id, family: "channel-permission", name: permission, state: gap ? "unavailable" : link.permissions.includes(permission) ? "on" : "off",
           meaning: "assigned", origin: { kind: "own" }, can: gap && changes ? [action("change_link", false, gap)] : can("change_link"),
         });
+      }
+    }
+
+    for (const group of groups?.(channel.id) ?? []) {
+      const at = nodeId("channel-group", group.id), change = () => (group.state === "active" ? can("change_group") : []);
+      out.nodes.push({ id: at, kind: "channel-group", name: group.name ?? "", state: group.state, can: can(...GROUP_OPERATIONS[group.state], ...(group.state === "active" && group.initiativePaused ? ["resume_initiative"] : [])) });
+      out.places.push({ node: at, parent: node });
+      if (group.mode !== null) out.items.push({ id: `${at}/group-mode`, holder: at, family: "group-mode", name: group.mode, state: group.state === "active" ? "on" : "off", meaning: "assigned", origin: { kind: "own" }, can: change() });
+      for (const bot of group.bots) {
+        const to = nodeId("bot", bot), line = nodeId("channel-group-bot", `${group.id}/${bot}`);
+        if (!present.has(to)) continue;
+        const serves = group.state === "active" && messengers.linkFor(channel.id, bot)?.permissions.includes("groups");
+        out.links.push({ id: line, from: at, to, kind: "channel-group", state: serves ? "active" : "stopped", can: change() });
+        for (const tool of group.tools) {
+          if (tool.bot === bot) out.items.push({ id: `${line}/group-connection/${tool.connection}`, holder: line, family: "group-connection", name: tool.connection, state: tool.mark, meaning: "assigned", origin: { kind: "own" }, can: change() });
+        }
       }
     }
   }

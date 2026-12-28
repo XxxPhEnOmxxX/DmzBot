@@ -14,7 +14,11 @@ Contratos usados, sem alteração: a [leitura e as operações da 85](../../serv
 | P2 | As telas do mapa atual (`TeamMapPage`, `TeamCanvas`, os módulos só delas e os testes; lista no plano, S15) saem na S15, só com a matriz de paridade abaixo cumprida (S13 verde). Dois mapas divergiriam, e a Q1 já diz que o Studio é o mapa evoluído no lugar. **Confirmada pelo usuário em 2026-12-27.** Pergunta do Chefe: “posso apagar os arquivos do mapa antigo na penúltima fatia da 86, depois que o teste de paridade provar que o Studio cobre tudo o que o mapa faz hoje?” Resposta: “Sim, pode.” |
 | P3 | O texto da seção "Emendas ao DESIGN.md" está aprovado. Ele entra junto com o código, não antes. |
 | P4 | O simples mostra empresa, setores, bots e pessoas, com as visões Estrutura e Atividade; os recursos aparecem como resumo no bot em foco. O avançado mostra tudo, com as quatro visões. |
-| P5 | Com a linha única, o "+" sai do cabeçalho do chat. "Nova conversa" e "Outras conversas" ficam no menu "⋯", nos dois modos; ⌘T continua. Quem ligou as abas de conversa em Recursos continua com elas. |
+| P5 | Com o Studio, o "+" sai do cabeçalho do chat. "Nova conversa" e "Outras conversas" ficam no menu "⋯", nos dois modos; ⌘T continua. Quem ligou as abas de conversa em Recursos continua com elas. |
+
+**Emenda de 2026-12-27, chave da linha única.** Ligar `features.singleLine` liga também a [81](../../../changes/registro/2026-12-27-81.md), que não estava pronta. O usuário escolheu a opção A: o Studio entra na `main` com a chave desligada, e ligá-la e retirá-la é o último passo do roadmap, depois da 82 e da 81. Em consequência, o Chefe decidiu que só "Em andamento" obedece à chave; abrir na conversa principal e as conversas no "⋯" são da tela e entram com o Studio. Por isso a P5 diz "Com o Studio" onde dizia "Com a linha única". Pergunta e resposta estão no plano.
+
+**Emenda de 2026-12-28, linha do repasse.** A matriz de paridade prometia as linhas de repasse na visão Atividade; a regra das visões dizia que linha é sempre permissão. A paridade contra servidor real mostrou o efeito: repasse no mesmo setor, ou entre coordenadores sem ligação, ficava só na lista. Decisão do Chefe, pelo critério de paridade: na visão Atividade o repasse em andamento e o que está na fila são desenhados, com traço próprio e legenda; fora dela, linha continua sendo só permissão.
 
 ## Objetivo e experiência
 
@@ -38,7 +42,7 @@ Contratos usados, sem alteração: a [leitura e as operações da 85](../../serv
 
 ## Escopo
 
-**Incluído:** página inicial (Q1); canvas novo com árvore automática (Q6, Q14), detalhe por zoom (Q8), foco e contexto (D5), quatro visões (D8) e ligações para ver; chat ao lado (Q2); barra em ícones e lista sob demanda (Q3); barra de mensagem e resposta (Q3b, Q4); estado, balões e gestos (Q5, D9); arrumar e mover (Q7, D7); minimapa, busca e teclado; celular (Q3); ligar a linha única (I11).
+**Incluído:** página inicial (Q1); canvas novo com árvore automática (Q6, Q14), detalhe por zoom (Q8), foco e contexto (D5), quatro visões (D8) e ligações para ver; chat ao lado (Q2); barra em ícones e lista sob demanda (Q3); barra de mensagem e resposta (Q3b, Q4); estado, balões e gestos (Q5, D9); arrumar e mover (Q7, D7); minimapa, busca e teclado; celular (Q3); "Em andamento", atrás da chave da linha única (I11).
 
 **Fora, e onde entra:**
 
@@ -62,6 +66,9 @@ Também fora: preferências do bot pessoal (N1, N2), arranjo por pessoa, rascunh
 - O mapa precisa de 480 px. Se não cabem os dois, ou se abre um painel lateral do chat (configurações, computador, arquivo, sala), o chat toma o lugar do mapa; ao fechar, o mapa volta onde estava.
 - Fechar o chat volta ao mapa, com o bot selecionado. Sala e grupo de conversa abrem no mesmo painel.
 - **Internamente**, o chat aberto continua sendo `activeView: "chat"`, e o mapa sem chat passa a ser `activeView: "studio"`, no lugar de `team-map`. Assim marcação de lido, presença, avisos e anexos seguem certos sem mudar os módulos que perguntam se há conversa na tela.
+- Abrir um bot abre sempre a conversa principal dele, nos dois modos. Outra conversa só abre por escolha, aviso ou link.
+- "Nova conversa" e "Outras conversas" ficam no menu "⋯" do chat, nos dois modos (P5).
+- Os dois itens acima valem com a chave da linha única ligada ou desligada.
 
 ### O canvas (Q14)
 
@@ -90,7 +97,8 @@ Bot é cartão forte, com a cor dele; setor é rótulo discreto com área sombre
 
 - Encostar mostra a prévia; selecionar fixa. O caminho até a empresa, os filhos e os bots ligados ficam acesos; o resto esmaece sem sumir. O topo mostra o caminho, e cada parte dele é clicável.
 - **Estrutura:** a árvore. **Recursos:** abre os grupos de recursos. **Ligações:** todas as ligações. **Atividade:** o que está em andamento; o que está parado esmaece.
-- Linha é sempre permissão. De longe, as ligações entre dois setores viram uma, com a contagem; de perto se desdobram. Fora de Ligações aparecem só as do nó em foco e a que está em uso, que "corre" (D9).
+- Linha é permissão; só na Atividade há também a do repasse (item abaixo). De longe, as ligações entre dois setores viram uma, com a contagem; de perto se desdobram. Fora de Ligações aparecem só as do nó em foco e a que está em uso, que "corre" (D9).
+- **Repasse, só na Atividade.** Uma linha de contas, com seta para quem recebe: juntas e correndo no que está em andamento; espaçadas, paradas e com "Trabalho na fila" escrito no que espera. O topo traz a legenda "Trabalho em andamento" (quem está trabalhando para quem), "Trabalho na fila" e, quando há uma, "Ligação em uso" (por onde o trabalho tem permissão para passar). De longe os repasses entre dois setores viram um, com a contagem; dentro de um setor fechado não há linha. O que já corre por uma ligação em uso entre os mesmos dois nós fica com a linha dela, que passa a dizer "Trabalho em andamento"; o que espera tem sempre a linha de contas. Só entra o que `/api/team-map` já manda à pessoa e cujos dois bots estão na leitura. Com movimento reduzido nada corre. Quem não vê a linha tem os mesmos pares e estados em "Quem repassa a quem".
 - A contagem soma só o que a leitura trouxe. O que o servidor ocultou não deixa rastro na tela.
 
 ### Estado, balões e gestos (Q5, D9)
@@ -135,9 +143,9 @@ Mover um bot já existe no mapa, então entra aqui, sobre as operações da 85; 
 
 ### Linha única (I11, R2 Q6)
 
-- `features.singleLine` passa a valer sempre e sai do código: quadro, `lines`, `line_act` e a seção "Operadores" ficam ligados.
-- Abrir um bot abre sempre a conversa principal dele, nos dois modos. Outra conversa só abre por escolha, aviso ou link.
-- No topo do chat, "Em andamento" aparece quando a linha da pessoa tem sessões de trabalho, e se expande com objetivo, situação e bloqueio de cada uma (`SessionState`), com "Abrir". Sem sessões, não ocupa espaço.
+- O Studio entra com `features.singleLine` desligada. Desligada, a tela não mostra nada da linha única nem chama as rotas `/lines`.
+- No último passo do roadmap, depois do P15 da 82 e do P15 da 81, a chave passa a valer sempre e sai do código: quadro, `lines`, `line_act`, a seção "Operadores" e o que a 81 pôs atrás dela ficam ligados.
+- Com a chave ligada, "Em andamento" aparece no topo do chat quando a linha da pessoa tem sessões de trabalho, e se expande com objetivo, situação e bloqueio de cada uma (`SessionState`), com "Abrir". Sem sessões, não ocupa espaço.
 - Conversas antigas não são migradas nem apagadas.
 
 ## Matriz de paridade do mapa atual
@@ -153,14 +161,17 @@ Fora das 16 seções do bot, que são da 87.
 | Mover com ganhos e confirmação | prévia com ganhos e perdas |
 | Ordem dos bots, por navegador | arranjo da organização, por quem pode (Q7); os outros deixam de ordenar |
 | Posição livre dos cartões | sai: a disposição é automática (Q6) |
-| Linhas de repasse e "quem repassa a quem" | visão Atividade; a lista abre pelo topo dela |
-| Ligações entre agentes | visão Ligações; "Gerenciar" abre o diálogo de hoje |
+| Linhas de repasse e "quem repassa a quem" | visão Atividade, com ou sem ligação entre os dois bots; a lista abre pelo topo dela |
+| Ligações entre agentes | "Gerenciar ligações" no menu do bot e no da empresa, nos dois modos, e na visão Ligações do avançado; abre o diálogo de hoje, para quem está identificado, como hoje |
 | Telas dos computadores ao vivo e a chave que as liga | visão Atividade, nível 4, no cartão do bot, com a mesma chave |
-| Computadores da equipe: ver, adicionar, atribuir | botão na visão Atividade abre o painel de hoje |
+| Computadores da equipe: ver, adicionar, atribuir | botão na visão Atividade abre o painel de hoje; o atalho "Adicionar" do mapa vira o botão de criar desse painel |
+| Computador do bot, no cartão selecionado | "Configurar" no menu do nó, na página de computador do bot |
 | Site em que o bot navega (`bots.manage`) | linha do cartão, na visão Atividade |
 | Contexto e memória do grupo e gerais | menu do setor e da empresa, com os diálogos de hoje |
 | Barra de mensagem e destaque do envio | barra sob demanda; o cartão acende ao enviar |
 | Contagem de bots | no nó da empresa |
+
+Nota da S13 (2026-12-27): a P4 tira do simples a visão Ligações, não a função; por isso ela está também no menu do nó.
 
 ## Interfaces e UX
 
@@ -184,9 +195,9 @@ Texto aprovado, no idioma do arquivo. Só entra com o código (P3).
 | §4 | Acrescentar: "On the Studio canvas the 12px floor is measured on screen: a detail level only shows text that clears it at that level's smallest zoom." |
 | §6 | Substituir a regra da barra aberta: "The rail is 56px. The bot list opens beside it at 280px and stays until closed. The chat keeps 440px and the map 480px; when both don't fit, the chat takes the map's place." |
 | §8 | Acrescentar às superfícies que flutuam: a barra de mensagem, o minimapa e os balões do Studio, com `popover-surface`. |
-| §10 | "No loops": acrescentar a ligação em uso. "Mascots hold still at rest": acrescentar a exceção do §1.1. Movimento da câmera e da árvore: até 260 ms. |
+| §10 | "No loops": acrescentar a ligação em uso e o repasse em andamento. "Mascots hold still at rest": acrescentar a exceção do §1.1. Movimento da câmera e da árvore: até 260 ms. |
 | §13 | Acrescentar: "The Studio is the same in both modes; Simple shows fewer kinds of node." |
-| Nova §18 "Studio" | Os três pesos (D4), estado em três sinais (D9), foco e contexto (D5), catálogo fixo de balões (Q5) e linha é sempre permissão (Q8). |
+| Nova §18 "Studio" | Os três pesos (D4), estado em três sinais (D9), foco e contexto (D5), catálogo fixo de balões (Q5) e linha é permissão (Q8), menos a de contas, que é trabalho e só aparece na Atividade. |
 
 "Settings for one bot live in its bot panel" (§2) só muda na 87.
 

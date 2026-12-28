@@ -261,7 +261,7 @@ describe("the Published apps page", () => {
   it("goes back to the chat from the header's Back", async () => {
     await show();
     act(() => button(host, "Back").click());
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showChat" });
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "leavePage" });
   });
 });
 

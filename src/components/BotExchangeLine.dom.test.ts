@@ -204,9 +204,8 @@ describe("an opened exchange", () => {
     expect(status()!.textContent).toContain("Engineer is working on it…");
     current = job([root(), handoff({ status: "cancelled", outcome: "stopped", finishedAt: 22_000 })], "v2");
     flushSync(() => stopButton()!.click());
-    await settle();
+    await vi.waitFor(() => expect(status()!.getAttribute("data-bot-exchange-status")).toBe("stopped"));
     expect(stops().map(([path, init]) => [path, init.method])).toEqual([["/api/threads/chat-1/job/h1/stop", "POST"]]);
-    expect(status()!.getAttribute("data-bot-exchange-status")).toBe("stopped");
     expect(status()!.textContent).toBe("Stopped after 12s");
     expect(stopButton()).toBeNull();
     expect(host.querySelector("[role=alert]")).toBeNull();
@@ -218,8 +217,7 @@ describe("an opened exchange", () => {
     stop = () => ({ ok: true, outcome: "already-ended" });
     current = job([root(), handoff({ status: "completed", finishedAt: 52_000 })], "v2");
     flushSync(() => stopButton()!.click());
-    await settle();
-    expect(status()!.textContent).toBe("Engineer answered in 42s");
+    await vi.waitFor(() => expect(status()!.textContent).toBe("Engineer answered in 42s"));
     expect(host.querySelector("[role=alert]")).toBeNull();
   });
 

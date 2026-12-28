@@ -6,7 +6,8 @@ import { expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { ENABLE_ADVANCED_UI, OPEN_SIDEBAR_TOOLS, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { RELOAD_STUDIO, STUDIO_SHOWN, studioLook, studioMenu, studioMenuItem, studioNode, studioPress } from "./studio-page.ts";
 import { fixtureApi } from "./preview-fixture.ts";
 import { asOwner, previewOf } from "./ui-owner.ts";
 import { stopAfterTest } from "./ui-launcher.ts";
@@ -14,7 +15,7 @@ import { stopAfterTest } from "./ui-launcher.ts";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
 const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(binary);
-if (!enabled) console.info("skipping team canvas UI e2e: set DMZ_UI_E2E=1 to install the pinned browser");
+if (!enabled) console.info("skipping Studio structure UI e2e: set DMZ_UI_E2E=1 to install the pinned browser");
 
 type BotRecord = {
   id: string; name: string; title?: string; unitId?: string; threadId: string;
@@ -22,7 +23,7 @@ type BotRecord = {
   tasks: Array<{ threadId: string; title: string; modelSelection?: unknown }>;
 };
 
-(enabled ? it : it.skip)("edits and arranges the team canvas without losing bots or conversations", async () => {
+(enabled ? it : it.skip)("edits and arranges the organisation on the Studio without losing bots or conversations", async () => {
   let child: ChildProcess | undefined;
   let info: { ui: string; url: string; botId: string; logPath: string } | undefined;
   const receipts: Record<string, unknown> = { pointerInput: "synthetic DOM events; native pointer capture is not proven" };
@@ -45,14 +46,6 @@ type BotRecord = {
     await ui("eval", "--js", ENABLE_ADVANCED_UI);
     const evaluate = async (js: string) => (await ui("eval", "--js", js)).result;
     const snapshot = async () => (await ui("snapshot")).snapshot as string;
-    const focused = () => evaluate("document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent?.trim()");
-    const tabTo = async (name: string) => {
-      for (let step = 0; step < 16; step++) {
-        if (await focused() === name) return;
-        await ui("press", "--keys", "Tab");
-      }
-      throw new Error(`Keyboard focus did not reach ${name}; focused ${await focused()}`);
-    };
     const click = async (name: string, role?: string) => {
       let matches: Array<[string, { name: string; role: string }]> = [];
       await expect.poll(async () => {
@@ -67,66 +60,66 @@ type BotRecord = {
     const savedBot = async (id: string) => (await bots()).find(bot => bot.id === id)!;
     const identity = (bot: BotRecord) => ({ id: bot.id, name: bot.name, title: bot.title, threadId: bot.threadId,
       modelSelection: bot.modelSelection, tasks: bot.tasks.map(task => ({ threadId: task.threadId, title: task.title, modelSelection: task.modelSelection })) });
-    const teamSelector = (name: string) => `[data-team-key=${JSON.stringify(name)}]`;
-    const cardOrder = (name: string) => evaluate(`[...document.querySelectorAll(${JSON.stringify(`${teamSelector(name)} [data-bot-id]`)})].map(card => card.dataset.botId)`);
     const messages = async (id: string) => (await control("messages", "--bot", id, "--limit", "10")).messages;
-    const openMap = async () => {
-      await evaluate(OPEN_SIDEBAR_TOOLS);
-      await click("Team map");
-      await expect.poll(() => evaluate("Boolean(document.querySelector('[data-team-canvas]'))"), { timeout: 10_000 }).toBe(true);
-    };
-    const teamPosition = (name: string) => evaluate(`(() => {
-      const team = document.querySelector(${JSON.stringify(teamSelector(name))});
-      return { x: parseFloat(team.style.left), y: parseFloat(team.style.top) };
-    })()`);
+    const present = (selector: string) => evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`);
+    /** The bots in a unit, in the order drawn. */
+    const order = (unitId: string) => evaluate(`[...document.querySelectorAll(${JSON.stringify(`[data-studio-node][data-kind="bot"][data-key*="/unit:${unitId}/"]`)})]
+      .map(node => ({ id: node.dataset.key.split("/bot:").pop(), top: node.getBoundingClientRect().top })).sort((a, b) => a.top - b.top).map(({ id }) => id)`) as Promise<string[]>;
     const view = () => evaluate(`(() => {
-      const canvas = document.querySelector('[data-team-canvas]');
-      const world = canvas.querySelector('[data-canvas-world]');
-      if (!world) throw new Error('Missing transformed canvas world');
-      const matrix = new DOMMatrix(getComputedStyle(world).transform);
+      const matrix = new DOMMatrix(getComputedStyle(document.querySelector('[data-studio-world]')).transform);
       return { x: matrix.m41, y: matrix.m42, scale: matrix.m11 };
     })()`);
-    const drag = (selector: string, delta: { x: number; y: number }, destination?: string, cancel = false) => evaluate(`(async () => {
-      const source = document.querySelector(${JSON.stringify(selector)});
-      const canvas = document.querySelector('[data-team-canvas]');
-      if (!source || !canvas) throw new Error('Missing drag surface');
-      const rect = source.getBoundingClientRect();
-      const from = source === canvas ? { x: rect.left + 8, y: rect.top + 8 }
-        : { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-      const target = ${JSON.stringify(destination ?? null)};
-      const targetRect = target ? document.querySelector(target)?.getBoundingClientRect() : null;
-      if (target && !targetRect) throw new Error('Missing drop target');
-      const to = targetRect ? { x: targetRect.left + targetRect.width / 2 + ${delta.x}, y: targetRect.top + targetRect.height / 2 + ${delta.y} }
-        : { x: from.x + ${delta.x}, y: from.y + ${delta.y} };
-      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
-      // Synthetic pointer IDs cannot acquire native capture. Deliver events
-      // to the source as capture would, and restore the fixture DOM methods.
-      const patched = [...new Set([source, canvas])].flatMap(element =>
-        ['setPointerCapture', 'releasePointerCapture', 'hasPointerCapture'].map(key => {
-          const descriptor = Object.getOwnPropertyDescriptor(element, key);
-          Object.defineProperty(element, key, { configurable: true, value: () => key === 'hasPointerCapture' });
-          return () => descriptor ? Object.defineProperty(element, key, descriptor) : delete element[key];
-        }));
-      const dispatch = (type, point, buttons) => source.dispatchEvent(new PointerEvent(type, {
-        bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', isPrimary: true,
-        button: 0, buttons, clientX: point.x, clientY: point.y,
-      }));
-      try {
-        dispatch('pointerdown', from, 1);
-        await frame();
-        for (let step = 1; step <= 5; step++) {
-          dispatch('pointermove', { x: from.x + (to.x - from.x) * step / 5, y: from.y + (to.y - from.y) * step / 5 }, 1);
-          await frame();
-        }
-        if (${cancel}) canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        else dispatch('pointerup', to, 0);
-        source.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: to.x, clientY: to.y }));
-        await frame();
-        return { from, to };
-      } finally { patched.forEach(restore => restore()); }
+    const steady = async () => {
+      let last = "";
+      await expect.poll(async () => { const now = JSON.stringify(await view()), same = now === last; last = now; return same; }, { timeout: 10_000, interval: 150 }).toBe(true);
+    };
+    const wheel = (deltaY: number) => evaluate(`(() => {
+      const canvas = document.querySelector('[data-studio-canvas]'), rect = canvas.getBoundingClientRect();
+      return canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: true, deltaY: ${deltaY}, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }));
     })()`);
+    // All of it, then just close enough for the bots to show.
+    const openMap = async () => {
+      await expect.poll(() => evaluate(STUDIO_SHOWN), { timeout: 60_000 }).toBe(true);
+      await evaluate(studioPress("Expand all"));
+      await evaluate(studioPress("See everything"));
+      await steady();
+      await expect.poll(async () => {
+        if (Number(await evaluate("document.querySelector('[data-studio-node]')?.dataset.detail")) >= 2) return true;
+        await wheel(-10);
+        return false;
+      }, { timeout: 15_000, interval: 100 }).toBe(true);
+      await steady();
+    };
+    const choose = async (node: string, item: string) => {
+      await expect.poll(() => evaluate(studioMenu(node)), { timeout: 10_000 }).toBe(true);
+      await expect.poll(() => evaluate(studioMenuItem(item)), { timeout: 10_000, message: `${item} in the menu of ${node}` }).toBe(true);
+    };
+    // The gesture listens on the window, so events sent to the node reach it without a native capture.
+    const drag = async (from: string, to: string | { x: number; y: number }, cancel = false) => {
+      await openMap();
+      return evaluate(`(async () => {
+        const source = document.querySelector(${JSON.stringify(from)}), target = ${typeof to === "string" ? `document.querySelector(${JSON.stringify(to)})` : "null"};
+        if (!source || ${typeof to === "string"} && !target) throw new Error('Missing drag surface');
+        const middle = (element) => { const rect = element.getBoundingClientRect(); return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }; };
+        const start = source.matches('[data-studio-canvas]') ? (() => { const rect = source.getBoundingClientRect(); return { x: rect.left + 8, y: rect.top + 8 }; })() : middle(source);
+        const end = target ? middle(target) : { x: start.x + ${typeof to === "string" ? 0 : to.x}, y: start.y + ${typeof to === "string" ? 0 : to.y} };
+        const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+        const send = (type, point, buttons) => source.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', isPrimary: true, button: 0, buttons, clientX: point.x, clientY: point.y }));
+        const capture = ['setPointerCapture', 'releasePointerCapture', 'hasPointerCapture'];
+        capture.forEach(key => Object.defineProperty(source, key, { configurable: true, value: () => key === 'hasPointerCapture' }));
+        try {
+          send('pointerdown', start, 1);
+          for (let step = 1; step <= 5; step++) { await frame(); send('pointermove', { x: start.x + (end.x - start.x) * step / 5, y: start.y + (end.y - start.y) * step / 5 }, 1); }
+          await frame();
+          if (${cancel}) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+          else send('pointerup', end, 0);
+          await frame();
+          return { start, end };
+        } finally { capture.forEach(key => { delete source[key]; }); }
+      })()`);
+    };
 
-    // The cards are the groups; the owner answers for each, so a bot may be moved into any of them.
+    // The owner answers for each, so a bot may be moved into any of them.
     const me = (await api("GET", "/api/identity/me")).person.id as string;
     const group = async (name: string) => {
       const id = (await api("POST", "/api/org/units", { name })).unit.id as string;
@@ -145,7 +138,7 @@ type BotRecord = {
     await putIn(cleo.id, research);
     const dana = await create("Dana", "Find supporting evidence", "qwen", "qwen3-coder-plus");
     await putIn(dana.id, research);
-    await create("Eli", "In no group", "claude", "claude-sonnet-5");
+    const eli = await create("Eli", "In no group", "claude", "claude-sonnet-5");
     await api("PUT", `/api/org/units/${engineering}/coordinator`, { botId: fixture.botId });
     await api("PUT", `/api/org/units/${research}/coordinator`, { botId: cleo.id });
     await api("PUT", "/api/general-context", { text: "Keep the original General brief." });
@@ -155,23 +148,20 @@ type BotRecord = {
     const beforeBots = await bots();
     receipts.beforeBots = beforeBots.map(identity);
     receipts.transcript = transcript;
-    await evaluate("location.reload(); true");
-    await expect.poll(snapshot, { timeout: 15_000 }).toContain("Actions for Ada");
+    await evaluate(RELOAD_STUDIO);
     await openMap();
-    await expect.poll(() => evaluate("[...document.querySelectorAll('[data-team-key]')].map(team => team.dataset.teamKey)"))
-      .toEqual(expect.arrayContaining([engineering, research, delivery, ""]));
-    expect(await snapshot()).toContain('region "Team canvas"');
-    for (const name of ["Ada", "Ben", "Cleo", "Dana"]) expect(await snapshot()).toContain(`Change default model for ${name}`);
-    expect(await evaluate("[...document.querySelectorAll('[data-team-key] article span')].some(span => span.textContent.trim() === 'Ready')")).toBe(false);
-    expect(await evaluate("document.querySelectorAll('[data-team-canvas] [aria-label^=\"Desktop for \"]').length")).toBe(0);
+    for (const [unitId, botId] of [[engineering, fixture.botId], [engineering, ben.id], [research, cleo.id], [research, dana.id]]) {
+      await expect.poll(() => present(`[data-studio-node][data-key$="/unit:${unitId}/bot:${botId}"]`), { timeout: 10_000 }).toBe(true);
+    }
+    expect(await present(studioNode(`unit:${delivery}`))).toBe(true);
+    expect(await present(`[data-studio-node][data-key="company/bot:${eli.id}"]`)).toBe(true);
 
-    // The full-app fixture has no Boat credentials. The explicit + entry
-    // explains paid creation, but cannot allocate anything until connected.
+    // The full-app fixture has no Boat credentials: the form explains a paid creation, and cannot make one until connected.
     const beforeComputers = await api("GET", "/api/team-computers");
     expect(beforeComputers.configured).toBe(false);
-    await evaluate("document.querySelector('summary[aria-label=\"Add to team map\"]').focus(); true");
-    await ui("press", "--keys", "Enter");
-    await click("Cloud desktop");
+    await evaluate(studioLook("activity"));
+    await click("Desktops");
+    await click("New cloud desktop");
     await expect.poll(snapshot).toContain("Connect your Boat account before creating a cloud desktop.");
     await expect.poll(snapshot).toContain("Your Boat plan and usage charges apply.");
     const inputRefs = (await ui("snapshot")).refs as Record<string, { role: string; name: string }>;
@@ -182,175 +172,105 @@ type BotRecord = {
     expect((await api("GET", "/api/team-computers")).computers).toEqual(beforeComputers.computers);
     await click("Cancel");
     await click("Close desktops");
-    expect(await evaluate("Boolean(document.querySelector('aside[aria-label=\"Desktops\"]'))")).toBe(false);
-    receipts.unconfiguredComputerCreation = "Explicit Add entry shows cost disclosure and keeps Create cloud desktop disabled without credentials.";
+    await expect.poll(() => present('aside[aria-label="Desktops"]')).toBe(false);
+    await evaluate(studioLook("structure"));
 
-    await evaluate(`(() => {
-      const card = document.querySelector(${JSON.stringify(`[data-bot-id=${JSON.stringify(ben.id)}]`)});
-      const rect = card.getBoundingClientRect();
-      const options = { bubbles: true, pointerId: 9, pointerType: 'mouse', isPrimary: true, button: 0, buttons: 1,
-        clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 };
-      card.dispatchEvent(new PointerEvent('pointerdown', options));
-      card.dispatchEvent(new PointerEvent('pointerout', { ...options, relatedTarget: document.body }));
-      return true;
-    })()`);
-    await click("Edit Ben");
+    // A bot's settings open over the map, from its menu.
+    await choose(`bot:${ben.id}`, "Configure");
     await expect.poll(snapshot, { timeout: 15_000 }).toContain('dialog "Ben"');
-    expect(await evaluate("Boolean(document.querySelector('[data-team-canvas]'))")).toBe(true);
-    await expect.poll(() => evaluate("[...document.querySelectorAll('[data-team-canvas] [aria-label^=\"Desktop for \"]')].map(button => button.getAttribute('aria-label'))"))
-      .toEqual(["Desktop for Ben"]);
-    // The settings pane shifts the canvas between the browser tool's coordinate lookup and click.
-    await evaluate(`document.querySelector('[aria-label="Desktop for Ben"]').focus(); true`);
-    await ui("press", "--keys", "Enter");
-    await expect.poll(() => evaluate("document.querySelector('[data-bot-settings-section=access] > button')?.getAttribute('aria-expanded')")).toBe("true");
+    expect(await evaluate(STUDIO_SHOWN)).toBe(true);
     await click("Close settings");
-    await expect.poll(() => evaluate("document.querySelectorAll('[data-team-canvas] [aria-label^=\"Desktop for \"]').length")).toBe(0);
-    await click("Change default model for Ben");
-    await expect.poll(() => evaluate("document.querySelector('[data-bot-settings-section=model] > button')?.getAttribute('aria-expanded')")).toBe("true");
-    expect(await snapshot()).toContain("Default model");
-    expect(await evaluate("Boolean(document.querySelector('[data-team-canvas]'))")).toBe(true);
+    await choose(`bot:${ben.id}`, "Default model");
+    await expect.poll(() => evaluate("document.querySelector('[data-bot-settings-section=model] > button')?.getAttribute('aria-expanded')"), { timeout: 10_000 }).toBe("true");
     await click("Close settings");
 
-    // A card's menu is keyboard accessible; its instructions are the group's, and closing returns to the menu.
-    await evaluate(`document.querySelector(${JSON.stringify(`${teamSelector(engineering)} summary`)}).focus(); true`);
-    await ui("press", "--keys", "Enter");
-    await tabTo("Edit Engineering shared instructions");
-    await ui("press", "--keys", "Enter");
+    // A group's instructions, by keyboard: closing them gives the focus back to its place.
+    await choose(`unit:${engineering}`, "Shared instructions");
     await expect.poll(snapshot).toContain('dialog "Engineering"');
     await ui("press", "--keys", "Escape");
-    await expect.poll(focused).toBe("Manage Engineering group");
-    expect(await evaluate("(() => { const canvas = document.querySelector('[data-team-canvas]'); return { x: canvas.scrollLeft, y: canvas.scrollTop }; })()"))
-      .toEqual({ x: 0, y: 0 });
+    await expect.poll(() => evaluate(`document.activeElement === document.querySelector(${JSON.stringify(studioNode(`unit:${engineering}`))})`)).toBe(true);
 
-    // Moving between cards changes the group, through the same question Settings › Groups asks.
-    await click("Fit groups to view");
-    await drag(`[data-bot-id=${JSON.stringify(dana.id)}]`, { x: 0, y: 0 }, teamSelector(delivery));
-    await expect.poll(snapshot).toContain('alertdialog "Put Dana in Delivery?"');
-    await click("Put in group");
-    await expect.poll(async () => (await savedBot(dana.id)).unitId).toBe(delivery);
-    expect(identity(await savedBot(dana.id))).toEqual(identity(beforeBots.find(bot => bot.id === dana.id)!));
-    await expect.poll(snapshot).not.toContain('alertdialog "Put Dana');
-
-    await click("Fit groups to view");
-    const cardSelector = `[data-bot-id=${JSON.stringify(ben.id)}]`;
-    receipts.cancelledDrop = await drag(cardSelector, { x: 0, y: 0 }, teamSelector(research));
-    await expect.poll(snapshot).toContain('alertdialog "Put Ben in Research?"');
-    expect(await snapshot()).toContain("The people of the group can read this bot's service conversations");
+    // Moving a bot to another group asks first, with what it changes, and keeps the bot whole.
+    const benNode = studioNode(`bot:${ben.id}`);
+    receipts.cancelledDrag = await drag(benNode, studioNode(`unit:${research}`), true);
+    expect(await present("[data-studio-move]")).toBe(false);
+    await drag(benNode, studioNode(`unit:${research}`));
+    await expect.poll(snapshot).toContain('dialog "Move Ben to Research?"');
+    await expect.poll(() => evaluate("document.querySelector('[data-studio-move]')?.getAttribute('aria-busy')"), { timeout: 10_000 }).toBe("false");
+    receipts.preview = await evaluate("document.querySelector('[data-studio-move]').innerText");
     expect((await savedBot(ben.id)).unitId).toBe(engineering);
     await click("Cancel");
-    await expect.poll(snapshot).not.toContain('alertdialog "Put Ben in Research?"');
+    await expect.poll(() => present("[data-studio-move]")).toBe(false);
     expect((await savedBot(ben.id)).unitId).toBe(engineering);
-    expect(await messages(ben.id)).toEqual(transcript);
-    receipts.dropIntoResearch = await drag(cardSelector, { x: 0, y: 0 }, teamSelector(research));
-    await expect.poll(snapshot).toContain('alertdialog "Put Ben in Research?"');
-    expect((await savedBot(ben.id)).unitId).toBe(engineering);
-    await click("Put in group");
+
+    const apply = async (title: string) => {
+      await expect.poll(snapshot).toContain(`dialog "${title}"`);
+      await expect.poll(() => evaluate("document.querySelector('[data-studio-move]')?.getAttribute('aria-busy')"), { timeout: 10_000 }).toBe("false");
+      await click("Apply");
+    };
+    await drag(benNode, studioNode(`unit:${research}`));
+    await apply("Move Ben to Research?");
     await expect.poll(async () => (await savedBot(ben.id)).unitId).toBe(research);
-    await expect.poll(() => evaluate(`Boolean(document.querySelector(${JSON.stringify(`${teamSelector(research)} ${cardSelector}`)}))`)).toBe(true);
-    await click("Fit groups to view");
-    receipts.dropIntoDelivery = await drag(cardSelector, { x: 0, y: 0 }, teamSelector(delivery));
-    await expect.poll(snapshot).toContain('alertdialog "Put Ben in Delivery?"');
-    expect((await savedBot(ben.id)).unitId).toBe(research);
-    await click("Put in group");
-    await expect.poll(async () => (await savedBot(ben.id)).unitId).toBe(delivery);
-    expect(identity(await savedBot(ben.id))).toEqual(identity(beforeBots.find(bot => bot.id === ben.id)!));
-    expect(await messages(ben.id)).toEqual(transcript);
-    await click("Fit groups to view");
+    await click("Undo");
+    await expect.poll(async () => (await savedBot(ben.id)).unitId).toBe(engineering);
+    await openMap();
+    await expect.poll(() => present(`[data-studio-node][data-key$="/unit:${engineering}/bot:${ben.id}"]`), { timeout: 10_000 }).toBe(true);
 
-    // Out of every group goes to the "No group" card.
-    await drag(`[data-bot-id=${JSON.stringify(cleo.id)}]`, { x: 0, y: 0 }, teamSelector(""));
-    await expect.poll(snapshot).toContain('alertdialog "Move Cleo to No group?"');
-    expect(await snapshot()).toContain("This changes the bot's group, not just its position.");
-    await click("Move bot");
+    // Without the mouse, from the menu.
+    for (const bot of [ben, dana]) {
+      await openMap();
+      await choose(`bot:${bot.id}`, "Move to…");
+      await expect.poll(() => evaluate(studioMenuItem("Delivery"))).toBe(true);
+      await apply(`Move ${bot.name} to Delivery?`);
+      await expect.poll(async () => (await savedBot(bot.id)).unitId).toBe(delivery);
+      expect(identity(await savedBot(bot.id))).toEqual(identity(beforeBots.find(one => one.id === bot.id)!));
+    }
+    expect(await messages(ben.id)).toEqual(transcript);
+
+    // Let go on the company, a bot leaves its group.
+    await drag(studioNode(`bot:${cleo.id}`), studioNode("company"));
+    await apply("Take Cleo out of its group?");
     await expect.poll(async () => (await savedBot(cleo.id)).unitId ?? "").toBe("");
-    await click("Fit groups to view");
 
-    // Same-team ordering is personal presentation, not a membership write.
-    // Verify both pointer placement and the keyboard alternative, then retain
-    // a non-default order through the later full page reload.
-    const beforeReorder = await bots();
-    await expect.poll(async () => (await cardOrder(delivery) as string[]).toSorted()).toEqual([ben.id, dana.id].sort());
-    const originalOrder = await cardOrder(delivery) as string[];
-    const reordered = [...originalOrder].reverse();
-    const reorderSelector = `[data-bot-id=${JSON.stringify(originalOrder[0])}]`;
-    receipts.reorder = await drag(reorderSelector, { x: 0, y: 24 }, `[data-bot-id=${JSON.stringify(originalOrder[1])}]`);
-    await expect.poll(() => cardOrder(delivery)).toEqual(reordered);
-    expect(await snapshot()).not.toContain('alertdialog "Move');
-    await evaluate(`document.querySelector(${JSON.stringify(reorderSelector)}).focus(); true`);
-    await ui("press", "--keys", "Alt+ArrowUp");
-    await expect.poll(() => cardOrder(delivery)).toEqual(originalOrder);
-    await ui("press", "--keys", "Alt+ArrowDown");
-    await expect.poll(() => cardOrder(delivery)).toEqual(reordered);
-    expect(await bots()).toEqual(beforeReorder);
-    expect(await messages(ben.id)).toEqual(transcript);
-    receipts.order = await cardOrder(delivery);
-    const beforeArrange = await teamPosition(delivery);
-    receipts.cancelledArrange = await drag('[aria-label="Arrange Delivery group"]', { x: 45, y: 20 }, undefined, true);
-    expect(await teamPosition(delivery)).toEqual(beforeArrange);
-    receipts.arrange = await drag('[aria-label="Arrange Delivery group"]', { x: 12, y: 10 });
-    await expect.poll(() => teamPosition(delivery)).not.toEqual(beforeArrange);
-    const arranged = await teamPosition(delivery);
+    // The order in a group is presentation, not membership.
+    await openMap();
+    await expect.poll(async () => (await order(delivery)).toSorted(), { timeout: 10_000 }).toEqual(expect.arrayContaining([ben.id, dana.id]));
+    const beforeOrder = await bots(), original = await order(delivery), reordered = [original[1], original[0], ...original.slice(2)];
+    await choose(`bot:${original[0]}`, "Move down");
+    await expect.poll(() => order(delivery), { timeout: 10_000 }).toEqual(reordered);
+    expect(await present("[data-studio-move]")).toBe(false);
+    expect((await bots()).map(identity)).toEqual(beforeOrder.map(identity));
+
+    await openMap();
     const beforePan = await view();
-    receipts.pan = await drag('[data-team-canvas]', { x: -60, y: 40 });
-    await expect.poll(view).not.toEqual(beforePan);
-    expect(await teamPosition(delivery)).toEqual(arranged);
-    const beforeZoom = await view();
-    await click("Zoom in");
-    expect((await view()).scale).toBeGreaterThan(beforeZoom.scale);
-    await click("Zoom out");
-    expect((await view()).scale).toBeCloseTo(beforeZoom.scale, 4);
-    const wheel = (deltaY: number, ctrlKey = true) => evaluate(`(() => {
-      const canvas = document.querySelector('[data-team-canvas]');
-      const rect = canvas.getBoundingClientRect();
-      return canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, ctrlKey: ${ctrlKey},
-        deltaY: ${deltaY}, clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 }));
-    })()`);
-    await wheel(-10_000);
-    await expect.poll(async () => (await view()).scale).toBe(1.5);
-    await wheel(10_000);
-    await expect.poll(async () => (await view()).scale).toBe(0.3);
-    const beforeWheelPan = await view();
-    await wheel(45, false);
-    await expect.poll(async () => (await view()).y).toBeCloseTo(beforeWheelPan.y - 45, 3);
-    await click("Fit groups to view");
+    receipts.pan = await drag("[data-studio-canvas]", { x: -60, y: 40 });
+    await steady();
+    const panned = await view();
+    expect(panned.scale).toBeCloseTo(beforePan.scale, 4);
+    expect(panned.x).not.toBeCloseTo(beforePan.x, 0);
+    await wheel(-50);
+    await expect.poll(async () => (await view()).scale).toBeGreaterThan(panned.scale);
+    await evaluate(studioPress("See everything"));
+    await steady();
     expect(await evaluate(`(() => {
-      const viewport = document.querySelector('[data-team-canvas]').getBoundingClientRect();
-      return [...document.querySelectorAll('[data-team-key]')].every(team => {
-        const rect = team.getBoundingClientRect();
-        return rect.left >= viewport.left - 1 && rect.top >= viewport.top - 1 && rect.right <= viewport.right + 1 && rect.bottom <= viewport.bottom + 1;
+      const room = document.querySelector('[data-studio-canvas]').getBoundingClientRect();
+      return [...document.querySelectorAll('[data-studio-node]')].every(node => {
+        const rect = node.getBoundingClientRect();
+        return rect.left >= room.left - 1 && rect.top >= room.top - 1 && rect.right <= room.right + 1 && rect.bottom <= room.bottom + 1;
       });
     })()`)).toBe(true);
 
-    const layout = await evaluate("Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.startsWith('dmz-team-canvas:')))");
-    expect(Object.keys(layout)).toHaveLength(2);
-    expect(Object.keys(layout).filter(key => key.endsWith(":bot-order"))).toHaveLength(1);
-    receipts.layout = layout;
-    await evaluate("location.reload(); true");
-    await expect.poll(snapshot, { timeout: 15_000 }).toContain("Actions for Ada");
+    await evaluate(RELOAD_STUDIO);
     await openMap();
-    await expect.poll(() => teamPosition(delivery), { timeout: 10_000 }).toEqual(arranged);
-    await expect.poll(() => cardOrder(delivery), { timeout: 10_000 }).toEqual(reordered);
-    expect(await evaluate("Object.fromEntries(Object.entries(localStorage).filter(([key]) => key.startsWith('dmz-team-canvas:')))"))
-      .toEqual(layout);
+    await expect.poll(() => order(delivery), { timeout: 10_000 }).toEqual(reordered);
     expect((await savedBot(ben.id)).unitId).toBe(delivery);
     expect(await messages(ben.id)).toEqual(transcript);
     expect((await api("GET", "/api/general-context")).text).toBe("Keep the original General brief.");
-    await click("Fit groups to view");
+    await steady();
     const screenshots: string[] = [];
     for (const skin of ["midnight", "daylight"]) {
       await evaluate(`import('/src/lib/skins.ts').then(({ applySkin }) => { applySkin(${JSON.stringify(skin)}); return document.documentElement.dataset.skin; })`);
-      await evaluate("document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))))");
-      // Read the theme's target color without inheriting a card transition,
-      // then wait for the real card to reach it before taking evidence.
-      const cardColor = await evaluate(`(() => {
-        const probe = document.createElement('div');
-        probe.style.cssText = 'display:none;background-color:var(--color-card)';
-        document.body.append(probe);
-        try { return getComputedStyle(probe).backgroundColor; } finally { probe.remove(); }
-      })()`);
-      await expect.poll(() => evaluate("getComputedStyle(document.querySelector('[data-team-key] article')).backgroundColor"),
-        { timeout: 5_000 }).toBe(cardColor);
-      receipts[`${skin}CardColor`] = cardColor;
+      await evaluate("document.fonts.ready.then(() => new Promise(resolve => setTimeout(() => resolve(true), 400)))");
       const screenshot = `${fixture.logPath}.team-canvas-${skin}.png`;
       await ui("screenshot", "--out", screenshot);
       screenshots.push(screenshot);

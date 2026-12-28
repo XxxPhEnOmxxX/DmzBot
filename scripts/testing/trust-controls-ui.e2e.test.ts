@@ -6,6 +6,7 @@ import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { STUDIO_SHOWN, studioMenu, studioMenuItem } from "./studio-page.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 import { asOwner } from "./ui-owner.ts";
 import { stopAfterTest } from "./ui-launcher.ts";
@@ -64,6 +65,8 @@ describe("trust controls in the real renderer", () => {
     const saved = async () => (await bots()).find(candidate => candidate.id === bot.id)!;
     const memory = async () => (await fixtureFetch(`${info.url}/api/team-memory?section=`, {}, asOwner(info)).then(response => response.json())).entries as Array<{ id: string; name: string; detail: string }>;
 
+    // The app opens on the Studio: the bot's row opens its chat.
+    await expect.poll(() => evaluate(`(() => { document.querySelector('[data-sidebar-bot-row="${bot.id}"]')?.click(); return Boolean(document.querySelector('[data-testid="chat-more"]')); })()`), { timeout: 60_000, interval: 500 }).toBe(true);
     await click("More");
     await click("Activity");
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Nothing yet.");
@@ -127,11 +130,11 @@ describe("trust controls in the real renderer", () => {
     expect((await saved()).modelSelection).toEqual(bot.modelSelection);
     await ui("press", "--keys", "Escape");
 
-    await click("Team map");
+    await evaluate(`document.querySelector('[data-rail="studio"]').click(); true`);
     const openMemory = async () => {
-      await expect.poll(() => evaluate('Boolean(document.querySelector(\'[data-team-key=""] details\'))'), { timeout: 10_000 }).toBe(true);
-      await evaluate(`(() => { const menu = document.querySelector('[data-team-key=""] details'); if (!menu) throw new Error("No menu for the bots in no group"); if (!menu.open) menu.querySelector('summary').click(); return true; })()`);
-      await click("No group memory");
+      await expect.poll(() => evaluate(STUDIO_SHOWN), { timeout: 60_000 }).toBe(true);
+      await evaluate(studioMenu("company"));
+      await expect.poll(() => evaluate(studioMenuItem("Memory")), { timeout: 10_000 }).toBe(true);
     };
     await openMemory();
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Nothing shared yet.");

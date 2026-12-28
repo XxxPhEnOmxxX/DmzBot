@@ -97,13 +97,16 @@ function elapsedSeconds(text: string): number {
   return -1;
 }
 
-/** A bot's conversations are listed in its panel, which the chat header's pill opens; click it only while closed. */
-async function openConversations(handle: string, name: string): Promise<void> {
+/** A bot's conversations are listed in its panel, which the chat header's pill opens; click it only while closed. The app
+ * opens on the Studio, so the bot's row opens the chat first. The panel's own code loads the first time it opens, which takes long on a busy machine. */
+async function openConversations(handle: string, name: string, botId: string): Promise<void> {
   await waitUntil(async () => (await ui("eval", handle, "--js", `(() => {
     if (document.querySelector('[data-panel-card="conversations"] button[data-conversation]')) return true;
-    document.querySelector('[data-chathead-pill][aria-expanded="false"]')?.click();
+    const pill = document.querySelector('[data-chathead-pill][aria-expanded="false"]');
+    if (pill) pill.click();
+    else if (!document.querySelector('[data-chathead-pill]')) document.querySelector('[data-sidebar-bot-row="${botId}"]')?.click();
     return false;
-  })()`)).result, 10_000, `${name}'s conversations to show`);
+  })()`)).result, 60_000, `${name}'s conversations to show`);
 }
 
 async function waitUntil<T>(probe: () => Promise<T>, timeoutMs: number, what: string): Promise<T> {
@@ -162,7 +165,7 @@ describe("the thinking timer stays anchored across a thread switch", () => {
     // The second conversation comes through the same POST the panel's "New conversation" uses.
     const busyThread = (await api("GET", "/api/bots")).bots.find((bot: any) => bot.id === info.botId).threadId;
     const otherThread = (await api("POST", `/api/bots/${info.botId}/tasks`, {})).task.threadId;
-    await openConversations(info.ui, "Pepper");
+    await openConversations(info.ui, "Pepper", info.botId);
     await waitUntil(() => evaluate(`Boolean(document.querySelector('${threadRow(otherThread)}'))`), 10_000, "the new thread's row to appear");
     // Creating a thread selects it on the server. Pin the original thread in
     // the renderer before sending the turn whose stamp this case observes.

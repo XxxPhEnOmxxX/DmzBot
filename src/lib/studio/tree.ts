@@ -162,3 +162,16 @@ export function buildTree(view: StudioView): StudioTree {
   for (const key of top) if (!saved.has(key)) settle(key, total.left < total.right ? "left" : "right");
   return { root: view.root, nodes, places };
 }
+
+/** The bots in each branch, once each however many places they have. */
+export function botsUnder(tree: StudioTree): ReadonlyMap<string, ReadonlySet<string>> {
+  const found = new Map<string, Set<string>>();
+  for (const [id, keys] of tree.places) for (const key of keys) {
+    if (tree.nodes.get(key)!.kind !== "bot") continue;
+    for (let at: string | null = key; at !== null; at = tree.nodes.get(at)!.parent) {
+      const { kind } = tree.nodes.get(at)!;
+      if (kind === "unit" || at === tree.root) found.set(at, (found.get(at) ?? new Set()).add(id));
+    }
+  }
+  return found;
+}

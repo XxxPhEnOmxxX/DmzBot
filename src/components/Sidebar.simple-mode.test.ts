@@ -369,11 +369,11 @@ describe("bot-first sidebar", () => {
     }
   });
 
-  it.each(densities)("opens the thread the person last wrote in when threads are hidden, %s density", (density) => {
+  it.each(densities)("opens the bot's main thread, threads hidden or shown, %s density", (density) => {
     const used = { ...quiet, mainThreadId: "idle-history" };
     for (const enabled of [false, true]) {
       fixture.showThreads = enabled;
-      const opened = enabled ? { type: "select", id: bot.id } : { type: "switchTask", botId: bot.id, threadId: "idle-history" };
+      const opened = { type: "switchTask", botId: bot.id, threadId: "idle-history" };
       const trees: ReactNode[] = [];
       function Capture() { const tree = [botRow(rowProps(density, used)), pinnedCircle(rowProps(density, used))]; trees.push(...tree); return tree; }
       renderToStaticMarkup(createElement(Capture));
@@ -691,6 +691,6 @@ describe("activity-only escape hatch", () => {
     expect(rows()).toEqual(["main-chat"]);
     fixture.showThreads = true;
     fixture.state.selectedId = "other-bot";
-    expect(rows()).toEqual(["main-chat"]);
+    expect(rows()).toEqual(["left-behind"]);
   });
 });

@@ -1,0 +1,432 @@
+// @vitest-environment happy-dom
+import { createElement as h } from "react";
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import type { StudioNode, StudioView } from "../../../shared/studio";
+import { forgetIdentity, reloadIdentity } from "@/identity/use-identity";
+import { setLocale } from "@/lib/i18n";
+import { setAdvancedMode } from "@/lib/interface-mode";
+import { EMPTY_TEAM_MAP_SNAPSHOT } from "@/lib/team-map";
+import { PHONE_LAYOUT } from "@/lib/use-media-query";
+import type { StudioReading } from "@/lib/studio/use-studio";
+import { initialState, type Action, type AppState, type Bot } from "@/state/store";
+
+const live = vi.hoisted(() => ({ reading: {} as unknown, reload: vi.fn(), activity: vi.fn() }));
+vi.mock("@/lib/studio/use-studio", () => ({ useStudio: () => ({ ...(live.reading as object), reload: live.reload, hold: () => () => {} }) }));
+vi.mock("@/lib/studio/use-map-activity", () => ({ useMapActivity: (shown: boolean) => { live.activity(shown); return EMPTY_TEAM_MAP_SNAPSHOT; } }));
+let state: AppState, dispatch: Mock<(action: Action) => void>;
+vi.mock("@/state/store", async (original) => ({ ...await original<typeof import("@/state/store")>(), useStore: () => ({ state, dispatch }) }));
+const { StudioPage } = await import("./StudioPage");
+
+const node = (id: string, name: string, more: Partial<StudioNode> = {}): StudioNode => ({ id, kind: id.split(":")[0]!, name, can: [], ...more });
+const view: StudioView = {
+  version: "1", root: "company", links: [], unavailable: [], items: [],
+  nodes: [node("company", "Aurora"), node("unit:pay", "Contas a pagar"), node("bot:led", "Conciliador"), node("bot:rel", "Versões", { state: "paused" }), node("bot:far", "De outra equipe")],
+  places: [{ node: "unit:pay", parent: "company" }, { node: "bot:led", parent: "unit:pay" }, { node: "bot:rel", parent: "company" }, { node: "bot:far", parent: "company" }],
+};
+const bot = (id: string, name: string, more: Partial<Bot> = {}) => ({ id, name, threadId: `${id}-1`, color: "green", unread: false, busy: false, title: "", description: "", notifications: true, messages: [], modelSelection: { instanceId: "t", model: "m" }, ...more }) as Bot;
+const reply = { id: "m1", role: "bot", kind: "text", text: "Conferi os boletos de dezembro.", at: 1 } as Bot["messages"][number];
+
+let container: HTMLDivElement, root: Root, room: { width: number; height: number }, props: { shown: boolean; chatOpen: boolean };
+const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((resolve) => setTimeout(resolve, 0)); flushSync(() => {}); };
+const draw = (more: Partial<typeof props> = {}) => { props = { ...props, ...more }; flushSync(() => root.render(h(StudioPage, props))); };
+const open = async (reading: Partial<StudioReading> = {}) => { live.reading = { view, status: "ready", ...reading }; draw(); await settle(); };
+const item = (id: string) => [...container.querySelectorAll<HTMLElement>("[role=treeitem]")].find(({ dataset }) => dataset.key?.endsWith(`/${id}`));
+const world = () => container.querySelector<HTMLElement>("[data-studio-world]")!.style.transform;
+const alertText = () => container.querySelector("[role=alert]")?.textContent;
+const wheel = (deltaX: number) => container.querySelector("[data-studio-canvas]")!.dispatchEvent(new WheelEvent("wheel", { deltaX, deltaY: 0, bubbles: true, cancelable: true }));
+
+beforeEach(async () => {
+  setLocale("en");
+  setAdvancedMode(false);
+  localStorage.clear();
+  sessionStorage.clear();
+  forgetIdentity();
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => new Response(JSON.stringify(String(input).endsWith("/identity/me")
+    ? { person: { id: "ana", email: "ana@example.test", name: "Ana", profile: { id: "x", kind: "custom", name: "X" } }, permissions: ["bots.create"] }
+    : { environmentId: "e1" }), { status: 200, headers: { "content-type": "application/json" } })));
+  await reloadIdentity();
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  room = { width: 1400, height: 900 };
+  const rect = HTMLElement.prototype.getBoundingClientRect;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) { return this.matches("[data-studio-canvas]") ? new DOMRect(0, 0, room.width, room.height) : rect.call(this); });
+  dispatch = vi.fn();
+  live.reload.mockReset(); live.activity.mockReset();
+  state = { ...initialState, connected: true, hydrated: true, selectedId: "led", activeView: "studio", bots: [bot("led", "Conciliador", { messages: [reply] }), bot("rel", "Versões")] };
+  props = { shown: true, chatOpen: false };
+  container = document.body.appendChild(document.createElement("div"));
+  root = createRoot(container);
+});
+afterEach(() => { root.unmount(); container.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+describe("the reading", () => {
+  it("says it is loading, then shows the organisation with what each bot is doing", async () => {
+    await open({ view: null, status: "loading" });
+    expect(container.querySelector("[data-studio-loading]")).not.toBeNull();
+    await open();
+    expect(item("bot:led")!.textContent).toContain("Ready");
+    expect(item("bot:led")!.textContent).toContain("Conferi os boletos de dezembro.");
+    expect(item("bot:rel")!.textContent).toContain("Paused");
+    expect(item("bot:far")!.textContent, "a bot only the reading has").toContain("De outra equipe");
+  });
+
+  it("offers to try again when nothing loaded, and when what shows is old", async () => {
+    await open({ view: null, status: "failed" });
+    expect(alertText()).toContain("Your conversations still work");
+    flushSync(() => container.querySelector<HTMLButtonElement>("[role=alert] button")!.click());
+    await open({ status: "stale" });
+    expect(alertText()).toContain("last time");
+    expect(item("bot:led")).toBeDefined();
+    flushSync(() => container.querySelector<HTMLButtonElement>("[role=alert] button")!.click());
+    expect(live.reload).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers a first bot where there is none, with only the company or with its groups", async () => {
+    for (const nodes of [view.nodes.slice(0, 1), view.nodes.slice(0, 2)]) {
+      await open({ view: { ...view, version: String(nodes.length), nodes, places: view.places.slice(0, nodes.length - 1) } });
+      const note = container.querySelector("[data-studio-no-bots]")!;
+      expect(note.textContent).toContain("No bots yet");
+      flushSync(() => note.querySelector("button")!.click());
+      expect(dispatch).toHaveBeenLastCalledWith({ type: "newBot" });
+      expect(container.querySelector("[role=treeitem]")).not.toBeNull();
+    }
+  });
+
+  it("raises a balloon over a bot that calls, until its conversation opens, and none over the one that is open", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const is = async (activity: Bot["activity"]) => {
+      vi.setSystemTime(Date.now() + 60_000);
+      state = { ...state, bots: state.bots.map((one) => (one.id === "led" ? { ...one, activity } : one)) };
+      draw(); await settle();
+    };
+    const balloon = () => item("bot:led")!.querySelector<HTMLElement>("[data-balloon]")?.dataset.balloon;
+    await open();
+    await is("waiting-on-you");
+    expect(balloon()).toBe("needs-you");
+    draw({ chatOpen: true }); await settle();
+    expect(balloon()).toBeUndefined();
+    await is("idle"); await is("waiting-on-you");
+    expect(item("bot:led")!.textContent).toContain("Needs you");
+    expect(balloon()).toBeUndefined();
+  });
+
+  it("asks what is under way only with the map in sight", async () => {
+    await open();
+    expect(live.activity).toHaveBeenLastCalledWith(true);
+    draw({ shown: false, chatOpen: true });
+    expect(live.activity).toHaveBeenLastCalledWith(false);
+  });
+});
+
+describe("a bot", () => {
+  it("opens its conversation with one click and with Enter", async () => {
+    await open();
+    flushSync(() => [...item("bot:led")!.querySelectorAll("button")].find((found) => found.textContent?.includes("Conciliador"))!.click());
+    expect(dispatch).toHaveBeenLastCalledWith({ type: "select", id: "led" });
+    dispatch.mockClear();
+    flushSync(() => item("bot:led")!.focus());
+    flushSync(() => item("bot:led")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    expect(dispatch).toHaveBeenLastCalledWith({ type: "select", id: "led" });
+  });
+
+  it("the person manages without reading opens its settings, and one they do not have opens nothing", async () => {
+    state = { ...state, bots: [bot("led", "Conciliador", { settingsOnly: true, messages: [reply] })] };
+    await open();
+    expect(item("bot:led")!.textContent).not.toContain("boletos");
+    const press = (id: string, name: string) => flushSync(() => [...item(id)!.querySelectorAll("button")].find((found) => found.textContent?.includes(name))!.click());
+    press("bot:led", "Conciliador");
+    expect(dispatch.mock.calls.map(([action]) => action.type)).toEqual(["toggleSettings"]);
+    dispatch.mockClear();
+    press("bot:far", "De outra equipe");
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("has the focus back when its conversation closes, unless the person is somewhere else", async () => {
+    await open();
+    draw({ chatOpen: true });
+    (document.activeElement as HTMLElement | null)?.blur();
+    draw({ chatOpen: false });
+    expect(document.activeElement).toBe(item("bot:led"));
+    const field = document.body.appendChild(document.createElement("input"));
+    draw({ chatOpen: true });
+    field.focus();
+    draw({ chatOpen: false });
+    expect(document.activeElement).toBe(field);
+    field.remove();
+  });
+});
+
+describe("the selection", () => {
+  const press = (key: string, on: Element = document.activeElement!) => flushSync(() => { on.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+  const selected = () => [...container.querySelectorAll<HTMLElement>("[role=treeitem][aria-selected=true]")].map(({ dataset }) => dataset.key!.split("/").at(-1));
+
+  it("is made with Space without opening anything, and Escape lets go of it", async () => {
+    await open();
+    flushSync(() => item("bot:led")!.focus());
+    press(" ");
+    expect(selected()).toEqual(["bot:led"]);
+    expect(dispatch).not.toHaveBeenCalled();
+    press("Escape", document.body);
+    expect(selected()).toEqual([]);
+  });
+
+  it("goes to the bot whose conversation is open, stays when it closes, and Escape in the chat or in a window leaves it", async () => {
+    await open();
+    draw({ chatOpen: true }); await settle();
+    expect(selected()).toEqual(["bot:led"]);
+    press("Escape", document.body);
+    draw({ chatOpen: false }); await settle();
+    expect(selected()).toEqual(["bot:led"]);
+    const dialog = document.body.appendChild(document.createElement("div"));
+    dialog.setAttribute("role", "dialog");
+    press("Escape", dialog);
+    dialog.remove();
+    expect(selected()).toEqual(["bot:led"]);
+  });
+
+  it("has the looks, the search and what is going on above the map", async () => {
+    await open();
+    state = { ...state, bots: state.bots.map((one) => (one.id === "led" ? { ...one, busy: true } : one)) };
+    draw(); await settle();
+    flushSync(() => container.querySelector<HTMLButtonElement>("[data-studio-look=activity]")!.click());
+    expect(container.querySelector("[data-studio-look=activity]")!.getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent).toContain("1 bot in progress");
+  });
+});
+
+describe("several selected", () => {
+  const selected = () => [...container.querySelectorAll<HTMLElement>("[role=treeitem][aria-selected=true]")].map(({ dataset }) => dataset.key!.split("/").at(-1));
+  const face = (id: string) => item(id)!.querySelector("button")!;
+  const pick = (id: string, more: MouseEventInit = {}) => flushSync(() => { face(id).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1, ...more })); });
+  const space = (id: string) => { flushSync(() => item(id)!.focus()); flushSync(() => { item(id)!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })); }); };
+  const find = <T extends HTMLElement>(selector: string) => container.querySelector<T>(selector);
+
+  it("adds and takes away with Shift and with Space, opening nothing, and says to a screen reader that it can", async () => {
+    await open();
+    expect(find("[role=tree]")!.getAttribute("aria-multiselectable")).toBe("true");
+    pick("bot:led", { shiftKey: true }); pick("bot:rel", { ctrlKey: true }); pick("unit:pay", { shiftKey: true });
+    expect(selected().sort()).toEqual(["bot:led", "bot:rel", "unit:pay"]);
+    space("unit:pay"); pick("bot:led", { metaKey: true });
+    expect(selected()).toEqual(["bot:rel"]);
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it("keeps what is selected in full view, and lets go of all of it with Escape, on the ground and with a plain click", async () => {
+    await open();
+    const both = () => { pick("bot:led", { shiftKey: true }); pick("bot:rel", { shiftKey: true }); };
+    both();
+    for (const id of ["bot:led", "bot:rel"]) expect(item(id)!.dataset.dim, id).toBeUndefined();
+    flushSync(() => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+    expect(selected()).toEqual([]);
+    both(); flushSync(() => find("[data-studio-canvas]")!.click());
+    expect(selected()).toEqual([]);
+    both(); pick("unit:pay");
+    expect(selected()).toEqual(["unit:pay"]);
+  });
+
+  it("writes to all of them, lets the bar take one off, and a click on the ground keeps them while there is text", async () => {
+    await open();
+    pick("bot:led", { shiftKey: true }); pick("bot:rel", { shiftKey: true });
+    flushSync(() => find("[data-studio-talk]")!.click());
+    const field = find<HTMLTextAreaElement>("[data-studio-composer] textarea")!;
+    flushSync(() => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Qual o estado?"); field.dispatchEvent(new Event("input", { bubbles: true })); });
+    flushSync(() => { find("[data-studio-canvas]")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); find("[data-studio-canvas]")!.click(); });
+    expect(find("[data-studio-goes-to]")!.textContent).toBe("Goes to Conciliador, Versões, each in its own chat");
+    flushSync(() => find("[data-studio-about] button")!.click());
+    expect(selected()).toEqual(["bot:rel"]);
+    expect(find("[data-studio-goes-to]")!.textContent).toBe("Goes to Versões");
+  });
+});
+
+describe("the message bar", () => {
+  const find = <T extends HTMLElement>(selector: string) => container.querySelector<T>(selector);
+  const escape = () => flushSync(() => { (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+  const chosen = () => container.querySelectorAll("[role=treeitem][aria-selected=true]").length;
+
+  it("writes to the bot selected, marks it, and closes before the selection does", async () => {
+    await open();
+    flushSync(() => item("bot:led")!.focus());
+    flushSync(() => { item("bot:led")!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })); });
+    flushSync(() => find("[data-studio-talk]")!.click());
+    await settle();
+    expect(find("[data-studio-goes-to]")!.textContent).toBe("Goes to Conciliador");
+    expect(item("bot:led")!.querySelector(".ring-accent")).not.toBeNull();
+    escape();
+    expect(find("[data-studio-composer]")).toBeNull();
+    expect(chosen()).toBe(1);
+    escape();
+    expect(chosen()).toBe(0);
+  });
+
+  it("sends to one bot and opens its conversation", async () => {
+    await open();
+    flushSync(() => item("bot:led")!.focus());
+    flushSync(() => { item("bot:led")!.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true })); });
+    flushSync(() => find("[data-studio-talk]")!.click());
+    const field = find<HTMLTextAreaElement>("[data-studio-composer] textarea")!;
+    flushSync(() => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Feche maio"); field.dispatchEvent(new Event("input", { bubbles: true })); });
+    flushSync(() => find("[data-studio-send]")!.click());
+    await settle();
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "send", botId: "led", threadId: "led-1", text: "Feche maio" }));
+    expect(dispatch.mock.calls.some(([action]) => action.type === "select" && action.id === "led")).toBe(true);
+  });
+});
+
+describe("the camera", () => {
+  it("is where it was after the conversation takes the map's place", async () => {
+    await open();
+    wheel(120);
+    const before = world();
+    draw({ chatOpen: true, shown: false });
+    draw({ shown: true });
+    draw({ chatOpen: false });
+    expect(world()).toBe(before);
+  });
+
+  it("is kept too when the person leaves right after moving the map", async () => {
+    await open();
+    wheel(120);
+    const left = world();
+    flushSync(() => root.unmount());
+    root = createRoot(container);
+    await open();
+    expect(world()).toBe(left);
+  });
+
+  it("keeps the bot in what is left of the map when its conversation opens beside it", async () => {
+    await open();
+    // As a browser would give it: where the camera has the node.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      if (!this.matches("[role=treeitem]")) return new DOMRect(0, 0, room.width, room.height);
+      const [, x, y, scale] = /translate\((.+)px, (.+)px\) scale\((.+)\)/.exec(world())!.map(Number), { left, top, width, height } = this.style;
+      return new DOMRect(x! + parseFloat(left) * scale!, y! + parseFloat(top) * scale!, parseFloat(width) * scale!, parseFloat(height) * scale!);
+    });
+    wheel(-500);
+    room = { width: 720, height: 900 };
+    draw({ chatOpen: true });
+    const { left, right } = item("bot:led")!.getBoundingClientRect();
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(right).toBeLessThanOrEqual(room.width);
+  });
+
+  it("is kept for the next visit, with what was opened, by ids alone", async () => {
+    await open();
+    const first = world();
+    vi.useFakeTimers();
+    wheel(120);
+    vi.advanceTimersByTime(400);
+    vi.useRealTimers();
+    const before = world();
+    expect(before).not.toBe(first);
+    flushSync(() => container.querySelector<HTMLButtonElement>("[aria-label^='Close Contas']")!.click());
+    const closed = world();
+    root.unmount();
+    root = createRoot(container);
+    await open();
+    expect(world()).toBe(closed);
+    expect(item("bot:led")).toBeUndefined();
+    expect(JSON.stringify({ ...localStorage })).not.toMatch(/Contas|Conciliador|Aurora/);
+  });
+
+  it("shows everything when nothing is left where the person was", async () => {
+    localStorage.setItem(`dmz-studio-area:${JSON.stringify(["e1", "ana"])}`, JSON.stringify({ x: 90_000, y: 0, scale: 1 }));
+    await open();
+    expect(item("company") ?? container.querySelector("[data-key=company]")).not.toBeNull();
+    expect(world()).not.toContain("-89");
+  });
+
+  it("keeps nothing when it cannot tell whose it is", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 500 })));
+    await open();
+    expect(item("bot:led")).toBeDefined();
+    flushSync(() => container.querySelector<HTMLButtonElement>("[aria-label^='Close Contas']")!.click());
+    expect(Object.keys({ ...localStorage }).filter((key) => key.startsWith("dmz-studio"))).toEqual([]);
+  });
+});
+
+describe("putting things elsewhere", () => {
+  it("is offered on the map for what the reading lets this person arrange", async () => {
+    const can = [{ op: "arrange", allowed: true }];
+    await open({ view: { ...view, nodes: view.nodes.map((one) => (["company", "unit:pay", "bot:rel"].includes(one.id) ? { ...one, can } : one)) } });
+    const steps = (id: string) => {
+      flushSync(() => item(id)!.querySelector<HTMLElement>("[data-studio-more]")!.click());
+      return [...document.querySelectorAll("[role=menu] [role=menuitem]")].map(({ textContent }) => textContent).filter((text) => text!.startsWith("Move"));
+    };
+    expect(steps("bot:rel")).toContain("Move up");
+    expect(steps("bot:led")).toEqual([]);
+    expect(item("bot:far")!.querySelector("[data-studio-more]")).toBeNull();
+  });
+});
+
+describe("the list", () => {
+  const phone = (is: boolean) => vi.stubGlobal("matchMedia", (query: string) => ({ matches: is && query === PHONE_LAYOUT, addEventListener() {}, removeEventListener() {} }));
+  const find = <T extends HTMLElement>(selector: string) => container.querySelector<T>(selector);
+  const row = (id: string) => [...container.querySelectorAll<HTMLElement>("[data-studio-row]")].find(({ dataset }) => dataset.key?.endsWith(`/${id}`));
+  const swap = async () => { flushSync(() => find("[data-studio-swap]")!.click()); await settle(); };
+
+  it("is what a phone opens on, with the map one touch away and back", async () => {
+    phone(true);
+    await open();
+    expect(row("bot:led")!.textContent).toContain("Conferi os boletos de dezembro.");
+    expect(find("[data-studio-canvas]")).toBeNull();
+    expect(find("[data-studio-swap]")!.textContent).toBe("See map");
+    await swap();
+    expect(item("bot:led")).toBeDefined();
+    expect(row("bot:led")).toBeUndefined();
+    expect(find("[data-studio-swap]")!.textContent).toBe("See list");
+    await swap();
+    expect(row("bot:led")).toBeDefined();
+  });
+
+  it("is one touch away on a wide screen too, and stays the person's choice in this tab", async () => {
+    phone(false);
+    await open();
+    expect(row("bot:led")).toBeUndefined();
+    await swap();
+    expect(row("bot:led")).toBeDefined();
+    flushSync(() => root.unmount());
+    root = createRoot(container);
+    await open();
+    expect(row("bot:led")).toBeDefined();
+  });
+
+  it("opens a conversation and has the focus back on its bot after", async () => {
+    phone(true);
+    await open();
+    flushSync(() => row("bot:led")!.click());
+    expect(dispatch).toHaveBeenLastCalledWith({ type: "select", id: "led" });
+    draw({ chatOpen: true, shown: false });
+    (document.activeElement as HTMLElement | null)?.blur();
+    draw({ chatOpen: false, shown: true });
+    expect(document.activeElement).toBe(row("bot:led"));
+  });
+
+  it("leaves the map where it was, and lets a map seen for the first time open whole or where it was left", async () => {
+    phone(false);
+    await open();
+    wheel(120);
+    const before = world();
+    await swap(); await swap();
+    expect(world()).toBe(before);
+    flushSync(() => root.unmount());
+    root = createRoot(container);
+    sessionStorage.clear();
+    phone(true);
+    await open();
+    await swap();
+    expect(world()).toBe(before);
+  });
+
+  it("keeps what is being written when the screen turns", async () => {
+    phone(true);
+    await open();
+    flushSync(() => find("[data-studio-talk]")!.click());
+    const field = find<HTMLTextAreaElement>("[data-studio-composer] textarea")!;
+    flushSync(() => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Feche maio"); field.dispatchEvent(new Event("input", { bubbles: true })); });
+    phone(false);
+    draw(); await settle();
+    expect(find<HTMLTextAreaElement>("[data-studio-composer] textarea")).toBe(field);
+    expect(field.value).toBe("Feche maio");
+  });
+});
