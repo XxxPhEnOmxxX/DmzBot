@@ -266,7 +266,7 @@ export class Store {
   bots: BotRecord[] = [];
   /** The bots whose limits were damaged on disk and are now closed (stored-limits.ts), for whoever opened the store to record. */
   readonly damagedLimits: { id: string; name: string; fields: string[] }[] = [];
-  groups: GroupRecord[] = []; /** Told before a delete of these conversations is tried; "thread.deleted" follows only for those that went. Must not throw. */ threadsGoing: (threadIds: readonly string[]) => void = () => {};
+  groups: GroupRecord[] = []; /** Told before a delete of these conversations is tried; "thread.deleted" follows only for those that went. Throwing keeps them all. */ threadsGoing: (threadIds: readonly string[]) => void = () => {};
   private threads = new ThreadCache(() => this.busyThreadIds());
   private defaultSelection: () => ModelSelection;
   private completeNewBotSelection: (selection: ModelSelection) => ModelSelection;

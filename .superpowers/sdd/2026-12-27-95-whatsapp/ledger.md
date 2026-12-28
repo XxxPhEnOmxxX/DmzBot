@@ -8,7 +8,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 | P0b | feito nesta branch: testes vermelhos antes; cinco proteções retiradas uma a uma, e os testes pegaram todas |
 | P0c | feito nesta branch: testes vermelhos antes; dez proteções retiradas uma a uma, e os testes pegaram todas |
 | P1 | feito nesta branch: a prova de queda sustentou o desenho (abaixo) |
-| P2 | a fazer |
+| P2 | feito nesta branch: teste vermelho antes; vinte proteções retiradas uma a uma, todas pegas (uma só depois de o teste ganhar a citação de visualização única) |
 | P3 | feito nesta branch, antes do P1: testes vermelhos antes; doze proteções retiradas, todas pegas (uma só depois de o teste ganhar a virada do dia) |
 | P4 em diante | a fazer |
 
@@ -56,3 +56,11 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 - Para o P5: mensagem recuperada pelo celular, quando a original não abre, chega dentro de uma mensagem da própria conta, que o diário não guarda. Guardar também. A conversa da entrada é o LID; trocar pela conversa do contrato (conta mais LID), para sumir com ela.
 - Para o P8: a linha própria entra em `scripts/bundle-server.mjs`, com os arquivos WebAssembly.
 - Emenda no P9 (Chefe, 2026-12-28, relatada pela exec-82d): a conferência do modal no Chrome passa à T20 da 87, e o P9 não espera mais o modal. O P9 ganha o texto para quem ainda não abriu a web.
+- Regra (Chefe, 2026-12-28): toda troca de versão do Baileys ou do `libsignal` repete as 80 mortes antes de entrar. Conferido até aqui: Baileys 7.3.1, `libsignal` 7.0.1, `baileys-core` 0.6.1.
+- Revisão do Chefe (P1): encaixe dentro da transação e os dois arquivos a mais, aceitos; a emenda do P9 é dele. Pendente: repetir as 80 mortes sobre a `main` com o P1 dentro, em hora de carga baixa.
+- Ruling (P2, W6): quem chega só com telefone tem uma identidade nova a cada mensagem. Um vínculo feito nela não vale para a seguinte, e quem herdar o número não herda nada. O telefone vai como auxiliar, para bloqueio e “parar”. Custo se errado: um contato por mensagem nesses casos, que devem ser raros depois que o P5 procurar o LID.
+- Ruling (P2): reação, voto, fixar, chamada e avisos do protocolo não geram o aviso de “não lida”. Visualização única gera, e nem a legenda dela é lida.
+- Ruling (P2): edição ou exclusão só vale para mensagem de quem a mandou, pela chave que veio nela.
+- Ruling (P2): a mesma foto ou vídeo em segunda qualidade é ignorada, porque a principal chega à parte.
+- Para o P5: edição que chega com uma segunda cifra (`secretEncryptedMessage`) sai como `unreadable: sealed`; a linha precisa abri-la com o segredo da mensagem original antes do diário. `readNews` descarta grupos, que são da 96.
+- Para o P7: a referência da mídia (`FileRef`) leva a chave do arquivo e o que é preciso para pedi-lo de novo ao celular.
