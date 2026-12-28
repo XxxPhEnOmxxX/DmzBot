@@ -357,7 +357,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
   );
 }
 
-function ManageConfirm({ bot, kind, actions }: { bot: Bot; kind: NonNullable<BotActions["confirm"]>; actions: BotActions }) {
+export function ManageConfirm({ bot, kind, actions }: { bot: Bot; kind: NonNullable<BotActions["confirm"]>; actions: BotActions }) {
   const tables = useTablesGo();
   return (
     <ConfirmDialog

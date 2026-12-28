@@ -27,8 +27,11 @@ const CROP_KEY: Record<(typeof IMAGE_CROPS)[number], LocaleKey> = {
   square: "botPanel.avatar.square",
 };
 
-export function AvatarEditorCard({ bot, onPatch, onClose }: {
+/** `inModal`: the window around it is the dialog. `generates`: false for who the server does not make a picture for. */
+export function AvatarEditorCard({ bot, onPatch, onClose, inModal = false, generates = true }: {
   bot: Bot;
+  inModal?: boolean;
+  generates?: boolean;
   onPatch: (patch: AvatarPatch) => void;
   onClose: () => void;
 }) {
@@ -44,7 +47,7 @@ export function AvatarEditorCard({ bot, onPatch, onClose }: {
   const reset = useResetAvatar();
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Escape") return;
+    if (inModal || event.key !== "Escape") return;
     event.preventDefault();
     event.stopPropagation();
     onClose();
@@ -52,14 +55,13 @@ export function AvatarEditorCard({ bot, onPatch, onClose }: {
 
   return (
     <div
-      role="dialog"
-      aria-label={t("botPanel.avatar.edit")}
-      data-panel-avatar-editor data-look="popover"
+      {...(!inModal && { role: "dialog", "aria-label": t("botPanel.avatar.edit"), "data-look": "popover" })}
+      data-panel-avatar-editor
       onKeyDown={onKeyDown}
-      className="popover-surface absolute inset-x-[-5px] top-[80px] z-30 overflow-hidden rounded-2xl border border-ink/[0.08] bg-menu text-left shadow-2xl shadow-black/50"
+      className={inModal ? "text-left" : "popover-surface absolute inset-x-[-5px] top-[80px] z-30 overflow-hidden rounded-2xl border border-ink/[0.08] bg-menu text-left shadow-2xl shadow-black/50"}
     >
       <div ref={tabsRef} className="flex items-center gap-0.5 border-b border-ink/[0.06] p-2">
-        {TABS.map(([id, label]) => (
+        {TABS.filter(([id]) => generates || id !== "generate").map(([id, label]) => (
           <button
             key={id}
             type="button"

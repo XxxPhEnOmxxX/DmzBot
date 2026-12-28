@@ -2,11 +2,15 @@
 import { useState } from "react";
 import type { StudioItem, StudioView } from "../shared/studio";
 import { CODES, type OpenPlace } from "./lib/studio/config/open-tree";
+import { BotCard } from "./components/studio/card/BotCard";
 import { ItemRow } from "./components/studio/open/ItemRow";
 import { NodeModal, type ModalStep } from "./components/studio/open/NodeModal";
 import { ReadingCard } from "./components/studio/open/ReadingCard";
 import { draftField, type StudioConfig } from "./components/studio/open/studio-config";
 import { useItemChanges } from "./components/studio/open/use-item-changes";
+import { initialState, type AppState, type Bot } from "./state/store";
+import { StoreContext, StoreSourceContext, type StoreSource, type StoreValue } from "./state/store-context";
+import { setTeamPeople } from "./state/team-people";
 
 const still = () => () => {};
 const TEXT = "Prazos do contrato 114: entrega em 12 de janeiro, conferência em duas etapas e aviso ao responsável três dias antes.";
@@ -27,17 +31,54 @@ function Items({ view, place, config }: { view: StudioView; place: OpenPlace; co
   </>;
 }
 
-function Card({ place, config }: { place: OpenPlace; config: StudioConfig }) {
-  const field = draftField("card", "about");
-  return <div className="space-y-3 p-3 text-[13px]">
-    <label className="block text-ink-secondary">Descrição
-      <textarea className="mt-1 h-24 w-full rounded-lg border border-hairline bg-inset p-2 text-ink" defaultValue={config.drafts.get(place.bot, field)?.text ?? "Confere os títulos do dia."} onChange={(event) => config.drafts.set(place.bot, field, { text: event.target.value })} />
-    </label>
-    {["Como trabalha", "Onde trabalha", "O que pode fazer sozinho", "Voz e avisos", "Quem usa", "De fora para dentro", "O que fez"].map((block) => <section key={block}><h3 className="font-semibold">{block}</h3><p className="mt-1 text-ink-secondary">{TEXT}</p></section>)}
-  </div>;
-}
+// ?as=owner|editor|viewer|manager on the card, whose changes are kept for as long as the page.
+const as = new URLSearchParams(location.search).get("as") ?? "owner";
+const ME = "p_aaaaaaaaaaaaaaaaaaaaaa";
+const model = (id: string, label: string) => ({ id, label, effortLevels: ["low", "medium", "high"] });
+const instances = [
+  { instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", lightModel: "haiku", snapshot: { state: "available", authenticated: true }, capabilities: { agentsMcp: true, images: true }, models: { default: "opus", options: [model("opus", "Opus 5.6"), model("haiku", "Haiku 5.5")] } },
+  { instanceId: "codex", driverKind: "codex", displayName: "Codex", snapshot: { state: "available", authenticated: true }, capabilities: { agentsMcp: true }, models: { default: "gpt", options: [model("gpt", "GPT-5.6")] } },
+];
+const cardBot = (id: string, name: string, at: number) => ({
+  id, threadId: id, name, title: at === 1 ? "" : "Analista financeiro", description: at === 1 ? "" : "Confere os títulos do dia contra o extrato do banco e avisa quando algo não bate.", color: "green", notifications: true, unread: false, messages: [],
+  tasks: [{ threadId: id, title: "Geral", createdAt: 1 }], modelSelection: { instanceId: "claude", model: "opus", effort: "medium" }, fallback: [{ instanceId: "codex", model: "gpt" }],
+  ...(as === "viewer" ? { yourAccess: "view" } : { soul: "Confira cada título em duas etapas.\nNunca pague nada sem o sim do responsável.\nQuando faltar um dado, pergunte.", soulDrift: at === 2 }),
+  ...(as === "editor" && { yourAccess: "edit", createdBy: "p_bbbbbbbbbbbbbbbbbbbbbb" }), ...(as === "manager" && { yourAccess: "edit", yourManage: true, settingsOnly: true }), ...(as === "owner" && { yourAccess: "edit", createdBy: ME }),
+}) as unknown as Bot;
 
-export const previewOpen = (view: StudioView, config: StudioConfig) => (place: OpenPlace) => {
-  if (place.what === "links") throw new Error("a node that fails");
-  return place.what === "card" ? <Card place={place} config={config} /> : <Items view={view} place={place} config={config} />;
+let state: AppState = initialState;
+const listeners = new Set<() => void>();
+const keep = (next: AppState) => { state = next; for (const listener of listeners) listener(); };
+const source: StoreSource = {
+  getState: () => state, subscribe: (listener) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+  dispatch: () => {}, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {},
+};
+/** For who reads the store without following it. */
+const whole: StoreValue = { ...source, get state() { return state; } };
+const step = (id: string, done = false) => ({ id, label: id, done, section: "identity" });
+const network = window.fetch.bind(window);
+window.fetch = async (input, init) => {
+  const path = typeof input === "string" ? input : "", [, id, rest = ""] = /^\/api\/bots\/([^/?]+)(\/[^?]*)?/.exec(path) ?? [], bot = state.bots.find((one) => one.id === id);
+  if (path.startsWith("/api/bots?")) return Response.json({ bots: state.bots });
+  if (!bot) return network(input, init);
+  if (rest === "/overview") return Response.json({ who: { name: bot.name, title: bot.title, blurb: "", soulLead: "" }, does: [], reaches: [], wont: [], recent: [], setup: [step("identity", bot.title !== ""), step("soul", true), step("folder"), step("apps"), step("schedule", true)] });
+  if (rest === "/system-prompt") return Response.json({ sections: [{ id: "soul", label: "Instruções", bytes: 128, text: bot.soul ?? "" }], totalBytes: 128, approxTokens: 32 });
+  if (rest === "/soul") return Response.json({ soul: bot.soul ?? "", revision: "r", bytes: 128, limit: 24_000, file: "/dados/bots/SOUL.md", drift: bot.soulDrift === true, ...(bot.soulDrift && { fileText: "Confira cada título em três etapas." }) });
+  if (rest === "" && init?.method === "PATCH") {
+    const patch = JSON.parse(String(init.body)) as Partial<Bot>;
+    if (patch.name === "erro") return Response.json({ error: "Já existe um bot com esse nome." }, { status: 409 });
+    const next = { ...bot, ...patch };
+    keep({ ...state, bots: state.bots.map((one) => (one.id === id ? next : one)) });
+    return Response.json({ bot: next });
+  }
+  return Response.json({ rows: [], revision: "r" });
+};
+
+export const previewOpen = (view: StudioView, config: StudioConfig) => {
+  keep({ ...initialState, instances, config: { cacheKeepWarm: { enabled: true } }, bots: view.nodes.filter(({ kind }) => kind === "bot").map(({ id, name }, at) => cardBot(id.slice("bot:".length), name, at)) } as unknown as AppState);
+  setTeamPeople({ people: [], me: { key: ME, email: "", name: "Lia", role: as === "manager" ? "admin" : "member" } as never, admin: false, needsYou: [], perPerson: true });
+  return (place: OpenPlace) => {
+    if (place.what === "links") throw new Error("a node that fails");
+    return place.what === "card" ? <StoreContext.Provider value={whole}><StoreSourceContext.Provider value={source}><BotCard node={place.bot} view={view} config={config} /></StoreSourceContext.Provider></StoreContext.Provider> : <Items view={view} place={place} config={config} />;
+  };
 };

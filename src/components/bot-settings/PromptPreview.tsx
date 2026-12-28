@@ -19,23 +19,24 @@ export function PromptPreview({
   data: PromptPreviewData | null;
   error?: boolean;
   open: boolean;
-  onToggle: () => void;
+  /** Left out where it is always open. */
+  onToggle?: () => void;
 }) {
+  const title = (
+    <span className="text-[15px] font-medium text-ink">
+      {data
+        ? t("botOverview.promptPreviewCount", { bytes: data.totalBytes.toLocaleString(intlLocale()), tokens: data.approxTokens.toLocaleString(intlLocale()) })
+        : t("botOverview.promptPreview")}
+    </span>
+  );
   return (
     <div className="rounded-xl bg-card p-4">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        className="flex w-full items-center justify-between gap-3 text-left"
-      >
-        <span className="text-[15px] font-medium text-ink">
-          {data
-            ? t("botOverview.promptPreviewCount", { bytes: data.totalBytes.toLocaleString(intlLocale()), tokens: data.approxTokens.toLocaleString(intlLocale()) })
-            : t("botOverview.promptPreview")}
-        </span>
-        <ChevronDown size={16} className={cn("shrink-0 text-ink-secondary transition-transform", open && "rotate-180")} />
-      </button>
+      {onToggle ? (
+        <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center justify-between gap-3 text-left">
+          {title}
+          <ChevronDown size={16} className={cn("shrink-0 text-ink-secondary transition-transform", open && "rotate-180")} />
+        </button>
+      ) : title}
 
       {open && !data && error && (
         <div className="mt-3 text-[13px] text-ink-secondary">{t("botOverview.promptError")}</div>
