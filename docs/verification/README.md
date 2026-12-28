@@ -358,6 +358,39 @@ flow, credential rotation, account ownership, and native Responses routing.
 The [mention fixture](mentions.md) checks candidate selection, composer highlighting,
 sent mentions, multiline scrolling and responsive wrapping in real chat views.
 
+## Screen tests
+
+`scripts/testing/*ui*.e2e.test.ts` drive the real app in a real browser. CI does not run on each change, and without a
+browser they skip and the command still exits 0, so a change to the screens runs them itself, with the browser required:
+
+```sh
+export DMZ_UI_REQUIRED=1
+export DMZ_AGENT_BROWSER_PATH=<agent-browser>
+export AGENT_BROWSER_EXECUTABLE_PATH=<Chrome for Testing>
+pnpm exec vitest run --maxWorkers=1 \
+  scripts/testing/{control-dmz,studio,bot-tools,tool-selection,usage-details,trust-controls}-ui.e2e.test.ts
+```
+
+With `DMZ_UI_REQUIRED=1` the run fails before its first test when either path is missing or wrong, downloads nothing, and
+turns on the tests that otherwise wait for `DMZ_UI_E2E=1`. As root, set `DMZ_BROWSER_SANDBOX=0` too. On the development
+VM both programs are in `/root/.dmz-ui-tools/verify-tools`: `tools/agent-browser/<version>/agent-browser` and
+`.agent-browser/browsers/chrome-<version>/chrome`.
+
+**The least every screen change runs** (about 9 minutes, one file at a time):
+
+| Test | What it holds |
+|---|---|
+| `control-dmz-ui` | the conversation, the search, changing the model |
+| `studio-ui` | the start page, moving and undoing, the phone layout |
+| `bot-tools-ui` | creating a bot and its tools |
+| `tool-selection-ui` | copying a bot and choosing its tools |
+| `usage-details-ui` | the widths of the list, the chat and the panels |
+| `trust-controls-ui` | the menus and the activity panel |
+
+Add every screen test that names a text, a button or a route the change touched: search `scripts/testing` for the **old**
+text. A change to the start page, the rail or the preview helpers (`preview-fixture.ts`, `control-dmz-ui.ts`,
+`ui-nav.ts`) runs all of them. Report how many tests passed and how many skipped.
+
 ## Evidence
 
 The [Gemini speech fixture](gemini-speech.md) checks write-only credentials,

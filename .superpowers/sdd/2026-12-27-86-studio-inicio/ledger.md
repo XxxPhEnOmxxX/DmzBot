@@ -426,3 +426,10 @@ Chrome 153 contra dois servidores isolados com motor falso, chave da linha únic
 - **Por que ninguém viu:** 15 dos 16 não aparecem neste ledger; `trust-controls` foi editado na S15 sem registro de rodada. Sem o navegador na worktree o arquivo pula e sai verde, e `model-switch`, `cline` e `mobile-code-blocks` pulam até com ele, sem `DMZ_UI_E2E=1`.
 - **Os outros roteiros que usam a mesma prévia:** 21 rodados, porque o ajudante mudou. Três quebraram com a mudança e foram corrigidos: `team-canvas` e `team-map-everyone` abrem no Studio (`ui launch --studio`), e a gaveta do `team-lifecycle` compila a tela de verdade antes de abrir (`compiles`).
 - **Só nesta VM:** como root, o Chrome não sobe sem `--no-sandbox`: `studio-ui` e `new-group-chat` falham e `app-frame-shell` pula 23 testes. Rodados com `DMZ_CDP_CHROME` num atalho que passa a opção e `DMZ_BROWSER_SANDBOX=0`.
+
+### O roteiro que não pula (2026-12-28)
+
+- **`DMZ_UI_REQUIRED=1`** (`server/testing/required-browser.ts`): a rodada falha antes do primeiro teste se um dos dois caminhos do navegador falta ou está errado, ou se roda como root sem `DMZ_BROWSER_SANDBOX=0`. Não baixa nada e liga os roteiros que pedem `DMZ_UI_E2E=1`. Vermelho antes: com caminho errado, `model-switch-ui` pulava e o comando saía 0.
+- **`headless-chrome.ts`** passa `--no-sandbox` quando `DMZ_BROWSER_SANDBOX=0`, como o `app-frame-shell` já fazia. Sem isso `studio-ui` e `new-group-chat` não subiam na VM.
+- **O mínimo por entrega de tela** está em `docs/verification/README.md`, seção “Screen tests”.
+- **Fora:** sem a variável, o pulo continua como antes.
