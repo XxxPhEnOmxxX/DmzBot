@@ -124,7 +124,7 @@ export function SidebarFooterNav({
       {(advanced || iconsOnly) && (
         <NavRow
           id="team-map"
-          label={t("sidebar.nav.teamMap")}
+          label={t("studio.rail.studio")}
           tourId="team-tools"
           iconsOnly={iconsOnly || toolbar}
           active={activeView === "studio"}

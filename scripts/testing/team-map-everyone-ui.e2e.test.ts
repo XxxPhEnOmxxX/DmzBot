@@ -1,4 +1,4 @@
-// @everyone on the Team map, in a real page on the fake engine: the line goes to the coordinator alone, a stop goes to every bot as
+// @everyone on the Studio, in a real page on the fake engine: the line goes to the coordinator alone, a stop goes to every bot as
 // its own words, and with no coordinator it goes to the DmzBot of whoever wrote it. Screenshots go to DMZ_EVERYONE_SHOTS when it is set.
 import { spawn, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
@@ -14,7 +14,7 @@ import { asOwner } from "./ui-owner.ts";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
 const enabled = Boolean(binary) || process.env.DMZ_UI_E2E === "1";
-if (!enabled) console.log("skipping Team map @everyone UI: set DMZ_UI_E2E=1 to install the pinned browser");
+if (!enabled) console.log("skipping Studio @everyone UI: set DMZ_UI_E2E=1 to install the pinned browser");
 
 type Bot = { id: string; name: string; threadId: string; defaultBot?: unknown; hidden?: boolean };
 
@@ -49,7 +49,6 @@ type Bot = { id: string; name: string; threadId: string; defaultBot?: unknown; h
         .filter((message) => message.role === "user").map((message) => message.text ?? "");
     };
     const shot = async (name: string) => { if (process.env.DMZ_EVERYONE_SHOTS) await ui("screenshot", "--out", join(process.env.DMZ_EVERYONE_SHOTS, `${name}.png`)); };
-    const press = (label: string) => evaluate(`(() => { const target = [...document.querySelectorAll('button, a, [role=menuitem]')].find(button => button.getAttribute('aria-label') === ${JSON.stringify(label)} || button.textContent.trim() === ${JSON.stringify(label)}); target?.click(); return Boolean(target); })()`);
     const pageText = () => evaluate("document.body.innerText") as Promise<string>;
 
     for (const name of ["Mail", "Books", "Calendar"]) await call("POST", "/api/bots", { name });
@@ -62,23 +61,21 @@ type Bot = { id: string; name: string; threadId: string; defaultBot?: unknown; h
     const lead = grouped.find((bot) => bot.name === "Mail")!;
     await call("PUT", `/api/org/units/${unit}/coordinator`, { botId: lead.id });
     await expect.poll(pageText, { timeout: 20_000 }).toContain("Calendar");
-    if (!await press("Team map")) await press("Tools");
-    await expect.poll(() => press("Team map").then(() => evaluate("Boolean(document.querySelector('textarea[aria-label=\"Message bots on the map\"]'))")), { timeout: 20_000 }).toBe(true);
     const before = new Map(await Promise.all((await bots()).map(async (bot) => [bot.id, (await linesTo(bot)).length] as const)));
+    // The message bar closes once a message is sent.
     const say = async (text: string) => {
-      await ui("type", "--name", "Message bots on the map", "--text", text);
-      await ui("press", "--keys", "Escape");
+      await expect.poll(() => evaluate("(() => { document.querySelector('[data-studio-talk]')?.click(); return Boolean(document.querySelector('textarea[aria-label=\"Message to bots\"]')); })()"), { timeout: 20_000 }).toBe(true);
+      await ui("type", "--name", "Message to bots", "--text", text);
     };
     const send = () => ui("press", "--keys", "Enter");
 
     // An ordinary line: the coordinator gets it and says it passes it on; no other bot gets a line, so none takes a turn.
     await say("@everyone we need to fetch and send mail today");
-    await expect.poll(pageText).toContain(`Goes to ${lead.name}, who passes it on to the bots it concerns`);
+    await expect.poll(pageText, { timeout: 10_000 }).toContain(`Goes to ${lead.name}, who passes it on to the bots it concerns`);
     await shot("everyone-before-send");
     await send();
-    await expect.poll(pageText).toContain(`Sent to ${lead.name}, who passes it on`);
     await shot("everyone-sent-to-coordinator");
-    await expect.poll(() => linesTo(lead)).toContain("@everyone we need to fetch and send mail today");
+    await expect.poll(() => linesTo(lead), { timeout: 10_000 }).toContain("@everyone we need to fetch and send mail today");
     for (const bot of (await bots()).filter((one) => one.id !== lead.id)) expect(await linesTo(bot), bot.name).toHaveLength(before.get(bot.id) ?? 0);
 
     // A stop reaches every bot at once, as its own words, so each bot's own send path stops it.
@@ -92,7 +89,7 @@ type Bot = { id: string; name: string; threadId: string; defaultBot?: unknown; h
     const own = (await bots()).find((bot) => bot.defaultBot)!;
     const others = new Map(await Promise.all((await bots()).filter((bot) => bot.id !== own.id).map(async (bot) => [bot.id, (await linesTo(bot)).length] as const)));
     await say("@everyone hello all");
-    await expect.poll(pageText).toContain(`Goes to ${own.name}, who passes it on to the bots it concerns`);
+    await expect.poll(pageText, { timeout: 10_000 }).toContain(`Goes to ${own.name}, who passes it on to the bots it concerns`);
     await send();
     await expect.poll(() => linesTo(own), { timeout: 10_000 }).toContain("@everyone hello all");
     for (const bot of (await bots()).filter((one) => one.id !== own.id)) expect(await linesTo(bot), bot.name).toHaveLength(others.get(bot.id) ?? 0);

@@ -19,6 +19,7 @@ import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { removeTempDir, waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { agentBrowser, sessionEnv, UI_TOOLS_DIR, type UiHandle } from "./control-dmz-ui.ts";
+import { OPEN_BOT_LIST } from "./studio-page.ts";
 import { fixtureApi } from "./preview-fixture.ts";
 import { previewOf } from "./ui-owner.ts";
 
@@ -334,7 +335,7 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
 
     await browse("set", "viewport", "700", "900");
     await until(() => evaluate("!document.querySelector('[data-room-feed]')"), "the room's transcript below 768px");
-    await evaluate(`document.querySelector('button[aria-label="Open bot list"]').click(); true`);
+    await until(() => evaluate(OPEN_BOT_LIST), "the bot list to open");
     await until(() => evaluate(`Boolean(document.querySelector('[aria-label="Expand Docs room threads"], [aria-label="Collapse Docs room threads"]'))`), "the room in the bot list");
     await evaluate(`document.querySelector('[aria-label="Expand Docs room threads"]')?.click(); true`);
     await until(() => evaluate(`Boolean(document.querySelector('[data-sidebar-thread-row="${threads[3]}"]'))`), "the room's threads in the sidebar");

@@ -102,7 +102,7 @@ it("keeps the account menu's tools, archived bots among them", async () => {
   await show({ bots: [bot("payables"), bot("old", { hidden: true })] });
   await act(async () => { host.querySelector("[data-sidebar-account]")!.closest("button")!.click(); });
   const menu = document.querySelector('[role="menu"]')!.textContent!;
-  for (const words of ["Automations", "Team map", "Published apps", "Archived bots", "Settings"]) expect(menu).toContain(words);
+  for (const words of ["Automations", "Studio", "Published apps", "Archived bots", "Settings"]) expect(menu).toContain(words);
 });
 
 it("has every place of the first-use tour that is not in the chat", async () => {

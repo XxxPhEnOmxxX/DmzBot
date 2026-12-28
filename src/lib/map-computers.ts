@@ -4,12 +4,11 @@ import { computerStepLine } from "@/lib/computer-step";
 import { activityPreview, botEngine } from "@/lib/failed-turn";
 import { listenLiveFrames } from "@/lib/live-events";
 import type { MapComputer, MapComputersPayload, MapComputerState } from "../../shared/map-computer";
-import type { TeamComputers } from "./team-canvas-computers";
 
 export const MAP_COMPUTERS_POLL_MS = 2_000;
 const NO_COMPUTERS: MapComputer[] = [];
 
-export interface ShownFrame {
+interface ShownFrame {
   url: string;
   /** This browser's clock: when the frame was captured. */
   at: number;
@@ -38,15 +37,6 @@ export function currentActivity(bot: Bot | undefined, instances: AppState["insta
   return bot.tasks?.find((task) => task.busy && task.threadId !== bot.threadId && task.title.trim())?.title;
 }
 
-export function teamComputersFor(sectionKey: string, botIds: readonly string[], computers: readonly MapComputer[]): TeamComputers {
-  const ids = new Set(botIds);
-  const team = computers.find((computer) => computer.kind === "team" && computer.general === true && sectionKey === "");
-  return {
-    own: new Map(computers.filter((computer) => computer.kind === "bot" && ids.has(computer.id)).map((computer) => [computer.id, computer.id])),
-    ...(team ? { team: { id: team.id, botIds: team.botIds.filter((id) => ids.has(id)) } } : {}),
-  };
-}
-
 export function haveParam(frames: Readonly<Record<string, ShownFrame>>): string {
   return Object.entries(frames).map(([id, frame]) => `${id}:${frame.version}`).join(",");
 }
@@ -64,7 +54,7 @@ function frameBlob(data: string, mime: string): Blob {
 }
 
 /**
- * The Team map's computers and their newest screens, while `enabled`: the server's list every two seconds (which also
+ * The Studio's computers and their newest screens, while `enabled`: the server's list every two seconds (which also
  * keeps it capturing small frames of running machines), plus the frames bots' own turns send on the event stream.
  */
 export function useMapComputers(enabled: boolean) {

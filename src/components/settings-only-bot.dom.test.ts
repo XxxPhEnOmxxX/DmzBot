@@ -25,7 +25,6 @@ import { NewAutomation } from "./automations/NewAutomation";
 import { useChatMoreItems } from "./ChatMoreMenu";
 import { EmptyChat } from "./ChatEmptyState";
 import { ManageMembersPanel } from "./ManageMembersPanel";
-import { NewThreadHeaderButton } from "./NewThreadHeaderButton";
 import { PinnedCircleThreadPanel } from "./PinnedCircleThreads";
 import { BotContextMenu } from "./Sidebar";
 import { SidebarNewChatPanel } from "./SidebarNewChatPanel";
@@ -63,7 +62,6 @@ const menu = (target: Bot) => createElement(BotContextMenu, {
 });
 
 const SURFACES: Array<[name: string, screen: (target: Bot) => ReturnType<typeof createElement>, offer: string]> = [
-  ["the chat header's new thread", (target) => createElement(NewThreadHeaderButton, { botId: target.id }), "data-new-thread"],
   ["the chat menu's new thread", (target) => createElement(ChatMoreKeys, { target }), "new-thread"],
   ["the sidebar row's new thread", (target) => createElement(ThreadFoldChevron, { bot: target, dispatch: noop }), "data-bot-new-thread"],
   ["the thread menu's new thread", (target) => createElement(FolderNewThreadButton, { bot: target }), "New thread"],

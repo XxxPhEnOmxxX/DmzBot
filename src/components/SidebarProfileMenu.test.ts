@@ -233,7 +233,7 @@ describe("Simple mode's account menu", () => {
     return all;
   }, []);
 
-  it("is the same menu as Advanced, with Automations and Team map in their own group and Help on its own", () => {
+  it("is the same menu as Advanced, with Automations and Studio in their own group and Help on its own", () => {
     const items = build();
     expect(groups(items)).toEqual([
       ["account"],
@@ -261,11 +261,11 @@ describe("Simple mode's account menu", () => {
     expect(simpleUpdateTop(null)).toBeNull();
   });
 
-  it("has Team map and Automations among the tools", () => {
+  it("has Studio and Automations among the tools", () => {
     expect(toolMenuItems({ activeView: "chat", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop }).map((item) => item.key)).toEqual(["automations", "team-map"]);
   });
 
-  it("adds Archived bots while there are any, after Team map", () => {
+  it("adds Archived bots while there are any, after Studio", () => {
     const open = vi.fn();
     const items = toolMenuItems({ activeView: "chat", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop, archived: { count: 3, open } });
     expect(items.map((item) => [item.key, item.active, item.value])).toEqual([["automations", false, undefined], ["team-map", false, undefined], ["archived", undefined, "3"]]);
@@ -277,7 +277,7 @@ describe("Simple mode's account menu", () => {
   it("has Published apps among the tools, before Archived bots, lit while its page is open", () => {
     const openApps = vi.fn();
     const items = toolMenuItems({ activeView: "published-apps", automationsNeedYou: false, onAutomations: noop, onTeamMap: noop, onPublishedApps: openApps, archived: { count: 1, open: noop } });
-    expect(items.map((item) => [item.key, item.label, item.active])).toEqual([["automations", "Automations", false], ["team-map", "Team map", false],
+    expect(items.map((item) => [item.key, item.label, item.active])).toEqual([["automations", "Automations", false], ["team-map", "Studio", false],
       ["published-apps", "Published apps", true], ["archived", "Archived bots", undefined]]);
     items[2]!.onSelect();
     expect(openApps).toHaveBeenCalledOnce();
@@ -303,7 +303,7 @@ describe("Simple mode's account menu", () => {
     expect(renderToStaticMarkup(createElement(InitialsAvatar, { initials: "AL", size: 50 }))).toContain("font-size:19px");
   });
 
-  it("marks Automations open and needing attention, and Team map plain", () => {
+  it("marks Automations open and needing attention, and Studio plain", () => {
     expect(tools.map((item) => [item.key, item.active, item.attention])).toEqual([["automations", true, true], ["team-map", false, undefined]]);
   });
 });

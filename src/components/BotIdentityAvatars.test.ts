@@ -36,7 +36,8 @@ vi.mock("@/state/store", async (original) => {
 vi.mock("react-dom", async (original) => ({ ...await original<object>(), createPortal: (children: unknown) => children }));
 import { GroupView, RoomToolChip } from "./GroupView";
 import { RunRow } from "./UsageSection";
-import { TeamMapPage } from "./TeamMapPage";
+import { BotNode } from "./studio/BotNode";
+import type { PlacedNode } from "./studio/StudioNodeFrame";
 import { BotInstructionsDialog } from "./BotInstructionsDialog";
 const render = (component: Parameters<typeof renderToStaticMarkup>[0]) => {
   vi.stubGlobal("window", {});
@@ -66,8 +67,10 @@ describe("uploaded bot identity portraits", () => {
     const html = render(createElement(GroupView, { group: { ...avatarGroup, messages: [] } }));
     expect(html.match(/<img src="\/api\/attachments\/fixture-0.png"/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
   });
-  it("renders the uploaded portrait in the team map", () => {
-    expect(render(createElement(TeamMapPage))).toContain('<img src="/api/attachments/fixture-0.png"');
+  it("renders the uploaded portrait on the Studio", () => {
+    const node = { key: "company/bot:atlas", id: "bot:atlas", kind: "bot", name: "Atlas", parent: "company", children: [], level: 2 };
+    const placed = { node, box: { x: 0, y: 0, width: 280, height: 90 }, detail: 3, position: 1, count: 1, open: false, onToggle: vi.fn() } as unknown as PlacedNode;
+    expect(render(createElement(BotNode, { ...placed, show: { bot: avatarBots[0], state: "ready" }, paused: false, onChoose: vi.fn() }))).toContain('<img src="/api/attachments/fixture-0.png"');
   });
   it("renders the uploaded portraits of every bot a usage run brought in", () => {
     const root = { id: "thread-atlas~t1", title: "Plan the launch", source: "person" as const, startedAt: fixtureAt, endedAt: fixtureAt + 5_000,
