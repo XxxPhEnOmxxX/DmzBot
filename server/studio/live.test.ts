@@ -45,7 +45,7 @@ describe("telling that the reading changed", () => {
     Object.assign(bots[0]!, { busy: true, updatedAt: 5, tasks: [{ threadId: "t" }], resumeCursors: { claude: "x" } });
     live.bot("a");
     expect(said()).toBe(0);
-    for (const change of [{ name: "Counter" }, { unitId: "south" }, { hidden: true }, { access: { everyone: "chat", people: {} } }, { mcpServers: [] }, { connectorTools: {} }, { assignedSkills: ["x"] }, { cwd: "/work" }, { memoryEnabled: false }]) {
+    for (const change of [{ name: "Counter" }, { unitId: "south" }, { hidden: true }, { access: { everyone: "chat", people: {} } }, { mcpServers: [] }, { connectorTools: {} }, { connectorScopes: { apps: {} } }, { composio: false }, { assignedSkills: ["x"] }, { cwd: "/work" }, { memoryEnabled: false }]) {
       Object.assign(bots[0]!, change);
       live.bot("a");
       expect(said(), JSON.stringify(change)).toBe(1);
