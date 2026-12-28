@@ -5,7 +5,7 @@
 // POST /api/bots/<id>/lines/<line>/actions {action, text?, session?} → guides, pauses, resumes, cancels, takes over or gives back.
 // Security: this is the only way an operator reaches a line that is not theirs, so it answers for itself who may
 // (work-lines/access.ts): a person's own session, never a script token or a turn. Whoever may not is told nothing is there.
-import type { LineActed, LineDetail, LineOperationView, LinesPage } from "../../shared/work-lines.ts";
+import type { LineActed, LineDetail, LineOperationView, LinesPage, LineView } from "../../shared/work-lines.ts";
 import type { OperatorKey } from "../../shared/bot-operators.ts";
 import { z } from "zod";
 
@@ -45,6 +45,7 @@ export interface WorkLinesRouteDeps {
   reachLine(who: Asker, line: string, action: LineAction): Reach;
   act: LineActions;
   holdOf(line: Line): { paused: boolean; takenBy: { person: string; at: number } | null };
+  handedOn(person: string, line: Line, sessions: readonly LineSession[]): LineView["handedOn"];
   personName(key: string): string;
   nameOf(line: Line): string | null;
   notes(line: Line, thread: string): string;
@@ -81,7 +82,7 @@ export function createWorkLinesRoutes(deps: WorkLinesRouteDeps): RouteHandler {
     }
     const view = (line: Line, sessions = deps.sessionsOf(line)) => {
       const { paused, takenBy } = deps.holdOf(line);
-      return lineView(line, sessions, (thread) => deps.stateOf(line, thread), deps.nameOf(line), person, { paused, taken: takenBy && { by: deps.personName(takenBy.person), mine: takenBy.person === person, at: takenBy.at } });
+      return lineView(line, sessions, (thread) => deps.stateOf(line, thread), deps.nameOf(line), person, { paused, taken: takenBy && { by: deps.personName(takenBy.person), mine: takenBy.person === person, at: takenBy.at } }, deps.handedOn(person, line, sessions));
     };
 
     if (lineId === undefined) {

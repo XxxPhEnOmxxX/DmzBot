@@ -18,7 +18,7 @@ const folder = mkdtempSync(join(tmpdir(), "dmz-lines-e2e-")), gate = join(folder
 const cli = fileURLToPath(new URL("./testing/fake-claude-cli.ts", import.meta.url));
 const finish = (yes: boolean) => { if (yes) writeFileSync(gate, "finish"); else rmSync(gate, { force: true }); };
 const until = <T>(look: () => Promise<T> | T) => vi.waitFor(look, { timeout: 60_000, interval: 100 });
-let server: IdentityServer, owner: string, op: string, manager: string, bot: string, mate: string;
+let server: IdentityServer, owner: string, op: string, manager: string, bot: string, mate: string, opKey: string;
 
 /** What each process is about, and the words only it knows. */
 const ORDER = { key: "plum-7", goal: "Deliver order plum-7 to the north dock", note: "The north dock opens at six" };
@@ -66,8 +66,8 @@ beforeAll(async () => {
   mate = (await ok(owner, "POST", "/api/bots", { name: "Scale", visibility: "everyone", modelSelection: { instanceId: "scale", model: "claude-sonnet-5-5" } })).bot.id;
   await coordinate((method, path, body) => ok(owner, method, path, body), bot, [bot, mate]);
   const { email } = (await ok(op, "GET", "/api/identity/me")).person;
-  const { key } = ((await ok(owner, "GET", "/api/team/people")).people as { key: string; email: string }[]).find((one) => one.email === email)!;
-  await ok(owner, "PUT", `/api/bots/${bot}/operators`, { operators: [`person:${key}`] });
+  ({ key: opKey } = ((await ok(owner, "GET", "/api/team/people")).people as { key: string; email: string }[]).find((one) => one.email === email)!);
+  await ok(owner, "PUT", `/api/bots/${bot}/operators`, { operators: [`person:${opKey}`] });
 
   // Who chats with a bot reads its items' lines, so nobody else here does.
   for (const id of [bot, mate]) await ok(owner, "PUT", `/api/bots/${id}/access`, { everyone: "none", people: {} });
@@ -159,29 +159,67 @@ it("lets whoever operates the bot read, guide, pause, take over and give back ei
   }
 }, 240_000);
 
-it("keeps for the bot what a teammate answers while someone has the line, and tells it once the line is given back", async () => {
+/** Hands work on from the turn that is held, to a teammate alone or in a room. */
+const handOn = async ({ env }: ReturnType<typeof dumped>, message: string, groupId?: string) => {
+  const answer = await fetch(`${env.DMZ_HARNESS_URL}/api/internal/coordinate-bots`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ fromBotId: bot, fromThreadId: env.DMZ_THREAD_ID, botIds: [mate], message, ...(groupId === undefined ? {} : { groupId }) }) });
+  expect(answer.status, await answer.text()).toBe(200);
+  return await turnWith(message);
+};
+const asleep = (id: string) => until(async () => { expect(((await ok(owner, "GET", "/api/bots")).bots as { id: string; busy?: boolean }[]).find((one) => one.id === id)!.busy ?? false).toBe(false); });
+const turnsOf = (id: string) => (server.output().match(/\[dmz-turn\] bot=\S+/g) ?? []).filter((one) => one.endsWith(id)).length;
+/** Longer than a settled answer takes to wake whoever asked. */
+const quietly = () => new Promise((resolve) => { setTimeout(resolve, 5_000); });
+const handedOn = async (line: string) => (await lines()).find(({ id }) => id === line)!.handedOn;
+
+it.each(["a teammate", "a room"])("goes on with what it handed to %s while someone takes the line over in the middle of its turn, and tells the bot once it is given back", async (where) => {
   finish(false);
+  rmSync(mateGate, { force: true });
+  const sessions = (await detail(orderLine)).sessions.length, room = where === "a room";
+  const groupId = room ? (await ok(owner, "POST", "/api/groups", { name: "Weighing", memberIds: [bot, mate] })).group.id as string : undefined;
+  // Changed with nothing handed on yet: work goes only between bots shared with the same people.
+  const access = async (people: Record<string, string>) => { for (const id of [bot, mate]) await ok(owner, "PUT", `/api/bots/${id}/access`, { everyone: "none", people }); };
+  if (!room) await access({ [opKey]: "chat" });
   await order();
   const asking = await turnWith(ORDER.key);
-  const { env } = asking, handed = await fetch(`${env.DMZ_HARNESS_URL}/api/internal/coordinate-bots`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ fromBotId: bot, fromThreadId: env.DMZ_THREAD_ID, botIds: [mate], message: "Weigh the crate" }) });
-  expect(handed.status, await handed.text()).toBe(200);
-  await turnWith("Weigh the crate");
-  const asleep = (id: string) => until(async () => { expect(((await ok(owner, "GET", "/api/bots")).bots as { id: string; busy?: boolean }[]).find((one) => one.id === id)!.busy ?? false).toBe(false); });
-  finish(true);
-  await asleep(bot);
-  // Taken over with nothing running: a turn it stopped would take what it handed on with it.
+  await handOn(asking, `Weigh the crate for ${where}`, groupId);
   await act(orderLine, "take");
+  await asleep(bot);
+  // Named to an operator who sees the other bot, and else told only that work is out.
+  expect([await handedOn(orderLine), await handedOn(batchLine)]).toEqual([[{ bot: room ? null : "Scale", room: null }], []]);
+  expect(JSON.stringify(await lines())).not.toContain("Weigh the crate");
+
+  const before = turnsOf(bot);
   writeFileSync(mateGate, "finish");
   await asleep(mate);
-  const turns = () => (server.output().match(/\[dmz-turn\] bot=\S+/g) ?? []).filter((one) => one.endsWith(bot)).length;
-  const before = turns();
-  // Longer than a settled answer takes to wake whoever asked.
-  await new Promise((resolve) => { setTimeout(resolve, 5_000); });
-  expect(turns()).toBe(before);
-  expect((await detail(orderLine)).line).toMatchObject({ taken: { mine: true } });
+  await quietly();
+  expect([turnsOf(bot), (await detail(orderLine)).line.taken?.mine, (await detail(orderLine)).sessions[0]!.endedAt]).toEqual([before, true, null]);
+  finish(true);
   await act(orderLine, "return");
-  await until(() => { expect(turns()).toBeGreaterThan(before); expect(dumped().env.DMZ_THREAD_ID).toBe(env.DMZ_THREAD_ID); });
-  await ended(orderLine, 5);
+  await until(() => { const turn = dumped(); expect([turn.env.DMZ_THREAD_ID, turnsOf(bot) > before]).toEqual([asking.env.DMZ_THREAD_ID, true]); expect(turn.prompt).toContain("Scale"); });
+  await ended(orderLine, sessions + 1);
+  expect(await handedOn(orderLine)).toEqual([]);
+  if (!room) await access({});
+}, 240_000);
+
+it("stops what was handed on when the operator cancels, which is not what taking the line over does", async () => {
+  finish(false);
+  rmSync(mateGate, { force: true });
+  const sessions = (await detail(orderLine)).sessions.length;
+  await order();
+  await handOn(await turnWith(ORDER.key), "Weigh it once more");
+  await act(orderLine, "take");
+  await asleep(bot);
+  expect(await handedOn(orderLine)).toHaveLength(1);
+  const before = turnsOf(bot);
+  await act(orderLine, "cancel");
+  await asleep(mate);
+  expect(await handedOn(orderLine)).toEqual([]);
+  finish(true);
+  writeFileSync(mateGate, "finish");
+  await act(orderLine, "return");
+  await quietly();
+  const now = (await detail(orderLine)).sessions;
+  expect([turnsOf(bot), now.length, now[0]!.outcome]).toEqual([before, sessions + 1, "cancelled"]);
 }, 240_000);
 
 it("tells who manages bots and operates none the same of a line as of one that is not there", async () => {
