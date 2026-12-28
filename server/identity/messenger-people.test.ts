@@ -69,6 +69,7 @@ const refusal = async (work: () => unknown): Promise<string> => {
   return "done";
 };
 const dump = (db: DatabaseSync) => JSON.stringify(["messenger_people", "messenger_codes", "throttles", "audit"].map((table) => db.prepare(`SELECT * FROM ${table}`).all()), (_key, value: unknown) => value instanceof Uint8Array ? Buffer.from(value).toString("latin1") : value);
+const tokenOf = (mail: { sent: { text: string }[] }) => /start=([\w-]+)/.exec(mail.sent.at(-1)!.text)![1]!;
 const other = (code: string) => String((Number(code) + 1) % 1_000_000).padStart(6, "0");
 
 describe("a code asked for on the web", () => {
@@ -266,7 +267,6 @@ describe("a proven e-mail", () => {
 });
 
 describe("an invitation", () => {
-  const tokenOf = (mail: { sent: { text: string }[] }) => /start=([\w-]+)/.exec(mail.sent.at(-1)!.text)![1]!;
 
   /** The one the person is asked about. */
   const asked = (people: ReturnType<typeof fixture>["people"], who: string) => people.of(who).codes[0]!;
@@ -425,6 +425,28 @@ describe("an invitation", () => {
     vi.spyOn(mail, "sendAwaited").mockResolvedValueOnce(false);
     expect(await refusal(() => people.invite(admin, bo, at))).toBe("mail");
     expect(db.prepare("SELECT count(*) AS n FROM messenger_codes").get()!.n).toBe(before);
+  });
+});
+
+describe("someone the service did not say who is", () => {
+  const PASSING: Sender = { id: "day/1", passing: true, phone: LIA.phone! };
+
+  it("takes no invitation and offers no code, and is told nothing of it, so whoever they turn out to be still can", async () => {
+    const { people, channel, mail, admin, lia, db, refOf } = fixture(), at = channel().id;
+    await people.invite(admin, lia, at);
+    const token = tokenOf(mail), { code } = people.startCode(lia, at);
+    expect(people.acceptInvite(at, PASSING, token)).toBeNull();
+    expect(people.offerCode(at, PASSING, code)).toBe("none");
+    expect(db.prepare("SELECT count(*) AS n FROM messenger_codes WHERE offered_at IS NOT NULL").get()!.n).toBe(0);
+    expect(people.personOf("one", refOf(PASSING))).toBeNull();
+    expect(people.offerCode(at, LIA, code)).toBe("offered");
+    expect(people.acceptInvite(at, EVE, token)).toEqual({ is: "invited" });
+  });
+
+  it("is linked by nobody's hand either", async () => {
+    const { people, channel, admin, lia, refOf } = fixture(), at = channel().id;
+    expect(await refusal(() => people.bindByHand(admin, at, PASSING, lia))).toBe("passing");
+    expect(people.personOf("one", refOf(PASSING))).toBeNull();
   });
 });
 

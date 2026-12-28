@@ -22,6 +22,7 @@ const LINES: Record<MessengerRefusal | "stopping", ServerLineKey> = {
   off: "server.messengers.refused.off",
   person: "server.messengers.refused.person",
   "never-in": "server.messengers.refused.neverIn",
+  passing: "server.messengers.refused.passing",
   taken: "server.messengers.refused.taken",
   code: "server.messengers.refused.invalid",
   wrong: "server.messengers.refused.invalid",

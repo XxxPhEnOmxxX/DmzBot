@@ -136,6 +136,8 @@ export interface Sender {
   /** The service's own hidden id, the only thing that identifies someone. */
   id: string;
   aliases?: readonly string[];
+  /** Security: the service did not say who this is, and the id is good for a while only. It is linked to nobody. */
+  passing?: true;
   phone?: string;
   name?: string;
 }

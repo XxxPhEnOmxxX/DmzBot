@@ -129,6 +129,8 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
 
   /** The person's identity from here on. Says the id of the link, the same one when it was theirs already. */
   function bind(by: string, personId: string, space: string, sender: Sender, how: LinkedHow, channel: MessengerChannel): { id: string; tell(): void } {
+    // Security: tomorrow the id is nobody's, and what the service tells of them may be of someone else.
+    if (sender.passing) refuse("passing");
     const ref = refOf(space, sender.id), had = db.prepare("SELECT id, person_id FROM messenger_people WHERE space = ? AND ref = ?").get(space, ref);
     if (had) return had.person_id === personId ? { id: String(had.id), tell: () => undefined } : refuse("taken");
     const id = randomUUID();
@@ -226,7 +228,7 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
      * takes their place, or the yes could be to someone else than was shown. */
     offerCode(channelId: string, sender: Sender, text: string): Offer {
       const code = codeIn(text), channel = messengers.channel(channelId);
-      if (code === null || !channel) return "none";
+      if (code === null || !channel || sender.passing) return "none";
       const { space } = service(channel), ref = refOf(space, sender.id);
       return withTransaction(db, () => {
         // With no code open there is nothing to guess, and six digits are an ordinary answer.
@@ -314,7 +316,7 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
      * second never takes their place. The same sender gets the same answer again, since a message may be delivered twice. */
     acceptInvite(channelId: string, sender: Sender, token: string): Accepted | null {
       const channel = messengers.channel(channelId);
-      if (!channel) return null;
+      if (!channel || sender.passing) return null;
       const { space } = service(channel), ref = refOf(space, sender.id);
       const result = withTransaction(db, (): { answer: Accepted | null; tell?(): void } => {
         const row = db.prepare("SELECT id, person_id, bot_id, created_by, used_at, sender_ref, sender_space, offered_at FROM messenger_codes WHERE channel = ? AND code_ref = ? AND kind = 'invite' AND expires_at > ?")

@@ -9660,6 +9660,7 @@
   "server.messengers.refused.off": "The channel is not connected. Connect it and try again.",
   "server.messengers.refused.person": "There is no such active person this channel serves.",
   "server.messengers.refused.neverIn": "This person has not signed in to DmzBot yet. Ask them to sign in once, then send the invitation again.",
+  "server.messengers.refused.passing": "The messaging service has not said yet who this contact is, so they cannot be linked now.",
   "server.messengers.refused.taken": "This messenger account is already linked to another person.",
   "server.messengers.refused.limit": "Too many tries. Wait ten minutes and try again.",
   "server.messengers.refused.email": "This person has not confirmed their e-mail yet. Ask them to link the account themselves, or send an invitation.",

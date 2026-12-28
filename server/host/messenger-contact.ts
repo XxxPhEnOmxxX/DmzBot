@@ -1,6 +1,7 @@
 // The conversation of someone who writes by a messenger and is linked to nobody (ADR 0035): a line of work of the bot's,
 // one for each contact and channel, that only its operators read.
 import { botOperator, personOperator } from "../../shared/bot-operators.ts";
+import { contactBy, refsWith } from "../messengers/contact-refs.ts";
 import type { MessengerDb } from "../messengers/db.ts";
 import { AUTHORITY, fromNoteWith } from "../provenance-label.ts";
 import { defuse } from "../records-block.ts";
@@ -49,11 +50,16 @@ export function createMessengerContact({ db, store, lines, channelName, endSessi
     return typeof ref === "string" ? ref : null;
   };
 
-  /** The lines of who `ref` is, one for each bot of the channel they talked with. */
+  type Registry = NonNullable<ReturnType<typeof lines.registry>>;
+  /** Their line with the bot, which may be from before the service said who they are. */
+  const lineWith = (registry: Registry, channel: string, bot: string, ref: string) =>
+    refsWith(db, channel, ref).map((one) => registry.lineAt({ bot, origin: "contact", source: channel, ref: one })).find((line) => line !== null) ?? null;
+
+  /** The lines of who `ref` is, with each bot of the channel they talked with. */
   function linesOf(channel: string, ref: string) {
     const registry = lines.registry();
     if (!registry) throw lines.refusal();
-    return { registry, found: store.bots.flatMap(({ id: bot }) => { const line = registry.lineAt({ bot, origin: "contact", source: channel, ref }); return line ? [{ bot, line: line.id, sessions: registry.sessionsOf(line.id) }] : []; }) };
+    return { registry, found: store.bots.flatMap(({ id: bot }) => refsWith(db, channel, ref).flatMap((one) => { const line = registry.lineAt({ bot, origin: "contact", source: channel, ref: one }); return line ? [{ bot, line: line.id, sessions: registry.sessionsOf(line.id) }] : []; })) };
   }
   async function endAll(open: readonly { bot: string; thread: string }[], person: string | null): Promise<void> {
     const failed = (await Promise.allSettled(open.map(({ bot, thread }) => endSession(bot, thread, person)))).find((one) => one.status === "rejected");
@@ -70,7 +76,7 @@ export function createMessengerContact({ db, store, lines, channelName, endSessi
     if (!registry) throw lines.refusal();
     const bot = store.bot(botId), name = channelName(channel), ref = refOf(channel, contact);
     if (!bot || name === null || ref === null) throw new Error("The channel, the bot or the contact of this message is gone.");
-    const line = registry.lineFor({ bot: botId, origin: "contact", source: channel, ref }), sessions = registry.sessionsOf(line.id), current = currentIn(botId, line.id);
+    const line = lineWith(registry, channel, botId, ref) ?? registry.lineFor({ bot: botId, origin: "contact", source: channel, ref }), sessions = registry.sessionsOf(line.id), current = currentIn(botId, line.id);
     if (current) return current.thread;
     // Made before a stop, and not yet a session of the line.
     const creationKey = `messenger-line:${line.id}:${sessions.length}`, made = store.tasks(botId).find((task) => task.creationKey === creationKey && !task.closedBy);
@@ -113,7 +119,7 @@ export function createMessengerContact({ db, store, lines, channelName, endSessi
 
     /** Where this contact talks with the bot now, if anywhere. */
     openThread(channel: string, botId: string, contact: string): string | null {
-      const ref = refOf(channel, contact), registry = lines.registry(), line = ref === null ? null : registry?.lineAt({ bot: botId, origin: "contact", source: channel, ref });
+      const ref = refOf(channel, contact), registry = lines.registry(), line = ref === null || !registry ? null : lineWith(registry, channel, botId, ref);
       return line ? registry!.sessionsOf(line.id).findLast(({ endedAt }) => endedAt === null)?.thread ?? null : null;
     },
 
@@ -124,7 +130,7 @@ export function createMessengerContact({ db, store, lines, channelName, endSessi
     handOver(channel: string, contact: string, from: string, to: string, by: { bot: string } | { person: string }): void {
       const registry = lines.registry(), ref = refOf(channel, contact);
       if (!registry) throw lines.refusal();
-      const line = ref === null ? null : registry.lineAt({ bot: from, origin: "contact", source: channel, ref }), old = line && currentIn(from, line.id);
+      const line = ref === null ? null : lineWith(registry, channel, from, ref), old = line && currentIn(from, line.id);
       if (!old) return;
       const next = registry.lineOfThread(open(channel, to, contact, old.thread))!;
       passedOn(old.thread, by);
@@ -133,8 +139,8 @@ export function createMessengerContact({ db, store, lines, channelName, endSessi
     },
 
     /** Whether something they wrote was not given to the bot yet, or something for them has not left. */
-    waits: ({ source, ref }: { source: string; ref: string | null }): boolean => db.prepare(`SELECT 1 FROM conversations WHERE contact IN (SELECT id FROM contacts WHERE channel = ? AND ref = ?) AND (
-      EXISTS (SELECT 1 FROM inbox WHERE inbox.conversation = conversations.id AND sealed IS NOT NULL) OR EXISTS (SELECT 1 FROM outbox WHERE outbox.conversation = conversations.id AND state IN ('waiting', 'sending')))`).get(source, ref) !== undefined,
+    waits: ({ source, ref }: { source: string; ref: string | null }): boolean => db.prepare(`SELECT 1 FROM conversations WHERE contact = ? AND (
+      EXISTS (SELECT 1 FROM inbox WHERE inbox.conversation = conversations.id AND sealed IS NOT NULL) OR EXISTS (SELECT 1 FROM outbox WHERE outbox.conversation = conversations.id AND state IN ('waiting', 'sending')))`).get(contactBy(db, source, ref)) !== undefined,
 
     /** Ends what is open with this contact in every bot of the channel. Rejects when one did not end, the others having ended. */
     async end(channel: string, contact: string, person: string | null): Promise<void> {
