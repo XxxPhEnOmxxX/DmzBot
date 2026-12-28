@@ -96,7 +96,7 @@ export function createDemandBoardHost(deps: DemandBoardHostDeps): RouteHandler {
     wordsOf: (thread, person, since) => store.messagesFor(thread).flatMap((message) => { const by = message.kind === "text" && message.at >= since ? personOrigin([message]) : null; return by?.kind === "person" && by.person === person && message.text ? [message.text] : []; }),
     stop(bot, thread, person) { deps.stopThread(bot, thread, person).catch((error: unknown) => { console.error(`demands: a cancelled one's turn was not stopped (${error instanceof Error ? error.name : "error"})`); }); },
   });
-  const prompt = createDemandPrompt({ view, life, clean: (demand, thread) => thread !== undefined && life.demands.threadsOf(demand).every((from) => deps.taint.covers(thread, from)) });
+  const prompt = createDemandPrompt({ view, life, clean: (demand, thread) => thread !== undefined && life.writtenIn(demand).every((from) => deps.taint.covers(thread, from)) });
   deps.front({
     demandBoard: prompt.demandBoard,
     internal: createInternalDemandsRoutes({ on, view, runDemand: commands.runDemand, listed: prompt.listed, life, zone: deps.zone, now: Date.now, readAcross: deps.readAcross, inherit: deps.taint.inherit }),

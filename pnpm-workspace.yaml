@@ -32,5 +32,8 @@ overrides:
   "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-linux-x64-musl": "-"
   "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-win32-arm64": "-"
   "@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-win32-x64": "-"
+  # Baileys allows any newer release of these two; they stay at one that had been out for over a week (2026-12-27-95).
+  "baileys>lru-cache": 11.6.4
+  "baileys>protococktail": 3.1058448691.0
   # The PDF viewer draws pages in the browser; pdfjs-dist's optional Node canvas (a native binary per platform) is unused.
   "pdfjs-dist>@napi-rs/canvas": "-"

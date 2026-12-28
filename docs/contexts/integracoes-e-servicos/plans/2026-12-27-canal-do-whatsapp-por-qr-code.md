@@ -202,11 +202,12 @@ A primeira coisa provada é a que pode derrubar o desenho.
 
 ### P9 — Registro, textos e ponta a ponta (U2)
 
-- **Antes de começar:** U2 respondida; conferir na `main` o P8, P10, P11, P12 e P15 da 84 e o modal da 87. Faltando algum, parar e avisar o Chefe.
+- **Antes de começar:** U2 respondida; conferir na `main` o P8, P10, P11, P12 e P15 da 84. Faltando algum, parar e avisar o Chefe.
 - **Arquivos:** `server/messengers/registry.ts`; `src/locales/*`; novo `server/messenger-whatsapp.e2e.test.ts`.
 - **Costura do teste:** o endereço e a raiz de confiança do falso entram por injeção na montagem. Não há variável de ambiente que os mude em produção.
 - **Teste vermelho:** os três exemplos da spec; convite aberto por outra pessoa, nos casos da spec da 94; sem o aceite do risco, nenhum código aparece; canal pessoal proibido ou só Telegram (Q41); troca de número de ponta a ponta; varredura de sessão, QR Code, código, número e nome de teste em arquivos, bancos em bruto, log, auditoria e backup.
-- **Tela:** conferir o modal no Chrome contra o falso, com captura.
+- **Emenda (Chefe, 2026-12-28, relatada pela exec-82d):** a conferência do modal no Chrome, contra o WhatsApp falso e com captura, passa à T20 da 87; o P9 deixa de esperar o modal.
+- **Textos:** o convite para quem tem conta e nunca abriu a web é recusado com `server.messengers.refused.person`, sem dizer o motivo: a pessoa ainda não tem o próprio DmzBot. O texto passa a explicar isso (também na T20 da 87).
 - **Commit:** `feat(integracoes-e-servicos): WhatsApp via QR Code disponível como canal (2026-12-27-95)`.
 
 ### P10 — Prova com número descartável (U3)
