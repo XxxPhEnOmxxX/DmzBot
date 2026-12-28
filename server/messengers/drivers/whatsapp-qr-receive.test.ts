@@ -74,10 +74,10 @@ describe("someone known by the phone alone", () => {
     expect((await news(f, 1))[0]).toMatchObject({ from: { id: ANA.lid, phone: `+${ANA.phone}` }, conversation: { id: `${OURS.lid}/${ANA.lid}` } });
   }, 60_000);
 
-  it.each(["does not know", "fails to tell"])("is nobody known when WhatsApp %s, and the message is not lost", async (how) => {
+  it.each(["does not know", "fails to tell", "does not answer"])("is nobody known when WhatsApp %s, and the message is not lost", async (how) => {
     const f = await fixture();
     await f.ready();
-    if (how === "fails to tell") f.fake.breakLookup();
+    if (how !== "does not know") f.fake.breakLookup(how === "fails to tell" ? "broken" : "silent");
     const id = await ana(f).write("oi", undefined, { attrs: BY_PHONE });
     expect((await news(f, 1))[0]).toMatchObject({ id, from: { id: `unknown/${id}`, phone: `+${ANA.phone}` } });
     await vi.waitFor(() => { expect(f.fake.confirmations).toEqual([{ id, how: expect.not.stringContaining("ack") }]); }, WAIT);
@@ -124,6 +124,20 @@ describe("a message that does not open", () => {
     await f.connect();
     expect((await news(f, 1))[0]).toMatchObject(UNREAD);
     expect(f.received[0]!.message.id).not.toBe(id);
+    await f.connect();
+    await f.is({ is: "on" });
+    await quiet(500);
+    expect(f.received, "opened again, it does not say it again").toHaveLength(1);
+  }, 60_000);
+
+  it("to be seen only once is told of too, and one of the account's own is not", async () => {
+    const f = await fixture({ unopenedMs: 500 });
+    await f.ready();
+    await own(f).write("minha", undefined, { spoiled: true, attrs: { recipient: `${ANA.lid}@lid`, sender_pn: null } });
+    await ana(f).write("uma vez", undefined, { absent: "view_once" });
+    await news(f, 1);
+    await quiet(1500);
+    expect(f.received.map(({ message }) => message)).toMatchObject([UNREAD]);
   }, 60_000);
 
   it("comes by the phone of the account, as who wrote it, and is told of no more", async () => {
@@ -183,6 +197,20 @@ describe("an edit under a second cipher", () => {
     const last = await one.write("fim");
     await vi.waitFor(() => { expect(f.received.map(({ message }) => message.id)).toContain(last); }, WAIT);
     expect(f.received.filter(({ message: { is } }) => is === "edit")).toEqual([]);
+  }, 60_000);
+
+  it("opens by a secret that is on disk with the message, and not after it", async () => {
+    const f = await fixture(), session = f.vault.sessionOf("one"), stop = new AbortController(), commits: string[][] = [], received: Incoming[] = [];
+    await f.driver.open({
+      channel: { id: "one", kind: "whatsapp-qr", settings: {} }, session: { ...session, commit(change) { commits.push((change.write ?? []).map(({ name }) => name.split("/")[0]!)); session.commit(change); } },
+      secrets: f.vault.secretsOf("one"), cursor: f.vault.cursorOf("one"), address: () => {}, account: () => ({ read: () => null, write: () => {} }), receive: async (one) => { received.push(one); }, mayResend: () => true,
+      signal: stop.signal, state: () => {}, pairing: (step) => { if (step) f.fake.scan(step.value, OURS); },
+    });
+    await vi.waitFor(() => { expect(f.fake.connected()).toBe(true); }, WAIT);
+    await ana(f).write(written);
+    await vi.waitFor(() => { expect(received).toHaveLength(1); }, WAIT);
+    stop.abort();
+    expect(commits.find((names) => names.includes("journal"))).toContain("message-secret");
   }, 60_000);
 
   it("needs a secret that is kept with the message, for thirty days, and goes with the conversation", async () => {

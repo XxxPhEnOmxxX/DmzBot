@@ -46,7 +46,7 @@ describe("the WhatsApp connection, killed", () => {
     ["once WhatsApp is told, and before the core has it", "before-receive"],
     ["once the core has it, and before it leaves the journal", "after-receive"],
   ])("%s, loses nothing and repeats nothing", async (_name, dies) => {
-    const dir = mkdtempSync(join(tmpdir(), "dmz-crash-")), kept = join(dir, "kept.txt"), received = join(dir, "received.txt");
+    const dir = mkdtempSync(join(tmpdir(), "dmz-crash-")), kept = join(dir, "kept.txt"), received = join(dir, "received.txt"), delivered = join(dir, "delivered.txt");
     clean.push(() => rmSync(dir, { recursive: true, force: true }));
     const early: string[] = [];
     const fake = await startFakeWhatsApp({ confirmed: ({ id }) => { if (!lines(kept).includes(id)) early.push(id); } });
@@ -66,10 +66,11 @@ describe("the WhatsApp connection, killed", () => {
       expect(lines(received).includes(sent.at(-1)!), "it died at the step meant").toBe(dies === "after-receive");
       if (dies === "before-commit" || dies === "after-commit") expect(fake.confirmations.map(({ id }) => id), "WhatsApp was told nothing").not.toContain(sent.at(-1));
       const back = serverOf(dir, fake, null);
-      await until(`round ${round} received; ${back.errors()}`, () => lines(received).length >= sent.length && fake.waiting.length === 0);
+      await until(`round ${round} received; ${back.errors()}`, () => lines(received).length >= sent.length && lines(delivered).length >= sent.length && fake.waiting.length === 0);
       await back.kill();
     }
     expect(lines(received)).toEqual(sent);
+    expect(lines(delivered), "the bot has each once, in order").toEqual(sent.map((_id, round) => `round ${round}`));
     expect(early).toEqual([]);
     expect(fake.confirmations.filter(({ how }) => how === "retry"), "nobody was asked to send again").toEqual([]);
   }, 60_000 + ROUNDS * 30_000);

@@ -112,8 +112,8 @@ export interface FakePerson {
   write(message: proto.IMessage | string, id?: string, how?: How): Promise<string>;
 }
 /** `attrs`: over what WhatsApp says of a message, and null leaves one out. `spoiled`: the cipher does not open. `absent`:
- * WhatsApp has the message and not its content. */
-export interface How { attrs?: Record<string, string | null>; spoiled?: boolean; absent?: boolean }
+ * WhatsApp has the message and not its content, for that reason when it says one. */
+export interface How { attrs?: Record<string, string | null>; spoiled?: boolean; absent?: true | "view_once" }
 
 /** `refs`: how many QR codes one connection is given. */
 export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (one: Confirmed) => void; refs?: number } = {}) {
@@ -136,9 +136,9 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
   let device: { send(node: BinaryNode): void; close(): void; identity: Uint8Array; props: proto.DeviceProps; refs: string[]; wrapped?: Uint8Array; phone?: FakePhone } | null = null;
   let finished: ((bundle: Uint8Array) => void) | null = null, refusal: number | null = null, codesRefused = false;
   const linked: FakePhone[] = [], codesAsked: string[] = [];
-  /** The hidden ids WhatsApp tells when asked by phone; "broken", it answers with an error. */
+  /** The hidden ids WhatsApp tells when asked by phone; "broken", it answers with an error, and "silent", not at all. */
   const hidden = new Map<string, string>();
-  let lookup: "well" | "broken" = "well";
+  let lookup: "well" | "broken" | "silent" = "well";
 
   /** The phone said yes: it signs the device in, and the device has to sign back. */
   const signIn = (secret: Uint8Array, phone: FakePhone) => {
@@ -217,6 +217,7 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
         send({ tag: "stream:error", attrs: { code: "515" } });
         return;
       }
+      if (node.tag === "iq" && node.attrs.xmlns === "usync" && lookup === "silent") return;
       if (node.tag === "iq" && node.attrs.type !== "result") send(answer(node));
       else if (node.tag === "receipt") {
         // WhatsApp takes a receipt for a message, and the answer that asks for it again, as its confirmation.
@@ -293,7 +294,7 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
     },
     /** WhatsApp tells who has the phone, or fails to. */
     tells: (phone: string, lid: string) => { hidden.set(`${phone}@${SERVER}`, `${lid}@lid`); },
-    breakLookup: () => { lookup = "broken"; },
+    breakLookup: (how: "broken" | "silent") => { lookup = how; },
     refuseCodes: () => { codesRefused = true; },
     /** Every login from here on is turned away with that reason; null, none is. */
     refuseLogins: (reason: number | null) => { refusal = reason; },
@@ -314,7 +315,7 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
       let met = false;
       return {
         lid: `${lid}@lid`, phone: `${phone}@${SERVER}`,
-        async write(message, id = `3EB0${String(++ids).padStart(16, "0")}`, { attrs = {}, spoiled = false, absent = false } = {}) {
+        async write(message, id = `3EB0${String(++ids).padStart(16, "0")}`, { attrs = {}, spoiled = false, absent } = {}) {
           const to = account!.lid;
           if (!met) {
             const { registrationId, identity, signed: key, oneTime } = bundle!, preKey = oneTime.shift();
@@ -327,7 +328,7 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
           const { type, ciphertext } = await repository.encryptMessage({ jid: to, data: encodeWAMessage(typeof message === "string" ? { conversation: message } : message) });
           const stanza: BinaryNode = {
             tag: "message", attrs: Object.fromEntries(Object.entries({ id, from: `${lid}@lid`, type: "text", t: String(Math.floor(Date.now() / 1000)), notify: name, sender_pn: `${phone}@${SERVER}`, addressing_mode: "lid", ...attrs }).filter((one): one is [string, string] => one[1] !== null)),
-            content: absent ? [{ tag: "unavailable", attrs: {} }] : [{ tag: "enc", attrs: { v: "2", type }, content: spoiled ? Buffer.concat([ciphertext.subarray(0, -1), Buffer.from([ciphertext.at(-1)! ^ 1])]) : ciphertext }],
+            content: absent ? [{ tag: "unavailable", attrs: absent === true ? {} : { type: absent } }] : [{ tag: "enc", attrs: { v: "2", type }, content: spoiled ? Buffer.concat([ciphertext.subarray(0, -1), Buffer.from([ciphertext.at(-1)! ^ 1])]) : ciphertext }],
           };
           waiting.push({ id, stanza });
           live?.send(stanza);
