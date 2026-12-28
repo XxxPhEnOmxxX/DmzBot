@@ -22,10 +22,23 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 const broken = (url: URL, code: string, syscall: string) =>
   new TypeError("fetch failed", { cause: Object.assign(new Error(`${syscall} ${code} ${url.href}`), { code, syscall, path: url.pathname }) });
 
-export function createFakeTelegram({ token, part = 64 * 1024 }: { token: string; part?: number }) {
+/** `pollMs`: how long a read with nothing new waits, in place of the seconds it asks for. */
+export function createFakeTelegram({ token, part = 64 * 1024, pollMs = 15 }: { token: string; part?: number; pollMs?: number }) {
   const calls: FakeCall[] = [], problems: string[] = [], failures: FakeFailure[] = [];
   const answers = new Map<string, (call: FakeCall) => FakeAnswer>(), files = new Map<string, Buffer>();
+  const news = { number: 1, waiting: [] as Record<string, unknown>[], arrived: () => {} };
   let messages = 0;
+
+  /** As Telegram does: whatever is below `offset` is forgotten, read or not, and what is left comes from the oldest. */
+  async function updates({ offset }: Record<string, unknown>, signal?: AbortSignal): Promise<FakeAnswer> {
+    if (typeof offset === "number") news.waiting = news.waiting.filter((one) => (one.update_id as number) >= offset);
+    if (!news.waiting.length) await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(resolve, pollMs), left = () => { clearTimeout(timer); reject(signal!.reason as Error); };
+      news.arrived = () => { clearTimeout(timer); signal?.removeEventListener("abort", left); resolve(); };
+      signal?.addEventListener("abort", left, { once: true });
+    });
+    return { result: news.waiting.slice(0, 100) };
+  }
 
   const usual = ({ method }: FakeCall): FakeAnswer => {
     if (method === "getMe") return { result: { id: Number(token.split(":")[0]), is_bot: true, username: "caixa_bot" } };
@@ -84,7 +97,8 @@ export function createFakeTelegram({ token, part = 64 * 1024 }: { token: string;
       problems.push(`${call.method} is not a method the connection may call`);
       return json(404, { ok: false, error_code: 404, description: "Not Found" });
     }
-    const answer = (answers.get(call.method) ?? usual)(call);
+    const own = answers.get(call.method);
+    const answer = own ? own(call) : call.method === "getUpdates" ? await updates(call.params, signal) : usual(call);
     return "result" in answer ? json(200, { ok: true, result: answer.result })
       : json(answer.code, { ok: false, error_code: answer.code, description: answer.description, ...(answer.parameters ? { parameters: answer.parameters } : {}) });
   };
@@ -94,6 +108,19 @@ export function createFakeTelegram({ token, part = 64 * 1024 }: { token: string;
     calls: calls as readonly FakeCall[],
     /** What this method answers from now on. */
     on(method: TelegramMethod, answer: (call: FakeCall) => FakeAnswer): void { answers.set(method, answer); },
+    /** Back to what this method answers by itself. */
+    usual(method: TelegramMethod): void { answers.delete(method); },
+    /** Something happens at Telegram. Says the number of the update. */
+    tell(update: Record<string, unknown>): number {
+      const number = news.number++;
+      news.waiting.push({ update_id: number, ...update });
+      news.arrived();
+      return number;
+    },
+    /** The numbers go on from here, as Telegram draws another start after a week with nothing. */
+    numberFrom(next: number): void { news.number = next; },
+    /** What nobody has confirmed. */
+    waiting: (): number => news.waiting.length,
     /** The next requests fail so, one each. */
     fail(...next: FakeFailure[]): void { failures.push(...next); },
     /** A file to be downloaded by this path. */

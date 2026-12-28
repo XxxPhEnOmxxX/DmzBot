@@ -9,11 +9,14 @@ const tokenOf = (bot: number) => [String(bot), "Ab_9-".repeat(7)].join(":");
 const TOKEN = tokenOf(123456789);
 const CHANGES_THE_BOT = /^(?:set|delete|log|close|promote|leave|ban|create|edit(?!MessageReplyMarkup))/i;
 
+/** How much later than now the connection believes it is. */
+let ahead = 0;
 let fake: FakeTelegram, driver: MessengerDriver, warned: string[];
 const open: MessengerConnection[] = [];
 beforeEach(() => {
   fake = createFakeTelegram({ token: TOKEN });
-  driver = createTelegram({ fetch: fake.fetch });
+  driver = createTelegram({ fetch: fake.fetch, now: () => Date.now() + ahead, times: { storeMs: 5, busyRetryMs: 5 } });
+  ahead = 0;
   warned = [];
   for (const level of ["log", "info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation((...args) => { warned.push(args.map(String).join(" ")); });
 });
@@ -131,10 +134,198 @@ describe("opening", () => {
       fake.on(method, () => ({ result: method === "getMe" ? { id: 123456789, username: "caixa_bot" } : { url: "" } }));
       await (await channel("ch_2").connect()).close();
     }
+    const later = new AbortController();
+    await channel("ch_1").connect(later);
+    later.abort();
+    await (await channel("ch_2").connect()).close();
     const stopped = new AbortController();
     stopped.abort();
     const before = fake.calls.length;
     await expect(channel().connect(stopped)).rejects.toThrow();
     expect(fake.calls).toHaveLength(before);
+  });
+});
+
+const lia = { id: 7, is_bot: false, first_name: "Lia" };
+let sent = 0;
+const says = (text: string, more: object = {}) => fake.tell({ message: { message_id: ++sent, date: Math.floor(Date.now() / 1000), chat: { id: 7, type: "private" }, from: lia, text, ...more } });
+const texts = (got: Incoming[]) => got.map((one) => (one.is === "message" ? one.text : one.is));
+const reads = () => fake.calls.filter(({ method }) => method === "getUpdates").map(({ params }) => params);
+const DAY = 24 * 60 * 60_000;
+
+describe("reading", () => {
+  it("asks for the same kinds each time, and waits for what comes", async () => {
+    const one = channel();
+    await one.connect();
+    says("one");
+    await vi.waitFor(() => expect(texts(one.got)).toEqual(["one"]));
+    await vi.waitFor(() => expect(reads().length).toBeGreaterThan(3));
+    for (const asked of reads()) expect(asked).toMatchObject({ timeout: 50, allowed_updates: ["message", "edited_message", "callback_query", "my_chat_member"] });
+  });
+
+  it("confirms only what is stored, in the read right after, and no other read says a number", async () => {
+    let stored = false;
+    const one = channel("ch_1", { receive: async () => { await new Promise((done) => setTimeout(done, 40)); stored = true; } });
+    const number = says("one");
+    await one.connect();
+    await vi.waitFor(() => expect(reads().length).toBeGreaterThan(3));
+    expect(stored).toBe(true);
+    expect(reads().filter(({ offset }) => offset !== undefined)).toEqual([expect.objectContaining({ offset: number + 1 })]);
+    expect(reads()[1]).toMatchObject({ offset: number + 1 });
+    expect(fake.waiting()).toBe(0);
+  });
+
+  it("says again the number that a failed read may not have taken", async () => {
+    const one = channel(), number = says("one");
+    let failing = true;
+    await one.connect();
+    await vi.waitFor(() => expect(one.got).toHaveLength(1));
+    fake.on("getUpdates", () => (failing ? { code: 429, description: "Too Many Requests", parameters: { retry_after: 0.01 } } : { result: [] }));
+    const from = reads().length;
+    await vi.waitFor(() => expect(reads().length).toBeGreaterThan(from + 1));
+    failing = false;
+    expect(reads().some(({ offset }) => offset === number + 1)).toBe(true);
+    expect(one.states.at(-1)).toEqual({ is: "on" });
+  });
+
+  it("brings what has a lower number than the last, after Telegram drew another start", async () => {
+    const one = channel();
+    fake.numberFrom(900_000);
+    await one.connect();
+    says("before");
+    await vi.waitFor(() => expect(reads().some(({ offset }) => offset === 900_001)).toBe(true));
+    await vi.waitFor(() => expect(reads().at(-1)).not.toHaveProperty("offset"));
+    fake.numberFrom(12);
+    says("after");
+    await vi.waitFor(() => expect(texts(one.got)).toEqual(["before", "after"]));
+  });
+
+  it("goes on from its point when opened again, but not from one kept for a week", async () => {
+    const one = channel();
+    fake.numberFrom(900_000);
+    says("one");
+    const first = await one.connect();
+    await vi.waitFor(() => expect(one.kept.point).not.toBeNull());
+    await first.close();
+    expect(reads().at(-1)).not.toEqual({ offset: expect.anything() });
+    let from = reads().length;
+    const second = await one.connect();
+    await vi.waitFor(() => expect(reads().length).toBeGreaterThan(from));
+    expect(reads()[from]).toMatchObject({ offset: 900_001 });
+    await second.close();
+    ahead = 7 * DAY;
+    fake.numberFrom(12);
+    says("a week later");
+    from = reads().length;
+    await one.connect();
+    await vi.waitFor(() => expect(texts(one.got)).toEqual(["one", "a week later"]));
+    expect(reads()[from]).not.toHaveProperty("offset");
+  });
+
+  it("does not take the point of another bot, nor one it cannot read", async () => {
+    for (const point of ["5", "", "{}", `111:900:${Date.now()}`, "123456789:x:y", `123456789:900:${Date.now() + 2 * DAY}`]) {
+      const one = channel();
+      one.kept.point = point;
+      const from = reads().length, connection = await one.connect();
+      await vi.waitFor(() => expect(reads().length).toBeGreaterThan(from));
+      expect(reads()[from], point).not.toHaveProperty("offset");
+      await connection.close();
+    }
+  });
+
+  it("brings everything of another bot put in the same channel, though its messages have the same numbers", async () => {
+    const one = channel();
+    says("of the first", { message_id: 1 });
+    await (await one.connect(), vi.waitFor(() => expect(one.got).toHaveLength(1)));
+    await open.splice(0)[0]!.close();
+    const other = createFakeTelegram({ token: TOKEN });
+    other.on("getMe", () => ({ result: { id: 555, username: "outra_caixa_bot" } }));
+    other.tell({ message: { message_id: 1, date: 1_798_400_000, chat: { id: 7, type: "private" }, from: lia, text: "of the second" } });
+    await one.connect(undefined, createTelegram({ fetch: other.fetch }));
+    await vi.waitFor(() => expect(texts(one.got)).toEqual(["of the first", "of the second"]));
+    expect(new Set(one.got.map(({ conversation, id }) => `${conversation.id}/${id}`)).size).toBe(2);
+  });
+});
+
+describe("what cannot be read or stored", () => {
+  it("does not hold up what follows, and only its type is logged", async () => {
+    const one = channel();
+    fake.tell({ message: { message_id: 1, chat: { id: 7, type: "private" }, text: "a private word" } });
+    says("", { text: undefined, sticker: { file_id: "s" } });
+    fake.tell({ "a private field": "a private word" });
+    says("next");
+    await one.connect();
+    await vi.waitFor(() => expect(texts(one.got)).toEqual([undefined, "next"]));
+    expect(one.got[0]).toMatchObject({ unsupported: "sticker" });
+    await vi.waitFor(() => expect(fake.waiting()).toBe(0));
+    expect(one.states.at(-1)).toEqual({ is: "on" });
+    expect(warned).toEqual([expect.stringMatching(/ch_1.*message$/), expect.stringMatching(/ch_1.*other$/)]);
+    expect(warned.join()).not.toContain("private");
+  });
+
+  it("is offered again, the same and before the next, and at the fifth failure the channel falls with nothing lost", async () => {
+    let failing = true;
+    const offered: string[] = [], one = channel("ch_1", { receive: async (message) => { offered.push(message.id); if (failing) throw new Error("the disk is full"); one.got.push(message); } });
+    says("one"); says("two");
+    await one.connect();
+    await vi.waitFor(() => expect(one.states.at(-1)).toEqual({ is: "down" }));
+    expect(offered).toEqual(Array(5).fill(offered[0]));
+    expect([one.kept.point, fake.waiting()]).toEqual([null, 2]);
+    failing = false;
+    await open.splice(0)[0]!.close();
+    await one.connect();
+    await vi.waitFor(() => expect(texts(one.got)).toEqual(["one", "two"]));
+    expect(one.got[0]!.id).toBe(offered[0]);
+  });
+
+  it("goes on when it is stored before the fifth", async () => {
+    let failures = 4;
+    const one = channel("ch_1", { receive: async (message) => { if (failures-- > 0) throw new Error("busy"); one.got.push(message); } });
+    says("one"); says("two");
+    await one.connect();
+    await vi.waitFor(() => expect(texts(one.got)).toEqual(["one", "two"]));
+    expect(one.states.at(-1)).toEqual({ is: "on" });
+  });
+});
+
+describe("falling", () => {
+  it("bears another reader for a minute, and then says that the bot is in use", async () => {
+    const one = channel();
+    await one.connect();
+    fake.on("getUpdates", () => ({ code: 409, description: "Conflict: terminated by other getUpdates request" }));
+    const from = reads().length;
+    await vi.waitFor(() => expect(reads().length).toBeGreaterThan(from + 3));
+    ahead = 50_000;
+    await new Promise((done) => setTimeout(done, 20));
+    expect(one.states.at(-1)).toEqual({ is: "on" });
+    fake.usual("getUpdates");
+    says("meanwhile");
+    await vi.waitFor(() => expect(texts(one.got)).toEqual(["meanwhile"]));
+    fake.on("getUpdates", () => ({ code: 409, description: "Conflict" }));
+    await new Promise((done) => setTimeout(done, 40));
+    ahead += 50_000;
+    await new Promise((done) => setTimeout(done, 20));
+    expect(one.states.at(-1), "a new dispute has a minute of its own").toEqual({ is: "on" });
+    ahead += 11_000;
+    await vi.waitFor(() => expect(one.states.at(-1)).toEqual({ is: "refused", why: "in-use" }));
+  });
+
+  it("is refused when the token stops being good, and down over anything else", async () => {
+    for (const [answer, state] of [[{ code: 401, description: "Unauthorized" }, { is: "refused", why: "credentials" }], [{ code: 500, description: "Internal" }, { is: "down" }], [{ result: "?" }, { is: "down" }], [{ result: [{}] }, { is: "down" }]] as const) {
+      const one = channel(), connection = await one.connect();
+      fake.on("getUpdates", () => answer);
+      await vi.waitFor(() => expect(one.states.at(-1), JSON.stringify(answer)).toEqual(state));
+      const from = reads().length;
+      await new Promise((done) => setTimeout(done, 30));
+      expect(reads()).toHaveLength(from);
+      await connection.close();
+      fake.usual("getUpdates");
+    }
+    for (const failure of ["no-name", "refused", "cut", "not-json"] as const) {
+      const one = channel(), connection = await one.connect();
+      fake.fail(failure);
+      await vi.waitFor(() => expect(one.states.at(-1), failure).toEqual({ is: "down" }));
+      await connection.close();
+    }
   });
 });
