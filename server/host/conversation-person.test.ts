@@ -86,3 +86,12 @@ describe("a conversation nobody opened", () => {
     expect([persons.audienceOf("copy"), persons.audienceOf("lane copy")]).toEqual([`member:${BETO}`, `member:${CLOUD_NOBODY_KEY}`]);
   });
 });
+
+it("of an outside contact is no person's: of its line alone, like an entry channel's", () => {
+  for (const kind of ["channel", "contact"] as const) {
+    const { open, persons, starters } = world();
+    open("talk", { botId: "scout", name: "Scout", at: 1, kind });
+    expect(starters.get("talk"), kind).toBeUndefined();
+    expect(persons.audienceOf("talk"), kind).toBe("subject:talk");
+  }
+});

@@ -36,6 +36,8 @@ export interface BodyNeedsDeps {
   teamSkill(botId: string, name: string): boolean;
   /** The room whose memory this turn may write as one of its readers (room-memory.ts); null for every other layer. */
   ownRoom?(turn: BodyTurn): string | null;
+  /** Someone outside, linked to nobody, writes in this conversation: nobody there may be sent to the web. */
+  contact?(threadId: string): boolean;
 }
 type Body = Record<string, unknown>;
 type Rule = (body: Body, turn: BodyTurn) => readonly BodyNeed[];
@@ -129,8 +131,9 @@ export function createBodyNeeds(deps: BodyNeedsDeps) {
         ? [{ edits: operation.botId }, ...beyondEditing(operation.fields, operation.botId)]
         : ["bots.create", ...beyondEditing(operation.fields)]);
     },
+    // In an outside contact's conversation only its line's own notes can be written, whoever asks (memory-write-policy.ts).
     // `prefer` goes into the About me of the person whose own words began the work, wherever it is said.
-    "memory": (body, turn) => (body.action === "prefer" ? [] : notes(turn)),
+    "memory": (body, turn) => (body.action === "prefer" || deps.contact?.(turn.threadId) ? [] : notes(turn)),
     "memory/log": (_body, turn) => notes(turn),
     "skills/stage": (body, turn) => (onAllBots(body, turn.botId) || (deps.ownBot(turn) !== null && ownSkills(body, turn.botId, deps.teamSkill)) ? [{ edits: turn.botId }] : ["bots.manage"]),
     "skill-burgers/edit": (_body, turn) => (deps.ownBot(turn) !== null ? [] : ["bots.manage"]),

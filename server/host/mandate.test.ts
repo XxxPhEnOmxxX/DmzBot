@@ -609,6 +609,24 @@ describe("what the responsible may give", () => {
     expect(outside.mandates.able("xa_1").wait).toBe(false);
   });
 
+  it("is what a messenger's link says itself, and nobody gives it another here", () => {
+    const link = { id: "l1", name: "Office", botId: "bot", createdBy: MARCOS, enabled: true };
+    let standing: { mandate: Mandate; by: string } | undefined = { mandate: mandate({ classes: ["write"], outside: "wait" }), by: MARCOS };
+    const { mandates, turns } = setup({ standing: (id) => (id === "l1" ? standing : undefined), authority: { item: (id) => (id === "l1" ? link : undefined), subjectOf: (id) => ({ kind: "messenger", id }), blocked: () => undefined } });
+    turns.set("contact", { automation: "l1" });
+    const asks = (cls: ActionAsk["cls"]) => mandates.ask(action(cls, turn("contact")));
+    expect(asks("write")).toEqual({ kind: "allow" });
+    expect(asks("delete"), "nothing goes on after an answer, so it does not wait").toMatchObject({ kind: "refuse", reason: "outside-mandate" });
+    expect(asks("native")).toMatchObject({ kind: "refuse", reason: "outside-mandate" });
+    mandates.registerDemandSource((one) => (one.generation === "contact" ? { ids: ["d1"], person: null, stands: () => true, opensCard: () => false, held: () => {}, needsPerson: () => {}, closed: () => false } : undefined));
+    expect(asks("delete"), "nor in a turn the server woke the bot for").toMatchObject({ kind: "refuse", reason: "outside-mandate" });
+    expect(mandates.pendings()).toEqual([]);
+    expect(mandates.able("l1").wait).toBe(false);
+    expect(() => mandates.give("l1", mandate({ classes: ["delete"] }), marcos)).toThrow(/channel/i);
+    standing = { mandate: mandate({ classes: ["write"] }), by: ANA };
+    expect(asks("write"), "given by someone who no longer answers for it").toMatchObject({ kind: "refuse", reason: "outside-mandate" });
+  });
+
   it("follows their permissions and the bot's rules", () => {
     const { mandates, permissions } = setup({ botAsksBeforeSending: () => true });
     expect(mandates.able("r1")).toMatchObject({ classes: true, native: true, botAsksFirst: true, wait: true, pages: false });

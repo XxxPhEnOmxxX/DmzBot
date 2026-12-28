@@ -27,6 +27,7 @@ const demandSchema = z.object({
     onBehalfOf: z.string().optional(),
   }),
   rootLine: z.object({ origin: z.enum(["person", "room", "item", "contact", "group"]), id: z.string().min(1).nullable() }).nullable().optional(),
+  run: z.object({ id: z.string().min(1), thread: z.string().min(1).optional(), unconfirmed: z.literal(true).optional() }).optional(),
   owes: z.enum(DEMAND_OWERS),
   person: z.string().min(1).nullable(),
   title: z.string().max(DEMAND_LIMITS.title).refine(title => title.trim() !== "", { message: "must not be empty" }),

@@ -47,6 +47,21 @@ describe("making one", () => {
   });
 });
 
+it("made from words that nobody confirmed keeps that they were not, by the run or by whoever handed the work", async () => {
+  const fx = boardWorld(), make = () => ok(fx.runDemand({ person: ANA, thread: "t-ana", self: "kiwi" }, { do: "create", title: "Pay it" }));
+  fx.registry.openSession(fx.lines.ana, "t-ana");
+  fx.life.wakes("r-t-ana", [fx.add("ana", { run: { id: "x", unconfirmed: true } }).id]);
+  const { end } = fx.run("t-ana");
+  expect(make().run).toMatchObject({ unconfirmed: true });
+  end();
+  const next = fx.run("t-ana", { id: "r-2", rootId: "r-2" });
+  expect(make().run).toBeUndefined();
+  fx.handed.add("r-2");
+  expect(make().run).toMatchObject({ unconfirmed: true });
+  next.end();
+  await new Promise((resolve) => { setImmediate(resolve); });
+});
+
 describe("changing one", () => {
   it("leaves the same from the screen and from the bot, but for who did it and when it is looked at again", () => {
     const fx = boardWorld(), [a, b] = [fx.add("ana"), fx.add("ana")];

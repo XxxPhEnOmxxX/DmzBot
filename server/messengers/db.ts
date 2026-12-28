@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createSeal, MESSENGERS_KEY_FILE, readSeal, type Seal } from "./seal.ts";
 
 export const MESSENGERS_DB_FILE = "messengers.db";
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 /** The operation of the channels; who has access to what is in identity.db. Every `ref` is a keyed reference and every
  * `sealed` a sealed value (seal.ts): the table refuses anything else in their place. `channel`, `bot`, `thread` and `by`
@@ -19,9 +19,11 @@ const SCHEMA_VERSION = 3;
  * refusals: the service turned the account away, and nothing opens that channel until someone connects it again. addresses: what a connection said of its own account.
  * sessions: the parts of a session, whose names tell who someone is, so `kind` and `ref` are references and the name is
  * in `sealed`; one with a `conversation` goes with it, and one past `until` is gone. accounts: which account a channel
- * is of, since when, and what is kept for it. reconfirmed: who said, after the account changed, that they are still they. */
+ * is of, since when, and what is kept for it. reconfirmed: who said, after the account changed, that they are still they.
+ * pauses: a link that answers nobody unknown now, since who answers for it may not (host/messenger-mandate.ts). */
 const REFUSALS = "CREATE TABLE refusals (channel TEXT PRIMARY KEY, why TEXT NOT NULL CHECK (why IN ('banned', 'signed-out', 'credentials', 'in-use', 'unpaired')), at INTEGER NOT NULL) STRICT;";
 const ADDRESSES = "CREATE TABLE addresses (channel TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT;";
+const PAUSES = "CREATE TABLE pauses (link TEXT PRIMARY KEY, why TEXT NOT NULL, at INTEGER NOT NULL) STRICT;";
 const SESSIONS = `
 CREATE TABLE sessions (
   channel TEXT NOT NULL, kind TEXT NOT NULL CHECK (length(kind) = 43), ref TEXT NOT NULL CHECK (length(ref) = 43),
@@ -80,13 +82,14 @@ CREATE TABLE cursors (channel TEXT PRIMARY KEY, sealed BLOB NOT NULL) STRICT;
 ${REFUSALS}
 ${ADDRESSES}
 ${SESSIONS}
+${PAUSES}
 `;
 const KEY_CHECK = "key";
 
 const versionOf = (db: DatabaseSync) => Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
 
-/** Version 1 to 2 (2026-12-27-94) brought `addresses`, and 2 to 3 (2026-12-27-95) the sessions and the accounts. Both have
- * more reasons in `refusals`, which only a new table takes. One step for each version, with the tables of that version. */
+/** Version 1 to 2 (2026-12-27-94) brought `addresses`, and 2 to 3 (2026-12-27-95) the sessions and the accounts, both with
+ * more reasons in `refusals`, which only a new table takes. 3 to 4 (2026-12-27-84) brought `pauses`. One step for each version, with the tables of that version. */
 function migrate(db: DatabaseSync, from: number): void {
   if (from < 2) db.exec(ADDRESSES);
   if (from < 3) {
@@ -95,6 +98,7 @@ function migrate(db: DatabaseSync, from: number): void {
     const keep = db.prepare("INSERT INTO refusals (channel, why, at) VALUES (?, ?, ?)");
     for (const { channel, why, at } of had) keep.run(channel!, why!, at!);
   }
+  if (from < 4) db.exec(PAUSES);
 }
 
 /** Written beside its place and moved there whole, so a file in place that has no tables is damage, not a first start. */

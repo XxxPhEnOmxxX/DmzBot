@@ -23,10 +23,10 @@ const ITEM = "k".repeat(43), CONTACT = "c".repeat(43);
 
 export function boardWorld() {
   const runtime = openRuntimeStore(":memory:"), registry = testLines().registry()!;
-  const clock = { now: 1_000 }, broken = { audit: false }, off = new Set<string>();
+  const clock = { now: 1_000 }, broken = { audit: false }, off = new Set<string>(), handed = new Set<string>();
   const recorded: [string, string, LineAction][] = [], stopped: [string, string][] = [], inherited: [string, string][] = [], authorized: unknown[][] = [];
   const life = openDemandLifecycle(runtime, {
-    now: () => clock.now, who: () => ({ person: ANA }), rootLine: () => null, words: { writing: () => false, pending: () => false }, sessionDone: () => {}, log: (line) => { throw new Error(line); },
+    now: () => clock.now, who: () => ({ person: ANA }), rootLine: () => null, words: { writing: () => false, pending: () => false }, sessionDone: () => {}, handedByMessenger: (run) => handed.has(run), log: (line) => { throw new Error(line); },
     lineOf: ({ bot, thread, person: of }) => { const line = registry.lineOfThread(thread) ?? (of === null ? null : registry.lineFor({ bot, origin: "person", source: "", ref: of })); return line && { id: line.id, label: line.label ?? "", session: false }; },
   });
   onTestFinished(() => { runtime.close(); });
@@ -76,5 +76,5 @@ export function boardWorld() {
     watched.insert(one, { assignmentId: one.id, at: 1, kind: "started" } as never);
     return { demand: life.demands.demandsOfRun(one.id)[0]!, end: () => { watched.update({ ...one, status: "completed" }, { assignmentId: one.id, at: 2, kind: "settled" } as never); } };
   };
-  return { life, registry, view, ...commands, lines, add, run, clock, broken, off, recorded, stopped, inherited, authorized, get: (id: string) => life.demands.get(id)! };
+  return { life, registry, view, ...commands, lines, add, run, clock, broken, off, handed, recorded, stopped, inherited, authorized, get: (id: string) => life.demands.get(id)! };
 }
