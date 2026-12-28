@@ -293,3 +293,7 @@ Fica para o último passo do roadmap. Roteiro guardado com o Chefe: `orquestraca
 
 1. **Largura mínima da conversa ao lado de um painel** (`3120633df7`). `computer-panel-resize.ts` só achava o `main` direto na linha, e desde a S12 ele está dentro do `StudioShell`. Vermelho antes: 700 px em vez de 540.
 2. **Duas setas "Voltar" no celular** (`cacbe35e34`), combinado com a exec-86c. A seta da página some só onde o botão do canto aparece e volta: `PHONE_LAYOUT` e abaixo de 48rem ao mesmo tempo, porque o segundo segue o tamanho de letra do navegador. O foco ao abrir vai para o botão do canto, menos com a lista de bots aberta. Editor de fluxo, app aberto e calendário mantêm a seta, que ali volta um nível. A volta ao painel web foi corrigida pela exec-86c em `c9a12a6bd0`.
+
+### Sobra para outra mudança
+
+- `apps/docs/content/docs/features/chat-and-teams.mdx` ainda descreve departamentos na barra lateral, que saíram na 13-11: renomear, excluir, "Add bots" e trocar o dono pelo menu do departamento. A S15 só tira as três menções ao mapa (decisão do Chefe).
