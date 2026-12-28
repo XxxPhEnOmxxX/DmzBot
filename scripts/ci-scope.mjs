@@ -199,6 +199,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/app-settings/server-preferences.e2e.test.ts",
   "server/identity/admin-activity-more.e2e.test.ts",
   "server/identity/bot-authored-activity.e2e.test.ts",
+  "server/identity/bot-config-parity.e2e.test.ts",
   "server/identity/bot-operators.e2e.test.ts",
   "server/identity/studio-live.e2e.test.ts",
   "server/identity/studio-operations.e2e.test.ts",
