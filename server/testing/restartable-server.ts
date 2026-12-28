@@ -55,14 +55,18 @@ export async function launchRestartableServer(options: { scripted?: boolean; dat
     const log = openSync(logPath, "a", 0o600);
     child = spawn(process.execPath, verificationServerArgs(env), { cwd: ROOT, env, stdio: ["ignore", log, log] });
     closeSync(log);
-    const deadline = Date.now() + 30_000;
+    // On a busy machine the server takes well over the few seconds it needs on an idle one.
+    const deadline = Date.now() + 90_000;
     for (;;) {
       if (child.exitCode !== null) throw new Error(`the server exited before it was ready; see ${logPath}`);
       try {
         const body = await (await fetch(`${url}/api/health`, { signal: AbortSignal.timeout(1_000) })).json() as { app?: string };
         if (body.app === "dmzbot") return;
       } catch { /* not listening yet */ }
-      if (Date.now() > deadline) throw new Error(`the server did not become ready; see ${logPath}`);
+      if (Date.now() > deadline) {
+        await stop();
+        throw new Error(`the server did not become ready; see ${logPath}`);
+      }
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
   };
@@ -70,9 +74,9 @@ export async function launchRestartableServer(options: { scripted?: boolean; dat
     await waitForExit(child, { signal: "SIGTERM", graceMs: 15_000 });
     child = undefined;
   };
-  await start();
   let owner: FixtureOwner;
   try {
+    await start();
     owner = seedOwner(dataDir, url);
   } catch (error) {
     await stop();
