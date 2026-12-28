@@ -279,6 +279,29 @@ describe("a contact's conversation passed to another bot", () => {
     expect(contacts.framed(talk, "office", "and red ones?")).not.toContain("handed this over");
   });
 
+  it("says there is no summary when the conversation was passed on before it was written, in a new session and in an open one", () => {
+    const missing = "There is no summary of it: do not assume what was said or agreed there, ask.";
+    contacts.contactThread("office", "a", "lia");
+    contacts.handOver("office", "lia", "a", "b", { bot: "a" });
+    const opened = contacts.contactThread("office", "b", "lia"), told = contacts.framed(opened, "office", "how much?");
+    expect(told).toContain(missing);
+    expect(contacts.unframed(told)).toBe("how much?");
+
+    words = [told];
+    const back = contacts.contactThread("office", "a", "lia");
+    words.push(contacts.framed(back, "office", "Hi"));
+    contacts.handOver("office", "lia", "b", "a", { bot: "b" });
+    expect(contacts.framed(contacts.contactThread("office", "a", "lia"), "office", "and now?")).toContain(missing);
+  });
+
+  it("says nothing of a missing summary when there is one", () => {
+    const old = contacts.contactThread("office", "a", "lia");
+    lines.stateFacts(old, { status: "waiting", blocked: null });
+    lines.stateWords(old, { goal: "Sell a crate", done: [], pending: [] });
+    contacts.handOver("office", "lia", "a", "b", { bot: "a" });
+    expect(contacts.framed(contacts.contactThread("office", "b", "lia"), "office", "Hi")).not.toContain("no summary");
+  });
+
   it("tells it once where the session opens from it", () => {
     contacts.contactThread("office", "a", "lia");
     contacts.handOver("office", "lia", "a", "b", { bot: "a" });

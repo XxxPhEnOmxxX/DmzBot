@@ -234,7 +234,7 @@ Todo canal tem bot padrão. Trocar ou desligar o padrão exige escolher outro na
 - **`stop_messages`** só grava o pedido em `blocks`. Até onde ele alcança é decidido num lugar só, em `gate.ts`; o alcance pelos canais da empresa vem com a [2026-12-27-97](../../../changes/registro/2026-12-27-97.md).
 - **O que falha também chega.** Se o trabalho repassado falha ou é parado, o bot que tem a conversa recebe que falhou; sem o conteúdo, quando a regra entre setores impede a leitura. A causa técnica não vai.
 - **Ida e volta entre bots:** a contagem fica no `messengers.db`, junto da conversa, para um reinício não reabrir um laço.
-- **Destino com sessão já aberta com o contato:** segue nela, e a primeira mensagem depois da transferência traz o estado final da sessão repassada, sem notas.
+- **Destino com sessão já aberta com o contato:** segue nela, e a primeira mensagem depois da transferência traz o estado final da sessão repassada, sem notas. O resumo é escrito por uma chamada à parte, depois de cada resposta. Se a conversa passar antes de ele existir, a transferência não espera: o texto diz que não há resumo e que o bot deve perguntar, e não supor.
 
 ### 8. O caminho de entrada
 

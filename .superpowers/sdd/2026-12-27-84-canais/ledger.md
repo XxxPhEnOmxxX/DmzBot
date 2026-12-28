@@ -309,6 +309,7 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 - Ruling: do turno que falha não vai texto pela metade nem a causa.
 - `skill_manage` em servidor real: só o bot pessoal aprende por mensageiro, então a prova passa a conversa do bot do canal, que leu outra linha, para o bot pessoal. A recusa é `serverError.line.readAcross`. Sem a marca, a mesma chamada passa da regra.
 - Os três e2e novos foram vistos falhar com cada peça desligada.
+- Ruling (Chefe), achado da exec-84a: passagem antes de o resumo existir não espera; a nota diz que não há resumo e manda perguntar. A frase está em `line-intro.ts`, então vale também na passagem dos canais de evento.
 - Limite: o aviso de falha guarda em memória o que já disse; um reinício entre dois avisos do mesmo trabalho pode repetir um.
 
 ## P15 — o operador responde pelo canal (exec-84b, 2026-12-28)
