@@ -81,7 +81,7 @@ Conferidas em 2026-12-28 na `main` e em todas as worktrees.
 
 | Banco | Na `main` | Reservada | Esta mudança |
 | --- | --- | --- | --- |
-| `identity.db` | 11, da 81 | nenhuma acima de 11 encontrada | **12**, no P3 |
+| `identity.db` | 11, da 81 | 13, da 82; 14, do P4 da 97 | **12**, no P3 |
 | `messengers.db` | 3, da 95 (P0a) | 4, da exec-84a (`pauses`, P8 da 84) | **5**, no P4 |
 
 Se o P10 ou o P11 da 84 precisarem de tabela, ou outra mudança chegar antes, quem entra em segundo renumera. O P3 e o P4 conferem de novo antes de começar e avisam o Chefe.
@@ -148,7 +148,7 @@ A primeira coisa provada é a promessa que não pode falhar. Usa só o que o con
 ### P4 — Banco do módulo
 
 - **Arquivos:** `server/messengers/{db,who}.ts` e testes.
-- **Banco:** `messengers.db` 5, só acréscimo: `group_ids (channel, ref, conversation)`, os ids que já apontaram para o grupo; `group_members (conversation, ref, label, sealed, last_at)`, com `ref` calculada com o id da conversa, para não cruzar grupos; `group_marks (conversation, bot, read_to, thread, opened_at)`; `group_reads (conversation, reads, writes)`. Todas saem com a conversa.
+- **Banco:** `messengers.db` 5, só acréscimo: `group_ids (channel, ref, conversation)`, os ids que já apontaram para o grupo; `group_members (conversation, ref, label, sealed, last_at)`, com `ref` calculada com o id da conversa, para não cruzar grupos; `group_marks (conversation, bot, read_to, thread, opened_at)`; `group_reads (conversation, reads, writes)`. Todas saem com a conversa. E `group_notices (channel, at, owed)`: a hora do último aviso de pendentes do canal e se algum chegou depois dele.
 - **Teste vermelho:** 4 → 5 sem perda e com queda no meio; as conversas de grupo já gravadas continuam pendentes; o mesmo membro em dois grupos, e na conversa direta, dá três referências; nome e id ausentes dos bytes; telefone recebido não é gravado em lugar nenhum.
 - **Commit:** `feat(integracoes-e-servicos): banco de canais guarda o mínimo de cada grupo (2026-12-27-96)`.
 
@@ -161,6 +161,7 @@ A primeira coisa provada é a promessa que não pode falhar. Usa só o que o con
 - **Até o P6, todo turno de grupo vale como de membro de fora:** sem conexão, sem comando e sem ação. Os dois passos saem na mesma entrega.
 - **Na saída:** resposta em grupo exige grupo ativo e o bot liberado nele, no lugar de `pending`; não leva `person`, porque a conferência de vínculo é da conversa direta; cita a mensagem; acima de três partes vira arquivo; `choices` nunca vai a grupo; link do DmzBot nunca vai.
 - **Teste vermelho:** dois bots no mesmo grupo têm duas linhas e não se leem; a conversa direta da mesma pessoa não aparece no pedido ao modelo do grupo, nem o contrário; ordem atribuído, nome, e nunca o padrão em grupo não escolhido; três chamadas durante um turno viram um turno por alcance; nome de membro com quebra de linha, marca de bloco ou “vinculado” no texto não sai do bloco; bot com 20 trabalhos responde; grupo parado entre o turno e o envio não recebe; sessão nova só depois de 24 h, com as anotações da anterior; memória comum, skill, instrução, fluxo, equipe e mural recusados; quem não é operador recebe 404 na linha; ferramenta de transferência da 84 recusada em grupo; trocar o bot do grupo abre outra linha; dez respostas seguidas ao mesmo membro de fora param por uma hora e avisam; bloqueado não é respondido nem guardado.
+- **Avisos de pendentes (decisão do Chefe, 2026-12-28):** quem chega depois do aviso do dia vai no do ciclo seguinte, mesmo que nenhum outro chegue e com reinício no meio; um aviso por canal, e o pendente aparece na web na hora. Teste com relógio falso.
 - **Commit:** `feat(integracoes-e-servicos): bot responde em grupo quando é chamado (2026-12-27-96)`.
 
 ### P6 — Autoridade, conexões marcadas e confirmação (L1, G3, G4)
