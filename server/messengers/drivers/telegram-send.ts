@@ -1,0 +1,126 @@
+// What leaves for Telegram: a message as plain text with its entities, a file part by part, at the pace Telegram takes.
+import { unfit } from "../abilities.ts";
+import { MediaTooLargeError, type MediaSink, type MessengerAbilities, type MessengerConnection, type OutMedia, type Outgoing, type Sent } from "../driver.ts";
+import { TelegramCallError, type Answer, type TelegramApi } from "./telegram-api.ts";
+import { toTelegram } from "./telegram-text.ts";
+import type { Bot } from "./telegram-updates.ts";
+
+const MB = 1024 * 1024;
+export const TELEGRAM: MessengerAbilities = {
+  starts: "never", replyWindowMs: null, groups: "existing", groupReads: "by-role", choices: 10, text: { max: 4_096, style: "markdown" },
+  media: { in: { image: 20 * MB, document: 20 * MB, audio: 20 * MB, voice: 20 * MB }, out: { image: 10 * MB, document: 50 * MB, audio: 50 * MB, voice: 50 * MB } },
+  signals: { read: false, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: false, opensBy: "start-link",
+};
+const CAPTION_MAX = 1_024;
+const RETRY_MS = 1_000;
+/** What Telegram plays as music; it takes any other sound only as a file. */
+const MUSIC = /^audio\/(?:mpeg|mp3|mp4|m4a|x-m4a)\b/i;
+
+/** Telegram answers 404, not 401, to a token whose form it does not know. */
+export const unknownToken = (answer: Answer<unknown>): boolean => !answer.ok && (answer.code === 401 || answer.code === 404);
+
+/** Resolves after `ms`, or as soon as `stop` is aborted. */
+export const pause = (ms: number, stop: AbortSignal) => new Promise<void>((resolve) => {
+  if (stop.aborted || ms <= 0) return resolve();
+  const done = () => { clearTimeout(timer); stop.removeEventListener("abort", done); resolve(); }, timer = setTimeout(done, ms);
+  stop.addEventListener("abort", done);
+});
+
+export interface SendTimes { conversationMs: number; channelMs: number; laterMs: number }
+/** Telegram takes about one message a second in a conversation and thirty in all; past that it refuses for a while. */
+export const SEND_TIMES: SendTimes = { conversationMs: 1_000, channelMs: 1_000 / 30, laterMs: 5_000 };
+
+export interface Sending extends Pick<MessengerConnection, "send" | "show" | "media"> {
+  /** Resolves once nothing asked for is under way. */
+  settled(): Promise<void>;
+}
+
+/** `unknownToken`: Telegram no longer knows the token. */
+export function createSending({ api, bot, stop, times, ...deps }: { api: TelegramApi; bot: Bot; stop: AbortSignal; times: SendTimes; unknownToken(): void }): Sending {
+  const under = new Set<Promise<unknown>>(), turns = new Map<string, number>();
+  let nextOfAll = 0;
+
+  /** Waits for the conversation's turn, and only then for the channel's: who waits long holds up nobody else. */
+  async function turn(conversation: string): Promise<void> {
+    const at = Math.max(performance.now(), turns.get(conversation) ?? 0);
+    turns.set(conversation, at + times.conversationMs);
+    if (turns.size > 1_000) for (const [one, until] of turns) if (until <= performance.now()) turns.delete(one);
+    await pause(at - performance.now(), stop);
+    const all = Math.max(performance.now(), nextOfAll);
+    nextOfAll = all + times.channelMs;
+    await pause(all - performance.now(), stop);
+  }
+
+  /** The chat, or null for a conversation of another bot. */
+  const chatOf = (conversation: string): number | null => {
+    const [, whose, chat] = /^(\d+):(-?\d+)$/.exec(conversation) ?? [];
+    return Number(whose) === bot.id && Number.isSafeInteger(Number(chat)) ? Number(chat) : null;
+  };
+  const later = (afterMs = RETRY_MS): Sent => ({ is: "later", afterMs });
+
+  function methodOf({ kind, mime }: OutMedia, asFile: boolean): { method: string; field: string } {
+    if (!asFile && kind === "image") return { method: "sendPhoto", field: "photo" };
+    if (!asFile && kind === "voice") return { method: "sendVoice", field: "voice" };
+    if (!asFile && kind === "audio" && MUSIC.test(mime)) return { method: "sendAudio", field: "audio" };
+    return { method: "sendDocument", field: "document" };
+  }
+
+  async function send(message: Outgoing): Promise<Sent> {
+    if (stop.aborted) return later();
+    const { conversation, media, replyTo } = message, wrong = unfit(message, TELEGRAM), chat = chatOf(conversation);
+    if (wrong) return { is: "refused", why: wrong };
+    if (chat === null) return { is: "refused", why: "gone" };
+    const { text, entities } = message.text?.trim() ? toTelegram(message.text) : { text: "", entities: [] };
+    if (!text && !media) return { is: "refused", why: "unsupported" };
+    if (media && text.length > CAPTION_MAX) return { is: "refused", why: "too-large" };
+
+    for (let formatted = entities.length > 0, asFile = false; ;) {
+      await turn(conversation);
+      if (stop.aborted) return later();
+      const { method, field } = media ? methodOf(media, asFile) : { method: "sendMessage", field: "" };
+      const answer = await api.call<{ message_id?: unknown } | null>(method, {
+        chat_id: chat,
+        ...(media ? text && { caption: text, ...(formatted ? { caption_entities: entities } : {}) }
+          // With a preview, Telegram would visit the addresses this server writes.
+          : { text, ...(formatted ? { entities } : {}), link_preview_options: { is_disabled: true } }),
+        ...(replyTo !== undefined && /^\d{1,15}$/.test(replyTo) ? { reply_parameters: { message_id: Number(replyTo), allow_sending_without_reply: true } } : {}),
+      }, media ? { file: { ...media, field } } : {});
+
+      if (answer.ok) {
+        const id = answer.result?.message_id;
+        return Number.isSafeInteger(id) ? { is: "sent", id: String(id) } : { is: "unknown" };
+      }
+      if (answer.code === "not-sent") return later();
+      if (answer.code === "in-doubt" || answer.code >= 500) return { is: "unknown" };
+      if (answer.code === 429) return later("retryAfterMs" in answer ? answer.retryAfterMs : times.laterMs);
+      if (unknownToken(answer)) { deps.unknownToken(); return later(); }
+      if (answer.code === 403) return { is: "refused", why: "blocked" };
+      const said = "wrong" in answer ? answer.wrong : undefined;
+      if (said === "chat") return { is: "refused", why: "gone" };
+      if (answer.code === 413 || said === "size") return { is: "refused", why: "too-large" };
+      if (said === "formatting" && formatted) formatted = false;
+      else if (method !== "sendDocument" && media && answer.code === 400) asFile = true;
+      else return { is: "refused", why: "unsupported" };
+    }
+  }
+
+  async function media(ref: string, to: MediaSink): Promise<void> {
+    const max = TELEGRAM.media.in.document, answer = await api.call<{ file_path?: unknown; file_size?: unknown } | null>("getFile", { file_id: ref });
+    if (!answer.ok) throw "wrong" in answer && answer.wrong === "size" ? new MediaTooLargeError(max) : new TelegramCallError("getFile", answer.code);
+    const { file_path: path, file_size: bytes } = answer.result ?? {};
+    if (typeof bytes === "number" && bytes > max) throw new MediaTooLargeError(max);
+    if (typeof path !== "string") throw new TelegramCallError("getFile", "bad-path");
+    await api.download(path, to);
+  }
+
+  const tracked = async <T>(work: Promise<T>): Promise<T> => { under.add(work); try { return await work; } finally { under.delete(work); } };
+  return {
+    send: (message) => tracked(send(message)),
+    media: (ref, to) => tracked(media(ref, to)),
+    async show(conversation, what) {
+      const chat = chatOf(conversation);
+      if (what === "typing" && chat !== null && !stop.aborted) await api.call("sendChatAction", { chat_id: chat, action: "typing" });
+    },
+    async settled() { await Promise.allSettled(under); },
+  };
+}

@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { undeclared } from "../abilities.ts";
 import type { ConnectionState, DriverContext, Incoming, MessengerConnection, MessengerDriver } from "../driver.ts";
-import { createFakeTelegram, type FakeTelegram } from "../testing/fake-telegram.ts";
+import { messengerContract, type ContractRig } from "../testing/contract.ts";
+import { createFakeTelegram, type FakeAnswer, type FakeTelegram } from "../testing/fake-telegram.ts";
 import { createTelegram } from "./telegram.ts";
 
 const tokenOf = (bot: number) => [String(bot), "Ab_9-".repeat(7)].join(":");
@@ -327,5 +328,50 @@ describe("falling", () => {
       await vi.waitFor(() => expect(one.states.at(-1), failure).toEqual({ is: "down" }));
       await connection.close();
     }
+  });
+});
+
+/** The common battery, against the fake: a person is a number, and a conversation the bot and that number. */
+messengerContract("telegram", () => {
+  const service = createFakeTelegram({ token: TOKEN }), texts: string[] = [], number = (name: string) => Number.parseInt(name.replace(/^of-/, ""), 36);
+  const where = `123456789:${number("c1")}`, from = (id: number | string) => ({ id: Number(id), is_bot: false, first_name: "Lia" });
+  let last = 0, files = 0, next: FakeAnswer | null = null, held: Promise<unknown> | null = null;
+  const tell = (chat: string, sender: string, more: object) => { service.tell({ message: { message_id: ++last, date: Math.floor(Date.now() / 1000), chat: { id: Number(chat.split(":")[1]), type: "private" }, from: from(sender), ...more } }); return String(last); };
+  service.on("sendMessage", async ({ params }) => {
+    texts.push(String(params.text));
+    await held;
+    const answer = next ?? { result: { message_id: ++last } };
+    next = null;
+    return answer;
+  });
+  return {
+    driver: createTelegram({ fetch: service.fetch, times: { conversationMs: 5, busyMs: 20, busyRetryMs: 5 } }),
+    channel: { id: "ch_1", kind: "telegram", settings: {} }, secrets: { token: TOKEN },
+    ids: { conversation: (name) => `123456789:${number(name)}`, sender: (name) => String(number(name)) },
+    write: ({ conversation, sender, text }) => tell(conversation, sender, { text }),
+    sound(how) {
+      if (how === "unclear") return false;
+      tell(where, String(number("c1")), how === "file" ? { audio: { file_id: "a" } } : { voice: { file_id: "v" }, ...(how === "forwarded" ? { forward_origin: { type: "hidden_user" } } : {}) });
+      return true;
+    },
+    odd(conversation, sender) { tell(conversation, sender, { sticker: { file_id: "s" } }); return true; },
+    takeOver() { service.on("getUpdates", () => ({ code: 409, description: "Conflict: terminated by other getUpdates request" })); return true; },
+    offer(_kind, bytes) { const path = `files/${++files}`; service.keep(path, Buffer.alloc(bytes, 7)); return path; },
+    handedOver: (ref) => service.handedOver(ref),
+    arrived: () => [...texts],
+    answerNext(answer) { next = answer === "later" ? { code: 429, description: "Too Many Requests", parameters: { retry_after: 1 } } : answer === "refused" ? { code: 403, description: "Forbidden: bot was blocked by the user" } : { code: 502, description: "Bad Gateway" }; },
+    hold() { let release!: () => void; held = new Promise<void>((resolve) => { release = resolve; }); return () => { held = null; release(); }; },
+    end: () => service.check(),
+  } satisfies ContractRig;
+});
+
+describe("sending through the connection", () => {
+  it("puts the channel out when the token is no longer good, and sends nothing more", async () => {
+    const one = channel(), connection = await one.connect(), message = { conversation: "123456789:7", id: "m1", reply: true, text: "oi" };
+    fake.on("sendMessage", () => ({ code: 401, description: "Unauthorized" }));
+    expect(await connection.send(message)).toMatchObject({ is: "later" });
+    expect(one.states.at(-1)).toEqual({ is: "refused", why: "credentials" });
+    expect(await connection.send(message)).toMatchObject({ is: "later" });
+    expect(called().filter((method) => method === "sendMessage")).toHaveLength(1);
   });
 });

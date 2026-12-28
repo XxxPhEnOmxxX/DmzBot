@@ -1,20 +1,14 @@
 // The connection to Telegram: a bot of the company's own, made at @BotFather, that asks Telegram for its messages, so it
 // needs no public address. It changes nothing of the bot: its name, commands, privacy and webhook are its owner's.
 import type { SafeFetch } from "../../safe-fetch.ts";
-import type { ConnectionState, DriverContext, MessengerAbilities, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
+import type { ConnectionState, DriverContext, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
 import { createTelegramApi, type Answer, type TelegramApi } from "./telegram-api.ts";
+import { createSending, pause, SEND_TIMES, TELEGRAM, unknownToken } from "./telegram-send.ts";
 import { readUpdate, UPDATE_TYPES, type Bot } from "./telegram-updates.ts";
 
-const MB = 1024 * 1024;
-const RETRY_MS = 1_000;
-export const TELEGRAM: MessengerAbilities = {
-  starts: "never", replyWindowMs: null, groups: "existing", groupReads: "by-role", choices: 10, text: { max: 4_096, style: "markdown" },
-  media: { in: { image: 20 * MB, document: 20 * MB, audio: 20 * MB, voice: 20 * MB }, out: { image: 10 * MB, document: 50 * MB, audio: 50 * MB, voice: 50 * MB } },
-  signals: { read: false, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: false, opensBy: "start-link",
-};
 /** `readS`: how long Telegram holds a read with nothing new, in its own seconds. `busyMs`: how long another reader of the
  * same bot is taken for this server's own last read, not yet over there. */
-const TIMES = { readS: 50, readMs: 65_000, laterMs: 5_000, busyMs: 60_000, busyRetryMs: 3_000, storeMs: 1_000 };
+const TIMES = { readS: 50, readMs: 65_000, busyMs: 60_000, busyRetryMs: 3_000, storeMs: 1_000, ...SEND_TIMES };
 type Times = typeof TIMES;
 const STORE_TRIES = 5;
 /** Telegram draws another start for its numbers after a week with nothing new. A number kept from before that would
@@ -22,9 +16,6 @@ const STORE_TRIES = 5;
 const POINT_MS = 6 * 24 * 60 * 60_000, CLOCK_MS = 60 * 60_000;
 const NAME = /^\w{1,64}$/;
 const START = /^[A-Za-z0-9_-]{1,64}$/;
-
-/** Telegram answers 404, not 401, to a token whose form it does not know. */
-const unknownToken = (answer: Answer<unknown>): boolean => !answer.ok && (answer.code === 401 || answer.code === 404);
 
 /** Where to go on from: the bot, the first number not stored, and when that was written. */
 const pointOf = (kept: string | null, bot: Bot, now: number): number | null => {
@@ -36,11 +27,6 @@ interface Reading { api: TelegramApi; bot: Bot; context: DriverContext; stop: Ab
 
 /** Brings what comes, one at a time and in order, until it is stopped or cannot go on: then it says how it ended. */
 async function read({ api, bot, context, stop, now, times }: Reading): Promise<ConnectionState | null> {
-  const pause = (ms: number) => new Promise<void>((resolve) => {
-    if (stop.aborted) return resolve();
-    const done = () => { clearTimeout(timer); stop.removeEventListener("abort", done); resolve(); }, timer = setTimeout(done, ms);
-    stop.addEventListener("abort", done);
-  });
   /** False when it could not be stored, or this is over. */
   async function store(update: { update_id: number }): Promise<boolean> {
     const got = readUpdate(update, bot);
@@ -51,7 +37,7 @@ async function read({ api, bot, context, stop, now, times }: Reading): Promise<C
         context.cursor.write(`${bot.id}:${update.update_id + 1}:${now()}`);
         return true;
       } catch { if (tries >= STORE_TRIES) return false; }
-      await pause(times.storeMs * 2 ** (tries - 1));
+      await pause(times.storeMs * 2 ** (tries - 1), stop);
     }
     return false;
   }
@@ -67,8 +53,8 @@ async function read({ api, bot, context, stop, now, times }: Reading): Promise<C
       if (answer.code === 409) {
         busySince ??= now();
         if (now() - busySince >= times.busyMs) return { is: "refused", why: "in-use" };
-        await pause(times.busyRetryMs);
-      } else if (answer.code === 429) await pause(("retryAfterMs" in answer ? answer.retryAfterMs : undefined) ?? times.laterMs);
+        await pause(times.busyRetryMs, stop);
+      } else if (answer.code === 429) await pause(("retryAfterMs" in answer ? answer.retryAfterMs : undefined) ?? times.laterMs, stop);
       else return { is: "down" };
       continue;
     }
@@ -118,16 +104,16 @@ export function createTelegram({ fetch, now = Date.now, times: given }: { fetch:
     } catch (error) { finish(); throw error; }
 
     context.state({ is: "on" });
-    const bringing = read({ api, bot, context, stop: stop.signal, now, times }).catch((): ConnectionState => ({ is: "down" })).then((end) => {
-      if (!end || stop.signal.aborted) return;
+    const ended = (end: ConnectionState) => {
+      if (stop.signal.aborted) return;
       finish();
       context.state(end);
-    });
+    };
+    const sending = createSending({ api, bot, stop: stop.signal, times, unknownToken: () => ended({ is: "refused", why: "credentials" }) });
+    const bringing = read({ api, bot, context, stop: stop.signal, now, times }).catch((): ConnectionState => ({ is: "down" })).then((end) => { if (end) ended(end); });
     return {
-      async send() { return { is: "later", afterMs: RETRY_MS }; },
-      async show() {},
-      async media() { throw new Error("Not yet."); },
-      async close() { finish(); await bringing; },
+      send: sending.send, show: sending.show, media: sending.media,
+      async close() { finish(); await Promise.all([bringing, sending.settled()]); },
     };
   }
 
