@@ -11,7 +11,7 @@ import type { Permission } from "../../shared/identity/permissions.ts";
 import type { AuditEntry } from "../identity/audit.ts";
 import { DRAFT_TOOL } from "../read-and-draft.ts";
 import type { AutomationAuthority, AutomationItem } from "./automation-authority.ts";
-import type { AutomationLog, WorkEvent } from "./automation-log.ts";
+import { wokenKeys, type AutomationLog, type WorkEvent } from "./automation-log.ts";
 import { actionTarget, createActionDigest } from "./mandate-action.ts";
 import { createMandateFile, createPendingFile, type PendingAction } from "./mandate-store.ts";
 
@@ -562,13 +562,14 @@ export function createMandate(deps: MandateDeps) {
       const outcome = peerOutcome(turn, to);
       return outcome === "person" ? { kind: "not-unattended" } : outcome ? refuse(outcome) : { kind: "allow" };
     },
-    /** An automation's request to another agent did not leave: recorded, and its responsible told once per run and reason. */
+    /** An automation's request to another agent did not leave: recorded, and its responsible told once per run, or per demand it was woken for, and reason. */
     peerRefused(turn: TurnRef, to: AskedPeer, linked: boolean): void {
       const outcome = peerOutcome(turn, to);
       if (outcome === "person") return;
       const reason = linked ? outcome ?? "outside-link" : "outside-link";
-      const about = peerLine(turn, to, "mandate-refused", reason);
-      if (!about?.responsible || !about.subject || !deps.log.claimNotice(`peer:${about.runId ?? `${turn.threadId}/${turn.generation}`}:${reason}`)) return;
+      const about = peerLine(turn, to, "mandate-refused", reason), woken = behind(turn)?.demand;
+      const once = woken && about?.subject ? wokenKeys(woken.ids, about.subject) : [about?.runId ?? `${turn.threadId}/${turn.generation}`];
+      if (!about?.responsible || !about.subject || !deps.log.claimAny(once.map((key) => `peer:${key}:${reason}`))) return;
       deps.peerRefused?.(about.responsible, { botId: turn.botId, subject: about.subject, ...(about.runId ? { runId: about.runId } : {}), peer: to.name ?? to.id, reason });
     },
     peerAsked(turn: TurnRef, to: AskedPeer): void {
