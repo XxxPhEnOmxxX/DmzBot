@@ -4646,13 +4646,13 @@ async function attachTeamBoat(computer: TeamComputerRecord, owner: TurnOwner, on
   await bindTurnComputer(owner, `computer:box-bot:${ownerId}`, true);
   onSeated();
   let machine = await boat.findBoat(cfg, ownerId);
-  if (!machine) throw new Error("The team's cloud computer is missing; explicitly create or retry it from the Team map");
+  if (!machine) throw new Error("The team's cloud computer is missing; explicitly create or retry it from the Studio");
   await bindTurnComputer(owner, `computer:box:${machine.id}`, true);
   cloudComputerPower.attached(owner, ownerId);
   const action = boat.boatTurnLifecycleAction(typeof machine.state === "string" ? machine.state : null);
   if (action === "wake") machine = await withinBudget(boat.readyBoat(cfg, ownerId), CLOUD_COMPUTER_START_BUDGET_MS, CLOUD_COMPUTER_DID_NOT_START);
   if (!machine || boat.boatTurnLifecycleAction(typeof machine.state === "string" ? machine.state : null) !== "attach") {
-    throw new Error("The team computer is not ready; check it in the Team map");
+    throw new Error("The team computer is not ready; check it in the Studio");
   }
   await cloudComputerPower.answering(machine.id as string, { woke: action === "wake" }); if (turnResourceOwners.get(owner.threadId)?.generation !== owner.generation ||
       !turnResources.owns(`computer:box:${machine.id}`, owner)) throw new Error("This computer turn ended while its machine was starting");
@@ -7339,7 +7339,7 @@ async function cloudRoutineReadiness(botId: string, threadId?: string): Promise<
     const ownerId = teamComputer ? teamComputerOwner(teamComputer.id) : bot.id;
     const machine = await boat.findBoat(cfg, ownerId);
     if (teamComputer && !machine) {
-      return { ready: false, reason: "The team's cloud computer is missing; explicitly create or retry it from the Team map." };
+      return { ready: false, reason: "The team's cloud computer is missing; explicitly create or retry it from the Studio." };
     }
       // This probe checks identity and account only, without starting billing.
     return { ready: true };
@@ -12361,7 +12361,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       if (teamComputer) {
         const key = teamComputerOwner(teamComputer.id);
         if (boatLifecycleBusyBots.has(key)) return json(res, 409, { error: "This team computer is being changed; wait for it to finish" });
-        if (m[2] === "provision" || m[2] === "remove") return json(res, 409, { error: "Manage this shared computer from the Team map" });
+        if (m[2] === "provision" || m[2] === "remove") return json(res, 409, { error: "Manage this shared computer from the Studio" });
         if (m[2] === "exec") return json(res, 409, { error: "Use the bot's scoped computer tools for this shared desktop" });
         if (m[2] === "join" && !computerControl.snapshot(key).held) return json(res, 409, { error: "Take control before opening this shared desktop" });
         if (m[2] === "screenshot") {

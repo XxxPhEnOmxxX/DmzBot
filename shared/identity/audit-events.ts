@@ -23,6 +23,7 @@ export const AUDIT_EVENTS = {
     "agents.external-registered", "agents.external-responsible", "agents.external-revoked",
     "agents.resource-granted", "agents.resource-revoked", "agents.operator-granted", "agents.operator-revoked", "agents.line-read", "agents.line-guided", "agents.line-paused", "agents.line-resumed", "agents.line-cancelled", "agents.line-taken", "agents.line-returned", "agents.line-demand-changed", "agents.line-skill-undone",
     "agents.messenger-added", "agents.messenger-changed", "agents.messenger-removed", "agents.messenger-linked", "agents.messenger-link-changed", "agents.messenger-unlinked", "agents.messenger-policy", "agents.messenger-person-linked", "agents.messenger-person-unlinked", "agents.messenger-invited", "agents.messenger-invite-refused", "agents.messenger-contact-blocked", "agents.messenger-contact-unblocked", "agents.messenger-contact-forgotten",
+    "agents.messenger-group-activated", "agents.messenger-group-changed", "agents.messenger-group-stopped", "agents.messenger-group-refused", "agents.messenger-group-out", "agents.messenger-group-back",
     "agents.provider-declared", "agents.provider-removed", "agents.provider-key-saved", "agents.provider-key-removed",
     "agents.internal-endpoint-declared", "agents.internal-endpoint-removed",
   ],

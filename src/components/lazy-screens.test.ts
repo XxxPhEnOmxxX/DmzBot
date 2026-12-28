@@ -90,17 +90,17 @@ describe("lazyScreen", () => {
     const warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
     const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
     const load = vi.fn((): Loaded => Promise.reject(new TypeError("Failed to fetch dynamically imported module")));
-    const Screen = lazyScreen("TeamMapPage", load);
+    const Screen = lazyScreen("StudioPage", load);
     await expect(Screen.preload()).rejects.toThrow(TypeError);
-    render(createElement("main", null, "chat", createElement(Screen, { text: "Team map" })));
+    render(createElement("main", null, "chat", createElement(Screen, { text: "Studio" })));
     await settle();
     expect(document.querySelector("main")!.outerHTML).toBe("<main>chat</main>");
     const notice = document.querySelector<HTMLElement>('[role="alert"]');
     expect(notice?.textContent).toContain("couldn’t load");
-    expect(document.body.textContent).not.toContain("Team map");
+    expect(document.body.textContent).not.toContain("Studio");
     expect(errors).not.toHaveBeenCalled();
     expect(warnings).toHaveBeenCalledTimes(2);
-    expect(String(warnings.mock.calls[0]![0])).toContain("TeamMapPage");
+    expect(String(warnings.mock.calls[0]![0])).toContain("StudioPage");
     expect(reload).not.toHaveBeenCalled();
     notice!.querySelector("button")!.click();
     expect(reload).toHaveBeenCalledTimes(1);
@@ -293,7 +293,7 @@ describe("launch bundle", () => {
     const deferred = [
       "ActivityPanel", "BotSettingsDialog", "CloudAddDialog", "ComputerPanel", "InspectorPanel", "KeyboardShortcutsModal",
       "NewBotDialog", "PluginsPanel", "published-apps/PublishedAppsPage", "skill-burger/SkillBurgersPage", "RemoteAgentSettingsPanel", "RoutineCalendarPage",
-      "RoutinesPage", "SettingsModal", "ShareTemplateDialog", "ImportDialog", "TeamLibraryPanel", "TeamMapPage", "team-files/TeamFilesPage", "TriggersPage", "WebhookTrigger", "room-panel/RoomPanel",
+      "RoutinesPage", "SettingsModal", "ShareTemplateDialog", "ImportDialog", "TeamLibraryPanel", "studio/StudioPage", "studio/StudioTreeView", "team-files/TeamFilesPage", "TriggersPage", "WebhookTrigger", "room-panel/RoomPanel",
       "inbox/InboxPanel", "TeamSettingsDialog", "VoiceSetupDialog", "usage/TraceView", "bot-access/ShareBotDialog", "CommandAllowlistDialog",
       "GroupView", "room-feed/RoomFeedView", "ForkPanel", "WebPanelPage", "TeamWelcome", "cloud-welcome/CloudWelcome", "CloudIntent", "CloudEngineSignIn", "NoEngines", "MemberApps", "skill-burger/SkillBurgerSlot", "published-apps/SiteFrame",
     ].map((name) => `components/${name}.tsx`);

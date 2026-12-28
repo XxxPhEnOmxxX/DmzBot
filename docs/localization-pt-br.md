@@ -182,7 +182,7 @@ English avoids an internal word, the Portuguese avoids it too:
 Everyday screens are the key prefixes listed in `everyday-words.test.ts`:
 chat, composer, approvals, sign-in, Today, notifications, the sidebar, the bot
 panel, the Screen panel, DmzBot Cloud flows, routines and automations, the
-team map, Apps, and the Settings pages that Simple mode shows. On technical
+Studio, Apps, and the Settings pages that Simple mode shows. On technical
 screens, translate faithfully whatever the English says. For example,
 `servidor` and `VM local` are correct there.
 
@@ -297,7 +297,7 @@ the whole catalog in the same change.
 | System Settings (macOS) | Ajustes do Sistema | Apple's name. Windows Settings → “Configurações”. |
 | tab | aba | Not `guia`. |
 | team | equipe | Not `time`. “teammate” → `colega`. |
-| Team map | Mapa da equipe | |
+| Studio | Studio | |
 | template | modelo | “Templates” section → “Modelos”. Say “modelo de IA” if a sentence mentions both. |
 | thread | conversa | Not `thread` or `tópico`. |
 | trace (usage) | rastreamento | “View trace” → “Ver rastreamento”. |

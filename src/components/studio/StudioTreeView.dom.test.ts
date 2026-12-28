@@ -11,6 +11,7 @@ import { createCamera, type Camera } from "@/lib/studio/camera";
 import { BASE_TEXT, enlargement, smallestScale, type Detail, type StudioLook } from "@/lib/studio/detail";
 import { studioFixture } from "@/lib/studio/fixtures";
 import type { Happening } from "@/lib/studio/happenings";
+import type { Handed } from "@/lib/studio/lines";
 import type { OpenedChoice } from "@/lib/studio/opened";
 import type { Bot } from "@/state/store";
 import type { TreeNode } from "@/lib/studio/tree";
@@ -36,7 +37,7 @@ let container: HTMLDivElement, root: Root, camera: Camera, choice: OpenedChoice,
 let happening: readonly Happening[], heard: Set<() => void>;
 const happenings = { get: () => happening, subscribe: (listener: () => void) => { heard.add(listener); return () => { heard.delete(listener); }; } };
 const happens = (...now: Happening[]) => flushSync(() => { happening = now; for (const listener of heard) listener(); });
-let props: { person?: string; view: StudioView; look: StudioLook; bots: ReadonlyMap<string, BotShow> };
+let props: { person?: string; work?: readonly Handed[]; view: StudioView; look: StudioLook; bots: ReadonlyMap<string, BotShow> };
 const SIZE = { width: 4000, height: 2000 };
 const elementRect = HTMLElement.prototype.getBoundingClientRect;
 
@@ -135,6 +136,107 @@ describe("each level", () => {
     const mark = renderMark();
     flushSync(() => camera.set({ x: SIZE.width / 2 + 20, y: SIZE.height / 2 - 10, scale: 1.02 }));
     expect(renderedSince(mark)).toEqual([]);
+  });
+
+  describe("the lines, on a large map with everything open", () => {
+    const strokes = () => [...container.querySelectorAll("[data-studio-world] > svg > path")].map((path) => path.getAttribute("d")!);
+    const numbers = () => strokes().flatMap((d) => d.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number);
+    beforeEach(() => {
+      const big = studioFixture(1200);
+      choice = new Map(big.nodes.flatMap(({ id, kind }) => (kind === "unit" ? [[`company/${id}`, true] as const] : [])));
+      SIZE.width = 1440;
+      SIZE.height = 900;
+      flushSync(() => root.unmount());
+      root = createRoot(container);
+      camera = createCamera({ x: 700, y: 450, scale: 1 });
+      draw({ view: big });
+    });
+    afterEach(() => { SIZE.width = 4000; SIZE.height = 2000; });
+
+    it("are only as long as what is near the screen, though the node of the Tab key is far from it", () => {
+      flushSync(() => camera.set({ x: 700, y: -3000, scale: 1 }));
+      expect(one("company")).not.toBeNull();
+      const heights = numbers().filter((_, at) => at % 2 === 1);
+      expect(heights.length).toBeGreaterThan(0);
+      expect(Math.min(...heights)).toBeGreaterThanOrEqual(3000 - 4 * 390);
+      expect(Math.max(...heights)).toBeLessThanOrEqual(3000 + 900 + 4 * 390);
+    });
+
+    /** Where each stroke that starts and ends past the margin is at the middle of the screen's height, on the screen. */
+    const crossing = (selector: string) => {
+      const { x, y, scale } = camera.get(), found: number[] = [];
+      for (const path of container.querySelectorAll(selector)) for (const piece of path.getAttribute("d")!.split("M").slice(1)) {
+        const [x1, y1, c1, d1, c2, d2, x2, y2] = piece.match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number) as [number, number, number, number, number, number, number, number];
+        const tops = [y1 * scale + y, y2 * scale + y].sort((a, b) => a - b) as [number, number];
+        if (tops[0] > -390 || tops[1] < SIZE.height + 390) continue;
+        for (let t = 0; t <= 1; t += 0.001) {
+          const u = 1 - t, mix = (a: number, b: number, c: number, e: number) => a * u ** 3 + 3 * b * t * u ** 2 + 3 * c * t ** 2 * u + e * t ** 3;
+          if (mix(y1, d1, d2, y2) * scale + y >= SIZE.height / 2 === y2 > y1) { found.push(mix(x1, c1, c2, x2) * scale + x); break; }
+        }
+      }
+      return found.filter((at) => at >= 0 && at <= SIZE.width);
+    };
+
+    it("go across the screen between two nodes that are both far from it", () => {
+      const right = parseFloat(one("company")!.style.left) + parseFloat(one("company")!.style.width);
+      flushSync(() => camera.set({ x: SIZE.width / 2 - right - 40, y: -2500, scale: 1 }));
+      expect(crossing("[data-studio-world] > svg > path").length).toBeGreaterThan(0);
+    });
+
+    it("are over the area of every unit that is on the screen, also where none of its nodes is near", () => {
+      choice = new Map(props.view.nodes.map(({ id }) => [`company/${id}`, true] as const));
+      draw();
+      const known = new Map<string, DOMRect>(), drawn = () => new Set([...container.querySelectorAll<HTMLElement>("[data-studio-area]")].map(({ dataset, style }) => {
+        known.set(dataset.studioArea!, new DOMRect(parseFloat(style.left), parseFloat(style.top), parseFloat(style.width), parseFloat(style.height)));
+        return dataset.studioArea!;
+      }));
+      const views = [-2600, -1900, -1200, -500, 200, 900, 1600].flatMap((left) => Array.from({ length: 24 }, (_, at) => ({ x: -left, y: 6000 - at * 500, scale: 1 })));
+      const seen = views.map((view) => { flushSync(() => camera.set(view)); return drawn(); });
+      views.forEach(({ x, y }, at) => {
+        const missing = [...known].filter(([key, box]) => box.left + x < SIZE.width && box.right + x > 0 && box.top + y < SIZE.height && box.bottom + y > 0 && !seen[at]!.has(key));
+        expect(missing.map(([key]) => key), `at ${x}, ${y}`).toEqual([]);
+      });
+      expect(known.size).toBeGreaterThan(8);
+    });
+
+    it("of a permission, or of the work, go across it too, whole and with their curve", () => {
+      for (const look of ["links", "activity"] as const) {
+        draw({ look, work: props.view.links.map(({ from, to }) => ({ from, to })) });
+        const selector = look === "links" ? "[data-studio-link]" : "[data-studio-work]";
+        let seen = 0;
+        for (let y = 4000; y > -9000 && !seen; y -= 450) {
+          for (const x of [1600, 700, -300]) { flushSync(() => camera.set({ x, y, scale: 1 })); seen += crossing(selector).length; }
+        }
+        expect(seen, look).toBeGreaterThan(0);
+      }
+    });
+
+    it("of a permission or of the work are only as long as what is near, and their dashes stay where they were", () => {
+      draw({ look: "activity", work: props.view.links.map(({ from, to }) => ({ from, to })) });
+      const drawn = () => [...container.querySelectorAll<SVGElement>("[data-studio-work], [data-studio-link]")];
+      const long = new Set<string>();
+      for (let y = 1000; y > -9000; y -= 450) {
+        flushSync(() => camera.set({ x: 700, y, scale: 1 }));
+        for (const path of drawn()) {
+          const heights = path.getAttribute("d")!.match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number).filter((_, at) => at % 2 === 1);
+          expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(900 + 8 * 390);
+          const offset = path.getAttribute("stroke-dashoffset"), from = path.style.getPropertyValue("--link-flow-from");
+          // What runs starts from there as well.
+          expect(from).toBe((path.getAttribute("class") ?? "").includes("animate-link-flow") ? `${offset}px` : "");
+          if (Number(offset)) long.add(offset!);
+        }
+      }
+      expect(long.size).toBeGreaterThan(1);
+    });
+
+    it("are not drawn again while the map moves inside what is near", () => {
+      flushSync(() => camera.set({ x: 690, y: 440, scale: 1 }));
+      const before = [...container.querySelectorAll("[data-studio-world] > svg > path")].map((path) => path.getAttribute("d"));
+      const mark = renderMark();
+      flushSync(() => camera.set({ x: 670, y: 420, scale: 1.02 }));
+      expect(renderedSince(mark).filter(({ component }) => component === "StudioLines")).toEqual([]);
+      expect(strokes()).toEqual(before);
+    });
   });
 
   it("never draws more than the ceiling, and shows less of each instead", () => {

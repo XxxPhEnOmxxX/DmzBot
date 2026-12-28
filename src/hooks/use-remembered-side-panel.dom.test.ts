@@ -162,3 +162,15 @@ it("starts with panels closed when storage is blocked", async () => {
   expect(panel()).toBe("computer");
   vi.restoreAllMocks();
 });
+
+it("leaves the remembered panel closed for a conversation opened from the Studio's map, and remembers it", async () => {
+  await start();
+  await run({ type: "toggleComputer" });
+  await run({ type: "showStudio" });
+  await run({ type: "showChat" });
+  expect(panel()).toBeNull();
+  expect(localStorage.getItem(SIDE_PANEL_OPEN_KEY)).toBe("computer");
+  await run({ type: "showRoutines" });
+  await run({ type: "leavePage" });
+  expect(panel()).toBe("computer");
+});

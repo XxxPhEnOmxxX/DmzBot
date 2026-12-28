@@ -62,29 +62,6 @@ function NavRow({
   );
 }
 
-export function SidebarAppsButton() {
-  const pluginsOpen = useStoreSelector((state) => state.pluginsOpen);
-  const dispatch = useStoreDispatch();
-  const label = t("sidebar.nav.apps");
-  return (
-    <button
-      type="button"
-      data-tour="nav-apps"
-      data-sidebar-nav="apps"
-      onClick={() => dispatch({ type: "togglePlugins", open: true })}
-      aria-label={label}
-      title={label}
-      aria-pressed={pluginsOpen}
-      className={cn(
-        "flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors",
-        pluginsOpen ? "bg-raised text-accent" : "text-ink-secondary hover:bg-raised/50 hover:text-ink",
-      )}
-    >
-      <Puzzle size={16} />
-    </button>
-  );
-}
-
 /** An unseen failed run of an automation the Automations page lists (the same list, so opening it clears the dot), or an app trigger in trouble. */
 export function useAutomationsNeedYou(): boolean {
   const { routines, webhooks, routineRuns, bots } = useStoreSelector((state) => ({ routines: state.routines, webhooks: state.webhooks, routineRuns: state.routineRuns, bots: state.bots }), sameFields);
@@ -93,14 +70,6 @@ export function useAutomationsNeedYou(): boolean {
     routines, webhooks, appTriggers: appTriggers.triggers, runs: routineRuns, bots,
   })), [routines, webhooks, appTriggers.triggers, routineRuns, bots]);
   return unseenProblem || appTriggers.triggers.some((trigger) => trigger.enabled && trigger.problem);
-}
-
-export function SidebarBottomButtons() {
-  return (
-    <div data-sidebar-bottom-buttons="" className="flex shrink-0 items-center gap-0.5">
-      <SidebarAppsButton />
-    </div>
-  );
 }
 
 export function SidebarFooterNav({
@@ -155,12 +124,12 @@ export function SidebarFooterNav({
       {(advanced || iconsOnly) && (
         <NavRow
           id="team-map"
-          label={t("sidebar.nav.teamMap")}
+          label={t("studio.rail.studio")}
           tourId="team-tools"
           iconsOnly={iconsOnly || toolbar}
-          active={activeView === "team-map"}
+          active={activeView === "studio"}
           icon={(active) => <UsersRound size={iconSize} className={tone(active)} />}
-          onClick={() => dispatch({ type: "showTeamMap" })}
+          onClick={() => dispatch({ type: "showStudio" })}
         />
       )}
       <NavRow

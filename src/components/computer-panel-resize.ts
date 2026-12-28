@@ -77,7 +77,8 @@ export function useComputerPanelResize({ key = PANEL_WIDTH_KEY, defaultWidth = P
     if (!panel || !row) return;
     let chat: HTMLElement | null = null;
     const read = () => {
-      const current = row.querySelector<HTMLElement>(":scope > main");
+      // The Studio's shell stands in for the chat inside it: its map is hidden while a panel is open.
+      const current = row.querySelector<HTMLElement>(":scope > main, :scope > [data-studio-shell]");
       if (current !== chat) {
         if (chat) resizes.unobserve(chat);
         if (current) resizes.observe(current);
@@ -88,7 +89,7 @@ export function useComputerPanelResize({ key = PANEL_WIDTH_KEY, defaultWidth = P
     };
     const resizes = new ResizeObserver(read);
     resizes.observe(panel);
-    // A view change swaps the chat <main> beside the panel for a new element.
+    // A view change swaps what is beside the panel for a new element.
     const swaps = new MutationObserver(read);
     swaps.observe(row, { childList: true });
     read();

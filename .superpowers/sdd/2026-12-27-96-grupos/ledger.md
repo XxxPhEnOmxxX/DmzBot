@@ -6,7 +6,8 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md
 | --- | --- |
 | P1 | feito nesta branch; **a primeira prova passou** |
 | P2 | feito nesta branch |
-| P3 e P4 | esperam o P8 da 84 na `main` |
+| P3 | feito nesta branch, sem ligação ao produto |
+| P4 | a seguir |
 | P8, P9 e P11 | esperam U1 |
 
 ## Resultado do P1
@@ -31,3 +32,16 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md
 - Ruling (P2): os testes de grupo da bateria são pulados, e ditos como pulados, em conexão cuja montagem não traz `groups`. A do Telegram só passa a ser coberta quando a montagem dela os trouxer (P12).
 - Corrigido: `server/identity/messengers.test.ts`, “is recorded once…”, procurava `5511` também em hashes e ids sorteados. Agora procura nos detalhes, sem os ids. Vinte rodadas seguidas sem falha.
 - `messengers.db`: a versão 4 é do P8 da 84; a 5 fica para o P4 desta, combinado com a exec-84a.
+
+## P3
+
+- Provas: 34 proteções retiradas uma a uma; 33 pegas. A que sobrou, listar as ferramentas de uma conexão para quem não pode decidir, ganhou teste, que falha sem ela.
+- Ruling: nada é ligado no servidor antes do P5 (`judgeWith`, família de operações, leitor, avisos). O P5 e o P6 trazem a lista de conexões do bot, que o P6 inventaria.
+- Ruling: quem não vê o canal recebe 404 em tudo, inclusive a pessoa vinculada comum; o plano dizia 403 para ela e 404 para canal que não se vê. O responsável do setor, que vê, recebe 403.
+- Ruling: o responsável do setor que cadastrou o canal não recebe avisos de grupo, porque não os resolve; vão a quem administra canais.
+- Ruling: a perda de permissão é gravada na leitura do estado pela entrada, e não na leitura da tela, que só a mostra. Quem perde e recupera a permissão sem nenhuma mensagem no meio não é parado.
+- Ruling: a lista de leituras gravada é a mesma da prévia; se mudou, a tela pede o sim de novo.
+- Ruling: desligar e religar o canal avança `readsSince`. Queda do serviço, sem desligar, não avança.
+- Ruling: “tirar o bot” veio para o P3, junto de “recusar”: os dois saem pela mesma chamada. Ao P7 ficam `left` do serviço, turno em andamento, fila e `moved`.
+- Risco para o P7: `back` põe em pendente também um grupo ativo, porque a saída pode não ter sido avisada. Entrega repetida do mesmo “entrou” desligaria o grupo: o P7 precisa descartá-la antes.
+- Risco para o P5: o aviso de pendentes sai no primeiro do dia, com a contagem daquela hora. Os que chegam depois no mesmo dia só são contados no aviso de outro dia, quando chegar mais um.

@@ -12,32 +12,32 @@ import { useStoreDispatch } from "@/state/store-select";
 const FIRST_READ_MS = 5_000;
 const READ_EVERY_MS = 30 * 60_000;
 
-/** One quiet line where the sidebar's foot already says how this place is doing: never a card, a pop-up or a sound. Amber at
+/** One quiet line, or the icon alone in the rail, where the foot already says how this place is doing: never a card, a pop-up or a sound. Amber at
  * both lines (90% and over in medium weight): the avatar's red dot sits right under it, and two reds would stack. Settings →
  * Storage keeps red for 90% and over. */
-export function StorageNoticeLine({ band, percent, onOpen, className }: { band: "near" | "full"; percent: number; onOpen: () => void; className?: string }) {
+export function StorageNoticeLine({ band, percent, onOpen, className, iconOnly = false }: { band: "near" | "full"; percent: number; onOpen: () => void; className?: string; iconOnly?: boolean }) {
   const words = t("storageNotice.line", { percent: String(percent) });
   return (
     <div role="status" data-storage-notice={band} className={cn("flex min-w-0", className)}>
-      <button type="button" onClick={onOpen} title={t("storageNotice.open")}
+      <button type="button" onClick={onOpen} title={iconOnly ? words : t("storageNotice.open")}
         className={cn("flex min-w-0 items-center gap-1.5 rounded-md text-start text-[12px] leading-4 focus-visible:outline-2 focus-visible:outline-focus",
-          "text-warning hover:underline", band === "full" && "font-medium")}>
-        <HardDrive size={13} aria-hidden="true" className="shrink-0" />
-        <span className="truncate">{words}</span>
+          "text-warning hover:underline", band === "full" && "font-medium", iconOnly && "size-9 justify-center rounded-full hover:bg-ink/[0.06]")}>
+        <HardDrive size={iconOnly ? 16 : 13} aria-hidden="true" className="shrink-0" />
+        <span className={iconOnly ? "sr-only" : "truncate"}>{words}</span>
       </button>
     </div>
   );
 }
 
-function Shown({ scope, band, percent, className }: { scope: string; band: "near" | "full"; percent: number; className?: string }) {
+function Shown({ scope, band, percent, ...look }: { scope: string; band: "near" | "full"; percent: number; className?: string; iconOnly?: boolean }) {
   const dispatch = useStoreDispatch();
   useEffect(() => { markStorageNoticeShown(scope, band); }, [scope, band]);
-  return <StorageNoticeLine band={band} percent={percent} className={className} onOpen={() => dispatch({ type: "toggleAppSettings", open: true, section: "storage" })} />;
+  return <StorageNoticeLine band={band} percent={percent} {...look} onOpen={() => dispatch({ type: "toggleAppSettings", open: true, section: "storage" })} />;
 }
 
 /** At 80% and again at 90% full, once per crossing: shown for one launch (or until Settings → Storage is opened), and back only
  * after usage falls well under the line and crosses it again. Only an owner or admin reads the report. */
-export function StorageNotice({ className }: { className?: string }) {
+export function StorageNotice({ className, iconOnly }: { className?: string; iconOnly?: boolean }) {
   const admin = useCan("server.manage") === true;
   const read = useStorageReport({ enabled: admin, delayMs: FIRST_READ_MS, everyMs: READ_EVERY_MS, background: true });
   const answer = read.status === "ready" ? read.answer : null;
@@ -53,5 +53,5 @@ export function StorageNotice({ className }: { className?: string }) {
   const kept = scope === null ? null : storageNoticeShownThisLaunch(scope);
   const band = fresh ?? (percent !== null && kept !== null && kept !== "ok" && storageBand(percent) === kept ? kept : null);
   if (!band || percent === null || scope === null) return null;
-  return <Shown scope={scope} band={band} percent={percent} className={className} />;
+  return <Shown scope={scope} band={band} percent={percent} className={className} iconOnly={iconOnly} />;
 }
