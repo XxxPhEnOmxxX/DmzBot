@@ -258,6 +258,22 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 - Ruling: se depois da resposta já existe algo do bot ou um aviso sobre o trabalho dele na fila de saída, ela não é retomada. Custo se errado: silêncio num caso raro, em vez de resposta trocada.
 - Aberto: turno que falhou, com o servidor morto antes do aviso de falha: o aviso não é retomado. O mesmo vale para a nota de voz feita depois da resposta, para resposta só com arquivos e para grupos.
 
+## P16, medida de carga (2026-12-28)
+
+`scripts/messenger-load.mjs`, motor falso com turno de 3 s, VM de desenvolvimento com carga entre 41 e 45. Uma rodada de cada; vale a ordem de grandeza.
+
+| Contatos | Porta | Cadência | Respondidos | Repetidas | Resposta: primeira, metade, última | Maior silêncio do servidor | Pico de memória | Processos |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 20 | desligada | antes | 20 | 0 | 23 a 25 s | 10,9 s | não anotado | não anotado |
+| 20 | desligada | depois | 20 | 0 | 15, 22 e 33 s | 2,1 s | 1.309 MB | 18 |
+| 50 | ligada | antes | 50 | 0 | 65, 86 e 118 s | não medido | 1.826 MB | 29 |
+| 50 | ligada | depois | 50 | 0 | 15, 64 e 104 s | 3,2 s | 1.017 MB | 13 |
+| 50 | desligada | antes | 50 | 0 | 51 a 55 s | não medido | 3.820 MB | 54 |
+
+- Ruling: a cadência deixa duas voltas do laço de eventos entre uma conversa e a seguinte. Sem a porta, a última resposta demora mais (33 s contra 25 s), e o servidor atende o resto nesse tempo. Custo se errado: segundos a mais numa rajada.
+- Aberto (Chefe): 200 contatos, com e sem a porta, esperam memória livre na VM.
+- Aberto (Chefe): parte do custo de começar um turno é `externalPerson`, em `server/host/external-agents.ts`, que relê o arquivo dos agentes de fora a cada vez. Não mexi: o agente de fora está fora do alcance desta mudança.
+
 ## P11 — transferência e ferramenta `messenger` (exec-82a, 2026-12-28)
 
 - Ruling (Chefe): trabalho repassado continua; o texto final do bot antigo vai ao dono atual como informação. Pessoa vinculada lê o resultado na conversa dela com o bot antigo.
