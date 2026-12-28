@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { closeBrowserSession } from "../../server/browser-engine.ts";
 import { launchVerificationServer, runControlDmz } from "../control-dmz.ts";
 import { agentBrowser, ensureUiBrowser, sessionEnv } from "./control-dmz-ui.ts";
-import { mountPreview } from "./preview-fixture.ts";
+import { mountPreview, onChat } from "./preview-fixture.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
 
 const enabled = process.env.DMZ_UI_E2E === "1";
@@ -26,7 +26,7 @@ const enabled = process.env.DMZ_UI_E2E === "1";
     }, { timeout: 15_000 }).toEqual(expect.objectContaining({ state: "available", authenticated: true }));
     const bot = (await cli("new-bot", "--name", "Cline specialist")).bot;
     preview = await mountPreview(fixture, { entry: "/scripts/testing/threads-preview.tsx", route: "/__cline.html", title: "Cline verification", logLevel: "warn" });
-    await browser("open", preview.previewUrl);
+    await browser("open", onChat(preview.previewUrl, bot.id));
     for (const advanced of [false, true]) {
       await evaluate(`localStorage.setItem('dmz-advanced-mode', '${advanced ? "1" : "0"}'); location.reload(); true`);
       await expect.poll(() => evaluate("document.querySelector('textarea[aria-label=\"Message Cline specialist\"]') !== null"), { timeout: 15_000 }).toBe(true);

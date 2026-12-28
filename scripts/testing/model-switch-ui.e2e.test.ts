@@ -7,7 +7,7 @@ import { closeBrowserSession } from "../../server/browser-engine.ts";
 import { devProxy } from "../dev-proxy.ts";
 import { FIXTURE_PUBLIC_URL } from "../../server/testing/fixture-fetch.ts";
 import { agentBrowser, ensureUiBrowser, sessionEnv } from "./control-dmz-ui.ts";
-import { fixtureApi, mountPreview, type MountedPreview } from "./preview-fixture.ts";
+import { fixtureApi, mountPreview, onChat, type MountedPreview } from "./preview-fixture.ts";
 
 const enabled = process.env.DMZ_UI_E2E === "1";
 if (!enabled) console.log("skipping model switch UI: set DMZ_UI_E2E=1 for isolated browser qualification");
@@ -41,13 +41,10 @@ const SIZES: Array<[number, number]> = [[1280, 800], [1000, 600], [800, 480], [3
     close = async () => { await closeBrowserSession(tools.binary, env); };
     const evaluate = async (js: string) => (await run("eval", js)).result as any;
 
-    // A cold Vite compiles the app on its first request, longer than agent-browser waits for a page to load: ask for the
-    // page and its entry here, with a patient timeout, so the first open below meets a warm server.
-    for (const path of ["", "/scripts/testing/threads-preview.tsx"]) await fetch(new URL(path, preview.previewUrl), { signal: AbortSignal.timeout(240_000) }).catch(() => undefined);
     await run("set", "viewport", "1280", "800");
-    await run("open", preview.previewUrl);
+    await run("open", onChat(preview.previewUrl, bot.id));
     await evaluate(`localStorage.setItem('dmz-advanced-mode', '1'); true`);
-    await run("open", preview.previewUrl);
+    await run("open", onChat(preview.previewUrl, bot.id));
     await expect.poll(() => evaluate(`document.body.innerText.includes(${JSON.stringify(BOT)})`), { timeout: 120_000 }).toBe(true);
     await expect.poll(() => evaluate("Boolean(document.querySelector('[data-tour=model]'))"), { timeout: 60_000 }).toBe(true);
     const frames = "new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))";
