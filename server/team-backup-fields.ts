@@ -1,9 +1,14 @@
-// What a team backup does with each field of a bot. Security invariant: a restored bot never starts with more than the
+// What a file does with each field of a bot: a team backup, and a package or template, which carries the same limits. Security invariant: a restored bot never starts with more than the
 // original had. What narrows a bot travels; what cannot travel starts at its most closed; what was given to it is given again.
+import { isDeepStrictEqual } from "node:util";
+
 import { approvalModeFor, threadApproval, type ApprovalFields, type ApprovalMode } from "../shared/approval-mode.ts";
+import type { PackageAgent } from "../shared/package-format.ts";
 import type { BackupBot, BackupLevel } from "../shared/team-backup.ts";
+import type { ToolScope } from "../shared/tool-scope.ts";
 import { readDestinationList } from "./agent-network/destination-list.ts";
 import { helperModelAllowed } from "../shared/wire.ts";
+import { NOWHERE } from "./stored-limits.ts";
 import type { BotRecord, RETIRED_FIELDS } from "./store.ts";
 
 /** - `carried`: as it is;
@@ -73,7 +78,7 @@ export const restoredLevel = (level: BackupLevel): Pick<BotRecord, "approvalMode
   level === "full" ? { autoApprove: false } : { approvalMode: level, autoApprove: level === "auto" };
 
 /** What a restored bot's record takes before its first save. */
-export function restoredLimits(source: BackupBot): Partial<BotRecord> {
+export function restoredLimits(source: Limits & { name: string }): Partial<BotRecord> {
   const network = source.networkAllow && readDestinationList(source.networkAllow);
   if (source.networkAllow && !(network && "list" in network)) throw new Error(`Invalid backup: “${source.name}” names a network destination that cannot be read, so its copy could reach more than the original.`);
   return {
@@ -89,4 +94,47 @@ export function restoredLimits(source: BackupBot): Partial<BotRecord> {
     ...(source.helperModel === false ? { helperModel: false } : {}),
     ...Object.fromEntries(OFF_ONLY.filter((field) => source[field] === false).map((field) => [field, false])),
   };
+}
+
+type Carried = Pick<PackageAgent, "name" | "tools" | "limits">;
+
+/** `bot` as its capability profile leaves it, for a package: its limits but the places it may reach, which name the author's own. */
+export function packageLimits(bot: BotRecord): Pick<PackageAgent, "tools" | "limits"> {
+  const { toolsOff, networkAllow, ...limits } = limitsOf(bot);
+  return { ...(toolsOff?.length ? { tools: { off: toolsOff } } : {}), limits: { ...limits, ...(networkAllow?.length ? { network: "closed" as const } : {}) } };
+}
+
+/** What a package's bot takes before its first save. One that says nothing of limits asks, and nothing it was given travels. */
+export function importedLimits({ name, tools, limits: { network, ...limits } = {} }: Carried): Partial<BotRecord> {
+  return restoredLimits({ name, ...limits, ...(tools?.off.length ? { toolsOff: tools.off } : {}), ...(network ? { networkAllow: [NOWHERE] } : {}) });
+}
+
+function bothScopes(now: ToolScope | undefined, released: ToolScope): ToolScope {
+  const deny = [...new Set([...(now?.deny ?? []), ...(released.deny ?? [])])];
+  const allow = now?.allow && released.allow ? now.allow.filter((tool) => released.allow!.includes(tool)) : now?.allow ?? released.allow;
+  return { ...(allow ? { allow } : {}), ...(deny.length ? { deny } : {}) };
+}
+
+/** What a new release of a package takes away from the bot it brought: each limit the author added since `previous`, on top of
+ * what the person chose. Never what would open it, and never a limit the person lifted that the author did not touch. */
+export function limitsAddedBy(released: Carried, previous: Carried | undefined, bot: BotRecord): Partial<BotRecord> {
+  const now = released.limits ?? {}, was = previous?.limits ?? {}, patch: Partial<BotRecord> = {};
+  const changed = (field: keyof typeof now) => now[field] !== undefined && !isDeepStrictEqual(now[field], was[field]);
+  const off = (released.tools?.off ?? []).filter((group) => !previous?.tools?.off.includes(group) && (!bot.toolsOff?.includes(group) || bot.toolsOn?.includes(group)));
+  if (off.length) {
+    patch.toolsOff = [...new Set([...(bot.toolsOff ?? []), ...off])];
+    if (bot.toolsOn) patch.toolsOn = bot.toolsOn.filter((group) => !(off as string[]).includes(group));
+  }
+  if (now.approvalMode && now.approvalMode !== "full" && RANK[now.approvalMode] < RANK[was.approvalMode ?? "full"] && RANK[now.approvalMode] < RANK[levelOf(bot)]) {
+    Object.assign(patch, restoredLevel(now.approvalMode));
+  }
+  if (changed("toolScope")) {
+    const scope = bothScopes(bot.toolScope, now.toolScope!);
+    if (!isDeepStrictEqual(scope, bot.toolScope)) patch.toolScope = scope;
+  }
+  if (changed("outbound") && bot.outbound?.policy !== "ask") patch.outbound = { policy: "ask" };
+  if (changed("network") && !bot.networkAllow?.length) patch.networkAllow = [NOWHERE];
+  if (changed("browserProfile") && bot.browserProfile !== "guest") patch.browserProfile = "guest";
+  for (const field of ["helperModel", ...OFF_ONLY] as const) if (now[field] === false && changed(field) && bot[field] !== false) patch[field] = false;
+  return patch;
 }
