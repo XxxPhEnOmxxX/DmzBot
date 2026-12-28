@@ -9160,6 +9160,7 @@
   "server.messengers.refused.start": "Para dizer quem pode fazer o bot iniciar conversas, permita antes que ele as inicie e dê um limite de 1 a 1.000 por dia.",
   "server.messengers.refused.off": "O canal não está conectado. Conecte-o e tente de novo.",
   "server.messengers.refused.person": "Não há uma pessoa ativa assim que este canal atenda.",
+  "server.messengers.refused.passing": "O serviço de mensagens ainda não informou quem é este contato. Por enquanto, não dá para vincular.",
   "server.messengers.refused.taken": "Esta conta de mensageiro já está vinculada a outra pessoa.",
   "server.messengers.refused.limit": "Tentativas demais. Espere dez minutos e tente de novo.",
   "server.messengers.refused.email": "Esta pessoa ainda não confirmou o e-mail. Peça que ela mesma vincule a conta, ou envie um convite.",

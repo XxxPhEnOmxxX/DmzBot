@@ -18,7 +18,7 @@ const SECRETS = "message-secret", SECRET_KEPT_MS = 30 * 86_400_000;
 /** How long WhatsApp is waited for when asked who has a phone. */
 const FIND_MS = 10_000;
 
-export interface Opened { conversation: string; id: string; value: Buffer; phone?: boolean }
+export interface Opened { conversation: string; id: string; at: number; value: Buffer; phone?: boolean }
 /** `parts`: of the session, to keep along with them. */
 export interface Described { opened: Opened[]; parts?: SignalDataSet }
 
@@ -43,6 +43,8 @@ export function createAsker(post: (message: LineAsks) => void, over: (why: LineO
 }
 export type Ask = ReturnType<typeof createAsker>["ask"];
 
+/** When the message it is of was written; now, when it does not say. */
+const secretAt = (value: unknown): number => Number((value as SignalDataTypeMap["message-secret"] | null)?.timestampS) * 1000 || Date.now();
 const packed = (value: unknown): Buffer => Buffer.from(JSON.stringify(value, BufferJSON.replacer));
 const unpacked = (value: Uint8Array): unknown => JSON.parse(Buffer.from(value).toString(), BufferJSON.reviver);
 
@@ -51,9 +53,9 @@ export async function openSession(ask: Ask): Promise<{ creds: AuthenticationCred
   const kept = (await read([CREDS])).get(CREDS);
   const creds = kept ? unpacked(kept) as AuthenticationCreds : initAuthCreds();
   /** A secret goes with its conversation, and in time. Its name begins with the address of the chat. */
-  const secretOf = (id: string): { until: number; conversation?: string } => {
+  const secretOf = (id: string, at: number): { until: number; of?: { conversation: string; at: number } } => {
     const conversation = conversationOf(jidDecode(creds.me?.lid)?.user ?? "", id.split("_")[0]!.replace(/%([0-9a-f]{2})/g, (_all, code: string) => String.fromCharCode(Number.parseInt(code, 16))));
-    return { until: Date.now() + SECRET_KEPT_MS, ...(conversation === null ? {} : { conversation }) };
+    return { until: Date.now() + SECRET_KEPT_MS, ...(conversation === null ? {} : { of: { conversation, at } }) };
   };
   return {
     creds,
@@ -69,7 +71,7 @@ export async function openSession(ask: Ask): Promise<{ creds: AuthenticationCred
       },
       async set(data) {
         const { [OPENED]: entries, ...parts } = data as SignalDataSet & { [OPENED]?: { all: Opened[] } };
-        const all = Object.entries(parts).flatMap(([type, bucket]) => Object.entries(bucket ?? {}).map(([id, value]) => ({ name: `${type}/${id}`, value: value as unknown, ...(type === SECRETS ? secretOf(id) : {}) })));
+        const all = Object.entries(parts).flatMap(([type, bucket]) => Object.entries(bucket ?? {}).map(([id, value]) => ({ name: `${type}/${id}`, value: value as unknown, ...(type === SECRETS ? secretOf(id, secretAt(value)) : {}) })));
         await ask({
           ask: "commit", write: all.filter(({ value }) => value != null).map(({ value, ...one }) => ({ ...one, value: packed(value) })), remove: all.filter(({ value }) => value == null).map(({ name }) => name),
           ...(entries ? { opened: entries.all } : {}),
