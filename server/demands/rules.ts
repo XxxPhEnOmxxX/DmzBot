@@ -30,6 +30,9 @@ function waitOnPerson(d: Demand): DemandPatch {
   return person === null ? { status: "waiting", owes: "outside" } : { status: "waiting", owes: "person", person };
 }
 
+/** Counts the question that just left. */
+const askedNow = (d: Demand, now: number): DemandPatch => ({ asked: d.asked + 1, askedAt: now });
+
 /** Why it waits, once a failure no longer is the reason. */
 function waitReason(d: Demand): Demand["reason"] {
   if (d.status !== "waiting") return null;
@@ -51,17 +54,17 @@ export function afterTurn(d: Demand, end: TurnEnd, now: number): DemandPatch {
       return d.reason === "failure" ? STALLED_BY_FAILURE : { ...need, reason: "failure", nextCheckAt };
     case "refused": {
       const person = answersFor(d);
-      return person === null ? STALLED_BY_FAILURE : { ...need, status: "authorization", owes: "person", person, reason: null, nextCheckAt };
+      return person === null ? STALLED_BY_FAILURE : { ...need, status: "authorization", owes: "person", person, reason: null, ...askedNow(d, now), nextCheckAt };
     }
     case "asked":
-      return { ...need, ...waitOnPerson(d), reason: "question", asked: d.asked + 1, askedAt: now, nextCheckAt };
+      return { ...need, ...waitOnPerson(d), reason: "question", ...askedNow(d, now), nextCheckAt };
     case "handed-on":
       return { ...need, status: "waiting", owes: "bot", reason: "depends", nextCheckAt };
     case "answered":
       if (declared) {
         const step: DemandPatch = declared.owes === "bot" ? { status: "active", owes: "bot" }
           : declared.owes === "person" ? waitOnPerson(d) : { status: "waiting", owes: "outside" };
-        return { ...need, ...step, reason: null, nextCheckAt };
+        return { ...need, ...step, ...(step.owes === "person" ? { reason: "question", ...askedNow(d, now) } : { reason: null }), nextCheckAt };
       }
       if (d.status !== "active") return { reason: d.reason === "failure" ? waitReason(d) : d.reason, nextCheckAt };
       return end.pending ? { reason: null, nextCheckAt } : { status: "done", reason: null, nextCheckAt: null };
@@ -69,11 +72,13 @@ export function afterTurn(d: Demand, end: TurnEnd, now: number): DemandPatch {
 }
 
 /** The same, for a turn the server woke the bot for: one that leaves the demand as it was counts, and the third in a row
- * stalls it. A failure is counted by its own rule. */
+ * stalls it. With a step the person owes, such a turn asked again, and follow-up.ts says when to stop. A failure is counted
+ * by its own rule. */
 export function afterWake(d: Demand, end: TurnEnd, now: number): DemandPatch {
   const patch = afterTurn(d, end, now);
   if (Object.keys(patch).length === 0 || end.kind === "failed") return patch;
   if (end.kind !== "answered" || end.declared || (patch.status ?? d.status) !== d.status) return { ...patch, idleWakes: 0 };
+  if (d.owes === "person") return { ...patch, idleWakes: 0, ...askedNow(d, now) };
   return d.idleWakes >= WAKE_LIMIT ? { status: "stalled", reason: "limit", nextCheckAt: null } : patch;
 }
 

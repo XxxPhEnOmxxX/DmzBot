@@ -27,6 +27,12 @@ export interface RootLine { origin: LineOrigin; id: string | null }
  * Security: `unconfirmed` stays once the automation is confirmed: the words this run was given were not. */
 export interface DemandRun { id: string; thread?: string; unconfirmed?: true }
 
+/** Why a bot could not go on alone. */
+export type DemandCause = DemandReason | "authorization";
+/** What the resource bot of a group was given because `bot` could not go on. `by`: the automation, when one began it; what
+ * fails there again for the same reason only adds to `count`. */
+export interface DemandRaised { bot: string; cause: DemandCause; count: number; by?: string }
+
 export const DEMAND_LIMITS = { title: 120, need: 400, quote: 400, evidence: 200, label: 40 } as const;
 
 export interface Demand {
@@ -45,6 +51,8 @@ export interface Demand {
   rootLine?: RootLine | null;
   /** Absent when no automation began it. */
   run?: DemandRun;
+  /** Absent in every demand that did not come up from another bot. */
+  raised?: DemandRaised;
   owes: DemandOwer;
   /** The person who answers for it: always set while a person owes the next step. */
   person: string | null;

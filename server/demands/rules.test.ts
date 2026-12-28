@@ -66,6 +66,12 @@ describe("the end of a turn", () => {
       .toMatchObject({ status: "waiting", owes: "person", reason: "question", need: "the size", nextCheckAt: NOW + HOUR });
   });
 
+  it("counts as a question what the bot says the person owes, and a yes that is waited for", () => {
+    expect(ended(demand(), { kind: "answered", declared: { owes: "person" } })).toMatchObject({ reason: "question", asked: 1, askedAt: NOW });
+    expect(ended(demand(), { kind: "refused" })).toMatchObject({ asked: 1, askedAt: NOW });
+    expect(ended(demand(), { kind: "answered", declared: { owes: "outside" } })).toMatchObject({ reason: null, asked: 0 });
+  });
+
   it("takes a declared date that already passed as no date, and cuts what is too long", () => {
     const next = ended(demand(), { kind: "answered", declared: { owes: "bot", need: "x".repeat(DEMAND_LIMITS.need + 50), checkAt: NOW } });
     expect(next.nextCheckAt).toBe(NOW + DAY);

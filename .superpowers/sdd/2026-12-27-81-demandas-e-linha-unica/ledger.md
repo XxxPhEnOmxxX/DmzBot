@@ -164,3 +164,20 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **O relógio** não junta num turno execuções que têm conversa própria.
 - **Turno cortado por reinício** (achado da exec-82a no P3): a execução recomeçada vinha com outro texto e abria uma segunda demanda; a primeira e a sessão ficavam abertas. Acontecia no canal e na rotina. Agora continua a da mesma execução; provado em `demands-restart.e2e.test.ts`, vermelho na `main` pura.
 - **Instabilidade anterior ao P9:** `event-channel-wake.e2e.test.ts:368` falhou 1 vez em 3 na `main` pura e 1 em 3 aqui. A conversa do assunto encerra 1 s depois da demanda, e o teste posta o aviso seguinte nessa janela.
+
+### P8 (exec-81b, 2026-12-28)
+
+- **O que conta como pergunta:** o fim do turno que deixou a pessoa devendo o passo, e o do turno despertado que não mudou isso. A do cartão, a do “aguardando autorização” e a que o bot declara contam como primeira. Turno que falhou não conta.
+- **Data dita pelo bot só adia.** Vale a mais tarde entre ela e o espaço da U4: um bot não encurta os espaços ao declarar uma data.
+- **Qualquer palavra da pessoa na conversa** zera também a contagem das outras perguntas dela ali. Elas continuam esperando, com a próxima um dia depois.
+- **Um destino, uma pergunta (I8):** vale onde a última mensagem da pessoa chegou pelo mensageiro, lido da conversa. Não usa `replyRoute`, como o plano dizia: a 84 não registrou rota nenhuma ali, e a leitura daria sempre a web. A da frente é a perguntada por último; as outras esperam a data dela, sem contar.
+- **Pedido de parar:** quem barra é o portão da 97 (`answering`, P1 dela), na hora de sair. A pergunta barrada conta, aparece na web e, no fim das três, a demanda sobe. O P8 só entra depois desse P1: sem ele, `demands-follow-up.e2e.test.ts` falha, porque a cobrança chega a quem pediu para parar.
+- **`Demand.raised`** (opcional, no json, sem versão nova do banco): bot de origem, motivo, contagem e a automação. Só a filha o tem.
+- **A original guarda o seu estado** (parada, em falha ou aguardando autorização) e espera pela ligação `depends`. Não vira “esperando”: o motivo dela é o que decide a tentativa seguinte e o que o quadro mostra.
+- **Aguardando autorização** sobe e continua perguntando a quem pode dar o sim. A resposta do bot de recurso só acorda o bot com a informação; o estado não muda (U2).
+- **Uma filha aberta por original**, e uma por automação, motivo e bot de recurso. Filha parada também recebe a ocorrência nova, para uma rotina que falha não recomeçar as perguntas.
+- **A filha se desfaz** quando nenhuma original precisa mais dela, também quando o bot ou a conversa de origem é apagado.
+- **O silêncio do humano** segura o primeiro turno da filha, que já é a pergunta.
+- **A filha não age por ninguém:** origem de fora, sem a autoridade do humano; linha de origem da original, que limita o que os turnos dela mudam. “O que falta” só vai se a guarda da linha deixar; se foi escrito depois de ler conteúdo de fora, a filha desperta marcada. Resposta dada por mensageiro volta com essa marca.
+- **Defeito achado no e2e:** o relógio e a regra liam a hora em momentos diferentes, e a pergunta vencida era adiada em laço (2.772 versões). A hora da rodada agora é passada à regra; teste com relógio que anda enquanto é lido.
+- **Limites até o P11:** o bot de recurso não tem como dizer que resolveu sozinho, então todo primeiro turno da filha vale como pergunta; e a primeira mensagem do humano depois dela vale como resposta, ainda que fale de outra coisa.
