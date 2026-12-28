@@ -7,7 +7,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md
 | P1 | feito nesta branch; **a primeira prova passou** |
 | P2 | feito nesta branch |
 | P3 | feito nesta branch, sem ligação ao produto |
-| P4 | a seguir |
+| P4 | feito, sem quem o use ainda |
 | P8, P9 e P11 | esperam U1 |
 
 ## Resultado do P1
@@ -44,4 +44,12 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md
 - Ruling: desligar e religar o canal avança `readsSince`. Queda do serviço, sem desligar, não avança.
 - Ruling: “tirar o bot” veio para o P3, junto de “recusar”: os dois saem pela mesma chamada. Ao P7 ficam `left` do serviço, turno em andamento, fila e `moved`.
 - Risco para o P7: `back` põe em pendente também um grupo ativo, porque a saída pode não ter sido avisada. Entrega repetida do mesmo “entrou” desligaria o grupo: o P7 precisa descartá-la antes.
-- Risco para o P5: o aviso de pendentes sai no primeiro do dia, com a contagem daquela hora. Os que chegam depois no mesmo dia só são contados no aviso de outro dia, quando chegar mais um.
+- Risco para o P5: o aviso de pendentes sai no primeiro do dia, com a contagem daquela hora. O Chefe recusou assim: os que chegam depois vão no aviso do ciclo seguinte, mesmo que nenhum outro chegue. O P5 resolve com `group_notices`.
+
+## P4
+
+- Ruling: `label` é um número por grupo, que distingue dois membros com o mesmo nome. Do membro só fica o nome selado; nem o id nem o telefone.
+- Ruling: grupo se acha por `group_ids`. Mensagem atrasada pelo id antigo não troca o id nem o nome atuais.
+- Ruling: `group_notices (channel, at, owed)` entra já na versão 5, para o P5 cumprir a decisão do Chefe sem outra versão.
+- Risco para o P10: apagar um contato não alcança a referência da mesma pessoa em grupos; é outra referência, de propósito.
+- `memberOf`, `groupIs` e `groupReads` ainda não têm quem os chame: a entrada passa a usá-los no P5.

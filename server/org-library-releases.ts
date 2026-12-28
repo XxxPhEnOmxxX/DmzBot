@@ -4,6 +4,7 @@
 // and `w`, the part as written here. A part changes only when the publisher changed it (the new release's hash is not
 // `r`) and the person did not (the part as it is now still hashes to `w`); it is then written and stamped `r` = `w` =
 // the new hash. A part the person edited is kept as they left it, and its stamp is left alone, so it stays theirs.
+// A limit the author added is the exception: it is added to what the person chose.
 // Security: an update never raises approval, switches a routine on, or adds a connection or its values.
 import type { PackageAgent, PackageDocument } from "../shared/package-format.ts";
 import type { OrgInstall, OrgLibraryDeps, OrgLibraryEntry } from "./org-library.ts";
@@ -15,6 +16,7 @@ import { profileSnapshot } from "./profile-revision.ts";
 import { recordProfileChange } from "./profile-versions.ts";
 import { routineOf } from "./routine-list.ts";
 import type { BotRecord, GroupRecord } from "./store.ts";
+import { limitsAddedBy } from "./team-backup-fields.ts";
 
 export interface ReleaseContext {
   installs: Record<string, OrgInstall>;
@@ -150,6 +152,9 @@ class InstallUpdate {
         else profile[part] = String(released[part]);
         base[part] = pair(released[part], part === "playbooks" ? playbookValues(playbooks ?? []) : released[part]);
       }
+      // What the author took away since the release the bot is on is taken away here too, whatever the person changed.
+      const narrower = limitsAddedBy(agent, this.previous?.package.agents.find((one) => one.key === agent.key), bot);
+      base.limits = pair(released.limits, released.limits);
       if (this.skills(bot, agent)) base.skills = pair(released.skills, released.skills);
       if (Object.keys(profile).length) {
         const before = profileSnapshot(bot);
@@ -158,7 +163,7 @@ class InstallUpdate {
       }
       const installed = bot.installedPackage && { ...bot.installedPackage, release: this.pkg.release, sha256: this.sha256 };
       // The stamps go last: a part written before a crash and not yet stamped is kept, never written twice.
-      this.deps.store.patchBot(bot.id, { ...(playbooks ? { playbooks } : {}), packageBase: base, ...(installed ? { installedPackage: installed } : {}) });
+      this.deps.store.patchBot(bot.id, { ...narrower, ...(playbooks ? { playbooks } : {}), packageBase: base, ...(installed ? { installedPackage: installed } : {}) });
     }
   }
 

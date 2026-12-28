@@ -64,7 +64,7 @@ describe("a group nobody let the bot into", () => {
     const first = await box.writes({ text });
     await box.writes({ is: "edit", of: first, text } as object);
     await box.writes({ is: "delete", of: first } as object);
-    expect(box.rows()).toEqual({ conversations: 1 });
+    expect(box.rows()).toEqual({ conversations: 1, group_ids: 1 });
     expect(box.store.db.prepare("SELECT kind, contact, pending FROM conversations").all()).toEqual([{ kind: "group", contact: null, pending: 1 }]);
     const row = box.store.db.prepare("SELECT id, sealed FROM conversations").get()!;
     expect(JSON.parse(box.store.open("conversation", String(row.id), row.sealed as Uint8Array)!.toString("utf8"))).toEqual({ id: GROUP.id, name: GROUP.name });
@@ -112,7 +112,7 @@ describe("a group the bot is in", () => {
     const box = await fixture(() => active("called"));
     await box.writes({ text: "the planted line" });
     await box.writes({ text: "the planted line", forwarded: true, mentioned: true });
-    expect(box.rows()).toEqual({ conversations: 1 });
+    expect(box.rows()).toEqual({ conversations: 1, group_ids: 1 });
     await box.writes({ text: "@bot what time", mentioned: true });
     expect(box.kept()).toMatchObject([{ text: "@bot what time", from: { id: EVE.id, name: EVE.name } }]);
     expect(JSON.stringify(box.kept())).not.toContain(EVE.phone);
@@ -137,7 +137,7 @@ describe("a group the bot is in", () => {
     await box.writes({ text: "two", media: [{ ref: "secret-ref", kind: "image", name: "wall.jpg" }] } as object);
     expect(box.kept()).toMatchObject([{ text: "one" }, { text: "two", media: [{ kind: "image", name: "wall.jpg" }] }]);
     expect(JSON.stringify(box.kept())).not.toContain("secret-ref");
-    expect(box.rows()).toEqual({ conversations: 1, inbox: 2 });
+    expect(box.rows()).toEqual({ conversations: 1, group_ids: 1, inbox: 2 });
     for (const planted of PLANTED.slice(1)) expect(box.bytes().includes(planted), planted).toBe(false);
   });
 

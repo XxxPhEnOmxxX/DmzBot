@@ -27,6 +27,8 @@ export interface DemandViewDeps {
   group(person: string, unit: string): "manages" | "member" | null;
   /** The group and the living ones below it. */
   below(unit: string): string[];
+  /** The group whose room this conversation is of, when this bot leads it. */
+  leadsHere(bot: string, thread: string): string | null;
   personName(key: string): string;
   /** What of it waits for this person's yes. */
   asks(demand: string, person: string): DemandAsk[];
@@ -45,15 +47,22 @@ export function createDemandView(deps: DemandViewDeps) {
     return deps.sees(person, id) || access.operates({ person }, id) || (bot.unit !== null && deps.group(person, bot.unit) !== null);
   }
 
+  /** Whoever leads a group is told of its work, and that of its bots, in the group's own room. */
+  function ledHere({ self, bot, thread }: DemandAsker, { unit, owner }: Demand): boolean {
+    const led = self === undefined || bot !== undefined || thread === undefined ? null : deps.leadsHere(self, thread);
+    const has = owner === null ? null : deps.bot(owner);
+    return led !== null && (unit === led || (has !== null && has.personal === null && has.unit === led));
+  }
+
   function reading(who: DemandAsker, demand: Demand): "own" | "operator" | "outline" | null {
     const { owner, line, unit } = demand, person = atScreen(who), bot = owner === null ? null : deps.bot(owner);
     if (owner === null || line === null) {
       if (person !== undefined) return askedBy(demand) === person ? "own" : unit !== null && deps.group(person, unit) !== null ? "outline" : null;
-      return who.self !== undefined && who.bot === undefined && unit !== null && deps.bot(who.self)?.unit === unit ? "outline" : null;
+      return who.self !== undefined && who.bot === undefined && unit !== null && (deps.bot(who.self)?.unit === unit || ledHere(who, demand)) ? "outline" : null;
     }
     if (!bot || (person !== undefined && bot.personal !== null && bot.personal !== person)) return null;
     // A room's conversation is of the line of each bot in it, and a turn is of one bot.
-    if (who.self !== undefined && who.self !== owner) return null;
+    if (who.self !== undefined && who.self !== owner) return ledHere(who, demand) ? "outline" : null;
     const as = access.allows(who, line, "read");
     if (as !== null) return as === "operator" ? "operator" : "own";
     return person !== undefined && (knowsBot(person, owner) || (unit !== null && deps.group(person, unit) !== null)) ? "outline" : null;
@@ -99,6 +108,16 @@ export function createDemandView(deps: DemandViewDeps) {
       if (!demand || as === null || (as === "operator" && !access.reachLine(who, demand.line!, "read").ok)) return null;
       const asks = person === undefined ? [] : deps.asks(id, person);
       return { ...(as === "outline" ? outline(who, demand) : detail(who, demand)), ...(asks.length ? { asks } : {}) };
+    },
+    /** Whether they would have it as an operator alone, across lines of work. */
+    crosses: (who: DemandAsker, demand: Demand): boolean => reading(who, demand) === "operator",
+    /** What is open that this turn may know of, the urgent and the earlier due first. Records nothing. */
+    owedIn(who: DemandAsker): { demand: Demand; seen: DemandSeen }[] {
+      const { self, thread } = who;
+      if (self === undefined) return [];
+      const led = thread === undefined || who.bot !== undefined ? null : deps.leadsHere(self, thread), own = { open: true, owner: self } as const;
+      const all = led === null ? demands.list(own) : demands.list({ open: true, among: { units: [led], bots: [self, ...deps.bots().filter(({ id, unit, personal }) => id !== self && personal === null && unit === led).map(({ id }) => id)] } });
+      return all.flatMap((demand) => { const seen = listed(who, demand); return seen ? [{ demand, seen }] : []; });
     },
     /** Null: no such board for them. `closed`: what ended, in place of what is open. */
     boardOf(who: DemandAsker, scope: DemandScope, page: number, closed = false): DemandsPage | null {

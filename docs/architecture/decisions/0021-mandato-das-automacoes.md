@@ -4,6 +4,8 @@
 
 > **Emendada em 2026-12-27** (mudança 2026-12-27-84): o mandato vale para o texto que o autor viu na web. Ver [a emenda](#emenda-de-2026-12-27-texto-que-o-autor-ainda-não-confirmou).
 
+> **Emendada em 2026-12-28** (mudança 2026-12-27-97): automação pode escrever primeiro a gente de fora, com autorização própria, dada antes na web. Ver [a emenda](#emenda-de-2026-12-28-automação-que-escreve-primeiro-a-gente-de-fora).
+
 | Campo | Valor |
 | --- | --- |
 | Estado | accepted |
@@ -223,6 +225,21 @@ Nenhum campo leva conteúdo de conversa, chave ou endereço completo. Quem grava
 4. **Quem tira.** Só o autor, na web: confirmando a versão que leu, salvando uma mudança no que ela faz, ou aprovando o cartão que liga o canal de entrada, que mostra tudo. Se a automação mudou depois de lida, a confirmação é recusada.
 5. **O que não tira.** Ligar e desligar, mudança feita por um bot (mesmo pedida na web), desfazer, assumir a automação e restaurar um backup.
 6. **Continuação.** A continuação que o servidor marca para depois do limite de uso leva a marca quando o turno que parou tinha palavras de um mensageiro.
+
+## Emenda de 2026-12-28: automação que escreve primeiro a gente de fora
+
+**Motivo.** Uma automação roda sem ninguém olhando. Sem uma autorização dada antes, ela só avisaria usuários, e um processo sozinho não conseguiria avisar um cliente ou um paciente.
+
+**Decisão do usuário.** Em 2026-12-28, “Todas recomendações”, relatado pelo Chefe: U2 da [spec](../../contexts/integracoes-e-servicos/specs/2026-12-27-bot-que-escreve-primeiro.md). Ver o [registro](../../changes/decisions/2026-12-28-respostas-dos-canais.md).
+
+1. **Campo novo no mandato, opcional:** a quem, de onde vem o contato, por que ele espera a mensagem e quantas por dia. Ausente, a automação não escreve a gente de fora.
+2. **Quem autoriza** é o responsável pela automação, só na web. Conversa, bot e outra automação não autorizam nem ampliam.
+3. **A fonte.** O servidor só aceita número que apareceu, naquele turno, no resultado da ferramenta ou no campo do evento autorizado. Número escrito pelo modelo, ou lido em outro lugar, é recusado.
+4. **Só recorta.** Continuam valendo a permissão da ligação, a regra de início dela, os limites, o horário e o pedido de parar. Vale sempre o menor.
+5. **Texto não confirmado não inicia.** Com a marca da emenda anterior, a automação não escreve primeiro a gente de fora.
+6. **Repasse a outro bot** não amplia a autorização.
+
+Vale a partir da entrega que a implementa: P12 da 97.
 
 ## Decisões do usuário
 

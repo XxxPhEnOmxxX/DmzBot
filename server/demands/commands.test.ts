@@ -265,3 +265,81 @@ it("says which of these the one who asks may do, as the commands themselves woul
   expect(fx.may({ person: BOB }, fx.get(id))).toEqual([]);
   expect(fx.may({ person: HEAD }, free)).toEqual(["assign", "cancel"]);
 });
+
+describe("what a turn says of its own demand", () => {
+  const HOUR = 3_600_000;
+  const turnOfAna = () => {
+    const fx = boardWorld(), who = { person: ANA, thread: "t-ana", self: "kiwi" };
+    fx.registry.openSession(fx.lines.ana, "t-ana");
+    return { ...fx, who, ...fx.run("t-ana") };
+  };
+
+  it("stands at its end: the date, who owes the step, and what someone set on a board meanwhile", () => {
+    const dated = turnOfAna();
+    ok(dated.runDemand(dated.who, { do: "update", id: dated.demand.id, checkAt: 1_000 + 5 * HOUR }));
+    dated.end();
+    expect(dated.get(dated.demand.id)).toMatchObject({ status: "active", owes: "bot", nextCheckAt: 1_000 + 5 * HOUR });
+
+    const owed = turnOfAna();
+    const left = ok(owed.runDemand(owed.who, { do: "update", id: owed.demand.id, owes: "person", need: "the sizes", checkAt: 1_000 + 7 * HOUR }));
+    owed.end();
+    expect(owed.get(owed.demand.id), "nothing is written over it, so it can still be undone").toEqual(left);
+    expect(left).toMatchObject({ status: "waiting", owes: "person", person: ANA, need: "the sizes", nextCheckAt: 1_000 + 7 * HOUR });
+
+    const web = turnOfAna();
+    ok(web.runDemand({ person: ANA }, { do: "update", id: web.demand.id, checkAt: 1_000 + 9 * HOUR }));
+    web.end();
+    expect(web.get(web.demand.id)).toMatchObject({ status: "active", nextCheckAt: 1_000 + 9 * HOUR });
+  });
+
+  it("closes as ever when only its name was changed", () => {
+    const fx = turnOfAna();
+    ok(fx.runDemand(fx.who, { do: "update", id: fx.demand.id, title: "Shirts" }));
+    fx.end();
+    expect(fx.get(fx.demand.id).status).toBe("done");
+  });
+
+  it("waits for what it depends on, and goes on when that closes", () => {
+    const fx = turnOfAna(), other = fx.add("ana");
+    ok(fx.runDemand(fx.who, { do: "link", id: fx.demand.id, to: other.id, kind: "depends" }));
+    fx.end();
+    expect(fx.get(fx.demand.id)).toMatchObject({ status: "waiting", reason: "depends" });
+    ok(fx.runDemand(fx.who, { do: "close", id: other.id, evidence: "Sent" }));
+    expect(fx.get(fx.demand.id).nextCheckAt).toBe(1_000);
+  });
+
+  it("goes on with an older one of the same line, and what the turn opened leaves no trace on a board", () => {
+    const fx = turnOfAna(), old = fx.add("ana", { status: "waiting", owes: "person" });
+    expect(ok(fx.runDemand(fx.who, { do: "same", id: old.id }))).toMatchObject({ id: old.id, status: "active", owes: "bot" });
+    expect(fx.get(fx.demand.id).status).toBe("done");
+    fx.end();
+    expect(fx.get(old.id).status).toBe("done");
+    expect(fx.life.demands.list({ open: false, shown: true }).map(({ id }) => id)).toEqual([old.id]);
+  });
+
+  it("takes along the parts already handed on", () => {
+    const fx = turnOfAna(), old = fx.add("ana"), part = fx.add("plum");
+    fx.life.demands.link(part.id, fx.demand.id, "part", { kind: "linked", at: 1, by: { kind: "server" } });
+    ok(fx.runDemand(fx.who, { do: "same", id: old.id }));
+    expect(fx.life.demands.linksOf(part.id)).toEqual([{ from: part.id, to: old.id, kind: "part" }]);
+  });
+
+  it("is not the same as one of another line, one that ended, one at work, or a person's when nobody wrote", () => {
+    const fx = turnOfAna(), who = fx.who;
+    expect(fx.runDemand(who, { do: "same", id: fx.add("item").id })).toEqual({ ok: false, refused: "missing" });
+    expect(fx.runDemand(who, { do: "same", id: fx.add("ana", { status: "cancelled", nextCheckAt: null }).id })).toEqual({ ok: false, refused: "closed" });
+    expect(fx.runDemand(who, { do: "same", id: fx.run("t-side").demand.id })).toEqual({ ok: false, refused: "working" });
+    expect(fx.runDemand({ person: ANA }, { do: "same", id: fx.add("ana").id })).toEqual({ ok: false, refused: "not-yours" });
+    fx.end();
+    fx.run("t-ana", { id: "r-out", rootId: "r-out", origin: { kind: "outside", source: "webhook" } as never });
+    expect(fx.runDemand(who, { do: "same", id: fx.add("ana").id })).toEqual({ ok: false, refused: "not-yours" });
+  });
+
+  it("ends the person's step only by words that person wrote, copied exactly", () => {
+    const fx = turnOfAna(), mine = fx.add("ana", { status: "waiting", owes: "person" });
+    fx.wrote.push(["t-ana", ANA, "Pronto,  já mandei a planilha."]);
+    const close = (evidence?: string) => fx.runDemand(fx.who, { do: "close", id: mine.id, ...(evidence === undefined ? {} : { evidence }) });
+    for (const words of [undefined, "", "mandei a lista", "mande", "."]) expect([words, close(words)]).toEqual([words, { ok: false, refused: "not-yours" }]);
+    expect(ok(close("já mandei a planilha"))).toMatchObject({ status: "done", evidence: "já mandei a planilha" });
+  });
+});
