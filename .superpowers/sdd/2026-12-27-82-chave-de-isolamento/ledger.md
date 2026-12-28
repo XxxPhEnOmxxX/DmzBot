@@ -153,14 +153,24 @@ Branch `dev/2026-12-27-82-procedimento`. O P11 espera o P8.
 
 Pronto: `EventChannels.onBusy`; `whenBusy` e `besideNote` em `server/work-lines/busy-line.ts`; `beside` e `answers` em `server/host/event-channel-thread.ts`. A sessão extra é uma conversa de um aviso só, na mesma linha: por isso encerra com o turno e nunca toma o lugar da conversa do assunto.
 
-Falta, depois do P8:
+**Ligado em 2026-12-28, sem “orientar”.**
 
-- `server/host/event-channel-wake.ts`: o assunto ocupado espera hoje na fila de rotinas, pelo `subjectRef` (`server/routine-lanes.ts`). O despacho precisa perguntar `whenBusy` e, em `beside`, tirar a execução da vez do assunto. As execuções da própria extra continuam em ordem entre si.
-- Linha pausada ou assumida (`heldLine`, do P8) não abre extra.
-- `turnEnded` da extra só deve encerrar quando não houver outro aviso já na fila dela.
-- `server/index.ts`: passar `threads.answers` para `answers` de `createTurnPlaces`, para a extra começar com o bot cheio.
-- Grupo de bots: `assign.ts` mantém o assunto com o mesmo bot, e a extra só abre para esse bot.
-- Conferir `channel_event` e as perguntas sem resposta na extra, porque a conversa dela não tem assunto gravado.
+- A vez do assunto é da fila de rotinas. `goesBeside` (`server/routine-lanes.ts`) decide a cada tentativa: com a conversa do assunto trabalhando, ou parada à espera de alguém, a execução vai para a extra; livre, vai para a própria conversa. A execução na extra fica marcada (`beside`), e as marcadas esperam só umas pelas outras. A marca é gravada, então vale também na segunda tentativa e depois de um reinício.
+- “Trabalhando” inclui o turno que uma pessoa começou ali, e não só o de um evento.
+- A extra encerra com o turno, salvo se outro aviso do mesmo assunto, para o mesmo bot, já espera para começar; nesse caso ele entra nela. Se ele acabar indo para a conversa própria ou for cancelado, a extra encerra na hora. Depois de um reinício, a partida refaz essa conferência.
+- Bot cheio: `botState(bot, beside)` e `answers` em `createTurnPlaces`. Trabalho de outro assunto continua esperando vaga.
+- Linha pausada ou assumida: `lineHeld` já é perguntado antes, pela conversa do assunto. Nada a mais foi preciso.
+- Grupo de bots e assunto repassado: a extra só existe ao lado de uma conversa do mesmo bot. Um assunto passado a outro bot espera o turno do primeiro acabar, como antes.
+- `channel_event` e perguntas funcionam na extra: provado em `server/event-channel-cycle.e2e.test.ts`.
+- Orientar uma linha e o despertar de uma demanda escolhiam a sessão usada por último, que podia ser a extra. Agora escolhem a própria.
+- `answer` é o padrão e não depende de `features.singleLine`: todo canal existente passa a responder na hora. É o que a spec e o plano pedem.
+
+O e2e achou um defeito que as unidades não viam: a extra que passava o assunto a outro bot ficava aberta até o fim do turno principal, porque o aviso do outro bot contava como “próximo a entrar nela”.
+
+**Limite, que já existia em toda conversa de um aviso só:** quando a pessoa responde a pergunta deixada na extra, a sessão da linha encerra na hora, e a resposta roda na conversa reaberta para ela. O turno dessa resposta não devolve evento ao canal.
+
+**Provas pendentes para o P15** (pedido do Chefe): a regra de linha no despertar e no reinício por e2e que não dependa da recusa por permissão; o esquecimento de memória comum no turno de quem lê um recado.
+
 - Como orientar a outra sessão entra no texto só quando a ferramenta existir (`line_act`, do P9). Decidido com o Chefe em 2026-12-27: o P10 é entregue depois do P8 sem essa parte, e ela entra depois do P9. O plano foi corrigido.
 - Ordem combinada: P8 na `main`, P10, entrega, P11.
 

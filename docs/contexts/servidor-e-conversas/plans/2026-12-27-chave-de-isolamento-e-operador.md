@@ -117,6 +117,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Arquivos:** `server/host/{event-channel-wake,event-channel-thread,event-channel-prompt}.ts` e testes.
 - **Teste vermelho:** com `answer`, o evento novo abre uma sessão da mesma linha enquanto a outra trabalha, recebe o estado dela e pode orientá-la; com `wait`, espera; no máximo uma sessão extra por linha, e os demais eventos se juntam a ela; a extra encerra com o turno; ela é um turno `reply` e começa com o bot cheio (I7).
 - **Dependência corrigida em 2026-12-27** (com o Chefe): “pode orientá-la” usa a ferramenta `line_act`, que é do P9. O P10 é entregue depois do P8 sem essa parte, que entra quando o P9 estiver na `main`.
+- **Arquivos a mais:** novo `server/host/event-channel-beside.ts`, que decide quando responder ao lado e quando a extra encerra; `server/{routine-lanes,routines,routine-load}.ts`, porque a vez do assunto é da fila de rotinas; `server/host/{line-actions-host,demand-wakes}.ts`, para orientar e despertar sempre na sessão própria da linha, e nunca na extra.
 
 ### P11 — Linha de operação e contagens (R1 Q5, R4 Q6)
 

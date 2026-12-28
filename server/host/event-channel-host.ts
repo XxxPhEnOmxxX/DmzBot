@@ -99,7 +99,7 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
   } }), threads = createEventChannelThreads({ channels, store, lines, ...(kept ? { kept } : {}) });
   const { lacks: ready, ownerLacks, leftOut, takes } = createChannelReadiness({ channels, people, level, bot, need, tool: mcp.state, members: lent.members, units, respondsFor });
   const wake = createEventChannelWake({
-    channels, threads, ready, ownerLacks, ...lent, questions: { store, waits, stopTurn },
+    channels, threads, ready, ownerLacks, ...lent, works: busy, questions: { store, waits, stopTurn },
     botNow: (id, channel, slot) => { const state = botState(id); return state === "missing" || !takes(id, channel, slot) ? "off" : state === "ready" ? "free" : "busy"; },
   });
   const intake = createIntake(channels, { stored: (_channel, applied) => { void wake.applied(applied); } }), { door, refused } = createChannelIngress(channels, intake);
@@ -150,6 +150,8 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
     /** The person key of whom this conversation's asks are for; null when no channel opened it. */
     authorOf: (threadId: string): string | null => (closed ? null : threads.authorOf(threadId)),
     routes: createEventChannelRoutes({ channels, query: polls.query, ready, leftOut, ingress, toolTaken, wake: { applied, turnedOn: wake.turnedOn }, remove, names, views }),
+    /** Whether this conversation only answers beside one that works: its turns take none of the bot's places. */
+    answers: (threadId: string): boolean => !closed && threads.answers(threadId),
     workDone: (threadId: string, outcome: "done" | "cancelled"): void => { if (!closed) threads.workDone(threadId, outcome); },
     /** Someone cancelled the work of this conversation. */
     cancel(threadId: string): void { if (!closed) threads.cancel(threadId); },

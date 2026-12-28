@@ -102,6 +102,8 @@ export interface LineActionsHostDeps extends Pick<LineActionsDeps, "acted"> {
   setRoomHold(groupId: string, botId: string, held: boolean): unknown;
   send(input: DirectSendInput): Promise<unknown>;
   drain(): void;
+  /** A short session beside the line's own, which works: it ends with its turn. */
+  answers(threadId: string): boolean;
   /** The conversation has lines no turn read. */
   wrote(bot: BotRecord, threadId: string): void;
 }
@@ -130,11 +132,11 @@ export function createLineActionsHost(deps: LineActionsHostDeps): LineActions {
   return createLineActions({
     line: (id) => deps.lines.registry()?.line(id) ?? null,
     allows: access.allows, reachLine: access.reachLine, holds: held.holds,
-    // Where its people wrote last, before where the bot worked last: a routine's conversation is of the same line.
+    // Last, the one words go to: never a short one beside another; then where its people wrote last, before where the bot worked last: a routine's conversation is of the same line.
     openSessions(line) {
-      const last = (thread: string) => { const task = taskIn(store.bot(line.bot)?.tasks, thread); return [task?.askedAt ?? 0, task?.updatedAt ?? 0] as const; };
+      const last = (thread: string) => { const task = taskIn(store.bot(line.bot)?.tasks, thread); return [deps.answers(thread) ? 0 : 1, task?.askedAt ?? 0, task?.updatedAt ?? 0] as const; };
       const open = deps.places.sessionsOf(line).filter(({ endedAt }) => endedAt === null).map(({ thread }) => ({ thread, at: last(thread) }));
-      return open.sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1]).map(({ thread }) => thread);
+      return open.sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1] || a.at[2] - b.at[2]).map(({ thread }) => thread);
     },
     working: (botId, threadId) => (store.groupByThread(threadId) ? deps.roomSpeaker(threadId) === botId : deps.threadBusy(botId, threadId)),
     async stop(botId, threadId, person) {

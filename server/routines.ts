@@ -36,7 +36,7 @@ import { attachmentPathsOf } from "./routine-attachments.ts"; import { cloneRout
 import { loadInstalledPackage, matchingRequestReceipt, rememberRequest } from "./routine-load.ts";
 import { applyHolds, holdCauses, type AppliedHolds } from "./routine-holds.ts";
 import { cancelStartedRuns, cancelUnfinishedRuns, interruptRunTurns } from "./routine-stops.ts"; import { refuseKeptComputer } from "./routine-computer.ts";
-import { sanitizeInput } from "./routine-input.ts"; import { PAUSED_FOR_AUTHORITY, refusal, type AutomationAuthority, type Editor } from "./host/automation-authority.ts"; import { holdRoutine, routineClaim, routineSource } from "./routine-authority.ts"; import type { AutomationPause } from "../shared/routines.ts"; import { dropRoutineBot, earliestLanePlan, occurrenceRoutineId, freeLaneBots, heldBehind, lanesPaused, occurrenceRow, onLane, routineBots, runLane, updatedRoutineBots } from "./routine-lanes.ts";
+import { sanitizeInput } from "./routine-input.ts"; import { PAUSED_FOR_AUTHORITY, refusal, type AutomationAuthority, type Editor } from "./host/automation-authority.ts"; import { holdRoutine, routineClaim, routineSource } from "./routine-authority.ts"; import type { AutomationPause } from "../shared/routines.ts"; import { dropRoutineBot, earliestLanePlan, occurrenceRoutineId, freeLaneBots, goesBeside, heldBehind, type SubjectWork, lanesPaused, occurrenceRow, onLane, routineBots, runLane, updatedRoutineBots } from "./routine-lanes.ts";
 import { applyCheckResult, codedLine, keptRunOutput, nothingNewLine, outwardList, routineLine, runLineFields, type RoutineLine, type RoutineLineCodes, type RoutineTroubleCode } from "./routine-lines.ts";
 import { checkHold, CHECK_BOOT_HOLD_MS, codeFirst, type CheckHold } from "./routine-check-pacing.ts";
 import type { RoutineScriptInput } from "./routine-script.ts";
@@ -142,7 +142,7 @@ export interface RoutineRun extends RoutineLineCodes, RoutineOwnerMark, WakeRetr
   eventSource?: "app" | "wait"; /** Security invariant: harness-set only, on the follow-up of a wait a person's own turn set (waits.ts setBy): that run is theirs, not an outside event's. */ waitSetBy?: "owner" | "person"; sameConversation?: true; /** A person's own "Run now" test of its webhook started it: a usage cap treats it as a run started by hand. */ byPerson?: true;
   webhookId?: string;
   deliveryId?: string;
-  /** Opaque ids (routine-lanes.ts `runRef`). Runs of one trigger with the same subject take turns, in order. */ subjectRef?: string; /** The events it carries: its text is `batchPrompt`, built when it starts and never saved here. */ batchRef?: string;
+  /** Opaque ids (routine-lanes.ts `runRef`). Runs of one trigger with the same subject take turns, in order. */ subjectRef?: string; /** It works beside its subject's own conversation (host/event-channel-beside.ts). */ beside?: true; /** The events it carries: its text is `batchPrompt`, built when it starts and never saved here. */ batchRef?: string;
   sourceThreadId?: string; computer?: RoutineComputer;
   resultsThreadId?: string;
   threadId?: string;
@@ -209,12 +209,12 @@ export interface RoutineManagerOptions {
   now?: () => number;
   /** Every payload must be `{ kind, … }`: the server numbers and replays frames by it. */
   emit?: (payload: Record<string, unknown>) => void;
-  botState: (botId: string) => "ready" | "busy" | "missing"; /** The bot works on its team's computer, which every one of its turns uses. */ teamComputer?: (botId: string) => boolean;
+  /** `beside`: for a turn that takes none of the bot's places. */ botState: (botId: string, beside?: boolean) => "ready" | "busy" | "missing"; /** The bot works on its team's computer, which every one of its turns uses. */ teamComputer?: (botId: string) => boolean;
   /** Whether the line of work this run is of takes no turns now: someone paused it or took it over (host/line-actions-host.ts). */ lineHeld?: (run: RoutineRun) => boolean;
   /** Why this bot takes no runs now (or not `run`), in the person's words; null when it does. */ pausedText?: (botId: string, run?: RoutineRun) => string | null; /** The person paused this bot: its runs are let go quietly, not failed into To review. */ held?: (botId: string, run?: RoutineRun) => boolean; /** A reached usage cap (host/usage-cap-gate.ts): `capSkip` for a scheduled occurrence, which is counted on one `missed` row per cap and period and never switches the routine off; `capText` for a run already queued. */ capSkip?: (botId: string, routineId: string) => { behind: string; resetsAt: number; words(count: number): RoutineLine } | null; capText?: (botId: string, trigger: RoutineRunTrigger) => string | null;
   goalState?: (groupId: string | undefined, coordinatorBotId: string) => "ready" | "busy" | "missing";
   createTask: (botId: string, title: string, run?: RoutineRun) => { threadId: string } | null;
-  joinConversation?: (run: RoutineRun) => string | null;
+  joinConversation?: (run: RoutineRun, beside: boolean) => string | null; /** The subject's own conversation, when what comes while it works is answered beside it. */ subjectWork?: (run: RoutineRun) => SubjectWork | null;
   createGoalTask?: (groupId: string, title: string) => { threadId: string } | null;
   isResultsThread?: (botId: string, threadId: string, routine: Routine) => boolean;
   rememberReportedThread?: boolean;
@@ -1050,8 +1050,8 @@ export class RoutineManager {
         }
         // It waits as long as the hold lasts, and counts neither as late nor as missed.
         if (this.options.lineHeld?.(run)) continue;
-        const owner = this.routines.find((routine) => routine.id === run.routineId), held = heldBehind(run, this.runs, owner, triggerSource === "schedule", { live: (other) => this.options.turnLive?.(other) === true || (other.botId !== run.botId && other.threadId !== undefined && this.options.stateWriting?.(other.threadId) === true), stopping: (other) => this.slowStops.holds(other.threadId) });
-        const state = held ? "busy" : this.targetState(run);
+        const owner = this.routines.find((routine) => routine.id === run.routineId), beside = goesBeside(run, this.runs, run.threadId === undefined && run.subjectRef !== undefined ? this.options.subjectWork?.(run) : null), held = heldBehind(run, this.runs, owner, triggerSource === "schedule", { live: (other) => this.options.turnLive?.(other) === true || (other.botId !== run.botId && other.threadId !== undefined && this.options.stateWriting?.(other.threadId) === true), stopping: (other) => this.slowStops.holds(other.threadId) }, beside);
+        const state = held ? "busy" : this.targetState(run, beside);
         if (state === "busy") {
           if (!held && run.threadId) noteWorkWaiting(run.id, { thread: run.threadId, line: null });
           if (run.deferredAt == null) {
@@ -1074,7 +1074,7 @@ export class RoutineManager {
         const startedAt = this.now();
         const suffix = ` · ${new Date(startedAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`;
         const title = `${run.routineName.slice(0, 80 - suffix.length).trimEnd()}${suffix}`;
-        const joined = run.threadId || (run.target === "room-goal" ? null : this.options.joinConversation?.(run)) || null;
+        const joined = run.threadId || (run.target === "room-goal" ? null : this.options.joinConversation?.(run, beside)) || null;
         const task = joined
           ? { threadId: joined }
           : run.target === "room-goal"
@@ -1088,7 +1088,7 @@ export class RoutineManager {
             : "Could not create a task for this run");
           continue;
         }
-        Object.assign(run, { threadId: task.threadId, startedAt, status: "running" } satisfies Partial<RoutineRun>); this.clock.from(run, "workedMs", startedAt); delete run.workedMs; this.clock.stop(run, "busyMs", true);
+        Object.assign(run, { threadId: task.threadId, startedAt, status: "running", ...(beside ? { beside: true as const } : {}) } satisfies Partial<RoutineRun>); this.clock.from(run, "workedMs", startedAt); delete run.workedMs; this.clock.stop(run, "busyMs", true);
         try { this.save(); } catch (error) { Object.assign(run, { status: "queued", startedAt: undefined } satisfies Partial<RoutineRun>); throw error; }
         this.emitRun(run); closeSaves(); // the handoff yields: the start's write carried the pass's waiting marks, and later ones land at the pass's end
         try {
@@ -1376,12 +1376,12 @@ export class RoutineManager {
     }
   }
 
-  private targetState(target: Pick<RoutineRun, "target" | "groupId" | "botId">): "ready" | "busy" | "missing" {
+  private targetState(target: Pick<RoutineRun, "target" | "groupId" | "botId">, beside = false): "ready" | "busy" | "missing" {
     if (target.target === "room-goal") {
       if (!this.options.goalState) return "missing";
       return this.options.goalState(target.groupId, target.botId);
     }
-    return this.options.botState(target.botId);
+    return this.options.botState(target.botId, beside);
   }
 
   private missingTargetMessage(target: RoutineTarget): string {

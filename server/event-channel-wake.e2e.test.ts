@@ -25,8 +25,8 @@ const ok = async (method: string, path: string, body?: unknown) => { const answe
 
 const inLines = <T>(use: (db: DatabaseSync) => T): T => { const db = new DatabaseSync(join(dirname(server.dumpPath), WORK_LINES_DB_FILE)); try { return use(db); } finally { db.close(); } };
 
-async function channel(name: string) {
-  const nodes = flow.nodes.map((node) => { const { needs: _needs, ...rest } = node as typeof node & { needs?: unknown }; return rest.type === "wait" ? { ...rest, ms: WAIT } : rest; });
+async function channel(name: string, onBusy?: "wait") {
+  const nodes = flow.nodes.map((node) => { const { needs: _needs, ...rest } = node as typeof node & { needs?: unknown }; return rest.type === "wait" ? { ...rest, ms: WAIT } : rest.type === "subject" && onBusy ? { ...rest, onBusy } : rest; });
   const edits = [{ channel: { name } }, ...nodes.map((node) => ({ add: node })), ...flow.links.map((link) => ({ link })), { slot: "north-team", to: { bots: [bot] } }, { slot: "south-team", to: { bots: [bot] } }];
   const { id } = (await ok("POST", "/api/event-channels", { edits })).channel as { id: string };
   const { secret } = await ok("POST", `/api/event-channels/${id}/secret`, { revision: 1, confirmed: true }) as { secret: string };
@@ -90,6 +90,41 @@ it("still wakes a bot whose person turned off the capability that sets channels 
     expect(JSON.stringify(woken.prompt)).toContain("kiwi-1");
     expect(woken.mcpConfig.mcpServers.agents.env.DMZ_TOOLS_OFF).toBe("automations");
   } finally { await ok("PATCH", `/api/bots/${bot}`, { toolsOff: [] }); }
+}, 180_000);
+
+it("answers beside a subject's conversation that works, though the bot has no place left, and waits where the channel says so", async () => {
+  const one = await channel("Beside"), patient = await channel("Patient", "wait");
+  const limit = (maxConcurrentPerBot: number) => ok("PATCH", "/api/config", { threads: { maxConcurrentPerBot } });
+  await limit(1);
+  finish(false);
+  try {
+    await one.post("b1", { id: "banana-1" });
+    const [main] = await until(async () => { const found = await one.threads(); expect(found[0]?.busy).toBe(true); return found; });
+    await one.post("b2", { id: "banana-1", status: "doing" });
+    const beside = await until(async () => { const found = (await one.threads()).find(({ threadId }) => threadId !== main!.threadId); expect(found?.busy).toBe(true); return found!; });
+    expect(await asked(beside.threadId)).toEqual([expect.stringContaining("Another session of this same line of work is in the middle of a turn")]);
+    await one.post("b3", { id: "banana-1", status: "new" });
+    // Work of another subject still waits for a place.
+    await patient.post("p1", { id: "papaya-1" });
+    await quiet();
+    expect([(await one.threads()).length, (await patient.threads()).filter(({ busy }) => busy).length]).toEqual([2, 0]);
+    const same = inLines((db) => db.prepare("SELECT count(DISTINCT line) AS lines, count(*) AS sessions FROM sessions WHERE thread IN (?, ?)").get(main!.threadId, beside.threadId));
+    expect({ ...same as object }).toEqual({ lines: 1, sessions: 2 });
+    finish(true);
+    await until(async () => {
+      const all = await one.threads();
+      expect(all).toHaveLength(2);
+      expect(all.map(({ threadId, busy, closedBy }) => [threadId, busy ?? false, Boolean(closedBy)])).toEqual(expect.arrayContaining([[main!.threadId, false, false], [beside.threadId, false, true]]));
+      expect((await Promise.all(all.map(({ threadId }) => asked(threadId)))).flat()).toHaveLength(3);
+    });
+    await idle(patient, 1);
+    finish(false);
+    await patient.post("p2", { id: "papaya-1", status: "doing" });
+    await until(async () => { expect((await patient.threads())[0]?.busy).toBe(true); });
+    await patient.post("p3", { id: "papaya-1" });
+    await quiet();
+    expect(await patient.threads()).toHaveLength(1);
+  } finally { finish(true); await limit(20); }
 }, 180_000);
 
 it("wakes nobody for a subject that is silenced or closed, or while it is paused; and once for that when it is on again", async () => {

@@ -48,7 +48,7 @@ function world(filling: SlotFilling = { unit: "sales" }, options: object = {}, s
     });
     const wake = createEventChannelWake({ ownerLacks: () => [],
       channels, threads, check: () => undefined, tell: (one) => { news.push(one); }, conversation: () => ({ messages: [], said: () => true }),
-      runs: { enqueueWebhook: (input) => routines.enqueueWebhook(input), cancelRun: (id, reason) => routines.cancelRun(id, reason), runById: (id) => routines.runById(id) },
+      runs: { enqueueWebhook: (input) => routines.enqueueWebhook(input), cancelRun: (id, reason) => routines.cancelRun(id, reason), runById: (id) => routines.runById(id), runForThread: (thread) => routines.runForThread(thread) }, works: () => false,
       members: (one: SlotFilling) => ("bots" in one ? one.bots : at.team), ready: () => [], botNow: (id: string) => at.now[id] ?? "off",
       questions: { store: { activePath: () => [], messagesFor: () => [], patchMessage: () => null, onChange: () => () => {} }, waits: () => false, stopTurn: async () => {} },
     } as EventChannelWakeDeps);

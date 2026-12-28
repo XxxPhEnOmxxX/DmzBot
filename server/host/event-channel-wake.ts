@@ -13,6 +13,7 @@ import type { EventRunInput } from "../routine-events.ts";
 import type { RoutineRun } from "../routines.ts";
 import { type AutomationItem, type AutomationSource, savedPause } from "./automation-authority.ts";
 import { channelNotice, heardNotice, type HeardMessage } from "./event-channel-prompt.ts";
+import { createBeside } from "./event-channel-beside.ts";
 import type { EventChannelThreads } from "./event-channel-thread.ts";
 import { createUnanswered, type QuestionHost, withdrawsQuestions } from "./event-channel-unanswered.ts";
 
@@ -39,8 +40,10 @@ export type ChannelNews = { channel: string } & ({ type: "held"; why: FullWhy; c
 
 export interface EventChannelWakeDeps {
   channels: EventChannels;
-  threads: Pick<EventChannelThreads, "open" | "turnEnded" | "settle" | "whenEnded" | "intro">;
-  runs: { enqueueWebhook(input: EventRunInput): { id: string }; cancelRun(id: string, reason: string): Promise<unknown>; runById(id: string): EndingRun | undefined };
+  threads: Pick<EventChannelThreads, "open" | "beside" | "besides" | "whereTo" | "turnEnded" | "settle" | "whenEnded" | "intro">;
+  runs: { enqueueWebhook(input: EventRunInput): { id: string }; cancelRun(id: string, reason: string): Promise<unknown>; runById(id: string): EndingRun | undefined; runForThread(threadId: string): Pick<RoutineRun, "status"> | null };
+  /** A turn, of a run or not, is going on in this conversation. */
+  works(botId: string, threadId: string): boolean;
   /** Why this channel's author may not run it, asked right before; it is paused by then. */
   check(channel: string): AutomationPause | undefined;
   conversation(threadId: string): { messages: readonly HeardMessage[]; said(prompt: string): boolean };
@@ -59,7 +62,7 @@ export interface EventChannelWakeDeps {
   questions: QuestionHost;
 }
 
-type EndingRun = Pick<RoutineRun, "id" | "webhookId" | "botId" | "status" | "threadId" | "asked" | "endedBy" | "retried">;
+type EndingRun = Pick<RoutineRun, "id" | "webhookId" | "botId" | "status" | "threadId" | "asked" | "endedBy" | "retried" | "subjectRef" | "beside">;
 /** Its failure is an event of the subject: the last try failed, or the server let it go before its turn. A turn someone
  * stopped, and a notice a later event took the place of, are none. */
 const finishOf = ({ status, endedBy }: Pick<RoutineRun, "status" | "endedBy">): RunFinish =>
@@ -67,7 +70,8 @@ const finishOf = ({ status, endedBy }: Pick<RoutineRun, "status" | "endedBy">): 
 /** What came of a conversation of one notice alone. */
 const OUTCOMES = { ended: "done", interrupted: "cancelled", failed: "failed" } as const;
 
-export function createEventChannelWake({ channels, threads, runs, check, conversation, members, ready, ownerLacks, botNow, botPaused, tell, questions }: EventChannelWakeDeps) {
+export function createEventChannelWake({ channels, threads, runs, check, conversation, members, ready, ownerLacks, botNow, botPaused, tell, works, questions }: EventChannelWakeDeps) {
+  const beside = createBeside({ channels, threads, works, botOf: (run) => runs.runById(run)?.botId, taken: (thread) => { const run = runs.runForThread(thread); return run !== null && !ENDED.has(run.status); } });
   let timer: ReturnType<typeof setTimeout> | undefined, started = false, stopped = false, sweepAt = 0;
   let refused: { batches: ReadyBatch[]; at: number } | null = null;
   /** Runs that wait on a person, each with its clock. One stays here after it was told, until the wait ends. */
@@ -161,7 +165,11 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
     asks?.pass();
     const { threadId } = run;
     // A question its last words ask gets its card right after this, and keeps the conversation of one notice open.
-    if (threadId) queueMicrotask(() => { if (stopped) return; asks?.turnOver(threadId); threads.turnEnded(threadId, OUTCOMES[finishOf(run)]); });
+    queueMicrotask(() => {
+      if (stopped) return;
+      if (threadId) { asks?.turnOver(threadId); beside.ended(threadId, run, OUTCOMES[finishOf(run)]); }
+      beside.settle();
+    });
   }
 
   function schedule(): void {
@@ -177,7 +185,7 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
   function pass(): void {
     try {
       const now = Date.now();
-      if (now >= sweepAt) { sweepAt = now + SWEEP_MS; channels.sweep(); threads.settle(); for (const { id, state } of channels.list()) if (state === "on") meet(id); }
+      if (now >= sweepAt) { sweepAt = now + SWEEP_MS; channels.sweep(); threads.settle(); beside.settle(); for (const { id, state } of channels.list()) if (state === "on") meet(id); }
       asks?.pass();
       // Before anything is given out: a channel whose group is gone, or no longer has its author, gives nothing.
       for (const channel of channels.list()) if (channel.state === "on" || channel.state === "watching") orphaned(channel);
@@ -274,12 +282,16 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
       asks?.start();
       for (const end of failed) { const bot = runs.runById(end.run)?.botId; if (bot) failure(end, bot); }
       for (const run of early.splice(0)) leave(run);
+      beside.start();
       pass();
     },
-    /** The conversation a run of a channel works in; null for any other run, and when it cannot be opened. */
-    threadOf(run: Pick<RoutineRun, "id" | "botId" | "webhookId" | "batchRef" | "subjectRef">): string | null {
+    subjectWork: beside.subjectWork,
+    /** The conversation a run of a channel works in; null for any other run, and when it cannot be opened. `aside`: the
+     * session beside its subject's own, which works. */
+    threadOf(run: Pick<RoutineRun, "id" | "botId" | "webhookId" | "batchRef" | "subjectRef">, aside = false): string | null {
       if (run.batchRef === undefined || run.webhookId === undefined) return null;
-      try { return threads.open({ id: run.batchRef, channel: run.webhookId, subject: run.subjectRef ?? null }, run.botId); }
+      const batch = { id: run.batchRef, channel: run.webhookId, subject: run.subjectRef ?? null };
+      try { return (aside ? threads.beside(batch, run.botId) : null) ?? threads.open(batch, run.botId); }
       catch (error) { console.error(`event channels: no conversation for run ${run.id} (${nameOf(error)})`); return null; }
     },
     /** The text of a run, built as its turn starts and the same at a second start; null when there is nothing to tell. */
@@ -288,6 +300,7 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
       if (!channel || run.batchRef === undefined || !run.threadId) return null;
       // Saved in the queue right before a stop, so its batch was not told which run it has.
       const told = channels.start(run.id) ?? (tied(run.batchRef, run.id) ? channels.start(run.id) : null);
+      beside.settle();
       const instructions = told && channel.flow.nodes.find(({ id }) => id === told.batch.node)?.instructions as string | undefined;
       if (!told || !instructions || (!told.events.length && !told.missed)) return null;
       const signals = botSignals(channel.flow), { subject, slot } = told.batch;

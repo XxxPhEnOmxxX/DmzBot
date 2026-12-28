@@ -80,7 +80,7 @@ async function world(of = flowWith()) {
     });
     const wake = createEventChannelWake({ ownerLacks: () => [],
       channels, threads, check: () => undefined, tell: (one) => { news.push(one); },
-      runs: { enqueueWebhook: (input) => routines.enqueueWebhook(input), cancelRun: (id, reason) => routines.cancelRun(id, reason), runById: (id) => routines.runById(id) },
+      runs: { enqueueWebhook: (input) => routines.enqueueWebhook(input), cancelRun: (id, reason) => routines.cancelRun(id, reason), runById: (id) => routines.runById(id), runForThread: (thread) => routines.runForThread(thread) }, works: () => false,
       conversation: (thread) => ({ messages: rows(thread), said: () => true }),
       members: (filling) => ("bots" in filling ? filling.bots : []), ready: () => [], botNow: () => "free", botPaused: () => at.paused,
       questions: { store: store as never, waits: (_thread, request) => requests.has(request), stopTurn: async (_bot, thread) => { stoppedTurns.push(thread); requests.clear(); } },
@@ -431,7 +431,7 @@ describe("a turn that does not end well", () => {
     const one = await world(), run = one.box.routines.listRuns()[0]!;
     const news: ChannelNews[] = [], late = createEventChannelWake({ ownerLacks: () => [],
       channels: one.box.channels, threads: one.box.threads, check: () => undefined, tell: (told) => { news.push(told); }, conversation: () => ({ messages: [], said: () => false }),
-      runs: { enqueueWebhook: () => ({ id: "" }), cancelRun: async () => {}, runById: () => ({ ...run, status: "failed" }) }, members: () => [], ready: () => [], botNow: () => "free",
+      runs: { enqueueWebhook: () => ({ id: "" }), cancelRun: async () => {}, runById: () => ({ ...run, status: "failed" }), runForThread: () => null }, works: () => false, members: () => [], ready: () => [], botNow: () => "free",
       questions: { store: { activePath: () => [], messagesFor: () => [], patchMessage: () => null, onChange: () => () => {} }, waits: () => false, stopTurn: async () => {} },
     });
     cleanups.push(() => { late.stop(); });
