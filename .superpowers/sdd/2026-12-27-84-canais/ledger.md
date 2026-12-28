@@ -260,7 +260,7 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 
 ## P16, medida de carga (2026-12-28)
 
-`scripts/messenger-load.mjs`, motor falso com turno de 3 s, VM de desenvolvimento com carga entre 41 e 45. Uma rodada de cada; vale a ordem de grandeza.
+`scripts/messenger-load.mjs`, motor falso com turno de 3 s, VM de desenvolvimento com carga entre 41 e 45. Uma rodada de cada, com a VM carregada: é indicação, não número de alvo.
 
 | Contatos | Porta | Cadência | Respondidos | Repetidas | Resposta: primeira, metade, última | Maior silêncio do servidor | Pico de memória | Processos |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -269,7 +269,10 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 | 50 | ligada | antes | 50 | 0 | 65, 86 e 118 s | não medido | 1.826 MB | 29 |
 | 50 | ligada | depois | 50 | 0 | 15, 64 e 104 s | 3,2 s | 1.017 MB | 13 |
 | 50 | desligada | antes | 50 | 0 | 51 a 55 s | não medido | 3.820 MB | 54 |
+| 200 | ligada | depois | 200 | 0 | 16, 197 e 449 s | 4,4 s | 1.213 MB | 15 |
+| 200 | desligada | depois | 200 | 0 | 15, 107 e 241 s | 3,1 s | 1.495 MB | 21 |
 
 - Ruling: a cadência deixa duas voltas do laço de eventos entre uma conversa e a seguinte. Sem a porta, a última resposta demora mais (33 s contra 25 s), e o servidor atende o resto nesse tempo. Custo se errado: segundos a mais numa rajada.
-- Aberto (Chefe): 200 contatos, com e sem a porta, esperam memória livre na VM.
-- Aberto (Chefe): parte do custo de começar um turno é `externalPerson`, em `server/host/external-agents.ts`, que relê o arquivo dos agentes de fora a cada vez. Não mexi: o agente de fora está fora do alcance desta mudança.
+- Os 200 cabem com e sem a porta, então não há ajuste a propor. A memória é a do motor falso, um processo pequeno: o motor real ocupa várias vezes mais, e a porta existe por causa dele. Nas duas rodadas a VM ficou com mais de 8 GB livres.
+- Medida para a decisão sobre o agente de fora (Chefe, 2026-12-28: não tocar, está congelado até o usuário decidir a retirada): `externalPerson` levou 2.157 ms em 20 turnos, cerca de 108 ms por turno. Dentro dele, 926 ms (46 ms por turno) são só de `fromFile`, em `server/host/external-agents.ts`. Vem de um perfil de CPU com 20 contatos, sem a porta e antes da cadência; o perfilador e a carga da VM aumentam os números, que servem como indicação. O custo existe também sem nenhum agente de fora registrado, que é o caso desta medida.
+- Ordem do mesmo contato (pergunta do Chefe): `wake` não abre um segundo laço para uma conversa que já tem um (`running`), e o laço espera a entrega terminar antes de escolher a próxima mensagem. A cadência só adia o começo dentro desse laço, então não muda a ordem. “Entregue” é o que `deliver` promete; o fim do turno continua sendo assunto da fila da conversa do bot. O mesmo contato em dois canais são duas conversas, como já eram antes.
