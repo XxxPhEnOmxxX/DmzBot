@@ -9381,6 +9381,7 @@
   "activity.tool.team.waitUntil": "Wait until",
   "activity.tool.team.checkBack": "Check back",
   "activity.tool.team.eventChannel": "Event channel",
+  "activity.tool.team.demands": "Open work",
   "activity.tool.team.lineAct": "Acted on a line of work",
   "activity.tool.team.lines": "Lines of work",
   "serverError.request.bodyTimeout": "The request took too long. Check the connection and try again.",
