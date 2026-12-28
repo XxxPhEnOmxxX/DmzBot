@@ -3,9 +3,11 @@
 // GET  /api/resource-grants                     every release, by resource
 // PUT  /api/resource-grants/:kind/:name         { scope: "all" | "bots" | "none", bots?, groups? }
 //      both say in `through` which bots get a resource by way of a group
-// GET  /api/bots/:id/resources                  what this bot could use and whether it is released to it
+// GET  /api/bots/:id/resources                  what this bot could use and whether it is released to it; who edits it is
+//      told how far it uses each app and in which accounts too
 import type { ResourceGrants } from "../identity/resource-grants.ts";
 import { mcpServerServes } from "../mcp-registry.ts";
+import { leavesOut, type ToolChoice } from "../studio/items.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { createResourceRelease, releaseStateOf, type ResourceRelease, type ResourceReleaseDeps } from "../resource-release.ts";
 import { userError } from "../user-errors.ts";
@@ -16,7 +18,11 @@ export interface ResourceGrantRouteDeps extends ResourceReleaseDeps {
   grants: ResourceReleaseDeps["grants"] & Pick<ResourceGrants, "through">;
   /** The answer every path to an app asks (company-apps.ts). */
   appReleased(botId: string, slug: string): boolean;
-  bot(id: string): { id: string; name?: string; mcpServers?: readonly string[] | null } | null;
+  bot(id: string): ({ id: string; name?: string } & ToolChoice) | null;
+  /** Whether this request edits the bot, so it is told how the bot is set up too. */
+  edits(auth: RequestAuth, botId: string): boolean;
+  /** The company's connected accounts, by app. */
+  appAccounts(): Promise<Readonly<Record<string, readonly { id: string; alias?: string }[]>>>;
   /** Whether the group exists and is not archived. */
   group(id: string): boolean;
 }
@@ -43,6 +49,18 @@ export function botResources(bot: { id: string; mcpServers?: readonly string[] |
   }));
   return { mcp, apps: apps.map((slug) => ({ slug, released: appReleased(bot.id, slug) })) };
 }
+
+/** What `bot` does with one app of the company, for who edits it. Security: an account it does not use is never named, only
+ * that there may be others; with no choice of accounts it uses them all. */
+export function appChoice(bot: ToolChoice, slug: string, connected: readonly { id: string; alias?: string }[]): AppChoice {
+  if (leavesOut(bot, "app", slug)) return { on: false };
+  const chosen = bot.connectorScopes?.accounts?.[slug], named = (id: string) => connected.find((one) => one.id === id)?.alias;
+  return {
+    on: true, level: bot.connectorScopes?.apps[slug] ?? "write", ...(chosen ? {} : { everyAccount: true as const }),
+    accounts: (chosen ?? connected.map((one) => one.id)).map((id) => { const name = named(id); return { id, ...(name ? { name } : {}) }; }),
+  };
+}
+export type AppChoice = { on: false } | { on: true; level: "read" | "write"; everyAccount?: true; accounts: { id: string; name?: string }[] };
 
 export function createResourceGrantRoutes(deps: ResourceGrantRouteDeps): RouteHandler {
   const release = createResourceRelease(deps);
@@ -78,7 +96,7 @@ export function createResourceGrantRoutes(deps: ResourceGrantRouteDeps): RouteHa
   }
 
   return async (context) => {
-    const { res, path, method, json } = context;
+    const { auth, res, path, method, json } = context;
     if (method === "GET" && path === "/api/resource-grants") {
       const byResource: Record<string, ResourceGrant[]> = {};
       for (const row of deps.grants.list()) (byResource[row.resource] ??= []).push(row);
@@ -96,7 +114,12 @@ export function createResourceGrantRoutes(deps: ResourceGrantRouteDeps): RouteHa
       const bot = deps.bot(ofBot[1]!);
       if (!bot) return json(res, 404, userError("serverError.bot.missing"));
       // A connector that cannot be read right now leaves the servers standing.
-      return json(res, 200, botResources(bot, { servers: servers(), apps: await companyApps().catch(() => [] as string[]), granted: deps.grants.granted, appReleased: deps.appReleased }));
+      const answer = botResources(bot, { servers: servers(), apps: await companyApps().catch(() => [] as string[]), granted: deps.grants.granted, appReleased: deps.appReleased });
+      if (!deps.edits(auth, bot.id)) return json(res, 200, answer);
+      const connected = answer.apps.length ? await deps.appAccounts().catch(() => ({} as Record<string, never[]>)) : {};
+      // Asked again after the wait: the bot as it is now.
+      const now = deps.bot(bot.id) ?? bot;
+      return json(res, 200, { ...answer, apps: answer.apps.map((one) => ({ ...one, ...appChoice(now, one.slug, connected[one.slug] ?? []) })) });
     }
     return PASS;
   };
