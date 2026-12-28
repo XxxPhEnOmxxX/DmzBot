@@ -1,5 +1,6 @@
 // Who may see, chat with and change a Team Cloud bot. Four levels, lowest first; a person's level is the highest of what
 // everyone in the team gets and what they were given. Admins and the bot's owner can always edit, so neither is listed.
+import type { WireBot } from "./wire.ts";
 import type { BotVisibility } from "./wire.ts";
 
 export const BOT_ACCESS_LEVELS = ["none", "view", "chat", "edit"] as const;
@@ -16,6 +17,9 @@ export interface BotAccess {
 }
 
 export interface BotAccessFields {
+  /** What who manages the bot closed on it, field by field, as they left it. Whoever edits the bot without managing it may
+   * go down to it and never past it; a field that is not here is theirs. Sent to who edits the bot alone. */
+  managerLimits?: Partial<Pick<WireBot, "composio" | "connectorTools" | "connectorScopes" | "mcpServers" | "toolsOff" | "toolsOn" | "capabilityProfile" | "browser" | "helperModel" | "memoryEnabled" | "memoryUpkeep" | "memoryLearnAboutMe" | "voiceNotes">>;
   /** Team Cloud only, and only on the copy sent to someone who can edit the bot: who may see, chat with and change it. */
   access?: BotAccess;
   /** Team Cloud only: what the person this copy was sent to may do with the bot. */
@@ -41,7 +45,7 @@ export interface BotAccessFields {
  * conversation's own `alwaysAllow` is a copy of its bot's list, and goes with it. */
 export const CONFIG_ONLY_FIELDS = [
   "soul", "soulHash", "soulDrift", "cwd", "alwaysAllow", "mcpServers", "connectorTools", "connectorScopes", "toolScope", "toolsOff", "toolsOn", "capabilityProfile",
-  "connections",
+  "managerLimits", "connections",
 ] as const;
 
 export const levelRank = (level: BotAccessLevel | undefined): number => BOT_ACCESS_LEVELS.indexOf(level ?? "none");

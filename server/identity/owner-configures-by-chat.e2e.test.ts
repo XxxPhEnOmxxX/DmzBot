@@ -101,6 +101,17 @@ describe("an owner configuring their own bot, on a server", () => {
     expect((await bot(his.id)).voiceNotes).not.toBe(false);
   }, 200_000);
 
+  it("does not open by asking what who manages the bot closed", async () => {
+    expect((await server.answer("PATCH", `/api/bots/${hers.id}`, manager, {}, { voiceNotes: false })).status).toBe(200);
+    expect(await set(ana, hers, hers.threadId, "bots.settings", { botId: hers.id, voiceNotes: true })).toContain("voiceNotes");
+    expect((await bot(hers.id)).voiceNotes).toBe(false);
+    // Closing by asking is theirs, and puts no floor under their own bot.
+    await set(ana, hers, hers.threadId, "bots.settings", { botId: hers.id, memoryUpkeep: false });
+    expect(await bot(hers.id)).toMatchObject({ memoryUpkeep: false, managerLimits: { voiceNotes: false } });
+    expect((await bot(hers.id)).managerLimits).not.toHaveProperty("memoryUpkeep");
+    expect((await server.answer("PATCH", `/api/bots/${hers.id}`, manager, {}, { voiceNotes: true })).status).toBe(200);
+  }, 150_000);
+
   it("refuses a colleague who asks the owner's shared bot", async () => {
     const opened = await server.answer("POST", `/api/bots/${hers.id}/tasks`, beto, {}, { title: "Beto" });
     const answer = await set(beto, hers, (opened.body.task as { threadId: string }).threadId, "bots.settings", { botId: hers.id, voiceNotes: false });

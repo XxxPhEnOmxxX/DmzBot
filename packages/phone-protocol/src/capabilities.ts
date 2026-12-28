@@ -13,7 +13,7 @@ export interface Capability {
   tools: readonly string[];
   /** Whole MCP servers (turn integrations) it stands for. */
   servers?: readonly ("data" | "email")[];
-  /** Claude's own tools it stands for, which only its driver leaves out: no other AI has them, nor these capabilities. */
+  /** The engine's own tools it stands for, by Claude's names. `leavesOut` says which engines can go without them. */
   natives?: readonly string[];
   /** Capabilities that do less without this one. Only ever a warning. */
   weakens?: readonly CapabilityId[];
@@ -54,3 +54,12 @@ export const CAPABILITIES: Readonly<Record<CapabilityId, Capability>> = {
   web: { label: "Web", tools: [], natives: ["WebSearch", "WebFetch"] },
   subagents: { label: "Subagents", tools: [], natives: ["Agent", "SendMessage"] },
 };
+
+/** The engines that run a turn without some of their own tools when asked, and which. Another engine's stay whatever a
+ * person turns off, and that must be said rather than promised. Codex takes the cut too (drivers/codex-guest.ts) and
+ * enters here only once a real turn has shown that it holds and changes nothing else (T1 of 2026-12-27-89). */
+const LEFT_OUT_BY = new Map<string | undefined, readonly CapabilityId[]>([["claudeAgent", ["files", "web", "subagents"]]]);
+
+/** Whether a turn on this engine can go without `id`: always when its tools are ours. */
+export const leavesOut = (driverKind: string | undefined, id: CapabilityId): boolean =>
+  !CAPABILITIES[id].natives || LEFT_OUT_BY.get(driverKind)?.includes(id) === true;

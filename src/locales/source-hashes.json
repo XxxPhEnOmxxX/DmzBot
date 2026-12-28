@@ -11397,6 +11397,7 @@
       "serverError.bot.cloudChanging": "9c797510f95cfe2632cfbc475746ddf0e77791a8ce33dd04c105ba927c7cf053",
       "serverError.bot.limit": "edf258c1598526f1ace635a8120bb616a94ac20f3fe95c085735c5bdc681518f",
       "serverError.bot.moreThanDefault": "01b259ff71c6e46c206690028e73e7844b47f81c5184ca9ad2152f5a7a6e9a25",
+      "serverError.bot.managerLimit": "2c96eb41a7d43be8d1064b6ae2f86dca08d147d41614a5e1c4a7b480b59d8609",
       "serverError.computer.boatUpdating": "373dee1a4cbd3dc2e38ee01f31b2b97202a7ff181e64bc37a195b8e1a647a24e",
       "serverError.computer.vpsUpdating": "3134a1ca338a875aa04d21249f165a94f427a4eda46a131a078fde24fcd0d323",
       "serverError.model.askFirst": "355d761e99aff27530cfb5e7dba8f8cc213f6e7e1ecaab6babe5b92944a4c34d",

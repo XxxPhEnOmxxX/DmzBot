@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { openSse } from "./testing/sse.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const MODEL = "claude-sonnet-5";
@@ -136,7 +137,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
   });
   child.stdout?.resume();
   child.stderr?.on("data", chunk => { stderr = (stderr + chunk).slice(-16_384); });
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + SERVER_READY_MS;
   for (;;) {
     if (child.exitCode !== null) throw new Error(`fixture exited: ${stderr}`);
     try { if ((await api("GET", "/api/health")).body.pid === child.pid) break; } catch {}
@@ -146,7 +147,7 @@ await import(${JSON.stringify(pathToFileURL(join(SERVER_DIR, "testing", "fake-cl
   const [seededOwner, seededMember] = seedIdentity({ dataDir, people: [{ profile: "owner" }, { profile: "member" }] });
   owner = ownerAt(seededOwner!, base);
   member = seededMember!;
-}, 30_000);
+}, 120_000);
 
 afterAll(async () => {
   await waitForExit(child, { signal: "SIGTERM" });

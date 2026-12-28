@@ -6,7 +6,7 @@ import { useCan } from "@/lib/use-permission";
 import { useManagesBot } from "@/lib/use-manages-bot";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { CAPABILITIES, type CapabilityId } from "../../../shared/capabilities";
+import { leavesOut, type CapabilityId } from "../../../shared/capabilities";
 import { isToolGroup, type ToolGroup } from "../../../shared/tool-groups";
 import { openKeySettings } from "../keys/key-focus";
 import { Switch } from "../SettingsPrimitives";
@@ -32,7 +32,7 @@ export function toolsOffAfter(saved: readonly ToolGroup[] | undefined, group: To
  * switch on Claude alone, so on another AI they count for nothing. */
 export function capabilitiesOffCount(bot: Pick<Bot, "toolsOff" | "toolsOn" | "memoryEnabled" | "xResearch">, profileOff: readonly CapabilityId[] = [], driverKind?: string): number {
   const off = new Set<string>([...(bot.toolsOff ?? []).filter(isToolGroup), ...profileOff.filter((id) => !bot.toolsOn?.includes(id))]
-    .filter((id) => driverKind === "claudeAgent" || !CAPABILITIES[id].natives));
+    .filter((id) => leavesOut(driverKind, id)));
   if (bot.memoryEnabled === false) off.add("memory");
   if (bot.xResearch === false) off.add("research");
   return off.size;
