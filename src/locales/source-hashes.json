@@ -12149,7 +12149,10 @@
       "studio.card.discard": "f9bfa3dc7c8fcdea10ec324b8f3a6876f76fc8f541aa41b2e1da20979064dc0b",
       "studio.card.prompt": "c5781724e75bda7865284a0fa3ee0abb4303a5189c2b0940c91a69f7faafb7e9",
       "studio.card.prompt.hint": "10e0821d134b42339a6b02e81da032a14570dff3686eb5cc0c7a311d19fffbbe",
-      "canvasComputers.whoUses": "8c4bfe0e4301fd1c2756c75d67d54f33abdd408841f289786894bc4ecb0f7dd8"
+      "canvasComputers.whoUses": "8c4bfe0e4301fd1c2756c75d67d54f33abdd408841f289786894bc4ecb0f7dd8",
+      "server.demands.noted": "b87e0d235256b627fd8cea29ff62f7d243e507f404bb1be28f15a31316d9dc71",
+      "approval.applied.commitment": "2fbfb18d2b5920aca0399c6c0b3b97e99338134a0217e2758a79f8df201539a2",
+      "approval.applied.commitmentBy": "db85f16b931128fa873ac7a94923b1860a1479c7b92234d8d36cea30cf4bc2fe"
     }
   }
 }
