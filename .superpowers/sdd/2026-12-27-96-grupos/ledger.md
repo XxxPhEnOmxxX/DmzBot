@@ -115,3 +115,11 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - `groups.botsFor(channel)` dá os bots ligados ao canal, cada um com o que o impede: `permission` ou `engine` (`GroupBot`, em `shared/messengers.ts`). Falta a rota devolver isso no canal, na ligação do P5: é o que a T21 da 87 lê.
 - Ativar com um bot de motor sem confinamento é recusado (`engine`). Se o motor mudar depois, o bot deixa de valer no grupo na mensagem seguinte e volta quando o motor voltar; o grupo não muda de estado.
 - Na ligação: `confines(bot)` lê `guestTurns === "confined"` do motor do bot, como `confinedEngine` de `agent-link-turns.ts`; conferir também o motor escolhido só para a conversa.
+
+### A regra do que uma chamada pode (`messenger-group-reach.ts`, 2026-12-28; sem ligação)
+
+- A lista fechada é por rota interna, e não por nome de ferramenta: é a rota que passa pela porta única. A catraca é o teste que exige uma decisão para cada linha de `INTERNAL_ROUTES`.
+- Ruling: abertas a qualquer turno de grupo só o transporte, `skills`, `skill-read` e `memory`. **A provar na ligação:** `memory` só grava nas anotações da própria linha, e não lê memória de pessoa.
+- Ruling: busca na web, imagem, voz, arquivo, e-mail e dados ficam fechados, também para a pessoa vinculada, porque nenhuma marca os nomeia. Custo se errado: o bot faz menos no grupo do que poderia; abrir depois é uma linha.
+- Ruling: a recusa é uma frase só, igual para quem é de fora, vinculado sem acesso e conexão não marcada.
+- A conta conectada por aplicativo (`connectors/mcp`) conta como conexão; falta conferir se o inventário do P3 a lista e com que nome.
