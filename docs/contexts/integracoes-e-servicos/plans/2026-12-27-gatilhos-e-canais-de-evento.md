@@ -170,7 +170,7 @@ Quem entra em segundo renumera. P2 e P3 conferem de novo e avisam o Chefe.
 
 - **Arquivos:** novo `server/host/messenger-trigger-outage.ts` e teste; `server/host/messenger-host.ts`.
 - **Consome:** `SupervisorDeps.out(channel, why)` e `over(channel)`, os mesmos do aviso.
-- **Teste vermelho:** `down`, `banned`, `signed-out`, `credentials` e `in-use` disparam; `limited`, não; duas chamadas na mesma queda, um trabalho; reinício no meio e nova contagem de dez minutos, nenhum a mais; volta antes de começar cancela o que está na fila; volta durante não interrompe; desligar o canal não dispara e fecha a queda; o aviso da Q36 sai igual, com e sem gatilho, e também quando o gatilho falha; o motivo chega ao bot em palavras do servidor.
+- **Teste vermelho:** `down`, `banned`, `signed-out`, `credentials` e `in-use` disparam; `limited`, não; canal que volta limitado fecha a queda, embora o supervisor chame `out("limited")` e não `over`, e a queda seguinte dispara de novo; duas chamadas na mesma queda, um trabalho; reinício no meio e nova contagem de dez minutos, nenhum a mais; volta antes de começar cancela o que está na fila; volta durante não interrompe; desligar o canal não dispara e fecha a queda; o aviso da Q36 sai igual, com e sem gatilho, e também quando o gatilho falha; o motivo chega ao bot em palavras do servidor.
 - **Commit:** `feat(integracoes-e-servicos): canal que caiu acorda o bot (2026-12-27-99)`.
 
 ### P9 — Falar no grupo
