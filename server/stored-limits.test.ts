@@ -22,6 +22,13 @@ describe("a limit saved in a shape nobody reads", () => {
     expect(seen.fields).toContain(field);
   });
 
+  it("keeps the connections it knows, and without a list has none", () => {
+    expect(closed({ connections: ["web", "gone", 7, "browser"] })).toMatchObject({ fields: ["connections"], bot: { connections: ["web", "browser"] } });
+    for (const value of ["web", { web: true }, null]) expect(closed({ connections: value })).toMatchObject({ fields: ["connections"], bot: { connections: [] } });
+    expect(closed({ connections: ["web"] })).toMatchObject({ fields: [], bot: { connections: ["web"] } });
+    expect(closed({}).bot).not.toHaveProperty("connections");
+  });
+
   it("keeps the destinations it can read, and with none reaches nowhere instead of everywhere", () => {
     expect(closed({ networkAllow: ["example.com", 7, "not a host"] }).bot.networkAllow).toEqual(["example.com"]);
     for (const value of ["x", [7], { a: 1 }]) expect(closed({ networkAllow: value }).bot.networkAllow).toEqual(["none.invalid"]);

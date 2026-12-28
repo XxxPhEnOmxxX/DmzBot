@@ -1,0 +1,34 @@
+import { useState } from "react";
+import type { StudioView } from "../../../../shared/studio";
+import { useBotState } from "@/lib/studio/bot-state";
+import type { Bot } from "@/state/store";
+import { useStoreSelector } from "@/state/store-select";
+import { useBotOverview } from "../../bot-settings/useBotOverview";
+import { TryAsking } from "../../bot-panel/TryAsking";
+import type { StudioConfig } from "../open/studio-config";
+import { CardHolder, useCard, useCardDraft } from "./card-hold";
+import { CardTop } from "./CardTop";
+import { FamiliesLine } from "./FamiliesLine";
+import { HowBlock } from "./HowBlock";
+import { MissingBlock } from "./MissingBlock";
+import { WhoBlock } from "./WhoBlock";
+
+/** Everything about one bot, on one page. What a person may not see of it is not drawn, and not asked for either. */
+export function BotCard({ node, view, config }: { node: string; view: StudioView; config: StudioConfig }) {
+  const id = node.slice("bot:".length), bot = useStoreSelector((state) => state.bots.find((one) => one.id === id));
+  return bot ? <CardHolder key={id} bot={bot} node={node} config={config}><Blocks bot={bot} view={view} /></CardHolder> : null;
+}
+
+function Blocks({ bot, view }: { bot: Bot; view: StudioView }) {
+  const { node, who } = useCard(), { overview } = useBotOverview(bot, { overview: who.setsUp, prompt: false });
+  const [instructions, setInstructions] = useState(false), description = useCardDraft("description");
+  const paused = view.nodes.find((one) => one.id === node)?.state === "paused", { state } = useBotState(bot, paused);
+  return <div data-bot-card={bot.id}>
+    <CardTop state={state} />
+    <TryAsking bot={bot} />
+    <FamiliesLine view={view} />
+    <MissingBlock waiting={state === "needs-you"} overview={overview} onField={(field) => { if (field === "instructions") setInstructions(true); else description.type(description.draft?.text ?? bot.description, bot.description); }} />
+    <WhoBlock instructions={instructions} onInstructions={setInstructions} />
+    <HowBlock />
+  </div>;
+}
