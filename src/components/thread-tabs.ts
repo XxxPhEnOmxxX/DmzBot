@@ -1,6 +1,5 @@
 import type { Bot, Task } from "@/state/store";
-import type { NewChat } from "@/state/new-chat";
-import { isNewChatThread, newChatThreadId } from "@/state/new-chat";
+import { isNewChatThread } from "@/state/new-chat";
 import { isArchived, isSnoozed, isWorking, orderedThreadList } from "./SidebarThreadRow";
 
 /** The factory title a thread starts with, shown localized. */
@@ -83,11 +82,4 @@ export function neighbourOf(tabs: readonly ThreadTab[], threadId: string): strin
   const at = tabs.findIndex((tab) => tab.threadId === threadId);
   if (at < 0) return undefined;
   return (tabs[at + 1] ?? tabs[at - 1])?.threadId;
-}
-
-/** Whether this bot has two threads or more in the chat, its blank New thread chat counted, as showsTabs. */
-export function botShowsTabs(bot: TabsBot | undefined, newChat: NewChat | null | undefined): boolean {
-  if (!bot) return false;
-  const shown = newChat?.botId === bot.id ? { ...bot, threadId: newChatThreadId(bot.id), switchingTo: undefined } : bot;
-  return showsTabs(threadTabs(shown));
 }

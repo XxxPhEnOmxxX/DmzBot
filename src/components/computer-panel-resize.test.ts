@@ -3,6 +3,8 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("./lazy-screens", () => ({ StudioPage: () => null }));
+import { StudioShell } from "./studio/StudioShell";
 import { CHAT_MIN_WIDTH, PANEL_MAX_WIDTH, useComputerPanelResize } from "./computer-panel-resize";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -25,6 +27,11 @@ function Panel({ widthKey }: { widthKey?: string }) {
 
 function ChatAndPanel({ view = "chat" }: { view?: string }) {
   return createElement("div", null, createElement("main", { key: view }), createElement(Panel));
+}
+
+/** As the app draws it: the chat inside the Studio's shell, which gives the map's place to it while a panel is open. */
+function StudioAndPanel({ page = false }: { page?: boolean }) {
+  return createElement("div", null, page ? createElement("main", { key: "page" }) : createElement(StudioShell, { key: "studio", chat: createElement("main"), sidePanel: true, onCloseChat: () => {} }), createElement(Panel));
 }
 
 const press = (key: string) => act(() => {
@@ -65,7 +72,7 @@ beforeEach(() => {
     const panel = this.tagName === "ASIDE" ? this : this.parentElement?.querySelector<HTMLElement>(":scope > aside");
     const panelWidth = Number.parseFloat(panel?.style.width ?? "") || 0;
     if (this.tagName === "ASIDE") return panelWidth;
-    if (this.tagName === "MAIN") return Math.max(0, room - panelWidth);
+    if (this.tagName === "MAIN" || this.hasAttribute("data-studio-shell")) return Math.max(0, room - panelWidth);
     return 0;
   });
   host = document.createElement("div");
@@ -108,6 +115,19 @@ describe("the computer panel's resize edge", () => {
     press("ArrowLeft");
     expect(width).toBe(2000 - CHAT_MIN_WIDTH);
     expect(localStorage.getItem("dmz-computer-panel-width")).toBe(String(2000 - CHAT_MIN_WIDTH));
+  });
+
+  it("leaves the chat its minimum width inside the Studio's shell too, also after a page took its place", async () => {
+    room = 900;
+    localStorage.setItem("dmz-computer-panel-width", "700");
+    act(() => root.render(createElement(StudioAndPanel)));
+    expect([width, maxWidth]).toEqual([900 - CHAT_MIN_WIDTH, 900 - CHAT_MIN_WIDTH]);
+    resizeWindow(800);
+    expect(width).toBe(800 - CHAT_MIN_WIDTH);
+    await act(async () => root.render(createElement(StudioAndPanel, { page: true })));
+    await act(async () => root.render(createElement(StudioAndPanel)));
+    resizeWindow(1000);
+    expect(width).toBe(1000 - CHAT_MIN_WIDTH);
   });
 
   it("narrows when the window gets smaller and keeps the narrower width after a key press", () => {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { Incoming } from "./driver.ts";
-import { keepsOf, keptOf, type GroupMode, type Standing } from "./group-intake.ts";
+import type { GroupMode } from "../../shared/messengers.ts";
+import { keepsOf, keptOf, type Standing } from "./group-intake.ts";
 
 type Text = Extract<Incoming, { is: "message" }>;
 const SINCE = 1_000, base = { id: "m1", at: 2_000, conversation: { id: "g", kind: "group" as const, name: "Site" }, from: { id: "p", aliases: ["p2"], phone: "+5511", name: "Lia" } };

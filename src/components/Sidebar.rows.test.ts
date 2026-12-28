@@ -145,7 +145,8 @@ describe("sidebar rows", () => {
   });
 
   it("re-renders only the thread rows with a relative stamp on the clock's tick", async () => {
-    const changed = await rowRendersAfter(() => { vi.advanceTimersByTime(30_000); });
+    // Outside an event React draws a task later, which on a busy machine comes after settle's timer.
+    const changed = await rowRendersAfter(() => flushSync(() => { vi.advanceTimersByTime(30_000); }));
     expect(changed).toEqual({ bots: {}, threads: { "Report draft": 1, "Budget review": 1 } });
   });
 

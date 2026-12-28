@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ComponentType, type ReactNode } from "react";
+import { useEffect, type ComponentType, type ReactNode } from "react";
 import { Megaphone } from "lucide-react";
 import { type HistoryAction, type HistoryItem, type HistoryMark } from "@/lib/announcement-history";
 import { appVersion, desktopAppVersion } from "@/lib/app-links";
@@ -10,7 +10,7 @@ import { localized, type AnnouncementAction, type AnnouncementPlace } from "../.
 import { announcementPlaceAction, KIND_ICON, MARK } from "../AnnouncementCard";
 import { PRIMARY_BUTTON } from "../NoticeCard";
 import type { IconProps } from "../ProviderIcons";
-import { TOOL_PAGE_TITLE, ToolPage, ToolPageHeader } from "../ToolPageShell";
+import { TOOL_PAGE_TITLE, ToolPage, ToolPageHeader, useBackFocus } from "../ToolPageShell";
 import { BODY_TEXT, CHIP, DATE_TEXT, MARK_TILE, QUIET_BUTTON, ReleaseRow, TITLE_TEXT, type ReleaseContext } from "./ReleaseRow";
 import { useAnnouncements } from "./use-announcements";
 
@@ -88,9 +88,8 @@ export function AnnouncementList({ items, locale = activeLocale(), to, release =
 export function AnnouncementsPage() {
   const dispatch = useStoreDispatch();
   const found = useAnnouncements();
-  const back = useRef<HTMLButtonElement>(null);
+  const back = useBackFocus();
   const items = found.items;
-  useEffect(() => { back.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => { if (found.unread) found.markRead(); }, [found.unread]);
   const to: AnnouncementRun = {
     url: url => void openExternalLink(url).catch(() => undefined),
@@ -98,7 +97,7 @@ export function AnnouncementsPage() {
   };
   return (
     <ToolPage label={t("announcements.title")}>
-      <ToolPageHeader backLabel={t("automations.back")} onBack={() => dispatch({ type: "showChat" })} backRef={back}>
+      <ToolPageHeader backLabel={t("automations.back")} onBack={() => dispatch({ type: "leavePage" })} backRef={back} leavesPage>
         <h1 className={TOOL_PAGE_TITLE}>{t("announcements.title")}</h1>
       </ToolPageHeader>
       <div className="min-h-0 flex-1 overflow-y-auto" data-announcements={items.length}>

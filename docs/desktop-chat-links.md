@@ -43,7 +43,7 @@ dmzbot://bot/<bot-id>
 - Opens the named chat and reveals its row in the sidebar. **Nothing else**: it
   never sends a message, interrupts a running turn, or starts a new
   conversation.
-- Works from any page — the team map, Routines, a room — and leaves it for the
+- Works from any page — the Studio, Routines, a room — and leaves it for the
   chat. Settings and the keyboard shortcuts list close so the chat is not
   hidden behind them.
 - If the web app is still loading, the link waits until the bots and chats have

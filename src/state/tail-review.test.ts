@@ -104,7 +104,7 @@ describe("review: the Computer panel's recently changed files on a tailed bot (o
     const tail = asBot(heldTail(read, 20, 200));
     expect(tail.messages.length).toBeLessThan(rows.length);
 
-    const store = createAppStore<AppState, Action, never>(reducer, { ...initialState, bots: [other, tail], selectedId: "o", activeView: "team-map" }, () => () => {});
+    const store = createAppStore<AppState, Action, never>(reducer, { ...initialState, bots: [other, tail], selectedId: "o", activeView: "studio" }, () => () => {});
     const asked: Action[] = [];
     noteSnapshotTails([tail]);
     const stop = followHeldTails(store, (action) => asked.push(action));

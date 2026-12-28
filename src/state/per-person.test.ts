@@ -13,6 +13,7 @@ vi.mock("@/identity/use-identity", () => ({ useIdentity: () => identity.state, c
 import { useViewerEmail } from "@/lib/default-bot";
 import { api } from "./api";
 import { openOwnTeamChat, ownChatOf, setTeamChats, teamChats, useTeamChats } from "./team-chats";
+import { openBot } from "./thread-navigation";
 import { currentTeamPeople, commonOwner, mayChangeOwner, mayRename, ownerOf, schedulableBots, setTeamPeople, teamBotName, useTeamPeopleLoader } from "./team-people";
 
 const BIA_KEY = "p_BiaAbCdEfGhIjKlMnOpQrS", ADA_KEY = "p_AdaZyXwVuTsRqPoNmLkJiH";
@@ -115,5 +116,25 @@ describe("conversations in server mode", () => {
     const open = vi.fn();
     expect(openOwnTeamChat(vi.fn(), bot, open)).toBe(true);
     expect(open).toHaveBeenCalledWith("new");
+  });
+
+  const opens = (more: object, threadsShown: boolean) => {
+    useTeamChats();
+    const dispatch = vi.fn();
+    openBot(dispatch, { id: "stock", threadId: "count", tasks: [{ threadId: "front", private: true, updatedAt: 1 }, { threadId: "count", private: true, updatedAt: 9 }], ...more } as never, threadsShown);
+    return dispatch.mock.calls.map(([action]) => action);
+  };
+
+  it.each([false, true])("open a bot at the person's main one, not the newest, with threads shown: %s", (shown) => {
+    expect(opens({ mainThreadId: "front" }, shown)).toEqual([{ type: "switchTask", botId: "stock", threadId: "front" }]);
+  });
+
+  it("open it at the main one before the inbox, and at the inbox or the newest when the main one is not theirs", () => {
+    const inbox = { threadId: "inbox", private: true, inbox: true, updatedAt: 2 }, front = { threadId: "front", private: true, updatedAt: 1 }, count = { threadId: "count", private: true, updatedAt: 9 };
+    const to = (tasks: object[]) => opens({ mainThreadId: "front", tasks }, false).at(-1)?.threadId;
+    expect(to([front, inbox, count])).toBe("front");
+    expect(to([{ threadId: "front", updatedAt: 1 }, inbox, count]), "not a conversation of theirs").toBe("inbox");
+    expect(to([{ ...front, archivedAt: 3 }, count]), "put away").toBe("count");
+    expect(to([{ ...front, openedBy: { botId: "x" } }, count]), "opened by a bot").toBe("count");
   });
 });

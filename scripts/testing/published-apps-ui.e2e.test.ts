@@ -169,7 +169,7 @@ async function until<T>(probe: () => Promise<T> | T, what: string, timeoutMs = 3
     await shot("page-desktop");
 
     // The same page chrome as Automations and its calendar: the sidebar stays, and the header is the one they share.
-    const chrome = () => evaluate(`(() => { const header = document.querySelector("main > header"), title = header.querySelector("h1"), back = header.querySelector("button"), style = getComputedStyle(title);
+    const chrome = () => evaluate(`(() => { const header = document.querySelector("main > header"), title = header.querySelector("h1"), back = header.querySelector('button[aria-label="Back"]') ?? document.querySelector("[data-phone-corner]"), style = getComputedStyle(title);
       const box = (el) => { const r = el.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.height)]; };
       return { header: box(header), back: box(back), title: box(title).slice(0, 2), font: [style.fontSize, style.fontWeight], sidebar: Boolean(document.querySelector('[data-sidebar-nav="automations"]')),
         main: getComputedStyle(header.parentElement).backgroundColor }; })()`);

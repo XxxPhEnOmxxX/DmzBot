@@ -31,19 +31,22 @@ export const enlargement = (detail: Detail): number => 1 / smallestScale(detail)
 
 const RESOURCE: Size = { width: 200, height: 40 };
 const LABEL: Size = { width: 184, height: 36 };
-/** As written, in pixels. */
-export function writtenSize({ kind, missing }: Pick<TreeNode, "kind" | "missing">, detail: Detail): Size {
+export const CARD_HEIGHT = 76;
+/** Under what a bot's card says, at the closest level. */
+const SCREEN = 152;
+/** As written, in pixels. `screen`: the bot's computer shows on its card. */
+export function writtenSize({ kind, missing }: Pick<TreeNode, "kind" | "missing">, detail: Detail, screen = false): Size {
   if (kind === STUDIO_ROOT) return { width: 264, height: 56 };
   if (kind === "unit") return { width: 236, height: 48 };
-  if (kind === "bot") return detail < 3 ? { width: 168, height: 32 } : { width: 248, height: 76 };
+  if (kind === "bot") return detail < 3 ? { width: 168, height: 32 } : { width: 248, height: CARD_HEIGHT + (screen && detail === 4 ? SCREEN : 0) };
   if (kind === FAMILY && !missing) return { width: 160, height: 28 };
   return isStructure(kind) ? LABEL : RESOURCE;
 }
 
-export function sizeAt(detail: Detail): (node: TreeNode) => Size {
+export function sizeAt(detail: Detail, screens?: ReadonlySet<string>): (node: TreeNode) => Size {
   const larger = enlargement(detail);
   return (node) => {
-    const { width, height } = writtenSize(node, detail);
+    const { width, height } = writtenSize(node, detail, screens?.has(node.id));
     return { width: Math.ceil(width * larger), height: Math.ceil(height * larger) };
   };
 }
@@ -57,7 +60,13 @@ export function kindsFor(advanced: boolean, look: StudioLook): (kind: string) =>
   return (kind) => resources || isStructure(kind);
 }
 
-export interface Showing { detail: Detail; look: StudioLook; advanced: boolean }
+export interface Showing {
+  detail: Detail;
+  look: StudioLook;
+  advanced: boolean;
+  /** The bots whose computer shows on their card, by node id. */
+  screens?: ReadonlySet<string>;
+}
 
 /** The tree without what this level, look and mode leave out. */
 export function treeAt(tree: StudioTree, { detail, look, advanced }: Showing): StudioTree {
@@ -85,6 +94,11 @@ export function openedAt(tree: StudioTree, { detail, look, advanced, choice, per
   if (detail === 4 || look === "resources") for (const { key, kind, children } of tree.nodes.values()) if (kind === "bot" && children.length) opened.add(key);
   return openedWith(opened, choice);
 }
+
+/** What the list draws: the company, its units, people and bots, without what they have. */
+export const structureOf = (tree: StudioTree, advanced: boolean): StudioTree => treeAt(tree, { detail: 3, look: "links", advanced });
+export const openedForList = (tree: StudioTree, { advanced, choice, person }: Pick<Showing, "advanced"> & { choice: OpenedChoice; person?: string }): ReadonlySet<string> =>
+  openedWith(openedByDefault(structureOf(tree, advanced), undefined, person), choice);
 
 const branchesOf = (tree: StudioTree) => [...tree.nodes.values()].filter(({ key, kind, children }) => key !== tree.root && children.length > 0 && kind !== FAMILY);
 export const expandAll = (tree: StudioTree): OpenedChoice => new Map([[tree.root, true], ...branchesOf(tree).map(({ key }) => [key, true] as const)]);

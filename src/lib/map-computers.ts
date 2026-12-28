@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api } from "@/state/store";
+import { api, type AppState, type Bot } from "@/state/store";
+import { computerStepLine } from "@/lib/computer-step";
+import { activityPreview, botEngine } from "@/lib/failed-turn";
 import { listenLiveFrames } from "@/lib/live-events";
-import type { MapComputer, MapComputersPayload } from "../../shared/map-computer";
-import type { TeamComputers } from "./team-canvas-computers";
+import type { MapComputer, MapComputersPayload, MapComputerState } from "../../shared/map-computer";
 
 export const MAP_COMPUTERS_POLL_MS = 2_000;
 const NO_COMPUTERS: MapComputer[] = [];
 
-export interface ShownFrame {
+interface ShownFrame {
   url: string;
   /** This browser's clock: when the frame was captured. */
   at: number;
@@ -20,13 +21,20 @@ export function computerForBot(computers: readonly MapComputer[], botId: string)
     ?? computers.find((computer) => computer.kind === "team" && computer.botIds.includes(botId));
 }
 
-export function teamComputersFor(sectionKey: string, botIds: readonly string[], computers: readonly MapComputer[]): TeamComputers {
-  const ids = new Set(botIds);
-  const team = computers.find((computer) => computer.kind === "team" && computer.general === true && sectionKey === "");
-  return {
-    own: new Map(computers.filter((computer) => computer.kind === "bot" && ids.has(computer.id)).map((computer) => [computer.id, computer.id])),
-    ...(team ? { team: { id: team.id, botIds: team.botIds.filter((id) => ids.has(id)) } } : {}),
-  };
+/** What the server says of a computer, with what this browser already knows of the bots that use it. */
+export function shownComputerState(computer: MapComputer, users: readonly Bot[], starts: AppState["computerStarts"]): MapComputerState {
+  if (computer.state === "idle" && users.some((bot) => bot.busy)) return "working";
+  if (computer.state !== "working" && users.some((bot) => starts[bot.id])) return "starting";
+  return computer.state;
+}
+
+/** What the bot is doing right now, in one line: its newest tool step in the open thread, else the working thread's title. */
+export function currentActivity(bot: Bot | undefined, instances: AppState["instances"]): string | undefined {
+  if (!bot?.busy) return undefined;
+  const open = bot.tasks?.find((task) => task.threadId === bot.threadId);
+  const last = !open || open.busy ? bot.messages.findLast((message) => message.kind === "activity" && message.tool) : undefined;
+  if (last?.tool) return computerStepLine(last.tool) ?? activityPreview(last.tool, botEngine(bot, instances), last.dataResult);
+  return bot.tasks?.find((task) => task.busy && task.threadId !== bot.threadId && task.title.trim())?.title;
 }
 
 export function haveParam(frames: Readonly<Record<string, ShownFrame>>): string {
@@ -46,7 +54,7 @@ function frameBlob(data: string, mime: string): Blob {
 }
 
 /**
- * The Team map's computers and their newest screens, while `enabled`: the server's list every two seconds (which also
+ * The Studio's computers and their newest screens, while `enabled`: the server's list every two seconds (which also
  * keeps it capturing small frames of running machines), plus the frames bots' own turns send on the event stream.
  */
 export function useMapComputers(enabled: boolean) {

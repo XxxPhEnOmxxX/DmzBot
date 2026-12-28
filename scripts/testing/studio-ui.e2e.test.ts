@@ -1,0 +1,198 @@
+// The Studio as the first page, in the real app over the fake engine, with the browser's own mouse and keys: open, talk to a
+// bot beside the map, send one message to three, move one by dragging it, undo, and the same organisation on a phone.
+// Run with DMZ_UI_E2E=1 (or with the pinned browser already installed). Screenshots go to DMZ_STUDIO_SHOTS when it is set.
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, it } from "vitest";
+
+import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
+import { launchVerificationServer } from "../control-dmz.ts";
+import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import type { HeadlessPage } from "./headless-chrome.ts";
+import { fixtureApi, mountPreview, type MountedPreview } from "./preview-fixture.ts";
+import { STUDIO_SHOWN, studioNode, studioPress } from "./studio-page.ts";
+
+const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
+const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(binary);
+if (!enabled) console.info("skipping the Studio UI e2e: set DMZ_UI_E2E=1 to install the pinned browser");
+
+type Bot = { id: string; name: string; unitId?: string; threadId?: string };
+type Point = { x: number; y: number };
+
+const has = (selector: string) => `Boolean(document.querySelector(${JSON.stringify(selector)}))`;
+const MAP_BESIDE = `${has("[data-studio-chat=beside]")} && !document.querySelector("[data-studio-map]").hidden`;
+const MESSAGE = 'textarea[aria-label="Message to bots"]';
+
+(enabled ? it : it.skip)("opens on the organisation, talks beside it, sends to three, moves and undoes, and fits a phone", async () => {
+  const { chrome } = await ensureUiBrowser();
+  if (chrome && !process.env.DMZ_CDP_CHROME) process.env.DMZ_CDP_CHROME = chrome;
+  const { openHeadlessChrome } = await import("./headless-chrome.ts");
+  const fixture = await launchVerificationServer(process.env);
+  const profile = mkdtempSync(join(tmpdir(), "dmz-studio-chrome-"));
+  let preview: MountedPreview | undefined, page: HeadlessPage | undefined;
+  try {
+    const api = fixtureApi(fixture);
+    await api("PATCH", "/api/config", { language: "en" });
+    const bots = async () => (await api("GET", "/api/bots?messages=0")).bots as Bot[];
+    for (const bot of (await bots()) as (Bot & { defaultBot?: object })[]) if (bot.defaultBot) await api("PATCH", `/api/bots/${bot.id}`, { welcomed: true });
+    const me = (await api("GET", "/api/identity/me")).person.id as string;
+    const unit = async (name: string) => {
+      const { id } = (await api("POST", "/api/org/units", { name })).unit as { id: string };
+      await api("PUT", `/api/org/units/${id}/people/${me}`, { role: "responsible" });
+      return id;
+    };
+    const payables = await unit("Payables"), engineering = await unit("Engineering");
+    const made: Bot[] = [];
+    for (const [name, where] of [["Ledger", payables], ["Review", engineering], ["Release", engineering]] as const) {
+      const { bot } = await api("POST", "/api/bots", { name }) as { bot: Bot };
+      await api("PUT", `/api/bots/${bot.id}/unit`, { unitId: where });
+      made.push(bot);
+    }
+    const [ledger, review] = made as [Bot, Bot, Bot];
+    const nodeOf = ({ id }: Bot) => studioNode(`bot:${id}`);
+    const lines = async (bot: Bot) => {
+      const threadId = (await bots()).find(({ id }) => id === bot.id)?.threadId;
+      return threadId ? ((await api("GET", `/api/threads/${threadId}/messages`)).messages as { role: string; text?: string }[]).filter(({ role }) => role === "user").map(({ text }) => text) : [];
+    };
+
+    preview = await mountPreview(fixture, { entry: "/scripts/testing/threads-preview.tsx", route: "/__threads.html", title: "Studio", viewport: "width=device-width, initial-scale=1", logLevel: "warn" });
+    page = await openHeadlessChrome(profile);
+    const { send, evaluate, until, capture } = page;
+    const shot = async (name: string) => { if (process.env.DMZ_STUDIO_SHOTS) writeFileSync(join(process.env.DMZ_STUDIO_SHOTS, `${name}.png`), await capture()); };
+    const open = async (width: number, height: number) => {
+      await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: width < 768 });
+      await send("Page.navigate", { url: preview!.previewUrl });
+    };
+    const rest = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    /** The middle of an element once it stops moving, where the element itself is what the pointer would touch. */
+    const middle = async (selector: string): Promise<Point> => {
+      let last = "", point: Point | null = null;
+      await expect.poll(async () => {
+        point = await evaluate(`(() => {
+          const element = document.querySelector(${JSON.stringify(selector)}), rect = element?.getBoundingClientRect();
+          if (!rect) return null;
+          const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+          return element.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+        })()`);
+        const now = JSON.stringify(point), same = point !== null && now === last;
+        last = now;
+        return same;
+      }, { timeout: 15_000, interval: 120, message: `${selector} in reach of the pointer` }).toBe(true);
+      return point!;
+    };
+    const mouse = (type: string, { x, y }: Point, more: object = {}) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1, ...more });
+    const click = async (selector: string, more: object = {}) => {
+      const at = await middle(selector);
+      await mouse("mousePressed", at, { buttons: 1, ...more });
+      await mouse("mouseReleased", at, { buttons: 0, ...more });
+    };
+    const enter = async () => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }); };
+    const type = (text: string) => send("Input.insertText", { text });
+    const nodesOf = (kind: string) => evaluate(`document.querySelectorAll('[data-studio-node][data-kind=${kind}]').length`) as Promise<number>;
+    /** All of it on the screen, near enough for the bots to show. */
+    const wholeMap = async () => {
+      await until(STUDIO_SHOWN, 300_000);
+      await evaluate(studioPress("Expand all"));
+      await evaluate(studioPress("See everything"));
+      await rest(500);
+      await expect.poll(async () => {
+        if (await nodesOf("bot") >= made.length) return true;
+        const canvas = await evaluate("(() => { const r = document.querySelector('[data-studio-canvas]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()") as Point;
+        await send("Input.dispatchMouseEvent", { type: "mouseWheel", ...canvas, deltaX: 0, deltaY: -12, modifiers: 2 });
+        return false;
+      }, { timeout: 15_000, interval: 120 }).toBe(true);
+    };
+
+    // Open: the organisation, with no conversation. One click on a bot in sight, and its chat is beside the map.
+    await open(1440, 900);
+    await wholeMap();
+    expect(await evaluate(has("[data-studio-chat]"))).toBe(false);
+    await shot("1-open");
+    await click(`${nodeOf(ledger)} button`);
+    await until(MAP_BESIDE, 20_000);
+    expect(await evaluate("Math.round(document.querySelector('[data-studio-chat]').getBoundingClientRect().width)")).toBe(440);
+    expect(await evaluate("document.querySelector('[data-studio-map]').getBoundingClientRect().width")).toBeGreaterThanOrEqual(480);
+
+    // Talk beside it: the answer comes with the map still there, and closing goes back to the bot.
+    await click('[data-studio-chat] textarea[aria-label="Message Ledger"]');
+    await type("Which invoices are due today?");
+    await enter();
+    await until("/hello from fake claude/.test(document.querySelector('[data-studio-chat] [role=log]')?.textContent ?? '')", 60_000);
+    expect(await evaluate(MAP_BESIDE)).toBe(true);
+    await shot("2-chat-beside");
+    await click("[data-chat-pane-close]");
+    await until(`!${has("[data-studio-chat]")}`, 10_000);
+    expect(await evaluate(`document.querySelector(${JSON.stringify(nodeOf(ledger))}).getAttribute("aria-selected")`)).toBe("true");
+
+    // Three selected on the map, one message, and what became of it bot by bot.
+    await wholeMap();
+    const chosen = "document.querySelectorAll('[data-studio-node][data-kind=bot][aria-selected=true]').length";
+    for (const [at, bot] of made.entries()) {
+      if (await evaluate(`document.querySelector(${JSON.stringify(nodeOf(bot))}).getAttribute("aria-selected")`) !== "true") await click(`${nodeOf(bot)} button`, { modifiers: 2 });
+      await until(`${chosen} === ${at + 1}`, 10_000);
+    }
+    await click("[data-studio-talk]");
+    await until(`document.activeElement === document.querySelector(${JSON.stringify(MESSAGE)})`, 10_000);
+    const words = "What is the state of the release?";
+    await type(words);
+    for (const { name } of made) await until(`document.querySelector(${JSON.stringify(MESSAGE)}).closest("[class*=popover-surface]").parentElement.textContent.includes(${JSON.stringify(name)})`, 10_000);
+    await enter();
+    await until(`document.querySelectorAll("[data-studio-summary] [data-studio-send-line]").length === 3`, 20_000);
+    await until(`[...document.querySelectorAll("[data-studio-send-line]")].every(({ dataset }) => dataset.state === "answered")`, 90_000);
+    for (const bot of made) await expect.poll(() => lines(bot), { timeout: 10_000, message: bot.name }).toContain(words);
+    expect(await lines(ledger)).toEqual(["Which invoices are due today?", words]);
+    await shot("3-sent-to-three");
+    await click("[data-studio-summary-close]");
+
+    // Drag a bot to another unit: nothing changes before the preview is applied, and undoing puts it back.
+    const where = async () => (await bots()).find(({ id }) => id === review.id)?.unitId;
+    await wholeMap();
+    const from = await middle(`${nodeOf(review)} button`), to = await middle(`${studioNode(`unit:${payables}`)} button`);
+    await mouse("mousePressed", from, { buttons: 1 });
+    for (let step = 1; step <= 12; step++) {
+      await mouse("mouseMoved", { x: from.x + ((to.x - from.x) * step) / 12, y: from.y + ((to.y - from.y) * step) / 12 }, { buttons: 1 });
+      await rest(30);
+    }
+    await until(has("[data-studio-ghost]"), 5000);
+    await mouse("mouseReleased", to, { buttons: 0 });
+    await until(`document.querySelector("[data-studio-move]")?.getAttribute("aria-busy") === "false"`, 20_000);
+    expect(await evaluate("document.querySelector('[data-studio-move]').getAttribute('aria-label') ?? document.querySelector('[data-studio-move]').textContent")).toContain("Move Review to Payables?");
+    expect(await where()).toBe(engineering);
+    await shot("4-move-preview");
+    const press = (label: string) => `(() => { const one = [...document.querySelectorAll("[data-studio-page] button")].find((button) => button.textContent.trim() === ${JSON.stringify(label)}); one?.click(); return Boolean(one); })()`;
+    await until(press("Apply"), 10_000);
+    await expect.poll(where, { timeout: 10_000 }).toBe(payables);
+    await until(press("Undo"), 10_000);
+    await expect.poll(where, { timeout: 10_000 }).toBe(engineering);
+
+    // A phone: the list by team first, the map one tap away, and a chat that takes the screen and goes back to where it was opened.
+    await open(390, 844);
+    await until(has("[data-studio-list] [data-studio-row]"), 60_000);
+    await shot("5-phone-list");
+    expect(await evaluate("document.documentElement.scrollWidth <= innerWidth")).toBe(true);
+    await until(`(() => { document.querySelector("[data-studio-swap]").click(); return true; })()`);
+    await until(STUDIO_SHOWN, 20_000);
+    await shot("6-phone-map");
+    await until(`(() => { document.querySelector("[data-studio-swap]").click(); return true; })()`);
+    await click(`[data-studio-list] [data-studio-row][data-key$="/bot:${ledger.id}"]`);
+    await until(has("[data-studio-chat=full]"), 20_000);
+    await until("/hello from fake claude/.test(document.querySelector('[data-studio-chat] [role=log]')?.textContent ?? '')", 20_000);
+    expect(await evaluate("Math.round(document.querySelector('[data-studio-chat]').getBoundingClientRect().width)")).toBe(390);
+    await shot("7-phone-chat");
+    await click("[data-phone-corner]");
+    await until(`!${has("[data-studio-chat]")} && ${has("[data-studio-list] [data-studio-row]")}`, 10_000);
+  } catch (error) {
+    if (page) {
+      const file = join(process.env.DMZ_STUDIO_SHOTS ?? "/tmp", "studio-failure.png");
+      await page.capture().then((image) => { writeFileSync(file, image); console.info(`Studio at the failure: ${file}`); }).catch(() => {});
+    }
+    throw error;
+  } finally {
+    page?.close();
+    await page?.exited(10_000);
+    await preview?.close();
+    await fixture.close();
+    rmSync(profile, { recursive: true, force: true });
+  }
+}, 900_000);
