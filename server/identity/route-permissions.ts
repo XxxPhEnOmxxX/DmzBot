@@ -204,6 +204,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   base(["GET"], "/api/bots/:id/lines/:id"),
   base(["POST"], "/api/bots/:id/lines/:id/actions"),
   base(["POST"], "/api/bots/:id/lines/:id/transfer"),
+  base(["POST"], "/api/bots/:id/lines/:id/reply"),
   // What is owed: the route answers 404 to who may not know of it, and asks each time (demands/view.ts, demands/commands.ts).
   base(["GET"], "/api/demands/:id"),
   base(["POST"], "/api/demands"),
