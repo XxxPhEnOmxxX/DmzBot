@@ -4290,6 +4290,7 @@
   "botSettings.simple.appsNone": "Nenhum app conectado ainda.",
   "botSettings.simple.appsCannot": "O modelo usado por {name} não pode usar apps.",
   "botSettings.simple.appsUnknown": "Não foi possível verificar seus apps agora. Tente novamente em instantes.",
+  "botSettings.appsNotManaged": "Você não gerencia os apps desta organização, por isso eles não aparecem aqui.",
   "botSettings.simple.addLogin": "Adicionar login",
   "botSettings.simple.loginsHint": "Faça login uma vez no navegador de {name} e ele continuará conectado.",
   "botSettings.simple.loginsOff": "O navegador de {name} está desligado. Ligue-o no painel Tela para fazer login em sites.",

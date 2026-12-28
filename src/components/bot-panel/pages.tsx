@@ -23,6 +23,7 @@ import { isBurgerSource } from "../../../shared/skill-burger/saved";
 import { canUseOnAllBots, onAllBots, SkillReviewDialog, skillSwitchOn, useManagedSkills, useSkillImport, type ManagedSkill } from "../bot-settings/SkillsSection";
 import { OnlyEditors } from "../bot-settings/OnlyEditors";
 import { configHidden } from "@/lib/bot-config-seen";
+import { useCan } from "@/lib/use-permission";
 import { useBotApps, type BotApp } from "../bot-settings/useBotApps";
 import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
 import { ThreadsPage } from "./Conversations";
@@ -60,6 +61,8 @@ function AppsList({ bot, derived }: PageContext) {
   const { servers: allServers, error: mcpError } = useMcpServers();
   const withheld = useBotResources(bot.id);
   const { patch, canUseConnectedApps } = derived;
+  // The server lists the organization's apps and servers only to who manages them: for anyone else that is not a failure.
+  const notManaged = useCan("connectors.manage") === false;
   const servers = allServers ? mcpServersOfBot(allServers, bot.id) : [];
   const mounted = new Set(mcpServersForBot(servers, bot.mcpServers, bot.id).map((server) => server.name));
 
@@ -96,7 +99,7 @@ function AppsList({ bot, derived }: PageContext) {
     : apps.phase === "loading"
       ? t("common.checking")
       : apps.phase === "unknown"
-        ? t("botSettings.simple.appsUnknown")
+        ? t(notManaged ? "botSettings.appsNotManaged" : "botSettings.simple.appsUnknown")
         : apps.apps.length === 0
           ? t("botSettings.simple.appsNone")
           : null;
@@ -129,9 +132,9 @@ function AppsList({ bot, derived }: PageContext) {
           </div>
         ))}
       </Card>
-      {(servers.length > 0 || mcpError) && (
+      {(servers.length > 0 || (mcpError && !notManaged)) && (
         <Card label={t("connectors.tab.mcp")}>
-          {mcpError && <NoteRow>{t("botAccess.mcpRefreshError")}</NoteRow>}
+          {mcpError && !notManaged && <NoteRow>{t("botAccess.mcpRefreshError")}</NoteRow>}
           {servers.map((server) => {
             const kept = server.bot !== bot.id && withheld("mcp", server.name);
             return (

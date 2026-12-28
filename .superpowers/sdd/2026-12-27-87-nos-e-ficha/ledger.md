@@ -200,3 +200,17 @@ Hoje o bot limitado a uma conta que saiu ou entrou de novo fica sem o app em sil
 - **Quando:** depois que as conexões da empresa mudam e são lidas de novo (`connectionsChanged` e `verifiedConnectedServiceSlugs` em `composio.ts`; `readTeamApps` em `team-connections-host.ts`), comparando com `connectorScopes.accounts` de cada bot. A regra é a de `accountsGone`, que precisaria sair de `src/lib` para `shared`.
 - **Reforço:** a recusa `reason: "account"` no uso (`server/index.ts` e `connector-gate.ts`) pega o que a leitura perder, como uma conta que saiu fora do DmzBot.
 - **Cuidado:** não avisar com a lista de contas ilegível ou vazia, nem durante a reconexão, em que a conta antiga sai antes de a nova entrar.
+
+## `team apply` cria com os limites (2026-12-28)
+
+- **Vermelho antes** (`team-apply-groups.e2e`, servidor real): o bot nascia em acesso total, fora do grupo, sem seleção de ferramentas; com `cwd` inexistente, o segundo pedido era recusado e o bot ficava assim.
+- **Ruling: tudo no `POST /api/bots`** (`settings` e `unitId`), que já aceitava os campos. Nenhuma rota mudou.
+- **Ruling: "Aceitar edições" nasce em "Pedir".** O servidor não cria bot nesse nível; o segundo pedido só sobe, e se falhar o bot fica no mais fechado.
+- **Ruling: o grupo entra junto,** porque o perfil de capacidades do grupo só é aplicado na criação; antes o bot do arquivo não o recebia.
+- **Não muda:** arquivo sem `approval` segue o padrão do servidor, hoje acesso total, e o arquivo não tem campo para apps nem MCP.
+
+## Quem edita sem `connectors.manage` (2026-12-28)
+
+- **Ruling: só a tela e o texto.** O servidor lista os apps e os servidores MCP da organização só a quem os gerencia; para os outros a recusa não é falha. A ficha (`bot-panel/pages.tsx`) e o Acesso (`AccessSection.tsx`) dizem isso uma vez, sem alerta nem “tentar de novo”.
+- **Ruling: a linha “Apps” da ficha fica sem valor quando a lista não pôde ser lida,** para todos: “Nenhum ainda” seria uma afirmação sem base.
+- **Não mudou:** a rota e a matriz de permissões. O que falta decidir está em “Liberação da organização na hora do uso”.
