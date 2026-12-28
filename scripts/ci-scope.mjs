@@ -203,6 +203,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/bot-config-seen.e2e.test.ts",
   "server/identity/bot-config-ways-out.e2e.test.ts",
   "server/identity/bot-operators.e2e.test.ts",
+  "server/identity/setup-card-readers.e2e.test.ts",
   "server/identity/studio-live.e2e.test.ts",
   "server/identity/studio-operations.e2e.test.ts",
   "server/identity/studio-parity.e2e.test.ts",

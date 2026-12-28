@@ -24,7 +24,7 @@ const home = (routine: { resultsThreadId?: unknown }) => (routine.resultsThreadI
 
 function records(team = true) {
   const sets = new Map<string, VisibleSet>();
-  return createPrivateRecords({
+  return createPrivateRecords({ card: () => undefined,
     visibleFor: (auth) => {
       const email = auth.kind === "session" ? auth.session.email ?? "" : "";
       const viewer: Viewer = { kind: "all", email };

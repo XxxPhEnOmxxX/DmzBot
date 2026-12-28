@@ -11,7 +11,7 @@ import { createPrivateRecords } from "./private-records.ts";
 
 const shared = { id: "shared", threadId: "t-ana", tasks: [{ threadId: "t-ana" }] };
 const anas = { id: "anas", threadId: "t-own", visibility: { people: ["person-ana"] }, defaultBot: { person: "person-ana" } };
-const records = createPrivateRecords({
+const records = createPrivateRecords({ card: () => undefined,
   visibleFor: () => new VisibleSet([shared, anas], [], { kind: "member", person: "person-bia", manages: true }, undefined,
     { of: (threadId) => (threadId === "t-ana" || threadId === "t-own" ? "member:person-ana" as const : "member:nobody" as const), person: "person-bia" }),
   botExists: (id) => id !== "gone",

@@ -5,6 +5,8 @@ import type { AdminActionRow } from "../admin-activity.ts";
 import { routineVisible, type RoutineRef, type VisibleSet } from "../bot-visibility.ts";
 import type { DecisionRow } from "../decision-log.ts";
 import type { RequestAuth } from "../request-auth.ts";
+import { decisionWords } from "../setup-card-view.ts";
+import type { OptionCardData } from "../../shared/wire.ts";
 import { PRIVATE_ROUTINE, type UsageRow } from "../usage-ledger.ts";
 
 /** A person's own DmzBot, to anyone else. */
@@ -18,6 +20,8 @@ export interface PrivateRecordsDeps {
   visibleFor(auth: RequestAuth): VisibleSet;
   botExists(botId: string): boolean;
   routine(routineId: string): RoutineRef | undefined;
+  /** The card a decision answered, while its conversation holds it. */
+  card(threadId: string, requestId: string): OptionCardData | undefined;
 }
 
 /** Whether the decision's record says this reader is who acted. */
@@ -59,7 +63,10 @@ export function createPrivateRecords(deps: PrivateRecordsDeps) {
       const visible = deps.visibleFor(auth);
       return (row: DecisionRow): DecisionRow => {
         // A row of no conversation may still quote somebody's private one: its words are its actor's alone.
-        if (!visible.hides(row.threadId) || (!row.threadId && actedBy(auth, row))) return row;
+        if (!visible.hides(row.threadId) || (!row.threadId && actedBy(auth, row))) {
+          const summary = decisionWords(row, () => (row.threadId && row.requestId ? deps.card(row.threadId, row.requestId) : undefined), (id) => visible.level(id));
+          return summary === row.summary ? row : { ...row, summary };
+        }
         const { summary: _summary, summaryCode: _code, summaryParams: _params, rule: _rule, requestId: _requestId, ...kept } = row;
         return { ...kept, threadId: "", ...(visible.filtersThreads && hidesBot(visible, row.botId, true) ? PRIVATE_BOT : {}) };
       };
