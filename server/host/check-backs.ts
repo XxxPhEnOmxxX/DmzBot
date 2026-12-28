@@ -76,6 +76,19 @@ export function checkBackPrompt(record: CheckBackRecord, startAt: number): strin
   return `[Check back: at ${new Date(record.createdAt).toISOString()} you set this to come back now (${wallClockLabel(record.dueAt, record.zone)}, ${record.zone}). What to check: ${record.note}${condition}${late} Check it now and carry on the work here; tell the person what you found in a sentence or two. Use check_back again only if it still needs a later look.]`;
 }
 
+/** Why one more may not be set. `here` and `all`: how many wait in this conversation, and for this bot; `row`: how many came
+ * back one after another with nobody writing. */
+export function limitRefusal(ahead: number, row: number, here: number, all: number): string | null {
+  if (ahead < CHECK_BACK_LIMITS.minMs - 1_000) return "That is less than a minute away: do it now in this turn instead.";
+  if (ahead > CHECK_BACK_LIMITS.maxMs) return "That is more than 90 days away. Pick a time within 90 days, or make a routine with trigger.";
+  if (row >= CHECK_BACK_CHAIN_MAX) {
+    return `That would be more than ${CHECK_BACK_CHAIN_MAX} check-backs in a row here with nobody writing, the most there may be. If this needs to keep repeating, make a routine with trigger; otherwise say where it stands and end your turn.`;
+  }
+  if (here >= CHECK_BACK_LIMITS.perConversation) return `This conversation already has ${CHECK_BACK_LIMITS.perConversation} check-backs waiting, the most it may. Cancel one first.`;
+  if (all >= CHECK_BACK_LIMITS.perBot) return `You already have ${CHECK_BACK_LIMITS.perBot} check-backs waiting across your conversations, the most a bot may.`;
+  return null;
+}
+
 const lineOf = (record: CheckBackRecord, status: CheckBackStatus, extra: Partial<CheckBackLine> = {}): CheckBackLine => ({
   id: record.id, dueAt: record.dueAt, status, note: record.note, ...extra,
 });
@@ -152,18 +165,8 @@ export function createCheckBacks(deps: CheckBackDeps) {
   }
 
   function refusal(input: NewCheckBack, at: number, depth: number): string | null {
-    const ahead = input.dueAt - at;
-    if (ahead < CHECK_BACK_LIMITS.minMs - 1_000) return "That is less than a minute away: do it now in this turn instead.";
-    if (ahead > CHECK_BACK_LIMITS.maxMs) return "That is more than 90 days away. Pick a time within 90 days, or make a routine with trigger.";
-    if (depth >= CHECK_BACK_CHAIN_MAX) {
-      return `That would be more than ${CHECK_BACK_CHAIN_MAX} check-backs in a row here with nobody writing, the most there may be. If this needs to keep repeating, make a routine with trigger; otherwise say where it stands and end your turn.`;
-    }
     const mine = live().filter((record) => record.botId === input.botId);
-    if (mine.filter((record) => record.threadId === input.threadId).length >= CHECK_BACK_LIMITS.perConversation) {
-      return `This conversation already has ${CHECK_BACK_LIMITS.perConversation} check-backs waiting, the most it may. Cancel one first.`;
-    }
-    if (mine.length >= CHECK_BACK_LIMITS.perBot) return `You already have ${CHECK_BACK_LIMITS.perBot} check-backs waiting across your conversations, the most a bot may.`;
-    return null;
+    return limitRefusal(input.dueAt - at, depth, mine.filter((record) => record.threadId === input.threadId).length, mine.length);
   }
 
   async function startOne(record: CheckBackRecord, at: number): Promise<void> {

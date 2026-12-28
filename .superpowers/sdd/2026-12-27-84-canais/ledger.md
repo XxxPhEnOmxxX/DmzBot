@@ -310,3 +310,9 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 - Ruling: repetir o mesmo `sendId` só reenvia o que nunca entrou na fila, em até um dia, e só enquanto a linha está com quem escreveu. Custo se errado: a pessoa escreve de novo.
 - exec-95, sobre `starts`: `reply` não ganha linha, não gasta limite, não espera horário e não depende de `way`. O P13 da 97 passa a barrar a resposta a quem pediu para parar, salvo se escreveu depois e há menos de 24 horas. Ruling (Chefe): para quem nunca pediu para parar, o critério é a sessão, não 24 horas: aberta e assumida, é resposta; fechada, é início.
 - Provas: dez defeitos plantados, um por regra; nove pegos na primeira rodada, e o teste do décimo (`isReply`) foi corrigido.
+
+## P16, exemplo de Compras completo (2026-12-28)
+
+- `messengers.e2e.test.ts`: um terceiro fornecedor escreve ao número, Cotações atende e passa a conversa pela rota da ferramenta, e Entregas responde assinando o próprio nome. Entregas recebe a mensagem que motivou a passagem e o estado final da sessão, e não o que se disse antes.
+- Limite: o estado é escrito por uma chamada à parte, depois de cada resposta. Se a conversa passar antes de ele ficar pronto, o outro bot recebe só a mensagem que motivou a passagem. O próprio teste caiu nisso enquanto esperava o estado de outra conversa.
+- Do P16 falta a prova de áudio com um driver real.
