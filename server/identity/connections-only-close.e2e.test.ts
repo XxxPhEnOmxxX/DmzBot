@@ -105,7 +105,7 @@ describe("in the Studio, without connectors.manage", () => {
     for (const name of [mine, others]) await ok(root, "PUT", `/api/resource-grants/${key === "app" ? "app" : "mcp"}/${name}`, { scope: "bots", bots: [id] });
     const on = async () => { const { apps: listed, mcp } = await ok(root, "GET", `/api/bots/${id}/resources`); return (key === "app" ? listed.map((one: Any) => [one.slug, one.on]) : mcp.map((one: Any) => [one.name, one.on])).filter(([name]: [string]) => name === mine || name === others).sort(); };
     const is = (state: Record<string, boolean>) => Object.entries(state).sort();
-    const undo = (who: string, change: string) => call(who, "POST", `/api/studio/changes/${change}/undo`, {});
+    const undo = (who: string, change: unknown) => call(who, "POST", `/api/studio/changes/${String(change)}/undo`, {});
 
     // Somebody else's, taken out before hers.
     const theirs = await change(keeper, out(others));

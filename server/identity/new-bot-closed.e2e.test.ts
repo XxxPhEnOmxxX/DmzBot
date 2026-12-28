@@ -22,7 +22,7 @@ beforeAll(async () => {
   apps = await startFakeConnectedApps();
   apps.connected.slack = apps.connected.notion = true;
   apps.accounts.slack = [{ id: "ca_time", alias: "Time", status: "ACTIVE" }] as never;
-  server = await startIdentityServer({ ...apps.env }, { mcpServers: Object.fromEntries(["um", "dois"].map((name) => [name, { command: process.execPath, args: ["--version"], env: { CHAVE: "segredo-do-servidor" }, enabled: true }])) });
+  server = await startIdentityServer({ ...apps.env }, { mcpServers: Object.fromEntries(["um", "dois", "guardado"].map((name) => [name, { command: process.execPath, args: ["--version"], env: { CHAVE: "segredo-do-servidor" }, enabled: true, ...(name === "guardado" ? { bot: "outro-bot" } : {}) }])) });
   root = server.ownerCookie();
   member = server.cookieFor(["bots.create"]);
   manager = server.cookieFor(["bots.create", "bots.manage"]);
@@ -56,35 +56,52 @@ it("no more than the administrator's default, whoever does not manage connection
     const silent = await make(who, {}, { useDefaults: false });
     expect(await saved((silent.body as Any).bot.id)).toMatchObject({ connectorScopes: { apps: { slack: "read", notion: "write" } }, mcpServers: ["um"] });
   }
+  // Who manages connections makes it with the apps they choose.
+  const chosen = { connectorScopes: { apps: { slack: "write", notion: "write" } }, mcpServers: ["um", "dois"] };
+  expect(await saved(((await make(keeper, chosen)).body as Any).bot.id)).toMatchObject(chosen);
   const open = await make(keeper, {}, { useDefaults: false });
   for (const field of ["connectorScopes", "mcpServers"]) expect(await saved((open.body as Any).bot.id)).not.toHaveProperty(field);
 });
 
 it("tells who may make a bot what it would start with, and the bot starts so", async () => {
   await defaults({ approvalMode: "ask", browser: false, connectorScopes: { apps: { slack: "read" } }, mcpServers: ["um"], alwaysAllow: ["Read"], cwd: "/", soul: "Do administrador." });
-  const told = await ok(member, "GET", "/api/bots/new");
+  // Of what the company has, only what is released to every bot is named to who does not manage connections.
+  await ok(root, "PUT", "/api/resource-grants/app/slack", { scope: "all" });
+  await ok(root, "PUT", "/api/resource-grants/mcp/um", { scope: "all" });
+  const told = await ok(member, "GET", "/api/new-bot");
   expect(told).toEqual({
     limits: { approvalMode: "ask", browser: false, connectorScopes: { apps: { slack: "read" } }, mcpServers: ["um"] },
     closedOnly: expect.arrayContaining(["approvalMode", "toolScope", "composio", "connectorTools", "connectorScopes", "mcpServers"]),
-    apps: expect.arrayContaining([{ slug: "slack", on: true, level: "read", everyAccount: true, accounts: [{ id: "ca_time", name: "Time" }] }, { slug: "notion", on: false }]),
-    mcp: [{ name: "um", enabled: true, on: true }, { name: "dois", enabled: true, on: false }],
+    apps: [{ slug: "slack", released: true, on: true, level: "read", everyAccount: true, accounts: [{ id: "ca_time", name: "Time" }] }],
+    mcp: [{ name: "um", enabled: true, on: true, released: true }],
   });
-  expect(JSON.stringify(told)).not.toMatch(/segredo|administrador|--version/);
+  expect(JSON.stringify(told)).not.toMatch(/segredo|administrador|--version|notion|dois|guardado/);
+  // Nothing they are not told of their own bot already.
+  const own = ((await ok(member, "GET", "/api/bots")).bots as Any[]).find((bot) => bot.defaultBot)!, seen = await ok(member, "GET", `/api/bots/${own.id}/resources`);
+  expect(seen.apps.map((one: Any) => one.slug)).toEqual(expect.arrayContaining(told.apps.map((one: Any) => one.slug)));
+  expect(seen.mcp.map((one: Any) => one.name)).toEqual(expect.arrayContaining(told.mcp.map((one: Any) => one.name)));
   const { bot } = (await make(member, {})).body as Any;
   expect(await saved(bot.id)).toMatchObject(told.limits);
 
-  expect((await ok(manager, "GET", "/api/bots/new")).closedOnly.sort()).toEqual(["composio", "connectorScopes", "connectorTools", "mcpServers"]);
-  expect((await ok(keeper, "GET", "/api/bots/new")).closedOnly).toEqual([]);
-  expect((await call(server.cookieFor([]), "GET", "/api/bots/new")).status).toBe(403);
+  expect((await ok(manager, "GET", "/api/new-bot")).closedOnly.sort()).toEqual(["composio", "connectorScopes", "connectorTools", "mcpServers"]);
+  const whole = await ok(keeper, "GET", "/api/new-bot");
+  expect(whole).toMatchObject({ closedOnly: [], apps: expect.arrayContaining([{ slug: "notion", released: false, on: false }]) });
+  expect(whole.mcp.map(({ name, released }: Any) => [name, released]), "a server another bot keeps is of nobody else").toEqual([["um", true], ["dois", false]]);
+  expect((await call(server.cookieFor([]), "GET", "/api/new-bot")).status).toBe(403);
 });
 
 it("a group's own start counts, for who may put a bot there", async () => {
   await defaults({ approvalMode: "auto" });
   const { unit } = await ok(root, "POST", "/api/org/units", { name: "Vendas" });
-  await ok(root, "PUT", `/api/org/units/${unit.id}/defaults`, { approvalMode: "ask", mcpServers: ["dois"] });
-  expect((await ok(root, "GET", `/api/bots/new?unitId=${unit.id}`)).limits).toMatchObject({ approvalMode: "ask", mcpServers: ["dois"] });
-  expect((await ok(member, "GET", "/api/bots/new")).limits).toEqual({ approvalMode: "auto" });
-  const [read, made] = [await call(member, "GET", `/api/bots/new?unitId=${unit.id}`), await make(member, {}, { unitId: unit.id })];
-  expect([read.status, (read.body as Any).errorKey]).toEqual([made.status, (made.body as Any).errorKey]);
-  expect(read.status).toBeGreaterThanOrEqual(400);
+  await ok(root, "PUT", `/api/org/units/${unit.id}/people/${(await ok(server.cookieFor([]), "GET", "/api/identity/me")).person.id}`, { role: "responsible" });
+  await ok(root, "PUT", `/api/org/units/${unit.id}/defaults`, { approvalMode: "ask", capabilityProfile: "support" });
+  await ok(root, "PUT", "/api/resource-grants/mcp/dois", { scope: "bots", bots: [], groups: [unit.id] });
+  await ok(root, "PUT", `/api/org/units/${unit.id}/people/${(await ok(manager, "GET", "/api/identity/me")).person.id}`, { role: "responsible" });
+  const there = await ok(manager, "GET", `/api/new-bot?unitId=${unit.id}`);
+  expect(there.limits).toMatchObject({ approvalMode: "ask", capabilityProfile: "support" });
+  expect(there.mcp.map((one: Any) => one.name), "released to that group").toEqual(["um", "dois"]);
+  expect((await ok(manager, "GET", "/api/new-bot")).mcp.map((one: Any) => one.name)).toEqual(["um"]);
+  expect((await ok(member, "GET", "/api/new-bot")).limits).toEqual({ approvalMode: "auto" });
+  const [read, made] = [await call(member, "GET", `/api/new-bot?unitId=${unit.id}`), await make(member, {}, { unitId: unit.id })];
+  expect([read.status, made.status], "no reading where they could not make one").toEqual([403, 403]);
 });
