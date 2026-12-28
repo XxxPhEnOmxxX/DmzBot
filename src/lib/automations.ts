@@ -27,6 +27,8 @@ export interface Automation {
   authorName?: string;
   /** Server mode: paused for want of authority; only taking it over turns it on. */
   pausedReason?: Routine["pausedReason"];
+  /** Server mode: its words wait for its author's yes; the version they are read at. */
+  unconfirmed?: { seen: number };
   schedule?: RoutineSchedule;
   eventTypes?: string[];
   /** kind "app": what it watches, its problem and what it skipped. */
@@ -57,6 +59,8 @@ const newestFirst = (left: RoutineRun, right: RoutineRun) => runTime(right) - ru
 const whose = ({ contentHidden, authorName }: { contentHidden?: true; authorName?: string }) =>
   contentHidden ? { contentHidden, ...(authorName ? { authorName } : {}) } : {};
 
+const waitsForYes = ({ unconfirmed, updatedAt }: { unconfirmed?: true; updatedAt: number }) => (unconfirmed ? { unconfirmed: { seen: updatedAt } } : {});
+
 /** Restored from a backup: it waits for its author, and only they turn it on. */
 export const waitsForAuthor = (automation: Pick<Automation, "pausedReason">) => automation.pausedReason === "awaiting-author";
 
@@ -71,7 +75,7 @@ export function automationsFrom(sources: { routines: readonly Routine[]; webhook
   const botIds = sources.bots && new Set(sources.bots.map((bot) => bot.id));
   return [
     ...sources.routines.map((routine): Automation => ({
-      ...whose(routine), kind: "schedule", id: routine.id, name: routine.name, botId: routine.botId, instructions: routine.prompt ?? "", enabled: routine.enabled, pausedReason: routine.pausedReason,
+      ...whose(routine), ...waitsForYes(routine), kind: "schedule", id: routine.id, name: routine.name, botId: routine.botId, instructions: routine.prompt ?? "", enabled: routine.enabled, pausedReason: routine.pausedReason,
       schedule: routine.schedule, nextRunAt: routine.enabled ? routine.nextRunAt : null, runs: runsOf(routine.id),
       ...(routine.checkedAt !== undefined ? { checkedAt: routine.checkedAt } : {}), ...(routine.checkTrouble ? { checkTrouble: routine.checkTrouble, ...(routine.checkTroubleCode ? { checkTroubleCode: routine.checkTroubleCode } : {}) } : {}),
       ...(routine.access === "read-and-draft" ? { readsAndDrafts: true } : {}), ...(routine.noStartStreak ? { noStartStreak: routine.noStartStreak } : {}),
@@ -79,11 +83,11 @@ export function automationsFrom(sources: { routines: readonly Routine[]; webhook
       ...(routine.script ? { script: routine.script, ...(routine.scriptRun ? { scriptRun: routine.scriptRun } : {}) } : {}),
     })),
     ...sources.webhooks.map((webhook): Automation => ({
-      ...whose(webhook), kind: "webhook", id: webhook.id, name: webhook.name, botId: webhook.botId, instructions: webhook.prompt ?? "", enabled: webhook.enabled, pausedReason: webhook.pausedReason,
+      ...whose(webhook), ...waitsForYes(webhook), kind: "webhook", id: webhook.id, name: webhook.name, botId: webhook.botId, instructions: webhook.prompt ?? "", enabled: webhook.enabled, pausedReason: webhook.pausedReason,
       eventTypes: webhook.eventTypes, nextRunAt: null, runs: runsOf(webhook.id),
     })),
     ...(sources.appTriggers ?? []).map((trigger): Automation => ({
-      ...whose(trigger), kind: "app", id: trigger.id, name: trigger.name, botId: trigger.botId, instructions: trigger.prompt ?? "", enabled: trigger.enabled, pausedReason: trigger.pausedReason,
+      ...whose(trigger), ...waitsForYes(trigger), kind: "app", id: trigger.id, name: trigger.name, botId: trigger.botId, instructions: trigger.prompt ?? "", enabled: trigger.enabled, pausedReason: trigger.pausedReason,
       appTrigger: trigger, ...(sources.appService?.available === false ? { eventsUnavailable: true as const } : {}), nextRunAt: null, runs: runsOf(trigger.id),
     })),
   ].filter((automation) => !botIds || botIds.has(automation.botId));

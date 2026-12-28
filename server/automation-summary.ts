@@ -5,7 +5,7 @@ import { redactSecretsInText } from "./redact.ts";
 import { serverLine } from "./server-lines.ts";
 
 const KEPT = [
-  "id", "name", "botId", "botIds", "createdBy", "createdAt", "updatedAt", "enabled", "pausedReason", "heldFor",
+  "id", "name", "botId", "botIds", "createdBy", "createdAt", "updatedAt", "enabled", "pausedReason", "unconfirmed", "heldFor",
   // when it runs
   "target", "runOn", "schedule", "durationMinutes", "nextRunAt", "delivery", "app", "appName", "event", "eventName",
   // how it goes

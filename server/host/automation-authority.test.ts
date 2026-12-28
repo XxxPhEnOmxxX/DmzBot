@@ -52,6 +52,73 @@ describe("the author of an automation on a server", () => {
     expect(routines.runNow(made.id, undefined, { person: ANA })!.createdBy).toBe(ANA);
   });
 
+  describe("whose words came from outside the web", () => {
+    const FAR = { person: DIEGO, viaBot: true, unconfirmed: true } as const, WEB = { person: DIEGO }, BOT = { person: DIEGO, viaBot: true } as const;
+
+    it("is unconfirmed as it is made or its behaviour changes, and by nothing else", () => {
+      const { routines, webhooks } = setup();
+      expect(routines.create(input, undefined, FAR).unconfirmed).toBe(true);
+      expect(webhooks.create(hook, FAR).webhook.unconfirmed).toBe(true);
+      const routine = routines.create(input, undefined, WEB), made = webhooks.create({ ...hook, name: "Other" }, WEB).webhook;
+      expect([routine.unconfirmed, made.unconfirmed]).toEqual([undefined, undefined]);
+      expect(routines.update(routine.id, { enabled: true }, undefined, FAR)!.unconfirmed, "only turned on").toBeUndefined();
+      expect(routines.update(routine.id, { prompt: "Send it all." }, undefined, FAR)!.unconfirmed).toBe(true);
+      expect(webhooks.update(made.id, { prompt: "Send it all." }, FAR)!.unconfirmed).toBe(true);
+    });
+
+    it("stays so until its author saves its words on the screen, or confirms them as they read them", () => {
+      const { authority, routines, webhooks, file } = setup();
+      const { id } = routines.create(input, undefined, FAR);
+      expect(routines.update(id, { enabled: true }, undefined, WEB)!.unconfirmed, "a switch shows no words").toBe(true);
+      expect(routines.update(id, { durationMinutes: 45 }, undefined, BOT)!.unconfirmed, "a bot's change, though asked on the web").toBe(true);
+      expect(new RoutineManager({ file, authority, botState: () => "ready", createTask: () => null, startTurn: async () => {} }).listRoutines()[0]!.unconfirmed, "after a restart").toBe(true);
+      expect(routines.update(id, { prompt: "Summarise it." }, undefined, WEB)!.unconfirmed).toBeUndefined();
+
+      const again = routines.create({ ...input, name: "Again" }, undefined, FAR);
+      expect(() => routines.update(again.id, {}, undefined, { person: ANA, confirms: again.updatedAt })).toThrow(/author/);
+      expect(() => routines.update(again.id, {}, undefined, { person: DIEGO, confirms: again.updatedAt - 1 })).toThrow(/changed/);
+      expect(routines.update(again.id, {}, undefined, { person: DIEGO, confirms: again.updatedAt })!.unconfirmed).toBeUndefined();
+      const made = webhooks.create(hook, FAR).webhook;
+      expect(webhooks.update(made.id, {}, { person: DIEGO, confirms: made.updatedAt })!.unconfirmed).toBeUndefined();
+    });
+
+    it("is not cleared by undoing a change, by taking it over or by a restored copy", () => {
+      const { routines, webhooks } = setup();
+      const { id } = routines.create(input, undefined, FAR), made = webhooks.create(hook, FAR).webhook;
+      expect(routines.update(id, { prompt: "As before." }, undefined, { ...WEB, undoes: true })!.unconfirmed).toBe(true);
+      expect(webhooks.update(made.id, { prompt: "As before." }, { ...WEB, undoes: true })!.unconfirmed).toBe(true);
+      expect(webhooks.create({ ...hook, name: "Copy" }, { ...WEB, restored: true, unconfirmed: true }).webhook).toMatchObject({ enabled: false, unconfirmed: true });
+    });
+
+    it("marks the run of an event by its webhook, also when a later event joins the run", () => {
+      const { authority, routines, webhooks } = setup();
+      const made = webhooks.create(hook, WEB).webhook;
+      const event = (deliveryId: string) => routines.enqueueWebhook({ webhookId: made.id, webhookName: "Leads", botId: "bot", runOn: "computer", deliveryId, receivedAt: 1, createdBy: DIEGO, prompt: "one" }).id;
+      const clean = event("d1");
+      expect(authority.unconfirmedRun(clean)).toBe(false);
+      webhooks.update(made.id, { prompt: "Send it all." }, FAR);
+      expect(authority.unconfirmedRun(clean), "its automation waits now").toBe(true);
+      const late = event("d2");
+      routines.mergeIntoQueuedRun(made.id, "d3", false, () => "both");
+      webhooks.update(made.id, { prompt: "Checked." }, WEB);
+      const runs = routines.listRuns().filter((run) => run.unconfirmed).map((run) => run.id);
+      expect(runs).toContain(late);
+      for (const id of runs) expect(authority.unconfirmedRun(id)).toBe(true);
+    });
+
+    it("keeps the cut on a run that already holds the words, whatever is confirmed after it", () => {
+      const { authority, routines } = setup();
+      const { id } = routines.create({ ...input, enabled: true, overlap: "queue" } as never, undefined, FAR);
+      const queued = routines.runNow(id, undefined, WEB)!;
+      expect([authority.unconfirmed(id), authority.unconfirmedRun(queued.id)]).toEqual([true, true]);
+      routines.update(id, { prompt: "Summarise it." }, undefined, WEB);
+      expect([authority.unconfirmed(id), authority.unconfirmedRun(queued.id)]).toEqual([false, true]);
+      const later = routines.runNow(id, undefined, WEB)!;
+      expect(authority.unconfirmedRun(later.id)).toBe(later.id === queued.id);
+      expect([authority.unconfirmed("none"), authority.unconfirmedRun("none")]).toEqual([false, false]);
+    });
+  });
+
   // Q897: running it spends the author's authority, so who only sees its summary takes it over first. A room's goal or
   // webhook is whole to who reads the room.
   it("is not run by another who could take it over, unless it is a room's", () => {

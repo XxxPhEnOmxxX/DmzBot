@@ -56,7 +56,7 @@ export type RoutineTarget = "bot" | "room-goal";
 export type RoutineGoalStatus = Exclude<GroupGoalRunStatus, "working">;
 
 export interface Routine extends RoutineTroubleCode {
-  id: string; /** Server mode (host/automation-authority.ts). */ createdBy?: string; pausedReason?: AutomationPause; continuation?: true;
+  id: string; /** Server mode (host/automation-authority.ts). */ createdBy?: string; pausedReason?: AutomationPause; continuation?: true; unconfirmed?: true;
   name: string;
   prompt: string;
   target: RoutineTarget;
@@ -104,7 +104,7 @@ export interface RoutinePackageStamp {
 }
 
 export interface RoutineRun extends RoutineLineCodes, RoutineOwnerMark, WakeRetryMark {
-  id: string; /** Server mode: its routine's author when it was made, so it stays theirs when the routine is deleted. */ createdBy?: string;
+  id: string; /** Server mode: its routine's author when it was made, so it stays theirs when the routine is deleted. */ createdBy?: string; /** The words it was given wait for their author. */ unconfirmed?: true;
   routineId: string;
   routineName: string; /** Who pressed Run now, or asked a bot to ("" for nobody). */ firedBy?: string;
   prompt?: string;

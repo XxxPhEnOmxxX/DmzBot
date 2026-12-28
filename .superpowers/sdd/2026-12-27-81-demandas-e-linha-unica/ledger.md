@@ -103,7 +103,7 @@ Pedida pelo Chefe (2026-12-27), em entrega própria.
 - **Resposta no meio do despertar:** a pessoa que escreve no turno em andamento responde a pergunta que ele trazia (`personWrote`).
 - **Turno que passa trabalho adiante com várias demandas:** o trabalho entra como parte de todas as que o bot deve, porque o turno não diz de qual é.
 - **Parada pela pessoa** encerra o turno do despertar, não a demanda.
-- **Falta o P8 da 82:** pausa e tomada da linha entram em `heldLine`, em `server/host/demands-host.ts`, e em nenhum outro lugar. O comportamento já é testado no relógio; o teste da ligação está como `it.todo` em `server/host/demand-wakes.test.ts`.
+- **Pausa e tomada da linha** (P8 da 82, #889): o relógio pergunta por linha, em `wakes.heldLine` (`server/index.ts` → `lineHolds.holds.held`). A demanda vencida espera, sem contar despertar nem falha, e é olhada de novo em até 15 s depois que a linha volta.
 - **Para os passos seguintes:** `life.wakeNow(id, motivo)` com `answer`, `dependency`, `edited`, `authorized` e `resumed`. Hoje só o fechamento de dependência o chama. Demanda sem bot (`unassigned`) não é despertada: é do P13.
 
 ### Linha de origem da demanda

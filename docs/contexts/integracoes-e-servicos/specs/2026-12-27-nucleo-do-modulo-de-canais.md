@@ -22,6 +22,8 @@ O grilling não respondia a estes pontos. Em 2026-12-27 o Chefe decidiu D1 a D7 
 | D8 | Por quanto tempo fica a conversa com contato externo? | Sem prazo automático, como as demais conversas, e com “apagar contato” para o administrador, que apaga conversa, notas e identificador depois de uma confirmação. O prazo de grupo segue aberto até a C4. | decidido |
 | D9 | Com que o servidor converte áudio? | Com `ffmpeg` na imagem do servidor, dependência de sistema nova, e só quando é preciso. Na entrada, o áudio chega em Ogg/Opus: se o transcritor configurado aceita esse formato, o servidor envia sem converter; se não, converte. Na saída como nota de voz, converte sempre. Sem `ffmpeg`, o áudio que precisaria de conversão entra e sai como arquivo, sem transcrição. | decidido |
 
+**Emenda à D4 (usuário, 2026-12-27).** Pergunta apresentada pelo Chefe: “A. A automação alterada pelo mensageiro roda com o corte de permissões até a pessoa confirmar na web (recomendo). B. Recusar essa mudança pelo mensageiro. C. Deixar como está.” Resposta, a esta e a outras duas perguntas apresentadas juntas: “Prossiga com as recomendações.” Vale a A: a automação criada ou alterada pelo canal, ou por uma linha aberta por evento de fora, roda com o corte da D4 até o autor confirmar ou salvar na web. A tela de Automações mostra “Aguardando confirmação” e o botão “Confirmar instruções”. Regra completa na emenda de 2026-12-27 da [ADR 0021](../../../architecture/decisions/0021-mandato-das-automacoes.md).
+
 ## Objetivo e experiência
 
 **Problema.** Um bot só conversa pela web. Não há número de mensageiro cadastrado, nem vínculo entre a pessoa e o identificador dela, nem saída para fora do servidor. O canal de evento só recebe (ADR 0020).

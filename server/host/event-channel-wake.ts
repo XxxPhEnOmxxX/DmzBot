@@ -248,9 +248,9 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
     }
   }
 
-  function item({ id, flow, slots, author, state, pausedReason }: Channel): AutomationItem {
+  function item({ id, flow, slots, author, state, pausedReason, revision, unconfirmed }: Channel): AutomationItem {
     const botGroups = Object.values(slots).map((filling) => ("bots" in filling ? filling.bots : members(filling))), botIds = [...new Set(botGroups.flat())];
-    return { id, name: flow.name, botId: botIds[0] ?? "", botIds, botGroups, createdBy: author, enabled: state === "on", pausedReason: state === "paused" ? savedPause(pausedReason) : undefined };
+    return { id, name: flow.name, botId: botIds[0] ?? "", botIds, botGroups, createdBy: author, enabled: state === "on", pausedReason: state === "paused" ? savedPause(pausedReason) : undefined, updatedAt: revision, ...(unconfirmed ? { unconfirmed } : {}) };
   }
 
   /** For host/automation-authority.ts. One that only watches wakes nobody, so nobody's authority pauses it. */

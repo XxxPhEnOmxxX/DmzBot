@@ -710,8 +710,8 @@ describe("a file an earlier version wrote", () => {
     const one = world(), raw = new DatabaseSync(join(one.dir, CHANNELS_DB_FILE), { readOnly: true });
     const shape = (raw.prepare("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL ORDER BY name").all() as { sql: string }[]).map(({ sql }) => sql.replace(/\s+/g, " ")).join("\n"), { user_version } = raw.prepare("PRAGMA user_version").get() as { user_version: number };
     raw.close();
-    // `revisions.unit` came in under 3: it is added where absent, so no channel is lost (group-owner.test.ts).
-    expect([user_version, createHash("sha256").update(shape).digest("hex").slice(0, 16)]).toEqual([3, "739d91061857aa9f"]);
+    // `revisions.unit` came in under 3: it is added where absent, so no channel is lost (group-owner.test.ts). So did `unconfirmed`, in two tables.
+    expect([user_version, createHash("sha256").update(shape).digest("hex").slice(0, 16)]).toEqual([3, "9ed4842f5d7c84e6"]);
   });
 });
 
