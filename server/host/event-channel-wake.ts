@@ -40,7 +40,7 @@ export type ChannelNews = { channel: string } & ({ type: "held"; why: FullWhy; c
 
 export interface EventChannelWakeDeps {
   channels: EventChannels;
-  threads: Pick<EventChannelThreads, "open" | "beside" | "besides" | "whereTo" | "turnEnded" | "settle" | "whenEnded" | "intro">;
+  threads: Pick<EventChannelThreads, "open" | "beside" | "besides" | "whereTo" | "turnEnded" | "over" | "settle" | "whenEnded" | "intro">;
   runs: { enqueueWebhook(input: EventRunInput): { id: string }; cancelRun(id: string, reason: string): Promise<unknown>; runById(id: string): EndingRun | undefined; runForThread(threadId: string): Pick<RoutineRun, "status"> | null };
   /** `features.singleLine` (event-channel-beside.ts). */
   singleLine(): boolean;
@@ -73,7 +73,9 @@ const finishOf = ({ status, endedBy }: Pick<RoutineRun, "status" | "endedBy">): 
 const OUTCOMES = { ended: "done", interrupted: "cancelled", failed: "failed" } as const;
 
 export function createEventChannelWake({ channels, threads, runs, check, conversation, members, ready, ownerLacks, botNow, botPaused, tell, works, singleLine, questions }: EventChannelWakeDeps) {
-  const beside = createBeside({ singleLine, channels, threads, works, botOf: (run) => runs.runById(run)?.botId, taken: (thread) => { const run = runs.runForThread(thread); return run !== null && !ENDED.has(run.status); } });
+  /** A run has this conversation, begun or to be tried again. */
+  const taken = (thread: string): boolean => { const run = runs.runForThread(thread); return run !== null && !ENDED.has(run.status); };
+  const beside = createBeside({ singleLine, channels, threads, works, taken, botOf: (run) => runs.runById(run)?.botId });
   let timer: ReturnType<typeof setTimeout> | undefined, started = false, stopped = false, sweepAt = 0;
   let refused: { batches: ReadyBatch[]; at: number } | null = null;
   /** Runs that wait on a person, each with its clock. One stays here after it was told, until the wait ends. */
@@ -288,6 +290,8 @@ export function createEventChannelWake({ channels, threads, runs, check, convers
       pass();
     },
     subjectWork: beside.subjectWork,
+    /** Whether the conversation this run was to go back to is over: it begins in the next session of its line. */
+    conversationOver: ({ batchRef, threadId }: Pick<RoutineRun, "batchRef" | "threadId">): boolean => singleLine() && batchRef !== undefined && threadId !== undefined && threads.over(threadId),
     /** The conversation a run of a channel works in; null for any other run, and when it cannot be opened. `aside`: the
      * session beside its subject's own, which works. */
     threadOf(run: Pick<RoutineRun, "id" | "botId" | "webhookId" | "batchRef" | "subjectRef">, aside = false): string | null {

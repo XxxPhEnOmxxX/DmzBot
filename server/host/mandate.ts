@@ -472,6 +472,16 @@ export function createMandate(deps: MandateDeps) {
       if (demand && !item) return demand.person !== null && demand.stands() ? null : false;
       return Boolean(item && subject && subject.kind !== "link" && !outside(item, subject, { ...turn, cls: "native", tool: "native" }));
     },
+    /** Whether this automation may do such a thing alone with this bot, as things stand. For what a turn is told
+     * beforehand: it records nothing, and the gate still decides each call. */
+    mayAlone(id: string, botId: string, cls: ActionClass, tool: string): boolean {
+      try {
+        const item = deps.authority.item(id), subject = item && deps.authority.subjectOf(id);
+        return Boolean(item && subject && !outside(item, subject, { botId, threadId: "", generation: "", cls, tool }));
+      } catch {
+        return false;
+      }
+    },
     /** This call had a no, or no answer in time, in this run: what it acts on, in short. Decides and spends nothing. */
     turnedDown(action: ActionAsk): string | null {
       const { item, subject, demand } = behind(action) ?? {}, runId = deps.runOf(action.threadId, action.generation);
