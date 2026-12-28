@@ -391,3 +391,9 @@ Pedido pelo Chefe a partir do achado do P15; emenda na spec, item 4.
 - Integrações e serviços: linha do assunto, assunto ocupado, aviso que volta à fila e prazo das conversas paradas. Saiu a frase de que nada no servidor usa `server/messengers/`: `messenger-host.ts` o liga.
 - Provedores e ferramentas: `lines` e `line_act`, o mandato de quem orienta e a revisão do que uma linha ensina. Conferido no código: essa revisão não depende de `features.singleLine` (`isLine` em `server/index.ts` é `teamHost.isSubject`).
 - Só documentos. O que falta da 82 é da exec-82a, que a marca entregue.
+
+### P15: sessões paradas e entrega (exec-82a, 2026-12-28)
+
+- Charters de Servidor e conversas (sessão parada) e de Identidade e acesso (esquema 13), e `docs/pausing-bots.md`.
+- Correção: “O que sai de uma linha” não depende de `features.singleLine`, como o charter dizia. A revisão e as recusas de `line-writes.ts` partem do público da conversa, da origem do trabalho e do que as demandas dizem. Achado da exec-82d.
+- 82 marcada como entregue.
