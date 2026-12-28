@@ -19,7 +19,7 @@ afterEach(() => { vi.restoreAllMocks(); for (const clean of cleanups.splice(0).r
 let tick = 0;
 const order = (more: object = {}) => ({ event: "OrderChanged", eventId: `t${++tick}`, sentAt: "2026-12-22T12:00:00Z", order: { id: 7, status: "new", assigneeId: null, region: "north", updatedAt: "2026-12-22T12:00:00Z", ...more } });
 
-function world(edit?: (flow: FlowDocument) => void, damaged = false, kept?: (threadId: string) => boolean) {
+function world(edit?: (flow: FlowDocument) => void, damaged = false, kept?: (threadId: string) => boolean, subjectClosed?: (thread: string, event: string) => void) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-thread-")), clock = { now: Date.UTC(2026, 11, 22, 12) };
   const flow = flowOf("work-orders");
   edit?.(flow);
@@ -47,7 +47,7 @@ function world(edit?: (flow: FlowDocument) => void, damaged = false, kept?: (thr
       return task ?? null;
     },
   };
-  const threads = createEventChannelThreads({ channels, store: store as never, lines, ...(kept ? { kept } : {}), now: () => clock.now });
+  const threads = createEventChannelThreads({ channels, store: store as never, lines, ...(kept ? { kept } : {}), ...(subjectClosed ? { subjectClosed } : {}), now: () => clock.now });
   const send = (body: unknown) => channels.apply(channel, (known) => decide(channels.get(channel)!.flow, { body, header: () => undefined }, known));
   /** One notice, up to its batch. */
   const wake = (more: object = {}) => {
@@ -289,6 +289,19 @@ describe("the line of work a conversation is a session of", () => {
     expect(sessions(one, second)).toMatchObject([{ from: first }]);
     expect(one.threads.intro(second)).toContain("handed over");
     expect(one.threads.intro(first)).toBe("");
+  });
+
+  it("tells of the event that ended its subject, once, and of no other end", () => {
+    const told: string[][] = [], one = world(undefined, false, undefined, (thread, event) => { told.push([thread, event]); });
+    const first = one.wake(), thread = one.threads.open(first, "a");
+    one.done(first);
+    one.send(order({ status: "closed" }));
+    one.threads.settle(); one.threads.settle();
+    expect(told).toEqual([[thread, "OrderChanged"]]);
+    const next = one.wake(), other = one.threads.open(next, "a");
+    one.done(next);
+    one.threads.workDone(other, "done");
+    expect(told).toHaveLength(1);
   });
 
   it("opens nothing and closes nothing while the registry cannot be read", () => {
