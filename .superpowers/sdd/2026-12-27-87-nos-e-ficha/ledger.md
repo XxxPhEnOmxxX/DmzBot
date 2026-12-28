@@ -173,3 +173,18 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 ### Corridas anotadas
 
 - `ChatView.automation` (“one header over a report”) e `TeamCanvas.gestures` (“ArrowLeft”) falham às vezes; a exec-86c tem o padrão.
+
+## Religar app (2026-12-28)
+
+- **Ruling: uma lembrança só, no próprio bot** (`connectorScopes.off`), em vez de procurar a última mudança do Studio: só o Studio gravava lá, e quem desligava pela janela não deixava nada para devolver. `changes.last` saiu.
+- **Ruling: a lembrança é do servidor.** `rememberedScopes`, em `store.patchBot`, a lê do bot gravado e ignora a do pedido; a única exceção é o bot que tinha todos os apps, que volta a leitura e escrita.
+- **Ruling: a única conta conectada vira limite**, para uma conta ligada depois não chegar ao bot sem escolha. Custo: entrar de novo troca o id da conta, e o bot limitado fica sem ela até alguém escolher outra vez. Já era assim para todo bot limitado por conta.
+- **Ruling: conta de cada pessoa não vira limite** (`companyAccounts`): o bot a usa só com a própria pessoa.
+- **Ruling: desbloquear pelo Studio um app sem lembrança** passa de leitura e escrita para só leitura, em todas as contas, e o sim diz isso. O Studio ainda não pergunta as contas: entra com a tela (T9).
+- **Vermelho antes:** `bot-config-parity.e2e` em servidor real: Gmail só leitura e uma conta voltava "write" e sem limite.
+- **Na tela:** Chrome, Composio falso. GitHub (uma conta) ligou só leitura nela; Slack (duas) não gravou nada até a escolha; desligar e ligar devolveu os dois.
+
+### Liberação da organização na hora do uso
+
+- **Medido** (`unreleased-by-patch.e2e`): app e servidor MCP gravados pelo PATCH, por quem só edita o bot, e não liberados: não montam, a ponte recusa, e nada chega ao Composio. Com a liberação, a mesma chamada passa.
+- **Aberto, espera o usuário:** no app já liberado, a mesma pessoa desfaz sozinha o limite posto pelo dono. Falta: em `bot-patch.ts`, sem `connectors.manage`, restringir sim e ampliar não, com a mesma checagem em `composio`, `connectorTools`, `connectorScopes` e `mcpServers`; as células da matriz; o Studio, que pergunta o mesmo.
