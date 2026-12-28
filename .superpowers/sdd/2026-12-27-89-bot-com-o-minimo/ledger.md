@@ -48,3 +48,14 @@ Logo, MCP, apps, pastas, canais, rotinas e ligações já são conexão. O que a
 1. **A conversa aberta guarda o recorte com que começou** (`server/host/conversation-capabilities.ts`): mudar capacidade só a alcança quando a sessão do motor recomeça ou depois de uma hora sem pedido. Numa linha única em uso, uma capacidade ligada pode demorar a chegar.
 2. **Gravar o mínimo como limites (`toolsOff` com tudo) teria dois defeitos:** capacidade que o produto ganhar depois nasceria ligada nesses bots, e o mínimo se confundiria com o limite posto por alguém, que o piso do gerente protege.
 3. **O aviso de hoje sobre o que está desligado** (`toolsOffPart`) manda a pessoa às configurações, ou o bot a `app_settings`, que é da capacidade `setup` e não existiria num bot mínimo.
+
+## Spec (2026-12-28)
+
+[Spec](../../../docs/contexts/provedores-e-ferramentas/specs/2026-12-27-bot-com-o-minimo-e-conexoes.md) entregue para revisão. P2, P3, P4 e P6 decididas pelo Chefe; P1, P5, P7, P8 e P9 aguardam o usuário, cada uma numa seção.
+
+Lido no código ao escrever, e que mudou o texto:
+
+- **O turno confinado traz mais que o terminal fora:** volta para “perguntar” e, no Codex, deixa os arquivos só para leitura (`confinedApprovalParams`). A spec pede ao driver só o corte.
+- **O dono com `bots.trust` e sem gerir o bot não muda o computador hoje:** `computer` não está em `OWNER_BOT_PATCH_FIELDS`. A tabela mantém.
+- **O editor que não é dono já liga capacidades, mas não o navegador:** a tabela repete.
+- **`create_bot` é da classe “Gravar e alterar”** (`server/action-class.ts`). Conexões dadas por automação ao bot novo pedem também “Dar acesso”: escolha da spec, dentro da P8.
