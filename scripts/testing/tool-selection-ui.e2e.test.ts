@@ -144,7 +144,8 @@ interface SavedBot { id: string; name: string; toolScope?: { allow?: string[]; d
     })()`);
     await click("Duplicate selected bot");
     await expect.poll(() => evaluate("window.scopeAtCreation"), { timeout: 10_000 }).toEqual({ allow: ["native:*"], deny: [] });
-    expect(await evaluate("window.duplicateCreation.settings.toolScope")).toEqual({ allow: ["native:*"], deny: [] });
+    // One request, and the server copies the limits: patched in afterwards, the copy would be open until then.
+    expect(await evaluate("window.duplicateCreation")).toEqual({ copyOf: first.id });
     await expect.poll(async () => (await bots()).find(bot => bot.name === `${first.name} copy`)?.toolScope, { timeout: 10_000 }).toEqual({ allow: ["native:*"], deny: [] });
 
     await selectBot(first.name); await click("Open settings"); await click("Access");

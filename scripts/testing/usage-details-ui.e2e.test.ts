@@ -7,6 +7,7 @@ import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { ENABLE_ADVANCED_UI, agentBrowser, sessionEnv, UI_TOOLS_DIR, type UiHandle } from "./control-dmz-ui.ts";
+import { OPEN_BOT_LIST } from "./ui-nav.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env }));
@@ -101,6 +102,9 @@ if (!enabled) console.log("skipping usage details UI: set DMZ_UI_E2E=1 to instal
       await openMore();
       await activate('[role="menu"][aria-label="More"] button[data-menu-key="usage"]');
     };
+    // The bot list stands open beside the rail, so it is what makes room for a panel.
+    await evaluate(OPEN_BOT_LIST);
+    await expect.poll(() => evaluate("document.querySelector('[data-sidebar]').getBoundingClientRect().width")).toBe(280);
     await openUsage();
     await expect.poll(() => evaluate("document.querySelector('[data-sidebar]').getBoundingClientRect().width")).toBe(80);
     expect(await evaluate("localStorage.getItem('dmzbot.sidebarDensity')")).toBe(density);
@@ -123,8 +127,9 @@ if (!enabled) console.log("skipping usage details UI: set DMZ_UI_E2E=1 to instal
     await activate('[role="menu"][aria-label="More"] button[data-menu-key="inspector"]');
     await expect.poll(() => evaluate("Boolean(document.querySelector('[aria-label=Inspector]'))")).toBe(false);
     await evaluate(`(() => { localStorage.setItem("dmz-advanced-mode", "0"); window.dispatchEvent(new StorageEvent("storage", { key: "dmz-advanced-mode", storageArea: localStorage })); return true; })()`);
-    await agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", "970", "900"]);
-    await expect.poll(() => evaluate("innerWidth")).toBe(970);
+    // From here up the rail, the open list, a chat of 320 and Simple's bot panel fit side by side (SIDEBAR_AND_BOT_PANEL_FIT).
+    await agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", "1026", "900"]);
+    await expect.poll(() => evaluate("innerWidth")).toBe(1026);
     await activate('[data-chathead-pill][aria-expanded="false"]');
     const besidePanel = () => evaluate(`(() => {
       const panel = document.querySelector('[role=dialog][aria-labelledby=bot-settings-title]');
@@ -135,21 +140,21 @@ if (!enabled) console.log("skipping usage details UI: set DMZ_UI_E2E=1 to instal
     })()`);
     // The panel slides in: measure once it has landed.
     await expect.poll(async () => { const at = await besidePanel(); return Math.round(at.panel) === 370 && !at.moving; }, { timeout: 10_000 }).toBe(true);
-    const open970 = await besidePanel();
-    expect(open970.position).toBe("static");
-    expect(open970.sidebar).toBe(280);
-    expect(open970.chat).toBeGreaterThanOrEqual(320);
-    expect(open970.scroll).toBeLessThanOrEqual(970);
-    await ui("screenshot", "--out", `${handle.logPath}.bot-panel-970.png`);
-    await agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", "969", "900"]);
+    const openWide = await besidePanel();
+    expect(openWide.position).toBe("static");
+    expect(openWide.sidebar).toBe(280);
+    expect(openWide.chat).toBeGreaterThanOrEqual(320);
+    expect(openWide.scroll).toBeLessThanOrEqual(1026);
+    await ui("screenshot", "--out", `${handle.logPath}.bot-panel-1026.png`);
+    await agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", "1025", "900"]);
     await expect.poll(async () => (await besidePanel()).position).toBe("absolute");
-    const open969 = await besidePanel();
-    expect(open969.sidebar).toBe(280);
-    expect(open969.scroll).toBeLessThanOrEqual(969);
-    await agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", "970", "900"]);
+    const openNarrow = await besidePanel();
+    expect(openNarrow.sidebar).toBe(280);
+    expect(openNarrow.scroll).toBeLessThanOrEqual(1025);
+    await agentBrowser(browser.binary, sessionEnv(browser), ["set", "viewport", "1026", "900"]);
     await expect.poll(async () => (await besidePanel()).position).toBe("static");
     expect((await besidePanel()).sidebar).toBe(280);
-    geometry.push({ botPanel970: open970, botPanel969: open969 });
+    geometry.push({ botPanel1026: openWide, botPanel1025: openNarrow });
     const consoleResult = await ui("console");
     expect((consoleResult.messages ?? []).filter((row: { type?: string }) => row.type === "error")).toEqual([]);
     const evidence = handle.logPath + ".usage-details.json";

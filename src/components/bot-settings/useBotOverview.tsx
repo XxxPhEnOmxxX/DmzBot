@@ -123,7 +123,8 @@ export function useBotOverview(bot: Bot, want: { overview: boolean; prompt: bool
 type HistorySnapshot = { botId: string; rows: HistoryRow[] | null; revision: string | null; error: boolean };
 const emptyHistory = (botId: string): HistorySnapshot => ({ botId, rows: null, revision: null, error: false });
 
-export function useBotHistory(bot: Bot, active: boolean) {
+/** `onRefused` is told why a rollback did not work, in place of the page's own notice. */
+export function useBotHistory(bot: Bot, active: boolean, onRefused?: (why: string) => void) {
   const dispatch = useStoreDispatch(), { flushBotPatches } = useStoreActions();
   // Rows, revision and error belong to the bot they were read for: on the first render after a switch the previous bot's
   // snapshot must not show under the new bot, so anything read for another bot is treated as empty.
@@ -183,7 +184,9 @@ export function useBotHistory(bot: Bot, active: boolean) {
         body: JSON.stringify(target),
       });
     } catch (e: unknown) {
-      dispatch({ type: "error", message: e instanceof Error ? e.message : t("botOverview.undoFailed") });
+      const why = e instanceof Error ? e.message : t("botOverview.undoFailed");
+      if (!onRefused) dispatch({ type: "error", message: why });
+      else if (rollbackFor === ownerId.current) onRefused(why);
     } finally {
       if (rollbackFor === ownerId.current) await load();
       if (op === rollbackOp.current) setRollingBack(false);
