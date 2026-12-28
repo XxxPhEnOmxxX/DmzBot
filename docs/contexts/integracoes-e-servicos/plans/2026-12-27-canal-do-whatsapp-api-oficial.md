@@ -1,6 +1,6 @@
 # Plano — Canais C6: WhatsApp pela API oficial (2026-12-27-98)
 
-**Proposto em 2026-12-28; espera a aprovação do Chefe, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** [Spec](../specs/2026-12-27-canal-do-whatsapp-api-oficial.md), proposta · [ADR 0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md), sem mudança · [registro](../../../changes/registro/2026-12-27-98.md).
+**Proposto em 2026-12-28 e corrigido no mesmo dia, depois da revisão do Chefe; espera a aprovação do Chefe, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** [Spec](../specs/2026-12-27-canal-do-whatsapp-api-oficial.md), proposta · [ADR 0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md), sem mudança · [registro](../../../changes/registro/2026-12-27-98.md).
 
 **Objetivo:** ligar números registrados na Meta como canais do DmzBot, com janela de 24 horas, modelos aprovados e botões oficiais.
 
@@ -9,12 +9,12 @@
 ## Restrições globais
 
 - TDD: teste vermelho lido, implementação mínima, verde, commit. Motor falso, relógio falso e serviço falso. Nenhum teste chama a Meta; token, chave e PIN de teste são inventados e montados em execução.
-- Token, chave do aplicativo e PIN nunca vão a log, erro, rota, auditoria, commit ou argumento. Nenhum erro de rede sai da camada de chamada como veio.
+- Token, chave do aplicativo, PIN e código de verificação nunca vão a log, erro, rota, auditoria, commit ou argumento. Nenhum erro de rede sai da camada de chamada como veio.
 - Fora de `drivers/`, `testing/` e do registro, nada cita o serviço (`core.guard.test.ts`).
 - A conexão fica fora de `registry.ts` até o P15, e um teste falha se entrar antes, como na 94.
 - Só `outbox.ts` envia. Só `starts.ts` põe na fila o que um bot inicia.
 - Arquivo novo até 1.000 linhas. Código e comentários em inglês; textos em `en.json` e `pt-br.json`. `server/index.ts` só na linha que monta a porta.
-- **Valores.** Da Meta: corpo 3 MB; janela 24 h; botão 3 × 20; lista 10 × 24, descrição 72; texto 4.096, com botão 1.024; legenda 1.024; imagem 5 MB, áudio 16 MB, documento 100 MB; 80 por segundo por número; por pessoa 1 a cada 6 s, rajada de 45; endereço de até 200 caracteres. Nossos: resposta da porta em 15 s; folga da janela 5 min; pendência guardada 7 dias (24 h sem a U3); espera por `delivered` 5 s; espera pelo aviso de um envio sem resposta 20 s; mensagem com mais de 8 dias descartada; campo de modelo 200 caracteres; releitura de modelos e situação a cada hora.
+- **Valores.** Da Meta: corpo 3 MB; janela 24 h; botão 3 × 20; lista 10 × 24, descrição 72; texto 4.096, com botão 1.024; legenda 1.024; imagem 5 MB, áudio 16 MB, documento 100 MB; 80 por segundo por número; por pessoa 1 a cada 6 s, rajada de 45; endereço de até 200 caracteres. Nossos: resposta da porta em 15 s; 8 corpos sem prova ao mesmo tempo, com 10 s mais o tempo do tamanho; vínculo à espera do sim 24 h; folga da janela 5 min; pendência guardada 7 dias (24 h sem a U3); espera por `delivered` 5 s; espera pelo aviso de um envio sem resposta 20 s; item com mais de 8 dias descartado; campo de modelo 200 caracteres; releitura de modelos e situação a cada hora.
 
 Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `tc` e `vaga pnpm lint`. Cada passo termina com os testes dele e os de quem importa os arquivos tocados verdes, e `tc` limpo.
 
@@ -26,6 +26,11 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 | assinatura conferida sobre o JSON refeito | sempre sobre os bytes | P2, P10 |
 | canal inexistente responde diferente ou mais rápido | mesma resposta, mesmos passos | P2 |
 | `renamed` leva o acesso à conta | vínculo espera o sim na web | P4 |
+| fila da pessoa vinculada sai para o novo identificador | retida até o sim | P4 |
+| morte entre os dois bancos libera alguém | a identidade é travada primeiro | P4 |
+| corpos falsos ocupam o receptor inteiro | teto próprio de 8, antes da prova | P2 |
+| código de verificação no log | é segredo: máscara e varredura | P2, P13 |
+| modelo de marketing escapa da E8 | só utilidade é isenta | P8 |
 | junção perde um “parar” | valem os dos dois | P4 |
 | resposta retida trava a conversa inteira | modelo e pendência passam à frente | P6 |
 | pendência enviada a cada mensagem retida | uma por janela fechada | P6 |
@@ -39,14 +44,14 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 
 | Passo | Em uma linha | Depende | Entrega |
 | --- | --- | --- | --- |
-| P1 | Contrato: acréscimos A1 a A10, no simulado e na bateria | — | A |
+| P1 | Contrato: acréscimos A1 a A11, no simulado e na bateria | — | A |
 | P2 | Porta de entrada assinada | P1 | A |
 | P3 | Alcance de “parar” pelo serviço | P1; conexão da 95 na `main` | B |
-| P4 | Identidade renomeada | P1 | B |
+| P4 | Identidade renomeada, fila retida e endereço por telefone | P1 | B |
 | P5 | Modelos do canal | P1 | B |
-| P6 | Janela e pendência | P5; U3 só no prazo | B |
+| P6 | Janela e pendência | P4, P5; U3 só no prazo | B |
 | P7 | Falha depois do aceite | P1 | B |
-| P8 | Início por modelo | P5, P6; **97 P7**, e P12 na parte da automação | C |
+| P8 | Início por modelo | P4, P5, P6; **P7 da 97**, e P12 da 97 na parte da automação | C |
 | P9 | Camada de chamada, serviço falso, abrir e estados | P1, P2 | D |
 | P10 | Receber | P4, P9 | D |
 | P11 | Enviar | P7, P9 | D |
@@ -56,30 +61,37 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 | P15 | Registro e prova real | P14; **U1, U2**, disco conferido (U3 da 94) | F |
 | P16 | Fechamento | P15 | F |
 
-**Começam já, depois de aprovados:** P1 e, em seguida, P2, P4, P5 e P7. **Seis entregas, um PR cada.** A e B não mudam nada para quem usa: só o simulado declara o que elas acrescentam. D entra na `main` sem ligar nada.
+**Começam já, depois de aprovados:** P1 e, em seguida, a linha do núcleo. **Seis entregas, um PR cada.** A e B não mudam nada para quem usa: só o simulado declara o que elas acrescentam. D entra na `main` sem ligar nada.
 
-**Em paralelo, sem conflito de arquivo.** Depois do P1: P2, P4 e P5, com três executoras. P7 e P6 tocam `outbox.ts`: um depois do outro. P9 anda ao lado de P4 a P8, em arquivos só dele. P10 e P11 lado a lado, depois do P9. O caminho mais longo é P1 → P5 → P6 → P8 → P13 → P14 → P15.
+**Em paralelo: duas linhas, uma executora cada.** Os passos do núcleo dividem `supervisor.ts`, `messenger-host.ts`, `outbox.ts` e `src/locales/*`, e por isso não andam lado a lado.
+
+| Linha | Ordem | Dona de |
+| --- | --- | --- |
+| núcleo | P1 → P2 → P4 → P5 → P7 → P6 → P3 → P8 | tudo em `server/messengers/` fora de `drivers/whatsapp-official*`; `server/identity/`, `server/host/`, `server/index.ts`, `src/locales/*` |
+| conexão | P9 → P10 → P11 → P12, depois do P2 | `drivers/whatsapp-official*` e `testing/fake-whatsapp-official.ts` |
+
+P10 e P11 tocam os dois a montagem em `whatsapp-official.ts`, e também são um depois do outro. O P10 pede o P4 na `main`; o P11, o P7; o P12, o P5. A linha da conexão não acrescenta textos: os que faltarem entram no P13. As duas se juntam no P13, e daí em diante é uma só. O caminho mais longo é P1 → P2 → P4 → P5 → P7 → P6 → P3 → P8 → P13 → P14 → P15.
 
 ### Arquivos disputados
 
 | Arquivo | Passos daqui | Com quem |
 | --- | --- | --- |
 | `server/messengers/driver.ts`, `abilities.ts`, `drivers/simulated.ts`, `testing/{contract,profiles}.ts` | P1 | 95, 96, 97 |
-| `server/messengers/{outbox,gate}.ts` | P6, P7 | 84, 96, 97 |
+| `server/messengers/{outbox,gate}.ts` | P4, P6, P7 | 84, 96, 97 |
 | `server/messengers/{intake,who,blocks}.ts` | P3, P4 | 84, 96, 97 |
 | `server/messengers/supervisor.ts` | P2, P4, P7 | 95 |
 | `server/messengers/starts.ts`, `server/host/messenger-order.ts`, ferramenta `write_first` | P8 | 97 |
-| `server/messengers/db.ts` | P6 | 95, 96, 97 |
-| `server/identity/db.ts` | P5 | 81, 88, 89, 97 |
+| `server/messengers/db.ts` | P4, P6 | 95, 96, 97 |
+| `server/identity/db.ts`, `server/identity/messenger-people.ts` | P4, P5 | 81, 88, 89, 90, 97, 99 |
 | `server/messengers/operations.ts`, `server/routes/messengers.ts` | P5, P13 | 84, 88, 97 |
 | `server/host/messenger-host.ts` | P2 a P8 | 84, 95, 96, 97 |
-| `server/index.ts`, `deploy/caddy/Caddyfile.template` | P2 | 81, 87, 89 |
+| `server/index.ts`, `server/webhook-ingress.ts`, `deploy/caddy/Caddyfile.template` | P2 | 81, 87, 89 |
 | `src/components/studio/channels/*` | P14 | 87, 88 |
 | `src/locales/*` | P5, P6, P7, P8, P13, P14 | todas |
 
 ### Versões dos bancos
 
-`identity.db` está em 14 e `messengers.db` em 6. O P5 pede a próxima livre do primeiro (15 hoje) e o P6 a do segundo (7 hoje). **O número é confirmado pelo Chefe no dia**, porque 88, 89, 95 e 96 podem chegar antes. Só tabelas novas; nenhuma linha é convertida.
+Hoje o `identity.db` está em 14 e o `messengers.db` em 6. O P4 e o P5 mudam o primeiro; o P4 e o P6, o segundo. **O número de cada um é dado pelo Chefe no dia:** outras mudanças já pediram os próximos dos dois bancos. Só tabelas novas; nenhuma é refeita e nenhuma linha é convertida.
 
 ## Entrega A — o núcleo pode ser chamado
 
@@ -92,11 +104,13 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 interface CallRequest { method: "GET" | "POST"; header(name: string): string | undefined; query: URLSearchParams; body: Buffer }
 interface CallKeys { secret(name: string): Buffer; token: string }
 type CallProof = { is: "echo"; text: string } | { is: "proven" } | null;
-// MessengerDriver
+// MessengerDriver. `mayRead` sees the headers only, before the body is read.
 calls?: { mayRead(request: Omit<CallRequest, "body">): boolean; proves(request: CallRequest, keys: CallKeys): CallProof };
 // MessengerConnection
 called?(body: Buffer): Promise<void>;
 templates?(): Promise<readonly MessageTemplate[]>;
+/** The address of a phone, asking nobody and saying nothing of whether someone has it. Never beside `find`. */
+byPhone?(phone: string): { id: string; conversation: string };
 interface MessageTemplate { name: string; language: string; category: string; text: string; fields: readonly string[]; usable: true | "state" | "unsupported"; state: string }
 // Outgoing
 template?: { name: string; language: string; values: Readonly<Record<string, string>> }; openChoices?: string;
@@ -108,15 +122,15 @@ notDelivered(id: string, why: RefusedSend): void;
 ```
 
   `RefusedSend` ganha `template`, `held-back` e `payment`; `limited` ganha `why?: "payment"`; `MessengerAbilities` ganha `service?: string` e `choiceChars?: number`. `convert` numera em texto a pergunta com opção acima de `choiceChars`.
-- **Teste vermelho:** conexão que declara `needsPublicAddress` sem `calls` é recusada pelo registro; o simulado, com o perfil `templates`, prova uma chamada, lista modelos, recusa texto livre fora da janela, aceita modelo e avisa falha depois; opção com 73 caracteres vira texto numerado, com 72 não; Telegram e o modo por QR Code passam na bateria sem mudar.
+- **Teste vermelho:** conexão que declara `needsPublicAddress` sem `calls`, ou que oferece `find` e `byPhone`, é recusada pelo registro; o simulado, com o perfil `templates`, prova uma chamada, lista modelos, recusa texto livre fora da janela, aceita modelo e avisa falha depois; opção com 73 caracteres vira texto numerado, com 72 não; Telegram e o modo por QR Code passam na bateria sem mudar.
 - **Commit:** `feat(integracoes-e-servicos): contrato de conexão chamada de fora, com modelos e janela (2026-12-27-98)`.
 
 ### P2 — Porta de entrada (O1, O2; seção 4)
 
-- **Arquivos:** novos `server/messengers/calls.ts` e `calls.test.ts`, `server/messengers/calls-crash.test.ts`; `server/messengers/supervisor.ts`, `server/host/messenger-host.ts`, `server/index.ts` (acrescentar a porta a `firstDoor`), `deploy/caddy/Caddyfile.template` e o teste dele.
-- **Consome:** `IngressDoor`, `readRawBytes`, `json`; `MessengerDriver.calls`; `connectionOf`.
-- **Produz:** `createCalls(deps): { door: IngressDoor; addressOf(channel): { url; token } | null }`. O código vem de `refOf("call", canal)`. `addressOf` é nulo sem endereço HTTPS público ou com mais de 200 caracteres.
-- **Teste vermelho:** POST sem assinatura bem formada é recusado sem o corpo ser lido; canal que existe e que não existe recebem os mesmos bytes; 3 MB passa, um byte a mais dá 413; GET ecoa com o código certo, também com o canal conectando, e não ecoa com o errado; sem conexão aberta, 503; `called` que rejeita dá 500 e que passa de 15 s dá 503, e a repetição não dobra; **processo morto** depois do corpo, depois da gravação e antes da resposta: nada perdido, nada dobrado; nada do corpo no log; a máscara do Caddy cobre `/hooks/mg_…`; as portas `wh_` e `ch_` seguem iguais.
+- **Arquivos:** novos `server/messengers/calls.ts` e `calls.test.ts`, `server/messengers/calls-crash.test.ts`; `server/messengers/supervisor.ts`, `server/host/messenger-host.ts`, `server/webhook-ingress.ts` (vagas e prazo desta porta), `server/index.ts` (acrescentar a porta a `firstDoor`), `deploy/caddy/Caddyfile.template` e o teste dele.
+- **Consome:** `IngressDoor`, `readRawBytes`, `json`; `webhookIngressStatus()`, com o endereço de `DMZ_WEBHOOK_PUBLIC_URL`; `needsPublicAddress`; `MessengerDriver.calls`; `connectionOf`.
+- **Produz:** `createCalls(deps): { door: IngressDoor; addressOf(channel): { url; token } | null }`. O código vem de `refOf("call", canal)`. `addressOf` é nulo com o receptor parado, sem `https://`, com endereço local ou com mais de 200 caracteres. O supervisor não abre, sem ele, conexão que declara `needsPublicAddress`.
+- **Teste vermelho:** POST sem assinatura bem formada ou sem tamanho declarado é recusado sem o corpo ser lido; com 8 corpos sem prova chegando, o nono recebe 503 sem ser lido, e `wh_` e `ch_` seguem aceitos; corpo lento é cortado no prazo; canal que existe e que não existe recebem os mesmos bytes; 3 MB passa, um byte a mais dá 413; GET ecoa com o código certo, também com o canal conectando; código errado, desafio com `<`, vazio ou de 129 caracteres, outro `hub.mode` e canal inexistente recebem os mesmos bytes do 401; eco em texto puro; sem conexão aberta, `called` que rejeita e que passa de 15 s dão 503, e a repetição não dobra; endereço público que some derruba o canal com aviso, e a volta o religa; **processo morto** depois do corpo, depois da gravação e antes da resposta: nada perdido, nada dobrado; nada do corpo nem o código de verificação no log; a máscara do Caddy cobre `/hooks/mg_…`; as portas `wh_` e `ch_` seguem iguais.
 - **Conferir:** se o filtro do Caddy deixa passar 3 MB de JSON na rota de hooks.
 - **Commit:** `feat(integracoes-e-servicos): canal recebe por chamada assinada e só confirma o que gravou (2026-12-27-98)`.
 
@@ -129,28 +143,31 @@ notDelivered(id: string, why: RefusedSend): void;
 - **Teste vermelho:** dois tipos com o mesmo `service`: “parar” com telefone num vale no outro, e “voltar” também; sem telefone, vale só onde foi dito; canal pessoal continua à parte; tipo sem `service` não muda.
 - **Commit:** `feat(integracoes-e-servicos): parar vale em todos os modos do mesmo serviço (2026-12-27-98)`.
 
-### P4 — Identidade renomeada (O6; seção 5)
+### P4 — Identidade renomeada, fila retida e endereço por telefone (O6, A5, A11; seções 5 e 7)
 
-- **Arquivos:** novos `server/messengers/rename.ts` e teste; `server/messengers/{intake,who,blocks,supervisor}.ts`, `server/identity/messenger-people.ts`, `src/locales/*`.
-- **Consome:** o pedido de confirmação que a troca de conta já usa (`askAgain`).
-- **Produz:** `renamed(channel, from, to): "moved" | "joined" | "same"`, numa transação; no `identity.db`, o vínculo fica à espera do sim.
-- **Teste vermelho:** contato, conversa, dono, fila, assuntos e inícios seguem; novo id já existente junta, com os bloqueios dos dois e um dono só; repetido, não muda nada; vínculo não passa sem o sim, e com ele passa; recusado, o antigo é desfeito; id provisório nunca se vincula; morte no meio deixa tudo antes ou tudo depois; nenhum id no log.
+- **Arquivos:** novos `server/messengers/{rename,held}.ts` e testes, `server/messengers/rename-crash.test.ts`; `server/messengers/{db,intake,who,blocks,gate,outbox,supervisor}.ts`, `server/identity/{db,messenger-people}.ts`, `server/host/messenger-host.ts`, `src/locales/*`.
+- **Banco, `messengers.db`:** `held (out PRIMARY KEY, why, until)`, com `why` em `window` ou `confirm`, apagada com a linha da `outbox`; `provisional (contact PRIMARY KEY)`; `contact_phones (channel, ref, contact)`, com o telefone só como marca embaralhada. As duas últimas somem com o contato.
+- **Banco, `identity.db`:** `messenger_renames (space, from_ref, to_ref, person_id, at)`, chave `(space, to_ref)`.
+- **Ordem entre os bancos:** (1) `identity.db`: grava a troca; (2) `messengers.db`, numa transação: move ou junta e retém a fila da pessoa; (3) pergunta à pessoa; (4) 200. Cada etapa é idempotente, e a partida termina as trocas que ficaram na 1.
+- **Muda em `messenger-people.ts`:** `speaks` devolve nulo para `from_ref` e `to_ref` enquanto há troca aberta; `askAgain`, que hoje acha a pessoa pela marca do remetente e não acharia a do novo identificador, passa a procurar também em `messenger_renames`; `confirmCode` com o sim liga o novo, desfaz o antigo e fecha a troca numa transação; o não e o vencimento desfazem o antigo e fecham.
+- **Produz:** `renamed(channel, from, to): "moved" | "joined" | "same"`; `held.hold`, `held.release`, `held.expire`; `contactByPhone(channel, phone)`.
+- **Teste vermelho:** contato, conversa, dono, assuntos e inícios seguem; novo id já existente junta, com os bloqueios dos dois e um dono só; repetido, ou com o antigo desconhecido, não muda nada; **resposta na fila para a pessoa vinculada não sai antes do sim, sai depois dele, e com o não ou em 24 h falha e é apagada**; fila de contato sem vínculo segue sem esperar; aviso novo à pessoa não sai enquanto espera; o novo id não abre a conversa dela; `askAgain` acha a pessoa pelo novo id; **processo morto depois de cada etapa**: nada sai para a identidade não confirmada, e a partida e a repetição chegam ao mesmo fim; provisório nunca se vincula, e a marca some no primeiro `renamed`; telefone já conhecido devolve o contato certo; linha retida não impede as outras conversas; nenhum id nem telefone no log.
 - **Commit:** `feat(integracoes-e-servicos): pessoa que muda de identificador mantém a conversa e o pedido de parar (2026-12-27-98)`.
 
 ### P5 — Modelos do canal (O4, O10; seção 6)
 
 - **Arquivos:** novos `server/messengers/templates.ts` e teste; `server/identity/{db,messengers}.ts`, `server/messengers/operations.ts`, `server/routes/messengers.ts`, `shared/{messengers,identity/audit-events}.ts`, `src/locales/*`.
-- **Banco:** `messenger_templates (channel, name, language, text_mark, reminder, by, at)`, chave `(channel, name, language)`, no máximo uma pendência por canal.
+- **Banco:** `messenger_templates (channel, name, language, text_mark, category, reminder, by, at)`, chave `(channel, name, language)`, no máximo uma pendência por canal.
 - **Produz:** `usableOn(channel)`; `rendered(template, values)`; `saysHowToStop(text)`, com as palavras de `blocks.ts`; operação `set_channel_templates`; `GET …/templates`.
-- **Teste vermelho:** nenhum ligado ao nascer; só quem administra o canal liga; bot, script e turno recebem `wrong-path`; pausado, com botão, com mídia ou de autenticação não liga; texto mudado desliga e diz por quê; pendência com campo é recusada; campo com quebra de linha, vazio ou com 201 caracteres é recusado; duas pendências, não; quem só vê o canal recebe a contagem; auditoria e desfazer.
+- **Teste vermelho:** nenhum ligado ao nascer; só quem administra o canal liga; bot, script e turno recebem `wrong-path`; pausado, com botão, com mídia ou de autenticação não liga; texto ou categoria mudados desligam e dizem por quê; pendência com campo é recusada; campo com quebra de linha, vazio ou com 201 caracteres é recusado; duas pendências, não; quem só vê o canal recebe a contagem; auditoria e desfazer.
 - **Commit:** `feat(integracoes-e-servicos): quem administra escolhe os modelos que os bots usam (2026-12-27-98)`.
 
 ### P6 — Janela e pendência (I9, O5, U3; seção 6)
 
 - **Arquivos:** novos `server/messengers/reply-window.ts` e teste; `server/messengers/{outbox,gate,notices,db}.ts`, `src/locales/*`.
-- **Banco:** `reminders (conversation PRIMARY KEY, at)`, apagada com a conversa.
+- **Banco:** só a tabela nova `reminders (conversation PRIMARY KEY, at)`, apagada com a conversa. A retida usa a `held` do P4, com `why = 'window'`: a linha da `outbox` continua `waiting`, e o `CHECK` de `state` não muda.
 - **Consome:** `replyWindowMs`, `conversations.last_at` (hora em que a pessoa escreveu) e a pendência do P5.
-- **Produz:** `openUntil(can, lastAt)`; na fila, o estado “espera a pessoa escrever”, que não gasta tentativa; o motivo `window` só depois do prazo.
+- **Produz:** `openUntil(can, lastAt)`; na fila, a marca de retida, que a escolha da próxima pula e que não gasta tentativa; o motivo `window` só depois do prazo.
 - **Teste vermelho:** 23h54 sai livre, 23h56 não; mensagem escrita há dois dias e recebida agora não abre janela; três respostas retidas geram uma pendência; a pessoa escreve, e as três saem na ordem, antes da resposta nova; prazo vencido falha com motivo e apaga o conteúdo; “parar” no meio falha tudo; sem pendência escolhida ou sem permissão, falha na hora; modelo sai mesmo com resposta retida antes dele; `window` inesperado cai no mesmo caminho; conexão com `replyWindowMs` nulo não muda; reiniciar no meio não manda segunda pendência; a pendência não traz nada do conteúdo.
 - **Commit:** `feat(integracoes-e-servicos): resposta fora do prazo espera, e a pessoa é lembrada uma vez (2026-12-27-98)`.
 
@@ -158,7 +175,7 @@ notDelivered(id: string, why: RefusedSend): void;
 
 - **Arquivos:** `server/messengers/{outbox,supervisor}.ts`, `server/host/{messenger-host,messenger-outage}.ts`, `src/locales/*` e testes.
 - **Produz:** `outbox.notDelivered(channel, id, why)`; o ouvinte de resultado recebe a mudança de `sent` para `failed`; aviso de limite por pagamento.
-- **Teste vermelho:** falha tardia muda a linha, avisa a web e o registro de inícios, e não envia de novo; duas falhas da mesma mensagem avisam uma vez; id de outro canal, desconhecido ou já apagado não faz nada; parte 2 de 3 que falha marca a mensagem; início que falhou depois continua contando no limite de insistência; os três motivos novos têm texto nos dois idiomas.
+- **Teste vermelho:** falha tardia muda a linha, uma vez mesmo que o aviso se repita, avisa a web e o registro de inícios, e não envia de novo; duas falhas da mesma mensagem avisam uma vez; id de outro canal, desconhecido ou já apagado não faz nada; parte 2 de 3 que falha marca a mensagem; início que falhou depois continua contando no limite de insistência; os três motivos novos têm texto nos dois idiomas.
 - **Commit:** `feat(integracoes-e-servicos): mensagem aceita e não entregue aparece com o motivo (2026-12-27-98)`.
 
 ## Entrega C — início por modelo
@@ -166,9 +183,9 @@ notDelivered(id: string, why: RefusedSend): void;
 ### P8 — O bot escreve primeiro com modelo (O7; seção 6)
 
 - **Primeiro:** ler o P7 e o P12 da 97 como ficaram na `main` e corrigir aqui os nomes. Faltando o P7, parar e avisar o Chefe.
-- **Arquivos:** `server/messengers/{starts,same-text}.ts`, `server/host/messenger-order.ts`, `server/drivers/agents-write-first-tool.ts` e goldens, `src/locales/*`, e2e novo `server/messenger-template.e2e.test.ts`; a emenda da E8 na spec da 97.
+- **Arquivos:** `server/messengers/{starts,same-text}.ts`, `server/host/messenger-order.ts`, `server/drivers/agents-write-first-tool.ts` e goldens, `src/locales/*`, e2e novo `server/messenger-template.e2e.test.ts`; as emendas na spec da 97: a E8 e o passo 2 da seção 3.
 - **Produz:** `StartRequest.template`; `write_first` aceita modelo e campos onde a conexão pede; o sim com o texto final; a declaração “concordou em receber”.
-- **Teste vermelho:** contato novo com texto livre é recusado e o bot sabe por quê; modelo desligado, inexistente ou sem palavra de saída não vai a contato novo; trocar um campo pede outro sim; “me deu o contato” não basta neste canal; automação sem a declaração na autorização não inicia; o sexto contato com o mesmo modelo sai, e com o mesmo texto livre, noutro canal, para; limite do dia, horário, insistência e “parar” valem; conversa na janela aceita texto livre; catálogo de ferramentas idêntico onde não há canal com modelo; bytes acrescentados no relatório.
+- **Teste vermelho:** contato novo com texto livre é recusado e o bot sabe por quê; modelo desligado, inexistente ou sem palavra de saída não vai a contato novo; trocar um campo pede outro sim; “me deu o contato” não basta neste canal; automação sem a declaração na autorização não inicia; o sexto contato novo com o mesmo modelo de utilidade sai; com o mesmo modelo de marketing, com campos diferentes, para a ligação; categoria desconhecida conta como marketing; limite do dia segura o de utilidade; com o mesmo texto livre, noutro canal, para; telefone de contato já conhecido usa o contato dele; telefone novo nasce provisório, sem consulta, e gasta o limite; limite do dia, horário, insistência e “parar” valem; conversa na janela aceita texto livre; catálogo de ferramentas idêntico onde não há canal com modelo; bytes acrescentados no relatório.
 - **Commit:** `feat(integracoes-e-servicos): bot inicia conversa com modelo aprovado (2026-12-27-98)`.
 
 ## Entrega D — a conexão
@@ -186,7 +203,7 @@ notDelivered(id: string, why: RefusedSend): void;
 
 - **Arquivos:** novo `drivers/whatsapp-official-news.ts` e teste; `drivers/whatsapp-official.ts`.
 - **Produz:** `newsOf(body, phoneNumberId): { incoming: Incoming[]; settled: Settled[] }`; `media()`.
-- **Teste vermelho:** cada linha da tabela da spec; mensagem sem telefone entra, sem identificador não; lote de 1.000 com um malformado; dois números na mesma chamada; ordem por hora em cada conversa; voz gravada, encaminhada e arquivo de som; escolha de botão e de lista volta com o texto inteiro; as duas formas de `renamed`, com e sem o anterior; gravação que falha no meio devolve erro, e a repetição completa o resto; mais de 8 dias é descartada; arquivo baixado só de destino permitido, com o endereço renovado quando vence, e parado no limite; bateria comum da entrada.
+- **Teste vermelho:** cada linha da tabela da spec; mensagem sem telefone entra, sem identificador não; lote de 1.000 com um malformado; dois números na mesma chamada; ordem por hora em cada conversa; voz gravada, encaminhada e arquivo de som; escolha de botão e de lista volta com o texto inteiro; as duas formas de `renamed`, com e sem o anterior; gravação que falha no meio devolve erro, e a repetição completa o resto; item com mais de 8 dias é descartado, também `renamed` e situação; hora no futuro vale a da chegada; arquivo baixado só de destino permitido, com o endereço renovado quando vence, e parado no limite; bateria comum da entrada.
 - **Commit:** `feat(integracoes-e-servicos): WhatsApp oficial recebe mensagens, arquivos e escolhas (2026-12-27-98)`.
 
 ### P11 — Enviar (seção 8)
@@ -199,8 +216,8 @@ notDelivered(id: string, why: RefusedSend): void;
 ### P12 — Modelos e telefone (seções 6 e 7)
 
 - **Arquivos:** `drivers/whatsapp-official{,-send,-news}.ts` e testes.
-- **Produz:** `templates()`, com todas as páginas; envio de modelo com campos por nome e por posição; `find` sem rede.
-- **Teste vermelho:** lista com três páginas; botão, mídia e autenticação saem como não suportados; `find` não faz chamada nenhuma; primeiro aviso com identificador gera um `renamed`, e só um; a pessoa responde antes do aviso: `renamed` antes da mensagem; número brasileiro devolvido com outro prefixo encontra a mesma conversa; número inexistente falha depois, com `gone`.
+- **Produz:** `templates()`, com todas as páginas; envio de modelo com campos por nome e por posição; `byPhone` sem rede, e nenhum `find`.
+- **Teste vermelho:** lista com três páginas; botão, mídia e autenticação saem como não suportados; `byPhone` não faz chamada nenhuma; primeiro aviso com identificador gera um `renamed`, e só um; a pessoa responde antes do aviso: `renamed` antes da mensagem; número brasileiro devolvido com outro prefixo encontra a mesma conversa; número inexistente falha depois, com `gone`.
 - **Commit:** `feat(integracoes-e-servicos): WhatsApp oficial lista e envia modelos (2026-12-27-98)`.
 
 ## Entrega E — de ponta a ponta e na tela
@@ -208,7 +225,7 @@ notDelivered(id: string, why: RefusedSend): void;
 ### P13 — Rotas, textos e ponta a ponta (Q29, Q32)
 
 - **Arquivos:** `server/routes/messengers.ts`, `server/messengers/operations.ts`, `src/locales/*`; novos `server/messenger-whatsapp-official.e2e.test.ts` e `server/messengers/testing/whatsapp-official-hooks.mjs`; `registry.test.ts` (a linha pronta, fora do registro).
-- **Teste vermelho:** `kinds` diz indisponível sem endereço HTTPS público, e cadastrar é recusado; endereço e código só a quem administra; os três exemplos; servidor morto entre receber e gravar, e entre enviar e saber; varredura de token, chave, PIN, telefone, identificador e texto em arquivos, bancos em bruto, log, auditoria e backup; canal pessoal proibido pela regra da empresa; transferência entre bots; guarda do núcleo.
+- **Teste vermelho:** `kinds` diz indisponível sem endereço HTTPS público, e cadastrar é recusado; endereço e código só a quem administra; os três exemplos; servidor morto entre receber e gravar, e entre enviar e saber; varredura de token, chave, PIN, código de verificação, telefone, identificador e texto em arquivos, bancos em bruto, log, auditoria e backup; canal pessoal proibido pela regra da empresa; transferência entre bots; guarda do núcleo.
 - **Commit:** `feat(integracoes-e-servicos): WhatsApp oficial provado de ponta a ponta, fora do registro (2026-12-27-98)`.
 
 ### P14 — Tela (seção 9; Q29, N3)
@@ -225,20 +242,20 @@ notDelivered(id: string, why: RefusedSend): void;
 
 - **Antes, tudo:** U1 respondida; U2 com hora marcada pelo Chefe; disco do servidor conferido, se houver contato de fora; endereço HTTPS público.
 - **Na VM de desenvolvimento:** só com o celular do próprio usuário. Nenhum contato de fora.
-- **Faz:** roteiro em `.superpowers/sdd/2026-12-27-98-whatsapp-oficial/prova-real.md`, com a lista “Prova real” da spec. Token, chave e PIN digitados pelo usuário na web. Cada divergência vira correção no serviço falso, com teste vermelho, e só então na conexão. A linha entra em `registry.ts` com a prova passada.
+- **Faz:** roteiro em `.superpowers/sdd/2026-12-27-98-whatsapp-oficial/prova-real.md`, com a lista “Prova real” e os pontos N1 a N7 da spec, cada um com o que muda se for falso. Token, chave e PIN digitados pelo usuário na web. Cada divergência vira correção no serviço falso, com teste vermelho, e só então na conexão. A linha entra em `registry.ts` com a prova passada.
 - **Ao fim:** o usuário decide se revoga o token.
 - **Commit:** `feat(integracoes-e-servicos): WhatsApp oficial disponível como canal (2026-12-27-98)`.
 
 ### P16 — Fechamento
 
-Charter de Integrações, tabela do contrato na spec da 84, frase da spec da 95, guia de instalação, registro, ledger e relatório em `.superpowers/sdd/2026-12-27-98-whatsapp-oficial/`.
+Charter de Integrações, tabela do contrato na spec da 84 (inclui “sem grupos”, O8), frase da spec da 95, guia de instalação, registro, ledger e relatório em `.superpowers/sdd/2026-12-27-98-whatsapp-oficial/`.
 
 ## Efeitos e segurança
 
 | Assunto | Efeito |
 | --- | --- |
-| Dados | uma tabela em cada banco, sem conversão. Servidor antigo recusa abrir a versão nova, como já faz |
-| Exclusão | conteúdo retido some da fila no prazo da U3; nada mais é apagado de novo |
+| Dados | duas tabelas novas no `identity.db` e quatro no `messengers.db`, sem conversão nem tabela refeita. Servidor antigo recusa abrir a versão nova, como já faz |
+| Exclusão | conteúdo retido pela janela some da fila no prazo da U3; o retido por troca de número, em 24 h, o prazo que a fila já tem |
 | Rede, entrada | um caminho novo no receptor público que já existe |
 | Rede, saída | `graph.facebook.com` e `lookaside.fbsbx.com`, só com canal ligado |
 | Permissão | nenhuma nova; configurar continua só na web |

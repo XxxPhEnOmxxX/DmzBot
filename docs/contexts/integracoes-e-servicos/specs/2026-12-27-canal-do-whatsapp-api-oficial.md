@@ -1,6 +1,6 @@
 # Spec — Canais C6: WhatsApp pela API oficial (2026-12-27-98)
 
-**Proposta em 2026-12-28; espera a aprovação do Chefe, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), e as respostas do usuário a U1, U2 e U3.** [Plano](../plans/2026-12-27-canal-do-whatsapp-api-oficial.md), proposto junto.
+**Proposta em 2026-12-28 e corrigida no mesmo dia, depois da revisão do Chefe; espera a aprovação dele, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), e as respostas do usuário a U1, U2 e U3.** [Plano](../plans/2026-12-27-canal-do-whatsapp-api-oficial.md), proposto junto.
 
 Mudança [2026-12-27-98](../../../changes/registro/2026-12-27-98.md). ADRs: [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) (canais e saída única), [0021](../../../architecture/decisions/0021-mandato-das-automacoes.md) e [0022](../../../architecture/decisions/0022-conteudo-de-fora.md), sem mudança: nenhuma é contrariada, e por isso não há ADR nova. Base: as specs da [84](2026-12-27-nucleo-do-modulo-de-canais.md) (contrato), da [94](2026-12-27-canal-do-telegram.md), da [95](2026-12-27-canal-do-whatsapp-por-qr-code.md) e da [97](2026-12-27-bot-que-escreve-primeiro.md) (quem pode iniciar, registro e limites). Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I).
 
@@ -42,22 +42,22 @@ O grilling não respondeu a estas, e nenhuma é escolha técnica.
 | O que se responde por botão? | Sim, não e perguntas simples, uma por vez. | Q12, I8 |
 | O que entra e sai? | Recebe texto, imagem, documento e áudio transcrito; envia texto, imagem, documento e voz. | Q13 |
 | Quem configura, e onde? | Quem tem permissão, só na web. | N3, Q27 |
-| Quem pode iniciar conversa, e com que limites? | As regras da 97, sem exceção aqui além da E8 (O7). | Q20, 97 |
+| Quem pode iniciar conversa, e com que limites? | As regras da 97. Só a E8 muda, e só para modelo de utilidade (O7). | Q20, 97 |
 
 ### De desenho, para o Chefe
 
 | Nº | Pergunta | Recomendação |
 | --- | --- | --- |
 | O1 | Por onde a Meta chama o servidor? | Por uma porta nova no receptor público que já existe (`/hooks/mg_…`), com a assinatura conferida antes de qualquer outra coisa (seção 4). Outro processo ou outra porta de rede dobraria o que se protege. |
-| O2 | A quem responde 200? | Só depois de a mensagem estar gravada. Sem isso, 503: a Meta tenta de novo por até 7 dias. |
+| O2 | A quem responde 200? | Só depois de a mensagem estar gravada. Qualquer outro fim é 503, e a Meta tenta de novo por até 7 dias. |
 | O3 | Se o número já manda as mensagens a outro sistema, tomar o lugar dele? | Não. Recusar e explicar, como a T1 da 94. |
 | O4 | Quem mantém os modelos? | A Meta é a dona: criam-se no WhatsApp Manager. O DmzBot lista os aprovados, e quem administra o canal escolhe quais os bots podem usar. Nenhum vem ligado. |
 | O5 | O que fazer com uma resposta que perdeu a janela? | Guardar, mandar a pendência uma vez e entregar quando a pessoa escrever (seção 6). Sem modelo de pendência escolhido, falha na hora, com o motivo na web. |
-| O6 | Quando a Meta diz que a pessoa trocou de número, o vínculo dela vai junto? | Não sozinho. Conversa, bloqueio e “parar” vão junto; o acesso à conta espera um sim dela na web. Restringe, e custa um toque. |
-| O7 | A trava de texto igual da 97 (E8: seis contatos novos com o mesmo texto param a ligação) vale para modelo? | **Não para modelo aprovado.** Modelo é texto igual por natureza, e “seu pedido está pronto” pararia no sexto cliente. Continuam valendo limite do dia, insistência, horário e autorização. Emenda a 97 neste ponto. |
-| O8 | Grupos criados pela API entram agora? | Não. Exigem conta comercial oficial, vão até 8 pessoas e só se entra por convite. A conexão declara `none`, e a tela não mostra grupo. A tabela da 84 previa “só os criados por ela”. |
+| O6 | Quando a Meta diz que a pessoa trocou de número, o vínculo dela vai junto? | Não sozinho. Conversa, bloqueio e “parar” vão junto; o acesso à conta espera um sim dela na web, e **o que estava na fila para ela fica retido até lá**. Restringe, e custa um toque. |
+| O7 | A trava de texto igual da 97 (E8: seis contatos novos com o mesmo texto param a ligação) vale para modelo? | **Decidido pelo Chefe em 2026-12-28.** Vale para modelo de marketing. **Só modelo de utilidade fica isento**, o que responde a um pedido da própria pessoa: confirmação, andamento. Sem isso, “seu pedido está pronto” pararia no sexto cliente. **Nesse caso o limite do dia e o ritmo são os únicos freios contra repetição**, e o limite vai até 1.000 por ligação. Emenda a E8 da 97 neste ponto. |
+| O8 | Grupos criados pela API entram agora? | Não. Exigem conta comercial oficial, vão até 8 pessoas e só se entra por convite (F22). A conexão declara `none`, e a tela não mostra grupo. A tabela da 84 previa “só os criados por ela”. |
 | O9 | “Parar” dito num modo vale no outro? | Sim: para quem recebe, é o mesmo WhatsApp (U3 da 97). Só se acha a pessoa pelo telefone, porque os identificadores dos dois modos são diferentes (limite na seção 7). |
-| O10 | Modelos de categoria marketing podem ser ligados? | Sim, por quem administra, com a categoria à vista. Proibir impediria um uso legítimo; as regras de início da 97 já barram lista e campanha. |
+| O10 | Modelos de categoria marketing podem ser ligados? | Sim, por quem administra, com a categoria à vista e **com a trava de texto igual inteira** (O7): o sexto contato novo com o mesmo modelo de marketing para a ligação. Serve ao aviso pontual, não à campanha. |
 
 ## Objetivo e experiência
 
@@ -79,7 +79,7 @@ O grilling não respondeu a estas, e nenhuma é escolha técnica.
 4. Chamada sem assinatura válida não grava nada, não abre turno e recebe a mesma resposta para canal que existe e que não existe.
 5. Servidor morto em qualquer ponto entre a chegada e a gravação: nenhuma mensagem perdida, nenhuma dobrada.
 6. Fora da janela, nenhum texto livre chega à Meta.
-7. Token, chave do aplicativo e PIN não aparecem em log, erro, auditoria, endereço, tela, backup em claro nem argumento de processo.
+7. Token, chave do aplicativo, PIN e **código de verificação** não aparecem em log, erro, auditoria, endereço, tela, backup em claro nem argumento de processo. A exceção é o código, que a tela mostra só a quem administra o canal, para colar na Meta.
 
 ## Escopo
 
@@ -110,7 +110,7 @@ O grilling não respondeu a estas, e nenhuma é escolha técnica.
 | Janela | 24 horas da última mensagem ou ligação da pessoa. Fora dela, só modelo; o erro é `131047` | F5, F7 |
 | Consentimento | a empresa precisa ter o telefone e a concordância da pessoa, dizendo o nome da empresa. O meio é livre | F8 |
 | Botões | até 3, rótulo de 20 caracteres, texto de 1.024. Lista: até 10 linhas, título de 24, descrição de 72, texto de 4.096 | F9 |
-| Mídia | imagem JPEG, PNG e WebP estático até 5 MB; áudio 16 MB; documento 100 MB, com lista de tipos garantidos. Legenda de 1.024. O id recebido vale 7 dias, e o endereço do arquivo, 5 minutos. Voz é Ogg/Opus com `voice: true` | F10 |
+| Mídia | **para enviar:** imagem JPEG, PNG e WebP estático até 5 MB; áudio 16 MB; documento 100 MB, com lista de tipos garantidos. **Para receber:** até 100 MB de qualquer tipo; acima disso vem o erro `131052`. Legenda de 1.024. O id recebido vale 7 dias, e o endereço do arquivo, 5 minutos. Voz é Ogg/Opus com `voice: true` | F10 |
 | Marcas de origem | `voice` diz se o áudio foi gravado no aplicativo; `context.forwarded` e `frequently_forwarded` dizem se foi encaminhada | F10, F11 |
 | Ritmo | 80 mensagens por segundo por número; por pessoa, 1 a cada 6 segundos, com rajada de até 45 | F12 |
 | Alcance por dia | 250 pessoas fora da janela em conta nova; sobe para 2.000, 10.000, 100.000 e sem limite. É do portfólio, não do número | F13 |
@@ -120,11 +120,27 @@ O grilling não respondeu a estas, e nenhuma é escolha técnica.
 | Preço | por mensagem entregue; 1.000 respostas livres grátis por número por mês desde 01/10/2026 | F17 |
 | Regra de IA | ver U1. Outras empresas não mudam de preço nem de janela | F18 |
 
-**Não achei na documentação:** se uma reação abre a janela; o tamanho máximo do dado opaco; se CSV e Markdown são aceitos como documento, já que não estão entre os garantidos; o tempo máximo que a Meta espera a resposta (uma página de outro recurso cita cerca de 20 segundos). A tabela de preços do Brasil é arquivo à parte e não foi conferida. O contrato da Meta (cláusula de IA) foi lido pela página de preços que o resume, não pelo texto original, que não abriu por aqui; a U1 pede a leitura do original. Cada ponto que muda comportamento está na prova real.
+### Não conferido
+
+Nenhum passo de código depende destes pontos sem dizer o que faz se forem falsos. Todos são conferidos no P15, com o usuário.
+
+| Nº | Ponto | O que o código faz, e o que muda se for falso |
+| --- | --- | --- |
+| N1 | formato de `wa.me/<número>?text=`: a página de ajuda abriu sem o texto | o link é conveniência. Falso: a conexão devolve `link` nulo, e a pessoa digita o código |
+| N2 | não há consulta que diga o identificador, ou a existência, de um telefone. Não achei nenhuma: a resposta ao envio traz só o telefone (F5), e o caderno de contatos só se consulta pelo identificador (F4) | seção 7. Se houver, `find` passa a existir e A11 sai |
+| N3 | se uma reação abre a janela | o código supõe que **não** abre. Falso: só se perde uma chance de texto livre |
+| N4 | tamanho máximo do dado opaco | vão 40 caracteres. Recusado: os envios saem sem ele, e resposta perdida vira `unknown` |
+| N5 | CSV e Markdown como documento: não estão entre os tipos garantidos | vão como texto simples. Recusado: a pessoa recebe o aviso de arquivo não enviado, que já existe |
+| N6 | quanto a Meta espera pela resposta. Uma página de outro recurso cita cerca de 20 segundos | respondemos em até 15. Se for menos, ela repete, e nada dobra |
+| N7 | endereço de onde se baixa arquivo: os exemplos usam `lookaside.fbsbx.com` (F10), sem promessa de que seja o único | outro endereço é recusado e a pessoa é avisada. O token nunca vai a destino fora da lista |
+
+A tabela de preços do Brasil é arquivo à parte e não foi conferida. A cláusula de IA foi lida na página de preços que a resume, porque o texto original não abriu por aqui; a U1 pede a leitura dele.
+
+**Conferido em 2026-12-28, com a fonte:** códigos de erro (F7) e `131062` (F5); grupos de até 8, por convite (F22); “digitando” por até 25 s (F19); arquivo guardado por 30 dias (F10); prefixo de números do Brasil e do México, que a API pode mudar (F5, F23); aviso de envio com o identificador da pessoa, também quando se mandou ao telefone, menos no aviso de falha (F6); sem forma de pagamento, nada entregue depois da cota grátis (F17); modelo aprovado que se edita (F20); `v27.0` (F24).
 
 ### Fontes
 
-Todas em `https://developers.facebook.com/documentation/business-messaging/whatsapp/`: F1 `webhooks/create-webhook-endpoint` · F2 `webhooks/overview` · F3 `webhooks/override` · F4 `business-scoped-user-ids` · F5 `messages/send-messages` · F6 `webhooks/reference/messages/status` · F7 `support/error-codes` · F8 `getting-opt-in` · F9 `messages/interactive-reply-buttons-messages` e `messages/interactive-list-messages` · F10 `business-phone-numbers/media`, `messages/image-messages`, `messages/audio-messages`, `webhooks/reference/messages/audio` · F11 `webhooks/reference/messages/text` · F12 `about-the-platform` e `throughput` · F13 `messaging-limits` · F14 `templates/template-pausing` e `policy-enforcement` · F15 `business-phone-numbers/registration` · F16 `access-tokens` · F17 `pricing` · F18 `pricing/ai-providers`.
+Todas em `https://developers.facebook.com/documentation/business-messaging/whatsapp/`: F1 `webhooks/create-webhook-endpoint` · F2 `webhooks/overview` · F3 `webhooks/override` · F4 `business-scoped-user-ids` · F5 `messages/send-messages` · F6 `webhooks/reference/messages/status` · F7 `support/error-codes` · F8 `getting-opt-in` · F9 `messages/interactive-reply-buttons-messages` e `messages/interactive-list-messages` · F10 `business-phone-numbers/media`, `messages/image-messages`, `messages/audio-messages`, `webhooks/reference/messages/audio` · F11 `webhooks/reference/messages/text` · F12 `about-the-platform` e `throughput` · F13 `messaging-limits` · F14 `templates/template-pausing` e `policy-enforcement` · F15 `business-phone-numbers/registration` · F16 `access-tokens` · F17 `pricing` · F18 `pricing/ai-providers` · F19 `typing-indicators` · F20 `templates/template-management` · F21 `templates/template-categorization` · F22 `groups` · F23 `business-phone-numbers/phone-numbers`. Fora dessa base: F24 `https://developers.facebook.com/docs/graph-api/changelog/versions/`. Todas lidas em 2026-12-28.
 
 ## Design
 
@@ -150,13 +166,13 @@ Todas em `https://developers.facebook.com/documentation/business-messaging/whats
 | `groups`, `groupReads` | `none`, `all` | O8. O segundo não tem efeito |
 | `choices` | 10, com até 72 caracteres cada | até 3 rótulos curtos e diferentes viram botões; o resto, lista (seção 8) |
 | `text` | 4.096, `messenger` | mesma marcação do modo por QR Code |
-| `media.in` | imagem, documento, áudio e voz até 100 MB | teto da Meta para receber; o limite do núcleo continua valendo |
+| `media.in` | imagem, documento, áudio e voz até 100 MB | teto da Meta para receber, maior que o de enviar; o limite do núcleo continua valendo |
 | `media.out` | imagem 5 MB, documento 100 MB, áudio e voz 16 MB | |
-| `signals` | lida e digitando | vão juntos, e “digitando” dura 25 s |
+| `signals` | lida e digitando | vão juntos, e “digitando” dura até 25 s (F19) |
 | `extras` | reações | edição chega como tipo não aceito |
-| `needsPublicAddress` | sim | |
+| `needsPublicAddress` | sim | passa a ter efeito (seção 9) |
 | `sameIdOnRetry` | não | |
-| `opensBy` | `text-link` | `wa.me` com o texto pronto |
+| `opensBy` | `text-link` | `wa.me` com o texto pronto. Formato não conferido (N1) |
 | `service` (novo) | `whatsapp` | o modo por QR Code passa a declarar o mesmo (O9) |
 
 O perfil `templates` da bateria é ajustado a esta tabela.
@@ -167,7 +183,7 @@ Todos neutros: nenhum cita o serviço, e o canal simulado cumpre cada um.
 
 | Nº | Acréscimo | Por quê |
 | --- | --- | --- |
-| A1 | `MessengerDriver.calls?`: `proves(request, keys)` devolve `echo` com um texto, `proven` ou nada. É função pura | só a conexão conhece a assinatura do serviço dela, e a prova tem de vir antes de haver conexão aberta |
+| A1 | `MessengerDriver.calls?`: `mayRead(request)` diz, só pelos cabeçalhos, se vale ler o corpo; `proves(request, keys)` devolve `echo` com um texto, `proven` ou nada. São funções puras | só a conexão conhece a assinatura do serviço dela, e a prova tem de vir antes de haver conexão aberta |
 | A2 | `MessengerConnection.called?(body)`: resolve quando tudo o que veio está gravado | liga a resposta 200 à gravação (O2) |
 | A3 | `DriverContext.call?`: `{ url, token, ours(url) }` | a conexão registra o próprio endereço na Meta e reconhece os nossos |
 | A4 | `DriverContext.notDelivered(id, why)`, pelo `Outgoing.id` | falha que chega depois do aceite |
@@ -177,6 +193,7 @@ Todos neutros: nenhum cita o serviço, e o canal simulado cumpre cada um.
 | A8 | `limited` ganha `why?: "payment"` | o aviso ao administrador diz o que resolver |
 | A9 | `MessengerAbilities` ganha `service?`, `choiceChars?` | alcance de “parar” (O9) e pergunta que não cabe em botão |
 | A10 | `Outgoing.openChoices?` | o rótulo do botão que abre a lista, no idioma da pessoa: a conexão não conhece idioma |
+| A11 | `MessengerConnection.byPhone?(phone)`: o endereço de um telefone, `{ id, conversation }`, **sem dizer se alguém o tem**. O contato que nasce dele é provisório até o primeiro `renamed` | a API não oferece a consulta que `find` promete (seção 7) |
 
 ### 4. A porta de entrada
 
@@ -184,11 +201,24 @@ Todos neutros: nenhum cita o serviço, e o canal simulado cumpre cada um.
 
 Na ordem:
 
-1. Só GET e POST. POST sem assinatura bem formada é recusado **sem ler o corpo**.
-2. O corpo é lido em bytes, até 3 MB, com o prazo e as 64 vagas que o receptor já tem.
+1. Só GET e POST. POST sem assinatura bem formada, sem tamanho declarado ou com mais de 3 MB declarados é recusado **sem ler o corpo**.
+2. O corpo é lido em bytes. Assinatura bem formada e falsa só se descobre depois de ler tudo, então o que ainda não foi provado tem teto próprio: **no máximo 8 corpos desta porta ao mesmo tempo**, dentro das 64 vagas do receptor, e 24 MB de memória ao todo. Cada um tem 10 segundos mais o tempo do tamanho (128 KB por segundo). Cheio: 503 com `Retry-After`, sem ler. Assim um ataque aqui não para os webhooks e canais de evento, e o que a Meta não conseguir entregar ela repete. Os números são nossos.
 3. A conexão confere a assinatura sobre os bytes, em tempo constante. Canal que não existe passa pelos mesmos passos, contra uma chave sorteada na partida. Falhou: 401, igual nos dois casos, e nada é gravado.
-4. **GET de verificação** ecoa o desafio se o código confere, mesmo com o canal ainda conectando, porque a Meta chama no meio da conexão. O código é derivado da chave do módulo e do canal: não é guardado, e muda se a chave mudar.
-5. **POST** vai à conexão aberta. Sem conexão aberta, 503. Gravou tudo, 200. Não gravou, 500. Passou de 15 segundos, 503: a gravação continua, e a repetição não dobra, pela trava da 84.
+4. **GET de verificação** ecoa o desafio se o código confere, mesmo com o canal ainda conectando, porque a Meta chama no meio da conexão. O código é derivado da chave do módulo e do canal: não é guardado, e muda se a chave mudar. **É segredo:** quem o tem não escreve ao canal, porque isso pede a assinatura, mas pode apontar outro aplicativo para cá.
+   - O eco só sai com `hub.mode=subscribe` e desafio de 1 a 128 letras, algarismos, `-` ou `_`, em texto puro com `nosniff`. O exemplo da Meta tem 10 algarismos (F1).
+   - **Código errado, desafio fora do formato e canal que não existe recebem o mesmo 401 do POST**, com os mesmos bytes. A resposta não revela se o canal existe. A comparação é em tempo constante.
+5. **POST** vai à conexão aberta. Gravou tudo: 200. **Todo outro fim é 503:** sem conexão aberta, falha ao gravar ou mais de 15 segundos. No último caso a gravação continua.
+
+**Repetição.** A chamada pode voltar, da Meta ou de quem a capturou:
+
+| O que se repete | O que impede efeito dobrado |
+| --- | --- |
+| mensagem, reação, escolha | a trava por id da 84, por 30 dias |
+| `renamed` | o identificador antigo já não existe aqui: não acha ninguém e não faz nada |
+| falha de envio | só muda linha que está como enviada, uma vez |
+| `delivered` | só solta uma espera que está na memória |
+| qualquer item com mais de 8 dias, pela hora dele | descartado: a Meta só tenta por 7 |
+| item com hora no futuro | vale a hora da chegada, para não esticar a janela |
 
 **Isto não é API externa aos bots.** A porta só aceita o que a Meta assina, para um canal que alguém conectou, e entrega ao mesmo caminho único de entrada.
 
@@ -210,7 +240,21 @@ Cada chamada traz um lote. A conexão separa só o que é do número dela (`phon
 
 **Quem é.** O id é o identificador da empresa. Mensagem sem ele não identifica ninguém: vira só um tipo no log, sem conteúdo. O telefone, quando vem, é dado auxiliar. O espaço de identidade é a conta de mensagens (`accountId`), menor do que o portfólio: na dúvida, separa.
 
-**Renomear (`renamed`).** O núcleo move, numa transação, o contato, a conversa e as marcas de bloqueio e de “parar”. Se o novo id já existe como outro contato, junta: fica a conversa do novo, valem os bloqueios dos dois, e o bot dono só passa se o novo não tiver um. O vínculo com uma pessoa **não** passa: a pessoa é avisada na web e confirma, pelo mesmo caminho da troca de conta (O6). Até lá é atendida como desconhecida, se a ligação aceitar.
+**Renomear (`renamed`).** O contato, a conversa e as marcas de bloqueio e de “parar” passam ao novo identificador. Se ele já existe como outro contato, junta: fica a conversa do novo, valem os bloqueios dos dois, e o bot dono só passa se o novo não tiver um.
+
+**Se a identidade é de uma pessoa vinculada, o vínculo não passa.** Ela é perguntada na web e confirma (O6). Até o sim:
+
+- nem o identificador antigo nem o novo falam por ela. Quem escrever pelo novo é atendido como desconhecido, se a ligação aceitar;
+- **o que estava na fila para ela fica retido**, e nada novo dirigido a ela sai por este canal;
+- com o sim, o vínculo passa e a fila anda. Com o não, ou em 24 horas, o prazo que essa pergunta já tem, a fila retida falha e o conteúdo é apagado dela. O texto segue na web.
+
+**São dois bancos, e não há transação comum.** A ordem é a que falha fechada:
+
+1. no `identity.db`, registra a troca. Daí em diante nenhum dos dois identificadores fala pela pessoa;
+2. no `messengers.db`, numa transação, move ou junta e retém a fila dela;
+3. pergunta à pessoa. Só então a chamada da Meta recebe 200.
+
+Cada etapa, repetida, não muda nada. Morte no meio: sem o 200, a Meta repete a chamada; e a partida do servidor também termina as trocas registradas. Entre a 1 e a 2 nada sai, porque a saída confere a pessoa na hora do envio.
 
 **Atraso.** O que ficou esperando chega marcado como recebido fora do ar. A janela conta da hora em que a pessoa escreveu, não da hora em que chegou.
 
@@ -218,15 +262,17 @@ Cada chamada traz um lote. A conexão separa só o que é do número dela (`phon
 
 **Quem decide é o núcleo**, na saída única, na hora de cada mensagem. Aberta: texto livre. Fechada, ou faltando menos de 5 minutos: só modelo. Se mesmo assim a Meta responder que a janela fechou, vale como fechada.
 
-**Escolher modelos.** No nó do canal, quem o administra vê os modelos aprovados, com texto, idioma e categoria, e liga os que os bots podem usar. Um deles pode ser marcado como pendência. A lista vem da Meta quando a tela abre e a cada hora; ligar vale para nome, idioma e **texto visto**. Se o texto mudar na Meta, o modelo desliga até alguém olhar de novo.
+**Escolher modelos.** No nó do canal, quem o administra vê os modelos aprovados, com texto, idioma e categoria, e liga os que os bots podem usar. Um deles pode ser marcado como pendência. A lista vem da Meta quando a tela abre e a cada hora; ligar vale para nome, idioma, **texto e categoria vistos**. Modelo aprovado pode ser editado até 10 vezes em 30 dias, e a Meta pode passar um de utilidade para marketing (F20, F21). Mudou texto ou categoria: o modelo desliga até alguém olhar de novo.
 
 | Não pode ser ligado | Motivo na tela |
 | --- | --- |
 | em análise, recusado, pausado, desligado | o estado que a Meta dá |
 | com botão, mídia no topo, carrossel | ainda não suportado |
-| de autenticação | não vai a quem só tem identificador (erro `131062`) |
+| de autenticação | não vai a quem só tem identificador (erro `131062`, F5). Código de acesso também não pode ir em modelo de utilidade (F21): fica fora desta entrega |
 
 **Iniciar.** Vale a 97 inteira: caminhos, sim da pessoa, horário, insistência, limite do dia. Muda o conteúdo: fora da janela, o bot escolhe um modelo ligado e preenche os campos. O sim mostra o texto final, exatamente como chega. Cada campo tem uma linha só, até 200 caracteres (número nosso). O texto final é o que fica registrado na conversa.
+
+**Texto igual (O7).** Modelo de **utilidade** não conta para a E8 da 97. Modelo de **marketing** conta, e pelo nome, sejam quais forem os campos: o sexto contato novo em 24 horas para a ligação. Categoria desconhecida conta como marketing.
 
 **Primeira mensagem a alguém.** A linha “responda PARAR” e a apresentação não cabem num modelo, que é fixo. Por isso só serve ao primeiro contato o modelo cujo próprio texto traz a palavra de saída, em português ou inglês. A tela diz isso ao lado de cada um e mostra um texto pronto para copiar ao WhatsApp Manager.
 
@@ -234,7 +280,7 @@ Cada chamada traz um lote. A conexão separa só o que é do número dela (`phon
 
 **Pendência (I9).** Quando algo precisa sair e a janela fechou, e não é início com modelo:
 
-1. o conteúdo fica selado na fila, sem gastar tentativa;
+1. o conteúdo fica selado na fila, marcado como retido, sem gastar tentativa;
 2. sai o modelo de pendência, uma vez por conversa a cada janela fechada. Não leva nada do conteúdo, nem nome de assunto;
 3. a pessoa escreve qualquer coisa. O que esperava sai na frente, na ordem, e depois o bot trata o que ela escreveu;
 4. não escreveu no prazo (U3): sai da fila e aparece na web como não entregue.
@@ -243,13 +289,19 @@ Vale para a pessoa vinculada e para o contato que esperava resposta. A pendênci
 
 ### 7. Iniciar com quem só se conhece pelo telefone
 
-A API não diz o identificador de um telefone, nem se ele existe no WhatsApp. Então:
+O contrato diz que `find` devolve nulo quando ninguém tem aquele telefone, e que só existe onde o serviço conta. **A Cloud API não conta** (N2). Restam dois caminhos:
 
-1. `find` devolve um id provisório, feito do telefone, **sem perguntar nada à Meta**. Com isso ninguém varre números por ela.
-2. O modelo vai para o telefone. O primeiro aviso de situação, ou a resposta da pessoa, traz o identificador, e a conexão manda `renamed`. O mesmo mecanismo serve aos dois casos.
-3. Número inexistente aparece como falha depois do aceite, e quem pediu é avisado.
+| Caminho | Efeito |
+| --- | --- |
+| `find` ausente ou sempre nulo | pelo passo 2 da seção 3 da 97, “não achou: nada sai”. O modo oficial nunca escreveria primeiro a ninguém novo, o que a Q29 pede dele |
+| **`byPhone` (A11), escolhido** | o endereço é o próprio telefone, sem afirmar que alguém o tem |
 
-O provisório nunca pode ser vinculado a uma pessoa. O telefone é comparado pelo número que a Meta devolve na resposta ao envio, porque ela pode mudar o prefixo de números do Brasil.
+`find` continua como está, e esta conexão não o oferece. **Emenda ao passo 2 da seção 3 da 97:** onde a conexão não consulta e oferece `byPhone`, o servidor não pergunta nada e escreve ao telefone; se ninguém o tem, a falha chega depois do aceite, e quem pediu é avisado. Conta igual no limite do dia. Ninguém varre números em silêncio: cada tentativa é uma mensagem, com sim e registro.
+
+1. O servidor procura primeiro, entre os contatos do canal, quem já tem aquele telefone. Achou: usa esse contato, com o dono, os limites e os bloqueios dele.
+2. Não achou: nasce um contato **provisório**, marcado no banco. Ele não pode ser vinculado a uma pessoa, e a marca de “parar” é conferida pelo telefone.
+3. O modelo vai para o telefone. O primeiro aviso de envio, ou a resposta da pessoa, traz o identificador (F6), a conexão manda `renamed` e a marca some.
+4. O telefone é comparado pelo número que a Meta devolve na resposta ao envio, porque ela pode mudar o prefixo de números do Brasil e do México (F5, F23).
 
 **Limite de “parar” entre os dois modos (O9).** A marca é achada pelo telefone. Quem esconde o telefone por nome de usuário e pediu para parar no modo por QR Code não é reconhecido no oficial. Pede de novo, e vale ali.
 
@@ -271,8 +323,8 @@ O provisório nunca pode ser vinculado a uma pessoa. O telefone é comparado pel
 | `131047` | `window`: vai para a pendência |
 | `131026`, `130403` | `gone` |
 | `131050` | `blocked-by-them` |
-| `131049`, `130472`, `131048` | `held-back`; o último também marca o canal como limitado |
-| `132000` a `132018` | `template`, e a lista de modelos é relida |
+| `131049`, `130472`, `131048`, `131064` | `held-back`; os dois últimos também marcam o canal como limitado |
+| `132000`, `132001`, `132005`, `132007`, `132012`, `132015`, `132016`, `132018` | `template`, e a lista de modelos é relida |
 | `131042` | `payment`, e o canal fica limitado por pagamento |
 | `100`, `131008`, `131009`, `131051`, `131053` | `unsupported` |
 | `0`, `3`, `10`, `190`, `200` a `299`, `131005` | canal recusado, `credentials` |
@@ -280,7 +332,7 @@ O provisório nunca pode ser vinculado a uma pessoa. O telefone é comparado pel
 | `131045`, `133010` | canal recusado, `signed-out`: o número precisa de registro |
 | `1`, `131000`, código desconhecido, queda ou resposta ilegível | `unknown` |
 
-O código decide; o texto do erro nunca é lido nem gravado.
+O código decide; o texto do erro nunca é lido nem gravado. **O sentido de cada código foi conferido em F7 em 2026-12-28; o resultado ao lado é escolha nossa.** Código que não está na tabela, ou que a Meta mude, cai em `unknown`: não se insiste.
 
 **Falha depois do aceite.** `notDelivered` muda a linha da fila de enviada para falha, com o motivo, e avisa quem já ouve o resultado: a web, o registro de inícios e quem pediu. Não é repetida: o conteúdo já foi apagado da fila. Com `131047` vale igual, e a web oferece mandar de novo.
 
@@ -303,7 +355,15 @@ Passos na tela, no modal da 87:
 
 Ao abrir, a conexão: confere o token e se o número é daquela conta; registra o número com o PIN, se preciso e só quando alguém acabou de pedir; inscreve o aplicativo na conta; vê para onde as mensagens daquele número vão. **Sem endereço próprio, ou com um nosso:** aponta o número para o endereço deste canal. **Com endereço de outro sistema, no número, na conta ou no aplicativo, ou de outro canal nosso no próprio número:** recusa com `in-use` e muda nada (O3). Desligar o canal retira só o endereço que ele mesmo pôs.
 
-Sem endereço HTTPS público, o tipo aparece indisponível, com o motivo, e o servidor recusa cadastrá-lo (Q32).
+**De onde vem o endereço público.** É o mesmo dos webhooks: a variável `DMZ_WEBHOOK_PUBLIC_URL`, posta na instalação e lida por `webhookIngressStatus()`. O servidor não o adivinha nem testa de fora. Serve se o receptor está no ar, começa por `https://` e não é endereço local.
+
+**Quem usa `needsPublicAddress`.** Hoje, ninguém: o campo existe e nada o lê. Passam a ler:
+
+- a lista de tipos (`kinds`), que mostra o tipo indisponível, com o motivo;
+- o cadastro, que o recusa no servidor (Q32);
+- o supervisor, que não abre a conexão se o endereço deixou de existir, avisa o administrador e volta sozinho quando ele volta.
+
+Se o endereço mudar, a conexão reconhece o antigo como nosso pelo caminho `/hooks/mg_<este canal>` com o código certo e aponta o número para o novo.
 
 ### 10. Cair e voltar
 
@@ -324,11 +384,12 @@ O nó mostra só o que o modo faz (Q29): não há grupo, menção nem enquete. O
 
 - **Assinatura primeiro.** Nada da chamada é interpretado, contado por canal ou gravado antes da prova.
 - **Quem tem a chave do aplicativo forja mensagens de qualquer pessoa.** Ela fica selada, e trocar é digitar outra. O texto da tela diz para não reaproveitar o aplicativo de outro sistema.
-- **Chamada verdadeira repetida por terceiro.** A trava por id a torna inofensiva por 30 dias, o prazo em que o núcleo lembra. Mensagem com mais de 8 dias é descartada: a Meta só tenta por 7.
+- **Chamada verdadeira repetida por terceiro.** Não tem efeito, pela tabela “Repetição” da seção 4.
+- **Repetição de texto pelo canal.** Em modelo de utilidade, o limite do dia, que vai até 1.000 por ligação, e o ritmo são os únicos freios (O7).
 - **Rede.** Destinos fixos: `graph.facebook.com` e, para baixar, `lookaside.fbsbx.com`. HTTPS, sem seguir redirecionamento; o token só vai a esses dois.
 - **Conteúdo de fora.** Encaminhada e arquivo marcam a conversa. O nome do perfil é dito pela pessoa e nunca a identifica.
 - **Log.** Tipo de erro, código e id do canal.
-- **Dados com a Meta.** O que passa pelo canal passa por ela; a pessoa é avisada ao vincular, como nas outras. A Meta guarda arquivo enviado por 30 dias.
+- **Dados com a Meta.** O que passa pelo canal passa por ela; a pessoa é avisada ao vincular, como nas outras. A Meta guarda arquivo enviado por 30 dias (F10).
 
 ## Verificação
 
@@ -345,12 +406,17 @@ O nó mostra só o que o modo faz (Q29): não há grupo, menção nem enquete. O
 | “parar” num modo e início no outro, com e sem telefone | O9 e o limite dito |
 | cada linha da tabela de erros, na resposta e no aviso posterior | resultado escrito |
 | número apontado a outro sistema | `in-use`, nada mudado |
-| varredura de token, chave, PIN, telefone e texto em arquivos, bancos em bruto, log, auditoria e backup | ausentes |
+| repetição de `renamed`, falha e `delivered`; item de 8 dias; hora no futuro | tabela “Repetição” |
+| 9 corpos com assinatura bem formada e falsa ao mesmo tempo | o nono recebe 503 sem ser lido; os webhooks seguem |
+| verificação com código errado, desafio malformado e canal inexistente | mesmos bytes |
+| pessoa vinculada troca de número com resposta na fila; morte entre os dois bancos | nada sai antes do sim |
+| sexto contato novo com o mesmo modelo, de utilidade e de marketing | o primeiro sai, o segundo para a ligação |
+| varredura de token, chave, PIN, código de verificação, telefone e texto em arquivos, bancos em bruto, log, auditoria e backup | ausentes |
 | os três exemplos, no servidor de teste | ponta a ponta |
 
-**Prova real (U2), com o usuário presente:** verificação do endereço, texto, foto, documento, CSV, voz nos dois sentidos, nota encaminhada, botões e lista, reação seguida de resposta depois de 24 horas, modelo com campos, pendência, token trocado e servidor parado por uma hora. O que divergir corrige primeiro o serviço falso.
+**Prova real (U2), com o usuário presente:** verificação do endereço, texto, foto, documento, CSV, voz nos dois sentidos, nota encaminhada, botões e lista, reação seguida de resposta depois de 24 horas, modelo com campos, pendência, token trocado e servidor parado por uma hora. Entram também N1 a N7 (“Não conferido”). O que divergir corrige primeiro o serviço falso.
 
-**Migração:** só acréscimos nos dois bancos, sem converter dado: não há instalação em produção. **Desfazer:** tirar a conexão do registro; o cadastro fica, sem conectar. **Documentos:** charter de Integrações, tabela da 84, E8 da 97 e o guia de instalação (endereço público).
+**Migração:** só tabelas novas nos dois bancos, sem converter dado: não há instalação em produção. **Desfazer:** tirar a conexão do registro; o cadastro fica, sem conectar. **Documentos:** charter de Integrações, tabela da 84, E8 e passo 2 da seção 3 da 97 e o guia de instalação (endereço público).
 
 ## Escolhas técnicas
 
@@ -363,7 +429,7 @@ O nó mostra só o que o modo faz (Q29): não há grupo, menção nem enquete. O
 | ler modelos em vez de receber avisos deles | esses avisos vão só ao endereço do aplicativo, que pode ser o de outro canal |
 | espaço de identidade pela conta | a API não confirma o portfólio nas chamadas que usamos; separar a mais é seguro |
 | `renamed` único para telefone e troca de número | uma regra de junção, provada uma vez |
-| versão da API fixa no código (`v27.0`) | mudança da Meta não muda o servidor sozinha; trocar é um PR com a bateria |
+| versão da API fixa no código (`v27.0`, a mais nova listada em F24) | mudança da Meta não muda o servidor sozinha; trocar é um PR com a bateria |
 | esperar `delivered` por 5 s | respostas longas chegam na ordem, com atraso máximo conhecido |
 
 ## Riscos
@@ -377,4 +443,6 @@ O nó mostra só o que o modo faz (Q29): não há grupo, menção nem enquete. O
 | a Meta muda a API | versão fixa; código desconhecido vira `unknown`, sem insistir |
 | pessoa sem telefone visível escapa do “parar” do outro modo | limite dito; vale por modo |
 | chave do aplicativo vazada | seção de segurança; trocar na Meta e na web |
+| modelo de utilidade usado para repetir o mesmo texto a muita gente | limite do dia e ritmo; quem administra escolhe os modelos; a Meta reclassifica e pune o abuso (F21) |
+| porta ocupada por corpos falsos atrasa a Meta | teto de 8, prazo curto; ela repete por 7 dias |
 | texto da pendência não convence a responder | texto é de quem administra, e a web mostra o que espera |
