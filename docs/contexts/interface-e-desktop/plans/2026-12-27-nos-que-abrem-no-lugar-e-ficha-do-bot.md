@@ -1,6 +1,6 @@
 # Plano — Nós que abrem no lugar e ficha do bot (2026-12-27-87)
 
-Mudança [2026-12-27-87](../../../changes/registro/2026-12-27-87.md). [Spec](../specs/2026-12-27-nos-que-abrem-no-lugar-e-ficha-do-bot.md), aprovada pelo Chefe em 2026-12-27. **Proposto em 2026-12-28; espera aprovação. Nenhum código.** U1 e U2 esperam o usuário e só travam as fatias T16 e T2.
+Mudança [2026-12-27-87](../../../changes/registro/2026-12-27-87.md). [Spec](../specs/2026-12-27-nos-que-abrem-no-lugar-e-ficha-do-bot.md), aprovada pelo Chefe em 2026-12-27. Aprovado pelo Chefe em 2026-12-28, por [delegação](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), com P1 a P4 aceitas. U1 e U2 esperam o usuário e só travam as fatias T16 e T2.
 
 **Objetivo:** configurar um bot no próprio mapa, em nós que abrem no lugar e numa ficha sem abas, com tudo o que a janela e o painel de hoje fazem. Depois, demandas e operação; por fim, canais.
 
@@ -167,7 +167,7 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[page]*
 - **Primeiro:** ler `shared/work-lines.ts` e a rota de contagens como estão na `main`.
 - **Arquivos:** `src/lib/studio/lines-view.ts`, `src/components/studio/operation/{OperationView,LinePane,LineActions,TakenBar}.tsx` e testes (novos); `StudioTopBar.tsx`, `src/App.tsx`, `src/lib/studio/panes.ts`.
 - **Consome:** `LinesPage`, `LineDetail`, `LineActed`, `LineActionName`.
-- **Teste vermelho:** a visão desenha exatamente o que a rota devolve: operador vê todas; quem não é vê a própria, a da sala e a de item, e o dono não vê a de outra pessoa; nenhuma linha em nenhum bot, a visão não aparece; contagem só a quem a rota responde; abrir a linha de outra pessoa é um clique próprio, e foco, passagem do mouse e leitura ao vivo nunca pedem o detalhe (contagem de chamadas e de registros de auditoria); ações que o servidor recusa não aparecem para quem não opera; assumida por outra pessoa, o campo fecha e diz quem e desde quando; operador retirado com a linha aberta: a linha fecha e o texto dela sai da tela; mais de 50 linhas paginam. No navegador, o exemplo do suporte.
+- **Teste vermelho:** a visão desenha exatamente o que a rota devolve: operador vê todas; quem não é vê a própria, a da sala que lê e, se conversa com o bot, a de item; quem só gere não vê nenhuma; e o dono não vê a de outra pessoa; nenhuma linha em nenhum bot, a visão não aparece; contagem só a quem a rota responde; abrir a linha de outra pessoa é um clique próprio, e foco, passagem do mouse e leitura ao vivo nunca pedem o detalhe (contagem de chamadas e de registros de auditoria); ações que o servidor recusa não aparecem para quem não opera; assumida por outra pessoa, o campo fecha e diz quem e desde quando; operador retirado com a linha aberta: a linha fecha e o texto dela sai da tela; mais de 50 linhas paginam. No navegador, o exemplo do suporte.
 
 ## Tarefas — entrega 3
 

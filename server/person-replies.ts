@@ -119,12 +119,11 @@ export function createPersonReplies(deps: PersonReplyDeps) {
 
   async function deliverLateQuestionAnswer(
     auth: RequestAuth, threadId: string, requestId: string, answer: string, cardMessage: Message, owner: BotRecord,
-    via?: "call", callId?: string,
+    via?: "call", callId?: string, sendId = lateQuestionSendId(threadId, requestId),
   ): Promise<{ queued: boolean }> {
     const latestCard = () => store.messagesFor(threadId).find((message) => message.id === cardMessage.id)?.card;
     const receipt = await deliver({
-      auth, threadId, owner, target: cardMessage, answer, via, callId, about: "question",
-      sendId: lateQuestionSendId(threadId, requestId),
+      auth, threadId, owner, target: cardMessage, answer, via, callId, about: "question", sendId,
       refusal: () => {
         const card = latestCard();
         return !card || (card.answered && !decidedByBot(card)) || card.dismissed ? "this question has already been answered" : null;

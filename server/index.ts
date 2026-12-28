@@ -551,7 +551,7 @@ import { createTrustAnswers } from "./host/trust-answers.ts";
 import { createInternalThreadRoutes } from "./routes/internal-threads.ts";
 import { createBrowserEvidenceRoutes } from "./routes/browser-evidence.ts";
 import { createSignInCardRoutes } from "./routes/sign-in-cards.ts";
-import { createInternalTeamRoutes } from "./routes/internal-team.ts"; import { createInternalModelRoutes } from "./routes/internal-models.ts"; import { createRoomWake, type WakeTurn } from "./host/demand-wakes.ts"; import { createOwnConversation, createPersonConversation } from "./host/own-conversation.ts"; import { createMessengerHost } from "./host/messenger-host.ts"; import type { SettledReply } from "./host/messenger-reply.ts"; import { createTurnOrigin } from "./host/turn-origin.ts"; import { cameByMessenger } from "./messenger-lines.ts"; import { narrowRequest } from "./request-context.ts"; import { createOwnThreads } from "./host/own-threads.ts"; import { createEngineHints } from "./host/engine-hints.ts"; import { burstDefaultModel, burstProposalRefusal, createBurstHost } from "./host/burst-host.ts"; import { expandBurstTurnText } from "./burst/command.ts"; import { createBurstProposalRoutes, createBurstRoutes } from "./routes/burst.ts"; import { createCheckBacks } from "./host/check-backs.ts"; import { personWroteSince, writeCheckBackLine } from "./host/check-back-host.ts"; import { checkBackRefusal, createCheckBackRoutes, createCheckBackToolRoutes } from "./routes/check-backs.ts"; import { createHandoffStatus } from "./host/handoff-status.ts";
+import { createInternalTeamRoutes } from "./routes/internal-team.ts"; import { createInternalModelRoutes } from "./routes/internal-models.ts"; import { createRoomWake, type WakeTurn } from "./host/demand-wakes.ts"; import { createOwnConversation, createPersonConversation } from "./host/own-conversation.ts"; import { createMessengerHost } from "./host/messenger-host.ts"; import { createMessengerCards } from "./host/messenger-authority.ts"; import type { SettledReply } from "./host/messenger-reply.ts"; import { createTurnOrigin } from "./host/turn-origin.ts"; import { cameByMessenger } from "./messenger-lines.ts"; import { narrowRequest } from "./request-context.ts"; import { createOwnThreads } from "./host/own-threads.ts"; import { createEngineHints } from "./host/engine-hints.ts"; import { burstDefaultModel, burstProposalRefusal, createBurstHost } from "./host/burst-host.ts"; import { expandBurstTurnText } from "./burst/command.ts"; import { createBurstProposalRoutes, createBurstRoutes } from "./routes/burst.ts"; import { createCheckBacks } from "./host/check-backs.ts"; import { personWroteSince, writeCheckBackLine } from "./host/check-back-host.ts"; import { checkBackRefusal, createCheckBackRoutes, createCheckBackToolRoutes } from "./routes/check-backs.ts"; import { createHandoffStatus } from "./host/handoff-status.ts";
 import { createRoomHoldRoutes } from "./routes/room-holds.ts";
 import { checkedGroupResponder, createGroupRoutes } from "./routes/groups.ts";
 import { createChannelRoutes } from "./routes/channels.ts";
@@ -3779,12 +3779,14 @@ async function respondToCard(input: {
   message?: string;
   callId?: string;
   via?: DecisionVia;
+  /** Of the line that a late answer becomes. */
+  sendId?: string;
 }): Promise<CardRespondResult> {
-  const { auth, requestId, behavior, message, callId, via } = input, threadId = automationReports.answeredIn(teamMessages.inbox.answeredIn(input.threadId, requestId), requestId);
+  const { auth, requestId, behavior, message, callId, via, sendId } = input, threadId = automationReports.answeredIn(teamMessages.inbox.answeredIn(input.threadId, requestId), requestId);
   // A call outlives the request that started it: the session must still be valid.
-  if (auth.kind === "session" && !sessions.isLive(auth.session.id)) {
-    return { ok: false, status: 401, error: "The session that started this call has ended." };
-  }
+  // From a messenger there is none: host/messenger-authority.ts asks who the person is now.
+  const signedOut = () => auth.kind === "session" && via !== "messenger" && !sessions.isLive(auth.session.id);
+  if (signedOut()) return { ok: false, status: 401, error: "The session that started this call has ended." };
   const refusal = cardAnswerRefusal(auth, input.threadId, requestId, behavior) ?? cardAnswerRefusal(auth, threadId, requestId, behavior);
   if (refusal) return { ok: false, status: 403, error: refusal };
   const bot = store.botByThread(threadId);
@@ -3803,11 +3805,11 @@ async function respondToCard(input: {
       const answer = message?.trim() ?? "";
       if (!answer) {
         result = { ok: false, status: 400, error: "A question answer is required." };
-      } else if (auth.kind === "session" && !sessions.isLive(auth.session.id)) {
+      } else if (signedOut()) {
         result = { ok: false, status: 401, error: "The session that started this call has ended." };
       } else {
         try {
-          await deliverLateQuestionAnswer(auth, threadId, requestId, answer, cardMessage, bot, via === "call" ? via : undefined, callId);
+          await deliverLateQuestionAnswer(auth, threadId, requestId, answer, cardMessage, bot, via === "call" ? via : undefined, callId, sendId);
         } catch (error) {
           result = { ok: false, status: 409, error: error instanceof Error ? error.message : "The late answer could not be queued." };
         }
@@ -5953,8 +5955,8 @@ const personReplies = createPersonReplies({
   store, sendSequencer, messageSender, usageTriggerFor, groupThreadIsWorking, startGroupTurn, startOrQueueDirectMessage,
   assertWithinBudget: (threadId) => assertWithinBudget(cfg, DATA_DIR, undefined, threadLanguage(threadId)),
 });
-const deliverLateQuestionAnswer: typeof personReplies.deliverLateQuestionAnswer = async (auth, threadId, requestId, answer, cardMessage, owner, via, callId) =>
-  askCards.answerParked(threadId, requestId, answer) ? { queued: false } : personReplies.deliverLateQuestionAnswer(auth, threadId, requestId, answer, cardMessage, owner, via, callId);
+const deliverLateQuestionAnswer: typeof personReplies.deliverLateQuestionAnswer = async (auth, threadId, requestId, answer, cardMessage, owner, via, callId, sendId) =>
+  askCards.answerParked(threadId, requestId, answer) ? { queued: false } : personReplies.deliverLateQuestionAnswer(auth, threadId, requestId, answer, cardMessage, owner, via, callId, sendId);
 
 const MAX_THREADS_OPENED_PER_TURN = 5;
 
@@ -10021,7 +10023,7 @@ const orgInstallStatuses = () => orgLibrary?.installStatuses() ?? new Map();
 ROUTES.push(createBotPresetRoutes({ presets: presetStore, orgStatuses: orgInstallStatuses })); const botPauses: BotHoldRouteDeps = { holds: botHolds, groups: holdGroups(identity), named: (id) => store.bot(id)?.name ?? null, stop: async (botIds) => { let stopped = 0; for (const botId of botIds) { for (const { threadId } of store.tasks(botId)) if (threadBusy(botId, threadId) || coordinator.activeDirect(threadId)) { await stopThreadForPerson(botId, threadId); stopped++; } for (const group of store.groups) if (roomThreadIds(group).some((threadId) => groupSpeakers.get(threadId)?.botId === botId)) { await interruptHeldMember(group.id, botId); stopped++; } } return stopped; }, audit: (entry, auth) => { if (adminActivityRecording()) appendAdminAction(DATA_DIR, { category: "bot", action: `${entry.kind}.${entry.paused ? "pause" : "resume"}`, target: { kind: entry.kind, id: entry.id, name: entry.name }, actor: adminActorFor(auth) }); }, bots: () => store.bots.map((bot) => bot.id) }; ROUTES.push(createBotHoldRoutes(botPauses)); ROUTES.push(createWorkspaceBannerRoutes({ changed: () => broadcast({ kind: "config", ...configStatus() }) })); ROUTES.unshift(createUsageCapRoutes({ view: () => usageCapGate.view(), botExists: (botId) => Boolean(store.bot(botId)), save: (usageCaps) => { saveConfig({ usageCaps }); Object.assign(cfg, loadConfig()); } }));
 
 const personConversation = { store, privateTo: teamHost.privateTo, starters: threadStarters, startsOn: (bot: BotRecord) => ownThreads.startsOn(bot), startable: (selection: ModelSelection) => checkedModelSelection(selection).ok }, conversationOfPerson = createPersonConversation(personConversation), conversationWith = (key: string, bot: BotRecord): string => ((bot.defaultBot?.person ?? botOwner(bot)) === key ? botMainThread(bot.id) : undefined) ?? conversationOfPerson(key, bot);
-const messengerHost = createMessengerHost({ dataDir: DATA_DIR, identity, store, ensureOwn: ownDmzBot.ensureForKey, level: personBotLevel, conversation: conversationWith, send: acceptDirectSend, queued: queuedSteeredMessage, markRead: turnTaint.markRead, inbox: () => teamMessages.inbox, personLanguage: (key) => personLanguages.forLine(key), threadLanguage, publicUrl, hearing: () => (voiceAccess.dictationRefusal() ? "over-limit" : hearingOf(cfg)) }); ROUTES.push(messengerHost.routes);
+const messengerHost = createMessengerHost({ dataDir: DATA_DIR, identity, store, ensureOwn: ownDmzBot.ensureForKey, level: personBotLevel, conversation: conversationWith, send: acceptDirectSend, queued: queuedSteeredMessage, cards: createMessengerCards({ people: identity.people, refusal: cardAnswerRefusal, respond: respondToCard }), markRead: turnTaint.markRead, inbox: () => teamMessages.inbox, personLanguage: (key) => personLanguages.forLine(key), threadLanguage, publicUrl, hearing: () => (voiceAccess.dictationRefusal() ? "over-limit" : hearingOf(cfg)) }); ROUTES.push(messengerHost.routes);
 // `routines` is assigned at boot, so it is read per request.
 ROUTES.push(createBotMessageRoutes({
   store, registry, handoffs, liveTurn: (threadId) => liveTurns.running(threadId), directTurnDispatchClaims, groupSpeakers,
