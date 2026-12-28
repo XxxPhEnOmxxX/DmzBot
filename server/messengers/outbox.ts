@@ -58,10 +58,9 @@ const WORDS = {
 
 /** What waits, sealed. `pieces` is what it became when it began to leave, and `next` the first that did not.
  * `voices`: the voice notes made of its recordings, in base64 by the `ref` of each; there once that was tried.
- * `answering`: when what it answers was received; not there for what nobody wrote for, nor in a row from before 2026-12-28.
  * `paced`: since when it waits its turn; not there when what it waits for is something else. */
-interface Held { signed?: string; text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; paced?: number; answering?: number; voices?: Record<string, string> }
-interface Row { id: string; conversation: string; purpose: Purpose; bot?: string; person?: string; thread?: string; message?: string; state: "waiting" | "sending"; attempts: number; written: number; due: number; held: Held | null }
+interface Held { signed?: string; text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; paced?: number; voices?: Record<string, string> }
+interface Row { id: string; conversation: string; purpose: Purpose; bot?: string; person?: string; thread?: string; message?: string; state: "waiting" | "sending"; attempts: number; written: number; due: number; answering: number | null; held: Held | null }
 
 export function createOutbox(deps: OutboxDeps) {
   const { store, gate } = deps, { db } = store;
@@ -94,7 +93,7 @@ export function createOutbox(deps: OutboxDeps) {
     const text = (name: "bot" | "person" | "thread" | "message") => (row[name] === null ? {} : { [name]: String(row[name]) });
     return {
       id, conversation, purpose: row.purpose as Purpose, ...text("bot"), ...text("person"), ...text("thread"), ...text("message"),
-      state: row.state as Row["state"], attempts: Number(row.attempts), written: Number(row.created_at), due: Number(row.due_at), held: opened && JSON.parse(opened.toString("utf8")) as Held,
+      state: row.state as Row["state"], attempts: Number(row.attempts), written: Number(row.created_at), due: Number(row.due_at), answering: row.answering as number | null, held: opened && JSON.parse(opened.toString("utf8")) as Held,
     };
   }
 
@@ -187,7 +186,7 @@ export function createOutbox(deps: OutboxDeps) {
     const { row, until } = pick(conversation);
     if (!row) return false;
     if (!row.held) { settle(row, "failed", "unreadable"); return true; }
-    const held = row.held, leave = gate.mayLeave({ ...row, answering: held.answering ?? null });
+    const held = row.held, leave = gate.mayLeave(row);
     if (!leave.ok) { settle(row, "failed", leave.why); return true; }
     const { can } = deps.service(leave.channel);
     // The server stopped before the service answered.
@@ -266,10 +265,10 @@ export function createOutbox(deps: OutboxDeps) {
       if (place.kind === "group" ? purpose === "notify-user" || purpose === "to-contact" : purpose === "to-group") throw new Error(`A message of this kind (${purpose}) does not go to this kind of conversation.`);
       const text = item.text?.trim() ? tidy(item.text) : undefined, files = item.files?.map((file) => ({ ...file, name: tidy(file.name) }));
       if (text === undefined && !files?.length) throw new Error("There is nothing to send.");
-      const id = randomUUID(), now = Date.now(), answering = receivedAt(conversation, item);
-      const held: Held = { ...(item.signed === undefined ? {} : { signed: item.signed }), ...(answering === null ? {} : { answering }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}) };
-      db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, person, thread, message, created_at, due_at, sealed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(id, conversation, purpose, bot ?? null, person ?? null, from?.thread ?? null, from?.message ?? null, now, now, sealed(id, held));
+      const id = randomUUID(), now = Date.now();
+      const held: Held = { ...(item.signed === undefined ? {} : { signed: item.signed }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}) };
+      db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, person, thread, message, answering, created_at, due_at, sealed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(id, conversation, purpose, bot ?? null, person ?? null, from?.thread ?? null, from?.message ?? null, receivedAt(conversation, item), now, now, sealed(id, held));
       clean();
       wake(conversation);
       return id;

@@ -367,6 +367,14 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
       });
     },
 
+    /** An account of the person's, and the channels it is of; null when it is not theirs. */
+    accountOf(personId: string, id: string): { ref: string; phone?: string; channels: string[] } | null {
+      const row = db.prepare("SELECT space, ref, sealed FROM messenger_people WHERE id = ? AND person_id = ?").get(id, personId);
+      if (!row || !active(personId)) return null;
+      const phone = row.sealed === null ? undefined : openSender(deps, "person", id, row.sealed as Uint8Array)?.phone;
+      return { ref: String(row.ref), ...(phone ? { phone } : {}), channels: messengers.channels().filter((channel) => channel.on && serves(channel, personId) && service(channel).space === row.space).map((channel) => channel.id) };
+    },
+
     /** What the person sees of their own. */
     of(personId: string): MyMessengers {
       const mine = messengers.channels().filter((channel) => channel.on && serves(channel, personId)).map((channel) => ({ channel, space: service(channel).space }));

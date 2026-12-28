@@ -9013,6 +9013,7 @@
   "audit.event.agents.messenger-contact-blocked": "{actor} blocked a contact on the channel {channel}",
   "audit.event.agents.messenger-contact-unblocked": "{actor} unblocked a contact on the channel {channel}",
   "audit.event.agents.messenger-contact-forgotten": "{actor} deleted a contact of the channel {channel}, with their conversations",
+  "audit.event.agents.messenger-starts-released": "{actor} let bots start conversations by the messengers again, after a backup was restored",
   "audit.event.agents.provider-declared": "{actor} declared the provider {resource}",
   "audit.event.agents.provider-removed": "{actor} removed the declaration of the provider {resource}",
   "audit.event.agents.provider-key-saved": "{actor} saved the key of the provider {resource}",
