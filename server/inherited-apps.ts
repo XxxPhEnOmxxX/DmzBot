@@ -27,6 +27,8 @@ export function appsFromCreator(creator: AppGrants & Placed, created: Placed): A
   }
   const grants: AppGrants = {};
   for (const key of GRANTS) if (creator[key] !== undefined) Object.assign(grants, { [key]: structuredClone(creator[key]) });
+  // What the lead once had is not the new bot's to go back to.
+  if (grants.connectorScopes) delete grants.connectorScopes.off;
   // Absent would mean every tool once connected apps are turned on.
   if (grants.composio === false) grants.connectorTools ??= {};
   return grants;
