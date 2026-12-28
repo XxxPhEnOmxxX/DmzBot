@@ -313,15 +313,15 @@ Dois servidores isolados com motor falso, Chrome a 2560 px, chave da linha únic
 | 7 | posição livre | sai de propósito (Q6) |
 | 8 | repasses | a lista traz os mesmos pares e abre a mesma conversa. **A linha no mapa não aparece, abaixo** |
 | 9 | ligações | igual: o mesmo diálogo, pelo menu da empresa (o do bot tem o item); sem nenhuma ligação criada |
-| 10 | telas e a chave | nível 4: computador próprio e "Mesa comum" com imagem, Agenda adormecida; a chave tira todas. Clicar na tela abriu o computador na desligada; na ligada nada foi lido depois do clique, a repetir |
-| 11 | computadores da equipe | igual: o mesmo painel; só aberto, sem adicionar nem atribuir |
+| 10 | telas e a chave | nível 4: computador próprio e "Mesa comum" com imagem, Agenda adormecida; a chave tira todas. Clicar na tela abre o computador do bot, e a compartilhada abre o painel de desktops, nas duas |
+| 11 | computadores da equipe | igual: criar, atribuir e soltar pelo painel, com a pergunta e a recusa do servidor. Arrastar até o mapa e confirmar foi provado no Studio; no antigo, só até a pergunta |
 | 12 | computador do bot | dentro de "Configure" |
 | 13 | site do navegador | igual, e abre o navegador do bot; **só a resposta de `/api/computers/browsing` foi trocada na página**: o motor falso navega em conversa pessoal, que o servidor esconde |
 | 14 | contexto e memória | igual: os quatro diálogos, no menu do setor e no da empresa |
 | 15 | barra de mensagem | igual: a mensagem chega à Agenda e o cartão dela acende |
 | 16 | contagem | igual: 8 bots |
 
-Não visto em servidor real: repasse na fila (o motor falso não o produziu; há teste em `parity.dom`) e a linha de uma ligação em uso (não havia ligação).
+Não visto em servidor real: repasse na fila (o motor falso não o produziu; há teste em `parity.dom`).
 
 **Aberto, linha 8.** O mapa antigo desenha todo repasse em andamento (Versoes → Revisora, no mesmo setor; Conciliador → Contratos, entre coordenadores). O Studio só desenha o que passa por uma ligação, pela regra "linha é sempre permissão" da spec; estes dois não têm ligação e ficam só na lista. A matriz promete as linhas na visão Atividade. Levado ao Chefe.
 
@@ -334,3 +334,14 @@ Decisão do Chefe (28/12), com emenda na spec. Linha de contas, distinta dos tra
 - **Decidido aqui:** o que corre por uma ligação em uso, entre os mesmos dois nós, não ganha segunda linha (confirmado pelo Chefe); a nota da ligação diz "Trabalho em andamento" no lugar de "Em uso". O que está na fila tem a linha de contas também aí. A lista mostra o estado nos dois casos. Vários repasses do mesmo par viram um, com a contagem; se algum corre, a linha corre.
 - **Defeito achado pelo teste, corrigido:** linha entre dois nós da coluna mais externa corre por fora de todos e era cortada como fora da vista. Valia também para as ligações. A nota dessas linhas não achava lugar entre cartões empilhados; agora vai para o lado de fora.
 - **Visto no Chrome, pela prévia com dados fictícios:** as duas aparências, RTL, 390 px no simples, de longe e de perto; com movimento reduzido a animação fica desligada. **Não visto em servidor real:** a repetir na paridade da exec-86c.
+
+### Conferência da linha 8 em servidor real (2026-12-28, código em `f88fbf36f6`)
+
+Igual nos dois servidores, com Versoes → Revisora (mesmo setor) e Conciliador → Contratos (entre coordenadores) em andamento:
+
+- **Sem ligação ativa:** duas linhas de contas correndo na Atividade, com a legenda; setores fechados, uma; na Estrutura, nenhuma.
+- **Ligação entre os dois bots:** só a linha dela, correndo, com "Trabalho em andamento"; na Estrutura, "Em uso". A lista mostra os dois pares como trabalhando.
+- **Ligação entre os setores:** com eles fechados, uma linha só, "Trabalho em andamento". Com eles abertos, duas para o mesmo trabalho: a do setor, "Em uso", e a de contas entre os bots.
+- **Visual:** com o mapa inteiro à vista, a linha entre dois cartões vizinhos fica quase toda atrás do botão "⋯"; no nível 3 lê-se bem.
+
+Continua aberta só a linha 5 (coordenação no desfazer), que vem pela `main`.
