@@ -97,7 +97,7 @@ Branch `dev/2026-12-27-84-supervisor`.
 | P14 | feito | `server/messengers/operations.test.ts`, `server/studio/channels.test.ts` e `server/routes/messengers.test.ts` (módulos ausentes); depois, o fechamento da conexão que recebia argumentos a mais. Dezessete defeitos plantados em cópias derrubaram cada um o seu teste. |
 | P9, só o áudio | feito, sem ligar ao servidor | `server/messengers/audio.test.ts` e `server/tts/ogg-opus.test.ts` (módulos ausentes); `server/tts/hearing.test.ts` (sem `hearingOf`; depois, o cancelamento que Fish e Scribe ignoravam); `scripts/docker-image.test.ts` (sem `ffmpeg`). |
 | P9, o resto | feito | `server/messengers/media.test.ts` (módulo ausente); `messenger-person`, `messenger-reply`, `reply-voice-notes`, `intake`, `outbox`, `attachments`, `audio` e `hearing` (função ausente ou resposta errada). E2e novo: `server/messenger-files.e2e.test.ts`. |
-| P12 | feito, sem ligar; a ligação espera a opção A da exec-84a | `server/messengers/{answer-words,asks}.test.ts`, `server/host/{messenger-asks,messenger-authority}.test.ts` (módulos ausentes); `server/person-replies.test.ts` (a resposta tardia não aceitava id). |
+| P12 | feito | `server/messengers/{answer-words,asks}.test.ts`, `server/host/{messenger-asks,messenger-authority}.test.ts` (módulos ausentes); `server/person-replies.test.ts` (a resposta tardia não aceitava id); `server/messengers/trace.test.ts` (`sentAt` ausente); `server/messenger-asks.e2e.test.ts` (a pergunta não chegava ao canal). |
 
 ### Decisões dentro do plano
 
@@ -174,7 +174,7 @@ O nosso código não aceitava o que a documentação aceita: o DeepSeek recusava
 - P12: pergunta respondida depois de o turno acabar abre um turno novo com a marca do canal, e por isso com o corte.
 - P12: “sim” gravado em nota de voz é mensagem, e não resposta: só texto e toque respondem.
 - P12, limite: se o servidor cair entre responder o cartão e esquecer a mensagem, a mesma mensagem volta e segue como mensagem comum. Não responde a pergunta seguinte, que saiu depois dela.
-- P12, falta: ligar em `messenger-host.ts` e `index.ts`, e a prova de ponta a ponta.
+- P12: o DmzBot próprio nasce sem pedir permissão, então pelo canal só aparecem pedidos de quem escolheu “perguntar”, dos bots que perguntam e as perguntas do próprio bot.
 - Chefe (2026-12-27): a ligação do P14 ao servidor sai do P7 e vai para o P10, que fornece `block`, `unblock` e `forgetContact`.
 - P7, corrigido depois da entrega: a mensagem que o servidor reenvia sozinho (troca de motor por cota e retomada depois do login) perdia a marca do canal. O turno repetido voltava a ter a autoridade inteira da pessoa, contra a D4, e a resposta ficava só na web. `sentAgainAs` mantém a marca do canal; mensagem da web continua sem id no reenvio. Repetir ou editar pela web é ato na web e fica como está.
 - P7, corrigido depois da entrega: o aviso “não consegui terminar” saía antes de outro motor assumir e responder. O aviso agora espera a troca. Se a mensagem foi reenviada, nada é dito; se espera o login do motor, sai o aviso de espera; se nada mais vem, sai o de falha.
