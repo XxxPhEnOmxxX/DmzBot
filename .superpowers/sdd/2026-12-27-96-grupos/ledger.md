@@ -144,7 +144,7 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - `GROUP_TURN`: `ask`, `guestConfined`, sem imagem do motor e sem `files`, `web` e `subagents`. Só `guestConfined` deixava no Claude seis ferramentas próprias (arquivos da pasta e busca) e no Codex os ajudantes.
 - Prova rodada com os três motores FALSOS (Claude, Codex, API de chat): conferem o que mandamos ao motor, não o que o motor real faz com isso. A prova com CLI real fica devida. Cinco retiradas, cinco pegas.
 - `builtInsOff` vai direto, sem passar por `builtInsOff()` de `tool-groups.ts`, que tira do Codex o que o interruptor da pessoa não alcança.
-- Falta na ligação: a pergunta à pessoa (`ask_user`) segue oferecida; em grupo ninguém a responde na tela. Decidir se some ou se vira texto. E `mcpFromUserConfig` não pode ser montado.
+- `ask_user` e `mcpFromUserConfig`: resolvidos na tabela por motor, no fim deste arquivo.
 
 ### A chamada marcada, feita pelo servidor (`messenger-group-call.ts`, 2026-12-28; sem ligação)
 
@@ -173,3 +173,17 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 
 - Opção (a): todo turno de grupo é confinado. Substitui o "Pendente do usuário" das respostas do Chefe, acima. Seção 5 da spec, plano (P6) e registro emendados.
 - `framed` diz ao bot para oferecer a conversa direta, com as mesmas palavras a quem quer que peça, para a oferta não dizer quem tem conta.
+
+### Tabela de caminhos, provada por motor com motores falsos (2026-12-28)
+
+| Caminho | Claude | Codex | API de chat |
+| --- | --- | --- | --- |
+| comando, arquivo, busca, imagem e ajudante do motor | nenhum na lista que o CLI recebe | desligados no comando e sem ambiente | não há nenhum |
+| MCP próprio do bot | não é montado | não é montado | não é montado |
+| MCP da configuração da máquina | configuração estrita; onde o servidor herda a configuração da pessoa, o turno **não roda** | desligado, e o Codex confere que não sobrou outro antes de enviar | não lê nenhuma |
+| se um MCP próprio fosse montado e a porta recusasse | o gancho para a chamada (`mcp-door-hook.test.ts`) | responde "decline" (`codex-door.test.ts`) | não executa (`chat-mcp-tools.test.ts`) |
+| pergunta à pessoa | não é oferecida | **o Codex pode abrir por conta própria** | não é oferecida |
+
+- **Furo achado e fechado:** `GROUP_TURN` sem seleção deixava montar o MCP do bot e o da máquina nos motores que os têm. Agora é `groupTurn(seleção do bot, motor)`: só `agents`, nunca mais do que a seleção do bot, e `mcpFromUserConfig: false`.
+- O que isto prova é o que mandamos ao motor. O que o CLI real faz com isso é a prova devida.
+- **Falta na ligação:** (1) toda pergunta ou pedido de permissão aberto num turno de grupo é recusado na hora pelo servidor, senão o turno do Codex fica parado; (2) `confines(bot)` diz não para Claude com `DMZ_CLAUDE_INHERIT_USER_CONFIG=1`, para o grupo recusar na ativação em vez de falhar no turno; (3) a ferramenta das conexões marcadas tem de ser do servidor `agents`, o único montado.

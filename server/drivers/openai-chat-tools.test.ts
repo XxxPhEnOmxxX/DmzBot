@@ -1,6 +1,6 @@
 // Real HTTP + stdio MCP contract tests; tools write only in a fresh temporary directory.
 import { randomUUID } from "node:crypto";
-import { GROUP_TURN } from "../host/messenger-group-turn.ts";
+import { groupTurn } from "../host/messenger-group-turn.ts";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
@@ -481,11 +481,11 @@ describe("approvals that follow the other engines", () => {
   });
 });
 
-it("has nothing of its own in a messenger's group: only the question to a person is offered", async () => {
+it("has nothing of its own in a messenger's group: not the bot's own server, nor a question nobody there answers", async () => {
   const f = await fixture((_body, response) => { answer(response); });
-  await f.start({ ...GROUP_TURN, integrations: {} });
+  await f.start(groupTurn(undefined, "openai-compat"));
   await f.completed();
-  expect((f.requests[0]!.tools ?? []).map((tool) => (tool as { function: { name: string } }).function.name)).toEqual(["ask_user"]);
+  expect(f.requests[0]!.tools ?? []).toEqual([]);
 });
 
 describe("whose allow \"Always allow this session\" keeps", () => {
