@@ -94,6 +94,15 @@ describe("where a company resource of a bot came from", () => {
     expect(has(chosen, "app", "slack")).toEqual({ meaning: "granted", origin: { kind: "inherited" } });
     const off = readAs(LIA, { bots: [bot("a", { composio: false })], grants });
     expect(has(off, "app", "slack")).toEqual({ meaning: "granted", origin: { kind: "blocked" } });
+    // The window of today leaves an app out by its level alone.
+    const levels = readAs(LIA, { bots: [bot("a", { unitId: "desk", connectorScopes: { apps: { slack: "read" } } })], grants });
+    expect([has(levels, "app", "gmail")?.origin.kind, has(levels, "app", "slack")?.origin.kind]).toEqual(["blocked", "inherited"]);
+  });
+
+  it("offers leaving an app out to who edits the bot, while its apps are on", () => {
+    const grants: World["grants"] = [[appResource("gmail"), "all"]], can = (more: Partial<BotRecord>) => item(readAs(LIA, { bots: [bot("a", more)], grants }), "bot:a", "app", "gmail")?.can;
+    expect(can({})).toEqual([{ op: "set_bot_app", allowed: true }]);
+    expect(can({ composio: false })).toEqual([{ op: "set_bot_app", allowed: false, reason: "apps-off" }]);
   });
 
   it("counts a server kept by the bot as its own, and no other bot's", () => {
@@ -129,6 +138,8 @@ describe("the skills, memory, folders, computer and coordination of a bot", () =
     expect(has(read, "skill", "given")).toEqual(own);
     expect(has(read, "skill", "homemade")).toMatchObject(own);
     expect(has(read, "skill", "refused")).toEqual({ meaning: "granted", origin: { kind: "blocked", from: "company" } });
+    // One given to this bot alone is taken away from it, not left out by it.
+    expect(["refused", "all-round", "given"].map((name) => item(read, "bot:a", "skill", name)?.can)).toEqual([[{ op: "set_bot_skill", allowed: true }], [{ op: "set_bot_skill", allowed: true }], []]);
     expect(has(readAs(LIA, world), "skill", "refused")).toEqual({ meaning: "granted", origin: { kind: "blocked" } });
     expect(JSON.stringify(read)).not.toContain("SECRET-BODY");
   });
