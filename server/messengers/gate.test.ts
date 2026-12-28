@@ -23,7 +23,7 @@ function fixture({ kind = "direct", permissions = ["reply-direct"] as MessengerP
   store.db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES ('k', 'c', ?, x'00', 1, 1)").run(REF);
   store.db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed, owner, last_at) VALUES ('v', 'c', ?, ?, ?, x'00', 'orders', 1)").run(REF, kind, kind === "direct" ? "k" : null);
   const now = { changed: 0, on: true, linked: true, person: "lia" as string | null, link: testLink({ permissions }) };
-  const gate = createGate({
+  const gate = createGate({ startWaits: () => null,
     store, blocks: createBlocks(store, () => "org/one"), service: () => ({ space: "one", can }), accountBefore: (_channel, at) => at <= now.changed, personOf: (_channel, space, ref) => space === "one" && ref === REF ? now.person : null,
     messengers: { channel: () => ({ id: "c", on: now.on } as MessengerChannel), linkFor: (_channel, bot) => now.linked && bot === "orders" ? now.link : null },
   });

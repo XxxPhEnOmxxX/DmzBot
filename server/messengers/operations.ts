@@ -34,6 +34,9 @@ const operationSchema = z.discriminatedUnion("op", [
   // `heir`: the link that becomes the default when the default goes.
   z.strictObject({ op: z.literal("unlink_bot"), ...seen, link: id, heir: id.optional() }),
   z.strictObject({ op: z.literal("set_channel_policy"), policy, was: policy }),
+  // What bots start goes on: of a link that sent one text to many, and of all of them after a backup was put back.
+  z.strictObject({ op: z.literal("resume_link_starts"), ...seen, link: id }),
+  z.strictObject({ op: z.literal("release_starts") }),
 ]);
 type ChannelOperation = z.infer<typeof operationSchema>;
 type Asked<Op extends ChannelOperation["op"]> = Extract<ChannelOperation, { op: Op }>;
@@ -55,6 +58,8 @@ export interface MessengerFamilyDeps {
   held(channel: string): ReadonlyMap<string, number>;
   /** Closes the connection of a channel turned off or gone; the credential of one gone goes too. */
   disconnect(channel: string): Promise<void>;
+  /** What holds what bots start, and what lets it go on, which writes down who did. */
+  starting: { held(link: string): "same-text" | null; heldAfterRestore(): boolean; letLink(by: string, link: MessengerLink): void; letAll(by: string): void };
   /** On the database of the messengers' registry. */
   transaction<T>(work: () => T): T;
   /** The id of who has this key. */
@@ -78,11 +83,13 @@ type Done = Pick<FamilyOutcome, "lines" | "confirm"> & {
   undo: StoredOperation[];
   /** The channels whose connection has to close. */
   closed?: string[];
+  /** Outside that database, once all else is kept. */
+  afterwards?(): void;
 };
 
 const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
 
-export function messengerFamily({ messengers, held, disconnect, transaction, personId, names, language, changed }: MessengerFamilyDeps): OperationFamily {
+export function messengerFamily({ messengers, held, disconnect, starting, transaction, personId, names, language, changed }: MessengerFamilyDeps): OperationFamily {
   /** Does one operation, inside a transaction. */
   function perform(viewer: StudioViewer, by: string, asked: ChannelOperation): Done {
     const say = (key: ServerLineKey, params?: Record<string, string | number>) => serverLine(language?.(viewer.person), key, params);
@@ -229,6 +236,23 @@ export function messengerFamily({ messengers, held, disconnect, transaction, per
           kept: [{ op: "set_channel_policy", policy: next }], undo: [{ op: "set_channel_policy", policy: before, was: next }], closed,
         };
       },
+
+      resume_link_starts({ channel, revision, link }) {
+        const at = channelAt(channel), found = linkAt(channel, link);
+        if (!messengers.mayManage(by, channel)) throw new MessengerError("denied");
+        if (at.revision !== revision) throw new MessengerError("stale");
+        if (starting.held(link) === null) return { lines: [], confirm: false, kept: [], undo: [] };
+        return {
+          lines: [say("server.messengers.change.startsResumed", { bot: botNamed(found.to), channel: at.name })], shown: [say("server.messengers.start.risk")], confirm: true,
+          kept: [{ op: "resume_link_starts", channel, link }], undo: [], afterwards: () => starting.letLink(by, found),
+        };
+      },
+
+      release_starts() {
+        if (!messengers.administers(by)) throw new MessengerError("denied");
+        if (!starting.heldAfterRestore()) return { lines: [], confirm: false, kept: [], undo: [] };
+        return { lines: [say("server.messengers.change.startsReleased")], shown: [say("server.messengers.start.afterRestore")], confirm: true, kept: [{ op: "release_starts" }], undo: [], afterwards: () => starting.letAll(by) };
+      },
     };
     return (run[asked.op] as (one: ChannelOperation) => Done)(asked);
   }
@@ -251,11 +275,12 @@ export function messengerFamily({ messengers, held, disconnect, transaction, per
     },
 
     async run(viewer, asked, record, _via, by) {
-      const { closed = [] } = transaction(() => {
+      const { closed = [], afterwards } = transaction(() => {
         const done = perform(viewer, by, one(asked));
         record(outcomeOf(done));
         return done;
       });
+      afterwards?.();
       changed();
       await Promise.all(closed.map((channel) => disconnect(channel)));
     },

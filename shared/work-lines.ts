@@ -48,6 +48,8 @@ export interface LineSessionView {
  * more messages; `blocked-by-them`: they blocked the channel on the service. */
 export type LineOut = { is: "going" | "sent" | "web" } | { is: "failed"; why: LineNotOut };
 export type LineNotOut = "nowhere" | "not-sent"
+  // What a start waited for until it was given up (server/messengers/starts.ts); an answer waits for none of them.
+  | "reminder" | "insisting" | "hours" | "day-limit" | "same-text" | "restored"
   | "channel-off" | "no-link" | "no-permission" | "blocked" | "asked" | "blocked-by-them" | "not-owner" | "not-linked" | "other-account"
   | "window" | "gone" | "too-large" | "unsupported" | "too-many" | "paced" | "in-doubt" | "no-file" | "unreadable";
 export interface LineMessage {
