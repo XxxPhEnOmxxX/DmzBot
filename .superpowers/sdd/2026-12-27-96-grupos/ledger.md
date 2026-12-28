@@ -9,6 +9,8 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md
 | P3 | feito nesta branch, sem ligação ao produto |
 | P4 | feito, sem quem o use ainda |
 | P12 | feito na conexão, contra o Telegram falso; a prova com o núcleo espera o P7 |
+| P5 | em andamento: peças prontas sem ligação (`group-calls.ts`, `messenger-group.ts`, avisos de pendentes); a ligação espera o P5 da 97 e as correções da transferência |
+| P6 | não começou; sai junto do P5 |
 | P8, P9 e P11 | esperam U1 |
 
 ## Resultado do P1
@@ -75,3 +77,15 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md
 - Risco (P14): quando o grupo inteiro só deixa administradores escreverem, o papel do bot continua “membro” e `writes` sai verdadeiro. O envio é recusado como `unsupported`. Conferir na prova real o que o Telegram diz.
 - Risco (P14): o falso não entrega `@bot` solto com o modo de privacidade ligado, porque a lista do Telegram não o cita. Se o real entregar, corrigir o falso; a conexão já reconhece a menção.
 - Para o P14 da 97: 403 e “chat not found” do envio são traduzidos num lugar só, em `send` de `telegram-send.ts`.
+
+## P5 — peças sem ligação (2026-12-28)
+
+- Ruling: resposta à mensagem de um bot é atendida por ele, se segue liberado no grupo; o nome de outro no começo vence. A spec só diz do nome. Custo se errado: o bot principal do grupo deixa de receber essas respostas.
+- Ruling: o nome conta só no começo, depois da menção ou do comando, sem acento e sem maiúscula; entre dois nomes que servem, o mais longo.
+- Ruling: vinculado sem acesso ao bot chega como `person: null`, igual a quem é de fora. Assim nem o bot sabe a diferença, e não pode dizê-la.
+- Ruling: o freio de dez respostas fica na memória. Reiniciar recomeça a conta; custo: até dez respostas a mais a outro robô.
+- Ruling: a sessão de grupo abre com `openedBy.kind: "contact"`, que quer dizer “alguém de fora escreve aqui”. Tudo o que já é fechado para contato fica fechado para grupo, sem lista nova a manter. Quem distingue é a origem da linha: na ligação, conferir todo uso de `isContactThread` e de `contacts` em `messenger-host.ts`, para grupo não ser tratado como conversa direta.
+- Ruling: a sessão do dia é decidida pelo registro das linhas (`openedAt`), e não por `group_marks`, para não haver duas fontes. Não vira com turno rodando nem com a linha pausada ou assumida.
+- Ruling: aviso de pendentes a cada 24 horas desde o último, e não por data. Sem ninguém a quem avisar, continua devendo e tenta no dia seguinte.
+- Na ligação: `pending` grava a dívida antes de avisar; chamar na mesma transação que cria a linha do grupo, ou uma queda entre as duas perde o aviso. `start()` depois de haver caixa de entrada, e `close()` ao parar.
+- Falta decidir na ligação: `quoted` de alguém bloqueado sai antes de guardar.
