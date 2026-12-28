@@ -1,6 +1,6 @@
 # Spec — Nós que abrem no lugar e ficha do bot (2026-12-27-87)
 
-Mudança [2026-12-27-87](../../../changes/registro/2026-12-27-87.md), Studio S3. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D), [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (C-Q, L, N e I) e [grilling da linha única](../../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/grilling.md) (R). **Aprovada pelo Chefe em 2026-12-27, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md); U1 e U2 pendentes do usuário.** [Plano](../plans/2026-12-27-nos-que-abrem-no-lugar-e-ficha-do-bot.md).
+Mudança [2026-12-27-87](../../../changes/registro/2026-12-27-87.md), Studio S3. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D), [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (C-Q, L, N e I) e [grilling da linha única](../../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/grilling.md) (R). **Aprovada pelo Chefe em 2026-12-27, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md); U1 e U2 respondidas com sim pelo usuário em 2026-12-28.** [Plano](../plans/2026-12-27-nos-que-abrem-no-lugar-e-ficha-do-bot.md).
 
 Contratos usados: a [leitura e as operações da 85](../../servidor-e-conversas/specs/2026-12-27-leitura-unica-da-estrutura.md), o [Studio da 86](2026-12-27-studio-como-pagina-inicial.md), as [linhas e o operador da 82](../../servidor-e-conversas/specs/2026-12-27-chave-de-isolamento-e-operador.md), as [demandas da 81](../../servidor-e-conversas/specs/2026-12-27-demandas-e-despertar.md) e os [canais da 84](../../integracoes-e-servicos/specs/2026-12-27-nucleo-do-modulo-de-canais.md).
 
@@ -43,6 +43,13 @@ O grilling não respondia a estes pontos. O Chefe decidiu todos em 2026-12-27 pe
 | --- | --- | --- | --- |
 | U1 | **Exclusão de arquivos.** Posso apagar a janela e o painel de configuração do bot na última fatia, depois que o teste de paridade provar que o Studio faz tudo o que eles fazem? Lista em “O que sai”. | Sim. Duas telas para o mesmo ajuste divergem, e o `DESIGN.md` proíbe a segunda. | Os arquivos ficam, sem entrada na tela. |
 | U2 | **Segurança.** Hoje, quem só conversa com um bot, ou só o vê, recebe as instruções dele, a pasta de trabalho, os comandos sempre permitidos e as escolhas de ferramentas. O Studio, por outro lado, já esconde dessa pessoa os recursos do bot. O servidor deve parar de mandar esses quatro a quem não edita nem gere o bot? | Sim. Instruções podem trazer regra interna, e essa pessoa não consegue mudar nada ali. | Nada muda: ela vê o mesmo que vê hoje, e nada além. |
+
+### Respondido pelo usuário
+
+Em 2026-12-28 o Chefe apresentou seis perguntas juntas, e o usuário respondeu **“Todas recomendações”**. As duas desta mudança, como foram perguntadas:
+
+- **U1:** “Apagar a janela e o painel de configuração do bot na última fatia da 87, depois da paridade verde? Recomendo sim.” Antes ele foi avisado da correção da lista: `side-panel.ts` fica e `page-registry.ts` entra. A T16 está liberada com a lista do plano; arquivo fora dela volta ao usuário.
+- **U2:** “Parar de mandar instruções e configuração do bot a quem não edita nem gere? Foi provado em servidor: quem só conversa ou só vê o bot recebe as instruções inteiras, a pasta, os comandos permitidos e as escolhas de ferramentas. Recomendo sim, como correção agora.” Feita na T2.
 
 A U2 foi exercitada em 2026-12-27; o resultado e o efeito do sim estão em “Segurança e operação”. Não há dependência nova. Nenhum segredo muda de lugar nem ganha leitura.
 
@@ -231,7 +238,7 @@ A coluna “Vê” é o que a pessoa recebe hoje, tirada das rotas, de `server/r
 
 | Hoje | Vê | Altera | No Studio |
 | --- | --- | --- | --- |
-| Texto das instruções | V (U2) | E | “Quem é”: começo do texto; modal para ler e editar |
+| Texto das instruções | E | E | “Quem é”: começo do texto; modal para ler e editar |
 | Aviso de arquivo mudado fora, aplicar ou descartar | D, G | D, G | modal, no alto; marca na linha |
 | Mudanças com desfazer (simples) | D, G | D, G | modal, “Mudanças” |
 | Estilo de resposta | V | E | “Quem é”, no lugar |
@@ -299,22 +306,22 @@ A coluna “Vê” é o que a pessoa recebe hoje, tirada das rotas, de `server/r
 | Onde trabalha: automático, navegador, nuvem, desligado | V | G+T | “Onde trabalha” |
 | Tipo de nuvem, servidor VPS, ligar sozinho | V; alias só a G | G+T | “Onde trabalha”; servidor em modal |
 | Abrir o computador; usando agora; última tela | última tela e “usando agora”: quem lê a conversa | abrir: C e G, +T | “Onde trabalha” |
-| Pasta de trabalho; “fixada em outra” | V (U2) | G+T | nó Pastas |
+| Pasta de trabalho; “fixada em outra” | E | G+T | nó Pastas |
 | Apps: chave geral | V | E | topo do nó Ferramentas |
-| App: desligado, ler, ler e escrever; por conta | V | E | item; contas em modal |
-| Ferramentas de um app, com busca | V | E | modal do app |
+| App: desligado, ler, ler e escrever; por conta | E | E | item; contas em modal |
+| Ferramentas de um app, com busca | E | E | modal do app |
 | Apps retidos e conectar outro | K | K | item sem chave, com o motivo; “Conectar” |
-| MCP: chave por servidor, usar todos, desativado, uso | V (U2) | E | nó Ferramentas, `set_bot_servers` |
+| MCP: chave por servidor, usar todos, desativado, uso | E | E | nó Ferramentas, `set_bot_servers` |
 | Orçamento de ferramentas | G | — | topo do nó Ferramentas |
 | Adicionar servidor MCP | K | K | “Adicionar”, abre a tela de hoje |
 | Capacidades, com uso e o que se perde | D, G | E | “O que pode fazer sozinho”; modal |
 | Perfil de capacidades e ajuste do perfil | B | B | mesmo modal; “vale para N bots”; ligar uma capacidade no perfil é prévia |
 | Pesquisa na web paga pela empresa | V | G | mesmo modal |
-| Seleção de ferramentas por texto | V (U2) | G | mesmo modal, “Lista exata”; só avançado |
+| Seleção de ferramentas por texto | E | G | mesmo modal, “Lista exata”; só avançado |
 | Navegador e gravar passos | V | D, G | “Onde trabalha” |
 | Logins do navegador (simples) | K | K | “Onde trabalha”; modal |
 | Arquivos da equipe | V | B | “O que pode fazer sozinho” |
-| Sempre permitido: ver e remover | V (U2) | G | “O que pode fazer sozinho”; lista em modal |
+| Sempre permitido: ver e remover | E | G | “O que pode fazer sozinho”; lista em modal |
 | API do bot: chave, comando, chamadas, agir como dono, assumir | V o estado; chamadas só a E, D e G | E, D e G, +W; agir como dono tem recusa própria | “De fora para dentro”; modal |
 | Webhooks: lista e entregas | A inteiro; G em resumo; entregas só A | A e G, +W | “De fora para dentro”; entregas no cartão de leitura |
 | Rede do bot | D e G; ou `agents.network` | G; ou `agents.network` | “O que pode fazer sozinho”; modal |
@@ -397,7 +404,7 @@ No idioma do arquivo; só entram com o código (E9).
 
 ## O que sai
 
-Só com a U1 respondida com sim e a paridade verde.
+Liberado pela U1; só depois da paridade verde.
 
 - **Janela e painel:** `src/components/BotSettingsDialog.tsx`; em `src/components/bot-panel/`, as cascas (`PanelShell`, `PanelHero`, `DetailsTab`, `SettingsPage`, `SettingPopup`, `AdvancedSettingsRow`, `pages` e o registro delas, `page-registry.ts`); `src/lib/last-bot-section.ts`; e os testes só deles.
 - **Ficam:** os componentes de `src/components/bot-settings/`, que viram o corpo dos nós, blocos e modais e que `NewBotDialog` também usa; e os de `bot-panel/` que outras telas importam. A lista exata, arquivo a arquivo, é do plano.
@@ -416,13 +423,14 @@ Só com a U1 respondida com sim e a paridade verde.
   | edita | o mesmo, e quem tem acesso | 403 em todas | não exercitado |
 
   `GET /api/bots/:id` também entregou as instruções a todos eles. O servidor as recusa numa rota e as entrega em outra. Os quadros ao vivo passam pelo mesmo `memberBot`, por leitura; não foram exercitados.
-- **Se a U2 for sim:** para quem não edita nem gere, `memberBot` tira `soul`, `soulHash`, `soulDrift`, `cwd`, `alwaysAllow`, `mcpServers`, `connectorTools`, `connectorScopes`, `toolScope`, `toolsOff`, `toolsOn` e `capabilityProfile`, na lista, na leitura de um bot e nos quadros ao vivo. Continuam nome, cargo, descrição, aparência, estilo de resposta, modelo, modo de aprovação e a pasta da própria conversa, quando ela tem uma. Quem perde o nível de edição recebe o bot de novo sem eles.
-- **O que o chat perderia,** e a resposta. Consumidores que leem esses campos fora da configuração, achados por leitura do código da web; a tela não foi aberta sem eles:
+- **Desde a T2 (2026-12-28):** para quem não edita nem gere, `memberBot` tira `soul`, `soulHash`, `soulDrift`, `cwd`, `alwaysAllow`, `mcpServers`, `connectorTools`, `connectorScopes`, `toolScope`, `toolsOff`, `toolsOn` e `capabilityProfile`, na lista, na leitura de um bot e nos quadros ao vivo. Continuam nome, cargo, descrição, aparência, estilo de resposta, modelo, modo de aprovação e a pasta da própria conversa, quando ela tem uma. Quem perde o nível de edição recebe o bot de novo sem eles, e a web esquece o que tinha. A cópia de `alwaysAllow` que cada conversa carrega sai junto, porque nasce da lista do bot. O teste é `server/identity/bot-config-seen.e2e.test.ts`, que também varre todas as leituras do servidor.
+- **O que o chat perde,** e a resposta. Consumidores que leem esses campos fora da configuração, achados por leitura do código da web; a tela não foi aberta sem eles:
   - `SetupOffer` toma instruções ausentes por bot em branco e ofereceria configurá-lo: passa a valer só para quem edita ou gere.
   - `ComputerFilesPane` mostra a pasta do bot e, com ela, reconhece link relativo a arquivo: sem pasta própria da conversa, não mostra o caminho, e só link absoluto é reconhecido. É a única perda de função encontrada.
-  - A lista de `@` de apps (`use-mention-apps`) e `place-view` tomam ausência por “tudo liberado” e ofereceriam o que o bot não usa: passam a não oferecer quando os campos não vieram.
+  - A lista de `@` de apps (`use-mention-apps`) toma ausência por “tudo liberado”: passa a não oferecer nenhum. Só muda para quem tem `connectors.manage` sem editar o bot; sem essa permissão a lista já vinha vazia. A tela de Apps, para a mesma pessoa, não conta o bot entre os que usam o app.
+  - `place-view` segue tomando ausência por “computador permitido”. A spec dizia o contrário, mas negar faria a tela afirmar “ferramentas desligadas” em quase todo bot, o que seria falso.
+  - A janela e o painel de hoje diriam “sem instruções” e “pasta particular”: no lugar desses campos aparece “Só quem pode editar este bot vê isto.”
   - `duplicateBot` copia as instruções, mas o menu da barra só oferece “Duplicar” a quem administra, que segue recebendo tudo: nada se perde. O plano confere os outros lugares que chamam a ação.
-- **Se for não,** nada disso muda, e a ficha mostra a essa pessoa os mesmos campos, só para leitura.
 - **Conteúdo** de memória, instruções e linhas nunca vai para o armazenamento do navegador, nem como rascunho.
 - **Segredos:** chave da API aparece uma vez, como hoje; valor de cofre e credencial de canal, nunca.
 - **Bot trabalhando:** o que hoje fica travado durante o turno continua travado, com o motivo; o resto vale no próximo turno e diz isso.

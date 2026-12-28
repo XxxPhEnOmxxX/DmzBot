@@ -3,6 +3,8 @@ import { AppWindow, Archive, AudioLines, Bell, Blocks, CircleCheck, FileText, Li
 
 import { simpleApprovalName } from "@/lib/approval-mode-options";
 import { browserCapabilities } from "@/lib/browser-capabilities";
+import { configHidden } from "@/lib/bot-config-seen";
+import { OnlyEditors } from "../bot-settings/OnlyEditors";
 import { t } from "@/lib/i18n";
 import { modelLabel } from "@/lib/model-label";
 import { mcpServersForBot, useMcpServers } from "@/lib/mcp-servers";
@@ -139,6 +141,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
     ...(allServers ? mcpServersForBot(allServers, bot.mcpServers, bot.id)
       .filter((server) => server.bot === bot.id || !withheld("mcp", server.name)).map((server) => server.name) : []),
   ];
+  const hidden = configHidden(bot);
   const off = capabilitiesOffCount(bot, profileOff, engine?.driverKind);
   const manages = !bot.defaultBot && canManageBots === true;
   const ownDelete = offersOwnDelete(bot, useTeamPeople());
@@ -216,7 +219,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
           </>,
         };
       case "capabilities":
-        return { title: t("botAccess.capabilities.title"), body: <CapabilitiesCard key={bot.id} bot={bot} patch={patch} bare /> };
+        return { title: t("botAccess.capabilities.title"), body: hidden ? <OnlyEditors /> : <CapabilitiesCard key={bot.id} bot={bot} patch={patch} bare /> };
       case "vault":
         return { title: t("botSettings.sections.vault"), body: <VaultSettings key={bot.id} botId={bot.id} /> };
       case "where":
@@ -314,7 +317,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
           data-panel-page="apps"
           icon={AppWindow}
           title={t("botPanel.appsRow")}
-          value={enabledApps.length > 0 ? enabledApps.join(", ") : t("botPanel.appsNoneYet")}
+          value={hidden ? undefined : enabledApps.length > 0 ? enabledApps.join(", ") : t("botPanel.appsNoneYet")}
           onClick={() => open("apps")}
         />
         {offersBotLinks(agentLinks, bot, canManageBots) && <NavRow data-panel-row="links" icon={Link2} title={t("agentLinks.title")} value={String(linkCount)} onClick={() => open("links")} />}
@@ -322,7 +325,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
           data-panel-row="capabilities"
           icon={Blocks}
           title={t("botAccess.capabilities.title")}
-          value={off === 0 ? undefined : off === 1 ? t("botPanel.capabilities.off.one") : t("botPanel.capabilities.off", { count: off })}
+          value={hidden || off === 0 ? undefined : off === 1 ? t("botPanel.capabilities.off.one") : t("botPanel.capabilities.off", { count: off })}
           onClick={() => open("capabilities")}
         />
         {showsVault && <NavRow data-panel-row="vault" icon={LockKeyhole} title={t("botSettings.sections.vault")} onClick={() => open("vault")} />}

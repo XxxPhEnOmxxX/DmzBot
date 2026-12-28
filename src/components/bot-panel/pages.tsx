@@ -20,6 +20,8 @@ import { OrgSkillsCard } from "../bot-settings/OrgSkillsCard";
 import { SavedWorkflowsCard } from "../skill-burger/SavedWorkflowsCard";
 import { isBurgerSource } from "../../../shared/skill-burger/saved";
 import { canUseOnAllBots, onAllBots, SkillReviewDialog, skillSwitchOn, useManagedSkills, useSkillImport, type ManagedSkill } from "../bot-settings/SkillsSection";
+import { OnlyEditors } from "../bot-settings/OnlyEditors";
+import { configHidden } from "@/lib/bot-config-seen";
 import { useBotApps, type BotApp } from "../bot-settings/useBotApps";
 import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
 import { ThreadsPage } from "./Conversations";
@@ -47,7 +49,11 @@ function errorText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-export function AppsPage({ bot, derived }: PageContext) {
+export function AppsPage(props: PageContext) {
+  return configHidden(props.bot) ? <OnlyEditors /> : <AppsList {...props} />;
+}
+
+function AppsList({ bot, derived }: PageContext) {
   const dispatch = useStoreDispatch();
   const apps = useBotApps(bot);
   const { servers: allServers, error: mcpError } = useMcpServers();
@@ -259,7 +265,11 @@ export function SkillsPage({ bot }: PageContext) {
   );
 }
 
-export function FolderPage({ bot }: PageContext) {
+export function FolderPage(props: PageContext) {
+  return configHidden(props.bot) ? <OnlyEditors /> : <FolderChoice {...props} />;
+}
+
+function FolderChoice({ bot }: PageContext) {
   const { draft, setDraft, error, saving, save } = useWorkingFolder(bot);
   const [choosing, setChoosing] = useState(false);
   const chosen = Boolean(bot.cwd) || choosing;

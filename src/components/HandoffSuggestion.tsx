@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Loader2, RefreshCw, X } from "lucide-react";
 
 import type { ComputerHelpRef } from "../../shared/wire";
+import { configHidden } from "@/lib/bot-config-seen";
 import { appSwitchPatch, botAppScope } from "@/lib/bot-app-access";
 import { loadAppCatalog } from "@/lib/app-catalog-cache";
 import { cn } from "@/lib/cn";
@@ -57,7 +58,7 @@ export function useSuggestedApp(site: string, botId: string): { card: ToolkitCar
     return () => { live = false; };
   }, [slug]);
   if (!slug || found?.card.slug !== slug || !bot) return null;
-  return found.status?.connected && botAppScope(bot, found.card.slug) !== null ? null : found;
+  return found.status?.connected && (configHidden(bot) || botAppScope(bot, found.card.slug) !== null) ? null : found;
 }
 
 /**

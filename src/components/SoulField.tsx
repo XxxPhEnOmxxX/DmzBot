@@ -3,6 +3,8 @@ import { useStoreActions } from "@/state/store-select";
 
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
 import { cn } from "@/lib/cn";
+import { OnlyEditors } from "./bot-settings/OnlyEditors";
+import { configHidden } from "@/lib/bot-config-seen";
 import { firstSentence, soulPatchFor, utf8Bytes } from "@/lib/soul";
 import { type Bot } from "@/state/store";
 import { useModalDialog } from "@/hooks/use-modal-dialog";
@@ -14,15 +16,17 @@ import { intlLocale, t } from "@/lib/i18n";
 
 type SoulRead = { soul: string; revision: string; bytes: number; limit: number; file: string; drift: boolean; fileText?: string };
 
-export function SoulField({
-  bot,
-  onPatch,
-  simple,
-}: {
+interface SoulFieldProps {
   bot: Bot;
   onPatch: (patch: { soul?: string; description?: string }) => void;
   simple?: { label: string; placeholder: string };
-}) {
+}
+
+export function SoulField(props: SoulFieldProps) {
+  return configHidden(props.bot) ? <OnlyEditors /> : <SoulEditor {...props} />;
+}
+
+function SoulEditor({ bot, onPatch, simple }: SoulFieldProps) {
   const { dispatch, flushBotPatches } = useStoreActions();
   const { request: api } = useBotEditor();
   const limit = BOT_PROFILE_LIMITS.soul;
