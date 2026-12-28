@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { activeLocale, t } from "@/lib/i18n";
 import { fetchLayerHistory, revertLayerChange, tidyLayer } from "@/lib/memory";
 import { localizedRelativeTime } from "@/lib/relative-time";
-import { localizedTidySummary, MemoryJournalList } from "../bot-settings/MemorySection";
+import { localizedTidySummary, MemoryJournalList } from "../bot-settings/MemoryJournalList";
 import { buttonCls, Card } from "./rows";
 
 /** The changes to one memory layer, with undo and tidy-up for whoever may change it: a person's own, or a room's.
