@@ -27,7 +27,13 @@ function fill({ db, seal, refOf }: MessengerDb): void {
   db.prepare("INSERT INTO inbox (conversation, ref, at, received_at, sealed) VALUES ('v1', ?, 1, 1, ?)").run(refOf("message", VALUES.message), seal("incoming", "v1/1", VALUES.text));
   db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, created_at, due_at, sealed) VALUES ('o1', 'v1', 'reply', 'bot-a', 1, 1, ?)").run(seal("outgoing", "o1", VALUES.text));
   db.prepare("INSERT INTO asks (thread, request, conversation, bot, at, sealed) VALUES ('t1', 'r1', 'v1', 'bot-a', 1, ?)").run(seal("ask", "t1/r1", VALUES.text));
-  db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES ('ch_1', ?, 'asked', NULL, 1)").run(who);
+  db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES ('ch_1', ?, 'admin', 'p_1', 1)").run(who);
+  db.prepare("INSERT INTO stops (scope, ref, at) VALUES ('org/simulated', ?, 1)").run(who);
+  db.prepare("INSERT INTO matters (id, conversation, bot, way, by, sealed, opened_at, spoke_at) VALUES ('m1', 'v1', 'bot-a', 'order', 'p_1', ?, 1, 1)").run(seal("matter", "m1", VALUES.text));
+  db.prepare("INSERT INTO starts (id, channel, link, contact, matter, way, by, fresh, at) VALUES ('s1', 'ch_1', 'l1', 'k1', 'm1', 'order', 'p_1', 1, 1)").run();
+  db.prepare("INSERT INTO same_texts (link, ref, start, at) VALUES ('l1', ?, 's1', 1)").run(refOf("same-text", VALUES.text));
+  db.prepare("INSERT INTO messages_left (channel, ref, sealed, at) VALUES ('ch_1', ?, ?, 1)").run(who, seal("message-left", "ch_1/1", VALUES.text));
+  db.prepare("INSERT INTO held_links (link, why, at) VALUES ('l1', 'same-text', 1)").run();
   db.prepare("INSERT INTO secrets (channel, name, sealed) VALUES ('ch_1', 'token', ?)").run(seal("secret", "ch_1/token", VALUES.token));
   db.prepare("INSERT INTO cursors (channel, sealed) VALUES ('ch_1', ?)").run(seal("cursor", "ch_1", VALUES.point));
   db.prepare("INSERT INTO pauses (link, why, at) VALUES ('l1', 'author-inactive', 1)").run();
@@ -108,18 +114,28 @@ describe("the database of the messengers", () => {
   });
 });
 
-describe.each([1, 2, 3, 4])("a database of the messengers of version %i", (from) => {
+describe.each([1, 2, 3, 4, 5])("a database of the messengers of version %i", (from) => {
   const tables = (db: DatabaseSync) => db.prepare("SELECT type, name, sql FROM sqlite_master ORDER BY type, name").all().map((row) => ({ ...row }));
-  const LATER = ["group_ids", "group_members", "group_marks", "group_reads", "group_notices", ...(from < 4 ? ["pauses"] : []), ...(from < 3 ? ["sessions", "accounts", "reconfirmed"] : []), ...(from < 2 ? ["addresses"] : [])];
+  const LATER = ["starts", "matters", "same_texts", "messages_left", "held_links", "stops", ...(from < 5 ? ["group_ids", "group_members", "group_marks", "group_reads", "group_notices"] : []), ...(from < 4 ? ["pauses"] : []), ...(from < 3 ? ["sessions", "accounts", "reconfirmed"] : []), ...(from < 2 ? ["addresses"] : [])];
   const all = (db: DatabaseSync) => Object.fromEntries(tables(db).filter(({ type, name }) => type === "table" && !String(name).startsWith("sqlite_") && !LATER.includes(String(name))).map(({ name }) => [name, db.prepare(`SELECT * FROM ${String(name)}`).all().map((row) => ({ ...row }))]));
   const REFUSALS = `DROP TABLE refusals;
     CREATE TABLE refusals (channel TEXT PRIMARY KEY, why TEXT NOT NULL CHECK (why IN ('banned', 'signed-out', 'credentials'${from < 2 ? "" : ", 'in-use'"})), at INTEGER NOT NULL) STRICT;`;
+  /** The two tables as they were while everyone in them had written. */
+  const everyoneWrote = (db: DatabaseSync) => {
+    db.exec("PRAGMA foreign_keys = OFF; ALTER TABLE outbox DROP COLUMN answering; ALTER TABLE outbox DROP COLUMN matter;");
+    for (const name of ["contacts", "conversations"]) {
+      const made = db.prepare("SELECT sql FROM sqlite_master WHERE tbl_name = ? AND sql IS NOT NULL ORDER BY type = 'table' DESC").all(name).map(({ sql }) => String(sql).replace("last_at INTEGER,", "last_at INTEGER NOT NULL,"));
+      db.exec(`CREATE TEMP TABLE was AS SELECT * FROM ${name}; DROP TABLE ${name}; ${made.join(";")}; INSERT INTO ${name} SELECT * FROM was; DROP TABLE was;`);
+    }
+  };
   /** As that version left it, with one row in each table and a channel turned away. */
   const old = (more = "") => {
     const dir = folder(), one = openMessengers(dir);
     fill(one);
+    everyoneWrote(one.db);
     one.db.exec(`${from < 3 ? "DROP TRIGGER sessions_conversation; " : ""}${LATER.map((name) => `DROP TABLE ${name};`).join(" ")} ${from < 3 ? REFUSALS : ""}
-      INSERT INTO refusals VALUES ('ch_2', 'banned', 7); ${more} PRAGMA user_version = ${from};`);
+      INSERT INTO refusals VALUES ('ch_2', 'banned', 7); INSERT INTO blocks SELECT channel, ref, 'asked', NULL, 5 FROM blocks;
+      ${more} PRAGMA user_version = ${from};`);
     const had = all(one.db);
     one.close();
     return { dir, had };
@@ -127,9 +143,14 @@ describe.each([1, 2, 3, 4])("a database of the messengers of version %i", (from)
 
   it("is brought to this one with all it had, takes the new refusals, and is as one made today", () => {
     const { dir, had } = old(), { db } = open(dir);
-    expect(all(db)).toEqual(had);
+    const { blocks, outbox, ...rest } = all(db) as Record<string, Record<string, unknown>[]>;
+    expect({ ...rest, outbox: outbox!.map(({ answering, matter, ...row }) => { expect([answering, matter]).toEqual([null, null]); return row; }) }).toEqual({ ...had, blocks: undefined });
+    expect(blocks, "what an admin said stays where it was").toEqual(had.blocks!.filter(({ why }: { why?: unknown }) => why === "admin"));
+    const [asked] = db.prepare("SELECT scope, ref, at FROM stops").all();
+    expect(asked, "who asked for no more is still not written to there").toEqual({ scope: "channel/ch_1", ref: blocks![0]!.ref, at: 5 });
+    expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     expect(had.refusals).toEqual([{ channel: "ch_2", why: "banned", at: 7 }]);
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 6 });
     expect(db.prepare("SELECT channel, ref, conversation FROM group_ids").all(), "a group is found by the id it had").toEqual(db.prepare("SELECT channel, ref, id AS conversation FROM conversations WHERE kind = 'group'").all());
     expect(db.prepare("SELECT id, pending FROM conversations WHERE kind = 'group'").all()).toEqual([{ id: "g1", pending: 1 }]);
     db.exec("INSERT INTO refusals VALUES ('ch_3', 'in-use', 8), ('ch_4', 'unpaired', 9)");
@@ -138,12 +159,27 @@ describe.each([1, 2, 3, 4])("a database of the messengers of version %i", (from)
   });
 
   it("stays whole at that version when it is cut short", () => {
-    const { dir, had } = old("CREATE TABLE group_reads (in_the_way TEXT);");
+    const { dir, had } = old("CREATE TABLE held_links (in_the_way TEXT);");
     expect(() => openMessengers(dir)).toThrow(/could not be brought to this version.*left as it was/i);
     const db = new DatabaseSync(file(dir));
     expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: from });
     expect(all(db)).toEqual(had);
     db.close();
+  });
+});
+
+describe("someone who never wrote", () => {
+  it("has a contact and a conversation, and what goes with either goes too, except what counts for the limits", () => {
+    const one = open(folder()), { db, refOf, seal } = one;
+    fill(one);
+    db.exec("UPDATE contacts SET last_at = NULL; UPDATE conversations SET last_at = NULL");
+    db.prepare("INSERT INTO outbox (id, conversation, purpose, answering, matter, created_at, due_at, sealed) VALUES ('o2', 'v1', 'to-contact', NULL, 'm1', 1, 1, ?)").run(seal("outgoing", "o2", "x"));
+    db.exec("DELETE FROM contacts");
+    const count = (table: string) => db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n;
+    expect(["conversations", "matters", "outbox", "starts", "stops"].map((table) => [table, count(table)])).toEqual([["conversations", 1], ["matters", 0], ["outbox", 0], ["starts", 1], ["stops", 1]]);
+    expect(db.prepare("SELECT contact, matter, link FROM starts").get()).toEqual({ contact: null, matter: null, link: "l1" });
+    expect(() => db.prepare("INSERT INTO stops (scope, ref, at) VALUES ('org/simulated', ?, 2)").run(VALUES.phone)).toThrow(/CHECK/);
+    expect(() => db.prepare("INSERT INTO stops (scope, ref, at) VALUES ('org/simulated', ?, 2)").run(refOf("space", VALUES.id))).toThrow(/UNIQUE/);
   });
 });
 

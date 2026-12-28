@@ -11307,6 +11307,7 @@
   "audit.event.agents.messenger-contact-blocked": "{actor} bloqueou um contato no canal {channel}",
   "audit.event.agents.messenger-contact-unblocked": "{actor} desbloqueou um contato no canal {channel}",
   "audit.event.agents.messenger-contact-forgotten": "{actor} apagou um contato do canal {channel}, com as conversas dele",
+  "audit.event.agents.messenger-starts-released": "{actor} liberou os bots para iniciar conversas pelos mensageiros, depois da restauração de um backup",
   "audit.event.agents.provider-declared": "{actor} declarou o provedor {resource}",
   "audit.event.agents.provider-removed": "{actor} removeu a declaração do provedor {resource}",
   "audit.event.agents.provider-key-saved": "{actor} gravou a chave do provedor {resource}",
