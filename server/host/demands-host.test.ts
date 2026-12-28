@@ -9,6 +9,7 @@ import { CLOUD_NOBODY_KEY, CLOUD_OUTSIDE_KEY } from "../cloud-sharing.ts";
 import { personKeyOf } from "../person-key.ts";
 import { openRuntimeStore } from "../runtime/store.ts";
 import type { Assignment } from "../runtime/types.ts";
+import type { RoutineRun } from "../routines.ts";
 import type { StoreChange } from "../store.ts";
 import { createDemandsHost, type DemandsHostDeps } from "./demands-host.ts";
 import { createWorkLinesHost } from "./work-lines-host.ts";
@@ -166,6 +167,27 @@ it.each(["paused", "taken"] as const)("wakes nobody in a line that is %s, and do
   await vi.advanceTimersByTimeAsync(60_000);
   expect(began).toContain("t-1");
   fx.host.stop();
+});
+
+it("closes what a channel's conversation still owes with the event that ended its subject", async () => {
+  const fx = world();
+  fx.inSession("t-9");
+  fx.complete(fx.run("r-1", fx.at("t-9")), { status: "failed" });
+  fx.host.subjectClosed("t-9", "OrderDone");
+  await immediate();
+  expect(fx.life.demands.list({})).toMatchObject([{ status: "done", evidence: "OrderDone" }]);
+  expect(fx.closed).toEqual([["t-9", "done"]]);
+});
+
+it("opens a run's demand with its own name, and cancels it with the run a person stopped", () => {
+  const routine = { id: "run-1", routineId: "r-9", routineName: "Morning check", target: "bot", status: "running", threadId: "t-7", unconfirmed: true } as RoutineRun;
+  const fx = world({ runFor: (thread) => (thread === "t-7" ? routine : null), actors: { turnActorOf: () => ANA, automationOf: () => "r-9" } });
+  const one = fx.run("r-1", { ...fx.at("t-7"), origin: { kind: "routine", source: "routine", ref: "r-9" } });
+  expect(fx.life.demands.list({})).toMatchObject([{ title: "Morning check", requester: { kind: "routine", ref: "r-9" }, run: { id: "run-1", thread: "t-7", unconfirmed: true } }]);
+  fx.complete(one, { status: "failed" });
+  routine.status = "cancelled";
+  fx.host.runChanged(routine);
+  expect(fx.life.demands.list({})).toMatchObject([{ status: "cancelled" }]);
 });
 
 it("forgets what a deleted conversation or bot was owed", () => {

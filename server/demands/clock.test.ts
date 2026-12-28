@@ -123,6 +123,16 @@ describe("a demand that is due", () => {
     expect(fx.started.map(({ demands }) => demands)).toEqual([[ana.id, again.id], [bob.id], [mail.id]]);
   });
 
+  it("gives each run that has its own conversation a turn there, though they are of one routine and one line", async () => {
+    const fx = fixture(), of = (id: string) => ({ ...fx.waits, origin: { kind: "routine", source: "routine", ref: "r-1" } as const, run: { id, thread: `t-${id}` } });
+    const first = fx.open("Check", of("a")), second = fx.open("Check", of("b"));
+    fx.start();
+    await fx.pass(HOUR + 1_000);
+    await fx.end("t1"); await fx.pass(WAKE_RETRY_MS);
+    expect(fx.started.map(({ demands }) => demands)).toEqual([[first.id], [second.id]]);
+    fx.sound();
+  });
+
   it("waits while its bot or its line is held, and wakes when that ends", async () => {
     const fx = fixture(), demand = fx.open("Book", fx.waits);
     fx.paused.add("kiwi");
