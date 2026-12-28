@@ -615,6 +615,13 @@ describe("the author of a channel", () => {
     expect(one.news).toContainEqual({ channel: one.at.channel, type: "missed", woken: 1, left: 1 });
   });
 
+  it("is known to the server with whether its words wait for its author", () => {
+    const { box, at } = world(), { flow, slots, log, revision } = box.channels.get(at.channel)!;
+    expect(box.wake.source.list()[0]).not.toHaveProperty("unconfirmed");
+    box.channels.revise(at.channel, revision, { flow, slots, log, by: "p_author", unconfirmed: true });
+    expect(box.wake.source.list()).toMatchObject([{ unconfirmed: true, updatedAt: revision + 1 }]);
+  });
+
   it("does not turn on again what a person paused, or what only watches", () => {
     const { box, at } = world();
     box.channels.setState(at.channel, "paused", "person");

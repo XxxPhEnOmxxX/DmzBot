@@ -42,6 +42,18 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); document.body.replaceChildren(); vi.unstubAllGlobals(); });
 
+it("shows, in the list and in the panel, that its author has not confirmed it, only while that is so", async () => {
+  const mark = () => container.querySelector("[data-automation-unconfirmed]");
+  await list([channel()]);
+  expect(mark()).toBeNull();
+  await list([channel({ unconfirmed: true })]);
+  expect(mark()).not.toBeNull();
+  await panel();
+  expect(mark()).toBeNull();
+  await panel({ unconfirmed: true });
+  expect(mark()).not.toBeNull();
+});
+
 const list = (channels: ChannelView[], status: "loading" | "ready" | "failed" = "ready") =>
   act(async () => root.render(createElement(ChannelsSection, { channels, status, botName: () => "Ana", onRetry: retry, onOpen: open, onSwitch: toggle })));
 const panel = (over: Partial<ChannelView> = {}, advanced = false, mayExport = true) =>

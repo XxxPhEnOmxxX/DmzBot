@@ -6,9 +6,9 @@ it("holds for a messenger's turn, an outside event's and any line of work, and f
   const waits = createUnconfirmedWords({
     throughMessenger: (threadId, generation) => threadId === "chat" && generation === "far",
     eventTurn: (threadId) => threadId === "event",
-    lineOf: ({ threadId, generation, roomHandoffId }) => (roomHandoffId === "from-item" ? { id: "l1", origin: "item" } : threadId !== "line" ? null : { id: null, origin: generation === "own" ? "person" : null }),
+    lineOf: ({ threadId, generation, roomHandoffId }) => (roomHandoffId === "from-item" ? { id: "l1", origin: "item" } : threadId !== "line" ? null : { id: null, origin: generation === "own" ? "person" : generation === "room" ? "room" : null }),
   });
-  expect([["chat", "far"], ["chat", "web"], ["event", "g"], ["line", "unknown"], ["line", "own"]].map(([threadId, generation]) => waits({ threadId: threadId!, generation: generation! }))).toEqual([true, false, true, true, false]);
+  expect([["chat", "far"], ["chat", "web"], ["event", "g"], ["line", "unknown"], ["line", "own"], ["line", "room"]].map(([threadId, generation]) => waits({ threadId: threadId!, generation: generation! }))).toEqual([true, false, true, true, false, false]);
   expect(waits({ threadId: "room", generation: "g", roomHandoffId: "from-item" }), "handed on to a room").toBe(true);
 });
 
