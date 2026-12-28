@@ -26,7 +26,7 @@ export const BACKUP_TREATMENT = {
   avatarId: "carried", mascotExpression: "carried", mascotBody: "carried", mascotFaceColor: "carried", mascotBodyColor: "carried", mascotMaterial: "carried",
   tasks: "carried", threadId: "carried", unitId: "carried", unitSubgroups: "carried",
   approvalMode: "limit", autoApprove: "limit", toolScope: "limit", toolsOff: "limit", outbound: "limit", phoneApps: "limit", networkAllow: "limit",
-  memoryEnabled: "limit", memoryUpkeep: "limit", memoryLearnAboutMe: "limit", helperModel: "limit", voiceNotes: "limit", xResearch: "limit", browserProfile: "limit",
+  memoryEnabled: "limit", memoryUpkeep: "limit", memoryLearnAboutMe: "limit", helperModel: "limit", voiceNotes: "limit", xResearch: "limit", browserProfile: "limit", managerLimits: "limit",
   capabilityProfile: "effect", toolsOn: "effect",
   composio: "closed", connectorTools: "closed", connectorScopes: "closed", mcpServers: "closed", browser: "closed", computer: "closed",
   cloudBackend: "closed", autoStartVps: "closed", vpsAlias: "closed", localVm: "closed", cwd: "closed", alwaysAllow: "closed", approvalGrant: "closed", teamFilesEdit: "closed",

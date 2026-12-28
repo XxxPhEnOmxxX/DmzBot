@@ -17,8 +17,8 @@ const saved = (id: string) => (JSON.parse(readFileSync(join(dirname(server.dumpP
 const seen = async (who: string, id: string) => ((await ok(who, "GET", "/api/bots")).bots as Any[]).find((bot) => bot.id === id)!;
 let count = 0;
 /** One of Ana's own bots, which everyone may talk to. */
-const hers = async () => {
-  const { bot } = await ok(ana, "POST", "/api/bots", { name: `Dela ${++count}` });
+const hers = async (whose = ana) => {
+  const { bot } = await ok(whose, "POST", "/api/bots", { name: `Dela ${++count}` });
   await ok(manager, "PUT", `/api/bots/${bot.id}/access`, { everyone: "chat", people: {} });
   return bot.id as string;
 };
@@ -108,9 +108,11 @@ it("is read by who edits the bot and nobody else", async () => {
 });
 
 it("travels in the backup of who manages, comes back with it, and in nobody else's", async () => {
-  const id = await hers();
+  const exporter = server.cookieFor(["server.manage", "bots.create"]), id = await hers(exporter);
   await ok(manager, "PATCH", `/api/bots/${id}`, { mcpServers: ["marca-no-arquivo"], browser: false });
-  const hersOnly = await ok(ana, "POST", "/api/teams/export", { format: "backup" });
+  // A file carries the bots its reader has a conversation with.
+  await ok(owner, "POST", `/api/bots/${id}/tasks`, { title: "Do dono do servidor" });
+  const hersOnly = await ok(exporter, "POST", "/api/teams/export", { format: "backup" });
   expect(hersOnly.bots.find((bot: Any) => bot.key === id)).toBeDefined();
   expect(JSON.stringify(hersOnly)).not.toContain("marca-no-arquivo");
   const file = await ok(owner, "POST", "/api/teams/export", { format: "backup" });
@@ -122,10 +124,30 @@ it("travels in the backup of who manages, comes back with it, and in nobody else
   expect(back.managerLimits).toEqual({ mcpServers: ["marca-no-arquivo"], browser: false });
 });
 
-it("a new bot starts with the floor the administrator's default took away", async () => {
-  await ok(owner, "PATCH", "/api/config", { newBotDefaults: { profile: { browser: false, voiceNotes: true, toolsOff: ["web"] } } });
+it("holds in the Studio too, where who manages puts it as well", async () => {
   const id = await hers();
-  expect(saved(id).managerLimits).toEqual({ browser: false, toolsOff: ["web"] });
+  for (const name of ["um", "dois"]) {
+    await ok(owner, "POST", "/api/mcp/servers", { name, command: process.execPath, args: ["--version"] });
+    await ok(owner, "PATCH", `/api/mcp/servers/${name}`, { enabled: true });
+    await ok(owner, "PUT", `/api/resource-grants/mcp/${name}`, { scope: "bots", bots: [id], groups: [] });
+  }
+  const apply = async (who: string, blocked: boolean) => {
+    const operations = [{ op: "set_bot_servers", bot: id, server: "um", blocked }];
+    const { mark } = await ok(who, "POST", "/api/studio/preview", { operations });
+    return call(who, "POST", "/api/studio/apply", { operations, mark });
+  };
+  expect((await apply(manager, true)).status).toBe(200);
+  expect(saved(id).managerLimits.mcpServers).not.toContain("um");
+  expect((await apply(ana, false)).status).toBe(403);
+  expect(saved(id).mcpServers).not.toContain("um");
+  expect((await apply(manager, false)).status).toBe(200);
+  expect(saved(id).managerLimits.mcpServers).toContain("um");
+}, 60_000);
+
+it("a new bot starts with the floor the administrator's default took away", async () => {
+  await ok(owner, "PATCH", "/api/config", { newBotDefaults: { profile: { browser: false, voiceNotes: true, mcpServers: ["one"] } } });
+  const id = await hers();
+  expect(saved(id).managerLimits).toEqual({ browser: false, mcpServers: ["one"] });
   expect((await set(ana, id, { browser: true })).status).toBe(403);
   const own = ((await ok(server.cookieFor(["bots.create"]), "GET", "/api/bots")).bots as Any[]).find((bot) => bot.defaultBot)!;
   expect(saved(own.id).managerLimits).toMatchObject({ browser: false });

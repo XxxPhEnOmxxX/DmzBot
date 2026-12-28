@@ -111,7 +111,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       const name = typeof body.name === "string" && body.name.trim() ? body.name.trim() : profileName ? `${profileName}'s Team` : "My DmzBot Team";
       if (exportable.length === 0) return json(res, 400, { error: "Create a bot before exporting your team" });
       try {
-        const file = createTeamBackup(store, routinesFor(auth), name, deps.threadShown?.(auth), deps.effective, waysInFor(auth), structure?.(auth), { sees: botShown ?? (() => true), edits: deps.botEdited(auth), beside: deps.limitsBeside(may(auth, "usage.manage")) });
+        const file = createTeamBackup(store, routinesFor(auth), name, deps.threadShown?.(auth), deps.effective, waysInFor(auth), structure?.(auth), { sees: botShown ?? (() => true), edits: deps.botEdited(auth), beside: deps.limitsBeside(may(auth, "usage.manage")), floors: may(auth, "bots.manage") });
         const included = file.bots.length, leftOut = file.botsLeftOut ?? 0;
         deps.record(auth, { category: "bot", action: "bot.backup", target: { kind: "bots" }, after: { botsIncluded: included, botsLeftOut: leftOut } });
         // Beside the file too: a caller that only saves it still learns that it is not every bot.

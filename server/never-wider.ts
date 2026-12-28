@@ -111,6 +111,9 @@ const NARROW = {
     return browserOnly && (bot.computer === undefined || bot.computer === "cloud") ? ["browser"] : null;
   },
   cloudBackend: given, autoStartVps: given, vpsAlias: given, localVm: given, cwd: given,
+  // Who made it was held to that floor, so what they make is too, on top of any of its own.
+  managerLimits: (bot, limit, profileOff) => (limit.managerLimits
+    ? [{ ...bot.managerLimits, ...(bot.managerLimits ? neverWiderThan(bot.managerLimits, limit.managerLimits, profileOff) : structuredClone(limit.managerLimits)) }] : null),
   alwaysAllow: (bot, limit) => (bot.alwaysAllow?.some((tool) => !limit.alwaysAllow?.includes(tool)) ? [both(bot.alwaysAllow, limit.alwaysAllow ?? [])] : null),
 } satisfies Record<Limit, Narrow>;
 

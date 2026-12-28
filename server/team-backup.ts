@@ -1,3 +1,4 @@
+import { floorWithoutProfile } from "./manager-limits.ts";
 import { resolveAvatarId } from "../shared/ipe-avatar.ts";
 import { newId, type ModelSelection } from "./contracts.ts";
 import { botBodyId } from "../shared/bot-body.ts";
@@ -71,7 +72,7 @@ function carriedWork(work: BackupUnit["work"], carried: ReadonlySet<string>): Pi
 /** `shown`: on a Team Cloud someone else's private chat is never in the exporting person's backup. Security: a bot they
  * may not edit (`access.edits`) stays out whole: its instructions and limits are not theirs to read. `access.sees` is who
  * they are told is missing. */
-export function createTeamBackup(store: Store, routines: Routine[], name: string, shown: (threadId: string) => boolean = () => true, effective: (bot: BotRecord) => BotRecord = (bot) => bot, ways?: { webhooks: readonly WebhookTrigger[]; apps: readonly AppTrigger[] }, structure?: BackupStructure | null, access: { sees(botId: string): boolean; edits(botId: string): boolean; beside?: LimitsBeside } = { sees: () => true, edits: () => true }): TeamBackup {
+export function createTeamBackup(store: Store, routines: Routine[], name: string, shown: (threadId: string) => boolean = () => true, effective: (bot: BotRecord) => BotRecord = (bot) => bot, ways?: { webhooks: readonly WebhookTrigger[]; apps: readonly AppTrigger[] }, structure?: BackupStructure | null, access: { sees(botId: string): boolean; edits(botId: string): boolean; beside?: LimitsBeside; floors?: boolean } = { sees: () => true, edits: () => true }): TeamBackup {
   const warnings: string[] = [];
   const history = (record: BotRecord | GroupRecord): BackupTask[] => {
     const tasks = record.tasks?.length ? record.tasks : [{ threadId: record.threadId, title: "Conversation", createdAt: record.createdAt }];
@@ -159,6 +160,8 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       ...(bot.connectorTools ? { connectorTools: structuredClone(bot.connectorTools) } : {}),
       // What it goes without travels; the profile that says so is this installation's.
       ...limitsOf(effective(bot)),
+      // Security: which limits its manager put is for who manages it; without them a restored bot would lose that hold.
+      ...(access.floors && bot.managerLimits ? { managerLimits: floorWithoutProfile(bot.managerLimits, effective) } : {}),
       ...(({ capHidden: _hidden, ...kept }) => kept)(beside.get(bot.id) ?? {}),
       memory: memoryFor(bot.id),
       ...(bot.unitId && unitKeys.has(bot.unitId) ? { unitKey: bot.unitId, ...(bot.unitSubgroups ? { unitSubgroups: true as const } : {}) } : {}),
@@ -233,7 +236,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
       }, { seedMessages: false, settle: ({ id }) => {
         made.push(id);
         options.beside?.write(id, source);
-        store.patchBot(id, { ...restoredLimits(source), hidden: source.hidden, playbooks: source.playbooks });
+        store.patchBot(id, { ...restoredLimits(source), ...(source.managerLimits ? { managerLimits: source.managerLimits } : {}), hidden: source.hidden, playbooks: source.playbooks });
       } });
       bots.push(bot);
       botIds.set(source.key, bot.id);

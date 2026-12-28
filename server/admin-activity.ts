@@ -1,6 +1,7 @@
 // Who changed what on this server: one NDJSON file per UTC month under <data>/admin-activity, 0600, pruned by the decision
 // log's retention window. Values are redacted (credential-named keys and every headers/env value become "[hidden]") and
 // nothing is sent anywhere. Fire-and-forget: a full disk must not undo a setting that already took effect.
+import { OWNERS_LIMITS } from "./stored-limits.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
@@ -252,7 +253,7 @@ export const BOT_AUDIT_FIELDS = [
   "approvalMode", "autoApprove", "alwaysAllow", "toolScope", "toolsOff", "toolsOn", "capabilityProfile", "memoryEnabled", "connectorScopes", "connectorTools", "computer", "cloudBackend", "autoStartVps", "vpsAlias",
   "cwd", "composio", "browser", "browserProfile", "mcpServers",
   "outbound", "phoneApps", "localVm", "teamFilesEdit", "xResearch", "voiceNotes", "memoryUpkeep", "memoryLearnAboutMe",
-  "parkDirectMessages", "followUps", "hidden", "modelSelection", "helperModel", "checkWork", "visibility",
+  "parkDirectMessages", "followUps", "hidden", "modelSelection", "helperModel", "checkWork", "visibility", "managerLimits",
 ] as const;
 
 /** What a bot may do that is not in the list above, and the line it leaves. */
@@ -277,6 +278,8 @@ export function namedBotFields(body: unknown): string[] {
   if (!isPlainObject(body)) return [];
   const fields = new Set(Object.keys(body));
   if (fields.has("autoApprove") || fields.has("approvalMode")) fields.add("autoApprove").add("approvalMode");
+  // Who manages the bot moves its floor with the limit itself (manager-limits.ts).
+  if (OWNERS_LIMITS.some((field) => fields.has(field))) fields.add("managerLimits");
   return [...fields];
 }
 
