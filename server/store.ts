@@ -39,7 +39,7 @@ import { movesThreadToTop, nextOpenThread } from "../shared/wire.ts";
 import { parseConnectorTools } from "./connector-tools.ts"; import { recoverThreadGrantsOnce, rewriteGrantLists, type GrantRewrite } from "./always-allow.ts";
 import { sameModelSelection } from "../shared/thread-model.ts";
 import { initialGreetingMessage, untouched } from "./initial-greeting.ts"; import { createDefaultBot, defaultBotRefusal, type DefaultBotIntro } from "./default-bot.ts";
-import { appsFromCreator } from "./inherited-apps.ts"; import { newBotOwner, sharedAsMaker, sharedUnlessRestricted, type NewBotSharingRule } from "./new-bot-sharing.ts";
+import { appsFromCreator } from "./inherited-apps.ts"; import { neverWiderThan, type ProfileOff } from "./never-wider.ts"; import { newBotOwner, sharedAsMaker, sharedUnlessRestricted, type NewBotSharingRule } from "./new-bot-sharing.ts";
 import { ThreadCache, type ThreadState } from "./thread-cache.ts";
 import { lastMessageId, messagesBefore, newestMessageId } from "./thread-history.ts";
 import { titleFromMessage, UNTITLED_TASK } from "./thread-title.ts";
@@ -1175,6 +1175,9 @@ export class Store {
     return bot;
   }
 
+  /** What each capability profile turns off here; as shipped until the server says. */
+  profileOff?: ProfileOff;
+
   applyTeamSetup(request: TeamSetupRequest, newBotApproval?: Exclude<ApprovalMode, "custom">): TeamSetupResult {
     const lead = this.bot(request.botId);
     if (!lead) throw new Error("The requesting lead no longer exists");
@@ -1199,6 +1202,9 @@ export class Store {
             unread: false, activity: "idle", busy: false }],
         };
         Object.assign(next, appsFromCreator(lead, next));
+        const source = operation.copyFromBotId === undefined ? undefined : nextBots.find((bot) => bot.id === operation.copyFromBotId);
+        if (operation.copyFromBotId !== undefined && !source) throw new Error("The bot to copy no longer exists");
+        for (const limit of source ? [source, lead] : [lead]) Object.assign(next, neverWiderThan(next, limit, this.profileOff));
         if (!next.cwd) delete next.cwd;
         nextBots.unshift(next);
       } else {

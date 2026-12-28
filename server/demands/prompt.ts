@@ -32,7 +32,7 @@ export function createDemandPrompt({ view, life, clean: heard }: DemandPromptDep
       return `${seen.id}: ${[...(seen.label ? [clean(seen.label, 40)] : []), STATUS[seen.status] ?? seen.status, ...whose, ...now].join("; ")}`;
     }
     const title = heard(demand.id, thread) ? said(demand.title) : "read tells what";
-    return `${demand.id}: ${[title, demand.status === "stalled" ? `stopped${demand.reason ? ` (${demand.reason})` : ""}` : standing(demand), ...now, ...(demand.urgent ? ["urgent"] : []), ...(demand.dueAt === null ? [] : [due(demand.dueAt)])].join("; ")}`;
+    return `${demand.id}: ${[title, demand.status === "stalled" ? `stopped${demand.reason ? ` (${demand.reason})` : ""}` : standing(demand), ...(demand.raised && demand.owes === "person" ? ["same only if what is written now answers it"] : []), ...now, ...(demand.urgent ? ["urgent"] : []), ...(demand.dueAt === null ? [] : [due(demand.dueAt)])].join("; ")}`;
   }
   /** Security: also what the list of the tool gives, so listing marks nothing either. */
   const listed = (who: DemandAsker): string[] => view.owedIn(who).map((one) => row(one, who));

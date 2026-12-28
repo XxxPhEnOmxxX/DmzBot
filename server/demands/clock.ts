@@ -1,7 +1,7 @@
 // The one clock of the demands (ADR 0036): when a check is due, the server starts a turn of the bot that has the demand.
 // What is due in one line goes in one turn. The wake is written with the start of its execution (lifecycle.ts), so a stop
 // before it leaves the demand due and a stop after it does not repeat it.
-import type { Demand } from "../../shared/demands.ts";
+import { type Demand, isFollowed } from "../../shared/demands.ts";
 import { startDueTimer } from "../due-timer.ts";
 import { compareWaiting } from "../waiting-order.ts";
 import { byUrgency, WAKE_BATCH } from "./rules.ts";
@@ -21,6 +21,13 @@ export interface DemandClockDeps {
   /** No execution of it goes on, and nothing it waits for is open. */
   free(demand: Demand): boolean;
   why(demand: string): WakeReason | undefined;
+  /** When the person who owes its step is asked again, told the time this look began at. Without it, each check that comes due asks. */
+  nextAsk?(demand: Demand, now: number): { at: number } | "stop";
+  postpone?(demand: Demand, at: number): void;
+  /** It is asked where a person has one question in front of them at a time. */
+  oneAtATime?(demand: Demand): boolean;
+  /** What the resource bot of its group brought back about it. */
+  told?(demand: string): readonly string[];
   /** What the person answered about it and the bot has not heard; `heard` once its turn began. */
   answers?(demand: string): readonly Answered[];
   heard?(demands: readonly string[]): void;
@@ -42,7 +49,7 @@ export interface DemandClockDeps {
   start(bot: string, place: WakePlace, prompt: string, demands: readonly Demand[]): Promise<void>;
   /** The refusal is a pause or a busy conversation, which is waited for however long. */
   waits(error: unknown): boolean;
-  stop(demand: Demand, reason: "access"): void;
+  stop(demand: Demand, reason: "access" | "no-answer"): void;
   failed(demands: string[]): void;
   log(line: string): void;
 }
@@ -61,19 +68,34 @@ export function createDemandClock(deps: DemandClockDeps): DemandClock {
   /** Something changed since the last look, so what is due is looked at now and not at the next retry. */
   let changed = true, looked = 0;
 
+  /** What is due only because a person owes it is asked about when its time came, and there is an end to asking. */
+  function toAsk(line: string, one: Demand, at: number): boolean {
+    if (one.owes !== "person" || deps.why(one.id) !== undefined) return true;
+    const next = deps.nextAsk?.(one, at) ?? { at };
+    if (next === "stop") { deps.stop(one, "no-answer"); return false; }
+    if (next.at > at) { deps.postpone?.(one, next.at); return false; }
+    if (!deps.oneAtATime?.(one)) return true;
+    // The last one asked is the one in front of the person; the others wait for its end, and count no question.
+    const front = demands.list({ line, open: true }).filter((other) => isFollowed(other.status) && other.owes === "person" && other.person === one.person)
+      .reduce((last, other) => (((other.askedAt ?? 0) - (last.askedAt ?? 0) || Number(other.id > last.id)) > 0 ? other : last), one);
+    if (front.id === one.id) return true;
+    if (front.nextCheckAt! > at) deps.postpone?.(one, front.nextCheckAt!);
+    return false;
+  }
+
   async function wake(line: string, due: Demand[]): Promise<void> {
     const at = now(), held = refused.get(line);
     if (held && at < held.until) return;
     const free = due.filter((one) => deps.free(one));
     const bot = free[0]?.owner;
     if (!bot || deps.held(bot) || deps.heldLine(line) !== null) return;
-    const reached = free.filter((one) => deps.may(one) || (deps.stop(one, "access"), false));
+    const reached = free.filter((one) => deps.may(one) || (deps.stop(one, "access"), false)).filter((one) => toAsk(line, one, at));
     const allowed = reached.filter((one) => whose(one) === whose(reached[0]!)).slice(0, WAKE_BATCH);
     const [first] = allowed, place = first && deps.place(first);
     if (!place || deps.busy(bot, place)) return;
     if (deps.full(bot, place)) return deps.waiting(first, place);
     try {
-      await deps.start(bot, place, wakePrompt(allowed.map((demand) => { const why = deps.why(demand.id), answers = deps.answers?.(demand.id) ?? []; return { demand, ...(why ? { why } : {}), ...(answers.length ? { answers } : {}) }; })), allowed);
+      await deps.start(bot, place, wakePrompt(allowed.map((demand) => { const why = deps.why(demand.id), answers = deps.answers?.(demand.id) ?? [], told = deps.told?.(demand.id) ?? []; return { demand, ...(why ? { why } : {}), ...(answers.length ? { answers } : {}), ...(told.length ? { told } : {}) }; })), allowed);
       deps.heard?.(allowed.map(({ id }) => id));
       refused.delete(line);
     } catch (error) {

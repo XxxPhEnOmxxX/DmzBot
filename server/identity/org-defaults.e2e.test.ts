@@ -141,7 +141,8 @@ describe("a bot the Chief makes in a group", () => {
     for (const name of ["B", "C", "D"]) expect((await make(name, south)).status).toBe(201);
     expect((await make("E", south)).status).toBe(429);
     const clerk = (await bots()).find((one) => one.name === "Clerk")!;
-    expect(clerk).toMatchObject({ approvalMode: "auto", capabilityProfile: "support", soul: "Serve." });
+    // The group says Auto, and who made it asks: it is never more open than its maker.
+    expect(clerk).toMatchObject({ approvalMode: "ask", capabilityProfile: "support", soul: "Serve." });
     expect(await unitOf(clerk.id)).toBe(south);
     // Activity says which group each was born in, as for a bot made on the screen, put down to who asked.
     await vi.waitFor(async () => expect(await groupRows(clerk.id)).toMatchObject([
