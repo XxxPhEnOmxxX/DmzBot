@@ -210,6 +210,8 @@ it("goes on with the one a restart cut in the middle of a turn, in its own conve
   expect(again.all).toContain(BATCH.note);
   expect(Object.values(ORDER).filter((words) => again.all.includes(words))).toEqual([]);
   finish(true);
-  await until(async () => { const { line, messages } = await detail(batchLine); expect([line.status === "working", messages.filter(({ role, text }) => role === "bot" && text).length > 0]).toEqual([false, true]); });
+  // The run that starts again settles what the cut one owed, so nothing keeps the session open.
+  await ended(batchLine, (await detail(batchLine)).sessions.length);
+  expect((await detail(batchLine)).sessions[0]).toMatchObject({ thread: cut.env.DMZ_THREAD_ID, outcome: "done" });
   expect((await detail(orderLine)).sessions.map(({ thread, endedAt }) => [thread, endedAt])).toEqual(other);
 }, 240_000);

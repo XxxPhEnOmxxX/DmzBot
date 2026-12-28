@@ -336,7 +336,7 @@ O registro fica na tabela `line_events`, no mesmo arquivo das linhas, então o a
 
 **Feito: itens 1, 2 e 3, e a sessão extra** (`server/work-lines.e2e.test.ts`). Um pedido e um lote, em dois canais diferentes, com o mesmo bot. Escolhas do teste: o bot não é visível a todos, porque quem conversa com ele lê as linhas de item (P7); a sessão de item encerra sozinha quando nada fica devido.
 
-**Defeito achado pelo e2e, nas demandas (81).** Um turno de canal cortado por reinício deixa a demanda dele `active`, com motivo `failure` e nova conferência em 24 h. A execução recomeça e termina, mas o turno dela abre outra demanda, porque `continues()` compara o título e ele mudou (leitura da exec-81a). A sessão da linha não encerra. Relatado à exec-81a; a correção é dela ou da exec-81b. Quando entrar, o último teste do arquivo deve exigir que a sessão encerre.
+**Defeito achado pelo e2e, nas demandas (81).** Um turno de canal cortado por reinício deixa a demanda dele `active`, com motivo `failure` e nova conferência em 24 h. A execução recomeça e termina, mas o turno dela abre outra demanda, porque `continues()` compara o título e ele mudou (leitura da exec-81a). A sessão da linha não encerra. Relatado à exec-81a; a correção é dela ou da exec-81b. Corrigido pela exec-81b (#928): o último teste do arquivo agora exige que a mesma sessão encerre como `done`.
 
 **Feito: item 4, linha assumida.** Com o turno já terminado e o bot à espera de um colega, a resposta que chega com a linha assumida não abre turno, e é contada ao bot quando a linha é devolvida (`server/work-lines.e2e.test.ts`). O despertar de demanda numa linha retida já tem prova em `server/demands/clock.test.ts`.
 
@@ -358,4 +358,4 @@ O registro fica na tabela `line_events`, no mesmo arquivo das linhas, então o a
 
 O quadro fica na parte variável do prompt (`lines-now`, em `server/system-prompt.ts`).
 
-**Falta no P15:** a sessão encerrar depois de um reinício no meio do turno (demanda da 81), a linha de operação e as contagens (P11), os charters, `docs/pausing-bots.md`, o registro e o relatório.
+**Falta no P15:** a linha de operação e as contagens (P11), os charters, `docs/pausing-bots.md`, o registro e o relatório.
