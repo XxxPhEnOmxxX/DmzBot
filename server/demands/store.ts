@@ -465,7 +465,7 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
       return runtime.transaction(() => {
         const removed = remove(statements.onlyIn.all(thread));
         for (const demand of (statements.naming.all(thread) as Row[]).map(readDemand)) {
-          const { ref, quote, ...origin } = demand.origin, { thread: at, ...run } = demand.run ?? { id: "" };
+          const { ref, quote: _quote, ...origin } = demand.origin, { thread: at, ...run } = demand.run ?? { id: "" };
           const here = ref === thread;
           statements.update.run(...columns({
             ...demand, origin: here ? origin : demand.origin, quote: here ? "" : demand.quote, ...(at === thread ? { run } : {}),

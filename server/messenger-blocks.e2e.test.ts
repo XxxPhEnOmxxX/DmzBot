@@ -141,7 +141,7 @@ describe("whoever is not to be written to", () => {
       for (const key of [line, ...threads]) expect(names.filter((name) => name.includes(key)), key).toEqual([]);
     }, WAIT);
     // messages.db does not overwrite what is deleted.
-    await vi.waitFor(() => { expect(holding(dataDir, ["LIA-SECRET", "Name of lia", "made for lia"]).filter((name) => !/^messages\.db/.test(name))).toEqual([]); }, WAIT);
+    await vi.waitFor(() => { expect(holding(dataDir, ["LIA-SECRET", "Name of lia", "made for lia"]).filter((name) => !name.startsWith("messages.db"))).toEqual([]); }, WAIT);
     const db = new DatabaseSync(join(dataDir, "messengers.db"), { readOnly: true });
     try { expect(db.prepare("SELECT count(*) AS n FROM conversations").get()!.n).toBe(1); } finally { db.close(); }
     writes("lia", "plum price still blocked");
