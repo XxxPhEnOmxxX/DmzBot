@@ -5,6 +5,7 @@ import { basename } from "node:path";
 
 import { atLeast, type BotAccessLevel } from "../../shared/bot-access.ts";
 import { botOwner } from "../../shared/bot-owner.ts";
+import { DEFAULT_IDLE_HOURS, type IdleHours } from "../../shared/idle-hours.ts";
 import { deleteAttachments, openStoredFile } from "../attachments.ts";
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
 import { messengerKeyOf } from "../messenger-lines.ts";
@@ -41,6 +42,7 @@ import { studioChanged } from "../studio/live.ts";
 import type { Hearing } from "../tts/hearing.ts";
 import { userError } from "../user-errors.ts";
 import { onWorkWaiting } from "../waiting-order.ts";
+import type { Line } from "../work-lines/lines.ts";
 import type { AutomationAuthority } from "./automation-authority.ts";
 import type { LineFrontDeps } from "./line-front.ts";
 import type { MandateDeps } from "./mandate.ts";
@@ -109,6 +111,9 @@ export interface MessengerHost {
   contactOf: NonNullable<TurnRecords["contactOf"]>;
   /** Where answers go out by a messenger (host/line-front.ts), one for each kind of connection. */
   ways: NonNullable<LineFrontDeps["messengers"]>;
+  /** For what ends quiet sessions of work (line-idle.ts): whether something of the line's waits to come in or to leave, and
+   * after how long with nothing said a session of it ends. */
+  quiet: { waits(line: Line): boolean; idleHours(line: Line): IdleHours };
   responsible(link: string): string | undefined;
   standing: NonNullable<MandateDeps["standing"]>;
 }
@@ -136,12 +141,14 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     gaps: (kind) => { const driver = driverOf(kind); return driver && permissionGaps(driver.can); },
   });
 
+  const idleHours = ({ source, bot }: Line): IdleHours => messengers.linkFor(source, bot)?.idleHours ?? DEFAULT_IDLE_HOURS;
+
   let db: ReturnType<typeof openMessengers>;
   try { db = openMessengers(deps.dataDir); }
   catch (error) {
     console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
     return { routes: NOT_WORKING, start() {}, async stop() {}, turnSettled() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {},
-      ways: { routes: ROUTES, cameBy: () => null, files: () => false }, contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), responsible: () => undefined, standing: () => undefined };
+      ways: { routes: ROUTES, cameBy: () => null, files: () => false }, contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), quiet: { waits: ({ origin }) => origin === "contact", idleHours }, responsible: () => undefined, standing: () => undefined };
   }
 
   const ofChannel = (channel: MessengerRef) => {
@@ -324,6 +331,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
         return channel === null ? null : messengers.channel(channel)?.kind ?? null;
       },
     },
+    quiet: { waits: contacts.waits, idleHours },
     responsible: (link) => strangers.responsible(link) ?? undefined,
     standing: strangers.standing,
   };
