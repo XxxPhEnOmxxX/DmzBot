@@ -4,7 +4,7 @@
 // single line off, or for what check-backs.json still holds, everything is as host/check-backs.ts has it.
 import type { CheckBackLine } from "../../shared/check-back.ts";
 import { DEMAND_LIMITS, isClosed, isFollowed, type Demand, type DemandActor } from "../../shared/demands.ts";
-import type { DemandCommands } from "../demands/commands.ts";
+import { type DemandCommands, needed } from "../demands/commands.ts";
 import type { DemandLifecycle } from "../demands/lifecycle.ts";
 import type { DemandAsker } from "../demands/view.ts";
 import { prepared } from "../message-db.ts";
@@ -14,8 +14,6 @@ import { personWroteSince, writeCheckBackLine } from "./check-back-host.ts";
 import { type CheckBackRecord, type CheckBacks, type CreateResult, limitRefusal, type NewCheckBack } from "./check-backs.ts";
 import { clip } from "./text-clip.ts";
 
-/** What a note and its condition, or a wait's label and follow-up, may take: the rest of what a demand keeps is for how it is said. */
-export const NEED_ROOM = DEMAND_LIMITS.need - 70;
 /** The wait tells of its own end first. */
 const AFTER_WAIT_MS = 60 * 60_000;
 
@@ -84,8 +82,7 @@ export function createComeBacks(deps: ComeBacksDeps) {
     settle();
     const mine = { here: list(input.botId, input.threadId).length, all: old.threads(input.botId).length + waiting(({ bot }) => bot === input.botId).length };
     const need = input.condition ? `${input.note} (only if this holds then: ${input.condition})` : input.note;
-    const refused = limitRefusal(input.dueAt - now(), inARow(input.threadId), mine.here, mine.all)
-      ?? (input.note.length + (input.condition?.length ?? 0) > NEED_ROOM ? `The note and its condition together may take ${NEED_ROOM} characters. Say it shorter: you will have this conversation then.` : null);
+    const refused = limitRefusal(input.dueAt - now(), inARow(input.threadId), mine.here, mine.all);
     if (refused) return { ok: false, error: refused };
     const made = hold(turn, input.note, { need, checkAt: input.dueAt });
     if (typeof made === "string") return { ok: false, error: made };
@@ -151,11 +148,10 @@ export function createComeBacks(deps: ComeBacksDeps) {
     /** What the tool sets, lists and cancels in this turn. Null: it is of nobody's line, or the single line is off. */
     forTurn: (turn: ComeBackTurn | null): Pick<CheckBacks, "create" | "list" | "cancel"> => (turn && life() ? { create: (input) => create(turn, input), list, cancel: (id) => cancel(id) } : old),
     /** What a wait of this turn keeps open. Null: it goes the way it went. */
-    waits(turn: ComeBackTurn | null): { refusal(label: string, followUp: string): string | null; hold(wait: Pick<WaitRecord, "label" | "followUp" | "expiresAt">): string } | null {
+    waits(turn: ComeBackTurn | null): { refusal(): string | null; hold(wait: Pick<WaitRecord, "label" | "followUp" | "expiresAt">): string } | null {
       if (!turn || !life()) return null;
       return {
-        refusal: (label, followUp) => (inARow(turn.who.thread!) >= WAIT_CHAIN_MAX ? `That would be more than ${WAIT_CHAIN_MAX} waits in a row here with nobody writing, the most there may be. Say where it stands and end your turn; if this needs to keep repeating, make a routine with trigger.`
-          : label.length + followUp.length > NEED_ROOM ? `label and follow_up together may take ${NEED_ROOM} characters. Say it shorter: you will have this conversation then.` : null),
+        refusal: () => (inARow(turn.who.thread!) >= WAIT_CHAIN_MAX ? `That would be more than ${WAIT_CHAIN_MAX} waits in a row here with nobody writing, the most there may be. Say where it stands and end your turn; if this needs to keep repeating, make a routine with trigger.` : null),
         hold({ label, followUp, expiresAt }) {
           const made = hold(turn, label, { owes: "outside", need: `${label}, then: ${followUp ?? ""}`, checkAt: expiresAt + AFTER_WAIT_MS });
           if (typeof made === "string") throw new Error("the wait's demand was not kept");
@@ -172,7 +168,7 @@ export function createComeBacks(deps: ComeBacksDeps) {
       if (!demand || !isFollowed(demand.status)) return true;
       if (!ending) { end(demand, { kind: "server" }); return true; }
       const need = ending.status === "fired" ? `it happened: ${label}. Now: ${followUp}` : `it did not happen in time: ${label}. It was for: ${followUp}`;
-      life()!.write.change(demand, { status: "active", owes: "bot", reason: null, need: clip(need, DEMAND_LIMITS.need), nextCheckAt: now() }, "updated", { kind: "server" }, "dependency");
+      life()!.write.change(demand, { status: "active", owes: "bot", reason: null, ...needed(need), nextCheckAt: now() }, "updated", { kind: "server" }, "dependency");
       return true;
     },
   };

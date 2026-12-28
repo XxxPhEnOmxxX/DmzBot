@@ -34,7 +34,7 @@ export type DemandCause = DemandReason | "authorization";
  * fails there again for the same reason only adds to `count`. */
 export interface DemandRaised { bot: string; cause: DemandCause; count: number; by?: string }
 
-export const DEMAND_LIMITS = { title: 120, need: 400, quote: 400, evidence: 200, label: 40, answer: 400 } as const;
+export const DEMAND_LIMITS = { title: 120, need: 400, /** All that check_back and wait_until take. */ note: 3_200, quote: 400, evidence: 200, label: 40, answer: 400 } as const;
 
 export interface Demand {
   /** Short and opaque: a conversation and the tools name the demand by it. It grants nothing. */
@@ -63,6 +63,9 @@ export interface Demand {
   title: string;
   /** What is missing. */
   need: string;
+  /** All of what is missing, where `need` has only its beginning: told to the bot when it is woken, and on no
+   * screen. It goes with the `need` it was written for. */
+  note?: string;
   /** The kind of work, from the process's own configuration, never from an event. */
   label: string;
   status: DemandStatus;

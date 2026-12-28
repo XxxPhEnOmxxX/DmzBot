@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { ANA, boardWorld } from "../demands/testing/board-world.ts";
 import type { Message } from "../store.ts";
 import type { WaitRecord } from "../waits.ts";
-import { createComeBacks, NEED_ROOM } from "./come-backs.ts";
+import { wakePrompt } from "../demands/wake-prompt.ts";
+import { createComeBacks } from "./come-backs.ts";
 import type { CheckBackRecord, NewCheckBack } from "./check-backs.ts";
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
@@ -89,17 +90,35 @@ describe("a check-back", () => {
     expect(fx.lines()[0]).toMatchObject({ status: "cancelled" });
   });
 
-  it("refuses what is too near, too far, too long to keep, and the eleventh in a row with nobody writing", () => {
+  it("refuses what is too near, too far, and the eleventh in a row with nobody writing", () => {
     const fx = world(), error = (result: ReturnType<typeof fx.set>) => (result.ok ? "" : result.error);
     fx.run("t-ana");
     expect(error(fx.set("x", 5_000))).toMatch(/less than a minute/);
     expect(error(fx.set("x", 91 * 24 * HOUR))).toMatch(/90 days/);
-    expect(error(fx.set("x".repeat(NEED_ROOM + 1)))).toMatch(new RegExp(`${NEED_ROOM} characters`));
     for (let i = 0; i < 10; i++) { fx.clock.now += 1; fx.rows.push({ id: `c${i}`, at: fx.clock.now, role: "bot", kind: "activity", checkBack: { id: `d${i}`, status: "started", dueAt: 1, note: "" } } as Message); }
     expect(error(fx.set("again"))).toMatch(/in a row/);
     fx.clock.now += 1;
     fx.says("go on");
     expect(fx.set("again").ok).toBe(true);
+  });
+
+  it("keeps all of a note and a condition as long as the tool takes, for the bot to be told when it is woken", () => {
+    const fx = world(), { demand, end } = fx.run("t-ana"), note = `see ${"n".repeat(990)} END`, condition = `it ${"c".repeat(490)} HOLDS`;
+    fx.made(fx.set(note, HOUR, { condition }));
+    end();
+    const kept = fx.get(demand.id), whole = `${note} (only if this holds then: ${condition})`;
+    expect(kept.need.length, "what the screens show").toBeLessThanOrEqual(400);
+    expect(kept.note).toBe(whole);
+    expect(wakePrompt([{ demand: kept }])).toContain(`missing: ${JSON.stringify(whole)}`);
+    expect(fx.lines()[0]!.note).toBe(note);
+    fx.runDemand({ person: ANA }, { do: "update", id: demand.id, urgent: true });
+    fx.runDemand({ person: ANA }, { do: "update", id: demand.id, need: kept.need, checkAt: fx.clock.now + 2 * HOUR });
+    expect(fx.get(demand.id).note, "neither a hurry nor saving it as it was shown changes it").toBe(whole);
+    fx.runDemand({ person: ANA }, { do: "update", id: demand.id, need: "only the size" });
+    expect(fx.get(demand.id), "what is missing is something else now").toMatchObject({ need: "only the size" });
+    expect(fx.get(demand.id).note).toBeUndefined();
+    fx.run("t-ana", { id: "r-9", rootId: "r-9" });
+    expect(fx.get(fx.made(fx.set("short")).id).note, "nothing is kept twice").toBeUndefined();
   });
 
   it("goes on from a restart with the line it left, and with the feature off is as it was", () => {
@@ -150,6 +169,17 @@ describe("a wait", () => {
     expect(fx.get(other.demand!).status).toBe("cancelled");
     expect(fx.host.waitOver({ ...other, ending: { status: "fired", text: "" } }), "what was ended is not begun again").toBe(true);
     expect(fx.get(other.demand!).status).toBe("cancelled");
+  });
+
+  it("keeps all of a long follow-up through its end, with no secret in it", () => {
+    const fx = world(), { demand, end } = fx.run("t-ana"), key = `sk-ant-api03-${"a".repeat(80)}`, followUp = `publish ${"f".repeat(1850)} ${key} END`, label = "b".repeat(120), kept = wait(fx, { label, followUp });
+    end();
+    expect(fx.get(demand.id).note).toMatch(/^b{120}, then: publish f+ .* END$/u);
+    for (const status of ["fired", "expired"] as const) {
+      fx.host.waitOver({ ...kept, ending: { status, text: "" } });
+      expect(fx.get(demand.id).note, status).toMatch(/ publish f+ .* END$/u);
+      expect(JSON.stringify(fx.get(demand.id))).not.toContain(key);
+    }
   });
 
   it("of before, or with the feature off, goes the way it went", () => {
