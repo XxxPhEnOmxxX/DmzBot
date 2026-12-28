@@ -1,6 +1,7 @@
 // The channels people talk to bots through (2026-12-27-84): what they are and how they are doing, and what is not
 // structure. Adding, linking and removing go by the Studio's operations (server/messengers/operations.ts).
-//   GET    /api/messengers                                the channels this person sees, and the rule of people's own
+//   GET    /api/messengers                                the channels this person sees, the rule of people's own, and
+//                                                         for who administers them whether starts wait after a backup
 //   GET    /api/messengers/kinds                          what each kind can do, and the fields it asks for
 //   GET    /api/messengers/<id>
 //   POST   /api/messengers/<id>/connect                   { revision, fields } → the channel; a new credential goes whole
@@ -23,6 +24,7 @@ import { permissionGaps } from "../messengers/abilities.ts";
 import type { MessengerDb } from "../messengers/db.ts";
 import type { MessengerDriver } from "../messengers/driver.ts";
 import { ruleOf, starts } from "../messengers/start-rule.ts";
+import type { StartLimits } from "../messengers/starts.ts";
 import type { Blocks } from "../messengers/blocks.ts";
 import type { SimulatedDriver } from "../messengers/drivers/simulated.ts";
 import { messengerRefusal } from "../messengers/refusal-lines.ts";
@@ -38,11 +40,12 @@ import { PASS, type RouteContext, type RouteHandler } from "./pass.ts";
 type Block = (channel: string, contact: string, why: "admin", by: string) => Promise<void> | void;
 
 export interface MessengerRouteDeps {
-  messengers: Pick<Messengers, "channel" | "channels" | "linksOf" | "linkFor" | "maySee" | "mayManage" | "policy" | "connect" | "change">;
+  messengers: Pick<Messengers, "channel" | "channels" | "linksOf" | "linkFor" | "maySee" | "mayManage" | "administers" | "policy" | "connect" | "change">;
   connections: Pick<Supervisor, "connect" | "disconnect" | "stateOf" | "pairingOf">;
   registry: ReturnType<typeof createRegistry>;
   store: Pick<MessengerDb, "db" | "open" | "refOf">;
   blocks: Pick<Blocks, "standing">;
+  starting: { limits: Pick<StartLimits, "today" | "held">; heldAfterRestore(): boolean };
   /** On the database of the messengers' registry. */
   transaction<T>(work: () => T): T;
   people: Pick<MessengerPeople, "invite" | "personOf">;
@@ -112,7 +115,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
       revision: channel.revision, manages, ...(manages ? { settings: channel.settings } : {}), gaps: driver ? permissionGaps(driver.can) : {}, hidden: links.length < all.length,
       links: links.map((link) => ({
         id: link.id, to: target(link.to), permissions: link.permissions, preset: presetOf(link.permissions), strangers: link.strangers, mandate: link.mandate,
-        mandateBy: link.mandateBy === null ? null : names.person(link.mandateBy), start: starts(link.permissions) ? ruleOf(link) : null, default: link.default, idleHours: link.idleHours, serves: !("bot" in link.to) || messengers.linkFor(channel.id, link.to.bot) !== null,
+        mandateBy: link.mandateBy === null ? null : names.person(link.mandateBy), start: starts(link.permissions) ? ruleOf(link) : null, startedToday: deps.starting.limits.today(link.id), startsHeld: deps.starting.limits.held(link.id), default: link.default, idleHours: link.idleHours, serves: !("bot" in link.to) || messengers.linkFor(channel.id, link.to.bot) !== null,
       })),
     };
   }
@@ -169,7 +172,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
 
   async function answer({ url, auth, readBody, req }: RouteContext, me: string, asked: Asked): Promise<{ status: number; body: unknown }> {
     const ok = (body: unknown, status = 200) => ({ status, body });
-    if ("list" in asked) return ok({ channels: messengers.channels().filter((one) => messengers.maySee(me, one.id)).map((one) => viewOf(auth, me, one)), policy: messengers.policy() });
+    if ("list" in asked) return ok({ channels: messengers.channels().filter((one) => messengers.maySee(me, one.id)).map((one) => viewOf(auth, me, one)), policy: messengers.policy(), ...(messengers.administers(me) ? { startsHeld: deps.starting.heldAfterRestore() } : {}) });
     if ("kinds" in asked) {
       return ok({ kinds: registry.kinds.map((kind) => { const driver = registry.driverOf(kind)!; return { kind, can: driver.can, gaps: permissionGaps(driver.can), fields: driver.setup, simulated: isSimulated(driver) }; }) });
     }
