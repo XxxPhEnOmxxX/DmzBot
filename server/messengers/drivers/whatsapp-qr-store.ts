@@ -95,7 +95,7 @@ export function withJournal(make: SocketConfig["makeSignalRepository"], describe
     const keys = auth.keys as SignalKeyStoreWithTransaction & { transactWith<T>(scope: unknown, work: () => Promise<T>): Promise<T> };
     // Told of an error, the library lets go of the message, and nobody sends it again.
     const askWho: typeof find = find && (async (phones) => {
-      const late = new Promise<undefined>((done) => { setTimeout(done, FIND_MS).unref(); });
+      const late = new Promise<undefined>((done) => { setTimeout(() => done(undefined), FIND_MS).unref(); });
       try { return await Promise.race([find(phones), late]); } catch { return undefined; }
     });
     const inner = make({ ...auth, keys: {
