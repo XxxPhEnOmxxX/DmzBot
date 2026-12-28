@@ -13,13 +13,14 @@ const far = (id: string, key = KEY, more: Partial<Message> = {}) => line(id, { r
 const web = (id: string) => line(id, { role: "user", sendId: "web-0123456789abcdef", sender: { name: "Ana", id: ANA } });
 const last = (id: string, more: Partial<Message> = {}) => line(id, { turnId: "t", turnTerminal: true, ...more });
 
-let path: Message[], out: OutItem[], told: string[], toldOf: (string | null | undefined)[], sent: string[], contact = false;
+let since: number[] = [], path: Message[], out: OutItem[], told: string[], toldOf: (string | null | undefined)[], sent: string[], contact = false;
 const make = () => createMessengerReply({
   store: { activePath: () => path },
   conversationOf: (key) => ({ [KEY]: "talk", [OTHER]: "elsewhere" })[key] ?? null,
   personId: (key) => (key === ANA ? "ana" : null),
   contact: () => contact,
   alreadyOut: (_thread, message) => sent.includes(message),
+  saidSince: (conversation, at) => conversation === "talk" && since.some((one) => one >= at),
   file: (at) => (at === "/gone" ? null : { ref: at.slice(1), bytes: 7 }),
   enqueue: (item) => { out.push(item); return "id"; },
   say: (conversation, bot, what, answering) => { told.push(`${conversation} ${bot} ${what}`); toldOf.push(answering); },
@@ -28,7 +29,7 @@ const turn = { bot: { id: "bot" }, threadId: "main", turnId: "t", stoppedByPerso
 const settle = (more: Partial<SettledReply> = {}) => make().turnSettled({ ...turn, ...more });
 const failed = (more: object = {}) => ({ ending: { stop: undefined, cause: "Error: secret path /x", interrupted: false, ...more } });
 
-beforeEach(() => { path = []; out = []; told = []; toldOf = []; sent = []; contact = false; });
+beforeEach(() => { since = []; path = []; out = []; told = []; toldOf = []; sent = []; contact = false; });
 
 describe("the voice note made of an answer, which is ready after it", () => {
   const note = { path: "/note", mime: "audio/mpeg" };
@@ -85,6 +86,31 @@ describe("the answer to an outside contact", () => {
     path = [theirs("q"), last("Yes."), web("Offer them ten."), last("Understood.")];
     settle();
     expect(out).toEqual([]);
+  });
+});
+
+describe("an answer the server stopped before handing over", () => {
+  const takeUp = () => { make().takeUp({ id: "bot" }, "main"); return out.map(({ text }) => text); };
+  const ended = (id: string, more: Partial<Message> = {}) => last(id, { turnSucceeded: true, at: 50, ...more });
+  it("goes as it would have, whatever was written after it", () => {
+    path = [far("q"), ended("Done."), far("q2")];
+    expect(takeUp()).toEqual(["Done."]);
+    expect(out[0]).toEqual({ conversation: "talk", purpose: "reply", bot: "bot", person: "ana", answering: KEY, text: "Done.", from: { thread: "main", message: "Done." } });
+  });
+
+  it("goes only when nothing of the bot's went since, a word on the work included", () => {
+    path = [far("q"), ended("Done.")];
+    since = [50];
+    expect(takeUp()).toEqual([]);
+    since = [49];
+    expect(takeUp()).toEqual(["Done."]);
+  });
+
+  it("is of the last turn that ended, well, and asked for there", () => {
+    for (const lines of [[], [far("q")], [far("q"), line("half", { turnId: "t" })], [far("q"), ended("No.", { turnSucceeded: false })], [far("q"), ended("Old."), far("q2"), ended("No.", { turnId: "u", turnSucceeded: false })], [far("q"), web("w"), ended("Here.")]]) {
+      path = lines;
+      expect(takeUp(), lines.map(({ id }) => id).join()).toEqual([]);
+    }
   });
 });
 

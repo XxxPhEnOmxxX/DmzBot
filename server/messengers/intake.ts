@@ -131,9 +131,14 @@ export function createIntake(deps: IntakeDeps) {
     });
   }
 
-  const forget = (rows: readonly Row[]) => {
+  /** `along`: what is done with them, kept together with their being over. The server may stop between any two writes, and
+   * a message whose answer from the server itself was lost would never come again. */
+  const forget = (rows: readonly Row[], along?: () => void) => {
     const clear = db.prepare("UPDATE inbox SET sealed = NULL, batch = NULL WHERE number = ?");
-    transaction(() => { for (const { number } of rows) clear.run(number); });
+    transaction(() => {
+      for (const { number } of rows) clear.run(number);
+      along?.();
+    });
   };
 
   /** A change of a message that still waits goes into it; of one already delivered, it stands on its own. */
@@ -201,9 +206,10 @@ export function createIntake(deps: IntakeDeps) {
     const { news, receivedAt } = first, wish = news.is === "message" ? wishOf({ ...news, text }) : null, { asked, admin } = blocks.standing(channel, contact);
     if (wish === null || (wish === "return" && asked === null)) return false;
     if (wish === "return") {
-      blocks.unblock(channel, contact, "asked");
-      forget(rows);
-      if (!admin) notice(conversation, "returned");
+      forget(rows, () => {
+        blocks.unblock(channel, contact, "asked");
+        if (!admin) notice(conversation, "returned");
+      });
       return true;
     }
     const person = who.linkedTo(channel, news.from), meant = person === null || admin ? null : deps.meant?.(conversation, owner, person, text!) ?? null;
@@ -215,8 +221,7 @@ export function createIntake(deps: IntakeDeps) {
     const told = asked !== null && asked !== receivedAt && db.prepare("SELECT 1 FROM inbox WHERE conversation = ? AND received_at > ? AND number < ?").get(conversation, asked, first.number) === undefined;
     blocks.block(channel, contact, "asked", null, receivedAt);
     if (!admin) await deps.ended(channel, contact);
-    forget(rows);
-    if (!admin && !told) notice(conversation, "stopped");
+    forget(rows, () => { if (!admin && !told) notice(conversation, "stopped"); });
     return true;
   }
 
@@ -239,9 +244,10 @@ export function createIntake(deps: IntakeDeps) {
       const found = brought(channel, news.from, { text: entry.text, startToken: news.startToken });
       // Someone already linked has no code to send here: six digits are what they meant to say.
       if (found === null || (found.is === "limit" && who.linkedTo(channel, news.from) !== null)) { left.push(entry); continue; }
-      forget(entry.rows);
-      if (found.is === "invited") db.prepare("UPDATE contacts SET refused_at = ? WHERE id = ?").run(Date.now(), contact);
-      notice(conversation, found.is);
+      forget(entry.rows, () => {
+        if (found.is === "invited") db.prepare("UPDATE contacts SET refused_at = ? WHERE id = ?").run(Date.now(), contact);
+        notice(conversation, found.is);
+      });
     }
     const rows = entries.flatMap((entry) => entry.rows);
     const taken = entries.flatMap(({ first, gone }) => (gone && first.news.is === "message" ? first.ref : []));
@@ -261,13 +267,11 @@ export function createIntake(deps: IntakeDeps) {
     const attend: Attend = waits ? { refuse: "strangers" } : attends({ channel, owner: place.owner as string | null }, person, left.map(({ text }) => text ?? "").join("\n"));
     if ("refuse" in attend) {
       if (left.length) deps.unwanted?.(conversation, left.map(({ first }) => first.ref));
-      forget(rows);
-      if (left.length) refuse(conversation, contact, waits ? "invited" : "refused");
-      return;
+      return forget(rows, () => { if (left.length) refuse(conversation, contact, waits ? "invited" : "refused"); });
     }
     const read = left.filter(({ first: { news }, text }) => !(news.is === "message" && news.unsupported !== undefined && !text && !news.media?.length && news.choice === undefined));
     if (read.length < left.length) {
-      notice(conversation, "unsupported");
+      forget(left.filter((entry) => !read.includes(entry)).flatMap((entry) => entry.rows), () => { notice(conversation, "unsupported"); });
       left.splice(0, left.length, ...read);
       if (!left.length && !changes.length) {
         lately.set(conversation, [...lately.get(conversation) ?? [], Date.now()]);

@@ -48,6 +48,10 @@ export function createEscalation(host: EscalateHost) {
     const one = kind === "depends" && to === child ? demands.get(from) : undefined;
     return one && !one.raised && (troubleOf(one) !== null || (one.status === "waiting" && one.reason === "depends")) ? [one] : [];
   });
+  /** Those whose words are in this one: what went up and came back, or, in what went up, what was said to be missing. */
+  const quotedIn = ({ id, raised, need }: Demand): Demand[] => (raised
+    ? need === "" ? [] : demands.linksOf(id).flatMap(({ kind, from, to }) => { const one = kind === "depends" && to === id ? demands.get(from) : undefined; return one && !one.raised ? [one] : []; })
+    : childrenOf(id).filter(({ status }) => isClosed(status) && status !== "cancelled"));
   const openChild = (id: string): Demand | undefined => childrenOf(id).find(({ status }) => !isClosed(status));
   /** The person who may say yes is still asked for it, whatever becomes of the other. */
   const stallWith = (demand: Demand): void => { if (isFollowed(demand.status) && demand.status !== "authorization") host.stall(demand); };
@@ -89,6 +93,7 @@ export function createEscalation(host: EscalateHost) {
   return {
     escalate,
     childrenOf,
+    quotedIn,
     /** Its bot or its conversation was deleted, and with it what was waited for there. */
     forgotten(): void {
       for (const one of demands.list({ open: true })) if (one.raised && waitingFor(one.id).length === 0) host.cancel(one);
