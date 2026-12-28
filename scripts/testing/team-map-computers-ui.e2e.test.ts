@@ -125,7 +125,8 @@ type Receipts = { calls: Array<{ method: string; path: string }>; shots: Record<
     await find("Theo");
     await expect.poll(async () => Boolean(await screenOf(fixture.botIds[1]!)), { timeout: 10_000 }).toBe(true);
     await evaluate(`document.querySelector('[data-computer-node="${fixture.botIds[1]}"]').click(); true`);
-    await expect.poll(snapshot, { timeout: 10_000 }).toContain("Theo's screen");
+    // Its panel is code the page fetches at the first opening, and Vite compiles it then.
+    await expect.poll(snapshot, { timeout: 60_000 }).toContain("Theo's screen");
     expect(await evaluate("Boolean(document.querySelector('[data-studio-canvas]'))")).toBe(true);
     Object.assign(evidence, { receipts: await receipts(), screens: await screens() });
   } finally {
