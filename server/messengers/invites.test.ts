@@ -64,6 +64,12 @@ describe("a contact linked by hand", () => {
     expect(people.bindByHand).toHaveBeenCalledWith("p_admin", "a", LIA, "p_lia");
   });
 
+  it("is still known as someone the service did not say who is", () => {
+    const { invites, people, wrote } = fixture(), who: Sender = { id: "day/1", passing: true, phone: "+5511987654321" };
+    invites.bindByHand("p_admin", wrote("a", who), "p_lia");
+    expect(people.bindByHand).toHaveBeenCalledWith("p_admin", "a", who, "p_lia");
+  });
+
   it("is refused when it is not there or does not open", () => {
     const { invites, people, wrote, store } = fixture(), contact = wrote("a", LIA);
     expect(() => invites.bindByHand("p_admin", "nobody", "p_lia")).toThrow(expect.objectContaining({ code: "missing" }));
