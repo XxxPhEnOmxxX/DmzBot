@@ -18,7 +18,7 @@ afterEach(() => { for (const one of open.splice(0)) one.close(); removeTempDir(d
 function server(isBusy: (threadId: string) => boolean = () => false) {
   const held = new Map<string, (result: HostTurnResult) => void>(), runs: HandoffView[] = [], told: string[] = [];
   const host: CoordinatorHost = {
-    validate: () => undefined, busy: (threadId: string) => isBusy(threadId), park: () => {}, report: () => {}, changed: () => {}, levelOf: () => ({ level: "ask" }), leadOf: () => false,
+    validate: () => undefined, busy: ({ threadId }) => isBusy(threadId), park: () => {}, report: () => {}, changed: () => {}, levelOf: () => ({ level: "ask" }), leadOf: () => false,
     names: (node, parent) => ({ requester: parent?.botId ?? "Marina", assignee: node.botId, person: "Marina" }),
     run: (node, _resumed, signal, { text }) => {
       runs.push(node); told.push(text);
