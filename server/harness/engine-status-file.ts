@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 
 import { writeFileAtomicIfChanged } from "../atomic.ts";
 import type { InstanceId, ProviderSnapshot } from "../contracts.ts";
+import { withWritePurpose } from "../request-context.ts";
 import { ENGINE_CLI_REASON_CODES, type EngineCliReason } from "../../shared/engine-cli-reason.ts";
 
 export interface EngineStatusRow {
@@ -110,7 +111,7 @@ export function engineStatusFile(file: string) {
     if (body === undefined || body === saved) return;
     try {
       mkdirSync(dirname(file), { recursive: true });
-      writeFileAtomicIfChanged(file, body, { mode: 0o600, durable: false });
+      withWritePurpose("engine-status", () => { writeFileAtomicIfChanged(file, body, { mode: 0o600, durable: false }); });
       saved = body;
     } catch {
     }

@@ -660,13 +660,13 @@ describe("what the responsible may give", () => {
 describe("a turn the server woke a bot for (ADR 0036)", () => {
   /** Ana's demand `d1`: what `cards` names would have opened a card with her there. */
   function woken(over: { cards?: string[]; person?: string | null; stands?: () => boolean; ids?: string[]; automation?: string } = {}, at?: number) {
-    const f = setup({}, at), held: unknown[] = [], alone: string[] = [];
+    const peers: string[] = [], f = setup({ peerRefused: (person, news) => { peers.push(`${person} ${news.peer} ${news.reason}`); } }, at), held: unknown[] = [], alone: string[] = [];
     for (const generation of ["w1", "w2", "w3"]) f.turns.set(generation, over.automation ? { automation: over.automation } : { askers: [ANA] });
     f.mandates.registerDemandSource((turn) => (turn.generation.startsWith("w") ? {
       ids: over.ids ?? ["d1"], person: over.person === undefined ? ANA : over.person, stands: over.stands ?? (() => true), opensCard: ({ tool }) => (over.cards ?? ["send_mail"]).includes(tool),
       held: (ids, person, tool) => { held.push([ids, person, tool]); }, needsPerson: () => {}, alone: () => { alone.push(turn.generation); }, closed: (id) => id === "gone",
     } : undefined));
-    return { ...f, held, alone };
+    return { ...f, held, alone, peers };
   }
   const wake = (generation: string, more: Partial<ActionAsk> = {}) => action("send-pay", { generation, args: { to: "x@example.com", body: "the secret plan" }, ...more });
 
@@ -676,6 +676,13 @@ describe("a turn the server woke a bot for (ADR 0036)", () => {
     expect(mandates.ask(wake("w1", { cls: "write", tool: "save" }))).toEqual({ kind: "allow" });
     expect(mandates.nativeFree(turn("w1")), "its engine runs at the bot's level").toBeNull();
     expect(held).toEqual([]);
+  });
+
+  it("tells whoever answers for its automation that it could not ask another agent once per demand, and not at each wake", () => {
+    const over = { automation: "r1", ids: ["d1"] }, { mandates, peers } = woken(over);
+    const refuse = (generation: string, ids: string[]) => { over.ids = ids; mandates.peerRefused(turn(generation), { id: "stock", name: "Stock" }, false); return peers.splice(0).length; };
+    expect([refuse("w1", ["d1"]), refuse("w2", ["d1"]), refuse("w3", ["d1", "d2"])]).toEqual([1, 0, 1]);
+    expect([refuse("w1", []), refuse("w2", [])], "none left: once for the automation").toEqual([1, 0]);
   });
 
   it("does nothing a mandate would have to free where no person is behind it, and says so each time", () => {
