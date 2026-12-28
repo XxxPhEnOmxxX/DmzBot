@@ -188,6 +188,7 @@ O e2e achou um defeito que as unidades não viam: a extra que passava o assunto 
 
 - P10: Ruling (Chefe, 2026-12-28): orientar a outra sessão segue o mandato. `line_act` é da classe “write”; sem mandato de gravar, o texto não fala dela e a chamada é recusada. Se errado: canal sem esse mandato não consegue avisar a sessão que trabalha.
 - Ligado em 2026-12-28, com e2e dos dois lados em `event-channel-cycle.e2e.test.ts`: sem mandato, sem texto e recusa; com mandato, a orientação chega uma vez à sessão que trabalha. `mandates.mayAlone` responde sem registrar nada, e o portão segue decidindo cada chamada.
+- **Defeito corrigido em 2026-12-28 (só com `singleLine` ligada):** um aviso sem vaga volta à fila guardando a conversa e tenta de novo em 30 s. Nesse meio-tempo, o fim das demandas (P5) encerrava a sessão, e o aviso depois rodava numa conversa já encerrada, fora da linha. Agora `workDone` em `server/host/event-channel-wake.ts` não encerra a conversa que uma execução ainda vai usar. Se essa execução for cancelada antes de começar, a sessão fica aberta até o próximo aviso.
 - Ordem combinada: P8 na `main`, P10, entrega, P11.
 
 ### Caminhos de um turno de linha até instruções ou memória comum

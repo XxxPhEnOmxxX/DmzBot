@@ -153,7 +153,7 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
     routes: createEventChannelRoutes({ channels, query: polls.query, ready, leftOut, ingress, toolTaken, wake: { applied, turnedOn: wake.turnedOn }, remove, names, views }),
     /** Whether this conversation only answers beside one that works: its turns take none of the bot's places. */
     answers: (threadId: string): boolean => !closed && threads.answers(threadId),
-    workDone: (threadId: string, outcome: "done" | "cancelled"): void => { if (!closed) threads.workDone(threadId, outcome); },
+    workDone: (threadId: string, outcome: "done" | "cancelled"): void => { if (!closed) wake.workDone(threadId, outcome); },
     /** Someone cancelled the work of this conversation. */
     cancel(threadId: string): void { if (!closed) threads.cancel(threadId); },
     /** Whoever took this conversation over gave it back, and nothing works in it: one of a single notice is over. */
