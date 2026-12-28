@@ -1452,6 +1452,7 @@
   "approval.tool.appSettings": "change an app setting",
   "approval.tool.eventFlow": "change an incoming channel",
   "approval.tool.lineAct": "act on another line of work",
+  "approval.tool.messenger": "transfer a contact's conversation or stop messages to them",
   "approval.tool.workflowEdit": "change a Skill Burger",
   "approval.tool.memoryUpdate": "change its memory",
   "approval.tool.memoryLog": "add to its memory log",
