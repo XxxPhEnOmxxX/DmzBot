@@ -1,6 +1,6 @@
 # Spec — Canais C6: WhatsApp pela API oficial (2026-12-27-98)
 
-**Proposta em 2026-12-28 e corrigida no mesmo dia, depois da revisão do Chefe; espera a aprovação dele, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), e as respostas do usuário a U1, U2 e U3.** [Plano](../plans/2026-12-27-canal-do-whatsapp-api-oficial.md), proposto junto.
+**Aprovada pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), depois de duas correções. Pendentes do usuário: U1, U2, U3 e U4.** [Plano](../plans/2026-12-27-canal-do-whatsapp-api-oficial.md), aprovado junto.
 
 Mudança [2026-12-27-98](../../../changes/registro/2026-12-27-98.md). ADRs: [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) (canais e saída única), [0021](../../../architecture/decisions/0021-mandato-das-automacoes.md) e [0022](../../../architecture/decisions/0022-conteudo-de-fora.md), sem mudança: nenhuma é contrariada, e por isso não há ADR nova. Base: as specs da [84](2026-12-27-nucleo-do-modulo-de-canais.md) (contrato), da [94](2026-12-27-canal-do-telegram.md), da [95](2026-12-27-canal-do-whatsapp-por-qr-code.md) e da [97](2026-12-27-bot-que-escreve-primeiro.md) (quem pode iniciar, registro e limites). Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I).
 
@@ -24,6 +24,13 @@ O grilling não respondeu a estas, e nenhuma é escolha técnica.
 | U1 | Os seus bots cabem na regra de IA da Meta? Desde 15/01/2026, “provedores de IA” só podem oferecer assistente de uso geral pelo WhatsApp oficial onde a lei obriga a Meta a aceitar. O Brasil é um desses lugares, e lá a Meta cobra desses provedores cada resposta desde 11/03/2026. A avaliação é sua (Q30). | **Usar este modo nos bots da organização, cada um com uma função definida, e não ligar nele “o bot pessoal de quem escreve”**, que é o que mais parece assistente de uso geral. O produto avisa no momento de ligar, sem impedir. Se houver dúvida, perguntar à Meta antes de conectar um número de trabalho. | O código pode ser feito e provado contra um serviço falso. Nenhum número real é conectado. |
 | U2 | A prova final usa um número real na Meta? É serviço real e precisa de conta de desenvolvedor, aplicativo e número seus. | **Sim, no fim, com você presente**, com o número de teste que a Meta oferece ou um número novo. Chaves e PIN digitados por você na web. Precisa de endereço HTTPS público, que a VM de desenvolvimento não deve ter para contato de fora: a prova é só com o seu próprio celular. | A conexão fica pronta e fora do registro de canais. |
 | U3 | Uma resposta que perdeu a janela espera guardada até a pessoa escrever. Por quanto tempo, antes de ser apagada da fila? É exclusão de dados. | **7 dias.** Depois sai da fila e aparece como não entregue. O texto continua na conversa da web, para quem pode vê-la. | 24 horas, o prazo que a fila já tem hoje. |
+
+**U4 — No modo oficial, o bot pode iniciar conversa com um telefone que nunca escreveu?** Só por modelo aprovado, com o contato marcado como provisório e sem poder ser vinculado a uma pessoa.
+
+- **Por que é sua.** Muda uma regra da 97 (“não achou: nada sai”) e alcança gente de fora sem saber se alguém tem aquele telefone.
+- **O que achei na Cloud API, em 2026-12-28.** Nenhuma consulta por telefone. A resposta ao envio traz só o telefone (F5), e o caderno de contatos só se consulta pelo identificador (F4). Que a consulta não exista em lugar nenhum fica **não conferido** (N2).
+- **Recomendação: sim,** só com modelo aprovado, dentro dos limites e do registro da 97, e só a quem a organização já tem como **contato cadastrado por quem administra** o canal. Esse cadastro ainda não existe e entraria junto, um contato por vez, sem importar lista.
+- **O que vale até a resposta.** `find` devolve nulo, e o modo oficial **não escreve primeiro a ninguém novo**. Continua podendo escrever, com modelo, a quem já escreveu ao canal. O que a U4 pede fica num passo próprio do plano (P17), que só existe com o sim.
 
 **Não são perguntas novas:** a cifra do disco do servidor que recebe canal de verdade (U3 da 94) vale aqui também; a linha “responda PARAR” na primeira mensagem (U6 da 97) continua valendo, e a seção 6 diz como ela cabe num modelo.
 
@@ -67,7 +74,7 @@ O grilling não respondeu a estas, e nenhuma é escolha técnica.
 
 **Três exemplos, de processos diferentes.**
 
-- *Manutenção predial.* O bot da equipe avisa Lia, que concordou em receber: “Olá, Lia. A visita técnica do seu prédio foi marcada para 12/01, às 9h. Para não receber mais mensagens, responda PARAR.” É um modelo com dois campos. Lia responde “pode ser à tarde?”, a janela abre, e a conversa segue em texto livre.
+- *Manutenção predial.* O bot da equipe avisa Lia, que escreveu ao canal no mês passado e concordou em receber: “Olá, Lia. A visita técnica do seu prédio foi marcada para 12/01, às 9h. Para não receber mais mensagens, responda PARAR.” É um modelo com dois campos. Lia responde “pode ser à tarde?”, a janela abre, e a conversa segue em texto livre.
 - *Aprovação interna.* Um bot precisa do sim de Rui para fechar o relatório do mês. Rui falou com ele há três dias, então a janela fechou. Ele recebe “Há uma pendência esperando por você. Responda a esta mensagem para ver.” Responde “ok”, e a pergunta chega com três botões.
 - *Inscrição em curso.* Uma pessoa nova escreve ao número da escola e manda a foto do documento e uma nota de voz. O servidor estava reiniciando. A Meta tenta de novo, e o bot atende tudo num turno só, na ordem, sem repetir nada.
 
@@ -93,7 +100,7 @@ O grilling não respondeu a estas, e nenhuma é escolha técnica.
 | pendência fora da janela | relatório de custo; limite de gasto não é proposto |
 | resultado que chega depois do envio | indicador de “entregue” e “lida” na tela |
 
-**Travas.** Nada liga antes de: 84 fechada; P7 da 97 na `main`, para os inícios; T19 e T20 da [87](../../../changes/registro/2026-12-27-87.md), para a tela; disco conferido (U3 da 94); U1 e U2. Nenhum pacote novo: a API é HTTPS com JSON, e o servidor já tem o cliente seguro.
+**Travas.** Nada liga antes de: 84 fechada; P7 da 97 na `main`, para os inícios; T19 e T20 da [87](../../../changes/registro/2026-12-27-87.md), para a tela; disco conferido (U3 da 94); U1 e U2. A U4 só trava o P17. Nenhum pacote novo: a API é HTTPS com JSON, e o servidor já tem o cliente seguro.
 
 ## O que a API oferece
 
@@ -127,7 +134,7 @@ Nenhum passo de código depende destes pontos sem dizer o que faz se forem falso
 | Nº | Ponto | O que o código faz, e o que muda se for falso |
 | --- | --- | --- |
 | N1 | formato de `wa.me/<número>?text=`: a página de ajuda abriu sem o texto | o link é conveniência. Falso: a conexão devolve `link` nulo, e a pessoa digita o código |
-| N2 | não há consulta que diga o identificador, ou a existência, de um telefone. Não achei nenhuma: a resposta ao envio traz só o telefone (F5), e o caderno de contatos só se consulta pelo identificador (F4) | seção 7. Se houver, `find` passa a existir e A11 sai |
+| N2 | não há consulta que diga o identificador, ou a existência, de um telefone. Não achei nenhuma: a resposta ao envio traz só o telefone (F5), e o caderno de contatos só se consulta pelo identificador (F4) | `find` devolve nulo, e nada sai a telefone novo. Se houver consulta, `find` passa a usá-la, e a U4 perde o motivo |
 | N3 | se uma reação abre a janela | o código supõe que **não** abre. Falso: só se perde uma chance de texto livre |
 | N4 | tamanho máximo do dado opaco | vão 40 caracteres. Recusado: os envios saem sem ele, e resposta perdida vira `unknown` |
 | N5 | CSV e Markdown como documento: não estão entre os tipos garantidos | vão como texto simples. Recusado: a pessoa recebe o aviso de arquivo não enviado, que já existe |
@@ -193,7 +200,7 @@ Todos neutros: nenhum cita o serviço, e o canal simulado cumpre cada um.
 | A8 | `limited` ganha `why?: "payment"` | o aviso ao administrador diz o que resolver |
 | A9 | `MessengerAbilities` ganha `service?`, `choiceChars?` | alcance de “parar” (O9) e pergunta que não cabe em botão |
 | A10 | `Outgoing.openChoices?` | o rótulo do botão que abre a lista, no idioma da pessoa: a conexão não conhece idioma |
-| A11 | `MessengerConnection.byPhone?(phone)`: o endereço de um telefone, `{ id, conversation }`, **sem dizer se alguém o tem**. O contato que nasce dele é provisório até o primeiro `renamed` | a API não oferece a consulta que `find` promete (seção 7) |
+| A11, **só com o sim à U4** | `MessengerConnection.byPhone?(phone)`: o endereço de um telefone, `{ id, conversation }`, **sem dizer se alguém o tem**. O contato que nasce dele é provisório até o primeiro `renamed` | a API não oferece a consulta que `find` promete (seção 7) |
 
 ### 4. A porta de entrada
 
@@ -276,7 +283,9 @@ Cada etapa, repetida, não muda nada. Morte no meio: sem o 200, a Meta repete a 
 
 **Primeira mensagem a alguém.** A linha “responda PARAR” e a apresentação não cabem num modelo, que é fixo. Por isso só serve ao primeiro contato o modelo cujo próprio texto traz a palavra de saída, em português ou inglês. A tela diz isso ao lado de cada um e mostra um texto pronto para copiar ao WhatsApp Manager.
 
-**Consentimento.** Escrever a contato novo por este canal exige que quem manda declare que a pessoa **concordou em receber mensagens da empresa**. “Me deu o contato” não basta à regra da Meta. Na automação, a declaração fica na autorização dada na web. É declaração: o código não confere se é verdade, e ela fica na auditoria.
+**Contato novo neste canal só existe com a U4.** Até lá, as regras de texto igual e de primeira mensagem ficam prontas no núcleo, provadas no canal simulado, e não têm quando agir aqui.
+
+**Consentimento.** Iniciar conversa por este canal exige que quem manda declare que a pessoa **concordou em receber mensagens da empresa**. “Me deu o contato” não basta à regra da Meta. Na automação, a declaração fica na autorização dada na web. É declaração: o código não confere se é verdade, e ela fica na auditoria.
 
 **Pendência (I9).** Quando algo precisa sair e a janela fechou, e não é início com modelo:
 
@@ -289,19 +298,18 @@ Vale para a pessoa vinculada e para o contato que esperava resposta. A pendênci
 
 ### 7. Iniciar com quem só se conhece pelo telefone
 
-O contrato diz que `find` devolve nulo quando ninguém tem aquele telefone, e que só existe onde o serviço conta. **A Cloud API não conta** (N2). Restam dois caminhos:
+**Até a resposta à U4, não inicia.** A Cloud API não conta quem tem um telefone (N2). `find` devolve nulo sem perguntar nada, e vale a 97 como está: não achou, nada sai, e quem pediu fica sabendo. Quem já escreveu ao canal é escolhido pela conversa que tem com ele, e recebe modelo.
 
-| Caminho | Efeito |
-| --- | --- |
-| `find` ausente ou sempre nulo | pelo passo 2 da seção 3 da 97, “não achou: nada sai”. O modo oficial nunca escreveria primeiro a ninguém novo, o que a Q29 pede dele |
-| **`byPhone` (A11), escolhido** | o endereço é o próprio telefone, sem afirmar que alguém o tem |
+**Com o sim (P17):**
 
-`find` continua como está, e esta conexão não o oferece. **Emenda ao passo 2 da seção 3 da 97:** onde a conexão não consulta e oferece `byPhone`, o servidor não pergunta nada e escreve ao telefone; se ninguém o tem, a falha chega depois do aceite, e quem pediu é avisado. Conta igual no limite do dia. Ninguém varre números em silêncio: cada tentativa é uma mensagem, com sim e registro.
+1. Quem administra o canal cadastra o contato na web, com nome e telefone, um por vez. Sem importação e sem bot: é configuração (N3).
+2. O início só vai a contato cadastrado ou que já escreveu. Telefone dito na conversa e fora do cadastro continua sem sair.
+3. O servidor procura primeiro quem já tem aquele telefone no canal. Achou: usa esse contato, com o dono, os limites e os bloqueios dele. Não achou: o contato é **provisório**, marcado no banco, e não pode ser vinculado a uma pessoa. “Parar” é conferido pelo telefone.
+4. O modelo vai ao telefone (A11) e conta nos limites e no registro da 97. Se ninguém o tem, a falha chega depois do aceite.
+5. O primeiro aviso de envio, ou a resposta da pessoa, traz o identificador (F6). A conexão manda `renamed`, e a marca some.
+6. O telefone é comparado pelo número que a Meta devolve na resposta ao envio, porque ela pode mudar o prefixo de números do Brasil e do México (F5, F23).
 
-1. O servidor procura primeiro, entre os contatos do canal, quem já tem aquele telefone. Achou: usa esse contato, com o dono, os limites e os bloqueios dele.
-2. Não achou: nasce um contato **provisório**, marcado no banco. Ele não pode ser vinculado a uma pessoa, e a marca de “parar” é conferida pelo telefone.
-3. O modelo vai para o telefone. O primeiro aviso de envio, ou a resposta da pessoa, traz o identificador (F6), a conexão manda `renamed` e a marca some.
-4. O telefone é comparado pelo número que a Meta devolve na resposta ao envio, porque ela pode mudar o prefixo de números do Brasil e do México (F5, F23).
+Só então o passo 2 da seção 3 da 97 é emendado, para esta conexão.
 
 **Limite de “parar” entre os dois modos (O9).** A marca é achada pelo telefone. Quem esconde o telefone por nome de usuário e pediu para parar no modo por QR Code não é reconhecido no oficial. Pede de novo, e vale ali.
 
@@ -402,7 +410,8 @@ O nó mostra só o que o modo faz (Q29): não há grupo, menção nem enquete. O
 | relógio nos limites da janela, mensagem atrasada dois dias, erro `131047` inesperado | nunca sai texto livre fora dela |
 | pendência: uma só, conteúdo depois do “ok”, prazo vencido, “parar” no meio | seção 6 |
 | modelo com texto trocado, pausado, sem palavra de saída | não sai |
-| telefone → identificador; troca de número; junção de dois contatos | uma conversa, bloqueios mantidos, vínculo só com sim |
+| início para telefone que nunca escreveu | `find` nulo, nada sai, e quem pediu fica sabendo |
+| troca de número; junção de dois contatos | uma conversa, bloqueios mantidos, vínculo só com sim |
 | “parar” num modo e início no outro, com e sem telefone | O9 e o limite dito |
 | cada linha da tabela de erros, na resposta e no aviso posterior | resultado escrito |
 | número apontado a outro sistema | `in-use`, nada mudado |
@@ -416,7 +425,7 @@ O nó mostra só o que o modo faz (Q29): não há grupo, menção nem enquete. O
 
 **Prova real (U2), com o usuário presente:** verificação do endereço, texto, foto, documento, CSV, voz nos dois sentidos, nota encaminhada, botões e lista, reação seguida de resposta depois de 24 horas, modelo com campos, pendência, token trocado e servidor parado por uma hora. Entram também N1 a N7 (“Não conferido”). O que divergir corrige primeiro o serviço falso.
 
-**Migração:** só tabelas novas nos dois bancos, sem converter dado: não há instalação em produção. **Desfazer:** tirar a conexão do registro; o cadastro fica, sem conectar. **Documentos:** charter de Integrações, tabela da 84, E8 e passo 2 da seção 3 da 97 e o guia de instalação (endereço público).
+**Migração:** só tabelas novas nos dois bancos, sem converter dado: não há instalação em produção. **Desfazer:** tirar a conexão do registro; o cadastro fica, sem conectar. **Documentos:** charter de Integrações, tabela da 84, E8 da 97 e o guia de instalação (endereço público).
 
 ## Escolhas técnicas
 
@@ -428,7 +437,7 @@ O nó mostra só o que o modo faz (Q29): não há grupo, menção nem enquete. O
 | endereço por canal, posto pela própria conexão | dois números no mesmo aplicativo não se misturam, e a pessoa cola um endereço só |
 | ler modelos em vez de receber avisos deles | esses avisos vão só ao endereço do aplicativo, que pode ser o de outro canal |
 | espaço de identidade pela conta | a API não confirma o portfólio nas chamadas que usamos; separar a mais é seguro |
-| `renamed` único para telefone e troca de número | uma regra de junção, provada uma vez |
+| `renamed` como regra de junção | provada uma vez, serve à troca de número e, com a U4, ao telefone que ganha identificador |
 | versão da API fixa no código (`v27.0`, a mais nova listada em F24) | mudança da Meta não muda o servidor sozinha; trocar é um PR com a bateria |
 | esperar `delivered` por 5 s | respostas longas chegam na ordem, com atraso máximo conhecido |
 
