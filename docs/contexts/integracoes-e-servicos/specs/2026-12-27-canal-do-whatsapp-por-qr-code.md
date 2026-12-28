@@ -235,7 +235,7 @@ A conexão se apresenta como “DmzBot” na lista de aparelhos, para que o dono
 | depois da confirmação, antes de `receive` | está no diário |
 | depois de `receive`, antes de sair do diário | é oferecida de novo e descartada pelo id, como na 84 |
 
-O ponto de encaixe existe na biblioteca: a opção `makeSignalRepository`, documentada para trocar a parte que abre as mensagens. A conexão embrulha a original e inclui a gravação do diário na transação dela. Que transações aninhadas gravam juntas, e que nada é confirmado antes, foi lido no código, não na documentação. Por isso **a primeira tarefa do plano é a prova**: matar o processo em cada uma das quatro linhas da tabela. Se o encaixe não sustentar, a spec volta ao Chefe antes de qualquer outra tarefa.
+O ponto de encaixe existe na biblioteca: a opção `makeSignalRepository`, documentada para trocar a parte que abre as mensagens. A conexão embrulha a original e põe a entrada do diário **dentro** da transação em que ela abre a mensagem; por fora não serve, porque a biblioteca solta a trava da sessão antes de a transação de fora gravar. **A prova veio primeiro**, e sustentou: em 2026-12-28 o processo foi morto 20 vezes em cada uma das quatro linhas da tabela, sem perder nem repetir mensagem, e nada foi confirmado antes de gravado. O encaixe usa um detalhe não documentado da biblioteca; se ele mudar, a linha se encerra sem confirmar. Cada atualização passa por essa prova.
 
 **Como fica atômico com a biblioteca em linha própria.** A linha não tem o banco; o servidor tem.
 
