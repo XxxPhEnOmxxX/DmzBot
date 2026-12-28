@@ -156,14 +156,17 @@ it("gives the research tools only with both switches on, and tells the bot and t
   expect(seen["on, on"]!.bytes).toBeGreaterThan(seen["on, off"]!.bytes);
 }, { ownKey: true }), 120_000);
 
-it("stops spending at once when xResearch goes off, and only in a new conversation when toolsOff does", async () => withFixture(async (f) => {
+it("stops spending at the next message of an open conversation, whichever switch goes off", async () => withFixture(async (f) => {
   const paid = () => f.seen.filter((one: Seen) => one.path.startsWith("/call/")).length;
   const bot = await f.newBot("Open conversation");
   await f.turn(bot, [SEARCH]);
   expect(paid()).toBe(1);
   await f.api("/api/bots/" + bot.id, { toolsOff: ["research"] }, "PATCH");
-  expect((await f.turn(bot, [SEARCH])).tools).toContain("x_search");
-  expect(paid(), "the open conversation keeps what it started with").toBe(2);
+  expect((await f.turn(bot, [])).tools).not.toContain("x_search");
+  expect(paid()).toBe(1);
+  await f.api("/api/bots/" + bot.id, { toolsOff: [] }, "PATCH");
+  expect((await f.turn(bot, [SEARCH])).tools, "and is back the same way").toContain("x_search");
+  expect(paid()).toBe(2);
   await f.api("/api/bots/" + bot.id, { xResearch: false }, "PATCH");
   expect((await f.turn(bot, [])).tools).not.toContain("x_search");
   expect(paid()).toBe(2);
