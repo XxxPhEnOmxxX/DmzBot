@@ -8,6 +8,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md
 | P2 | feito nesta branch |
 | P3 | feito nesta branch, sem ligação ao produto |
 | P4 | feito, sem quem o use ainda |
+| P12 | feito na conexão, contra o Telegram falso; a prova com o núcleo espera o P7 |
 | P8, P9 e P11 | esperam U1 |
 
 ## Resultado do P1
@@ -59,3 +60,18 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md
 - A conexão do Telegram declarava grupos desde o P6 da 94. Ligada assim, quem administra canais poderia dar a permissão antes de existir a regra do que um turno de grupo alcança. Agora ela declara “none”, e só os testes ligam grupos (`createTelegram({ groups: true })`). **O P6 desta mudança decide quando o produto passa a declarar.**
 - Prova em servidor real, com o Telegram falso, a conexão declarando grupos e a permissão dada (`server/messenger-telegram-groups.e2e.test.ts`): entrada do bot, menção, comando, resposta ao bot, foto, edição e toque em botão num grupo sem decisão não abrem turno, não gravam nada na fila e não baixam o arquivo. Fica uma linha do grupo em `conversations`, selada, como no P1.
 - O que se guarda é selado, então procurar a palavra em bruto não bastava: um mutante que guardava as mensagens só foi pego depois que o teste passou a contar as linhas da fila.
+
+## P12 — Telegram (2026-12-28)
+
+- Provas: a bateria comum roda agora os seis testes de grupo contra o Telegram falso. Treze proteções retiradas uma a uma: os testes pegaram doze, e a que sobrou (sair de uma conversa direta) ganhou conferência.
+- **Prova devida (Chefe, 2026-12-28):** `moved`, `left` e `leave` no servidor, com o núcleo. Paga-se no P7; os três exemplos de ponta a ponta, no P14.
+- Ruling: uma entrada dá duas notícias, `joined` e `group`. As duas são gravadas antes de confirmar a leitura; caindo no meio, as duas voltam com o mesmo id, e o núcleo reconhece a repetida.
+- Ruling: grupo que mudou de id, visto no erro de envio, não é seguido pela conexão. Ela avisa o núcleo e devolve `later`, porque é o núcleo que decide se o id novo é o mesmo grupo. Custo: até o P7, a resposta a um grupo assim espera e vence. Nada chega a isso antes do P5.
+- Ruling: os dois avisos da troca saem iguais e com o mesmo id, seja qual for o lado de onde vieram.
+- Ruling: `quoted` só em grupo. Em conversa direta a citação não teria uso, e seria texto guardado a mais.
+- Ruling: em tópico de fórum, mensagem que não responde a ninguém chega como resposta ao começo do tópico. A conexão não a conta como resposta.
+- Ruling: mais de vinte mensagens por minuto num grupo voltam como `later` com `paced`, sem chamar o Telegram e sem ocupar lugar. A contagem é da conexão: ao reiniciar, recomeça, e aí quem segura é o 429.
+- Ruling: 403 e “chat not found” ao sair contam como “já não está”.
+- Risco (P14): quando o grupo inteiro só deixa administradores escreverem, o papel do bot continua “membro” e `writes` sai verdadeiro. O envio é recusado como `unsupported`. Conferir na prova real o que o Telegram diz.
+- Risco (P14): o falso não entrega `@bot` solto com o modo de privacidade ligado, porque a lista do Telegram não o cita. Se o real entregar, corrigir o falso; a conexão já reconhece a menção.
+- Para o P14 da 97: 403 e “chat not found” do envio são traduzidos num lugar só, em `send` de `telegram-send.ts`.
