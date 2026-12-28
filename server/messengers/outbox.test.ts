@@ -39,7 +39,7 @@ function fixture({ can = PROFILES.replies as MessengerAbilities, permissions = [
   const connection = { send: async (message: Outgoing) => { sent.push(message); return answers.shift() ?? { is: "sent", id: `s${++ids}` }; } } as unknown as MessengerConnection;
   const messengers = { channel: () => ({ id: "c", on: now.on } as MessengerChannel), linksOf: () => now.links, linkFor: (_channel: string, bot: string) => now.links.find((one) => "bot" in one.to && one.to.bot === bot) ?? null };
   const make = () => {
-    const service = () => ({ space: "one", can }), gate = createGate({ store, blocks: createBlocks(store, () => "org/one"), service, messengers, accountBefore: (_channel, at) => at <= now.changed, personOf: (_channel, _space, ref) => ref === store.refOf("one", "lia") ? "lia" : null });
+    const service = () => ({ space: "one", can }), gate = createGate({ startWaits: () => null, store, blocks: createBlocks(store, () => "org/one"), service, messengers, accountBefore: (_channel, at) => at <= now.changed, personOf: (_channel, _space, ref) => ref === store.refOf("one", "lia") ? "lia" : null });
     const outbox = createOutbox({
       store, gate, service, connectionOf: () => now.up ? connection : null, signatureOf: (channel, bot) => signatureOf({ messengers, nameOf: (one) => `Bot ${one}` }, channel, bot),
       webOf: () => WEB, language: () => "en", log: (line) => { logged.push(line); },

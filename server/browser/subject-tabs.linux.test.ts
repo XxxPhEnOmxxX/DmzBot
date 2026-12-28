@@ -12,6 +12,7 @@ import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { hostTimeout } from "../testing/host-timeout.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { openWorkLines } from "../work-lines/lines.ts";
 import { isOutsideMark } from "../../shared/outside-mark.ts";
 import { CHROME } from "./cdp/testing/real-chrome.ts";
 
@@ -107,6 +108,10 @@ suite("the browser a bot's subjects share, on the real server", () => {
     second = await open("Second");
     await server.restart((folderOf) => {
       dataDir = folderOf;
+      // Opened by a person, they have a line of theirs, which an entry channel's never had.
+      const lines = openWorkLines(dataDir);
+      for (const threadId of [first, second]) lines.forgetThread(threadId);
+      lines.close();
       const file = join(dataDir, "bots.json");
       type Saved = { id: string; tasks: { threadId: string; openedBy?: unknown }[] };
       const saved = JSON.parse(readFileSync(file, "utf8")) as Saved[] | { bots: Saved[] };
