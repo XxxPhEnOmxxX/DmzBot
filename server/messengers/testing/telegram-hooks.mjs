@@ -13,7 +13,7 @@ if (address) {
       const source = String(result.source);
       if (!source.includes(made)) throw new Error("telegram-hooks.mjs no longer knows how the registry is made.");
       return { ...result, source: `import { createTelegram } from "./drivers/telegram.ts";
-${source.replace(made, "createRegistry([simulated, createTelegram({ fetch: testFetch })])")}
+${source.replace(made, "createRegistry([simulated, createTelegram({ fetch: testFetch, groups: process.env.DMZ_TEST_TELEGRAM_GROUPS === '1' })])")}
 async function testFetch(input: string | URL | Request, init: Record<string, any> = {}): Promise<Response> {
   const { stream, maxRedirects, headers, ...rest } = init, url = new URL(String(input));
   if (url.origin !== "https://api.telegram.org" || maxRedirects !== 0) throw new Error("The connection went elsewhere.");

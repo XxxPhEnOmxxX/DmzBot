@@ -32,7 +32,7 @@ describe("what would open a card with the person there", () => {
 
 function world() {
   const runtime = openRuntimeStore(":memory:");
-  const life = openDemandLifecycle(runtime, { now: () => 1_000, who: () => null, lineOf: () => null, rootLine: () => null, words: { writing: () => false, pending: () => false }, sessionDone: () => {}, log: () => {} });
+  const life = openDemandLifecycle(runtime, { now: () => 1_000, who: () => null, lineOf: () => null, rootLine: () => null, words: { writing: () => false, pending: () => false }, conversationLost: () => false, sessionDone: () => {}, log: () => {} });
   const pendings: any[] = [], answers: unknown[] = [], roots = new Map<string, string>(), woken = new Set<string>(["g"]), gone = new Set<string>();
   let running: string[] = [], heard: (one: any) => void = () => {};
   const authority = createDemandAuthority({

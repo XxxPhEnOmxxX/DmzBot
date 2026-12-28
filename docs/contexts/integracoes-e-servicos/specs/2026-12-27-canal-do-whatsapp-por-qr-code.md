@@ -170,6 +170,8 @@ Não achei em lugar nenhum: o tamanho máximo de texto e de arquivo, quanto temp
 
 A linha própria não abre o banco nem a chave do módulo: pede e grava a sessão por mensagens ao servidor, e só segue depois da confirmação. Se ela morre, a conexão diz `down` e o supervisor religa.
 
+Memória medida em 2026-12-28 na VM de desenvolvimento, além da base do servidor: 1 linha, 88 MB parada e 96 MB trabalhando; 5 linhas, 398 e 433 MB; 10 linhas, 776 e 833 MB. O ambiente funcional é conferido na prova real.
+
 ### 2. Capacidade por capacidade
 
 | Capacidade | Valor | Como se cumpre |
@@ -235,7 +237,9 @@ A conexão se apresenta como “DmzBot” na lista de aparelhos, para que o dono
 | depois da confirmação, antes de `receive` | está no diário |
 | depois de `receive`, antes de sair do diário | é oferecida de novo e descartada pelo id, como na 84 |
 
-O ponto de encaixe existe na biblioteca: a opção `makeSignalRepository`, documentada para trocar a parte que abre as mensagens. A conexão embrulha a original e põe a entrada do diário **dentro** da transação em que ela abre a mensagem; por fora não serve, porque a biblioteca solta a trava da sessão antes de a transação de fora gravar. **A prova veio primeiro**, e sustentou: em 2026-12-28 o processo foi morto 20 vezes em cada uma das quatro linhas da tabela, sem perder nem repetir mensagem, e nada foi confirmado antes de gravado. O encaixe usa um detalhe não documentado da biblioteca; se ele mudar, a linha se encerra sem confirmar. Cada atualização passa por essa prova.
+O ponto de encaixe existe na biblioteca: a opção `makeSignalRepository`, documentada para trocar a parte que abre as mensagens. A conexão embrulha a original e põe a entrada do diário **dentro** da transação em que ela abre a mensagem; por fora não serve, porque a biblioteca solta a trava da sessão antes de a transação de fora gravar. **A prova veio primeiro**, e sustentou: em 2026-12-28 o processo foi morto 20 vezes em cada uma das quatro linhas da tabela, sem perder nem repetir mensagem, e nada foi confirmado antes de gravado. O encaixe usa um detalhe não documentado: a transação do `libsignal` devolve o texto aberto. Foi conferido no **Baileys 7.3.1 com `libsignal` 7.0.1 e `baileys-core` 0.6.1**. Se mudar, a linha se encerra sem confirmar, e um teste guarda isso.
+
+**Regra:** toda troca de versão do Baileys ou do `libsignal` repete as 80 mortes antes de entrar (`DMZ_CRASH_ROUNDS=20`, em `whatsapp-qr-crash.test.ts`).
 
 **Como fica atômico com a biblioteca em linha própria.** A linha não tem o banco; o servidor tem.
 

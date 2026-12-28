@@ -14,7 +14,7 @@ function world() {
   let on = true, active = true;
   const routes = createInternalDemandsRoutes({
     on: () => on, view: fx.view, runDemand: fx.runDemand, listed: fx.prompt.listed, life: fx.life, zone: () => "America/Sao_Paulo", now: () => fx.clock.now,
-    readAcross: (thread) => { marks.push(`across ${thread}`); }, inherit: (from, to) => { marks.push(`${from} > ${to}`); },
+    readAcross: (thread) => { marks.push(`across ${thread}`); }, inherit: (from, to) => { marks.push(`${from} > ${to}`); }, markUnknown: (thread) => { marks.push(`unknown ${thread}`); },
   });
   const ask = async (body: unknown, who: DemandAsker | null = ANAS, method = "POST", path = "/api/internal/demands") => {
     let answer: { status: number; text: string } | undefined;
@@ -119,4 +119,11 @@ it("is not there with the feature off or for a turn of nobody's line, and ends w
   turn(true);
   over();
   expect(await status(ask({ action: "close", id: one.id, evidence: "x" }))).toBe(401);
+});
+
+it("marks the turn that reads one whose words come from a conversation that is gone", async () => {
+  const fx = world(), one = fx.add("ana");
+  fx.life.demands.addHeard(one.id, "t-gone"); fx.lost.add("t-gone");
+  expect(await status(fx.ask({ action: "read", id: one.id }))).toBe(200);
+  expect(fx.marks).toContain("unknown t-ana");
 });
