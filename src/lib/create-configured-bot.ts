@@ -48,7 +48,7 @@ export async function turnOnRoutines(routines: ReadonlyArray<{ id: string; name:
 
 /** What the server makes a bot with (`settings`). Security: a bot made first and limited after is open in between, and stays
  * open when the second request never lands, so whatever is here goes in the request that makes it. */
-const MADE_WITH = {
+export const MADE_WITH = {
   name: true, title: true, description: true, soul: true, notifications: true, avatarId: true, avatarUrl: true, avatarCrop: true,
   avatarZoom: true, avatarFocusX: true, avatarFocusY: true, mascotBody: true, mascotFaceColor: true, mascotBodyColor: true, mascotMaterial: true,
   voice: true, voicePlaybackRate: true, speakReplies: true, replyStyle: true, lightPeerTurns: true, color: true, mascotExpression: true,
