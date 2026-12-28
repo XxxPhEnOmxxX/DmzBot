@@ -11,15 +11,16 @@ import { initialState, StoreContext, type AppState, type Bot } from "@/state/sto
 import { createStudioConfig, OpenNodeContext, type StudioConfig } from "../open/studio-config";
 import { BotCard } from "./BotCard";
 
-const may = vi.hoisted(() => ({ manages: false, advanced: true }));
-vi.mock("@/lib/use-permission", async (original) => ({ ...await original<object>(), useCan: () => may.manages, useServerGrants: () => may.manages }));
+const may = vi.hoisted(() => ({ holds: new Set<string>(), advanced: true }));
+vi.mock("@/lib/use-permission", async (original) => ({ ...await original<object>(), useCan: (...all: string[]) => all.every((one) => may.holds.has(one)), useServerGrants: (one: string) => may.holds.has(one) }));
+vi.mock("@/identity/use-identity", async (original) => ({ ...await original<object>(), useIdentity: () => ({ status: "server", me: { permissions: [...may.holds] } }) }));
 vi.mock("@/lib/interface-mode", async (original) => ({ ...await original<object>(), useAdvancedMode: () => may.advanced }));
 
 const ME = "p_aaaaaaaaaaaaaaaaaaaaaa", OTHER = "p_bbbbbbbbbbbbbbbbbbbbbb", NODE = nodeId("bot", "led");
 const SETS_UP: readonly Profile[] = ["owner", "manager", "responsible", "personal-owner"];
 const LEVEL: Partial<Record<Profile, "chat" | "view">> = { chatter: "chat", viewer: "view", connectors: "view", operator: "view" };
 
-let container: HTMLDivElement, root: Root, config: StudioConfig, state: AppState, saved: Record<string, unknown>, writes: [string, unknown][], refused: string[], refuse: string | null, oneLine = false, engine: object = {}, profile: Profile, dispatched: { type: string }[];
+let container: HTMLDivElement, root: Root, config: StudioConfig, state: AppState, saved: Record<string, unknown>, writes: [string, unknown][], refused: string[], refuse: string | null, oneLine = false, engine: object = {}, setup: object = {}, vault: object = {}, profile: Profile, dispatched: { type: string }[];
 
 function botOf(over: Partial<Bot> = {}): Bot {
   const level = LEVEL[profile] ?? "edit", personal = profile === "personal-owner";
@@ -37,13 +38,19 @@ const VIEW = {
 const settle = async () => { for (let round = 0; round < 4; round++) { for (let turn = 0; turn < 40; turn++) await Promise.resolve(); await vi.advanceTimersByTimeAsync(0); flushSync(() => {}); } };
 const draw = async (over: Partial<Bot> = {}) => {
   const bot = botOf(over);
-  state = { ...initialState, bots: [bot], instances: [{ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", lightModel: "haiku", snapshot: { state: "available" }, capabilities: { agentsMcp: true, ...engine }, models: { default: "opus", options: [{ id: "opus", label: "Opus" }, { id: "haiku", label: "Haiku" }] } }], config: { cacheKeepWarm: { enabled: false }, features: { singleLine: oneLine } } } as unknown as AppState;
+  state = { ...initialState, bots: [bot, { ...bot, id: "other", name: "Other" }], instances: [{ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", lightModel: "haiku", snapshot: { state: "available" }, capabilities: { agentsMcp: true, browserMcp: true, ...engine }, models: { default: "opus", options: [{ id: "opus", label: "Opus" }, { id: "haiku", label: "Haiku" }] } }], config: { cacheKeepWarm: { enabled: false }, features: { singleLine: oneLine, browser: true }, team: { id: "t" }, tts: { provider: "openai", configured: true }, live: { configured: true, provider: "openai" }, browserEngine: { kind: "engine" }, toolGroups: ["images", "pages"], treg: { configured: true }, ...setup } } as unknown as AppState;
   const value = { state, dispatch: (action: { type: string }) => { dispatched.push(action); }, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   saved = { ...bot };
   flushSync(() => root.render(h(StoreContext.Provider, { value: value as never }, h(OpenNodeContext.Provider, { value: { slot: null, side: undefined, config, bring: () => {} } }, h(BotCard, { node: NODE, view: VIEW, config })))));
   await settle();
 };
-const as = async (who: Profile, over: Partial<Bot> = {}) => { profile = who; may.manages = who === "manager"; await draw(over); };
+/** What the matrix asks besides being who they are; connectors.manage is what makes that person who they are. */
+const NEEDS = ["bots.trust", "providers.manage", "server.manage"];
+const as = async (who: Profile, over: Partial<Bot> = {}, holds: readonly string[] = NEEDS) => {
+  profile = who;
+  may.holds = new Set([...holds, ...(who === "manager" ? ["bots.manage"] : []), ...(who === "connectors" ? ["connectors.manage"] : [])]);
+  await draw(over);
+};
 const $ = <E extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<E>(selector);
 const press = async (element: HTMLElement | null) => { flushSync(() => element!.click()); await settle(); };
 const button = (name: string, within: ParentNode = document) => [...within.querySelectorAll("button")].find((one) => one.textContent === name || one.getAttribute("aria-label") === name) ?? null;
@@ -57,14 +64,25 @@ beforeEach(() => {
   vi.useFakeTimers();
   setLocale("en");
   may.advanced = true;
-  config = createStudioConfig(); writes = []; refused = []; dispatched = []; refuse = null; oneLine = false; engine = {};
+  config = createStudioConfig(); writes = []; refused = []; dispatched = []; refuse = null; oneLine = false; engine = {}; setup = {}; vault = { logins: [{ id: "l1", site: "bank.com", hosts: ["bank.com"], exactHost: false, username: "lia", password: "hunter2", hasTotp: false, source: "settings", bots: ["led"], createdAt: 1 }], secrets: [{ id: "s1", name: "Stripe key", value: "hunter2", source: "settings", bots: "all", createdAt: 1, updatedAt: 1 }, { id: "s2", name: "Not its own", source: "settings", bots: ["other"], createdAt: 1, updatedAt: 1 }] };
   setTeamPeople({ people: [], me: { key: ME, email: "", name: "Lia", role: "member" } as never, admin: false, needsYou: [], perPerson: true });
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-    if (/\/(overview|system-prompt|history|soul)(\?|$)/.test(path) && !SETS_UP.includes(profile)) { refused.push(path); return reply(403, { error: "no" }); }
-    if (path === "/api/org-library" && !may.manages) { refused.push(path); return reply(403, { error: "no" }); }
+    if (/\/(overview|system-prompt|history|soul|capabilities)(\?|$)/.test(path) && !SETS_UP.includes(profile)) { refused.push(path); return reply(403, { error: "no" }); }
+    if (path === "/api/org-library" && !may.holds.has("server.manage")) { refused.push(path); return reply(403, { error: "no" }); }
+    if ((path === "/api/capability-profiles" || path.startsWith("/api/capability-profiles/")) && !may.holds.has("bots.manage") || path.startsWith("/api/browser-sites") && !may.holds.has("server.manage")) { refused.push(path); return reply(403, { error: "no" }); }
+    if (path === "/api/vault") return reply(200, vault);
+    if (path.startsWith("/api/vault/")) { writes.push([`${init?.method} ${path}`, null]); vault = { logins: [], secrets: [] }; return reply(200, {}); }
+    if (path === "/api/capability-profiles") return reply(200, { profiles: [{ id: "support", off: ["pages"], measured: true, altered: false, bots: [{ id: "led", name: "Ledger", keeps: [] }, { id: "b2", name: "Two", keeps: [] }, { id: "b3", name: "Three", keeps: [] }] }] });
+    if (path.startsWith("/api/capability-profiles/")) { const body = JSON.parse(String(init!.body)) as { off: string[] }; writes.push([path, body]); return reply(200, { profile: { id: "support", off: body.off, measured: true, altered: true } }); }
+    if (path.endsWith("/capabilities")) return reply(200, { capabilities: ["memory", "research", "images", "pages"].map((id) => ({ id, on: true, tokens: 10, calls: 3, refused: 0 })), mcpCalls: {}, since: "2026-12-01" });
+    if (path.endsWith("/network")) {
+      if (!SETS_UP.includes(profile)) { refused.push(path); return reply(403, { error: "no" }); }
+      return reply(200, ["manager", "responsible"].includes(profile) ? { networkAllow: ["example.com"] } : { restricted: true });
+    }
+    if (path.startsWith("/api/bots/led/tasks/")) { writes.push([path, JSON.parse(String(init!.body))]); return reply(200, {}); }
     if (path.startsWith("/api/bots?")) return reply(200, { bots: [saved] });
-    if (path.endsWith("/overview")) return reply(200, { who: { name: "", title: "", blurb: "", soulLead: "" }, does: [], reaches: [], wont: [], recent: [], setup: [{ id: "folder", label: "Folder", done: false, section: "access" }, { id: "soul", label: "Soul", done: false, section: "soul" }] });
+    if (path.endsWith("/overview")) return reply(200, { who: { name: "", title: "", blurb: "", soulLead: "" }, does: [], reaches: [], wont: ["Won't act on a schedule."], recent: [], setup: [{ id: "folder", label: "Folder", done: false, section: "access" }, { id: "soul", label: "Soul", done: false, section: "soul" }] });
     if (path.endsWith("/system-prompt")) return reply(200, { sections: [], total: 0 });
     if (path.endsWith("/soul")) return reply(200, { soul: saved.soul, revision: "r", bytes: 3, limit: 24_000, file: "/x/SOUL.md", drift: Boolean(saved.soulDrift), fileText: "From the file" });
     if (path.includes("/history")) return reply(200, { rows: [], revision: "r" });
@@ -86,15 +104,24 @@ afterEach(() => { flushSync(() => root.unmount()); container.remove(); setTeamPe
 const DRAWN: Record<string, string> = {
   "overview.missing": "missing", "overview.prompt": "prompt", "identity.avatar": "avatar", "identity.name": "name", "identity.description": "description",
   "soul.text": "instructions", "soul.reply-style": "style", "model.default": "model", "model.fallback": "fallback", "model.check-work": "check", "model.light-turns": "light", "model.cache": "cache",
+  "access.where": "where", "access.cloud": "cloud", "access.open-computer": "computer", "access.browser": "browser", "access.browser-logins": "logins",
+  "access.capabilities": "capabilities", "access.team-files": "team-files", "access.always": "always", "access.network": "network", "vault.items": "vault",
+  "permissions.mode": "approval", "permissions.free": "approval", "permissions.commands": "commands", "permissions.sends": "sends",
+  "voice.voice": "voice", "voice.live": "live", "voice.service": "service", "voice.notifications": "notifications",
 };
 
 describe("who sees what", () => {
-  it.each(PROFILES)("draws for %s the rows of the matrix, no empty block, and asks for nothing it is refused", async (who) => {
+  it.each(PROFILES.flatMap((who) => [[who, "advanced"], [who, "simple"]] as const))("draws for %s, in %s, the rows of the matrix, no empty block, and asks for nothing it is refused", async (who, mode) => {
+    may.advanced = mode === "advanced";
     await as(who);
     const shown = rows();
     for (const [id, row] of Object.entries(DRAWN)) {
-      const { sees } = CONFIG_MATRIX.find((one) => one.id === id)!;
-      expect([id, shown.includes(row)]).toEqual([id, sees!.includes(who)]);
+      const { sees, changes, mode: only } = CONFIG_MATRIX.find((one) => one.id === id)!;
+      // Who edits the bot switches its capabilities, though how much each was used is not theirs to read.
+      const people = id === "access.capabilities" ? [...sees!, ...changes!] : sees!;
+      // The call service shows in Simple only once one was chosen.
+      if (id === "voice.service" && mode === "simple") continue;
+      expect([id, shown.includes(row)]).toEqual([id, people.includes(who) && (only === undefined || only === mode)]);
     }
     for (const block of document.querySelectorAll("[data-card-block]")) expect(block.querySelector("[data-card-row]"), block.outerHTML.slice(0, 80)).not.toBeNull();
     expect(refused).toEqual([]);
@@ -105,7 +132,7 @@ describe("who sees what", () => {
     for (const [id, row] of Object.entries(DRAWN)) {
       const { changes } = CONFIG_MATRIX.find((one) => one.id === id)!, drawn = $(`[data-card-row="${row}"]`);
       if (!drawn || ["missing", "prompt"].includes(row)) continue;
-      expect([id, drawn.querySelector("button, input, textarea, select") !== null]).toEqual([id, changes!.includes(who)]);
+      expect([id, drawn.querySelector("button:not([data-card-read]), input, textarea, select") !== null]).toEqual([id, changes!.includes(who)]);
     }
   });
 
@@ -115,7 +142,7 @@ describe("who sees what", () => {
     const simple = rows();
     may.advanced = true;
     await as("owner", { title: "Buyer." });
-    expect(rows().filter((row) => !simple.includes(row)).toSorted()).toEqual(["cache", "prompt"]);
+    expect(rows().filter((row) => !simple.includes(row)).toSorted()).toEqual(["cache", "prompt", "service"]);
     expect(simple.filter((row) => !rows().includes(row))).toEqual([]);
   });
 
@@ -226,7 +253,8 @@ describe("the model", () => {
     await pick();
     expect(writes.at(-1)![1]).toEqual({ modelSelection: { instanceId: "claude", model: "opus", effort: "high" }, threadId: "t1" });
     await press(button("Undo"));
-    expect(writes.at(-1)![1]).toEqual({ modelSelection: { instanceId: "claude", model: "opus" }, threadId: "t1" });
+    // The model the line had of its own comes back with the bot's.
+    expect(writes.slice(-2)).toEqual([["/api/bots/led", { modelSelection: { instanceId: "claude", model: "opus" }, threadId: "t1" }], ["/api/bots/led/tasks/t1", { modelSelection: { instanceId: "claude", model: "haiku" } }]]);
   });
 
   it("names no conversation for who does not read them", async () => {
@@ -291,5 +319,231 @@ describe("what it has", () => {
     await press(button("Close", $("[data-studio-modal]")!));
     await press(steps[0]!);
     expect(config.nodes.of(NODE)).toBe("folders");
+  });
+});
+
+const modal = () => $("[data-studio-modal]");
+const row = (id: string) => $(`[data-card-row="${id}"]`)!;
+const last = () => writes.at(-1)?.[1];
+const choose = async (within: ParentNode, value: string) => {
+  const select = within.querySelector<HTMLSelectElement>("select")!;
+  flushSync(() => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, value); select.dispatchEvent(new Event("change", { bubbles: true })); });
+  await settle();
+};
+const preview = () => $("[data-studio-inline-preview]");
+
+describe("where it works", () => {
+  it("takes the place at once, with its undo, and says it to who may not change it", async () => {
+    await as("manager");
+    await press(row("where").querySelector('[data-panel-choice="browser"]'));
+    expect(last()).toEqual({ computer: "browser", browser: true });
+    await press(button("Undo", row("where")));
+    expect(last()).toEqual({ computer: null, browser: true });
+    await as("manager", {}, []);
+    expect(row("where").querySelector("button")).toBeNull();
+    expect(row("where").textContent).toContain("Let it choose");
+  });
+
+  it.each([["manager", NEEDS, true], ["responsible", NEEDS, true], ["manager", [], false], ["editor", NEEDS, false]] as const)("shows %s the server's alias only when they manage where it runs", async (who, holds, shown) => {
+    await as(who, { cloudBackend: "vps", ...(who !== "editor" && { vpsAlias: "acme-host" }) }, holds);
+    expect(container.innerHTML.includes("acme-host")).toBe(who !== "editor");
+    const edit = row("cloud").querySelector("button");
+    expect(edit !== null).toBe(shown);
+    if (!edit) return;
+    await press(edit);
+    expect(modal()!.querySelector<HTMLInputElement>("input")!.value).toBe("acme-host");
+  });
+
+  it("holds the browser and the cloud during a turn, and says why", async () => {
+    await as("manager", { busy: true, cloudBackend: "vps" });
+    expect(row("browser").querySelector<HTMLButtonElement>("[role=switch]")!.disabled).toBe(true);
+    expect(row("browser").textContent).toContain("while the bot is working");
+    await press(row("cloud").querySelector("button"));
+    expect(modal()!.querySelector("fieldset")!.disabled).toBe(true);
+    expect(modal()!.textContent).toContain("while the bot is working");
+  });
+
+  it("opens this bot's screen", async () => {
+    await as("owner");
+    await press(row("computer").querySelector("button"));
+    expect(dispatched).toContainEqual({ type: "toggleComputer", open: true, botId: "led" });
+  });
+});
+
+describe("what it may do alone", () => {
+  it("asks first for a freer level, and not for a stricter one", async () => {
+    await as("manager", { approvalMode: "auto" });
+    await choose(row("approval"), "full");
+    expect(writes).toEqual([]);
+    expect(preview()!.textContent).toContain("every conversation");
+    await press(button("Cancel", preview()!));
+    expect([writes, preview()]).toEqual([[], null]);
+    await choose(row("approval"), "full");
+    await press(button("Apply", preview()!));
+    expect(last()).toEqual({ approvalMode: "full", applyToAllThreads: true });
+    await press(button("Undo", row("approval")));
+    expect(last()).toEqual({ approvalMode: "auto", applyToAllThreads: true });
+    await choose(row("approval"), "ask");
+    expect(preview()).toBeNull();
+    expect(last()).toEqual({ approvalMode: "ask", applyToAllThreads: true });
+    // Another person's conversation may have been stricter all along: an undo opens none.
+    await press(button("Undo", row("approval")));
+    expect(last()).toEqual({ approvalMode: "auto" });
+  });
+
+  it("offers the free levels only to who is trusted with them, and leaves a custom one alone", async () => {
+    await as("responsible", { approvalMode: "ask" }, []);
+    expect([...row("approval").querySelectorAll("option")].map((one) => one.value)).toEqual(["ask", "edits", "auto"]);
+    await as("responsible", { approvalMode: "custom" }, []);
+    expect(row("approval").querySelector("select")).toBeNull();
+    expect(row("approval").textContent).toContain("administrator");
+  });
+
+  it("offers no undo that would be refused", async () => {
+    await as("responsible", { approvalMode: "full", alwaysAllow: ["Bash", "Read"] }, []);
+    await choose(row("approval"), "ask");
+    expect(last()).toEqual({ approvalMode: "ask", applyToAllThreads: true });
+    expect(button("Undo", row("approval"))).toBeNull();
+    await press(row("always").querySelector("button"));
+    await press(button("Remove Bash from always allowed", modal()!));
+    expect(last()).toEqual({ alwaysAllow: ["Read"] });
+    expect(button("Undo", modal()!)).toBeNull();
+  });
+
+  it("asks before it sends in the person's name without asking, and goes back to asking at once", async () => {
+    await as("manager", { approvalMode: "ask" });
+    await press(button("Send without asking", row("sends")));
+    expect(writes).toEqual([]);
+    await press(button("Apply", preview()!));
+    expect(last()).toEqual({ outbound: { policy: "allow" } });
+    await as("manager", { approvalMode: "ask", outbound: { policy: "allow" } });
+    await press(button("Ask every time", row("sends")));
+    expect([last(), preview()]).toEqual([{ outbound: { policy: "ask" } }, null]);
+  });
+
+  it.each(["owner", "personal-owner", "editor"] as const)("shows %s what it does with sends, with nothing to press", async (who) => {
+    await as(who, { approvalMode: "ask" });
+    expect(row("sends").textContent).toContain("Ask every time");
+    expect(row("sends").querySelector("button")).toBeNull();
+  });
+
+  it("lists what is always allowed to who edits it, without a way to remove it", async () => {
+    await as("editor", { alwaysAllow: ["Bash"] });
+    await press(row("always").querySelector("button"));
+    expect(modal()!.textContent).toContain("Bash");
+    expect(button("Remove Bash from always allowed", modal()!)).toBeNull();
+  });
+
+  it("switches a capability at once, with its undo, and holds memory during a turn", async () => {
+    await as("owner", { busy: true });
+    await press(row("capabilities").querySelector("button"));
+    expect(modal()!.querySelector<HTMLButtonElement>('[data-capability="memory"] [role=switch]')!.disabled).toBe(true);
+    await press(modal()!.querySelector('[data-capability="images"] [role=switch]'));
+    expect(last()).toEqual({ toolsOff: ["images"] });
+    expect(button("Undo", modal()!)).not.toBeNull();
+  });
+
+  it("switches capabilities for who edits, without asking for the numbers, nor offering memory", async () => {
+    await as("editor");
+    await press(row("capabilities").querySelector("button"));
+    expect([...modal()!.querySelectorAll<HTMLElement>("[data-capability]")].map((one) => one.dataset.capability)).toEqual(expect.arrayContaining(["images", "pages"]));
+    expect(modal()!.querySelector('[data-capability="memory"]')).toBeNull();
+    expect(modal()!.querySelector("[role=alert]")).toBeNull();
+    expect(refused).toEqual([]);
+  });
+
+  it("says how many bots a profile reaches: turning one on waits for a yes, turning one off holds at once", async () => {
+    await as("manager", { capabilityProfile: "support" });
+    await press(row("capabilities").querySelector("button"));
+    await press(button("Adjust the profile", modal()!));
+    const at = (id: string) => modal()!.querySelector<HTMLElement>(`[data-profile-capability="${id}"] [role=switch]`);
+    await press(at("pages"));
+    expect(writes).toEqual([]);
+    expect(preview()!.textContent).toContain("3 bots");
+    await press(button("Apply", preview()!));
+    expect(writes).toEqual([["/api/capability-profiles/support", { off: [] }]]);
+    await press(at("images"));
+    expect(preview()).toBeNull();
+    expect(last()).toEqual({ off: ["images"] });
+  });
+
+  it.each([["manager", true, true], ["manager", false, false], ["editor", true, false]] as const)("has the exact list of tools in the same window (%s, advanced %s: %s)", async (who, advanced, changes) => {
+    may.advanced = advanced;
+    await as(who, { toolScope: { deny: ["mcp:mail:send"] } });
+    await press(row("capabilities").querySelector("button"));
+    expect(modal()!.textContent!.includes("Tool selection")).toBe(advanced);
+    expect(modal()!.querySelector("textarea") !== null).toBe(changes);
+  });
+
+  it("tells who only sees the bot whether it searches the web on the company's account", async () => {
+    await as("viewer", { xResearch: false });
+    expect(row("research").textContent).toContain("Off");
+  });
+
+  it("asks for the network list only of who is answered", async () => {
+    await as("responsible");
+    expect(row("network").textContent).toContain("1");
+    await press(row("network").querySelector("button"));
+    expect(modal()!.textContent).toContain("example.com");
+  });
+});
+
+describe("its vault", () => {
+  it("counts what this bot uses, and never shows a value", async () => {
+    await as("connectors");
+    expect(row("vault").textContent).toContain("2");
+    await press(row("vault").querySelector("button"));
+    expect(modal()!.textContent).toContain("Stripe key");
+    expect(modal()!.textContent).not.toContain("Not its own");
+    await press(button("Change Stripe key", modal()!));
+    expect(document.documentElement.outerHTML).not.toContain("hunter2");
+    expect([...document.querySelectorAll("input")].some((one) => one.value.includes("hunter2"))).toBe(false);
+  });
+
+  it("asks before deleting a secret, as a step of the same window", async () => {
+    await as("connectors");
+    await press(row("vault").querySelector("button"));
+    await press(button("Delete Stripe key", modal()!));
+    expect(writes).toEqual([]);
+    expect(document.querySelectorAll("[data-studio-modal]")).toHaveLength(1);
+    expect(modal()!.querySelector("h2")!.textContent).toContain("Stripe key");
+    await press(button("Back", modal()!));
+    expect(modal()!.querySelector("h2")!.textContent).toBe("Vault");
+    await press(button("Delete Stripe key", modal()!));
+    await press(button("Delete for good", modal()!));
+    expect(writes).toEqual([["DELETE /api/vault/secrets/s1", null]]);
+    expect(modal()!.querySelector("h2")!.textContent).toBe("Vault");
+    await press(button("Close", modal()!));
+    expect(row("vault").textContent).toContain("Nothing");
+  });
+
+  it("leaves the company's secrets to who keeps them", async () => {
+    await as("connectors", {}, []);
+    await press(row("vault").querySelector("button"));
+    expect(button("Change Stripe key", modal()!)).toBeNull();
+  });
+});
+
+describe("voice and notices", () => {
+  it("changes the voice in a window, leaving out what the route refuses to who edits", async () => {
+    await as("editor");
+    await press(row("voice").querySelector("button"));
+    await press(modal()!.querySelector('[role=switch][aria-label="Read replies aloud"]') ?? modal()!.querySelector("[role=switch]"));
+    expect(last()).toEqual({ speakReplies: true });
+    expect(modal()!.querySelector("[data-voice-every-reply]")).toBeNull();
+    expect(modal()!.querySelector("[role=radiogroup]")).not.toBeNull();
+    await as("editor", {}, []);
+    await press(row("voice").querySelector("button"));
+    expect(modal()!.querySelector("[role=radiogroup]")).toBeNull();
+  });
+
+  it("switches the notices and the call service where they are", async () => {
+    await as("manager");
+    await press(row("notifications").querySelector("[role=switch]"));
+    expect(last()).toEqual({ notifications: false });
+    await choose(row("service"), "fish");
+    expect(last()).toEqual({ liveOverride: { provider: "fish" } });
+    await press(button("Undo", row("service")));
+    expect(last()).toEqual({ liveOverride: null });
   });
 });

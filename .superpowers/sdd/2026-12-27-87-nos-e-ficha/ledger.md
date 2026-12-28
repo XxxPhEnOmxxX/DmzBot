@@ -341,5 +341,20 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 
 - **Sem linha única:** a ficha diz junto do campo quantas conversas usam outro modelo, com “trocar também”. Já existia pela peça de hoje; ganhou teste.
 - **Ruling: com `features.singleLine` ligada, o modelo da ficha vale também para a linha da pessoa** (`mainThreadId`), mesmo que ela tivesse modelo próprio ou que outra conversa esteja aberta. Quem não lê as conversas muda só o padrão. Teste contra rota falsa; a linha voltar a seguir o bot foi lido em `bot-patch.ts`, não exercitado num servidor.
-- **Custo aceito:** Desfazer devolve o padrão de antes, mas não o modelo próprio que a linha tinha.
+- **Desfazer devolve também o modelo próprio que a linha tinha** (pedido do Chefe, feito na T11), com uma segunda gravação na conversa. Se ela falhar, a ficha diz. Efeito colateral: para quem gere o bot, essa rota faz do modelo devolvido também o das próximas conversas (`newThreadModel`).
 - **Corrigido:** `keepThreadModels` ia como se fosse campo do bot e entrava na comparação do Desfazer. Agora vai à parte (`along`, em `useBotField`).
+
+## T11 — ficha: onde trabalha, o que faz sozinho, voz (2026-12-28, exec-86a)
+
+- **Onde:** `WhereBlock`, `AloneBlock` (com `ApprovalRows` e `VaultRow`) e `VoiceBlock`, em `src/components/studio/card/`. Só na prévia até a T13.
+- **Corrigido na matriz e na spec:** “Enviar em seu nome” é `outbound`, que só quem gere o bot muda; a matriz conferia outro campo. Confirmado pelo Chefe. No servidor real, o dono que não gere recebe 403; na ficha ele vê a linha sem botão.
+- **Prévia e sim:** nível de aprovação mais livre, “Enviar sem perguntar”, ligar capacidade num perfil e restaurar o perfil. O contrário vale na hora.
+- **Ruling: restringir a aprovação alcança todas as conversas, e o Desfazer só o bot.** Outra conversa podia já ser mais restrita; devolver a todas abriria essa também. A ficha diz isso ao salvar. Desfazer uma ampliação para acesso total volta todas ao nível anterior do bot. Custo se errado: `undoAlong` em `ApprovalRows.tsx`.
+- **Ruling: sem Desfazer onde o servidor o recusaria.** Sair de acesso total ou de regra própria, e tirar uma ferramenta de “sempre permitidas”, sem `bots.trust`.
+- **Ruling: quem só edita o bot vê e muda as capacidades**, sem os números de uso e sem a chave de memória, que a rota lhe recusa. A matriz separa ver (dono e quem gere) de mudar (também quem edita).
+- **Limite conhecido:** a rota não limpa `outbound`. O Desfazer grava por extenso a política que valia; se depois o bot ganhar acesso total, os envios continuam seguindo essa regra.
+- **Durante o turno:** navegador e provedor de nuvem ficam travados e dizem por quê.
+- **Cofre:** o valor nunca vai ao DOM (testado com valor plantado na resposta). Apagar é um passo do mesmo modal. Guardar e alterar segredo só aparece a quem gere o servidor, também na tela de hoje.
+- **Muda também nas telas de hoje:** chave do navegador travada durante o turno; sites com sessão só pedidos por quem gere conexões e servidor; edição dos arquivos da equipe, velocidade e nota de voz em toda resposta limpas no servidor deixam de ficar na tela; linhas do painel alinhadas em RTL.
+- **Vermelho antes:** 48 dos 84 testes da ficha; na loja, os 2 dos campos limpos.
+- **Provado no Chrome:** quem gere, dono e quem só vê; Marinho e Marfim; 1440 e 1024; RTL. **Não provado, fica para a T14:** ficha com servidor real, só teclado, movimento reduzido, 390 px.

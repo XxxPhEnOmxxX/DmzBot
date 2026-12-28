@@ -5,13 +5,16 @@ import type { Drafts } from "@/lib/studio/config/drafts";
 import { changeField, type Undone } from "@/lib/studio/config/field-change";
 import { api } from "@/state/api";
 import type { BotUpdatePatch } from "@/state/bot-patch-queue";
+import type { Bot } from "@/state/store";
 import { FieldNotice } from "./FieldNotice";
 
 /** What the bot's route takes: null takes the field back to its resting value. The folder has no way in the store, which shows
  * a change before the server took it. */
-export type FieldPatch = { [Name in keyof BotUpdatePatch]?: BotUpdatePatch[Name] | null } & { cwd?: string | null };
+type Fields = BotUpdatePatch & Pick<Bot, "alwaysAllow" | "recordBrowserSteps" | "memoryEnabled">;
+export type FieldPatch = { [Name in keyof Fields]?: Fields[Name] | null } & { cwd?: string | null };
 
 interface Said { key: number; text: string; failed?: boolean; sending?: boolean; undo?: () => Promise<Undone> }
+type Along = Pick<BotUpdatePatch, "keepThreadModels" | "threadId" | "applyToAllThreads">;
 export interface SaveField {
   /** The field on the screen: where `below` says what came of it. */
   at: string;
@@ -20,7 +23,13 @@ export interface SaveField {
   /** What a field the bot does not have stands for, where null does not take it back. */
   absent?: FieldPatch;
   /** How the route is to take it, sent with the change and with its undo. Not a field of the bot. */
-  along?: Pick<BotUpdatePatch, "keepThreadModels" | "threadId">;
+  along?: Along;
+  /** The same for the undo, when it is not to reach as far as the change did. */
+  undoAlong?: Along;
+  /** What the change took with it that the field does not hold: put back after an undo. */
+  putBack?: () => Promise<unknown>;
+  /** The server is known to refuse this person the value from before. */
+  final?: boolean;
   /** The draft it was typed in, by its draftField name: it goes once saved, unless more was typed meanwhile. */
   draft?: string;
 }
@@ -44,10 +53,11 @@ export function useBotField(bot: string, drafts?: Drafts) {
   }, []);
 
   /** Whether it was saved. */
-  const save = useCallback(async (patch: FieldPatch, { at, said, absent = {}, along, draft }: SaveField): Promise<boolean> => {
+  const save = useCallback(async (patch: FieldPatch, { at, said, absent = {}, along, undoAlong = along, putBack, final = false, draft }: SaveField): Promise<boolean> => {
     const names = Object.keys(patch) as (keyof FieldPatch)[], node = nodeId("bot", bot);
     const typed = draft === undefined ? undefined : drafts?.get(node, draft)?.text;
     const of = (kept: object): FieldPatch => Object.fromEntries(names.map((name) => [name, (kept as FieldPatch)[name] ?? absent[name] ?? null]));
+    let how = along;
     return await once(at, async () => {
       say(at, null);
       const changed = await changeField<FieldPatch>({
@@ -57,11 +67,16 @@ export function useBotField(bot: string, drafts?: Drafts) {
           if (!kept) throw new Error(t("studio.field.gone"));
           return of(kept);
         },
-        write: async (to) => of((await api<{ bot: object }>(`/api/bots/${encodeURIComponent(bot)}`, { method: "PATCH", body: JSON.stringify({ ...to, ...along }) })).bot),
+        write: async (to) => of((await api<{ bot: object }>(`/api/bots/${encodeURIComponent(bot)}`, { method: "PATCH", body: JSON.stringify({ ...to, ...how }) })).bot),
       });
       if ("refused" in changed) { say(at, { text: changed.refused, failed: true }); return false; }
       if (draft !== undefined && typed !== undefined && drafts?.get(node, draft)?.text === typed) drafts.clear(node, draft);
-      say(at, { text: said, undo: changed.undo });
+      how = undoAlong;
+      say(at, { text: said, ...(!final && { undo: async () => {
+        const answer = await changed.undo();
+        if (answer !== "undone" || !putBack) return answer;
+        try { await putBack(); return answer; } catch (error) { return { failed: error instanceof Error ? error.message : String(error) }; }
+      } }) });
       return true;
     }) ?? false;
   }, [bot, drafts, once, say]);
