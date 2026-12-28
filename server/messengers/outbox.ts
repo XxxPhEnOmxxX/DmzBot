@@ -16,6 +16,8 @@ export interface OutItem extends Omit<Leaving, "answering"> {
   text?: string;
   files?: readonly OutFile[];
   choices?: readonly string[];
+  /** The person who wrote it, whose name goes in place of the bot's (sign.ts). */
+  signed?: string;
   /** The message of the web it is. */
   from?: { thread: string; message: string };
 }
@@ -58,7 +60,7 @@ const WORDS = {
  * `voices`: the voice notes made of its recordings, in base64 by the `ref` of each; there once that was tried.
  * `answering`: when what it answers was received; not there for what nobody wrote for, nor in a row from before 2026-12-28.
  * `paced`: since when it waits its turn; not there when what it waits for is something else. */
-interface Held { text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; paced?: number; answering?: number; voices?: Record<string, string> }
+interface Held { signed?: string; text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; paced?: number; answering?: number; voices?: Record<string, string> }
 interface Row { id: string; conversation: string; purpose: Purpose; bot?: string; person?: string; thread?: string; message?: string; state: "waiting" | "sending"; attempts: number; due: number; held: Held | null }
 
 export function createOutbox(deps: OutboxDeps) {
@@ -206,7 +208,7 @@ export function createOutbox(deps: OutboxDeps) {
     const { bot, person } = row, words = deps.language(person ?? undefined);
     const pieces = held.pieces ?? convert(held, can, {
       link: person === undefined ? null : deps.webOf({ conversation, purpose: row.purpose, person, ...(bot === undefined ? {} : { bot }), ...(row.thread && row.message ? { from: { thread: row.thread, message: row.message } } : {}) }),
-      media: leave.media, signature: bot === undefined || row.purpose === "notice" ? null : deps.signatureOf(leave.channel, bot),
+      media: leave.media, signature: held.signed !== undefined ? held.signed : bot === undefined || row.purpose === "notice" ? null : deps.signatureOf(leave.channel, bot),
       say: (line, params) => serverLine(words, WORDS[line], params),
     });
     const next = held.next ?? 0, piece = pieces[next]!, media = piece.file && mediaOf(piece.file, bot, held.voices);
@@ -265,7 +267,7 @@ export function createOutbox(deps: OutboxDeps) {
       const text = item.text?.trim() ? tidy(item.text) : undefined, files = item.files?.map((file) => ({ ...file, name: tidy(file.name) }));
       if (text === undefined && !files?.length) throw new Error("There is nothing to send.");
       const id = randomUUID(), now = Date.now(), answering = receivedAt(conversation, item);
-      const held: Held = { ...(answering === null ? {} : { answering }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}) };
+      const held: Held = { ...(item.signed === undefined ? {} : { signed: item.signed }), ...(answering === null ? {} : { answering }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}) };
       db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, person, thread, message, created_at, due_at, sealed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(id, conversation, purpose, bot ?? null, person ?? null, from?.thread ?? null, from?.message ?? null, now, now, sealed(id, held));
       clean();
