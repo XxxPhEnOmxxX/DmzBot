@@ -14,15 +14,17 @@ export function tryServer(server, tool, args = {}, env = process.env) {
     const child = spawn(process.execPath, [server], { env, stdio: ["pipe", "pipe", "pipe"] });
     let stderr = "";
     child.stderr.on("data", (chunk) => { stderr += chunk; });
+    // An error says what went wrong first and then a stack, as long as the paths in it: both must fit.
+    const told = () => stderr.trim().slice(-4_000);
     const waiting = new Map();
     const finish = (error, value) => {
       clearTimeout(timer);
       child.kill();
       if (error) fail(error); else done(value);
     };
-    const timer = setTimeout(() => finish(new Error(`no answer in ${TIMEOUT_MS / 1000} seconds${stderr ? `; it printed: ${stderr.trim().slice(-800)}` : ""}`)), TIMEOUT_MS);
+    const timer = setTimeout(() => finish(new Error(`no answer in ${TIMEOUT_MS / 1000} seconds${stderr ? `; it printed: ${told()}` : ""}`)), TIMEOUT_MS);
     child.once("error", (error) => finish(error));
-    child.once("exit", (code) => finish(new Error(`the server stopped (exit ${code})${stderr ? `: ${stderr.trim().slice(-800)}` : ""}`)));
+    child.once("exit", (code) => finish(new Error(`the server stopped (exit ${code})${stderr ? `: ${told()}` : ""}`)));
     createInterface({ input: child.stdout }).on("line", (line) => {
       let message;
       try {
