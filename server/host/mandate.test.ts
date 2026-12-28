@@ -395,6 +395,23 @@ describe("waiting for the responsible", () => {
     expect(mandates.holds("run1")).toBe(false);
   });
 
+  it("knows the call the yes let through when it is asked right before it goes, in that turn alone, and what was taken away still wins", () => {
+    const { mandates, turns, blocked, pendingId } = waitingSetup();
+    turns.set("later", { automation: "r1", runId: "run1" });
+    const before = action("delete", { again: true });
+    expect(mandates.ask(before), "nobody answered yet").toEqual({ kind: "wait", pendingId });
+    mandates.answer(pendingId, true, MARCOS);
+    expect(mandates.ask(action("delete"))).toEqual({ kind: "allow" });
+    expect(mandates.ask(before)).toEqual({ kind: "allow" });
+    expect(mandates.ask(action("delete", { again: true, args: { path: "/other" } })).kind, "another call").toBe("wait");
+    expect(mandates.ask(action("delete", { again: true, generation: "later" })).kind, "another turn").toBe("wait");
+    blocked.add("r1");
+    expect(mandates.ask(before).kind, "its author may not have it now").not.toBe("allow");
+    blocked.delete("r1");
+    mandates.give("r1", mandate({ outside: "refuse" }), marcos);
+    expect(mandates.ask(before)).toMatchObject({ kind: "refuse", reason: "outside-mandate" });
+  });
+
   it("asks again in the next run, whether the yes was used or not", () => {
     const { mandates, turns, pendingId } = waitingSetup();
     mandates.answer(pendingId, true, MARCOS);
@@ -583,5 +600,116 @@ describe("what the responsible may give", () => {
     expect(mandates.able("r1")).toMatchObject({ classes: true, native: true, botAsksFirst: true, wait: true, pages: false });
     permissions.set(MARCOS, new Set(["routines.create"]));
     expect(mandates.able("r1")).toMatchObject({ classes: false, native: false });
+  });
+});
+
+describe("a turn the server woke a bot for (ADR 0036)", () => {
+  /** Ana's demand `d1`: what `cards` names would have opened a card with her there. */
+  function woken(over: { cards?: string[]; person?: string; stands?: () => boolean; ids?: string[]; automation?: string } = {}, at?: number) {
+    const f = setup({}, at), held: unknown[] = [];
+    for (const generation of ["w1", "w2", "w3"]) f.turns.set(generation, over.automation ? { automation: over.automation } : { askers: [ANA] });
+    f.mandates.registerDemandSource((turn) => (turn.generation.startsWith("w") ? {
+      ids: over.ids ?? ["d1"], person: over.person ?? ANA, stands: over.stands ?? (() => true), opensCard: ({ tool }) => (over.cards ?? ["send_mail"]).includes(tool),
+      held: (ids, person, tool) => { held.push([ids, person, tool]); }, needsPerson: () => {}, closed: (id) => id === "gone",
+    } : undefined));
+    return { ...f, held };
+  }
+  const wake = (generation: string, more: Partial<ActionAsk> = {}) => action("send-pay", { generation, args: { to: "x@example.com", body: "the secret plan" }, ...more });
+
+  it("has nobody in it, though a person asked, and does what would open no card with them there", () => {
+    const { mandates, held } = woken();
+    expect(mandates.unattended(turn("w1"))).toMatchObject({ responsible: ANA });
+    expect(mandates.ask(wake("w1", { cls: "write", tool: "save" }))).toEqual({ kind: "allow" });
+    expect(mandates.nativeFree(turn("w1")), "its engine runs at the bot's level").toBeNull();
+    expect(held).toEqual([]);
+  });
+
+  it("refuses what would, keeps which it was without its arguments, and waits with no end", () => {
+    vi.useFakeTimers();
+    const { mandates, held, at, waiting, log } = woken();
+    expect(mandates.ask(wake("w1"))).toMatchObject({ kind: "refuse", reason: "asks-first" });
+    expect(held).toEqual([[["d1"], ANA, "send_mail"]]);
+    expect(mandates.pendings()).toMatchObject([{ subject: { kind: "demand", id: "d1" }, responsible: ANA, state: "waiting", tool: "send_mail", target: "to: x@example.com" }]);
+    expect(mandates.pendings()[0]).not.toHaveProperty("expiresAt");
+    expect(readFileSync(join(folder, `pending-${at}.json`), "utf8")).not.toContain("secret plan");
+    vi.advanceTimersByTime(90 * 24 * 60 * 60_000);
+    expect(mandates.pendings()[0]!.state).toBe("waiting");
+    expect([waiting, log.events()]).toEqual([[], []]);
+  });
+
+  it("lets a yes through once, for that action alone, also after a restart and in another conversation", () => {
+    const first = woken();
+    first.mandates.ask(wake("w1"));
+    const f = woken({}, first.at), id = f.mandates.pendings()[0]!.id;
+    expect(f.mandates.answer(id, true, MARCOS), "only who it waits for").toBe(false);
+    expect(f.mandates.answer(id, true, ANA)).toBe(true);
+    expect(f.mandates.ask(wake("w2", { args: { to: "x@example.com", body: "other words" } })), "other arguments ask again").toMatchObject({ kind: "refuse", reason: "asks-first" });
+    expect(f.mandates.ask(wake("w2", { threadId: "t9" }))).toEqual({ kind: "allow" });
+    expect(f.mandates.ask(wake("w2", { threadId: "t9", again: true })), "the same call, right before it goes").toEqual({ kind: "allow" });
+    expect(f.mandates.ask(wake("w2", { threadId: "t9" }))).toMatchObject({ kind: "refuse", reason: "asks-first" });
+  });
+
+  it("keeps one question at a time, so a yes can only be for the one that was shown", () => {
+    const { mandates } = woken({ cards: ["send_mail", "post"] });
+    mandates.ask(wake("w1"));
+    expect(mandates.ask(wake("w1", { tool: "post" }))).toMatchObject({ kind: "refuse", reason: "asks-first" });
+    expect(mandates.pendings().map(({ tool }) => tool)).toEqual(["send_mail"]);
+  });
+
+  it("does not ask again after a no", () => {
+    const { mandates } = woken();
+    mandates.ask(wake("w1"));
+    mandates.answer(mandates.pendings()[0]!.id, false, ANA);
+    expect(mandates.ask(wake("w2"))).toMatchObject({ kind: "refuse", reason: "said-no" });
+    expect(mandates.pendings()).toHaveLength(1);
+  });
+
+  it("counts what was taken away before it woke, and after a yes", () => {
+    let stands = true;
+    const { mandates } = woken({ stands: () => stands });
+    mandates.ask(wake("w1"));
+    mandates.answer(mandates.pendings()[0]!.id, true, ANA);
+    stands = false;
+    expect(mandates.ask(wake("w2"))).toMatchObject({ kind: "refuse", reason: "responsible-lacks" });
+    expect(mandates.ask(wake("w2", { cls: "write", tool: "save" }))).toMatchObject({ kind: "refuse", reason: "responsible-lacks" });
+    expect(mandates.nativeFree(turn("w2"))).toBe(false);
+  });
+
+  it("of an automation has its mandate and no more: outside it, refused or waiting as its author chose", () => {
+    const { mandates } = woken({ automation: "r1", person: MARCOS });
+    mandates.give("r1", mandate({ classes: ["write"] }), marcos);
+    expect(mandates.ask(wake("w1", { cls: "write", tool: "save" }))).toEqual({ kind: "allow" });
+    expect(mandates.ask(wake("w1"))).toMatchObject({ kind: "refuse", reason: "outside-mandate" });
+    expect(mandates.pendings()).toEqual([]);
+    mandates.give("r1", mandate({ classes: ["write"], outside: "wait" }), marcos);
+    expect(mandates.ask(wake("w1"))).toMatchObject({ kind: "refuse", reason: "asks-first" });
+    expect(mandates.pendings()).toMatchObject([{ responsible: MARCOS, subject: { kind: "demand", id: "d1" } }]);
+    mandates.answer(mandates.pendings()[0]!.id, true, MARCOS);
+    expect(mandates.ask(wake("w2"))).toEqual({ kind: "allow" });
+  });
+
+  it("drops the question of a demand that closed", () => {
+    const first = woken({ ids: ["gone"] });
+    first.mandates.ask(wake("w1"));
+    const { mandates } = woken({}, first.at);
+    mandates.ask(wake("w2"));
+    expect(mandates.pendings().map(({ subject, state }) => [subject.id, state])).toEqual([["gone", "expired"], ["d1", "waiting"]]);
+  });
+
+  it("leaves a person's own turn as it was", () => {
+    const { mandates } = woken();
+    expect(mandates.unattended(turn("chat"))).toBeNull();
+    expect(mandates.ask(action("send-pay", { generation: "chat" }))).toEqual({ kind: "not-unattended" });
+  });
+
+  it("waits for the link of a public page, and the yes publishes the copy that was saved", () => {
+    const f = woken(), settled: unknown[] = [];
+    f.permissions.get(ANA)!.add("publish.create");
+    f.mandates.onPageSettled((...args) => settled.push(args));
+    expect(f.mandates.askPage(turn("w1"), { person: ANA, source: "/x", roots: ["/"] })).toMatchObject({ kind: "outside", wait: true });
+    f.mandates.waitForPage(turn("w1"), { pageId: "p", requestId: "r" }, "Prices", "asks-first");
+    expect(f.held).toEqual([[["d1"], ANA, "publish_page"]]);
+    f.mandates.answer(f.mandates.pendings()[0]!.id, true, ANA);
+    expect(settled).toEqual([[{ pageId: "p", requestId: "r" }, ANA, true]]);
   });
 });

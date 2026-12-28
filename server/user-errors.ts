@@ -181,7 +181,7 @@ export const USER_ERROR = {
   "serverError.messengers.unavailable": "Messengers are not working on this server. Tell whoever runs it.",
   "serverError.messengers.missing": "There is no such channel, link or code.",
   "serverError.messengers.off": "This channel is not connected right now. Try again later.",
-  "serverError.messengers.code": "That code no longer works. Ask for another one.",
+  "serverError.messengers.code": "That code or invitation no longer works. Ask for another one.",
   "serverError.messengers.wrong": "That is not the code sent to your e-mail. Check it and try again.",
   "serverError.messengers.taken": "This messenger account is already linked to someone. Ask an administrator.",
   "serverError.messengers.limit": "Too many tries. Wait ten minutes and try again.",

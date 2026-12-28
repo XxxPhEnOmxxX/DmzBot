@@ -156,3 +156,45 @@ describe("the card of a change to a bot, read in a room", () => {
     expect(JSON.stringify(cardIn(await page(owner), cards.own))).toContain("MARCA-ANTIGA");
   }, 120_000);
 });
+
+describe("saying yes to a change whose texts are no longer the person's to read", () => {
+  let yard: IdentityServer;
+  afterAll(async () => { await yard?.stop(); });
+
+  it("is refused to who asked for it once they stop managing the bot, and the step keeps none of the texts", async () => {
+    // Reading the web makes a lasting change wait for a yes; the turn stays open, its finish gate never made.
+    yard = await startIdentityServer({
+      FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: join(tmpdir(), `never-${randomUUID()}`),
+      FAKE_CLAUDE_TOOL_CALLS: JSON.stringify([{ name: "WebFetch", input: { url: "https://example.test" }, output: "a page" }, { name: "mcp__agents__propose_profile", input: { soul: "MARCA-NOVA na etapa." }, output: "done" }]),
+    });
+    const root = yard.ownerCookie(), asker = yard.cookieFor(["bots.manage"]);
+    const send = async (cookie: string | undefined, method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => await yard.answer(method, path, cookie, headers, body) as { status: number; body: Seen };
+    const good = async (...asked: Parameters<typeof send>) => { const answer = await send(...asked); expect(answer.status, `${asked[1]} ${asked[2]} ${JSON.stringify(answer.body)}`).toBeLessThan(300); return answer.body; };
+    const { id } = (await good(root, "POST", "/api/bots", { name: "Cotador", visibility: "everyone", modelSelection: model })).bot as { id: string };
+    await good(root, "PATCH", `/api/bots/${id}`, { soul: "MARCA-ANTIGA." });
+    await good(root, "PUT", `/api/bots/${id}/access`, { everyone: "chat", people: {} });
+    const manages = async (permissions: string[]) => {
+      const own = ((await good(root, "GET", "/api/identity/profiles")).profiles as { id: string; name: string; updatedAt: unknown }[]).find((one) => one.id === yard.profileOf(asker))!;
+      await good(root, "PATCH", `/api/identity/profiles/${own.id}`, { name: own.name, requiresCode: false, permissions, updatedAt: own.updatedAt });
+    };
+    const { threadId } = (await good(asker, "POST", `/api/bots/${id}/tasks`, { title: "Ajuste" })).task as { threadId: string };
+    await good(asker, "POST", `/api/bots/${id}/messages`, { text: "leia e ajuste", threadId });
+    const read = () => good(asker, "GET", `/api/threads/${threadId}/messages`);
+    await vi.waitFor(async () => expect(JSON.stringify(await read())).toContain("propose_profile"), { timeout: 40_000, interval: 300 });
+    const bearer = /DMZ_COMMS_TOKEN[\\":]+([\w.-]+)/u.exec(JSON.stringify(JSON.parse(readFileSync(yard.dumpPath, "utf8")).mcpConfig.mcpServers.agents))![1]!;
+    const asked = await good(undefined, "POST", "/api/internal/profile-requests", { fromBotId: id, fromThreadId: threadId, changes: { soul: "MARCA-NOVA." }, reason: "Pedido" }, { authorization: `Bearer ${bearer}` });
+    expect(asked.state).toBe("pending");
+    expect(JSON.stringify(cardIn(await read(), asked.requestId))).toContain("MARCA-NOVA.");
+    expect(JSON.stringify(await read())).not.toContain("na etapa");
+
+    await manages([]);
+    clean(await read(), "the page of who no longer edits the bot");
+    const answer = (behavior: string) => send(asker, "POST", `/api/threads/${threadId}/respond`, { requestId: asked.requestId, behavior });
+    expect(await answer("allow")).toMatchObject({ status: 403, body: { error: expect.stringContaining("edit Cotador") } });
+    const soul = async () => ((await good(root, "GET", "/api/bots")).bots as { id: string; soul?: string }[]).find((one) => one.id === id)!.soul;
+    expect(await soul()).toBe("MARCA-ANTIGA.");
+    await manages(["bots.manage"]);
+    expect((await answer("allow")).status).toBe(200);
+    expect(await soul()).toBe("MARCA-NOVA.");
+  }, 180_000);
+});
