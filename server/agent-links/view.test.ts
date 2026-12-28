@@ -246,6 +246,11 @@ describe("who may follow each request over a link", () => {
     expect(may("gina", toBilling, "ana-bot")).toBe(true);
   });
 
+  it("gives a link of the administration to the reader it names, and to nobody for having made or approved it", () => {
+    const made = { ...ofBruno, origin: "administration" as const, madeBy: "adm", grantedBy: "adm", adminBy: "adm" };
+    expect([may("bruno", { ...made, readerId: "bruno" }, "ana-bot"), may("adm", { ...made, readerId: "bruno" }, "ana-bot"), may("adm", { ...made, readerId: null }, "ana-bot")]).toEqual([true, null, null]);
+  });
+
   it("gives a member of an asking group their own and never a colleague's", () => {
     const fromSales = linkRecord({ id: "g", from: { kind: "group", id: "sales", scope: "people" }, to: { kind: "bot", id: "billing" }, grantedBy: "gina", released: {} });
     expect(may("ana", fromSales, "ana-bot")).toBe(true);

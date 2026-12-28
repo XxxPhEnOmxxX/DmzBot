@@ -13,10 +13,11 @@ const view = (version: string, name = "Oficinas Aurora"): StudioView => ({
 });
 
 interface Asked { path: string; held: string | null; signal: AbortSignal; answer(status: number, body?: unknown): Promise<void>; drop(): Promise<void> }
+let branches: ReadonlySet<string> | undefined;
 let asked: Asked[], shown: ReturnType<typeof useStudio>, draws: number, root: Root, hidden: boolean;
 
 function Probe() {
-  shown = useStudio();
+  shown = useStudio(branches);
   draws += 1;
   return null;
 }
@@ -29,6 +30,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.useFakeTimers();
   asked = [];
+  branches = new Set();
   draws = 0;
   hidden = false;
   vi.spyOn(document, "visibilityState", "get").mockImplementation(() => (hidden ? "hidden" : "visible"));
@@ -51,7 +53,7 @@ afterEach(() => {
 describe("reading the structure", () => {
   it("reads once when it opens, and is loading until the answer", async () => {
     await open();
-    expect(asked.map(({ path, held }) => [path, held])).toEqual([["/api/studio", null]]);
+    expect(asked.map(({ path, held }) => [path, held])).toEqual([["/api/studio?open=", null]]);
     expect(shown).toMatchObject({ view: null, status: "loading" });
     await asked[0]!.answer(200, view("v1"));
     expect(shown).toMatchObject({ view: view("v1"), status: "ready" });
@@ -307,4 +309,76 @@ it("stops when it leaves the screen, and starts again with it", async () => {
   changed();
   await wait(1_000);
   expect(asked).toHaveLength(before);
+});
+
+describe("the branches whose items come", () => {
+  const look = async (...ids: string[]) => { branches = new Set(ids); await open(); };
+
+  it("are in the first reading, which waits until they are known", async () => {
+    branches = undefined;
+    await open();
+    changed();
+    await wait(100);
+    expect(asked).toHaveLength(0);
+    await look("bot:b", "bot:a");
+    expect(asked.map(({ path }) => path)).toEqual(["/api/studio?open=bot:a,bot:b"]);
+  });
+
+  it("are asked for when one opens, keeping what is shown, and not when one closes", async () => {
+    await opened();
+    await look("bot:a");
+    expect(asked.map(({ path, held }) => [path, held])).toEqual([["/api/studio?open=", null], ["/api/studio?open=bot:a", '"v1"']]);
+    expect(shown).toMatchObject({ view: view("v1"), status: "ready" });
+    await asked[1]!.answer(200, view("v2"));
+    expect(shown.view).toEqual(view("v2"));
+    await look();
+    expect(asked).toHaveLength(2);
+    await look("bot:a");
+    expect(asked, "they are still here").toHaveLength(2);
+  });
+
+  it("are read again at each change, the ones open by then", async () => {
+    await opened();
+    await look("bot:a");
+    await asked[1]!.answer(200, view("v2"));
+    changed();
+    await wait(50);
+    expect(asked[2]!.path).toBe("/api/studio?open=bot:a");
+    await asked[2]!.answer(200, view("v3"));
+    await look();
+    changed();
+    await wait(50);
+    await asked[3]!.answer(200, view("v4"));
+    await look("bot:a");
+    expect(asked.slice(3).map(({ path }) => path), "they left with the last reading").toEqual(["/api/studio?open=", "/api/studio?open=bot:a"]);
+  });
+
+  it("take the place of a reading under way that lacks them", async () => {
+    await opened();
+    changed();
+    await wait(50);
+    await look("bot:a");
+    expect(asked[1]!.signal.aborted).toBe(true);
+    expect(asked[2]!.path).toBe("/api/studio?open=bot:a");
+    await look();
+    await look("bot:a");
+    expect(asked).toHaveLength(3);
+  });
+
+  it("say the reading failed when they did not come, and come with another try", async () => {
+    await opened();
+    await look("bot:a");
+    await asked[1]!.drop();
+    expect(shown.status).toBe("stale");
+    act(() => shown.reload());
+    expect(asked[2]!.path).toBe("/api/studio?open=bot:a");
+    await asked[2]!.answer(200, view("v2"));
+    expect(shown).toMatchObject({ view: view("v2"), status: "ready" });
+  });
+
+  it("come with everything when they are too many for an address", async () => {
+    branches = new Set(Array.from({ length: 201 }, (_, at) => `bot:${at}`));
+    await open();
+    expect(asked[0]!.path).toBe("/api/studio");
+  });
 });

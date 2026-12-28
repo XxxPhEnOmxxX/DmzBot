@@ -211,6 +211,19 @@ describe("the contacts of a channel", () => {
     expect(JSON.stringify(await Promise.all(["", `/${id}`, `/${id}/pairing`].map((path) => call(admin, "GET", path))))).not.toMatch(/Ana|4321/);
   });
 
+  it("say which block came by the phone of another contact, and lifting it there is enough", async () => {
+    const { call, admin, shared, wrote, store } = fixture(), { id } = shared(), blocks = createBlocks(store, () => "org/one");
+    wrote(id, { id: "ana", name: "Ana", phone: PHONE }, 9);
+    wrote(id, { id: "day-1", passing: true, phone: PHONE }, 5);
+    wrote(id, { id: "bo", phone: PHONE }, 1);
+    blocks.block(id, "k-ana", "admin", admin);
+    const list = async () => ((await call(admin, "GET", `/${id}/contacts`)).body as { contacts: { id: string; blocked: string[]; barredBy?: string }[] }).contacts.map(({ id: who, blocked, barredBy }) => [who, blocked, barredBy]);
+    expect(await list()).toEqual([["k-ana", ["admin"], undefined], ["k-day-1", ["admin"], "phone"], ["k-bo", [], undefined]]);
+    expect(JSON.stringify((await call(admin, "GET", `/${id}/contacts`)).body), "Security: nothing more of the other one").not.toContain("5511");
+    blocks.unblock(id, "k-day-1", "admin");
+    expect(await list()).toEqual([["k-ana", ["admin"], undefined], ["k-day-1", [], undefined], ["k-bo", [], undefined]]);
+  });
+
   it("say to who answers for the group that one is linked, and not to whom", async () => {
     const { call, gina, lia, desk, shared, wrote } = fixture(), { id } = shared("simulated", { at: "unit", id: desk });
     wrote(id, { id: "ana", name: "Ana" }).link(lia);

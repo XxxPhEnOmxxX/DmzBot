@@ -15,8 +15,14 @@ export interface StudioNode {
   warnings?: string[];
   /** The reader sees the bot and not what it has. */
   items?: "withheld";
+  /** What a bot has, when its items did not come because its branch was not asked for: by family, each one's name, with
+   * the end of its id where that is another (`studioItemId`). */
+  has?: Record<string, (string | [name: string, key: string])[]>;
   can: StudioAction[];
 }
+
+/** The id of an item, the same with its branch open or closed. */
+export const studioItemId = (holder: string, family: string, key: string): string => `${holder}/${family}/${key}`;
 
 /** Where a node shows in the tree; one node may have several. */
 export interface StudioPlace { node: string; parent: string; role?: string; side?: "left" | "right"; order?: number }
@@ -101,7 +107,8 @@ const can = z.array(z.object({ op: id, allowed: z.boolean(), reason: z.string().
 export const studioViewSchema: z.ZodType<StudioView> = z.object({
   version: z.string(),
   root: id,
-  nodes: z.array(z.object({ id, kind: id, name: z.string(), state: z.string().optional(), warnings: z.array(z.string()).optional(), items: z.literal("withheld").optional(), can })),
+  nodes: z.array(z.object({ id, kind: id, name: z.string(), state: z.string().optional(), warnings: z.array(z.string()).optional(), items: z.literal("withheld").optional(),
+    has: z.record(z.string(), z.array(z.union([z.string(), z.tuple([z.string(), z.string()])]))).optional(), can })),
   places: z.array(z.object({ node: id, parent: id, role: z.string().optional(), side: z.enum(["left", "right"]).optional(), order: z.number().int().optional() })),
   items: z.array(z.object({
     id, holder: id, family: id, name: z.string(), state: z.string().optional(),
