@@ -177,7 +177,7 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 ## Religar app (2026-12-28)
 
 - **Ruling: uma lembrança só, no próprio bot** (`connectorScopes.off`), em vez de procurar a última mudança do Studio: só o Studio gravava lá, e quem desligava pela janela não deixava nada para devolver. `changes.last` saiu.
-- **Ruling: a lembrança é do servidor.** `rememberedScopes`, em `store.patchBot`, a lê do bot gravado e ignora a do pedido; a única exceção é o bot que tinha todos os apps, que volta a leitura e escrita.
+- **Ruling: a lembrança é do servidor.** `rememberedScopes`, em `store.patchBot`, a lê do bot gravado e ignora a do pedido; a única exceção é o bot ainda sem limites, que tinha todos os apps inteiros: o que o pedido diz dele nunca é mais do que ele tinha. Virar sempre "write" ali abria a lembrança da cópia de bot (vermelho em `bot-copy.e2e`).
 - **Ruling: a única conta conectada vira limite**, para uma conta ligada depois não chegar ao bot sem escolha. Custo: entrar de novo troca o id da conta, e o bot limitado fica sem ela até alguém escolher outra vez. Já era assim para todo bot limitado por conta. Aceito pelo Chefe, com a condição de a tela dizer o porquê: a janela e o Avançado dizem que a conta não está mais conectada ou entrou de novo, e a janela pede outra, no mesmo nível (`accountsGone`).
 - **Ruling: conta de cada pessoa não vira limite** (`companyAccounts`): o bot a usa só com a própria pessoa.
 - **Ruling: desbloquear pelo Studio um app sem lembrança** passa de leitura e escrita para só leitura, em todas as contas, e o sim diz isso. O Studio ainda não pergunta as contas: entra com a tela (T6).

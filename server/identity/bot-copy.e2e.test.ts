@@ -34,7 +34,7 @@ const copy = async (cookie: string, copyOf: string) => {
 const COPIER: Permission[] = ["bots.create", "bots.manage"];
 const LIMITS = {
   approvalMode: "ask", toolsOff: ["web"], toolsOn: ["email"], capabilityProfile: "support", toolScope: { allow: ["native:Read"] },
-  composio: true, connectorTools: { gmail: { tools: ["GMAIL_FETCH_EMAILS"] } }, connectorScopes: { apps: { gmail: "read" }, accounts: { gmail: ["ca_1"] } },
+  composio: true, connectorTools: { gmail: { tools: ["GMAIL_FETCH_EMAILS"] } }, connectorScopes: { apps: { gmail: "read" }, accounts: { gmail: ["ca_1"] }, off: { slack: { level: "read", accounts: ["ca_9"] } } },
   mcpServers: [], outbound: { policy: "ask" }, networkAllow: ["example.com"],
   browser: false, recordBrowserSteps: true, helperModel: false, memoryEnabled: false, memoryUpkeep: false, memoryLearnAboutMe: false,
   voiceNotes: false, xResearch: false, computer: "off",
@@ -58,6 +58,8 @@ describe("a copy of a bot", () => {
     const compared = (bot: Saved) => Object.fromEntries(Object.keys(COPY_TREATMENT)
       .filter((field) => ["same", "trust"].includes(COPY_TREATMENT[field as keyof typeof COPY_TREATMENT]) || field in LIMITS).map((field) => [field, bot[field]]));
     expect(compared(record)).toEqual(compared(source));
+    // What an app had before it was switched off goes along as it was, never as more.
+    expect(record.connectorScopes).toEqual(LIMITS.connectorScopes);
     expect(record).toMatchObject({ name: "Cópia", soul: "Responda curto.\n", title: "Vendas", approvalMode: "ask", autoApprove: false });
     expect(closed).toBeUndefined();
   });
