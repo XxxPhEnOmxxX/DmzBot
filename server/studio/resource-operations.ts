@@ -202,7 +202,7 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
     operations: {
       release_resource: { paths: ["screen"], input: releaseSchema, alone: true },
       withdraw_resource: { paths: ["screen"], input: withdrawSchema, alone: true },
-      set_bot_servers: { paths: ["screen"], input: serversSchema, alone: true },
+      set_bot_servers: { paths: ["screen"], input: serversSchema, alone: true, givenBackBy: ({ blocked }) => (blocked === true ? "connectors.manage" : null) },
       pause: { paths: ["screen"], input: pauseSchema, alone: true },
     },
     async rehearse(viewer, [one]) {
