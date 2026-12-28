@@ -283,6 +283,7 @@ export function createIntake(deps: IntakeDeps) {
       if (standing?.is !== "active" || !isWritten(message)) return;
       const space = deps.service(channel).space, has = (sql: string, ...values: string[]) => db.prepare(sql).get(...values) !== undefined;
       const keep = keepsOf(standing, message, {
+        // Redundant on purpose: `keyOf` is already of this conversation, so it and the condition on it cover each other.
         answersBot: message.is === "message" && message.replyTo !== undefined && has("SELECT 1 FROM outbox WHERE conversation = ? AND sent_ref = ?", id, keyOf(id, message.replyTo)),
         blocked: has("SELECT 1 FROM blocks WHERE channel = ? AND ref = ?", channel, refOf(space, message.from.id)),
         known: message.is !== "message" && has("SELECT 1 FROM inbox WHERE conversation = ? AND ref = ?", id, keyOf(id, message.of)),
