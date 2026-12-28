@@ -150,16 +150,18 @@ describe("resources, tools left out and pauses from the screen", () => {
     const levels = async () => ((await ok(owner, "GET", "/api/bots")).bots as { id: string; connectorScopes?: unknown; connectorTools?: unknown }[]).find((one) => one.id === bot)!;
     // The server's own email is the app every bot reaches with nothing connected.
     const block = { op: "set_bot_app", bot, app: "email", blocked: true };
-    await ok(owner, "PATCH", `/api/bots/${bot}`, { connectorScopes: { apps: { email: "read" } } });
+    await ok(owner, "PATCH", `/api/bots/${bot}`, { connectorScopes: { apps: { email: "write" } } });
     await ok(owner, "PATCH", `/api/bots/${bot}`, { connectorTools: { email: { tools: "*" } } });
     expect(await call(lia, "POST", "/api/studio/apply", { operations: [block] })).toMatchObject({ status: 404 });
     await ok(rui, "POST", "/api/studio/apply", { operations: [block] });
-    expect(await levels()).toMatchObject({ connectorScopes: { apps: {} } });
+    // Off, with what it had remembered beside it: an app nothing is remembered of comes back only reading.
+    const left = { apps: {}, off: { email: { level: "write" } } };
+    expect((await levels()).connectorScopes).toEqual(left);
     await server.restart();
-    expect((await levels()).connectorScopes, "a restart gives nothing back").toEqual({ apps: {} });
+    expect((await levels()).connectorScopes, "a restart gives nothing back").toEqual(left);
     expect(await call(rui, "POST", "/api/studio/apply", { operations: [{ ...block, blocked: false }] })).toMatchObject({ status: 409, body: { code: "confirm", preview: { confirm: true } } });
     await apply(rui, { ...block, blocked: false });
-    expect((await levels()).connectorScopes).toEqual({ apps: { email: "read" } });
+    expect((await levels()).connectorScopes, "nothing stays remembered of an app that is on").toEqual({ apps: { email: "write" } });
     const rows = (await ok(owner, "GET", "/api/admin-activity")).entries as { action: string; changed?: string[] }[];
     // Set once by its route, then blocked and unblocked here.
     expect(rows.filter((row) => row.action === "bot.update" && row.changed?.includes("connectorScopes"))).toHaveLength(3);
@@ -191,6 +193,33 @@ describe("resources, tools left out and pauses from the screen", () => {
     const rows = (await ok(owner, "GET", "/api/admin-activity")).entries as { action: string; changed?: string[] }[];
     expect(rows.filter((row) => row.changed?.includes("do-setor")).map((row) => row.action).filter((action) => action.startsWith("skill."))).toEqual(["skill.update", "skill.delete"]);
   }, 60_000);
+
+  // An undo gives back at once and asks nothing, so it is no way around who may give.
+  it("lets another editor undo no app, server or skill somebody else took from the bot", async () => {
+    const bia = server.cookieFor([]), { id } = (await ok(bia, "GET", "/api/identity/me")).person;
+    await ok(owner, "PUT", `/api/org/units/${pay}/people/${id}`, { role: "responsible" });
+    await ok(owner, "PATCH", `/api/bots/${bot}`, { connectorScopes: { apps: { email: "write" } }, connectorTools: null, mcpServers: null });
+    await ok(owner, "POST", `/api/bots/${bot}/skill-template`, { name: "ligada", description: "Confere.", source: "written", text: "---\nname: ligada\ndescription: Confere.\n---\nConfira.\n", enabled: true });
+    const off = async (family: string, name: string) => {
+      if (family === "app") return !((await ok(owner, "GET", "/api/bots")).bots as { id: string; connectorScopes?: { apps: Record<string, string> } }[]).find((one) => one.id === bot)!.connectorScopes!.apps[name];
+      const item = (await studio(owner)).items.find((one) => one.holder === `bot:${bot}` && one.family === family && one.name === name);
+      return item?.origin.kind === "blocked" || item?.state === "off";
+    };
+    const cuts = [
+      ["app", "email", { op: "set_bot_app", bot, app: "email", blocked: true }], ["mcp", "planilha", { op: "set_bot_servers", bot, server: "planilha", blocked: true }],
+      ["skill", "ligada", { op: "set_bot_skill", bot, skill: "ligada", blocked: true }],
+    ] as const;
+    const others: unknown[] = [];
+    for (const [family, name, cut] of cuts) for (const author of [owner, rui]) {
+      const { change } = await ok(author, "POST", "/api/studio/apply", { operations: [cut] });
+      expect(await off(family, name), `${name} is off`).toBe(true);
+      const answer = await call(bia, "POST", `/api/studio/changes/${change}/undo`);
+      others.push([name, answer.status, await off(family, name)]);
+      if (answer.status >= 300) await ok(author, "POST", `/api/studio/changes/${change}/undo`);
+      expect(await off(family, name), `${name} is back`).toBe(false);
+    }
+    expect(others).toEqual([["email", 403, true], ["email", 403, true], ["planilha", 403, true], ["planilha", 403, true], ["ligada", 409, true], ["ligada", 409, true]]);
+  }, 120_000);
 
   it("pauses a group, which shows on the bots below", async () => {
     const pause = { op: "pause", node: `unit:${pay}`, paused: true };

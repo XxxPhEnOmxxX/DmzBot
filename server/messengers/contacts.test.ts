@@ -61,17 +61,19 @@ describe("a contact blocked by an admin", () => {
 });
 
 describe("a contact forgotten", () => {
-  it("leaves nothing on that channel: conversations, what waits, blocks and who they are; and stays on another", async () => {
+  it("leaves on that channel only what they asked and what an admin said; and stays on another", async () => {
     const { wrote, forgetContact, calls, blocks, store, count, dir } = fixture(), lia = wrote("a", "lia"), kept = [wrote("a", "rui"), wrote("b", "lia")], ref = store.refOf("one", "lia");
     for (const id of [lia, kept[0]!]) for (const why of ["asked", "admin"] as const) blocks.block("a", id, why, null, 5);
     await forgetContact("p_admin", lia);
     expect(store.db.prepare("SELECT id FROM contacts ORDER BY id").all().map(({ id }) => id)).toEqual([kept[1], kept[0]]);
-    expect(["conversations", "inbox", "outbox", "reconfirmed", "blocks"].map(count)).toEqual([2, 4, 2, 2, 2]);
+    expect(["conversations", "inbox", "outbox", "reconfirmed", "blocks"].map(count)).toEqual([2, 4, 2, 2, 4]);
+    expect(store.db.prepare("SELECT * FROM blocks WHERE ref = ? ORDER BY why").all(ref).map((row) => ({ ...row })), "with nothing that says who they are").toEqual(["admin", "asked"].map((why) => ({ channel: "a", ref, why, by: null, at: 5 })));
     expect(calls).toEqual([
       ["erase", "a", ref, "p_admin"], ["unwanted", "talk-lia-a", [store.refOf("talk-lia-a", "waits")]], ["record", "p_admin", "agents.messenger-contact-forgotten", "a"], ["erase", "a", ref, "p_admin"],
     ]);
     store.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
     expect(readFileSync(join(dir, "messengers.db")).toString("latin1")).not.toContain("talk-lia-a");
+    expect(blocks.standing("a", wrote("a", "lia")), "the same person, when they write again").toEqual({ asked: 5, admin: true });
   });
 
   it("asked again fails nothing and writes nothing down", async () => {

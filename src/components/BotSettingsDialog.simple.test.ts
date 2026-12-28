@@ -6,7 +6,7 @@ import type { Routine } from "@/lib/routines";
 import type { MemoryDoc } from "@/lib/memory";
 import type { Bot, BotSettingsSection, InstanceInfo } from "@/state/store";
 import { AVATAR_FOCUS_CENTER, AVATAR_ZOOM_MIN } from "../../shared/bot-avatar";
-import type { ManagedSkill } from "./bot-settings/SkillsSection";
+import type { ManagedSkill } from "./bot-settings/use-managed-skills";
 import type { McpServerSummary } from "@/lib/mcp-servers";
 import type { BotApps } from "./bot-settings/useBotApps";
 import type { SettingPopupId } from "./bot-panel/page-registry";
@@ -106,8 +106,8 @@ vi.mock("./ModelPicker", async (importOriginal) => ({
   ModelPicker: (props: Record<string, unknown>) => createElement("div", { "data-stub-model-picker": true, "data-thread": props.threadId, "data-contained": props.contained }),
   ModelVariantRow: () => createElement("div", { "data-stub-variants": true }),
 }));
-vi.mock("./bot-settings/SkillsSection", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./bot-settings/SkillsSection")>()),
+vi.mock("./bot-settings/use-managed-skills", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./bot-settings/use-managed-skills")>()),
   useManagedSkills: () => ({ ...fixture.skills, setReviewing: () => {}, enableReviewed: () => Promise.resolve() }),
 }));
 vi.mock("./bot-panel/use-memory-doc", () => ({ useMemoryDoc: () => fixture.memory }));
@@ -851,7 +851,7 @@ describe("the Details tab", () => {
   it("leaves this thread's actions to the panel's ⋯ menu, Find first and before Publish, Copy and Download, with Bot settings left to the gear", () => {
     const rendered = draw(capture(() => PanelMoreMenu({ bot: makeBot(), className: "" })).nodes[0]!);
     const items = rendered.nodes[0]!.props.items as Array<{ key: string; label: string; separatorBefore?: boolean; onSelect: () => void }>;
-    expect(items.map((item) => item.key)).toEqual(["find", "start-fresh", "activity", "inspector", "publish", "copy", "download"]);
+    expect(items.map((item) => item.key)).toEqual(["find", "new-thread", "start-fresh", "activity", "inspector", "publish", "copy", "download"]);
     expect(items.filter((item) => item.separatorBefore).map((item) => item.key)).toEqual(["publish"]);
     const run = (key: string) => items.find((item) => item.key === key)!.onSelect();
     run("activity");

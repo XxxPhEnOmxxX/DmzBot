@@ -33,6 +33,7 @@ import {
   type Action,
 } from "./store";
 import { LAST_CONVERSATION_KEY } from "@/lib/last-conversation";
+import { rememberPlace } from "@/lib/studio/place";
 import { LAST_BOT_SECTION_KEY } from "@/lib/last-bot-section";
 import { NOTIFICATION_TRAY_PINNED_KEY } from "@/lib/notification-preferences";
 import { transcriptLookups } from "@/lib/transcript-derivations";
@@ -766,8 +767,10 @@ describe("notification routing", () => {
       return dispatch.mock.calls.map(([action]) => action);
     };
 
-    it("opens the thread it was on while threads are shown", () => {
-      expect(opened(bot, true)).toEqual([{ type: "select", id: "bot-1" }]);
+    it("opens the bot's main thread while threads are shown too, leaving the reply it was left on unread", () => {
+      expect(opened(bot, true)).toEqual([{ type: "switchTask", botId: "bot-1", threadId: "later-chat" }]);
+      const switched = (opened(bot, true) as Action[]).reduce<AppState>(reducer, { ...initialState, bots: [bot], selectedId: "other", activeView: "chat" });
+      expect(switched.bots[0]!.tasks!.find((task) => task.threadId === "routine-report")!.unread).toBe(true);
     });
 
     it("opens the bot's main thread while threads are hidden, the way its row would", () => {
@@ -798,16 +801,19 @@ describe("notification routing", () => {
       ]);
     });
 
-    it("opens a thread a notification names as before while threads are shown", () => {
-      expect(followed("later-chat", true)).toEqual([
+    it("opens the other thread a notification names while threads are shown, whatever the main one is", () => {
+      const dispatch = vi.fn();
+      openThread(dispatch, { botId: "bot-1", threadId: "routine-report" }, { bots: [{ ...bot, threadId: "later-chat" }], groups: [] }, true);
+      expect(dispatch.mock.calls.map(([action]) => action)).toEqual([
         { type: "select", id: "bot-1" },
-        { type: "switchTask", botId: "bot-1", threadId: "later-chat" },
+        { type: "switchTask", botId: "bot-1", threadId: "routine-report" },
+        { type: "revealThread", threadId: "routine-report" },
       ]);
     });
 
-    it("falls back from a thread it cannot place to the bot itself, its main thread with threads hidden", () => {
+    it("falls back from a thread it cannot place to the bot itself, its main thread in both modes", () => {
       expect(followed("deleted-thread", false)).toEqual([{ type: "switchTask", botId: "bot-1", threadId: "later-chat" }]);
-      expect(followed("deleted-thread", true)).toEqual([{ type: "select", id: "bot-1" }]);
+      expect(followed("deleted-thread", true)).toEqual([{ type: "switchTask", botId: "bot-1", threadId: "later-chat" }]);
       const named = [{ ...bot, name: "Scout" }];
       const dispatch = vi.fn();
       expect(openThread(dispatch, { botId: "bot-1", threadId: "deleted-thread" }, { bots: named, groups: [] }, false)).toBe(false);
@@ -2169,14 +2175,14 @@ describe("bot settings section", () => {
   it.each(["identity", "model"] as const)("opens a bot's %s settings without leaving the team map or reading its conversations", (section) => {
     const state = {
       ...initialState,
-      activeView: "team-map" as const,
+      activeView: "studio" as const,
       selectedId: "room",
       bots: [{ ...bot, unread: true }],
       groups: [{ id: "room", unread: true } as Group],
     };
     const next = reducer(state, { type: "toggleSettings", botId: bot.id, section });
     expect(next.selectedId).toBe(bot.id);
-    expect(next.activeView).toBe("team-map");
+    expect(next.activeView).toBe("studio");
     expect(next.settingsOpen).toBe(true);
     expect(next.botSettingsSection).toBe(section);
     expect(next.botSettingsExpandAccordion).toBe(true);
@@ -2188,7 +2194,7 @@ describe("bot settings section", () => {
     const other = { ...bot, id: "other-bot" };
     const state = {
       ...initialState,
-      activeView: "team-map" as const,
+      activeView: "studio" as const,
       selectedId: bot.id,
       bots: [bot, other],
       settingsOpen: true,
@@ -2197,7 +2203,7 @@ describe("bot settings section", () => {
     };
     const next = reducer(state, { type: "toggleSettings", botId: other.id });
     expect(next.selectedId).toBe(other.id);
-    expect(next.activeView).toBe("team-map");
+    expect(next.activeView).toBe("studio");
     expect(next.settingsOpen).toBe(true);
     expect(next.botSettingsSection).toBe("soul");
     expect(next.botSettingsExpandAccordion).toBe(false);
@@ -2214,7 +2220,7 @@ describe("bot settings section", () => {
   it.each(["missing-bot", "hidden-bot", "room"])("ignores unavailable settings target %s", (botId) => {
     const state = {
       ...initialState,
-      activeView: "team-map" as const,
+      activeView: "studio" as const,
       selectedId: bot.id,
       bots: [bot, { ...bot, id: "hidden-bot", hidden: true }],
       groups: [{ id: "room" } as Group],
@@ -2349,14 +2355,14 @@ describe("activity panel", () => {
   it("switching to routines or the team map closes the activity panel", () => {
     const open = { ...initialState, activityOpen: true };
     expect(reducer(open, { type: "showRoutines" }).activityOpen).toBe(false);
-    expect(reducer(open, { type: "showTeamMap" }).activityOpen).toBe(false);
+    expect(reducer(open, { type: "showStudio" }).activityOpen).toBe(false);
   });
 
   it("a pinned web panel replaces the main view like the team map, and chat comes back", () => {
     const open = { ...initialState, activityOpen: true, computerOpen: true, settingsOpen: true };
     const panel = reducer(open, { type: "showWebPanel", id: "panel-1" });
     expect(panel).toMatchObject({ activeView: "web-panel", webPanelId: "panel-1", activityOpen: false, computerOpen: false, settingsOpen: false });
-    expect(reducer(panel, { type: "showTeamMap" })).toMatchObject({ activeView: "team-map", webPanelId: "panel-1" });
+    expect(reducer(panel, { type: "showStudio" })).toMatchObject({ activeView: "studio", webPanelId: "panel-1" });
     expect(reducer(panel, { type: "showChat" }).activeView).toBe("chat");
   });
 });
@@ -2693,6 +2699,7 @@ describe("restoring the open conversation", () => {
         path.startsWith("/api/bots?") ? json({ bots: [first, second], groups: [room] }) : json(answers[path.replace(/\?since=[^&]*$/, "")] ?? {}),
       );
 
+      rememberPlace({ activeView: "chat", selectedId: seed[LAST_CONVERSATION_KEY] ?? "bot-1" });
       container = document.createElement("div");
       document.body.append(container);
       root = createRoot(container);
@@ -3162,7 +3169,7 @@ describe("notifications feed", () => {
     expect(reducer(open, action).notificationsOpen).toBe(false);
     expect(reducer({ ...open, notificationsPinned: true }, action).notificationsOpen).toBe(true);
     expect(reducer({ ...open, selectedId: "bot-1" }, action).notificationsOpen).toBe(true);
-    expect(reducer({ ...open, activeView: "team-map" as const }, action).notificationsOpen).toBe(true);
+    expect(reducer({ ...open, activeView: "studio" as const }, action).notificationsOpen).toBe(true);
   });
 
   it("a thread switch in a room that is not on screen leaves the tray as it is", () => {
@@ -3188,7 +3195,7 @@ describe("notifications feed", () => {
   });
 
   it("unpinned, re-selecting the open chat from another view closes it", () => {
-    const open = { ...reducer(initialState, { type: "toggleNotifications", open: true }), selectedId: "bot-1", activeView: "team-map" as const,
+    const open = { ...reducer(initialState, { type: "toggleNotifications", open: true }), selectedId: "bot-1", activeView: "studio" as const,
       bots: [{ id: "bot-1", threadId: "t-1" }] as AppState["bots"], groups: [{ id: "room-1", threadId: "room-t" }] as AppState["groups"] };
     expect(reducer(open, { type: "select", id: "bot-1" }).notificationsOpen).toBe(false);
     expect(reducer({ ...open, selectedId: "room-1" }, { type: "select", id: "room-1" }).notificationsOpen).toBe(false);

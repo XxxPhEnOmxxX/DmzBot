@@ -3,8 +3,7 @@
 **Aprovado pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** [Spec](../specs/2026-12-27-canal-do-whatsapp-por-qr-code.md) · [ADR 0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [registro](../../../changes/registro/2026-12-27-95.md).
 
 - **W1 a W9:** aceitas pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).
-- **Código da conexão (P1 em diante):** só com U1.
-- **Entrada no registro de conexões (P9):** só com U2.
+- **U1, U2, U3 e U5:** aceitas pelo usuário em 2026-12-28. A prova real (P10) é com ele presente, e a conferência do disco (U4) continua antes do primeiro contato externo.
 - **P0:** não depende do usuário.
 
 **Objetivo:** ligar números de WhatsApp como canais do DmzBot, por QR Code ou por código, com o contrato e o núcleo da 84.
@@ -12,6 +11,8 @@
 **Arquitetura:** seis acréscimos ao núcleo, antes e à parte; depois, a conexão em `server/messengers/drivers/`, com a biblioteca numa linha própria por canal, provada contra um WhatsApp falso local. **Stack:** a do projeto, mais o Baileys (U1).
 
 ## Onde cada resposta do usuário trava
+
+**Nada aqui trava mais.** Em 2026-12-28 o usuário aceitou todas as recomendações ([respostas do usuário](../../../changes/decisions/2026-12-28-respostas-dos-canais.md)). A tabela fica como histórico, e onde o plano diz “com U…”, a parte está liberada.
 
 | Pergunta | Sem o sim | O que segue andando |
 | --- | --- | --- |
@@ -95,7 +96,7 @@ P8, P10 e P11 da 84 estão em execução, segundo o Chefe. Em 2026-12-28 nenhuma
 | `src/locales/*` | x | x | x | P8 e P10 |
 | `server/messengers/drivers/simulated.ts`, `testing/contract.ts` | x | x | x | — |
 
-Ordem proposta: P0a e P0b entram quando prontos, porque quase não encostam na 84. **P0c espera P8 e P10 da 84 na `main`**, porque muda o mesmo trecho da entrada. `gate.ts`, `blocks.ts`, `contacts.ts` e `owner.ts` não são tocados aqui.
+Ordem proposta: P0a e P0b entram quando prontos, porque quase não encostam na 84. **P0c espera P8 e P10 da 84 na `main`**, porque muda o mesmo trecho da entrada. `blocks.ts`, `contacts.ts` e `owner.ts` não são tocados aqui. O P0c tocou `gate.ts`, `who.ts` e `outbox.ts`: a reconfirmação vale por canal.
 
 ### P0a — Sessão em lote, `unpaired` e relógio do pareamento (A1, A2, A5)
 

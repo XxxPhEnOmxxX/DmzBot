@@ -1,6 +1,4 @@
-import { t } from "./i18n";
-
-export interface TeamMapBot {
+interface TeamMapBot {
   id: string;
   name: string;
   hidden?: boolean;
@@ -16,13 +14,6 @@ export interface TeamMapSnapshot {
   running: Array<{ sourceBotId: string; targetBotId: string; threadId: string; groupId?: string }>;
 }
 
-export interface TeamMapSection<T extends TeamMapBot = TeamMapBot> {
-  key: string;
-  name: string;
-  leads: T[];
-  members: T[];
-}
-
 export type TeamMapEdge = {
   sourceBotId: string;
   targetBotId: string;
@@ -32,13 +23,6 @@ export type TeamMapEdge = {
   threadId?: string;
   lastAt?: number;
 };
-
-export interface TeamMapStatus {
-  label: string;
-  tone: "success" | "warning" | "danger" | "idle";
-  /** Set when the line names the site the bot's browser shows; clicking the line opens that browser. */
-  browsing?: string;
-}
 
 export const EMPTY_TEAM_MAP_SNAPSHOT: TeamMapSnapshot = {
   collaborations: [],
@@ -86,18 +70,4 @@ export function buildTeamMapEdges(bots: TeamMapBot[], snapshot: TeamMapSnapshot)
     const priority = { running: 0, queued: 1, connected: 2 } as const;
     return priority[a.state] - priority[b.state] || (b.lastAt ?? 0) - (a.lastAt ?? 0);
   });
-}
-
-/** The card's one status line; a working bot whose browser shows `browsing` says so instead of plain "Working". */
-export function teamMapStatus(bot: TeamMapBot, browsing?: string): TeamMapStatus {
-  if (bot.activity === "waiting-on-you") return { label: t("canvas.status.waiting"), tone: "warning" };
-  if (bot.activity === "dead" || bot.activity === "no-signal") return { label: t("canvas.status.noSignal"), tone: "danger" };
-  if (bot.busy || bot.activity === "working") return browsing
-    ? { label: t("canvas.browsing", { site: browsing }), tone: "success", browsing }
-    : { label: t("canvas.status.working"), tone: "success" };
-  return { label: t("canvas.status.ready"), tone: "idle" };
-}
-
-export function teamMapBotCount(count: number): string {
-  return count === 1 ? t("canvas.botCountOne") : t("canvas.botCount", { count });
 }

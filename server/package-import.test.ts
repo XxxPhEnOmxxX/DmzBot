@@ -59,6 +59,16 @@ afterEach(async () => {
 });
 
 describe("importing a whole team", () => {
+  it("is no more open than the bot that brings it in", async () => {
+    const app = await installation(), source = fixture("full-team.v2.json") as PackageDocument;
+    source.package.agents[0]!.limits = { approvalMode: "auto" };
+    const maker = app.store.createBot({ name: "Maker" });
+    app.store.patchBot(maker.id, { approvalMode: "ask", outbound: { policy: "ask" }, networkAllow: ["example.com"], toolsOff: ["web"] });
+    const result = app.importer.importPackageDocument(app.parsePackageDocument(source), { trust: "file", mode: "add" }, { ...app.deps, maker: app.store.bot(maker.id)! });
+    if (result.alreadyAdded) throw new Error("unexpected");
+    for (const { id } of result.bots) expect(app.store.bot(id)).toMatchObject({ approvalMode: "ask", outbound: { policy: "ask" }, networkAllow: ["example.com"], toolsOff: expect.arrayContaining(["web"]) });
+  });
+
   it("adds every part from a file: persona, picture, rooms, paused routines, skills off, valueless connections, notes; the bots come in with no department, brief or Chief", async () => {
     const app = await installation({ servers: { crm: { type: "http", url: "https://existing.example.com", headers: { Authorization: "Bearer mine" }, enabled: true } } });
     const source = fixture("full-team.v2.json") as PackageDocument;
@@ -79,8 +89,8 @@ describe("importing a whole team", () => {
     });
     expect(lead.avatarId).toBe("estacao-ipe.lupi.neve");
     expect(lead.avatarUrl).toMatch(/^\/api\/attachments\/[\w-]+\.png$/);
-    expect(lead).not.toHaveProperty("approvalMode");
-    expect(lead).not.toHaveProperty("autoApprove");
+    // The file says nothing of limits: the bot asks, and the level its author suggests stays a suggestion.
+    expect(lead).toMatchObject({ approvalMode: "ask", autoApprove: false, computer: "off", browser: false });
     expect(lead.installedPackage?.installId).toMatch(/^[0-9a-f-]{36}$/);
     expect(new Set(result.bots.map((bot) => bot.installedPackage?.installId)).size).toBe(1);
     expect(app.sections.readGeneralContext()).toBeNull();

@@ -17,12 +17,6 @@ export interface ContactsDeps {
 }
 
 export function createContacts({ store: { db, transaction }, blocks, unwanted, end, erase, record }: ContactsDeps) {
-  /** What stays of a contact who is forgotten: nothing, neither what they asked nor what an admin said (D8). The one place
-   * that decides it. */
-  function forgetBlocks(channel: string, ref: string): void {
-    db.prepare("DELETE FROM blocks WHERE channel = ? AND ref = ?").run(channel, ref);
-  }
-
   return {
     /** Blocked before anything else, so nothing leaves while their work ends; asked again, it goes on ending it. */
     async block(channel: string, contact: string, why: "admin", by: string): Promise<void> {
@@ -34,7 +28,8 @@ export function createContacts({ store: { db, transaction }, blocks, unwanted, e
       if (blocks.unblock(channel, contact, why)) record(by, "agents.messenger-contact-unblocked", channel);
     },
 
-    /** Their row goes last, so what failed halfway can be asked again. */
+    /** Their row goes last, so what failed halfway can be asked again. What they asked and what an admin said stay in
+     * `blocks`, under a keyed reference that says nothing of who they are, and hold for them when they write again. */
     async forgetContact(by: string, contact: string): Promise<void> {
       const row = db.prepare("SELECT channel, ref FROM contacts WHERE id = ?").get(contact);
       if (!row) return;
@@ -48,7 +43,6 @@ export function createContacts({ store: { db, transaction }, blocks, unwanted, e
       transaction(() => {
         db.prepare("DELETE FROM contacts WHERE id = ?").run(contact);
         db.prepare("DELETE FROM reconfirmed WHERE channel = ? AND ref = ?").run(channel, ref);
-        forgetBlocks(channel, ref);
       });
       // What they wrote meanwhile may have opened another.
       await erase(channel, ref, by);

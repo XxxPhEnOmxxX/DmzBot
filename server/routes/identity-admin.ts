@@ -6,6 +6,8 @@ import {
   auditQuerySchema, inviteRequestSchema, personPatchSchema, policyPatchSchema, profileInputSchema, profilePatchSchema, smtpSettingsSchema,
 } from "../../shared/identity/types.ts";
 import type { SensitiveAction } from "../../shared/identity/sensitive-actions.ts";
+import type { AuditEvent } from "../../shared/identity/types.ts";
+import type { RequestAuth } from "../request-auth.ts";
 import type { Client } from "../identity/attempts.ts";
 import { isOwner } from "../identity/people.ts";
 import { parsed, refused } from "../identity/replies.ts";
@@ -21,6 +23,8 @@ export function createAdminIdentityRoutes(
   services: IdentityServices,
   clientOf: (ctx: RouteContext) => Client,
   changed: (reason: string) => void,
+  /** The event as this reader may see it. */
+  auditShown: (auth: RequestAuth) => (event: AuditEvent) => AuditEvent = () => (event) => event,
 ): RouteHandler {
   const { administration, onboarding, recovery, unlock, sensitive, person, may } = services;
 
@@ -84,7 +88,8 @@ export function createAdminIdentityRoutes(
     if (route === "GET /api/identity/audit") {
       const query = auditQuerySchema.safeParse(Object.fromEntries(ctx.url.searchParams));
       if (!query.success) return void refused(res, { status: "invalid" });
-      return json(res, 200, administration.audit(query.data));
+      const page = administration.audit(query.data);
+      return json(res, 200, { ...page, events: page.events.map(auditShown(auth)) });
     }
     if (route === "GET /api/identity/audit/people") return json(res, 200, { people: administration.auditPeople() });
     if (route === "GET /api/identity/smtp") return json(res, 200, administration.smtp());

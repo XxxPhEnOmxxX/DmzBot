@@ -18,6 +18,8 @@ export interface MessengerContactDeps {
   endSession(bot: string, threadId: string, person: string | null): Promise<void>;
   busy(bot: string, threadId: string): boolean;
   /** Deletes conversations as a person's own deletion does, with their notes and files (host/delete-leftovers.ts). */
+  /** Moves the files made in these conversations away. Rejects when some are still there. */
+  dropFiles(threadIds: string[]): Promise<void>;
   deleteTasks(bot: string, threadIds: string[]): unknown;
   now?(): number;
 }
@@ -33,7 +35,7 @@ export const isContactThread = (store: Pick<Store, "botByThread" | "taskByThread
   return bot !== undefined && bot !== null && store.taskByThread(bot.id, threadId)?.openedBy?.kind === "contact";
 };
 
-export function createMessengerContact({ db, store, lines, channelName, endSession, busy, deleteTasks, now = Date.now }: MessengerContactDeps) {
+export function createMessengerContact({ db, store, lines, channelName, endSession, busy, dropFiles, deleteTasks, now = Date.now }: MessengerContactDeps) {
   const refOf = (channel: string, contact: string): string | null => {
     const ref = db.prepare("SELECT ref FROM contacts WHERE id = ? AND channel = ?").get(contact, channel)?.ref;
     return typeof ref === "string" ? ref : null;
@@ -99,7 +101,8 @@ export function createMessengerContact({ db, store, lines, channelName, endSessi
       let stays = false;
       for (const { bot, line } of found) {
         const sessions = registry.sessionsOf(line), going = sessions.filter(({ thread, endedAt }) => endedAt !== null && !busy(bot, thread)).map(({ thread }) => thread);
-        if (going.length) deleteTasks(bot, going);
+        // Before the conversations, which are all that says which files are theirs.
+        if (going.length) { await dropFiles(going); deleteTasks(bot, going); }
         else if (!sessions.length) registry.forgetEmpty(line);
         stays ||= going.length < sessions.length;
       }

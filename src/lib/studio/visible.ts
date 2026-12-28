@@ -23,3 +23,17 @@ export function visibleKeys(layout: { boxes: ReadonlyMap<string, Box> }, view: V
   }
   return near.map(({ key }) => key);
 }
+
+/** The part of the map around the screen where lines are drawn, in units of the map: twice the margin past each edge.
+ * The `last` one stays while it still has the margin, and is not much larger, so that a small move draws nothing again. */
+export function aroundScreen(view: View, viewport: Size, last?: Box | null): Box | null {
+  if (!(viewport.width > 0 && viewport.height > 0)) return null;
+  const { x, y, scale } = view;
+  if (last) {
+    const left = last.x * scale + x, top = last.y * scale + y;
+    const past = [-left, -top, left + last.width * scale - viewport.width, top + last.height * scale - viewport.height];
+    if (Math.min(...past) >= MARGIN && Math.max(...past) <= MARGIN * 4) return last;
+  }
+  const room = MARGIN * 2;
+  return { x: (-x - room) / scale, y: (-y - room) / scale, width: (viewport.width + room * 2) / scale, height: (viewport.height + room * 2) / scale };
+}

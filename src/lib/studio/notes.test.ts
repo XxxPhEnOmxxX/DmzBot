@@ -27,6 +27,12 @@ describe("where a line's note goes", () => {
     expect(Math.abs(at!.y)).toBeGreaterThanOrEqual(40);
     expect(Math.abs(at!.y)).toBeLessThan(60);
   });
+  it("is on the side a line goes round by, when nodes leave no room on it", () => {
+    const round = { x1: 0, y1: 0, c1: -40, c2: -40, x2: 0, y2: 120 };
+    const [at] = placeNotes([{ line: round, width: 100, height: 20 }], [{ x: 0, y: -80, width: 200, height: 110 }, { x: 0, y: 40, width: 200, height: 160 }]);
+    expect(at!.y).toBe(60);
+    expect(at!.x + 50).toBeLessThan(0);
+  });
   it("is nowhere when nodes cover the line and all around it", () => {
     expect(placeNotes([{ line, width: 40, height: 20 }], [{ x: -500, y: -500, width: 2000, height: 1000 }])).toEqual([null]);
   });

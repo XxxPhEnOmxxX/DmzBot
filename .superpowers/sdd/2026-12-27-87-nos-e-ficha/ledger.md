@@ -185,7 +185,7 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 - **Vermelho antes:** `bot-config-parity.e2e` em servidor real: Gmail só leitura e uma conta voltava "write" e sem limite.
 - **Na tela:** Chrome, Composio falso. GitHub (uma conta) ligou só leitura nela; Slack (duas) não gravou nada até a escolha; desligar e ligar devolveu os dois.
 
-- **Ruling: lembrança ilegível no disco é esquecida** (`stored-limits.ts`, regra do #941). O app volta como um que o bot nunca teve: só leitura, contas a escolher. Os apps ligados que estão legíveis ficam como estão, e a atividade registra. Sem isso, um dano na lembrança desligava todos. Provado em `stored-limits.e2e`. No Studio, desbloquear um app sem lembrança dá só leitura em todas as contas, dito no cartão de confirmação; escolher contas lá é da T6.
+- **Ruling: lembrança ilegível no disco é esquecida** (`stored-limits.ts`, regra do #941). O app volta como um que o bot nunca teve: só leitura, contas a escolher. Os apps ligados que estão legíveis ficam como estão, e a atividade registra. Sem isso, um dano na lembrança desligava todos. Provado em `stored-limits.e2e`. No Studio, ver “App sem lembrança no Studio”.
 
 ### Liberação da organização na hora do uso
 
@@ -205,7 +205,7 @@ Hoje o bot limitado a uma conta que saiu ou entrou de novo fica sem o app em sil
 
 - **Vermelho antes** (`team-apply-groups.e2e`, servidor real): o bot nascia em acesso total, fora do grupo, sem seleção de ferramentas; com `cwd` inexistente, o segundo pedido era recusado e o bot ficava assim.
 - **Ruling: tudo no `POST /api/bots`** (`settings` e `unitId`), que já aceitava os campos. Nenhuma rota mudou.
-- **Ruling: "Aceitar edições" nasce em "Pedir".** O servidor não cria bot nesse nível; o segundo pedido só sobe, e se falhar o bot fica no mais fechado.
+- **Superado pelo #949:** o servidor já cria bot em "Aceitar edições", e o comando manda o nível no único pedido. Antes: **Ruling: "Aceitar edições" nasce em "Pedir".** O servidor não cria bot nesse nível; o segundo pedido só sobe, e se falhar o bot fica no mais fechado.
 - **Ruling: o grupo entra junto,** porque o perfil de capacidades do grupo só é aplicado na criação; antes o bot do arquivo não o recebia.
 - **Não muda:** arquivo sem `approval` segue o padrão do servidor, hoje acesso total, e o arquivo não tem campo para apps nem MCP.
 
@@ -214,3 +214,49 @@ Hoje o bot limitado a uma conta que saiu ou entrou de novo fica sem o app em sil
 - **Ruling: só a tela e o texto.** O servidor lista os apps e os servidores MCP da organização só a quem os gerencia; para os outros a recusa não é falha. A ficha (`bot-panel/pages.tsx`) e o Acesso (`AccessSection.tsx`) dizem isso uma vez, sem alerta nem “tentar de novo”.
 - **Ruling: a linha “Apps” da ficha fica sem valor quando a lista não pôde ser lida,** para todos: “Nenhum ainda” seria uma afirmação sem base.
 - **Não mudou:** a rota e a matriz de permissões. O que falta decidir está em “Liberação da organização na hora do uso”.
+
+## App sem lembrança no Studio (2026-12-28)
+
+- **Antes:** desbloquear um app de que nada se lembrava (nunca ligado, desligado antes da religação, ou lembrança perdida) dava só leitura em TODAS as contas. O bot podia ganhar conta que não tinha.
+- **Ruling: volta em só leitura e em nenhuma conta.** `accounts: { app: [] }` passa a ser um limite válido: a decisão central recusa tudo, a ficha pede as contas e o cartão diz isso. Preferido a mandar a pessoa à ficha antes de desbloquear, porque vale também para quem pede sem estar no Studio e não depende da T6.
+- **Exceções:** e-mail do servidor e apps que cada pessoa liga com a própria conta não têm conta da empresa a escolher; seguem sem limite. App lembrado como “em todas as contas” volta assim.
+- **Leitores de lista vazia:** `proactive.ts` nomeia uma conta que não existe, para a leitura ser recusada em vez de cair na única conta; o aviso ao bot diz que ninguém escolheu.
+- **Vermelho antes:** `unreleased-by-patch.e2e` em servidor real: o Studio devolvia o Slack sem limite; agora a chamada é recusada até a escolha e passa depois.
+- **Na tela:** Chrome, duas contas de Slack: a ficha explica, pede as contas e grava só a escolhida.
+- **Não mudou:** no Avançado, ligar um app sem lembrança pelo nível ainda o liga em todas as contas, marcadas à vista logo abaixo.
+
+## Desfazer no Studio só devolve o que a pessoa poderia dar (2026-12-28)
+
+- **Defeito, provado em servidor real:** outro editor desfazia o corte de app, de servidor MCP e de skill feito por quem gerencia ou por outro responsável (6 de 6), sem sim e sem ler o texto da skill.
+- **Ruling: a trava fica em `server/studio/apply.ts`,** para toda família. Quem tirou app ou servidor do bot desfaz o próprio corte por 60 s, contados no servidor; depois disso, ou se foi outra pessoa, só com `connectors.manage`. Os 60 s cobrem o aviso de 10 s, que fica mais tempo sob o ponteiro.
+- **Ruling: quem não é o autor não desfaz o que, feito direto, mostraria um texto para ler:** religar skill própria ou importada, e reabrir canal a desconhecidos sob um mandato.
+- **Conferidos e certos:** mover, coordenar, arranjar, trabalho e pessoas do grupo, liberar recurso e pausar leem a permissão de quem desfaz, como na ação direta. O desfazer do cartão do bot já era só de quem pediu.
+- **Continua livre:** desfazer o que só deu acesso, porque isso restringe.
+- **Falta, com a exec-85b:** o “desbloquear” direto e o PATCH ainda deixam qualquer editor ampliar; e o piso do gerente valer para o desfazer do autor.
+
+## Seções de acesso, memória e skills divididas (2026-12-28)
+
+- **Para quê:** a parte de T6, T7 e T8 que tira os controles de dentro das seções, para os nós do mapa os usarem. Sem mudar comportamento.
+- **Acesso:** `WorkingFolder`, `AppsCard`, `ConnectorScopesControl`, `ConnectorToolsGrants`, `McpServersCard`. **Memória:** `MemoryEditor`, `MemoryFileRows`, `MemoryJournalList`, `MemoryUpkeepCard`. **Skills:** `use-managed-skills.ts`, `SkillList`, `SkillReading`, `AddSkill`.
+- **Conferido:** as linhas que saíram e as que entraram, comparadas em conjunto: só mudam as costuras (propriedades e chamadas).
+- **Única diferença de execução:** a lista de apps é lida pelo cartão de apps, e não mais pela seção inteira; quem abre uma parte sem apps deixa de pedi-la.
+- **Testes:** mesmas asserções. Mudam os caminhos importados e dois percursos de árvore sem renderização, que agora entram em `AppsCard` e em `SkillList`.
+
+## T5 — moldura, item, cartão e modal (2026-12-28)
+
+- **Trilhas** (Chefe, 2026-12-28): A = T10, T11, T12 (exec-86a); B = T6, T8, T7, T9 (exec-86b); T13–T16 em sequência. Catálogos, uma entrega por vez: o que a exec-86b tinha pronto, T5, T10, T6, T8, T11, T7, T12, T9; a tela de “restringir sim, ampliar não” entra depois da T5, conforme ficar pronta. As divisões de `AccessSection`, `MemorySection` e `SkillsSection` ficam com a exec-86b.
+- **Lacuna para a T6:** o mapa não tem gesto para deixar um app fora do bot nem devolvê-lo; `set_bot_app` só existia no servidor. A peça está em `useItemChanges`.
+- **Como uma família desenha o corpo:** `StudioTreeView` recebe `config` (`createStudioConfig()`) e `renderOpen(place)`. A moldura (`OpenNode`) é do mapa; a família entrega só o corpo, com `ItemRow` + `useItemChanges({ hold })`, `ReadingCard` e `NodeModal steps`. `bot` é o id do nó (`bot:led`).
+- **Ruling: nada em `StudioPage.tsx`.** O plano a lista, mas a P4 deixa nó e ficha só na página de prévia até a T13. É lá que `useEscapeLayers({ ...useConfigLayers(config) })` e `useUnsavedGuard` entram na página. Se errado, custa três linhas na T13.
+- **Ruling: um lugar por grupo.** `tools` toma o nó de `mcp` ou de `app`, o que vier antes, e os do mesmo grupo somem enquanto está aberto; família sem nada ganha um nó só enquanto aberta, também no simples. Com a ficha aberta as famílias do bot não são desenhadas.
+- **Ruling: a folga entre colunas segue a altura do nó normal** (`gapBy` em `layout.ts`): pela do nó aberto, abrir um afastava as colunas em centenas de px.
+- **Ruling: o canto do nome é o que não sai do lugar,** e o nó sobe só se cobrir o pé do mapa (minimapa e barra de mensagem) havendo espaço.
+- **Ruling: a câmera segue o nó até o primeiro gesto da pessoa,** para acompanhar o conteúdo que carrega depois de abrir.
+- **Ruling: Esc fecha o nó e devolve o foco** à árvore num toque só. Num passo do modal, Esc volta um passo.
+- **Ruling: como resumo o corpo não fica montado;** voltam o que estava aberto, a rolagem e os rascunhos. Cartão de leitura e escolha não aplicada se perdem.
+- **Rascunho:** nome do campo por `draftField(what, nome)`; é por ele que o nó da família, ou o bot quando ela não está desenhada, diz “Rascunho”.
+- **`shown` da prévia** (o texto inteiro de uma skill) passou a ser desenhado, porque o sim o cobre.
+
+## Linha de base: criar bot (2026-12-28, sem alvo escrito)
+
+Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana de 113 ms; com 40, 52 ms. Tela, “New bot”: 477 e 471 ms; por modelo, 506 e 681 ms. Falta repetir com a VM livre, junto dos 251 ms de abrir um ramo com 300 nós (alvo 200, suspeita).

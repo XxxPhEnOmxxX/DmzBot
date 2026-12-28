@@ -7,7 +7,7 @@ import { personKeyOf } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord } from "../store.ts";
 import "../server-line-packs.ts";
-import { createStudioOperations, StudioRefusal } from "./apply.ts";
+import { createStudioOperations, OWN_UNDO_MS, StudioRefusal } from "./apply.ts";
 import { createChanges } from "./changes.ts";
 import { choiceFamily, type SkillFacts } from "./choice-operations.ts";
 import type { StudioViewer } from "./structure.ts";
@@ -21,13 +21,15 @@ const viewer = (...permissions: string[]): StudioViewer => ({
   auth: { kind: "session", via: "cookie", session: { id: "s", userId: bossId }, principal: { permissions: new Set(permissions) } } as unknown as RequestAuth,
   visible: { bot: (id: string) => !unseen.has(id), level: (id: string) => (editable.has(id) ? "edit" : "chat"), responsibleFor: () => false } as unknown as StudioViewer["visible"],
 });
+/** Who acts, when it is not the first person, and how long after the change. */
+let actor: string | null, later: number;
 const make = () => {
   const changes = createChanges(identity.db);
   return createStudioOperations({
     families: [choiceFamily({
       bots: () => bots as unknown as BotRecord[],
       apps: {
-        connected: () => connected(), released: (_bot, app) => !held.has(app),
+        connected: () => connected(), released: (_bot, app) => !held.has(app), eachPersons: (app) => app === "calendar",
         // As the store saves it, which gives tools to every app that has a level.
         save: (_viewer, bot, next) => { saves++; const one = bots.find((each) => each.id === bot.id)!; Object.assign(one, next, next.connectorScopes && { connectorScopes: rememberedScopes(one.connectorScopes, next.connectorScopes) }); if (next.connectorScopes) grantScopedApps(one); },
       },
@@ -37,7 +39,7 @@ const make = () => {
         set: (_viewer, _bot, { name }, blocked) => { saves++; skills[name]!.blocked = blocked; return true; },
       },
     })],
-    changes, version: () => 1, personId: () => bossId,
+    changes, version: () => 1, personId: () => actor ?? bossId, now: () => Date.now() + later,
   });
 };
 const refused = async (work: Promise<unknown>) => {
@@ -50,7 +52,7 @@ const yes = async (service: ReturnType<typeof make>, who: StudioViewer, operatio
 const till = () => bots[0]!;
 
 beforeEach(() => {
-  identity = temporaryIdentity();
+  identity = temporaryIdentity(); actor = null; later = 0;
   bossId = activePerson(identity.db, "admin@x.test", "admin").id;
   bots = [{ id: "till", name: "Caixa", createdBy: "person:other" }];
   unseen = new Set(); editable = new Set(["till"]); held = new Set(); connected = async () => ["gmail", "slack"]; saves = 0;
@@ -60,6 +62,45 @@ beforeEach(() => {
   };
 });
 afterEach(() => identity.close());
+
+describe("undoing what somebody took away", () => {
+  const someoneElse = () => { actor = activePerson(identity.db, "other@x.test", "member").id; };
+
+  it("is for its author while fresh, and later only for who gives apps", async () => {
+    const service = make(), { change } = await service.apply(viewer(), app(true));
+    later = OWN_UNDO_MS + 1000;
+    expect(await refused(service.undo(viewer(), change!))).toEqual({ status: 409, code: "not-undoable" });
+    expect(till().connectorScopes?.apps).not.toHaveProperty("gmail");
+    await service.undo(viewer("connectors.manage"), change!);
+    expect(till().connectorScopes).toBeUndefined();
+  });
+
+  it("is refused to another editor, and not to who gives apps", async () => {
+    const service = make(), { change } = await service.apply(viewer(), app(true)), left = structuredClone(till());
+    someoneElse();
+    expect(await refused(service.undo(viewer(), change!))).toEqual({ status: 403, code: "denied" });
+    expect(till()).toEqual(left);
+    await service.undo(viewer("connectors.manage"), change!);
+    expect(till().connectorScopes).toBeUndefined();
+  });
+
+  it("leaves another editor free to undo what somebody gave, which only takes away", async () => {
+    const service = make();
+    await service.apply(viewer(), app(true));
+    const { change } = await yes(service, viewer(), app(false));
+    someoneElse();
+    await service.undo(viewer(), change!);
+    expect(till().connectorScopes?.apps).not.toHaveProperty("gmail");
+  });
+
+  it("turns on no skill for who was not shown its text, whatever they manage", async () => {
+    skills.notes!.blocked = false;
+    const service = make(), { change } = await service.apply(viewer("bots.manage"), skill(true));
+    someoneElse();
+    expect(await refused(service.undo(viewer("bots.manage", "connectors.manage"), change!))).toEqual({ status: 409, code: "not-undoable" });
+    expect(skills.notes!.blocked).toBe(true);
+  });
+});
 
 describe("leaving an app out of a bot", () => {
   it("takes effect without a yes and leaves the others as they were", async () => {
@@ -106,14 +147,25 @@ describe("leaving an app out of a bot", () => {
     expect(till()).toEqual(before);
   });
 
-  it("gives only reading, and says so, when nothing is known of before", async () => {
+  it("gives only reading, in no account until someone picks them, and says so, when nothing is known of before", async () => {
     till().connectorScopes = { apps: {} };
     till().connectorTools = { slack: { tools: "*" } };
     const seen = await make().preview(viewer(), app(false));
     expect(seen.lines.join("\n")).toMatch(/only read/);
-    expect(seen.lines.join("\n")).toMatch(/every connected account/);
+    expect(seen.lines.join("\n")).toMatch(/none of its accounts until someone picks/);
+    expect(seen.lines.join("\n")).not.toMatch(/every connected account/);
     await yes(make(), viewer(), app(false));
-    expect(till()).toMatchObject({ connectorScopes: { apps: { gmail: "read" } }, connectorTools: { slack: { tools: "*" }, gmail: { tools: "*" } } });
+    expect(till()).toMatchObject({ connectorScopes: { apps: { gmail: "read" }, accounts: { gmail: [] } }, connectorTools: { slack: { tools: "*" }, gmail: { tools: "*" } } });
+  });
+
+  it("asks for no account where there is none of the company's to pick, nor in an app it had in all of them", async () => {
+    connected = async () => ["gmail", "calendar"];
+    till().connectorScopes = { apps: {}, off: { gmail: { level: "write" } } };
+    for (const name of ["calendar", "email", "gmail"]) {
+      expect((await make().preview(viewer(), app(false, name))).lines.join("\n"), name).toMatch(/every connected account/);
+      await yes(make(), viewer(), app(false, name));
+    }
+    expect(till().connectorScopes).toEqual({ apps: { calendar: "read", email: "read", gmail: "write" } });
   });
 
   it("changes nothing when repeated", async () => {

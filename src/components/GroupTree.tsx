@@ -1,4 +1,4 @@
-// The tree of groups and their bots, the same on the team map and the sidebar. It is walked by keyboard as a tree is:
+// The tree of groups and their bots, as the sidebar shows it. It is walked by keyboard as a tree is:
 // up and down move, right unfolds or goes in, left folds or goes out, Home and End, Enter opens a bot or folds a group.
 import { useRef, useState, type KeyboardEvent } from "react";
 import { ChevronRight, Network } from "lucide-react";

@@ -24,13 +24,13 @@ async function fixture(standing?: () => Standing | null) {
   const delivered: Received[] = [], notices: string[] = [], logged: string[] = [], handed = vi.fn();
   for (const way of ["log", "warn", "error"] as const) vi.spyOn(console, way).mockImplementation((...said) => { logged.push(said.map(String).join(" ")); });
   const intake = createIntake({
-    store, service: () => ({ space: "one" }), personOf: () => null, attends: () => ({ bot: "orders", link: "l1", by: "default", as: "contact" }), brought: () => null, waitsForYes: () => false, ended: async () => {},
+    store, service: () => ({ space: "one" }), personOf: () => null, attends: () => ({ bot: "orders", link: "l1", by: "default", as: "contact" }), brought: () => null, waitsForYes: () => false, askAgain: () => null, ended: async () => {},
     deliver: async (item) => { delivered.push(item); }, notice: (_conversation, what) => { notices.push(what); }, ...(standing ? { groups: { standing } } : {}),
   });
   const channel = { id: "c", kind: "simulated", settings: {}, on: true };
   const supervisor = createSupervisor({
     store, channels: { channel: () => channel, channels: () => [channel], mayManage: () => true }, driverOf: () => driver,
-    receive: async (id, message: Incoming, how) => { await intake.receive(id, message, how); handed(message.id); }, mayResend: () => false, out: () => {}, over: () => {},
+    receive: async (id, message: Incoming, how) => { await intake.receive(id, message, how); handed(message.id); }, mayResend: () => false, out: () => {}, over: () => {}, accountChanged: () => {},
   });
   ends.push(async () => { intake.close(); await supervisor.stop(); store.close(); rmSync(dir, { recursive: true, force: true }); });
   supervisor.start();
@@ -64,7 +64,7 @@ describe("a group nobody let the bot into", () => {
     const first = await box.writes({ text });
     await box.writes({ is: "edit", of: first, text } as object);
     await box.writes({ is: "delete", of: first } as object);
-    expect(box.rows()).toEqual({ conversations: 1 });
+    expect(box.rows()).toEqual({ conversations: 1, group_ids: 1 });
     expect(box.store.db.prepare("SELECT kind, contact, pending FROM conversations").all()).toEqual([{ kind: "group", contact: null, pending: 1 }]);
     const row = box.store.db.prepare("SELECT id, sealed FROM conversations").get()!;
     expect(JSON.parse(box.store.open("conversation", String(row.id), row.sealed as Uint8Array)!.toString("utf8"))).toEqual({ id: GROUP.id, name: GROUP.name });
@@ -96,7 +96,7 @@ describe("a group nobody let the bot into", () => {
     const child = spawn(process.execPath, ["--input-type=module", "-e", `
       const { openMessengers } = await import(${at("./db.ts")}), { createIntake } = await import(${at("./intake.ts")});
       const intake = createIntake({ store: openMessengers(process.argv[1]), service: () => ({ space: "one" }), personOf: () => null, attends: () => ({ refuse: "strangers" }), brought: () => null,
-        waitsForYes: () => false, ended: async () => {}, deliver: async () => {}, notice: () => {}, groups: { standing: () => process.kill(process.pid, "SIGKILL") } });
+        waitsForYes: () => false, askAgain: () => null, ended: async () => {}, deliver: async () => {}, notice: () => {}, groups: { standing: () => process.kill(process.pid, "SIGKILL") } });
       await intake.receive("c", { is: "message", id: "m", at: 5, conversation: ${JSON.stringify(GROUP)}, from: ${JSON.stringify(EVE)}, text: "the planted line", forwarded: false, mentioned: true, ownNumber: false });
     `, dir], { stdio: "ignore" });
     expect(await new Promise((resolve) => child.on("exit", (_code, signal) => resolve(signal)))).toBe("SIGKILL");
@@ -112,7 +112,7 @@ describe("a group the bot is in", () => {
     const box = await fixture(() => active("called"));
     await box.writes({ text: "the planted line" });
     await box.writes({ text: "the planted line", forwarded: true, mentioned: true });
-    expect(box.rows()).toEqual({ conversations: 1 });
+    expect(box.rows()).toEqual({ conversations: 1, group_ids: 1 });
     await box.writes({ text: "@bot what time", mentioned: true });
     expect(box.kept()).toMatchObject([{ text: "@bot what time", from: { id: EVE.id, name: EVE.name } }]);
     expect(JSON.stringify(box.kept())).not.toContain(EVE.phone);
@@ -137,7 +137,7 @@ describe("a group the bot is in", () => {
     await box.writes({ text: "two", media: [{ ref: "secret-ref", kind: "image", name: "wall.jpg" }] } as object);
     expect(box.kept()).toMatchObject([{ text: "one" }, { text: "two", media: [{ kind: "image", name: "wall.jpg" }] }]);
     expect(JSON.stringify(box.kept())).not.toContain("secret-ref");
-    expect(box.rows()).toEqual({ conversations: 1, inbox: 2 });
+    expect(box.rows()).toEqual({ conversations: 1, group_ids: 1, inbox: 2 });
     for (const planted of PLANTED.slice(1)) expect(box.bytes().includes(planted), planted).toBe(false);
   });
 

@@ -13,12 +13,12 @@ import { previewOf } from "./ui-owner.ts";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
 const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(binary);
-if (!enabled) console.info("skipping Team map computers UI e2e: set DMZ_UI_E2E=1 to install the pinned browser");
+if (!enabled) console.info("skipping Studio computers UI e2e: set DMZ_UI_E2E=1 to install the pinned browser");
 
 type Info = { ui: string; url: string; dataDir: string; logPath: string; boatFixtureApi: string; botId: string; botIds: string[] };
 type Receipts = { calls: Array<{ method: string; path: string }>; shots: Record<string, number>; boats: Array<{ id: string; state: string }> };
 
-(enabled ? it : it.skip)("shows every bot's computer live on the Team map within the frame budget, and never wakes one", async () => {
+(enabled ? it : it.skip)("shows the bots' computers live on the Studio within the frame budget, only in its activity, and never wakes one", async () => {
   let child: ChildProcess | undefined;
   let info: Info | undefined;
   const evidence: Record<string, unknown> = {};
@@ -45,23 +45,34 @@ type Receipts = { calls: Array<{ method: string; path: string }>; shots: Record<
     const shots = async () => Object.values((await receipts()).shots).reduce((sum, count) => sum + count, 0);
     const screens = () => evaluate("[...document.querySelectorAll('[data-computer-node]')].map(node => ({ id: node.dataset.computerNode, src: node.querySelector('img')?.getAttribute('src') ?? null, text: node.textContent }))") as Promise<Array<{ id: string; src: string | null; text: string }>>;
     const press = (label: string) => evaluate(`(() => { const target = [...document.querySelectorAll('button, a, [role=menuitem]')].find(button => button.getAttribute('aria-label') === ${JSON.stringify(label)} || button.textContent.trim() === ${JSON.stringify(label)}); target?.click(); return Boolean(target); })()`);
-    const openMap = async () => {
-      await expect.poll(snapshot, { timeout: 15_000 }).toContain("Iris");
-      if (!await press("Team map")) await press("Tools");
-      await expect.poll(() => snapshot().then((text) => text.includes('region "Team canvas"') || press("Team map").then(() => false)), { timeout: 15_000 }).toBe(true);
+    const detail = () => evaluate("document.querySelector('[data-studio-node]')?.dataset.detail");
+    // The screens show in the look of activity, at the closest level.
+    const openActivity = async () => {
+      await expect.poll(() => evaluate("Boolean(document.querySelector('[data-studio-look=activity]') && document.querySelector('[data-studio-node]'))"), { timeout: 60_000 }).toBe(true);
+      await evaluate("document.querySelector('[data-studio-look=activity]').click(); true");
+      await expect.poll(async () => {
+        if (await detail() === "4") return true;
+        await evaluate("(() => { const at = document.querySelector('[role=treeitem][tabindex=\"0\"]'); at.focus(); at.dispatchEvent(new KeyboardEvent('keydown', { key: '+', bubbles: true, cancelable: true })); return true; })()");
+        return false;
+      }, { timeout: 30_000, interval: 400 }).toBe(true);
     };
+    const find = async (name: string) => {
+      await evaluate(`(() => { const box = document.querySelector('input[aria-label="Find on the map"]'); box.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(box, ${JSON.stringify(name)}); box.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
+      await ui("press", "--keys", "Enter");
+    };
+    const screenOf = async (id: string) => (await screens()).find((screen) => screen.id === id);
 
     const before = await receipts();
     expect(before.calls.some((call) => call.path.endsWith("/artifacts"))).toBe(false);
     await evaluate("location.reload(); true");
-    await openMap();
+    await openActivity();
 
-    // 13 bots with their own computer and the shared one of the bots in no group; the asleep one is never captured.
-    await expect.poll(async () => (await screens()).length, { timeout: 20_000 }).toBe(14);
-    await expect.poll(async () => (await screens()).filter((screen) => screen.src?.startsWith("blob:")).length, { timeout: 30_000 }).toBe(13);
-    const asleep = (await screens()).find((screen) => screen.src === null)!;
-    expect(asleep.id).toBe(fixture.botIds[7]);
-    expect(asleep.text).toContain("Asleep");
+    // Those in sight have a picture; the asleep one says so and is never captured.
+    await expect.poll(async () => (await screens()).length, { timeout: 20_000 }).toBeGreaterThan(2);
+    await expect.poll(async () => (await screens()).every((screen) => screen.id === fixture.botIds[7] || screen.src?.startsWith("blob:")), { timeout: 30_000 }).toBe(true);
+    await find("Omar");
+    await expect.poll(async () => (await screenOf(fixture.botIds[7]!))?.text, { timeout: 10_000 }).toContain("Asleep");
+    expect((await screenOf(fixture.botIds[7]!))!.src).toBeNull();
     const archived = (await receipts()).boats.filter((boat) => boat.state === "archived").map((boat) => boat.id);
     expect(archived).toHaveLength(1);
     expect((await receipts()).shots[archived[0]]).toBeUndefined();
@@ -74,7 +85,7 @@ type Receipts = { calls: Array<{ method: string; path: string }>; shots: Record<
     expect(taken).toBeGreaterThan(10);
     expect(taken).toBeLessThanOrEqual(4 * elapsed + 6);
     const changed = (await screens()).filter((screen) => screen.src && screen.src !== first.get(screen.id));
-    expect(changed.length).toBeGreaterThan(5);
+    expect(changed.length).toBeGreaterThan(1);
     expect(lifecycle((await receipts()).calls)).toEqual(lifecycle(before.calls));
     await ui("screenshot", "--out", `${fixture.logPath}.team-map-computers.png`);
 
@@ -82,7 +93,7 @@ type Receipts = { calls: Array<{ method: string; path: string }>; shots: Record<
     expect(await press("Show screens")).toBe(true);
     await expect.poll(async () => (await screens()).length).toBe(0);
     await evaluate("location.reload(); true");
-    await openMap();
+    await openActivity();
     // The server stops capturing a few seconds after the last map request.
     await new Promise((resolve) => setTimeout(resolve, 8_000));
     expect(await screens()).toHaveLength(0);
@@ -90,36 +101,32 @@ type Receipts = { calls: Array<{ method: string; path: string }>; shots: Record<
     await new Promise((resolve) => setTimeout(resolve, 15_000));
     expect(await shots()).toBe(quiet);
     expect(await press("Show screens")).toBe(true);
-    await expect.poll(async () => (await screens()).length, { timeout: 20_000 }).toBe(14);
+    await expect.poll(async () => (await screens()).length, { timeout: 20_000 }).toBeGreaterThan(2);
+    // In any other look nothing is asked for either.
+    await evaluate("document.querySelector('[data-studio-look=structure]').click(); true");
+    await new Promise((resolve) => setTimeout(resolve, 8_000));
+    const still = await shots();
+    await new Promise((resolve) => setTimeout(resolve, 10_000));
+    expect(await shots()).toBe(still);
+    await openActivity();
 
-    // The map's composer: nothing goes out without a tag; each tagged bot gets one normal message in its own chat.
+    // A message from the map: one to each bot tagged, in its own chat, and none to the others.
     const api = fixtureApi(previewOf(fixture));
-    const said = async (text: string) => Object.fromEntries(((await api("GET", "/api/bots?messages=20")).bots as Array<{ name: string; messages: Array<{ role: string; text?: string }> }>)
-      .map((bot) => [bot.name, bot.messages.filter((message) => message.role === "user" && message.text === text).length]));
-    const sendButton = () => evaluate("document.querySelector('button[aria-label=\"Send to tagged bots\"]')?.disabled");
-    await ui("type", "--name", "Message bots on the map", "--text", "status check");
-    expect(await sendButton()).toBe(true);
-    expect(await snapshot()).toContain("Tag a bot with @ to send");
+    const text = "@Jonah and @Pepper please report in";
+    const said = async () => ((await api("GET", "/api/bots?messages=20")).bots as Array<{ name: string; messages: Array<{ role: string; text?: string }> }>)
+      .flatMap((bot) => bot.messages.filter((message) => message.role === "user" && message.text === text).map(() => bot.name)).sort();
+    await evaluate("document.querySelector('[data-studio-talk]').click(); true");
+    await ui("type", "--name", "Message to bots", "--text", text);
+    await expect.poll(() => evaluate("document.querySelector('[data-studio-send]')?.disabled")).toBe(false);
     await ui("press", "--keys", "Enter");
-    expect(Object.values(await said("status check")).every((count) => count === 0)).toBe(true);
-    await evaluate("(() => { const box = document.querySelector('textarea[aria-label=\"Message bots on the map\"]'); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(box, ''); box.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
-    await ui("type", "--name", "Message bots on the map", "--text", "@Jonah and @Pepper please report in");
-    await expect.poll(sendButton).toBe(false);
-    expect(await snapshot()).toContain("Goes to 2 tagged bots");
-    // On Send only the tagged cards acknowledge it, with a border that fades.
-    const acknowledged = () => evaluate("[...document.querySelectorAll('[data-sent-highlight]')].map(node => node.closest('article')?.querySelector('[data-bot-id]')?.dataset.botId).sort()");
-    await ui("press", "--keys", "Enter");
-    await expect.poll(acknowledged, { timeout: 1_300, interval: 50 }).toEqual([fixture.botIds[3], fixture.botId].sort());
-    await expect.poll(acknowledged, { timeout: 5_000 }).toEqual([]);
-    await expect.poll(async () => (await said("@Jonah and @Pepper please report in"))).toMatchObject({ Jonah: 1, Pepper: 1 });
-    const counts = await said("@Jonah and @Pepper please report in");
-    expect(Object.entries(counts).filter(([, count]) => count > 0).map(([name]) => name).sort()).toEqual(["Jonah", "Pepper"]);
-    await expect.poll(snapshot).toContain("Sent to");
+    await expect.poll(said, { timeout: 10_000 }).toEqual(["Jonah", "Pepper"]);
 
-    // Clicking a computer opens that bot's computer view beside the map.
-    expect(await press("Open Theo's desktop (Working)")).toBe(true);
+    // A click on a computer opens that bot's own beside the map.
+    await find("Theo");
+    await expect.poll(async () => Boolean(await screenOf(fixture.botIds[1]!)), { timeout: 10_000 }).toBe(true);
+    await evaluate(`document.querySelector('[data-computer-node="${fixture.botIds[1]}"]').click(); true`);
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Theo's screen");
-    expect(await snapshot()).toContain('region "Team canvas"');
+    expect(await evaluate("Boolean(document.querySelector('[data-studio-canvas]'))")).toBe(true);
     Object.assign(evidence, { receipts: await receipts(), screens: await screens() });
   } finally {
     try {

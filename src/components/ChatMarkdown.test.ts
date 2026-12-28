@@ -69,6 +69,11 @@ vi.mock("shiki/core", () => ({
 vi.mock("shiki/engine/javascript", () => ({
   createJavaScriptRegexEngine: () => ({}),
 }));
+// The themes and grammars these tests colour with. Loaded on its first use, which on a busy machine takes longer than waitFor waits.
+beforeAll(() => Promise.all([
+  import("shiki/themes/github-light-default.mjs"), import("shiki/themes/github-dark-default.mjs"),
+  import("shiki/langs/json.mjs"), import("shiki/langs/typescript.mjs"),
+]));
 // These tests pin how a block is coloured, not when: without an observer a block counts as near the screen at once.
 // Tests below undo every stubbed global, so the observer is deleted instead.
 delete (globalThis as { IntersectionObserver?: unknown }).IntersectionObserver;
@@ -1554,6 +1559,7 @@ it("renders mermaid strictly and serves repeat views from cache", async () => {
   const initialize = vi.fn();
   const render = vi.fn().mockResolvedValue({ svg: "<svg>sea lanes</svg>" });
   vi.doMock("mermaid", () => ({ default: { initialize, render } }));
+  await import("mermaid");
   const cleanup: ReturnType<React.EffectCallback>[] = [];
   const fence = "```mermaid\nflowchart LR\n  Ship-->Sea\n```";
   try {

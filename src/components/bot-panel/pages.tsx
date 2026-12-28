@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Plus, Server, Users } from "lucide-react";
 
-import { accountsFor, accountsGone, appSwitchPatch } from "@/lib/bot-app-access";
+import { accountsFor, accountsGone, accountsGoneText, appSwitchPatch } from "@/lib/bot-app-access";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { useFeature } from "@/lib/use-feature";
 import { t } from "@/lib/i18n";
@@ -15,12 +15,13 @@ import { connectAppFromBot } from "../AppGrantPrompt";
 import { AccountChoice } from "../AccountChoice";
 import { ServiceIcon } from "../ServiceIcon";
 import { BotLinksPage } from "../agent-links/AgentLinks";
-import { useWorkingFolder } from "../bot-settings/AccessSection";
+import { useWorkingFolder } from "../bot-settings/WorkingFolder";
 import { useBotEditor } from "../bot-settings/BotEditorContext";
 import { OrgSkillsCard } from "../bot-settings/OrgSkillsCard";
 import { SavedWorkflowsCard } from "../skill-burger/SavedWorkflowsCard";
 import { isBurgerSource } from "../../../shared/skill-burger/saved";
-import { canUseOnAllBots, onAllBots, SkillReviewDialog, skillSwitchOn, useManagedSkills, useSkillImport, type ManagedSkill } from "../bot-settings/SkillsSection";
+import { SkillReviewDialog } from "../bot-settings/SkillReading";
+import { canUseOnAllBots, onAllBots, skillSwitchOn, useManagedSkills, useSkillImport, type ManagedSkill } from "../bot-settings/use-managed-skills";
 import { OnlyEditors } from "../bot-settings/OnlyEditors";
 import { configHidden } from "@/lib/bot-config-seen";
 import { useCan } from "@/lib/use-permission";
@@ -83,8 +84,9 @@ function AppsList({ bot, derived }: PageContext) {
   const pickedFor = (app: BotApp) => (picking?.slug === app.slug ? picking.ids : []);
   /** What the switch gives, where it is less than everything. */
   const limits = (app: BotApp): string => {
-    if (gone(app)) return t("apps.accountGone", { name: bot.name });
+    if (gone(app)) return t(accountsGoneText(bot, app.slug), { name: bot.name });
     const ids = app.scope && bot.connectorScopes?.accounts?.[app.slug];
+    if (ids && !ids.length) return t("apps.accountNone", { name: bot.name });
     return [
       ...(app.scope === "read" ? [t("botPanel.apps.onlyReads")] : []),
       ...(ids ? [t("botPanel.apps.inAccounts", { accounts: ids.map((id) => app.accounts?.find((one) => one.id === id)?.alias ?? id).join(", ") })] : []),

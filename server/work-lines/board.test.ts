@@ -20,7 +20,7 @@ function world() {
     shows: (who, line) => own(who) === line.id || (who.person !== undefined && operators.has(who.person)), heldNow: ({ id }) => held.get(id) ?? null,
     ownLine: (_bot, thread) => registry.lineOfThread(thread)?.id ?? null, mainOf: ({ ref }) => (ref === "p_ana" ? "t-main" : null),
   });
-  return { registry, open, waiting, held, operators, board: (who: Asker) => boardFor("b", who) };
+  return { registry, open, waiting, held, operators, board: (who: Asker) => boardFor("b", who), boardWith: (who: Asker, beside: { skip: ReadonlySet<string>; max: number }) => boardFor("b", who, beside) };
 }
 const ANA: Asker = { person: "p_ana", thread: "t-main" };
 
@@ -88,4 +88,21 @@ it("keeps to twenty lines and its bytes, and says how many it left out", () => {
 it("finds a line by its id or its short form, and none when several fit", () => {
   const all = ["aaaaaaaa-1", "aaaaaaaa-2", "bbbbbbbb-1"], of = (asked: string) => named(all, (one) => one, asked);
   expect([of("aaaaaaaa-1"), of("bbbbbbbb"), of("aaaaaaaa"), of("bbbb"), of("")]).toEqual(["aaaaaaaa-1", "bbbbbbbb-1", null, null, null]);
+});
+
+it("leaves out the sessions a demand already stands for, but not a line that is held, and keeps to the lines left", () => {
+  const { registry, open, held, operators, boardWith } = world();
+  operators.add("p_ana");
+  open("t-main", "person", "p_ana");
+  open("t-1", "item", null, ["working", null], "one");
+  const paused = open("t-2", "item", null, ["waiting", null], "two");
+  for (let n = 0; n < 5; n++) open(`t-x${n}`, "contact", null, ["waiting", "question"]);
+  held.set(paused, "paused");
+  const said = boardWith(ANA, { skip: new Set(["t-1", "t-2"]), max: 3 });
+  expect(said).not.toContain('"one"');
+  expect(boardWith(ANA, { skip: new Set(["t-1", "t-2"]), max: 9 })).toContain('"two": paused');
+  expect(said.match(/^- /gm)).toHaveLength(3);
+  expect(said).toContain("\n3 more: lines lists them.");
+  expect(boardWith(ANA, { skip: new Set(), max: 0 })).toContain("\n7 more: lines lists them.");
+  expect(registry.linesOf("b")).toHaveLength(8);
 });

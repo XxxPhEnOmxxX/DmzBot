@@ -181,7 +181,7 @@ export interface CoordinatorHost {
   leadOf(address: RoomAddress): boolean;
   /** What the cut turn already did outward (sent, posted, paid): a turn that acted outward is not run again. */
   outward?(node: HandoffView): string[];
-  /** The node's bot lives in a place that cannot be reached now: its queued work waits without a clock (runtime `away`). */
+  /** The node's work cannot go on where it is now (a line of work someone holds): it waits without a clock (runtime `away`). */
   away?(node: HandoffView): boolean;
   /** Whether `joiner`'s requester may read the answer `first` gives its own (the same people see both conversations),
    * so the same request from two teammates is answered once. Absent: never. */
@@ -253,6 +253,11 @@ export interface Coordinator {
   liveEdges(): LiveHandoffEdge[];
   /** The conversation stopped: its work and everything that work handed out end, and nothing resumes it. `only`: as cancelRoom. */
   stopAwaitingDirect(threadId: string, reason?: string, only?: (id: string) => boolean): void;
+  /** Someone takes this conversation over from its turn: a request that waits for work it handed on goes on waiting (true),
+   * and one that waits for nobody ends, alone. */
+  leaveWaiting(threadId: string): boolean;
+  /** What `stop` does at once, with no cause given, reaches nothing that was handed on. */
+  sparingHandoffs<T>(stop: () => T): T;
   /** The person stopped one hand-off, not the conversation that made it: that work and everything it handed on end as the
    * person's stop, and its requester hears it was stopped and goes on. Undefined for no such hand-off. */
   stopHandoff(id: string): "stopped" | "ended" | undefined;

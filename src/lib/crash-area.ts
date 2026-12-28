@@ -9,8 +9,8 @@ export const CRASH_AREAS = [
   "LiveDesktop", "MarkdownFilePreview", "MenuMotion", "NewBotDialog",
   "PluginsPanel", "ProIntroduction", "PublishedAppsPage",
   "RemoteAgentSettingsPanel", "RoomPanel", "RoutinesPage", "SavedWorkflowsCard",
-  "SettingsModal", "ShareBotDialog", "ShareTemplateDialog", "SignedInSites", "SkillBurgersPage",
-  "TeamFilesPage", "TeamLibraryPanel", "TeamMapPage", "TeamSettingsDialog",
+  "SettingsModal", "ShareBotDialog", "ShareTemplateDialog", "SignedInSites", "SkillBurgersPage", "StudioPage",
+  "TeamFilesPage", "TeamLibraryPanel", "TeamSettingsDialog",
   "ToolPageShell", "TraceView", "TriggersPage", "VoiceSettings", "VoiceSetupDialog",
   "WebhookTrigger", "WhatChangedView", "WorksOnGrid",
 ] as const;

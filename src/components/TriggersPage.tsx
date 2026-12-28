@@ -40,7 +40,7 @@ import { GroupFilterSelect } from "./GroupFilterSelect";
 import { useGroupFilter } from "@/lib/use-group-filter";
 import { NO_GROUP } from "@/lib/group-filter";
 import { Switch } from "./SettingsPrimitives";
-import { TOOL_PAGE_TITLE, ToolPage, ToolPageActions, ToolPageHeader } from "./ToolPageShell";
+import { TOOL_PAGE_TITLE, ToolPage, ToolPageActions, ToolPageHeader, useBackFocus } from "./ToolPageShell";
 import { UndoToast, useUndoToast } from "./UndoToast";
 import { WebhookEditor } from "./WebhookTrigger";
 import { schedulableBots, wirableBots } from "@/state/team-people";
@@ -59,7 +59,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const reloadRoutines = useReloadRoutines(), reloadWebhooks = useReloadWebhooks();
   const minute = useMinuteTick();
   const appTriggers = useAppTriggers();
-  const backButtonRef = useRef<HTMLButtonElement>(null);
+  const backButtonRef = useBackFocus();
   const focus = state.routinesFocus;
   const view = focus?.view === "calendar" ? "calendar" : "list";
   const [openId, setOpenId] = useState<string | null>(focus?.section !== "logs" ? focus?.routineId ?? null : null);
@@ -81,7 +81,6 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
     // "Open" from a chat card or a notice names the automation: open its panel.
     if (focus?.routineId && focus.section !== "logs") setOpenId(focus.routineId);
   }, [focus]);
-  useEffect(() => { backButtonRef.current?.focus({ preventScroll: true }); }, []);
 
   const all = useMemo(() => automationsFrom({ routines: state.routines, webhooks: state.webhooks, appTriggers: appTriggers.triggers, appService: appTriggers.service, runs: state.routineRuns, bots }),
     [state.routines, state.webhooks, appTriggers.triggers, appTriggers.service, state.routineRuns, bots]);
@@ -137,7 +136,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   );
   return (
     <ToolPage>
-      <ToolPageHeader backLabel={t("automations.back")} onBack={onBack} backRef={backButtonRef} besideSidebar={view === "list"}>
+      <ToolPageHeader backLabel={t("automations.back")} onBack={onBack} backRef={backButtonRef} besideSidebar={view === "list"} leavesPage={view === "list"}>
           <h1 data-tour="automations-page" className={TOOL_PAGE_TITLE}>{t("automations.title")}</h1>
           <ToolPageActions>
             <GroupFilterSelect options={group.options} value={group.value} label={t("automations.allGroups")} className="max-w-[180px]" onChange={(value) => { group.choose(value); setBotFilter("all"); }} />

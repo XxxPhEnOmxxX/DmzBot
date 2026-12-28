@@ -12,6 +12,8 @@ afterEach(() => {
 });
 
 it("keeps concurrent callers waiting until the stylesheet is ready", async () => {
+  // Loaded on its first use, which on a busy machine takes longer than waitFor waits.
+  await import("rehype-katex");
   let release!: () => void;
   let loading = false;
   const css = new Promise<void>(resolve => { release = resolve; });

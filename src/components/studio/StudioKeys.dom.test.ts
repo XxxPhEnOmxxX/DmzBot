@@ -80,6 +80,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("opens with everything in view when the map is asked for that from the start, at the level it takes", () => {
+  flushSync(() => root.unmount());
+  root = createRoot(container);
+  camera = createCamera({ x: 0, y: 0, scale: 1 });
+  target = { all: true };
+  choice = new Map();
+  shown = { ...view, nodes: [...view.nodes, node("unit:tires", "Borracharia")], places: [...view.places, { node: "unit:tires", parent: "unit:shop" }] };
+  draw();
+  expect(camera.get().scale).toBeLessThan(0.5);
+  for (const key of items().map(({ dataset }) => dataset.key!)) expect(inView(key), key).toBe(true);
+  expect(items()).toHaveLength(5);
+});
+
 describe("the tree for a keyboard and a screen reader", () => {
   it("is one stop of Tab, wherever the map is", () => {
     const stops = () => [...container.querySelectorAll<HTMLElement>("*")].filter((found) => found.tabIndex >= 0).map((found) => found.dataset.key);
@@ -270,10 +283,10 @@ describe("goTo", () => {
   });
 });
 
-it("Escape closes the message bar, then the preview, then the selection", () => {
-  const closed: string[] = [], open = new Set(["bar", "preview", "selection"]);
+it("Escape closes the reading card, the message bar, the open node, the preview and the selection, in this order", () => {
+  const closed: string[] = [], open = new Set(["selection", "preview", "node", "bar", "card"]);
   const close = (layer: string) => (open.has(layer) ? () => { closed.push(layer); open.delete(layer); render(); } : undefined);
-  function Layers() { useEscapeLayers({ bar: close("bar"), preview: close("preview"), selection: close("selection") }); return null; }
+  function Layers() { useEscapeLayers({ card: close("card"), bar: close("bar"), node: close("node"), preview: close("preview"), selection: close("selection") }); return null; }
   const render = () => flushSync(() => root.render(createElement(Layers)));
   render();
   const handled = document.createElement("input");
@@ -283,7 +296,7 @@ it("Escape closes the message bar, then the preview, then the selection", () => 
   press("Escape");
   expect(closed).toEqual([]);
   handled.blur();
-  for (let time = 0; time < 3; time++) expect(press("Escape").defaultPrevented).toBe(true);
-  expect(closed).toEqual(["bar", "preview", "selection"]);
+  for (let time = 0; time < 5; time++) expect(press("Escape").defaultPrevented).toBe(true);
+  expect(closed).toEqual(["card", "bar", "node", "preview", "selection"]);
   expect(press("Escape").defaultPrevented).toBe(false);
 });

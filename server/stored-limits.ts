@@ -12,7 +12,7 @@ import type { BotRecord } from "./store.ts";
 import type { BACKUP_TREATMENT } from "./team-backup-fields.ts";
 
 /** A name no machine ever has (RFC 2606): a bot's list that is empty narrows nothing. */
-const NOWHERE = "none.invalid";
+export const NOWHERE = "none.invalid";
 
 interface Rule { reads(value: unknown): boolean; closed(value: unknown): unknown }
 const strings = (value: unknown) => Array.isArray(value) && value.every((one) => typeof one === "string");
@@ -22,7 +22,8 @@ const flag = rule((value) => typeof value === "boolean", false);
 const dropped = (reads: Rule["reads"]) => rule(reads, undefined);
 
 type Treatments = typeof BACKUP_TREATMENT;
-type Limit = { [Field in keyof Treatments]: Treatments[Field] extends "limit" | "effect" | "closed" ? Field : never }[keyof Treatments];
+/** Every field that says what a bot may do. */
+export type Limit = { [Field in keyof Treatments]: Treatments[Field] extends "limit" | "effect" | "closed" ? Field : never }[keyof Treatments];
 
 /** Every limit of a bot. A new one does not compile until it says here what a damaged one becomes. */
 export const CLOSED_WHEN_DAMAGED = {

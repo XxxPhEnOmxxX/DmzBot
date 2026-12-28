@@ -3,7 +3,7 @@
 import { STUDIO_ROOT } from "../../../shared/studio";
 import { centred, fitScale, type View } from "./camera";
 import { openedAt, sizeAt, treeAt, type Detail, type Showing } from "./detail";
-import { layoutTree, type Box, type Size } from "./layout";
+import { layoutTree, type Box, type Size, type StudioLayout } from "./layout";
 import type { OpenedChoice } from "./opened";
 import type { StudioTree } from "./tree";
 
@@ -22,10 +22,13 @@ export function detailFor(whole: StudioTree, key: string, showing: Showing): Det
   return showing.detail;
 }
 
+/** Lays out a level of the tree. `near`: seen from close enough for the nodes that open in place. */
+export type Arrange = (shown: StudioTree, opened: ReadonlySet<string>, detail: Detail, near: boolean) => { layout: StudioLayout };
+
 /** Everything that is open, at the closest level where it fits. */
-export function wholeView(whole: StudioTree, showing: Showing, choice: OpenedChoice, person: string | undefined, size: Size): { view: View; bounds: Box; detail: Detail } {
+export function wholeView(whole: StudioTree, showing: Showing, choice: OpenedChoice, person: string | undefined, size: Size, arrange: Arrange = (shown, opened, detail) => ({ layout: layoutTree(shown, opened, sizeAt(detail, showing.screens)) })): { view: View; bounds: Box; detail: Detail } {
   const at = (detail: Detail) => {
-    const now = { ...showing, detail }, { bounds } = layoutTree(treeAt(whole, now), openedAt(whole, { ...now, choice, person }), sizeAt(detail)), fits = fitScale(bounds, size);
+    const now = { ...showing, detail }, { bounds } = arrange(treeAt(whole, now), openedAt(whole, { ...now, choice, person }), detail, detail === 3).layout, fits = fitScale(bounds, size);
     return { fits, detail, bounds, view: centred(bounds, size, Math.min(fits, SCALES[detail].most)) };
   };
   for (const detail of [3, 2] as const) {

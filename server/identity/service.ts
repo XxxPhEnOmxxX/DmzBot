@@ -1,5 +1,7 @@
 // Server mode's identity, as server/index.ts wires it: the database, the services, what runs before the request gate and
 // behind it, and the sessions the rest of the server asks about. The only identity there is.
+import type { RequestAuth } from "../request-auth.ts";
+import type { AuditEvent } from "../../shared/identity/types.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { hostname } from "node:os";
 
@@ -77,6 +79,8 @@ export interface ServerIdentityOptions {
   environmentId: string;
   /** Tells connected apps to read identity state again; no personal data goes with it. */
   notify: (reason: string) => void;
+  /** An audit event as this reader may see it: who sees a bot's setup is not the identity's to know. */
+  auditShown?: (auth: RequestAuth) => (event: AuditEvent) => AuditEvent;
 }
 
 export type ServerIdentity = ReturnType<typeof createServerIdentity>;
@@ -145,7 +149,7 @@ export function createServerIdentity(options: ServerIdentityOptions) {
   const publicRoutes = createPublicIdentityRoutes(services, changed);
   const routes: RouteHandler[] = [
     createMyIdentityRoutes(services, (ctx) => clientOf(ctx.req), changed, environmentId),
-    createAdminIdentityRoutes(services, (ctx) => clientOf(ctx.req), changed),
+    createAdminIdentityRoutes(services, (ctx) => clientOf(ctx.req), changed, options.auditShown),
   ];
 
   return {

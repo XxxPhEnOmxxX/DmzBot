@@ -1,0 +1,60 @@
+// The client of the Studio's operations (2026-12-27-86): asked for a preview, applied with its mark, and undone.
+import { parseNodeId, type StudioApplied, type StudioItem, type StudioPreview } from "../../../shared/studio";
+import { t } from "@/lib/i18n";
+import { api, ApiError } from "@/state/api";
+import type { Drop } from "./drag";
+
+const GIVE_UP_MS = 30_000;
+
+export type StudioOperation =
+  | { op: "arrange"; node: string; parent: string; after: string | null; side?: "left" | "right" }
+  | { op: "move_bot"; bot: string; group: string }
+  | ItemOperation;
+/** What the switch of an item does: on a bot it leaves the item out or takes it back; on a unit or the company it takes away what was released. */
+export type ItemOperation =
+  | { op: "set_bot_servers"; bot: string; server: string; blocked: boolean }
+  | { op: "set_bot_app"; bot: string; app: string; blocked: boolean }
+  | { op: "set_bot_skill"; bot: string; skill: string; blocked: boolean }
+  | { op: "withdraw_resource"; family: "mcp" | "app"; name: string; node: string };
+
+/** `message` is the server's own; `preview` comes when there is something new to say yes to. */
+export type ChangeAnswer<T> = { ok: true; data: T } | { ok: false; message: string; preview?: StudioPreview };
+
+/** What moves a bot out of every group. */
+const NONE = "none";
+
+export function operationOf(node: string, drop: Drop): StudioOperation {
+  if (drop.kind === "arrange") return { op: "arrange", node, parent: drop.parent, after: drop.after, ...(drop.side && { side: drop.side }) };
+  return { op: "move_bot", bot: parseNodeId(node)!.id, group: drop.unit === null ? NONE : parseNodeId(drop.unit)!.id };
+}
+
+const SWITCHES = ["set_bot_servers", "set_bot_app", "set_bot_skill", "withdraw_resource"] as const;
+/** What the server says of an item's switch; none for one that has no switch. */
+export const switchOf = ({ can }: Pick<StudioItem, "can">) => SWITCHES.flatMap((op) => can.filter((one) => one.op === op))[0];
+
+export function blockOf(item: StudioItem, blocked: boolean): ItemOperation | null {
+  const { holder, family, name } = item, bot = parseNodeId(holder)?.id ?? "";
+  switch (switchOf(item)?.op) {
+    case "set_bot_servers": return { op: "set_bot_servers", bot, server: name, blocked };
+    case "set_bot_app": return { op: "set_bot_app", bot, app: name, blocked };
+    case "set_bot_skill": return { op: "set_bot_skill", bot, skill: name, blocked };
+    // Releasing it again is asked with who it is for, not with a switch.
+    case "withdraw_resource": return blocked && (family === "mcp" || family === "app") ? { op: "withdraw_resource", family, name, node: holder } : null;
+    default: return null;
+  }
+}
+
+async function send<T>(path: string, body: object): Promise<ChangeAnswer<T>> {
+  try {
+    return { ok: true, data: await api<T>(path, { method: "POST", body: JSON.stringify(body), timeoutMs: GIVE_UP_MS }) };
+  } catch (cause) {
+    if (!(cause instanceof ApiError)) return { ok: false, message: t("identity.error.unreachable") };
+    const preview = cause.body?.preview as StudioPreview | undefined;
+    return { ok: false, message: cause.message, ...(preview && { preview }) };
+  }
+}
+
+export const previewChange = (operation: StudioOperation) => send<StudioPreview>("/api/studio/preview", { operations: [operation] });
+export const applyChange = (operation: StudioOperation, mark?: string) => send<StudioApplied>("/api/studio/apply", { operations: [operation], ...(mark !== undefined && { mark }) });
+/** `notice` is what it could not put back, in the person's language. */
+export const undoChange = (change: string) => send<{ notice?: string }>(`/api/studio/changes/${encodeURIComponent(change)}/undo`, {});

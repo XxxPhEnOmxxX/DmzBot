@@ -1,9 +1,13 @@
 // Dev-only: the Studio's tree with made-up organisations at /studio-preview.html.
 // ?size=30|300|1200 &skin=midnight|daylight &lang=pt-br &mode=simple|advanced &look=structure|resources|links|activity
 // &state=missing|company &long=1 &dir=rtl &scale=0.6 (the first zoom; left out, everything fits)
+// &open=b0:tools,b1:card (what is open on which bot; the menu of a bot opens its card, and "links" is one that fails)
 import { useLayoutEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Settings } from "lucide-react";
 import type { BotShow } from "./components/studio/BotNode";
+import { createStudioConfig, useConfigLayers, useUnsavedGuard } from "./components/studio/open/studio-config";
+import { useStudioMoves } from "./components/studio/StudioMoves";
 import { StudioTopBar } from "./components/studio/StudioTopBar";
 import { StudioTreeView } from "./components/studio/StudioTreeView";
 import { useEscapeLayers } from "./components/studio/use-escape-layers";
@@ -19,8 +23,11 @@ import type { StudioLook } from "./lib/studio/detail";
 import type { BotState } from "./lib/studio/bot-state";
 import type { Happening } from "./lib/studio/happenings";
 import { studioFixture } from "./lib/studio/fixtures";
+import type { Handed } from "./lib/studio/lines";
 import type { OpenedChoice } from "./lib/studio/opened";
-import { buildTree } from "./lib/studio/tree";
+import { FAMILIES, type OpenWhat } from "./lib/studio/config/open-nodes";
+import { buildTree, type TreeNode } from "./lib/studio/tree";
+import { previewOpen } from "./studio-preview-open";
 import "./styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -38,7 +45,21 @@ function fixture() {
   if (scenario === "company") return { ...named, nodes: named.nodes.slice(0, 1), places: [], items: [], links: [] };
   return scenario === "missing" ? { ...named, items: named.items.filter(({ family }) => family !== "skill"), unavailable: ["skill"] } : named;
 }
-const view = fixture();
+const read = fixture();
+const SWITCHES: Record<string, string> = { mcp: "set_bot_servers", app: "set_bot_app", skill: "set_bot_skill" };
+/** Whoever looks arranges everything and answers for every unit but the third. */
+const view = { ...read, nodes: read.nodes.map((node, at) => ({ ...node, can: [
+  ...(node.kind === "person" ? [] : [{ op: "arrange", allowed: true }]), ...(node.kind === "bot" ? [{ op: "move_bot", allowed: true }] : []),
+  ...(node.kind === "unit" || node.kind === "company" ? [at === 3 ? { op: "receive_bot", allowed: false, reason: "manages-group" } : { op: "receive_bot", allowed: true }] : []),
+] })), items: read.items.map((item, at) => ({ ...item, can: SWITCHES[item.family] ? [{ op: SWITCHES[item.family]!, allowed: at % 5 !== 3, ...(at % 5 === 3 && { reason: "manages-bot" }) }] : [] })) };
+const line = (family: string, text: string) => ({ family, meaning: "granted", text });
+const ANSWERS: Record<string, object> = {
+  "/api/studio/preview": { mark: "m", confirm: true, lines: ["Põe o bot no setor."], shown: [], gains: [line("mcp", "Passa a valer para o bot: as ferramentas de \"Planilha de títulos\"."), line("people", "Quem é do setor passa a conversar com o bot.")], losses: [line("app", "Deixa de valer para o bot: o app \"Agenda compartilhada\".")], hidden: true, stays: "O que foi dado ao próprio bot vai com ele.", undoable: true },
+  "/api/studio/apply": { change: "c1", undoable: true }, "/api/studio/changes/c1/undo": {},
+};
+const network = window.fetch.bind(window);
+window.fetch = (input, init) => (typeof input === "string" && ANSWERS[input] ? Promise.resolve(Response.json(ANSWERS[input])) : network(input, init));
+const still = () => () => {};
 const bots = new Map(view.nodes.filter(({ kind }) => kind === "bot").map(({ id, name }, at): [string, BotShow] => {
   const [state, line] = STATES[at % STATES.length]!;
   return [id, { bot: { id, name, color: MASCOT_COLOR_NAMES[at % MASCOT_COLOR_NAMES.length]!, threadId: id, messages: [], unread: false } as unknown as Bot, state, line }];
@@ -53,8 +74,15 @@ function happen() {
   for (const listener of listeners) listener();
 }
 
-/** The first link in force carries work. */
-const WORK = view.links.filter(({ state }) => state === "active").slice(0, 1);
+/** The first link in force carries work; the rest goes on with none, inside a unit and between two. */
+const WORK: readonly Handed[] = [...view.links.filter(({ state }) => state === "active").slice(0, 1), { from: "bot:b0", to: "bot:b3" }, { from: "bot:b0", to: "bot:b12" }, { from: "bot:b2", to: "bot:b5" }, { from: "bot:b1", to: "bot:b2", queued: true }, { from: "bot:b4", to: "bot:b1", queued: true }];
+
+const config = createStudioConfig(), renderOpen = previewOpen(view, config);
+for (const one of params.get("open")?.split(",") ?? []) {
+  const [bot, what] = one.split(":") as [string, OpenWhat];
+  if (what === "card" || FAMILIES.includes(what)) config.nodes.open(`bot:${bot}`, what);
+}
+const actionsOf = ({ id, kind }: TreeNode) => (kind === "bot" ? [{ icon: Settings, label: "Configurar", onClick: () => config.nodes.open(id, "card") }] : []);
 
 function Preview() {
   const camera = useMemo(() => createCamera({ x: 0, y: 0, scale: Number(params.get("scale")) || 1 }), []);
@@ -63,22 +91,25 @@ function Preview() {
   const [said, setSaid] = useState("");
   const tree = useMemo(() => buildTree(view), []);
   const [goTo, setGoTo] = useState<StudioTarget>();
-  const { focus, selected, point, select, preview, selection } = useStudioFocus(tree);
-  useEscapeLayers({ preview, selection });
+  const { focus, chosen, point, select, preview, selection } = useStudioFocus(tree);
+  const moves = useStudioMoves({ view, hold: still });
+  useEscapeLayers({ ...useConfigLayers(config), preview, selection });
+  useUnsavedGuard(config.drafts);
   useLayoutEffect(() => {
-    Object.assign(window, { studioCamera: camera });
+    Object.assign(window, { studioCamera: camera, studioConfig: config });
     if (params.has("scale")) camera.set({ x: innerWidth / 2, y: innerHeight / 2, scale: Number(params.get("scale")) });
     else setGoTo({ all: true });
   }, []);
   const button = "ui-button ui-button-sm";
   return <main className="flex h-dvh flex-col bg-app text-ink">
     <div className="flex items-start border-b border-hairline">
-      <div className="min-w-0 flex-1"><StudioTopBar tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={bots} links={view.links} choice={choice} onChoice={setChoice} onSelect={select} onGo={setGoTo} /></div>
+      <div className="min-w-0 flex-1"><StudioTopBar tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={bots} links={view.links} work={WORK} choice={choice} onChoice={setChoice} onSelect={select} onGo={setGoTo} /></div>
       <button type="button" className={`${button} m-2`} onClick={happen}>balloons</button>
       <output className="py-3 text-[12px]">{said}</output>
     </div>
-    <div className="min-h-0 flex-1">
-      <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} work={WORK} focus={focus} selected={selected} onPoint={point} choice={choice} onChoice={setChoice} onChoose={({ key }) => select(key)} onOpen={({ name }) => setSaid(`chat: ${name}`)} goTo={goTo} onRetry={() => setSaid("retry")} onBackgroundClick={() => select(null)} />
+    <div className="relative min-h-0 flex-1">
+      <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} work={WORK} focus={focus} chosen={chosen} onPoint={point} choice={choice} onChoice={setChoice} onChoose={({ key }) => select(key)} onOpen={({ name }) => setSaid(`chat: ${name}`)} goTo={goTo} moves={moves} config={config} renderOpen={renderOpen} actionsOf={actionsOf} onRetry={() => setSaid("retry")} onBackgroundClick={() => select(null)} />
+      <div className="pointer-events-none absolute inset-x-3.5 bottom-[18px] top-3 z-20 flex flex-col items-center justify-end *:pointer-events-auto">{moves.question}</div>
     </div>
   </main>;
 }

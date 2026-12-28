@@ -30,6 +30,8 @@ export interface ChoiceFamilyDeps {
     /** Every app a bot here could reach, the company's and each person's. */
     connected(): Promise<readonly string[]>;
     released(botId: string, app: string): boolean;
+    /** Each person uses it with their own connection, so there is no account of the company's to pick. */
+    eachPersons(app: string): boolean;
     save(viewer: StudioViewer, bot: BotRecord, next: AppChoice): void;
   };
   skills: {
@@ -109,10 +111,14 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
     } else {
       // Out of the tool list of a bot nobody limited: it had never been on, and the others stay as they are.
       const listed = scopes ?? { apps: Object.fromEntries(Object.keys(tools ?? {}).map((slug) => [slug, "write" as const])) };
-      const next = Object.hasOwn(listed.apps, app) ? listed : withAppOn(listed, app), level = next.apps[app], accounts = next.accounts?.[app];
+      let next = Object.hasOwn(listed.apps, app) ? listed : withAppOn(listed, app);
+      // Security: with nothing known of before, which accounts it had is not known either. Nobody is there to pick them, so
+      // it is on in none, and who edits the bot picks them on its page.
+      if (next !== listed && !Object.hasOwn(listed.off ?? {}, app) && app !== EMAIL_SLUG && !apps.eachPersons(app)) next = { ...next, accounts: { ...next.accounts, [app]: [] } };
+      const level = next.apps[app], accounts = next.accounts?.[app];
       to = { scopes: next, tools: tools && !Object.hasOwn(tools, app) ? { ...tools, [app]: { tools: "*" } } : tools };
       lines.push(say(level === "read" ? "server.studio.apps.read" : "server.studio.apps.write", { who }));
-      lines.push(accounts ? say("server.studio.apps.accounts", { count: accounts.length }) : say("server.studio.apps.everyAccount"));
+      lines.push(accounts?.length === 0 ? say("server.studio.apps.noAccount", { who }) : accounts ? say("server.studio.apps.accounts", { count: accounts.length }) : say("server.studio.apps.everyAccount"));
     }
     const impact = [told(viewer, !blocked, "app", app, who)];
     return planned({
@@ -144,7 +150,9 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
     }
     const bot = forSkills(viewer, asked.bot), skill = skills.find(viewer, bot, asked.skill);
     if (!skill || skill.blocked === asked.to || skill.stamp !== asked.stamp) throw stale();
-    return planned({ lines: [] }, () => { if (!skills.set(viewer, bot, skill, asked.to)) throw stale(); });
+    // On again, it is a text to read, which only who turned it off is known to have had there.
+    const reads = !asked.to && (skill.kind === "own" || skill.kind === "imported");
+    return planned({ lines: [], ...(reads ? { confirm: true, shown: [skills.text(viewer, bot, asked.skill) ?? ""] } : {}) }, () => { if (!skills.set(viewer, bot, skill, asked.to)) throw stale(); });
   }
 
   /** The apps each asked operation was rehearsed with: the run then waits for nothing, so that nothing changes between
@@ -163,7 +171,7 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
     ("to" in asked ? puttingBack(viewer, asked) : asked.op === "set_bot_app" ? choosingApp(viewer, asked, known) : choosingSkill(viewer, asked));
 
   return {
-    operations: { set_bot_app: { paths: ["screen"], input: appSchema, alone: true }, set_bot_skill: { paths: ["screen"], input: skillSchema, alone: true } },
+    operations: { set_bot_app: { paths: ["screen"], input: appSchema, alone: true, givenBackBy: ({ blocked }) => (blocked === true ? "connectors.manage" : null) }, set_bot_skill: { paths: ["screen"], input: skillSchema, alone: true } },
     async rehearse(viewer, [one]) {
       const asked = one as Asked;
       if (asked.op === "set_bot_app") forApps(viewer, asked.bot);

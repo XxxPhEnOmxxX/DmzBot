@@ -30,6 +30,8 @@ export interface AdminActionRow {
   /** Redacted values of the changed paths, keyed by path. */
   before?: Record<string, unknown>;
   after?: Record<string, unknown>;
+  /** On the way to a reader who may not see them: the fields whose values were left out. Never on disk. */
+  valuesHidden?: string[];
   /** A bot's own change (host/bot-authored.ts): the tool, the kind of memory, and what its turn's changes share. */
   tool?: string;
   layer?: string;
@@ -249,8 +251,16 @@ export function configChangeRows(before: unknown, after: unknown): Array<Omit<Ad
 export const BOT_AUDIT_FIELDS = [
   "approvalMode", "autoApprove", "alwaysAllow", "toolScope", "toolsOff", "toolsOn", "capabilityProfile", "memoryEnabled", "connectorScopes", "connectorTools", "computer", "cloudBackend", "autoStartVps", "vpsAlias",
   "cwd", "composio", "browser", "browserProfile", "mcpServers",
+  "outbound", "phoneApps", "localVm", "teamFilesEdit", "xResearch", "voiceNotes", "memoryUpkeep", "memoryLearnAboutMe",
   "parkDirectMessages", "followUps", "hidden", "modelSelection", "helperModel", "checkWork", "visibility",
 ] as const;
+
+/** What a bot may do that is not in the list above, and the line it leaves. */
+export const LIMITS_RECORDED_ELSEWHERE = {
+  networkAllow: "the audit's own line, with the places put in and taken out (host/agent-network.ts)",
+  access: "the audit's own line for a bot's sharing (routes/bot-access.ts)",
+  approvalGrant: "the way to a level, recorded as approvalMode",
+} as const;
 
 /** A Team Cloud's bots are everyone's: who renamed one, recoloured it or changed its instructions is recorded too. */
 export const TEAM_BOT_AUDIT_FIELDS = [...BOT_AUDIT_FIELDS, "name", "title", "description", "soul", "color"] as const;
@@ -415,6 +425,8 @@ export type ActivityEntry =
       changed?: string[];
       before?: Record<string, unknown>;
       after?: Record<string, unknown>;
+      /** The fields whose values the reader may not see. */
+      valuesHidden?: string[];
       /** Set when a bot made the change: `count` of them with one tool in one turn. */
       author?: BotAuthor;
     };
@@ -497,6 +509,7 @@ export function activityEntries(
         ...(row.changed ? { changed: row.changed } : {}),
         ...(row.before ? { before: row.before } : {}),
         ...(row.after ? { after: row.after } : {}),
+        ...(row.valuesHidden ? { valuesHidden: row.valuesHidden } : {}),
       });
     }
   }
