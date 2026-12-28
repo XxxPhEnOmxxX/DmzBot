@@ -28,7 +28,7 @@ function world(more: Partial<DemandWakesDeps> = {}) {
       createTask: (_bot: string, title: string, _activate: boolean, _project: undefined, openedBy: object) => { const task = { threadId: `new-${++made}`, title, openedBy }; tasks.set(task.threadId, task); return task; },
     } as unknown as DemandWakesDeps["store"],
     conversationOf: (person) => { const thread = `main-${person}`; tasks.set(thread, { threadId: thread }); return thread; },
-    reaches: () => true, readsRoom: () => true, fromMessenger: (thread) => byMessenger.has(thread), handedByMessenger: () => false, automationOf: ({ origin }) => (origin.kind === "routine" ? origin.ref : undefined),
+    answers: () => false, reaches: () => true, readsRoom: () => true, fromMessenger: (thread) => byMessenger.has(thread), handedByMessenger: () => false, automationOf: ({ origin }) => (origin.kind === "routine" ? origin.ref : undefined),
     inherit: (from, to) => { inherited.push([from, to]); }, markOutside: () => {},
     startDirect: async (...args) => { direct.push(args); args[3].began(); }, startRoom: async (...args) => { room.push(args); args[3].began(); }, ...more,
   });
@@ -65,6 +65,12 @@ describe("the conversation", () => {
     expect(registry.lineOfThread("new-1")?.id).toBe(line);
     expect(fx.tasks.get("new-1")).toMatchObject({ title: "Order", openedBy: { kind: "channel" } });
     expect(fx.wakes.place(demand), "one is enough").toEqual({ thread: "new-1" });
+  });
+
+  it("is the line's own session, and never a short one beside it", () => {
+    const fx = world({ answers: (thread) => thread === "beside" }), line = fx.line("item", KEYED), registry = fx.lines.registry()!;
+    for (const threadId of ["own", "beside"]) { fx.tasks.set(threadId, { threadId }); registry.openSession(line, threadId); }
+    expect(fx.wakes.place(fx.open(line, { person: null, requester: { kind: "channel", ref: line } }))).toEqual({ thread: "own" });
   });
 
   it("is the room's, while the bot is in it", () => {

@@ -203,6 +203,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/bot-config-seen.e2e.test.ts",
   "server/identity/bot-config-ways-out.e2e.test.ts",
   "server/identity/bot-operators.e2e.test.ts",
+  "server/identity/setup-card-readers.e2e.test.ts",
   "server/identity/studio-live.e2e.test.ts",
   "server/identity/studio-operations.e2e.test.ts",
   "server/identity/studio-parity.e2e.test.ts",
@@ -214,6 +215,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/work-lines/procedure.e2e.test.ts",
   "server/work-lines-access.e2e.test.ts",
   "server/work-lines-actions.e2e.test.ts",
+  "server/work-lines-front.e2e.test.ts",
 ];
 
 /** The vitest files a pull request runs on Linux when it runs no full Linux

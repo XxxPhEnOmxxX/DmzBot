@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { openMessengers } from "../messengers/db.ts";
 import { simulated } from "../messengers/drivers/simulated.ts";
+import { createVault } from "../messengers/secrets.ts";
 import { createMessengerHost, type MessengerHostDeps } from "./messenger-host.ts";
 
 afterEach(() => { vi.restoreAllMocks(); });
@@ -51,5 +53,24 @@ it("closes the connection of a channel that a deleted bot left with nobody", asy
   await new Promise((resolve) => setTimeout(resolve, 150));
   expect(stored()).toBe(1);
   db.close();
+  await host.stop();
+});
+
+it("makes a link with the address the channel's connection told of", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), channel = { id: "ch", kind: "simulated", name: "Office", on: true, owner: null, settings: {} };
+  const store = openMessengers(dataDir);
+  createVault(store).addressOf("ch").write("https://chat.test/acme_bot");
+  store.close();
+  let linkOf!: (code: string) => string | null;
+  const host = createMessengerHost({
+    dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
+    identity: {
+      people: { byKey: () => null }, serverName: () => "s", messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel] },
+      messengerPeople: (deps: { service(of: typeof channel): { link(code: string): string | null } }) => { linkOf = (code) => deps.service(channel).link(code); return {}; },
+    },
+  } as unknown as MessengerHostDeps);
+  const link = vi.spyOn(simulated, "link");
+  linkOf("tok");
+  expect(link).toHaveBeenCalledWith(expect.objectContaining({ id: "ch", address: "https://chat.test/acme_bot" }), expect.any(String));
   await host.stop();
 });

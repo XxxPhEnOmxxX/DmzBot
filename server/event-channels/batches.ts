@@ -122,6 +122,8 @@ export function batchRows(db: DatabaseSync, seal: () => Seal) {
     },
     /** The destination whose turn on this subject comes next; null when none waits. */
     upcoming: (channel: string, subject: string): string | null => (rows.open.get(channel, subject) as Row | undefined)?.slot ?? null,
+    /** The runs that have a notice of this subject and did not begin. */
+    runsToBegin: (channel: string, subject: string): string[] => (rows.open.all(channel, subject) as unknown as Row[]).flatMap(({ status, run }) => (status === "queued" && run !== null ? [run] : [])),
     /** An event from outside does not wait for a limit of those from inside: what they held is looked at again. */
     loosen: (channel: string, subject: string, now: number) => { rows.loosen.run(now, channel, subject); },
     /** How many notices of the channel, and of the slot, may take the room before this one. */

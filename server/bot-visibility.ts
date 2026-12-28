@@ -17,6 +17,7 @@ import { mainThread } from "./main-thread.ts";
 import { respondsForBot } from "./bot-responsibility.ts";
 import { automationSummary } from "./automation-summary.ts";
 import { automationView, type AutomationView } from "./automation-view.ts";
+import { setupCardsFor } from "./setup-card-view.ts";
 
 export type { BotVisibility };
 
@@ -724,7 +725,7 @@ export function roomForViewer<T extends object>(group: T, visible: Pick<VisibleS
 }
 
 export function memberBody(body: unknown, visible: VisibleSet): unknown {
-  if (!body || typeof body !== "object" || Array.isArray(body)) return body;
+  if (!body || typeof body !== "object" || Array.isArray(body)) return setupCardsFor(body, (id) => visible.level(id));
   const narrow = (value: unknown, depth: number): unknown => {
     if (!value || typeof value !== "object" || Array.isArray(value)) return value;
     const record = value as Record<string, unknown>;
@@ -750,11 +751,15 @@ export function memberBody(body: unknown, visible: VisibleSet): unknown {
     }
     return out ?? record;
   };
-  return narrow(body, 1);
+  return setupCardsFor(narrow(body, 1), (id) => visible.level(id));
 }
 
 /** undefined: send nothing; the original object when unchanged, so the caller reuses the shared frame. */
 export function frameForMember(payload: Record<string, unknown>, ctx: FrameContext, seen: StreamSeen): Record<string, unknown> | undefined {
+  return setupCardsFor(frameShown(payload, ctx, seen), (id) => ctx.visible.level(id));
+}
+
+function frameShown(payload: Record<string, unknown>, ctx: FrameContext, seen: StreamSeen): Record<string, unknown> | undefined {
   const { visible } = ctx;
   const kind = String(payload.kind ?? "");
   const str = (value: unknown) => (typeof value === "string" ? value : "");

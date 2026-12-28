@@ -26,6 +26,8 @@ export interface DemandWakesDeps {
   store: Pick<Store, "bot" | "taskByThread" | "groupByThread" | "createTask">;
   /** The person's own main conversation with the bot, opened if there is none. */
   conversationOf(person: string, bot: BotRecord): string;
+  /** A short session beside the line's own: it ends with its turn, and nobody is woken in it. */
+  answers(thread: string): boolean;
   /** The person has an account and may talk to the bot now. */
   reaches(person: string, bot: string): boolean;
   /** The person has an account and reads that room now. */
@@ -65,7 +67,7 @@ export function createDemandWakes(deps: DemandWakesDeps) {
     const last = threadsOf(demand).find((thread) => openChat(bot.id, thread));
     if (last !== undefined) return { thread: last };
     if (line.origin === "person") return line.ref === null ? null : { thread: deps.conversationOf(line.ref, bot) };
-    const sessions = registry.sessionsOf(line.id).reverse(), open = sessions.find(({ thread, endedAt }) => endedAt === null && openChat(bot.id, thread));
+    const sessions = registry.sessionsOf(line.id).reverse(), open = sessions.find(({ thread, endedAt }) => endedAt === null && openChat(bot.id, thread) && !deps.answers(thread));
     if (open) return { thread: open.thread };
     const before = sessions.map(({ thread }) => store.taskByThread(bot.id, thread)?.openedBy).find((by) => by !== undefined);
     // Privacy: the title is kept outside the conversation's file, so it says only the kind the configuration gives the line.

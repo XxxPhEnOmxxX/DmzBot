@@ -42,8 +42,8 @@ export interface Received {
  * brings the same messages again, with the same keys. */
 export type Deliver = (item: Received) => Promise<void>;
 /** What the server itself says there: a code came or an invitation was opened and waits for the yes on the web, an account was linked or is someone
- * else's, there were too many tries, or nobody here answers this sender. */
-export type IntakeNotice = "offered" | "invited" | "linked" | "taken" | "limit" | "refused";
+ * else's, there were too many tries, nobody here answers this sender, or what they sent is of a kind that is not read here. */
+export type IntakeNotice = "offered" | "invited" | "linked" | "taken" | "limit" | "refused" | "unsupported";
 
 export interface IntakeDeps {
   store: Pick<MessengerDb, "db" | "transaction" | "seal" | "open" | "refOf">;
@@ -204,6 +204,15 @@ export function createIntake(deps: IntakeDeps) {
       forget(rows);
       if (left.length) refuse(conversation, contact, waits ? "invited" : "refused");
       return;
+    }
+    const read = left.filter(({ first: { news }, text }) => !(news.is === "message" && news.unsupported !== undefined && !text && !news.media?.length && news.choice === undefined));
+    if (read.length < left.length) {
+      notice(conversation, "unsupported");
+      left.splice(0, left.length, ...read);
+      if (!left.length && !changes.length) {
+        lately.set(conversation, [...lately.get(conversation) ?? [], Date.now()]);
+        return forget(rows);
+      }
     }
     const { bot, link, by, as } = attend, name = shownName(sender.name ?? "");
     // Only the bot that had the message has something to change.

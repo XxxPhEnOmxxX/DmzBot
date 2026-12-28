@@ -8,7 +8,7 @@ import { writeFileAtomic } from "../atomic.ts";
 
 export const MESSENGERS_KEY_FILE = "messengers-key";
 
-export type SealPurpose = "contact" | "person" | "conversation" | "incoming" | "outgoing" | "ask" | "secret" | "cursor" | "key-check";
+export type SealPurpose = "contact" | "person" | "conversation" | "incoming" | "outgoing" | "ask" | "secret" | "cursor" | "address" | "key-check";
 
 export interface Seal {
   /** `bound` ties the value to its row: sealed for one row, it does not open in another. */
