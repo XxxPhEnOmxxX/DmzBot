@@ -20,6 +20,19 @@ const recovered = (id: string, message: proto.IMessage): proto.IMessage => ({ pr
 ] } } });
 const PEER = { attrs: { category: "peer", notify: null, sender_pn: null } };
 
+/** The connection without its supervisor. `written` is told the kinds of what is about to be written, each time. */
+async function alone(f: Fixture, written: (kinds: string[]) => void): Promise<{ received: Incoming[] }> {
+  const session = f.vault.sessionOf("one"), received: Incoming[] = [];
+  const connection = await f.driver.open({
+    channel: { id: "one", kind: "whatsapp-qr", settings: {} }, session: { ...session, commit(change) { written((change.write ?? []).map(({ name }) => name.split("/")[0]!)); session.commit(change); } },
+    secrets: f.vault.secretsOf("one"), cursor: f.vault.cursorOf("one"), address: () => {}, account: () => ({ read: () => null, write: () => {} }), receive: async (one) => { received.push(one); }, mayResend: () => true,
+    signal: new AbortController().signal, state: () => {}, pairing: (step) => { if (step) f.fake.scan(step.value, OURS); },
+  });
+  f.ends(() => connection.close());
+  await vi.waitFor(() => { expect(f.fake.connected()).toBe(true); }, WAIT);
+  return { received };
+}
+
 describe("what is written to the number", () => {
   it("arrives in order in each conversation, and one that stops holds no other", async () => {
     const f = await fixture(), [one, other] = [ana(f), f.fake.person(BIA.phone, BIA.lid, "Bia")];
@@ -83,6 +96,15 @@ describe("someone known by the phone alone", () => {
     await vi.waitFor(() => { expect(f.fake.confirmations).toEqual([{ id, how: expect.not.stringContaining("ack") }]); }, WAIT);
   }, 60_000);
 });
+
+it("is confirmed to WhatsApp only once it is kept, also from someone it could not name", async () => {
+  const f = await fixture(), before: number[] = [], { received } = await alone(f, (kinds) => { if (kinds.includes("journal")) before.push(f.fake.confirmations.length); });
+  f.fake.breakLookup("broken");
+  const id = await ana(f).write("oi", undefined, { attrs: BY_PHONE });
+  await vi.waitFor(() => { expect(f.fake.confirmations.map((one) => one.id)).toEqual([id]); }, WAIT);
+  expect(before, "nothing was confirmed when it was about to be kept").toEqual([0]);
+  await vi.waitFor(() => { expect(received).toEqual([expect.objectContaining({ id, text: "oi", from: expect.objectContaining({ id: `unknown/${id}` }) })]); }, WAIT);
+}, 60_000);
 
 describe("a message that does not open", () => {
   const UNREAD = { is: "message", unsupported: "other", from: { id: ANA.lid }, conversation: { id: `${OURS.lid}/${ANA.lid}` } };
@@ -200,16 +222,9 @@ describe("an edit under a second cipher", () => {
   }, 60_000);
 
   it("opens by a secret that is on disk with the message, and not after it", async () => {
-    const f = await fixture(), session = f.vault.sessionOf("one"), stop = new AbortController(), commits: string[][] = [], received: Incoming[] = [];
-    await f.driver.open({
-      channel: { id: "one", kind: "whatsapp-qr", settings: {} }, session: { ...session, commit(change) { commits.push((change.write ?? []).map(({ name }) => name.split("/")[0]!)); session.commit(change); } },
-      secrets: f.vault.secretsOf("one"), cursor: f.vault.cursorOf("one"), address: () => {}, account: () => ({ read: () => null, write: () => {} }), receive: async (one) => { received.push(one); }, mayResend: () => true,
-      signal: stop.signal, state: () => {}, pairing: (step) => { if (step) f.fake.scan(step.value, OURS); },
-    });
-    await vi.waitFor(() => { expect(f.fake.connected()).toBe(true); }, WAIT);
+    const f = await fixture(), commits: string[][] = [], { received } = await alone(f, (names) => { commits.push(names); });
     await ana(f).write(written);
     await vi.waitFor(() => { expect(received).toHaveLength(1); }, WAIT);
-    stop.abort();
     expect(commits.find((names) => names.includes("journal"))).toContain("message-secret");
   }, 60_000);
 

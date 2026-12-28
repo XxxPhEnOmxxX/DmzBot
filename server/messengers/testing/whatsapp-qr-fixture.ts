@@ -49,5 +49,5 @@ export async function fixture({ refs, qrMs, wrong, unopenedMs }: { refs?: number
     await vi.waitFor(() => { expect(fake.connected()).toBe(true); }, WAIT);
   }
   const vault = createVault(store), rows = (id = "one") => (store.db.prepare("SELECT count(*) AS n FROM sessions WHERE channel = ?").get(id) as { n: number }).n;
-  return { /** The core fails to keep what `which` picks; null, it is well again. */ breaks: (which: typeof broken) => { broken = which; }, slow: (ms: number) => { delay = ms; }, dir, store, fake, driver, supervisor, states, received, changed, wiped, channels, step, state, shown, is, connect, pair, ready, vault, rows };
+  return { ends: (undo: () => Promise<unknown> | void) => { clean.push(undo); }, /** The core fails to keep what `which` picks; null, it is well again. */ breaks: (which: typeof broken) => { broken = which; }, slow: (ms: number) => { delay = ms; }, dir, store, fake, driver, supervisor, states, received, changed, wiped, channels, step, state, shown, is, connect, pair, ready, vault, rows };
 }
