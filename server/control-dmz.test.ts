@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -269,8 +269,12 @@ describe("control-dmz isolated verification loop", () => {
   });
 
   it("launches, drives a real fake-engine turn, and removes only its test data", async () => {
+    // Only node: an engine CLI installed beside it on this machine would count as an available engine.
+    const nodeOnly = mkdtempSync(join(tmpdir(), "dmz-node-only-"));
+    if (process.platform !== "win32") symlinkSync(process.execPath, join(nodeOnly, "node"));
     const parentEnv = {
       ...process.env,
+      ...(process.platform === "win32" ? {} : { DMZ_VERIFY_NODE_DIR: nodeOnly }),
       COMPOSIO_API_KEY: "must-not-reach-the-fixture",
       DMZ_SKILLS_DIR: "/must/not/reach/the/fixture",
       XAI_API_KEY: "must-not-reach-the-fixture",
@@ -298,6 +302,7 @@ describe("control-dmz isolated verification loop", () => {
       expect(fixtureEnv.FAKE_CLAUDE_PROBE).toBe("fixture-scripting-knob");
     } finally {
       await session.close();
+      await removeTempDir(nodeOnly);
     }
     expect(existsSync(session.info.dataDir)).toBe(false);
     expect(existsSync(session.info.logPath)).toBe(true);
