@@ -24,7 +24,7 @@ async function fixture(standing?: () => Standing | null) {
   const delivered: Received[] = [], notices: string[] = [], logged: string[] = [], handed = vi.fn();
   for (const way of ["log", "warn", "error"] as const) vi.spyOn(console, way).mockImplementation((...said) => { logged.push(said.map(String).join(" ")); });
   const intake = createIntake({
-    store, service: () => ({ space: "one" }), personOf: () => null, attends: () => ({ bot: "orders", link: "l1", by: "default", as: "contact" }), brought: () => null, waitsForYes: () => false,
+    store, service: () => ({ space: "one" }), personOf: () => null, attends: () => ({ bot: "orders", link: "l1", by: "default", as: "contact" }), brought: () => null, waitsForYes: () => false, ended: async () => {},
     deliver: async (item) => { delivered.push(item); }, notice: (_conversation, what) => { notices.push(what); }, ...(standing ? { groups: { standing } } : {}),
   });
   const channel = { id: "c", kind: "simulated", settings: {}, on: true };
@@ -96,7 +96,7 @@ describe("a group nobody let the bot into", () => {
     const child = spawn(process.execPath, ["--input-type=module", "-e", `
       const { openMessengers } = await import(${at("./db.ts")}), { createIntake } = await import(${at("./intake.ts")});
       const intake = createIntake({ store: openMessengers(process.argv[1]), service: () => ({ space: "one" }), personOf: () => null, attends: () => ({ refuse: "strangers" }), brought: () => null,
-        waitsForYes: () => false, deliver: async () => {}, notice: () => {}, groups: { standing: () => process.kill(process.pid, "SIGKILL") } });
+        waitsForYes: () => false, ended: async () => {}, deliver: async () => {}, notice: () => {}, groups: { standing: () => process.kill(process.pid, "SIGKILL") } });
       await intake.receive("c", { is: "message", id: "m", at: 5, conversation: ${JSON.stringify(GROUP)}, from: ${JSON.stringify(EVE)}, text: "the planted line", forwarded: false, mentioned: true, ownNumber: false });
     `, dir], { stdio: "ignore" });
     expect(await new Promise((resolve) => child.on("exit", (_code, signal) => resolve(signal)))).toBe("SIGKILL");

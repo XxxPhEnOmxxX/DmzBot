@@ -157,6 +157,13 @@ describe("the messenger channels", () => {
     expect(auditSentence(line("agents.messenger-link-changed", { target: null, details: { channel: "Sales", scope: "own" } }))).toBe("Ada Synthetic mudou o que o bot pessoal de cada pessoa pode fazer no canal Sales");
   });
 
+  it("say that a contact was blocked or deleted, and never who", () => {
+    setLocale("en");
+    expect(auditSentence(line("agents.messenger-contact-blocked", { target: null, details: { channel: "Sales" } }))).toBe("Ada Synthetic blocked a contact on the channel Sales");
+    setLocale("pt-br");
+    expect(auditSentence(line("agents.messenger-contact-forgotten", { target: null, details: { channel: "Sales" } }))).toBe("Ada Synthetic apagou um contato do canal Sales, com as conversas dele");
+  });
+
   it("say whose messenger account was linked, and who was invited", () => {
     setLocale("en");
     expect(auditSentence(line("agents.messenger-person-linked", { targetName: "Bo Synthetic", details: { channel: "Sales" } }))).toBe("Ada Synthetic linked a messenger account to Bo Synthetic");

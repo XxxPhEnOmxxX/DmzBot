@@ -27,8 +27,9 @@ export interface LineFrontDeps extends Omit<LineAccessHostDeps, "stateOf"> {
   waits(botId: string, threadId: string): boolean;
   /** The conversation this person comes back to with the bot. */
   mainOf(person: string, botId: string): string | undefined;
-  /** The messengers this server has a connection for, and which of them a line sent with this id came by. */
-  messengers?: { routes: readonly ReplyRoute[]; cameBy(sendId: string): string | null };
+  /** The messengers this server has a connection for, which of them a line sent with this id came by, and whether files may
+   * go where the last one of this conversation came from. */
+  messengers?: { routes: readonly ReplyRoute[]; cameBy(sendId: string): string | null; files(botId: string, threadId: string): boolean };
   readAcross(threadId: string): void;
   inherit(from: string, to: string): void;
 }
@@ -63,6 +64,12 @@ export function createLineFront(deps: LineFrontDeps) {
     ownLine: (botId, threadId) => places.ofThread(threadId, botId),
     mainOf: ({ origin, ref, bot }) => (origin === "person" && ref !== null ? deps.mainOf(ref, bot) ?? null : null),
   });
+  /** Where its answer goes, with what this bot's link there lets out. */
+  function wayOf(botId: string, threadId: string, line: string): ReplyRoute {
+    const way = replies.replyRoute(line);
+    return way.channel === WEB_ROUTE.channel || deps.messengers?.files(botId, threadId) !== false ? way : { ...way, supports: { ...way.supports, attachment: false } };
+  }
+
   /** Work handed on, an event's subject and a stranger's call have a session, not a front. */
   function boardFor(botId: string, threadId: string, generation: string): string {
     if (openedBy(threadId)?.kind === "link") return connected(threadId) ? board.boardFor(botId, askerOf({ botId, threadId, generation })) : "";
@@ -86,7 +93,7 @@ export function createLineFront(deps: LineFrontDeps) {
       if (!on()) return { ...PART, text: "" };
       try {
         const line = deps.outside(threadId) ? null : lineOf(botId, threadId);
-        return { ...PART, text: boardFor(botId, threadId, generation) + (line === null ? "" : routeNote(replies.replyRoute(line))) };
+        return { ...PART, text: boardFor(botId, threadId, generation) + (line === null ? "" : routeNote(wayOf(botId, threadId, line))) };
       } catch (error) {
         console.error(`work lines: a turn starts without what is under way (${error instanceof Error ? error.name : "error"})`);
         return { ...PART, text: "" };

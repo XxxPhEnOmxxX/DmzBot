@@ -145,6 +145,8 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
         return { lineGone: row && rows.drop.run(row.line).changes ? row.line : null };
       });
     },
+    /** A line that has no conversation, which a stop halfway leaves; one that has any stays. */
+    forgetEmpty(line: string): void { rows.drop.run(line); },
     /** A deleted bot, once its conversations were forgotten. */
     forgetBot(bot: string): void { rows.dropBot.run(bot); },
     close(): void { if (db.isOpen) db.close(); },
