@@ -94,7 +94,8 @@ export function messengerFamily({ messengers, held, disconnect, transaction, per
     const mandateWords = (mandate: Mandate): string => {
       const may = [...MANDATE_CLASSES.filter(([cls]) => mandate.classes.includes(cls)).map(([, key]) => say(key)), ...(mandate.native === "free" ? [say("server.messengers.mandate.native")] : []),
         ...(mandate.publicPages?.length ? [say("server.messengers.mandate.pages")] : []), ...(mandate.mayAsk?.length ? [say("server.messengers.mandate.ask", { count: mandate.mayAsk.length })] : [])];
-      const rest = say(mandate.outside === "wait" ? "server.messengers.mandate.waits" : "server.messengers.mandate.refused");
+      // Nobody answers a contact's turn, so what the mandate leaves out is refused whatever it says of waiting (host/mandate.ts).
+      const rest = say("server.messengers.mandate.refused");
       return `${say("server.messengers.mandate.may", { what: may.join(", ") || say("server.messengers.mandate.nothing") })} ${rest}`;
     };
 

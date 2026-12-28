@@ -1,4 +1,4 @@
-// What a linked person writes in a messenger, as a message of theirs in the web: in their main conversation with the
+// What an outside contact writes goes framed as data into their own conversation (messenger-contact.ts). What a linked person writes in a messenger, as a message of theirs in the web: in their main conversation with the
 // bot, by the same way in as the screen's (ADR 0035). Their own words, typed or recorded there, are their request. What they forward, and any
 // other file, what is said in one included, is someone else's: it is quoted apart, and the conversation is marked as having read from outside (ADR 0022).
 import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../../shared/bot-limit.ts";
@@ -18,6 +18,8 @@ export interface MessengerPersonDeps {
   person(key: string): { name: string; email: string } | null;
   /** Where the person talks with the bot, opened when there is none. Null when there is no such bot. */
   conversation(key: string, botId: string): string | null;
+  /** Where someone linked to nobody talks with the bot, and how the bot reads what they say. Null when nothing answers them. */
+  contact?(item: Received): { threadId: string; trigger: DirectSendInput["trigger"]; framed(text: string): string } | null;
   send(input: DirectSendInput): Promise<DirectSendReceipt>;
   /** Whether it waits in the conversation's queue. */
   queued(botId: string, threadId: string, sendId: string): boolean;
@@ -30,7 +32,7 @@ export interface MessengerPersonDeps {
   language(threadId: string): string | undefined;
   /** The files of these messages (messengers/media.ts). Rejects for the message to come again. */
   files(item: Received): Promise<Taken>;
-  /** Whether this person still has this bot by this link. */
+  /** Whether whoever wrote still has this bot by this link. */
   still(item: Received): boolean;
   /** The files taken for these messages are nobody's. */
   drop(conversation: string, keys: readonly string[]): void;
@@ -55,7 +57,7 @@ const quoted = (text: string) => text.split(/\r\n|\r|\n/).map((line) => `> ${lin
 const untagged = (text: string) => text.replace(/<(?=\/?attached-(?:image|file)\b)/gi, "‹");
 /** Recorded there and then by whoever wrote, as far as the service tells: a mark of the service's, no proof of whose voice
  * it is. Without a clear mark it is not. */
-const ownRecording = (file: TakenFile, forwarded: boolean) => file.kind === "voice" && forwarded === false;
+const ownRecording = (file: TakenFile, others: boolean) => file.kind === "voice" && others === false;
 /** Security: whether a message of a linked person brings what is not their own word. The one place that decides it: what
  * they record is, as what they type, and every other file and all they forward is not. */
 const bringsOutside = (message: ReceivedMessage, files: readonly TakenFile[]) => message.forwarded || files.some((file) => file.path !== undefined && !ownRecording(file, message.forwarded));
@@ -67,8 +69,8 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
   const handing = new Map<string, { conversation: string; bot: string }>();
   const tries = new Map<string, number>(), told = new Set<string>();
 
-  /** `images`: what this turn still takes of them; past it a picture is a file as any other. */
-  function fileWords(language: string | undefined, file: TakenFile, forwarded: boolean, images: { count: number; bytes: number }): string[] {
+  /** `others`: not the request of whoever sent it. `images`: what this turn still takes of them; past it a picture is a file as any other. */
+  function fileWords(language: string | undefined, file: TakenFile, others: boolean, images: { count: number; bytes: number }): string[] {
     const name = oneLine(file.name), { path, bytes = 0, words, unheard } = file;
     if (path === undefined) return [serverLine(language, NOT_TAKEN[file.not ?? "failed"], { name })];
     const image = file.kind === "image" && file.mime?.startsWith("image/") === true && images.count > 0 && bytes <= images.bytes;
@@ -76,21 +78,21 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
     const tag = `<attached-${image ? "image" : "file"} path="${escapeAttribute(path)}" name="${escapeAttribute(name)}" />`;
     if (unheard) return [tag, serverLine(language, UNHEARD[unheard])];
     if (words === undefined) return [tag];
-    if (ownRecording(file, forwarded)) return [untagged(words), tag, serverLine(language, "server.messengers.recordedWords")];
+    if (ownRecording(file, others)) return [untagged(words), tag, serverLine(language, "server.messengers.recordedWords")];
     return [tag, `${serverLine(language, "server.messengers.audioWords")}\n${quoted(untagged(defuse(words)))}`];
   }
 
-  function wordsOf(threadId: string, message: ReceivedMessage, taken: readonly TakenFile[], images: { count: number; bytes: number }): string {
+  function wordsOf(threadId: string, message: ReceivedMessage, taken: readonly TakenFile[], images: { count: number; bytes: number }, contact: boolean): string {
     const language = deps.language(threadId), text = untagged((message.text ?? message.choice ?? "").trim());
-    const files = taken.flatMap((file) => fileWords(language, file, message.forwarded, images));
+    const files = taken.flatMap((file) => fileWords(language, file, contact || message.forwarded, images));
     const said = text && message.forwarded ? `${serverLine(language, "server.messengers.forwardedText")}\n${quoted(text)}` : text;
     return [said, ...files].filter(Boolean).join("\n\n");
   }
 
-  function noteChanges(threadId: string, changes: Received["changes"]): void {
+  function noteChanges(threadId: string, changes: Received["changes"], contact: boolean): void {
     const language = deps.language(threadId);
     for (const { text } of changes) {
-      const words = text === null ? serverLine(language, "server.messengers.deletedLater") : serverLine(language, "server.messengers.changedLater", { text: text.trim() });
+      const words = text === null ? serverLine(language, "server.messengers.deletedLater") : serverLine(language, "server.messengers.changedLater", { text: contact ? defuse(text).trim() : text.trim() });
       store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: `notice: ${words}`, ok: true } });
     }
   }
@@ -125,32 +127,39 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
     deps.failed(conversation, bot);
   }
 
+  /** Whose turn the message is, and where. */
+  function whereTo(item: Received): { threadId: string; as: Pick<DirectSendInput, "sender" | "trigger" | "personPresent">; framed?(text: string): string } | null {
+    if (!("person" in item.who)) {
+      const contact = deps.contact?.(item);
+      return contact ? { threadId: contact.threadId, as: { trigger: contact.trigger, personPresent: false }, framed: contact.framed } : null;
+    }
+    const key = personKeyOf(item.who.person), person = deps.person(key), threadId = person && deps.conversation(key, item.bot);
+    if (!person || threadId === null) return null;
+    return { threadId, as: { sender: { name: person.name, id: key }, trigger: { kind: "user", email: person.email, label: person.name }, personPresent: true } };
+  }
+
   return {
     async deliver(item: Received): Promise<void> {
-      const { conversation, bot, messages, changes } = item;
-      const key = "person" in item.who ? personKeyOf(item.who.person) : null, person = key === null ? null : deps.person(key);
-      const threadId = key === null || !person ? null : deps.conversation(key, bot);
-      if (key === null || !person || threadId === null) throw new Error("There is no conversation for this message.");
-      if (changes.length) noteChanges(threadId, changes);
+      const { conversation, bot, messages, changes } = item, to = whereTo(item);
+      if (!to) throw new Error("There is no conversation for this message.");
+      const { threadId, framed } = to, contact = framed !== undefined;
+      if (changes.length) noteChanges(threadId, changes, contact);
       const first = messages[0];
       if (!first) return;
       const sendId = messengerSendId(first.key);
       if (store.messagesFor(threadId).some((line) => line.sendId === sendId) || deps.queued(bot, threadId, sendId)) return;
       const taken: Taken = messages.some(({ media }) => media?.length) ? await deps.files(item) : new Map<string, readonly TakenFile[]>(), files = [...taken.values()].flat();
       // Files take a while to come. Security: whoever lost the bot meanwhile is judged again.
-      if (files.length && !(deps.person(key) && deps.still(item))) throw new Error("This message is no longer this bot's to answer.");
+      if (files.length && !(whereTo(item) && deps.still(item))) throw new Error("This message is no longer this bot's to answer.");
       // The person was told already, and the bot has nothing to do about it.
       if (files.every(({ not }) => not === "not-allowed") && !messages.some((message) => (message.text ?? message.choice ?? "").trim())) return;
       const images = { count: TURN_IMAGE_MAX_COUNT, bytes: TURN_IMAGE_MAX_BYTES };
-      const text = messages.map((message) => wordsOf(threadId, message, taken.get(message.key) ?? [], images)).filter(Boolean).join("\n\n");
-      if (messages.some((message) => bringsOutside(message, taken.get(message.key) ?? []))) deps.readOutside(threadId);
+      const text = messages.map((message) => wordsOf(threadId, message, taken.get(message.key) ?? [], images, contact)).filter(Boolean).join("\n\n");
+      if (contact || messages.some((message) => bringsOutside(message, taken.get(message.key) ?? []))) deps.readOutside(threadId);
       const replyTo = repliedTo(threadId, conversation, messages.find((message) => message.replyTo !== undefined)?.replyTo);
       handing.set(threadId, { conversation, bot });
       try {
-        await deps.send({
-          botId: bot, threadId, text, sendId, ...(replyTo ? { replyTo } : {}), sender: { name: person.name, id: key },
-          trigger: { kind: "user", email: person.email, label: person.name }, personPresent: true,
-        });
+        await deps.send({ botId: bot, threadId, text: framed && text ? framed(text) : text, sendId, ...(replyTo ? { replyTo } : {}), ...to.as });
         tries.delete(first.key);
         told.delete(first.key);
       } catch (error) {

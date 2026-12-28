@@ -103,7 +103,7 @@ A resposta que promete voltar (“amanhã eu confirmo”) sem declarar o passo s
 
 **Fechar é de quem deve o passo.** O bot fecha a dele com evidência curta. A da pessoa fecha pela palavra dela, citada, ou pelo gesto dela no quadro. A de fora fecha com o evento que chegou. Sem evidência, fecha como “concluída sem confirmação”.
 
-Fechada a última demanda aberta de uma sessão de trabalho, a sessão encerra (R6 Q2). Reabrir começa sessão nova na mesma linha, com o estado final e as notas, pelo mecanismo da 82. A conversa principal da pessoa nunca encerra por isso.
+Fechada a última demanda aberta de uma sessão de trabalho, a sessão encerra (R6 Q2). Reabrir começa sessão nova na mesma linha, com o estado final e as notas, pelo mecanismo da 82. A conversa principal da pessoa nunca encerra por isso. A de um contato externo num canal também não (decisão do Chefe, 2026-12-28, por delegação; mudança 2026-12-27-84): é conversa, e não evento, e a mensagem seguinte depende do que acabou de ser dito.
 
 ### 4. Despertar (R3 Q4)
 

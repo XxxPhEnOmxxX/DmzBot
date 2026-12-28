@@ -32,17 +32,24 @@ import type { BotRecord, Store } from "../store.ts";
 import type { Hearing } from "../tts/hearing.ts";
 import { userError } from "../user-errors.ts";
 import { onWorkWaiting } from "../waiting-order.ts";
+import type { AutomationAuthority } from "./automation-authority.ts";
+import type { MandateDeps } from "./mandate.ts";
 import { createMessengerAsks, type MessengerAsksDeps } from "./messenger-asks.ts";
 import { keepIncoming, voiceNoteOf } from "./messenger-files.ts";
+import { createMessengerContact, isContactThread, type MessengerContactDeps } from "./messenger-contact.ts";
+import { createMessengerMandate } from "./messenger-mandate.ts";
 import { createMessengerOutage } from "./messenger-outage.ts";
 import { createMessengerPerson } from "./messenger-person.ts";
 import { createMessengerReply, type SettledReply } from "./messenger-reply.ts";
 import type { PersonInbox } from "./person-inbox.ts";
+import type { TurnRecords } from "./turn-actor.ts";
 
 export interface MessengerHostDeps {
   dataDir: string;
   identity: Pick<ServerIdentity, "people" | "messengers" | "messengerPeople" | "serverName"> & Pick<IdentityServices, "sensitive">;
-  store: Pick<Store, "bot" | "bots" | "messagesFor" | "activePath" | "appendMessage" | "botByThread" | "onChange">;
+  store: Pick<Store, "bot" | "bots" | "messagesFor" | "activePath" | "appendMessage" | "botByThread" | "onChange"> & MessengerContactDeps["store"];
+  lines: MessengerContactDeps["lines"];
+  authority: Pick<AutomationAuthority, "register" | "check" | "blocked">;
   /** A person's own DmzBot, made if they have none yet. */
   ensureOwn(key: string): BotRecord | null;
   level(key: string, botId: string): BotAccessLevel;
@@ -71,6 +78,12 @@ export interface MessengerHost {
   /** The voice note of an answer, once it is there. */
   noteLanded(turn: SettledReply, note: { path: string; mime: string }): void;
   botGone(botId: string, name: string): void;
+  /** An operator ended the session of this conversation. */
+  sessionEnded(threadId: string): void;
+  /** For the turns of outside contacts (turn-actor.ts, mandate.ts): whose they are, and what they may do. */
+  contactOf: NonNullable<TurnRecords["contactOf"]>;
+  responsible(link: string): string | undefined;
+  standing: NonNullable<MandateDeps["standing"]>;
 }
 
 const NOT_WORKING: RouteHandler = async ({ res, path, json }) => (path.startsWith("/api/me/messengers") ? json(res, 503, userError("serverError.messengers.unavailable")) : PASS);
@@ -97,7 +110,8 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   try { db = openMessengers(deps.dataDir); }
   catch (error) {
     console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
-    return { routes: NOT_WORKING, start() {}, async stop() {}, turnSettled() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); } };
+    return { routes: NOT_WORKING, start() {}, async stop() {}, turnSettled() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {},
+      contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), responsible: () => undefined, standing: () => undefined };
   }
 
   const ofChannel = (channel: MessengerRef) => {
@@ -121,6 +135,8 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     ask: (personId, { channel }) => tell(personId, "server.messengers.confirmTitle", "server.messengers.confirmNotice", channel),
     give: giveConversation(db),
   });
+  const strangers = createMessengerMandate({ messengers, authority: deps.authority, db: db.db });
+  const contacts = createMessengerContact({ db: db.db, store, lines: deps.lines, channelName: (channel) => messengers.channel(channel)?.name ?? null });
   const personOf = accounts.personOf, trace = createTrace(db);
   const outage = createMessengerOutage({ inbox: deps.inbox, channels: messengers, language: deps.personLanguage });
   const gate = createGate({ store: db, messengers, service, personOf });
@@ -148,9 +164,15 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     person(key) { const found = people.byKey(key); return found?.state === "active" ? { name: found.name, email: found.email } : null; },
     conversation(key, botId) { const bot = store.bot(botId); return bot ? deps.conversation(key, bot) : null; },
     readOutside: (threadId) => deps.markRead(threadId, { kind: "messenger" }),
+    contact({ channel, bot, link, who }) {
+      const by = "contact" in who && strangers.takes(link) ? strangers.responsible(link) : null;
+      if (by === null || !("contact" in who)) return null;
+      const threadId = contacts.contactThread(channel, bot, who.contact), email = people.byKey(by)?.email;
+      return { threadId, trigger: { kind: "routine", label: messengers.channel(channel)?.name, ...(email ? { email } : {}) }, framed: (text) => contacts.framed(threadId, channel, text) };
+    },
     waits: (conversation, bot) => notices.work(conversation, bot, "waits"), failed: (conversation, bot) => notices.work(conversation, bot, "failed"),
     language: deps.threadLanguage, files: media.take, drop: media.drop,
-    still: (item) => "person" in item.who && linkOf(item)?.id === item.link && uses(item.who.person, item.bot),
+    still: (item) => linkOf(item)?.id === item.link && ("person" in item.who ? uses(item.who.person, item.bot) : strangers.takes(item.link)),
   });
   const asks = createMessengerAsks({
     asks: createAsks(db), store, conversationOf: trace.conversationOf, personId: idOf, alreadyOut: trace.alreadyOut, sentAt: trace.sentAt, answeredLine: trace.lineOf,
@@ -163,15 +185,15 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     attends(conversation, personId, text) {
       if (personId !== null) deps.ensureOwn(personKeyOf(personId));
       const answer = attends(conversation, personId, text);
-      // Nobody answers strangers before their turns exist (spec 2026-12-27-84, plan P8): the person's way in is not theirs.
-      return "as" in answer && answer.as === "contact" ? { refuse: "strangers" } : answer;
+      // Whoever opened the link may not have it open now.
+      return "as" in answer && answer.as === "contact" && !strangers.takes(answer.link) ? { refuse: "strangers" } : answer;
     },
   });
   const supervisor = createSupervisor({
     store: db, channels: messengers, driverOf, receive: intake.receive, changed: (channel) => outbox.changed(channel), out: outage.out, over: outage.over,
   });
   const reply = createMessengerReply({
-    store, conversationOf: trace.conversationOf, personId: idOf, alreadyOut: trace.alreadyOut, enqueue: outbox.enqueue, say: notices.work,
+    store, conversationOf: trace.conversationOf, personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, enqueue: outbox.enqueue, say: notices.work,
     file(path) { const ref = basename(path), found = openStoredFile(ref); return found && { ref, bytes: found.size }; },
   });
   const deaf = [onWorkWaiting(({ thread }) => person.workWaits(thread)), store.onChange(asks.changed)];
@@ -205,5 +227,13 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     botGone(botId, name) {
       for (const channel of messengers.botGone(botId, name)) void supervisor.disconnect(channel).catch((error: unknown) => console.error(`messengers: a channel did not close (${error instanceof Error ? error.name : "unknown"})`));
     },
+    sessionEnded: contacts.settle,
+    contactOf(threadId) {
+      if (!contacts.has(threadId)) return undefined;
+      const at = contacts.of(threadId), link = at && messengers.linkFor(at.channel, at.bot);
+      return link && strangers.standing(link.id) ? { person: strangers.responsible(link.id), item: link.id } : { person: null };
+    },
+    responsible: (link) => strangers.responsible(link) ?? undefined,
+    standing: strangers.standing,
   };
 }

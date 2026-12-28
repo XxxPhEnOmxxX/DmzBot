@@ -30,6 +30,7 @@ function fill({ db, seal, refOf }: MessengerDb): void {
   db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES ('ch_1', ?, 'asked', NULL, 1)").run(who);
   db.prepare("INSERT INTO secrets (channel, name, sealed) VALUES ('ch_1', 'token', ?)").run(seal("secret", "ch_1/token", VALUES.token));
   db.prepare("INSERT INTO cursors (channel, sealed) VALUES ('ch_1', ?)").run(seal("cursor", "ch_1", VALUES.point));
+  db.prepare("INSERT INTO pauses (link, why, at) VALUES ('l1', 'author-inactive', 1)").run();
   db.prepare("INSERT INTO sessions (channel, kind, ref, conversation, until, sealed) VALUES ('ch_1', ?, ?, ?, NULL, ?)").run(refOf("session-kind/ch_1", "session"), refOf("session/ch_1", VALUES.session), where, seal("session", "x", VALUES.session));
   db.prepare("INSERT INTO addresses (channel, sealed) VALUES ('ch_1', ?)").run(seal("address", "ch_1", VALUES.address));
 }
@@ -101,16 +102,17 @@ describe("the database of the messengers", () => {
   });
 });
 
-describe.each([1, 2])("a database of the messengers of version %i", (from) => {
+describe.each([1, 2, 3])("a database of the messengers of version %i", (from) => {
   const tables = (db: DatabaseSync) => db.prepare("SELECT type, name, sql FROM sqlite_master ORDER BY type, name").all().map((row) => ({ ...row }));
-  const LATER = ["sessions", "accounts", "reconfirmed", ...(from < 2 ? ["addresses"] : [])];
+  const LATER = ["pauses", ...(from < 3 ? ["sessions", "accounts", "reconfirmed"] : []), ...(from < 2 ? ["addresses"] : [])];
   const all = (db: DatabaseSync) => Object.fromEntries(tables(db).filter(({ type, name }) => type === "table" && !String(name).startsWith("sqlite_") && !LATER.includes(String(name))).map(({ name }) => [name, db.prepare(`SELECT * FROM ${String(name)}`).all().map((row) => ({ ...row }))]));
+  const REFUSALS = `DROP TABLE refusals;
+    CREATE TABLE refusals (channel TEXT PRIMARY KEY, why TEXT NOT NULL CHECK (why IN ('banned', 'signed-out', 'credentials'${from < 2 ? "" : ", 'in-use'"})), at INTEGER NOT NULL) STRICT;`;
   /** As that version left it, with one row in each table and a channel turned away. */
   const old = (more = "") => {
     const dir = folder(), one = openMessengers(dir);
     fill(one);
-    one.db.exec(`DROP TRIGGER sessions_conversation; ${LATER.map((name) => `DROP TABLE ${name};`).join(" ")} DROP TABLE refusals;
-      CREATE TABLE refusals (channel TEXT PRIMARY KEY, why TEXT NOT NULL CHECK (why IN ('banned', 'signed-out', 'credentials'${from < 2 ? "" : ", 'in-use'"})), at INTEGER NOT NULL) STRICT;
+    one.db.exec(`${from < 3 ? "DROP TRIGGER sessions_conversation; " : ""}${LATER.map((name) => `DROP TABLE ${name};`).join(" ")} ${from < 3 ? REFUSALS : ""}
       INSERT INTO refusals VALUES ('ch_2', 'banned', 7); ${more} PRAGMA user_version = ${from};`);
     const had = all(one.db);
     one.close();
@@ -121,14 +123,14 @@ describe.each([1, 2])("a database of the messengers of version %i", (from) => {
     const { dir, had } = old(), { db } = open(dir);
     expect(all(db)).toEqual(had);
     expect(had.refusals).toEqual([{ channel: "ch_2", why: "banned", at: 7 }]);
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 3 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 4 });
     db.exec("INSERT INTO refusals VALUES ('ch_3', 'in-use', 8), ('ch_4', 'unpaired', 9)");
     expect(tables(db)).toEqual(tables(open(folder()).db));
     open(dir);
   });
 
   it("stays whole at that version when it is cut short", () => {
-    const { dir, had } = old("CREATE TABLE reconfirmed (in_the_way TEXT);");
+    const { dir, had } = old("CREATE TABLE pauses (in_the_way TEXT);");
     expect(() => openMessengers(dir)).toThrow(/could not be brought to this version.*left as it was/i);
     const db = new DatabaseSync(file(dir));
     expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: from });

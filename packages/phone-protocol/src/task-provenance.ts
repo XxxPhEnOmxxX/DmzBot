@@ -7,8 +7,9 @@ export interface TaskOpenedBy {
    * durable conversation between two bots; "work" closes itself once its
    * result has been reported; "consult" is the one conversation, on the instance's light model, that takes a sender's
    * consults and notices from one audience (ADR 0018); "channel" is one an entry channel opened for a subject, which
-   * whoever uses the bot reads (ADR 0020); "link" answers a link between agents (ADR 0023) and only its person reads it. */
-  kind?: "pair" | "work" | "consult" | "channel" | "link";
+   * whoever uses the bot reads (ADR 0020); "contact" is someone's who writes by a messenger and is linked to nobody (ADR 0035),
+   * which only operators read; "link" answers a link between agents (ADR 0023) and only its person reads it. */
+  kind?: "pair" | "work" | "consult" | "channel" | "contact" | "link";
   /** The link a "link" conversation answers. */
   linkId?: string;
   /** coordinate_bots opened it with thread "new" for one hand-off: it closes, and leaves the sidebar, once its result is

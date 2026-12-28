@@ -106,6 +106,15 @@ describe("what ends with the last demand", () => {
     expect(fx.closed).toEqual([]);
   });
 
+  it("is not a contact's conversation, which goes on after what they asked was answered", async () => {
+    const fx = world(), line = fx.lines.registry()!.startSession({ bot: "kiwi", origin: "contact", source: "c-1", ref: KEYED }, "t-9");
+    fx.complete(fx.run("r-1", { ...fx.at("t-9"), origin: { kind: "outside", source: "chat" } }));
+    await immediate();
+    expect(fx.life.demands.list({})).toMatchObject([{ line: line.id }]);
+    expect(fx.life.demands.openIn("t-9")).toEqual([]);
+    expect(fx.closed).toEqual([]);
+  });
+
   it("stays as it is when the demands cannot be read any more", async () => {
     const fx = world({ writing: () => true });
     fx.inSession("t-9");
