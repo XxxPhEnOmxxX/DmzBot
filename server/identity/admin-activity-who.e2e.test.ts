@@ -78,7 +78,8 @@ describe("the admin activity log", () => {
     const botRows = rows.filter((entry) => entry.action === "bot.update" && entry.target?.id === bot.id);
     expect(botRows.map((entry) => [entry.who, entry.changed]).sort()).toEqual([
       [one, ["parkDirectMessages"]],
-      [two, ["composio"]],
+      // A limit put by who manages the bot is also its floor.
+      [two, ["composio", "managerLimits"]],
     ].sort());
     const configRows = rows.filter((entry) => entry.action === "config.update");
     expect(configRows.map((entry) => [entry.who, entry.changed, JSON.stringify(entry.after)]).sort()).toEqual([
