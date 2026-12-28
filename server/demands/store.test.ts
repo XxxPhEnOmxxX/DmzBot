@@ -294,6 +294,13 @@ describe("demand store: what leaves", () => {
     expect(store.prune(NOW - 30 * DAY)).toBe(0);
   });
 
+  it("keeps that a deleted conversation wrote in a demand, and nothing that says which", () => {
+    const runtime = openRuntime(), store = open(runtime), one = store.insert(asked(), opened());
+    for (const thread of ["thread-1", "thread-2", "thread-3"]) store.addHeard(one.id, thread);
+    store.forgetThread("thread-1"); store.forgetThread("thread-2");
+    expect(store.heardIn(one.id)).toEqual(["", "thread-3"]);
+  });
+
   it("forgets a line's demands and a bot's, and no other", () => {
     const runtime = openRuntime();
     const store = open(runtime);

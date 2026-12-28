@@ -249,4 +249,7 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Defeito achado na revisão da marca:** quem opera o bot muda, de outra linha, uma demanda que ainda não teve conversa. Não havia para onde passar a marca do que ele tinha lido, e ela se perdia.
 - **Tabela nova `demand_heard`**, só acréscimo: guarda a conversa em que as palavras foram escritas. Fica fora de `demand_runs`, que decide onde a demanda acorda, o que conta como trabalho e o que sai com a conversa.
 - **`writtenIn`** junta as duas. Usam: o despertar e o `read` (por `wordsFrom`), o título no quadro do prompt e a guarda do que sobe ao bot de recurso.
-- **Limite:** a tabela guarda qual conversa, não o que ela leu. Se a pessoa apagar essa conversa ou começar do zero nela antes de a demanda acordar, a marca se perde.
+- **Desconhecido conta como marcado (decisão do Chefe de 2026-12-28).** Se a conversa guardada em `demand_heard` foi apagada, não pode ser lida ou recomeçou do zero depois de a demanda nascer, quem recebe a demanda fica marcado `unknown`, como se um mensageiro estivesse por trás, o quadro não mostra o título e nada sobe ao bot de recurso. A pergunta é feita a cada uso (`wordsLost`, `readingLost`), então uma queda no meio não abre a porta.
+- **Ao apagar a conversa** (combinado com a exec-84a, 28-05), o id vira texto vazio na linha: não sobra qual era, e a marca fica.
+- **Erra para o lado seguro:** a marca vale também quando a conversa apagada nada tinha lido.
+- **Não coberto:** a conversa da própria demanda (`demand_runs`) recomeçada do zero. O título continua na demanda e volta sem marca àquela conversa. A regra acima não a alcança; levado ao Chefe.
