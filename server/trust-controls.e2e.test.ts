@@ -121,7 +121,9 @@ beforeAll(async () => {
     if (req.url === "/api/tool_router/session/fixture-session") {
       if (blockSession) {
         sessionEntered = true;
-        await new Promise<void>(resolve => { blockSession = resolve; });
+        // Every request held is let go together: one left behind times out, and its send answers with no result.
+        const others = blockSession;
+        await new Promise<void>(resolve => { blockSession = () => { others(); resolve(); }; });
       }
       return res.end(JSON.stringify({ session_id: "fixture-session", mcp: { type: "http", url: brokerOrigin + "/mcp" },
         config: { user_id: "fixture-user", multi_account: { enable: true, max_accounts_per_toolkit: 10, require_explicit_selection: true } } }));
