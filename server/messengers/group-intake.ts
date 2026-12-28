@@ -6,7 +6,8 @@ import type { Incoming, Sender } from "./driver.ts";
 export type GroupMode = "called" | "follows" | "acts";
 export type Standing =
   | { is: "pending" | "stopped" | "refused" | "out" }
-  /** `readsSince`: nothing written before it is read; null while the group was not told that the bot reads it. */
+  /** `readsSince`: nothing written before it is read; null while the group was not told that the bot reads all of it,
+   * which only a mode that does so waits for. */
   | { is: "active"; mode: GroupMode; bots: readonly string[]; readsSince: number | null };
 
 export interface GroupFacts {
@@ -28,14 +29,14 @@ export const isWritten = (message: Incoming): message is Written => message.is =
 
 export function keepsOf(standing: Standing | null, message: Incoming, { answersBot, blocked, known }: GroupFacts): Keep {
   if (standing?.is !== "active" || !Object.hasOwn(WHOLE, standing.mode) || standing.bots.length === 0) return "nothing";
-  if (blocked || !isWritten(message) || standing.readsSince === null || message.at < standing.readsSince) return "nothing";
-  const rest = WHOLE[standing.mode] ? "batch" : "nothing";
+  const whole = WHOLE[standing.mode], since = standing.readsSince;
+  if (blocked || !isWritten(message) || (since === null ? whole : message.at < since)) return "nothing";
   // A change calls nobody.
-  if (message.is !== "message") return !known ? "nothing" : WHOLE[standing.mode] ? "batch" : "called";
+  if (message.is !== "message") return !known ? "nothing" : whole ? "batch" : "called";
   if (message.ownNumber) return "nothing";
   // Whoever wrote what is passed on was not talking to the bot.
   if (!message.forwarded && (message.mentioned || answersBot)) return "called";
-  return message.text || message.media?.length ? rest : "nothing";
+  return whole && (message.text || message.media?.length) ? "batch" : "nothing";
 }
 
 const seen = ({ id, name }: Sender): Sender => ({ id, ...(name === undefined ? {} : { name }) });

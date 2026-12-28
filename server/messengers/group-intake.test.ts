@@ -43,13 +43,18 @@ describe("what is kept of a group", () => {
     for (const mode of ["follows", "acts"] as const) expect(keepsOf(active(mode), message, known), mode).toBe(whole);
   });
 
+  it("needs no word to the group where the bot reads only what calls it", () => {
+    const standing = active("called", { readsSince: null });
+    expect([text({ mentioned: true }), text({ replyTo: "s1" }), text()].map((message) => keepsOf(standing, message, { ...facts, answersBot: message.replyTo !== undefined }))).toEqual(["called", "called", "nothing"]);
+  });
+
   it.each(CASES)("is nothing where nobody let the bot in, of %s", (_what, message, more) => {
     const known = { ...facts, ...more };
     for (const is of ["pending", "stopped", "refused", "out"] as const) expect(keepsOf({ is }, message, known), is).toBe("nothing");
     expect(keepsOf(null, message, known), "a standing that cannot be told").toBe("nothing");
     for (const mode of ["called", "follows", "acts"] as const) {
       expect(keepsOf(active(mode, { bots: [] }), message, known), `${mode}, with no bot`).toBe("nothing");
-      expect(keepsOf(active(mode, { readsSince: null }), message, known), `${mode}, not yet let read`).toBe("nothing");
+      if (mode !== "called") expect(keepsOf(active(mode, { readsSince: null }), message, known), `${mode}, before the group was told`).toBe("nothing");
     }
     expect(keepsOf({ is: "active", mode: "another", bots: ["b"], readsSince: SINCE } as never, message, known), "a mode nobody knows").toBe("nothing");
   });
