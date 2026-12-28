@@ -13,7 +13,7 @@ import { startIdentityServer, type IdentityServer } from "./testing/identity-ser
 
 type Bridge = { command: string; args: string[]; env: Record<string, string> };
 type Mounted = Record<string, Bridge>;
-type Pending = { id: string; tool: string };
+type Pending = { id: string; tool: string; target?: string };
 type Answer = { text: string; isError: boolean };
 
 const dir = mkdtempSync(join(tmpdir(), "dmz-yes-once-"));
@@ -51,6 +51,7 @@ async function routine(name: string) {
     finish: async (wanted: string) => { writeFileSync(gate, ""); await expect.poll(status, { timeout: 60_000 }).toBe(wanted); },
     pendings: async (): Promise<Pending[]> => (await ok("GET", `/api/automations/${id}/activity`)).pendings,
     allow: (pending: Pending) => ok("POST", `/api/automations/${id}/pendings/${pending.id}`, { allow: true }),
+    deny: (pending: Pending) => ok("POST", `/api/automations/${id}/pendings/${pending.id}`, { allow: false }),
   };
 }
 
@@ -128,6 +129,18 @@ describe("what a routine sends once its responsible allowed it", () => {
     const after = await posts.turn(() => posts.allow(two[1]!));
     expect(await app(after, "davi@shop.example", "edu@shop.example")).toMatchObject({ isError: false });
     expect(appCalls()).toHaveLength(3);
+
+    // One allowed and one refused: the call of both sends nothing and says so, and the allowed one still goes by itself.
+    expect(await app(after, "fabi@shop.example", "gil@shop.example")).toMatchObject({ isError: true });
+    await posts.finish("waiting");
+    const split = await posts.pendings();
+    expect(split).toHaveLength(2);
+    await posts.allow(split.find(({ target }) => target?.includes("fabi"))!);
+    const mixed = await posts.turn(() => posts.deny(split.find(({ target }) => target?.includes("gil"))!));
+    expect(await app(mixed, "fabi@shop.example", "gil@shop.example")).toEqual({ isError: true, text: expect.stringMatching(/gil@shop\.example.*only the others/) });
+    expect(appCalls()).toHaveLength(3);
+    expect(await app(mixed, "fabi@shop.example")).toMatchObject({ isError: false });
+    expect(appCalls()).toHaveLength(4);
     await posts.finish("completed");
   }, 240_000);
 });

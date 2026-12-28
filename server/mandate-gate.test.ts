@@ -13,7 +13,7 @@ function gate(options: { attended?: boolean; answer?: MandateAnswer; broken?: bo
     if (options.broken) throw new Error("boom");
     return options.attended ? null : { override: () => undefined };
   };
-  return { ask, gate: createMandateGate({ mandates: { unattended, ask }, generationOf: () => "g", roomOf: () => "room", triggerKind: () => "webhook" }) };
+  return { ask, gate: createMandateGate({ mandates: { unattended, ask, turnedDown: () => null }, generationOf: () => "g", roomOf: () => "room", triggerKind: () => "webhook" }) };
 }
 
 const send = { tool: "GMAIL_SEND_EMAIL", server: "composio", args: {} };
@@ -140,7 +140,7 @@ describe("what the door tells of its own refusals (2026-12-13-13)", () => {
       if (options.broken) throw new Error("boom");
       return options.attended ? null : { override: () => undefined };
     };
-    return { refused, gate: createMandateGate({ mandates: { unattended, ask: () => options.answer ?? { kind: "allow" } }, generationOf: () => "g", roomOf: () => "room", triggerKind: () => "webhook", refused }) };
+    return { refused, gate: createMandateGate({ mandates: { unattended, ask: () => options.answer ?? { kind: "allow" }, turnedDown: () => null }, generationOf: () => "g", roomOf: () => "room", triggerKind: () => "webhook", refused }) };
   }
   const deletion = ["/api/internal/bot-deletion-requests", { botId: "x" }] as const;
 
@@ -190,7 +190,7 @@ describe("a call of a person's own MCP server with nobody watching (2026-12-13-1
   function own(options: { saved?: "read" | "delete"; automation?: "read" | "grant-access" } = {}) {
     const ask = vi.fn((_action: ActionAsk): MandateAnswer => refused);
     const unattended = () => ({ override: () => options.automation });
-    return { ask, gate: createMandateGate({ mandates: { unattended, ask }, generationOf: () => "g", roomOf: () => "room", triggerKind: () => "webhook", savedToolClass: () => options.saved }) };
+    return { ask, gate: createMandateGate({ mandates: { unattended, ask, turnedDown: () => null }, generationOf: () => "g", roomOf: () => "room", triggerKind: () => "webhook", savedToolClass: () => options.saved }) };
   }
 
   it("lets a read go and asks for what changes something, naming the server and the tool", () => {
@@ -220,13 +220,24 @@ describe("a call of several that waits", () => {
   const mail = (to: string) => ({ ...send, args: { to } });
   function each(answers: Record<string, MandateAnswer>) {
     const ask = vi.fn((action: ActionAsk): MandateAnswer => answers[(action.args as { to: string }).to]!);
-    return { ask, gate: createMandateGate({ mandates: { unattended: () => ({ override: () => undefined }), ask }, generationOf: () => "g", roomOf: () => "room", triggerKind: () => "webhook" }) };
+    return { ask, gate: createMandateGate({ mandates: { unattended: () => ({ override: () => undefined }), ask, turnedDown: () => null }, generationOf: () => "g", roomOf: () => "room", triggerKind: () => "webhook" }) };
   }
 
   it("asks about all of them at once, so no yes is spent while another is still to be asked", () => {
     const f = each({ a: { kind: "wait", pendingId: "1" }, b: { kind: "wait", pendingId: "2" } });
     expect(f.gate.calls(turn, [mail("a"), mail("b")])).toMatchObject({ ok: false, text: expect.stringContaining("waiting for the person responsible") });
     expect(f.ask).toHaveBeenCalledTimes(2);
+  });
+
+  it("spends no yes when one of them had a no, and says which to leave out", () => {
+    const ask = vi.fn((): MandateAnswer => ({ kind: "allow" }));
+    const turnedDown = (action: ActionAsk) => ((action.args as { to: string }).to === "b" ? "to: b" : null);
+    const made = createMandateGate({ mandates: { unattended: () => ({ override: () => undefined }), ask, turnedDown }, generationOf: () => "g", roomOf: () => "room", triggerKind: () => "webhook" });
+    const verdict = made.calls(turn, [mail("a"), mail("b")]) as { ok: false; text: string };
+    expect(verdict.ok).toBe(false);
+    expect(verdict.text).toMatch(/nothing in this call ran.*GMAIL_SEND_EMAIL \(to: b\).*only the others/i);
+    expect(ask).not.toHaveBeenCalled();
+    expect(made.calls(turn, [mail("a")])).toEqual({ ok: true });
   });
 
   it("says no when any of them is refused", () => {
@@ -239,7 +250,7 @@ describe("the door of a turn the server woke a bot for", () => {
   function woken(cards: string[], answer: MandateAnswer = refused) {
     const ask = vi.fn((action: ActionAsk): MandateAnswer => (cards.includes(action.tool) ? answer : { kind: "allow" })), needsPerson = vi.fn();
     const unattended = () => ({ override: () => undefined, woken: { opensCard: ({ tool }: ActionAsk) => cards.includes(tool), needsPerson } });
-    return { ask, needsPerson, gate: createMandateGate({ mandates: { unattended, ask }, generationOf: () => "g", roomOf: () => "room", triggerKind: () => "webhook" }) };
+    return { ask, needsPerson, gate: createMandateGate({ mandates: { unattended, ask, turnedDown: () => null }, generationOf: () => "g", roomOf: () => "room", triggerKind: () => "webhook" }) };
   }
   const mail = (to: string) => ({ ...send, args: { to } });
 

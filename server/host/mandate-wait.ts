@@ -25,6 +25,8 @@ const LINES: Record<Exclude<PendingAction["state"], "waiting">, (one: PendingAct
   expired: (one) => `Nobody answered about ${about(one)} in time, so it was not done. Go on without it.`,
 };
 
+const APART = "If one call did several of these, call again with only what was allowed: a call that also has what was not allowed does nothing.";
+
 export function createMandateWait(deps: MandateWaitDeps) {
   /** Questions an engine request is parked on: that turn hears the answer itself. */
   const claimed = new Set<string>();
@@ -49,9 +51,10 @@ export function createMandateWait(deps: MandateWaitDeps) {
     if (run.status === "queued" || starting.has(runId) || questions.some((one) => one.state === "waiting" || claimed.has(one.id))) return;
     const { botId, threadId } = questions[0]!;
     if (deps.busy(botId, threadId)) return later(BUSY_MS);
+    const allowed = questions.filter(({ state }) => state === "allowed").length, mixed = allowed > 0 && allowed < questions.length;
     starting.add(runId);
     try {
-      await deps.resume(botId, threadId, questions.map((one) => LINES[one.state as keyof typeof LINES](one)).join("\n"));
+      await deps.resume(botId, threadId, [...questions.map((one) => LINES[one.state as keyof typeof LINES](one)), ...(mixed ? [APART] : [])].join("\n"));
       for (const one of questions) deps.mandates.told(one.id);
     } catch (error) {
       console.error("[mandate] Could not go on after an answer; trying again.", error instanceof Error ? error.message : error);
