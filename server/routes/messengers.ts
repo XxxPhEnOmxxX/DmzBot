@@ -22,6 +22,7 @@ import { MessengerError, type MessengerChannel, type Messengers } from "../ident
 import { permissionGaps } from "../messengers/abilities.ts";
 import type { MessengerDb } from "../messengers/db.ts";
 import type { MessengerDriver } from "../messengers/driver.ts";
+import type { Blocks } from "../messengers/blocks.ts";
 import type { SimulatedDriver } from "../messengers/drivers/simulated.ts";
 import { messengerRefusal } from "../messengers/refusal-lines.ts";
 import type { createRegistry } from "../messengers/registry.ts";
@@ -40,6 +41,7 @@ export interface MessengerRouteDeps {
   connections: Pick<Supervisor, "connect" | "disconnect" | "stateOf" | "pairingOf">;
   registry: ReturnType<typeof createRegistry>;
   store: Pick<MessengerDb, "db" | "open" | "refOf">;
+  blocks: Pick<Blocks, "standing">;
   /** On the database of the messengers' registry. */
   transaction<T>(work: () => T): T;
   people: Pick<MessengerPeople, "invite" | "personOf">;
@@ -98,7 +100,7 @@ const invalid = () => new Refused(400, "invalid", "server.messengers.refused.inv
 const isSimulated = (driver: MessengerDriver | null): driver is SimulatedDriver => driver !== null && "service" in driver;
 
 export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
-  const { messengers, connections, registry, store, people, names } = deps;
+  const { messengers, connections, registry, store, blocks, people, names } = deps;
 
   function viewOf(auth: RequestAuth, me: string, channel: MessengerChannel): MessengerView {
     const all = messengers.linksOf(channel.id), links = all.filter(({ to }) => !("bot" in to) || deps.seesBot(auth, to.bot));
@@ -109,7 +111,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
       revision: channel.revision, manages, ...(manages ? { settings: channel.settings } : {}), gaps: driver ? permissionGaps(driver.can) : {}, hidden: links.length < all.length,
       links: links.map((link) => ({
         id: link.id, to: target(link.to), permissions: link.permissions, preset: presetOf(link.permissions), strangers: link.strangers, mandate: link.mandate,
-        mandateBy: link.mandateBy === null ? null : names.person(link.mandateBy), default: link.default, serves: !("bot" in link.to) || messengers.linkFor(channel.id, link.to.bot) !== null,
+        mandateBy: link.mandateBy === null ? null : names.person(link.mandateBy), default: link.default, idleHours: link.idleHours, serves: !("bot" in link.to) || messengers.linkFor(channel.id, link.to.bot) !== null,
       })),
     };
   }
@@ -118,19 +120,20 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     const from = after === null ? null : CURSOR.exec(after);
     if (after !== null && !from) throw invalid();
     const at = from ? Number(from[1]) : Number.MAX_SAFE_INTEGER;
-    const rows = store.db.prepare("SELECT id, ref, sealed, first_at, last_at FROM contacts WHERE channel = ? AND (last_at < ? OR (last_at = ? AND id > ?)) ORDER BY last_at DESC, id LIMIT ?").all(channel.id, at, at, from?.[2] ?? "", PAGE + 1);
-    const blocks = store.db.prepare("SELECT why FROM blocks WHERE channel = ? AND ref = ? ORDER BY why"), space = registry.driverOf(channel.kind)?.identitySpace(channel);
+    const rows = store.db.prepare("SELECT id, ref, sealed, first_at, last_at, coalesce(last_at, first_at) AS seen FROM contacts WHERE channel = ? AND (seen < ? OR (seen = ? AND id > ?)) ORDER BY seen DESC, id LIMIT ?").all(channel.id, at, at, from?.[2] ?? "", PAGE + 1);
+    const space = registry.driverOf(channel.kind)?.identitySpace(channel);
     const page = rows.slice(0, PAGE), last = page.at(-1);
     return {
       contacts: page.map((row) => {
         const sender = openSender(store, "contact", String(row.id), row.sealed as Uint8Array), person = space === undefined ? null : people.personOf(space, String(row.ref));
+        const { asked, admin } = blocks.standing(channel.id, String(row.id));
         return {
-          id: String(row.id), name: sender?.name ?? null, phoneEnd: sender?.phone?.slice(-4) ?? null, firstAt: Number(row.first_at), lastAt: Number(row.last_at), linked: person !== null,
+          id: String(row.id), name: sender?.name ?? null, phoneEnd: sender?.phone?.slice(-4) ?? null, firstAt: Number(row.first_at), lastAt: row.last_at as number | null, linked: person !== null,
           // Who answers for a group is not told of people outside it.
-          person: person !== null && manages ? { id: person, name: names.person(person) ?? "" } : null, blocked: blocks.all(channel.id, String(row.ref)).map(({ why }) => String(why)),
+          person: person !== null && manages ? { id: person, name: names.person(person) ?? "" } : null, blocked: [...(admin ? ["admin"] : []), ...(asked === null ? [] : ["asked"])],
         };
       }),
-      next: rows.length > PAGE && last ? `${Number(last.last_at)}.${String(last.id)}` : null,
+      next: rows.length > PAGE && last ? `${Number(last.seen)}.${String(last.id)}` : null,
     };
   }
 

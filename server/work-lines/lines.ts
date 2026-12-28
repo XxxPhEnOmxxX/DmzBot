@@ -66,6 +66,10 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
     hold: db.prepare("SELECT paused_at AS pausedAt, taken_by AS takenBy, taken_at AS takenAt FROM holds WHERE line = ?"),
     setHold: db.prepare("INSERT INTO holds (line, paused_at, taken_by, taken_at) VALUES (?, ?, ?, ?) ON CONFLICT (line) DO UPDATE SET paused_at = excluded.paused_at, taken_by = excluded.taken_by, taken_at = excluded.taken_at"),
     dropHold: db.prepare("DELETE FROM holds WHERE line = ?"),
+    heldAt: db.prepare("SELECT held_at AS at FROM lines WHERE id = ?"),
+    setHeldAt: db.prepare("UPDATE lines SET held_at = ? WHERE id = ?"),
+    session: db.prepare("SELECT thread, came_from AS \"from\", opened_at AS openedAt, ended_at AS endedAt, outcome, to_line AS \"to\" FROM sessions WHERE thread = ?"),
+    openOutside: db.prepare("SELECT sessions.thread, sessions.line FROM sessions JOIN lines ON lines.id = sessions.line WHERE ended_at IS NULL AND origin NOT IN ('person', 'room') ORDER BY sessions.rowid"),
     heldLines: db.prepare("SELECT line FROM holds ORDER BY rowid"),
     sessions: db.prepare("SELECT thread, came_from AS \"from\", opened_at AS openedAt, ended_at AS endedAt, outcome, to_line AS \"to\" FROM sessions WHERE line = ? ORDER BY rowid"),
   };
@@ -104,14 +108,22 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
     /** Null: nothing holds it. */
     holdOf: (line: string): LineHold | null => { const row = rows.hold.get(line); return row ? { ...(row as unknown as LineHold) } : null; },
     setHold(line: string, { pausedAt, takenBy, takenAt }: LineHold): void {
-      if (pausedAt === null && takenBy === null) rows.dropHold.run(line); else rows.setHold.run(line, pausedAt, takenBy, takenAt);
+      transaction(() => {
+        if (pausedAt === null && takenBy === null) rows.dropHold.run(line); else rows.setHold.run(line, pausedAt, takenBy, takenAt);
+        rows.setHeldAt.run(now(), line);
+      });
     },
+    /** When what holds it last changed; 0: never. */
+    heldAt: (line: string): number => (rows.heldAt.get(line) as { at: number | null } | undefined)?.at ?? 0,
     heldLines: (): string[] => rows.heldLines.all().map((row) => String(row.line)),
     /** The channel its last message came in by; null: none was told. */
     arrivedBy: (line: string): string | null => (rows.arrivedBy.get(line) as { channel: string | null } | undefined)?.channel ?? null,
     setArrivedBy(line: string, channel: string): void { rows.setArrivedBy.run(channel, line); },
     lineOfThread,
     linesOf: (bot: string): Line[] => rows.ofBot.all(bot).map((row) => lineOf(row)!),
+    sessionOf: (thread: string): LineSession | null => { const row = rows.session.get(thread); return row ? { ...(row as unknown as LineSession) } : null; },
+    /** The open sessions of every line but a person's or a room's. */
+    openFromOutside: (): { thread: string; line: string }[] => (rows.openOutside.all() as { thread: string; line: string }[]).map((row) => ({ ...row })),
     /** Oldest first. */
     sessionsOf: (line: string): LineSession[] => (rows.sessions.all(line) as unknown as LineSession[]).map((row) => ({ ...row })),
     /** `from`: the session, of another bot, that passed the conversation to this one. Asked again for the same line, it changes nothing. */

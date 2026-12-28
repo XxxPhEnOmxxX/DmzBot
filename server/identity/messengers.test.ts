@@ -60,7 +60,7 @@ describe("a channel of the organization", () => {
     const { messengers, shared, admin } = fixture(), channel = shared();
     expect(channel).toMatchObject({ kind: "simulated", name: "Sales", place: COMPANY, owner: null, on: false, revision: 1, createdBy: admin });
     expect(messengers.channel(channel.id)).toEqual(channel);
-    expect(messengers.linksOf(channel.id)).toEqual([{ id: expect.any(String), channel: channel.id, to: { bot: "quotes" }, permissions: ["reply-direct"], strangers: false, mandate: null, mandateBy: null, default: true }]);
+    expect(messengers.linksOf(channel.id)).toEqual([{ id: expect.any(String), channel: channel.id, to: { bot: "quotes" }, permissions: ["reply-direct"], strangers: false, mandate: null, mandateBy: null, default: true, idleHours: null }]);
     expect(messengers.channels().map(({ id }) => id)).toEqual([channel.id]);
   });
 
@@ -268,6 +268,21 @@ describe("each change", () => {
       expect([refusal(late), status(late)]).toEqual(["stale", 409]);
     }
     expect(messengers.channel(channel.id)).toMatchObject({ name: "Sales", revision: 2 });
+  });
+
+  it("says after how long without a word a conversation of a link ends, from an hour to a year, or never", () => {
+    const { messengers, shared, admin, audited } = fixture(), channel = shared(), link = messengers.linksOf(channel.id)[0]!;
+    expect(link.idleHours, "as the server's own").toBeNull();
+    let revision = channel.revision;
+    for (const idleHours of [1, 8_760, "never", null] as const) {
+      expect(messengers.changeLink(admin, channel.id, revision++, link.id, { idleHours })).toMatchObject({ idleHours });
+      expect(messengers.linkFor(channel.id, "quotes")).toMatchObject({ idleHours });
+    }
+    expect(audited().slice(-4).map(({ details }) => details.idleHours)).toEqual([1, 8_760, "never", "default"]);
+    messengers.changeLink(admin, channel.id, revision++, link.id, { idleHours: 24 });
+    for (const idleHours of [0, 8_761, 1.5, "soon"] as never[]) expect(refusal(() => messengers.changeLink(admin, channel.id, revision, link.id, { idleHours })), String(idleHours)).toBe("idle");
+    messengers.changeLink(admin, channel.id, revision, link.id, { permissions: ["reply-direct", "media"] });
+    expect(messengers.linksOf(channel.id)[0]).toMatchObject({ idleHours: 24 });
   });
 
   it("is recorded once, in the same transaction, with no number that could be a phone", () => {
