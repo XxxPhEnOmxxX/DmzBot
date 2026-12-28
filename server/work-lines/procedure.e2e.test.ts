@@ -83,6 +83,13 @@ const quiet = () => until(() => {
   const db = new DatabaseSync(join(dirname(server.dumpPath), "runtime.db"), { readOnly: true });
   try { expect(db.prepare("SELECT json_extract(json, '$.brief') AS brief, status FROM assignments WHERE status NOT IN ('completed', 'failed', 'cancelled')").all()).toEqual([]); } finally { db.close(); }
 });
+/** Lets the turn that is running end, one a person asked for included, so the next test may hold its own. */
+const finished = async () => {
+  const { env } = JSON.parse(readFileSync(server.dumpPath, "utf8")).mcpConfig.mcpServers.agents;
+  writeFileSync(gate, "finish");
+  await until(async () => { expect((await fetch(`${env.DMZ_HARNESS_URL}/api/internal/mcp-servers`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ action: "list" }) })).status).toBe(401); });
+  await quiet();
+};
 const plan = (fields: object) => ({ plan: { reason: "asked", operations: [{ action: "update", botId: other, fields }] } });
 const receipt = async (threadId: string, origin: string): Promise<{ requestId: string; undone?: boolean }> => until(async () => {
   const card = origin === "item" ? ((await ok("GET", `/api/threads/${threadId}/messages`)).messages as { card?: any }[]).find((message) => message.card?.skillRequest)?.card : await operatorsReceipt(threadId);
@@ -94,7 +101,7 @@ const undo = async (who: string, threadId: string, requestId: string) => (await 
 beforeAll(async () => {
   const miss = { name: "Read", input: { file_path: SAID }, ok: false, output: `HTTP 404: ${SAID}` };
   server = await startIdentityServer({
-    FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_LOG: asides,
+    FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_TEXT_ROUTES: routes, FAKE_CLAUDE_TEXT_LOG: asides, FAKE_CLAUDE_TEXT_DUMP: join(folder, "one-shot.json"),
     FAKE_CLAUDE_TOOL_CALLS: JSON.stringify([miss, miss, { name: "Glob", input: { pattern: "mango" }, ok: true, output: SAID }, { name: "Read", input: { file_path: "mango" }, ok: true, output: SAID }]),
   }, { features: { singleLine: true } });
   owner = server.ownerCookie();
@@ -219,8 +226,73 @@ it("holds the work a line hands to a room to the rules of that line, past a rest
   await started("Tidy up");
   const { env } = JSON.parse(readFileSync(server.dumpPath, "utf8")).mcpConfig.mcpServers.agents;
   expect(await tries(thread, env.DMZ_BOT_ID, "Asked")).toEqual([201, 201, 201]);
-  writeFileSync(gate, "finish");
+  await finished();
 }, 240_000);
+
+it("leaves for its author to confirm an automation that a line wrote, in its own conversation, a room or another bot's, and cuts its turns until then", async () => {
+  const raw = async (path: string, body: object) => {
+    const { env } = JSON.parse(readFileSync(server.dumpPath, "utf8")).mcpConfig.mcpServers.agents;
+    const res = await fetch(`${env.DMZ_HARNESS_URL}/api/internal/${path}`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+    return { status: res.status, body: await res.json() as Record<string, any> };
+  };
+  const kept = async (id: string) => ((await ok("GET", "/api/routines")).routines as { id: string; updatedAt: number; unconfirmed?: true }[]).find((one) => one.id === id)!;
+  const confirm = async (id: string) => { await ok("POST", `/api/automations/${id}/confirm`, { seen: (await kept(id)).updatedAt }); };
+  const later = { type: "once", at: new Date(Date.now() + 86_400_000).toISOString() };
+  const write = async (thread: string, who: string, name: string): Promise<string> => {
+    const made = await raw("trigger-requests", { fromBotId: who, fromThreadId: thread, action: "create", kind: "schedule", routine: { name, instructions: `Do ${name}`, schedule: later } });
+    expect([name, made.status, made.body.result ? "made" : JSON.stringify(made.body)]).toEqual([name, 201, "made"]);
+    return made.body.result.resultId;
+  };
+  /** What its turn gets for something administrative, with a mandate that allows writing. */
+  const runs = async (id: string, words: string) => {
+    await ok("PUT", `/api/automations/${id}/mandate`, { classes: ["write"], native: "refused", outside: "refuse" });
+    rmSync(gate, { force: true });
+    // The run before it had the same words.
+    writeFileSync(server.dumpPath, "{}");
+    await ok("POST", `/api/routines/${id}/run`, {});
+    await started(words);
+    const { status } = await raw("mcp-servers", { action: "add", name: `srv-${id.slice(0, 6)}-${Date.now()}`, url: "https://line.example/mcp" });
+    await finished();
+    return status;
+  };
+  const room1 = (await ok("GET", "/api/bots")).groups.find((one: any) => one.id === room).threadId as string;
+  const mine = (await ok("POST", "/api/routines", { botId: bot, name: "Asked on the web", prompt: "Do the round", schedule: { type: "interval", everyMinutes: 1440, anchorAt: Date.now() + 86_400_000 } })).routine.id as string;
+  expect(await runs(mine, "Do the round")).toBe(201);
+
+  rmSync(gate, { force: true });
+  const opened = await line("Writes", "mango-writes");
+  const own = await write(opened, bot, "Own-line");
+  for (const triggerId of [mine, own]) {
+    const changed = await raw("trigger-requests", { fromBotId: bot, fromThreadId: opened, action: "update", triggerId, changes: { instructions: SAID } });
+    expect(changed.status, "a line is nobody's conversation: it sees no automation, so it changes none").toBe(404);
+  }
+  expect(await tool("coordinate-bots", opened, { groupId: room, botIds: [other], message: "Write in the room" })).toBe(200);
+  expect(await started("Write in the room")).toBe(room1);
+  const roomed = await write(room1, other, "In-room");
+  expect(await tool("threads", room1, { toBotId: third, title: "Far", message: "Write far away" }, other)).toBe(200);
+  const far = await write(await started("Write far away"), third, "Far-away");
+  writeFileSync(gate, "finish");
+  await quiet();
+  for (const [name, id] of Object.entries({ own, roomed, far })) expect([name, (await kept(id)).unconfirmed]).toEqual([name, true]);
+
+  for (const [id, words] of [[own, "Do Own-line"], [roomed, "Do In-room"], [far, "Do Far-away"]] as const) {
+    expect([words, await runs(id, words)]).toEqual([words, 403]);
+    await confirm(id);
+    expect([words, await runs(id, words)]).toEqual([words, 201]);
+  }
+
+  // What a person asks for in the same room is theirs.
+  rmSync(gate, { force: true });
+  expect((await server.answer("POST", `/api/groups/${room}/messages`, owner, {}, { text: "@Packer Write one for me" })).status).toBe(202);
+  await started("Write one for me");
+  const { env } = JSON.parse(readFileSync(server.dumpPath, "utf8")).mcpConfig.mcpServers.agents;
+  const asked = await raw("trigger-requests", { fromBotId: env.DMZ_BOT_ID, fromThreadId: room1, action: "create", kind: "schedule", routine: { name: "Asked-here", instructions: "Do Asked-here", schedule: later } });
+  expect([asked.status, asked.body.confirmationNote]).toEqual([201, undefined]);
+  await ok("POST", `/api/threads/${room1}/respond`, { requestId: asked.body.requestId, behavior: "allow" });
+  const made = ((await ok("GET", "/api/routines")).routines as { name: string; unconfirmed?: true }[]).find((one) => one.name === "Asked-here");
+  expect([made?.name, made?.unconfirmed]).toEqual(["Asked-here", undefined]);
+  await finished();
+}, 300_000);
 
 it("keeps out of the skill a value of the line that the review made out all the same", async () => {
   // The reviews of the lines before this one are over, or one of them would take what this one is to answer.
