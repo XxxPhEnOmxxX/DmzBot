@@ -2,10 +2,11 @@
 import type { LineOrigin } from "./work-lines.ts";
 import type { Origin } from "./work-origin.ts";
 
-export const DEMAND_STATUSES = ["unassigned", "active", "waiting", "authorization", "stalled", "done", "unconfirmed", "cancelled"] as const;
+export const DEMAND_STATUSES = ["unassigned", "active", "waiting", "authorization", "stalled", "done", "unconfirmed", "cancelled", "transferred"] as const;
 export type DemandStatus = (typeof DEMAND_STATUSES)[number];
 
-export const CLOSED_STATUSES = ["done", "unconfirmed", "cancelled"] as const satisfies readonly DemandStatus[];
+/** "transferred": whoever it is owed to talks with another bot now, and one of that bot's goes on from it. */
+export const CLOSED_STATUSES = ["done", "unconfirmed", "cancelled", "transferred"] as const satisfies readonly DemandStatus[];
 export const isClosed = (status: DemandStatus): boolean => (CLOSED_STATUSES as readonly DemandStatus[]).includes(status);
 /** Open and still followed: a stalled demand stays on the boards, but nobody is asked about it again. */
 export const isFollowed = (status: DemandStatus): boolean => status !== "stalled" && !isClosed(status);
@@ -89,7 +90,7 @@ export type NewDemand = Omit<Demand, Stamped>;
 export type DemandPatch = Partial<Omit<Demand, Stamped | "requester" | "origin" | "rootLine" | "quote">>;
 
 export const DEMAND_EVENT_KINDS = ["opened", "updated", "assigned", "taken", "linked", "asked", "answered", "woken", "authorized",
-  "stalled", "closed", "cancelled", "reopened", "undone"] as const;
+  "stalled", "closed", "cancelled", "transferred", "reopened", "undone"] as const;
 export type DemandEventKind = (typeof DEMAND_EVENT_KINDS)[number];
 
 export type DemandActor = { kind: "person" | "bot"; ref: string } | { kind: "server" };
@@ -113,7 +114,8 @@ export interface DemandEvent extends DemandEventInput {
 
 /** part: `from` is part of `to`. depends: `from` waits for `to`. related: only shown. */
 export const DEMAND_LINK_KINDS = ["part", "depends", "related"] as const;
-export type DemandLinkKind = (typeof DEMAND_LINK_KINDS)[number];
+/** continues: `from` goes on from `to`, which another bot had. Only the server makes it. */
+export type DemandLinkKind = (typeof DEMAND_LINK_KINDS)[number] | "continues";
 export interface DemandLink { from: string; to: string; kind: DemandLinkKind }
 
 /** What a reader is given who may know only where it stands: nothing of what it is about. */

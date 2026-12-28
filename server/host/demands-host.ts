@@ -1,6 +1,6 @@
 // The demands of this server's work (demands/lifecycle.ts): whose line each is owed in, whom it is for, and what ends or
 // goes with it. Nothing is opened nor written while the single line is off.
-import type { RootLine } from "../../shared/demands.ts";
+import type { DemandActor, RootLine } from "../../shared/demands.ts";
 import type { FollowUps } from "../../shared/follow-ups.ts";
 import type { GroupGoalRunStatus } from "../../shared/group-goal-run.ts";
 import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../../shared/bot-limit.ts";
@@ -92,6 +92,11 @@ export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn
     return line ? { origin: line.origin, id: line.id } : { origin: "contact", id: null };
   }
 
+  function passedFrom(thread: string): string | null {
+    const registry = lines.registry(), line = registry?.lineOfThread(thread);
+    return line ? registry!.sessionsOf(line.id).find((one) => one.thread === thread)?.from ?? null : null;
+  }
+
   function sessionDone(thread: string, outcome: "done" | "cancelled", again = true): void {
     // A contact's is a conversation, not an event: what they write next follows from what was just said.
     if (lines.registry()?.lineOfThread(thread)?.origin === "contact") return;
@@ -107,7 +112,7 @@ export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn
 
   const open = (runtime: RuntimeStore): DemandLifecycle => {
     const opened = openDemandLifecycle(runtime, {
-      now: Date.now, lineOf, rootLine, sessionDone, ...(wakes ? { handedByMessenger: wakes.handedByMessenger } : {}), ...(runFor ? { automations: createAutomationSource({ forThread: runFor }) } : {}), changed: () => { clock?.poke(); heard?.(); }, followUps, quietUntil,
+      now: Date.now, lineOf, rootLine, passedFrom, sessionDone, ...(wakes ? { handedByMessenger: wakes.handedByMessenger } : {}), ...(runFor ? { automations: createAutomationSource({ forThread: runFor }) } : {}), changed: () => { clock?.poke(); heard?.(); }, followUps, quietUntil,
       ...(raises ? { raise: { ...createDemandRaises({ ...raises, lineFor: (bot, person) => lines.registry()?.lineFor({ bot, origin: "person", source: "", ref: person }).id ?? null }, (demand) => life?.demands.threadsOf(demand) ?? []), automationOf: (demand) => authority?.automationOf(demand) } } : {}),
       log: (line) => { console.error(`demands: ${line}`); },
       who({ id, assignee: { destination: { threadId } } }) {
@@ -156,6 +161,7 @@ export function createDemandsHost({ on, lines, store, actors, subjectOf, standIn
     ...(on ? { open } : {}),
     wordsWritten: (threadId: string): void => { life?.wordsWritten(threadId); },
     goalEnded: (threadId: string, runId: string, status: Exclude<GroupGoalRunStatus, "working">): void => { life?.goalEnded(threadId, runId, status); },
+    sessionPassed: (threadId: string, by: DemandActor): void => { life?.sessionPassed(threadId, by); },
     sessionCancelled: (threadId: string, person: string | null): void => { life?.sessionCancelled(threadId, person); },
     /** For the boards (demand-board-host.ts). Undefined with the single line off. */
     life: (): DemandLifecycle | undefined => life,

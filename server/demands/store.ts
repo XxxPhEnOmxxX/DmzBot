@@ -139,6 +139,8 @@ export interface DemandStore {
   threadsOf(id: string): string[];
   /** Open and worked on in this conversation, the newest first. */
   openIn(thread: string): Demand[];
+  /** Worked on in this conversation, which another bot took over, and gone on with by no demand yet. */
+  passedOnIn(thread: string): Demand[];
   /** Removes what closed before that time; an open demand is never pruned. */
   prune(before: number): number;
   /** A deleted conversation: what was worked on in no other goes with it. Returns how many went. */
@@ -278,6 +280,8 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     runs: db.prepare("SELECT run_id FROM demand_runs WHERE demand_id = ? ORDER BY at"),
     openIn: db.prepare(`SELECT id, json FROM demands WHERE ${OPEN} AND id IN (SELECT demand_id FROM demand_runs WHERE thread_id = ?)
       ORDER BY created_at DESC, rowid DESC`),
+    passedOnIn: db.prepare(`SELECT id, json FROM demands WHERE status = 'transferred' AND id IN (SELECT demand_id FROM demand_runs WHERE thread_id = ?)
+      AND id NOT IN (SELECT to_id FROM demand_links WHERE kind = 'continues') ORDER BY created_at, rowid`),
     onlyIn: db.prepare(`SELECT DISTINCT demand_id AS id FROM demand_runs r WHERE thread_id = ?1
       AND NOT EXISTS (SELECT 1 FROM demand_runs o WHERE o.demand_id = r.demand_id AND o.thread_id <> ?1)`),
     leaveThread: db.prepare("DELETE FROM demand_runs WHERE thread_id = ?"),
@@ -420,6 +424,9 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     },
     openIn(thread) {
       return (statements.openIn.all(thread) as Row[]).map(readDemand);
+    },
+    passedOnIn(thread) {
+      return (statements.passedOnIn.all(thread) as Row[]).map(readDemand);
     },
     prune(before) {
       return runtime.transaction(() => remove(statements.closedBefore.all(before)));

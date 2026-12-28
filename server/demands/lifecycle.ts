@@ -36,6 +36,8 @@ export interface DemandLifecycleDeps {
   lineOf(of: { bot: string; thread: string; room?: string; person: string | null }): DemandLine | null;
   /** The line that this conversation is of, also one that a line's conversation opened; null for any other. */
   rootLine(thread: string): RootLine | null;
+  /** The conversation, of another bot, that this one took over from; null for any other. */
+  passedFrom?(thread: string): string | null;
   /** The short state of a session of work: whether its words are being written, and whether they list something to do. */
   words: { writing(thread: string): boolean; pending(thread: string): boolean };
   /** The runs of routines, webhooks and channels; without it a run is read as its turn alone. */
@@ -240,12 +242,15 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
       if (going.status !== "active") change(going, { ...takeUp(), ...next }, going.owes === "person" && requester.kind === "person" ? "answered" : "updated", requester.kind === "person" ? { kind: "person", ref: requester.ref } : SERVER);
       return;
     }
+    const from = requester.kind === "channel" ? deps.passedFrom?.(thread) ?? null : null, before = from === null ? [] : demands.passedOnIn(from);
+    const dates = before.flatMap(({ dueAt }) => dueAt ?? []), most = before.reduce<Demand | null>((one, next) => (one === null || next.asked > one.asked ? next : one), null);
     const demand = demands.insert({
       line: line.id, owner: botId, unit: null, requester, origin: run.origin.quote === undefined ? run.origin : { ...run.origin, quote: shown(run.origin.quote, DEMAND_LIMITS.quote) },
-      rootLine: cameBy(run, above), ...(by ? { run: by.run } : {}), owes: "bot", person, title, need: "", label: clip(line.label, DEMAND_LIMITS.label), status: "active", reason: null, urgent: false, dueAt: null,
-      nextCheckAt: now() + DEFAULT_CHECK_MS, asked: 0, askedAt: null, idleWakes: 0, quote: shown(quote, DEMAND_LIMITS.quote), evidence: "",
+      rootLine: cameBy(run, above), ...(by ? { run: by.run } : {}), owes: "bot", person, title, need: "", label: clip(line.label, DEMAND_LIMITS.label), status: "active", reason: null, urgent: before.some(({ urgent }) => urgent), dueAt: dates.length ? Math.min(...dates) : null,
+      nextCheckAt: now() + DEFAULT_CHECK_MS, asked: most?.asked ?? 0, askedAt: most?.askedAt ?? null, idleWakes: 0, quote: shown(quote, DEMAND_LIMITS.quote), evidence: "",
     }, { kind: "opened", at: now(), by: requester.kind === "person" || requester.kind === "bot" ? { kind: requester.kind, ref: requester.ref } : SERVER });
     demands.addRun(demand.id, run.id, thread);
+    for (const { id } of before) demands.link(demand.id, id, "continues", { kind: "linked", at: now(), by: SERVER });
     deps.changed?.();
     // A turn woken for several says not which one this is for, so each step the bot owes waits for it.
     const owed = above.filter((one) => one.status === "active");
@@ -502,6 +507,12 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     sessionCancelled(thread: string, person: string | null): void {
       attempt("cancel", () => {
         for (const demand of demands.openIn(thread)) change(demand, { status: "cancelled", reason: null, nextCheckAt: null }, "cancelled", person === null ? SERVER : { kind: "person", ref: person });
+      });
+    },
+    /** Another bot has this conversation now. What waits for work handed on goes on here until its result. */
+    sessionPassed(thread: string, by: DemandActor): void {
+      attempt("pass", () => {
+        for (const demand of demands.openIn(thread)) if (!blocked(demand)) change(demand, { status: "transferred", reason: null, nextCheckAt: null }, "transferred", by);
       });
     },
     /** A person stopped the run while no turn of it went on: with one, the turn's own end says so. */
