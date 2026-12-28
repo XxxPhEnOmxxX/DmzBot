@@ -204,6 +204,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/bot-authored-activity.e2e.test.ts",
   "server/identity/bot-config-parity.e2e.test.ts",
   "server/identity/bot-copy.e2e.test.ts",
+  "server/identity/unreleased-by-patch.e2e.test.ts",
   "server/identity/bot-config-seen.e2e.test.ts",
   "server/identity/bot-config-ways-out.e2e.test.ts",
   "server/identity/bot-operators.e2e.test.ts",
