@@ -10,7 +10,7 @@ import { isOut, itemName, itemNote } from "./item-words";
 
 /** One thing a bot has: its name, where it came from, and the switch that leaves it out of this bot or takes it back. Who
  * may not use the switch reads why in its place. */
-export function ItemRow({ item, from, note, busy = false, below, onBlock, onOpen }: {
+export function ItemRow({ item, from, note, busy = false, below, label, menu, onBlock, onOpen }: {
   item: StudioItem;
   /** The name of where it came from, for who may know it. */
   from?: string;
@@ -19,6 +19,10 @@ export function ItemRow({ item, from, note, busy = false, below, onBlock, onOpen
   busy?: boolean;
   /** Under it: what the switch did, or what it would do. */
   below?: ReactNode;
+  /** What the switch says it is, when it reaches past this bot. */
+  label?: string;
+  /** What else may be done with it, after the switch. */
+  menu?: ReactNode;
   onBlock?: (blocked: boolean) => void;
   /** Its content, to be read. */
   onOpen?: () => void;
@@ -32,8 +36,9 @@ export function ItemRow({ item, from, note, busy = false, below, onBlock, onOpen
         <span className="block break-words text-[12px] leading-4 text-ink-secondary">{itemNote(item, from)}{note && <> · {note}</>}</span>
         {key && !key.allowed && <span className="mt-0.5 flex items-start gap-1.5 text-[12px] leading-4 text-ink-secondary"><Ban size={12} aria-hidden className="mt-0.5 shrink-0" />{reasonText(key.reason)}</span>}
       </div>
-      {key?.allowed && onBlock && <Switch compact checked={!out} aria-disabled={busy || undefined} aria-label={key.op === "withdraw_resource" ? t("studio.item.released", { name }) : t("studio.item.switch", { name })}
+      {key?.allowed && onBlock && <Switch compact checked={!out} aria-disabled={busy || undefined} aria-label={label ?? (key.op === "withdraw_resource" ? t("studio.item.released", { name }) : t("studio.item.switch", { name }))}
         onClick={() => { if (!busy) onBlock(!out); }} className="touch:before:absolute touch:before:-inset-3" />}
+      {menu}
     </div>
     {below}
   </li>;
