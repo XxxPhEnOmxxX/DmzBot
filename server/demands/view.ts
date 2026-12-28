@@ -129,8 +129,8 @@ export function createDemandView(deps: DemandViewDeps) {
       const led = thread === undefined || who.bot !== undefined ? null : deps.leadsHere(self, thread), own = { open: true, owner: self } as const;
       const all = led === null ? demands.list(own) : demands.list({ open: true, among: { units: [led], bots: [self, ...deps.bots().filter(({ id, unit, personal }) => id !== self && personal === null && unit === led).map(({ id }) => id)] } });
       const mine = ownBotOf(who);
-      if (mine !== null) all.push(...demands.list({ open: true, person: mine }).filter(({ owner }) => owner !== self)), all.sort(byUrgency);
-      return all.flatMap((demand) => { const seen = listed(who, demand); return seen ? [{ demand, seen }] : []; });
+      const more = mine === null ? [] : demands.list({ open: true, person: mine }).filter(({ owner }) => owner !== self);
+      return (more.length ? [...all, ...more].sort(byUrgency) : all).flatMap((demand) => { const seen = listed(who, demand); return seen ? [{ demand, seen }] : []; });
     },
     /** Null: no such board for them. `closed`: what ended, in place of what is open. */
     boardOf(who: DemandAsker, scope: DemandScope, page: number, closed = false): DemandsPage | null {
