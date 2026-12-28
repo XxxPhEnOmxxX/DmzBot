@@ -299,10 +299,12 @@ describe("CI outputs", () => {
       "server/host/messenger-outage.test.ts",
       "server/identity/unit-work.test.ts",
       "server/messengers/core.guard.test.ts",
+      "server/messengers/drivers/telegram.test.ts",
       "server/messengers/operations.test.ts",
       "server/messengers/outbox.test.ts",
       "server/routes/studio.test.ts",
       "server/studio/changes.test.ts",
+      "server/studio/choice-operations.test.ts",
       "server/studio/impact.test.ts",
       "server/studio/resource-operations.test.ts",
     ]);

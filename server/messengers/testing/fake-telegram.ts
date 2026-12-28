@@ -17,22 +17,44 @@ export type FakeAnswer = { result: unknown } | { code: number; description: stri
  * what answers is not Telegram, or it sends the request elsewhere. */
 export type FakeFailure = "no-name" | "refused" | "cut" | "silent" | "not-json" | "redirect";
 
+type Handler = (call: FakeCall) => FakeAnswer | Promise<FakeAnswer>;
+
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 /** As a network error really comes: with the address, and so the token, inside. */
 const broken = (url: URL, code: string, syscall: string) =>
   new TypeError("fetch failed", { cause: Object.assign(new Error(`${syscall} ${code} ${url.href}`), { code, syscall, path: url.pathname }) });
 
-export function createFakeTelegram({ token, part = 64 * 1024 }: { token: string; part?: number }) {
+/** `pollMs`: how long a read with nothing new waits, in place of the seconds it asks for. */
+export function createFakeTelegram({ token, part = 64 * 1024, pollMs = 15 }: { token: string; part?: number; pollMs?: number }) {
   const calls: FakeCall[] = [], problems: string[] = [], failures: FakeFailure[] = [];
-  const answers = new Map<string, (call: FakeCall) => FakeAnswer>(), files = new Map<string, Buffer>();
+  const answers = new Map<string, Handler>(), files = new Map<string, Buffer>(), handed = new Map<string, number>();
+  const news = { number: 1, waiting: [] as Record<string, unknown>[], arrived: () => {} };
   let messages = 0;
 
-  const usual = ({ method }: FakeCall): FakeAnswer => {
+  /** As Telegram does: whatever is below `offset` is forgotten, read or not, and what is left comes from the oldest. */
+  async function updates({ offset }: Record<string, unknown>, signal?: AbortSignal): Promise<FakeAnswer> {
+    if (typeof offset === "number") news.waiting = news.waiting.filter((one) => (one.update_id as number) >= offset);
+    if (!news.waiting.length) await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(resolve, pollMs), left = () => { clearTimeout(timer); reject(signal!.reason as Error); };
+      news.arrived = () => { clearTimeout(timer); signal?.removeEventListener("abort", left); resolve(); };
+      signal?.addEventListener("abort", left, { once: true });
+    });
+    return { result: news.waiting.slice(0, 100) };
+  }
+
+  const usual = ({ method, params }: FakeCall): FakeAnswer => {
+    if (method === "getFile") {
+      const id = String(params.file_id), file = files.get(id);
+      if (!file) return { code: 400, description: "Bad Request: invalid file_id" };
+      return file.length > 20 * 1024 * 1024 ? { code: 400, description: "Bad Request: file is too big" } : { result: { file_id: id, file_size: file.length, file_path: id } };
+    }
     if (method === "getMe") return { result: { id: Number(token.split(":")[0]), is_bot: true, username: "caixa_bot" } };
     if (method === "getWebhookInfo") return { result: { url: "" } };
     if (method === "getUpdates") return { result: [] };
     return { result: /^send(?!ChatAction)/.test(method) ? { message_id: (messages += 1) } : true };
   };
+
+  const stopped = (signal?: AbortSignal) => new Promise<never>((_, reject) => { signal?.addEventListener("abort", () => reject(signal.reason as Error), { once: true }); });
 
   /** The whole body, read as it comes and held to the size it was said to have. */
   async function bodyOf(init: Parameters<SafeFetch>[1] & object): Promise<{ params: Record<string, unknown>; file?: FakeFile }> {
@@ -74,7 +96,9 @@ export function createFakeTelegram({ token, part = 64 * 1024 }: { token: string;
         pull(out) {
           if (signal?.aborted) return out.error(signal.reason);
           if (at >= kept.length) return out.close();
-          out.enqueue(new Uint8Array(kept.subarray(at, at += part)));
+          const piece = kept.subarray(at, at += part), path = decodeURIComponent(rest!);
+          handed.set(path, (handed.get(path) ?? 0) + piece.length);
+          out.enqueue(new Uint8Array(piece));
         },
       }, { highWaterMark: 0 }));
     }
@@ -84,7 +108,8 @@ export function createFakeTelegram({ token, part = 64 * 1024 }: { token: string;
       problems.push(`${call.method} is not a method the connection may call`);
       return json(404, { ok: false, error_code: 404, description: "Not Found" });
     }
-    const answer = (answers.get(call.method) ?? usual)(call);
+    const own = answers.get(call.method);
+    const answer = own ? await Promise.race([own(call), stopped(signal)]) : call.method === "getUpdates" ? await updates(call.params, signal) : usual(call);
     return "result" in answer ? json(200, { ok: true, result: answer.result })
       : json(answer.code, { ok: false, error_code: answer.code, description: answer.description, ...(answer.parameters ? { parameters: answer.parameters } : {}) });
   };
@@ -93,11 +118,25 @@ export function createFakeTelegram({ token, part = 64 * 1024 }: { token: string;
     fetch,
     calls: calls as readonly FakeCall[],
     /** What this method answers from now on. */
-    on(method: TelegramMethod, answer: (call: FakeCall) => FakeAnswer): void { answers.set(method, answer); },
+    on(method: TelegramMethod, answer: Handler): void { answers.set(method, answer); },
+    /** Back to what this method answers by itself. */
+    usual(method: TelegramMethod): void { answers.delete(method); },
+    /** Something happens at Telegram. Says the number of the update. */
+    tell(update: Record<string, unknown>): number {
+      const number = news.number++;
+      news.waiting.push({ update_id: number, ...update });
+      news.arrived();
+      return number;
+    },
+    /** The numbers go on from here, as Telegram draws another start after a week with nothing. */
+    numberFrom(next: number): void { news.number = next; },
+    /** What nobody has confirmed. */
+    waiting: (): number => news.waiting.length,
     /** The next requests fail so, one each. */
     fail(...next: FakeFailure[]): void { failures.push(...next); },
-    /** A file to be downloaded by this path. */
+    /** A file to be downloaded by this path, which is its id too. */
     keep(path: string, bytes: Buffer): void { files.set(path, bytes); },
+    handedOver: (path: string): number => handed.get(path) ?? 0,
     /** Call it after each test: throws when something was asked that should not be. */
     check(): void { if (problems.length) throw new Error(`The fake Telegram refused: ${problems.join("; ")}`); },
   };

@@ -355,9 +355,8 @@ it("with the single line on, answers beside a subject's conversation that works,
     finish(true);
     await until(async () => {
       const all = await one.threads();
-      expect(all).toHaveLength(2);
       expect(all.filter(({ busy }) => busy)).toEqual([]);
-      // The subject's own may be over by now too: nothing is owed in it any more.
+      // The subject's own may be over by now too, nothing being owed in it any more: the third notice then took another.
       expect(all.find(({ threadId }) => threadId === beside.threadId)!.closedBy).toBeTruthy();
       expect((await Promise.all(all.map(({ threadId }) => asked(threadId)))).flat()).toHaveLength(3);
     });

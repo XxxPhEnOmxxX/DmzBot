@@ -1,6 +1,6 @@
 # Spec — Canais C4: grupos (2026-12-27-96)
 
-**Proposta em 2026-12-28, com as emendas pedidas pelo Chefe. Não aprovada.** G1 e G3 a G14 foram aceitas pelo Chefe como recomendadas, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1 a U4 esperam o usuário. [Plano](../plans/2026-12-27-canais-em-grupo.md) proposto; sem código.
+**Aprovada em 2026-12-28 pelo Chefe, com as emendas pedidas.** U1 a U4 seguem com o usuário. G1 e G3 a G14 foram aceitas pelo Chefe como recomendadas, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1 a U4 esperam o usuário. [Plano](../plans/2026-12-27-canais-em-grupo.md) proposto; sem código.
 
 Mudança [2026-12-27-96](../../../changes/registro/2026-12-27-96.md). ADRs: [0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md) (linha e público), [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) (canais), [0022](../../../architecture/decisions/0022-conteudo-de-fora.md) (conteúdo de fora) e [0021](../../../architecture/decisions/0021-mandato-das-automacoes.md) (mandato). Base: as specs da [84](2026-12-27-nucleo-do-modulo-de-canais.md), da [94, Telegram](2026-12-27-canal-do-telegram.md) e da [95, WhatsApp](2026-12-27-canal-do-whatsapp-por-qr-code.md). Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I).
 

@@ -285,7 +285,9 @@ describe("each change", () => {
     expect(audited()[4]!.details).toEqual({ channel: "Sales …", channelId: channel.id, scope: "bot", bot: "Deliveries", botId: "deliveries", permissions: "reply-direct, media", strangers: true });
     expect(audited()[3]!.details).toMatchObject({ scope: "own" });
     expect(audited()[5]!.details).toEqual({ channel: "Sales …", channelId: channel.id, changed: "name, on" });
-    expect(dump(db, "audit")).not.toMatch(/98765|5511/);
+    // An id or a hash may have any few digits in it, so they are left out here, and only the whole numbers are looked for there.
+    for (const { details } of audited()) expect(JSON.stringify(Object.entries(details).filter(([key]) => !key.endsWith("Id")))).not.toMatch(/\d{4}/);
+    for (const number of ["5511987654321", "+55 (11)", "98765-4321"]) expect(dump(db, "audit")).not.toContain(number);
     expect(verifyAudit(db).ok).toBe(true);
   });
 

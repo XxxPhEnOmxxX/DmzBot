@@ -10,6 +10,8 @@ import type { RunMessage } from "../../shared/skill-burger/layers.ts";
 import { draftWorkflow } from "../../shared/skill-burger/draft.ts";
 import { CONFIG_MATRIX, PROFILES, type Call, type ConfigRow, type Profile } from "../../src/testing/bot-config-matrix.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
+import { connectorAccessDecision } from "../../shared/connector-scopes.ts";
+import { appSwitchPatch } from "../../src/lib/bot-app-access.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 import { openWorkLines } from "../work-lines/lines.ts";
 
@@ -222,6 +224,38 @@ describe("a bot's configuration beside its routes", () => {
     }
     expect(problems).toEqual([]);
   });
+
+  it("keeps the accounts a bot is limited to in its other apps when one app is switched in its settings", async () => {
+    const { bot } = await ok(root, "POST", "/api/bots", { name: "Duas contas", visibility: "everyone" });
+    const sent = async () => (await ok(root, "GET", "/api/bots")).bots.find((one: { id: string }) => one.id === bot.id);
+    const flip = async (slug: string, on: boolean) => { await ok(root, "PATCH", `/api/bots/${bot.id}`, appSwitchPatch(await sent(), ["gmail", "slack", "email"], slug, on)); return (await sent()).connectorScopes; };
+    await ok(root, "PATCH", `/api/bots/${bot.id}`, { connectorScopes: { apps: { gmail: "write", slack: "read" }, accounts: { gmail: ["ca_vendas"], slack: ["ca_loja"] } } });
+    expect(await flip("email", true)).toEqual({ apps: { gmail: "write", slack: "read", email: "write" }, accounts: { gmail: ["ca_vendas"], slack: ["ca_loja"] } });
+    const left = await flip("slack", false);
+    expect(left).toEqual({ apps: { gmail: "write", email: "write" }, accounts: { gmail: ["ca_vendas"] } });
+    expect(connectorAccessDecision(left, [{ slug: "GMAIL_SEND_EMAIL", account: "ca_diretoria" }])).toMatchObject({ ok: false, reason: "account" });
+    // Left out from the Studio too.
+    await ok(root, "POST", "/api/studio/apply", { operations: [{ op: "set_bot_app", bot: bot.id, app: "email", blocked: true }] });
+    expect((await sent()).connectorScopes).toEqual({ apps: { gmail: "write" }, accounts: { gmail: ["ca_vendas"] } });
+  }, 60_000);
+
+  it("lets the same people leave an app or a skill out from the Studio as by the bot's own routes", async () => {
+    await hold([]);
+    const cell = (id: string) => CONFIG_MATRIX.find((row) => row.id === id)!.changes!;
+    const lets = {} as Record<string, Profile[]>;
+    const { groupSkill } = await make("groupSkill", "owner");
+    for (const [name, operation] of [["app", { op: "set_bot_app", app: "email" }], ["own", { op: "set_bot_skill", skill: "conferencia" }], ["group", { op: "set_bot_skill", skill: groupSkill }]] as const) for (const blocked of [true, false]) {
+      const said = lets[`${name} ${blocked}`] = [] as Profile[];
+      for (const profile of PROFILES) {
+        const { status, body } = await send(who[profile], "POST", "/api/studio/preview", { operations: [{ ...operation, bot: known[profile].bot, blocked }] });
+        if (status === 200) said.push(profile);
+        else expect([403, 404], `${profile} ${name}: ${JSON.stringify(body)}`).toContain(status);
+      }
+    }
+    const app = [...cell("access.app-level")], own = [...cell("skills.switch")], group = [...cell("skills.group-out")];
+    const inOrder = (cells: readonly Profile[]) => PROFILES.filter((profile) => cells.includes(profile));
+    expect(lets).toEqual({ "app true": inOrder(app), "app false": inOrder(app), "own true": inOrder(own), "own false": inOrder(own), "group true": inOrder(group), "group false": inOrder(group) });
+  }, 60_000);
 
   it("tells an automation's words to its author alone, and to who manages the bot only that it is there", () => {
     expect(told).toEqual({

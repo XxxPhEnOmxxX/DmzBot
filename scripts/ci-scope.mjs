@@ -212,10 +212,12 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/messenger-automation.e2e.test.ts",
   "server/messenger-asks.e2e.test.ts",
   "server/messenger-person.e2e.test.ts",
+  "server/messenger-group-discard.e2e.test.ts",
   "server/work-lines/procedure.e2e.test.ts",
   "server/work-lines-access.e2e.test.ts",
   "server/work-lines-actions.e2e.test.ts",
   "server/work-lines-front.e2e.test.ts",
+  "server/mandate-yes-once.e2e.test.ts",
 ];
 
 /** The vitest files a pull request runs on Linux when it runs no full Linux
@@ -276,10 +278,12 @@ export const VITEST_SUBSETS = {
       "server/host/messenger-outage.test.ts",
       "server/identity/unit-work.test.ts",
       "server/messengers/core.guard.test.ts",
+      "server/messengers/drivers/telegram.test.ts",
       "server/messengers/operations.test.ts",
       "server/messengers/outbox.test.ts",
       "server/routes/studio.test.ts",
       "server/studio/changes.test.ts",
+      "server/studio/choice-operations.test.ts",
       "server/studio/impact.test.ts",
       "server/studio/resource-operations.test.ts",
     ],

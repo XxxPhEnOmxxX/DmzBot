@@ -213,6 +213,12 @@ function capture(component: () => ReactNode): Rendered {
   return { html, nodes: nodes(tree) };
 }
 
+/** What `Screen` shows this viewer: it draws one component, the setting or the note that only editors see it, and the walker reads that one. */
+const behindGate = <P extends object>(Screen: (props: P) => ReactNode, props: P) => capture(() => {
+  const drawn = Screen(props);
+  return isValidElement<P>(drawn) && typeof drawn.type === "function" ? (drawn.type as (props: P) => ReactNode)(drawn.props) : drawn;
+});
+
 const fresh = () => {
   fixture.values = [];
   fixture.own = 0;
@@ -858,7 +864,7 @@ describe("the Details tab", () => {
 describe("the Bot settings page", () => {
   it.each(["整理文件。", "整理檔案。"])("migrates the full SOUL while retaining only %s as the description", (first) => {
     const description = `${first}${"遵守安全要求。".repeat(80)}`;
-    const rendered = capture(() => SoulField({ bot: makeBot({ description, soul: "" }), onPatch: patch }));
+    const rendered = behindGate(SoulField, { bot: makeBot({ description, soul: "", yourAccess: "edit" }), onPatch: patch });
     const migrate = rendered.nodes.find((node) => node.type === "button" && node.props.children === "Move instructions into SOUL.md");
     expect(migrate).toBeDefined();
     click(migrate!);
@@ -1396,7 +1402,20 @@ describe("the drill-in pages", () => {
     settings: SettingsPage, apps: AppsPage, routines: RoutinesPage, threads: ThreadsPage, memory: MemoryPage, skills: SkillsPage, folder: FolderPage,
   } as const;
   // The walker reads only what a component returns, so each page is called as the function PageBody picks.
-  const body = (page: keyof typeof PAGE, bot = makeBot()) => capture(() => PAGE[page]({ bot, derived: derived() }) as ReactNode);
+  const body = (page: keyof typeof PAGE, bot = makeBot()) => {
+    if (page === "apps") return behindGate(AppsPage, { bot, derived: derived() });
+    if (page === "folder") return behindGate(FolderPage, { bot, derived: derived() });
+    return capture(() => PAGE[page]({ bot, derived: derived() }) as ReactNode);
+  };
+
+  it.each(["edit", undefined, "chat", "view"] as const)("shows a bot's apps, MCP servers and folder to who may edit it, and only a note to anyone else (%s)", (yourAccess) => {
+    fixture.apps = { phase: "ready", connectedSlugs: ["github"], apps: [app("github", "write")] };
+    fixture.mcp = { servers: [{ name: "files", enabled: true }], error: false };
+    const bot = makeBot({ yourAccess }), edits = yourAccess === "edit" || yourAccess === undefined;
+    const drawn = (page: "apps" | "folder") => renderToStaticMarkup(createElement(PAGE[page], { bot, derived: derived() }));
+    expect(["data-simple-app=\"github\"", "data-simple-mcp=\"files\"", "data-only-editors"].map((mark) => drawn("apps").includes(mark))).toEqual([edits, edits, !edits]);
+    expect(["data-panel-choice=\"private\"", "data-panel-choice=\"pick\"", "data-only-editors"].map((mark) => drawn("folder").includes(mark))).toEqual([edits, edits, !edits]);
+  });
 
   it("draws one component per Simple page", () => {
     for (const page of Object.keys(PAGE) as Array<keyof typeof PAGE>) {

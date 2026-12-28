@@ -56,7 +56,7 @@ function world({ started = true, of = flow, singleLine = false } = {}) {
     const channels = openEventChannels(dir), threads = createEventChannelThreads({ channels, store: store as never, lines });
     let live = true;
     const routines: RoutineManager = new RoutineManager({
-      file: join(dir, "routines.json"), botState: (_id, beside) => (at.busy && !beside ? "busy" : "ready"), pausedText: (id) => (at.paused.has(id) ? "paused" : null), held: (id) => at.paused.has(id), createTask: () => null, joinConversation: (run, beside) => wake.threadOf(run, beside), subjectWork: (run) => wake.subjectWork(run),
+      file: join(dir, "routines.json"), botState: (_id, beside) => (at.busy && !beside ? "busy" : "ready"), pausedText: (id) => (at.paused.has(id) ? "paused" : null), held: (id) => at.paused.has(id), createTask: () => null, joinConversation: (run, beside) => wake.threadOf(run, beside), conversationOver: (run) => wake.conversationOver(run), subjectWork: (run) => wake.subjectWork(run),
       batchPrompt: (run) => wake.prompt(run), onRunChanged: (run) => { if (live) wake.runChanged(run); },
       startTurn: async (bot, thread, prompt) => { if (at.noPlace) throw Object.assign(new Error("no place"), { code: "thread_limit" }); turns.push({ bot, thread, prompt }); talk.set(thread, [...talk.get(thread) ?? [], { role: "user", kind: "text", text: prompt }]); },
     });
@@ -85,7 +85,7 @@ function world({ started = true, of = flow, singleLine = false } = {}) {
   const left = () => { const raw = new DatabaseSync(join(dir, CHANNELS_DB_FILE), { readOnly: true }); const { n } = raw.prepare("SELECT count(*) AS n FROM batches").get() as { n: number }; raw.close(); return n; };
   const files = () => readdirSync(dir).map((file) => readFileSync(join(dir, file)).toString("latin1")).join("");
   const restart = () => { box.stop(); Object.assign(box, open()); };
-  return { dir, box, at, bots, turns, talk, news, send, pass, end, left, files, restart };
+  return { lines, dir, box, at, bots, turns, talk, news, send, pass, end, left, files, restart };
 }
 
 describe("a notice of an entry channel", () => {
@@ -114,24 +114,42 @@ describe("a notice of an entry channel", () => {
     expect(one.turns.map(({ prompt }) => prompt.includes(rules))).toEqual([true, false]);
   });
 
-  it("keeps the conversation that a notice found no place for, though all its work before is done", async () => {
-    const one = world();
+  it.each([["all its work before is done", "done"], ["someone cancelled it", "cancelled"]] as const)("goes to the next session of its line when it found no place and %s meanwhile", async (_why, outcome) => {
+    const one = world({ singleLine: true });
     one.send(order());
     await one.pass();
-    const { thread } = one.turns[0]!, closed = () => Boolean(one.bots[0]!.tasks[0]!.closedBy);
+    const { thread } = one.turns[0]!, { threads, routines } = one.box, closed = () => one.bots[0]!.tasks.map((task) => Boolean(task.closedBy));
     one.end(thread);
     one.send(note());
     one.at.noPlace = true;
     await one.pass();
-    expect(one.box.routines.runForThread(thread)).toMatchObject({ status: "queued", retryAt: expect.any(Number) });
-    one.box.wake.workDone(thread, "done");
-    expect(closed()).toBe(false);
+    expect(routines.runForThread(thread)).toMatchObject({ status: "queued", retryAt: expect.any(Number) });
+    if (outcome === "done") threads.workDone(thread, "done"); else threads.cancel(thread);
+    expect(closed()).toEqual([true]);
     one.at.noPlace = false;
     await one.pass(60_000);
-    expect(one.turns.map((turn) => turn.thread)).toEqual([thread, thread]);
-    one.end(thread);
-    one.box.wake.workDone(thread, "done");
-    expect(closed()).toBe(true);
+    expect(one.turns).toHaveLength(2);
+    expect(one.turns[1]!.thread).not.toBe(thread);
+    expect(one.turns[1]!.prompt).toContain(WORD);
+    expect(closed()).toEqual([true, false]);
+    expect(one.lines.registry()!.sessionsOf(one.lines.registry()!.lineOfThread(thread)!.id).map((session) => [session.thread, session.outcome])).toEqual([[thread, outcome], [one.turns[1]!.thread, null]]);
+  });
+
+  it("goes back to the conversation it was to be in while that goes on, or while the single line is off", async () => {
+    for (const singleLine of [true, false]) {
+      const one = world({ singleLine });
+      one.send(order());
+      await one.pass();
+      const { thread } = one.turns[0]!;
+      one.end(thread);
+      one.send(note());
+      one.at.noPlace = true;
+      await one.pass();
+      if (!singleLine) one.box.threads.workDone(thread, "done");
+      one.at.noPlace = false;
+      await one.pass(60_000);
+      expect(one.turns.map((turn) => turn.thread)).toEqual([thread, thread]);
+    }
   });
 
   it("leaves nothing of the event in a file once its turn ended, well or not", async () => {
