@@ -241,7 +241,7 @@ Nascer sem uma capacidade não é limite de ninguém, então conectá-la não co
 5. Quem passa a contar com isso: “Quem é de Compras e outras 2 pessoas conversam com este bot”.
 6. O nível de aprovação do bot, em palavras: “Ele usa sem perguntar antes”.
 7. O que continua fechado mesmo com o sim, se houver: “A pesquisa continua desligada por quem gerencia”.
-8. Quando vale: “A partir da próxima mensagem, em todas as conversas dele”.
+8. Quando vale: “A partir da próxima mensagem, em todas as conversas dele. A próxima mensagem pode demorar alguns segundos a mais”.
 
 O sim conecta só esse item, a esse bot, em definitivo, até alguém desligar. O cartão diz onde.
 

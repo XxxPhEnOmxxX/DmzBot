@@ -40,7 +40,10 @@ async function withLimitFixture(setup: { recovery?: unknown; features?: Record<s
   const usageDir = mkdtempSync(join(tmpdir(), "dmz-plan-usage-"));
   const usageFile = join(usageDir, "plan-usage.json");
   writeFileSync(usageFile, JSON.stringify({ providers: [] }));
-  const serverEnv = { DMZ_TEST_LIMIT_CLOCK: "1", DMZ_TEST_RESUME_CLOCK: "1", DMZ_TEST_PLAN_USAGE_FILE: usageFile };
+  // A machine whose disk is nearly full adds a notice of its own to the ones counted here.
+  const diskFile = join(usageDir, "disk.json");
+  writeFileSync(diskFile, JSON.stringify({ bsize: 4096, blocks: 100_000_000, bavail: 50_000_000 }));
+  const serverEnv = { DMZ_TEST_DISK_READING: diskFile, DMZ_TEST_LIMIT_CLOCK: "1", DMZ_TEST_RESUME_CLOCK: "1", DMZ_TEST_PLAN_USAGE_FILE: usageFile };
   // The engines under test are in config.json before the server's one start.
   const fixture = await launchVerificationServer(serverEnv, undefined, undefined, undefined, undefined, [], undefined, undefined, (config, dataDir) => {
     config.instances.claude.environment = { ...config.instances.claude.environment, FAKE_CLAUDE_LIMITED_FILE: join(dataDir, "claude-limited.json"),
@@ -76,11 +79,11 @@ async function withLimitFixture(setup: { recovery?: unknown; features?: Record<s
     const ready = async () => {
       await expect.poll(async () => {
         try { return (await fetch(url + "/api/health", { signal: AbortSignal.timeout(1_000) })).ok; } catch { return false; }
-      }, { timeout: 20_000 }).toBe(true);
+      }, { timeout: 90_000 }).toBe(true);
       if (setup.codex !== false) await expect.poll(async () => {
         const { instances } = await api("GET", "/api/instances") as { instances: any[] };
         return instances.find((instance) => instance.instanceId === "codex")?.models.options.some((option: any) => option.id === codex.model);
-      }, { timeout: 20_000 }).toBe(true);
+      }, { timeout: 90_000 }).toBe(true);
     };
     const start = async () => {
       const log = openSync(logPath, "a", 0o600);
@@ -129,7 +132,7 @@ const recoveryLines = (messages: any[]) => messages.filter((message) => message.
 
 it("with no other AI to carry on, the stopped turn's Continue sets up a run that continues the conversation once the limit resets", async () => {
   await withLimitFixture({ codex: false }, async ({ api, control, limit, lift, passReset, claudePrompts, evidence }) => {
-    const resetsAt = Math.floor(Date.now() / 1000) + 10;
+    const resetsAt = Math.floor(Date.now() / 1000) + 600;
     limit(resetsAt);
     const { bot } = await control("new-bot", "--name", "Scout");
     const threadId = bot.activeTaskId;
@@ -169,8 +172,7 @@ it("with Continue by itself on, the stopped turn sets up its own run and finishe
   await withLimitFixture({ codex: false, features: { continueAfterLimit: true } }, async ({ api, control, limit, lift, passReset, claudePrompts, evidence }) => {
     const { bot } = await control("new-bot", "--name", "Scout");
     const threadId = bot.activeTaskId;
-    // The window starts once the conversation is ready, so the fixture's own setup never uses it up.
-    const resetsAt = Math.floor(Date.now() / 1000) + 15;
+    const resetsAt = Math.floor(Date.now() / 1000) + 600;
     limit(resetsAt);
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "Write the quarterly report");
     expect((await control("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30")).status).toBe("failed");
@@ -204,7 +206,7 @@ it("with Continue by itself on and a backup that may not take over (another sign
 
 it("with Continue by itself on and a backup carrying on, no run is set up for the reset", async () => {
   await withLimitFixture({ recovery: { enabled: true, backup: codex }, features: { continueAfterLimit: true } }, async ({ api, control, limit }) => {
-    limit(Math.floor(Date.now() / 1000) + 25);
+    limit(Math.floor(Date.now() / 1000) + 600);
     const { bot } = await control("new-bot", "--name", "Planner");
     const threadId = bot.activeTaskId;
     await control("send", "--bot", bot.id, "--task", threadId, "--text", "Draft the launch plan");
@@ -216,7 +218,7 @@ it("with Continue by itself on and a backup carrying on, no run is set up for th
 
 it("continues on the backup engine with one line, and goes back to its own engine after the reset", async () => {
   await withLimitFixture({ recovery: { enabled: true, backup: codex } }, async ({ api, control, limit, lift, passReset, claudePrompts, evidence }) => {
-    const resetsAt = Math.floor(Date.now() / 1000) + 25;
+    const resetsAt = Math.floor(Date.now() / 1000) + 600;
     limit(resetsAt);
     const { bot } = await control("new-bot", "--name", "Planner");
     const threadId = bot.activeTaskId;
@@ -325,7 +327,7 @@ it("a turn that works on the engine afterwards ends a refusal's hold long before
 
 it("with another AI set up but no backup chosen, the bot waits for the reset: one notice, nothing sent to that AI, back to work once it resets", async () => {
   await withLimitFixture({}, async ({ api, control, limit, lift, passReset, claudePrompts, evidence }) => {
-    const resetsAt = Math.floor(Date.now() / 1000) + 25;
+    const resetsAt = Math.floor(Date.now() / 1000) + 600;
     limit(resetsAt);
     const { bot } = await control("new-bot", "--name", "Kai");
     const threadId = bot.activeTaskId;

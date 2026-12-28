@@ -13,6 +13,7 @@ import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { openSse, type SseRecorder } from "./testing/sse.ts";
 import { withoutTurnClock } from "./testing/turn-clock-text.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 /** The picture the fake Chrome answers a JPEG capture with (server/browser/testing/fake-chrome.ts). */
 const JPEG = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP////////////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==";
@@ -65,7 +66,7 @@ describe.skipIf(process.platform === "win32")("direct final-screen settlement", 
     const log = openSync(session.info.logPath, "a", 0o600);
     restarted = spawn(process.execPath, verificationServerArgs(env), { cwd: join(import.meta.dirname, ".."), env, stdio: ["ignore", log, log] });
     closeSync(log);
-    for (const deadline = Date.now() + 20_000; ;) {
+    for (const deadline = Date.now() + SERVER_READY_MS; ;) {
       if (restarted.exitCode !== null) throw new Error(`restarted server exited; see ${session.info.logPath}`);
       try { if ((await session.api!("GET", "/api/health", undefined, { signal: AbortSignal.timeout(1000) })).status === 200) break; } catch {}
       if (Date.now() > deadline) throw new Error(`restarted server did not start; see ${session.info.logPath}`);
