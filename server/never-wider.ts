@@ -1,5 +1,7 @@
 // What a bot must take so that it can do nothing another could not. Security invariant: a bot a bot makes is never more open
 // than its maker nor than the bot it copies, and an administrator's defaults narrow a bot even where they give it nothing.
+import { isDeepStrictEqual } from "node:util";
+
 import { approvalModeFor, levelWithin } from "../shared/approval-mode.ts";
 import type { CapabilityId } from "../shared/capabilities.ts";
 import { CAPABILITY_PROFILES, isCapabilityProfileId } from "../shared/capability-profiles.ts";
@@ -131,7 +133,7 @@ export function neverWiderThan(bot: Partial<BotRecord>, limit: Partial<BotRecord
 }
 
 /** What someone may ask of a bot they make without holding the permission to set it, as long as it only takes away. */
-export const ASKED_CLOSED = ["approvalMode", "toolScope", "composio", "connectorTools", "mcpServers", "computer", "browserProfile"] as const satisfies readonly Limit[];
+export const ASKED_CLOSED = ["approvalMode", "toolScope", "composio", "connectorTools", "connectorScopes", "mcpServers", "computer", "browserProfile"] as const satisfies readonly Limit[];
 
 /** The fields of `asked` that leave a new bot no more open than `limit` does: the maker's to say, whatever they may change later. */
 export function onlyNarrows(asked: Record<string, unknown>, limit: Partial<BotRecord>): Set<string> {
@@ -144,7 +146,7 @@ export function onlyNarrows(asked: Record<string, unknown>, limit: Partial<BotRe
     // Always on top of what the default denies.
     if (field === "toolScope") return true;
     const held = neverWiderThan({ [field]: value }, limit);
-    return !Object.hasOwn(held, field) || JSON.stringify(held[field]) === JSON.stringify(value);
+    return !Object.hasOwn(held, field) || isDeepStrictEqual(held[field], value);
   }));
 }
 

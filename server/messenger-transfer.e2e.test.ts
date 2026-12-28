@@ -53,12 +53,12 @@ describe("a conversation passed to another bot", () => {
 
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-messenger-transfer-"));
-    writeFileSync(at("replies.json"), JSON.stringify({ "introduce yourself in a few words": "Stock here, hello.", "plum price": "Plums are ten.", "secret plan": "Noted the plan.", "UNTRUSTED BOT RESULT": "The other bot found out.", "It weighs 40 kg.": "Forty kilos, says the scale.", "WEIGH-IT": "It weighs 40 kg." }));
+    writeFileSync(at("replies.json"), JSON.stringify({ "introduce yourself in a few words": "Stock here, hello.", "plum price": "Plums are ten.", "secret plan": "Noted the plan.", "handed on failed": "It could not be weighed.", "UNTRUSTED BOT RESULT": "The other bot found out.", "It weighs 40 kg.": "Forty kilos, says the scale.", "WEIGH-IT": "It weighs 40 kg." }));
     writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
     server = await startIdentityServer({
       NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
       FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
-    }, { features: { singleLine: true } });
+    }, { features: { singleLine: true, skillAuthoring: true } });
     owner = server.ownerCookie();
     server.cookieFor(["connectors.manage", "bots.trust", "bots.manage"]);
     [op, ana] = [server.cookieFor([]), server.cookieFor(["bots.create", "connections.own"])];
@@ -133,6 +133,24 @@ describe("a conversation passed to another bot", () => {
     expect(told()).toContain("Forty kilos, says the scale.");
   }, 240_000);
 
+  it.each([["the colleague is stopped", "scale"], ["the first is stopped, and nobody reads what came of it", "sales"]] as const)("hears that what the first had handed on failed, when %s", async (_how, stopped) => {
+    const who = `fay-${stopped}`;
+    hold();
+    writes(who, `hold-${who} how heavy is that one?`);
+    await turnOf(`hold-${who}`);
+    const asked = await fetch(`http://127.0.0.1:${server.port()}/api/internal/coordinate-bots`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ botIds: [bots.scale], message: `hold-weigh for ${who}`, reply: "resume" }) });
+    expect(asked.status, await asked.text()).toBeLessThan(300);
+    const first = token;
+    await turnOf(`hold-weigh for ${who}`);
+    token = first;
+    expect((await tool({ action: "transfer", to: "stock" })).status).toBe(200);
+    await ok(owner, "POST", "/api/turns/stop", { botIds: [bots[stopped]] });
+    letGo();
+    await vi.waitFor(() => { expect(out(who).at(-1), server.output().slice(-2_500)).toBe("**stock**\nIt could not be weighed."); }, WAIT);
+    expect(told()).toContain("some or all of it did not get done");
+    expect(out(who).filter((text) => text.includes("could not be weighed"))).toHaveLength(1);
+  }, 240_000);
+
   it("is no longer written to once the bot was asked for no more, but for how to come back", async () => {
     hold();
     writes("rui", "hold-stop leave me alone");
@@ -172,6 +190,35 @@ describe("a conversation passed to another bot", () => {
     expect(told(), "she said no to the summary").not.toContain("ANA-PLAN");
     const mine = ((await ok(ana, "GET", "/api/bots")).bots as Array<{ id: string; tasks: { threadId: string; closedBy?: object }[] }>).find(({ id }) => id === own.id)!;
     expect(mine.tasks.find(({ threadId }) => threadId === own.threadId)?.closedBy).toBeUndefined();
+  }, 240_000);
+
+  it("keeps out of the other's skills what the first had read in another line", async () => {
+    const people = (await ok(owner, "GET", "/api/team/people")).people as { key: string; email: string }[], keyOf = async (cookie: string) => { const { email } = (await ok(cookie, "GET", "/api/identity/me")).person; return `person:${people.find((one) => one.email === email)!.key}`; };
+    await ok(owner, "PUT", `/api/bots/${bots.stock}/operators`, { operators: [await keyOf(op), await keyOf(ana)] });
+    const internal = async (path: string, body?: object) => {
+      const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/${path}`, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
+      return { status: answer.status, body: await answer.json() as { text?: string; errorKey?: string } };
+    };
+    const stage = () => internal("skills/stage", { action: "create", source: "conversation", skill_md: "no skill" });
+    // Only their own bot learns from them by a messenger, so it is the one that goes on. Before that, nothing of a line refuses it.
+    hold();
+    const threadId = ((await ok(ana, "POST", `/api/bots/${own.id}/tasks`, {})).task as { threadId: string }).threadId;
+    await ok(ana, "POST", `/api/bots/${own.id}/messages`, { text: "hold-plain here", threadId });
+    await turnOf("hold-plain here");
+    const plain = await stage();
+    expect([plain.status, plain.body.errorKey], JSON.stringify(plain.body)).toEqual([422, undefined]);
+    letGo();
+    // The stock bot has their conversation in the house since the test before.
+    hold();
+    writes("ana-phone", "hold-read what did they ask?", "house");
+    await turnOf("hold-read what did they ask?");
+    const [line] = await lines(bots.stock), read = await internal(`lines?action=read&line=${line!.id}`);
+    expect(read.status, JSON.stringify(read.body)).toBe(200);
+    expect(await tool({ action: "transfer", to: "DmzBot" })).toMatchObject({ status: 200 });
+    await turnOf("introduce yourself in a few words");
+    const { status, body } = await stage();
+    expect([status, body.errorKey], "the mark went with the conversation").toEqual([403, "serverError.line.readAcross"]);
+    letGo();
   }, 240_000);
 
   it("is nothing a turn of the web may do", async () => {

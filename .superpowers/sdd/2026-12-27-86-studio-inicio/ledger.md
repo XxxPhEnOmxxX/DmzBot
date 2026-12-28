@@ -414,3 +414,15 @@ Chrome 153 contra dois servidores isolados com motor falso, chave da linha únic
 - **Em `a275a055e7`, main até #942:** typecheck, lint, i18n e contraste; 276 arquivos: Studio, estado, textos, identidade, barra e os testes que a junção trouxe. O #930 ao #942 não mexem no Studio; em `src/`, mudam `store.tsx`, a cópia de bot e textos.
 - **E2e em `a275a055e7`:** `studio-ui`, `automations-journey` (com prazo que cabe nele), `team-canvas`, `team-map-everyone` e `team-map-computers`. Com isso, os 11 de interface passaram, 7 deles só na main até o #929.
 - **Em `75fc8ce6f7`, main até #945:** typecheck, lint, i18n, pre-push sem enviar, os 4 arquivos que o Chefe roda em toda junção e os focados (80 arquivos); de novo `studio-ui` e `new-group-chat`. Na main #944, `request-context.test.ts` falhava por `demands` fora de `AREAS`; o #945 consertou.
+
+## Roteiros de tela vermelhos no gate da #1020 (2026-12-28, exec-86b)
+
+- **16 arquivos vermelhos no “renderer smoke”; nenhum por defeito de produto.** Cada vermelho foi seguido até o fim do roteiro, porque vencido o primeiro obstáculo aparecia outro.
+- **Causa comum (11):** o app abre no Studio, sem conversa montada. Corrigido na página de prévia: `?chat=<bot>` é o lugar que a aba lembra (`preview-place.ts`, `onChat`). `ui launch` abre assim.
+- **Lista de bots recolhida:** “New or share”, a busca e a medida da dobra pedem a lista aberta (`OPEN_BOT_LIST`, em `ui-nav.ts`).
+- **Ao lado do mapa:** há outro botão “Activity”, e o do modelo leva o nome completo. O limite do painel do bot é 1026 px, não 970: a coluna de ícones entrou na conta, e `sidebar-fold.test.ts` já o prende.
+- **De outras mudanças:** a cópia de bot é um pedido só (87); criar bot também (2026-12-28-04); o texto do computador próprio foi reescrito (2026-12-27-24).
+- **Primeira abertura:** o Vite frio levava mais que os 25 s que o agent-browser espera. A prévia agora só abre com a página compilada.
+- **Por que ninguém viu:** 15 dos 16 não aparecem neste ledger; `trust-controls` foi editado na S15 sem registro de rodada. Sem o navegador na worktree o arquivo pula e sai verde, e `model-switch`, `cline` e `mobile-code-blocks` pulam até com ele, sem `DMZ_UI_E2E=1`.
+- **Os outros roteiros que usam a mesma prévia:** 21 rodados, porque o ajudante mudou. Três quebraram com a mudança e foram corrigidos: `team-canvas` e `team-map-everyone` abrem no Studio (`ui launch --studio`), e a gaveta do `team-lifecycle` compila a tela de verdade antes de abrir (`compiles`).
+- **Só nesta VM:** como root, o Chrome não sobe sem `--no-sandbox`: `studio-ui` e `new-group-chat` falham e `app-frame-shell` pula 23 testes. Rodados com `DMZ_CDP_CHROME` num atalho que passa a opção e `DMZ_BROWSER_SANDBOX=0`.
