@@ -124,7 +124,7 @@ O Codex entra em `leavesOut` com `files` se 1, 2, 4 e 5 passarem, e com `web` se
 
 ### T5 — Cópia, `neverWiderThan`, auditoria e recorte
 
-- **Arquivos:** `server/{never-wider,bot-copy,admin-activity,bot-visibility,bot-safety-digest}.ts` e testes. Espera o piso do gerente (2026-12-28-04) na `main`, que toca os mesmos.
+- **Arquivos:** `server/{never-wider,bot-copy,admin-activity,bot-visibility,bot-safety-digest}.ts` e testes. **Feito em 2026-12-28**, parte na T3; a prova da auditoria pela rota passa à T7, que cria a rota.
 - **Teste vermelho:** a interseção nunca traz id que falte ao criador; criador sem o campo dá lista vazia; cópia leva a lista, e `computer` só com `bots.trust`; auditoria diz cada id e quem fez, e a quem não edita só o nome do campo; o campo não chega a quem não configura; o piso não o inclui.
 
 ### T6 — Capacidade vale no turno seguinte

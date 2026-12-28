@@ -153,3 +153,11 @@ O que se liga ou desliga **no bot** vale no turno seguinte de cada conversa. O q
 ## T4, primeira parte — quem diz se há navegador (2026-12-28)
 
 `hasBrowser(bot)` é a resposta única, e até a virada dá a mesma de hoje. A catraca procura a comparação direta em `server/` e lista sete arquivos com o motivo; `server/index.ts` sai dela no commit próprio, que espera a janela do Chefe. Ruling: só `hasBrowser` agora, porque função sem uso seria código morto. Custo se errado: o commit de `index.ts` fica um pouco maior.
+
+## T5 — Cópia, piso, auditoria e recorte (2026-12-28)
+
+A maior parte entrou com a T3, porque os tipos obrigaram. Aqui: a cópia tira `computer` de quem não tem `bots.trust` e diz que tirou, e o piso de quem gerencia não inclui o campo, porque nascer sem não é limite posto por alguém.
+
+- **Provado pelas rotas**, com a lista posta no disco: cópia por quem pode e por quem não pode, e a lista só na resposta de quem edita o bot.
+- **Cópia feita por um bot não leva conexões.** Esse caminho leva só instruções, função e modelo; o que um bot pode dar é da T13.
+- **Fica para a T7:** a linha de auditoria pela rota, porque nenhuma rota grava o campo ainda. A linha em si e quem vê os valores têm teste.
