@@ -36,7 +36,7 @@ function fixture() {
   };
   let notices = open();
   return {
-    get notices() { return notices; }, items, waiting, told, broken, log,
+    get notices() { return notices; }, db: store.db, items, waiting, told, broken, log,
     put(many: number, prefix: string, channel = "c") { for (let one = 0; one < many; one += 1) { waiting.set(`${prefix}${one}`, channel); notices.pending(`${prefix}${one}`); } },
     restart() { notices.close(); notices = open(); notices.start(); },
   };
@@ -76,7 +76,7 @@ describe("a group nobody decided on", () => {
   it("is not told any more once someone decided", () => {
     const { items, put, waiting } = fixture();
     put(2, "g"); waiting.clear();
-    vi.advanceTimersByTime(2 * DAY);
+    vi.advanceTimersByTime(DAY + HOUR);
     expect(items).toHaveLength(1);
     put(1, "h");
     expect(items, "and the next is told at once").toHaveLength(2);
@@ -86,6 +86,15 @@ describe("a group nobody decided on", () => {
     const { items, put } = fixture();
     put(1, "g"); put(1, "h", "other");
     expect(items).toHaveLength(2);
+  });
+
+  it("is told once when the server stopped right after telling it", () => {
+    const { items, put, restart, db } = fixture();
+    put(1, "g");
+    db.prepare("UPDATE group_notices SET at = 0, owed = 1").run();
+    vi.advanceTimersByTime(HOUR);
+    restart();
+    expect(items).toHaveLength(1);
   });
 
   it("waits for someone to tell", () => {
