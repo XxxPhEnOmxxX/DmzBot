@@ -12193,6 +12193,8 @@
   "studio.card.people.everyoneTo": "Everyone goes from “{from}” to “{to}” in {bot}. Each person's conversations stay theirs.",
   "studio.card.people.read": "Only who manages bots changes this.",
   "studio.card.people.unlisted": "Someone no longer listed",
+  "studio.card.unit": "Group",
+  "studio.card.unit.below": "Also for its subgroups",
   "studio.card.unit.other": "Another group",
   "studio.card.unit.change": "Change its group?",
   "studio.card.operators.to": "{name} will see and guide all of {bot}'s work, including other people's chats with it.",

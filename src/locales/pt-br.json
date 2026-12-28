@@ -12193,6 +12193,8 @@
   "studio.card.people.everyoneTo": "Todos passam de “{from}” para “{to}” em {bot}. As conversas de cada pessoa continuam sendo só dela.",
   "studio.card.people.read": "Só quem gerencia bots muda isto.",
   "studio.card.people.unlisted": "Alguém que não está mais na lista",
+  "studio.card.unit": "Setor",
+  "studio.card.unit.below": "Valer também nos subsetores",
   "studio.card.unit.other": "Outro setor",
   "studio.card.unit.change": "Mudar o setor?",
   "studio.card.operators.to": "{name} vai ver e orientar todo o trabalho de {bot}, inclusive as conversas de outras pessoas com o bot.",

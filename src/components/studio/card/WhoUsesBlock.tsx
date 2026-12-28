@@ -102,21 +102,21 @@ function ReadPeople({ bot }: { bot: Bot }) {
 function UnitRow({ view, hold }: { view: StudioView; hold: () => () => void }) {
   const { bot, node, who } = useCard(), org = useOrgView(who.manages), everyBot = useCan("bots.manage") === true;
   const { asking, notice, move, apply, cancel, undo, dismiss } = useStudioChanges({ hold });
-  const own = org?.movable?.find(({ id }) => id === bot.id), label = t("org.bots.group"), unitId = bot.unitId ?? "";
-  const nameOf = (id: string) => (id ? org?.units.find((one) => one.id === id)?.name ?? view.nodes.find((one) => one.id === nodeId("unit", id))?.name ?? t("studio.card.unit.other") : t("org.bots.noGroup"));
+  const own = org?.movable?.find(({ id }) => id === bot.id), label = t("studio.card.unit"), unitId = bot.unitId ?? "";
+  const nameOf = (id: string) => (id ? org?.units.find((one) => one.id === id)?.name ?? view.nodes.find((one) => one.id === nodeId("unit", id))?.name ?? t("studio.card.unit.other") : t("studio.noUnit"));
   const choices = org?.units.filter(({ manages }) => manages) ?? [];
   if (!who.manages || !own || !choices.length) return <CardRow id="unit" label={label} value={nameOf(unitId)} />;
   const ask = (to: string, subgroups?: boolean) => move({ op: "move_bot", bot: bot.id, group: to || NONE, ...(subgroups !== undefined && { subgroups }) }, { node, unit: to ? nodeId("unit", to) : null });
   const below = org!.units.some(({ parentId }) => parentId === unitId && unitId !== ""), subgroups = own.subgroups === true;
   return <CardRow id="unit" label={label}>
     <Select variant="field" size="md" className="mt-1 w-full" aria-label={label} value={unitId} disabled={asking?.sending} onChange={(event) => ask(event.target.value)}>
-      {(everyBot || !unitId) && <option value="">{t("org.bots.noGroup")}</option>}
+      {(everyBot || !unitId) && <option value="">{t("studio.noUnit")}</option>}
       {unitId && !choices.some(({ id }) => id === unitId) && <option value={unitId} disabled>{nameOf(unitId)}</option>}
       {choices.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
     </Select>
     {below && <div className="mt-2 flex items-center justify-between gap-3 text-[13px] leading-[18px]">
-      <span>{t("org.bots.subgroups")}</span>
-      <Switch checked={subgroups} aria-label={t("org.bots.subgroups")} aria-disabled={asking?.sending || undefined} onClick={() => ask(unitId, !subgroups)} />
+      <span>{t("studio.card.unit.below")}</span>
+      <Switch checked={subgroups} aria-label={t("studio.card.unit.below")} aria-disabled={asking?.sending || undefined} onClick={() => ask(unitId, !subgroups)} />
     </div>}
     {asking ? <InlinePreview title={t("studio.card.unit.change")} preview={asking.preview} error={asking.error} sending={asking.sending} onApply={apply} onCancel={cancel} />
       : notice && <FieldNotice key={notice.key} text={notice.text} failed={notice.failed || notice.stays} sending={notice.sending} onUndo={notice.change === undefined ? undefined : undo} onDone={dismiss} />}
