@@ -3,7 +3,9 @@
 import { randomUUID } from "node:crypto";
 
 import type { LineOrigin, LineOutcome } from "../../shared/work-lines.ts";
+import type { OperatorKey } from "../../shared/bot-operators.ts";
 import { openWorkLinesDb } from "./db.ts";
+import { type KeptLineEvent, type LineEvent, openLineEvents } from "./operation.ts";
 import type { SessionState, StateWords } from "./session-state.ts";
 
 export type { LineOrigin } from "../../shared/work-lines.ts";
@@ -38,6 +40,7 @@ const FROM_OUTSIDE: ReadonlySet<LineOrigin> = new Set(["item", "contact", "group
 
 export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () => number } = {}) {
   const { db, transaction } = openWorkLinesDb(dataDir);
+  const events = openLineEvents(db, now);
   const LINE = "id, bot, origin, source, ref, label, created_at AS createdAt";
   const rows = {
     keyed: db.prepare(`SELECT ${LINE} FROM lines WHERE bot = ? AND origin = ? AND source = ? AND ref = ?`),
@@ -92,6 +95,7 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
       if (has) return has;
       const line = find(key);
       rows.open.run(thread, line.id, from ?? null, now());
+      events.record({ line: line.id, kind: "opened", thread });
       return line;
     }),
     line: (id: string): Line | null => lineOf(rows.one.get(id)),
@@ -118,12 +122,21 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
         if (has) throw new Error("This conversation is already a session of another line.");
         if (!rows.one.get(line)) throw new Error("There is no such line of work.");
         rows.open.run(thread, line, from ?? null, now());
+        events.record({ line, kind: "opened", thread });
       });
     },
-    /** `to`: the line that goes on, when it is handed over. The first outcome of a session stays. */
-    endSession(thread: string, outcome: Outcome, to?: string): void {
+    /** `to`: the line that goes on, when it is handed over. `by`: who ended it, when someone did. The first outcome of a session stays. */
+    endSession(thread: string, outcome: Outcome, to?: string, by?: OperatorKey): void {
       if ((outcome === "handed-over") !== (to !== undefined)) throw new Error("Only a session that is handed over has a destination line, and it always has one.");
-      transaction(() => { if (rows.end.run(now(), outcome, to ?? null, thread).changes) rows.closeState.run(outcome === "handed-over" ? "done" : outcome, now(), thread); });
+      transaction(() => {
+        if (!rows.end.run(now(), outcome, to ?? null, thread).changes) {
+          // Stopping its turn may have ended it just before, with nobody's name.
+          if (by !== undefined) events.doneBy(thread, outcome, by);
+          return;
+        }
+        rows.closeState.run(outcome === "handed-over" ? "done" : outcome, now(), thread);
+        events.record({ line: lineOfThread(thread)!.id, kind: outcome, thread, ...(to === undefined ? {} : { to }), ...(by === undefined ? {} : { actor: by }) });
+      });
     },
     /** Null before its first turn, and in a conversation of no line. */
     stateOf(thread: string): SessionState | null {
@@ -132,7 +145,9 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
     },
     /** Where an open session stands. `stale` left out: as it was. */
     stateFacts(thread: string, { status, blocked, stale }: Pick<SessionState, "status" | "blocked"> & { stale?: boolean }): void {
-      rows.facts.run(thread, status, blocked, stale === undefined ? null : Number(stale), now());
+      const before = rows.state.get(thread) as { status: SessionState["status"] } | undefined;
+      const { changes } = rows.facts.run(thread, status, blocked, stale === undefined ? null : Number(stale), now());
+      if (changes && status === "working" && before?.status !== "working") events.record({ line: lineOfThread(thread)!.id, kind: "working", thread });
     },
     /** Its words, up to date again; also of a session that ended meanwhile. */
     stateWords(thread: string, { goal, done, pending }: StateWords): void { rows.words.run(JSON.stringify({ goal, done, pending }), now(), thread); },
@@ -149,6 +164,10 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
     forgetEmpty(line: string): void { rows.drop.run(line); },
     /** A deleted bot, once its conversations were forgotten. */
     forgetBot(bot: string): void { rows.dropBot.run(bot); },
+    /** For what someone does to a line, which nothing else here tells of. */
+    recordLine: (event: LineEvent): void => events.record(event),
+    /** What happened to this bot's lines, oldest first, for as long as it is kept. */
+    eventsOf: (bot: string): KeptLineEvent[] => events.ofBot(bot),
     close(): void { if (db.isOpen) db.close(); },
   };
 }

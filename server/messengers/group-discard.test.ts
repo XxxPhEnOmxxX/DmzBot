@@ -30,7 +30,7 @@ async function fixture(standing?: () => Standing | null) {
   const channel = { id: "c", kind: "simulated", settings: {}, on: true };
   const supervisor = createSupervisor({
     store, channels: { channel: () => channel, channels: () => [channel], mayManage: () => true }, driverOf: () => driver,
-    receive: async (id, message: Incoming, how) => { await intake.receive(id, message, how); handed(message.id); }, out: () => {}, over: () => {},
+    receive: async (id, message: Incoming, how) => { await intake.receive(id, message, how); handed(message.id); }, mayResend: () => false, out: () => {}, over: () => {},
   });
   ends.push(async () => { intake.close(); await supervisor.stop(); store.close(); rmSync(dir, { recursive: true, force: true }); });
   supervisor.start();

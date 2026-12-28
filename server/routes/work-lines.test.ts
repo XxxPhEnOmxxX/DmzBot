@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import type { RequestAuth } from "../request-auth.ts";
 import type { ActResult } from "../work-lines/actions.ts";
 import type { LineOrigin } from "../work-lines/lines.ts";
+import { createLineOperation } from "../work-lines/operation.ts";
 import { testLines } from "../work-lines/testing/test-lines.ts";
 import { callRoute } from "./call-route.ts";
 import { createWorkLinesRoutes } from "./work-lines.ts";
@@ -29,7 +30,11 @@ function world() {
   ];
   open("t-op", "person", "op");
   open("t-hall", "room", "op");
+  registry.recordLine({ line: ids.item, kind: "paused", actor: "person:op" });
+  registry.recordLine({ line: ids.item, kind: "resumed", actor: "bot:helper" });
+  const operation = createLineOperation({ registry: () => registry, linesOf: (bot) => registry.linesOf(bot), sessionsOf: (line) => registry.sessionsOf(line.id), usage: () => [] });
   const route = createWorkLinesRoutes({
+    operation, operates: (person) => person === "op", manages: (auth) => auth.kind === "session" && auth.session.id === "max", nameOfActor: (who) => (who === "person:op" ? "Olga" : "Helper"),
     on: () => !off,
     registry: () => (broken ? null : registry), bot: (id) => id === "orders", sees: (auth) => auth.kind === "session" && auth.session.id !== "bo", person: (auth) => (auth.kind === "session" ? auth.session.id : null),
     linesOf: (bot) => registry.linesOf(bot), sessionsOf: (line) => registry.sessionsOf(line.id), stateOf: (_line, thread) => { const state = registry.stateOf(thread); return queued.has(thread) ? { ...state!, status: "queued" as const, at: 1 } : state; },
@@ -128,4 +133,32 @@ it("says a line has work that waits its turn, before a session of it that only w
   registry.stateFacts("t-item-3", { status: "waiting", blocked: null });
   queued.add("t-item-3");
   expect((await get(as("op"), `/${ids.item}`)).body.line).toMatchObject({ status: "queued", blocked: "question" });
+});
+
+it("tells the operation of the bot to its operators, and to who manages it with no name of anyone", async () => {
+  const { get, ids, breakIt, turn } = world();
+  const whole = (await get(as("op"), "/counts?since=0")).body as any;
+  expect(whole.counts.total).toMatchObject({ sessions: 6, open: 5, done: 1 });
+  expect(whole.events.slice(0, 2)).toMatchObject([{ line: ids.item, kind: "resumed", by: { kind: "bot", name: "Helper" } }, { line: ids.item, kind: "paused", by: { kind: "person", name: "Olga" } }]);
+  expect(whole.events.find(({ line }: any) => line === ids.ana)).toMatchObject({ origin: "person", name: "Ana" });
+  const managed = (await get(as("max"), "/counts?since=0")).body as any;
+  expect({ ...managed.counts, since: 0 }).toEqual({ ...whole.counts, since: 0 });
+  expect(managed.events).toHaveLength(whole.events.length);
+  expect(managed.events[1]).toMatchObject({ line: ids.item, origin: "item", kind: "paused", by: { kind: "person", name: null }, name: null });
+  expect(JSON.stringify(managed)).not.toMatch(/Olga|Ana|Helper|person:|bot:|p_ana|t-/);
+  expect([(await get(as("ana"), "/counts")).status, (await get(as("cy"), "/counts")).status, (await get(as("op", true), "/counts")).status, (await get(TURN, "/counts")).status, (await get(as("max"), "/counts", "gone")).status]).toEqual([404, 404, 404, 404, 404]);
+  expect((await get(as("max"))).body, "managing opens no line").toMatchObject({ total: 0 });
+  breakIt();
+  expect((await get(as("op"), "/counts")).status).toBe(503);
+  turn(false);
+  expect((await get(as("op"), "/counts")).status).toBe(404);
+});
+
+it("takes the time to count from, and a page of what came before", async () => {
+  const { get } = world();
+  expect((await get(as("op"), `/counts?since=${Date.now() + 1_000}`)).body).toMatchObject({ counts: { total: { done: 0 } }, events: [], earlier: null });
+  const first = (await get(as("op"), "/counts?since=0&limit=2")).body as any, next = (await get(as("op"), `/counts?since=0&limit=2&before=${first.earlier}`)).body as any;
+  expect([first.events.length, next.events.length]).toEqual([2, 2]);
+  expect(next.events[0].id).toBeLessThan(first.events[1].id);
+  for (const since of ["soon", "-1", "1.5"]) expect(await get(as("op"), `/counts?since=${since}`), since).toMatchObject({ status: 400, body: { errorKey: "serverError.lines.badWindow" } });
 });

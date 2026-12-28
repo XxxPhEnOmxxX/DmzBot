@@ -40,6 +40,7 @@ export const AREA_CHECKS = {
 /** Tests outside src/ and scripts/ that load a renderer file (beyond SRC_OUTSIDE_RENDERER) or read one by its
  * path; with them in "web-tests", a renderer change runs every test that can see it. */
 export const RENDERER_TESTS_ELSEWHERE = [
+  "server/identity/team-backup-config.e2e.test.ts",
   "server/app-settings/places.test.ts",
   "server/identity/shared-bot-always-allow.e2e.test.ts",
   "server/app-settings/server-network.e2e.test.ts",
@@ -222,6 +223,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/work-lines-actions.e2e.test.ts",
   "server/work-lines-front.e2e.test.ts",
   "server/mandate-yes-once.e2e.test.ts",
+  "server/demands-board.e2e.test.ts",
   "server/demands-restart.e2e.test.ts",
 ];
 

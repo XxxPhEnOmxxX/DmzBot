@@ -26,7 +26,7 @@ function world() {
   const places = createLinePlaces({ lines, store: store as never, audienceOf, isPerson: () => true });
   registry.startSession({ bot: "b", origin: "item" as LineOrigin, source: "", ref: null }, "t-item");
   registry.stateFacts("t-item", { status: "working", blocked: null });
-  const front = createLineFront({
+  const front = createLineFront({ usage: () => [],
     on: () => on, lines, places, store: store as never,
     operators: { isOperator: (_bot: string, who: OperatorKey) => operators.has(who), recordUse: () => {} },
     people: { byKey: () => ({ state: "active" }) } as never, audienceOf, visibleFor: () => ({ seesAudience: () => true, level: () => "chat" }) as never, sees: () => true,

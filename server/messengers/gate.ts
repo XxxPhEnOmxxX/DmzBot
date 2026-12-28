@@ -49,6 +49,19 @@ export function createGate({ store: { db }, messengers, service, personOf }: Gat
       return place && typeof place.ref === "string" ? personOf(service(String(place.channel)).space, place.ref) : null;
     },
 
+    /** Whether what a connection sent as `id` may go again to who could not read it. Once it is settled its row no longer
+     * says what it answered, so to who asked for no more goes only what left after they did, which was an answer. */
+    mayResend(channel: string, id: string): boolean {
+      const [, row] = /^(.+)-\d+$/.exec(id) ?? [];
+      const went = row === undefined ? undefined : db.prepare("SELECT o.person, o.created_at AS at, k.ref FROM outbox o JOIN conversations v ON v.id = o.conversation LEFT JOIN contacts k ON k.id = v.contact WHERE o.id = ? AND v.channel = ?").get(row, channel);
+      if (!went) return false;
+      const ref = went.ref as string | null;
+      if (went.person !== null && (ref === null || personOf(service(channel).space, ref) !== went.person)) return false;
+      if (ref === null) return true;
+      const stopped = stoppedAt(channel, ref);
+      return !barred(channel, ref) && (stopped === null || Number(went.at) >= stopped);
+    },
+
     mayLeave(leaving: Leaving): Leave {
       const { conversation, purpose, bot, person } = leaving;
       const place = placeOf(conversation), channel = place ? messengers.channel(String(place.channel)) : null;

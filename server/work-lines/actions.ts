@@ -2,9 +2,10 @@
 // a line hold.ts's. An operator's act is on record before it happens; one that would change nothing is not, and does not.
 import type { Asker, LineAction, Reach } from "./access.ts";
 import type { LineHolds } from "./hold.ts";
+import { botOperator, personOperator, type OperatorKey } from "../../shared/bot-operators.ts";
 import type { Line } from "./lines.ts";
 
-export type LineAct = Exclude<LineAction, "read">;
+export type LineAct = Exclude<LineAction, "read" | "demand">;
 /** `missing`: no such line for them. `here`: from a conversation of the line itself, which the pause would leave with nobody to ask to go on. `taken`: `by` another operator has it. `room`: its people do this in the room. */
 export type ActResult = { ok: true; changed: boolean } | { ok: false; why: "missing" | "no-words" | "no-session" | "room" | "here" } | { ok: false; why: "taken"; by: string };
 
@@ -24,7 +25,7 @@ export interface LineActionsDeps {
   /** Ends the running turn, as a person's Stop does. */
   stop(botId: string, threadId: string, person?: string): Promise<void>;
   /** Ends a session of work, so what comes next opens another. */
-  end(threadId: string, person?: string): void;
+  end(threadId: string, person: string | undefined, by: OperatorKey): void;
   holdRoom(line: Line, held: boolean): void;
   guide(words: Guidance): Promise<void> | void;
   /** The bot may start turns in it again: what waited goes on. */
@@ -34,6 +35,9 @@ export interface LineActionsDeps {
   /** For the record of what happens in each line. */
   acted?(line: Line, action: LineAct, who: Asker, thread: string | null): void;
 }
+
+/** Whose act it is: with nobody known behind the turn, the bot's own. */
+export const doneBy = ({ person, bot }: Asker, own: string): OperatorKey => (bot !== undefined ? botOperator(bot) : person !== undefined ? personOperator(person) : botOperator(own));
 
 export function createLineActions(deps: LineActionsDeps) {
   const { holds } = deps, DONE: ActResult = { ok: true, changed: true }, SAME: ActResult = { ok: true, changed: false }, MISSING: ActResult = { ok: false, why: "missing" };
@@ -71,7 +75,7 @@ export function createLineActions(deps: LineActionsDeps) {
         if (!reached()) return MISSING;
         for (const thread of threads) {
           if (deps.working(bot, thread)) await deps.stop(bot, thread, who.person);
-          if (!stays(line)) deps.end(thread, who.person);
+          if (!stays(line)) deps.end(thread, who.person, doneBy(who, bot));
         }
         return done(threads.at(-1));
       }
