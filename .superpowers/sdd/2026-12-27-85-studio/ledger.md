@@ -160,3 +160,9 @@
 - Ruling: o aviso de “sem coordenador” não acontece com as permissões de hoje. Quem pode devolver o bot ao setor (`bots.manage`, ou responsável pelos dois setores) sempre pode escolher o coordenador dele (`managesUnitAs`). O caminho fica como proteção, provado em unidade, sem e2e. Custo se errado: um texto que ninguém vê.
 - A tela do Studio que mostra o desfazer é da 86: ela lê `notice` da resposta. O cartão do bot mostra `undoneNote` no lugar de “Desfeito”.
 - Mudanças feitas antes desta correção não guardam a coordenação: desfazê-las devolve só o bot, como antes.
+
+## F13 — fechamento, parte dos documentos (2026-12-28)
+
+- Charters de Servidor e conversas e de Identidade e acesso com o que a mudança deixou valendo. `server/studio/` entrou nas unidades do primeiro.
+- Critérios da spec e a prova de cada um: 1 e 2, `server/identity/studio-parity.e2e.test.ts`; 3, `server/identity/studio-operations.e2e.test.ts`; 4, `shared/studio.test.ts` e `server/studio/channels.test.ts` (o nó de canal entrou pela 84 sem mudar o formato).
+- **Falta, à espera da VM livre:** a medição com 30, 300 e 1.200 nós (`server/studio/view.scale.test.ts`), a rodada da skill `verify-dmz`, o relatório e os e2e de grupos do fim do plano. O alvo de 300 ms e 1 MB segue sem medida.

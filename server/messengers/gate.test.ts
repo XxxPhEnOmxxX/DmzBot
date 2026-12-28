@@ -25,11 +25,11 @@ function fixture({ kind = "direct", permissions = ["reply-direct"] as MessengerP
     store, service: () => ({ space: "one", can }), personOf: (space, ref) => space === "one" && ref === REF ? now.person : null,
     messengers: { channel: () => ({ id: "c", on: now.on } as MessengerChannel), linkFor: (_channel, bot) => now.linked && bot === "orders" ? now.link : null },
   });
-  const may = (purpose: Purpose, more: { bot?: string; person?: string } = { bot: "orders", person: "lia" }) => {
+  const may = (purpose: Purpose, more: { bot?: string; person?: string; answering?: number | null } = { bot: "orders", person: "lia" }) => {
     const leave = gate.mayLeave({ conversation: "v", purpose, ...more });
     return leave.ok ? "yes" : leave.why;
   };
-  return { ...gate, now, may, store, set: (what: string) => store.db.exec(`UPDATE conversations SET ${what}`), block: (why: string) => store.db.prepare("INSERT INTO blocks (channel, ref, why, at) VALUES ('c', ?, ?, 1)").run(REF, why) };
+  return { ...gate, now, may, store, set: (what: string) => store.db.exec(`UPDATE conversations SET ${what}`), block: (why: string, at = 1) => store.db.prepare("INSERT INTO blocks (channel, ref, why, at) VALUES ('c', ?, ?, ?)").run(REF, why, at) };
 }
 
 describe("what may leave", () => {
@@ -72,13 +72,32 @@ describe("what may leave", () => {
     expect(box.may("reply", { bot: "orders" })).toBe("no-permission");
   });
 
-  it("is what answers, to who asked not to be written to; and nothing, to who an administrator blocked", () => {
+  describe("to who asked not to be written to", () => {
+    const EVERY = ["reply", "question", "notice", "notify-user", "to-contact"] as const;
+    const asked = (more: object, who: { person?: string } = { person: "lia" }) => {
+      const box = fixture({ permissions: ["reply-direct", "start-user", "write-contact"] });
+      if (who.person === undefined) box.now.person = null;
+      box.block("asked", 100);
+      return EVERY.map((one) => box.may(one, { bot: "orders", ...who, ...more }));
+    };
+
+    it.each([["a user", { person: "lia" }], ["a contact", {}]])("is only what answers what they wrote after it, for %s", (_who, who) => {
+      expect(asked({ answering: 101 }, who)).toEqual(["yes", "yes", "yes", "blocked", "blocked"]);
+      for (const answering of [99, 100, null, undefined]) expect(asked({ answering }, who), String(answering)).toEqual(EVERY.map(() => "blocked"));
+    });
+
+    it("is also the server's own word on the very message that asked, and on none before it", () => {
+      const box = fixture();
+      box.block("asked", 100);
+      expect([99, 100, 101, null].map((answering) => box.may("notice", { answering }))).toEqual(["blocked", "yes", "yes", "blocked"]);
+    });
+  });
+
+  it("is nothing to who an administrator blocked, whatever they write", () => {
     const box = fixture({ permissions: ["reply-direct", "start-user", "write-contact"] });
-    box.block("asked");
-    expect(["reply", "question", "notice", "notify-user", "to-contact"].map((one) => box.may(one as Purpose))).toEqual(["yes", "yes", "yes", "blocked", "blocked"]);
     box.block("admin");
-    expect(box.may("reply")).toBe("blocked");
-    expect(box.may("notice", {})).toBe("blocked");
+    expect(box.may("reply", { bot: "orders", person: "lia", answering: 5 })).toBe("blocked");
+    expect(box.may("notice", { answering: 5 })).toBe("blocked");
   });
 
   it("starts a conversation nobody has, and answers in none", () => {

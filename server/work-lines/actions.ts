@@ -5,7 +5,7 @@ import type { LineHolds } from "./hold.ts";
 import { botOperator, personOperator, type OperatorKey } from "../../shared/bot-operators.ts";
 import type { Line } from "./lines.ts";
 
-export type LineAct = Exclude<LineAction, "read">;
+export type LineAct = Exclude<LineAction, "read" | "demand">;
 /** `missing`: no such line for them. `here`: from a conversation of the line itself, which the pause would leave with nobody to ask to go on. `taken`: `by` another operator has it. `room`: its people do this in the room. */
 export type ActResult = { ok: true; changed: boolean } | { ok: false; why: "missing" | "no-words" | "no-session" | "room" | "here" } | { ok: false; why: "taken"; by: string };
 

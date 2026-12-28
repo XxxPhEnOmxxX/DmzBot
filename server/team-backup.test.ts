@@ -141,12 +141,45 @@ describe("additive portable team backups", () => {
     const backup = createTeamBackup(store, routines.listRoutines(), "Selected tools");
     expect(backup.bots.find((bot) => bot.key === chief.id)).toHaveProperty("toolScope", scope);
     const restored = importTeamBackup(store, routines, backup, selection());
-    expect(restored.bots.find((bot) => bot.name === "Mira 2")).toMatchObject({ toolScope: scope, computer: "off", composio: false, connectorTools: {} });
+    expect(restored.bots.find((bot) => bot.name === "Mira 2")).toMatchObject({ toolScope: scope, computer: "off", composio: false, connectorTools: {}, mcpServers: [] });
     expect(approvalModeFor(restored.bots.find((bot) => bot.name === "Mira 2")!)).toBe("full");
     expect(restored.bots.find((bot) => bot.name === "Scout 2")).toHaveProperty("toolScope", { allow: [] });
     const invalid = structuredClone(backup) as unknown as { bots: Array<{ toolScope: unknown }> };
     invalid.bots[0].toolScope = { allow: null };
     expect(() => parseTeamBackup(invalid)).toThrow();
+  });
+
+  it("carries every limit of a bot, and a bot it says nothing of comes back asking", () => {
+    const { store, routines, chief, scout } = fixture();
+    const limits = { approvalMode: "auto", outbound: { policy: "ask" }, phoneApps: { calendar: "read" }, networkAllow: ["example.com"], browserProfile: "guest", memoryUpkeep: false, memoryLearnAboutMe: false, voiceNotes: false, xResearch: false } as const;
+    store.patchBot(chief.id, { ...structuredClone(limits), networkAllow: [...limits.networkAllow], autoApprove: true, alwaysAllow: ["Bash"], teamFilesEdit: true, cwd: "/srv" });
+    store.patchBot(scout.id, { approvalMode: "edits" });
+    const backup = JSON.parse(JSON.stringify(createTeamBackup(store, routines.listRoutines(), "Limits of a bot")));
+    const copies = importTeamBackup(store, routines, backup, selection()).bots, mira = copies.find((bot) => bot.name === "Mira 2")!;
+    expect(mira).toMatchObject({ ...limits, autoApprove: true });
+    for (const given of ["alwaysAllow", "teamFilesEdit", "cwd"]) expect(mira[given as keyof typeof mira], given).toBeFalsy();
+    // Only some engines accept edits alone, and which one runs the copy is not known.
+    expect(approvalModeFor(copies.find((bot) => bot.name === "Scout 2")!)).toBe("ask");
+
+    for (const bot of backup.bots) delete bot.approvalMode;
+    for (const bot of importTeamBackup(store, routines, backup, selection()).bots) expect(approvalModeFor(bot), bot.name).toBe("ask");
+    backup.bots[0].networkAllow = ["not a place"];
+    expect(() => importTeamBackup(store, routines, backup, selection())).toThrow(/network destination that cannot be read/);
+  });
+
+  it("keeps a conversation that asks more than its bot, and not one that asks less", () => {
+    const { store, routines, chief } = fixture();
+    const { threadId } = store.createTask(chief.id, "Careful")!;
+    store.patchTask(chief.id, threadId, { approvalMode: "ask", autoApprove: false });
+    const file = () => createTeamBackup(store, routines.listRoutines(), "Levels");
+    const inFile = () => file().bots.find((bot) => bot.key === chief.id)!.tasks.find((task) => task.title === "Careful")!.approvalMode;
+    expect(inFile()).toBe("ask");
+    const copy = importTeamBackup(store, routines, file(), selection()).bots.find((bot) => bot.name === "Mira 2")!;
+    expect(approvalModeFor(copy)).toBe("full");
+    expect(copy.tasks!.find((task) => task.title === "Careful")!.approvalMode).toBe("ask");
+    store.patchBot(chief.id, { approvalMode: "ask" });
+    store.patchTask(chief.id, threadId, { approvalMode: "full" });
+    expect(inFile()).toBeUndefined();
   });
 
   it("carries what each bot goes without, its profile's part included, and leaves the profile here", () => {
@@ -531,11 +564,12 @@ describe("additive portable team backups", () => {
     expect(readFileSync(join(DATA_DIR, "groups.json"), "utf8")).toBe(groupsBefore);
   });
 
-  it("accepts legacy backups without soul and enforces its UTF-8 byte cap", () => {
+  it("refuses a bot that came without its settings, before making anything, and enforces the instructions' UTF-8 byte cap", () => {
     const { store, routines } = fixture();
-    const backup = createTeamBackup(store, routines.listRoutines(), "Legacy team");
-    for (const bot of backup.bots) delete bot.soul;
-    expect(importTeamBackup(store, routines, backup, selection()).bots.every((bot) => bot.soul === "")).toBe(true);
+    const backup = createTeamBackup(store, routines.listRoutines(), "Instructions");
+    const before = store.bots.length, { soul: _soul, ...cut } = backup.bots.at(-1)!;
+    expect(() => importTeamBackup(store, routines, { ...backup, bots: [...backup.bots.slice(0, -1), cut] }, selection())).toThrow(/came without its settings.*Export it again/);
+    expect(store.bots).toHaveLength(before);
     backup.bots[0].soul = "🐭".repeat(6_000);
     expect(parseTeamBackup(backup).bots[0].soul).toBe(backup.bots[0].soul);
     backup.bots[0].soul += "!";
@@ -553,7 +587,7 @@ describe("additive portable team backups", () => {
     expect(imported.threadId).not.toBe(chief.threadId);
     expect(imported.approvalMode).toBeUndefined();
     expect(approvalModeFor(imported)).toBe("full");
-    expect(JSON.stringify(parseTeamBackup(backup))).not.toMatch(/live-approval|secret-session|\/etc\/passwd|approvalMode/);
+    expect(JSON.stringify(parseTeamBackup(backup))).not.toMatch(/live-approval|secret-session|\/etc\/passwd|autoApprove/);
   });
 
   it("refuses a backup whose routine names the retired runner, and creates nothing", () => {
