@@ -389,3 +389,13 @@ Com isso, as 16 linhas da matriz estão cobertas pelo Studio, com a linha 13 vis
 - **Quadros por segundo na mesma carga, arrastar:** 300, 39 → 46; 1.200, 20 → 41. Os alvos (50 e 45) são de máquina livre: **não confirmados aqui**. Abrir ramo com 300, antes do conserto: mediana de 60 a 109 ms, dentro dos 200.
 - **Aparência:** 32 vistas comparadas pixel a pixel, antes e depois (três visões, duas aparências, RTL, chegando por arrasto). Traços no mesmo lugar, com até uns 2 px nas curvas longas, que o Chrome aproximava, e a fase do tracejado igual. Uma mudança para melhor: a área de um setor maior que a tela não some mais quando os cartões dele estão longe.
 - **Erro meu no caminho:** a primeira explicação (só os ramos da árvore) estava errada, e a primeira medição também: o trajeto dependia da velocidade. Refeita com trajeto fixo.
+
+### Rodada final no Chrome (2026-12-28, código em `fbd63f7a04`, main até #923)
+
+Chrome 153 contra dois servidores isolados com motor falso, chave da linha única desligada e ligada. Sem erro na página.
+
+- **Nos dois servidores:** roteiro da paridade; ordem e desfazer; repasse no mesmo setor e entre setores, com e sem ligação ativa, setores abertos e fechados; fila ("Waiting in line", "Queued"); criar, atribuir, soltar e arrastar computador; clique na tela; mover e desfazer de coordenador, com a recusa quando outro já coordena; celular (lista, mapa, chat, girar, gaveta, uma seta só) e a volta de Automações à gaveta, pela seta e pelo voltar do aparelho.
+- **Chave:** "In progress" só aparece ligada; desligada, nenhum pedido da web a `/lines` ou `/operators`, e a rota responde 404.
+- **Só no servidor desligado:** menu "Manage links", arrastar bot com prévia e desfazer, caixa do DmzBot.
+- **Linhas cortadas perto da tela:** num setor de 26 bots, com o repasse do segundo ao último, 204 leituras durante arrasto e zoom, 31 com troca do trecho desenhado: maior salto da fase, 0,57 unidade do mapa (cerca de 1 px); a animação nunca recomeça. A linha continua com os dois nós fora da tela. Zoom todo para fora, para dentro e "See everything" devolvem o desenho.
+- **Limites:** o site em que o bot navega (linha 13) segue visto só com resposta trocada, na rodada anterior; o aviso `notice` do desfazer, só em teste de componente. Sem aparelho real nem leitor de tela.
