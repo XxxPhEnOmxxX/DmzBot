@@ -153,8 +153,8 @@ describe.each([["Full", "full"], ["Auto", "auto"]] as const)("a bot at %s", (pre
       instructions: "Check every result before it ships." }, token);
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     expect(created.body).toMatchObject({ state: "applied", applied: true, name: `${prefix} Checker` });
-    // A bot the Chief creates starts at the default level, Full access, whatever the Chief's own level.
-    expect((await bot(`${prefix} Checker`)).approvalMode).toBe("full");
+    // A bot the Chief creates is never more open than the Chief (2026-12-28-04).
+    expect((await bot(`${prefix} Checker`)).approvalMode).toBe(level);
     const card = await notice(chief.threadId, created.body.requestId);
     expect(card.teamSetupRequest.undo.created).toEqual([created.body.id]);
     await decided(created.body.requestId, level);
