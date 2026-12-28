@@ -15,6 +15,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import type { BotRecord, Store } from "../store.ts";
 import { githubAudience } from "./github-sign-in.ts";
 import { withAllBotsOffer } from "./skills-for-all-bots.ts";
+import { refusalBody, userError } from "../user-errors.ts";
 import { renameSkillUsage, skillUsageFor } from "../skill-usage.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -27,6 +28,10 @@ export interface BotSkillsRouteDeps {
   person?(auth: Parameters<RouteHandler>[0]["auth"]): string | null;
   stagedSkillListing(staged: StagedSkillWrite): Omit<StagedSkillWrite, "files" | "baseSha256" | "baseAppliedStageId">;
 }
+
+/** A library skill as somebody was shown it: which version of its files, and whom it reaches. */
+const seenSchema = z.object({ stamp: z.string().max(200), everyBot: z.boolean(), groups: z.array(z.string().max(64)).max(200), bots: z.array(z.string().max(64)).max(10_000) }).strict();
+const libraryStamp = ({ sha256, filesSha256 }: { sha256: string; filesSha256?: string }): string => `${sha256}:${filesSha256 ?? ""}`;
 
 type ShownSkill = SkillListing & { origin?: string; via?: LibraryGrant };
 
@@ -54,6 +59,18 @@ export function refusedSkills(bot: LibraryBot, library: readonly LibrarySkillLis
 export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
   const { store, cfg, listBotSkills, readBotSkillFile, stagedSkillListing } = deps;
   const personOf = (auth: Parameters<RouteHandler>[0]["auth"]) => deps.person?.(auth) ?? null;
+  /** Whom a library skill reaches by itself, the bots later in a group or on the server included. */
+  const libraryReach = (name: string, everyBot: boolean) => ({
+    everyBot, groups: readGroupSkills(skillsLibraryRoot()).withSkill(name),
+    bots: store.bots.filter((bot) => libraryGrantFor(bot, bot.assignedSkills ?? [])({ name, everyBot }) !== null).map(({ id }) => id),
+  });
+  /** Whether the skill is the one that was seen, and reaches nobody it did not reach then. */
+  const asSeen = (name: string, seen: z.infer<typeof seenSchema>): boolean => {
+    const entry = readSkillLibraryIndex()[name];
+    if (!entry || libraryStamp(entry) !== seen.stamp) return false;
+    const now = libraryReach(name, entry.everyBot === true);
+    return (seen.everyBot || !now.everyBot) && now.groups.every((id) => seen.groups.includes(id)) && now.bots.every((id) => seen.bots.includes(id));
+  };
   return async ({ req, res, url, path, method, json, readBody, auth }) => {
     let m: RegExpMatchArray | null = null;
     // Imports land DISABLED: a person enables one after reading SKILL.md and its scan warnings.
@@ -212,9 +229,9 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
     m = path.match(/^\/api\/skills-library\/([a-z0-9-]+)$/);
     if (m && method === "GET") {
       if (!skillsLibraryEnabled(cfg)) return json(res, 404, { error: "skills library is not enabled" });
-      const text = readLibrarySkillFile(m[1]!);
-      if (text === null) return json(res, 404, { error: "no such skill" });
-      return json(res, 200, { text });
+      const text = readLibrarySkillFile(m[1]!), entry = readSkillLibraryIndex()[m[1]!];
+      if (text === null || !entry) return json(res, 404, { error: "no such skill" });
+      return json(res, 200, { text, stamp: libraryStamp(entry) });
     }
     if (m && method === "PATCH") {
       if (!skillsLibraryEnabled(cfg)) return json(res, 404, { error: "skills library is not enabled" });
@@ -224,12 +241,13 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
         groups: z.array(z.string().min(1).max(64)).max(200).optional(),
         rename: z.string().min(1).max(64).optional(),
         sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+        seen: seenSchema.optional(),
       }).safeParse(await readBody(req));
-      const oneOf = "send exactly one of enabled, everyBot, groups or rename";
+      const oneOf = "send exactly one of enabled, everyBot, groups or rename, and seen only with enabled: true";
       if (!parsed.success) return json(res, 400, { error: oneOf });
       const body = parsed.data;
       const set = [body.enabled !== undefined, body.everyBot !== undefined, body.groups !== undefined, body.rename !== undefined];
-      if (set.filter(Boolean).length !== 1) return json(res, 400, { error: oneOf });
+      if (set.filter(Boolean).length !== 1 || (body.seen && body.enabled !== true)) return json(res, 400, { error: oneOf });
       if (body.groups !== undefined) {
         const given = setLibrarySkillGroups(m[1]!, body.groups);
         if ("absent" in given) return json(res, 404, { error: `no library skill named "${m[1]}"` });
@@ -250,6 +268,9 @@ export function createBotSkillsRoutes(deps: BotSkillsRouteDeps): RouteHandler {
         renameSkillUsage(m[1]!, renamed.name);
         return json(res, 200, { skill: renamed });
       }
+      // Security: checked in the step that writes, with nothing awaited between: it reaches no one, and says nothing, that
+      // whoever says yes to it was not shown.
+      if (body.seen && readSkillLibraryIndex()[m[1]!] && !asSeen(m[1]!, body.seen)) return json(res, 409, refusalBody(userError("serverError.skill.changedSince")));
       const result = body.enabled !== undefined
         ? setLibrarySkillReviewState(m[1]!, body.enabled ? "approved" : "disabled")
         : setLibrarySkillEveryBot(m[1]!, body.everyBot!);
