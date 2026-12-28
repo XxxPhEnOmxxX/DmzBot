@@ -48,26 +48,29 @@ function PeopleRow() {
   </>;
 }
 
+type AccessChange = (access: BotAccess) => BotAccess;
+
 /** Giving someone more is shown first; giving less holds at once. */
 function ChangePeople() {
-  const { bot, write, saving, below } = useCard(), [asked, setAsked] = useState<{ next: BotAccess; choice: AccessChoice; sending: boolean } | null>(null);
+  const { bot, write, saving, below } = useCard(), [asked, setAsked] = useState<{ change: AccessChange; choice: AccessChoice; sending: boolean } | null>(null);
   const spot = (at: string) => `people:${at}`;
-  const keep = (next: BotAccess, at: string) => write<BotAccess>({
-    field: `${bot.id}:access`, to: next,
-    read: async () => {
-      const kept = (await api<{ bots: Bot[] }>("/api/bots?messages=0")).bots.find(({ id }) => id === bot.id);
-      if (!kept) throw new Error(t("studio.field.gone"));
-      return accessOfBot(kept);
-    },
+  const read = async () => {
+    const kept = (await api<{ bots: Bot[] }>("/api/bots?messages=0")).bots.find(({ id }) => id === bot.id);
+    if (!kept) throw new Error(t("studio.field.gone"));
+    return accessOfBot(kept);
+  };
+  // The list goes whole: over what is there now, for a change made while the question waited to stand.
+  const keep = async (change: AccessChange, at: string) => write<BotAccess>({
+    field: `${bot.id}:access`, to: change(await read().catch(() => accessOfBot(bot))), read,
     write: async (access) => accessOfBot(await saveAccess(bot.id, access)),
   }, { at: spot(at), said: t("common.saved") });
-  const take = (next: BotAccess, choice: AccessChoice) => {
-    if (choice.to !== choice.from && atLeast(choice.to, choice.from)) setAsked({ next, choice, sending: false });
-    else { setAsked(null); void keep(next, choice.at); }
+  const take = (change: AccessChange, choice: AccessChoice) => {
+    if (choice.to !== choice.from && atLeast(choice.to, choice.from)) setAsked({ change, choice, sending: false });
+    else { setAsked(null); void keep(change, choice.at); }
   };
   const apply = async () => {
     setAsked({ ...asked!, sending: true });
-    await keep(asked!.next, asked!.choice.at);
+    await keep(asked!.change, asked!.choice.at);
     setAsked(null);
   };
   return <div className="[&_.bg-card:not([data-studio-inline-preview])]:border-0 [&_.bg-card:not([data-studio-inline-preview])]:bg-transparent [&_.bg-card:not([data-studio-inline-preview])]:p-0">
@@ -130,19 +133,19 @@ function OperatorsRow() {
   if (list === null) return <CardRow id="operators" label={label} value={t("common.loading")} />;
   if (list === "failed") return <CardRow id="operators" label={label}><LoadFailed onRetry={load} className="mt-1" /></CardRow>;
   const keysOf = ({ operators }: BotOperatorsView) => operators.map(({ key }) => key);
-  const keep = (operators: readonly OperatorKey[]) => write<OperatorKey[]>({
-    field: `${bot.id}:operators`, to: [...operators],
+  const keep = async (change: (now: OperatorKey[]) => OperatorKey[]) => write<OperatorKey[]>({
+    field: `${bot.id}:operators`, to: change(keysOf(await read().catch(() => list))),
     read: async () => { const now = await read(); setList(now); return keysOf(now); },
     write: async (next) => { const now = await api<BotOperatorsView>(path, { method: "PUT", body: JSON.stringify({ operators: next }) }); setList(now); return keysOf(now); },
   }, { at: "operators", said: t("common.saved") });
   const apply = async () => {
     setAsked({ ...asked!, sending: true });
-    await keep([...keysOf(list), asked!.one.key]);
+    await keep((now) => [...now.filter((key) => key !== asked!.one.key), asked!.one.key]);
     setAsked(null);
   };
   return <CardRow id="operators" label={label}>
     <div className="mt-1"><OperatorsList view={list} busy={asked?.sending === true || saving("operators")} onAdd={(one) => setAsked({ one, sending: false })}
-      onRemove={(one) => { setAsked(null); void keep(keysOf(list).filter((key) => key !== one.key)); }} /></div>
+      onRemove={(one) => { setAsked(null); void keep((now) => now.filter((key) => key !== one.key)); }} /></div>
     {asked && <InlinePreview key={asked.one.key} title={t("botAccess.operators.add")} sending={asked.sending} onApply={() => void apply()} onCancel={() => setAsked(null)}
       preview={told(t("studio.card.operators.to", { name: asked.one.name, bot: bot.name }))} />}
   </CardRow>;

@@ -602,6 +602,27 @@ describe("who uses it", () => {
     expect(last()).toEqual({ everyone: "none", people: { [ANA]: "chat" } });
   });
 
+  it("keeps what someone else took away while the question waited", async () => {
+    oneLine = true;
+    await as("manager");
+    await people();
+    await choose(levelOf("Bia"), "chat");
+    saved = { ...saved, access: { everyone: "none", people: {} } };
+    await press(button("Apply", preview()!));
+    expect(last()).toEqual({ everyone: "none", people: { [BIA]: "chat" } });
+    await press(button("Close", modal()!));
+    const field = row("operators").querySelector("input")!;
+    flushSync(() => field.focus());
+    type(field, "Bia");
+    await settle();
+    const option = [...document.querySelectorAll<HTMLElement>("[role=option]")].find((one) => one.textContent!.includes("Bia"))!;
+    flushSync(() => { option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); option.click(); });
+    await settle();
+    operators = [];
+    await press(button("Apply", preview()!));
+    expect(last()).toEqual({ operators: [`person:${BIA}`] });
+  });
+
   it("asks before opening it to everyone, and says why the server would not", async () => {
     await as("manager");
     await people();

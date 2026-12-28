@@ -46,7 +46,7 @@ function LoadingPeople() {
 /** One level chosen: whose, and what they had. */
 export interface AccessChoice { /** `everyone`, or the person's key. */ at: string; name: string; from: BotAccessLevel; to: BotAccessLevel }
 /** Who takes the changes in place of saving them here, and what it shows under each. */
-export interface AccessTaker { take(next: BotAccess, choice: AccessChoice): void; busy: boolean; below(at: string): ReactNode }
+export interface AccessTaker { /** `change` goes over the access as the server has it when it is saved. */ take(change: (access: BotAccess) => BotAccess, choice: AccessChoice): void; busy: boolean; below(at: string): ReactNode }
 
 export function PersonAccessSection({ bot, taker }: { bot: Bot; taker?: AccessTaker }) {
   const team = useTeamPeople(), peopleStatus = useTeamPeopleStatus();
@@ -84,12 +84,12 @@ export function PersonAccessSection({ bot, taker }: { bot: Bot; taker?: AccessTa
   const nobody = access.everyone === "none" && Object.keys(access.people).length === 0;
 
   const held = taker ? taker.busy : saving === "saving";
-  const save = async (next: BotAccess, choice: AccessChoice) => {
-    if (taker) { if (!held) taker.take(next, choice); return; }
+  const save = async (change: (access: BotAccess) => BotAccess, choice: AccessChoice) => {
+    if (taker) { if (!held) taker.take(change, choice); return; }
     setSaving("saving");
     setError(null);
     try {
-      await saveAccess(bot.id, next);
+      await saveAccess(bot.id, change(access));
       setSaving("saved");
     } catch (cause) {
       setSaving("idle");
@@ -98,9 +98,10 @@ export function PersonAccessSection({ bot, taker }: { bot: Bot; taker?: AccessTa
   };
 
   const change = (key: string, name: string, from: BotAccessLevel, level: BotAccessLevel) => {
-    const entry = Object.keys(access.people).find((existing) => sameId(existing, key)) ?? key;
-    return save(withPerson(access, entry, level === "none" ? null : (level as GrantedLevel)), { at: key, name, from, to: level });
+    const entry = (now: BotAccess) => Object.keys(now.people).find((existing) => sameId(existing, key)) ?? key;
+    return save((now) => withPerson(now, entry(now), level === "none" ? null : (level as GrantedLevel)), { at: key, name, from, to: level });
   };
+  const changeEveryone = (level: BotAccessLevel) => save((now) => ({ everyone: level, people: now.people }), { at: "everyone", name: t("botSettings.personAccess.everyone"), from: access.everyone, to: level });
   // A level below what everyone gets would do nothing for one person, so it is not offered.
   const options = (floor: BotAccessLevel) => BOT_ACCESS_LEVELS.map((level) => <option key={level} value={level} disabled={!atLeast(level, floor)}>{t(LEVEL_KEYS[level])}</option>);
 
@@ -113,7 +114,7 @@ export function PersonAccessSection({ bot, taker }: { bot: Bot; taker?: AccessTa
         <span className="min-w-0 flex-1"><span className="block text-[14px] text-ink">{t("botSettings.personAccess.everyone")}</span><span id={`${hintId}-everyone`} className="block text-[12px] text-ink-secondary">{t("botSettings.personAccess.everyoneHint")}</span></span>
         <div className={LEVEL_BOX}>
           <Select variant="field" size="md" className="w-full" aria-label={t("botSettings.personAccess.everyone")} aria-describedby={`${hintId}-everyone`} value={access.everyone} aria-disabled={held}
-            onChange={(event) => void save({ everyone: event.target.value as BotAccessLevel, people: access.people }, { at: "everyone", name: t("botSettings.personAccess.everyone"), from: access.everyone, to: event.target.value as BotAccessLevel })}>
+            onChange={(event) => void changeEveryone(event.target.value as BotAccessLevel)}>
             {options("none")}
           </Select>
         </div>
