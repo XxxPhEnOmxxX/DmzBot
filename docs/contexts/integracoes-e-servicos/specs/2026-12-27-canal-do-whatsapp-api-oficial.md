@@ -1,0 +1,380 @@
+# Spec — Canais C6: WhatsApp pela API oficial (2026-12-27-98)
+
+**Proposta em 2026-12-28; espera a aprovação do Chefe, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), e as respostas do usuário a U1, U2 e U3.** [Plano](../plans/2026-12-27-canal-do-whatsapp-api-oficial.md), proposto junto.
+
+Mudança [2026-12-27-98](../../../changes/registro/2026-12-27-98.md). ADRs: [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) (canais e saída única), [0021](../../../architecture/decisions/0021-mandato-das-automacoes.md) e [0022](../../../architecture/decisions/0022-conteudo-de-fora.md), sem mudança: nenhuma é contrariada, e por isso não há ADR nova. Base: as specs da [84](2026-12-27-nucleo-do-modulo-de-canais.md) (contrato), da [94](2026-12-27-canal-do-telegram.md), da [95](2026-12-27-canal-do-whatsapp-por-qr-code.md) e da [97](2026-12-27-bot-que-escreve-primeiro.md) (quem pode iniciar, registro e limites). Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I).
+
+O código foi lido no commit `d8b4c0c271`. A documentação da Meta foi lida em 2026-12-28; as páginas estão em “Fontes”.
+
+**Palavras.**
+
+- *Janela* é o prazo de 24 horas, contado da última mensagem da pessoa, em que a Meta deixa responder com texto livre.
+- *Modelo* é a mensagem pré-escrita que a Meta aprova e que pode sair fora da janela. Tem texto fixo e campos.
+- *Pendência* é o modelo genérico que avisa a pessoa de que há algo esperando por ela (I9).
+- *Identificador da empresa* é o que a Meta chama de BSUID: um código da pessoa que só vale para o portfólio de empresa dono do número.
+
+## Perguntas
+
+### Do usuário
+
+O grilling não respondeu a estas, e nenhuma é escolha técnica.
+
+| Nº | Pergunta | Recomendação | O que vale até a resposta |
+| --- | --- | --- | --- |
+| U1 | Os seus bots cabem na regra de IA da Meta? Desde 15/01/2026, “provedores de IA” só podem oferecer assistente de uso geral pelo WhatsApp oficial onde a lei obriga a Meta a aceitar. O Brasil é um desses lugares, e lá a Meta cobra desses provedores cada resposta desde 11/03/2026. A avaliação é sua (Q30). | **Usar este modo nos bots da organização, cada um com uma função definida, e não ligar nele “o bot pessoal de quem escreve”**, que é o que mais parece assistente de uso geral. O produto avisa no momento de ligar, sem impedir. Se houver dúvida, perguntar à Meta antes de conectar um número de trabalho. | O código pode ser feito e provado contra um serviço falso. Nenhum número real é conectado. |
+| U2 | A prova final usa um número real na Meta? É serviço real e precisa de conta de desenvolvedor, aplicativo e número seus. | **Sim, no fim, com você presente**, com o número de teste que a Meta oferece ou um número novo. Chaves e PIN digitados por você na web. Precisa de endereço HTTPS público, que a VM de desenvolvimento não deve ter para contato de fora: a prova é só com o seu próprio celular. | A conexão fica pronta e fora do registro de canais. |
+| U3 | Uma resposta que perdeu a janela espera guardada até a pessoa escrever. Por quanto tempo, antes de ser apagada da fila? É exclusão de dados. | **7 dias.** Depois sai da fila e aparece como não entregue. O texto continua na conversa da web, para quem pode vê-la. | 24 horas, o prazo que a fila já tem hoje. |
+
+**Não são perguntas novas:** a cifra do disco do servidor que recebe canal de verdade (U3 da 94) vale aqui também; a linha “responda PARAR” na primeira mensagem (U6 da 97) continua valendo, e a seção 6 diz como ela cabe num modelo.
+
+**Para saber antes de conectar, sem nada a decidir agora.** A Meta cobra por mensagem entregue. Cada número tem 1.000 respostas livres grátis por mês. **Sem forma de pagamento cadastrada na Meta, ela deixa de entregar da 1.001ª em diante.** Modelos são cobrados à parte, por categoria e país. A tela de conexão diz isso; o DmzBot não limita nem soma gasto.
+
+### Já respondidas pelo grilling
+
+| Pergunta | Resposta | Fonte |
+| --- | --- | --- |
+| Um número pode usar os dois modos? | Não. Um modo por número, escolhido ao conectar. | Q17 |
+| O que este modo oferece na tela? | Início com modelo aprovado, botões oficiais e volume. O que ele não faz não aparece. | Q29 |
+| Onde ele existe? | Só em instalação com endereço HTTPS público. | Q32 |
+| Como se reconhece a pessoa? | Pelo identificador oculto; o telefone é auxiliar. Código de 6 dígitos ou vínculo à mão. | Q31 |
+| E fora das 24 horas? | Um modelo genérico de pendência; o conteúdo vem depois que a pessoa responde. | I9 |
+| Onde ficam os modelos aprovados? | No nó do canal. | grilling, ajustes; C6 |
+| O que se responde por botão? | Sim, não e perguntas simples, uma por vez. | Q12, I8 |
+| O que entra e sai? | Recebe texto, imagem, documento e áudio transcrito; envia texto, imagem, documento e voz. | Q13 |
+| Quem configura, e onde? | Quem tem permissão, só na web. | N3, Q27 |
+| Quem pode iniciar conversa, e com que limites? | As regras da 97, sem exceção aqui além da E8 (O7). | Q20, 97 |
+
+### De desenho, para o Chefe
+
+| Nº | Pergunta | Recomendação |
+| --- | --- | --- |
+| O1 | Por onde a Meta chama o servidor? | Por uma porta nova no receptor público que já existe (`/hooks/mg_…`), com a assinatura conferida antes de qualquer outra coisa (seção 4). Outro processo ou outra porta de rede dobraria o que se protege. |
+| O2 | A quem responde 200? | Só depois de a mensagem estar gravada. Sem isso, 503: a Meta tenta de novo por até 7 dias. |
+| O3 | Se o número já manda as mensagens a outro sistema, tomar o lugar dele? | Não. Recusar e explicar, como a T1 da 94. |
+| O4 | Quem mantém os modelos? | A Meta é a dona: criam-se no WhatsApp Manager. O DmzBot lista os aprovados, e quem administra o canal escolhe quais os bots podem usar. Nenhum vem ligado. |
+| O5 | O que fazer com uma resposta que perdeu a janela? | Guardar, mandar a pendência uma vez e entregar quando a pessoa escrever (seção 6). Sem modelo de pendência escolhido, falha na hora, com o motivo na web. |
+| O6 | Quando a Meta diz que a pessoa trocou de número, o vínculo dela vai junto? | Não sozinho. Conversa, bloqueio e “parar” vão junto; o acesso à conta espera um sim dela na web. Restringe, e custa um toque. |
+| O7 | A trava de texto igual da 97 (E8: seis contatos novos com o mesmo texto param a ligação) vale para modelo? | **Não para modelo aprovado.** Modelo é texto igual por natureza, e “seu pedido está pronto” pararia no sexto cliente. Continuam valendo limite do dia, insistência, horário e autorização. Emenda a 97 neste ponto. |
+| O8 | Grupos criados pela API entram agora? | Não. Exigem conta comercial oficial, vão até 8 pessoas e só se entra por convite. A conexão declara `none`, e a tela não mostra grupo. A tabela da 84 previa “só os criados por ela”. |
+| O9 | “Parar” dito num modo vale no outro? | Sim: para quem recebe, é o mesmo WhatsApp (U3 da 97). Só se acha a pessoa pelo telefone, porque os identificadores dos dois modos são diferentes (limite na seção 7). |
+| O10 | Modelos de categoria marketing podem ser ligados? | Sim, por quem administra, com a categoria à vista. Proibir impediria um uso legítimo; as regras de início da 97 já barram lista e campanha. |
+
+## Objetivo e experiência
+
+**Problema.** O modo por QR Code contraria os termos do WhatsApp e pode custar o número (U2 da 95). Quem não pode perder o número, ou fala com muita gente, não tem caminho.
+
+**Resultado.** Quem tem permissão conecta na web um número registrado na Meta. As pessoas conversam com os bots por ele, com botões de verdade, e os bots podem escrever primeiro com modelos aprovados.
+
+**Três exemplos, de processos diferentes.**
+
+- *Manutenção predial.* O bot da equipe avisa Lia, que concordou em receber: “Olá, Lia. A visita técnica do seu prédio foi marcada para 12/01, às 9h. Para não receber mais mensagens, responda PARAR.” É um modelo com dois campos. Lia responde “pode ser à tarde?”, a janela abre, e a conversa segue em texto livre.
+- *Aprovação interna.* Um bot precisa do sim de Rui para fechar o relatório do mês. Rui falou com ele há três dias, então a janela fechou. Ele recebe “Há uma pendência esperando por você. Responda a esta mensagem para ver.” Responde “ok”, e a pergunta chega com três botões.
+- *Inscrição em curso.* Uma pessoa nova escreve ao número da escola e manda a foto do documento e uma nota de voz. O servidor estava reiniciando. A Meta tenta de novo, e o bot atende tudo num turno só, na ordem, sem repetir nada.
+
+**Critérios de sucesso.**
+
+1. Os três exemplos rodam de ponta a ponta contra um serviço falso local, com motor falso.
+2. A conexão passa na bateria comum (`server/messengers/testing/contract.ts`), sem exceção para ela.
+3. Fora de `server/messengers/drivers/`, `testing/` e do registro, nenhum arquivo do núcleo cita o WhatsApp ou a Meta.
+4. Chamada sem assinatura válida não grava nada, não abre turno e recebe a mesma resposta para canal que existe e que não existe.
+5. Servidor morto em qualquer ponto entre a chegada e a gravação: nenhuma mensagem perdida, nenhuma dobrada.
+6. Fora da janela, nenhum texto livre chega à Meta.
+7. Token, chave do aplicativo e PIN não aparecem em log, erro, auditoria, endereço, tela, backup em claro nem argumento de processo.
+
+## Escopo
+
+| Entra | Fica fora |
+| --- | --- |
+| conexão `whatsapp-official`, conversa direta | grupos (O8), enquete, chamadas de voz, catálogo, pagamento, formulários |
+| receber por chamada HTTPS assinada | criar, editar ou contestar modelo pelo DmzBot |
+| texto, imagem, documento, áudio e voz | modelo com botão, imagem no topo, carrossel ou de autenticação |
+| botões e listas oficiais | número que também está no aplicativo WhatsApp Business (“coexistência”) |
+| modelos: listar, escolher e usar | cadastro de várias empresas por um parceiro da Meta |
+| pendência fora da janela | relatório de custo; limite de gasto não é proposto |
+| resultado que chega depois do envio | indicador de “entregue” e “lida” na tela |
+
+**Travas.** Nada liga antes de: 84 fechada; P7 da 97 na `main`, para os inícios; T19 e T20 da [87](../../../changes/registro/2026-12-27-87.md), para a tela; disco conferido (U3 da 94); U1 e U2. Nenhum pacote novo: a API é HTTPS com JSON, e o servidor já tem o cliente seguro.
+
+## O que a API oferece
+
+| Assunto | Fato | Fonte |
+| --- | --- | --- |
+| Entrada | chamada POST com `X-Hub-Signature-256`, HMAC-SHA256 do corpo com a chave do aplicativo. Verificação por GET, que ecoa `hub.challenge` se `hub.verify_token` confere | F1 |
+| Lote e tamanho | até 1.000 novidades por chamada e 3 MB | F1, F2 |
+| Repetição | sem 200, tenta de novo por até 7 dias, com frequência menor. Pode repetir mesmo depois do 200. Não há como buscar o que se perdeu | F1, F2 |
+| Endereço | um por aplicativo; dá para trocar por número, até 200 caracteres. A troca vale para `messages`, e não para avisos de modelo e de conta | F3 |
+| Quem é | o identificador da empresa vem em toda mensagem. O telefone pode faltar se a pessoa adotou nome de usuário. Vale por portfólio e **muda quando a pessoa troca de número**, com aviso que traz o anterior, quando há | F4 |
+| Enviar | `recipient` com o identificador ou `to` com o telefone; com os dois, vale `to` | F5 |
+| Resposta ao envio | só diz que aceitou. Entrega e falha chegam depois, por aviso, com o dado opaco que mandamos | F5, F6 |
+| Ordem | não é garantida entre mensagens seguidas. A Meta recomenda esperar `delivered` antes da próxima | F5 |
+| Janela | 24 horas da última mensagem ou ligação da pessoa. Fora dela, só modelo; o erro é `131047` | F5, F7 |
+| Consentimento | a empresa precisa ter o telefone e a concordância da pessoa, dizendo o nome da empresa. O meio é livre | F8 |
+| Botões | até 3, rótulo de 20 caracteres, texto de 1.024. Lista: até 10 linhas, título de 24, descrição de 72, texto de 4.096 | F9 |
+| Mídia | imagem JPEG, PNG e WebP estático até 5 MB; áudio 16 MB; documento 100 MB, com lista de tipos garantidos. Legenda de 1.024. O id recebido vale 7 dias, e o endereço do arquivo, 5 minutos. Voz é Ogg/Opus com `voice: true` | F10 |
+| Marcas de origem | `voice` diz se o áudio foi gravado no aplicativo; `context.forwarded` e `frequently_forwarded` dizem se foi encaminhada | F10, F11 |
+| Ritmo | 80 mensagens por segundo por número; por pessoa, 1 a cada 6 segundos, com rajada de até 45 | F12 |
+| Alcance por dia | 250 pessoas fora da janela em conta nova; sobe para 2.000, 10.000, 100.000 e sem limite. É do portfólio, não do número | F13 |
+| Qualidade | modelo mal recebido é pausado por 3 h, depois 6 h, e na terceira vez é desligado. Violação repetida restringe a conta por prazos crescentes | F14 |
+| Registro do número | só pela API, com PIN de 6 dígitos; 10 tentativas em 72 horas | F15 |
+| Token | de usuário do sistema, com prazo escolhido ao gerar | F16 |
+| Preço | por mensagem entregue; 1.000 respostas livres grátis por número por mês desde 01/10/2026 | F17 |
+| Regra de IA | ver U1. Outras empresas não mudam de preço nem de janela | F18 |
+
+**Não achei na documentação:** se uma reação abre a janela; o tamanho máximo do dado opaco; se CSV e Markdown são aceitos como documento, já que não estão entre os garantidos; o tempo máximo que a Meta espera a resposta (uma página de outro recurso cita cerca de 20 segundos). A tabela de preços do Brasil é arquivo à parte e não foi conferida. O contrato da Meta (cláusula de IA) foi lido pela página de preços que o resume, não pelo texto original, que não abriu por aqui; a U1 pede a leitura do original. Cada ponto que muda comportamento está na prova real.
+
+### Fontes
+
+Todas em `https://developers.facebook.com/documentation/business-messaging/whatsapp/`: F1 `webhooks/create-webhook-endpoint` · F2 `webhooks/overview` · F3 `webhooks/override` · F4 `business-scoped-user-ids` · F5 `messages/send-messages` · F6 `webhooks/reference/messages/status` · F7 `support/error-codes` · F8 `getting-opt-in` · F9 `messages/interactive-reply-buttons-messages` e `messages/interactive-list-messages` · F10 `business-phone-numbers/media`, `messages/image-messages`, `messages/audio-messages`, `webhooks/reference/messages/audio` · F11 `webhooks/reference/messages/text` · F12 `about-the-platform` e `throughput` · F13 `messaging-limits` · F14 `templates/template-pausing` e `policy-enforcement` · F15 `business-phone-numbers/registration` · F16 `access-tokens` · F17 `pricing` · F18 `pricing/ai-providers`.
+
+## Design
+
+### 1. Peças
+
+| Peça | O que faz |
+| --- | --- |
+| `server/messengers/calls.ts` (núcleo) | a porta `/hooks/mg_<canal>`: tamanho, prova, entrega à conexão aberta e resposta |
+| `server/messengers/reply-window.ts` (núcleo) | se a conversa está na janela, e desde quando não está |
+| `server/messengers/templates.ts` (núcleo) | quais modelos o canal usa, o texto final com os campos e se serve ao primeiro contato |
+| `drivers/whatsapp-official.ts` | a conexão: declaração, abrir, estados |
+| `drivers/whatsapp-official-api.ts` | a camada de chamada: um destino, prazos, erro próprio sem token |
+| `drivers/whatsapp-official-news.ts` | do que chega para o contrato |
+| `drivers/whatsapp-official-send.ts` | do contrato para a API, e de cada erro para um resultado |
+| `testing/fake-whatsapp-official.ts` | o serviço falso, com assinatura, repetição, janela e modelos |
+
+### 2. Capacidade por capacidade
+
+| Declaração | Valor | Observação |
+| --- | --- | --- |
+| `starts` | `template` | |
+| `replyWindowMs` | 24 horas | |
+| `groups`, `groupReads` | `none`, `all` | O8. O segundo não tem efeito |
+| `choices` | 10, com até 72 caracteres cada | até 3 rótulos curtos e diferentes viram botões; o resto, lista (seção 8) |
+| `text` | 4.096, `messenger` | mesma marcação do modo por QR Code |
+| `media.in` | imagem, documento, áudio e voz até 100 MB | teto da Meta para receber; o limite do núcleo continua valendo |
+| `media.out` | imagem 5 MB, documento 100 MB, áudio e voz 16 MB | |
+| `signals` | lida e digitando | vão juntos, e “digitando” dura 25 s |
+| `extras` | reações | edição chega como tipo não aceito |
+| `needsPublicAddress` | sim | |
+| `sameIdOnRetry` | não | |
+| `opensBy` | `text-link` | `wa.me` com o texto pronto |
+| `service` (novo) | `whatsapp` | o modo por QR Code passa a declarar o mesmo (O9) |
+
+O perfil `templates` da bateria é ajustado a esta tabela.
+
+### 3. Acréscimos ao contrato
+
+Todos neutros: nenhum cita o serviço, e o canal simulado cumpre cada um.
+
+| Nº | Acréscimo | Por quê |
+| --- | --- | --- |
+| A1 | `MessengerDriver.calls?`: `proves(request, keys)` devolve `echo` com um texto, `proven` ou nada. É função pura | só a conexão conhece a assinatura do serviço dela, e a prova tem de vir antes de haver conexão aberta |
+| A2 | `MessengerConnection.called?(body)`: resolve quando tudo o que veio está gravado | liga a resposta 200 à gravação (O2) |
+| A3 | `DriverContext.call?`: `{ url, token, ours(url) }` | a conexão registra o próprio endereço na Meta e reconhece os nossos |
+| A4 | `DriverContext.notDelivered(id, why)`, pelo `Outgoing.id` | falha que chega depois do aceite |
+| A5 | `Incoming` ganha `{ is: "renamed"; to: Sender }` | a mesma pessoa passa a ter outro identificador (seção 5) |
+| A6 | `MessengerConnection.templates?()` e `Outgoing.template?` | listar e usar modelos (seção 6) |
+| A7 | `RefusedSend` ganha `template`, `held-back` e `payment` | dizer a verdade a quem olha: modelo pausado, a Meta decidiu não entregar, falta pagamento |
+| A8 | `limited` ganha `why?: "payment"` | o aviso ao administrador diz o que resolver |
+| A9 | `MessengerAbilities` ganha `service?`, `choiceChars?` | alcance de “parar” (O9) e pergunta que não cabe em botão |
+| A10 | `Outgoing.openChoices?` | o rótulo do botão que abre a lista, no idioma da pessoa: a conexão não conhece idioma |
+
+### 4. A porta de entrada
+
+**Endereço:** `<endereço público>/hooks/mg_<id do canal>`. O id não é segredo; quem protege é a assinatura. O prefixo novo entra na máscara do log do Caddy, porque a verificação da Meta traz o código no endereço.
+
+Na ordem:
+
+1. Só GET e POST. POST sem assinatura bem formada é recusado **sem ler o corpo**.
+2. O corpo é lido em bytes, até 3 MB, com o prazo e as 64 vagas que o receptor já tem.
+3. A conexão confere a assinatura sobre os bytes, em tempo constante. Canal que não existe passa pelos mesmos passos, contra uma chave sorteada na partida. Falhou: 401, igual nos dois casos, e nada é gravado.
+4. **GET de verificação** ecoa o desafio se o código confere, mesmo com o canal ainda conectando, porque a Meta chama no meio da conexão. O código é derivado da chave do módulo e do canal: não é guardado, e muda se a chave mudar.
+5. **POST** vai à conexão aberta. Sem conexão aberta, 503. Gravou tudo, 200. Não gravou, 500. Passou de 15 segundos, 503: a gravação continua, e a repetição não dobra, pela trava da 84.
+
+**Isto não é API externa aos bots.** A porta só aceita o que a Meta assina, para um canal que alguém conectou, e entrega ao mesmo caminho único de entrada.
+
+### 5. Receber
+
+Cada chamada traz um lote. A conexão separa só o que é do número dela (`phone_number_id`), põe em ordem de hora dentro de cada conversa e entrega um por um ao núcleo. Um item malformado vira `unsupported`, ou só o tipo no log, e não segura os outros.
+
+| Chega | Vira |
+| --- | --- |
+| texto | `message` |
+| imagem, documento, áudio | `media`. Áudio só é `voice` com `voice: true` e sem marca de encaminhada |
+| vídeo | documento, como nas outras conexões |
+| resposta a botão ou lista | `choice`, com a escolha como foi enviada, e `replyTo` |
+| reação | `reaction` |
+| figurinha, local, contato, pedido, edição e o resto | `unsupported`; a pessoa é avisada de que aquilo não é lido |
+| aviso de troca de número ou de identificador | `renamed` |
+| situação de envio | falha vai a `notDelivered`; `delivered` libera a próxima mensagem; o resto é descartado |
+| mensagem de grupo e outros campos | descartados, com 200 |
+
+**Quem é.** O id é o identificador da empresa. Mensagem sem ele não identifica ninguém: vira só um tipo no log, sem conteúdo. O telefone, quando vem, é dado auxiliar. O espaço de identidade é a conta de mensagens (`accountId`), menor do que o portfólio: na dúvida, separa.
+
+**Renomear (`renamed`).** O núcleo move, numa transação, o contato, a conversa e as marcas de bloqueio e de “parar”. Se o novo id já existe como outro contato, junta: fica a conversa do novo, valem os bloqueios dos dois, e o bot dono só passa se o novo não tiver um. O vínculo com uma pessoa **não** passa: a pessoa é avisada na web e confirma, pelo mesmo caminho da troca de conta (O6). Até lá é atendida como desconhecida, se a ligação aceitar.
+
+**Atraso.** O que ficou esperando chega marcado como recebido fora do ar. A janela conta da hora em que a pessoa escreveu, não da hora em que chegou.
+
+### 6. A janela, os modelos e a pendência
+
+**Quem decide é o núcleo**, na saída única, na hora de cada mensagem. Aberta: texto livre. Fechada, ou faltando menos de 5 minutos: só modelo. Se mesmo assim a Meta responder que a janela fechou, vale como fechada.
+
+**Escolher modelos.** No nó do canal, quem o administra vê os modelos aprovados, com texto, idioma e categoria, e liga os que os bots podem usar. Um deles pode ser marcado como pendência. A lista vem da Meta quando a tela abre e a cada hora; ligar vale para nome, idioma e **texto visto**. Se o texto mudar na Meta, o modelo desliga até alguém olhar de novo.
+
+| Não pode ser ligado | Motivo na tela |
+| --- | --- |
+| em análise, recusado, pausado, desligado | o estado que a Meta dá |
+| com botão, mídia no topo, carrossel | ainda não suportado |
+| de autenticação | não vai a quem só tem identificador (erro `131062`) |
+
+**Iniciar.** Vale a 97 inteira: caminhos, sim da pessoa, horário, insistência, limite do dia. Muda o conteúdo: fora da janela, o bot escolhe um modelo ligado e preenche os campos. O sim mostra o texto final, exatamente como chega. Cada campo tem uma linha só, até 200 caracteres (número nosso). O texto final é o que fica registrado na conversa.
+
+**Primeira mensagem a alguém.** A linha “responda PARAR” e a apresentação não cabem num modelo, que é fixo. Por isso só serve ao primeiro contato o modelo cujo próprio texto traz a palavra de saída, em português ou inglês. A tela diz isso ao lado de cada um e mostra um texto pronto para copiar ao WhatsApp Manager.
+
+**Consentimento.** Escrever a contato novo por este canal exige que quem manda declare que a pessoa **concordou em receber mensagens da empresa**. “Me deu o contato” não basta à regra da Meta. Na automação, a declaração fica na autorização dada na web. É declaração: o código não confere se é verdade, e ela fica na auditoria.
+
+**Pendência (I9).** Quando algo precisa sair e a janela fechou, e não é início com modelo:
+
+1. o conteúdo fica selado na fila, sem gastar tentativa;
+2. sai o modelo de pendência, uma vez por conversa a cada janela fechada. Não leva nada do conteúdo, nem nome de assunto;
+3. a pessoa escreve qualquer coisa. O que esperava sai na frente, na ordem, e depois o bot trata o que ela escreveu;
+4. não escreveu no prazo (U3): sai da fila e aparece na web como não entregue.
+
+Vale para a pessoa vinculada e para o contato que esperava resposta. A pendência é um início: respeita “parar”, horário e insistência, e exige na ligação a permissão de escrever àquele tipo de pessoa. Sem a permissão ou sem modelo escolhido, a resposta falha na hora, com o motivo.
+
+### 7. Iniciar com quem só se conhece pelo telefone
+
+A API não diz o identificador de um telefone, nem se ele existe no WhatsApp. Então:
+
+1. `find` devolve um id provisório, feito do telefone, **sem perguntar nada à Meta**. Com isso ninguém varre números por ela.
+2. O modelo vai para o telefone. O primeiro aviso de situação, ou a resposta da pessoa, traz o identificador, e a conexão manda `renamed`. O mesmo mecanismo serve aos dois casos.
+3. Número inexistente aparece como falha depois do aceite, e quem pediu é avisado.
+
+O provisório nunca pode ser vinculado a uma pessoa. O telefone é comparado pelo número que a Meta devolve na resposta ao envio, porque ela pode mudar o prefixo de números do Brasil.
+
+**Limite de “parar” entre os dois modos (O9).** A marca é achada pelo telefone. Quem esconde o telefone por nome de usuário e pediu para parar no modo por QR Code não é reconhecido no oficial. Pede de novo, e vale ali.
+
+### 8. Enviar
+
+**Botões.** Até 3 opções, com rótulos diferentes de até 20 caracteres e texto de até 1.024: botões. Até 10 opções de até 72: lista, com o rótulo inteiro na descrição quando o título não o comporta. Acima disso, o núcleo numera em texto, como hoje. A volta traz o texto da opção, e o núcleo só aceita se for uma das que a pergunta aberta tem.
+
+**Ordem.** A próxima mensagem da mesma conversa espera o `delivered` da anterior por até 5 segundos (número nosso) e então sai de qualquer jeito.
+
+**Ritmo.** Até 80 por segundo por número. Por pessoa, a conexão conta a rajada e espera antes de bater no limite; isso é espera de vez, não falha.
+
+**Sem resposta da Meta.** Cada envio leva o `Outgoing.id` como dado opaco. Se a resposta se perde, a conexão espera até 20 segundos por um aviso com aquele id. Chegou: foi enviada. Não chegou: `unknown`, e o núcleo decide como já decide hoje.
+
+**Arquivo.** Sobe para a Meta e vai por id, nunca por endereço nosso. Imagem de outro tipo vai como documento. Os CSV e Markdown que o servidor cria vão como texto simples, com o nome original, até a prova real dizer se são aceitos.
+
+| Resposta da Meta | Resultado |
+| --- | --- |
+| `4`, `80007`, `130429`, `131056`, `131016`, `131057`, `133004`, `2` | `later`; em `131056`, com espera crescente |
+| `131047` | `window`: vai para a pendência |
+| `131026`, `130403` | `gone` |
+| `131050` | `blocked-by-them` |
+| `131049`, `130472`, `131048` | `held-back`; o último também marca o canal como limitado |
+| `132000` a `132018` | `template`, e a lista de modelos é relida |
+| `131042` | `payment`, e o canal fica limitado por pagamento |
+| `100`, `131008`, `131009`, `131051`, `131053` | `unsupported` |
+| `0`, `3`, `10`, `190`, `200` a `299`, `131005` | canal recusado, `credentials` |
+| `368`, `131031` | canal limitado; se vier ao abrir, `banned` |
+| `131045`, `133010` | canal recusado, `signed-out`: o número precisa de registro |
+| `1`, `131000`, código desconhecido, queda ou resposta ilegível | `unknown` |
+
+O código decide; o texto do erro nunca é lido nem gravado.
+
+**Falha depois do aceite.** `notDelivered` muda a linha da fila de enviada para falha, com o motivo, e avisa quem já ouve o resultado: a web, o registro de inícios e quem pediu. Não é repetida: o conteúdo já foi apagado da fila. Com `131047` vale igual, e a web oferece mandar de novo.
+
+### 9. Conectar
+
+| Campo | Secreto | Para quê |
+| --- | --- | --- |
+| identificador do número (`phoneNumberId`) | não | qual número |
+| identificador da conta (`accountId`) | não | modelos, e o espaço de identidade |
+| token de acesso | sim | chamar a API |
+| chave do aplicativo | sim | conferir a assinatura |
+| PIN de 6 dígitos, opcional | sim | registrar o número, se ainda não estiver. Usado uma vez e apagado |
+
+Passos na tela, no modal da 87:
+
+1. **Antes:** o que é preciso ter na Meta, o que ela cobra, a regra de IA (U1) e o aviso de usar um número só para o DmzBot.
+2. **Endereço:** a tela mostra o endereço e o código de verificação, para colar no painel do aplicativo e marcar o campo `messages`.
+3. **Credenciais:** digitadas na web; nunca voltam à tela.
+4. **Resultado:** nome verificado, número e estado.
+
+Ao abrir, a conexão: confere o token e se o número é daquela conta; registra o número com o PIN, se preciso e só quando alguém acabou de pedir; inscreve o aplicativo na conta; vê para onde as mensagens daquele número vão. **Sem endereço próprio, ou com um nosso:** aponta o número para o endereço deste canal. **Com endereço de outro sistema, no número, na conta ou no aplicativo, ou de outro canal nosso no próprio número:** recusa com `in-use` e muda nada (O3). Desligar o canal retira só o endereço que ele mesmo pôs.
+
+Sem endereço HTTPS público, o tipo aparece indisponível, com o motivo, e o servidor recusa cadastrá-lo (Q32).
+
+### 10. Cair e voltar
+
+A conexão não tem linha aberta: “no ar” é ter as credenciais aceitas. A cada hora, e depois de erro de conta, relê a situação do número; é daí que sai o fim de um limite. Rede fora do ar derruba para `down`, com a espera crescente do supervisor; enquanto isso a porta responde 503, e a Meta guarda. Fora do ar por mais de 7 dias, o que chegou se perde, e o administrador já foi avisado aos 10 minutos.
+
+## Interfaces e textos
+
+- `GET /api/messengers/kinds` ganha `available` e o motivo.
+- `GET /api/messengers/:id/call-address`: endereço e código, só para quem administra o canal.
+- `GET /api/messengers/:id/templates`: modelos, estado e se servem ao primeiro contato. Só para quem administra; quem só vê o canal vê quantos há.
+- Operação do Studio `set_channel_templates`: quais ficam ligados e qual é a pendência. Só pela web, com prévia e auditoria. O bot não chega a ela.
+- A ferramenta `write_first`, da 97, ganha modelo e campos. O bot recebe os modelos ligados naquele canal, sem telefone nem credencial.
+- Textos em português e inglês, em `messengers.kind.whatsapp-official.<parte>`. A frase da spec 95 que recomenda a API oficial passa a valer.
+
+O nó mostra só o que o modo faz (Q29): não há grupo, menção nem enquete. O Studio não mostra modelos, estado nem motivo a quem não vê o canal hoje.
+
+## Segurança e operação
+
+- **Assinatura primeiro.** Nada da chamada é interpretado, contado por canal ou gravado antes da prova.
+- **Quem tem a chave do aplicativo forja mensagens de qualquer pessoa.** Ela fica selada, e trocar é digitar outra. O texto da tela diz para não reaproveitar o aplicativo de outro sistema.
+- **Chamada verdadeira repetida por terceiro.** A trava por id a torna inofensiva por 30 dias, o prazo em que o núcleo lembra. Mensagem com mais de 8 dias é descartada: a Meta só tenta por 7.
+- **Rede.** Destinos fixos: `graph.facebook.com` e, para baixar, `lookaside.fbsbx.com`. HTTPS, sem seguir redirecionamento; o token só vai a esses dois.
+- **Conteúdo de fora.** Encaminhada e arquivo marcam a conversa. O nome do perfil é dito pela pessoa e nunca a identifica.
+- **Log.** Tipo de erro, código e id do canal.
+- **Dados com a Meta.** O que passa pelo canal passa por ela; a pessoa é avisada ao vincular, como nas outras. A Meta guarda arquivo enviado por 30 dias.
+
+## Verificação
+
+| Prova | O que mostra |
+| --- | --- |
+| bateria comum contra o serviço falso | cumpre o contrato |
+| assinatura errada, ausente, de outro canal, sobre corpo alterado; canal inexistente | mesma resposta, nada gravado |
+| morte do servidor em cada ponto entre ler o corpo e responder | nada perdido, nada dobrado |
+| lote de 1.000 com um item malformado; corpo de 3 MB e um byte a mais | os outros entram; recusa sem gravar |
+| relógio nos limites da janela, mensagem atrasada dois dias, erro `131047` inesperado | nunca sai texto livre fora dela |
+| pendência: uma só, conteúdo depois do “ok”, prazo vencido, “parar” no meio | seção 6 |
+| modelo com texto trocado, pausado, sem palavra de saída | não sai |
+| telefone → identificador; troca de número; junção de dois contatos | uma conversa, bloqueios mantidos, vínculo só com sim |
+| “parar” num modo e início no outro, com e sem telefone | O9 e o limite dito |
+| cada linha da tabela de erros, na resposta e no aviso posterior | resultado escrito |
+| número apontado a outro sistema | `in-use`, nada mudado |
+| varredura de token, chave, PIN, telefone e texto em arquivos, bancos em bruto, log, auditoria e backup | ausentes |
+| os três exemplos, no servidor de teste | ponta a ponta |
+
+**Prova real (U2), com o usuário presente:** verificação do endereço, texto, foto, documento, CSV, voz nos dois sentidos, nota encaminhada, botões e lista, reação seguida de resposta depois de 24 horas, modelo com campos, pendência, token trocado e servidor parado por uma hora. O que divergir corrige primeiro o serviço falso.
+
+**Migração:** só acréscimos nos dois bancos, sem converter dado: não há instalação em produção. **Desfazer:** tirar a conexão do registro; o cadastro fica, sem conectar. **Documentos:** charter de Integrações, tabela da 84, E8 da 97 e o guia de instalação (endereço público).
+
+## Escolhas técnicas
+
+| Escolha | Motivo |
+| --- | --- |
+| sem biblioteca | são cerca de dez chamadas HTTPS; evita dependência nova com o token na mão |
+| porta no receptor de webhooks | já é o único ponto público, com prazo, vagas e filtro |
+| código de verificação derivado | nada a guardar, e igual depois de reiniciar |
+| endereço por canal, posto pela própria conexão | dois números no mesmo aplicativo não se misturam, e a pessoa cola um endereço só |
+| ler modelos em vez de receber avisos deles | esses avisos vão só ao endereço do aplicativo, que pode ser o de outro canal |
+| espaço de identidade pela conta | a API não confirma o portfólio nas chamadas que usamos; separar a mais é seguro |
+| `renamed` único para telefone e troca de número | uma regra de junção, provada uma vez |
+| versão da API fixa no código (`v27.0`) | mudança da Meta não muda o servidor sozinha; trocar é um PR com a bateria |
+| esperar `delivered` por 5 s | respostas longas chegam na ordem, com atraso máximo conhecido |
+
+## Riscos
+
+| Risco | Tratamento |
+| --- | --- |
+| **regra de IA da Meta:** a Meta pode entender que um bot é assistente de uso geral, cobrar de outro jeito ou suspender a conta | avaliação do usuário (U1); aviso ao ligar “o bot pessoal de quem escreve”; o canal pode ser trocado por outro sem perder bots |
+| resposta perdida no servidor parado | a Meta guarda por 7 dias; aviso aos 10 minutos |
+| sem forma de pagamento, respostas param depois da 1.000ª | aviso na conexão, estado limitado por pagamento e motivo em cada mensagem |
+| modelo de pendência reprovado ou reclassificado como marketing | sem pendência, a resposta falha com motivo; texto sugerido é neutro |
+| a Meta muda a API | versão fixa; código desconhecido vira `unknown`, sem insistir |
+| pessoa sem telefone visível escapa do “parar” do outro modo | limite dito; vale por modo |
+| chave do aplicativo vazada | seção de segurança; trocar na Meta e na web |
+| texto da pendência não convence a responder | texto é de quem administra, e a web mostra o que espera |
