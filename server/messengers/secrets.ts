@@ -34,7 +34,7 @@ export function settingFields(setup: readonly SetupField[], typed: Readonly<Reco
   }));
 }
 
-/** What a connection keeps between one opening and the next: credentials, session, the point it read up to, and whether
+/** What a connection keeps between one opening and the next: credentials, session, the point it read up to, its address, and whether
  * the service turned it away. */
 export function createVault({ db, transaction, seal, open }: MessengerDb, now: () => number = Date.now) {
   const bound = (channel: string, name: string) => JSON.stringify([channel, name]);
@@ -50,7 +50,7 @@ export function createVault({ db, transaction, seal, open }: MessengerDb, now: (
     db.prepare("INSERT INTO secrets (channel, name, sealed) VALUES (?, ?, ?) ON CONFLICT (channel, name) DO UPDATE SET sealed = excluded.sealed").run(channel, name, seal("secret", bound(channel, name), value));
   };
   const wipe = (channel: string): void => {
-    for (const table of ["secrets", "cursors", "refusals"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(channel);
+    for (const table of ["secrets", "cursors", "refusals", "addresses"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(channel);
   };
 
   return {
@@ -68,6 +68,15 @@ export function createVault({ db, transaction, seal, open }: MessengerDb, now: (
         db.prepare("INSERT INTO cursors (channel, sealed) VALUES (?, ?) ON CONFLICT (channel) DO UPDATE SET sealed = excluded.sealed").run(channel, seal("cursor", channel, value));
       },
     }),
+    addressOf: (channel: string) => ({
+      read(): string | null {
+        const row = db.prepare("SELECT sealed FROM addresses WHERE channel = ?").get(channel) as { sealed: Uint8Array } | undefined;
+        return row ? opened("address", open("address", channel, row.sealed)).toString() : null;
+      },
+      write(value: string): void {
+        db.prepare("INSERT INTO addresses (channel, sealed) VALUES (?, ?) ON CONFLICT (channel) DO UPDATE SET sealed = excluded.sealed").run(channel, seal("address", channel, value));
+      },
+    }),
     /** A new credential may be of another account, where the old session and point mean nothing. */
     replace(channel: string, values: Readonly<Record<string, string>>): void {
       transaction(() => {
@@ -81,14 +90,14 @@ export function createVault({ db, transaction, seal, open }: MessengerDb, now: (
         for (const { name } of db.prepare("SELECT name FROM secrets WHERE channel = ?").all(channel)) {
           if (!typed.includes(String(name))) db.prepare("DELETE FROM secrets WHERE channel = ? AND name = ?").run(channel, String(name));
         }
-        db.prepare("DELETE FROM cursors WHERE channel = ?").run(channel);
+        for (const table of ["cursors", "addresses"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(channel);
       });
     },
     forget: (channel: string): void => transaction(() => wipe(channel)),
     /** A channel removed while the server was going down leaves nothing here. */
     keepOnly(channels: readonly string[]): void {
       transaction(() => {
-        for (const { channel } of db.prepare("SELECT channel FROM secrets UNION SELECT channel FROM cursors UNION SELECT channel FROM refusals").all()) {
+        for (const { channel } of db.prepare("SELECT channel FROM secrets UNION SELECT channel FROM cursors UNION SELECT channel FROM refusals UNION SELECT channel FROM addresses").all()) {
           if (!channels.includes(String(channel))) wipe(String(channel));
         }
       });

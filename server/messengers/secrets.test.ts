@@ -36,8 +36,11 @@ describe("the secrets of a channel", () => {
     vault.replace("two", { token: "other" });
     vault.secretsOf("one").write("session", Buffer.from("s"));
     vault.cursorOf("one").write("42");
-    vault.refuse("one", "credentials");
+    vault.addressOf("one").write("https://chat.test/old_bot");
+    vault.refuse("one", "in-use");
+    expect([vault.refusalOf("one"), vault.addressOf("one").read(), vault.addressOf("two").read()]).toEqual(["in-use", "https://chat.test/old_bot", null]);
     vault.replace("one", { token: "new" });
+    expect(vault.addressOf("one").read()).toBeNull();
     expect(text(vault.secretsOf("one").read("token"))).toBe("new");
     expect(vault.secretsOf("one").read("session")).toBeNull();
     expect(vault.cursorOf("one").read()).toBeNull();
@@ -51,7 +54,9 @@ describe("the secrets of a channel", () => {
     vault.replace("one", { token: "t" });
     vault.secretsOf("one").write("session", Buffer.from("s"));
     vault.cursorOf("one").write("42");
+    vault.addressOf("one").write("a");
     vault.endSession("one", ["token"]);
+    expect(vault.addressOf("one").read(), "the next to sign in may be another account").toBeNull();
     expect([text(vault.secretsOf("one").read("token")), vault.secretsOf("one").read("session"), vault.cursorOf("one").read()]).toEqual(["t", null, null]);
   });
 

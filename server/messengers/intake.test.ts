@@ -309,6 +309,42 @@ describe("who answers", () => {
   });
 });
 
+describe("a message of a kind that nobody here reads", () => {
+  const sticker = (more: Partial<Text> = {}): Text => { const { text: _none, ...one } = message("", more); return { ...one, unsupported: "sticker" }; };
+
+  it("gets one fixed notice and no turn, and what was written with it or beside it goes on", async () => {
+    const box = fixture();
+    await box.receive(sticker());
+    await box.settle();
+    expect([box.notices.map(([, what]) => what), box.delivered, box.waiting()]).toEqual([["unsupported"], [], 0]);
+    await box.receive({ ...sticker(), text: "look at this" });
+    await box.receive({ ...sticker(), media: [{ ref: "f", kind: "image" }] });
+    await box.settle();
+    expect(box.delivered.map(({ messages }) => messages.map(({ text, media }) => text ?? media!.length))).toEqual([["look at this"], [1]]);
+    await box.receive(message("before"), true);
+    await box.receive(sticker(), true);
+    await box.settle(MINUTE);
+    expect(box.delivered.at(-1)!.messages.map(({ text }) => text)).toEqual(["before"]);
+    expect(box.notices.map(([, what]) => what)).toEqual(["unsupported", "unsupported"]);
+  });
+
+  it("from someone unknown gets only the refusal, once a day", async () => {
+    const box = fixture();
+    for (let n = 0; n < 3; n++) await box.receive(sticker({ from: EVE }));
+    await box.settle();
+    expect(box.notices.map(([, what]) => what)).toEqual(["refused"]);
+  });
+
+  it("does not get a notice for each when they come in a flood", async () => {
+    const box = fixture();
+    for (let n = 0; n < 60; n++) await box.receive(sticker());
+    await box.settle();
+    expect(box.notices).toHaveLength(20);
+    await box.settle(2 * MINUTE);
+    expect(box.notices).toHaveLength(21);
+  });
+});
+
 describe("a code or an invitation", () => {
   const LINKED: Brought = { is: "linked", person: "p_eve", bot: null, ref: "r" };
 
