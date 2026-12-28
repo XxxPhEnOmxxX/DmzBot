@@ -71,6 +71,16 @@ describe("turn taint", () => {
     expect(taint.readSources("from")).toEqual([{ kind: "email" }, { kind: "web-search" }]);
   });
 
+  it("says whether one conversation holds all that another read", () => {
+    const taint = open();
+    expect([taint.covers("t1", "t2"), taint.covers("t1", "t1")]).toEqual([true, true]);
+    taint.markRead("t2", { kind: "connector", name: "Gmail" });
+    taint.markRead("t1", { kind: "connector", name: "Slack" });
+    expect([taint.covers("t1", "t2"), taint.covers("t2", "t2")]).toEqual([false, true]);
+    taint.inherit("t2", "t1");
+    expect([taint.covers("t1", "t2"), taint.covers("t2", "t1")]).toEqual([true, false]);
+  });
+
   it("tells that another line of work was read, also by what is handed over, and however much was read before", () => {
     const told: string[] = [], taint = createTurnTaint({ file, onAcross: (threadId) => { told.push(threadId); } });
     for (let i = 0; i < 40; i++) taint.markRead("t1", { kind: "mcp", name: `s${i}` });

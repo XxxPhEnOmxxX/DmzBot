@@ -1,4 +1,5 @@
 // What the conversation that answers a link (server/agent-links/turn.ts) takes from this server.
+import { DEMANDS_TOOL } from "../drivers/agents-demands-tool.ts";
 import { LINES_TOOL_NAMES } from "../drivers/agents-lines-tool.ts";
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -53,7 +54,7 @@ export interface LinkTurnsHost extends LinkTurns {
   /** Copies what the link releases of the person's files into the turn's folder; before the engine starts. */
   fillFolder(threadId: string): Promise<void>;
   /** What an attended turn mounts to send files back: the write in its folder and, of DmzBot's tools, attach_file; and
-   * lines and line_act for a bot that operates this one.
+   * lines, line_act and demands for a bot that operates this one.
    * Only Claude Code holds a write to one folder; another engine answers in text. */
   turnMounts(threadId: string, engine: string, integrations: Integrations, agents: () => Agents): { integrations: Integrations; writeFolder?: string };
   /** What goes in the turn's text: the released files and where they are, and where it may write one; "" without them. */
@@ -63,7 +64,7 @@ export interface LinkTurnsHost extends LinkTurns {
 type Integrations = NonNullable<SendTurnInput["integrations"]>;
 type Agents = NonNullable<Integrations["agents"]>;
 
-const ATTACH_ROUTE = "/api/internal/attach-file", LINE_ROUTES: ReadonlySet<string> = new Set(["GET /api/internal/lines", "POST /api/internal/line-act"]);
+const ATTACH_ROUTE = "/api/internal/attach-file", LINE_ROUTES: ReadonlySet<string> = new Set(["GET /api/internal/lines", "POST /api/internal/line-act", "POST /api/internal/demands"]);
 
 export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
   const folders = createLinkTurnFolders(deps.dataDir);
@@ -148,7 +149,7 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
       || (method === "POST" && path === ATTACH_ROUTE && folders.of(threadId) !== null && turns.inForce(threadId))
       || (LINE_ROUTES.has(`${method} ${path}`) && operates(threadId)),
     turnMounts: (threadId: string, engine: string, integrations: Integrations, agents: () => Agents) => {
-      const writeFolder = sends(threadId, engine), only = [...(writeFolder ? ["attach_file"] : []), ...(operates(threadId) ? LINES_TOOL_NAMES : [])];
+      const writeFolder = sends(threadId, engine), only = [...(writeFolder ? ["attach_file"] : []), ...(operates(threadId) ? [...LINES_TOOL_NAMES, DEMANDS_TOOL] : [])];
       if (!only.length) return { integrations };
       const mounted = agents();
       return { integrations: { ...integrations, agents: { ...mounted, env: { ...mounted.env, DMZ_ONLY_TOOLS: only.join(",") } } }, ...(writeFolder ? { writeFolder } : {}) };

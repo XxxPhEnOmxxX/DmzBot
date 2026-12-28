@@ -1,6 +1,6 @@
 # Spec — Canais C5: o bot que escreve primeiro (2026-12-27-97)
 
-**Aprovada pelo Chefe em 2026-12-28, com emendas.** E1 a E14 foram aceitas pelo Chefe como recomendadas, em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1 a U6 esperam o usuário. [Plano](../plans/2026-12-27-bot-que-escreve-primeiro.md) aprovado no mesmo dia.
+**Aprovada pelo Chefe em 2026-12-28, com emendas.** E1 a E14 foram aceitas pelo Chefe como recomendadas, em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1 a U6 aceitas pelo usuário em 2026-12-28 ([respostas do usuário](../../../changes/decisions/2026-12-28-respostas-dos-canais.md)). [Plano](../plans/2026-12-27-bot-que-escreve-primeiro.md) aprovado no mesmo dia.
 
 Mudança [2026-12-27-97](../../../changes/registro/2026-12-27-97.md). ADRs: [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) (canais e saída única), [0021](../../../architecture/decisions/0021-mandato-das-automacoes.md) (mandato), [0022](../../../architecture/decisions/0022-conteudo-de-fora.md) (conteúdo de fora), [0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md) (linha e operador) e [0036](../../../architecture/decisions/0036-demanda-retomada-pelo-servidor.md) (demanda retomada). Base: as specs da [84](2026-12-27-nucleo-do-modulo-de-canais.md), da [94, Telegram](2026-12-27-canal-do-telegram.md), da [95, WhatsApp](2026-12-27-canal-do-whatsapp-por-qr-code.md) e da [96, grupos](2026-12-27-canais-em-grupo.md), e a da [81, demandas](../../servidor-e-conversas/specs/2026-12-27-demandas-e-despertar.md). Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I). As do [grilling da linha única](../../../../.superpowers/sdd/2026-12-27-81-demandas-e-linha-unica/grilling.md) vêm com LU.
 
@@ -57,6 +57,8 @@ O código foi lido no commit `e693cea7cc`.
 | E14 | O que fazer com os inícios depois de restaurar uma cópia de segurança? | **Segurar os de automação e do próprio bot** até alguém que administra canais liberar. A cópia pode ser anterior a um “parar”. |
 
 ### Do usuário
+
+**Respondidas em 2026-12-28:** o usuário aceitou todas as recomendações ([respostas do usuário](../../../changes/decisions/2026-12-28-respostas-dos-canais.md)). A última coluna fica como histórico.
 
 | Nº | Pergunta | Recomendação | O que vale até a resposta |
 | --- | --- | --- | --- |
@@ -194,7 +196,7 @@ Hoje um contato só existe depois de escrever. Passa a poder nascer de um iníci
 **O que atravessa, e só isso:**
 
 - *Da pessoa para a linha do contato:* o texto aprovado, o nome dela e o título do assunto, que ela vê no sim. Não vão memória, conversa, arquivos nem o motivo que ela contou ao bot. Se o contato perguntar algo que o bot só sabe por ela, ele diz que vai verificar e pergunta a ela.
-- *Do contato para a pessoa:* o **retorno**. O bot, no turno do contato, devolve a resposta àquele assunto em até 1.200 bytes, com a frase citada. Chega na conversa de quem pediu cercada como dado, marca a conversa como tendo lido conteúdo de fora e nunca vira ordem. Só vai a quem pediu aquele assunto, enquanto ele está aberto. (U1; até lá, só “houve resposta”.)
+- *Do contato para a pessoa:* o **retorno**. O bot, no turno do contato, devolve a resposta àquele assunto em até 1.200 bytes, com a frase citada. Chega na conversa de quem pediu cercada como dado, marca a conversa como tendo lido conteúdo de fora e nunca vira ordem. Só vai a quem pediu aquele assunto, enquanto ele está aberto. (U1)
 
 O turno que atende a resposta não tem pessoa. Se a ligação aceita desconhecidos, é o turno de contato da 84, com o mandato dela. Se não aceita, e sempre no bot pessoal, vale o que segue.
 
@@ -263,8 +265,8 @@ A tabela da 95 (seção 9) deixou três casos “em parte”. Aqui eles avançam
 | O que acontece | Como o pedido sobrevive |
 | --- | --- |
 | reiniciar, trocar o bot, mudar a ligação | o pedido é do contato no canal, não do bot |
-| o canal é removido e outro é criado, ou a empresa tem outro número | com U3, o pedido fica no nível da organização e do serviço |
-| o contato é apagado | com U4, fica a marca embaralhada |
+| o canal é removido e outro é criado, ou a empresa tem outro número | o pedido fica no nível da organização e do serviço |
+| o contato é apagado | fica a marca embaralhada (U4) |
 | o identificador da pessoa muda | a marca é dupla: identificador e telefone, quando conhecido. Número que mudou de dono pode ficar bloqueado para a pessoa nova; escrever “voltar” resolve |
 | uma cópia de segurança antiga é restaurada | inícios de automação e do próprio bot ficam segurados até alguém conferir (E14). Quem deixa a marca é o script de restauração; cópia feita à mão, por fora dele, não é percebida. A ordem de uma pessoa continua, com o sim avisando que a cópia pode ser antiga |
 | o banco ou a chave se perde | o módulo não abre (84). Nada sai |
@@ -335,11 +337,11 @@ No Telegram, vincular-se por um bot não abre conversa com os outros. O aviso s�
 | `attend` | quem tem assunto aberto é atendido mesmo se a ligação recusa desconhecidos (E10) |
 | `Purpose` | `notify-user` e `to-contact`, que já existem sem uso, passam a ser usadas. Nenhuma nova. `answers` deixa de olhar só a finalidade: cada linha da fila diz se nasceu de alguém ter escrito |
 | `contacts` e `conversations` | aceitam contato que nunca escreveu |
-| Bloqueio (84, P10) | referência dupla; e, com U3 e U4, alcance da organização e marca que fica |
+| Bloqueio (84, P10) | referência dupla, alcance da organização e marca que fica |
 
 **Ferramentas do bot.** Uma, `write_first`: destino, texto, assunto. Um destino por chamada, classe “Enviar e pagar”. Só aparece no turno cujo caminho está liberado. Recado e retorno são ações da ferramenta `messenger` da 84. O teto de bytes sai do plano, com medida.
 
-**Dados, só acréscimo.** No `identity.db`: a regra de início por ligação e a autorização da automação. No `messengers.db`: inícios, assuntos, recados e as marcas. Versões: a seguinte livre em cada um, depois da 12 e da 5 que a 96 reservou. Nada existente é convertido.
+**Dados, só acréscimo.** No `identity.db`: a regra de início por ligação e a autorização da automação. No `messengers.db`: inícios, assuntos, recados e as marcas. Versões: `identity.db` 14, depois da 12 da 96 e da 13 da 82; `messengers.db` 6, depois da 5 da 96. Nada existente é convertido.
 
 ### 10. Apresentação
 
@@ -398,9 +400,9 @@ A preferência do dono nasce com a operação dela, na ferramenta de configuraç
 
 **Prova real, antes de fechar,** com o bot de teste e o número descartável: ordem, resposta e retorno; aviso pelo canal preferido; “parar” e “voltar”; bloqueio no Telegram; consulta de número que existe e que não existe. No máximo cinco contatos, todos avisados.
 
-**Ordem proposta para o plano:** (1) “parar” que não se perde e a prova dele; (2) regra de início, origem e auditoria; (3) aviso a usuário; (4) ordem a contato, assunto e retorno; (5) o próprio bot; (6) recado e apresentação; (7) automação para contato, com U2; (8) Telegram e WhatsApp. O retorno com conteúdo espera U1.
+**Ordem proposta para o plano:** (1) “parar” que não se perde e a prova dele; (2) regra de início, origem e auditoria; (3) aviso a usuário; (4) ordem a contato, assunto e retorno; (5) o próprio bot; (6) recado e apresentação; (7) automação para contato, com U2; (8) Telegram e WhatsApp.
 
-**Desfazer:** retirar as duas permissões das ligações interrompe todo início e não apaga nada. **Documentos:** charter de Integrações; spec da 95 (tabela do “nunca fazer”); notas nas ADRs 0034 (U1) e 0021 (U2), só com o sim do usuário.
+**Desfazer:** retirar as duas permissões das ligações interrompe todo início e não apaga nada. **Documentos:** charter de Integrações; spec da 95 (tabela do “nunca fazer”); notas nas ADRs 0034 (U1) e 0021 (U2), feitas em 2026-12-28.
 
 ## Riscos
 

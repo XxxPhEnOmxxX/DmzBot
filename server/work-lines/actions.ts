@@ -22,7 +22,11 @@ export interface LineActionsDeps {
   /** Its conversations that did not end, the one to speak in last. */
   openSessions(line: Line): string[];
   working(botId: string, threadId: string): boolean;
-  /** Ends the running turn, as a person's Stop does. */
+  /** The conversation waits for work it handed to a teammate or a room. */
+  handedOn(threadId: string): boolean;
+  /** Ends the running turn alone, for an operator to go on in its place: what it handed on goes on. */
+  takeOver(botId: string, threadId: string, person?: string): Promise<void>;
+  /** Ends the running turn and what was handed on, as a person's Stop does. */
   stop(botId: string, threadId: string, person?: string): Promise<void>;
   /** Ends a session of work, so what comes next opens another. */
   end(threadId: string, person: string | undefined, by: OperatorKey): void;
@@ -70,11 +74,12 @@ export function createLineActions(deps: LineActionsDeps) {
         return done();
       }
       case "cancel": {
-        const threads = stays(line) ? open.filter((thread) => deps.working(bot, thread)) : open;
+        const busy = (thread: string): boolean => deps.working(bot, thread) || deps.handedOn(thread);
+        const threads = stays(line) ? open.filter(busy) : open;
         if (!threads.length) return SAME;
         if (!reached()) return MISSING;
         for (const thread of threads) {
-          if (deps.working(bot, thread)) await deps.stop(bot, thread, who.person);
+          if (busy(thread)) await deps.stop(bot, thread, who.person);
           if (!stays(line)) deps.end(thread, who.person, doneBy(who, bot));
         }
         return done(threads.at(-1));
@@ -94,7 +99,7 @@ export function createLineActions(deps: LineActionsDeps) {
         if (now !== undefined) return now === who.person ? SAME : { ok: false, why: "taken", by: now };
         if (who.person === undefined || !reached()) return MISSING;
         holds.take(id, who.person);
-        for (const thread of open) if (deps.working(bot, thread)) await deps.stop(bot, thread, who.person);
+        for (const thread of open) if (deps.working(bot, thread)) await deps.takeOver(bot, thread, who.person);
         deps.flush(bot, open);
         return done();
       }

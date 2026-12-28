@@ -351,7 +351,7 @@ O registro fica na tabela `line_events`, no mesmo arquivo das linhas, então o a
 
 **Feito: item 4, linha assumida.** Com o turno já terminado e o bot à espera de um colega, a resposta que chega com a linha assumida não abre turno, e é contada ao bot quando a linha é devolvida (`server/work-lines.e2e.test.ts`). O despertar de demanda numa linha retida já tem prova em `server/demands/clock.test.ts`.
 
-- Limite, visto no e2e: assumir com um turno em curso para esse turno, e parar o turno cancela também o que ele tinha repassado. Ao devolver, o bot não retoma esse trabalho sozinho. É consequência da decisão do P8 ("assumir para o turno em curso"), não foi mudado, e foi levado ao Chefe.
+- Achado do e2e: assumir com um turno em curso cancelava também o que ele tinha repassado. Corrigido em fatia própria (seção “Assumir sem cancelar o repassado”).
 
 **Terceira corrida em `procedure.e2e`.** Um teste soltava o turno e o seguinte prendia de novo antes de ele terminar. Agora o primeiro espera o fim (`finished()`).
 
@@ -372,3 +372,14 @@ O quadro fica na parte variável do prompt (`lines-now`, em `server/system-promp
 **Falta no P15:** a linha de operação e as contagens (P11), os charters, `docs/pausing-bots.md`, o registro e o relatório.
 
 **Corrida em `work-lines-front.e2e`** (medida pela exec-82d). A espera por “reply to:” era satisfeita por turnos antigos, cujas notas citam respostas: 4 dos 7 gravados, conferido. Agora espera “What @Orders said”, que só o turno da resposta tem. O mesmo padrão foi procurado, por leitura, nos outros e2e que ligam a linha única e leem o prompt gravado; não apareceu.
+
+### Assumir sem cancelar o repassado (exec-82a, 2026-12-28)
+
+Pedido pelo Chefe a partir do achado do P15; emenda na spec, item 4.
+
+- **Turno com repasse em aberto:** só o turno é interrompido. O pedido fica em `waiting` (`leaveWaiting`), a execução do canal também (`leftWaiting`, em `server/routines.ts`), e os dois seguem quando a linha é devolvida.
+- **Turno sem repasse em aberto:** termina como parado, sozinho. Pedidos anteriores da mesma conversa, à espera de colegas, continuam.
+- **Cancelar** alcança o repassado também sem turno em curso. Antes, com a linha assumida, encerrava a sessão e deixava o colega trabalhando.
+- **`handedOn`** na visão da linha: bot e sala, com nome só para quem vê o bot ou a sala; `null` nos outros casos.
+- Ruling: o tempo em que alguém segura a linha, pausada ou assumida, não conta nos prazos do runtime (4 h sem progresso, 24 h na fila). Sem isso, uma linha retida por mais de 4 h perdia a resposta do colega. Usa `away`, que já existia no contrato e ninguém preenchia. Se errado: um pedido fica aberto enquanto a linha estiver retida.
+- Limite: o quadro e as ferramentas do bot (`lines`) não mostram `handedOn`; só a rota do Studio mostra.

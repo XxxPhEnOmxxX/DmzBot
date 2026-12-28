@@ -110,6 +110,14 @@ O que o operador lê fica na conversa privada dele. Um turno que leu outra linha
 
 Um turno sem pessoa e sem bot conectado identificado não é operador.
 
+**Emenda de 2026-12-28: assumir não cancela o que foi repassado** (decidida pelo Chefe, por delegação do usuário).
+
+- **Assumir** para o turno em curso, e só ele. O que o bot já tinha repassado, a um colega ou a uma sala, continua. O pedido que o repassou fica à espera, como quando o turno termina sozinho.
+- **Com a linha assumida**, a resposta que chega não abre turno. Ao devolver, o bot retoma o pedido com ela.
+- **O operador vê**, na linha, que há trabalho repassado em andamento: com qual bot e, se for o caso, em qual sala (`handedOn`). Não vê o que foi pedido nem o que foi respondido. Para ler isso ele precisa do acesso à outra conversa.
+- **Cancelar** é outra ação, explícita. Para o turno e tudo o que foi repassado a partir da linha, também quando nenhum turno está em curso, e encerra a sessão. Numa linha de pessoa a conversa continua aberta.
+- Um turno interrompido que não esperava por ninguém termina como parado, e o bot não o retoma ao devolver: lê o que houve quando receber a próxima mensagem.
+
 ### 5. Linha de operação e contagens (R1 Q5, R4 Q6)
 
 Acontecimentos por linha: aberta, em andamento, concluída, repassada, falhou, cancelada, pausada, assumida, orientada. Cada um tem hora, autor e custo, sem conteúdo. As contagens por tipo, situação, duração e custo saem desse registro e do livro de uso, calculadas pelo servidor.
