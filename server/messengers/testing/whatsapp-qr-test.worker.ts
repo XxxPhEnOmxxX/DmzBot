@@ -7,11 +7,13 @@ export interface TestThread {
   url: string;
   root: { publicKey: Uint8Array; serial: number };
   answerMs?: number;
+  /** How long each QR code is shown. */
+  qrMs?: number;
   /** What goes wrong in it. "deaf": told that a message is on disk, it does not hear. */
   wrong?: "throws" | "memory" | "deaf";
 }
 
-const { url, root, answerMs, wrong } = workerData as TestThread;
+const { url, root, answerMs, qrMs, wrong } = workerData as TestThread;
 
 function deaf(port: MessagePort): MessagePort {
   const opened = new Set<number>();
@@ -23,4 +25,4 @@ function deaf(port: MessagePort): MessagePort {
 
 if (wrong === "throws") throw Object.assign(new Error("a key: SECRET-IN-AN-ERROR"), { key: "SECRET-IN-AN-ERROR" });
 if (wrong === "memory") { const held: unknown[] = []; for (;;) held.push(Array.from({ length: 100_000 }, (_one, at) => ({ at }))); }
-startLine(wrong === "deaf" ? deaf(parentPort!) : parentPort!, { waWebSocketUrl: url, noiseCertificateRoot: root, ...(answerMs ? { answerMs } : {}) });
+startLine(wrong === "deaf" ? deaf(parentPort!) : parentPort!, { waWebSocketUrl: url, noiseCertificateRoot: root, ...(answerMs ? { answerMs } : {}), ...(qrMs ? { qrMs } : {}) });

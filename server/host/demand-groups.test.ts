@@ -12,7 +12,7 @@ function world(more: Partial<DemandGroupsDeps> = {}) {
     life: fx.life, lines: { registry: () => fx.registry } as DemandGroupsDeps["lines"], give: fx.give, rule: () => ({ pick: "load", types: [] }), leaderOf: () => "plum",
     demands: { held: (bot) => held.has(bot), lead: async (_bot, line, prompt) => { lines.push([line.bot, line.origin]); told.push(prompt); return true; } },
     bots: () => [{ id: "kiwi", name: "Kiwi", unit: "g1", personal: null }, { id: "plum", name: "Plum", unit: "g1", personal: null }, { id: "fig", name: "Fig", unit: "g2", personal: null }, { id: "mine", name: "Mine", unit: "g1", personal: ANA }],
-    uses: (who) => who === ANA, seen: () => null, ...more,
+    uses: (who) => who === ANA, seen: () => null, mayTell: () => true, ...more,
   });
   const ask = async (more: Partial<NewDemand> = {}, thread?: string): Promise<Demand> => {
     const demand = fx.add(null, more);
@@ -39,6 +39,14 @@ it("tells the leader only its kind when it came by an outsider's line, or when t
     expect(fx.told[0]).toContain("Order");
     expect(fx.told[0]).not.toContain("Secret");
   }
+});
+
+it("tells the leader only its kind where its engine keeps tools of its own", async () => {
+  const asked: string[] = [], fx = world({ mayTell: (leader) => { asked.push(leader); return false; } });
+  await fx.ask({ person: ANA, label: "Order" });
+  expect(fx.told[0]).toContain("Order");
+  expect(fx.told[0]).not.toContain("Secret");
+  expect(asked).toEqual(["plum"]);
 });
 
 it("tells the leader only its kind when its words repeat what may not leave where it was written", async () => {

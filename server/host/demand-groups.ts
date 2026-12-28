@@ -1,6 +1,7 @@
 // What this server knows of giving out what a group was asked (demands/assign.ts): who can take it, who leads the group,
 // and what of it the leader may read. Privacy: they read what was written for the group, and only its kind when it came
-// by an outsider's line or says something of the conversation it was written in that may not leave it.
+// by an outsider's line, says something of the conversation it was written in that may not leave it, or would be read on an
+// AI that keeps tools of its own (lead-turn.ts).
 import type { Demand } from "../../shared/demands.ts";
 import { createGroupWork, type GroupRule } from "../demands/assign.ts";
 import type { DemandCommands } from "../demands/commands.ts";
@@ -23,9 +24,11 @@ export interface DemandGroupsDeps {
   uses(person: string, bot: string): boolean;
   /** What this conversation had that may not leave it (line-review.ts); null when that cannot be known. */
   seen(thread: string): SeenValues | null;
+  /** Whether this leader's AI goes without tools of its own there (lead-turn.ts). */
+  mayTell(leader: string): boolean;
 }
 
-export function createDemandGroups({ life, lines, demands, give, rule, leaderOf, bots, uses, seen }: DemandGroupsDeps) {
+export function createDemandGroups({ life, lines, demands, give, rule, leaderOf, bots, uses, seen, mayTell }: DemandGroupsDeps) {
   function textFor({ id, title, need, rootLine }: Demand): { title: string; need: string } | null {
     if (rootLine === undefined || (rootLine !== null && rootLine.origin !== "person" && rootLine.origin !== "room")) return null;
     if (life.wordsLost(id)) return null;
@@ -40,7 +43,7 @@ export function createDemandGroups({ life, lines, demands, give, rule, leaderOf,
     },
     async wakeLeader(leader, demand, members) {
       const registry = lines.registry();
-      return registry ? await demands.lead(leader, registry.lineFor(giveOutKey(leader, demand)), giveOutPrompt(demand, textFor(demand), members), demand) : null;
+      return registry ? await demands.lead(leader, registry.lineFor(giveOutKey(leader, demand)), giveOutPrompt(demand, mayTell(leader) ? textFor(demand) : null, members), demand) : null;
     },
   });
 }
