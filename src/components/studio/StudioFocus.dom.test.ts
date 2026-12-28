@@ -321,6 +321,22 @@ describe("the work under way", () => {
     expect(notes()).toEqual(["Waiting in line"]);
   });
 
+  it("explains the link in use beside the work, when both lines show", () => {
+    const { links } = view;
+    view.links = [link("l9", "unit:pay", "unit:lab")];
+    try {
+      work = [{ from: "bot:led", to: "bot:fix" }];
+      show("activity");
+      expect([lines(), strokes().length]).toEqual([["active"], 1]);
+      expect(legend()).toEqual(["Work in progress", "Link in use"]);
+      expect(container.querySelector("[data-studio-legend] li:last-child path")!.getAttribute("stroke-dasharray"), "the stroke of the map").toBe("12 8");
+      expect([...container.querySelectorAll<HTMLElement>("[data-studio-legend] li")].map(({ title }) => title)).toEqual(["Who is working for whom", "Where the work is allowed to go through"]);
+      work = [];
+      show("activity");
+      expect(legend()).toEqual([]);
+    } finally { view.links = links; }
+  });
+
   it("has a legend only for what there is", () => {
     work = [];
     show("activity");

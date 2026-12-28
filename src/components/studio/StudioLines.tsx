@@ -2,9 +2,10 @@ import { memo, type CSSProperties } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { roomAround, touches } from "@/lib/studio/areas";
+import { curveBetween } from "@/lib/studio/curves";
 import { enlargement, type Detail } from "@/lib/studio/detail";
 import { around, type Box, type StudioLayout } from "@/lib/studio/layout";
-import { workIn, type DrawnLink, type DrawnWork, type Handed } from "@/lib/studio/lines";
+import { linksInUse, workIn, type DrawnLink, type DrawnWork, type Handed } from "@/lib/studio/lines";
 import { placeNotes, type Curve } from "@/lib/studio/notes";
 import type { StudioTree } from "@/lib/studio/tree";
 import type { LocaleKey } from "@/locales";
@@ -20,14 +21,16 @@ const STATES: Readonly<Record<string, { word: LocaleKey; dash?: string; tone: st
   mixed: { word: "studio.link.mixed", dash: "12 5 2 5", tone: "text-accent-text" },
 };
 const OTHER = { word: "studio.link.other", dash: "4 8", tone: "text-ink-tertiary" } as const;
+/** A link that work runs through. */
+const IN_USE = "12 8";
 const looksOf = (state: string) => (Object.hasOwn(STATES, state) ? STATES[state]! : OTHER);
 export const linkWord = (state: string): string => t(looksOf(state).word);
 
 /** The work under way is a row of beads, never a dash, so that it is not taken for a permission. `link-flow` moves by 20:
  * the gap of what moves divides it. */
 const WORK = {
-  running: { word: "studio.work.running", gap: 10, bead: 5, tone: "text-accent-text" },
-  queued: { word: "studio.work.queued", gap: 16, bead: 4, tone: "text-ink-secondary" },
+  running: { word: "studio.work.running", hint: "studio.work.running.hint", gap: 10, bead: 5, tone: "text-accent-text" },
+  queued: { word: "studio.work.queued", hint: "studio.work.queued.hint", gap: 16, bead: 4, tone: "text-ink-secondary" },
 } as const;
 const workLooks = (queued: boolean) => WORK[queued ? "queued" : "running"];
 
@@ -37,20 +40,11 @@ export function linkSentence(tree: StudioTree, { from, to, state }: StudioLink):
   return t("studio.link.sentence", { from: name(from), to: name(to), state: linkWord(state) });
 }
 
-/** Between two nodes of one side the line goes round by the outside; between the two sides, past the company. It leaves
- * and arrives `off` the middle of the edge, in heights of the node: there are the lines of the tree and the button of
- * the branch. */
-function curveOf(tree: StudioTree, { from, to }: Pick<DrawnLink, "from" | "to">, boxes: ReadonlyMap<string, Box>, off: number) {
-  const a = boxes.get(from)!, b = boxes.get(to)!;
-  const left = (key: string) => tree.nodes.get(key)!.side === "left", same = left(from) === left(to) || from === tree.root || to === tree.root;
-  const outer = same ? left(from) || left(to) ? -1 : 1 : 0;
-  const out1 = outer || (left(from) ? 1 : -1), out2 = outer || (left(to) ? 1 : -1);
-  const edge = (box: Box, out: number) => (out > 0 ? box.x + box.width : box.x), x1 = edge(a, out1), x2 = edge(b, out2);
-  const down = b.y >= a.y ? 1 : -1, y1 = a.y + a.height * (0.5 + off * down), y2 = b.y + b.height * (0.5 - off * down);
-  const furthest = (outer > 0 ? Math.max(x1, x2) : Math.min(x1, x2)) + (28 + Math.abs(y2 - y1) * 0.12) * outer, across = Math.max(60, Math.abs(x2 - x1) * 0.4);
-  const line: Curve = { x1, y1, x2, y2, c1: outer ? furthest : x1 + across * out1, c2: outer ? furthest : x2 + across * out2 };
-  const xs = [line.x1, line.x2, line.c1, line.c2], x = Math.min(...xs), y = Math.min(y1, y2);
-  return { line, out1, out2, bounds: around([a, b, { x, y, width: Math.max(...xs) - x, height: Math.abs(y2 - y1) }]) };
+/** The curve, and what of the map it takes: with both its ends, since it may go round by the outside of all the nodes. */
+function curveOf(tree: StudioTree, shown: StudioTree, { from, to }: Pick<DrawnLink, "from" | "to">, boxes: ReadonlyMap<string, Box>, detail: Detail, what: "link" | "work") {
+  const curve = curveBetween(tree, shown, from, to, boxes, detail, what), { x1, y1, x2, y2, c1, c2 } = curve.line;
+  const x = Math.min(x1, x2, c1, c2), y = Math.min(y1, y2);
+  return { ...curve, bounds: around([boxes.get(from)!, boxes.get(to)!, { x, y, width: Math.max(x1, x2, c1, c2) - x, height: Math.abs(y2 - y1) }]) };
 }
 
 /** What the note of a line says: how many it stands for, and in what state it is where the legend does not tell. */
@@ -58,13 +52,13 @@ function noteOf({ count, inUse, state }: DrawnLink, worded: boolean, working: bo
   return [...(count > 1 ? [String(count)] : []), ...(inUse ? [t(working ? WORK.running.word : "studio.link.inUse")] : worded && state !== "active" ? [linkWord(state)] : [])];
 }
 
-const LINK_OFF = 0.22, WORK_OFF = 0.34;
-
 /** The lines under the nodes: from each one to its branch, the permissions between them and the work under way. `lit` is what does not
  * fade, everything when null, and `way` the way from the company to the node in focus. The links are read out by StudioLinks, the work by its list.
  * Widths and dashes are written larger the further the level is: the map is scaled by CSS, which `vector-effect` misses. */
-export const StudioLines = memo(function StudioLines({ tree, layout, seen, detail, links, work, over, focus, lit, way }: {
+export const StudioLines = memo(function StudioLines({ tree, shown, layout, seen, detail, links, work, over, focus, lit, way }: {
   tree: StudioTree;
+  /** The tree at this level. */
+  shown: StudioTree;
   layout: StudioLayout;
   seen: Box;
   detail: Detail;
@@ -86,8 +80,8 @@ export const StudioLines = memo(function StudioLines({ tree, layout, seen, detai
     const x1 = left ? a.x : a.x + a.width, y1 = a.y + a.height / 2, x2 = left ? b.x + b.width + room : b.x - room, y2 = b.y + b.height / 2, middle = (x1 + x2) / 2;
     branches[way.has(to) ? "lit" : lit && !lit.has(to) ? "faded" : "plain"].push(`M${x1} ${y1}C${middle} ${y1} ${middle} ${y2} ${x2} ${y2}`);
   }
-  const drawn = links.map((link) => ({ link, key: `${link.from}\n${link.to}`, faded: focus !== null && !link.inUse && !isOf(link, tree, focus), ...curveOf(tree, link, boxes, LINK_OFF) })).filter(({ bounds }) => touches(bounds, seen));
-  const going = work.map((one) => ({ one, key: `${one.from}\n${one.to}`, faded: focus !== null && !isWorkOf(one, tree, focus), ...curveOf(tree, one, boxes, WORK_OFF) })).filter(({ bounds }) => touches(bounds, seen));
+  const drawn = links.map((link) => ({ link, key: `${link.from}\n${link.to}`, faded: focus !== null && !link.inUse && !isOf(link, tree, focus), ...curveOf(tree, shown, link, boxes, detail, "link") })).filter(({ bounds }) => touches(bounds, seen));
+  const going = work.map((one) => ({ one, key: `${one.from}\n${one.to}`, faded: focus !== null && !isWorkOf(one, tree, focus), ...curveOf(tree, shown, one, boxes, detail, "work") })).filter(({ bounds }) => touches(bounds, seen));
   const noted = [
     ...drawn.map(({ link, key, faded, line }) => ({ key, faded, line, says: noteOf(link, focus !== null && !faded, over.has(link)), of: "link", title: link.links.map((one) => linkSentence(tree, one)).join("\n") })),
     ...going.map(({ one, key, faded, line }) => ({ key: `work\n${key}`, faded, line, says: [...(one.count > 1 ? [String(one.count)] : []), ...(one.queued ? [t(WORK.queued.word)] : [])], of: "work", title: undefined })),
@@ -106,7 +100,7 @@ export const StudioLines = memo(function StudioLines({ tree, layout, seen, detai
       {drawn.map(({ link, key, faded, line, out1, out2 }) => {
         const { dash, tone } = looksOf(link.state);
         return <g key={key} className={cn(tone, faded && "opacity-25")}>
-          <path data-studio-link={link.state} d={curve(line)} stroke="currentColor" strokeWidth={(link.inUse ? 3 : 2) * larger} strokeDasharray={dashes(link.inUse ? "12 8" : dash)}
+          <path data-studio-link={link.state} d={curve(line)} stroke="currentColor" strokeWidth={(link.inUse ? 3 : 2) * larger} strokeDasharray={dashes(link.inUse ? IN_USE : dash)}
             className={link.inUse ? "animate-link-flow motion-reduce:animate-none" : undefined} style={link.inUse ? { "--link-flow-scale": larger } as CSSProperties : undefined} />
           <path d={heads(line, out1, out2, link.both)} stroke="currentColor" strokeWidth={2 * larger} strokeLinecap="round" />
         </g>;
@@ -156,14 +150,18 @@ export function LinkLegend({ links }: { links: readonly StudioLink[] }) {
   </ul>;
 }
 
-/** What the beads say, for the work there is on the tree. */
-export function WorkLegend({ tree, work }: { tree: StudioTree; work: readonly Handed[] }) {
+/** What the beads say, for the work there is on the tree, and the link in use that shows beside them. */
+export function WorkLegend({ tree, links, work }: { tree: StudioTree; links: readonly StudioLink[]; work: readonly Handed[] }) {
   const there = workIn(tree, work), states = [false, true].filter((queued) => there.some((one) => (one.queued === true) === queued));
   if (!states.length) return null;
   return <ul data-studio-legend className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] leading-4 text-ink-secondary">
-    {states.map(workLooks).map(({ word, gap, bead, tone }) => <li key={word} className="flex items-center gap-1.5">
+    {states.map(workLooks).map(({ word, hint, gap, bead, tone }) => <li key={word} title={t(hint)} className="flex items-center gap-1.5">
       <svg aria-hidden width="38" height="8" className={tone}><path d="M3 4h32.5" stroke="currentColor" strokeWidth={bead} strokeLinecap="round" strokeDasharray={`0 ${gap}`} /></svg>
       {t(word)}
     </li>)}
+    {linksInUse(tree, links, there).size > 0 && <li title={t("studio.work.link.hint")} className="flex items-center gap-1.5">
+      <svg aria-hidden width="32" height="8" className={looksOf("active").tone}><path d="M0 4h32" stroke="currentColor" strokeWidth="3" strokeDasharray={IN_USE} /></svg>
+      {t("studio.work.link")}
+    </li>}
   </ul>;
 }

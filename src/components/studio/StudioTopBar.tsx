@@ -75,7 +75,7 @@ export function StudioTopBar({ listed = false, onListed, tree, look, onLook, adv
     {!listed && <div className="flex min-h-[26px] flex-wrap items-center gap-x-4 gap-y-1 touch:min-h-10">
       {focus !== null && tree.nodes.has(focus) ? <FocusPath tree={tree} focus={focus} onGo={go} />
         : look === "links" ? links.length > 0 ? <LinkLegend links={links} /> : <p className="text-[13px] leading-[18px] text-ink-secondary">{t("studio.noLinks")}</p>
-        : look === "activity" && <><p className="text-[13px] leading-[18px] text-ink-secondary">{going === 0 ? t("studio.nothingGoing") : going === 1 ? t("studio.goingOne") : t("studio.going", { count: going })}</p><WorkLegend tree={tree} work={work} /></>}
+        : look === "activity" && <><p className="text-[13px] leading-[18px] text-ink-secondary">{going === 0 ? t("studio.nothingGoing") : going === 1 ? t("studio.goingOne") : t("studio.going", { count: going })}</p><WorkLegend tree={tree} links={links} work={work} /></>}
     </div>}
   </div>;
 }
