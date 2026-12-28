@@ -66,7 +66,7 @@ function world(can: (typeof PROFILES)[keyof typeof PROFILES]) {
 
   const start = (death: Death | null) => {
     const opened = openMessengers(dir), { store, life, alive } = mortal(opened, death), serving = () => ({ space: "one", can });
-    const gate = createGate({ store, service: serving, messengers: { channel: () => channel as unknown as MessengerChannel, linkFor: () => link }, personOf: () => null });
+    const gate = createGate({ store, service: serving, messengers: { channel: () => channel as unknown as MessengerChannel, linkFor: () => link }, personOf: () => null, accountBefore: () => false });
     const outbox = createOutbox({
       store, gate, service: serving, connectionOf: (id) => supervisor.connectionOf(id), signatureOf: () => null, webOf: () => null, language: () => "en", log: () => {},
       fileOf: () => async function* () { yield Buffer.from("bytes"); },
@@ -81,7 +81,7 @@ function world(can: (typeof PROFILES)[keyof typeof PROFILES]) {
       }
     };
     const intake = createIntake({
-      store, service: serving, attends: () => ({ bot: BOT, link: "l1", by: "default", as: "contact" }), brought: () => null, waitsForYes: () => false, ended: async () => { alive(); }, personOf: () => null,
+      store, service: serving, attends: () => ({ bot: BOT, link: "l1", by: "default", as: "contact" }), brought: () => null, waitsForYes: () => false, askAgain: () => null, ended: async () => { alive(); }, personOf: () => null,
       deliver: async ({ conversation, messages }) => {
         alive();
         reachesOut();
@@ -103,7 +103,7 @@ function world(can: (typeof PROFILES)[keyof typeof PROFILES]) {
     } };
     const supervisor = createSupervisor({
       store, driverOf: () => watched, channels: { channel: () => channel, channels: () => [channel], mayManage: () => true }, receive: intake.receive,
-      mayResend: gate.mayResend, changed: (id) => { outbox.changed(id); }, out: () => {}, over: () => {},
+      mayResend: gate.mayResend, changed: (id) => { outbox.changed(id); }, out: () => {}, over: () => {}, accountChanged: () => {},
     });
     try { supervisor.start(); intake.resume(); outbox.resume(); brings(); } catch (error) { if (!(error instanceof Killed)) throw error; }
     return {
