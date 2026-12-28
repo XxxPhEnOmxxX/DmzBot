@@ -59,14 +59,20 @@ export function createUnitWork(db: DatabaseSync, org: Pick<Org, "read" | "workCh
     };
   }
 
+  /** The key of who answers for the group, or for the nearest one above that has someone. */
+  function answersFor(unitId: string): string | null {
+    const found = line(unitId).flatMap((at) => [...(org.read().people.get(at) ?? [])]).find(([who, role]) => role === "responsible" && active(who))?.[0];
+    return found === undefined ? null : personKeyOf(found);
+  }
+
   /** The bot that is the way to a person for this group's, and the key of that person. Null when there is none: a bot that
    * reaches nobody is no way to a person. */
   function resourceOf(unitId: string): { bot: string; person: string } | null {
     for (const id of line(unitId)) {
       const { bot, person } = current(id);
       if (bot === null) continue;
-      const answers = person ?? line(id).flatMap((at) => [...(org.read().people.get(at) ?? [])]).find(([who, role]) => role === "responsible" && active(who))?.[0];
-      return answers === undefined ? null : { bot, person: personKeyOf(answers) };
+      const answers = person === null ? answersFor(id) : personKeyOf(person);
+      return answers === null ? null : { bot, person: answers };
     }
     return null;
   }
@@ -77,6 +83,7 @@ export function createUnitWork(db: DatabaseSync, org: Pick<Org, "read" | "workCh
     read,
     current,
     resourceOf,
+    answersFor,
     rule: (unitId: string): Pick<GroupWork, "pick" | "types"> => { const { pick, types } = current(unitId); return { pick, types }; },
     /** Only who manages the group. Returns what counted before, and which fields changed. */
     change(actor: string, unitId: string, patch: Partial<GroupWork>, now?: number): { before: GroupWork; fields: (keyof GroupWork)[] } {

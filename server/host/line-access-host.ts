@@ -1,4 +1,5 @@
 // The server's side of reading across lines of work (work-lines/access.ts, ADR 0034) and its routes.
+import { personOperator } from "../../shared/bot-operators.ts";
 import { defaultBotPerson } from "../../shared/default-bot.ts";
 import type { LineView } from "../../shared/work-lines.ts";
 import { layerId, memberAudience, roomAudience, subjectAudience, audienceMember, type Audience } from "../audience.ts";
@@ -18,7 +19,8 @@ import type { Line, LineSession } from "../work-lines/lines.ts";
 import { createLineOperation } from "../work-lines/operation.ts";
 import type { SessionState } from "../work-lines/session-state.ts";
 import { mayManageBot } from "./bot-manages.ts";
-import { createLineActionsHost, type LineActionsHostDeps } from "./line-actions-host.ts";
+import { createLineActionsHost, openSessionsOf, type LineActionsHostDeps } from "./line-actions-host.ts";
+import { createLineReply, type LineReplyDeps } from "./line-reply.ts";
 import type { LinePlaces } from "./line-places.ts";
 import type { messagePages } from "./message-pages.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
@@ -44,6 +46,8 @@ export interface LineAccessHostDeps {
   actions: Omit<LineActionsHostDeps, "lines" | "places" | "access" | "personName">;
   /** Who writes in this line by a messenger goes on with another bot (host/messenger-transfer.ts). */
   transfer?: WorkLinesRouteDeps["transfer"];
+  /** What becomes of what an operator writes to who the line is with (host/messenger-operator.ts). */
+  messengers?: { outOf: NonNullable<WorkLinesRouteDeps["outOf"]> } & Pick<LineReplyDeps, "isOut" | "barred">;
 }
 
 export function lineAudience(line: Line): Audience {
@@ -51,7 +55,7 @@ export function lineAudience(line: Line): Audience {
   return line.origin === "room" && line.ref !== null ? roomAudience(line.ref) : subjectAudience(line.id);
 }
 
-export function createLineAccessHost({ on, lines, places, store, operators, people, audienceOf, visibleFor, sees, stateOf, pages, personName, usage, actions, transfer }: LineAccessHostDeps) {
+export function createLineAccessHost({ on, lines, places, store, operators, people, audienceOf, visibleFor, sees, stateOf, pages, personName, usage, actions, transfer, messengers }: LineAccessHostDeps) {
   const access = createLineAccess({
     line: (id) => (on() ? lines.registry()?.line(id) ?? null : null),
     ofThread: places.ofThread,
@@ -72,6 +76,16 @@ export function createLineAccessHost({ on, lines, places, store, operators, peop
     record: (who, line, action) => { operators.recordUse(line.bot, who, line, action); },
   });
   const act = createLineActionsHost({ ...actions, lines, places, access, personName });
+  const { outside } = actions;
+  const reply = outside && messengers && createLineReply({
+    line: (id) => lines.registry()?.line(id) ?? null, sessions: (line) => places.sessionsOf(line).map(({ thread }) => thread), open: (line) => openSessionsOf({ ...actions, places }, line),
+    access, takenBy: actions.held.holds.takenBy, store: actions.store, personName, outside, isOut: messengers.isOut, barred: messengers.barred,
+    wrote(botId, threadId) { const bot = store.bot(botId); if (bot) actions.wrote(bot, threadId); },
+    acted(line, person, thread) {
+      try { lines.registry()?.recordLine({ line: line.id, kind: "guided", actor: personOperator(person), thread }); }
+      catch (error) { console.error(`work lines: what was done to one was not kept (${error instanceof Error ? error.name : "error"})`); }
+    },
+  });
   const nameOf = (line: Line): string | null => (line.ref === null ? null : line.origin === "person" ? personName(line.ref) : line.origin === "room" ? store.group(line.ref)?.name : null) ?? null;
   const notes = (line: Line, thread: string): string => loadedThreadNotes(readThreadNotes(layerId(line.bot, lineAudience(line)), thread)).text;
   function page(thread: string, before: string | undefined, limit: number): { messages: Message[]; hasMore?: boolean } | null {
@@ -97,7 +111,7 @@ export function createLineAccessHost({ on, lines, places, store, operators, peop
       const key = who.slice(who.indexOf(":") + 1);
       return (who.startsWith("bot:") ? store.bot(key)?.name : personName(key) ?? people.byKey(key)?.name) || null;
     },
-    ...(transfer ? { transfer } : {}), mayTransfer: (person, line) => access.allows({ person }, line.id, "take") === "operator",
+    ...(transfer ? { transfer } : {}), ...(reply ? { reply } : {}), ...(messengers ? { outOf: messengers.outOf } : {}), mayTransfer: (person, line) => access.allows({ person }, line.id, "take") === "operator",
     act, holdOf: ({ id }) => ({ paused: actions.held.holds.paused(id), takenBy: actions.held.holds.takenBy(id) }), personName: (key) => personName(key) ?? "",
     registry: lines.registry, bot: listed, sees,
     linesOf: places.linesOf, sessionsOf: places.sessionsOf, handedOn: (person, _line, sessions) => handedOn(person, sessions),

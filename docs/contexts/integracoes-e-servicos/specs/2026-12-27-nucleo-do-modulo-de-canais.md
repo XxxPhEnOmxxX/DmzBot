@@ -230,6 +230,7 @@ Todo canal tem bot padrão. Trocar ou desligar o padrão exige escolher outro na
 - **Demandas abertas.** As que esperam trabalho repassado seguem até o resultado. As outras encerram como transferidas, que não é concluída nem cancelada. A demanda do bot novo guarda a ligação com a encerrada (“continua de…”) e herda o prazo e a contagem de cobranças já feitas ao contato.
 - **Linha assumida.** Só quem a assumiu a transfere; outro operador recebe a recusa de linha assumida. A transferência devolve a linha antiga, e a nova nasce sem ninguém nela.
 - **O sim para o resumo do bot pessoal** é uma pergunta do servidor, com duas opções: com resumo e sem resumo. Ela sai pelo canal como as outras (seção 10), e o servidor lê a resposta no próprio cartão, nunca na palavra do modelo.
+- **O que a ferramenta `messenger` faz sem confirmação** (decisão do Chefe, 2026-12-28). O turno que responde a uma conversa de canal passa essa mesma conversa a outro bot do canal sem cartão. Todo o resto é retido como as demais ações: `stop_messages`, que vale em todos os canais da empresa naquele serviço, e qualquer chamada de um turno que não responde a um mensageiro. Sem pessoa no turno, decide a autorização que o responsável deu antes à ligação; sem ela, recusa. O “parar” que o próprio contato escreve não passa por aqui: o servidor o reconhece sozinho.
 - **`stop_messages`** só grava o pedido em `blocks`. Até onde ele alcança é decidido num lugar só, em `gate.ts`; o alcance pelos canais da empresa vem com a [2026-12-27-97](../../../changes/registro/2026-12-27-97.md).
 
 ### 8. O caminho de entrada
@@ -303,6 +304,21 @@ O que “apagar contato” ainda deixa, por não estar na decisão: a auditoria 
 ### 12. Operador (L9)
 
 Assumir, devolver e ler são da 82. Aqui entra o que faltava: com a linha assumida, o que o operador escreve pela web sai pelo canal, assinado com o nome dele, para o interlocutor saber que fala com uma pessoa. Só escreve quem assumiu.
+
+`POST /api/bots/:id/lines/:line/reply { text, sendId }` responde `{ repeated, session, message }`. O mesmo `sendId`, da mesma pessoa, devolve `repeated: true` e a mesma mensagem, também depois de o servidor reiniciar; com outro texto, é recusado. A recusa vem antes de gravar qualquer coisa:
+
+| Situação | Resposta |
+|---|---|
+| quem pede não opera o bot, ou a linha não existe | 404 |
+| ninguém assumiu a linha, ou ela foi devolvida ou transferida | 409 `serverError.lines.notTaken` |
+| outra pessoa a assumiu | 409 `serverError.lines.taken`, com o nome |
+| a sessão terminou porque a pessoa pediu para parar | 409 `serverError.lines.askedForNoMore` |
+| a sessão terminou porque um administrador bloqueou o contato | 409 `serverError.lines.blockedByAdmin` |
+| a sessão terminou por outro motivo | 409 `serverError.lines.ended` |
+
+O que foi gravado e não saiu também é dito. No detalhe da linha, cada resposta do operador traz `out`, só para quem opera o bot: `going`, `sent`, `web` (a pessoa escreveu por último na web e lê lá) ou `failed` com o motivo. `asked` (pediu para parar, inclusive em outro canal do mesmo serviço), `blocked` (bloqueio do administrador, que vem antes) e `blocked-by-them` (ela bloqueou a conta no serviço) são distintos das falhas do canal. A lista está em `shared/work-lines.ts`. O estado é lido da fila de saída, guardada por 30 dias; depois disso, `out` não aparece.
+
+Quem escreve é uma pessoa em resposta ao interlocutor, então não é início de bot (2026-12-27-97): não conta nos limites nem espera horário, mas respeita o pedido de parar e o bloqueio. O P13 da 97 ainda vai limitar o que o operador escreve a quem pediu para parar; a tela não deve prometer escrita sem limite.
 
 ### 13. Canal simulado (L10)
 

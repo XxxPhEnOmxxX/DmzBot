@@ -62,16 +62,14 @@ export function usePlaceChoices(bot: Bot) {
   return { options, current, usingNow };
 }
 
-export function WherePage({ bot, derived }: { bot: Bot; derived: Derived }) {
-  const { options, current, usingNow } = usePlaceChoices(bot);
-  const { patch } = derived;
+export function WhereChoice({ bot, patch }: { bot: Bot; patch: Derived["patch"] }) {
+  const { options, current } = usePlaceChoices(bot);
   const choosePlace = (value: PlaceChoice) => {
     if (value === current || value === "off") return;
     patch(value === "browser" ? { computer: "browser", browser: true } : { computer: value === "auto" ? null : value });
   };
 
   return (
-    <>
       <Card>
         <div role="radiogroup" aria-label={t("computer.simple.whereWorks", { name: bot.name })} className="flex flex-col divide-y divide-ink/[0.05]">
           {options.map((option) => (
@@ -87,6 +85,14 @@ export function WherePage({ bot, derived }: { bot: Bot; derived: Derived }) {
           ))}
         </div>
       </Card>
+  );
+}
+
+export function WherePage({ bot, derived: { patch } }: { bot: Bot; derived: Derived }) {
+  const { usingNow } = usePlaceChoices(bot);
+  return (
+    <>
+      <WhereChoice bot={bot} patch={patch} />
       <CloudPreference bot={bot} patch={patch} />
       {usingNow && <p data-panel-using-now className="mx-1 text-[13px] text-ink-secondary">{t("computer.simple.usingNow", { place: usingNow })}</p>}
     </>
