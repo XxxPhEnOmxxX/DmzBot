@@ -52,16 +52,29 @@ export function createMessengerGroup({ db, refOf, store, lines, channelName, bus
     return typeof channel === "string" ? channel : null;
   };
 
+  type Registry = NonNullable<ReturnType<MessengerGroupDeps["lines"]["registry"]>>;
+  /** By the group's own id here, which stays when the service gives it another. */
+  const keyOf = (channel: string, conversation: string, bot: string) => ({ bot, origin: "group", source: `${OURS}${channel}`, ref: refOf("group-line", conversation) }) as const;
+  const openIn = (registry: Registry, line: string, bot: string) =>
+    registry.sessionsOf(line).findLast(({ thread, endedAt }) => { const task = store.taskByThread(bot, thread); return endedAt === null && task !== undefined && !task.closedBy; });
+
   return {
+    /** Where this group talks with the bot now, if anywhere. Throws when that cannot be read. */
+    openThread(conversation: string, bot: string): string | null {
+      const registry = lines.registry(), channel = channelOf(conversation);
+      if (!registry) throw lines.refusal();
+      const line = channel === null ? null : registry.lineAt(keyOf(channel, conversation, bot));
+      return line ? openIn(registry, line.id, bot)?.thread ?? null : null;
+    },
+
     /** Where this group talks with the bot, opened when there is none. Throws when it cannot be: the message comes again. */
     groupThread(conversation: string, botId: string): string {
       const registry = lines.registry();
       if (!registry) throw lines.refusal();
       const bot = store.bot(botId), channel = channelOf(conversation), name = channel === null ? null : channelName(channel);
       if (!bot || channel === null || name === null) throw new Error("The channel, the bot or the group of this message is gone.");
-      // By the group's own id here, which stays when the service gives it another.
-      const line = registry.lineFor({ bot: botId, origin: "group", source: `${OURS}${channel}`, ref: refOf("group-line", conversation) }), sessions = registry.sessionsOf(line.id);
-      const current = sessions.findLast(({ thread, endedAt }) => { const task = store.taskByThread(botId, thread); return endedAt === null && task !== undefined && !task.closedBy; });
+      const line = registry.lineFor(keyOf(channel, conversation, botId)), sessions = registry.sessionsOf(line.id);
+      const current = openIn(registry, line.id, botId);
       if (current) {
         if (now() - current.openedAt < SESSION_MS || busy(botId, current.thread) || registry.holdOf(line.id) !== null) return current.thread;
         registry.endSession(current.thread, "done");

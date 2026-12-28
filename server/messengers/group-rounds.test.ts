@@ -45,6 +45,17 @@ const settled = () => vi.waitFor(() => expect(left()).toBe(0));
 const turns = () => got.map(({ bot, reach, messages }) => [bot, "person" in reach ? reach.person : "outsider", messages.map(({ text }) => text)]);
 
 describe("what calls a bot in a group", () => {
+  it("brings the files of what it answers, unless who sent those is blocked", async () => {
+    const photo = { ref: "f1", kind: "image" as const };
+    await says("ana", "@bot what is this?", { quoted: { from: { id: "rui", name: "RUI" }, media: [photo] } });
+    await settled();
+    expect(got[0]!.messages[0]!.quoted).toEqual({ name: "RUI", media: [photo] });
+    store.db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES ('c', ?, 'admin', NULL, 1)").run(store.refOf("one", "eve"));
+    await says("ana", "@bot and this?", { quoted: { from: { id: "eve" }, media: [photo] } });
+    await settled();
+    expect(got[1]!.messages[0]!.quoted).toBeUndefined();
+  });
+
   it("is a turn, with who wrote it told by a number of the group", async () => {
     await says("eve", "@bot what time?");
     await settled();

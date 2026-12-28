@@ -18,7 +18,7 @@ export interface CalledInGroup {
   name: string | null;
   linked: boolean;
   text: string;
-  quoted?: { name: string | null; text: string };
+  quoted?: { name: string | null; text?: string; media?: readonly IncomingMedia[] };
   media?: readonly IncomingMedia[];
   forwarded: boolean;
 }
@@ -79,7 +79,8 @@ export function createGroupRounds({ store: { db, transaction, refOf }, blocks, w
       key, bot, person, entry,
       said: {
         key, at: news.at, member: label, name, linked: person !== null, text, forwarded: news.forwarded, ...(media?.length ? { media } : {}),
-        ...(saidBefore && !(quoted?.from && blocked(channel, quoted.from)) ? { quoted: { name: shownName(quoted?.from?.name ?? "") || null, text: saidBefore } } : {}),
+        ...(quoted && (saidBefore || quoted.media?.length) && !(quoted.from && blocked(channel, quoted.from))
+          ? { quoted: { name: shownName(quoted.from?.name ?? "") || null, ...(saidBefore ? { text: saidBefore } : {}), ...(quoted.media?.length ? { media: quoted.media } : {}) } } : {}),
       },
     };
   }
