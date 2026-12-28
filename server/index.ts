@@ -205,7 +205,7 @@ import {
   isRemoteMcpServer, mcpServerProblemFor,
   parseStoredMcpServer,
 } from "./mcp-registry.ts";
-import { attachCustomMcp } from "./mcp-result-budget.ts"; import { mcpToolProblem } from "./mcp-failure.ts"; import { dropBotToolUsage, noteToolStep } from "./tool-usage.ts"; import * as capabilityUsage from "./capability-usage.ts"; import { createConversationCapabilities, forkOrigin } from "./host/conversation-capabilities.ts";
+import { hasBrowser, hasComputer, withConnections } from "./connections.ts"; import { attachCustomMcp } from "./mcp-result-budget.ts"; import { mcpToolProblem } from "./mcp-failure.ts"; import { dropBotToolUsage, noteToolStep } from "./tool-usage.ts"; import * as capabilityUsage from "./capability-usage.ts"; import { createConversationCapabilities, forkOrigin } from "./host/conversation-capabilities.ts";
 import { MCP_OAUTH_CALLBACK_PATH, McpOAuthManager } from "./mcp-oauth.ts"; import { createMcpSkills } from "./mcp-skills.ts";
 import {
   GROUP_GOAL_WAIT_MAX_MS,
@@ -461,7 +461,7 @@ import { keepTransient, lazyClaimFailedText, lazyClaimRetryText, reclaimAutoVm, 
 import { CONTROL_ACT_WITHIN_MS, CONTROL_HANDED_BACK, CONTROL_NOT_READY, CONTROL_WAIT_MS, controlRefusal, type ControlState } from "./control-client.ts";
 import { computerFreeAfterText, computerParkedRefusal, computerParkedText, computerPersonAwayText, computerStoppedWaitingText, computerWaitingText, type ComputerHolder } from "./computer-wait.ts"; import { createComputerGateAnswers } from "./host/computer-gate-answers.ts";
 import { modelContextWindow } from "./model-context-window.ts";
-import { browserIsThePlace, chosenPin, cloudPlaceRefusal, computerSelectionPrompt, computerSkippedNote, computerToolsRefusal, handoffUsesOwnCloud, isHandedWork, isOffPlace, openBrowserBeside, ownCloudStateWithin, parseSurface, pinSource, PlaceUnavailableError, placeUnavailable, resolveSurface, surfaceLabel, surfaceOfComputerKind, surfacePrompt, effectivePlace, type ComputerWant, type PlaceSource, type Surface } from "./surface.ts"; import { chatComputer, runCloudComputerOwner, runComputerPin, type RunCloudComputerDeps } from "./routine-computer.ts"; import type { RoutineComputer } from "../shared/routines.ts";
+import { browserIsThePlace, chosenPin, cloudPlaceRefusal, computerSelectionPrompt, computerSkippedNote, computerToolsRefusal, handoffUsesOwnCloud, heldPin, isHandedWork, isOffPlace, openBrowserBeside, ownCloudStateWithin, parseSurface, pinSource, PlaceUnavailableError, placeUnavailable, resolveSurface, surfaceLabel, surfaceOfComputerKind, surfacePrompt, effectivePlace, type ComputerWant, type PlaceSource, type Surface } from "./surface.ts"; import { chatComputer, runCloudComputerOwner, runComputerPin, type RunCloudComputerDeps } from "./routine-computer.ts"; import type { RoutineComputer } from "../shared/routines.ts";
 import { cloudRefusal, type PlaceRow } from "../shared/place-view.ts";
 import { cloudFailureOf, cloudLimitText } from "./boat-limit.ts";
 import {
@@ -1203,7 +1203,7 @@ function beginInternalCapabilityGeneration(threadId: string, generation = random
 // Security invariant: a turn's depth, the hand-off it runs for and whether it may author skills are read from that record on every call, never
 // from the engine, so a person's message and a teammate's report keep one bearer.
 const sessionCredentials = new Map<string, Map<string, { grants: string; token: string }>>(); botBox.trustTurnBearers(mintedTurnBearers(sessionCredentials, internalCapabilities));
-const capabilityProfiles = createCapabilityProfiles({ file: join(DATA_DIR, "capability-profiles.json") }), conversationCapabilities = createConversationCapabilities({ file: join(DATA_DIR, "conversation-capabilities.json"), effective: capabilityProfiles.effective, originOf: (threadId, botId) => forkOrigin(store, threadId, botId) }); const prestartPerson = createPrestartPerson({ audienceOf: (threadId) => teamHost.audienceOf(threadId), privateTo: (threadId) => teamHost.privateTo(threadId), active: (person) => identity.people.isActive(person) ?? true, ownApps: (person, botId) => teamConnections.ownAppsServe(person, botId), view: (person) => visibleTo({ kind: "member", person }) }); const enginePrestart = createEnginePrestart({ adapter: (id) => registry.get(id)?.adapter, credentials: sessionCredentials, file: join(DATA_DIR, "engine-launches.json"), owner: (_botId, threadId) => (teamHost.audienceOf(threadId)), person: (threadId) => (teamHost.privateTo(threadId)), allowed: prestartAllowed, blank: (threadId) => store.messagesFor(threadId).length === 0, busy: (botId, threadId) => threadBusy(botId, threadId), approval: (botId, threadId) => { const thread = botForThread(botId, threadId); return thread ? approvalModeFor(thread) : null; },
+const capabilityProfiles = createCapabilityProfiles({ file: join(DATA_DIR, "capability-profiles.json") }), conversationCapabilities = createConversationCapabilities({ file: join(DATA_DIR, "conversation-capabilities.json"), effective: capabilityProfiles.effective, connected: withConnections, originOf: (threadId, botId) => forkOrigin(store, threadId, botId) }); const prestartPerson = createPrestartPerson({ audienceOf: (threadId) => teamHost.audienceOf(threadId), privateTo: (threadId) => teamHost.privateTo(threadId), active: (person) => identity.people.isActive(person) ?? true, ownApps: (person, botId) => teamConnections.ownAppsServe(person, botId), view: (person) => visibleTo({ kind: "member", person }) }); const enginePrestart = createEnginePrestart({ adapter: (id) => registry.get(id)?.adapter, credentials: sessionCredentials, file: join(DATA_DIR, "engine-launches.json"), owner: (_botId, threadId) => (teamHost.audienceOf(threadId)), person: (threadId) => (teamHost.privateTo(threadId)), allowed: prestartAllowed, blank: (threadId) => store.messagesFor(threadId).length === 0, busy: (botId, threadId) => threadBusy(botId, threadId), approval: (botId, threadId) => { const thread = botForThread(botId, threadId); return thread ? approvalModeFor(thread) : null; },
   shape: (botId, threadId) => { const bot = store.projectBotForTask(botId, threadId), task = store.taskByThread(botId, threadId), who = prestartPerson(botId, threadId); return bot && task && who ? JSON.stringify([...who, capabilitiesOff(conversationCapabilities.forTurn(bot, threadId)), bot.modelSelection, approvalFloor.capFor(botId, teamHost.privateTo(threadId), approvalModeForTurn(bot, false, threadId)), mcpServersHost.given(bot), task.projectId ?? null, task.cwd?.includes(threadId) ? null : task.cwd ?? null]) : null; },
   folder: (botId, threadId) => { const bot = store.projectBotForTask(botId, threadId), instance = bot && registry.get(bot.modelSelection.instanceId); if (!bot || !instance || !supportsWorkspaceFiles(instance.driverKind)) return null; ensureWorkspace(botId, appLanguage()); return ensureTaskWorkspaceWithSkills(botId, threadId, skillsHost.turnImports(bot, threadId, instance)) ?? null; },
   refused: (botId, threadId) => { const bot = store.projectBotForTask(botId, threadId); try { assertWithinBudget(cfg, DATA_DIR); } catch { return true; } return !bot || Boolean(bot.approvalGrant) || providerInstancesChanging.has(bot.modelSelection.instanceId) || limitTakeover.stillSignedOut(bot.modelSelection.instanceId) || botAtThreadCapacity(botId, threadId) || Boolean(botHolds.text(botId, threadLanguage(threadId))) || lineHolds.heldLine(threadId) !== null || prestartClosed(bot, store.taskByThread(botId, threadId), registry.lastSnapshot(bot.modelSelection.instanceId)); }, desktop: () => true, recheckMs: 1_000, botOf: (threadId) => store.botByThread(threadId)?.id ?? null, cursor: (botId, threadId, instanceId) => { const task = store.taskByThread(botId, threadId); return task?.lastInstanceId === instanceId ? task.resumeCursors[instanceId] : undefined; } }); onThreadMade(enginePrestart.threadMade); onThreadSeen(enginePrestart.threadSeen); const preparedThreads = createPreparedThreads({ file: join(DATA_DIR, "prepared-threads.json"), blank: (threadId) => store.messagesFor(threadId).length === 0, busy: (botId, threadId) => threadBusy(botId, threadId), remove: (botId, threadIds) => { taskRoutes.deleteTasks(botId, threadIds); } });
@@ -2356,8 +2356,9 @@ function previewSystemPrompt(bot: BotRecord, seen = (parts: PromptPart[]) => par
       : "";
   const agentsMounted = caps?.agentsMcp === true;
   const previewPlan = resolveSurface({
-    destination: previewComputer,
+    destination: teamComputer ? "cloud" : bot.computer,
     browserOn: browserAllowed(bot),
+    computerOn: computerOn(bot),
   });
   const privateWorkspace = instance && supportsWorkspaceFiles(instance.driverKind); const can = toolScopePrompt(toolScopeForTurn(bot.id), offOnEngine(capabilitiesOff(bot), instance?.driverKind)), memoryOpts = can.memory({ managedWrites: agentsMounted, fileTools: Boolean(privateWorkspace), enabled: bot.memoryEnabled !== false });
   const built = buildSystemPrompt(persona, bot.soul ?? "", can.parts(seen([
@@ -2429,7 +2430,7 @@ async function botOverview(bot: BotRecord, shown: { routine(routine: Routine): b
       approvalMode: approvalModeForTurn(bot),
       composio: bot.composio,
       connectorTools: bot.connectorTools,
-      browser: bot.browser,
+      browser: hasBrowser(bot),
       unitId: bot.unitId,
     },
     routines: routines!.listRoutines()
@@ -4841,17 +4842,19 @@ function providerOperationConflict(provider: RemoteComputerProvider): string | n
 }
 
 /** `chosen`: the place the person set, so the browser's tools are handed the same way on every turn. */
-const browserAllowed = (bot: BotRecord) => builtInBrowserEnabled(cfg) && bot.browser !== false && registry.get(bot.modelSelection.instanceId)?.adapter.capabilities.browserMcp === true;
+const browserAllowed = (bot: BotRecord) => builtInBrowserEnabled(cfg) && hasBrowser(bot) && registry.get(bot.modelSelection.instanceId)?.adapter.capabilities.browserMcp === true;
 /** Where this bot works as the server stands: a saved `vm` or `local` reads as the browser or Off. */
-const botPlace = (bot: BotRecord) => effectivePlace(bot.computer, browserAllowed(bot));
-const botOff = (bot: BotRecord, threadId = bot.threadId) => isOffPlace(bot.computer, store.taskByThread(bot.id, threadId)?.surface, browserAllowed(bot));
+const botPlace = (bot: BotRecord) => effectivePlace(bot.computer, browserAllowed(bot), computerOn(bot));
+/** Whether a computer is this bot's to use: its own, or the one that comes with its group. */
+const computerOn = (bot: BotRecord) => hasComputer(bot) || Boolean(inheritedTeamComputer(bot));
+const botOff = (bot: BotRecord, threadId = bot.threadId) => isOffPlace(bot.computer, store.taskByThread(bot.id, threadId)?.surface, browserAllowed(bot), computerOn(bot));
 function turnSurfacePlan(bot: BotRecord, runOn?: RoutineRunOn, threadId?: string, chosen = false, pinned?: RoutineComputer) {
   const forcedBoat = runOn === "cloud" || Boolean(inheritedTeamComputer(bot));
   const task = forcedBoat || !threadId ? undefined : store.taskByThread(bot.id, threadId);
   return resolveSurface({
     destination: threadId && (proactive.fence.confines(threadId) || botApiThread(threadId)) ? "off" : forcedBoat ? "cloud" : bot.computer,
     pinnedSurface: pinned ?? (chosen ? chosenPin(task) : task?.surface), botOpened: Boolean(task?.openedBy),
-    browserOn: browserAllowed(bot),
+    browserOn: browserAllowed(bot), computerOn: computerOn(bot),
   });
 }
 
@@ -4882,6 +4885,7 @@ async function computerPreviewSurface(bot: BotRecord, threadId?: string) {
   return plan.browser ? "browser" : "off";
 }
 
+const NO_COMPUTER_CONNECTED = "No computer is connected to this bot.";
 /** Read-only: starting a configured computer waits until a chat tool selects it and the old turn releases its tools. */
 async function selectableComputers(bot: BotRecord) {
   const instance = registry.get(bot.modelSelection.instanceId);
@@ -4894,7 +4898,8 @@ async function selectableComputers(bot: BotRecord) {
     let canCreate = false;
     let reason = "This computer is not configured or running. Open the Screen panel to set it up.";
     try {
-      if (off) reason = "Computer access is Off in this bot's settings.";
+      if (surface === "cloud" && !computerOn(bot)) reason = NO_COMPUTER_CONNECTED;
+      else if (off) reason = "Computer access is Off in this bot's settings.";
       else if (toolsLeaveOut && surface !== "browser") reason = toolsLeaveOut;
       else if (surface === "cloud") {
         if (bot.cloudBackend === "vps") {
@@ -4926,7 +4931,7 @@ async function selectableComputers(bot: BotRecord) {
 
 function browserSelectable(bot: BotRecord): boolean {
   return registry.get(bot.modelSelection.instanceId)?.adapter.capabilities.browserMcp === true && builtInBrowserEnabled(cfg)
-    && bot.browser !== false && bot.computer !== "off" && browserReady(bot.browserProfile);
+    && hasBrowser(bot) && bot.computer !== "off" && browserReady(bot.browserProfile);
 }
 
 /** Continues this request on `surface` once its turn ends; false when this turn cannot switch, or already switches elsewhere. */
@@ -6529,7 +6534,7 @@ async function beginTurn(
       const autoPinAllowed = () => {
         const liveBot = store.bot(bot.id);
         const liveTask = store.taskByThread(bot.id, threadId);
-        return liveBot?.computer === undefined && !teamComputer && opts?.runOn !== "cloud" && !plan.pinned && !computerSkipped && !ownCloud?.unavailable &&
+        return liveBot?.computer === undefined && Boolean(liveBot && hasComputer(liveBot)) && !teamComputer && opts?.runOn !== "cloud" && !plan.pinned && !computerSkipped && !ownCloud?.unavailable &&
           Boolean(liveTask && liveTask.surfaceSource !== "user");
       };
       const pinAutoSurface = (surface: Surface) => {
@@ -6690,7 +6695,7 @@ async function beginTurn(
         liveBot &&
         plan.browser &&
         builtInBrowserEnabled(cfg) &&
-        liveBot.browser !== false &&
+        hasBrowser(liveBot) &&
         instance.adapter.capabilities.browserMcp === true
       ) {
         const selectedProfile = liveBot.browserProfile;
@@ -7326,6 +7331,7 @@ async function cloudRoutineReadiness(botId: string, threadId?: string): Promise<
   const selection = threadId ? turnSelection(botId, threadId) : projected?.modelSelection;
   const bot = projected && selection ? { ...projected, modelSelection: selection } : projected;
   if (!bot || bot.hidden) return { ready: false, reason: "The routine's target bot no longer exists." };
+  if (!computerOn(bot)) return { ready: false, reason: NO_COMPUTER_CONNECTED };
   if (!boat.boatConfigured(cfg)) {
     return {
       ready: false,
@@ -8187,8 +8193,9 @@ async function runClaimedGroupMemberTurn(
     destination: roomTeamComputer ? "cloud" : readyBot.computer,
     browserOn:
       builtInBrowserEnabled(cfg) &&
-      readyBot.browser !== false &&
+      hasBrowser(readyBot) &&
       instance.adapter.capabilities.browserMcp === true,
+    computerOn: computerOn(readyBot),
   });
   if (!roomTeamComputer && roomPlan.computer === "cloud") {
     const unsupported = cloudPlaceRefusal(cloudEngine(instance, turnSelection.model), "room", readyBot.name)
@@ -9647,15 +9654,20 @@ function recordTurnPlace(botId: string, threadId: string, place: Surface | null)
 }
 /** The switch to This computer as this turn can make it: select_computer on a person's own request, else the person's choice. */
 
+/** Where a conversation works when no turn says: its own pin, else the bot's place. */
+function conversationPlace(bot: BotRecord, threadId: string): Surface | null {
+  const pinned = heldPin(store.taskByThread(bot.id, threadId)?.surface, computerOn(bot));
+  return parseSurface(effectivePlace(pinned ?? bot.computer, Boolean(pinned) || browserAllowed(bot), computerOn(bot))) ?? null;
+}
 function signInPlace(bot: BotRecord, threadId: string): Surface | null {
   const turn = turnPlaces.get(threadId);
   if (turn?.botId === bot.id) return turn.place;
-  return parseSurface(effectivePlace(store.taskByThread(bot.id, threadId)?.surface ?? bot.computer, Boolean(store.taskByThread(bot.id, threadId)?.surface) || browserAllowed(bot))) ?? null;
+  return conversationPlace(bot, threadId);
 }
 
 const handoffRequests = createHandoffRequests({
-  store, owner: connectorThread, place: signInPlace, browserOn: (bot) => builtInBrowserEnabled(cfg) && bot.browser !== false, threadsWithCards: threadsWithCardsSince, botOf: (threadId) => store.botByThread(threadId)?.id ?? null,
-  computer: (bot, threadId) => { const surface = parseSurface(effectivePlace(store.taskByThread(bot.id, threadId)?.surface ?? bot.computer, Boolean(store.taskByThread(bot.id, threadId)?.surface) || browserAllowed(bot))) ?? null; return surface === "browser" ? null : surface; },
+  store, owner: connectorThread, place: signInPlace, browserOn: (bot) => builtInBrowserEnabled(cfg) && hasBrowser(bot), threadsWithCards: threadsWithCardsSince, botOf: (threadId) => store.botByThread(threadId)?.id ?? null,
+  computer: (bot, threadId) => { const surface = conversationPlace(bot, threadId); return surface === "browser" ? null : surface; },
   pageNow: async (bot, threadId) => { const browser = await botBrowserTarget(botForThread(bot.id, threadId) ?? bot, threadId); return browser ? (await observeSignInPage(loginInput(browser.session, browser.spec, browser.env).engine))?.page ?? null : null; },
   cardText: (name, site, threadId) => signInCardText(name, site, threadLanguage(threadId)), expire: (botId, threadId, messageId) => void signInSettle.expire(botId, threadId, messageId),
   supersede: (threadId, prior, next) => { store.patchMessage(threadId, prior.id, { signIn: { ...prior.signIn!, superseded: true } }); coordinator.followCard(threadId, prior.id, next.id); computerControl.settleHelp(prior.id); },
@@ -10294,14 +10306,14 @@ ROUTES.push(createBrowserViewerRoutes({
   browser: async (botId, audience) => {
     const bot = store.bot(botId);
     if (!bot) return { status: 404, error: "no such bot" };
-    if (!builtInBrowserEnabled(cfg) || bot.browser === false) return { status: 409, error: "Enable this bot's browser in its profile first." };
+    if (!builtInBrowserEnabled(cfg) || !hasBrowser(bot)) return { status: 409, error: "Enable this bot's browser in its profile first." };
     const browser = await browserIntegration(bot.id, bot.browserProfile, undefined, audience);
     return browser ? { botId: bot.id, session: browser.session, spec: browser.spec } : { status: 503, error: "Install the browser first." };
   },
   authorize: async () => null, mayOperate: botOperate.byAuth,
   current: (botId, session, auth, audience) => {
     const current = store.bot(botId);
-    return !!current && current.browser !== false && builtInBrowserEnabled(cfg) && currentBrowserSession(current.id, current.browserProfile, audience) === session
+    return !!current && hasBrowser(current) && builtInBrowserEnabled(cfg) && currentBrowserSession(current.id, current.browserProfile, audience) === session
       && (auth.kind !== "session" || (sessions.isLive(auth.session.id) && visibleTo(viewerFor(auth)).bot(botId)));
   },
   restartRefusal: (session) => browserRestartRefusal(browserRuntime.interrupted(session), store.bots.filter((candidate) => candidate.busy
@@ -10433,7 +10445,7 @@ ROUTES.push(
     visibleFor: (auth) => visibleTo(viewerFor(auth)),
     wireBot,
     broadcastBot: (bot) => broadcast({ kind: "bot", bot }),
-    previewSystemPrompt: (bot) => previewSystemPrompt(capabilityProfiles.effective(bot)),
+    previewSystemPrompt: (bot) => previewSystemPrompt(withConnections(capabilityProfiles.effective(bot))),
     botOverview,
   }), createCapabilityProfileRoutes({ profiles: capabilityProfiles, bots: (auth) => { const sees = visibleTo(viewerFor(auth)); return store.bots.filter((bot) => sees.bot(bot.id)); }, changed: () => enginePrestart.recheck(), record: (auth, row) => appendAdminAction(DATA_DIR, { ...row, actor: adminActorFor(auth) }) }), createCapabilitiesRoutes({ bot: (id) => store.bot(id), profileOff: capabilityProfiles.profileOff, scope: toolScopeForTurn, use: capabilityUsage.last30, skills: () => ({ skills: availableSkills(), capabilities: skillAuthoringEnabled(cfg) ? ["skillAuthoring"] : [] }), promptParts: (bot) => { let parts: PromptPart[] = []; previewSystemPrompt(bot, (all) => parts = all); return parts; }, agentsEnv: (bot) => agentsServerEnv({ threadId: bot.threadId, bot: { ...bot, computer: botPlace(bot) }, room: false, teamComputer: Boolean(inheritedTeamComputer(bot)), host: agentsHostFacts(bot) }, { generation: "", depth: 0, skillAuthoring: true }, () => "", ""), mounted: (bot) => { const instance = registry.get(bot.modelSelection.instanceId), caps = instance?.adapter.capabilities; return { agents: !caps || caps.agentsMcp === true, data: (!caps || caps.dataMcp === true) && dataEngine.installed(), email: (!caps || caps.emailMcp === true) && emailHost.available(), claude: instance?.driverKind === "claudeAgent", loading: agentsToolsLoading(cfg, bot, instance && turnEngine(instance, providerConfigs(), registry.lastSnapshot(instance.instanceId), bot.cwd ?? undefined)) }; }, }),
   createConnectorRoutes({
@@ -10767,7 +10779,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       if (method === "POST" && path === "/api/internal/browser/mcp") {
         const body = await readInternalBody();
         const bot = store.bot(internalCapability.botId);
-        if (!bot || bot.browser === false || bot.computer === "off" || !builtInBrowserEnabled(cfg)) {
+        if (!bot || !hasBrowser(bot) || bot.computer === "off" || !builtInBrowserEnabled(cfg)) {
           return json(res, 403, { error: "browser tools are not enabled for this bot" });
         }
         let browser = await browserIntegration(bot.id, bot.browserProfile, undefined, teamHost.browserAudience(internalCapability.threadId));
@@ -10793,7 +10805,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         const result = await browserRuntime.agentRpc(browser.session, browser.spec, body.method, params, () => {
           requireActiveInternalCapability();
           const current = store.bot(bot.id);
-          if (!current || current.browser === false || current.computer === "off" || !builtInBrowserEnabled(cfg) ||
+          if (!current || !hasBrowser(current) || current.computer === "off" || !builtInBrowserEnabled(cfg) ||
               currentBrowserSession(current.id, current.browserProfile, teamHost.browserAudience(internalCapability.threadId)) !== browser.session) {
             throw Object.assign(new Error("Browser access changed while connecting."), { status: 409 });
           }

@@ -11,7 +11,8 @@ import type { UsageTrigger } from "./usage-ledger.ts";
 import { BOT_TEXT_MESSAGE_INDEXES_SQL } from "./message-db-bot-text-indexes.ts";
 import { GOAL_MESSAGE_INDEXES_SQL } from "./message-db-goals.ts";
 import { ensureMemoryIndex } from "./message-db-memory-index.ts"; import { createAttachmentNameIndex, STORED_UPLOAD_NAME } from "./message-db-attachment-names.ts";
-import { cjkSearchText, cjkTokenParts, ensureSearchIndex, ftsPhrase, hasCjk, withoutSearchMarks } from "./cjk-search.ts";
+import { cjkSearchText, cjkTokenParts, describeMissingFts5, ensureSearchIndex, ftsPhrase, hasCjk, withoutSearchMarks } from "./cjk-search.ts";
+import { createForgetting, ensureForgetting } from "./message-db-forget.ts";
 import { attentionSelect } from "./message-db-attention.ts";
 import { ensureNotificationLog } from "./message-db-notification-schema.ts";
 import { ensureThreadPurges } from "./thread-purges.ts";
@@ -40,6 +41,7 @@ let handleCheckedAt = 0;
 let statements = new Map<string, StatementSync>();
 /** SQLite keeps writing to a database file deleted under it without an error, so the file is looked for again this often. */
 const FILE_RECHECK_MS = 1_000;
+const forgetting = createForgetting(() => handle);
 let searchWorker: MessageSearchWorker | null = null;
 let closingSearch: Promise<void> = Promise.resolve();
 
@@ -104,16 +106,8 @@ function open(): DatabaseSync {
   ensureThreadPurges(db);
   ensureRecallIndex(db);
   ensureMemoryIndex(db);
+  ensureForgetting(db);
   return db;
-}
-
-export function describeMissingFts5(error: unknown): Error | null {
-  const message = error instanceof Error ? error.message : String(error);
-  if (!/no such module:\s*fts5/i.test(message)) return null;
-  return new Error(
-    `DmzBot needs SQLite with FTS5, which is built into Node 24 and newer (and into the app). ` +
-    `This Node (${process.version}) has none: install Node 26.14 or newer. (${message})`,
-  );
 }
 
 function ensureRecallIndex(db: DatabaseSync): void {
@@ -146,7 +140,7 @@ function db(): DatabaseSync {
   statements = new Map();
   handle = open(); attachmentNameIndex.reset();
   handlePath = file;
-  handleCheckedAt = Date.now();
+  handleCheckedAt = Date.now(); forgetting.wrote();
   return handle;
 }
 
@@ -440,7 +434,7 @@ function importLegacy(threadId: string, legacyFile: string): ThreadRows {
 }
 
 export function insertMessage(threadId: string, message: Message): void {
-  const row = messageRow(threadId, message); prepared(UPSERT_MESSAGE).run(...row); messageWritten(row[6]); attachmentNameIndex.written(threadId, message.id, row[6]);
+  const row = messageRow(threadId, message); prepared(UPSERT_MESSAGE).run(...row); forgetting.wrote(); messageWritten(row[6]); attachmentNameIndex.written(threadId, message.id, row[6]);
 }
 
 /** `relinked`: adds `messages` to a conversation that has rows; each row it names changes only its parentId, and an id it already has fails the whole import. */
@@ -469,7 +463,7 @@ export function appendMessage(threadId: string, message: Message): void {
 }
 
 export function updateMessage(threadId: string, message: Message): void {
-  const json = JSON.stringify(message); prepared("UPDATE messages SET at = ?, role = ?, kind = ?, text = ?, json = ?, search_text = ? WHERE thread_id = ? AND id = ?").run(message.at, message.role, message.kind, message.text ?? null, json, cjkSearchText(message.text), threadId, message.id); messageWritten(json); attachmentNameIndex.written(threadId, message.id, json);
+  const json = JSON.stringify(message); prepared("UPDATE messages SET at = ?, role = ?, kind = ?, text = ?, json = ?, search_text = ? WHERE thread_id = ? AND id = ?").run(message.at, message.role, message.kind, message.text ?? null, json, cjkSearchText(message.text), threadId, message.id); forgetting.wrote(); messageWritten(json); attachmentNameIndex.written(threadId, message.id, json);
 }
 
 /** First-reply rescue rows that never settled or ended: at boot, every one of them belongs to a turn that is gone. */
@@ -659,7 +653,7 @@ export function deleteThreads(threadIds: readonly string[], beforeCommit?: () =>
       receipts.run(id, id);
     }
     beforeCommit?.();
-  }); attachmentNameIndex.threadsDeleted(threadIds); // after the commit: a rolled-back batch's rows stay, and stay indexed
+  }); forgetting.deleted(db()); attachmentNameIndex.threadsDeleted(threadIds); // after the commit: a rolled-back batch's rows stay, and stay indexed
 }
 
 /** Option-card rows whose card names one of `tools`, oldest first; the caller judges each card itself. */
@@ -939,15 +933,15 @@ export function indexMemoryFile(botId: string, path: string, text: string, stat:
         "ON CONFLICT(bot_id, path) DO UPDATE SET text = excluded.text, mtime_ms = excluded.mtime_ms, bytes = excluded.bytes, " +
         "search_text = excluded.search_text",
     )
-    .run(botId, path, text, Math.trunc(stat.mtimeMs), stat.bytes, cjkSearchText(text));
+    .run(botId, path, text, Math.trunc(stat.mtimeMs), stat.bytes, cjkSearchText(text)); forgetting.wrote();
 }
 
 export function removeMemoryFile(botId: string, path: string): void {
-  prepared("DELETE FROM memory_files WHERE bot_id = ? AND path = ?").run(botId, path);
+  prepared("DELETE FROM memory_files WHERE bot_id = ? AND path = ?").run(botId, path); forgetting.deleted(db());
 }
 
 export function deleteBotMemoryFiles(botId: string): void {
-  prepared("DELETE FROM memory_files WHERE bot_id = ?").run(botId);
+  prepared("DELETE FROM memory_files WHERE bot_id = ?").run(botId); forgetting.deleted(db());
 }
 
 export function indexedMemoryFiles(botId: string): MemoryFileStat[] {

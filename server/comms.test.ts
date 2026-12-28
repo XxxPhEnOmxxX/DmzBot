@@ -601,7 +601,8 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
         title: "Product designer",
         description: "Design and review the user experience.",
         autoApprove: false,
-        approvalMode: "full",
+        // Never more open than the bot that made it, which asks (2026-12-28-04).
+        approvalMode: "ask",
         modelSelection: defaultSelection,
       });
       // A bot a Chief creates starts with the Chief's own connected apps, never more.
