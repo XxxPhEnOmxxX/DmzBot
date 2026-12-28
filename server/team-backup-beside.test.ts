@@ -6,7 +6,7 @@ import { afterAll, expect, it, vi } from "vitest";
 const DATA = vi.hoisted(() => ({ dir: "" }));
 vi.hoisted(() => { DATA.dir = `${process.env.TMPDIR ?? "/tmp"}/dmz-beside-${process.pid}`; process.env.DMZ_DATA_DIR = DATA.dir; });
 import { createBotHolds } from "./host/bot-holds.ts";
-import { createLimitsBeside } from "./team-backup-beside.ts";
+import { createLimitsBeside, inheritLimitsBeside } from "./team-backup-beside.ts";
 import { disabledNativeSkillNames, setNativeSkillEnabled } from "./native-skill-choices.ts";
 import { librarySkillOptOuts, setLibrarySkillOptOut } from "./skill-library.ts";
 import type { UsageCapsConfig } from "./usage-caps.ts";
@@ -45,4 +45,16 @@ it("keeps a cap from who may not see it, and brings back paused what a file is s
   expect(beside(false).read("ada")).not.toHaveProperty("usageCap");
   beside(true).write("silent", {});
   expect(holds.held("silent")).toBe(true);
+});
+
+it("gives a new bot each skill any of the others has off, and the lowest of their caps", () => {
+  caps = { bots: { lead: { dailyUsd: 5, monthlyUsd: 50 }, source: { dailyUsd: 8, dailyTokens: 1000 } } };
+  setLibrarySkillOptOut("lead", "quotes", true);
+  setLibrarySkillOptOut("source", "refunds", true);
+  inheritLimitsBeside(beside(true), ["lead", "source"], "made");
+  expect([...librarySkillOptOuts("made")].sort()).toEqual(["quotes", "refunds"]);
+  expect(caps!.bots!.made).toEqual({ dailyUsd: 5, monthlyUsd: 50, dailyTokens: 1000 });
+  expect(holds.held("made")).toBe(false);
+  inheritLimitsBeside(beside(true), ["free"], "plain");
+  expect(caps!.bots).not.toHaveProperty("plain");
 });

@@ -189,6 +189,44 @@ it.each(["paused", "taken"] as const)("wakes nobody in a line that is %s, and do
   fx.host.stop();
 });
 
+it("sends up what failed to the resource bot, and what its person says by a messenger comes back marked so", async () => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  const BEA = personKeyOf("bea"), messenger = new Set<string>(), started: { bot: string; thread: string; prompt: string; messenger: boolean }[] = [];
+  let fx: ReturnType<typeof world>;
+  fx = world({
+    raises: { bot: (id) => ({ name: id, unitId: "u-1" }), resourceOf: () => ({ bot: "helper", person: BEA }), seen: () => null, readOutside: () => false, language: () => undefined },
+    actors: { turnActorOf: (thread) => (thread === "t-bea" ? BEA : ANA), automationOf: () => undefined },
+    wakes: {
+      store: { bot: (id: string) => ({ id, name: id }), taskByThread: () => ({}), groupByThread: () => undefined, createTask: () => null } as never, conversationOf: () => "t-bea", answers: () => false,
+      reaches: () => true, readsRoom: () => true, fromMessenger: (thread) => messenger.has(thread), handedByMessenger: () => false, inherit: () => {}, markOutside: () => {},
+      held: () => false, busy: () => false, full: () => false, heldLine: () => null,
+      startDirect: async (bot, { thread }, prompt, wake) => {
+        const id = `w-${started.length}`;
+        started.push({ bot, thread, prompt, messenger: (wake.origin as { messenger?: true } | undefined)?.messenger === true });
+        fx.life.wakes(id, wake.take());
+        fx.complete(fx.run(id, { assignee: { botId: bot, destination: { kind: "standing_thread", threadId: thread } } }));
+      },
+      startRoom: async () => {},
+    },
+  });
+  fx.complete(fx.run("r-1"), { status: "failed" });
+  const child = () => fx.life.demands.list({}).find(({ raised }) => raised)!;
+  expect(child()).toMatchObject({ owner: "helper", person: BEA, title: "kiwi needs help: its work failed" });
+  expect(fx.lines.registry()!.line(child().line!)).toMatchObject({ bot: "helper", origin: "person", ref: BEA });
+  fx.host.start();
+  await vi.advanceTimersByTimeAsync(10 * 60 * 60_000);
+  expect(started).toMatchObject([{ bot: "helper", thread: "t-bea", messenger: false }]);
+  expect(child()).toMatchObject({ status: "waiting", owes: "person", asked: 1 });
+  messenger.add("t-bea");
+  const heard = fx.run("r-2", { assignee: { botId: "helper", destination: { kind: "standing_thread", threadId: "t-bea" } }, origin: { kind: "person", source: "chat", ref: "t-bea", quote: "Use the old price" } });
+  expect(fx.life.write.join("t-bea", child())).toMatchObject({ id: child().id });
+  fx.complete(heard);
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(started[1]).toMatchObject({ bot: "kiwi", thread: "t-1", messenger: true });
+  expect(started[1]!.prompt).toContain("Use the old price");
+  fx.host.stop();
+});
+
 it("closes what a channel's conversation still owes with the event that ended its subject", async () => {
   const fx = world();
   fx.inSession("t-9");

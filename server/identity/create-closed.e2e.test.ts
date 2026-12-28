@@ -76,7 +76,7 @@ it("whoever only makes bots gets their own already limited too", async () => {
 });
 
 it("what the owner may not change after, they may not set at creation", async () => {
-  for (const settings of [{ computer: "local" }, { cwd: "/" }, { approvalMode: "full" }, { toolScope: {} }, { alwaysAllow: ["Bash"] }]) {
+  for (const settings of [{ computer: "local" }, { cwd: "/" }, { approvalMode: "full" }, { computer: "cloud" }, { alwaysAllow: ["Bash"] }]) {
     const answer = await server.answer("POST", "/api/bots", creator, {}, { name: "Não", useDefaults: false, settings });
     expect(answer.status, JSON.stringify(settings)).toBe(403);
   }
