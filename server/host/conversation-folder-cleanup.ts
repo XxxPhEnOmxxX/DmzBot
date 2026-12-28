@@ -25,7 +25,7 @@
 // check-… when that fails. The drain leaves an entry a process is still in, and on Linux removes it with the system's
 // GNU rm (one file system, no link followed), elsewhere with a Node walk that re-checks each folder after listing it.
 // A crash leaves either the whole tree in place or a part of it in .removing, which the next start finishes. Nothing
-// runs on the delete's own call: the work is queued and paced, rm runs at low priority in its own process, and the
+// runs on the delete's own call but takeWhole's move: the work is queued and paced, rm runs at low priority in its own process, and the
 // transcripts are read in a worker, so a tree of hundreds of thousands of files never holds a turn or the event loop.
 // A folder kept only because a process works in it (an engine on its way out, a server a bot left running) is tried
 // again RETRY_AFTER_MS later, every check above made afresh. The tries are kept in memory: a restart forgets them, and
@@ -287,6 +287,7 @@ export function createConversationFolderCleanup(deps: FolderCleanupDeps) {
   const retryAfterMs = deps.retryAfterMs ?? RETRY_AFTER_MS;
   /** How many times each folder a process works in has been tried again. */
   const retried = new Map<string, number>();
+  let drainTries = 0;
   let running: Promise<void> = Promise.resolve();
   let active = false;
   let steps = 0;
@@ -586,6 +587,7 @@ export function createConversationFolderCleanup(deps: FolderCleanupDeps) {
     const held = await (deps.processPaths ?? linuxProcessPaths)();
     if (held === null && process.platform === "linux") return warn("cleanup: left .removing for now: which files processes hold cannot be read");
     const removingDev = lstatSync(removing).dev;
+    let left = false;
     const rm = await (deps.systemRm ?? gnuRm)();
     for (const name of names) {
       if (deps.paused?.()) return;
@@ -594,13 +596,16 @@ export function createConversationFolderCleanup(deps: FolderCleanupDeps) {
       if (!stats) continue;
       if (stats.dev !== removingDev) { totals.failed++; continue; }
       const realEntry = await realpath(entry).catch(() => entry);
-      if (held && held.some((path) => within(entry, path) || within(realEntry, path))) { log(`cleanup: left ${entry} for now: a process still holds something in it`); continue; }
+      if (held && held.some((path) => within(entry, path) || within(realEntry, path))) { log(`cleanup: left ${entry} for now: a process still holds something in it`); left = true; continue; }
       if (!rm || !stats.isDirectory()) { await remove(entry, stats.dev, totals); continue; }
       const again = await lstat(entry).catch(() => null);
       if (!again || !sameNode(again, stats)) { totals.failed++; continue; }
       if (await runRm(rm, entry) || (await chmodTree(entry), await runRm(rm, entry))) totals.entries++;
       else totals.failed++;
     }
+    const wait = left ? retryAfterMs[drainTries++] : undefined;
+    if (!left) drainTries = 0;
+    if (wait !== undefined) setTimeout(kick, wait).unref?.();
   }
 
   /** Queues the whole job again, so a later try makes every check anew. */
@@ -699,6 +704,23 @@ export function createConversationFolderCleanup(deps: FolderCleanupDeps) {
     kick();
   }
 
+  /** Conversations whose files go with them, for someone who is to be forgotten: their whole folders under every bot, moved
+   * before this resolves and drained after, a restart in between included. What names or uses one does not keep it, unlike
+   * an install, and only the link goes of one that is a link. Rejects when one is still there. */
+  async function takeWhole(threadIds: Iterable<string>): Promise<void> {
+    const kept: string[] = [], ids = [...new Set(threadIds)].filter((id) => ID.test(id));
+    for (const botId of children(tasksRoot).filter((id) => ID.test(id))) for (const threadId of ids) {
+      const path = join(tasksRoot, botId, threadId), stats = await lstat(path).catch((error: unknown) => (code(error) === "ENOENT" || code(error) === "ENOTDIR" ? null : undefined));
+      if (stats === null) continue;
+      let gone = false;
+      if (stats?.isDirectory()) gone = await retire(tasksRoot, { path, dev: stats.dev, ino: stats.ino });
+      else if (stats && !deps.paused?.() && plainFolderUnder(dataDir, tasksRoot, dirname(path))) gone = await unlink(path).then(() => true, () => false);
+      if (!gone) kept.push(path);
+    }
+    kick();
+    if (kept.length) throw new Error(`${kept.length} conversation folder(s) could not be removed.`);
+  }
+
   /** A deleted bot: each of its conversation folders, including those of conversations deleted before it. */
   function botGone(botId: string): void {
     if (!ID.test(botId)) return;
@@ -758,6 +780,7 @@ export function createConversationFolderCleanup(deps: FolderCleanupDeps) {
   return {
     conversationsGone,
     botGone,
+    takeWhole,
     orphans,
     idlePass,
     idleInstalls,
