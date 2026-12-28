@@ -9,9 +9,10 @@ import { z } from "zod";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { computerPrompt, SIGN_IN_PROMPT } from "./system-prompt.ts";
-import { api, BASE, boatPromptBodies, drainSharedServer, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, home, managedBoatNameForFixture, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, waitForIsolatedServer } from "./testing/index-fixture.ts";
+import { api, BASE, boatPromptBodies, drainSharedServer, expectStoppedTestServerCleanly, FAKE_CLAUDE_CLI, fakeClaudeDump, fx, home, managedBoatNameForFixture, readJsonFileWhenReady, ROOT, SERVER_DIR, serverFetch, useIndexServer, stderr, waitForIsolatedServer } from "./testing/index-fixture.ts";
 import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+import { userError } from "./user-errors.ts";
 
 describe("harness HTTP API", () => {
   useIndexServer();
@@ -94,6 +95,7 @@ describe("harness HTTP API", () => {
         blockedFolder = true;
       }
       if (mode === "changed" || mode === "stop") writeFileSync(gate, files[0]!);
+      const logged = stderr.length;
       pending = serverFetch(`/api/internal/browser/mcp`, {
         method: "POST", headers: {
           "content-type": "application/json",
@@ -110,8 +112,10 @@ describe("harness HTTP API", () => {
       const response = await pending;
       const body = await response.json();
       expect({ status: response.status, body }).toEqual({
-        status, body: status === 200 ? { result: { isError: true, content: [{ type: "text", text: message }] } } : { error: message },
+        status, body: status === 200 ? { result: { isError: true, content: [{ type: "text", text: message }] } } : mode === "disk" ? userError("serverError.server.unexpected") : { error: message },
       });
+      // What nobody planned for is told in the server's log alone.
+      if (mode === "disk") await expect.poll(() => stderr.slice(logged)).toEqual(message);
       // A refused upload read nothing; a browser call that is answered marks the conversation (2026-12-13-13). The call is a
       // script with no step, which starts no real browser: any page tool would start Chrome and hold this file for long.
       if (mode === "size") {
