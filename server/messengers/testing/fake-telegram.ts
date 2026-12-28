@@ -5,7 +5,7 @@ import type { SafeFetch } from "../../safe-fetch.ts";
 /** Every method the connection may call. None of them changes the bot's account. */
 const METHODS = [
   "getMe", "getWebhookInfo", "getUpdates", "sendMessage", "sendPhoto", "sendVoice", "sendAudio", "sendDocument", "sendChatAction",
-  "getFile", "answerCallbackQuery", "editMessageReplyMarkup",
+  "getFile", "answerCallbackQuery", "editMessageReplyMarkup", "leaveChat",
 ] as const;
 export type TelegramMethod = (typeof METHODS)[number];
 
@@ -24,12 +24,41 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 const broken = (url: URL, code: string, syscall: string) =>
   new TypeError("fetch failed", { cause: Object.assign(new Error(`${syscall} ${code} ${url.href}`), { code, syscall, path: url.pathname }) });
 
-/** `pollMs`: how long a read with nothing new waits, in place of the seconds it asks for. */
-export function createFakeTelegram({ token, part = 64 * 1024, pollMs = 15 }: { token: string; part?: number; pollMs?: number }) {
+/** The bot in a group, as Telegram tells it. */
+export type FakeMember = { status: "left" | "kicked" | "member" | "administrator" } | { status: "restricted"; is_member: boolean; can_send_messages: boolean };
+const isIn = (member: FakeMember) => (member.status === "restricted" ? member.is_member : member.status === "member" || member.status === "administrator");
+
+/** `pollMs`: how long a read with nothing new waits, in place of the seconds it asks for. `readsAll`: the bot's privacy
+ * mode is off, which is not how a bot begins. */
+export function createFakeTelegram({ token, part = 64 * 1024, pollMs = 15, readsAll = false }: { token: string; part?: number; pollMs?: number; readsAll?: boolean }) {
   const calls: FakeCall[] = [], problems: string[] = [], failures: FakeFailure[] = [];
   const answers = new Map<string, Handler>(), files = new Map<string, Buffer>(), handed = new Map<string, number>();
   const news = { number: 1, waiting: [] as Record<string, unknown>[], arrived: () => {} };
   let messages = 0;
+  const self = { id: Number(token.split(":")[0]), is_bot: true, first_name: "Caixa", username: "caixa_bot" }, someone = { id: 1, is_bot: false, first_name: "Someone" };
+  const groups = new Map<number, { type: "group" | "supergroup"; member: FakeMember; movedTo?: number }>();
+  const seconds = () => Math.floor(Date.now() / 1000), chatOf = (id: number) => ({ id, type: groups.get(id)!.type, title: `Group ${id}` });
+  function tell(update: Record<string, unknown>): number {
+    const number = news.number++;
+    news.waiting.push({ update_id: number, ...update });
+    news.arrived();
+    return number;
+  }
+  function changes(id: number, member: FakeMember, from: object = someone): void {
+    const was = groups.get(id)?.member ?? { status: "left" as const };
+    groups.set(id, { type: "group", ...groups.get(id), member });
+    const whole = (one: FakeMember) => ({ user: self, ...one });
+    tell({ my_chat_member: { chat: chatOf(id), from, date: seconds(), old_chat_member: whole(was), new_chat_member: whole(member) } });
+  }
+  /** What a group the fake knows answers to the bot; null when it takes what comes. */
+  function groupSays({ method, params }: FakeCall): FakeAnswer | null {
+    const id = Number(params.chat_id), group = groups.get(id);
+    if (!group) return null;
+    if (group.movedTo !== undefined) return { code: 400, description: "Bad Request: group chat was upgraded to a supergroup chat", parameters: { migrate_to_chat_id: group.movedTo } };
+    if (!isIn(group.member)) return { code: 403, description: `Forbidden: bot is not a member of the ${group.type} chat` };
+    if (method === "leaveChat") { changes(id, { status: "left" }, self); return { result: true }; }
+    return group.member.status === "restricted" && !group.member.can_send_messages ? { code: 400, description: "Bad Request: not enough rights to send text messages to the chat" } : null;
+  }
 
   /** As Telegram does: whatever is below `offset` is forgotten, read or not, and what is left comes from the oldest. */
   async function updates({ offset }: Record<string, unknown>, signal?: AbortSignal): Promise<FakeAnswer> {
@@ -42,13 +71,15 @@ export function createFakeTelegram({ token, part = 64 * 1024, pollMs = 15 }: { t
     return { result: news.waiting.slice(0, 100) };
   }
 
-  const usual = ({ method, params }: FakeCall): FakeAnswer => {
+  const usual = (call: FakeCall): FakeAnswer => {
+    const { method, params } = call, there = groupSays(call);
+    if (there) return there;
     if (method === "getFile") {
       const id = String(params.file_id), file = files.get(id);
       if (!file) return { code: 400, description: "Bad Request: invalid file_id" };
       return file.length > 20 * 1024 * 1024 ? { code: 400, description: "Bad Request: file is too big" } : { result: { file_id: id, file_size: file.length, file_path: id } };
     }
-    if (method === "getMe") return { result: { id: Number(token.split(":")[0]), is_bot: true, username: "caixa_bot" } };
+    if (method === "getMe") return { result: { ...self, can_read_all_group_messages: readsAll } };
     if (method === "getWebhookInfo") return { result: { url: "" } };
     if (method === "getUpdates") return { result: [] };
     return { result: /^send(?!ChatAction)/.test(method) ? { message_id: (messages += 1) } : true };
@@ -122,11 +153,25 @@ export function createFakeTelegram({ token, part = 64 * 1024, pollMs = 15 }: { t
     /** Back to what this method answers by itself. */
     usual(method: TelegramMethod): void { answers.delete(method); },
     /** Something happens at Telegram. Says the number of the update. */
-    tell(update: Record<string, unknown>): number {
-      const number = news.number++;
-      news.waiting.push({ update_id: number, ...update });
-      news.arrived();
-      return number;
+    tell,
+    /** The bot becomes this in the group: put there, given a role, kept from writing, taken out. */
+    puts(group: number, member: FakeMember, by?: object): void { changes(group, member, by); },
+    /** Someone writes in a group. False when the bot does not get it: it is out, or its privacy mode keeps it from it. Of
+     * "@bot" said in the middle of a talk the lists of that mode say nothing, so here it is kept too; the real one decides. */
+    says(group: number, message: Record<string, unknown>): boolean {
+      const { member } = groups.get(group)!, text = String(message.text ?? message.caption ?? ""), entities = (message.entities ?? message.caption_entities ?? []) as { type: string; offset: number; length: number }[];
+      const command = entities.some(({ type, offset, length }) => type === "bot_command" && text.slice(offset, offset + length).endsWith(`@${self.username}`));
+      const answers = (message.reply_to_message as { from?: { id?: number } } | undefined)?.from?.id === self.id;
+      if (!isIn(member) || !(readsAll || member.status === "administrator" || command || answers)) return false;
+      tell({ message: { date: seconds(), chat: chatOf(group), from: someone, ...message } });
+      return true;
+    },
+    /** A group becomes a supergroup, under another id, and Telegram tells it on both sides. */
+    becomes(group: number, to: number): void {
+      const was = groups.get(group)!, from = { id: 1_087_968_824, is_bot: true, first_name: "Group", username: "GroupAnonymousBot" };
+      groups.set(to, { type: "supergroup", member: was.member });
+      groups.set(group, { ...was, movedTo: to });
+      for (const [chat, more] of [[group, { migrate_to_chat_id: to }], [to, { migrate_from_chat_id: group }]] as const) tell({ message: { message_id: 1, date: seconds(), chat: chatOf(chat), from, sender_chat: chatOf(chat), ...more } });
     },
     /** The numbers go on from here, as Telegram draws another start after a week with nothing. */
     numberFrom(next: number): void { news.number = next; },
