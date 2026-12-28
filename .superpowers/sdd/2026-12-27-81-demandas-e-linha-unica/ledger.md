@@ -201,3 +201,13 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Linha pausada ou assumida** continua no quadro da 82 mesmo quando uma demanda já a mostra, porque só ele diz que está parada.
 - **`open` aceita `owes: person`.** A regra da frase literal para compromisso é do P12.
 - **Teste da 82 ajustado** (`work-lines-front.e2e.test.ts`): esperava a sessão em andamento no quadro das linhas. Agora a demanda a representa, então o teste confere o quadro das demandas, sem título para o operador, e pega o id da linha pela lista. A linha pausada continua no quadro da 82.
+
+### Contagens do P10 (2026-12-28)
+
+- **Rota:** `GET /api/bots/:id/demands/counts?since=`, para quem vê as contagens das linhas (`counted.sees` em `line-access-host.ts`: quem opera ou gere o bot; o DmzBot próprio, só a pessoa). Período inválido: o mesmo erro da 82. Nunca mais longe que 30 dias, o tempo que uma demanda fechada é guardada.
+- **Conta também o que fechou no próprio turno.** O quadro não mostra essas demandas, mas houve trabalho e custo. O número de fechadas é maior que o do quadro.
+- **Custo pela execução:** a linha do livro não diz a execução. Vale o último turno iniciado naquela conversa, por aquele bot, até o `startedAt` da linha. Usar a hora de gravação erra: o livro às vezes grava depois do fim do turno.
+- **Um turno de várias demandas** entra uma vez em cada soma; as partes podem somar mais que o total.
+- **Demanda que mudou de bot** leva as execuções que já teve.
+- **Fora da conta:** o resumo de estado da linha (`line-state`), que é de um modelo auxiliar e de nenhuma execução.
+- **Achado no servidor real:** `pathSubject` (`bot-visibility.ts`) só deixava passar `demands` exato, e quem opera sem conversar com o bot recebia 404.
