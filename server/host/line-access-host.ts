@@ -1,5 +1,6 @@
 // The server's side of reading across lines of work (work-lines/access.ts, ADR 0034) and its routes.
 import { defaultBotPerson } from "../../shared/default-bot.ts";
+import type { LineView } from "../../shared/work-lines.ts";
 import { layerId, memberAudience, roomAudience, subjectAudience, audienceMember, type Audience } from "../audience.ts";
 import type { VisibleSet } from "../bot-visibility.ts";
 import type { BotOperators } from "../identity/bot-operators.ts";
@@ -13,7 +14,7 @@ import { loadedThreadNotes, readThreadNotes } from "../thread-notes.ts";
 import { taskIn } from "../thread-lookup.ts";
 import type { UsageRow } from "../usage-ledger.ts";
 import { createLineAccess } from "../work-lines/access.ts";
-import type { Line } from "../work-lines/lines.ts";
+import type { Line, LineSession } from "../work-lines/lines.ts";
 import { createLineOperation } from "../work-lines/operation.ts";
 import type { SessionState } from "../work-lines/session-state.ts";
 import { mayManageBot } from "./bot-manages.ts";
@@ -75,6 +76,12 @@ export function createLineAccessHost({ on, lines, places, store, operators, peop
     const found: { messages: unknown[]; hasMore?: boolean } | null = before === undefined ? pages.messagePage(thread, limit) : pages.messagePageBefore(thread, before, limit);
     return found && { messages: found.messages as Message[], ...(found.hasMore === undefined ? {} : { hasMore: found.hasMore }) };
   }
+  function handedOn(key: string, sessions: readonly LineSession[]): LineView["handedOn"] {
+    const work = sessions.filter(({ endedAt }) => endedAt === null).flatMap(({ thread }) => actions.handedOn(thread)), person = work.length ? people.byKey(key) : null;
+    if (!person) return [];
+    const visible = visibleFor({ key, email: person.email });
+    return work.map(({ botId, groupId }) => ({ bot: (visible.bot(botId) && store.bot(botId)?.name) || null, room: (groupId !== undefined && visible.group(groupId) && store.group(groupId)?.name) || null }));
+  }
   const operation = createLineOperation({ registry: lines.registry, linesOf: places.linesOf, sessionsOf: places.sessionsOf, usage });
   const operates = (person: string, botId: string): boolean => access.operates({ person }, botId);
   // Someone's own DmzBot is nobody else's to look at, whoever manages the bots.
@@ -90,7 +97,7 @@ export function createLineAccessHost({ on, lines, places, store, operators, peop
     },
     act, holdOf: ({ id }) => ({ paused: actions.held.holds.paused(id), takenBy: actions.held.holds.takenBy(id) }), personName: (key) => personName(key) ?? "",
     registry: lines.registry, bot: listed, sees,
-    linesOf: places.linesOf, sessionsOf: places.sessionsOf,
+    linesOf: places.linesOf, sessionsOf: places.sessionsOf, handedOn: (person, _line, sessions) => handedOn(person, sessions),
     shows: (person, line) => access.shows({ person }, line), reachLine: access.reachLine,
   });
   /** Whom the counts of a bot's work are for: its operators, and who manages it. */

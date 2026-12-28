@@ -102,6 +102,16 @@ describe("a bot's setup, for who only chats with it", () => {
     expect(answers.length).toBeGreaterThan(5);
   }, 60_000);
 
+  it("does not say the folder in the list of commands, to who may trust bots but not edit this one", async () => {
+    const trusted = server.cookieFor(["bots.trust"]), path = `/api/bots/${bot}/command-allowlist`;
+    await ok(owner, "POST", path, { command: "ls", cwd: join(folder, "work"), providerInstanceId: "claude" });
+    const seen = await ok(trusted, "GET", path);
+    expect(seen.rules).toEqual([expect.objectContaining({ command: "ls", cwd: "" })]);
+    expect(seen.context).toMatchObject({ providerInstanceId: "claude", cwd: null });
+    expect(JSON.stringify(seen)).not.toContain(folder);
+    expect((await ok(owner, "GET", path)).context.cwd).toContain("work");
+  });
+
   it("is in no reading by the id of a thing of its own kind", async () => {
     const b = `/api/bots/${bot}`, t = `/api/threads/${thread}`;
     for (const path of [`/api/org/units/${unit}/context`, `/api/org/units/${unit}/defaults`, `/api/org/units/${unit}/gains`, `/api/org/units/${unit}/pause`,

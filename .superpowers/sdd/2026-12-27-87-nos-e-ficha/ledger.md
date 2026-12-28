@@ -185,7 +185,7 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 - **Vermelho antes:** `bot-config-parity.e2e` em servidor real: Gmail só leitura e uma conta voltava "write" e sem limite.
 - **Na tela:** Chrome, Composio falso. GitHub (uma conta) ligou só leitura nela; Slack (duas) não gravou nada até a escolha; desligar e ligar devolveu os dois.
 
-- **Ruling: lembrança ilegível no disco é esquecida** (`stored-limits.ts`, regra do #941). O app volta como um que o bot nunca teve: só leitura, contas a escolher. Os apps ligados que estão legíveis ficam como estão, e a atividade registra. Sem isso, um dano na lembrança desligava todos. Provado em `stored-limits.e2e`. No Studio, desbloquear um app sem lembrança dá só leitura em todas as contas, dito no cartão de confirmação; escolher contas lá é da T6.
+- **Ruling: lembrança ilegível no disco é esquecida** (`stored-limits.ts`, regra do #941). O app volta como um que o bot nunca teve: só leitura, contas a escolher. Os apps ligados que estão legíveis ficam como estão, e a atividade registra. Sem isso, um dano na lembrança desligava todos. Provado em `stored-limits.e2e`. No Studio, ver “App sem lembrança no Studio”.
 
 ### Liberação da organização na hora do uso
 
@@ -205,7 +205,7 @@ Hoje o bot limitado a uma conta que saiu ou entrou de novo fica sem o app em sil
 
 - **Vermelho antes** (`team-apply-groups.e2e`, servidor real): o bot nascia em acesso total, fora do grupo, sem seleção de ferramentas; com `cwd` inexistente, o segundo pedido era recusado e o bot ficava assim.
 - **Ruling: tudo no `POST /api/bots`** (`settings` e `unitId`), que já aceitava os campos. Nenhuma rota mudou.
-- **Ruling: "Aceitar edições" nasce em "Pedir".** O servidor não cria bot nesse nível; o segundo pedido só sobe, e se falhar o bot fica no mais fechado.
+- **Superado pelo #949:** o servidor já cria bot em "Aceitar edições", e o comando manda o nível no único pedido. Antes: **Ruling: "Aceitar edições" nasce em "Pedir".** O servidor não cria bot nesse nível; o segundo pedido só sobe, e se falhar o bot fica no mais fechado.
 - **Ruling: o grupo entra junto,** porque o perfil de capacidades do grupo só é aplicado na criação; antes o bot do arquivo não o recebia.
 - **Não muda:** arquivo sem `approval` segue o padrão do servidor, hoje acesso total, e o arquivo não tem campo para apps nem MCP.
 
@@ -214,3 +214,13 @@ Hoje o bot limitado a uma conta que saiu ou entrou de novo fica sem o app em sil
 - **Ruling: só a tela e o texto.** O servidor lista os apps e os servidores MCP da organização só a quem os gerencia; para os outros a recusa não é falha. A ficha (`bot-panel/pages.tsx`) e o Acesso (`AccessSection.tsx`) dizem isso uma vez, sem alerta nem “tentar de novo”.
 - **Ruling: a linha “Apps” da ficha fica sem valor quando a lista não pôde ser lida,** para todos: “Nenhum ainda” seria uma afirmação sem base.
 - **Não mudou:** a rota e a matriz de permissões. O que falta decidir está em “Liberação da organização na hora do uso”.
+
+## App sem lembrança no Studio (2026-12-28)
+
+- **Antes:** desbloquear um app de que nada se lembrava (nunca ligado, desligado antes da religação, ou lembrança perdida) dava só leitura em TODAS as contas. O bot podia ganhar conta que não tinha.
+- **Ruling: volta em só leitura e em nenhuma conta.** `accounts: { app: [] }` passa a ser um limite válido: a decisão central recusa tudo, a ficha pede as contas e o cartão diz isso. Preferido a mandar a pessoa à ficha antes de desbloquear, porque vale também para quem pede sem estar no Studio e não depende da T6.
+- **Exceções:** e-mail do servidor e apps que cada pessoa liga com a própria conta não têm conta da empresa a escolher; seguem sem limite. App lembrado como “em todas as contas” volta assim.
+- **Leitores de lista vazia:** `proactive.ts` nomeia uma conta que não existe, para a leitura ser recusada em vez de cair na única conta; o aviso ao bot diz que ninguém escolheu.
+- **Vermelho antes:** `unreleased-by-patch.e2e` em servidor real: o Studio devolvia o Slack sem limite; agora a chamada é recusada até a escolha e passa depois.
+- **Na tela:** Chrome, duas contas de Slack: a ficha explica, pede as contas e grava só a escolhida.
+- **Não mudou:** no Avançado, ligar um app sem lembrança pelo nível ainda o liga em todas as contas, marcadas à vista logo abaixo.

@@ -9,7 +9,7 @@ import { createLineHolds } from "./hold.ts";
 const OP: Asker = { person: "p_op" }, ANA: Asker = { person: "p_ana" };
 
 function world() {
-  const registry = testLines().registry()!, did: string[] = [], working = new Set<string>(), recorded: string[] = [], rooms = new Set<string>();
+  const registry = testLines().registry()!, did: string[] = [], working = new Set<string>(), handed = new Set<string>(), recorded: string[] = [], rooms = new Set<string>();
   const open = (thread: string, origin: LineOrigin, ref: string | null = null) => registry.startSession({ bot: "orders", origin, source: "ch", ref }, thread).id;
   const ids = { item: open("t-item", "item"), ana: open("t-ana", "person", "p_ana"), hall: open("t-hall", "room", "hall") };
   const holds = createLineHolds({ registry: () => registry, lineOf: (thread) => registry.lineOfThread(thread)?.id ?? null, roomHeld: ({ ref }) => rooms.has(ref!), anyRoomHeld: () => rooms.size > 0, operates: () => true, released: () => {} });
@@ -18,13 +18,14 @@ function world() {
   const act = createLineActions({
     line: (id) => registry.line(id), holds, allows, reachLine: (who, id, action) => { if (allows(who, id, action) === null || !writes) return { ok: false }; recorded.push(`${who.person} ${action}`); return { ok: true }; },
     openSessions: (line) => registry.sessionsOf(line.id).filter(({ endedAt }) => endedAt === null).map(({ thread }) => thread),
-    working: (_bot, thread) => working.has(thread),
+    working: (_bot, thread) => working.has(thread), handedOn: (thread) => handed.has(thread),
+    takeOver: async (_bot, thread) => { did.push(`take over ${thread}`); working.delete(thread); },
     stop: async (_bot, thread) => { did.push(`stop ${thread}`); working.delete(thread); }, end: (thread, _person, by) => { did.push(`end ${thread}`); registry.endSession(thread, "cancelled", undefined, by); },
     holdRoom: (line, held) => { did.push(`room ${held}`); if (held) rooms.add(line.ref!); else rooms.delete(line.ref!); },
     guide: ({ thread, text, how }) => { did.push(`guide ${thread} ${how}: ${text}`); }, released: ({ id }) => { did.push(`released ${id === ids.item ? "item" : id === ids.ana ? "ana" : "hall"}`); }, flush: (_bot, threads) => { did.push(`flush ${threads.join()}`); },
     acted: vi.fn(),
   });
-  return { act, ids, did, working, recorded, holds, open, registry, failRecord: () => { writes = false; } };
+  return { act, ids, did, working, handed, recorded, holds, open, registry, failRecord: () => { writes = false; } };
 }
 
 it("pauses and resumes, recorded once and changing nothing when asked again", async () => {
@@ -57,11 +58,18 @@ it("cancels: stops the turn and ends the session, so the next event opens anothe
   expect(did).toEqual(["stop t-ana"]);
 });
 
+it("cancels what was handed on from it too, with no turn of its own running", async () => {
+  const { act, ids, did, handed } = world();
+  handed.add("t-item").add("t-ana");
+  expect([await act(OP, ids.item, "take"), await act(OP, ids.item, "cancel"), await act(ANA, ids.ana, "cancel")]).toEqual(Array(3).fill({ ok: true, changed: true }));
+  expect(did, "taking it over stops none of it").toEqual(["flush t-item", "stop t-item", "end t-item", "stop t-ana"]);
+});
+
 it("takes a line over from the bot at work, one operator at a time, and gives it back", async () => {
   const { act, ids, did, working, recorded } = world();
   working.add("t-item");
   expect(await act(OP, ids.item, "take")).toEqual({ ok: true, changed: true });
-  expect(did).toEqual(["stop t-item", "flush t-item"]);
+  expect(did).toEqual(["take over t-item", "flush t-item"]);
   expect([await act(OP, ids.item, "take"), await act({ person: "p_two" }, ids.item, "take")]).toEqual([{ ok: true, changed: false }, { ok: false, why: "taken", by: "p_op" }]);
   await act(OP, ids.item, "guide", "I am on it");
   expect([await act(OP, ids.item, "return"), await act(OP, ids.item, "return")]).toEqual([{ ok: true, changed: true }, { ok: true, changed: false }]);

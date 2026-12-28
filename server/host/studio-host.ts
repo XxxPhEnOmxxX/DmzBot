@@ -131,7 +131,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
       choiceFamily({
         bots: () => store.bots, language,
         apps: {
-          connected: async () => [...await resources.connectedApps(), ...resources.personApps()], released: resources.appReleased,
+          connected: async () => [...await resources.connectedApps(), ...resources.personApps()], released: resources.appReleased, eachPersons: (app) => resources.personApps().includes(app),
           save({ auth }, { id, connectorScopes, connectorTools }, next) {
             const before = structuredClone({ connectorScopes, connectorTools }), saved = store.patchBot(id, next);
             if (saved && !saved.defaultBot?.person) for (const row of botChangeRows(saved, before, { ...next })) record(auth, row);
