@@ -278,11 +278,13 @@ export function memberBotPatchViolation(body: unknown, level: "view" | "chat" | 
 
 /** What a Team Cloud member may say of a bot they make: what someone who can edit a bot may change, and nothing else.
  * Its sharing, its group, whom it answers to, what it may do and where it runs are not theirs to set at creation:
- * the bot starts private to them with the server's own defaults. The first field beyond that; null when there is none. */
-export function memberBotCreateViolation(body: Record<string, unknown>): string | null {
+ * the bot starts private to them with the server's own defaults. In server mode (`owner`) they own what they make, so what
+ * they may change a moment later they may say here, and the bot is never open in between. The first field beyond that; null
+ * when there is none. */
+export function memberBotCreateViolation(body: Record<string, unknown>, owner = false): string | null {
   const { settings, useDefaults: _useDefaults, ...asked } = body;
   const nested = settings && typeof settings === "object" && !Array.isArray(settings) ? Object.keys(settings) : settings === undefined ? [] : ["settings"];
-  return [...Object.keys(asked), ...nested].find((key) => key === "threadId" || !EDITOR_BOT_PATCH_FIELDS.has(key)) ?? null;
+  return [...Object.keys(asked), ...nested].find((key) => key === "threadId" || !(owner ? OWNER_BOT_PATCH_FIELDS : EDITOR_BOT_PATCH_FIELDS).has(key)) ?? null;
 }
 
 /** Same for a room: name and reading state, never its folder or who answers. */

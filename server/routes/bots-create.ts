@@ -143,7 +143,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       }
       if (!may(auth, "bots.manage")) {
         if (!may(auth, "bots.create")) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
-        const field = memberBotCreateViolation(body);
+        const field = memberBotCreateViolation(body, auth.kind === "session" && Boolean(auth.principal));
         if (field) return json(res, 403, { error: `forbidden: "${field}" is an admin's to set` });
         // The saved New bot defaults are an admin's choices, some of them an admin's alone to make.
         body = { ...body, useDefaults: false };
@@ -233,7 +233,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           mascotExpression: ordinary.mascotExpression ?? undefined,
           avatarUrl: ordinary.avatarUrl || undefined,
           computer: ordinary.computer ?? undefined, cwd: checkedCwd.cwd ?? undefined,
-          mcpServers: ordinary.mcpServers ?? undefined,
+          mcpServers: ordinary.mcpServers ?? undefined, connectorTools: ordinary.connectorTools ?? undefined,
           browserProfile: ordinary.browserProfile || undefined,
           voiceNoteEveryReply: ordinary.voiceNoteEveryReply ?? undefined,
           autoApprove: ordinary.approvalMode === "auto",
