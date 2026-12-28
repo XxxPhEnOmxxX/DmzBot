@@ -10,7 +10,7 @@ import { connect as tlsConnect, type ConnectionOptions } from "node:tls";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket, { WebSocketServer } from "ws";
 
-import type { ResolvedAddress } from "../../safe-fetch.ts";
+import { FIXED_BLOCK_CODE, type ResolvedAddress } from "../../safe-fetch.ts";
 import { makeTestTls } from "../../testing/test-tls.ts";
 import { createWhatsAppAgent, NOT_WHATSAPP_CODE } from "./whatsapp-qr-net.ts";
 
@@ -87,21 +87,21 @@ describe("the way out to WhatsApp", () => {
   it.each(["127.0.0.1", "10.0.0.8", "192.168.1.1", "169.254.169.254", "::1", "fd00:ec2::254", "::ffff:10.0.0.1"])("refuses a name of WhatsApp's that leads inside, by the server's own rule: %s", async (address) => {
     const dial = vi.fn(), agent = createWhatsAppAgent({ resolve: async () => [OUT, { address, family: address.includes(":") ? 6 : 4 }], dial });
     ends.push(() => agent.destroy());
-    expect(await code(new Promise((done, fail) => { get("https://mmg.whatsapp.net/", { agent }, done).on("error", fail); }))).toBe("DMZ_FIXED_BLOCK");
-    expect(await code(new Promise((done, fail) => { new WebSocket("wss://web.whatsapp.com/", { agent }).on("open", done).on("error", fail); }))).toBe("DMZ_FIXED_BLOCK");
+    expect(await code(new Promise((done, fail) => { get("https://mmg.whatsapp.net/", { agent }, done).on("error", fail); }))).toBe(FIXED_BLOCK_CODE);
+    expect(await code(new Promise((done, fail) => { new WebSocket("wss://web.whatsapp.com/", { agent }).on("open", done).on("error", fail); }))).toBe(FIXED_BLOCK_CODE);
     expect(dial).not.toHaveBeenCalled();
   });
 
   it("looks the name up again at each connection, and once in each", async () => {
     const turns = [[HERE], [{ address: "10.0.0.8", family: 4 }]], f = await fixture({ names: { "mmg.whatsapp.net": () => turns.shift()! }, blocked: ["10.0.0.8"] });
     expect((await f.read("https://mmg.whatsapp.net/a")).status).toBe(200);
-    expect(await code(f.read("https://mmg.whatsapp.net/b")), "the name leads elsewhere now").toBe("DMZ_FIXED_BLOCK");
+    expect(await code(f.read("https://mmg.whatsapp.net/b")), "the name leads elsewhere now").toBe(FIXED_BLOCK_CODE);
     expect([f.asked.length, f.dialled.length, f.seen]).toEqual([2, 1, ["mmg.whatsapp.net/a"]]);
   });
 
   it("checks where a redirect leads as it checks the first address", async () => {
     const f = await fixture({ names: { "inside.whatsapp.net": [{ address: "10.0.0.8", family: 4 }] }, blocked: ["10.0.0.8"] });
-    for (const [to, why] of [["https://example.com/", NOT_WHATSAPP_CODE], ["https://inside.whatsapp.net/", "DMZ_FIXED_BLOCK"], ["http://mmg.whatsapp.net/", "ERR_INVALID_PROTOCOL"]] as const) {
+    for (const [to, why] of [["https://example.com/", NOT_WHATSAPP_CODE], ["https://inside.whatsapp.net/", FIXED_BLOCK_CODE], ["http://mmg.whatsapp.net/", "ERR_INVALID_PROTOCOL"]] as const) {
       const { location } = await f.read(`https://mmg.whatsapp.net/?to=${encodeURIComponent(to)}`);
       expect(await code(new Promise((done, fail) => { try { (to.startsWith("http:") ? plainGet : get)(location!, { agent: f.agent as never }, done).on("error", fail); } catch (error) { fail(error as Error); } }))).toBe(why);
     }

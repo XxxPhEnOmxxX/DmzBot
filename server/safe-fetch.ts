@@ -14,7 +14,7 @@ import { addressClass, ownAddresses } from "../shared/egress-addresses.mjs";
 import { released } from "./internal-addresses.ts";
 
 /** The `code` of the cause of a safeFetch refused by the fixed blocks: like ENOTFOUND, the request never left. */
-export const FIXED_BLOCK_CODE = "DMZ_FIXED_BLOCK";
+export const FIXED_BLOCK_CODE = "FIXED_BLOCK";
 /** Whether a failed fetch was refused by the fixed blocks, before anything was sent. */
 export const isFixedBlockError = (error: unknown): boolean => (error as { cause?: { code?: unknown } } | null)?.cause?.code === FIXED_BLOCK_CODE;
 

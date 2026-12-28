@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { EVERYDAY_PERMISSIONS, PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { noteWrite } from "../request-context.ts";
 
-export const IDENTITY_SCHEMA_VERSION = 13;
+export const IDENTITY_SCHEMA_VERSION = 14;
 
 /** The schema of version 1, as the 07 shipped it. A new file is born with it and then migrated like an old one. */
 export const SCHEMA_V1 = `
@@ -486,6 +486,13 @@ function migrateToV13(db: DatabaseSync): void {
   db.exec("ALTER TABLE messenger_links ADD COLUMN idle_hours INTEGER CHECK (idle_hours BETWEEN 0 AND 8760)");
 }
 
+/** Version 13 to 14 (2026-12-27-97): who may have a bot start a conversation by a link, as `StartRule` in JSON. Null: nobody
+ * said (messengers/start-rule.ts). */
+function migrateToV14(db: DatabaseSync): void {
+  if (db.prepare("SELECT 1 FROM pragma_table_info('messenger_links') WHERE name = 'start_rule'").get()) return;
+  db.exec("ALTER TABLE messenger_links ADD COLUMN start_rule TEXT");
+}
+
 const schemaVersion = (db: DatabaseSync): number => Number(db.prepare("PRAGMA user_version").get()!.user_version);
 
 /** Has every changing statement of `db` ask whether the request at hand may write. */
@@ -640,6 +647,15 @@ export function openIdentityDb(dataDir: string): DatabaseSync {
           throw new Error(`identity.db could not be upgraded to schema 13 (${file}); it stays at schema 12: ${error instanceof Error ? error.message : String(error)}`);
         }
         db.exec("PRAGMA user_version = 13");
+        at = 13;
+      }
+      if (at === 13) {
+        try {
+          migrateToV14(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 14 (${file}); it stays at schema 13: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 14");
       }
     });
     guardWrites(db);
