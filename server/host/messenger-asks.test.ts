@@ -58,7 +58,16 @@ afterEach(() => { db.close(); rmSync(dir, { recursive: true, force: true }); vi.
 describe("a question of the bot's", () => {
   it("goes to where the last message read came from, with its answers to tap", async () => {
     await raise(approval("a"));
-    expect(out).toEqual([{ conversation: "talk", purpose: "question", bot: "bot", person: "ana", text: expect.stringContaining("run a"), choices: ["Yes", "No"], from: { thread: "main", message: "a" } }]);
+    expect(out).toEqual([{ conversation: "talk", purpose: "question", bot: "bot", person: "ana", answering: KEY, text: expect.stringContaining("run a"), choices: ["Yes", "No"], from: { thread: "main", message: "a" } }]);
+  });
+
+  it("answers nothing that was written when its turn was begun by nobody's message, there or on the web", async () => {
+    path = [far("q"), line("done", { turnId: "before", turnTerminal: true })];
+    await raise(approval("a"));
+    refusal = "no";
+    await raise(approval("b"));
+    expect(out).toHaveLength(2);
+    expect(out.map(({ answering }) => answering)).toEqual([null, null]);
   });
 
   it("stays on the web when the last message read was written there, or was another bot's", async () => {
