@@ -36,12 +36,13 @@ const as = new URLSearchParams(location.search).get("as") ?? "owner";
 const ME = "p_aaaaaaaaaaaaaaaaaaaaaa";
 const model = (id: string, label: string) => ({ id, label, effortLevels: ["low", "medium", "high"] });
 const instances = [
-  { instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", lightModel: "haiku", snapshot: { state: "available", authenticated: true }, capabilities: { agentsMcp: true, images: true }, models: { default: "opus", options: [model("opus", "Opus 5.6"), model("haiku", "Haiku 5.5")] } },
+  { instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", lightModel: "haiku", snapshot: { state: "available", authenticated: true }, capabilities: { agentsMcp: true, images: true, browserMcp: true, computerMcp: true }, models: { default: "opus", options: [model("opus", "Opus 5.6"), model("haiku", "Haiku 5.5")] } },
   { instanceId: "codex", driverKind: "codex", displayName: "Codex", snapshot: { state: "available", authenticated: true }, capabilities: { agentsMcp: true }, models: { default: "gpt", options: [model("gpt", "GPT-5.6")] } },
 ];
 const cardBot = (id: string, name: string, at: number) => ({
   id, threadId: id, name, title: at === 1 ? "" : "Analista financeiro", description: at === 1 ? "" : "Confere os títulos do dia contra o extrato do banco e avisa quando algo não bate.", color: "green", notifications: true, unread: false, messages: [],
-  tasks: [{ threadId: id, title: "Geral", createdAt: 1 }], modelSelection: { instanceId: "claude", model: "opus", effort: "medium" }, fallback: [{ instanceId: "codex", model: "gpt" }],
+  tasks: [{ threadId: id, title: "Geral", createdAt: 1 }], modelSelection: { instanceId: "claude", model: "opus", effort: "medium" }, fallback: [{ instanceId: "codex", model: "gpt" }], approvalMode: "auto", cloudBackend: at === 2 ? "vps" : "box", busy: at === 1,
+  ...(as !== "viewer" && { alwaysAllow: ["Bash(git status)", "WebFetch"], capabilityProfile: "support", toolsOff: ["images"] }), ...(at === 2 && as === "manager" && { vpsAlias: "acme-vps" }),
   ...(as === "viewer" ? { yourAccess: "view" } : { soul: "Confira cada título em duas etapas.\nNunca pague nada sem o sim do responsável.\nQuando faltar um dado, pergunte.", soulDrift: at === 2 }),
   ...(as === "editor" && { yourAccess: "edit", createdBy: "p_bbbbbbbbbbbbbbbbbbbbbb" }), ...(as === "manager" && { yourAccess: "edit", yourManage: true, settingsOnly: true }), ...(as === "owner" && { yourAccess: "edit", createdBy: ME }),
 }) as unknown as Bot;
@@ -55,13 +56,25 @@ const source: StoreSource = {
 };
 /** For who reads the store without following it. */
 const whole: StoreValue = { ...source, get state() { return state; } };
+const vault = { logins: [{ id: "l1", site: "banco.com.br", hosts: ["banco.com.br"], exactHost: false, username: "financeiro", hasTotp: true, source: "settings", bots: "all", createdAt: 1 }], secrets: [{ id: "s1", name: "Chave do ERP", source: "settings", bots: "all", createdAt: 1, updatedAt: 1 }] };
+const profile = { id: "support", off: ["pages", "voice"], measured: true, altered: false, bots: ["a", "b", "c"].map((id) => ({ id, name: id, keeps: [] })) };
 const step = (id: string, done = false) => ({ id, label: id, done, section: "identity" });
 const network = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const path = typeof input === "string" ? input : "", [, id, rest = ""] = /^\/api\/bots\/([^/?]+)(\/[^?]*)?/.exec(path) ?? [], bot = state.bots.find((one) => one.id === id);
+  if (path === "/api/identity/me") return Response.json({ person: { id: "p1", email: "", name: "Lia" }, permissions: as === "manager" ? ["bots.manage", "bots.trust", "providers.manage", "connectors.manage", "server.manage"] : [] });
+  if (path === "/api/vault") return Response.json(vault);
+  if (path.startsWith("/api/vault/") && init?.method === "DELETE") { vault.secrets = []; return Response.json({}); }
+  if (path === "/api/capability-profiles") return Response.json({ profiles: [profile] });
+  if (path.startsWith("/api/capability-profiles/")) { const { off } = JSON.parse(String(init?.body)) as { off: string[] | null }; Object.assign(profile, { off: off ?? ["pages", "voice"], altered: off !== null }); return Response.json({ profile }); }
+  if (path.startsWith("/api/tts/voices")) return Response.json({ voices: [{ id: "marin", label: "Marin" }, { id: "cedar", label: "Cedar" }] });
+  if (path.startsWith("/api/browser-sites")) return Response.json({ running: false, sites: [{ site: "banco.com.br", cookies: 3, storage: 0 }] });
   if (path.startsWith("/api/bots?")) return Response.json({ bots: state.bots });
   if (!bot) return network(input, init);
-  if (rest === "/overview") return Response.json({ who: { name: bot.name, title: bot.title, blurb: "", soulLead: "" }, does: [], reaches: [], wont: [], recent: [], setup: [step("identity", bot.title !== ""), step("soul", true), step("folder"), step("apps"), step("schedule", true)] });
+  if (rest === "/overview") return Response.json({ who: { name: bot.name, title: bot.title, blurb: "", soulLead: "" }, does: [], reaches: [], wont: ["Não age em horário marcado."], recent: [], setup: [step("identity", bot.title !== ""), step("soul", true), step("folder"), step("apps"), step("schedule", true)] });
+  if (rest === "/capabilities") return Response.json({ capabilities: ["memory", "data", "research", "automations", "pages", "images", "voice"].map((one, at) => ({ id: one, on: true, tokens: 900, calls: at * 7, refused: 0 })), mcpCalls: {}, since: "2026-12-01", profile: { id: "support", off: profile.off } });
+  if (rest === "/network") return Response.json(as === "manager" ? { networkAllow: ["erp.acme.com", "*.gov.br"] } : { restricted: true });
+  if (rest === "/command-allowlist") return Response.json({ rules: [], supported: true, context: { providerInstanceId: "claude", cwd: "/dados/financeiro" } });
   if (rest === "/system-prompt") return Response.json({ sections: [{ id: "soul", label: "Instruções", bytes: 128, text: bot.soul ?? "" }], totalBytes: 128, approxTokens: 32 });
   if (rest === "/soul") return Response.json({ soul: bot.soul ?? "", revision: "r", bytes: 128, limit: 24_000, file: "/dados/bots/SOUL.md", drift: bot.soulDrift === true, ...(bot.soulDrift && { fileText: "Confira cada título em três etapas." }) });
   if (rest === "" && init?.method === "PATCH") {
@@ -75,7 +88,7 @@ window.fetch = async (input, init) => {
 };
 
 export const previewOpen = (view: StudioView, config: StudioConfig) => {
-  keep({ ...initialState, instances, config: { cacheKeepWarm: { enabled: true } }, bots: view.nodes.filter(({ kind }) => kind === "bot").map(({ id, name }, at) => cardBot(id.slice("bot:".length), name, at)) } as unknown as AppState);
+  keep({ ...initialState, instances, config: { cacheKeepWarm: { enabled: true }, team: { id: "acme" }, features: { browser: true }, browserEngine: { kind: "engine" }, toolGroups: ["images", "pages"], tts: { provider: "openai", configured: true }, live: { configured: true, provider: "openai" }, treg: { configured: true }, box: { configured: true } }, bots: view.nodes.filter(({ kind }) => kind === "bot").map(({ id, name }, at) => cardBot(id.slice("bot:".length), name, at)) } as unknown as AppState);
   setTeamPeople({ people: [], me: { key: ME, email: "", name: "Lia", role: as === "manager" ? "admin" : "member" } as never, admin: false, needsYou: [], perPerson: true });
   return (place: OpenPlace) => {
     if (place.what === "links") throw new Error("a node that fails");

@@ -1,5 +1,5 @@
 // How a line of work is told: where it stands, and its conversation with nothing a tool was given or answered.
-import type { LineMessage, LineView } from "../../shared/work-lines.ts";
+import type { LineMessage, LineOut, LineView } from "../../shared/work-lines.ts";
 import type { Message } from "../store.ts";
 import { leading } from "./board.ts";
 import type { Line, LineSession } from "./lines.ts";
@@ -16,13 +16,13 @@ export function lineView(line: Line, sessions: readonly LineSession[], stateOf: 
   };
 }
 
-export function lineMessage({ id, at, role, kind, text, from, sender, operator, tool, card, attachments }: Message): LineMessage {
+export function lineMessage({ id, at, role, kind, text, from, sender, operator, tool, card, attachments }: Message, out: LineOut | null = null): LineMessage {
   const files = attachments?.flatMap((file) => ("name" in file && file.name ? [file.name] : []));
   return {
     id, at, role, kind, ...(text ? { text } : {}), ...(from?.name ? { by: from.name } : operator ? { ...(sender?.name ? { by: sender.name } : {}), operator: true as const } : {}),
     ...(tool ? { tool: { name: tool.label ?? tool.name, ...(tool.ok === undefined ? {} : { ok: tool.ok }) } } : {}),
     ...(card ? { card: { title: card.title, ...(card.subtitle ? { subtitle: card.subtitle } : {}), ...(card.requestId ? { requestId: card.requestId } : {}),
       ...(card.answered ? { answered: String(card.answered) } : {}), ...(card.autoApplied ? { autoApplied: true as const } : {}) } } : {}),
-    ...(files?.length ? { files } : {}),
+    ...(files?.length ? { files } : {}), ...(out ? { out } : {}),
   };
 }
