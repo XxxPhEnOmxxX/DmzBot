@@ -1,6 +1,7 @@
 // What an outside contact writes goes framed as data into their own conversation (messenger-contact.ts). What a linked person writes in a messenger, as a message of theirs in the web: in their main conversation with the
 // bot, by the same way in as the screen's (ADR 0035). Their own words, typed or recorded there, are their request. What they forward, and any
 // other file, what is said in one included, is someone else's: it is quoted apart, and the conversation is marked as having read from outside (ADR 0022).
+import type { OutsideSource } from "../turn-taint.ts";
 import { BOT_HELD_CODE, BOT_PAUSED_CODE } from "../../shared/bot-limit.ts";
 import { escapeAttribute, TURN_IMAGE_MAX_BYTES, TURN_IMAGE_MAX_COUNT } from "../../src/lib/composer-attachments.ts";
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
@@ -28,6 +29,8 @@ export interface MessengerPersonDeps {
   /** The line of the web that a message of the bot in the messenger is. */
   answeredLine(conversation: string, key: string): string | null;
   readOutside(threadId: string): void;
+  /** The marks of a conversation whose words come into this one. */
+  inheritRead(threadId: string, sources: readonly OutsideSource[]): void;
   /** The fixed notices of this conversation (messengers/notices.ts). */
   waits(conversation: string, botId: string): void;
   failed(conversation: string, botId: string): void;
@@ -171,7 +174,9 @@ export function createMessengerPerson(deps: MessengerPersonDeps) {
       if (files.every(({ not }) => not === "not-allowed") && !messages.some((message) => (message.passed?.text ?? message.text ?? message.choice ?? "").trim())) return;
       const images = { count: TURN_IMAGE_MAX_COUNT, bytes: TURN_IMAGE_MAX_BYTES };
       const text = messages.map((message) => wordsOf(threadId, message, taken.get(message.key) ?? [], images, contact)).filter(Boolean).join("\n\n");
-      if (contact || passed?.summary !== undefined || passed?.outside || messages.some((message) => bringsOutside(message, taken.get(message.key) ?? []))) deps.readOutside(threadId);
+      if (contact || passed?.summary !== undefined || passed?.read?.length || messages.some((message) => bringsOutside(message, taken.get(message.key) ?? []))) deps.readOutside(threadId);
+      // Security invariant: what was read in another line stays marked as that, which keeps it out of skills and memory.
+      if (passed?.read?.length) deps.inheritRead(threadId, passed.read);
       const replyTo = repliedTo(threadId, conversation, messages.find((message) => message.replyTo !== undefined)?.replyTo);
       handing.set(threadId, { conversation, bot });
       try {

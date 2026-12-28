@@ -2,6 +2,7 @@
 // by a person on the web. Security invariants: only to a bot of the same channel that whoever writes there may talk with,
 // asked as for any message (messengers/attend.ts); of a contact goes the final state of the session and never its notes;
 // and of what a person said to their own bot goes nothing but the message, unless they say so themselves.
+import type { OutsideSource } from "../turn-taint.ts";
 import { randomUUID } from "node:crypto";
 
 import { liveCardKind } from "../../shared/live-approval.ts";
@@ -53,7 +54,8 @@ export interface MessengerTransferDeps {
   /** The key of whoever took the line of this conversation over. */
   heldBy(botId: string, threadId: string): string | null;
   giveBack(threadId: string): void;
-  readOutside(threadId: string): boolean;
+  /** What this conversation read of outside, or of another line. */
+  readOf(threadId: string): readonly OutsideSource[];
   wake(conversation: string): void;
   /** Throws when it cannot be written. */
   record(by: PassedBy, channel: string, from: string, to: string): void;
@@ -104,9 +106,9 @@ export function createMessengerTransfer(deps: MessengerTransferDeps) {
       return asked === null ? [] : [{ key: asked, text: line.text ?? "", id: line.id }];
     });
     const first = path.findIndex(({ id }) => id === unread[0]?.id), before = first < 0 ? path : path.slice(0, first);
-    const told = person !== null && (own ? summary === true : true) ? summaryOf(before) : undefined, outside = person !== null && deps.readOutside(thread) ? { outside: true as const } : {};
+    const told = person !== null && (own ? summary === true : true) ? summaryOf(before) : undefined, sources = person === null ? [] : deps.readOf(thread), marks = sources.length ? { read: [...sources] } : {};
     const passed = [...unread, ...deps.takeQueued(bot, thread)].map(({ key: asked, text }, at) => ({
-      key: asked, what: "message", by: bot, text: person === null ? contacts.unframed(text) : text, ...(at === 0 && told !== undefined ? { summary: told } : {}), ...outside,
+      key: asked, what: "message", by: bot, text: person === null ? contacts.unframed(text) : text, ...(at === 0 && told !== undefined ? { summary: told } : {}), ...marks,
     } satisfies { key: string } & PassedOn));
     // On record before it happens: what cannot be written down is not done.
     deps.record(by, place.channel, bot, other);

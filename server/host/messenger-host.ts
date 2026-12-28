@@ -1,6 +1,7 @@
 // The messengers of the server put together (ADR 0035): the registry and the links in identity.db, what waits in
 // messengers.db, the connections, the way in and the only way out. Without a readable messengers.db the module stays
 // shut, says why, and the rest of the server works.
+import type { OutsideSource } from "../turn-taint.ts";
 import { basename } from "node:path";
 
 import { atLeast, type BotAccessLevel } from "../../shared/bot-access.ts";
@@ -75,7 +76,7 @@ export interface MessengerHostDeps {
   takeQueued<T>(botId: string, threadId: string, pick: (item: { sendId?: string; text: string }) => T | null): T[];
   heldBy: MessengerTransferDeps["heldBy"];
   giveBack: MessengerTransferDeps["giveBack"];
-  readOutside: MessengerTransferDeps["readOutside"];
+  readOf: MessengerTransferDeps["readOf"];
   /** Whether the first bot may tell the second what it knows: the rule of who reads whom between bots. */
   tells(from: string, to: string): boolean;
   /** Whether "stop" typed there stops work, as on the web (host/person-stop.ts). */
@@ -88,7 +89,7 @@ export interface MessengerHostDeps {
   conversation(key: string, bot: BotRecord): string | null;
   send(input: DirectSendInput): Promise<DirectSendReceipt>;
   queued(botId: string, threadId: string, sendId: string): unknown;
-  markRead(threadId: string, source: { kind: "messenger" }): void;
+  markRead(threadId: string, source: OutsideSource): void;
   inbox(): Pick<PersonInbox, "deliver" | "tellOnce" | "over">;
   personLanguage(key: string | undefined): string | undefined;
   threadLanguage(threadId: string): string | undefined;
@@ -211,6 +212,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     store, send: deps.send, queued: (botId, threadId, sendId) => Boolean(deps.queued(botId, threadId, sendId)), answeredLine: trace.lineOf,
     person(key) { const found = people.byKey(key); return found?.state === "active" ? { name: found.name, email: found.email } : null; },
     conversation(key, botId) { const bot = store.bot(botId); return bot ? deps.conversation(key, bot) : null; },
+    inheritRead: (threadId, sources) => { for (const source of sources) deps.markRead(threadId, source); },
     readOutside: (threadId) => deps.markRead(threadId, { kind: "messenger" }),
     nameOf, result: (by, bot, text) => contacts.result(nameOf(by) ?? "", deps.tells(by, bot) ? text : null),
     contact({ channel, bot, link, who, messages }) {
@@ -261,7 +263,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   });
   const transfers = createMessengerTransfer({
     owners, conversationOf: trace.conversationOf, placeOf: trace.placeOf, messengers, attends, takesStrangers: strangers.takes, nameOf, personId: idOf, store, contacts,
-    personal: (bot) => store.bot(bot)?.defaultBot?.person !== undefined, heldBy: deps.heldBy, giveBack: deps.giveBack, readOutside: deps.readOutside, wake: (conversation) => intake.wake(conversation), language: languageOf,
+    personal: (bot) => store.bot(bot)?.defaultBot?.person !== undefined, heldBy: deps.heldBy, giveBack: deps.giveBack, readOf: deps.readOf, wake: (conversation) => intake.wake(conversation), language: languageOf,
     takeQueued: (bot, threadId) => deps.takeQueued(bot, threadId, ({ sendId, text }) => { const key = messengerKeyOf(sendId); return key === null ? null : { key, text }; }),
     record: (by, channel, from, to) => identity.recordAudit({
       actor: "person" in by ? idOf(by.person) ?? "system" : "system", event: "agents.messenger-transferred",

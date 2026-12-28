@@ -2,6 +2,7 @@
 // forgotten (ADR 0035). What a connection hands over is delivered once, also when the server stops halfway.
 // Security invariants: who writes and who answers are asked again at each delivery; a code or an invitation never
 // reaches a bot; the log never has content, an id or a name.
+import type { OutsideSource } from "../turn-taint.ts";
 import type { Attend } from "./attend.ts";
 import { createBlocks, wishOf } from "./blocks.ts";
 import type { MessengerDb } from "./db.ts";
@@ -13,7 +14,7 @@ import { createWho, type Who } from "./who.ts";
 
 /** What another bot had, in a conversation it passed on. "message": what they wrote and it left for the other to answer, with
  * a summary of that conversation when there is one. "result": what it finished since, for whoever answers them now. */
-export interface PassedOn { what: "message" | "result"; by: string; text: string; summary?: string; /** That conversation had read what is of outside. */ outside?: true }
+export interface PassedOn { what: "message" | "result"; by: string; text: string; summary?: string; /** What that conversation had read of outside, or of another line: the marks go where its words go (turn-taint.ts). */ read?: OutsideSource[] }
 
 export interface ReceivedMessage {
   /** The same at every delivery of this message, and no other's. */

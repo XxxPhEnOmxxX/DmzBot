@@ -24,7 +24,7 @@ const make = () => createMessengerPerson({
   send: async (input) => { sends.push(input); events.push("send"); return answer(); },
   queued: (_bot, _thread, sendId) => queued.includes(sendId),
   answeredLine: (_conversation, key) => (key === LATER ? "reply-1" : null),
-  readOutside: (threadId) => { events.push(`outside ${threadId}`); },
+  readOutside: (threadId) => { events.push(`outside ${threadId}`); }, inheritRead: (threadId, sources) => { events.push(`${sources.map(({ kind }) => kind).join("+")} ${threadId}`); },
   waits: (conversation, bot) => { events.push(`waits ${conversation} ${bot}`); },
   failed: (conversation, bot) => { events.push(`failed ${conversation} ${bot}`); },
   language: () => undefined,
@@ -81,11 +81,11 @@ describe("what comes from the bot that had the conversation", () => {
     expect(events, "the summary may tell what was read").toEqual(["outside main", "send"]);
   });
 
-  it("brings what was read there only when there is something of it", async () => {
+  it("brings what was read there, as what it was, before the bot reads it", async () => {
     await person.deliver(item([passed()]));
     expect(events).toEqual(["send"]);
-    await person.deliver(item([message(undefined, { key: LATER, passed: { what: "message", by: "old", text: "x", outside: true } })]));
-    expect(events).toEqual(["send", "outside main", "send"]);
+    await person.deliver(item([message(undefined, { key: LATER, passed: { what: "message", by: "old", text: "x", read: [{ kind: "line" }, { kind: "email" }] } })]));
+    expect(events).toEqual(["send", "outside main", "line+email main", "send"]);
   });
 
   it("keeps the files that the server had put in the message", async () => {

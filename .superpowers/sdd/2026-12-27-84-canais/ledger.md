@@ -265,3 +265,5 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 - Limite: a contagem de ida e volta fica em memória e recomeça quando o servidor reinicia.
 - Limite: destino com sessão ainda aberta com o contato reutiliza essa sessão, sem recontar o estado final.
 - Limite: cobrança agendada de demanda que espera um colega, numa conversa já transferida, abre outra sessão na linha antiga; nada dela sai ao contato.
+- Achado da exec-81b, corrigido com teste: as marcas do que a conversa leu (inclusive `line`) passam com ela. Antes chegava só a marca de mensageiro, e o que veio de outra linha podia ir para skill ou memória.
+- Troca de dono do P13 (resposta da exec-81b): fica encerrar e ligar, porque a troca mantém título e histórico e recusa turno em andamento. Se a demanda nova um dia copiar texto da antiga, as marcas vão junto (`wordsFrom`).

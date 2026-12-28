@@ -1,4 +1,5 @@
 // A conversation of a messenger passed from one bot to another (spec 2026-12-27-84, section 7), over the real registries.
+import type { OutsideSource } from "../turn-taint.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +18,7 @@ import { createMessengerTransfer, type MessengerTransferDeps } from "./messenger
 const ANA = personKeyOf("ana"), KEY = "k".repeat(43), LATER = "l".repeat(43);
 const NAMES: Record<string, string> = { sales: "Sales", stock: "Estoque", mine: "Ana's own", secret: "Secret" };
 let dir: string, db: ReturnType<typeof openMessengers>, thread: Message[], links: MessengerLink[], uses: string[], contact: boolean, held: string | null, queued: { key: string; text: string }[];
-let handed: unknown[][], woken: string[], audits: unknown[][], returned: string[], outside: boolean;
+let handed: unknown[][], woken: string[], audits: unknown[][], returned: string[], outside: OutsideSource[];
 
 const line = (id: string, more: Partial<Message>): Message => ({ id, at: 0, role: "bot", kind: "text", text: id, ...more }) as Message;
 const theirs = (key: string, text: string): Message => line(key, { role: "user", text, sendId: messengerSendId(key), ...(contact ? {} : { sender: { name: "Ana", id: ANA } }) });
@@ -32,7 +33,7 @@ function make(from = "sales") {
     attends: createAttend({ messengers, uses: (_person, bot) => uses.includes(bot), nameOf: (bot) => NAMES[bot] ?? null }), takesStrangers: () => true,
     store: { activePath: () => thread, messagesFor: () => thread, appendMessage: (_thread, one) => { const made = { id: `m${thread.length}`, at: 0, ...one } as Message; thread.push(made); return made; }, patchMessage: (_thread, id, patch) => { Object.assign(thread.find((one) => one.id === id)!, patch); return undefined as never; } },
     personId: (key) => (key === ANA ? "ana" : null), contacts: { has: () => contact, unframed: (text) => text.replace("<<", "").replace(">>", ""), handOver: (...asked) => { handed.push(asked); } },
-    personal: (bot) => bot === "mine", takeQueued: () => queued.splice(0), heldBy: () => held, giveBack: (threadId) => { returned.push(threadId); }, readOutside: () => outside,
+    personal: (bot) => bot === "mine", takeQueued: () => queued.splice(0), heldBy: () => held, giveBack: (threadId) => { returned.push(threadId); }, readOf: () => outside,
     wake: (conversation) => { woken.push(conversation); }, record: (...entry) => { audits.push(entry); }, language: () => undefined,
   };
   return createMessengerTransfer(deps);
@@ -41,7 +42,7 @@ const byBot = (to: string, bot = "sales") => ({ thread: "t", bot, to, by: { bot 
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-transfer-")); db = openMessengers(dir);
-  links = ["sales", "stock", "mine"].map((bot) => linked(bot)); uses = ["sales", "stock", "mine"]; contact = true; held = null; queued = []; handed = []; woken = []; audits = []; returned = []; outside = false;
+  links = ["sales", "stock", "mine"].map((bot) => linked(bot)); uses = ["sales", "stock", "mine"]; contact = true; held = null; queued = []; handed = []; woken = []; audits = []; returned = []; outside = [];
   db.db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES ('rui', 'c', ?, ?, 1, 1)").run("r".repeat(43), db.seal("contact", "rui", JSON.stringify({ id: "id-rui" })));
   db.db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed, pending, last_at) VALUES ('v', 'c', ?, 'direct', 'rui', ?, 0, 1)").run("v".repeat(43), db.seal("conversation", "v", "{}"));
   for (const key of [KEY, LATER]) db.db.prepare("INSERT INTO inbox (conversation, ref, at, received_at) VALUES ('v', ?, 5, 5)").run(key);
@@ -106,10 +107,10 @@ describe("a linked person's conversation", () => {
 
   it("ends no session, and takes along a summary of what was said before, of at most 1,200 bytes", () => {
     thread.unshift(line("long", { role: "user", text: "word ".repeat(2_000) }));
-    outside = true;
+    outside = [{ kind: "line" }, { kind: "email" }];
     expect(make().transfer(byBot("stock"))).toMatchObject({ ok: true });
     const [{ summary, ...message }] = waiting() as [Record<string, string>];
-    expect(message).toEqual({ what: "message", by: "sales", text: "Ask stock how much it weighs", outside: true });
+    expect(message).toEqual({ what: "message", by: "sales", text: "Ask stock how much it weighs", read: [{ kind: "line" }, { kind: "email" }] });
     expect(summary).toContain("Noted: one crate.");
     expect(summary).not.toContain("how much it weighs");
     expect(Buffer.byteLength(summary!)).toBeLessThanOrEqual(1_200);
