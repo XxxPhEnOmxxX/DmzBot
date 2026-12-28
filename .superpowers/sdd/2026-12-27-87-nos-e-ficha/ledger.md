@@ -122,3 +122,13 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 - **O produto não mudou para quem edita.** Conferido na tela, com servidor isolado, Chrome e um Composio falso. O dono liga e desliga app e servidor MCP, troca e desfaz a pasta e muda as instruções, e tudo fica salvo após recarregar. No Avançado, o acesso mostra os controles e a migração do SOUL grava. Quem só conversa vê o aviso.
 - **Falha minha de processo:** a T2 e as duas entregas seguintes saíram sem rodar este arquivo. As telas de bot entram no conjunto de cada entrega que mexa nelas.
 - **Teste novo:** as páginas montadas para quem edita, sem nível, quem conversa e quem só vê.
+
+## Correção de 2026-12-28 — limites de conta perdidos ao trocar um app
+
+- **Vermelho em servidor real:** um bot limitado a uma conta do Gmail e a uma do Slack perdia os dois limites ao ligar um terceiro app. Causa: `withBotApp` devolvia só `apps`.
+- **Perdiam:** a janela do bot no modo Simples, o pedido de quais bots usam um app recém-conectado (`AppGrantPrompt`) e a sugestão de app no lugar do login (`HandoffSuggestion`). Os três usam a mesma função.
+- **Não perdiam:** a rota (grava o que recebe), o modo Avançado, a T3, a herança por coordenador (copia tudo) e a retirada de app aposentado. O cartão de mudança do bot não mexe em níveis. Pacote e backup de equipe chegam sem app nenhum.
+- **Perde tudo, não corrigido, à espera do Chefe:** a cópia de um bot. Medido no servidor: a origem só lia o Gmail por uma conta, sem MCP e sem web; a cópia nasceu sem nenhum desses limites.
+- **Fica como é:** desligar um app apaga o limite dele, e religá-lo na janela volta com todas as contas. Só o desbloqueio do Studio devolve o que havia.
+- Os tipos `connectorScopes` do bot não tinham `accounts`, e por isso o compilador não acusava. Agora usam `ConnectorScopes`.
+- `widensConnectorScopes`, que diz se uma mudança amplia o acesso, existe com teste e ninguém a chama.
