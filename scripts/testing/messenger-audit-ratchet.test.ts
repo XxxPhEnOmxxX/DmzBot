@@ -43,6 +43,8 @@ const ALLOWED: Record<string, string> = {
   'changed: ["connection", ...(same(settings, at.settings) ? [] : ["settings"]), ...(at.on ? [] : ["on"])].join(", ")': "words of ours",
   'changed: "on"': "a word of ours",
   '...(idleHours === link.idleHours ? {} : { idleHours: idleHours ?? "default" })': "a number of hours the administrator chose, or a word of ours",
+  "...startsNamed({ permissions, start })": "words of ours, and a number the administrator chose: who may have the bot start a conversation",
+  "...startsNamed(next)": "the same",
   'reason: "policy"': "a word of ours",
   'to: typeof next === "string" ? next : next.only.join(", ")': "the company's policy: a word of ours, or ids of people",
 };
