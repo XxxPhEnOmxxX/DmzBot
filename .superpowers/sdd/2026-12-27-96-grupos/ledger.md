@@ -226,7 +226,7 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - Ruling: a memória comum entra no grupo (spec, seção 6), sem o aviso da pasta compartilhada: ali não há arquivo, e o caminho do servidor não interessa a quem é de fora.
 - Aceito: o Telegram data em segundos, então a mensagem escrita no mesmo segundo da ativação conta como anterior e não é lida.
 - Aceito: com dois bots no grupo, uma resposta do outro depois da chamada pode impedir a retomada de uma resposta após reinício (`saidSince`). Custo: a pessoa chama de novo.
-- Uso: o turno é cobrado como o de contato, do responsável, e não de quem chamou.
+- Uso: o turno conta para quem chamou, quando é vinculado, e para o responsável pelo grupo quando a chamada é de fora.
 - Achado na prova: a resposta ao cartão pelo chat não dizia quem respondeu (`index.ts`, `passAnswered`); os tipos o pegaram. Corrigido.
 - Achado na prova: o motor falso lia `--tools ""` como todas as ferramentas; o verdadeiro lê como nenhuma. Corrigido no falso.
 - Dívida da exec-82a paga em `messenger-transfer.e2e.test.ts`. Passar adiante encerra a sessão de quem passa, então “já aberta” só acontece quando o bot deixa de atender por um tempo e a conversa vai ao padrão do canal.

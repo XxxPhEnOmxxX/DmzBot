@@ -136,11 +136,11 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     return {
       contacts: page.map((row) => {
         const sender = openSender(store, "contact", String(row.id), row.sealed as Uint8Array), person = space === undefined ? null : people.personOf(space, String(row.ref));
-        const { asked, admin } = blocks.standing(channel.id, String(row.id));
+        const { asked, admin, byPhone } = blocks.standing(channel.id, String(row.id));
         return {
           id: String(row.id), name: sender?.name ?? null, phoneEnd: sender?.phone?.slice(-4) ?? null, firstAt: Number(row.first_at), lastAt: row.last_at as number | null, linked: person !== null,
           // Who answers for a group is not told of people outside it.
-          person: person !== null && manages ? { id: person, name: names.person(person) ?? "" } : null, blocked: [...(admin ? ["admin"] : []), ...(asked === null ? [] : ["asked"])],
+          person: person !== null && manages ? { id: person, name: names.person(person) ?? "" } : null, blocked: [...(admin ? ["admin"] : []), ...(asked === null ? [] : ["asked"])], ...(byPhone ? { barredBy: "phone" as const } : {}),
         };
       }),
       next: rows.length > PAGE && last ? `${Number(last.seen)}.${String(last.id)}` : null,

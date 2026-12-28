@@ -259,7 +259,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const callers = createGroupCallers(db);
   const groups = createMessengerGroupHost({
     store: db, callers, talks: store, lines: deps.lines, busy: deps.busy, groups: messengerGroups, channel: messengers.channel, nameOf, confines: deps.confines, connects: deps.connects,
-    uses: usesInGroup, leaves: async (channel, id) => await supervisor.connectionOf(channel)?.leave?.(id) ?? false,
+    uses: usesInGroup, leaves: (channel, id) => supervisor.leave(channel, id),
     inbox: deps.inbox, language: deps.personLanguage, threadLanguage: deps.threadLanguage, emailOf: (id) => people.byKey(personKeyOf(id))?.email ?? null, send: deps.send, readOutside: (threadId) => deps.markRead(threadId, { kind: "messenger" }),
     queued(bot, threadId) { let some = false; deps.takeQueued(bot, threadId, () => { some = true; return null; }); return some; },
     files: media.take, drop: media.drop, waits: (conversation, bot) => notices.work(conversation, bot, "waits"), failed: (conversation, bot) => notices.work(conversation, bot, "failed"),

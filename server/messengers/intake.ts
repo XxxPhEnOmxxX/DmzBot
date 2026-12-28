@@ -386,7 +386,7 @@ export function createIntake(deps: IntakeDeps) {
     }
   }
 
-  const isBlocked = (channel: string, { id, phone }: Sender) => { const { asked, admin } = blocks.about(channel, refOf(deps.service(channel).space, id), phone); return asked !== null || admin; };
+  const isBlocked = (channel: string, { id, phone, passing }: Sender) => { const { asked, admin } = blocks.about(channel, refOf(deps.service(channel).space, id), phone, passing); return asked !== null || admin; };
 
   /** Nothing of the message is written before what is kept of it is decided. */
   function receiveInGroup(channel: string, message: Incoming, missed: boolean): void {

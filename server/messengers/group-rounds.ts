@@ -64,7 +64,7 @@ export function createGroupRounds({ store: { db, transaction, refOf }, blocks, w
   const endless = createEndless();
   /** A member of a group is not known outside it, so who it is there is not who is blocked in the channel. */
   const memberIn = (group: string, { id }: Sender) => refOf(`member/${group}`, id);
-  const blocked = (channel: string, { id, phone }: Sender): boolean => { const { asked, admin } = blocks.about(channel, refOf(spaceOf(channel), id), phone); return asked !== null || admin; };
+  const blocked = (channel: string, { id, phone, passing }: Sender): boolean => { const { asked, admin } = blocks.about(channel, refOf(spaceOf(channel), id), phone, passing); return asked !== null || admin; };
 
   function callOf(channel: string, group: string, bots: readonly string[], entry: Entry): Call | null {
     const { news, ref: key } = entry.first;
