@@ -36,7 +36,7 @@ function fixture({ language, whole = false }: { language?: string; whole?: boole
   messengers.link(admin, channel, 1, { bot: "deliveries" });
   for (const link of messengers.linksOf(channel)) messengers.changeLink(admin, channel, messengers.channel(channel)!.revision, link.id, { permissions: ["groups"] });
   const connections: Record<string, BotConnection[]> = { quotes: [{ connection: "crm", tools: [READS, WRITES] }, { connection: "broken", tools: null }], deliveries: [] };
-  groups.judgeWith({ channelOf: (id) => (id === "g" ? channel : null), wholeReads: () => whole, connects: (bot, connection) => (connections[bot] ?? []).some((one) => one.connection === connection), lapsed: () => undefined });
+  groups.judgeWith({ channelOf: (id) => (id === "g" ? channel : null), wholeReads: () => whole, confines: () => true, connects: (bot, connection) => (connections[bot] ?? []).some((one) => one.connection === connection), lapsed: () => undefined });
   const listed = vi.fn(async (bot: string) => connections[bot] ?? []);
   const hidden = new Set<string>(), leave = vi.fn(async (_group: string): Promise<boolean> => true), changed = vi.fn(), title = { of: TITLE as string | null };
   const service = createStudioOperations({

@@ -109,3 +109,9 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - Aceito: motores sem confinamento e o dweb ficam fora de grupos. A rota diz quais motores podem e por quê; a tela é a T21 da 87.
 - Aceito: em “só agir”, o servidor faz a chamada ao MCP próprio e o bot recebe só “feito”. Exige teste de que o resultado não chega ao motor.
 - **Antes de ligar:** a tabela de caminhos precisa de prova rodada em cada motor, e não só de leitura.
+
+### Quais bots podem estar em grupo (2026-12-28)
+
+- `groups.botsFor(channel)` dá os bots ligados ao canal, cada um com o que o impede: `permission` ou `engine` (`GroupBot`, em `shared/messengers.ts`). Falta a rota devolver isso no canal, na ligação do P5: é o que a T21 da 87 lê.
+- Ativar com um bot de motor sem confinamento é recusado (`engine`). Se o motor mudar depois, o bot deixa de valer no grupo na mensagem seguinte e volta quando o motor voltar; o grupo não muda de estado.
+- Na ligação: `confines(bot)` lê `guestTurns === "confined"` do motor do bot, como `confinedEngine` de `agent-link-turns.ts`; conferir também o motor escolhido só para a conversa.

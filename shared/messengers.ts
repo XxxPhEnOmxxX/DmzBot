@@ -55,6 +55,10 @@ export type GroupState = "pending" | "active" | "stopped" | "refused" | "out";
 export const GROUP_MARKS = ["act", "read-act"] as const;
 export type GroupMark = (typeof GROUP_MARKS)[number];
 
+/** A bot linked to a channel, and what keeps it out of the channel's groups: its link does not allow them, or its engine
+ * cannot be held to what a group may reach. */
+export interface GroupBot { bot: string; why?: "permission" | "engine" }
+
 /** A group as the Studio shows it, under its channel; never what was written there. */
 export interface MessengerGroupView {
   /** The channels' own id of it, never the service's. */

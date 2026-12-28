@@ -9167,6 +9167,7 @@
   "server.messengers.refused.whole": "Um bot ainda não pode ler tudo em um grupo. Escolha o modo em que ele só responde quando é chamado.",
   "server.messengers.refused.oneBot": "Só um bot pode ler tudo em um grupo. Escolha um.",
   "server.messengers.refused.groups": "Este bot não tem permissão para grupos neste canal. Permita primeiro na ligação do bot com o canal.",
+  "server.messengers.refused.engine": "A IA deste bot não pode participar de grupos, porque não tem como deixar comandos e arquivos fora da conversa. Use um bot com outra IA.",
   "server.messengers.refused.connection": "Só conexões do próprio bot podem ser usadas no grupo, cada uma marcada uma vez.",
   "server.messengers.refused.unreadable": "Não foi possível listar agora o que esta conexão lê, então ela só pode ser marcada para agir. Tente mais tarde para permitir a leitura.",
   "server.messengers.refused.batch": "As mensagens podem ser lidas juntas de 1 a 200 por vez, com no máximo um dia de intervalo.",

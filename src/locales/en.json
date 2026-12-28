@@ -9660,6 +9660,7 @@
   "server.messengers.refused.whole": "A bot can't read everything in a group yet. Choose the mode in which it only answers when called.",
   "server.messengers.refused.oneBot": "Only one bot can read everything in a group. Choose one.",
   "server.messengers.refused.groups": "This bot isn't allowed in groups on this channel. Allow it in the bot's link to the channel first.",
+  "server.messengers.refused.engine": "This bot's AI can't take part in groups, because it has no way to keep commands and files out of a conversation. Use a bot on another AI.",
   "server.messengers.refused.connection": "Only connections of the bot itself can be used in the group, each marked once.",
   "server.messengers.refused.unreadable": "What this connection reads could not be listed now, so it can only be marked to act. Try again later to let it read.",
   "server.messengers.refused.batch": "Messages can be read together from 1 to 200 at a time, and at most a day apart.",

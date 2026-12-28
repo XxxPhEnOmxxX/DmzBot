@@ -31,6 +31,7 @@ const LINES: Record<MessengerRefusal | "stopping", ServerLineKey> = {
   whole: "server.messengers.refused.whole",
   "one-bot": "server.messengers.refused.oneBot",
   groups: "server.messengers.refused.groups",
+  engine: "server.messengers.refused.engine",
   connection: "server.messengers.refused.connection",
   unreadable: "server.messengers.refused.unreadable",
   batch: "server.messengers.refused.batch",
