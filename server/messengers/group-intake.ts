@@ -1,9 +1,8 @@
 // What is kept of a message of a group (spec 2026-12-27-96, section 3), decided before anything of it is written.
 // Security invariant: it is nothing until someone who may let the bot in, and nothing when that cannot be told.
+import type { GroupMode } from "../../shared/messengers.ts";
 import type { Incoming, Sender } from "./driver.ts";
 
-/** "called": it reads what calls it. "follows": it reads everything, and speaks when called. "acts": it also speaks first. */
-export type GroupMode = "called" | "follows" | "acts";
 export type Standing =
   | { is: "pending" | "stopped" | "refused" | "out" }
   /** `readsSince`: nothing written before it is read; null while the group was not told that the bot reads all of it,
