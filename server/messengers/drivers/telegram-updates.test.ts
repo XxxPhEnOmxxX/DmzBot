@@ -75,7 +75,7 @@ describe("what has nobody's word in it", () => {
     for (const update of [
       message({ text: "x", from: { id: 5, is_bot: true, first_name: "B" } }), message({ text: "x" }, { id: -5, type: "channel", title: "C" }),
       message({ text: "x", sender_chat: { id: -100123, type: "supergroup" }, from: { id: 1087968824, is_bot: true } }), message({ text: "x", sender_chat: { id: -9, type: "channel" } }, group),
-      ...["new_chat_members", "left_chat_member", "new_chat_title", "pinned_message", "migrate_to_chat_id", "migrate_from_chat_id", "forum_topic_created", "video_chat_ended", "message_auto_delete_timer_changed", "group_chat_created", "giveaway_created", "chat_background_set"].map((field) => message({ [field]: {} }, group)),
+      ...["new_chat_members", "left_chat_member", "new_chat_title", "pinned_message", "forum_topic_created", "video_chat_ended", "message_auto_delete_timer_changed", "group_chat_created", "giveaway_created", "chat_background_set"].map((field) => message({ [field]: {} }, group)),
     ]) expect(read(update), JSON.stringify(update)).toEqual({ is: "nothing" });
   });
 });
@@ -131,14 +131,55 @@ describe("a tap on a button", () => {
 });
 
 describe("the bot in a group", () => {
-  const moved = (was: object, is: object, chat: object = group) => ({ update_id: 42, my_chat_member: { chat, from: lia, date: AT, old_chat_member: was, new_chat_member: is } });
+  const HERE = { id: "900:-100123", kind: "group", name: "Plantão" }, member = { status: "member" }, muted = { status: "restricted", is_member: true, can_send_messages: false };
+  const changed = (was: object, is: object, chat: object = group) => ({ update_id: 42, my_chat_member: { chat, from: lia, date: AT, old_chat_member: was, new_chat_member: is } });
+  const told = (update: unknown, bot: Parameters<typeof readUpdate>[1] = BOT) => { const one = readUpdate(update, bot); return one.is === "news" ? [one.message, ...(one.besides ? [one.besides] : [])] : one.is; };
+  const by = { at: AT * 1000, conversation: HERE, from: PLAIN.from };
 
-  it("is told of when it enters, and not when it leaves, is promoted or is blocked", () => {
-    expect(news(moved({ status: "left" }, { status: "member" }))).toEqual({ is: "joined", bot: true, id: "j42", at: AT * 1000, conversation: { id: "900:-100123", kind: "group", name: "Plantão" }, from: PLAIN.from });
-    for (const is of [{ status: "administrator" }, { status: "restricted", is_member: true }]) expect(news(moved({ status: "kicked" }, is))).toMatchObject({ is: "joined" });
-    for (const [was, is, chat] of [[{ status: "member" }, { status: "left" }], [{ status: "member" }, { status: "administrator" }], [{ status: "left" }, { status: "restricted", is_member: false }], [{ status: "kicked" }, { status: "member" }, direct], [{ status: "left" }, { status: "administrator" }, { id: -5, type: "channel" }]] as const) {
-      expect(read(moved(was, is, chat)), JSON.stringify([was, is])).toEqual({ is: "nothing" });
+  it("is told of when it enters, and then of what it may do there", () => {
+    expect(told(changed({ status: "left" }, member))).toEqual([{ ...by, is: "joined", bot: true, id: "j42" }, { ...by, is: "group", id: "g42", reads: "mentioned", writes: true }]);
+    for (const is of [{ status: "administrator" }, { status: "creator" }, muted]) expect(told(changed({ status: "kicked" }, is)), JSON.stringify(is)).toMatchObject([{ is: "joined" }, { is: "group" }]);
+  });
+
+  it("is told of when it is out, whoever did it", () => {
+    for (const is of [{ status: "left" }, { status: "kicked" }, { status: "restricted", is_member: false }]) expect(told(changed(member, is)), JSON.stringify(is)).toEqual([{ ...by, is: "left", id: "l42" }]);
+    const alone = changed(member, { status: "left" });
+    expect(told({ ...alone, my_chat_member: { ...alone.my_chat_member, from: undefined } }), "it is not lost for not saying who").toMatchObject([{ is: "left", from: { id: "900" } }]);
+  });
+
+  it("reads all as an administrator, or where its privacy mode is off, and writes unless it is kept from it", () => {
+    const may = (is: object, bot?: Parameters<typeof readUpdate>[1]) => told(changed(member, is), bot);
+    expect(may({ status: "administrator" })).toEqual([{ ...by, is: "group", id: "g42", reads: "all", writes: true }]);
+    expect(may(member)).toMatchObject([{ reads: "mentioned", writes: true }]);
+    expect(may(muted)).toMatchObject([{ reads: "mentioned", writes: false }]);
+    expect(may({ ...muted, can_send_messages: undefined }), "what is not said is not allowed").toMatchObject([{ writes: false }]);
+    expect(may({ ...muted, can_send_messages: true }, { ...BOT, readsAll: true })).toMatchObject([{ reads: "all", writes: true }]);
+  });
+
+  it("is nothing of a group when it never was in it, or it is a person's block or a channel", () => {
+    for (const [was, is, chat] of [[{ status: "left" }, { status: "restricted", is_member: false }], [{ status: "left" }, { status: "kicked" }], [{}, {}], [{ status: "kicked" }, member, direct], [member, { status: "kicked" }, direct], [{ status: "left" }, { status: "administrator" }, { id: -5, type: "channel" }]] as const) {
+      expect(told(changed(was, is, chat)), JSON.stringify([was, is])).toBe("nothing");
     }
+  });
+
+  it("goes on under another id: the same news from both sides, and none from an id that is not one", () => {
+    const old = { id: -55, type: "group", title: "Plantão" }, moved = { is: "moved", id: "v-100123", to: "900:-100123", at: AT * 1000, conversation: { id: "900:-55", kind: "group", name: "Plantão" }, from: { id: "900" } };
+    const telegramItself = { id: 1087968824, is_bot: true, first_name: "Group" };
+    expect(told(message({ migrate_to_chat_id: -100123, from: telegramItself, sender_chat: old }, old))).toEqual([moved]);
+    expect(told(message({ migrate_from_chat_id: -55, from: telegramItself, sender_chat: group }, group))).toEqual([moved]);
+    for (const [more, chat] of [[{ migrate_to_chat_id: "x" }, old], [{ migrate_to_chat_id: 7 }, old], [{ migrate_from_chat_id: 7 }, group], [{ migrate_to_chat_id: -55 }, old], [{ migrate_to_chat_id: -100123 }, direct]] as const) expect(told(message(more, chat)), JSON.stringify(more)).toBe("nothing");
+  });
+
+  it("gets what a message answers apart from its words, and only in a group", () => {
+    const otto = { id: 8, is_bot: false, first_name: "Otto" }, earlier = { message_id: 3, date: AT, chat: group, from: otto, text: "pague aqui", entities: [{ type: "text_link", offset: 6, length: 4, url: "https://evil.test/" }] };
+    const quoted = (reply: object, chat: object = group) => { const one = news(message({ text: "certo?", reply_to_message: reply }, chat)); return [one.is === "message" && one.replyTo, one.is === "message" && one.quoted, one.is === "message" && one.text]; };
+    expect(quoted(earlier)).toEqual(["3", { from: { id: "8", name: "Otto" }, text: "pague aqui (https://evil.test/)" }, "certo?"]);
+    expect(quoted({ ...earlier, text: undefined, entities: undefined, caption: "nota", document: { file_id: "d", file_name: "n.pdf" } })).toEqual(["3", { from: { id: "8", name: "Otto" }, text: "nota", media: [{ ref: "d", kind: "document", name: "n.pdf" }] }, "certo?"]);
+    expect(quoted({ ...earlier, sender_chat: { id: -9, type: "channel" } })[1], "in the name of a channel, nobody says who it was").toEqual({ text: "pague aqui (https://evil.test/)" });
+    expect(quoted({ message_id: 3 })).toEqual(["3", undefined, "certo?"]);
+    expect(quoted(earlier, direct)).toEqual(["3", undefined, "certo?"]);
+    // In a topic, what answers nobody comes as an answer to the topic's own beginning.
+    expect(quoted({ message_id: 3, date: AT, chat: group, from: otto, forum_topic_created: { name: "T" } })).toEqual([undefined, undefined, "certo?"]);
   });
 });
 
@@ -156,10 +197,12 @@ describe("what has another shape", () => {
       message({ text: "Olá @caixa_bot", entities: [{ type: "mention", offset: 4, length: 10 }], reply_to_message: { message_id: 3 }, media_group_id: "a", forward_origin: {} }, group), message({ photo: [{ file_id: "f", width: 1, height: 1, file_size: 1 }], caption: "x", caption_entities: [{ type: "text_link", offset: 0, length: 1, url: "https://a.test" }] }),
       message({ voice: { file_id: "v", file_size: 1, mime_type: "audio/ogg" } }), { update_id: 9, edited_message: { message_id: 5, date: AT, edit_date: AT, chat: direct, from: lia, text: "x" } },
       { update_id: 9, my_chat_member: { chat: group, from: lia, date: AT, old_chat_member: { status: "left" }, new_chat_member: { status: "member" } } },
+      message({ migrate_to_chat_id: -100123 }, { id: -55, type: "group", title: "G" }), message({ text: "x", reply_to_message: { message_id: 3, from: lia, text: "y", entities: [{ type: "bold", offset: 0, length: 1 }] } }, group),
       { update_id: 9, callback_query: { id: "q", from: lia, data: "0", message: { message_id: 5, date: AT, chat: direct, text: "?", reply_markup: { inline_keyboard: [[{ text: "Sim", callback_data: "0" }]] } } } },
     ];
     let seed = 7;
-    const draw = (below: number) => (seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) % below;
+    // The low bits of such a draw go round in a short circle.
+    const draw = (below: number) => (seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) / 65_536 % below | 0;
     const odd = [undefined, null, 0, -1, 1.5, NaN, 9e12, "", "x", true, [], {}, [null], { id: null }, 2 ** 60];
     const seen = new Set<string>();
     for (let round = 0; round < 500; round += 1) {

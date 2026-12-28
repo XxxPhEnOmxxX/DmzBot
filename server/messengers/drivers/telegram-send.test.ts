@@ -6,12 +6,12 @@ import { createTelegramApi } from "./telegram-api.ts";
 import { createSending } from "./telegram-send.ts";
 
 const TOKEN = ["900", "Ab_9-".repeat(7)].join(":"), MB = 1024 * 1024;
-let fake: FakeTelegram, stop: AbortController, refused: number, sending: ReturnType<typeof createSending>;
+let fake: FakeTelegram, stop: AbortController, refused: number, moves: number[][], sending: ReturnType<typeof createSending>;
 const make = (times: object = {}) => createSending({
   api: createTelegramApi({ token: () => TOKEN, fetch: fake.fetch, signal: stop.signal }), bot: { id: 900, username: "caixa_bot" }, stop: stop.signal,
-  unknownToken: () => { refused += 1; }, times: { conversationMs: 0, channelMs: 0, laterMs: 5_000, ...times },
+  unknownToken: () => { refused += 1; }, moved: async (chat, to) => { moves.push([chat, to]); }, times: { conversationMs: 0, channelMs: 0, laterMs: 5_000, ...times },
 });
-beforeEach(() => { fake = createFakeTelegram({ token: TOKEN }); stop = new AbortController(); refused = 0; sending = make(); });
+beforeEach(() => { fake = createFakeTelegram({ token: TOKEN }); stop = new AbortController(); refused = 0; moves = []; sending = make(); });
 afterEach(() => { stop.abort(); fake.check(); });
 
 const out = (more: Partial<Outgoing> = {}): Outgoing => ({ conversation: "900:7", id: "m1", reply: true, text: "oi", ...more });
@@ -71,6 +71,56 @@ describe("what Telegram answers", () => {
     plan({ code: 401, description: "Unauthorized" });
     expect(await sending.send(out())).toMatchObject({ is: "later" });
     expect(refused).toBe(1);
+  });
+});
+
+describe("in a group", () => {
+  const there = (more: Partial<Outgoing> = {}) => out({ conversation: "900:-55", ...more });
+
+  it("that goes on under another id, says so and puts the message off, for the core to say where it goes", async () => {
+    plan({ code: 400, description: "Bad Request: group chat was upgraded to a supergroup chat", parameters: { migrate_to_chat_id: -100123 } });
+    for (const message of [there(), there({ media: file("image") })]) {
+      const before = fake.calls.length;
+      plan({ code: 400, description: "Bad Request: group chat was upgraded to a supergroup chat", parameters: { migrate_to_chat_id: -100123 } });
+      expect(await sending.send(message)).toMatchObject({ is: "later" });
+      expect(fake.calls).toHaveLength(before + 1);
+    }
+    expect(moves).toEqual([[-55, -100123], [-55, -100123]]);
+  });
+
+  it("holds back what passes twenty in a minute, there alone, and takes no place with what it held", async () => {
+    sending = make({ groupMs: 250 });
+    for (let one = 0; one < 20; one += 1) expect(await sending.send(there())).toMatchObject({ is: "sent" });
+    const held = await sending.send(there());
+    expect(held).toEqual({ is: "later", afterMs: expect.any(Number), paced: true });
+    const { afterMs } = held as { afterMs: number };
+    expect(afterMs).toBeGreaterThan(0);
+    expect(afterMs).toBeLessThanOrEqual(250);
+    expect(await sending.send(there())).toMatchObject({ is: "later" });
+    expect(fake.calls).toHaveLength(20);
+    expect(await sending.send(there({ conversation: "900:-56" })), "another group").toMatchObject({ is: "sent" });
+    for (let one = 0; one < 21; one += 1) expect(await sending.send(out()), "someone directly").toMatchObject({ is: "sent" });
+    await new Promise((done) => setTimeout(done, afterMs + 20));
+    expect(await sending.send(there())).toMatchObject({ is: "sent" });
+  });
+
+  it("is left when told to, and says whether the bot may still be there", async () => {
+    for (const [answer, gone] of [[{ result: true }, true], [{ code: 403, description: "Forbidden: bot is not a member of the supergroup chat" }, true], [{ code: 400, description: "Bad Request: chat not found" }, true],
+      [{ code: 400, description: "Bad Request: something new" }, false], [{ code: 429, description: "Too Many Requests" }, false], [{ code: 502, description: "Bad Gateway" }, false]] as const) {
+      fake.on("leaveChat", () => answer);
+      expect(await sending.leave("900:-55"), JSON.stringify(answer)).toBe(gone);
+    }
+    expect(fake.calls.map(({ params }) => params)).toEqual(Array.from({ length: 6 }, () => ({ chat_id: -55 })));
+    fake.on("leaveChat", () => ({ result: true }));
+    for (const other of ["900:7", "901:-55", "x"]) expect(await sending.leave(other), other).toBe(false);
+    expect(fake.calls).toHaveLength(6);
+    fake.fail("cut");
+    expect(await sending.leave("900:-55")).toBe(false);
+    fake.on("leaveChat", () => ({ code: 401, description: "Unauthorized" }));
+    expect([await sending.leave("900:-55"), refused]).toEqual([false, 1]);
+    stop.abort();
+    const before = fake.calls.length;
+    expect([await sending.leave("900:-55"), fake.calls.length]).toEqual([false, before]);
   });
 });
 
