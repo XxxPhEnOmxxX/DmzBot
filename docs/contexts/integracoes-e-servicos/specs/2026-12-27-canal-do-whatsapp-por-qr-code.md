@@ -1,6 +1,6 @@
 # Spec — Canais C3: WhatsApp via QR Code (2026-12-27-95)
 
-**Proposta em 2026-12-28. Não aprovada.** As perguntas W1 a W9 esperam o Chefe, e U1 a U5 esperam o usuário.
+**Proposta em 2026-12-28, emendada no mesmo dia a pedido do Chefe.** W1 a W9 aceitas pelo Chefe como recomendadas, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1, U2, U3 e U5 esperam o usuário; U4 já vale. Código da conexão só com U1; entrada no registro de conexões só com U2.
 
 Mudança [2026-12-27-95](../../../changes/registro/2026-12-27-95.md). ADR: [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md), sem mudança. Base: a [spec da 84](2026-12-27-nucleo-do-modulo-de-canais.md), cujo contrato esta conexão cumpre, e a [spec da 94](2026-12-27-canal-do-telegram.md), que já passou pelo mesmo caminho. Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I).
 
@@ -29,12 +29,12 @@ O contrato foi lido no commit `53afad3826`, com o banco de canais na versão 2.
 | Agente de IA de fora, ou API externa direta aos bots? | Não existem. Ferramenta de fora só fala com bot por um canal. | usuário, 2026-12-27 |
 | O servidor tem ffmpeg? | Sim, já está na imagem. | 84, D9 |
 
-### De desenho, para o Chefe
+### De desenho, decididas pelo Chefe em 2026-12-28
 
-| Nº | Pergunta | Recomendação |
+| Nº | Pergunta | Decisão |
 | --- | --- | --- |
 | W1 | Rodar a biblioteca na linha principal do servidor ou numa linha própria? | **Linha própria (`worker_threads`), uma por canal.** Continua dentro do servidor (Q15). A biblioteca lê dados de estranhos e já teve falhas que derrubavam o processo à distância; assim, uma falha derruba só aquele canal. O servidor já usa linhas próprias em outras partes. O plano mede a memória de cada uma. |
-| W2 | O contrato pode ganhar cinco acréscimos? | Sim (seção 3). Vão antes e à parte, com o canal simulado, como na 94. |
+| W2 | O contrato pode ganhar seis acréscimos? | Sim (seção 3). Eram cinco; o sexto, a troca de conta, foi separado a pedido do Chefe. Vão antes e à parte, com o canal simulado, como na 94. |
 | W3 | QR, código de pareamento, ou os dois? | Os dois. O código serve a quem está com a web aberta no próprio celular e não tem como apontar a câmera para ela. |
 | W4 | Trazer o histórico de conversas do celular? | Não. São conversas anteriores ao bot, de pessoas que não falaram com ele. A biblioteca permite recusar. |
 | W5 | O que fazer com vídeo, figurinha, localização, contato e enquete? | Como no Telegram (T4 da 94): vídeo entra como documento; o resto recebe o aviso fixo. |
@@ -51,7 +51,7 @@ O contrato foi lido no commit `53afad3826`, com o banco de canais na versão 2.
 | U2 | Aceitar que este modo contraria os termos do WhatsApp e pode custar o número? | **Sim, com o risco escrito na tela** e a confirmação de quem conecta. Quem não pode perder o número usa a API oficial, na 98. | A conexão não entra no produto. |
 | U3 | Fazer a prova final com um número descartável seu? É serviço real. | **Sim, no fim da mudança**, no ambiente funcional. Você lê o QR Code no seu celular. O número não pode ser o seu pessoal nem um que faça falta. | Só o WhatsApp falso, local. |
 | U4 | O disco do servidor protege o que fica guardado? | Já decidido na 94: conferir antes de um canal real aceitar contato externo. **Vale igual aqui**, com um motivo a mais: quem copia a sessão lê e escreve como o número. | Nenhum canal real aceita contato externo. |
-| U5 | Aprovar estas quatro exclusões de dados? (a) Ao restaurar um backup, apagar a sessão do WhatsApp e parear de novo. (b) Ao remover o canal, tirar também o aparelho da lista do celular. (c) Apagar depois de 7 dias a cópia do que foi enviado, guardada para reenvio. (d) Apagar depois de 30 dias os segredos de mensagens antigas. | **Sim às quatro.** (a) Uma sessão antiga fica fora de compasso com a atual, e o `restore.sh` já encerra as sessões da web pelo mesmo motivo. (b) Sem isso, um aparelho sem uso segue ligado à conta. (c) e (d) evitam guardar conversa além do necessário. | Nada disso é apagado. Continua o que a 84 já faz: sessão encerrada pelo celular é apagada do servidor. |
+| U5 | Aprovar estas quatro exclusões de dados? (a) Ao restaurar um backup, apagar a sessão do WhatsApp e parear de novo. (b) Ao remover o canal, tirar também o aparelho da lista do celular. (c) Guardar por 7 dias, e então apagar, a cópia do que foi enviado, para reenvio. (d) Apagar depois de 30 dias os segredos de mensagens antigas. | **Sim às quatro.** (a) Uma sessão antiga fica fora de compasso com a atual, e o `restore.sh` já encerra as sessões da web pelo mesmo motivo. (b) Sem isso, um aparelho sem uso segue ligado à conta. (c) e (d) evitam guardar conversa além do necessário. | Nada disso é apagado, e a cópia de (c) nem é gravada em disco. Continua o que a 84 já faz: sessão encerrada pelo celular é apagada do servidor. |
 
 ## A biblioteca (U1)
 
@@ -186,19 +186,25 @@ A linha própria não abre o banco nem a chave do módulo: pede e grava a sessã
 
 `setup` tem o campo `phone`, secreto e opcional: preenchido, o pareamento é por código; vazio, por QR Code. Ele é apagado assim que o pareamento termina ou vence. Os limites da seção 9 são campos opcionais, não secretos.
 
-`identitySpace` é um só para todos os números neste modo, porque o LID é único por pessoa: quem se vincula num número é reconhecido nos outros. Se a prova real mostrar um LID diferente por número, a pessoa apenas aparece como desconhecida e se vincula de novo.
+`identitySpace` é **um por canal**. O vínculo vale para aquele canal e aquele LID, e nada aqui dá acesso contando com que o LID seja igual entre números:
+
+- **No núcleo, já funciona assim sem mudança.** O vínculo é procurado pelo par espaço e referência (`server/identity/messenger-people.ts`, `holder`; tabela `messenger_people`, única por `space, ref`), e o espaço vem da conexão (`server/messengers/who.ts`, `linkedTo`). O núcleo não prende o vínculo ao canal por conta própria: quem garante é o valor que a conexão declara. Por isso o espaço único da primeira versão desta spec foi retirado.
+- **Se o LID for global,** o custo é a pessoa vincular-se uma vez em cada número.
+- **Se o LID se repetir entre números para pessoas diferentes,** nenhuma recebe o acesso da outra.
+- **Ganho posterior.** Se a prova real mostrar, com dois números, que o LID é global, um espaço único vira mudança própria. Ela não converte vínculos em silêncio, porque a referência guardada inclui o espaço: a pessoa se vincula de novo.
 
 ### 3. Acréscimos ao contrato (W2)
 
-| Acréscimo | Por quê | Efeito no núcleo |
-| --- | --- | --- |
-| Gravação em lote: `secrets.commit({ write, remove })`, tudo ou nada, e `secrets.names(prefixo)` | a sessão são centenas de chaves, e um passo muda várias. Hoje cada uma grava sozinha: uma queda no meio deixa a sessão pela metade | uma transação só. Na coluna do nome fica a referência embaralhada (`refOf`), e o nome verdadeiro vai selado com o valor, porque traz o identificador da pessoa |
-| `RefusedBecause` ganha `unpaired` | ninguém leu o QR Code a tempo. Como queda, o supervisor geraria códigos para sempre, sem ninguém olhando | o canal para e a tela oferece “Gerar outro código”. Não avisa o administrador |
-| `ConnectionState` `on` ganha `limited`, com a data de fim | a conta está travada ou perto da cota, mas responde (Q36) | o nó mostra o estado, e o administrador é avisado uma vez |
-| `Sent` `later` ganha `paced` | espera de ritmo não é falha. Hoje cada `later` gasta uma das 6 tentativas, e uma mensagem esperando a vez seria dada como perdida | não gasta tentativa. Depois de 24 horas de espera, falha e diz por quê |
-| Pareamento não conta como queda | o relógio de 10 minutos da 84 começa já no pareamento e pode avisar que caiu um canal que nunca esteve no ar | o relógio só corre depois do primeiro `on` |
+| Nº | Acréscimo | Por quê | Efeito no núcleo |
+| --- | --- | --- | --- |
+| A1 | `DriverContext.session`: `read(nomes)`, `names(tipo)` e `commit({ write, remove })`, tudo ou nada | a sessão são centenas de chaves, e um passo muda várias. Em `secrets`, cada uma grava sozinha: uma queda no meio deixa a sessão pela metade | tabela nova `sessions`, à parte de `secrets`. O nome vira referência embaralhada (`refOf`), porque traz o identificador da pessoa; o verdadeiro vai selado com o valor. Uma linha pode ter prazo e conversa: vence sozinha, e some com a conversa |
+| A2 | `RefusedBecause` ganha `unpaired` | ninguém leu o QR Code a tempo. Como queda, o supervisor geraria códigos para sempre, sem ninguém olhando | o canal para e a tela oferece “Gerar outro código”. Não avisa o administrador |
+| A3 | `ConnectionState` `on` ganha `limited`, com a data de fim | a conta está travada ou perto da cota, mas responde (Q36) | o nó mostra o estado, e o administrador é avisado uma vez |
+| A4 | `Sent` `later` ganha `paced` | espera de ritmo não é falha. Hoje cada `later` gasta uma das 6 tentativas, e uma mensagem esperando a vez seria dada como perdida | não gasta tentativa e não segura a resposta que vem atrás na mesma conversa. Depois de 24 horas de espera, falha e diz por quê |
+| A5 | Pareamento não conta como queda | o relógio de 10 minutos da 84 começa já no pareamento e pode avisar que caiu um canal que nunca esteve no ar | na abertura pedida por uma pessoa, o relógio só corre depois do primeiro `on` |
+| A6 | `DriverContext.account(id)`: a conexão diz de qual conta é a sessão e recebe um caderno preso a essa conta | L11: vínculos a reconfirmar quando o número muda. Hoje o núcleo não percebe a troca, e o endereço não serve de sinal, porque no Telegram ele muda sem trocar de conta | guarda a referência da conta. Conta diferente da anterior marca os vínculos do canal como “a reconfirmar” (seção 10). O caderno sobrevive ao fim da sessão, para o ritmo não zerar, e some com o canal. Quem não chama `account` não muda em nada |
 
-O banco de canais sobe para a versão 3, porque a tabela `refusals` lista os motivos aceitos. Nenhum acréscimo cita o WhatsApp.
+O banco de canais sobe para a versão 3 uma vez só, com todas as tabelas dos seis. Nenhum acréscimo cita o WhatsApp.
 
 ### 4. Conectar
 
@@ -226,6 +232,22 @@ A conexão se apresenta como “DmzBot” na lista de aparelhos, para que o dono
 | depois de `receive`, antes de sair do diário | é oferecida de novo e descartada pelo id, como na 84 |
 
 O ponto de encaixe existe na biblioteca: a opção `makeSignalRepository`, documentada para trocar a parte que abre as mensagens. A conexão embrulha a original e inclui a gravação do diário na transação dela. Que transações aninhadas gravam juntas, e que nada é confirmado antes, foi lido no código, não na documentação. Por isso **a primeira tarefa do plano é a prova**: matar o processo em cada uma das quatro linhas da tabela. Se o encaixe não sustentar, a spec volta ao Chefe antes de qualquer outra tarefa.
+
+**Como fica atômico com a biblioteca em linha própria.** A linha não tem o banco; o servidor tem.
+
+1. Ao abrir uma mensagem, a biblioteca junta tudo o que o passo mudou. A linha faz **um pedido só** ao servidor, com as escritas da sessão, as remoções e a entrada do diário.
+2. O servidor grava tudo numa transação SQLite só, com a gravação confirmada em disco (`synchronous = FULL`, como o banco já usa), e responde.
+3. Só com a resposta a linha devolve o controle à biblioteca, e só então ela confirma a mensagem ao WhatsApp.
+
+| Falha com o pedido em voo | O que acontece |
+| --- | --- |
+| a linha morre antes de o servidor atender | o servidor não grava pedido de linha encerrada. Nada mudou; o WhatsApp manda de novo |
+| a linha morre depois de o servidor atender | a transação termina, porque não depende da linha. A mensagem está no diário, e a repetição é descartada |
+| o servidor grava e morre antes de responder | igual: ao voltar, está no diário |
+| o servidor grava, os dois vivem e a resposta não chega em 10 s | a linha não supõe nada: é encerrada sem confirmar, o canal vai a `down` e reabre do que está gravado |
+| a transação falha | nada foi gravado, e **a linha não devolve o erro à biblioteca**. Com erro, ela pediria a mensagem de novo a quem enviou, como se não tivesse conseguido abri-la, e daria a original por respondida. A linha é encerrada sem confirmar |
+
+A linha nova só abre depois de a antiga estar encerrada, então nunca há duas gravando a mesma sessão. O pedido leva valores inteiros, não diferenças: repeti-lo não estraga nada.
 
 **Ordem.** Ao abrir, o diário é esvaziado antes de a conexão ligar. Cada conversa tem uma fila, e a seguinte só é oferecida depois de `receive` resolver a anterior.
 
@@ -287,13 +309,20 @@ O link traz o número do canal, que passa a ser conhecido por quem o recebe.
 
 O WhatsApp não avisa quando a pessoa bloqueia o número: a mensagem fica com um risco só. Por isso `blocked` nunca é dito aqui.
 
-**Reenvio pedido por quem recebeu.** O conteúdo enviado fica selado por 7 dias (U5c), para responder ao pedido mesmo depois de reiniciar. Só é devolvido à conversa de onde saiu.
+**Reenvio pedido por quem recebeu.** O conteúdo enviado fica guardado por 7 dias (U5c), para responder ao pedido mesmo depois de reiniciar. Só é devolvido à conversa de onde saiu.
+
+Isso é conversa em repouso, com estas regras:
+
+- **Onde:** na tabela `sessions` do `messengers.db`, selada com a mesma chave do módulo (`messengers-key`) que já sela a entrada e a saída. De arquivo, guarda só a referência e a chave, não o conteúdo.
+- **Quem lê:** só a conexão daquele canal. Não entra em busca, exportação, prompt nem tela. Hoje nenhuma dessas partes abre o `messengers.db`, e uma prova passa a exigir isso.
+- **Quando some:** aos 7 dias, ao apagar o contato, ao encerrar a sessão ou ao remover o canal, o que vier antes. O banco sobrescreve o que apaga.
+- **No backup:** vai com o resto do banco, no arquivo cifrado.
 
 **Resposta** (I1). Sai sem fila. Marca como lida, mostra “digitando” por 1 segundo a cada 25 caracteres, no mínimo 1 e no máximo 12, e desconta o tempo em que o sinal já apareceu enquanto o bot pensava. Os números são escolha nossa.
 
 ### 9. Proteção do número
 
-Vale só para o que o bot inicia. Os contadores ficam guardados: reiniciar não zera o ritmo.
+Vale só para o que o bot inicia. Os contadores ficam no caderno da conta (A6): reiniciar ou parear de novo não zera o ritmo.
 
 | Regra | Padrão | De onde vem |
 | --- | --- | --- |
@@ -310,12 +339,16 @@ O administrador ajusta os quatro primeiros. Afrouxar um padrão mostra o risco a
 
 **Nunca fazer:**
 
-- escrever a quem não pediu nem tem relação com a organização;
-- mandar a mesma mensagem a uma lista;
-- insistir depois de recusa, trava ou silêncio;
-- parear de novo para fugir da trava, que é da conta e continua lá;
-- trocar de número para continuar o que causou o banimento;
-- ligar o mesmo número em dois servidores.
+| O quê | O código impede? |
+| --- | --- |
+| escrever a quem não pediu nem tem relação com a organização | **Em parte.** Exige a permissão de iniciar, que nasce desligada, e o limite de contatos novos. Se há relação, só a pessoa sabe: orientação na tela |
+| mandar a mesma mensagem a uma lista | **Em parte.** O ritmo e o limite diário a tornam lenta e curta. O código não compara textos: orientação |
+| insistir depois de trava, cota ou “parar” | **Sim.** A saída segura até a data de fim, e o bloqueio da 84 corta o que o bot inicia |
+| insistir depois de silêncio | **Em parte.** No máximo 4 por hora ao mesmo contato; o resto é orientação |
+| parear de novo para fugir da trava ou do ritmo | **Sim.** Contadores e data de fim ficam no caderno da conta (A6) e voltam com ela |
+| trocar de número para continuar o que causou o banimento | **Não.** O número novo começa o aquecimento do zero; a escolha é de quem administra: orientação |
+| ligar o mesmo número em dois canais deste servidor | **Sim.** O segundo é recusado como em uso |
+| ligar o mesmo número em dois servidores | **Não.** Cada aparelho conectado é legítimo para o WhatsApp: orientação. Copiar a mesma sessão dá 440, e a conexão para |
 
 **Regras do WAHA.** O projeto é Apache-2.0 (conferido no arquivo `LICENSE`, 2026-12-28), que permite copiar com aviso. Mesmo assim, nenhum código é copiado: só a regra é reescrita.
 
@@ -349,7 +382,14 @@ A documentação não garante que todo 403 seja banimento, então o texto diz �
 
 **Servidor parado muito tempo.** O que chegou fica com o WhatsApp até o aparelho voltar. Por quanto tempo, não achei documentado.
 
-**Troca de número (L11).** O canal é o mesmo: ligações, permissões e nome ficam. Ao parear uma conta diferente da anterior, a conexão informa o novo endereço. O núcleo marca os vínculos daquele canal como “a reconfirmar”: na primeira mensagem ao número novo, a pessoa confirma na web antes de qualquer turno. Os vínculos nos outros canais não mudam. O que esperava na saída para o número antigo falha, em vez de sair por outro número.
+**Troca de número (L11).** O canal é o mesmo: ligações, permissões e nome ficam.
+
+- **Quem pode trocar.** Só quem pode conectar aquele canal, pela web (N3), pedindo para conectar e lendo o código com o celular do número novo. Não há troca pela conversa, por bot nem sozinha. Se uma abertura que ninguém pediu disser que a conta é outra, o núcleo não aceita: `refused: signed-out`. A troca vai à auditoria com quem a fez, sem os números.
+- **O que muda.** Ao receber de `account` uma conta diferente da anterior, o núcleo marca os vínculos daquele canal como “a reconfirmar” (A6).
+- **Para a pessoa.** Na primeira mensagem ao número novo, ela recebe um aviso fixo e confirma na web, na sessão dela. Até lá, nenhum turno roda e nada é iniciado para ela. Recusar desfaz o vínculo. Quem se vincula depois da troca não reconfirma.
+- **Se o LID vier diferente,** a pessoa aparece como desconhecida e se vincula de novo.
+- **O que esperava na saída** para o número antigo falha, em vez de sair por outro número.
+- **Voltar ao mesmo número** não é troca: nada se reconfirma.
 
 **Remover o canal.** Se U5b for aprovada, a conexão se retira da lista de aparelhos do celular antes de a sessão ser apagada. Sem rede, apaga assim mesmo e a tela pede para retirar à mão.
 
@@ -373,7 +413,7 @@ A frase sobre a API oficial só aparece depois da 98.
 - **Sessão.** Quem a tem lê e escreve como o número. Fica selada no banco de canais, chave por chave, com nome embaralhado. Não existe rota que a leia, nem opção de exportar.
 - **Backup.** O `backup.sh` copia o banco de canais e a chave do selo num arquivo cifrado. Logo, quem tem a chave do backup tem a sessão. Restaurar traz uma sessão atrasada, que não abre mensagens novas e pode disputar com a original: daí U5a.
 - **Log.** A biblioteca recebe um registrador próprio, que deixa passar só o nível e o código, nunca o objeto. Ela já vazou chaves pelo log mais de uma vez. O QR Code e o código não vão a log em nenhum nível.
-- **Rede.** Só `web.whatsapp.com` e `*.whatsapp.net`, por HTTPS e WebSocket cifrado. O `safeFetch` do servidor não cobre WebSocket; a conexão passa à biblioteca um agente próprio, que recusa outro destino e endereço interno. O endereço da mídia vem de quem envia, e a trava vale para ele também.
+- **Rede.** Só `web.whatsapp.com` e `*.whatsapp.net`, por HTTPS e WebSocket cifrado. O `safeFetch` do servidor não cobre WebSocket; a conexão passa à biblioteca um agente próprio, para o WebSocket e para os arquivos. Ele faz como o `safeFetch`: recusa nome fora da lista, resolve o nome **no momento de cada conexão**, confere todos os endereços que vieram com a mesma regra (`isFixedBlock`), recusa se algum for interno ou reservado, e conecta exatamente ao endereço conferido, sem resolver de novo. Vale também a cada redirecionamento e a cada religação. O endereço da mídia vem de quem envia, e a trava vale para ele também.
 - **Servidor falso.** A biblioteca confere a identidade do WhatsApp desde a 7.0.2. A opção que troca essa raiz de confiança só existe na fábrica dos testes.
 - **Conteúdo de fora.** Encaminhada, arquivo e documento marcam a conversa como tendo lido de fora. O texto nunca vira formatação, comando nem caminho de arquivo.
 - **Atualizar a biblioteca.** Versão exata. Um aviso de segurança que toque o que usamos vira correção sem esperar a próxima leva, e passa pela bateria antes de subir.
@@ -392,7 +432,11 @@ A frase sobre a API oficial só aparece depois da 98.
 | --- | --- |
 | **primeira:** processo morto em cada linha da tabela da seção 5 | nenhuma mensagem some nem se repete |
 | bateria comum contra o falso | cumpre o contrato, com nota gravada, nota encaminhada e arquivo de som |
-| os cinco acréscimos, no simulado | o núcleo os cumpre sem o WhatsApp |
+| os seis acréscimos, no simulado | o núcleo os cumpre sem o WhatsApp |
+| linha morta com o pedido em voo, resposta perdida e transação recusada | os cinco resultados da seção 5 |
+| nome permitido que resolve para endereço interno, e que muda entre a conferência e a conexão | recusado nos dois casos, no WebSocket e nos arquivos |
+| cópia do enviado | ausente da busca e da exportação; some com o prazo, o contato e o canal |
+| o mesmo LID em dois canais, para pessoas diferentes | nenhuma recebe o acesso da outra |
 | queda no meio da gravação da sessão | a sessão volta inteira, na versão de antes ou na de depois |
 | QR Code trocado, vencido e lido; código aceito e recusado; 515 | os estados da seção 4, sem aviso de queda durante o pareamento |
 | cada código da seção 10 | o estado escrito, e nenhuma religação onde não deve haver |
@@ -403,19 +447,20 @@ A frase sobre a API oficial só aparece depois da 98.
 | aceite que não vem, e repetição | uma mensagem só no falso |
 | pedido de reenvio, depois de reiniciar, e de quem não era o destinatário | atendido; recusado |
 | ritmo com relógio falso, reinício no meio, trava e cota | espera certa, sem gastar tentativa; resposta sai na hora |
-| troca de número | ligações ficam, vínculos pedem confirmação, saída antiga falha |
+| troca de número, volta ao mesmo número e conta trocada sem ninguém pedir | ligações ficam, vínculos pedem confirmação, saída antiga falha; nada muda; recusada |
 | segredos | sessão, QR Code e código ausentes de log, erro, rota, auditoria, banco lido em bruto e backup em claro |
 | guarda do núcleo e guarda de rede | nenhum nome de serviço fora das conexões; nada sai da máquina |
 | os três exemplos, no servidor de teste com motor falso | ponta a ponta |
 
-**Prova real (U3), antes de fechar.** Com o número descartável: QR Code e código; texto, imagem, documento e voz nos dois sentidos; nota encaminhada; edição e exclusão; reinício no meio de uma rajada; sessão encerrada pelo celular; repetição com o mesmo id; “digitando” visível; texto e arquivo no limite; convite por link. Não se testa trava nem banimento de propósito. O resultado corrige o falso onde ele divergir.
+**Prova real (U3), antes de fechar.** Com o número descartável: QR Code e código; texto, imagem, documento e voz nos dois sentidos; nota encaminhada; edição e exclusão; reinício no meio de uma rajada; sessão encerrada pelo celular; repetição com o mesmo id; “digitando” visível; o LID da mesma pessoa em dois números, se houver um segundo; texto e arquivo no limite; convite por link. Não se testa trava nem banimento de propósito. O resultado corrige o falso onde ele divergir.
 
-**Migração.** Banco de canais da versão 2 para a 3, na entrega dos acréscimos, sem perder canal nem vínculo. **Imagem:** os arquivos WebAssembly da biblioteca precisam ir junto, com os avisos de licença em `third_party/`. **Desfazer:** tirar a conexão do registro; o cadastro fica, sem conectar. **Documentos:** charter de Integrações e a tabela do contrato na spec da 84.
+**Migração.** Banco de canais da versão 2 para a 3, na entrega dos acréscimos, sem perder canal nem vínculo. **Imagem:** os arquivos WebAssembly da biblioteca precisam ir junto, porque a imagem não tem `node_modules`, com os avisos de licença em `third_party/`. **Desfazer:** tirar a conexão do registro; o cadastro fica, sem conectar. **Documentos:** charter de Integrações e a tabela do contrato na spec da 84.
 
 ## Riscos
 
 | Risco | Tratamento |
 | --- | --- |
+| LID que se repete ou muda entre números | espaço por canal: o pior caso é vincular-se de novo |
 | número banido | número próprio do canal, aviso antes de conectar, ritmo, troca que preserva o canal (L11), API oficial como saída |
 | o WhatsApp muda o protocolo e o canal para | versão exata, atualização pela bateria, estado `down` com aviso; não há prazo garantido |
 | o encaixe do diário depende de como a biblioteca funciona por dentro | versão exata, e a prova de queda roda a cada atualização |
