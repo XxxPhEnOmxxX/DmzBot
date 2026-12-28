@@ -1,6 +1,6 @@
 # Spec — Canais C4: grupos (2026-12-27-96)
 
-**Proposta em 2026-12-28. Não aprovada.** Sem plano e sem código. G1 a G14 esperam o Chefe; U1 a U3 esperam o usuário.
+**Proposta em 2026-12-28, com as emendas pedidas pelo Chefe. Não aprovada.** G1 e G3 a G14 foram aceitas pelo Chefe como recomendadas, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md). U1 a U4 esperam o usuário. [Plano](../plans/2026-12-27-canais-em-grupo.md) proposto; sem código.
 
 Mudança [2026-12-27-96](../../../changes/registro/2026-12-27-96.md). ADRs: [0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md) (linha e público), [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) (canais), [0022](../../../architecture/decisions/0022-conteudo-de-fora.md) (conteúdo de fora) e [0021](../../../architecture/decisions/0021-mandato-das-automacoes.md) (mandato). Base: as specs da [84](2026-12-27-nucleo-do-modulo-de-canais.md), da [94, Telegram](2026-12-27-canal-do-telegram.md) e da [95, WhatsApp](2026-12-27-canal-do-whatsapp-por-qr-code.md). Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I).
 
@@ -32,32 +32,34 @@ O código foi lido no commit `8cba9a018f`, com o banco de canais na versão 3.
 | Quais modos de conexão entram em grupo que já existe? | WhatsApp por QR Code e Telegram. A API oficial só vê grupos criados por ela e fica na 98. | Q29 |
 | Um canal real pode ler gente de fora com o disco sem conferência? | Não. A regra decidida na 94 para contato externo vale igual para membro de grupo. | 94, U4 |
 
-### De desenho, para o Chefe
+### De desenho, decididas pelo Chefe em 2026-12-28
 
-| Nº | Pergunta | Recomendação |
+A G2 toca a ADR 0034 e foi para o usuário, como U4.
+
+| Nº | Pergunta | Decisão |
 | --- | --- | --- |
 | G1 | De quem é a linha do grupo? | **Do par bot × grupo**, com origem `group` e público `subject:<linha>`, como a 82 já prevê. Não é sala, não é de quem adicionou o bot e não se junta à linha de nenhuma pessoa. |
-| G2 | Quem lê a linha de grupo de um **bot pessoal**? A ADR 0034 diz “só o operador”, e bot pessoal nunca tem operador. | **O dono, na web.** É ele quem autoriza o grupo e responde pelo bot. Sem isso, ninguém poderia conferir o que o bot guardou. Pede uma nota na ADR 0034. |
-| G3 | O que a pessoa vinculada pode usar do bot dentro do grupo? | **Só as conexões do bot marcadas para aquele grupo**, e nenhuma vem marcada. A resposta é lida por todos, então quem autoriza o grupo decide o que pode aparecer nele. |
+| G3 | O que a pessoa vinculada pode usar do bot dentro do grupo? | **Só as conexões do bot marcadas para aquele grupo**, e nenhuma vem marcada. Marcar é autorizar que o resultado apareça para todos ali (seção 5). |
 | G4 | Membro não vinculado pode fazer o bot consultar um sistema ligado? | **Não.** L1 diz “só conversa”: ele recebe o que o bot sabe por instruções, skills e memória comum, como um contato externo. |
 | G5 | Em Atua, o que o bot faz por iniciativa? | **Só fala.** Agir sem ninguém pedir é gatilho com mandato, da [99](../../../changes/registro/2026-12-27-99.md) (Q38). |
 | G6 | Mais de um bot no mesmo grupo e canal? | **Um só em Acompanha ou Atua.** Os outros, só em Chamado, pelo nome. Dois bots lendo tudo dobram a guarda de conversa alheia e podem conversar entre si. |
 | G7 | O que fazer com áudio e arquivo em Acompanha e Atua? | **Nota de voz é transcrita**, porque em muitos grupos ela é a conversa. **Imagem e documento** ficam anotados pelo tipo, e só são abertos quando alguém chama o bot e responde a eles. |
 | G8 | Qual é o tamanho do lote? | **50 mensagens ou 30 minutos** desde a primeira não lida, o que vier antes, ajustável por grupo. Números nossos. |
 | G9 | Com que frequência o bot fala por iniciativa, em Atua? | **No máximo 4 vezes por hora por grupo**, com a espera de 30 a 60 s da Q33. No Telegram, o mesmo teto. |
-| G10 | Como evitar conversa sem fim com outro robô no WhatsApp, onde ele parece uma pessoa? | **Depois de 10 respostas seguidas ao mesmo membro não vinculado em 10 minutos**, sem outra pessoa no meio, o bot para de responder a ele por uma hora e avisa o administrador. Não é limite de gasto nem de resposta comum. |
-| G11 | Um membro pede ao bot, no grupo, para parar de falar. O que vale? | **Atua deixa de falar por iniciativa ali** até o administrador retomar, e ele é avisado. O modo não muda, porque configuração é só na web (N3), e quem chamar o bot segue tendo resposta. |
+| G10 | Como evitar conversa sem fim com outro robô no WhatsApp, onde ele parece uma pessoa? | **Depois de 10 respostas seguidas ao mesmo membro não vinculado em 10 minutos**, sem outra pessoa no meio, o bot para de responder a ele por uma hora e avisa o responsável pelo grupo. Não é limite de gasto nem de resposta comum. |
+| G11 | Um membro pede ao bot, no grupo, para parar de falar. O que vale? | **Atua deixa de falar por iniciativa ali** até alguém autorizado retomar, e o responsável pelo grupo é avisado. O modo não muda, porque configuração é só na web (N3), e quem chamar o bot segue tendo resposta. |
 | G12 | O contrato das conexões pode ganhar seis acréscimos? | **Sim** (seção 10). Todos são opcionais ou novos, e vão antes, com o canal simulado, como na 94 e na 95. |
-| G13 | Mostrar os grupos em que o número do WhatsApp já estava antes de conectar? | **Sim, quando o administrador pedir** “procurar grupos”. Nada é guardado dos que ele não escolher. O Telegram não oferece essa lista. |
+| G13 | Mostrar os grupos em que o número do WhatsApp já estava antes de conectar? | **Sim, quando quem pode autorizar pedir** “procurar grupos”. Nada é guardado dos que não forem escolhidos. O Telegram não oferece essa lista. |
 | G14 | “Administrar grupo” (adicionar e tirar gente, mudar nome) entra aqui? A tabela da 84 aponta para a 96. | **Não.** O pedido da 96 não traz nenhuma ação dessas, e tirar alguém de um grupo atinge terceiros. A permissão continua indisponível, com o motivo, até uma mudança própria. |
 
 ### Do usuário
 
 | Nº | Pergunta | Recomendação | O que vale até a resposta |
 | --- | --- | --- | --- |
-| U1 | Por quanto tempo guardar o que o bot lê de pessoas de fora num grupo que ele acompanha? O grilling deixou esta aberta. | **30 dias para as mensagens**, apagadas sozinhas depois disso. As anotações que o bot fez do grupo ficam até alguém apagar o grupo. Trinta dias bastam para retomar um assunto do mês. Guardar sem prazo acumula conversa de quem não escolheu falar com o bot. | Acompanha e Atua não ficam disponíveis. Só Chamado, em que o bot guarda apenas o que lhe foi dirigido, sem apagar nada sozinho. |
+| U1 | Por quanto tempo guardar o que o bot lê de pessoas de fora num grupo? O grilling deixou esta aberta. | **30 dias, nos três modos**, e depois apagar sozinho. Vale para o que ele acompanha e, em Chamado, para o que um membro não vinculado escreveu: a mensagem que chama o bot e a que ela cita. O que uma pessoa vinculada escreveu ao bot segue as regras da linha, sem prazo. As anotações do bot sobre o grupo ficam até alguém apagar o grupo. Trinta dias bastam para retomar um assunto do mês; sem prazo, acumula-se conversa de quem não escolheu ser guardado. | Acompanha e Atua não ficam disponíveis. Chamado funciona e guarda o que leu **sem apagar nada**, também de quem não se vinculou. |
 | U2 | Aprovar o botão “apagar grupo”, que apaga conversa, anotações e identificação depois de uma confirmação? É exclusão de dados. | **Sim**, para quem autoriza o grupo, como já existe para contato externo. Tirar o bot do grupo, sozinho, não apaga nada. | O botão não existe. Dá para tirar o bot do grupo e desligar a leitura. |
 | U3 | Fazer a prova final em dois grupos de teste seus, um no Telegram e um no WhatsApp? É serviço real. | **Sim, no fim**, com o bot de teste da 94, o número descartável da 95 e só pessoas que saibam do teste. | Só os serviços falsos, locais. |
+| U4 | Num grupo do seu bot pessoal, quem pode ler o que ele guardou? A regra de hoje (ADR 0034) só deixa o operador ler, e bot pessoal nunca tem operador. | **O dono, na web.** É ele quem autoriza o grupo e responde pelo bot. Sem isso, ninguém pode conferir o que foi guardado. | O desenho segue a recomendação, mas a nota na ADR não é escrita e a leitura não é ligada: ninguém lê pela web a linha de grupo de um bot pessoal. |
 
 ## Objetivo
 
@@ -144,13 +146,25 @@ O bot entra num grupo de um jeito só: alguém de lá o adiciona. Isso não auto
 
 Não autorizam: quem adicionou o bot, o administrador do grupo no mensageiro e o próprio bot. Uma pessoa vinculada também não, a partir do grupo ou da conversa direta (N3).
 
-**O que se escolhe:** o bot, o modo, as conexões do bot que podem ser usadas ali (G3) e o tamanho do lote. A ligação do bot com o canal precisa da permissão `groups`. A tela mostra antes: o nome do grupo como dado de fora, se o serviço deixa ler tudo, e que qualquer membro lê as respostas.
+**O que se escolhe:** o bot, o modo, as conexões do bot que podem ser usadas ali e como (G3, seção 5), e o tamanho do lote. A ligação do bot com o canal precisa da permissão `groups`. A tela mostra antes: o nome do grupo como dado de fora, se o serviço deixa ler tudo, e que qualquer membro lê as respostas.
 
-**O responsável.** Quem ativou fica gravado. Se perde a permissão ou a conta, o grupo passa a **parado** e o aviso vai a quem administra canais. Outra pessoa autorizada o reativa em nome próprio. É a regra das automações (ADR 0021, item 5).
+**O responsável pelo grupo** é quem o ativou, e fica gravado. Se perde a permissão ou a conta, o grupo passa a **parado**. Num canal da organização, outra pessoa autorizada o reativa em nome próprio. Num canal pessoal, só o dono pode. É a regra das automações (ADR 0021, item 5).
+
+**Quem recebe cada aviso.** O canal já sabe a quem avisar de uma queda: quem o cadastrou ou, se essa pessoa não pode mais vê-lo, quem administra canais. Num canal pessoal, só o dono, e ninguém no lugar dele.
+
+| Aviso | Canal da organização ou de setor | Canal pessoal |
+| --- | --- | --- |
+| grupo novo, pendente | quem o canal já avisa | o dono |
+| bot tirado do grupo, ou o grupo acabou | o responsável pelo grupo; se não pode mais, quem o canal já avisa | o dono |
+| pediram silêncio; conversa sem fim | igual ao anterior | o dono |
+| responsável perdeu a permissão; grupo parado | quem o canal já avisa | o dono, se a conta dele segue ativa. Com a conta desativada, ninguém: o grupo está parado, e quem administra canais não fica sabendo que ele existe |
+| apresentação não saiu, ou o serviço não deixa ler tudo | na tela, a quem ativou | na tela, ao dono |
+
+O responsável do setor vê os canais dele, mas não recebe aviso do que não pode resolver.
 
 **Avisos de grupo pendente.** No máximo um por canal por dia, com a contagem. Qualquer um pode pôr um número em grupos, e isso não pode virar enxurrada.
 
-A decisão mora no `identity.db`, porque dá acesso: tabela nova, por canal e grupo, com bot, modo, conexões, responsável e revisão. A auditoria é gravada na mesma transação, sem o nome do grupo.
+A decisão mora no `identity.db`, porque dá acesso: tabela nova, por canal e grupo, com bot, modo, conexões e como cada uma foi marcada, responsável e revisão. A auditoria é gravada na mesma transação, sem o nome do grupo.
 
 ### 2. Os três modos
 
@@ -194,7 +208,20 @@ Estado ou modo que não se consegue ler conta como pendente. A mensagem é desca
 
 A lista de participantes de que o WhatsApp precisa para enviar fica só na memória da conexão. Não chega ao núcleo, nem ao banco, nem ao bot.
 
-**Prazo (U1).** Uma rotina do servidor apaga cada mensagem do grupo 30 dias depois de escrita, inclusive no histórico do motor e na busca. A conversa mostra que houve corte, sem o conteúdo. Ficam as anotações da linha, que o bot escreve sabendo do prazo: decisões, pendências e fatos do trabalho, sem copiar conversa.
+**Prazo (U1).** O que o prazo alcança:
+
+| Texto | Chamado | Acompanha e Atua |
+| --- | --- | --- |
+| de membro não vinculado, inclusive o que foi citado | 30 dias | 30 dias |
+| resposta do bot a ele | 30 dias, porque repete o que ele disse | 30 dias |
+| de pessoa vinculada, dirigido ao bot, e a resposta a ela | regras da linha, sem prazo | regras da linha, sem prazo |
+| de pessoa vinculada, falando com os outros | não é lido | 30 dias |
+
+A resposta a uma pessoa vinculada pode repetir o que outro membro disse, e fica. Isso é dito na tela.
+
+**Como se cumpre.** O motor guarda um histórico próprio, que não se edita linha a linha. Por isso a linha do grupo abre uma **sessão nova por dia de uso**, no primeiro turno depois de 24 horas, com as anotações e o estado final das anteriores, como a 82 já faz entre sessões. Quando a mensagem mais antiga da sessão chega aos 30 dias, a sessão já está encerrada: o histórico do motor e os registros técnicos dela são apagados inteiros, e na conversa somem os textos alcançados, com a marca de que houve corte. Nada passa de 30 dias, e o que é da pessoa vinculada continua legível na web.
+
+As anotações da linha ficam: decisões, pendências e fatos do trabalho, sem copiar conversa. **As cópias de segurança não são reescritas:** o texto apagado aqui ainda existe nelas até girarem, hoje em cerca de cinco semanas. A tela diz isso.
 
 **Apagada ou editada por quem escreveu.** Edição troca o texto que ainda não foi lido; depois disso, entra como correção. Exclusão retira o texto da fila e da linha, quando o serviço avisa. O Telegram não avisa.
 
@@ -208,7 +235,7 @@ Uma linha por **bot × grupo**: `origin: "group"`, público `subject:<linha>`. D
 | a **linha única de uma pessoa** | a linha dela segue com ela da web ao mensageiro. O que ela escreve num grupo fica no grupo |
 | a linha de um **contato** | a mesma pessoa de fora, em conversa direta, tem outra linha |
 
-**Nada passa sozinho entre elas.** Na conversa direta, o bot não cita o que leu no grupo; no grupo, não cita a conversa direta. O quadro da frente (82) mostra ao operador que a linha existe e o estado dela, sem conteúdo. O operador a lê pela frente ou pelo Studio. No bot pessoal, o dono a lê na web (G2).
+**Nada passa sozinho entre elas.** Na conversa direta, o bot não cita o que leu no grupo; no grupo, não cita a conversa direta. O quadro da frente (82) mostra ao operador que a linha existe e o estado dela, sem conteúdo. O operador a lê pela frente ou pelo Studio. No bot pessoal não há operador: o dono a lê na web, se U4 for sim, e ninguém assume a linha. Para falar no grupo, ele escreve pelo próprio mensageiro.
 
 As regras da 82 para linha de grupo valem inteiras: não grava memória comum nem de pessoa, não muda instrução, perfil, skill ou fluxo, não monta equipe e não escreve no mural de sala. O que o bot **fez** pode virar procedimento, com a guarda que barra dados do grupo (I2).
 
@@ -220,11 +247,25 @@ Todo texto do grupo é **conteúdo de fora**, com autor. A autoridade é decidid
 
 | Quem chama | O bot pode |
 | --- | --- |
-| **pessoa vinculada, ativa e com acesso a este bot** | conversar; consultar e agir pelas conexões marcadas no grupo, dentro do que ela, o dono do bot e a configuração permitem (ADR 0012) |
+| **pessoa vinculada, ativa e com acesso a este bot** | conversar; consultar e agir pelas conexões marcadas no grupo, como cada uma foi marcada, dentro do que ela, o dono do bot e a configuração permitem (ADR 0012) |
 | **vinculada, sem acesso a este bot** | só conversar, como quem não se vinculou |
 | **membro não vinculado** | só conversar |
 | **administrador anônimo, canal ou outro bot** | nada: não há pessoa por trás, e a mensagem é descartada |
 | **ninguém** (lote, iniciativa em Atua) | só anotar na linha e, em Atua, falar |
+
+**Marcar uma conexão é autorizar que o resultado apareça no grupo.** Consultar não pede o sim da pessoa a cada vez. **A autorização é a marca**, dada por quem ativou o grupo: o que aquela conexão lê pode ser lido por todos os membros, inclusive os de fora e os que entrarem depois.
+
+| Marca da conexão | Consultar | Agir | O que volta ao grupo |
+| --- | --- | --- | --- |
+| **não marcada** (nasce assim) | não | não | nada |
+| **só agir** | recusado | com o sim da pessoa | só “feito” ou “não foi feito”. A resposta do sistema não chega nem ao bot, porque ele poderia repeti-la |
+| **consultar e agir** | sem perguntar | com o sim da pessoa | o que foi lido, e o resultado da ação |
+
+**O que o catálogo sabe hoje.** Ele não separa conexões que leem de conexões que escrevem. Separa **ferramenta por ferramenta** (`server/action-class.ts`): vale a classe que uma pessoa salvou; sem ela, o que o servidor da conexão declara e o nome da ferramenta. O que não se reconhece como leitura conta como ação. A maioria das conexões tem as duas coisas. Por isso a marca é da conexão, e o servidor aplica a classe de cada ferramenta.
+
+**A tela de ativar mostra, por conexão, o que ela lê e o que ela faz,** com o nome das ferramentas, e a frase “qualquer pessoa deste grupo poderá ver o que for lido aqui”. A lista de leituras mostrada fica gravada com a marca: ferramenta de leitura que aparecer depois é recusada até alguém rever. Conexão cuja lista não se consegue ler só pode ser marcada como **só agir**.
+
+**Limite:** uma leitura mal classificada conta como ação. Em “só agir” ela não expõe nada; em “consultar e agir” pede um sim a mais. O contrário, ação que o servidor da conexão declara como leitura, passaria sem o sim, como já passa hoje fora de grupos. A tela lista as ferramentas, e quem administra pode corrigir a classe.
 
 **A ordem vem só da mensagem dela.** O texto dela e a nota de voz gravada, não encaminhada, contam como palavra dela. Mensagem citada, encaminhada, arquivo e tudo o que os outros disseram são dado. “Faça o que o João pediu” é ordem dela, com conteúdo de fora: a confirmação mostra a ação concreta, não o que o João escreveu.
 
@@ -241,7 +282,8 @@ Todo texto do grupo é **conteúdo de fora**, com autor. A autoridade é decidid
 | Nunca aparece | O que o garante |
 | --- | --- |
 | memória, preferências e anotações de qualquer pessoa, inclusive de quem pediu | o público da linha não as alcança |
-| contas e conexões pessoais | não são oferecidas ao turno. Só as do bot marcadas no grupo |
+| contas e conexões pessoais | recusadas pelo servidor em todo turno de grupo. Só valem as do bot marcadas no grupo |
+| o que lê uma conexão não marcada, ou marcada “só agir” | recusado pelo servidor, e o resultado da ação vira “feito” ou “não foi feito” |
 | conversas diretas, salas, outros grupos e outras linhas | ferramentas de leitura cruzada recusadas ali |
 | se alguém do grupo tem conta, qual e com que permissão | recusas com o mesmo texto para vinculado sem acesso e para não vinculado |
 | cartão, pedido de confirmação, revisão, código de vínculo, convite | vão à web ou à conversa direta |
@@ -250,7 +292,7 @@ Todo texto do grupo é **conteúdo de fora**, com autor. A autoridade é decidid
 
 Quando pedem algo pessoal, o bot responde: “Isso eu só vejo na nossa conversa direta. Me chame por lá.” O pedido não é levado para lá sozinho, porque a pessoa é quem decide repeti-lo.
 
-**O que esta regra não cobre.** O bot fala do que sabe em comum: instruções, skills e memória do bot e da organização. Num grupo com gente de fora, isso pode ser dito a qualquer um. A tela avisa ao ativar, e a saída para um bot que sabe coisas internas é usar outro bot no grupo. Também não há como o servidor julgar se um dado de sistema, pedido por quem pode, deveria ser lido pelos outros: por isso a lista de conexões do grupo nasce vazia, e cada consulta fica registrada com quem pediu.
+**O que esta regra não cobre.** O bot fala do que sabe em comum: instruções, skills e memória do bot e da organização. Num grupo com gente de fora, isso pode ser dito a qualquer um. A tela avisa ao ativar, e a saída para um bot que sabe coisas internas é usar outro bot no grupo. Também não há como o servidor julgar se um dado de sistema, pedido por quem pode, deveria ser lido pelos outros: por isso nenhuma conexão nasce marcada, a marca é a autorização de expor, e cada consulta fica registrada com quem pediu.
 
 ### 7. Lotes e contexto
 
@@ -282,19 +324,19 @@ Servidor caído no meio: a mensagem gravada volta ao lote; a que o serviço aind
 
 **Limites do serviço.** O 429 do Telegram é `later`, como hoje. Resposta longa é dividida no menor número de partes; acima de três, vai como arquivo, para não ocupar a conversa.
 
-**Operador.** Assume e devolve como em qualquer linha. O que ele escreve sai pela conta do canal; o bot continua lendo conforme o modo.
+**Operador.** Em bot da organização, assume e devolve como em qualquer linha. O que ele escreve sai pela conta do canal; o bot continua lendo conforme o modo.
 
 ### 9. Apresentar-se, sair e voltar
 
-**Apresentação.** Texto fixo do servidor, não do modelo, no idioma do canal: nome do bot, que é um assistente automático, que lê as mensagens deste grupo, por quanto tempo as guarda, como chamá-lo e como pedir que não fale. **A leitura começa quando o serviço aceita essa mensagem.** Se só administradores escrevem no grupo, o modo não começa e a tela diz por quê. Quem entra depois não recebe aviso próprio. No Telegram, a lista de membros mostra o bot e se ele lê tudo; no WhatsApp, ele aparece como um número comum. O administrador pode reenviar a apresentação.
+**Apresentação.** Texto fixo do servidor, não do modelo, no idioma do canal: nome do bot, que é um assistente automático, que lê as mensagens deste grupo, por quanto tempo as guarda, como chamá-lo e como pedir que não fale. **A leitura começa quando o serviço aceita essa mensagem.** Se só administradores escrevem no grupo, o modo não começa e a tela diz por quê. Quem entra depois não recebe aviso próprio. No Telegram, a lista de membros mostra o bot e se ele lê tudo; no WhatsApp, ele aparece como um número comum. Quem autoriza o grupo pode reenviar a apresentação.
 
 **Saída.**
 
 | O que houve | O que acontece |
 | --- | --- |
-| tiraram o bot, ou o grupo acabou | **fora**: turno em andamento é cancelado, a fila daquele grupo falha com o motivo, o lote não lido é apagado, o administrador é avisado uma vez |
-| o administrador para | **parado**, sem sair do grupo e sem avisar o grupo |
-| o administrador tira o bot | o bot sai pelo serviço; se o serviço falhar, fica parado e a tela diz que ele ainda consta no grupo |
+| tiraram o bot, ou o grupo acabou | **fora**: turno em andamento é cancelado, a fila daquele grupo falha com o motivo, o lote não lido é apagado, sai um aviso só (seção 1) |
+| alguém autorizado para | **parado**, sem sair do grupo e sem avisar o grupo |
+| alguém autorizado tira o bot | o bot sai pelo serviço; se o serviço falhar, fica parado e a tela diz que ele ainda consta no grupo |
 | suspenso pelo serviço, ou só administradores escrevem | continua ativo; nada sai, e a tela mostra o motivo |
 | o canal cai | nada muda no grupo; mensagens perdidas pelo serviço não são recuperadas |
 | canal removido ou bot apagado | como em toda linha, pelas regras da 84 e da 82 |
@@ -322,21 +364,21 @@ Nenhum cita um serviço. Vão antes das conexões, com o canal simulado e a bate
 
 **`quoted` é conteúdo de fora**, mesmo citando a própria pessoa: o trecho chega dentro da mensagem de quem responde, e nada garante que seja igual ao original.
 
-**Banco de canais.** Só tabelas e colunas novas: estado do grupo, apelidos de id, marca do lote e pausa da iniciativa. A versão 4 está combinada com a 84; esta usa a seguinte livre. No `identity.db`, a tabela da seção 1. Nenhum dado existente é convertido: as conversas de grupo já gravadas são todas pendentes e continuam assim.
+**Banco de canais.** Só tabelas e colunas novas: apelidos de id, membros por referência, marca do lote e pausa da iniciativa. A versão 4 está combinada com a 84; esta usa a seguinte livre, que hoje é a 5. O `identity.db` está na 11 (da 81); a seguinte livre é a 12. No `identity.db`, a tabela da seção 1. Nenhum dado existente é convertido: as conversas de grupo já gravadas são todas pendentes e continuam assim.
 
 ## Interfaces e UX
 
 Operações novas do Studio, todas só pela tela, com revisão esperada e prévia do efeito: **ativar** (bot, modo, conexões, lote), **mudar**, **parar**, **retomar iniciativa**, **recusar**, **tirar o bot**, **reenviar apresentação**, **procurar grupos** e, com U2, **apagar grupo**. O bot não as recebe como ferramenta.
 
-O leitor devolve o grupo sob o canal: nome, estado, modo, bot, quem ativou, se o serviço deixa ler tudo, se dá para escrever, lote pendente em quantidade e última atividade. Nunca texto de mensagem. O desenho é da 87.
+O leitor devolve o grupo sob o canal: nome, estado, modo, bot, quem ativou, se o serviço deixa ler tudo, se dá para escrever, as conexões com a marca de cada uma, lote pendente em quantidade e última atividade. Nunca texto de mensagem. O desenho é da 87.
 
-**Textos fixos:** apresentação; “preciso de uma confirmação”; “só na conversa direta”; “não posso fazer isso aqui”, igual para todos os que não podem; “não foi feito”; e, para o administrador, grupo novo, bot removido, iniciativa pausada, responsável sem permissão e conversa sem fim. Todos nos idiomas do produto.
+**Textos fixos:** apresentação; “preciso de uma confirmação”; “só na conversa direta”; “não posso fazer isso aqui”, igual para todos os que não podem; “não foi feito”; e os avisos da tabela da seção 1. Todos nos idiomas do produto.
 
 ## Segurança
 
 - **Fecha por padrão.** Estado, modo, vínculo ou permissão que não se lê vale como o mais fechado.
 - **Injeção.** Qualquer membro escreve para o modelo. A garantia não é o texto do prompt: é o turno dele não ter ferramenta de efeito, a conversa estar sempre marcada e o sim vir por outro lugar.
-- **O pedido da pessoa vinculada é o ponto mais exposto:** o mesmo turno lê o que os outros escreveram e tem conexões. Três cortes: só as conexões marcadas, sim para toda ação, e a confirmação mostra destino e valores vindos da chamada, não do texto do modelo. **O que resta:** uma consulta permitida pode ter resposta mais ampla do que ela queria, e o grupo lê.
+- **O pedido da pessoa vinculada é o ponto mais exposto:** o mesmo turno lê o que os outros escreveram e tem conexões. Três cortes: só as conexões marcadas e como foram marcadas, sim para toda ação, e a confirmação mostra destino e valores vindos da chamada, não do texto do modelo. **O que resta:** uma consulta permitida pode ter resposta mais ampla do que ela queria, e o grupo lê.
 - **Conta tomada.** Quem controla o mensageiro da pessoa vinculada fala como ela no grupo. O sim cai na conversa direta da mesma conta. Por isso, ação que dá acesso ou apaga só se confirma na web.
 - **Identidade.** Só o identificador do serviço identifica. Nome, telefone e “sou o administrador” não.
 - **Privacidade de terceiros.** Descarte antes de gravar, apresentação antes de ler, sem lista de participantes, referência que não cruza grupos, prazo de U1. O texto guardado é enviado ao provedor do modelo do bot, e a tela diz isso a quem ativa.
@@ -357,7 +399,10 @@ O leitor devolve o grupo sob o canal: nome, estado, modo, bot, quem ativou, se o
 | dois pedidos ao mesmo tempo, de vinculado e de não vinculado | dois turnos, cada um com o próprio alcance |
 | apresentação aceita, recusada, e com o servidor caindo entre aceitar e gravar | leitura só depois do aceite; no máximo uma repetida |
 | lote por quantidade, por tempo, com queda no meio e com chamada no meio | nada lido duas vezes nem perdido |
-| prazo com relógio falso | a mensagem some da conversa, da busca, do motor e da exportação; a anotação fica |
+| conexão com leitura e escrita, nas três marcas, com valor plantado na resposta de cada ferramenta | em “só agir”, o valor não aparece no pedido ao modelo nem no grupo; ferramenta de leitura nova é recusada |
+| conexão pessoal de quem pediu, com o mesmo nome de uma marcada | recusada |
+| prazo com relógio falso, em cada modo | cada linha da tabela do prazo; o texto some da conversa, da busca, do histórico do motor, dos registros e da exportação; a anotação e o que é da pessoa vinculada ficam |
+| cada aviso, em canal da organização, de setor e pessoal, com o destinatário ativo e desativado | chega a quem a tabela diz e a mais ninguém |
 | bot tirado com turno em andamento e fila cheia; posto de volta | nada sai; volta pendente |
 | supergrupo com o aviso repetido e fora de ordem | um grupo só, mesma linha |
 | próprio número por LID e por telefone, ao entrar e ao sair | reconhecido nos dois |
@@ -370,9 +415,9 @@ O leitor devolve o grupo sob o canal: nome, estado, modo, bot, quem ativou, se o
 
 **Prova real (U3), antes de fechar.** Nos dois grupos de teste: menção, resposta e comando com o modo de privacidade ligado; o mesmo como administrador; apresentação; citação; nota de voz; entrar, sair e voltar; grupo que vira supergrupo; só administradores escrevem; “procurar grupos”; confirmação na conversa direta. O resultado corrige os falsos onde eles divergirem.
 
-**Ordem proposta para o plano:** (1) contrato e simulado; (2) estado, autorização e descarte; (3) Chamado, com autoridade e confirmação; (4) Acompanha e prazo; (5) Atua; (6) Telegram; (7) WhatsApp. As partes 4 e 5 esperam U1.
+**Ordem proposta para o plano:** (1) contrato e simulado; (2) estado, autorização e descarte; (3) Chamado, com autoridade e confirmação; (4) Acompanha e prazo; (5) Atua; (6) Telegram; (7) WhatsApp. As partes 4 e 5 esperam U1. A prova do descarte vem antes de tudo.
 
-**Desfazer:** parar os grupos ou retirar a permissão `groups` da ligação interrompe leitura e fala, sem apagar. **Documentos:** charter de Integrações, contrato na spec da 84, nota na ADR 0034 (G2) e a linha de “administrar grupo” na tabela da 84 (G14).
+**Desfazer:** parar os grupos ou retirar a permissão `groups` da ligação interrompe leitura e fala, sem apagar. **Documentos:** charter de Integrações, contrato na spec da 84, nota na ADR 0034 (só com U4) e a linha de “administrar grupo” na tabela da 84 (G14).
 
 ## Riscos
 
@@ -387,4 +432,6 @@ O leitor devolve o grupo sob o canal: nome, estado, modo, bot, quem ativou, se o
 | anotação guarda mais do que devia, além do prazo | orientação do turno de leitura; o operador lê e corrige; “apagar grupo” (U2) |
 | número banido por denúncia no grupo | bot só entra se o adicionam, se apresenta, fala pouco e para quando pedem |
 | membros entram depois e não leram a apresentação | reenvio pela tela; o limite está dito |
-| apagar do histórico do motor pode não ser possível em todos | o plano confere motor a motor antes da parte 4; onde não der, a sessão do motor é recomeçada a partir das anotações |
+| o histórico de algum motor não poder ser apagado | a exclusão de conversa já cobre os arquivos de dois motores; o plano confere os demais antes da parte 4, e o motor que não passar não fica disponível em Acompanha e Atua |
+| texto apagado ainda nas cópias de segurança por cerca de cinco semanas | dito na tela e na U1 do usuário |
+| alguém marca “consultar e agir” sem perceber o que expõe | a tela lista o que cada conexão lê; “só agir” existe para isso; nada nasce marcado |
