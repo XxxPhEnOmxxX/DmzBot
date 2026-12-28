@@ -32,3 +32,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-telegram.
 - Ruling (P7): o toque repetido tem o mesmo id (pergunta, pessoa e posição), já que o Telegram dá um número novo a cada toque.
 - Risco (P9): o limite do texto de um botão não está na documentação. Opção longa recusada pelo Telegram hoje vira `unsupported`; se a prova real mostrar um limite, a saída é mandar as opções numeradas no texto.
 - Risco: grupo que vira supergrupo muda de id. O Telegram recusa o envio ao id antigo e o núcleo trata o novo como outro grupo. Fora do escopo desta mudança.
+- P8, parte adiantada: textos e e2e. O e2e achou dois defeitos que os testes de unidade não viam. (1) Parada normal do servidor com uma resposta a caminho cortava o envio, e a resposta saía duas vezes depois de religar. (2) Arquivo recusado de vez pelo Telegram era pedido de novo por três minutos, e as mensagens seguintes esperavam. Os dois têm teste que falhou antes.
+- Ruling (P8): resposta cuja chegada ninguém conhece, porque o servidor morreu sem aviso, sai uma segunda vez. É a regra da 84 (“para quem espera resposta, o silêncio é pior”), e o Telegram não tem como reconhecer a repetição. Custo: uma resposta em dobro numa queda brusca bem naquele instante.
+- Resposta em dobro no e2e de queda: o motor falso responde em 0,3 s, e o servidor ainda mandava a resposta entre a ordem de morrer e a morte. O falso agora ignora o que um servidor morto ainda peça.
+- Ruling (P8): os três exemplos usam o DmzBot da pessoa. Bot da empresa e troca de bot no canal ficam para depois do P11 da 84.
