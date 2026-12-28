@@ -304,6 +304,21 @@ O que “apagar contato” ainda deixa, por não estar na decisão: a auditoria 
 
 Assumir, devolver e ler são da 82. Aqui entra o que faltava: com a linha assumida, o que o operador escreve pela web sai pelo canal, assinado com o nome dele, para o interlocutor saber que fala com uma pessoa. Só escreve quem assumiu.
 
+`POST /api/bots/:id/lines/:line/reply { text, sendId }` responde `{ repeated, session, message }`. O mesmo `sendId`, da mesma pessoa, devolve `repeated: true` e a mesma mensagem, também depois de o servidor reiniciar; com outro texto, é recusado. A recusa vem antes de gravar qualquer coisa:
+
+| Situação | Resposta |
+|---|---|
+| quem pede não opera o bot, ou a linha não existe | 404 |
+| ninguém assumiu a linha, ou ela foi devolvida ou transferida | 409 `serverError.lines.notTaken` |
+| outra pessoa a assumiu | 409 `serverError.lines.taken`, com o nome |
+| a sessão terminou porque a pessoa pediu para parar | 409 `serverError.lines.askedForNoMore` |
+| a sessão terminou porque um administrador bloqueou o contato | 409 `serverError.lines.blockedByAdmin` |
+| a sessão terminou por outro motivo | 409 `serverError.lines.ended` |
+
+O que foi gravado e não saiu também é dito. No detalhe da linha, cada resposta do operador traz `out`, só para quem opera o bot: `going`, `sent`, `web` (a pessoa escreveu por último na web e lê lá) ou `failed` com o motivo. `asked` (pediu para parar, inclusive em outro canal do mesmo serviço), `blocked` (bloqueio do administrador, que vem antes) e `blocked-by-them` (ela bloqueou a conta no serviço) são distintos das falhas do canal. A lista está em `shared/work-lines.ts`. O estado é lido da fila de saída, guardada por 30 dias; depois disso, `out` não aparece.
+
+Quem escreve é uma pessoa em resposta ao interlocutor, então não é início de bot (2026-12-27-97): não conta nos limites nem espera horário, mas respeita o pedido de parar e o bloqueio. O P13 da 97 ainda vai limitar o que o operador escreve a quem pediu para parar; a tela não deve prometer escrita sem limite.
+
 ### 13. Canal simulado (L10)
 
 É uma conexão como as outras, sem rede. Pode imitar os limites de qualquer perfil de capacidade, falhar de propósito e cair. Serve aos testes e à conversa de teste do Studio: quem administra o canal escreve como contato fictício ou como ele mesmo, nunca como outra pessoa. As linhas de teste não entram nas contagens da linha de operação.

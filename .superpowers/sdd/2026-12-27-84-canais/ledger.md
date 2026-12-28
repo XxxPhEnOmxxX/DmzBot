@@ -233,7 +233,7 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 - Ruling: o texto do aviso de interrupção não diz “de novo”, porque também sai quando o trabalho é interrompido na web. Custo se errado: trocar uma frase.
 - Ruling: só o que quem assumiu digita na web vai ao interlocutor. Texto que um bot escreveu a pedido da pessoa, de outro operador ou de outro bot fica só na conversa. Quem não tem nome cadastrado assina “Alguém da equipe”.
 - Aberto: conta vinculada a uma pessoa continua vinculada depois de “apagar contato”; o vínculo tem a própria tela.
-- Aberto (P15): quando a saída barra o que o operador escreveu (contato bloqueado, permissão retirada), a web ainda não mostra.
+- Fechado no P15: quando a saída barra o que o operador escreveu, o contrato diz o motivo (`out`); a tela é da 87.
 - Ruling: `gate.ts` continua o único lugar que decide o que sai depois de um pedido ou de um bloqueio; o P10 só grava em `blocks` e encerra as sessões.
 - Ruling: o registro da 82 (`line_events`) sobrevive à linha e, ao apagar contato, fica: não tem conteúdo nem identificador do contato, só ids internos, tipo, autor e hora.
 - A catraca da auditoria dos canais passou a ver `recordAudit`, que escapava dela.
@@ -291,3 +291,13 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 - Limite: cobrança agendada de demanda que espera um colega, numa conversa já transferida, abre outra sessão na linha antiga; nada dela sai ao contato.
 - Achado da exec-81b, corrigido com teste: as marcas do que a conversa leu (inclusive `line`) passam com ela. Antes chegava só a marca de mensageiro, e o que veio de outra linha podia ir para skill ou memória.
 - Troca de dono do P13 (resposta da exec-81b): fica encerrar e ligar, porque a troca mantém título e histórico e recusa turno em andamento. Se a demanda nova um dia copiar texto da antiga, as marcas vão junto (`wordsFrom`).
+
+## P15 — o operador responde pelo canal (exec-84b, 2026-12-28)
+
+- Ruling (Chefe): só rota e contrato; a tela é o T21 da 87.
+- Ruling: `out` é lido da fila de saída a cada leitura e só vai a quem opera o bot, para a própria pessoa não ler ali que foi bloqueada. Não é gravado na mensagem.
+- Ruling: com a sessão encerrada pelo pedido de parar ou pelo bloqueio, a recusa é um 409 com motivo próprio, e nada é gravado: não há conversa aberta onde gravar.
+- Ruling: `blocked` separado em `blocked`, `asked` e `blocked-by-them`; o do administrador vem antes, porque a pessoa voltar a escrever não o resolve (pedido da exec-95).
+- Ruling: repetir o mesmo `sendId` só reenvia o que nunca entrou na fila, em até um dia, e só enquanto a linha está com quem escreveu. Custo se errado: a pessoa escreve de novo.
+- exec-95, sobre `starts`: `reply` não ganha linha, não gasta limite, não espera horário e não depende de `way`. O P13 da 97 passa a barrar a resposta a quem pediu para parar, salvo se escreveu depois e há menos de 24 horas. Aberto lá: se escrever a quem nunca pediu, depois de 24 horas, conta como início.
+- Provas: dez defeitos plantados, um por regra; nove pegos na primeira rodada, e o teste do décimo (`isReply`) foi corrigido.

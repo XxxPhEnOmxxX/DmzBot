@@ -190,6 +190,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Consome:** `heldLine`, `reachLine`, `enqueue`.
 - **Produz:** `POST /api/bots/:id/lines/:line/reply { text, sendId }`.
 - **Teste vermelho:** só quem assumiu escreve; sai com o nome da pessoa e fica na conversa com autoria; sem assumir, 409; operador retirado, 404; enquanto assumida, a mensagem que chega não abre turno; devolvida, o bot lê o que houve; repetir com o mesmo `sendId` não envia duas vezes; contato bloqueado pelo administrador não recebe.
+- **Como ficou:** a operação está em `server/host/line-reply.ts`, e o contrato, na seção 12 da spec. Se o servidor parar entre gravar e pôr na fila, repetir o mesmo `sendId` em até um dia envia. O motivo `blocked` da saída, que juntava três casos, virou `blocked`, `asked` e `blocked-by-them`. A tela é o T21 da [2026-12-27-87](../../../changes/registro/2026-12-27-87.md).
 
 ### P16 — Provas, capacidade e documentos
 
