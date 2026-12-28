@@ -369,7 +369,9 @@ O registro fica na tabela `line_events`, no mesmo arquivo das linhas, então o a
 
 O quadro fica na parte variável do prompt (`lines-now`, em `server/system-prompt.ts`).
 
-**Falta no P15:** a linha de operação e as contagens (P11), os charters, `docs/pausing-bots.md`, o registro e o relatório.
+**Feito: contagens nos dois processos** (P11), no último teste do arquivo. Passou de primeira, porque o comportamento já existia; conferido com uma mutação: sem contar a sessão cancelada, só ele cai.
+
+**Feito: documentos.** Charters de Servidor e conversas e de Identidade e acesso, `docs/pausing-bots.md`, registro e [relatório](report.md). Os charters de Integrações e serviços e de Provedores e ferramentas são da exec-82d, que também manda o texto do prazo das sessões paradas.
 
 **Corrida em `work-lines-front.e2e`** (medida pela exec-82d). A espera por “reply to:” era satisfeita por turnos antigos, cujas notas citam respostas: 4 dos 7 gravados, conferido. Agora espera “What @Orders said”, que só o turno da resposta tem. O mesmo padrão foi procurado, por leitura, nos outros e2e que ligam a linha única e leem o prompt gravado; não apareceu.
 

@@ -2,7 +2,7 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { useSkillImport } from "./SkillsSection";
+import { useSkillImport } from "./use-managed-skills";
 
 const request = vi.hoisted(() => vi.fn());
 vi.mock("./BotEditorContext", () => ({ useBotEditor: () => ({ request }) }));

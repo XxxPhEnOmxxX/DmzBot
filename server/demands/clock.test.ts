@@ -9,7 +9,7 @@ import type { CoordinatorHost, HostTurnResult } from "../coordinator.ts";
 import { RuntimeCoordinator } from "../runtime-coordinator.ts";
 import { createDemandClock, type DemandClockDeps, WAKE_RETRY_MS } from "./clock.ts";
 import { checkDemands } from "./invariants.ts";
-import { type DemandLifecycle, openDemandLifecycle } from "./lifecycle.ts";
+import { type DemandLifecycle, type DemandLifecycleDeps, openDemandLifecycle } from "./lifecycle.ts";
 
 const HOUR = 60 * 60_000, DAY = 24 * HOUR, START = 1_800_000_000_000;
 const dirs: string[] = [], closes: Array<() => void> = [];
@@ -19,7 +19,7 @@ afterEach(() => { for (const close of closes.splice(0)) close(); vi.useRealTimer
 const folder = () => { const dir = mkdtempSync(join(tmpdir(), "dmz-demand-clock-")); dirs.push(dir); return dir; };
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-function fixture({ dataDir = ":memory:", ...more }: Partial<DemandClockDeps> & { dataDir?: string } = {}) {
+function fixture({ dataDir = ":memory:", life: lifeDeps = {}, ...more }: Partial<DemandClockDeps> & { dataDir?: string; life?: Partial<DemandLifecycleDeps> } = {}) {
   let life!: DemandLifecycle, ids = 0;
   const logged: string[] = [], started: { bot: string; thread: string; prompt: string; demands: string[]; run: string }[] = [];
   const paused = new Set<string>(), heldLines = new Map<string, "paused" | "taken">(), gone = new Set<string>(), live = new Map<string, string>(), told: string[] = [];
@@ -34,7 +34,7 @@ function fixture({ dataDir = ":memory:", ...more }: Partial<DemandClockDeps> & {
     demands: (runtime) => (life = openDemandLifecycle(runtime, {
       now: Date.now, who: ({ origin }) => ({ person: origin.kind === "person" ? "p_ana" : null }),
       lineOf: ({ bot, thread }) => ({ id: `line-${bot}-${thread}`, label: "", session: false }),
-      rootLine: () => null, words: { writing: () => false, pending: () => false }, sessionDone: () => {}, log: (line) => { logged.push(line); }, changed: () => { clock.poke(); },
+      rootLine: () => null, words: { writing: () => false, pending: () => false }, sessionDone: () => {}, log: (line) => { logged.push(line); }, changed: () => { clock.poke(); }, ...lifeDeps,
     })),
   });
   const begin = (bot: string, thread: string, brief: string, wakes?: string[]) => {
@@ -45,7 +45,7 @@ function fixture({ dataDir = ":memory:", ...more }: Partial<DemandClockDeps> & {
   };
   const start = () => {
     const made = createDemandClock({
-      demands: life.demands, free: life.free, why: life.why, stop: life.halt, failed: life.wakeFailed, now: Date.now,
+      demands: life.demands, nextAsk: life.nextAsk, postpone: life.postpone, free: life.free, why: life.why, stop: life.halt, failed: life.wakeFailed, now: Date.now,
       held: (bot) => paused.has(bot), heldLine: (line) => heldLines.get(line) ?? null, may: ({ person }) => person === null || !gone.has(person),
       place: ({ line }) => ({ thread: line!.split("-").slice(2).join("-") }), busy: (_bot, { thread }) => live.has(thread), full: () => live.size >= places,
       waiting: ({ id }) => { told.push(id); },
@@ -234,7 +234,7 @@ describe("a wake and a person", () => {
   });
 
   it("is one turn when the person writes in it: what waited for the answer is taken up", async () => {
-    const fx = fixture(), demand = fx.open("Order shirts", { status: "waiting", owes: "person", reason: "question", asked: 1, askedAt: START });
+    const fx = fixture(), demand = fx.open("Order shirts", { status: "waiting", owes: "person", reason: "question", asked: 1, askedAt: START - DAY });
     fx.start();
     await fx.pass(HOUR + 1_000);
     fx.life().personWrote("t1", "p_bob");
@@ -336,5 +336,117 @@ describe("a turn the server refuses", () => {
     fx.refuse = null;
     await fx.pass(HOUR);
     expect(fx.started).toHaveLength(1);
+  });
+});
+
+describe("a person who owes the step", () => {
+  const owes = { status: "waiting", owes: "person", reason: "question", asked: 1, askedAt: START, nextCheckAt: START + DAY } as const;
+  const asks = async (fx: ReturnType<typeof fixture>, ms: number, thread = "t1") => { await fx.pass(ms); if (fx.live.has(thread)) await fx.end(thread, { text: "Any news?" }); };
+
+  it("is asked three times in all, one, three and three days apart, and then the demand stalls", async () => {
+    const fx = fixture(), demand = fx.open("Order shirts", owes);
+    fx.start();
+    await asks(fx, DAY + 1_000);
+    expect(fx.get(demand)).toMatchObject({ status: "waiting", asked: 2, askedAt: Date.now(), nextCheckAt: Date.now() + 3 * DAY, idleWakes: 0 });
+    await asks(fx, 3 * DAY - HOUR);
+    expect(fx.started).toHaveLength(1);
+    await asks(fx, HOUR + 1_000);
+    expect(fx.get(demand)).toMatchObject({ asked: 3, nextCheckAt: Date.now() + 3 * DAY });
+    await asks(fx, 3 * DAY + 1_000);
+    expect(fx.started).toHaveLength(2);
+    expect(fx.get(demand)).toMatchObject({ status: "stalled", reason: "no-answer", owes: "person", nextCheckAt: null });
+    expect(fx.life().demands.events(demand.id).at(-1)).toMatchObject({ kind: "stalled", by: { kind: "server" } });
+    fx.sound();
+  });
+
+  it("does not hear a question that did not leave: a turn that failed counts none", async () => {
+    const fx = fixture(), demand = fx.open("Order shirts", owes);
+    fx.start();
+    await fx.pass(DAY + 1_000);
+    await fx.end("t1", { ok: false, text: "boom" });
+    expect(fx.get(demand)).toMatchObject({ status: "waiting", reason: "failure", asked: 1, askedAt: START });
+    fx.sound();
+  });
+
+  it("is not asked in their quiet hours: it leaves at their end, and the space counts from there", async () => {
+    const end = START + DAY + 9 * HOUR, fx = fixture({ life: { quietUntil: (_person, at) => (at >= START + DAY - HOUR && at < end ? end : null) } });
+    const demand = fx.open("Order shirts", owes), work = fx.open("Look at the stock", { ...fx.waits, nextCheckAt: START + DAY });
+    fx.start();
+    await fx.pass(DAY + 1_000);
+    expect(fx.started.map(({ demands }) => demands), "the work goes on").toEqual([[work.id]]);
+    await fx.end("t1");
+    expect(fx.get(demand)).toMatchObject({ asked: 1, nextCheckAt: end });
+    await asks(fx, 9 * HOUR);
+    expect(fx.get(demand)).toMatchObject({ asked: 2, nextCheckAt: Date.now() + 3 * DAY });
+    expect(Date.now()).toBeGreaterThanOrEqual(end);
+    fx.sound();
+  });
+
+  it("is asked nothing more by a bot set so: the demand stalls with no turn", async () => {
+    const fx = fixture({ life: { followUps: () => ({ max: 0, days: [] }) } }), demand = fx.open("Order shirts", owes);
+    fx.start();
+    await fx.pass(DAY + 1_000);
+    expect(fx.started).toEqual([]);
+    expect(fx.get(demand)).toMatchObject({ status: "stalled", reason: "no-answer" });
+    fx.sound();
+  });
+
+  it("is asked at once when the time passed long ago, on a clock that moves while it is read", async () => {
+    let ticks = 0;
+    const fx = fixture({ now: () => Date.now() + ticks++, life: { now: () => Date.now() + ticks++ } }), demand = fx.open("Order shirts", { ...owes, askedAt: START - 10 * DAY, nextCheckAt: START });
+    fx.start();
+    await fx.pass(1);
+    expect(fx.started).toHaveLength(1);
+    expect(fx.get(demand).version, "opened and woken").toBe(2);
+  });
+
+  it("is asked about three demands of theirs in one message", async () => {
+    const fx = fixture(), three = ["Shirts", "Caps", "Socks"].map((title) => fx.open(title, owes));
+    fx.start();
+    await asks(fx, DAY + 1_000);
+    expect(fx.started).toHaveLength(1);
+    expect(fx.started[0]!.demands).toHaveLength(3);
+    expect(fx.started[0]!.prompt).toContain("one short message");
+    for (const one of three) expect(fx.get(one).asked).toBe(2);
+    fx.sound();
+  });
+
+  it("has one question at a time where only one can be answered; the others wait and count none, and other work goes on", async () => {
+    const fx = fixture({ oneAtATime: () => true });
+    const [first, second] = [fx.open("Shirts", { ...owes, askedAt: START - 1 }), fx.open("Caps", owes)];
+    const work = fx.open("Look at the stock", { ...fx.waits, nextCheckAt: START + DAY });
+    fx.start();
+    await asks(fx, DAY + 1_000);
+    expect(new Set(fx.started.flatMap(({ demands }) => demands))).toEqual(new Set([second.id, work.id]));
+    expect([fx.get(first).asked, fx.get(second).asked]).toEqual([1, 2]);
+    fx.patch(work, { status: "cancelled", nextCheckAt: null });
+    for (let n = 0; n < 2; n++) await asks(fx, 3 * DAY + 1_000);
+    expect(fx.get(second)).toMatchObject({ status: "stalled", asked: 3 });
+    await asks(fx, WAKE_RETRY_MS);
+    expect(fx.get(first).asked, "its turn came").toBe(2);
+    fx.sound();
+  });
+
+  it("starts the count over with any word of theirs, also for what else they were asked there", async () => {
+    const fx = fixture(), one = fx.open("Shirts", { ...owes, asked: 2 }), other = fx.open("Caps", { ...owes, asked: 3 });
+    fx.start();
+    await fx.pass(HOUR);
+    fx.begin("kiwi", "t1", "the blue ones");
+    const [taken, left] = [fx.get(one), fx.get(other)].sort((a, b) => a.status.localeCompare(b.status));
+    expect(taken).toMatchObject({ status: "active", owes: "bot", asked: 0 });
+    expect(left).toMatchObject({ status: "waiting", owes: "person", asked: 0, askedAt: Date.now(), nextCheckAt: Date.now() + DAY });
+    await fx.end("t1");
+    fx.sound();
+  });
+
+  it("brings back with one word what stalled for want of an answer", async () => {
+    const fx = fixture(), demand = fx.open("Shirts", { ...owes, asked: 3, status: "stalled", reason: "no-answer", nextCheckAt: null });
+    fx.start();
+    fx.begin("kiwi", "t1", "sorry, the blue ones");
+    expect(fx.get(demand)).toMatchObject({ status: "active", owes: "bot", reason: null, asked: 0 });
+    expect(fx.life().demands.list({})).toHaveLength(1);
+    await fx.end("t1");
+    expect(fx.get(demand).status).toBe("done");
+    fx.sound();
   });
 });

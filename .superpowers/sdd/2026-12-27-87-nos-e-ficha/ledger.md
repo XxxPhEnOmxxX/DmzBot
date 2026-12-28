@@ -174,6 +174,10 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 
 - `ChatView.automation` (“one header over a report”) e `TeamCanvas.gestures` (“ArrowLeft”) falham às vezes; a exec-86c tem o padrão.
 
+## Pedido da 82 (exec-82d, 2026-12-28)
+
+Falta a tela do prazo das conversas paradas, por ligação entre canal e bot (decisão do Chefe). O servidor está pronto: `GET /api/messengers` traz `links[].idleHours` (número de horas, `"never"`, ou nulo para o padrão de 168), e as operações `link_bot` e `change_link` do Studio aceitam `idleHours`. De 1 a 8.760 horas; mudar não pede confirmação. Só tem efeito com `features.singleLine` ligada.
+
 ## Religar app (2026-12-28)
 
 - **Ruling: uma lembrança só, no próprio bot** (`connectorScopes.off`), em vez de procurar a última mudança do Studio: só o Studio gravava lá, e quem desligava pela janela não deixava nada para devolver. `changes.last` saiu.
@@ -225,6 +229,10 @@ Hoje o bot limitado a uma conta que saiu ou entrou de novo fica sem o app em sil
 - **Na tela:** Chrome, duas contas de Slack: a ficha explica, pede as contas e grava só a escolhida.
 - **Não mudou:** no Avançado, ligar um app sem lembrança pelo nível ainda o liga em todas as contas, marcadas à vista logo abaixo.
 
-## Pedido da 82 (exec-82d, 2026-12-28)
+## Seções de acesso, memória e skills divididas (2026-12-28)
 
-Falta a tela do prazo das conversas paradas, por ligação entre canal e bot (decisão do Chefe). O servidor está pronto: `GET /api/messengers` traz `links[].idleHours` (número de horas, `"never"`, ou nulo para o padrão de 168), e as operações `link_bot` e `change_link` do Studio aceitam `idleHours`. De 1 a 8.760 horas; mudar não pede confirmação. Só tem efeito com `features.singleLine` ligada.
+- **Para quê:** a parte de T6, T7 e T8 que tira os controles de dentro das seções, para os nós do mapa os usarem. Sem mudar comportamento.
+- **Acesso:** `WorkingFolder`, `AppsCard`, `ConnectorScopesControl`, `ConnectorToolsGrants`, `McpServersCard`. **Memória:** `MemoryEditor`, `MemoryFileRows`, `MemoryJournalList`, `MemoryUpkeepCard`. **Skills:** `use-managed-skills.ts`, `SkillList`, `SkillReading`, `AddSkill`.
+- **Conferido:** as linhas que saíram e as que entraram, comparadas em conjunto: só mudam as costuras (propriedades e chamadas).
+- **Única diferença de execução:** a lista de apps é lida pelo cartão de apps, e não mais pela seção inteira; quem abre uma parte sem apps deixa de pedi-la.
+- **Testes:** mesmas asserções. Mudam os caminhos importados e dois percursos de árvore sem renderização, que agora entram em `AppsCard` e em `SkillList`.

@@ -713,3 +713,45 @@ describe("a folder a process still works in", () => {
     expect(existsSync(theirs)).toBe(true);
   });
 });
+
+describe("a conversation whose files go with it", () => {
+  it("has its whole folder gone under every bot, whatever names it, and no other's", async () => {
+    const f = fixture({ heldText: () => "task-workspaces/scout/t1", mentions: async () => new Map([["t1", new Set(["t2"])]]), processPaths: async () => [] });
+    f.bots.push({ id: "scout", tasks: [{ threadId: "t1" }, { threadId: "t2" }] });
+    for (const [bot, thread] of [["scout", "t1"], ["helper", "t1"], ["scout", "t2"]] as const) put(join(f.folder(bot, thread), "report.pdf"));
+    await f.cleanup.takeWhole(["t1", "never-had-one"]);
+    expect([f.folder("scout", "t1"), f.folder("helper", "t1"), f.folder("scout", "t2")].map((at) => existsSync(at))).toEqual([false, false, true]);
+    await f.cleanup.idle();
+    expect(readdirSync(join(f.dataDir, REMOVING_DIR))).toEqual([]);
+  });
+
+  it("says so when it cannot go now, and leaves it whole", async () => {
+    let paused: string | null = "a backup is being made";
+    const f = fixture({ paused: () => paused, processPaths: async () => [] });
+    put(join(f.folder("scout", "t1"), "report.pdf"));
+    await expect(f.cleanup.takeWhole(["t1"])).rejects.toThrow(/could not be removed/);
+    expect(existsSync(join(f.folder("scout", "t1"), "report.pdf"))).toBe(true);
+    paused = null;
+    await f.cleanup.takeWhole(["t1"]);
+    expect(existsSync(f.folder("scout", "t1"))).toBe(false);
+  });
+
+  it.skipIf(!posixOnly)("that is a link loses the link, and what it leads to stays", async () => {
+    const f = fixture({ processPaths: async () => [] });
+    put(join(f.outside, "kept.txt")); mkdirSync(join(f.dataDir, "task-workspaces", "scout"), { recursive: true });
+    symlinkSync(f.outside, f.folder("scout", "t1"));
+    await f.cleanup.takeWhole(["t1"]);
+    expect([readdirSync(join(f.dataDir, "task-workspaces", "scout")), existsSync(join(f.outside, "kept.txt"))]).toEqual([[], true]);
+  });
+
+  it("is off the disk once the engine still in it is gone, without waiting for another delete", async () => {
+    let held = true;
+    const f = fixture({ retryAfterMs: [20, 20, 20, 20, 20], processPaths: async () => (held ? readdirSync(join(f.dataDir, REMOVING_DIR)).map((name) => join(f.dataDir, REMOVING_DIR, name)) : []) });
+    put(join(f.folder("scout", "t1"), "report.pdf"));
+    await f.cleanup.takeWhole(["t1"]);
+    await f.cleanup.idle();
+    expect(readdirSync(join(f.dataDir, REMOVING_DIR))).toHaveLength(1);
+    held = false;
+    await vi.waitFor(() => { expect(readdirSync(join(f.dataDir, REMOVING_DIR))).toEqual([]); });
+  });
+});

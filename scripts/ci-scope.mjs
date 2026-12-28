@@ -43,6 +43,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/team-backup-config.e2e.test.ts",
   "server/identity/stored-limits.e2e.test.ts",
   "server/identity/create-closed.e2e.test.ts",
+  "server/identity/never-wider.e2e.test.ts",
   "server/identity/template-limits.e2e.test.ts",
   "server/app-settings/places.test.ts",
   "server/identity/shared-bot-always-allow.e2e.test.ts",
@@ -232,6 +233,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/demands-board.e2e.test.ts",
   "server/demands-prompt.e2e.test.ts",
   "server/demands-restart.e2e.test.ts",
+  "server/demands-follow-up.e2e.test.ts",
   "server/work-lines.e2e.test.ts",
 ];
 

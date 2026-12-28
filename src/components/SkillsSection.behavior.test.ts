@@ -26,6 +26,7 @@ vi.mock("./bot-settings/BotEditorContext", () => ({ useBotEditor: () => ({ reque
 
 import { SkillsSection } from "./SkillsSection";
 import { SkillsSection as BotSkillsSection } from "./bot-settings/SkillsSection";
+import { SkillList } from "./bot-settings/SkillList";
 import type { Bot } from "@/state/store";
 
 type Props = {
@@ -43,7 +44,10 @@ const source = "---\nname: order-audit\ndescription: Audit orders\n---\n\nCheck 
 const response = (body: unknown, ok = true) => ({ ok, json: async () => body });
 function render(bot = false) {
   fixture.index = 0;
-  return nodes(bot ? BotSkillsSection({ bot: { id: "bot" } as Bot }) : SkillsSection());
+  if (!bot) return nodes(SkillsSection());
+  // The list has no hooks of its own, so it is opened in place.
+  return nodes(BotSkillsSection({ bot: { id: "bot" } as Bot })).flatMap((node) =>
+    node.type === SkillList ? [node, ...nodes(SkillList(node.props as unknown as Parameters<typeof SkillList>[0]))] : [node]);
 }
 const named = (tree: ReactElement<Props>[], label: string) => tree.find((node) => node.props["aria-label"] === label)!;
 const button = (tree: ReactElement<Props>[], text: string) => tree.find((node) => node.type === "button" && node.props.children === text)!;

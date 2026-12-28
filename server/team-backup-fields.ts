@@ -109,7 +109,8 @@ export function importedLimits({ name, tools, limits: { network, ...limits } = {
   return restoredLimits({ name, ...limits, ...(tools?.off.length ? { toolsOff: tools.off } : {}), ...(network ? { networkAllow: [NOWHERE] } : {}) });
 }
 
-function bothScopes(now: ToolScope | undefined, released: ToolScope): ToolScope {
+/** Only the tools both allow. */
+export function bothScopes(now: ToolScope | undefined, released: ToolScope): ToolScope {
   const deny = [...new Set([...(now?.deny ?? []), ...(released.deny ?? [])])];
   const allow = now?.allow && released.allow ? now.allow.filter((tool) => released.allow!.includes(tool)) : now?.allow ?? released.allow;
   return { ...(allow ? { allow } : {}), ...(deny.length ? { deny } : {}) };
