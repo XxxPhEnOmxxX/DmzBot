@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { instanceConfigs, NATIVE_DIR } from "../config.ts";
 import { TurnAuthenticationRefusedError, type RuntimeEvent } from "../contracts.ts";
+import { GROUP_TURN } from "../host/messenger-group-turn.ts";
 import { claudeSubagentFrame, createClaudeSubagents, handleClaudeUserFrame } from "./claude-subagents.ts";
 import { claudeLimitMessage } from "./claude-limits.ts";
 import { flushNativeLog } from "./native.ts";
@@ -55,6 +56,15 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(account.denied).toEqual(expect.arrayContaining(["Write", "Read"]));
     const tricky = await launched("scope-tricky", { allow: ["native:default", "native:Bash,Edit", "native:Bash Edit", "native:Read"] });
     expect(tricky.tools).toBe("Read,ToolSearch");
+  });
+
+  it("has nothing of its own in a messenger's group, whatever the account lists", async () => {
+    for (const [thread, config] of [["group-plain", {}], ["group-listed", { tools: ["Bash", "Read", "WebFetch"] }]] as const) {
+      const seen = await launched(thread, undefined, { ...GROUP_TURN, integrations: { agents: { command: "node", args: ["agents"], env: {} } } }, config);
+      expect(seen.tools!.split(",").filter((name) => !seen.denied.includes(name)), thread).toEqual([]);
+      expect(seen.argv).toContain("--restricted");
+      expect(Object.keys(seen.mcpConfig.mcpServers), "what calls the server is there").toContain("agents");
+    }
   });
 
   it("leaves a bot without a selection launching as before", async () => {
