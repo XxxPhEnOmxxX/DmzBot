@@ -22,7 +22,7 @@ const DOCS = /^(?:[^/]+\.md|(?:apps\/)?docs\/.+|\.superpowers\/.+)$/;
 export const GLOBAL_FILES = [
   "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "vite.config.ts", "evals/vitest.config.ts", ".github/workflows/ci.yml",
   "scripts/control-dmz.ts", "scripts/tighten-ratchets.mjs", "scripts/testing/vitest-config.ts", "scripts/testing/duration-sequencer.ts",
-  "server/testing/setup.ts", "server/testing/global-setup.ts", "server/testing/independent-fixture.ts", "server/testing/server-fixture.ts",
+  "server/testing/setup.ts", "server/testing/global-setup.ts", "server/testing/required-browser.ts", "server/testing/independent-fixture.ts", "server/testing/server-fixture.ts",
   "server/testing/session.ts", "server/testing/host-timeout.ts", "server/testing/worker-port.ts",
   // The renderer's part of every test's setup. The catalogs beside it in that list change too often to count here.
   ...WEB_SHARED.filter((file) => file.startsWith("src/testing/")),
