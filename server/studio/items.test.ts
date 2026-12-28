@@ -197,3 +197,30 @@ describe("who is told what a bot has", () => {
     expect(read.items.some((one) => one.family === "memory")).toBe(false);
   });
 });
+
+describe("turning on what a bot goes without", () => {
+  const canOf = (read: Read, family: string, name: string) => item(read, "bot:a", family, name)?.can.find((one) => one.op === (family === "mcp" ? "set_bot_servers" : "set_bot_app"));
+  const grants: World["grants"] = [[mcpResource("sheets"), botTarget("a")], [appResource("slack"), botTarget("a")]];
+  const out = { mcpServers: [], connectorScopes: { apps: {} } } satisfies Partial<BotRecord>;
+  const each = (more: Partial<BotRecord>, permissions: Permission[] = []) => {
+    const read = readAs(LIA, { bots: [bot("a", more)], grants }, permissions);
+    return [canOf(read, "mcp", "sheets"), canOf(read, "app", "slack")];
+  };
+  const both = (more: object) => [{ op: "set_bot_servers", ...more }, { op: "set_bot_app", ...more }];
+
+  it("takes managing connections, and leaving it out does not", () => {
+    expect(each({})).toEqual(both({ allowed: true }));
+    expect(each(out)).toEqual(both({ allowed: false, reason: "connectors.manage" }));
+    expect(each(out, ["bots.manage"])).toEqual(both({ allowed: false, reason: "connectors.manage" }));
+    expect(each(out, ["connectors.manage"])).toEqual(both({ allowed: true }));
+  });
+
+  it("is the person's on their own DmzBot", () => {
+    expect(each({ ...out, defaultBot: { person: LIA } })).toEqual(both({ allowed: true }));
+  });
+
+  it("is of who manages the bot, whoever the owner is, when they closed it", () => {
+    for (const more of [{}, { defaultBot: { person: LIA } }]) expect(each({ ...out, ...more, managerLimits: out }, ["connectors.manage"])).toEqual(both({ allowed: false, reason: "manages-bot" }));
+    expect(each({ ...out, managerLimits: out }, ["connectors.manage", "bots.manage"])).toEqual(both({ allowed: true }));
+  });
+});

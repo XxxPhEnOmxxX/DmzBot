@@ -32,7 +32,8 @@ export interface ChoiceFamilyDeps {
     released(botId: string, app: string): boolean;
     /** Each person uses it with their own connection, so there is no account of the company's to pick. */
     eachPersons(app: string): boolean;
-    save(viewer: StudioViewer, bot: BotRecord, next: AppChoice): void;
+    /** `back`: it puts back a change just made. */
+    save(viewer: StudioViewer, bot: BotRecord, next: AppChoice, back?: boolean): void;
   };
   skills: {
     /** Null when the bot has none by this name, or none it may leave out by itself. */
@@ -90,7 +91,7 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
     // What the list leaves out is off already: it goes back as it was, like any other.
     return Object.keys(scopes.apps).filter((slug) => !Object.hasOwn(tools, slug)).reduce<ConnectorScopes>((rest, slug) => withAppOff(rest, [], slug), scopes);
   };
-  const save = (viewer: StudioViewer, bot: BotRecord, { scopes, tools }: Chosen) => apps.save(viewer, bot, { connectorScopes: scopes ?? undefined, connectorTools: tools ?? undefined });
+  const save = (viewer: StudioViewer, bot: BotRecord, { scopes, tools }: Chosen, back?: boolean) => apps.save(viewer, bot, { connectorScopes: scopes ?? undefined, connectorTools: tools ?? undefined }, back);
   const told = (viewer: StudioViewer, gain: boolean, family: "app" | "skill", name: string, who: string): StudioImpactLine =>
     ({ family, meaning: "granted", text: sayTo(viewer)(gain ? "server.studio.impact.gain" : "server.studio.impact.loss", { who, what: sayTo(viewer)(`server.studio.impact.${family}`, { name }) }) });
 
@@ -146,7 +147,7 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
     if (asked.op === "set_bot_app") {
       const bot = forApps(viewer, asked.bot);
       if (!isDeepStrictEqual(chosenBy(bot), asked.now)) throw stale();
-      return planned({ lines: [] }, () => save(viewer, bot, asked.to));
+      return planned({ lines: [] }, () => save(viewer, bot, asked.to, true));
     }
     const bot = forSkills(viewer, asked.bot), skill = skills.find(viewer, bot, asked.skill);
     if (!skill || skill.blocked === asked.to || skill.stamp !== asked.stamp) throw stale();
