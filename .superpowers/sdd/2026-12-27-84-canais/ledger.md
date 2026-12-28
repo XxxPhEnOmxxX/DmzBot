@@ -249,3 +249,19 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 ## Releitura das regras da opção A (2026-12-28)
 
 - 101 regras: as 90, mais 11 vindas da 81, do P8 e do #944. Nenhuma das 90 perdeu o teste. D02, D03 e D05 (demanda acordada) não tinham teste que falhasse e ganharam. Tabela em `orquestracao/prova-opcao-a-84.md`.
+
+## P11 — transferência e ferramenta `messenger` (exec-82a, 2026-12-28)
+
+- Ruling (Chefe): trabalho repassado continua; o texto final do bot antigo vai ao dono atual como informação. Pessoa vinculada lê o resultado na conversa dela com o bot antigo.
+- Ruling (Chefe): demanda aberta fecha como `transferred`; a nova guarda `continues` e herda prazo e cobranças. Possível conversão para a troca de dono do P13 da 81, se servir melhor.
+- Ruling (Chefe): “assumir” e transferir: só quem assumiu a linha pode transferir; a transferência devolve a antiga, e a nova nasce sem ninguém.
+- Ruling: notas não passam entre bots, só o estado final, como dizem a spec, o plano e a ADR 0035; o pedido da tarefa falava em notas.
+- Ruling: o resumo é `deterministicSummary`, sem modelo; o plano citava as regras de `server/compaction-summary.ts`. Custo se errado: trocar uma chamada.
+- Ruling: bot de setor que não pode ler o antigo recebe só o fato de que o trabalho terminou, sem o conteúdo (`unitWallRefusal`).
+- Ruling: a auditoria é gravada antes da troca, no mesmo passo síncrono; sem registro, nada muda.
+- Ruling: a ferramenta aparece em conversa que já teve mensagem de mensageiro, não só no turno que responde a uma; fora dele, é recusada. Evita invalidar o cache do catálogo a cada turno.
+- Defeito achado pela prova de ponta a ponta: o turno que retoma com a resposta do colega é interno, e o resultado se perdia. Corrigido, com teste.
+- Limite: se o trabalho repassado falhar depois da transferência, o novo bot não é avisado; a falha fica na conversa antiga, que os operadores leem.
+- Limite: a contagem de ida e volta fica em memória e recomeça quando o servidor reinicia.
+- Limite: destino com sessão ainda aberta com o contato reutiliza essa sessão, sem recontar o estado final.
+- Limite: cobrança agendada de demanda que espera um colega, numa conversa já transferida, abre outra sessão na linha antiga; nada dela sai ao contato.
