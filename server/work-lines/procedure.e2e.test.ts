@@ -182,7 +182,7 @@ it("holds the work a line hands to another bot to the rules of that line", async
     await tool("skills/stage", child, { action: "create", source: "conversation", skill_md: "no skill" }, other),
     await tool("profile-requests", child, { changes: { title: "Leaks" }, reason: "asked" }, other),
   ]).toEqual(Array(2).fill("serverError.line.botChange"));
-  writeFileSync(gate, "finish");
+  await finished();
 }, 120_000);
 
 it("holds the work a line hands to a room to the rules of that line, past a restart and on to a bot outside it", async () => {
