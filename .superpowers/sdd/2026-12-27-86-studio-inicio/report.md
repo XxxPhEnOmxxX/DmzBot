@@ -8,3 +8,4 @@ O que mudou e o que foi decidido está no [registro](../../../docs/changes/regis
 - **Abrir ramo com 300 nós:** 60 a 109 ms de mediana, contra o alvo de 200, medido antes do conserto.
 - **Não coberto:** toque em aparelho real, outros navegadores, leitor de tela real, gate completo e ambiente funcional.
 - **Fora desta entrega:** ligar a linha única, último passo do roadmap.
+- **Limites conhecidos:** o site em que o bot navega (linha 13 da paridade) e o aviso do desfazer foram vistos só com resposta trocada ou em teste de componente; o motivo do repasse não chega à tela, porque o servidor não o manda.

@@ -407,3 +407,8 @@ Chrome 153 contra dois servidores isolados com motor falso, chave da linha únic
 - **Só no servidor desligado:** menu "Manage links", arrastar bot com prévia e desfazer, caixa do DmzBot.
 - **Linhas cortadas perto da tela:** num setor de 26 bots, com o repasse do segundo ao último, 204 leituras durante arrasto e zoom, 31 com troca do trecho desenhado: maior salto da fase, 0,57 unidade do mapa (cerca de 1 px); a animação nunca recomeça. A linha continua com os dois nós fora da tela. Zoom todo para fora, para dentro e "See everything" devolvem o desenho.
 - **Limites:** o site em que o bot navega (linha 13) segue visto só com resposta trocada, na rodada anterior; o aviso `notice` do desfazer, só em teste de componente. Sem aparelho real nem leitor de tela.
+
+### Verificação da ponta de entrega (2026-12-28)
+
+- **Em `d20853ca5e`, main até #929:** `src/` inteira, 1.355 arquivos em 20 lotes; 103 arquivos de `server/`, `shared/`, `scripts/` e `evals/`, com `ci-scope`; os e2e de interface, menos `automations-journey`, cortado duas vezes pelo prazo do meu roteiro (menor que os 900 s do teste). Falhou `pdf-viewer.dom`, só pelo `node_modules` em atalho. `SettingsModal.keys.dom` falhou uma vez com a VM cheia, o foco ainda não tinha chegado ao campo; depois passou 3 vezes sozinho e com o lote dele inteiro.
+- **Em `a275a055e7`, main até #942:** typecheck, lint, i18n e contraste; 276 arquivos: Studio, estado, textos, identidade, barra e os testes que a junção trouxe. O #930 ao #942 não mexem no Studio; em `src/`, mudam `store.tsx`, a cópia de bot e textos.
