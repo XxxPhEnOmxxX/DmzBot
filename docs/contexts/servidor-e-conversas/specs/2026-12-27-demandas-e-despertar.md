@@ -178,13 +178,23 @@ Pedir trabalho a outro bot (`coordinate_bots`) abre a demanda filha por conta pr
 
 ### 9. Demanda do grupo (R5 Q2, Q3)
 
-Entra sem dono. Com líder, ele é despertado na linha do grupo e atribui. Sem líder, o servidor escolhe entre os membros aptos, pela regra do grupo:
+Entra sem dono. Com líder, ele é despertado numa sessão própria, fora da sala, com o título, o que falta, o tipo, o prazo e os bots aptos, e atribui. Sem líder, o servidor escolhe entre os membros aptos, pela regra do grupo:
 
 - `load` (padrão): quem tem menos demandas abertas;
 - `order`: quem espera há mais tempo;
 - `type`: os bots indicados para aquele rótulo e, entre eles, a carga.
 
 Apto é o membro sem pausa e com quem pediu alcança. Sem nenhum, a demanda segue sem dono e o servidor tenta de novo quando o grupo muda ou na próxima verificação. Líder que não atribui até a verificação seguinte perde a vez para a regra. Trocar o dono passa a demanda à linha do novo dono; a memória não vai junto, só o que falta e a frase de origem.
+
+**A sessão do líder** (decisão do Chefe de 2026-12-28, por delegação; antes a spec dizia “na linha do grupo”). O que o líder responde na sala, a sala lê, e os membros só podem saber tipo, estado e dono. Por isso:
+
+- só quem opera o bot líder lê essa sessão, com registro; na sala, o quadro mostra tipo, estado e novo dono;
+- ali o líder só lê e atribui: o servidor recusa qualquer outra ferramenta do DmzBot, para o texto não sair por ela;
+- se o pedido nasceu na linha de um contato, de um item ou de um grupo de fora, ou se o texto repete algo que não pode sair da conversa de origem, o líder recebe só tipo, prazo e urgência;
+- o que a conversa de origem leu de fora vai marcado, ao líder e a quem recebe a demanda;
+- o turno não age em nome de quem pediu.
+
+A demanda sem pessoa ganha, com o novo dono, uma linha própria e fechada do mesmo modo.
 
 ### 10. Compromisso dito de passagem (R3 Q3)
 
@@ -207,7 +217,7 @@ Todos são filtros do mesmo registro.
 
 Título e conteúdo só para quem tem acesso à chave ou opera o bot. Demanda de bot pessoal só existe para o dono, em qualquer quadro.
 
-**No prompt do bot**, na parte variável, vão as abertas em ordem de urgência e prazo, até 30 linhas e 3.000 bytes: identificador, título, estado e prazo. Sem demanda, zero byte. Na sessão de uma chave isolada entram só as dessa chave. Na frente do operador, as de outras chaves vão sem título, como no quadro da 82; o título vem pela ferramenta, com registro. O líder, na linha do grupo, recebe também as do grupo. A sessão que já aparece por uma demanda não se repete no quadro da 82, e os dois somam 30 linhas.
+**No prompt do bot**, na parte variável, vão as abertas em ordem de urgência e prazo, até 30 linhas e 3.000 bytes: identificador, título, estado e prazo. Sem demanda, zero byte. Na sessão de uma chave isolada entram só as dessa chave. Na frente do operador, as de outras chaves vão sem título, como no quadro da 82; o título vem pela ferramenta, com registro. O líder, na sala do grupo, recebe também as do grupo, só com tipo, estado e dono (seção 9). O bot pessoal, na conversa que só a pessoa lê, recebe também o que é dela com outros bots. A sessão que já aparece por uma demanda não se repete no quadro da 82, e os dois somam 30 linhas.
 
 ### 13. Contagens (R4 Q6)
 

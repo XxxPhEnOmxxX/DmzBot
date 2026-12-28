@@ -21,7 +21,7 @@ function fixture(more: Partial<EscalateDeps> = {}, quietUntil: (person: string, 
     demands: (runtime) => (life = openDemandLifecycle(runtime, {
       now: () => now, who: ({ origin, assignee }) => ({ person: origin.kind !== "person" ? null : assignee.botId === "helper" ? "p_bea" : "p_ana", ...(origin.kind === "routine" ? { automation: origin.ref! } : {}) }),
       lineOf: ({ bot, thread }) => ({ id: `line-${bot}-${thread}`, label: "Order", session: false }), rootLine: () => ({ origin: "item", id: "line-x" }),
-      words: { writing: () => false, pending: () => false }, sessionDone: () => {}, log: (line) => { logged.push(line); }, quietUntil,
+      words: { writing: () => false, pending: () => false }, conversationLost: () => false, sessionDone: () => {}, log: (line) => { logged.push(line); }, quietUntil,
       raise: {
         resourceOf: (bot) => (bot === "alone" ? null : { bot: "helper", person: "p_bea", line: "line-helper-t-bea" }),
         automationOf: ({ requester }) => (requester.kind === "routine" ? requester.ref : undefined),
