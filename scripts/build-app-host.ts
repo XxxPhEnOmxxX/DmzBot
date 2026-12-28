@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { build } from "esbuild";
+import { build, transform, type Plugin } from "esbuild";
 
 const FRAME_DIR = fileURLToPath(new URL("../shared/app-frame/", import.meta.url));
 export const APP_HOST_HTML = `${FRAME_DIR}app-host.html`;
@@ -34,9 +34,21 @@ export function appHostHashOf(html: string): string | null {
   return /^<!-- dmzbot app-host v1 sha256:([0-9a-f]{64}) -->\n/.exec(html)?.[1] ?? null;
 }
 
-export async function buildAppHostHtml(): Promise<string> {
+/** esbuild picks its short names by counting letters in the whole source, types included: without this, a field added to
+ *  a type in wire.ts made the committed page stale. */
+const typesOut: Plugin = {
+  name: "types-out",
+  setup(bundle) {
+    bundle.onLoad({ filter: /\.ts$/ }, async ({ path }) => ({
+      contents: (await transform(readFileSync(path, "utf8"), { loader: "ts", charset: "utf8", sourcefile: path })).code,
+      loader: "js",
+    }));
+  },
+};
+
+export async function buildAppHostHtml(frameDir = FRAME_DIR): Promise<string> {
   const result = await build({
-    stdin: { contents: "import { bootAppHostPage } from \"./host-page.ts\";\nbootAppHostPage();\n", resolveDir: FRAME_DIR, sourcefile: "app-host-entry.ts", loader: "ts" },
+    stdin: { contents: "import { bootAppHostPage } from \"./host-page.ts\";\nbootAppHostPage();\n", resolveDir: frameDir, sourcefile: "app-host-entry.ts", loader: "ts" },
     bundle: true,
     write: false,
     format: "iife",
@@ -46,6 +58,7 @@ export async function buildAppHostHtml(): Promise<string> {
     minify: true,
     legalComments: "none",
     charset: "utf8",
+    plugins: [typesOut],
   });
   const script = result.outputFiles[0]!.text.trim();
   if (/<\/script/i.test(script) || /<!--/.test(script)) throw new Error("the app host bundle holds text that would end its script element");
