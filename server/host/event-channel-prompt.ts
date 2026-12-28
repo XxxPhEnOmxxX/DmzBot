@@ -31,7 +31,7 @@ const rulesBlock = (instructions: string, signals: readonly BotSignalType[] = []
   `${RULES}\n${[instructions.trim(), ...(signals.length ? [signalNotice(signals)] : [])].join("\n\n")}\n${RULES_END}`;
 /** A slash after a space, written as JSON also allows: the value is the same, and nothing that looks for a `/command` in a
  * turn's text finds one an event brought. */
-const noCommand = (text: string): string => text.replace(/(?<=\s)\//g, "\\/");
+export const noCommand = (text: string): string => text.replace(/(?<=\s)\//g, "\\/");
 const fieldLine = (field: NoticeField): string => {
   if ("omitted" in field) return `${field.name}: (left out: ${LEFT_OUT[field.omitted]})`;
   return `${field.name}${field.kept ? " (last known)" : ""}: ${noCommand(JSON.stringify(typeof field.value === "string" ? defuse(field.value) : field.value))}`;

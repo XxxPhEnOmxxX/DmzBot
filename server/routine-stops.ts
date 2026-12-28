@@ -1,6 +1,10 @@
 /** Pausing or deleting a routine ends its runs that have not started, and those waiting for the person, whose turns end too. */
 import type { RoutineManagerOptions, RoutineRun } from "./routines.ts";
 
+const WAITED = { paused: "The routine was paused while this run waited for you", deleted: "The routine was deleted while this run waited for you" };
+/** It waited for the person when they paused or deleted its routine. */
+export const stoppedWithRoutine = ({ error }: Pick<RoutineRun, "error">): boolean => error === WAITED.paused || error === WAITED.deleted;
+
 /** Cancels this routine's queued and waiting runs; returns them all, and the waiting ones apart. */
 export function cancelUnfinishedRuns(runs: readonly RoutineRun[], routineId: string, now: number, change: "paused" | "deleted") {
   const cancelled: RoutineRun[] = [];
@@ -8,7 +12,7 @@ export function cancelUnfinishedRuns(runs: readonly RoutineRun[], routineId: str
   for (const run of runs) {
     if (run.routineId !== routineId || (run.status !== "queued" && run.status !== "waiting")) continue;
     if (run.status === "waiting") {
-      run.error = `The routine was ${change} while this run waited for you`;
+      run.error = WAITED[change];
       if (run.target === "room-goal") run.goalStatus = "stopped";
       waited.push(run);
     } else if (change === "paused") run.error = "The routine was paused before this run started";

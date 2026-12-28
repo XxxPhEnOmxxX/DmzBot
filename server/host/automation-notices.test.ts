@@ -85,4 +85,11 @@ describe("the notice of paused automations", () => {
     expect(to(DIEGO)).toEqual([expect.stringMatching(/Morning, Evening.*turn/s)]);
     expect(audit).toHaveLength(2);
   });
+
+  it("says of a messenger's link that whoever is unknown there is no longer answered", () => {
+    const { report, to } = setup();
+    report({ type: "paused", items: [item("1", "Office", { kind: "messenger" }), item("2", "Evening")] });
+    expect(to(DIEGO)).toEqual([expect.stringMatching(/Office.*\n\n.*Evening/s)]);
+    expect(to(DIEGO)[0]).toMatch(/no account|unknown/i);
+  });
 });
