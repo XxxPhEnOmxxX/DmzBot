@@ -182,14 +182,22 @@ it("holds the work a line hands to a room to the rules of that line, past a rest
     await tool("profile-requests", thread, { changes: { soul: SAID }, reason: "asked" }, who),
     await tool("profile-requests", thread, { changes: { title: name }, reason: "asked" }, who),
   ];
+  let made = 0;
+  /** Whether an automation written now waits for its author on the web. */
+  const hook = async (thread: string, who: string) => {
+    const { status, body } = await call("trigger-requests", thread, { action: "create", kind: "webhook", webhook: { name: `Leads ${++made}`, instructions: SAID } }, who);
+    return [status, "confirmationNote" in body];
+  };
   const thread = (await ok("GET", "/api/bots")).groups.find((one: any) => one.id === room).threadId as string;
   for (const origin of ["item", "contact", "group"] as const) {
     rmSync(gate, { force: true });
     const opened = await line(`Roomed ${origin}`, `mango-roomed-${origin}`, origin === "item" ? undefined : origin);
     const closed = origin === "item" ? [COMMON, SOUL, 201] : [COMMON, BOT, BOT];
+    expect([origin, await hook(opened, bot)]).toEqual([origin, [201, true]]);
     expect(await tool("coordinate-bots", opened, { groupId: room, botIds: [other], message: `Room work ${origin}` })).toBe(200);
     expect(await started(`Room work ${origin}`)).toBe(thread);
     expect([origin, await tries(thread, other, `Room ${origin}`)]).toEqual([origin, closed]);
+    expect([origin, await hook(thread, other)]).toEqual([origin, [201, true]]);
     expect(await tool("threads", thread, { toBotId: third, title: "Far", message: `Far work ${origin}` }, other)).toBe(200);
     const far = await started(`Far work ${origin}`);
     expect([origin, await tries(far, third, `Far ${origin}`)]).toEqual([origin, closed]);
@@ -215,6 +223,9 @@ it("holds the work a line hands to a room to the rules of that line, past a rest
 }, 240_000);
 
 it("keeps out of the skill a value of the line that the review made out all the same", async () => {
+  // The reviews of the lines before this one are over, or one of them would take what this one is to answer.
+  const reviews = () => readFileSync(asides, "utf8").split(SKILL_REVIEW_MARKER).length;
+  await until(async () => { const before = reviews(); await new Promise((resolve) => { setTimeout(resolve, 3_000); }); expect(reviews()).toBe(before); });
   review("reread-again", "Open mango-secret first.");
   const threadId = await line("Kept", "mango-secret");
   await until(() => { expect(server.output()).toContain("belongs to this line of work alone"); });

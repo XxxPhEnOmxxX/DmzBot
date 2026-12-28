@@ -140,7 +140,7 @@ it.each(["paused", "taken"] as const)("wakes nobody in a line that is %s, and do
   const began: string[] = [], asked: string[] = [];
   const fx = world({ wakes: {
     store: { bot: (id: string) => ({ id, name: "Kiwi" }), taskByThread: (_bot: string, threadId: string) => ({ threadId }), groupByThread: () => undefined, createTask: () => null } as never,
-    conversationOf: () => "t-1", reaches: () => true, readsRoom: () => true, fromMessenger: () => false, handedByMessenger: () => false, inherit: () => {}, markOutside: () => {},
+    answers: () => false, conversationOf: () => "t-1", reaches: () => true, readsRoom: () => true, fromMessenger: () => false, handedByMessenger: () => false, inherit: () => {}, markOutside: () => {},
     held: () => false, busy: () => false, full: () => false, heldLine: (id) => { asked.push(id); return hold; },
     startDirect: async (_bot, { thread }, _prompt, wake) => { began.push(thread); wake.began(); }, startRoom: async () => {},
   } });

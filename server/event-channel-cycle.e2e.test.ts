@@ -20,15 +20,16 @@ const pass = (team: string, summary: string) => [{ server: "agents", name: "chan
 const ask = (bot: string, message: string) => [{ server: "agents", name: "coordinate_bots", input: { bot_ids: [bot], message } }];
 /** What each turn does, by the first of these its newest message has. */
 const CALLS = {
-  'status: "doing"': [], "Veja o que falhou": [],
+  "pass-the-crates": pass("south", "from-a-person"), "unsure-of-crates": [], "the-street-is-long": [], 'status: "doing"': [], "Veja o que falhou": [],
   "loop-to-south": pass("north", "loop-to-north"), "loop-to-north": pass("south", "loop-to-south"), "needs-a-part": [],
   "boxes-are-twelve": pass("south", "needs-a-part"), "chairs-are-four": pass("south", "from-a-person"), "from-a-person": [],
   "count-the-boxes": [{ name: "Bash", input: { command: "count boxes" }, hold: true }], "count-the-chairs": [],
   "ask-about-chairs": ask("Clerk", "count-the-chairs"), "pass-it-for-me": pass("south", "from-a-person"),
   "to-the-south": pass("south", "from-the-card"), "from-the-card": [], "mango-card": [],
   "mango-ask": ask("Counter", "count-the-boxes"), "mango-loop": pass("south", "loop-to-south"), mango: pass("south", "needs-a-part"),
+  "crates-held": [{ name: "Bash", input: { command: "count crates" }, hold: true }],
 };
-const REPLIES = { "Veja o que falhou": "It failed there.\n\nNEEDS INPUT: Which street is it?", "mango-card": "NEEDS INPUT: Who takes it?", "count-the-boxes": "boxes-are-twelve", "count-the-chairs": "chairs-are-four" };
+const REPLIES = { "unsure-of-crates": "NEEDS INPUT: Which street is it?", "Veja o que falhou": "It failed there.\n\nNEEDS INPUT: Which street is it?", "mango-card": "NEEDS INPUT: Who takes it?", "count-the-boxes": "boxes-are-twelve", "count-the-chairs": "chairs-are-four" };
 const FAILING = "claude-sonnet-5-6";
 let server: IdentityServer, owner: string;
 const bots: Record<string, string> = {};
@@ -51,10 +52,11 @@ async function channel(name: string) {
   const { secret } = await ok("POST", `/api/event-channels/${id}/secret`, { revision: 1, confirmed: true }) as { secret: string };
   await ok("POST", `/api/event-channels/${id}/state`, { to: "on", revision: 1, confirmed: true });
   let minute = 0;
-  const post = async (order: string, more: object = {}) => {
+  const post = async (order: string, more: object = {}, note?: string) => {
     const port = Number(/dmzbot server on http:\/\/127\.0\.0\.1:(\d+)/.exec(server.output())![1]) + 1, n = ++minute;
     const body = { event: "OrderChanged", eventId: `${name}-${n}`, sentAt: "2026-12-23T12:00:00Z", order: { id: order, status: "new", assigneeId: null, region: "north", updatedAt: new Date(Date.UTC(2026, 11, 23, 12, n)).toISOString(), ...more } };
-    expect((await fetch(`http://127.0.0.1:${port}/hooks/${id}`, { method: "POST", headers: { "x-dmzbot-secret": secret, "content-type": "application/json" }, body: JSON.stringify(body) })).status).toBe(202);
+    const { order: about, ...head } = body, sent = note === undefined ? body : { ...head, event: "NoteAdded", note: { text: note, createdAt: about.updatedAt, order: about } };
+    expect((await fetch(`http://127.0.0.1:${port}/hooks/${id}`, { method: "POST", headers: { "x-dmzbot-secret": secret, "content-type": "application/json" }, body: JSON.stringify(sent) })).status).toBe(202);
   };
   const threads = async (bot: string): Promise<{ threadId: string; busy?: boolean; closedBy?: unknown }[]> =>
     (await ok("GET", "/api/bots")).bots.find((one: any) => one.id === bots[bot]).tasks.filter((task: any) => task.title.startsWith(name));
@@ -229,3 +231,31 @@ it("shows what it ignored by its shape alone, and forgets it when asked", async 
   await ok("DELETE", `/api/event-channels/${one.id}/ignored`, { confirmed: true });
   expect((await shown()).groups).toEqual([]);
 }, 60_000);
+
+// Last: it turns the single line on, which every turn after it would follow.
+it("with the single line on, takes the event and the question of a session beside the subject's own, which works", async () => {
+  rmSync(at("release"), { force: true });
+  await server.restart((dir) => { const config = join(dir, "config.json"), saved = JSON.parse(readFileSync(config, "utf8")); writeFileSync(config, JSON.stringify({ ...saved, features: { ...saved.features, singleLine: true } })); });
+  owner = server.ownerCookie();
+  const one = await channel("Aside"), busy = async () => (await one.threads("North")).filter(({ busy: works }) => works).map(({ threadId }) => threadId);
+  const aside = (known: readonly string[]) => until(async () => { const found = (await one.threads("North")).find(({ threadId }) => !known.includes(threadId)); expect(found).toBeTruthy(); return found!.threadId; });
+  const closed = (threadId: string) => until(async () => { expect((await one.threads("North")).find((each) => each.threadId === threadId)!.closedBy).toBeTruthy(); });
+  await one.post("crates-held");
+  const [main] = await until(async () => { const found = await busy(); expect(found).toHaveLength(1); return found; });
+  await one.post("crates-held", {}, "unsure-of-crates");
+  const asking = await aside([main!]);
+  const card = await until(async () => { const found = (await messages(asking)).find((message) => message.card?.requestId)?.card; expect(found).toBeTruthy(); return found; });
+  await quiet();
+  expect((await one.threads("North")).find(({ threadId }) => threadId === asking)!.closedBy, "its question keeps it open").toBeFalsy();
+  await ok("POST", `/api/threads/${asking}/respond`, { requestId: card.requestId, behavior: "answer", message: "the-street-is-long" });
+  // The answer opens the chat again for whoever gave it, but the session of the line is over.
+  await until(() => { expect(file((db) => db.prepare("SELECT ended FROM conversations WHERE thread = ?").get(asking))).toMatchObject({ ended: expect.any(Number) }); });
+  await one.post("crates-held", {}, "pass-the-crates");
+  const passing = await aside([main!, asking]);
+  await until(() => { expect(one.inside()).toEqual([expect.objectContaining({ signal: "bot", effect: "wake", slot: "south-team" })]); });
+  await closed(passing);
+  expect(await busy()).toEqual([main]);
+  expect(await one.threads("South"), "the subject has one bot at a time").toEqual([]);
+  writeFileSync(at("release"), "");
+  try { expect((await asked(await one.talk("South")))[0]).toContain('note: "from-a-person"'); } finally { rmSync(at("release"), { force: true }); }
+}, 180_000);
