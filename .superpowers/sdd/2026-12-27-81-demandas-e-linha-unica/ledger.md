@@ -287,3 +287,15 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Não duplica:** o que já foi anotado depois daquela mensagem, desfeito ou não; o passo que o bot já deixou para a pessoa com `need`; o que o bot manteve aberto ou abriu naquele turno.
 - **Limite:** a leitura em lote só existe na conversa principal da pessoa com o bot (`threadScoped`, regra anterior). Nas outras conversas dela vale só a ferramenta, e uma promessa que o bot não registrar se perde. Cobrir exigiria chamada nova, que o plano proíbe.
 - **Uma pergunta por pessoa:** a regra já existia em `escalate.ts`, só com teste de unidade. O e2e novo falha quando ela é retirada.
+
+## Demanda sem pessoa: só com mandato (2026-12-28)
+
+Decisão do usuário, trazida pelo Chefe (“Todas recomendações”); condição para ligar `features.singleLine`.
+
+- **Onde vazava:** todo turno acordado ia primeiro ao nível do bot e ao que ele sempre pode; o mandato só era perguntado no lugar do cartão. Sem pessoa, ou com pessoa que não alcança mais o bot, agora o mandato vem antes (`mandate-requests.ts`, `answers`).
+- **Herança:** `Demand.automation`, gravado só na criação, por `cameFrom`. Medido em servidor real: demanda aberta em turno de rotina já herdava, pela origem; em turno de canal não herdava, e com a regra nova seria recusada mesmo com mandato livre. Trabalho repassado por canal ou rotina também segue o mandato.
+- **Agente de fora** não passa autoridade adiante, como antes.
+- **Aviso:** quem responde pelo grupo da demanda, ou do bot; sem grupo, o dono do bot. Não vai à pessoa do bot de recurso, se for outra. Uma vez por demanda, também depois de reinício.
+- **Sessão do líder:** não tem pessoa, então em acesso total os quatro pedidos que passavam agora são recusados. Tirar as ferramentas do motor (A) continua por fazer.
+- **Limite que já existia:** num trabalho repassado a partir de um canal, o bot não consegue abrir demanda (`missing`), porque aquela conversa não tem linha. Não mexido.
+- **Recusa de automação em turno acordado** avisa o responsável a cada turno, e não uma vez: turno acordado não tem execução. Já era assim nas demandas de rotina; agora vale também para as herdadas de canal.

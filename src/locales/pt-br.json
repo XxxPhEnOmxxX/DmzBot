@@ -9488,6 +9488,7 @@
   "server.demands.raisedNoAnswer": "{bot} precisa de ajuda: ninguém respondeu",
   "server.demands.raisedPermission": "{bot} precisa de ajuda: está esperando uma permissão",
   "server.demands.raisedStopped": "{bot} precisa de ajuda: o trabalho parou",
+  "server.demands.aloneNotice": "{name} foi acordado para um trabalho sem pessoa por trás e tentou algo que só o mandato de uma automação pode permitir; por isso não foi feito. Ele segue com o resto.",
   "server.demands.noted": "Anotado para você: {what}",
   "server.demands.waitsForYes": "Aguardando um sim: {what}",
   "server.demands.waitsForYesUnknown": "Aguardando um sim: {what}. Uma conversa deste pedido foi recomeçada ou apagada, e não sei o que foi lido antes.",
