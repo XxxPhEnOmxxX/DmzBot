@@ -52,6 +52,8 @@ it("writes a release only where someone who manages connections chose it, or a s
     "resource-release.ts",
     "routes/internal-mcp-release.ts",
     "routes/resource-grants.ts",
+    // The Studio's screen: refuses whoever lacks connectors.manage before it writes, undoing included, and takes none by a bot.
+    "studio/resource-operations.ts",
   ]);
 });
 

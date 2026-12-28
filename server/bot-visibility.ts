@@ -7,7 +7,7 @@ import { unitName } from "./unit-access.ts";
 import { leadIds } from "./unit-lead.ts";
 import { z } from "zod";
 
-import { accessFromVisibility, entryMatches, higherLevel, isPersonKey, personEntry, type BotAccess, type BotAccessLevel } from "../shared/bot-access.ts";
+import { accessFromVisibility, CONFIG_ONLY_FIELDS, entryMatches, higherLevel, isPersonKey, personEntry, type BotAccess, type BotAccessLevel } from "../shared/bot-access.ts";
 import { botOwner, type OwnedBot } from "../shared/bot-owner.ts";
 import { defaultBotPerson } from "../shared/default-bot.ts";
 import type { LineOrigin } from "../shared/work-lines.ts";
@@ -609,10 +609,29 @@ export interface FrameContext {
   freshGroup: (groupId: string) => Record<string, unknown> | undefined;
 }
 
+/** Security invariant: instructions may carry internal rules, so what the bot is set up with never goes to who may not
+ * edit it. Its conversations lose their copy of the permissions too, and keep the folder they run in. */
+function withoutConfig<T extends object>(bot: T): T {
+  const { tasks } = bot as { tasks?: unknown };
+  const held = (task: unknown): task is { alwaysAllow: unknown } => Boolean(task) && typeof task === "object" && "alwaysAllow" in (task as object);
+  const copies = Array.isArray(tasks) && tasks.some(held);
+  if (!copies && !CONFIG_ONLY_FIELDS.some((field) => field in bot)) return bot;
+  const rest = { ...bot } as Record<string, unknown>;
+  for (const field of CONFIG_ONLY_FIELDS) delete rest[field];
+  if (copies) rest.tasks = tasks.map((task: unknown) => {
+    if (!held(task)) return task;
+    const { alwaysAllow: _alwaysAllow, ...kept } = task;
+    return kept;
+  });
+  return rest as T;
+}
+
 /** No audience list (who else may see a bot is an admin's business), no teammate ids the member cannot see, and no
  * server alias: a member learns the default VPS alias only as configured-or-not, and a bot's own alias the same way.
  * In server mode whoever manages bots gets the bot whole but, like a member, only the conversations they may read. */
-export function memberBot<T extends object>(bot: T, visible: VisibleSet): T {
+export function memberBot<T extends object>(whole: T, visible: VisibleSet): T {
+  const { id } = whole as { id?: unknown };
+  const bot = typeof id === "string" && visible.level(id) === "edit" ? whole : withoutConfig(whole);
   if (visible.everything) return visible.member ? withoutServerAlias(bot) : bot;
   const shown = visible.filtersThreads ? withLevel(shownConversations(bot, visible), visible) : bot;
   if (!visible.member) return shown;

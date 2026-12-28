@@ -70,6 +70,25 @@ beforeEach(() => {
 afterEach(() => { identity.close(); });
 
 describe("releasing and withdrawing a resource", () => {
+  it("writes nothing for who does not manage connections: not with a yes someone else was shown, not to undo, not by a bot", async () => {
+    grants.setTargets(mcpResource("notas"), [botTarget("tax")], "cli");
+    const service = make(), before = [botTarget("tax")];
+    const others = [viewer(), viewer("org.manage", "server.manage", "bots.trust")];
+    for (const asked of [release("unit:ops"), release("bot:till"), release("company"), withdraw("bot:tax")]) {
+      const { mark } = await service.preview(keeper(), asked);
+      for (const who of others) {
+        expect(await refused(service.preview(who, asked))).toMatchObject({ status: 403, code: "denied" });
+        expect(await refused(service.apply(who, asked, mark))).toMatchObject({ status: 403, code: "denied" });
+      }
+      for (const who of [keeper(), ...others]) expect(await refused(service.apply(who, asked, mark, { via: "bot", botId: "till" }))).toMatchObject({ status: 403, code: "wrong-path" });
+      expect(targets(mcpResource("notas"))).toEqual(before);
+    }
+    const { change } = await yes(service, keeper(), release("bot:till")), after = targets(mcpResource("notas"));
+    expect(after).toHaveLength(2);
+    for (const who of others) expect(await refused(service.undo(who, change!))).toMatchObject({ status: 403, code: "denied" });
+    expect(targets(mcpResource("notas"))).toEqual(after);
+  });
+
   it("waits for the yes, says which bots gain, and is undone", async () => {
     const service = make();
     const seen = await service.preview(keeper(), release("unit:ops"));

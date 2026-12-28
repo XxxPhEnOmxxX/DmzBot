@@ -158,6 +158,16 @@ describe("recent file actions", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it("says nothing of the bot's folder to who was not sent it, and still names the conversation's own", () => {
+    const mine = { cwd: undefined, yourAccess: "chat" } as Partial<Bot>;
+    render(bot([digest(["/workspace/data.csv"])], mine));
+    expect(container.textContent).not.toMatch(/Private|folder/i);
+    expect(container.textContent).toContain("data.csv");
+    render(bot([], { ...mine, tasks: [{ threadId: "thread-1", title: "", createdAt: 1, cwd: "/own" }] } as Partial<Bot>));
+    expect(container.textContent).toContain("/own");
+    expect(container.querySelector("button")).toBeNull();
+  });
+
   it("downloads through the exact shared message and preserves the original URL", async () => {
     const href = "file:///workspace/release%20notes%231.md";
     vi.mocked(fetch).mockResolvedValue(new Response("Sample report", {

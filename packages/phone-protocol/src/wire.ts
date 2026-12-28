@@ -437,8 +437,8 @@ export type CardAnswerer = (
   | { kind: "worker" } | { kind: "bot"; name: string }
 ) & {
   /** "call": decided by voice on a Live call; "reaction": by a 👍 or 👎 on the
-   * card. Absent: tapped. */
-  via?: "call" | "reaction";
+   * card; "messenger": in words or a tap there. Absent: tapped. */
+  via?: "call" | "reaction" | "messenger";
 };
 
 /** Opens every compaction summary written without a model (recent excerpts only); the chat labels stored records by it. */

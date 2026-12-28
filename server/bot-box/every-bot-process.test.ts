@@ -124,6 +124,7 @@ const SITES: Readonly<Record<string, readonly Site[]>> = {
   "server/mcp-gate.ts": [{ calls: { spawn: 1 }, held: "in-box", why: "the MCP gate, a child of the engine" }],
   "server/mcp-probe.ts": [{ calls: { spawnCli: 1 }, held: "bot", why: "Test of an MCP server by command, as its bot" }],
   "server/memory-store.ts": [{ calls: { spawn: 1 }, held: "server", why: "opens a folder on the person's computer" }],
+  "server/messengers/audio.ts": [{ calls: { execFileInGroupAsync: 1 }, held: "server", why: "ffmpeg converts a channel's audio, file protocol only" }],
   "server/perf/process-sampler.ts": [{ calls: { execFile: 1 }, held: "server", why: "ps for the samples" }],
   "server/plan-usage.ts": [{ calls: { execFile: 1 }, held: "server", why: "the macOS keychain" }],
   "server/proc-descendants.ts": [{ calls: { execFileSync: 1 }, held: "server", why: "ps" }],

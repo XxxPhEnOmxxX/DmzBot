@@ -98,6 +98,8 @@ export interface Sender {
 export interface IncomingMedia {
   /** What `MessengerConnection.media` takes. */
   ref: string;
+  /** Security: "voice" is only what the service marks as recorded there. When it does not say that, or whether the message
+   * was forwarded, it is "audio": a recording not forwarded counts as the person's own word. */
   kind: MediaKind;
   /** As the service says, when it does: never a reason to trust the size. */
   bytes?: number;

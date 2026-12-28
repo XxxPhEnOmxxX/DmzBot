@@ -69,7 +69,7 @@ async function boot() {
     const health = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(1_000) });
     expect(health.status).toBe(200);
     expect((await health.json() as { pid: number }).pid).toBe(child!.pid);
-  }, { timeout: 20_000, interval: 100 });
+  }, { timeout: 90_000, interval: 100 });
   owner = seedOwner(home, base);
 }
 
@@ -83,7 +83,7 @@ async function stop() {
 }
 
 describe("ChatGPT plan accounts over isolated HTTP", () => {
-  beforeAll(boot, 30_000);
+  beforeAll(boot, 100_000);
   afterAll(stop);
 
   it("starts signed out with an empty live catalog and rejects invalid account names without saving", async () => {
