@@ -232,4 +232,4 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - Dívida da exec-82a paga em `messenger-transfer.e2e.test.ts`. Passar adiante encerra a sessão de quem passa, então “já aberta” só acontece quando o bot deixa de atender por um tempo e a conversa vai ao padrão do canal.
 - **Fica para o P7:** tratar as notícias `left`, `moved` e `group` (`who.groupIs` ainda não tem quem chame).
 - **Quem ligar `createStartOrigin` (97)** passa `inGroup: groupFence.holds`.
-- Mutantes: 34 nas quatro peças (cerca, turnos, chamadas guardadas, pedidos). Sobram vivos os redundantes: leitura das dicas (equivalente), memória só de turnos de grupo, a conferência da conversa do cartão (coberta por `lineOf`), a marca de bloco na resposta e, em `asks`, o lugar do pedido (coberto em `turns`).
+- Mutantes: 35 nas quatro peças (cerca, turnos, chamadas guardadas, pedidos). Sobram vivos os redundantes: leitura das dicas (equivalente), memória só de turnos de grupo, a conferência da conversa do cartão (coberta por `lineOf`), a marca de bloco na resposta e, em `asks`, o lugar do pedido (coberto em `turns`).
