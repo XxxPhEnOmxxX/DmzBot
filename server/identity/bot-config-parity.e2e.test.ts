@@ -283,6 +283,18 @@ describe("a bot's configuration beside its routes", () => {
     expect(lets).toEqual({ "app true": inOrder(app), "app false": inOrder(app), "own true": inOrder(own), "own false": inOrder(own), "group true": inOrder(group), "group false": inOrder(group) });
   }, 60_000);
 
+  it("tells who manages the bot in the Studio's reading, the same people its route lets change what only they may", async () => {
+    const managing = CONFIG_MATRIX.find((row) => row.id === "access.folder")!.changes!, told: Profile[] = [], drawn: Profile[] = [];
+    for (const profile of PROFILES) {
+      const { nodes } = await ok(who[profile], "GET", "/api/studio") as { nodes: { id: string; can: { op: string; allowed: boolean }[] }[] };
+      const can = nodes.find((node) => node.id === `bot:${known[profile].bot}`)?.can.find((one) => one.op === "manage_bot");
+      if (can) drawn.push(profile);
+      if (can?.allowed) told.push(profile);
+    }
+    expect(drawn).toEqual([...PROFILES]);
+    expect(told.toSorted()).toEqual([...managing].toSorted());
+  }, 60_000);
+
   it("tells an automation's words to its author alone, and to who manages the bot only that it is there", () => {
     expect(told).toEqual({
       routine: { chatter: "full", manager: "summary", responsible: "summary", "personal-owner": "full" },
