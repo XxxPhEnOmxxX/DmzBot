@@ -285,3 +285,9 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Medida:** 4,0 s do toque até o título, a 390 px; 11 a 12 s do clique até o painel do computador, dos quais 9,4 s só do código. Tudo com a VM em carga de cerca de 40 e o Vite de desenvolvimento. O número com o build e a VM livre falta; está no roteiro de medição.
 - **Quem alcança:** pela rede o app só adianta essas telas 5 s depois de abrir; um toque antes disso espera.
 - **Nos roteiros:** `automations-journey.ui` apertava o canto a cada volta até a página responder, e assim desfazia a própria navegação. Agora espera quando o canto já diz “Voltar”.
+
+### Trilha A — passo pequeno em aberto: destino que carrega (Chefe, 2026-12-28)
+
+- **Quando:** junto de um passo da trilha A que já toque `lazyScreen` ou a moldura; não na T10.
+- **Critério:** em até 150 ms o destino mostra estado de carregando, e o canto não desfaz a navegação em curso.
+- **Teste vermelho:** reproduz o toque duplo — tocar em Automações e, antes de a página chegar, tocar no canto.
