@@ -7,7 +7,7 @@ import { botOwner } from "../shared/bot-owner.ts";
 import { accessOf, memberBot, memberLevel, parseBotAccess, parseVisibility, peopleHere, storedVisibility, viewerSees, VisibleSet } from "./bot-visibility.ts";
 import { unitHasExtraPeople } from "./unit-audience.ts";
 import { readBody } from "./harness/http.ts";
-import { createBotAccessGate, levelNeeded, relayedSendRefusal, setupCardRefusal } from "./host/bot-access-gate.ts";
+import { createBotAccessGate, createBotAccessHost, levelNeeded, relayedSendRefusal, setupCardRefusal, type BotAccessHostDeps } from "./host/bot-access-gate.ts";
 import { personKeyOf } from "./person-key.ts";
 import type { RequestAuth } from "./request-auth.ts";
 import { memberBotPatchViolation } from "./request-auth.ts";
@@ -181,6 +181,22 @@ describe("what a request needs", () => {
     expect(setupCardRefusal({ modelRequest: {} }, bot, level("chat"))).toMatch(/edit/);
     expect(setupCardRefusal({ profileRequest: {} }, bot, level("edit"))).toBeNull();
     expect(setupCardRefusal({}, bot, level("chat"))).toBeNull();
+  });
+
+  it("lets nobody say yes to a change whose texts are held back from them, and lets them decline it", () => {
+    let level: "chat" | "edit" = "edit";
+    const card = { title: "", subtitle: "", options: [], requestId: "r", profileRequest: { version: 1, requestId: "r", botId: "lead", threadId: "t", targetBotId: "pay", targetName: "Payroll", createdAt: 1, reason: "", changes: { soul: "NEW" }, before: { soul: "OLD" }, expectedRevision: "" } };
+    const host = createBotAccessHost({
+      visibleFor: () => ({ level: (id: string) => (id === "pay" ? level : "edit") }) as unknown as VisibleSet, routines: () => null, threadOwner: () => undefined, routineWriter: () => undefined,
+      store: () => ({ messagesFor: () => [{ card }], bot: () => null }) as unknown as ReturnType<BotAccessHostDeps["store"]>,
+    });
+    const answer = (behavior: string) => host.unreadCardRefusal({} as RequestAuth, "t", "r", behavior);
+    expect(answer("allow")).toBeNull();
+    // They asked while they could edit the bot, and no longer can.
+    level = "chat";
+    expect(answer("allow")).toMatch(/edit Payroll/);
+    expect(answer("answer")).toMatch(/edit Payroll/);
+    expect(answer("deny")).toBeNull();
   });
 
   it("keeps a view-only refusal's key and bot name on both path and parsed-body checks", async () => {

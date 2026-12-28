@@ -93,6 +93,9 @@ export function createEventChannelThreads({ channels, store, lines, kept = () =>
       conversations.opened({ thread, bot: botId, channel: batch.channel, subject: null });
       return thread;
     },
+    /** Every open one, by its subject. */
+    besides: (): { thread: string; bot: string; channel: string; subject: string }[] =>
+      conversations.live().flatMap(({ thread, ...of }) => { const { beside } = openOf(thread); return beside === undefined ? [] : [{ ...of, thread: beside }]; }),
     /** Whether this conversation only answers beside one that works: its turns take none of the bot's places. */
     answers: (thread: string): boolean => openOf(thread).beside === thread,
     /** Where this notice's turn runs: the subject's open conversation with this bot, or a new one. The same notice asked

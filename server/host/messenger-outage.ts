@@ -6,7 +6,7 @@ import type { PersonInbox } from "./person-inbox.ts";
 
 const NOTICES = {
   down: "server.messengers.downNotice", banned: "server.messengers.bannedNotice",
-  "signed-out": "server.messengers.signedOutNotice", credentials: "server.messengers.credentialsNotice",
+  "signed-out": "server.messengers.signedOutNotice", credentials: "server.messengers.credentialsNotice", "in-use": "server.messengers.inUseNotice",
 } as const satisfies Record<Outage, ServerLineKey>;
 const WHYS = Object.keys(NOTICES) as Outage[];
 const about = (channel: string, why: Outage) => `messenger:${channel}:${why}`;

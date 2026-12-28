@@ -1,29 +1,36 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ConnectionState, DriverContext, Incoming, MessengerConnection, Outgoing, PairingStep } from "../driver.ts";
-import { messengerContract } from "../testing/contract.ts";
+import { messengerContract, type ContractRig } from "../testing/contract.ts";
 import { PROFILES } from "../testing/profiles.ts";
 import { createSimulated, type SimulatedDriver } from "./simulated.ts";
 
 const channel = { id: "ch_1", kind: "simulated", settings: {} };
 
-for (const [name, can] of Object.entries(PROFILES)) messengerContract(`simulated, ${name}`, () => {
-  const driver = createSimulated({ can }), service = driver.service(channel.id);
+/** `learns`: a service that knows no names, whose connection finds its own address out as it opens. */
+const rig = (options: Parameters<typeof createSimulated>[0], learns = false) => () => {
+  const driver = createSimulated(options), service = driver.service(channel.id);
+  const ids = { conversation: (name: string) => `7${Number.parseInt(name, 36)}`, sender: (name: string) => `9${Number.parseInt(name.replace("-", ""), 36)}` };
+  const [where, whose] = learns ? [ids.conversation("c1"), ids.sender("of-c1")] : ["c1", "of-c1"];
   return {
-    driver, channel,
+    driver, channel, ...(learns ? { ids } : {}),
     write: ({ conversation, sender, text }) => service.write({ is: "message", conversation: { id: conversation, kind: "direct" }, from: { id: sender }, text }),
     sound(how) {
       if (how === "unclear") return false;
-      service.write({ is: "message", conversation: { id: "c1", kind: "direct" }, from: { id: "of-c1" }, forwarded: how === "forwarded", media: [{ ref: service.offer(Buffer.from("x")), kind: how === "file" ? "audio" : "voice" }] });
+      service.write({ is: "message", conversation: { id: where, kind: "direct" }, from: { id: whose }, forwarded: how === "forwarded", media: [{ ref: service.offer(Buffer.from("x")), kind: how === "file" ? "audio" : "voice" }] });
       return true;
     },
+    odd(conversation, sender) { service.write({ is: "message", conversation: { id: conversation, kind: "direct" }, from: { id: sender }, unsupported: "sticker" }); return true; },
+    takeOver() { service.refuse("in-use"); return true; },
     offer: (_kind, bytes) => service.offer(Buffer.alloc(bytes, 7)),
     handedOver: (ref) => service.handedOver(ref),
     arrived: () => service.sent().map(({ text }) => text ?? ""),
     answerNext: (answer) => service.answerNext(answer === "later" ? { is: "later", afterMs: 5 } : answer === "refused" ? { is: "refused", why: "blocked" } : { is: "unknown" }),
     hold: () => service.hold(),
-  };
-});
+  } satisfies ContractRig;
+};
+for (const [name, can] of Object.entries(PROFILES)) messengerContract(`simulated, ${name}`, rig({ can }));
+messengerContract("simulated, with an address it learns", rig({ address: "https://learnt.invalid/bot" }, true));
 
 describe("the simulated channel", () => {
   const open: MessengerConnection[] = [];
@@ -34,7 +41,7 @@ describe("the simulated channel", () => {
     const got: Incoming[] = [], states: ConnectionState[] = [], steps: PairingStep[] = [];
     const opening = driver.open({
       channel: { ...channel, id }, secrets: { read: () => null, write: () => {}, clear: () => {} }, cursor: { read: () => point, write: (value) => { point = value; } },
-      receive: receive ?? (async (message) => { got.push(message); }), state: (next) => { states.push(next); }, pairing: (step) => { steps.push(step); }, signal: stop.signal,
+      receive: receive ?? (async (message) => { got.push(message); }), state: (next) => { states.push(next); }, address: () => {}, pairing: (step) => { steps.push(step); }, signal: stop.signal,
     });
     void opening.then((one) => open.push(one), () => {});
     return { opening, got, states, steps, at: () => point };
@@ -73,7 +80,7 @@ describe("the simulated channel", () => {
     hears(fresh);
     open.push(await fresh.open({
       channel, secrets: { read: () => null, write: () => {}, clear: () => {} }, cursor: { read: () => before.at(), write: () => {} },
-      receive: async ({ id }) => { got.push(id); }, state: () => {}, pairing: () => {}, signal: new AbortController().signal,
+      receive: async ({ id }) => { got.push(id); }, state: () => {}, address: () => {}, pairing: () => {}, signal: new AbortController().signal,
     }));
     await vi.waitFor(() => expect(got.length).toBeGreaterThan(0));
   });

@@ -208,6 +208,8 @@ export interface EventChannels {
   lineKey(channel: string, subject: string | null): Omit<NamedKey, "bot">;
   /** What the flow says now of an event that arrives while the subject's session works. */
   onBusy(channel: string, subject: string | null): OnBusy;
+  /** The runs that have a notice of this subject and did not begin. */
+  runsToBegin(channel: string, subject: string): string[];
   /** One reading, a part at a time, so whoever runs it can let the server attend to others between parts. Each part is one
    * transaction: its changed items decided and what to compare next time. The cursor moves with the last part, since a
    * list comes in any order: a reading that stops halfway is asked for again, and what was stored of it is not told
@@ -464,6 +466,7 @@ export function openEventChannels(dataDir: string, { now = Date.now, authorship,
         return [{ id, emptied }];
       });
     },
+    runsToBegin: batches.runsToBegin,
     onBusy: (id, ref) => (subjectStep(id, ref)?.onBusy ?? "answer") as OnBusy,
     lineKey(id, ref) {
       const step = subjectStep(id, ref);
