@@ -63,6 +63,7 @@ export function placeFacts(input: {
     boat: config?.box?.configured ? (config.box.included ? "included" : "own-key") : "none",
     backend: bot.cloudBackend === "vps" ? "vps" : "box",
     engine: engineFacts(instance, bot.modelSelection.model),
+    // Not sent to who may not edit the bot: then it is taken as allowed, as it is unless someone turned it off.
     toolsAllowComputer: canUseMcpServer(bot.toolScope, "computer"),
     browserOn: builtInBrowserEnabled(config) && browserAvailable(config),
     role: seat.role,

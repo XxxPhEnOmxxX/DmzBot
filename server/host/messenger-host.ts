@@ -16,7 +16,7 @@ import { openMessengers } from "../messengers/db.ts";
 import type { MessengerRef } from "../messengers/driver.ts";
 import { createGate } from "../messengers/gate.ts";
 import { createIntake, type Received } from "../messengers/intake.ts";
-import { createInvites, serviceOf } from "../messengers/invites.ts";
+import { createInvites, giveConversation, serviceOf } from "../messengers/invites.ts";
 import { createMedia } from "../messengers/media.ts";
 import { createNotices } from "../messengers/notices.ts";
 import { createOutbox } from "../messengers/outbox.ts";
@@ -27,7 +27,7 @@ import { createTrace } from "../messengers/trace.ts";
 import { personKeyOf } from "../person-key.ts";
 import { PASS, type RouteHandler } from "../routes/pass.ts";
 import { createMyMessengersRoutes } from "../routes/my-messengers.ts";
-import { serverLine } from "../server-lines.ts";
+import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import type { BotRecord, Store } from "../store.ts";
 import type { Hearing } from "../tts/hearing.ts";
 import { userError } from "../user-errors.ts";
@@ -110,15 +110,15 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     if (!channel) throw new Error("There is no such channel.");
     return ofChannel(channel);
   };
+  function tell(personId: string, title: ServerLineKey, text: ServerLineKey, channel: string): void {
+    const key = personKeyOf(personId), language = deps.personLanguage(key);
+    deps.inbox().deliver(key, { kind: "notice", from: { name: "DmzBot" }, notify: "incident", title: serverLine(language, title), text: serverLine(language, text, { channel }) });
+  }
   const accounts = messengerPeople({
     ...db, messengers, service: ofChannel, uses,
-    tell(personId, { channel }) {
-      const key = personKeyOf(personId), language = deps.personLanguage(key);
-      deps.inbox().deliver(key, {
-        kind: "notice", from: { name: "DmzBot" }, notify: "incident",
-        title: serverLine(language, "server.messengers.linkedTitle"), text: serverLine(language, "server.messengers.linkedNotice", { channel }),
-      });
-    },
+    tell: (personId, { channel }) => tell(personId, "server.messengers.linkedTitle", "server.messengers.linkedNotice", channel),
+    ask: (personId, { channel }) => tell(personId, "server.messengers.confirmTitle", "server.messengers.confirmNotice", channel),
+    give: giveConversation(db),
   });
   const personOf = accounts.personOf, trace = createTrace(db);
   const outage = createMessengerOutage({ inbox: deps.inbox, channels: messengers, language: deps.personLanguage });
@@ -158,7 +158,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const attends = createAttend({ messengers, uses, nameOf });
   const deliver = async (item: Received) => { const left = await asks.take(item); if (left) await person.deliver(left); };
   const intake = createIntake({
-    store: db, service, personOf, brought: createInvites({ store: db, people: accounts }).brought, deliver, notice: notices.say, unwanted: media.drop,
+    store: db, service, personOf, brought: createInvites({ store: db, people: accounts }).brought, waitsForYes: accounts.waitsForYes, deliver, notice: notices.say, unwanted: media.drop,
     attends(conversation, personId, text) {
       if (personId !== null) deps.ensureOwn(personKeyOf(personId));
       const answer = attends(conversation, personId, text);
