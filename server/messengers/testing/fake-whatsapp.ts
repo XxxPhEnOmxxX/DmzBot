@@ -6,7 +6,7 @@ import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import {
   addTransactionCapability, aesDecryptCTR, aesDecryptGCM, aesEncryptCTR, Curve, decodeBinaryNode, encodeBinaryNode, encodeWAMessage, generateSignalPubKey, getBinaryNodeChild, getBinaryNodeChildren,
-  derivePairingCodeKey, hkdf, hmacSign, initAuthCreds, makeCacheableSignalKeyStore, NOISE_WA_HEADER, proto, DEFAULT_CONNECTION_CONFIG,
+  derivePairingCodeKey, hkdf, hmacSign, initAuthCreds, makeCacheableSignalKeyStore, NOISE_WA_HEADER, proto, QueryIds, unpadRandomMax16, DEFAULT_CONNECTION_CONFIG,
   type AuthenticationCreds, type BinaryNode, type SignalDataSet, type SignalKeyStore, type SignalRepositoryWithLIDStore, type SocketConfig,
 } from "baileys";
 import { WebSocketServer, type WebSocket } from "ws";
@@ -108,9 +108,18 @@ export interface FakePhone { phone: string; lid: string }
 export interface FakePerson {
   lid: string;
   phone: string;
+  /** Its device could not read that message, and asks the account for it. Whether it came again. `notTheirs`: it went to
+   * someone else. */
+  askAgain(id: string, notTheirs?: true): Promise<boolean>;
   /** Writes to the account, whether or not it is connected, and gives the id of the message. */
   write(message: proto.IMessage | string, id?: string, how?: How): Promise<string>;
 }
+/** What WhatsApp took from the account. `times`: how often it was given with that id. */
+export interface FakeSent { id: string; to: string; message: proto.IMessage; text: string; times: number }
+/** How WhatsApp answers a message: with the code of an error, or not at all. */
+export type FakeAnswer = { error: number } | "silent";
+/** What WhatsApp says of the account when it is asked. Seconds since 1970; null, it says none. */
+export interface FakeLimits { lock?: { active: boolean; until: number | null }; cap?: { status: "NONE" | "FIRST_WARNING" | "SECOND_WARNING" | "CAPPED"; until: number | null } }
 /** `attrs`: over what WhatsApp says of a message, and null leaves one out. `spoiled`: the cipher does not open. `absent`:
  * WhatsApp has the message and not its content, for that reason when it says one. */
 export interface How { attrs?: Record<string, string | null>; spoiled?: boolean; absent?: true | "view_once" }
@@ -139,6 +148,23 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
   /** The hidden ids WhatsApp tells when asked by phone; "broken", it answers with an error, and "silent", not at all. */
   const hidden = new Map<string, string>();
   let lookup: "well" | "broken" | "silent" = "well";
+  /** Who has the application, by each of their addresses. */
+  const people = new Map<string, { keys: BinaryNode[]; open(enc: BinaryNode, from: string): Promise<proto.IMessage> }>();
+  const sent: FakeSent[] = [], answers: FakeAnswer[] = [], held: (() => void)[] = [];
+  let holding = false, limits: FakeLimits | "broken" = {};
+
+  /** The account sends: it is opened by who it is for, and kept once for each id. */
+  const deliver = async (node: BinaryNode, send: (node: BinaryNode) => void): Promise<void> => {
+    const { id, to } = node.attrs as { id: string; to: string }, from = to.endsWith("@lid") ? account!.lid : account!.id;
+    const inside = getBinaryNodeChildren(getBinaryNodeChild(node, "participants"), "to").find(({ attrs }) => attrs.jid!.replace(/:\d+@/, "@") === to), enc = getBinaryNodeChild(inside ?? node, "enc");
+    const message = await people.get(to)!.open(enc!, from), had = sent.find((one) => one.id === id);
+    if (had) had.times += 1;
+    else sent.push({ id, to, message, text: message.conversation ?? message.extendedTextMessage?.text ?? "", times: 1 });
+    const answer = answers.shift();
+    if (answer === "silent") return;
+    const reply = () => send({ tag: "ack", attrs: { class: "message", id, from: to, t: String(Math.floor(Date.now() / 1000)), ...(answer ? { error: String(answer.error) } : {}) } });
+    if (holding) held.push(reply); else reply();
+  };
 
   /** The phone said yes: it signs the device in, and the device has to sign back. */
   const signIn = (secret: Uint8Array, phone: FakePhone) => {
@@ -160,6 +186,8 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
   const answer = (node: BinaryNode): BinaryNode => {
     const { id, xmlns, type } = node.attrs, reply = (content?: BinaryNode[]): BinaryNode => ({ tag: "iq", attrs: { id: id!, from: SERVER, type: "result" }, content });
     if (xmlns === "encrypt") {
+      const wanted = type === "get" ? getBinaryNodeChild(node, "key") : undefined;
+      if (wanted) return reply([{ tag: "list", attrs: {}, content: getBinaryNodeChildren(wanted, "user").map(({ attrs: { jid } }) => ({ tag: "user", attrs: { jid: jid! }, content: people.get(jid!.replace(/:\d+@/, "@"))?.keys ?? [{ tag: "error", attrs: { code: "404", text: "item-not-found" } }] })) }]);
       if (getBinaryNodeChild(node, "count")) return reply([{ tag: "count", attrs: { value: String(bundle?.oneTime.length ?? 0) } }]);
       if (getBinaryNodeChild(node, "digest")) return reply([{ tag: "digest", attrs: {} }]);
       const list = getBinaryNodeChild(node, "list");
@@ -187,6 +215,17 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
     }
     const users = getBinaryNodeChild(getBinaryNodeChild(node, "usync"), "list");
     if (xmlns === "usync" && lookup === "broken") return { tag: "iq", attrs: { id: id!, from: SERVER, type: "error" }, content: [{ tag: "error", attrs: { code: "500", text: "internal" } }] };
+    if (xmlns === "w:mex") {
+      const { lock, cap } = limits === "broken" ? {} : limits, asksLock = getBinaryNodeChild(node, "query")!.attrs.query_id === QueryIds.REACHOUT_TIMELOCK;
+      const data = asksLock ? { xwa2_fetch_account_reachout_timelock: { is_active: lock?.active ?? false, time_enforcement_ends: lock?.until == null ? "0" : String(lock.until) } }
+        : { xwa2_message_capping_info: { capping_status: cap?.status ?? "NONE", ...(cap?.until == null ? {} : { cycle_end_timestamp: String(cap.until) }) } };
+      return reply([{ tag: "result", attrs: {}, content: Buffer.from(JSON.stringify(limits === "broken" ? { errors: [{ message: "no" }] } : { data })) }]);
+    }
+    const devices = getBinaryNodeChild(getBinaryNodeChild(getBinaryNodeChild(node, "usync"), "query"), "devices");
+    if (xmlns === "usync" && devices) return reply([{ tag: "usync", attrs: {}, content: [{ tag: "list", attrs: {}, content: getBinaryNodeChildren(users, "user").map(({ attrs: { jid } }) => {
+      const own = [account?.id, account?.lid].some((one) => one?.replace(/:\d+@/, "@") === jid), list = own ? [{ id: "7", "key-index": "1" }] : people.has(jid!) ? [{ id: "0" }] : [];
+      return { tag: "user", attrs: { jid: jid! }, content: [{ tag: "devices", attrs: {}, content: [{ tag: "device-list", attrs: {}, content: list.map((attrs) => ({ tag: "device", attrs })) }] }] };
+    }) }] }]);
     if (xmlns === "usync") return reply([{ tag: "usync", attrs: {}, content: [{ tag: "list", attrs: {}, content: getBinaryNodeChildren(users, "user").map(({ attrs: { jid } }) => ({
       tag: "user", attrs: { jid: jid! }, content: hidden.has(jid!) ? [{ tag: "lid", attrs: { val: hidden.get(jid!)! } }] : [],
     })) }] }]);
@@ -195,6 +234,8 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
     return reply();
   };
 
+  /** Called once the account is done with what a device asked of a message. */
+  const asks = new Map<string, () => void>();
   const settle = (id: string, how: string) => {
     const one = { id, how };
     confirmations.push(one);
@@ -207,7 +248,7 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
     const noise = noiseServer(own, certificate);
     let keys: ReturnType<typeof noise.finish> | null = null, step = 0;
     const send = (node: BinaryNode) => { if (keys && socket.readyState === socket.OPEN) socket.send(framed(keys.seal(encodeBinaryNode(node)))); };
-    const take = (node: BinaryNode) => {
+    const take = (node: BinaryNode): Promise<void> | void => {
       asked.push(node);
       if (node.tag === "iq" && getBinaryNodeChild(node, "pair-device-sign") && device?.phone) {
         const { phone, lid } = device.phone;
@@ -218,6 +259,8 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
         return;
       }
       if (node.tag === "iq" && node.attrs.xmlns === "usync" && lookup === "silent") return;
+      if (node.tag === "message" && people.has(node.attrs.to!)) return deliver(node, send);
+      if (node.tag === "ack" && node.attrs.class === "receipt") asks.get(node.attrs.id!)?.();
       if (node.tag === "iq" && node.attrs.type !== "result") send(answer(node));
       else if (node.tag === "receipt") {
         // WhatsApp takes a receipt for a message, and the answer that asks for it again, as its confirmation.
@@ -266,7 +309,17 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
     url: `ws://127.0.0.1:${(http.address() as AddressInfo).port}/ws/chat`,
     /** What makes the library trust this server. */
     root: { publicKey: Uint8Array.from(root.public), serial: 0 },
-    waiting, confirmations, asked, logins, linked, codesAsked,
+    waiting, confirmations, asked, sent,
+    /** How the next messages of the account are answered, one each. */
+    answerNext: (...next: FakeAnswer[]) => { answers.push(...next); },
+    /** Takes what comes and answers none of it, until what this gives is called. */
+    hold() { holding = true; return () => { holding = false; for (const reply of held.splice(0)) reply(); }; },
+    limit: (now: FakeLimits | "broken") => { limits = now; },
+    /** WhatsApp tells of its own accord what `limit` says of the quota. */
+    warn(): void {
+      const { cap } = limits as FakeLimits;
+      live?.send({ tag: "notification", attrs: { id: `warn-${++ids}`, from: SERVER, type: "mex", t: "1800000000" }, content: [{ tag: "update", attrs: { op_name: "MessageCappingInfoNotification" }, content: Buffer.from(JSON.stringify({ data: { xwa2_notify_new_chat_messages_capping_info_update: { capping_status: cap!.status, cycle_end_timestamp: String(cap!.until) } } })) }] });
+    }, logins, linked, codesAsked,
     /** What the device that waits says of itself. */
     device: () => device && { props: device.props },
     /** The phone reads the QR code on the screen. False for one that is no longer good. */
@@ -313,8 +366,26 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
       const creds = initAuthCreds(), keys = addTransactionCapability(makeCacheableSignalKeyStore(memoryKeys(), quiet), quiet, { maxCommitRetries: 1, delayBetweenTriesMs: 1 });
       const repository = DEFAULT_CONNECTION_CONFIG.makeSignalRepository({ creds, keys }, quiet, async () => undefined) as SignalRepositoryWithLIDStore;
       let met = false;
+      const { signedPreKey, signedIdentityKey, registrationId } = creds, whole = (value: number, size: number) => { const out = Buffer.alloc(size); out.writeUIntBE(value, 0, size); return out; };
+      const open = async (enc: BinaryNode, from: string) => {
+        const opened = await repository.decryptMessage({ jid: from, type: enc.attrs.type as "pkmsg" | "msg", ciphertext: enc.content as Uint8Array });
+        met = true;
+        return proto.Message.decode(unpadRandomMax16(opened));
+      };
+      const theirs = { open, keys: [
+        { tag: "registration", attrs: {}, content: whole(registrationId, 4) }, { tag: "type", attrs: {}, content: Buffer.from([5]) }, { tag: "identity", attrs: {}, content: signedIdentityKey.public },
+        { tag: "skey", attrs: {}, content: [{ tag: "id", attrs: {}, content: whole(signedPreKey.keyId, 3) }, { tag: "value", attrs: {}, content: signedPreKey.keyPair.public }, { tag: "signature", attrs: {}, content: signedPreKey.signature }] },
+      ] };
+      for (const one of [`${lid}@lid`, `${phone}@${SERVER}`]) people.set(one, theirs);
       return {
         lid: `${lid}@lid`, phone: `${phone}@${SERVER}`,
+        async askAgain(id, notTheirs) {
+          const one = sent.find((had) => had.id === id), before = one?.times ?? 0, from = notTheirs || !one ? `${lid}@lid` : one.to;
+          const done = new Promise<void>((resolve) => { asks.set(id, resolve); });
+          live!.send({ tag: "receipt", attrs: { id, from, type: "retry", t: String(Math.floor(Date.now() / 1000)) }, content: [{ tag: "retry", attrs: { count: "1", id, t: String(Math.floor(Date.now() / 1000)), v: "1" } }, { tag: "registration", attrs: {}, content: whole(registrationId, 4) }] });
+          await done;
+          return (sent.find((had) => had.id === id)?.times ?? 0) > before;
+        },
         async write(message, id = `3EB0${String(++ids).padStart(16, "0")}`, { attrs = {}, spoiled = false, absent } = {}) {
           const to = account!.lid;
           if (!met) {

@@ -114,6 +114,12 @@ export function createPace({ notebook, limits, knows, now = Date.now, random = M
       });
       return { go: true };
     },
+    /** What keeps the bot from starting anything now, whoever it is to; null, nothing does. */
+    limit(): { until: number | null } | null {
+      const at = tick(), full = capped(at) === 2, locked = state.locked > at ? state.locked : 0;
+      if (!full) return locked ? { until: locked } : null;
+      return { until: state.cap.until === null ? null : Math.max(state.cap.until, locked) };
+    },
     /** What WhatsApp says of its quota now. */
     cap(status: CapStatus): void {
       tick();
