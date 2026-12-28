@@ -33,6 +33,20 @@ export interface ContractRig {
   answerNext(answer: "later" | "refused" | "unknown"): void;
   /** The service takes the messages sent from now on, and answers none until released. */
   hold(): () => void;
+  /** The groups of the service. Left out by a connection that takes part in none, or does not bring them yet: what the
+   * battery asks of them is then skipped, and said to be. */
+  groups?: {
+    /** What the account is called, as someone would type it. */
+    account: string;
+    put(group: string): void;
+    takeOut(group: string): void;
+    /** The group goes on under another id. False where that never happens. */
+    move(group: string, to: string): boolean;
+    /** What the bot may read and write there changes. False where the service never says. */
+    let(group: string, may: { reads: "all" | "mentioned"; writes: boolean }): boolean;
+    /** Someone writes there, to the bot by the service's own mark if it `calls`, or in answer to someone's `quoted` words. Says the id. */
+    write(message: { group: string; sender: string; text: string; calls?: boolean; quoted?: { sender: string; text: string } }): string;
+  };
   end?(): Promise<void> | void;
 }
 
@@ -250,6 +264,87 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       await expect(connection.media(large, mediaSink(200_000, take))).rejects.toBeInstanceOf(MediaTooLargeError);
       expect(Buffer.concat(got).length).toBeLessThanOrEqual(200_000);
       expect(rig.handedOver(large)).toBeLessThan(2_500_000);
+    });
+
+    describe("in a group", () => {
+      const asks = (what: string, test: (groups: NonNullable<ContractRig["groups"]>, id: (name: string) => string) => Promise<void>) => it(what, async (context) => {
+        if (!rig.groups) return context.skip();
+        await test(rig.groups, (group) => rig.ids?.conversation(group) ?? group);
+      });
+
+      it("offers to leave one and to list them only where it takes part in some", async () => {
+        const connection = await open();
+        if (rig.driver.can.groups === "none") expect([connection.leave, connection.groups]).toEqual([undefined, undefined]);
+        else if (rig.groups) expect(connection.leave).toBeTypeOf("function");
+      });
+
+      asks("tells once, and in order, that the bot came in, what was written, and that it is out", async (groups, id) => {
+        const { put, write, takeOut } = groups;
+        put(id("g1"));
+        write({ group: id("g1"), sender: whose(), text: "one" });
+        takeOut(id("g1"));
+        await open();
+        await vi.waitFor(() => expect(stored.at(-1)?.is).toBe("left"));
+        const told = stored.filter(({ is }) => is !== "group");
+        expect(told.map((news) => (news.is === "message" ? news.text : news.is))).toEqual(["joined", "one", "left"]);
+        expect(told[0]).toMatchObject({ is: "joined", bot: true });
+        for (const news of told) expect(news.conversation).toMatchObject({ id: id("g1"), kind: "group" });
+      });
+
+      asks("says that a group goes on under another id, and what follows is there", async ({ put, write, move }, id) => {
+        put(id("g1"));
+        await open();
+        if (!move(id("g1"), id("g2"))) return;
+        write({ group: id("g2"), sender: whose(), text: "after" });
+        await vi.waitFor(() => expect(texts()).toContain("after"));
+        const moves = stored.filter(({ is }) => is === "moved");
+        expect(moves.length).toBeGreaterThan(0);
+        for (const news of moves) expect(news).toMatchObject({ conversation: { id: id("g1"), kind: "group" }, to: id("g2") });
+        expect(stored.at(-1)!.conversation.id).toBe(id("g2"));
+      });
+
+      asks("says what the bot may read and write there, as it changes", async (groups, id) => {
+        groups.put(id("g1"));
+        await open();
+        for (const may of [{ reads: "all", writes: false }, { reads: "all", writes: true }] as const) {
+          if (!groups.let(id("g1"), may)) return;
+          await vi.waitFor(() => expect(stored.at(-1)).toMatchObject({ is: "group", conversation: { id: id("g1"), kind: "group" }, ...may }));
+        }
+      });
+
+      asks("takes the bot as called by the service's own mark, and not by its name typed", async (groups, id) => {
+        groups.put(id("g1"));
+        groups.let(id("g1"), { reads: "all", writes: true });
+        groups.write({ group: id("g1"), sender: whose(), text: `ask ${groups.account} tomorrow` });
+        groups.write({ group: id("g1"), sender: whose(), text: "now", calls: true });
+        await open();
+        await vi.waitFor(() => expect(stored.filter(({ is }) => is === "message")).toHaveLength(2));
+        expect(stored.flatMap((news) => (news.is === "message" ? [news.mentioned] : []))).toEqual([false, true]);
+      });
+
+      asks("brings what a message answers apart from its own words", async (groups, id) => {
+        groups.put(id("g1"));
+        groups.write({ group: id("g1"), sender: whose(), text: "is this so", calls: true, quoted: { sender: whose("c2"), text: "pay it today" } });
+        await open();
+        await vi.waitFor(() => expect(stored.some(({ is }) => is === "message")).toBe(true));
+        const news = stored.find((one) => one.is === "message") as Extract<Incoming, { is: "message" }>;
+        expect(news).toMatchObject({ from: { id: whose() }, forwarded: false, quoted: { text: "pay it today", from: { id: whose("c2") } } });
+        expect(news.text).toContain("is this so");
+        expect(news.text).not.toContain("pay it today");
+      });
+
+      asks("leaves when it is told to, and lists only those it is in", async (groups, id) => {
+        groups.put(id("g1"));
+        groups.put(id("g2"));
+        const connection = await open();
+        await vi.waitFor(() => expect(stored.filter(({ is }) => is === "joined")).toHaveLength(2));
+        const list = async () => (await connection.groups?.())?.map((one) => one.id).sort();
+        if (connection.groups) expect(await list()).toEqual([id("g1"), id("g2")].sort());
+        expect(await connection.leave!(id("g1"))).toBe(true);
+        if (connection.groups) expect(await list()).toEqual([id("g2")]);
+        await connection.close();
+        expect(await connection.leave!(id("g2"))).toBe(false);
+      });
     });
 
     it("shows a signal, or lets it go, without a word", async () => {

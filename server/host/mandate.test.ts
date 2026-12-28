@@ -395,6 +395,23 @@ describe("waiting for the responsible", () => {
     expect(mandates.holds("run1")).toBe(false);
   });
 
+  it("knows the call the yes let through when it is asked right before it goes, in that turn alone, and what was taken away still wins", () => {
+    const { mandates, turns, blocked, pendingId } = waitingSetup();
+    turns.set("later", { automation: "r1", runId: "run1" });
+    const before = action("delete", { again: true });
+    expect(mandates.ask(before), "nobody answered yet").toEqual({ kind: "wait", pendingId });
+    mandates.answer(pendingId, true, MARCOS);
+    expect(mandates.ask(action("delete"))).toEqual({ kind: "allow" });
+    expect(mandates.ask(before)).toEqual({ kind: "allow" });
+    expect(mandates.ask(action("delete", { again: true, args: { path: "/other" } })).kind, "another call").toBe("wait");
+    expect(mandates.ask(action("delete", { again: true, generation: "later" })).kind, "another turn").toBe("wait");
+    blocked.add("r1");
+    expect(mandates.ask(before).kind, "its author may not have it now").not.toBe("allow");
+    blocked.delete("r1");
+    mandates.give("r1", mandate({ outside: "refuse" }), marcos);
+    expect(mandates.ask(before)).toMatchObject({ kind: "refuse", reason: "outside-mandate" });
+  });
+
   it("asks again in the next run, whether the yes was used or not", () => {
     const { mandates, turns, pendingId } = waitingSetup();
     mandates.answer(pendingId, true, MARCOS);
