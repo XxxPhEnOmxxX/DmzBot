@@ -450,3 +450,17 @@ describe("a person who owes the step", () => {
     fx.sound();
   });
 });
+
+it("hands what a group was asked to whoever gives it out, the urgent first, and one that fails keeps none of the others", async () => {
+  const seen: string[] = [], fx = fixture({ unassigned: async ({ title }) => { seen.push(title); if (title === "bad") throw new Error("no disk"); } });
+  const ask = (title: string, more: Partial<NewDemand> = {}) => fx.life().demands.insert({
+    line: null, owner: null, unit: "g1", requester: { kind: "person", ref: "p_ana" }, origin: { kind: "person", source: "chat", quote: "" }, rootLine: null, owes: "bot", person: "p_ana", title, need: "", label: "",
+    status: "unassigned", reason: null, urgent: false, dueAt: null, nextCheckAt: START, asked: 0, askedAt: null, idleWakes: 0, quote: "", evidence: "", ...more,
+  }, { kind: "opened", at: START, by: { kind: "server" } });
+  ask("later"); ask("bad", { urgent: true }); ask("not yet", { nextCheckAt: START + DAY });
+  fx.start();
+  await vi.advanceTimersByTimeAsync(0); await flush();
+  expect([seen, fx.logged]).toEqual([["bad", "later"], ["not given out: Error"]]);
+  await vi.advanceTimersByTimeAsync(WAKE_RETRY_MS); await flush();
+  expect(seen, "still nobody's, so asked about again").toEqual(["bad", "later", "bad", "later"]);
+});
