@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ActionAsk } from "../../shared/mandate.ts";
-import type { NewDemand } from "../../shared/demands.ts";
+import type { DemandPatch, NewDemand } from "../../shared/demands.ts";
 import { openRuntimeStore } from "../runtime/store.ts";
 import { createDemandAuthority, opensCard } from "./authority.ts";
 import { openDemandLifecycle } from "./lifecycle.ts";
@@ -72,7 +72,7 @@ describe("whose authority it has", () => {
     roots.set("next", "made");
     expect(authority.automationOf(open({ ...by, origin: outside }, "next"))).toBe("c1");
     const kept = open({ ...by, origin: outside, automation: "c1" });
-    expect(life.demands.update(kept.id, kept.version, { title: "Socks", ...{ automation: "r1" } }, { kind: "updated", at: 2, by: { kind: "server" } })?.automation, "no later change gives it another").toBe("c1");
+    expect(life.demands.update(kept.id, kept.version, { title: "Socks", automation: "r1" } as DemandPatch, { kind: "updated", at: 2, by: { kind: "server" } })?.automation, "no later change gives it another").toBe("c1");
     expect(authority.automationOf(open({ ...by, origin: outside, automation: "gone" })), "one that was deleted").toBeUndefined();
     expect(authority.automationOf(open({ ...by, origin: outside })), "none is made up").toBeUndefined();
   });
