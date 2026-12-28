@@ -157,6 +157,8 @@ Cada grupo de bots tem um **bot de recurso**: o que tem acesso a um humano. Quan
 - A equipe sem bot de recurso é avisada na montagem: na resposta da operação, na conversa e na leitura do Studio. O aviso não impede.
 - A filha leva tipo, estado, motivo e o que o bot escreveu em “o que falta”. O texto passa pela guarda da 82 que barra dados da chave; se ela barrar, vai sem o texto. O conteúdo da original só se lê sendo operador.
 - O bot de recurso resolve ou pergunta ao humano, na conversa dele com essa pessoa, pelas regras da seção 5. O que ele responder volta à original e a desperta.
+- O humano também escreve ali sobre outras coisas. Só vale como resposta a mensagem que o bot de recurso disser que responde àquela demanda. Outra mensagem abre o seu próprio pedido, e a filha continua esperando, com a contagem como estava (decisão do Chefe, 2026-12-28, por delegação).
+- Quem já foi perguntado não é perguntado de novo por outro bot. Se a pessoa do pedido é também o humano do bot de recurso, a demanda que espera a resposta ou o sim dela não sobe: fica com o próprio bot e, sem resposta, para. A falha, que ninguém perguntou a ela, sobe (decisão do Chefe, 2026-12-28, por delegação; antes, a regra produzia a pergunta dobrada).
 - Sem resposta depois das três perguntas, as duas ficam paradas e visíveis na linha de operação. Não há segundo salto, e a demanda do próprio bot de recurso não sobe para ele mesmo.
 - O bot pessoal não está em grupo: a demanda parada dele fica só no quadro do dono.
 

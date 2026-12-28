@@ -84,3 +84,11 @@ it("names the conversations it stands for, and says which has a turn at it", () 
   expect(threads).toEqual(new Set(["t-side"]));
   expect(text).toMatch(new RegExp(`${demand.id}: .*a turn is at it now`));
 });
+
+it("says that what came up from another bot is answered only by words about it", () => {
+  const fx = world(), up = fx.add("ana", { status: "waiting", owes: "person", raised: { bot: "plum", cause: "failure", count: 1 } });
+  fx.add("ana", { status: "waiting", owes: "person" });
+  const { text } = fx.said();
+  expect(text).toMatch(new RegExp(`${up.id}: .*waits for the person; same only if what is written now answers it`));
+  expect(text.match(/same only if/g)).toHaveLength(1);
+});
