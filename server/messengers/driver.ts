@@ -30,8 +30,9 @@ export interface MessengerAbilities {
 
 export interface SetupField { name: string; secret: boolean; optional?: true }
 
-/** A channel, to its connection. `settings` holds the setup fields that are not secret. */
-export interface MessengerRef { id: string; kind: string; settings: Readonly<Record<string, string>> }
+/** A channel, to its connection. `settings` holds the setup fields that are not secret, and `address` what a connection of
+ * it last said by `DriverContext.address`. */
+export interface MessengerRef { id: string; kind: string; settings: Readonly<Record<string, string>>; address?: string }
 
 export interface MessengerDriver {
   kind: string;
@@ -47,7 +48,8 @@ export interface MessengerDriver {
   open(context: DriverContext): Promise<MessengerConnection>;
 }
 
-export type RefusedBecause = "banned" | "signed-out" | "credentials";
+/** `in-use`: the credential is good, but another system reads the messages of the account. */
+export type RefusedBecause = "banned" | "signed-out" | "credentials" | "in-use";
 /** After `down` or `refused` a connection does nothing more: the core closes it, and opens another when it is time. */
 export type ConnectionState = { is: "off" | "connecting" | "pairing" | "on" | "down" } | { is: "refused"; why: RefusedBecause };
 /** What the person does to pair the account, good until `until`; null when there is nothing left to do. */
@@ -58,6 +60,9 @@ export interface DriverContext {
   secrets: { read(name: string): Buffer | null; write(name: string, value: Buffer): void; clear(): void };
   /** The point up to which everything is stored. A connection writes it only after `receive` resolves. */
   cursor: { read(): string | null; write(value: string): void };
+  /** What `link` needs and only an open connection learns, such as the account's public name. Kept until the credential
+   * changes. */
+  address(value: string): void;
   /** Resolves once the message is stored. When it rejects, the connection offers the same message again, with the same id. */
   receive(message: Incoming): Promise<void>;
   state(next: ConnectionState): void;
@@ -127,6 +132,8 @@ export type Incoming = Envelope & (
     choice?: string;
     /** The token of an invitation's link. */
     startToken?: string;
+    /** It came with something this connection does not read: alone, its sender is told so. */
+    unsupported?: "sticker" | "location" | "contact" | "poll" | "other";
     forwarded: boolean;
     /** The bot was called by its account's name in a group. */
     mentioned: boolean;

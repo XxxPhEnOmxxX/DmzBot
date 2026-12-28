@@ -13,6 +13,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import { heldRoutineOf, runOf } from "../routine-list.ts";
 import type { RoutineManager } from "../routines.ts";
 import { createBotOwnerGate } from "./bot-owner-gate.ts";
+import { cardWithholds } from "../setup-card-view.ts";
 import type { Store } from "../store.ts";
 import { userError, userErrorFields, type UserError } from "../user-errors.ts";
 
@@ -149,5 +150,13 @@ export function createBotAccessHost(deps: BotAccessHostDeps) {
     if (!line?.card) return null;
     return setupCardRefusal(line.card, store.bot(line.from?.botId ?? "") ?? store.botByThread(threadId) ?? undefined, (botId) => levelOf(auth, botId));
   }
-  return { levelOf, accessRefusal, cardRefusal };
+  /** Saying yes to a change, or undoing it, takes reading the whole of it: nobody agrees to texts held back from them.
+   * Declining changes nothing, and stays with whoever may answer. */
+  function unreadCardRefusal(auth: RequestAuth, threadId: string, requestId: string, behavior: string): string | null {
+    if (behavior === "deny") return null;
+    const store = deps.store(), card = store.messagesFor(threadId).find((message) => message.card?.requestId === requestId)?.card;
+    if (!card || !cardWithholds(card, (botId) => levelOf(auth, botId))) return null;
+    return refusalFor(card.profileRequest?.targetName ?? store.bot(card.teamSetupRequest?.operations.find(({ botId }) => levelOf(auth, botId) !== "edit")?.botId ?? "")?.name ?? "", "edit").error;
+  }
+  return { levelOf, accessRefusal, cardRefusal, unreadCardRefusal };
 }

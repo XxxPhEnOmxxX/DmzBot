@@ -32,11 +32,11 @@ describe("the notice that a channel is out", () => {
   });
 
   it("says what each refusal asks of them, in place of the notice that it was out", () => {
-    const f = fixture(), whys: Outage[] = ["down", "banned", "signed-out", "credentials"];
+    const f = fixture(), whys: Outage[] = ["down", "banned", "signed-out", "credentials", "in-use"];
     for (const why of whys) f.outage.out("one", why);
     const told = f.told(BEN);
-    expect(told.map(({ tab }) => tab)).toEqual(["done", "done", "done", "info"]);
-    expect(new Set(told.map(({ text }) => text)).size).toBe(4);
+    expect(told.map(({ tab }) => tab)).toEqual(["done", "done", "done", "done", "info"]);
+    expect(new Set(told.map(({ text }) => text)).size).toBe(5);
   });
 
   it("ends by itself when the channel is back, and only that channel's", () => {

@@ -81,7 +81,20 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 - **Ids reais:** setor, automação, conversa da sala, conversa e mensagem: nada sai. Seguem sem exercício: anexo, sessão de navegador, cartão de app ou de login, rajada, canal, mensageiro, página pública e fluxo salvo.
 - **Ruling:** a pasta da conversa só vai a quem não edita quando é a área própria dela. Outra pasta veio do bot, ou de quem tem `bots.trust`, e não dá para distinguir. Se errado: quem tem `bots.trust` sem editar o bot deixa de ver a pasta que escolheu.
 
-**Aberto, para o Chefe:** quando o dono pede numa **sala** que o bot mude as próprias instruções ou a pasta, o cartão `update_profile` leva a todos da sala o texto antigo, o novo e a pasta. Medido em quatro vias: página de mensagens, quadro ao vivo, `groups` e `get_channel_messages` do MCP; na exportação e na busca não apareceu. Por leitura, o cartão de equipe (`set_up_team`) monta a mesma diferença.
+**Correção de uma medida:** o texto anterior dizia que a exportação não levava o cartão. A leitura não provava isso: o teste lia o markdown como JSON e recebia vazio. A exportação em JSON levava o cartão inteiro.
+
+### Cartão de mudança do bot em sala (pedido do Chefe em 2026-12-28, pela U2)
+
+- **Vermelho em servidor real:** `setup-card-readers.e2e.test.ts`, com o cartão do bot sobre si, sobre outro bot e o plano da equipe. Falhavam a página, os registros e as mensagens já gravadas.
+- **Onde:** `server/setup-card-view.ts`, só na saída. Passam por ele todo corpo JSON que uma pessoa recebe, os quadros ao vivo, a exportação em JSON e os registros. Página, `groups`, busca, MCP, token e inbox saem daí. O markdown só leva o título.
+- **O que fica para quem não edita:** título, motivo e nomes dos campos. Saem os textos, a pasta, os servidores MCP, o perfil do setor, os resumos criptográficos e o que o Desfazer guardava. Vale por bot: quem edita só o bot que propôs não lê o de outro.
+- **Achado:** o registro de decisões e a atividade administrativa, também em CSV, traziam a diferença das instruções a quem só tem `audit.view`. Mesmo corte; sem o cartão, fica só o motivo.
+- **Aprovar às cegas:** aceitar ou desfazer exige ler o cartão inteiro, pela mesma regra que o corta. Recusar segue como antes. O caso é quem pediu e perdeu a edição antes de responder; provado em teste de unidade.
+- **Ruling:** a etapa da ferramenta que propôs a mudança sai sem a entrada para todos. Quem pode ler tem o cartão ao lado. Se errado: quem edita não vê a chamada crua. Provado só em teste de unidade.
+- **Ruling:** cartão de bot já apagado aparece cortado até para quem gere bots, porque não há mais bot de que ser editor. Se errado: perde-se a leitura do texto antigo.
+- **Quadro ao vivo sem audiências:** num servidor sem setores nem restrição, `memberPayload` mandava o quadro inteiro a quem só conversa. O corte vale também ali; achado por leitura, sem teste próprio.
+- **Quebra minha da T2, já na `main`:** `memberBot` passou a chamar `visible.level`, e os dublês de `threads-one-bot.test.ts` e `threads-snapshot-tail.test.ts` não o tinham: três testes vermelhos na `main` desde o #901. Só os dublês mudaram.
+- **Sobra, fora da 87:** `botAccess.cardRefusal`, que exigiria editar o bot para responder a cartão de modelo, habilidade ou webhook, existe com teste e ninguém a chama. Ligá-la mudaria quem responde a esses cartões; não mexi.
 
 ## T4 — nó aberto, rascunho e desfazer (só lib)
 

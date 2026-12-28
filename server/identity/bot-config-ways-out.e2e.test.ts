@@ -106,7 +106,7 @@ describe("a bot's setup, for who only chats with it", () => {
     const b = `/api/bots/${bot}`, t = `/api/threads/${thread}`;
     for (const path of [`/api/org/units/${unit}/context`, `/api/org/units/${unit}/defaults`, `/api/org/units/${unit}/gains`, `/api/org/units/${unit}/pause`,
       `/api/automations/${routine}/activity`, `/api/automations/${routine}/mandate`, `/api/groups/${room.id}/tasks/${room.threadId}/owners`, `/api/groups/${room.id}/threads/summary`,
-      `${b}/data?thread=${thread}`, `${b}/memory/thread/${thread}`, `${t}/export`, `${t}/messages`, `${t}/job`, `${t}/goals`, `${t}/evidence`, `/api/today?since=${Date.now() - 60_000}`]) {
+      `${b}/data?thread=${thread}`, `${b}/memory/thread/${thread}`, `${t}/export?format=json`, `${t}/messages`, `${t}/job`, `${t}/goals`, `${t}/evidence`, `/api/today?since=${Date.now() - 60_000}`]) {
       const { status, body } = await server.answer("GET", path, ana);
       expect(status, `${path} ${JSON.stringify(body)}`).not.toBe(404);
       clean(body, path);
