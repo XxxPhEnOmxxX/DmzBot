@@ -130,12 +130,18 @@ Marcas de arquivo disputado, um dono por vez: **[app]** `src/App.tsx`; **[page]*
 - **Arquivos:** `src/lib/studio/config/{targets,find-setting}.ts` e testes (novos); `src/components/bot-panel/panel-link.ts`, `src/App.tsx`, `src/components/{ChatHeadPill,ChatMoreMenu,SidebarBotMenu}.tsx`, `src/components/studio/{StudioPage,StudioSearch,NodeMenu,use-tree-keys}`; `shared/settings-places.ts`, `src/components/settings/settings-index.ts`, `server/app-settings/*` nos textos de `bot-settings`.
 - **Produz:** `configTarget(section, { page, anchor }): { bot: string; open: OpenWhat; row?: string; modal?: string }`, no lugar de `SECTION_TARGET`; `findSettings(text, bot): ConfigRow[]`, com os sinônimos de `sections.ts` e os nomes de app. `openBotSettings` mantém a assinatura.
 - **Teste vermelho:** as 17 seções e todas as páginas de `PageId` chegam ao campo certo, com o foco nele; o mesmo link duas vezes volta ao lugar; cada um dos chamadores de hoje (`git grep openBotSettings`) tem um caso; F2, “Configurar” e o nome no chat abrem a ficha; com o chat expandido o mapa volta com ela, e “Voltar à conversa” devolve rascunho e rolagem; link para bot que a pessoa não vê não abre nada e diz por quê; linha que ela não vê cai na ficha, sem dizer que a linha existe; “voz” na busca, com um bot em foco, leva ao campo; os textos que o bot diz apontam para o lugar novo. Os textos do servidor mudam prompt ou catálogo? Se os goldens mudarem, só nesses textos; outra diferença para o passo.
+- **Critério de aceite, trazido da T6 e da T8** (Chefe, 2026-12-28). A T13 só fecha com tudo isto provado:
+  - A ficha “restringir sim, ampliar não” já tirou “Usar todos” e “Leitura e escrita” de quem não tem `connectors.manage`. Antes disso, nenhuma página abre os nós.
+  - Os nós Ferramentas, Pastas e Skills funcionam na tela em largura de celular.
+  - As proteções principais dos nós Ferramentas e Pastas foram retiradas uma a uma, e um teste pegou cada retirada.
+  - Na tela, com servidor real: importar uma skill por endereço, com servidor local de teste, e ligá-la depois de ler o texto; e o item, a chave e o menu de uma skill importada, de uma da IA, de uma do projeto e de uma do setor.
 - **Refazer antes:** `git grep -E "bot-(settings|panel)/"` e a lista de quem lê `settingsOpen` na loja.
 
 ### T14 — Celular [app] [loc]
 
 - **Arquivos:** `src/components/studio/card/BotCardPage.tsx` e teste (novos); `StudioList` da 86, `src/App.tsx`, `src/lib/phone-back.ts`.
 - **Teste vermelho:** abaixo de 768 px a ficha é página cheia, com os mesmos blocos; uma família expandida por vez; cartão e modal ocupam a tela; voltar fecha um nível por vez até a lista ou a conversa de onde se veio; girar mantém o que estava aberto e o rascunho; alvos de 40 px ou mais; teclado virtual não cobre o campo em edição.
+- **Aceite que vem da T10** (Chefe, 2026-12-28): a ficha provada no Chrome com servidor real, só por teclado, com movimento reduzido e a 390 px, sem nada além da borda.
 
 ### T15 — Setor, empresa e fechamento da entrega [page] [loc] [ds]
 

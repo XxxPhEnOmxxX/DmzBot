@@ -61,6 +61,14 @@ beforeEach(() => {
 });
 afterEach(() => { configureUnitContext(null); expect(verifyAudit(identity.db)).toMatchObject({ ok: true }); identity.close(); rmSync(dir, { recursive: true, force: true }); });
 
+it("knows who answers for a group, or for the nearest one above, with or without a resource bot", () => {
+  expect([work.answersFor(south), work.answersFor(desk), work.answersFor("none")]).toEqual([gina.key, gina.key, null]);
+  structure.setPerson("cli", desk, rui.id, "responsible");
+  expect(work.answersFor(desk)).toBe(rui.key);
+  disable(rui.id);
+  expect(work.answersFor(desk)).toBe(gina.key);
+});
+
 describe("the resource bot of a group", () => {
   it("is set by who manages the group and nobody else, with its audit line in the same write", () => {
     expect(refusal(() => set(rui, { bot: "Ada" }))).toBe("denied");
@@ -241,7 +249,7 @@ it("is added empty to a file at schema 10, which keeps its data", () => {
     old.exec("INSERT INTO org_units (id, name, created_at, updated_at) VALUES ('u', 'Kept', 1, 1); DROP TABLE org_unit_work; PRAGMA user_version = 10");
     old.close();
     const db = openIdentityDb(at);
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 13 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 14 });
     expect([db.prepare("SELECT count(*) AS n FROM org_unit_work").get()!.n, db.prepare("SELECT name FROM org_units").get()!.name]).toEqual([0, "Kept"]);
     db.close();
   } finally { rmSync(at, { recursive: true, force: true }); }

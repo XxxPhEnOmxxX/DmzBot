@@ -142,6 +142,10 @@ Os quatro são recortes: cada um só tira. A permissão da ligação vale mais q
 
 **O que nasce como.** No canal da organização, nada. Ao dar uma permissão, só “ordem” vem marcada. No canal pessoal, as permissões já vêm (Q40), com “ordem” e “o próprio bot” marcados; automação, quando o dono ligar uma. Uma ligação que já existe com a permissão e sem regra vale como “só ordem”.
 
+**Limite por dia (2026-12-28, aceito pelo Chefe).** Conta só pessoas de fora: contar também avisos a usuários calaria um aviso à empresa toda. O padrão é 20 e quem administra o muda, de 1 a 1.000. **O número é nosso, sem fonte:** nenhum serviço publica um valor seguro.
+
+**Uma regra por ligação (2026-12-28, aceito pelo Chefe).** O texto acima também pode ser lido como uma regra para cada permissão, por exemplo automação que avisa usuários mas não escreve a contatos. Ficou uma só, porque esse caso já tem trava própria: automação só escreve a contato com a autorização dada na web pelo responsável (U2). Duas regras dariam mais uma escolha a errar na mesma tela.
+
 **Ampliar a regra mostra o risco antes de salvar:** quem recebe pode denunciar, e a denúncia derruba o número de todos os bots daquele canal.
 
 ### 2. Três caminhos, três regras
@@ -287,7 +291,16 @@ A tabela da 95 (seção 9) deixou três casos “em parte”. Aqui eles avançam
 | transferência a outro bot | não move o pedido: ele é da pessoa |
 | **operador escrevendo à mão** | **também é barrado**, e a tela diz: “Esta pessoa pediu para não receber mensagens. Você pode responder se ela escrever.” |
 
-O operador pode responder se a pessoa escreveu **depois** do pedido, por até 24 horas desde a última mensagem dela. Fora disso, o que ele escreve é início. Não há botão de “enviar mesmo assim”.
+**Quando o que o operador escreve é resposta, e quando é início.** São duas regras, e a primeira que servir decide:
+
+| A pessoa | O que o operador escreve |
+| --- | --- |
+| **pediu para parar** e não escreveu depois, ou escreveu depois há mais de 24 horas | **não sai**, com a sessão aberta ou fechada |
+| **pediu para parar** e escreveu depois, há menos de 24 horas | é resposta. As 24 horas contam da última mensagem dela: é uma janela de consentimento, e passada ela o pedido de parar volta a valer |
+| **nunca pediu**, ou desfez o pedido, e a sessão está aberta, com a linha assumida por ele | é resposta, sem prazo, e não passa pelos limites de início |
+| **nunca pediu**, ou desfez o pedido, e a sessão fechou, por inatividade ou por outra causa | é **início**: vale como ordem de quem cuida do bot, segue a regra do canal (caminhos permitidos, quem pode ordenar e limite por dia) e entra no registro de inícios |
+
+O bloqueio de um administrador vem antes das duas e corta tudo. Não há botão de “enviar mesmo assim”.
 
 **Bloqueio no serviço.** O 403 do Telegram marca a conversa como fora de alcance: nada mais se tenta até a pessoa escrever. O WhatsApp não avisa, e o limite de insistência é o que faz parar.
 

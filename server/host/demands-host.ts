@@ -57,7 +57,10 @@ export interface DemandsHostDeps {
     automation(id: string): boolean;
     woken(thread: string, generation: string): boolean;
     where(bot: string, thread: string): CardRules;
-    show(thread: string, bot: string, what: string): void;
+    show(thread: string, bot: string, what: string, unknown: boolean): void;
+    /** Who answers for this bot: for the group the work was for or the bot is in, or its own person. */
+    answersFor(bot: string, unit: string | null): string | null;
+    alone(person: string, news: { botId: string; demand: string }): void;
   };
 }
 
@@ -75,7 +78,8 @@ export function createDemandsHost({ on, conversationLost, lines, store, actors, 
   const authority: DemandAuthority | undefined = on && gate ? createDemandAuthority({
     life: () => life, rootOf: (run) => runs?.get(run)?.rootId, sourceOf: (line) => lines.registry()?.line(line)?.source || null,
     automation: gate.automation, woken: gate.woken, may: (demand) => turn?.may(demand) === true, mandates: gate.mandates,
-    where: ({ botId, threadId }) => gate.where(botId, threadId), show: ({ threadId, botId }, what) => { gate.show(threadId, botId, what); },
+    where: ({ botId, threadId }) => gate.where(botId, threadId), show: ({ threadId, botId }, what, unknown) => { gate.show(threadId, botId, what, unknown); },
+    alone: ({ id, owner, unit }) => { const person = owner === null ? null : gate.answersFor(owner, unit); if (person !== null) gate.alone(person, { botId: owner!, demand: id }); },
   }) : undefined;
   if (authority) gate!.mandates.registerDemandSource(authority.source);
 
@@ -190,6 +194,8 @@ export function createDemandsHost({ on, conversationLost, lines, store, actors, 
     wokenWork: (work: string): ReturnType<DemandAuthority["wokenWork"]> => authority?.wokenWork(work),
     /** The line this execution's work came in by, as the demands of its tree say: null for none, undefined when no demand says it. */
     rootLineOf: (run: string): RootLine | null | undefined => life?.rootLineOf(run),
+    /** Whether the person may be reminded of this execution now. */
+    reminds: (run: string): boolean => life?.reminds(run) ?? true,
     /** The demands of the turns running in this conversation. */
     ofTurn: (threadId: string): string[] => life?.demandsOfTurn(threadId) ?? [],
   };

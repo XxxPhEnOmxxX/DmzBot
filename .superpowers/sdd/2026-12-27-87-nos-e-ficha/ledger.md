@@ -315,7 +315,7 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 
 - **O que há:** `nodes/SkillsNode.tsx`, `SkillCard.tsx`, `AddSkillModal.tsx` e `use-wide-skill.ts` (o que passa do bot aberto). Nenhuma página o monta até a T13.
 - **Ruling: duas chaves, uma por item.** A chave é deste bot (`set_bot_skill`) sempre que o servidor a oferece. É a da biblioteca, que muda todos os bots, só na skill dada a este bot ou quando a biblioteca a tem desligada: ali a do bot não faria nada. O item diz qual é, e sem `server.manage` mostra o motivo. A do setor ou de todos os bots se desliga para todos pelo menu. Se errado, o alcance dito no item engana.
-- **Ruling: desfazer o desligamento da biblioteca só se ela não alcança mais ninguém e o texto é o mesmo.** Se mais bots a têm, passou a ser de todos ou o texto mudou, não grava e diz. Entre a conferência e a escrita há uma janela: a rota não compara versão.
+- **Ruling: desfazer o desligamento da biblioteca só se ela não alcança mais ninguém e o texto é o mesmo.** Se mais bots a têm, passou a ser de todos ou o texto mudou, não grava e diz. A conferência é do servidor, na mesma etapa da gravação (seção seguinte).
 - **Ruling: ligar relê antes de gravar.** Se alcança mais bots ou o texto mudou desde a prévia, pergunta de novo.
 - **Ruling: o “Ligar” do cartão de leitura abre a pergunta no item,** onde o sim cobre o texto mostrado; não há segundo caminho para ligar.
 - **Remover:** a pergunta de hoje, num só lugar (`skillRemoval`), usado também pela tela de Skills. “Remover de todos os bots” da importada passa a existir com a pasta de origem ainda lá, para `bots.manage`, que a rota já aceitava.
@@ -323,6 +323,15 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Peças comuns tocadas:** `ItemRow` ganha `label` e `menu`; `InlinePreview` volta à vista quando o texto chega (achado no Chrome: “Aplicar” ficava escondido).
 - **Testes:** vermelho antes nos 22 primeiros, contra um componente vazio. As 15 proteções principais foram retiradas uma a uma: 12 pegas de início, e as 3 que passaram ganharam teste.
 - **Provado no Chrome:** quem gere o servidor e pessoa dona do bot sem permissões; inglês e português. **Não provado:** celular; importação por endereço no servidor real (no teste, resposta falsa); importada, nativa, de projeto e do setor na tela.
+
+## Biblioteca: conferir ao gravar (2026-12-28, exec-86b)
+
+- **Pedido do Chefe:** a janela entre conferir e gravar, no desfazer da biblioteca, é a mesma classe do desfazer que não conferia o autor.
+- **Como ficou:** `PATCH /api/skills-library/:name` com `enabled: true` aceita `seen` `{ stamp, everyBot, groups, bots }` e recusa com 409 (`serverError.skill.changedSince`) se os arquivos são outros ou se ela alcança alguém que não alcançava. Alcançar menos passa. `GET /api/skills-library/:name` passa a trazer `stamp`. Sem espera entre a conferência e a gravação.
+- **`seen` com qualquer outro pedido é 400:** aceitar e não conferir enganaria quem o manda.
+- **Vale também para o “Ligar” do nó,** não só para o desfazer.
+- **Fora daqui:** as telas de hoje (Skills do bot e Configurações) ligam sem mandar `seen`, como antes. O nó as substitui na ficha; Configurações continua.
+- **Mutação:** as quatro conferências e o 400 retirados um a um; os cinco pegos.
 
 ## T10 — ficha: casca, quem é, como trabalha (2026-12-28, exec-86a)
 
@@ -336,3 +345,25 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Corrigido na loja:** conferência, modelo de imagem e cache limpos no servidor saíam do quadro e continuavam na tela; a chave ficaria ligada depois de desligar. É o caso que a T6 achou nas listas, em campos que todos veem.
 - **Esc num campo aberto** segue a ordem da spec: fecha o nó, e o rascunho espera.
 - **A 390 px** o nó passa da borda no mapa da prévia. No celular a ficha é página cheia (T14).
+
+### T10, condição do Chefe sobre o modelo (2026-12-28)
+
+- **Sem linha única:** a ficha diz junto do campo quantas conversas usam outro modelo, com “trocar também”. Já existia pela peça de hoje; ganhou teste.
+- **Ruling: com `features.singleLine` ligada, o modelo da ficha vale também para a linha da pessoa** (`mainThreadId`), mesmo que ela tivesse modelo próprio ou que outra conversa esteja aberta. Quem não lê as conversas muda só o padrão. Teste contra rota falsa; a linha voltar a seguir o bot foi lido em `bot-patch.ts`, não exercitado num servidor.
+- **Desfazer devolve também o modelo próprio que a linha tinha** (pedido do Chefe, feito na T11), com uma segunda gravação na conversa. Se ela falhar, a ficha diz. Efeito colateral: para quem gere o bot, essa rota faz do modelo devolvido também o das próximas conversas (`newThreadModel`).
+- **Corrigido:** `keepThreadModels` ia como se fosse campo do bot e entrava na comparação do Desfazer. Agora vai à parte (`along`, em `useBotField`).
+
+## T11 — ficha: onde trabalha, o que faz sozinho, voz (2026-12-28, exec-86a)
+
+- **Onde:** `WhereBlock`, `AloneBlock` (com `ApprovalRows` e `VaultRow`) e `VoiceBlock`, em `src/components/studio/card/`. Só na prévia até a T13.
+- **Corrigido na matriz e na spec:** “Enviar em seu nome” é `outbound`, que só quem gere o bot muda; a matriz conferia outro campo. Confirmado pelo Chefe. No servidor real, o dono que não gere recebe 403; na ficha ele vê a linha sem botão.
+- **Prévia e sim:** nível de aprovação mais livre, “Enviar sem perguntar”, ligar capacidade num perfil e restaurar o perfil. O contrário vale na hora.
+- **Ruling: restringir a aprovação alcança todas as conversas, e o Desfazer só o bot.** Outra conversa podia já ser mais restrita; devolver a todas abriria essa também. A ficha diz isso ao salvar. Desfazer uma ampliação para acesso total volta todas ao nível anterior do bot. Custo se errado: `undoAlong` em `ApprovalRows.tsx`.
+- **Ruling: sem Desfazer onde o servidor o recusaria.** Sair de acesso total ou de regra própria, e tirar uma ferramenta de “sempre permitidas”, sem `bots.trust`.
+- **Ruling: quem só edita o bot vê e muda as capacidades**, sem os números de uso e sem a chave de memória, que a rota lhe recusa. A matriz separa ver (dono e quem gere) de mudar (também quem edita).
+- **Limite conhecido:** a rota não limpa `outbound`. O Desfazer grava por extenso a política que valia; se depois o bot ganhar acesso total, os envios continuam seguindo essa regra.
+- **Durante o turno:** navegador e provedor de nuvem ficam travados e dizem por quê.
+- **Cofre:** o valor nunca vai ao DOM (testado com valor plantado na resposta). Apagar é um passo do mesmo modal. Guardar e alterar segredo só aparece a quem gere o servidor, também na tela de hoje.
+- **Muda também nas telas de hoje:** chave do navegador travada durante o turno; sites com sessão só pedidos por quem gere conexões e servidor; edição dos arquivos da equipe, velocidade e nota de voz em toda resposta limpas no servidor deixam de ficar na tela; linhas do painel alinhadas em RTL.
+- **Vermelho antes:** 48 dos 84 testes da ficha; na loja, os 2 dos campos limpos.
+- **Provado no Chrome:** quem gere, dono e quem só vê; Marinho e Marfim; 1440 e 1024; RTL. **Não provado, fica para a T14:** ficha com servidor real, só teclado, movimento reduzido, 390 px.

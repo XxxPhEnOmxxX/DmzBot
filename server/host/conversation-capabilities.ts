@@ -1,7 +1,8 @@
-// A conversation keeps the capabilities it started with: turning one off or on for the bot reaches its new conversations,
-// and an open one only when the start of its next request is written again anyway (its engine session starts over, or an
-// hour went by with no request). What a person denies (toolScope, mcpServers) is not kept here and holds at once, and so
-// does Memory's switch, both ways.
+// What a person turns off or on for a bot holds from its next turn, in every conversation: a line that never starts over has
+// no new conversation to wait for. That turn reads the conversation again at full price, once however many switches moved,
+// and only where someone writes. A profile's list serves many bots, so an open conversation keeps the one it started with
+// until the start of its next request is written again anyway (its engine session starts over, or an hour went by with no
+// request). What a person denies (toolScope, mcpServers) is not kept here either.
 //
 // The file holds ids and times, and only the day's conversations. Losing it makes each take its bot's current list.
 import { randomUUID } from "node:crypto";
@@ -9,11 +10,12 @@ import { readFileSync } from "node:fs";
 import { rename, unlink, writeFile } from "node:fs/promises";
 
 import { CAPABILITY_IDS, type CapabilityId } from "../../shared/capabilities.ts";
+import type { ConnectionId } from "../../shared/connections.ts";
 import { CACHE_TTL_MS } from "../cache-keepwarm.ts";
 import type { Store, StoreChange } from "../store.ts";
 import { capabilitiesOff } from "../tool-groups.ts";
 
-export interface SwitchedBot { id: string; toolsOff?: readonly string[]; memoryEnabled?: boolean; capabilityProfile?: string; toolsOn?: readonly string[] }
+export interface SwitchedBot { id: string; toolsOff?: readonly string[]; memoryEnabled?: boolean; capabilityProfile?: string; toolsOn?: readonly string[]; connections?: readonly ConnectionId[] }
 
 export interface ConversationCapabilitiesDeps {
   file: string;
@@ -22,10 +24,13 @@ export interface ConversationCapabilitiesDeps {
   originOf(threadId: string, botId: string): string | undefined;
   /** The bot with what its profile turns off too (capability-profiles.ts). */
   effective?(bot: SwitchedBot): SwitchedBot;
+  /** The bot with what nobody connected off too (connections.ts). It is the bot's own part, so it holds from the next turn. */
+  connected?<T extends SwitchedBot>(bot: T): T;
 }
 
-/** `off` is what the bot's last request there went without, and `at` when that request was made or ended. */
-interface Kept { off: CapabilityId[]; at: number }
+/** `off` is what the bot's last request there went without, `profile` its profile's list by then, exceptions included, and
+ * `at` when that request was made or ended. */
+interface Kept { off: CapabilityId[]; profile: CapabilityId[]; at: number }
 
 const KEPT_MS = 24 * 60 * 60_000;
 const SAVE_DELAY_MS = 2_000;
@@ -41,9 +46,9 @@ function load(file: string): Map<string, Map<string, Kept>> {
       if (!record(bots)) continue;
       const kept = new Map<string, Kept>();
       for (const [botId, row] of Object.entries(bots)) {
-        if (!record(row) || !Array.isArray(row.off) || typeof row.at !== "number") continue;
-        const off = row.off;
-        kept.set(botId, { off: CAPABILITY_IDS.filter((id) => off.includes(id)), at: row.at });
+        if (!record(row) || !Array.isArray(row.off) || !Array.isArray(row.profile) || typeof row.at !== "number") continue;
+        const { off, profile } = row;
+        kept.set(botId, { off: CAPABILITY_IDS.filter((id) => off.includes(id)), profile: CAPABILITY_IDS.filter((id) => profile.includes(id)), at: row.at });
       }
       if (kept.size) threads.set(threadId, kept);
     }
@@ -64,22 +69,25 @@ export function forkOrigin(store: Pick<Store, "groupByThread" | "groupTaskByThre
   return own.some((message) => message.role === "bot" && message.kind === "text" && message.from?.botId === botId) ? undefined : origin.threadId;
 }
 
-export function createConversationCapabilities({ file, now = Date.now, originOf, effective = (bot) => bot }: ConversationCapabilitiesDeps) {
-  const threads = load(file), current = (bot: SwitchedBot) => capabilitiesOff(effective(bot));
+export function createConversationCapabilities({ file, now = Date.now, originOf, effective = (bot) => bot, connected = (bot) => bot }: ConversationCapabilitiesDeps) {
+  const threads = load(file), current = (bot: SwitchedBot) => capabilitiesOff(connected(effective(bot)));
+  const profileOf = ({ id, capabilityProfile }: SwitchedBot) => capabilitiesOff(effective({ id, capabilityProfile }));
+  /** The profile's list each prepared turn went by, until it is sent. */
+  const prepared = new WeakMap<SwitchedBot, CapabilityId[]>();
   /** Whose request each conversation made last: the one a keep-warm request or the end of a turn stands for. */
   const lastAsked = new Map<string, string>();
   let changed = false;
   let timer: NodeJS.Timeout | undefined;
   let writing: Promise<void> = Promise.resolve();
 
-  const standing = (kept: Kept | undefined) => kept && now() - kept.at < CACHE_TTL_MS ? kept.off : undefined;
+  const standing = (kept: Kept | undefined) => kept && now() - kept.at < CACHE_TTL_MS ? kept.profile : undefined;
 
-  function offFor(bot: SwitchedBot, threadId: string, reset: boolean): CapabilityId[] {
+  function profileFor(bot: SwitchedBot, threadId: string, reset: boolean): CapabilityId[] {
     const kept = threads.get(threadId)?.get(bot.id);
-    if (kept) return (reset ? undefined : standing(kept)) ?? current(bot);
+    if (kept) return (reset ? undefined : standing(kept)) ?? profileOf(bot);
     // A fork's first turn always starts a session, so that reset says nothing about its list.
     const origin = originOf(threadId, bot.id);
-    return (origin === undefined ? undefined : standing(threads.get(origin)?.get(bot.id))) ?? current(bot);
+    return (origin === undefined ? undefined : standing(threads.get(origin)?.get(bot.id))) ?? profileOf(bot);
   }
 
   function prune(): void {
@@ -123,18 +131,21 @@ export function createConversationCapabilities({ file, now = Date.now, originOf,
   }
 
   return {
-    /** A copy of `bot` with the switches this conversation goes by. It keeps nothing: `sent` does. Privacy: memory turned
-     * off leaves an open conversation too, and its box, which reads the same switch, never disagrees with its prompt. */
+    /** A copy of `bot` with the switches this turn goes by. It keeps nothing: `sent` does. Privacy: the bot's box reads
+     * Memory's switch as it is, so its prompt never disagrees with it. */
     forTurn<T extends SwitchedBot>(bot: T, threadId: string, { reset = false }: { reset?: boolean } = {}): T {
-      const off = offFor(bot, threadId, reset), toolsOff = off.filter((id) => id !== "memory");
-      return { ...bot, toolsOff: toolsOff.length ? toolsOff : undefined, memoryEnabled: bot.memoryEnabled !== false };
+      const profile = profileFor(bot, threadId, reset), own = capabilitiesOff(connected(bot));
+      const toolsOff = CAPABILITY_IDS.filter((id) => id !== "memory" && (own.includes(id) || (profile.includes(id) && !bot.toolsOn?.includes(id))));
+      const asked = { ...bot, toolsOff: toolsOff.length ? toolsOff : undefined, memoryEnabled: bot.memoryEnabled !== false };
+      prepared.set(asked, profile);
+      return asked;
     },
     /** What the request running there was made without, however long it runs. */
     offInTurn: (bot: SwitchedBot, threadId: string): CapabilityId[] => threads.get(threadId)?.get(bot.id)?.off ?? current(bot),
     /** The turn prepared for `asked`, which forTurn returned, goes to the engine now. */
     sent(asked: SwitchedBot, threadId: string): void {
       const bots = threads.get(threadId) ?? new Map<string, Kept>();
-      threads.set(threadId, bots.set(asked.id, { off: capabilitiesOff(asked), at: now() }));
+      threads.set(threadId, bots.set(asked.id, { off: capabilitiesOff(asked), profile: prepared.get(asked) ?? profileOf(asked), at: now() }));
       lastAsked.set(threadId, asked.id);
       saveSoon();
     },

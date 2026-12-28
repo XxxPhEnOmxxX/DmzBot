@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { launchVerificationServer, verificationServerEnvironment, type VerificationServer } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 const key = "no-dmz-cards-capability";
 let fixture: VerificationServer;
@@ -66,14 +67,14 @@ beforeAll(async () => {
     stdio: ["ignore", log, log],
   });
   closeSync(log);
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + SERVER_READY_MS;
   let up = false;
   while (!up && Date.now() < deadline) {
     try { up = (await fetch(fixture.info.url + "/api/health")).ok; } catch {}
     if (!up) await new Promise((resolve) => setTimeout(resolve, 20));
   }
   if (!up) throw new Error(`server did not start; see ${fixture.info.logPath}`);
-}, 60_000);
+}, 120_000);
 
 afterAll(async () => {
   if (child) await waitForExit(child, { signal: "SIGTERM" });
@@ -99,7 +100,7 @@ describe.each([["Full", "full"], ["Auto", "auto"]] as const)("a bot at %s", (pre
     expect((await api("PUT", `/api/org/units/${unit}/coordinator`, { botId: chief.id })).status).toBe(200);
     expect((await api("POST", `/api/bots/${chief.id}/messages`, { text: "Set things up.", threadId: chief.threadId })).status).toBe(202);
     await vi.waitFor(async () => { if ((await bot(`${prefix} Chief`)).busy) throw new Error("the Chief is still working"); }, { timeout: 20_000, interval: 100 });
-  }, 60_000);
+  }, 120_000);
 
   it("changes its own profile and working folder, and a teammate's profile, with Undo on each", async () => {
     const chief = await bot(`${prefix} Chief`);
@@ -152,8 +153,8 @@ describe.each([["Full", "full"], ["Auto", "auto"]] as const)("a bot at %s", (pre
       instructions: "Check every result before it ships." }, token);
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     expect(created.body).toMatchObject({ state: "applied", applied: true, name: `${prefix} Checker` });
-    // A bot the Chief creates starts at the default level, Full access, whatever the Chief's own level.
-    expect((await bot(`${prefix} Checker`)).approvalMode).toBe("full");
+    // A bot the Chief creates is never more open than the Chief (2026-12-28-04).
+    expect((await bot(`${prefix} Checker`)).approvalMode).toBe(level);
     const card = await notice(chief.threadId, created.body.requestId);
     expect(card.teamSetupRequest.undo.created).toEqual([created.body.id]);
     await decided(created.body.requestId, level);

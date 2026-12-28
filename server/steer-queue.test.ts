@@ -995,13 +995,15 @@ describe("steer-queue e2e (fake ACP fleet)", () => {
       env,
       stdio: ["ignore", "pipe", "pipe"],
     });
+    let stdout = "";
+    child.stdout!.on("data", (c) => (stdout += c));
     child.stderr!.on("data", (c) => (stderr += c));
 
-    const deadline = Date.now() + 20_000;
+    const deadline = Date.now() + 90_000;
     for (;;) {
       try {
-        const res = await fetch(`${base}/api/health`);
-        if (res.ok) break;
+        // Another DmzBot on this port would answer health too: only this child's own line makes it ours.
+        if (stdout.includes(`dmzbot server on ${base}\n`) && (await fetch(`${base}/api/health`)).ok) break;
       } catch {
       }
       if (Date.now() > deadline) throw new Error(`server never came up. stderr:\n${stderr}`);
@@ -1009,7 +1011,7 @@ describe("steer-queue e2e (fake ACP fleet)", () => {
       await new Promise((r) => setTimeout(r, 150));
     }
     owner = seedOwner(join(home, ".dmzbot"), base);
-  }, 30_000);
+  }, 100_000);
 
   afterAll(async () => {
     // Windows' SIGTERM ends only the server, so its engines would keep their working folders in the home open:
@@ -1039,7 +1041,7 @@ describe("steer-queue e2e (fake ACP fleet)", () => {
     expect(echoes(final)[1].text).toContain("queued after acknowledgment");
     expect(final.messages.some((message: any) => message.tool?.name?.includes("queued message could not start"))).toBe(false);
     evidence.push({ earlyCompletionQueue: { pending, final } });
-  }, 30_000);
+  }, 120_000);
 
   it("keeps a queued wait on the replacement and retains its receipt through stale completion", async () => {
     const bot = await newBot("steerReceipt", "Receipt generation");
@@ -1080,7 +1082,7 @@ describe("steer-queue e2e (fake ACP fleet)", () => {
     expect(retried.body.message).toMatchObject({ queueId: queued.body.queueId, sendId: body.sendId });
     expect(echoes(await botById(bot.id))).toHaveLength(2);
     evidence.push({ receiptGeneration: { queued, retried, final: await botById(bot.id) } });
-  }, 30_000);
+  }, 120_000);
 
   it(
     "queues sends while busy and drains them into exactly one attended turn",

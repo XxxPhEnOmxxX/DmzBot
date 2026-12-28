@@ -122,6 +122,8 @@ A resposta de quem devia, o fechamento de uma dependência e a mudança feita po
 
 **Um relógio, não três.** Com a chave ligada, `check_back` passa a gravar a próxima verificação da demanda do turno, e o lembrete de 24 horas do ciclo atual não dispara para execução que tem demanda. As esperas por condição (`wait_until`) continuam, e quando vencem despertam a demanda. O arquivo antigo de retornos só se esvazia. Tirá-lo do código é remoção, com plano próprio.
 
+**Emenda de 2026-12-28, decidida pelo Chefe: o lembrete de 24 horas não some, passa a ser a pergunta da demanda.** O relógio não acorda demanda com execução em curso, e a execução parada na pessoa (`needs_input`) conta como em curso. Calar o lembrete deixaria a pessoa sem aviso até o trabalho fechar, às 72 horas. A intenção é um lembrete, não dois, e não nenhum. Por isso, na execução que tem demanda, o lembrete sai às 24 horas e conta como a próxima pergunta: `asked` sobe um, e a data seguinte segue os espaços do bot e o horário de silêncio da pessoa. Quando o máximo de perguntas já foi atingido, o lembrete não sai, e o trabalho segue o seu prazo de fechar. A execução sem demanda continua como era.
+
 ### 5. Perguntar e parar (R3 Q5, L6, I8)
 
 Quando a pessoa deve o passo, o bot pergunta no máximo três vezes, com os espaços da U4. Conta a primeira pergunta. Depois da terceira sem resposta, para de perguntar. O máximo e os espaços são ajustáveis por bot.
@@ -138,6 +140,8 @@ Um turno que o servidor começa por causa de uma demanda não tem ninguém prese
 
 - pedido de uma pessoa: vale a autoridade dela agora, dentro do dono e da configuração do bot (ADR 0012);
 - pedido de automação: vale o mandato dela (ADR 0021);
+- demanda sem pessoa e sem automação: não faz nada que dependa de autorização, em nenhum nível, nem com comando em “sempre permitir”; quem responde pelo grupo recebe um aviso na caixa de entrada, uma vez por demanda, sem o texto dela;
+- demanda que um bot abre no turno de uma automação: herda a automação, e com ela o mandato, conferido a cada ação;
 - pedido de outro bot: vale a origem dele, sem crescer.
 
 O que precisaria de aprovação não abre cartão. O servidor recusa a ação, guarda qual era, pelo resumo e sem os argumentos, e põe a demanda em “aguardando autorização”. O pedido fica à vista na conversa e no quadro, sem prazo de motor. O sim abre um turno novo, em que só aquela ação passa, uma vez. O não encerra o caminho, e o bot segue sem ela ou fecha.
@@ -188,6 +192,7 @@ Apto é o membro sem pausa e com quem pediu alcança. Sem nenhum, a demanda segu
 
 **A sessão do líder** (decisão do Chefe de 2026-12-28, por delegação; antes a spec dizia “na linha do grupo”). O que o líder responde na sala, a sala lê, e os membros só podem saber tipo, estado e dono. Por isso:
 
+- ela abre sem as ferramentas do motor; onde o motor não sabe tirá-las, o líder recebe só o tipo da demanda (decisão do usuário de 2026-12-28, ainda por implementar);
 - só quem opera o bot líder lê essa sessão, com registro; na sala, o quadro mostra tipo, estado e novo dono;
 - ali o líder só lê e atribui: o servidor recusa qualquer outra ferramenta do DmzBot, para o texto não sair por ela;
 - se o pedido nasceu na linha de um contato, de um item ou de um grupo de fora, ou se o texto repete algo que não pode sair da conversa de origem, o líder recebe só tipo, prazo e urgência;

@@ -15,6 +15,20 @@ import type { BACKUP_TREATMENT } from "./team-backup-fields.ts";
 /** A name no machine ever has (RFC 2606): a bot's list that is empty narrows nothing. */
 export const NOWHERE = "none.invalid";
 
+/** The limits someone who edits a bot sets without managing it, so the ones who manages it may hold them to. */
+export type OwnersLimit = keyof NonNullable<BotRecord["managerLimits"]>;
+/** Every one of them at its most closed. */
+const MOST_CLOSED = {
+  composio: false, connectorTools: {}, connectorScopes: { apps: {} }, mcpServers: [], toolsOff: [...TOOL_GROUPS], browser: false, helperModel: false,
+  memoryEnabled: false, memoryUpkeep: false, memoryLearnAboutMe: false, voiceNotes: false,
+} satisfies BotRecord["managerLimits"];
+export const OWNERS_LIMITS: readonly OwnersLimit[] = [...Object.keys(MOST_CLOSED) as OwnersLimit[], "capabilityProfile", "toolsOn"];
+/** Whether `value` is a floor (manager-limits.ts), each limit in it one the bot itself could have. */
+function readsFloor(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  return Object.entries(value).every(([field, limit]) => (OWNERS_LIMITS as readonly string[]).includes(field) && CLOSED_WHEN_DAMAGED[field as OwnersLimit].reads(limit));
+}
+
 interface Rule { reads(value: unknown): boolean; closed(value: unknown): unknown }
 const strings = (value: unknown) => Array.isArray(value) && value.every((one) => typeof one === "string");
 const rule = (reads: Rule["reads"], closed: unknown): Rule => ({ reads, closed: () => structuredClone(closed) });
@@ -57,6 +71,8 @@ export const CLOSED_WHEN_DAMAGED = {
   cloudBackend: rule(() => true, undefined), autoStartVps: rule(() => true, undefined), approvalGrant: rule(() => true, undefined),
   vpsAlias: dropped((value) => typeof value === "string"), localVm: rule(() => true, undefined),
   cwd: dropped((value) => typeof value === "string"), alwaysAllow: dropped(strings),
+  // It closes nothing by itself: the bot stays as it is, and only who manages it opens anything until they say what holds.
+  managerLimits: rule(readsFloor, MOST_CLOSED),
   visibility: rule((value) => value === "admins" || (value !== null && storedVisibility(value) !== "admins"), "admins"),
   access: rule((value) => parseBotAccess(value, { allows: () => true, named: "" }).ok, { everyone: "none", people: {} }),
 } as const satisfies Record<Limit | "visibility" | "access", Rule>;

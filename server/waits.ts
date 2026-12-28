@@ -59,6 +59,8 @@ export interface WaitRecord {
   followUpRetryAt?: number; followUpTries?: number;
   /** How many waits led to this one with nobody writing, each set by the run the one before started; absent is none. */
   depth?: number;
+  /** What it wakes when it ends (host/come-backs.ts); absent, its follow-up is a run of its own. */
+  demand?: string;
 }
 export interface NewWait {
   botId: string; threadId: string; label: string; condition: NewWaitCondition; followUp?: string; hours?: number; assignmentId?: string;
@@ -66,6 +68,8 @@ export interface NewWait {
   stillAllowed?: () => string | null;
   /** The run that follows up a wait asks for this one. */
   continuation?: boolean;
+  /** Keeps open what the wait is for, right before it is stored; returns the demand. */
+  hold?: (wait: Pick<WaitRecord, "label" | "followUp" | "expiresAt">) => string;
 }
 export type CreateWaitResult =
   | { state: "created"; wait: WaitRecord; note?: string }
@@ -114,6 +118,7 @@ const recordSchema = z.object({
   followUpRetryAt: z.number().optional(),
   followUpTries: z.number().optional(),
   depth: z.number().int().nonnegative().optional(),
+  demand: z.string().optional(),
 });
 const fileSchema = z.object({ version: z.literal(1), waits: z.array(z.unknown()) });
 
@@ -240,6 +245,7 @@ export class WaitManager {
       nextCheckAt: now + interval(condition.kind, 0),
       errors: 0,
     };
+    if (wait.followUp && input.hold) wait.demand = input.hold(wait);
     this.commit(() => this.waits.push(wait));
     if (wait.followUp) {
       let cardMessageId: string | undefined;

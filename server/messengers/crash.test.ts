@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { MessengerPermission } from "../../shared/messengers.ts";
-import type { MessengerChannel, MessengerLink } from "../identity/messengers.ts";
+import type { MessengerChannel } from "../identity/messengers.ts";
 import "../server-line-packs.ts";
 import { createBlocks } from "./blocks.ts";
 import { openMessengers, type MessengerDb } from "./db.ts";
@@ -17,6 +17,7 @@ import { createIntake } from "./intake.ts";
 import { createNotices } from "./notices.ts";
 import { createOutbox, type Outcome } from "./outbox.ts";
 import { createSupervisor } from "./supervisor.ts";
+import { testLink } from "./testing/link.ts";
 import { PROFILES } from "./testing/profiles.ts";
 
 const MINUTE = 60_000, CHANNEL = "c", BOT = "orders", EVE = "eve", REMINDER = "The truck is late.";
@@ -62,12 +63,12 @@ function world(can: (typeof PROFILES)[keyof typeof PROFILES]) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-crash-")), driver = createSimulated({ can }), service = driver.service(CHANNEL);
   const heard = new Map<string, string>(), said: { key: string; conversation: string; purpose: "reply" | "to-contact"; text: string }[] = [], outcomes: Outcome[] = [];
   const permissions: MessengerPermission[] = ["reply-direct", "write-contact", "media"];
-  const link: MessengerLink = { id: "l1", channel: CHANNEL, to: { bot: BOT }, permissions, strangers: true, mandate: null, mandateBy: null, idleHours: null, default: true };
+  const link = testLink({ id: "l1", channel: CHANNEL, to: { bot: BOT }, permissions });
   const channel = { id: CHANNEL, kind: driver.kind, settings: {}, on: true };
 
   const start = (death: Death | null) => {
     const opened = openMessengers(dir), { store, life, alive } = mortal(opened, death), serving = () => ({ space: "one", can }), blocks = createBlocks(store, () => "org/simulated");
-    const gate = createGate({ store, blocks, service: serving, messengers: { channel: () => channel as unknown as MessengerChannel, linkFor: () => link }, personOf: () => null, accountBefore: () => false });
+    const gate = createGate({ startWaits: () => null, store, blocks, service: serving, messengers: { channel: () => channel as unknown as MessengerChannel, linkFor: () => link }, personOf: () => null, accountBefore: () => false });
     const outbox = createOutbox({
       store, gate, service: serving, connectionOf: (id) => supervisor.connectionOf(id), signatureOf: () => null, webOf: () => null, language: () => "en", log: () => {},
       fileOf: () => async function* () { yield Buffer.from("bytes"); },
@@ -78,7 +79,11 @@ function world(can: (typeof PROFILES)[keyof typeof PROFILES]) {
     const brings = () => {
       for (const { key, conversation, purpose, text } of said) {
         if (store.db.prepare("SELECT 1 FROM outbox WHERE message = ?").get(key)) continue;
-        outbox.enqueue({ conversation, purpose, bot: BOT, text, from: { thread: "t", message: key }, ...(purpose === "reply" ? { files: [{ ref: "f", kind: "document" as const, name: `${text}.txt`, mime: "text/plain", bytes: 5 }] } : {}) });
+        // What a bot starts leaves only with its record, kept with it.
+        store.transaction(() => {
+          const out = outbox.enqueue({ conversation, purpose, bot: BOT, text, from: { thread: "t", message: key }, ...(purpose === "reply" ? { files: [{ ref: "f", kind: "document" as const, name: `${text}.txt`, mime: "text/plain", bytes: 5 }] } : {}) });
+          if (purpose === "to-contact") store.db.prepare("INSERT INTO starts (id, channel, link, way, out, fresh, at) VALUES (?, ?, 'l1', 'order', ?, 0, ?)").run(`start-${out}`, CHANNEL, out, Date.now());
+        });
       }
     };
     const intake = createIntake({
@@ -180,5 +185,5 @@ it.each(Object.entries({ free, replies }))("loses nothing and answers nothing tw
   }
   expect(wrong, wrong.join("\n")).toEqual([]);
   expect(usual.life.reachedOut.size).toBeGreaterThan(10);
-  expect([...died]).toEqual(expect.arrayContaining(["COMMIT", "inbox", "outbox", "stops"]));
+  expect([...died]).toEqual(expect.arrayContaining(["COMMIT", "inbox", "outbox", "starts", "stops"]));
 }, 600_000);

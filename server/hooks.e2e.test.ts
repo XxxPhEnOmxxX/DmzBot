@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
-import { workerPort } from "./testing/worker-port.ts";
+import { freePortBlock } from "./testing/ports.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 /** The server's owner, once it answers. */
 let owner: FixtureOwner;
@@ -34,8 +35,7 @@ interface Msg {
 const BIG = `line ${"x".repeat(80)}\n`.repeat(200); // ~17 KB: past the 6 KB preview
 
 function harness(label: string, serverEnv: Record<string, string>, instanceEnv: Record<string, string> = {}) {
-  const PORT = workerPort(18800, 10_000);
-  const BASE = `http://127.0.0.1:${PORT}`;
+  let PORT: number, BASE: string;
   let child: ChildProcess;
   let home: string;
   let stderr = "";
@@ -56,6 +56,8 @@ function harness(label: string, serverEnv: Record<string, string>, instanceEnv: 
     }
   };
   beforeAll(async () => {
+    PORT = await freePortBlock([0, 1], 18800, 10_000);
+    BASE = `http://127.0.0.1:${PORT}`;
     chmodSync(FAKE_CLAUDE, 0o755);
     home = mkdtempSync(join(tmpdir(), `dmz-hooks-${label}-`));
     mkdirSync(join(home, ".dmzbot"), { recursive: true });
@@ -81,7 +83,7 @@ function harness(label: string, serverEnv: Record<string, string>, instanceEnv: 
     if (process.env.PATH) env.PATH = process.env.PATH;
     child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], { cwd: join(SERVER_DIR, ".."), env, stdio: ["ignore", "pipe", "pipe"] });
     child.stderr!.on("data", (c) => (stderr += c));
-    const deadline = Date.now() + 20_000;
+    const deadline = Date.now() + SERVER_READY_MS;
     for (;;) {
       try {
         if ((await fetch(`${BASE}/api/health`)).ok) break;
@@ -91,7 +93,7 @@ function harness(label: string, serverEnv: Record<string, string>, instanceEnv: 
       await new Promise((r) => setTimeout(r, 150));
     }
     owner = seedOwner(join(home, ".dmzbot"), BASE);
-  }, 30_000);
+  }, 120_000);
   afterAll(async () => {
     await waitForExit(child, { signal: "SIGTERM" });
     await removeTempDir(home);

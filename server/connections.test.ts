@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+
+import { CONNECTION_IDS, connectionsOf } from "../shared/connections.ts";
+import { capabilitiesOff } from "./tool-groups.ts";
+import { hasBrowser, hasComputer, readBy, withConnections } from "./connections.ts";
+import type { BotRecord } from "./store.ts";
+import { withEverything, withOnly } from "./testing/bot-with-everything.ts";
+
+const bot = { id: "bot", name: "Bot" } as BotRecord;
+/** As it reads once connections take effect. */
+const later = readBy((one, id) => connectionsOf(one).includes(id));
+
+describe("what a bot has", () => {
+  it("has no browser once someone turned it off, connected or not", () => {
+    for (const read of [{ hasBrowser }, later]) {
+      expect(read.hasBrowser({ ...bot, browser: false })).toBe(false);
+      expect(read.hasBrowser(withOnly({ ...bot, browser: false }, "browser"))).toBe(false);
+    }
+  });
+
+  it("has what it has today until connections take effect", () => {
+    expect([hasBrowser(bot), hasComputer(bot), hasBrowser({ ...bot, browser: true })]).toEqual([true, true, true]);
+    expect(withConnections(bot)).toBe(bot);
+  });
+
+  it("then has only what someone connected, each apart", () => {
+    expect([later.hasBrowser(bot), later.hasComputer(bot)]).toEqual([false, false]);
+    expect([later.hasBrowser(withOnly(bot, "browser")), later.hasComputer(withOnly(bot, "browser"))]).toEqual([true, false]);
+    expect([later.hasBrowser(withOnly(bot, "computer")), later.hasComputer(withOnly(bot, "computer"))]).toEqual([false, true]);
+  });
+
+  it("then goes without every capability nobody connected, and keeps the ones every bot has", () => {
+    const off = capabilitiesOff(later.withConnections(bot));
+    expect(off.toSorted()).toEqual(CONNECTION_IDS.filter((id) => id !== "browser" && id !== "computer").toSorted());
+    expect(capabilitiesOff(later.withConnections(withOnly(bot, "pages")))).toEqual(off.filter((id) => id !== "pages"));
+  });
+
+  it("then still goes without what someone turned off, item by item", () => {
+    // Every connection there is, so that each limit is seen to win on its own.
+    for (const id of CONNECTION_IDS) if (id !== "browser" && id !== "computer") expect(capabilitiesOff(later.withConnections(withEverything({ ...bot, toolsOff: [id] })))).toEqual([id]);
+    expect(capabilitiesOff(later.withConnections(withEverything({ ...bot, memoryEnabled: false })))).toEqual(["memory"]);
+  });
+});

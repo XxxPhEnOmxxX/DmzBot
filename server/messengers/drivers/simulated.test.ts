@@ -39,7 +39,7 @@ const rig = (options: Parameters<typeof createSimulated>[0], learns = false) => 
     offer: (_kind, bytes) => service.offer(Buffer.alloc(bytes, 7)),
     handedOver: (ref) => service.handedOver(ref),
     arrived: () => service.sent().map(({ text }) => text ?? ""),
-    answerNext: (answer) => service.answerNext(answer === "later" ? { is: "later", afterMs: 5 } : answer === "refused" ? { is: "refused", why: "blocked" } : { is: "unknown" }),
+    answerNext: (answer) => service.answerNext(answer === "later" ? { is: "later", afterMs: 5 } : answer === "refused" ? { is: "refused", why: "blocked-by-them" } : { is: "unknown" }),
     hold: () => service.hold(),
     knows: (phone, sender) => { service.knows(phone, { id: sender, conversation: `with-${sender}` }); },
     askAgain: async (text) => service.askAgain(text) !== null,

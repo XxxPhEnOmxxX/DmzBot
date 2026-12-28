@@ -51,12 +51,12 @@ Arquivos soltos na raiz de `server/` sem grupo de prefixo pertencem a esta área
 - **Dono do bot:** quem o criou, até uma troca; recebe as perguntas do bot (`server/bot-owners.ts`, `server/ask-routing.ts`).
 - **Acesso ao bot:** ver, conversar ou editar, por pessoa (`shared/bot-access.ts`). Um bot novo é só do dono e de quem tem `bots.manage`.
 - **DmzBot próprio:** cada pessoa tem o seu, criado na primeira requisição autenticada e nunca liberado a outra (`server/host/own-dmzbot.ts`).
-- **Versão das capacidades:** a lista de capacidades desligadas com que uma conversa nasceu, por conversa e bot, gravada no primeiro turno (`server/host/conversation-capabilities.ts`). O que é capacidade e perfil é de [Provedores e ferramentas](../provedores-e-ferramentas/context.md).
+- **Versão das capacidades:** a lista do perfil com que uma conversa nasceu e o que faltou ao último turno dela, por conversa e bot (`server/host/conversation-capabilities.ts`). O que é capacidade e perfil é de [Provedores e ferramentas](../provedores-e-ferramentas/context.md).
 - **Rotina:** tarefa recorrente de um bot que roda como turno (`server/routines.ts`). **Rajada (burst):** vários filhos de um turno viram um resultado só (`server/burst/`).
 
 Invariantes:
 
-- Recorte não é revogação. Ligar ou desligar capacidade ou perfil vale em conversa nova; a aberta só adota a lista atual quando a sessão do motor recomeça ou após 1 hora sem pedido. Tirar permissão (`toolScope`, `mcpServers`, `xResearch`, navegador) vale no turno seguinte, também na conversa aberta. Perder `conversation-capabilities.json` só faz cada conversa adotar a lista atual ([spec](../provedores-e-ferramentas/specs/2026-12-22-catalogo-de-capacidades.md)).
+- Recorte não é revogação. Ligar ou desligar capacidade no bot vale no turno seguinte de cada conversa, que relê a conversa uma vez pelo preço cheio; nada é pedido ao motor antes disso. Ajustar ou trocar o perfil vale em conversa nova; a aberta só adota a lista atual do perfil quando a sessão do motor recomeça ou após 1 hora sem pedido. Tirar permissão (`toolScope`, `mcpServers`, `xResearch`, navegador) vale no turno seguinte, também na conversa aberta. Perder `conversation-capabilities.json` só faz cada conversa adotar a lista atual ([spec](../provedores-e-ferramentas/specs/2026-12-22-catalogo-de-capacidades.md)).
 - `server/admission.ts` é puro: sem IO, sem leitura de store e sem chamada a driver.
 - `server/runtime/store.ts` recusa linha de outro build em vez de ler pela metade. `server/message-db.ts` não valida na leitura: confia no JSON que ele mesmo gravou.
 - O que a versão N grava, a versão N-1 lê (`server/data-format.ts`; [CONTRIBUTING.md](../../../CONTRIBUTING.md), seção Changing how data is stored).
@@ -102,7 +102,7 @@ Invariantes:
 
 Possuídos, em `~/.dmzbot` ou `DMZ_DATA_DIR` (`server/data-dir.ts`):
 
-- `messages.db` (SQLite): threads, mensagens, estado de thread, notificações, recibos de comando (guardados por 30 dias), lápides e arquivos de memória (`server/message-db.ts` e `server/message-db-*`).
+- `messages.db` (SQLite): threads, mensagens, estado de thread, notificações, recibos de comando (guardados por 30 dias), lápides e arquivos de memória (`server/message-db.ts` e `server/message-db-*`). O que é apagado sai do arquivo e do `-wal`: o texto da mensagem, na hora; as palavras dela no índice de busca, segundos depois, quando `server/message-db-forget.ts` refaz o índice em passos curtos; se o servidor estiver desligado nesse intervalo, elas saem quando ele subir. O tempo cresce com o total de mensagens guardadas, não com o tamanho da conversa apagada; as medidas estão no registro 2026-12-28-05. A versão antiga de um texto trocado segue a mesma regra. Trocas seguidas esperam mais, porque sozinhas não podem ocupar mais de um décimo do tempo do servidor.
 - `work-lines.db` (SQLite, modo 0600): linhas, sessões, estado curto, pausas e assunções, e os acontecimentos, que duram mais que a linha (`server/work-lines/db.ts`). Ilegível ou de versão mais nova, não é recriado: as conversas de canal não abrem turno, e o que chega espera o arquivo ser reparado.
 - `conversation-capabilities.json`: ids de capacidade e hora do último pedido, só das conversas do dia.
 - `bots.json` e `groups.json` (`server/registry-store.ts`); `routines.json` (`server/routines.ts`).

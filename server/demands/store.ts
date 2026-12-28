@@ -31,6 +31,7 @@ const demandSchema = z.object({
   }),
   rootLine: z.object({ origin: z.enum(["person", "room", "item", "contact", "group"]), id: z.string().min(1).nullable() }).nullable().optional(),
   run: z.object({ id: z.string().min(1), thread: z.string().min(1).optional(), unconfirmed: z.literal(true).optional() }).optional(),
+  automation: z.string().min(1).optional(),
   raised: z.object({ bot: z.string().min(1), cause: z.enum([...DEMAND_REASONS, "authorization"]), count: z.number().int().positive(), by: z.string().min(1).optional() }).optional(),
   owes: z.enum(DEMAND_OWERS),
   person: z.string().min(1).nullable(),
@@ -322,6 +323,7 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
       JOIN assignment_events e ON e.assignment_id = a.id AND e.kind = 'started'
       WHERE a.assignee_thread_id IN (SELECT r.thread_id FROM demand_runs r JOIN demands d ON d.id = r.demand_id
         WHERE d.owner = ? AND (d.closed_at IS NULL OR d.closed_at >= ?)) ORDER BY e.at, e.id`),
+    keepsLeft: db.prepare("INSERT OR IGNORE INTO demand_heard SELECT DISTINCT demand_id, '' FROM demand_runs WHERE thread_id = ?"),
     leaveHeard: db.prepare("UPDATE OR REPLACE demand_heard SET thread_id = '' WHERE thread_id = ?"),
     addHeard: db.prepare("INSERT OR IGNORE INTO demand_heard (demand_id, thread_id) VALUES (?, ?)"),
     heardIn: db.prepare("SELECT thread_id FROM demand_heard WHERE demand_id = ? ORDER BY thread_id"),
@@ -391,7 +393,7 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
         const current = existing(id);
         if (current.version !== version) throw new DemandConflictError(id, version, current.version);
         const status = patch.status ?? current.status;
-        const demand = valid({ ...current, ...patch, rootLine: current.rootLine, version: version + 1, updatedAt: event.at,
+        const demand = valid({ ...current, ...patch, rootLine: current.rootLine, automation: current.automation, version: version + 1, updatedAt: event.at,
           closedAt: isClosed(status) ? current.closedAt ?? event.at : null });
         statements.update.run(...columns(demand));
         writeEvent(demand, event);
@@ -499,6 +501,8 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
           statements.dropUndo.run(demand.id);
         }
         statements.undoNaming.run(thread);
+        // Security: that it ran in one that is gone stays known, for what was read there no longer is.
+        statements.keepsLeft.run(thread);
         statements.leaveThread.run(thread);
         statements.leaveHeard.run(thread);
         return removed;

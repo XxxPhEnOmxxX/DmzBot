@@ -347,6 +347,20 @@ describe("what a turn says of its own demand", () => {
     expect(fx.runDemand(who, { do: "same", id: fx.add("ana").id })).toEqual({ ok: false, refused: "not-yours" });
   });
 
+  it("opens as theirs what they said they would do, by their own words alone, and tells them once it is kept", () => {
+    const fx = turnOfAna(), said = "até sexta eu mando a planilha", open = (quote?: string, who = fx.who) => fx.runDemand(who, { do: "create", title: "Send the sheet", owes: "person", dueAt: 9_000, ...(quote === undefined ? {} : { quote }) });
+    fx.wrote.push(["t-ana", ANA, "Oi! Até sexta eu mando a planilha."], ["t-ana", ANA, "Se der, eu mando a foto."], ["t-ana", BOB, "Eu mando a lista"]);
+    for (const words of [undefined, "", "eu mando a foto", "Eu mando a lista", "Até sábado eu mando"]) expect([words, open(words)]).toEqual([words, { ok: false, refused: "not-yours" }]);
+    expect(fx.noted).toEqual([]);
+    const made = ok(open(said));
+    expect(made).toMatchObject({ status: "waiting", owes: "person", person: ANA, quote: said, requester: { kind: "person", ref: ANA }, dueAt: 9_000, nextCheckAt: 9_000 });
+    expect(kinds(fx, made.id)).toEqual([["opened", { kind: "bot", ref: "kiwi" }]]);
+    expect(fx.noted).toEqual([["t-ana", made.id]]);
+    ok(fx.runDemand({ person: ANA }, { do: "create", bot: "kiwi", title: "Mine", owes: "person" }));
+    ok(fx.runDemand(fx.who, { do: "create", title: "Call back" }));
+    expect(fx.noted, "what they or the bot made for itself needs no telling").toHaveLength(1);
+  });
+
   it("ends the person's step only by words that person wrote, copied exactly", () => {
     const fx = turnOfAna(), mine = fx.add("ana", { status: "waiting", owes: "person" });
     fx.wrote.push(["t-ana", ANA, "Pronto,  já mandei a planilha."]);
@@ -379,4 +393,14 @@ it("counts as read outside when the conversation its words were written in is go
   fx.registry.openSession(fx.lines.ana, "t-ana");
   const owed = fx.prompt.demandBoard({ person: ANA, thread: "t-ana", self: "kiwi" }).text;
   expect([owed.includes(made.id), owed.includes("From the file"), owed.includes("Call Bob")]).toEqual([true, false, true]);
+});
+
+it("counts as read outside when a conversation it was worked in was started fresh or deleted since it began", () => {
+  const fx = boardWorld(), [stays, fresh, gone] = ["Order shirts", "Call Bob", "Book a room"].map((title) => fx.add("ana", { title }));
+  fx.life.demands.addRun(stays!.id, "r-1", "t-1"); fx.life.demands.addRun(fresh!.id, "r-2", "t-2");
+  fx.life.demands.addRun(gone!.id, "r-3", "t-3"); fx.life.demands.addRun(gone!.id, "r-4", "t-4");
+  fx.lost.add("t-2");
+  fx.life.demands.forgetThread("t-3");
+  expect([stays, fresh, gone].map((one) => fx.life.wordsLost(one!.id))).toEqual([false, true, true]);
+  expect(fx.life.demands.threadsOf(gone!.id), "it goes on where it also ran").toEqual(["t-4"]);
 });

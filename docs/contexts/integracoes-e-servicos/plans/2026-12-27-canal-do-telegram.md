@@ -114,6 +114,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 - **Emenda de ordem (Chefe, 2026-12-28).** O P8 esperava o modal da 87, e o modal (T20 da 87) esperava a 94. O que se constrói não muda; a ordem passa a ser P8a, P8b, T20 da 87, P9 e P10:
   - **P8a, já:** conectar, convidar, convite vencido, bloquear, apagar contato e a regra do canal pessoal, pelas rotas do servidor, em `server/messenger-telegram-routes.e2e.test.ts` (novo). O Telegram continua fora do registro.
   - **P8b, com o P11 da 84 na `main`:** a transferência no ponta a ponta e a linha do registro pronta, mas sem valer em produção enquanto o disco do servidor não for conferido (U3). Como o T20 e os testes enxergam o Telegram até lá é proposta do P8b ao Chefe; chave de configuração nova só com o sim dele.
+  - **P8b, como ficou (2026-12-28):** transferência em `server/messenger-telegram-routes.e2e.test.ts`. A linha pronta é `createTelegram({ fetch: safeFetch })`, montada por `registry.test.ts`, que falha se ela entrar no registro antes da U3. Sem chave nova: o T20 e os testes veem o Telegram por `telegram-hooks.mjs`.
   - **Tela:** a conferência do modal no Chrome, contra o Telegram falso e com captura, passa ao T20 da 87, que depende só do P8b.
 - **Antes do P8b:** conferir na `main` o P11 da 84. Faltando, parar e avisar o Chefe.
 - **Arquivos:** `server/messengers/registry.ts`; `src/locales/*`; novo `server/messenger-telegram.e2e.test.ts`.

@@ -257,7 +257,8 @@ describe("a bot's configuration beside its routes", () => {
     expect(await flip("github", true, ["ca_9"])).toMatchObject({ apps: { github: "read" }, accounts: { gmail: ["ca_1"], github: ["ca_9"] } });
     // What was before is the server's to say, not the request's.
     await set({ connectorScopes: { apps: {}, off: { discord: { level: "write" }, gmail: { level: "write" } } } });
-    expect(await flip("discord", true)).toMatchObject({ apps: { discord: "read" } });
+    expect((await send(root, "PATCH", `/api/bots/${bot.id}`, appSwitchPatch(await sent(), connected, "discord", true))).body, "nor does it stand for the accounts").toMatchObject({ errorKey: "serverError.bot.pickAccounts" });
+    expect(await flip("discord", true, ["ca_7"])).toMatchObject({ apps: { discord: "read" }, accounts: { discord: ["ca_7"] } });
     expect(await flip("gmail", true)).toMatchObject({ apps: { gmail: "read" }, accounts: { gmail: ["ca_1"] } });
     // A bot nobody limited had everything.
     await set({ connectorScopes: null });
@@ -293,6 +294,20 @@ describe("a bot's configuration beside its routes", () => {
     }
     expect(drawn).toEqual([...PROFILES]);
     expect(told.toSorted()).toEqual([...managing].toSorted());
+  }, 60_000);
+
+  it("refuses the bot's owner who does not manage it a way to send without asking, and lets who manages it", async () => {
+    await hold([]);
+    const answers = {} as Record<string, number>, kept = async (profile: Profile) => (await ok(who[profile], "GET", "/api/bots")).bots.find((one: { id: string }) => one.id === known[profile].bot).outbound;
+    await ok(root, "PATCH", `/api/bots/${known.owner.bot}`, { outbound: { policy: "ask" } });
+    for (const profile of ["owner", "personal-owner", "editor", "responsible", "manager"] as const) {
+      const before = await kept(profile);
+      answers[profile] = (await send(who[profile], "PATCH", `/api/bots/${known[profile].bot}`, { outbound: { policy: "allow" } })).status;
+      expect(await kept(profile), profile).toEqual(answers[profile] === 403 ? before : { policy: "allow" });
+    }
+    // Who only sees the bot is told which it is.
+    expect(await kept("viewer")).toEqual({ policy: "allow" });
+    expect(answers).toEqual({ owner: 403, "personal-owner": 403, editor: 403, responsible: 200, manager: 200 });
   }, 60_000);
 
   it("tells an automation's words to its author alone, and to who manages the bot only that it is there", () => {

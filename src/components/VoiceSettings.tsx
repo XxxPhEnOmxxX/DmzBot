@@ -41,10 +41,16 @@ export function VoiceSettings({
   bot,
   onPatch,
   workspaceConfigurationLocked = false,
+  voiceNotes = true,
+  titled = true,
 }: {
   bot: Bot;
   onPatch: (patch: Partial<Pick<Bot, "voice" | "speakReplies" | "voiceNotes" | "voiceNoteEveryReply">> & { voicePlaybackRate?: number | null }) => void;
   workspaceConfigurationLocked?: boolean;
+  /** False for who the server takes no change of its voice notes from. */
+  voiceNotes?: boolean;
+  /** False in a window that already has the title. */
+  titled?: boolean;
 }) {
   const tts = useStoreSelector((state) => state.config?.tts);
   const dispatch = useStoreDispatch();
@@ -293,7 +299,7 @@ export function VoiceSettings({
 
   return (
     <div className="rounded-xl bg-card p-4">
-      <div className="text-[15px] font-medium text-ink">{t("voice.title")}</div>
+      {titled && <div className="text-[15px] font-medium text-ink">{t("voice.title")}</div>}
       <div className="mt-0.5 text-[13px] text-ink-secondary">
         {localMacClient
           ? t("voice.macChoice")
@@ -601,7 +607,7 @@ export function VoiceSettings({
         />
       </div>
 
-      <div className="mt-4 flex items-center justify-between gap-4">
+      {voiceNotes && <div className="mt-4 flex items-center justify-between gap-4">
         <div>
           <div className="text-[13px] font-medium text-ink">{t("voice.notes")}</div>
           <div className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">
@@ -613,7 +619,7 @@ export function VoiceSettings({
           aria-label={t("voice.notes")}
           onClick={() => onPatch({ voiceNotes: bot.voiceNotes === false })}
         />
-      </div>
+      </div>}
 
       {(advanced || bot.voicePlaybackRate !== undefined) && <div data-bot-voice-playback-rate className="mt-4 flex items-center justify-between gap-4">
         <div className="min-w-0">
@@ -627,7 +633,7 @@ export function VoiceSettings({
         </Select>
       </div>}
 
-      <div data-voice-every-reply className="mt-4 flex items-center justify-between gap-4">
+      {voiceNotes && <div data-voice-every-reply className="mt-4 flex items-center justify-between gap-4">
         <div>
           <div className="text-[13px] font-medium text-ink">{t("voice.everyReply")}</div>
           <div className="mt-0.5 text-[12px] leading-relaxed text-ink-secondary">
@@ -640,7 +646,7 @@ export function VoiceSettings({
           </div>
         </div>
         <Switch checked={everyReply} aria-label={t("voice.everyReply")} onClick={() => onPatch({ voiceNoteEveryReply: !everyReply })} />
-      </div>
+      </div>}
 
       {error && <div role="alert" className="mt-2 text-[12px] text-danger">{error}</div>}
     </div>

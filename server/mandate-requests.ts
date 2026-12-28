@@ -119,10 +119,11 @@ export function createMandateRequests(deps: MandateRequestsDeps) {
       }
       let message: string | null | { pendingId: string; action: ActionAsk };
       try {
-        const generation = deps.generationOf(event.threadId) ?? "";
-        const unattended = deps.mandates.unattended({ botId: asker.id, threadId: event.threadId, generation });
-        // For a person's demand the bot's level and what they saved come first (inPlaceOfCard).
-        if (!unattended || unattended.woken) return false;
+        const turn = { botId: asker.id, threadId: event.threadId, generation: deps.generationOf(event.threadId) ?? "" };
+        const unattended = deps.mandates.unattended(turn);
+        // For a person's demand the bot's level and what they saved come first (inPlaceOfCard). Security: with nobody
+        // behind it, or somebody who may no longer, neither of the two frees anything.
+        if (!unattended || (unattended.woken && deps.mandates.nativeFree(turn) === null)) return false;
         message = refusal(event, asker);
       } catch {
         message = UNSURE;

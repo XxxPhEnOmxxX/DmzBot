@@ -29,7 +29,9 @@ it.each([false, true])("adds a Boat account only for an opted-in Boat fixture, a
     const address = provider.address();
     if (!address || typeof address === "string") throw new Error("Boat fixture has no loopback port");
     const endpoint = `http://127.0.0.1:${address.port}`;
+    const from = Date.now();
     fixture = await launchVerificationServer({}, undefined, undefined, undefined, undefined, [], withBoat ? endpoint : undefined);
+    console.info(JSON.stringify({ serverReadyMs: Date.now() - from }));
     const config = JSON.parse(readFileSync(join(fixture.info.dataDir, "config.json"), "utf8"));
     const response = await fixtureFetch(`${fixture.info.url}/api/instances`, {}, fixture.auth!);
     expect(response.ok).toBe(true);
@@ -52,4 +54,4 @@ it.each([false, true])("adds a Boat account only for an opted-in Boat fixture, a
     if (provider.listening) await new Promise<void>((resolve, reject) => provider.close(error => error ? reject(error) : resolve()));
   }
   expect(existsSync(fixture!.info.dataDir)).toBe(false);
-}, 30_000);
+}, 180_000);

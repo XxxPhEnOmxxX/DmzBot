@@ -5,13 +5,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { MessengerChannel, MessengerLink } from "../identity/messengers.ts";
+import type { MessengerChannel } from "../identity/messengers.ts";
 import { createBlocks } from "./blocks.ts";
 import { openMessengers } from "./db.ts";
 import type { MessengerConnection, Outgoing, Sent } from "./driver.ts";
 import { createGate } from "./gate.ts";
 import { createNotices } from "./notices.ts";
 import { createOutbox, type Outcome, type OutItem } from "./outbox.ts";
+import { testLink } from "./testing/link.ts";
 import { PROFILES } from "./testing/profiles.ts";
 import { createWho } from "./who.ts";
 import "../server-line-packs.ts";
@@ -27,13 +28,13 @@ function fixture(person: string | null) {
   const conversation = createWho({ store, spaceOf: () => "one", personOf: () => null })
     .conversationOf("c", { is: "delete", of: "x", id: "n", at: 1, conversation: { id: "v-lia", kind: "direct" }, from: { id: "lia" } });
   store.db.prepare("UPDATE conversations SET owner = 'orders' WHERE id = ?").run(conversation);
-  const link = { id: "l", channel: "c", to: { bot: "orders" }, permissions: ["reply-direct", "start-user", "write-contact", "media"], strangers: true, mandate: null, mandateBy: null, default: true } as MessengerLink;
+  const link = testLink({ permissions: ["reply-direct", "start-user", "write-contact", "media"] });
   const sent: Outgoing[] = [], answers: (Sent | Promise<Sent>)[] = [], outcomes: Outcome[] = [];
   const now = { voice: null as (() => Promise<{ bytes: Buffer; mime: string } | null>) | null };
   const connection = { send: async (message: Outgoing) => { sent.push(message); return answers.shift() ?? { is: "sent", id: `s${++ids}` }; } } as unknown as MessengerConnection;
   const make = () => {
     const service = () => ({ space: "one", can });
-    const gate = createGate({ store, blocks: createBlocks(store, () => "org/one"), service, personOf: () => person, accountBefore: () => false, messengers: { channel: () => ({ id: "c", on: true } as MessengerChannel), linkFor: () => link } });
+    const gate = createGate({ startWaits: () => null, store, blocks: createBlocks(store, () => "org/one"), service, personOf: () => person, accountBefore: () => false, messengers: { channel: () => ({ id: "c", on: true } as MessengerChannel), linkFor: () => link } });
     const outbox = createOutbox({
       store, gate, service, connectionOf: () => up ? connection : null, signatureOf: () => null, webOf: () => null, language: () => "en", log: () => {},
       voiceOf: async () => now.voice ? now.voice() : null, fileOf: () => async function* () { yield Buffer.from("bytes"); },
@@ -58,7 +59,11 @@ function fixture(person: string | null) {
       await this.writes("stop");
       store.db.prepare("INSERT INTO stops (scope, ref, at) VALUES ('org/one', ?, ?)").run(store.refOf("one", "lia"), Date.now());
     },
-    says: (text: string, more: Partial<OutItem> = {}) => made.outbox.enqueue({ conversation, purpose: "reply", bot: "orders", ...(person === null ? {} : { person }), text, ...more }),
+    says(text: string, more: Partial<OutItem> = {}) {
+      const out = made.outbox.enqueue({ conversation, purpose: "reply", bot: "orders", ...(person === null ? {} : { person }), text, ...more });
+      if (more.purpose === "notify-user" || more.purpose === "to-contact") store.db.prepare("INSERT INTO starts (id, channel, link, way, out, fresh, at) VALUES (?, 'c', 'l', 'order', ?, 0, 1)").run(`start-${out}`, out);
+      return out;
+    },
     texts: () => sent.map(({ text }) => text), whys: () => outcomes.map((one) => one.why ?? one.state),
     line(is: boolean) { up = is; made.outbox.changed("c"); },
     async restart() { const closing = made.outbox.close(); await settle(); await closing; store.close(); store = openMessengers(dir); made = make(); made.outbox.resume(); },
@@ -80,7 +85,7 @@ describe.each([["a user", "lia"], ["a contact", null]])("after %s asks for no mo
       box.line(true);
       await goesOn(box);
       expect(box.texts()).toEqual([]);
-      expect(box.whys()).toEqual(["blocked"]);
+      expect(box.whys()).toEqual(["asked"]);
     });
 
     it.each([["its turn", { is: "later", afterMs: 10 * MINUTE, paced: true }], ["another try", { is: "later", afterMs: 10 * MINUTE }]] as const)("of what waited for %s", async (_what, wait) => {
@@ -91,7 +96,7 @@ describe.each([["a user", "lia"], ["a contact", null]])("after %s asks for no mo
       await box.stops();
       await goesOn(box);
       expect(box.texts()).toEqual(["late"]);
-      expect(box.whys()).toEqual(["blocked"]);
+      expect(box.whys()).toEqual(["asked"]);
     });
 
     it("of the parts that had not gone", async () => {
@@ -105,7 +110,7 @@ describe.each([["a user", "lia"], ["a contact", null]])("after %s asks for no mo
       await box.settle();
       await goesOn(box);
       expect(box.sent).toHaveLength(1);
-      expect(box.whys()).toEqual(["blocked"]);
+      expect(box.whys()).toEqual(["asked"]);
     });
 
     it("of a recording that was being converted", async () => {
@@ -119,7 +124,7 @@ describe.each([["a user", "lia"], ["a contact", null]])("after %s asks for no mo
       await box.settle();
       await goesOn(box);
       expect(box.sent).toEqual([]);
-      expect(box.whys()).toEqual(["blocked"]);
+      expect(box.whys()).toEqual(["asked"]);
     });
 
     it("of what nobody wrote for, nor of what was kept before that was told apart", async () => {
@@ -133,7 +138,7 @@ describe.each([["a user", "lia"], ["a contact", null]])("after %s asks for no mo
       box.line(true);
       await box.settle();
       expect(box.texts()).toEqual([]);
-      expect(box.whys()).toEqual(["blocked", "blocked"]);
+      expect(box.whys()).toEqual(["asked", "asked"]);
     });
   });
 
@@ -146,7 +151,7 @@ describe.each([["a user", "lia"], ["a contact", null]])("after %s asks for no mo
     box.line(true);
     await box.settle();
     expect(box.texts()).toEqual(["here you are"]);
-    expect(box.whys()).toEqual(["blocked", "sent"]);
+    expect(box.whys()).toEqual(["asked", "sent"]);
   });
 
   it("the server says that it heard, and nothing of the work asked for before", async () => {
@@ -157,7 +162,7 @@ describe.each([["a user", "lia"], ["a contact", null]])("after %s asks for no mo
     box.notices.say(box.conversation, "unsupported");
     await box.settle();
     expect(box.sent).toHaveLength(1);
-    expect(box.whys()).toEqual(["blocked", "blocked", "sent"]);
+    expect(box.whys()).toEqual(["asked", "asked", "sent"]);
   });
 
   it("what is said of the work asked for before does not leave because they wrote again", async () => {

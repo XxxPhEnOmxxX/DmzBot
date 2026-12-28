@@ -1,11 +1,13 @@
 // Whether a message may leave, asked each time one is about to (spec, section 9). Security invariant: what was allowed
 // when it was written counts for nothing here, and in doubt it stays.
-import type { MessengerPermission } from "../../shared/messengers.ts";
+import type { MessengerPermission, StartWay } from "../../shared/messengers.ts";
 import type { MessengerChannel, MessengerLink, Messengers } from "../identity/messengers.ts";
 import { permissionGaps } from "./abilities.ts";
 import type { Blocks } from "./blocks.ts";
 import type { MessengerDb } from "./db.ts";
 import type { MessengerAbilities } from "./driver.ts";
+import { ruleOf } from "./start-rule.ts";
+import type { StartLimits, StartWait } from "./starts.ts";
 
 /** Why something is said: an answer, a question of a bot's, a word of the server's own, or what a bot starts. */
 export type Purpose = "reply" | "question" | "notice" | "notify-user" | "to-contact" | "to-group";
@@ -14,11 +16,16 @@ export const answers = (purpose: Purpose): boolean => purpose === "reply" || pur
 
 export interface Leaving { conversation: string; purpose: Purpose; /** None: the server speaks. */ bot?: string; /** Whom it was written for; none: a contact, or a group. */ person?: string;
   /** When what it answers was received here (`received_at`); null or none: nobody there wrote for it to exist. */ answering?: number | null;
+  /** Of what a bot starts, how it came to. */
+  way?: StartWay;
+  /** Its row of the outbox, while a bot starts with it and none of it began to leave: only then do the limits hold it. */
+  start?: string;
   /** When it was written. */
   written?: number;
 }
-export type Kept = "channel-off" | "no-link" | "no-permission" | "blocked" | "not-owner" | "not-linked" | "other-account";
-export type Leave = { ok: true; channel: string; link: MessengerLink | null; media: boolean } | { ok: false; why: Kept };
+/** `blocked`: by an admin; `asked`: they asked for no more. */
+export type Kept = "channel-off" | "no-link" | "no-permission" | "blocked" | "asked" | "not-owner" | "not-linked" | "other-account";
+export type Leave = { ok: true; channel: string; link: MessengerLink | null; media: boolean } | { ok: false; why: Kept } | { ok: false; why: StartWait; /** When to ask again; null: it never may. */ at: number | null };
 
 export interface GateDeps {
   store: Pick<MessengerDb, "db">;
@@ -29,6 +36,7 @@ export interface GateDeps {
   personOf(channel: string, space: string, ref: string): string | null;
   /** Whether that was in the time of the account the channel had before (accounts.ts). */
   accountBefore(channel: string, at: number): boolean;
+  startWaits: StartLimits["waits"];
 }
 
 const PERMISSION: Record<Exclude<Purpose, "to-group">, MessengerPermission> = {
@@ -40,7 +48,7 @@ const PERMISSION: Record<Exclude<Purpose, "to-group">, MessengerPermission> = {
 const answersAfter = (stopped: number, { purpose, bot, answering }: Leaving): boolean =>
   answers(purpose) && typeof answering === "number" && (answering > stopped || (answering === stopped && bot === undefined));
 
-export function createGate({ store: { db }, blocks, messengers, service, personOf, accountBefore }: GateDeps) {
+export function createGate({ store: { db }, blocks, messengers, service, personOf, accountBefore, startWaits }: GateDeps) {
   const no = (why: Kept): Leave => ({ ok: false, why });
   const placeOf = (conversation: string) => db.prepare("SELECT v.channel, v.kind, v.owner, v.pending, v.contact, k.ref FROM conversations v LEFT JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
 
@@ -77,6 +85,8 @@ export function createGate({ store: { db }, blocks, messengers, service, personO
         if (!link) return no("no-link");
         const permission = direct && purpose !== "to-group" ? PERMISSION[purpose] : "groups";
         if (!link.permissions.includes(permission) || permissionGaps(can)[permission] || place.pending === 1) return no("no-permission");
+        // What started with nobody knows whom behind does not leave.
+        if (direct && !answers(purpose) && !(leaving.way && ruleOf(link).ways.includes(leaving.way))) return no("no-permission");
         if (direct && answers(purpose) && person === undefined && !link.strangers) return no("no-permission");
       } else if (purpose !== "notice") return no("no-link");
       // The phone may have changed hands since this was written.
@@ -84,9 +94,12 @@ export function createGate({ store: { db }, blocks, messengers, service, personO
 
       if (ref !== null) {
         const { asked, admin } = blocks.standing(channel.id, String(place.contact));
-        if (admin || (asked !== null && !answersAfter(asked, leaving))) return no("blocked");
+        if (admin) return no("blocked");
+        if (asked !== null && !answersAfter(asked, leaving)) return no("asked");
       }
       if (direct && bot !== undefined && place.owner !== bot && !(place.owner === null && !answers(purpose))) return no("not-owner");
+      const waits = leaving.start !== undefined && link ? startWaits(leaving.start, link) : null;
+      if (waits) return { ok: false, ...waits };
       return { ok: true, channel: channel.id, link, media: link?.permissions.includes("media") ?? false };
     },
   };

@@ -20,9 +20,10 @@ export type BotNetwork =
   | { restricted: true }
   | { failed: true; reload: () => Promise<void> };
 
-/** What the bot's settings show about its destinations; null where there is nothing for this person. */
-export function useBotNetwork(botId: string): BotNetwork | null {
-  const server = useIdentity().status === "server";
+/** What the bot's settings show about its destinations; null where there is nothing for this person. `asks`: false for
+ * someone the server is known to refuse. */
+export function useBotNetwork(botId: string, asks = true): BotNetwork | null {
+  const server = useIdentity().status === "server" && asks;
   const [state, setState] = useState<{ botId: string; answer: Answer | "failed" | null }>({ botId, answer: null });
   const reload = useCallback(async () => {
     const result = await identityGet<Answer>(`/api/bots/${botId}/network`);

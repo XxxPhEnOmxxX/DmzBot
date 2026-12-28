@@ -2,7 +2,7 @@
 // says leaves here as it came; what is answered or thrown has a method and a code, never an address or Telegram's words.
 import { randomUUID } from "node:crypto";
 
-import type { SafeFetch } from "../../safe-fetch.ts";
+import { FIXED_BLOCK_CODE, type SafeFetch } from "../../safe-fetch.ts";
 import type { MediaSink, OutMedia } from "../driver.ts";
 
 const HOST = "https://api.telegram.org";
@@ -46,7 +46,7 @@ type Failure = { code?: unknown; syscall?: unknown; errors?: unknown; cause?: un
  * took the connection. What is not known to be so is in doubt. */
 function neverLeft(error: unknown): boolean {
   for (let one = error as Failure, depth = 0; one && depth < 5; one = one.cause as Failure, depth += 1) {
-    if (one.code === "ENOTFOUND" || one.code === "EAI_AGAIN" || one.code === "DMZ_FIXED_BLOCK" || one.syscall === "connect" || one.syscall === "getaddrinfo") return true;
+    if (one.code === "ENOTFOUND" || one.code === "EAI_AGAIN" || one.code === FIXED_BLOCK_CODE || one.syscall === "connect" || one.syscall === "getaddrinfo") return true;
     if (Array.isArray(one.errors) && one.errors.length) return one.errors.every(neverLeft);
   }
   return false;

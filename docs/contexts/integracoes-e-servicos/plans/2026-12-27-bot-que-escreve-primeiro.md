@@ -34,7 +34,7 @@ A prova real, no P16, usa o bot de teste da 94 (U2 de lá) e o número descartá
 - Fora de `drivers/`, `testing/` e do registro de conexões, nada cita um serviço (`core.guard.test.ts`).
 - Nenhuma operação deste plano aceita `via` de bot, e nenhuma ferramenta lê ou muda a regra (N3).
 - `server/index.ts` só ganha linhas de ligação, no P6 e no P7. Arquivo novo tem até 1.000 linhas. Código e comentários em inglês; textos em `en.json` e `pt-br.json`.
-- Valores: 2 mensagens sem resposta por assunto, com 1 dia entre elas; 4 em 30 dias por contato; depois, 1 por semana com novo sim; 5 textos iguais em 24 h; contato das 8h às 20h; assunto fecha 7 dias depois; 20 respostas por dia no assunto; linha de saída de novo depois de 30 dias; operador responde até 24 h; retorno de 1.200 bytes; recado: 3 mensagens, 1.000 caracteres e uma nota de voz de 2 min por desconhecido, 20 desconhecidos por dia, 1 aviso por hora, 30 dias (U5).
+- Valores: 2 mensagens sem resposta por assunto, com 1 dia entre elas; 4 em 30 dias por contato; depois, 1 por semana com novo sim; 5 textos iguais em 24 h; contato das 8h às 20h; assunto fecha 7 dias depois; 20 respostas por dia no assunto; linha de saída de novo depois de 30 dias; operador responde até 24 h a quem pediu para parar e depois escreveu; retorno de 1.200 bytes; recado: 3 mensagens, 1.000 caracteres e uma nota de voz de 2 min por desconhecido, 20 desconhecidos por dia, 1 aviso por hora, 30 dias (U5).
 
 Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `tc` e `vaga pnpm lint`. Cada passo termina com os testes dele e os de quem importa os arquivos tocados verdes, e `tc` limpo. **Cada entrega:** junta a `origin/main` e roda, na ponta, `scripts/ci-scope.test.ts` e as catracas.
 
@@ -159,12 +159,14 @@ Usa a tabela `blocks`, que já existe, com a marca posta direto no banco: não e
 - **Arquivos:** novos `server/messengers/{starts,same-text}.ts` e testes; `server/messengers/{gate,notices}.ts`, `shared/identity/audit-events.ts`, `src/locales/*`.
 - **Produz:** `start(request): { ok: true; id } | { ok: false; why }`, que grava a auditoria, depois o registro e a linha da fila; `mayStart(contact, now): { go: true } | { go: false; at?: number; why }`; `sameTextOf(text, name, language): string`.
 - **Teste vermelho, com relógio falso:** terceira do assunto, quinta em 30 dias, menos de um dia, exceção semanal com sim; resposta zera; os três caminhos somam; 19h59, 20h e fuso do servidor; limite do dia da ligação; reiniciar não zera nada; texto igual com espaço, acento, emoji, saudação, nome, hora e valor trocados, em português e inglês; palavra trocada não é igual; o sexto para, avisa uma vez e segura a fila; resposta sai; contato que já escreveu não conta; marca vence em 24 horas; nenhum texto no banco nem na auditoria, lidos em bruto; auditoria que falha: nada sai; queda entre auditoria, registro e fila: nunca um envio sem auditoria, nunca dois envios.
+- **Do P4:** conferir `permits` com a origem do turno ao pedir e gravar o caminho em `starts.way`, na mesma transação da linha da fila: sem ele, nada sai. `perDay` conta pessoas de fora, não avisos a usuários.
 - **Do P3:** `start` recusa automação e o próprio bot enquanto `heldAfterRestore()`, e o administrador libera na web, por `release`. A tela e o portão entram juntos, antes de existir qualquer início.
 - **Commit:** `feat(integracoes-e-servicos): todo início tem registro, horário e limite (2026-12-27-97)`.
 
 ### P6 — Aviso a usuário (L6)
 
 - **Arquivos:** novo `server/host/messenger-notify.ts` e teste, `server/messenger-notify.e2e.test.ts`; `server/host/messenger-host.ts`, `server/index.ts`, `src/locales/*`.
+- **Do P5:** ligar `createStarts` em `messenger-host.ts`, com `keeps` (quem edita ou opera o bot); até aqui, nada no servidor inicia conversa. Horário e limites já são conferidos na saída.
 - **Consome:** `quietUntil` e o canal preferido de `server/person-preferences.ts`; `start`.
 - **Teste vermelho:** aviso entra na conversa principal e sai também pelo canal preferido; sem vínculo, sem permissão, sem alcance ou com “parar”, fica na web com o motivo e não tenta outro canal; no silêncio espera, e sai no fim, juntos, um por conversa; vinculado por um bot do Telegram e nunca visto pelo outro: não sai; pessoa desativada ou que perdeu o acesso: não sai; automação avisa só a pessoa que nomeia; colega que não usa o bot é contato, não usuário; o dono do aviso não aparece a mais ninguém.
 - **Commit:** `feat(integracoes-e-servicos): bot avisa a pessoa pelo canal que ela prefere (2026-12-27-97)`.
@@ -214,7 +216,8 @@ Usa a tabela `blocks`, que já existe, com a marca posta direto no banco: não e
 
 - **Espera:** P15 da 84.
 - **Arquivos:** `server/host/messenger-operator.ts`, `server/routes/work-lines.ts` e testes, `src/locales/*`.
-- **Teste vermelho:** depois de “parar”, 409 com o texto da spec, e nada na fila; a pessoa volta a escrever, e o operador responde por até 24 horas; no minuto seguinte, não; mensagem escrita antes e ainda na fila não sai; nenhum parâmetro passa por cima; bloqueio do administrador corta tudo; início do operador entra na auditoria e nos limites; com a linha assumida, o bot não inicia.
+- **Teste vermelho:** depois de “parar”, 409 com o texto da spec, e nada na fila; a pessoa volta a escrever, e o operador responde por até 24 horas; no minuto seguinte, não; mensagem escrita antes e ainda na fila não sai; nenhum parâmetro passa por cima; bloqueio do administrador corta tudo; início do operador entra na auditoria e nos limites; com a linha assumida, o bot não inicia. **Quem nunca pediu para parar:** com a sessão aberta e a linha assumida, a resposta sai mesmo dias depois da última mensagem, sem linha em `starts`; com a sessão fechada, escrever passa pelo portão de início, é recusado onde a regra do canal recusa, conta no limite do dia e fica no registro.
+- **De onde parte:** a rota `reply` do P15 da 84 recusa com 409 `serverError.lines.ended` quando não há sessão. O caminho que reabre a conversa nasce aqui, sobre `starts`, junto com o teste de que não há outro.
 - **Commit:** `feat(integracoes-e-servicos): operador também respeita o pedido de parar (2026-12-27-97)`.
 
 ### P14 — Telegram

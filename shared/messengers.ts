@@ -1,6 +1,8 @@
 // The channels people talk to bots through: where each one is, which bots answer on it and what each may do there (ADR
 // 0035). In code a channel is a messenger: "channel" already names the rooms and the event channels.
 
+import { z } from "zod";
+
 import type { IdleHours } from "./idle-hours.ts";
 import type { Mandate } from "./mandate.ts";
 
@@ -25,6 +27,16 @@ export function presetOf(permissions: readonly MessengerPermission[]): PresetId 
   const held = new Set(permissions);
   return PRESETS.find((preset) => preset.permissions.length === held.size && preset.permissions.every((one) => held.has(one)))?.id ?? null;
 }
+
+/** How a bot comes to write first: a person orders it, an automation does it, or the bot itself, for what it owes. */
+export const START_WAYS = ["order", "automation", "own"] as const;
+export type StartWay = (typeof START_WAYS)[number];
+/** Who may have a bot start a conversation by one link. `orders`: whoever may use the bot, or only who edits or operates
+ * it. `perDay`: with how many people from outside at most. */
+export const startRuleSchema = z.strictObject({ ways: z.array(z.enum(START_WAYS)).max(START_WAYS.length), orders: z.enum(["users", "keepers"]), perDay: z.number().int().min(1).max(1_000) });
+export type StartRule = z.infer<typeof startRuleSchema>;
+export const ORDER_ONLY: StartRule = { ways: ["order"], orders: "users", perDay: 20 };
+export const NO_STARTS: StartRule = { ways: [], orders: "keepers", perDay: 1 };
 
 /** Where a channel is: the company's, a group's, or a person's own, under a bot of theirs. */
 export type Place = { at: "company" } | { at: "unit"; id: string } | { at: "bot"; id: string };
@@ -79,6 +91,12 @@ export interface MessengerLinkView {
   mandate: Mandate | null;
   /** The name of who answers for it. */
   mandateBy: string | null;
+  /** Null: it may start nothing. */
+  start: StartRule | null;
+  /** How many people from outside it wrote to first in the last day, with those it is about to. */
+  startedToday: number;
+  /** Why it starts nothing until someone who manages the channel lets it. */
+  startsHeld: "same-text" | null;
   default: boolean;
   /** After how long with nothing said a conversation with someone outside ends; null: the server's own time. */
   idleHours: IdleHours | null;

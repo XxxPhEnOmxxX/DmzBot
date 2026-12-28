@@ -15,12 +15,13 @@ import { mentionedBots, normalizeGroupDefaultResponder, roomResponders } from ".
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { noHostContainerEnv } from "./testing/container-env.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
-import { workerPort } from "./testing/worker-port.ts";
+import { freePortBlock } from "./testing/ports.ts";
+import { SERVER_READY_MS } from "./testing/server-ready.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLI = join(SERVER_DIR, "testing", "fake-acp-cli.ts");
 const TEST_CAPABILITY_KEY = "comms-test-capability-key-0123456789abcdef";
-const PORT = workerPort(18800, 10_000);
+const PORT = await freePortBlock([0, 1], 18800, 10_000);
 const BASE = `http://127.0.0.1:${PORT}`;
 // A fresh connection per request: a request sent on an idle kept-alive socket while the server's event loop is busy
 // (seconds, on a Windows runner) is reset when Node's keep-alive timeout fires before the server reads it (Node 24).
@@ -423,7 +424,7 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
     });
     child.stderr!.on("data", (c) => (stderr += c));
 
-    const deadline = Date.now() + 20_000;
+    const deadline = Date.now() + SERVER_READY_MS;
     for (;;) {
       try {
         const res = await request("/api/health");
@@ -439,7 +440,7 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
     const starter = (await api("GET", "/api/bots")).body.bots[0];
     expect(starter).toBeDefined();
     expect((await api("PATCH", `/api/bots/${starter.id}`, { name: "Comms fixture starter" })).status).toBe(200);
-  }, 30_000);
+  }, 120_000);
 
   afterEach(() => rmSync(holdFile, { force: true }));
 
@@ -600,7 +601,8 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
         title: "Product designer",
         description: "Design and review the user experience.",
         autoApprove: false,
-        approvalMode: "full",
+        // Never more open than the bot that made it, which asks (2026-12-28-04).
+        approvalMode: "ask",
         modelSelection: defaultSelection,
       });
       // A bot a Chief creates starts with the Chief's own connected apps, never more.

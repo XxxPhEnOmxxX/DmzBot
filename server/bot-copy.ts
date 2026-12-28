@@ -22,11 +22,11 @@ type Treatment = "same" | "trust" | "ruled" | "new" | "left";
 export const COPY_TREATMENT = {
   // What it may do.
   approvalMode: "ruled", autoApprove: "ruled", alwaysAllow: "ruled", approvalGrant: "left",
-  connections: "same", toolScope: "same", toolsOff: "same", toolsOn: "same", capabilityProfile: "same",
+  connections: "ruled", toolScope: "same", toolsOff: "same", toolsOn: "same", capabilityProfile: "same",
   composio: "same", connectorTools: "same", connectorScopes: "same", mcpServers: "same", outbound: "same", phoneApps: "same",
   browser: "same", browserProfile: "ruled", recordBrowserSteps: "same", networkAllow: "same",
   helperModel: "same", memoryEnabled: "same", memoryUpkeep: "same", memoryLearnAboutMe: "same",
-  voiceNotes: "same", xResearch: "same", teamFilesEdit: "same",
+  voiceNotes: "same", xResearch: "same", teamFilesEdit: "same", managerLimits: "same",
   // Where it works.
   computer: "trust", cloudBackend: "trust", autoStartVps: "trust", vpsAlias: "trust", localVm: "trust", cwd: "trust",
   // Who sees it and who answers for it.
@@ -85,6 +85,10 @@ export function copiedRecord(source: BotRecord, copier: Copier): { record: Parti
   // Absent is said too: a copy starts with nothing the source goes without, whatever a new bot is given.
   for (const field of SAME) Object.assign(record, { [field]: structuredClone(source[field]) });
 
+  // Having a computer is given with trust, whichever it is.
+  const connected = source.connections;
+  record.connections = connected?.filter((one) => trusted || one !== "computer");
+
   // An unset level is the server's own default, which any new bot starts at.
   const grant = source.approvalGrant?.threadOnly ? undefined : source.approvalGrant;
   if (source.approvalMode !== undefined || source.autoApprove === true || grant) {
@@ -110,7 +114,7 @@ export function copiedRecord(source: BotRecord, copier: Copier): { record: Parti
     // Which machine "automatic" means rests on the fields below, so without them the copy works on none.
     const placed = TRUST.some((field) => field !== "cwd" && source[field] !== undefined && source[field] !== false);
     if (placed) record.computer = "off";
-    if (placed && source.computer !== "off") closed.push("computer");
+    if ((placed && source.computer !== "off") || connected?.includes("computer")) closed.push("computer");
     if (source.cwd !== undefined) closed.push("cwd");
   }
 

@@ -1,8 +1,8 @@
 // Telegram looked after by the web alone, on a real server with a fake engine and a fake Telegram that only the server
-// under test reaches (messengers/testing/telegram-server.ts): connecting, inviting, blocking, forgetting, and the rule of
-// people's own channels. What a conversation is like there is in messenger-telegram.e2e.test.ts. Still to come: passing a
-// conversation to another bot.
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+// under test reaches (messengers/testing/telegram-server.ts): connecting, inviting, blocking, forgetting, passing a
+// conversation to another bot, and the rule of people's own channels. What a conversation is like there is in
+// messenger-telegram.e2e.test.ts.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -40,6 +40,17 @@ describe("Telegram by the server's routes", () => {
   const view = async (id = channel, cookie = boss): Promise<Any> => await ok("GET", `/api/messengers/${id}`, undefined, cookie);
   const connect = async (fields: Record<string, string>, id = channel, cookie = boss) => await ask("POST", `/api/messengers/${id}/connect`, { revision: (await view(id, cookie)).revision, fields }, cookie);
   const becomes = async (state: object, id = channel, cookie = boss) => { await vi.waitFor(async () => { expect(await view(id, cookie), server.output().slice(-2_000)).toMatchObject(state); }, WAIT); };
+  const prompt = () => { const { systemPrompt, prompt: asked } = JSON.parse(readFileSync(server.dumpPath, "utf8")); return `${systemPrompt}${JSON.stringify(asked)}`; };
+  /** In the turn that `text` begins, its bot asks to pass the conversation to Stock, and the turn ends. */
+  const passes = async (from: typeof LIA, text: string) => {
+    for (const name of [server.dumpPath, join(folder, "release")]) rmSync(name, { force: true });
+    writes(from, text);
+    await vi.waitFor(() => { expect(prompt(), server.output().slice(-2_000)).toContain(text); }, WAIT);
+    const token = JSON.parse(readFileSync(server.dumpPath, "utf8")).mcpConfig.mcpServers.agents.env.DMZ_COMMS_TOKEN as string;
+    const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/messenger`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ action: "transfer", to: "Stock" }) });
+    expect(answer.status, await answer.text()).toBe(200);
+    writeFileSync(join(folder, "release"), "");
+  };
   const personId = async (email: string) => ((await ok("GET", "/api/identity/people")).people as { id: string; email: string }[]).find((one) => one.email === email)!.id;
   const contact = async (who: typeof LIA) => ((await ok("GET", `/api/messengers/${channel}/contacts`)).contacts as Any[]).find(({ name }) => name === who.first_name);
   const invite = async (email: string) => {
@@ -52,8 +63,9 @@ describe("Telegram by the server's routes", () => {
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), "dmz-telegram-routes-"));
     [telegram, mailbox] = await Promise.all([startTelegram(TOKEN), startMailbox()]);
-    writeFileSync(join(folder, "replies.json"), JSON.stringify({ "what is left": "Two things.", "plum price": "Plums are ten.", "my own bot": "Yours alone." }));
-    server = await startIdentityServer({ ...telegram.env, DMZ_SIGNIN_SMTP_URL: mailbox.url, FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: join(folder, "replies.json") }, { features: { singleLine: true } });
+    writeFileSync(join(folder, "replies.json"), JSON.stringify({ "what is left": "Two things.", "plum price": "Plums are ten.", "my own bot": "Yours alone.", "introduce yourself in a few words": "Stock here, hello.", "THE-PLAN": "Noted." }));
+    writeFileSync(join(folder, "calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
+    server = await startIdentityServer({ ...telegram.env, DMZ_SIGNIN_SMTP_URL: mailbox.url, FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: join(folder, "replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: join(folder, "calls.json"), FAKE_CLAUDE_RELEASE: join(folder, "release") }, { features: { singleLine: true } });
     boss = server.ownerCookie();
     lia = server.cookieFor(["bots.create", "bots.manage", "connections.own"]);
     otto = server.cookieFor(["bots.create"]);
@@ -140,6 +152,35 @@ describe("Telegram by the server's routes", () => {
     writes(MAY, "plum price, as someone new?");
     await told(MAY, before, "Plums are ten.");
     expect((await contact(MAY))!.id).not.toBe(id);
+  }, 240_000);
+
+  it("passes a conversation to another bot, whose name leads in bold, and a person's own only once they tap an answer", async () => {
+    const stock = (await ok("POST", "/api/bots", { name: "Stock", visibility: "everyone" })).bot.id as string;
+    await studio({ op: "link_bot", channel, revision: (await view()).revision, to: { bot: stock }, permissions: ["reply-direct"], strangers: true, mandate: { classes: [], native: "refused", outside: "refuse" } });
+    const last = (to: typeof LIA) => telegram.fake.calls.findLast(({ method, params }) => method === "sendMessage" && Number(params.chat_id) === to.id)!.params as Any;
+    const byStock = async (to: typeof LIA) => {
+      await vi.waitFor(() => { expect(last(to).text, server.output().slice(-2_000)).toBe("Stock\nStock here, hello."); }, WAIT);
+      expect(last(to).entities).toEqual([{ type: "bold", offset: 0, length: "Stock".length }]);
+    };
+    await passes(MAY, "hold-pass is it in stock?");
+    await byStock(MAY);
+    expect(prompt(), "it answers the very message that asked").toContain("is it in stock?");
+    writes(MAY, "plum price from Stock?");
+    await vi.waitFor(() => { expect(last(MAY).text).toBe("Stock\nPlums are ten."); }, WAIT);
+
+    const had = texts(LIA).length;
+    writes(LIA, "THE-PLAN is secret");
+    await told(LIA, had, "Noted.");
+    await passes(LIA, "hold-own let me talk to the other one");
+    await vi.waitFor(() => { expect(last(LIA).reply_markup, server.output().slice(-2_000)).toBeDefined(); }, WAIT);
+    const question = last(LIA), sends = telegram.fake.calls.filter(({ method }) => /^send(?!ChatAction)/.test(method));
+    expect(question.reply_markup.inline_keyboard.flat().map((one: Any) => one.text)).toEqual([serverLine("en", "server.messengers.passWith"), serverLine("en", "server.messengers.passWithout")]);
+    expect(texts(LIA).join("\n"), "nothing passes before they answer").not.toContain("Stock here");
+    const message = { message_id: sends.findIndex(({ params }) => params === question) + 1, date: Math.floor(Date.now() / 1000), chat: { id: LIA.id, type: "private" }, from: { id: 123456789, is_bot: true, first_name: "Front" }, text: question.text, reply_markup: question.reply_markup };
+    telegram.fake.tell({ callback_query: { id: "tap-pass", from: LIA, message, data: "1" } });
+    await byStock(LIA);
+    expect(prompt()).toContain("let me talk to the other one");
+    expect(prompt(), "they chose to send their message alone").not.toContain("THE-PLAN");
   }, 240_000);
 
   it("a channel of one's own follows the company's rule: none, or only Telegram", async () => {

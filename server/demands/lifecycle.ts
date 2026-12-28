@@ -401,11 +401,12 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     onlyFor: (demand: string): { bot: string; thread: string }[] => liveRuns(demand).filter(({ id }) => demands.demandsOfRun(id).every((one) => one.id === demand || isClosed(one.status)))
       .map((run) => ({ bot: run.assignee.botId, thread: threadOf(run) })),
     /** Where the work of the turn that goes on in this conversation came from; null when none does. */
-    cameFrom(thread: string): Pick<NewDemand, "origin" | "rootLine" | "run"> | null {
+    cameFrom(thread: string): Pick<NewDemand, "origin" | "rootLine" | "run" | "automation"> | null {
       const live = runtime.all({ nonTerminal: true, assigneeThreadId: thread }).filter(({ status }) => status === "running");
       if (!live.length) return null;
       const origins = live.map((run) => originOf(runtime.get(run.rootId) ?? run)), first = (["outside", "routine", "person"] as const).flatMap((kind) => origins.filter((one) => one.kind === kind))[0]!;
-      return { origin: first.quote === undefined ? first : { ...first, quote: shown(first.quote, DEMAND_LIMITS.quote) }, rootLine: mostClosed(live.map((run) => cameBy(run, demands.demandsOfRun(run.id)))),
+      const [automation, ...others] = live.map((run) => deps.who(run)?.automation);
+      return { ...(automation !== undefined && others.every((one) => one === automation) ? { automation } : {}), origin: first.quote === undefined ? first : { ...first, quote: shown(first.quote, DEMAND_LIMITS.quote) }, rootLine: mostClosed(live.map((run) => cameBy(run, demands.demandsOfRun(run.id)))),
         // Security: words nobody confirmed stay so in what a turn makes of them. The id is no run's, so none goes on with it.
         ...(live.some((run) => [run.id, run.rootId].some((id) => deps.handedByMessenger?.(id) || demands.demandsOfRun(id).some((one) => one.run?.unconfirmed))) ? { run: { id: `made:${live[0]!.id}`, unconfirmed: true as const } } : {}) };
     },
@@ -465,6 +466,15 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
         for (const id of ids) { const demand = demands.get(id); if (demand && isFollowed(demand.status)) change(demand, spaced(demand, afterTurn(demand, { kind: "asked" }, now())), "asked", SERVER); }
       });
     },
+    /** Whether the person may be reminded of this execution, which waits for them and keeps its demand from waking: the
+     * reminder is then its next question (host/ask-cards.ts). Work with no demand is always reminded of. */
+    reminds(run: string): boolean {
+      const asked = demands.demandsOfRun(run).filter(({ status, owes, person, owner }) => isFollowed(status) && owes === "person" && person !== null && owner !== null);
+      const left = asked.filter((demand) => demand.asked < (deps.followUps?.(demand.owner!) ?? USUAL_FOLLOW_UPS).max);
+      if (asked.length && !left.length) return false;
+      attempt("remind", () => { for (const demand of left) change(demand, spaced(demand, { asked: demand.asked + 1, askedAt: now(), nextCheckAt: now() }), "asked", SERVER); });
+      return true;
+    },
     /** The yes or the no came: the bot goes on now, with it or without. */
     authorized(ids: readonly string[], person: string): void {
       attempt("authorize", () => {
@@ -492,7 +502,7 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     wordsFrom: (id: string): string[] => [...new Set(sources(id).flatMap((one) => writtenIn(one.id)))],
     /** Security: what they had read cannot be told of one of them, so whoever is told of it counts as having read outside
      * content. Asked at each use, so a stop of the server between the two leaves nothing unmarked. */
-    wordsLost: (id: string): boolean => sources(id).some((one) => demands.heardIn(one.id).some((thread) => thread === "" || deps.conversationLost(thread, one.createdAt))),
+    wordsLost: (id: string): boolean => sources(id).some((one) => [...demands.heardIn(one.id), ...demands.threadsOf(one.id)].some((thread) => thread === "" || deps.conversationLost(thread, one.createdAt))),
     writtenIn,
     halt(demand: Demand, reason: DemandReason): void { attempt("halt", () => { change(demand, { status: "stalled", reason, nextCheckAt: null }, "stalled"); }); },
     /** The server never got to start their turn. */
@@ -509,6 +519,11 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     /** The demands of the turns running in this conversation. */
     demandsOfTurn: (thread: string): string[] => [...new Set(runtime.all({ nonTerminal: true, assigneeThreadId: thread })
       .filter(({ status }) => status === "running").flatMap(({ id }) => demands.demandsOfRun(id).map((demand) => demand.id)))],
+    /** Those of the last execution begun in this conversation by then, ended or not. */
+    demandsAt(thread: string, at: number): Demand[] {
+      const run = runtime.all({ assigneeThreadId: thread }).filter(({ createdAt }) => createdAt <= at).at(-1);
+      return run ? demands.demandsOfRun(run.id) : [];
+    },
     wordsWritten: settle,
     goalEnded(thread: string, goalRunId: string, status: GoalEnd): void {
       if (status === "paused") return;

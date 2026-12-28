@@ -1037,17 +1037,21 @@ describe("what the conversation read, on a card", () => {
 describe("a card the door held", () => {
   /** Every tool name the door puts on a card for DmzBot's own routes; a person's own server is named "server: tool". */
   const heldTools = () => {
-    const names = new Set<string>(["delete_trigger"]);
-    for (const rule of Object.values(HELD_ROUTES)) {
+    const names = new Set<string>(["delete_trigger"]), silent: string[] = [];
+    // What makes a rule that depends on its turn ask: one that asked nothing here would go unread.
+    const deps = { roomOf: () => undefined, triggerKind: () => null, demandElsewhere: () => true };
+    for (const [route, rule] of Object.entries(HELD_ROUTES)) {
       if (typeof rule !== "function") continue;
-      const what = rule({ action: "new_address" }, { botId: "b", threadId: "t", generation: "g" } as never, { roomOf: () => undefined, triggerKind: () => null } as never);
-      if (what && !what.mcp) names.add(what.tool);
+      const what = rule({ action: "new_address" }, { botId: "b", threadId: "t", generation: "g" } as never, deps as never);
+      if (!what) silent.push(route);
+      else if (!what.mcp) names.add(what.tool);
     }
-    return [...names].sort();
+    return { tools: [...names].sort(), silent };
   };
 
   it("has words for every internal tool, also under the engine's name for it", () => {
-    const tools = heldTools();
+    const { tools, silent } = heldTools();
+    expect(silent, "give heldTools what makes this rule ask").toEqual([]);
     expect(tools.length).toBeGreaterThan(15);
     const unnamed = tools.filter((tool) => toolLabel(tool) === tool.replace(/_/g, " ") || toolLabel(`mcp__agents__${tool}`) !== toolLabel(tool));
     expect(unnamed).toEqual([]);

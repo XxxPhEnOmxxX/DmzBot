@@ -13,11 +13,14 @@
 | P6 | na `main` (#913) | a mesma |
 | Correção do sim gasto nas automações | na `main` (#922) | a mesma |
 | Demanda duplicada após reinício (`continues()`, achado da 82a) | com a exec-81b, no P9 | outra branch |
-| P10 sem as contagens, depois P11 | próximos, nesta sessão (Chefe, 2026-12-28) | |
-| Contagens do P10 | esperam o P11 da 82 (exec-82d) | |
-| P12 a P15 | liberados; esperam os passos de que dependem | |
+| P10 e P11 | na `main` (#935, #953) | |
+| Contagens do P10 | na `main` (#978) | |
+| P12 | feito (exec-81a, 2026-12-28) | `dev/2026-12-28-81-compromissos` |
+| P13 | com a exec-81b | |
+| P14 | feito (exec-81a, 2026-12-28) | `dev/2026-12-28-81-um-relogio-so` |
+| P15 | liberado; espera os passos de que depende | |
 | P9 | feito (exec-81b, 2026-12-28) | `dev/2026-12-27-81-rotinas-e-canais` |
-| P8 | próximo da exec-81b | a mesma do P9 |
+| P8 | na `main` (#961) | a mesma do P9 |
 
 ### P9, liberado em 2026-12-28
 
@@ -266,4 +269,45 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Desconhecido conta como marcado (decisão do Chefe de 2026-12-28).** Se a conversa guardada em `demand_heard` foi apagada, não pode ser lida ou recomeçou do zero depois de a demanda nascer, quem recebe a demanda fica marcado `unknown`, como se um mensageiro estivesse por trás, o quadro não mostra o título e nada sobe ao bot de recurso. A pergunta é feita a cada uso (`wordsLost`, `readingLost`), então uma queda no meio não abre a porta.
 - **Ao apagar a conversa** (combinado com a exec-84a, 28-05), o id vira texto vazio na linha: não sobra qual era, e a marca fica.
 - **Erra para o lado seguro:** a marca vale também quando a conversa apagada nada tinha lido.
-- **Não coberto:** a conversa da própria demanda (`demand_runs`) recomeçada do zero. O título continua na demanda e volta sem marca àquela conversa. A regra acima não a alcança; levado ao Chefe.
+- **A conversa da própria demanda segue a mesma regra** (decisão do Chefe, 2026-12-28): recomeçada do zero ou apagada depois de a demanda nascer, conta como leitura de fora. O critério é o nascimento, não a última mudança: mudar só a data depois do recomeço deixaria o título de antes sem marca.
+- **Demanda que correu em duas conversas e perdeu uma** guarda, em `demand_heard`, que uma se foi, sem dizer qual.
+- **O pedido de sim diz o motivo** quando só pede por isso (`server.demands.waitsForYesUnknown`).
+- **A pergunta é uma consulta às mensagens salvas** (`startedFreshSince`), pelo índice da conversa: carregar as mensagens a cada turno manteria na memória toda conversa por onde uma demanda passou.
+
+### P12: compromisso e promessa (2026-12-28)
+
+- **O modelo só aponta.** A leitura em lote da memória devolve também `commitments`, na mesma chamada (até 400 bytes a mais). O servidor procura a frase de novo nas mensagens gravadas daquele turno; o texto que foi ao modelo não serve de prova.
+- **Palavra da própria pessoa** (`ownWords`, `demands/commitments.ts`): fica de fora o que foi colado em bloco, encaminhado, citado com `>`, entre aspas duplas, em bloco de código ou no nome de um anexo. Texto curto colado sem marca não dá para distinguir. A mesma regra passou a valer para a frase que fecha o passo da pessoa (P10), que antes aceitava texto encaminhado.
+- **Condição e dúvida** recusam a frase inteira: “se”, “caso” no início da oração, “talvez”, “quando der”, `if`, `unless`, `maybe`, `might`. Vale só para compromisso; a memória segue com a regra da 78. O “se” reflexivo na mesma frase também recusa: perde-se um compromisso, e não se inventa nenhum.
+- **Só na conversa privada da pessoa:** `privateTo` tem de ser quem escreveu. Conversa compartilhada, sala, contato e rotina ficam fora.
+- **A demanda herda** linha, bot e origem da demanda daquele turno (`demandsAt`, `lifecycle.ts`), com a marca de palavras não confirmadas.
+- **Quem pediu é a própria pessoa,** também pela ferramenta. Assim, quando ela responde à cobrança, o turno continua a mesma demanda.
+- **Datas:** o prazo da pessoa vence no fim do dia, e a verificação é ali. A promessa do bot desperta às 9 h do dia prometido, ou em uma hora se esse horário já passou. Sem dia, 24 h.
+- **Ferramenta:** `open` com `owes: person` exige a frase em `evidence`. Antes aceitava sem (P11). Na tela, a pessoa cria o que é dela sem frase.
+- **A linha com Desfazer** é um cartão já aplicado (`OptionCardData.commitment`) e usa `POST /api/threads/:id/undo`. Só a pessoa desfaz, enquanto a demanda estiver aberta. Peça nova na tela: só o texto do cartão. A promessa do bot não gera linha, porque nada foi anotado para a pessoa.
+- **Não duplica:** o que já foi anotado depois daquela mensagem, desfeito ou não; o passo que o bot já deixou para a pessoa com `need`; o que o bot manteve aberto ou abriu naquele turno.
+- **Limite:** a leitura em lote só existe na conversa principal da pessoa com o bot (`threadScoped`, regra anterior). Nas outras conversas dela vale só a ferramenta, e uma promessa que o bot não registrar se perde. Cobrir exigiria chamada nova, que o plano proíbe.
+- **Uma pergunta por pessoa:** a regra já existia em `escalate.ts`, só com teste de unidade. O e2e novo falha quando ela é retirada.
+
+### P14: um relógio só (2026-12-28)
+
+- **Um adaptador, `server/host/come-backs.ts`, decide entre a demanda e o caminho antigo.** `check-backs.ts` e `waits.ts` seguem como eram. Com a chave desligada, ou num turno sem linha, tudo vai pelo caminho antigo; os testes antigos dos três passam sem alteração.
+- **`check_back` grava a próxima verificação da demanda do turno.** Se ela já espera algo (outro retorno, uma espera, a pessoa), ou se o turno responde a várias, nasce uma demanda própria. Assim continuam valendo vários retornos por conversa.
+- **A linha na conversa, com Cancelar, continua**, com o id da demanda no lugar do id do retorno. Depois de um reinício, as linhas pendentes são achadas por consulta às mensagens salvas; não há arquivo novo. Cancelar encerra a demanda.
+- **Limites mantidos:** um minuto, 90 dias, 10 por conversa, 50 por bot e 10 seguidos sem ninguém escrever. Os seguidos contam também as esperas cumpridas. Nota e condição somam até 330 caracteres; acima disso há recusa clara, para não cortar em silêncio.
+- **`wait_until` deixa a demanda esperando o que é de fora** e a acorda ao cumprir ou ao vencer. Hoje a espera vencida só avisa na conversa; com a chave ligada, o bot também acorda para dizer o que faltou, como pede a spec. A verificação da própria demanda fica uma hora depois do prazo da espera, como garantia.
+- **Não passam pela demanda:** a espera pedida por trabalho que outro bot entregou e a continuação de uma espera antiga.
+- **Lembrete de 24 horas:** divergência entre a spec e o código, decidida pelo Chefe em 2026-12-28 e escrita na seção 4 da spec. `reminds` em `lifecycle.ts`.
+- **O arquivo antigo só se esvazia:** o que estava nele dispara uma vez, provado no e2e.
+
+## Demanda sem pessoa: só com mandato (2026-12-28)
+
+Decisão do usuário, trazida pelo Chefe (“Todas recomendações”); condição para ligar `features.singleLine`.
+
+- **Onde vazava:** todo turno acordado ia primeiro ao nível do bot e ao que ele sempre pode; o mandato só era perguntado no lugar do cartão. Sem pessoa, ou com pessoa que não alcança mais o bot, agora o mandato vem antes (`mandate-requests.ts`, `answers`).
+- **Herança:** `Demand.automation`, gravado só na criação, por `cameFrom`. Medido em servidor real: demanda aberta em turno de rotina já herdava, pela origem; em turno de canal não herdava, e com a regra nova seria recusada mesmo com mandato livre. Trabalho repassado por canal ou rotina também segue o mandato.
+- **Agente de fora** não passa autoridade adiante, como antes.
+- **Aviso:** quem responde pelo grupo da demanda, ou do bot; sem grupo, o dono do bot. Não vai à pessoa do bot de recurso, se for outra. Uma vez por demanda, também depois de reinício.
+- **Sessão do líder:** não tem pessoa, então em acesso total os quatro pedidos que passavam agora são recusados. Tirar as ferramentas do motor (A) continua por fazer.
+- **Limite que já existia:** num trabalho repassado a partir de um canal, o bot não consegue abrir demanda (`missing`), porque aquela conversa não tem linha. Não mexido.
+- **Recusa de automação em turno acordado** avisa o responsável a cada turno, e não uma vez: turno acordado não tem execução. Já era assim nas demandas de rotina; agora vale também para as herdadas de canal.

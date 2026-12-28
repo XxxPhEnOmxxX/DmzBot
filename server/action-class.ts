@@ -51,9 +51,7 @@ const AGENTS: Record<string, Rule> = {
     "generate_video", "generate_speech", "create_options_card", "request_credential", "request_sign_in", "wait_until", "cancel_wait",
     "check_back", "rename_thread", "set_main_thread", "chat_folders", "close_thread", "mark_notifications_read", "select_computer",
     // A channel has no step that sends anything out: the event only wakes a bot or changes the subject.
-    "channel_event",
-    // It moves a conversation between bots that already answer on that channel, or makes less leave.
-    "messenger"),
+    "channel_event"),
   // Work between bots: what each of them then does is gated where it happens.
   ...every(null, "coordinate_bots", "start_thread", "burst", "run_workflow", "retry_thread",
     // It reaches only a conversation with the same audience as the turn's (server/index.ts, startedHere).
@@ -74,6 +72,8 @@ const AGENTS: Record<string, Rule> = {
   propose_team_memory: by({ save: "write", forget: "delete" }),
   // What the bot itself owes is organising. "elsewhere" is one in another line (host/held-actions.ts).
   demands: by({ ...actions(null, "list", "read", "open", "update", "close", "same", "assign", "take", "link", "undo"), elsewhere: "write" }),
+  // The route decides what of it goes: "elsewhere" is all but passing on the conversation the turn answers (host/held-actions.ts).
+  messenger: by({ ...actions(null, "transfer", "stop_messages"), elsewhere: "write" }),
   trigger: by(actions("write", "create", "update", "pause", "resume", "run_now", "take", "allow", "deny")),
   event_flow: by({ ...actions(null, "guide", "list", "read", "test", "sample"), ...actions("write", "change", "turn_on", "pause"), delete: "delete" }),
   workflow_edit: by(actions("write", "add_case", "remove_case", "set_when", "undo")),
