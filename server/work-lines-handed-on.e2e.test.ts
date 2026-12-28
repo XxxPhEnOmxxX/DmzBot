@@ -58,7 +58,7 @@ beforeAll(async () => {
   for (const name of ["Sales", "Stock", "Clerk"]) bots[name] = (await ok(owner, "POST", "/api/bots", { name, visibility: "everyone" })).bot.id;
   const room = (await ok(owner, "POST", "/api/groups", { name: "Depot", memberIds: [bots.Sales, bots.Stock], setup: { bulletin: "", defaultResponder: { kind: "member", botId: bots.Stock } } })).group;
   bots.room = room.threadId;
-  writeFileSync(at("replies.json"), JSON.stringify({}));
+  writeFileSync(at("replies.json"), JSON.stringify({ "ask-stock": "STOCK-ANSWER" }));
   writeFileSync(at("calls.json"), JSON.stringify({
     "look-behind": [note("Papaya is behind the door")], "count-in-room": [], "ask-stock": [note("Carambola is out")], "count-the-boxes": [note("Tangerina has twelve"), hand("Clerk", "look-behind")],
     "crate-room": [hand("Stock", "count-in-room", { group_id: room.id })], "crate-": [hand("Stock", "count-the-boxes")], "need-help": [hand("Stock", "ask-stock")],
@@ -99,15 +99,18 @@ it("of an item goes on in that item's line with each bot, and what is learned th
 
 it("of a contact goes on in a closed line that is never theirs, which the bot that helps answers nobody from", async () => {
   writes("lia", "need-help with a plum");
-  await vi.waitFor(() => { expect(keptIn("Carambola"), server.output().slice(-2_000)).toHaveLength(1); expect(out().length).toBeGreaterThan(0); }, WAIT);
+  await vi.waitFor(() => { expect(sessions("Stock").find(({ origin }) => origin === "group")?.ended, server.output().slice(-2_000)).toBeGreaterThan(0); expect(out().length).toBeGreaterThan(0); }, WAIT);
   const contact = sessions("Sales").find(({ origin }) => origin === "contact")!, helped = sessions("Stock").find(({ root }) => root === contact.line)!;
   expect(helped).toMatchObject({ origin: "group" });
   expect([helped.source, helped.ref]).not.toContain(contact.ref);
   expect(helped.source).not.toBe(contact.source);
   expect(sessions("Stock").filter(({ origin }) => origin === "contact")).toEqual([]);
-  expect(keptIn("Carambola")).toEqual([`${bots.Stock}--subject-${helped.line}`]);
-  const talks = (await ok(owner, "GET", "/api/messengers").catch(() => null));
-  if (talks) expect(JSON.stringify(talks)).not.toContain(helped.thread);
+  const layers = readdirSync(join(dataDir(), "workspaces"));
+  expect(layers).toContain(`${bots.Stock}--subject-${helped.line}`);
+  expect(layers, "nor does it share the contact's memory").not.toContain(`${bots.Stock}--subject-${contact.line}`);
+  // By a messenger nothing is kept for good, in work handed on too.
+  expect(keptIn("Carambola")).toEqual([]);
+  expect(out(), "only what Sales answers").not.toContain("STOCK-ANSWER");
   // What the operator of the bot that helps alone could read before: nothing of it.
   const seen = async (cookie: string) => ((await ok(cookie, "GET", `/api/bots/${bots.Stock}/lines`)).lines as LineView[]).map(({ id }) => id);
   expect(await seen(op)).not.toContain(helped.line);
@@ -137,7 +140,7 @@ it("still owed, wakes the bot in that same line, not in a conversation with whoe
       store.addRun(made.id, `opened-${made.id}`, stock!.thread);
     } finally { runtime.close(); }
   });
-  const woken = () => data<{ json: string }>("runtime.db", "SELECT json FROM assignments").map(({ json }) => JSON.parse(json) as { brief?: string; destination?: { threadId: string } }).find(({ brief }) => brief?.includes(titled))?.destination?.threadId;
+  const woken = () => data<{ json: string }>("runtime.db", "SELECT json FROM assignments").map(({ json }) => ({ json, ...(JSON.parse(json) as { assignee: { destination: { threadId: string } } }) })).find((one) => one.json.includes(titled))?.assignee.destination.threadId;
   await vi.waitFor(() => { expect(woken(), server.output().slice(-2_000)).toBeDefined(); }, WAIT);
   expect(sessions("Stock").find(({ thread }) => thread === woken())).toMatchObject({ line: stock!.line, root: stock!.root });
 }, 240_000);
