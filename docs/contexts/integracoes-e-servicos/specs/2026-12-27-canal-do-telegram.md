@@ -1,6 +1,6 @@
 # Spec — Canais C2: Telegram (2026-12-27-94)
 
-**Proposta em 2026-12-27; espera aprovação.** Sem plano e sem código.
+**Aprovada pelo Chefe em 2026-12-27, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md); U2, U3 e U4 pendentes do usuário.**
 
 Mudança [2026-12-27-94](../../../changes/registro/2026-12-27-94.md). ADR: [0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md), sem mudança. Base: a [spec da 84](2026-12-27-nucleo-do-modulo-de-canais.md), cujo contrato esta conexão cumpre. Decisões citadas pelo número são do [grilling dos canais](../../../../.superpowers/sdd/2026-12-27-84-canais/grilling.md) (Q, L, N e I).
 
@@ -21,11 +21,9 @@ O contrato foi lido na `main` em `7f89d44860`. A exigência das marcas de nota d
 | E os grupos? | Ler e responder em grupo é da [96](../../../changes/registro/2026-12-27-96.md). Aqui o grupo só aparece pendente. | Q18, Q19, Q35 |
 | De quem é a tela? | O nó e o modal são da [87](../../../changes/registro/2026-12-27-87.md), na mesma fase. | I10 |
 
-### Minhas, com recomendação
+### De desenho, decididas pelo Chefe em 2026-12-27
 
-O Chefe pode decidi-las pela [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).
-
-| Nº | Pergunta | Recomendação |
+| Nº | Pergunta | Decisão |
 | --- | --- | --- |
 | T1 | O que fazer quando o bot do Telegram já é usado por outro sistema? | Recusar a conexão e explicar, sem retirar o webhook do outro. Retirá-lo pararia o outro sistema sem aviso. A saída é criar um bot só para o DmzBot. |
 | T2 | O contrato pode ganhar três acréscimos pequenos? | Sim: endereço descoberto, recusa “em uso” e mensagem de tipo não aceito (seção 3). Sem eles não há link de convite, a causa da recusa fica errada, e quem manda uma figurinha fica sem resposta. |
@@ -36,7 +34,7 @@ O Chefe pode decidi-las pela [delegação do usuário](../../../changes/decision
 
 | Nº | Pergunta | Recomendação |
 | --- | --- | --- |
-| U1 | Usar uma biblioteca de Telegram? Seria dependência nova. | Não usar. São cerca de dez métodos por HTTPS, o servidor já tem o cliente seguro para isso, e uma biblioteca teria o token nas mãos. Se a resposta for esta, não há dependência a aprovar. |
+| U1 | Usar uma biblioteca de Telegram? Seria dependência nova. | **Decidida pelo Chefe em 2026-12-27: não usar.** São cerca de dez métodos por HTTPS, o servidor já tem o cliente seguro para isso, e uma biblioteca teria o token nas mãos. Sem biblioteca, não há dependência nova a aprovar. |
 | U2 | Fazer a prova final com um bot real? É uso de serviço real. | Sim, com um bot criado pelo usuário só para teste, no ambiente funcional, com o token digitado por ele na web. Nenhum teste automático usa esse bot. |
 | U3 | Os termos do Telegram para desenvolvedores exigem que dado de usuário fique “sempre cifrado em repouso”, com a chave guardada à parte. O selo do módulo cobre o banco de canais; a conversa entregue ao bot é guardada como as conversas da web. Isso basta? | Conferir a proteção do disco do servidor antes de ligar canal com contato externo. Não verifiquei se o disco atual é cifrado. |
 | U4 | O Telegram deixa encaminhar escondendo o autor. Uma nota de voz passada assim deve chegar sem marca e contar como fala da pessoa. A decisão de 2026-12-27 citava só “aplicativo modificado”. Ela continua valendo? | Sim: a pessoa escolheu mandar aquilo como seu, como quem cola um texto. A prova real (U2) confirma o comportamento, que a documentação não descreve. |
@@ -64,7 +62,7 @@ O Chefe pode decidi-las pela [delegação do usuário](../../../changes/decision
 
 ## Escopo
 
-**Entra:** a conexão do Telegram; os três acréscimos do contrato (T2); a máscara do token no redator de segredos; os textos do modal e dos avisos; o Telegram falso dos testes.
+**Entra:** a conexão do Telegram; os três acréscimos do contrato (T2); os textos do modal e dos avisos; o Telegram falso dos testes.
 
 **Fica fora:**
 
@@ -147,7 +145,11 @@ A conexão usa o `safeFetch` do servidor, sem seguir redirecionamento, sempre pa
 | `RefusedBecause` ganha `in-use` | token válido, mas outro sistema lê as mensagens; “credenciais” mandaria trocar o que está certo | um texto novo no estado e no aviso |
 | `message` ganha `unsupported`, com o tipo | sem ele, figurinha ou localização chega vazia e a pessoa não recebe nada | responde com aviso fixo, sem turno |
 
-Nenhum cita o Telegram, e as conexões 95 e 98 podem usá-los. O simulado e a bateria passam a exercê-los.
+Nenhum cita o Telegram, e as conexões 95 e 98 podem usá-los.
+
+**Entrega própria, antes da conexão.** Os três entram no núcleo numa entrega só deles, com o canal simulado e a bateria comum exercendo cada um. Quem a faz combina antes com a exec-84a e a exec-84b, donas do contrato hoje. A conexão do Telegram só começa depois que ela estiver na `main`.
+
+O endereço não é segredo, porque aparece em todo convite, mas identifica o canal: fica selado no banco e não vai a log.
 
 ### 4. Conectar
 
@@ -163,6 +165,15 @@ O que ficou esperando no Telegram, até 24 horas, é lido e entra como mensagem 
 Um laço por canal chama `getUpdates` com espera de 50 segundos e pede sempre os mesmos tipos: `message`, `edited_message`, `callback_query` e `my_chat_member`. A lista vai em toda chamada, porque o Telegram guarda a anterior.
 
 **Ordem e confirmação.** As atualizações são gravadas uma a uma. O `offset` só avança depois de `receive` resolver; se falhar, a mesma é oferecida de novo antes da seguinte.
+
+**Mensagem que não dá para tratar.** São duas causas, com destinos diferentes:
+
+| Causa | O que acontece |
+| --- | --- |
+| **A conexão não entende a atualização:** forma inesperada ou campo faltando | Não trava o canal. Com conversa, autor e id legíveis, vira `unsupported`, e a pessoa recebe o aviso. Sem isso, só vai ao log o tipo da atualização, sem conteúdo. Nos dois casos o `offset` avança. |
+| **O núcleo não consegue gravar:** banco ou disco | Segura a ordem. A mesma atualização é oferecida de novo, com espera crescente; na quinta falha, o canal passa a `down` e o supervisor o reabre. O `offset` não avança, e nada se perde enquanto o Telegram guardar. |
+
+A tabela `refusals` do módulo não serve para a primeira causa: ela registra que o serviço recusou a conta e impede o canal de reabrir.
 
 **Numeração sorteada.** Um `offset` antigo, maior que o número sorteado, confirmaria mensagens sem lê-las. Por isso o `offset` só vai na chamada que confirma o que acabou de ser gravado; as seguintes vão sem ele, e o Telegram devolve a partir da primeira não confirmada. O `cursor` guarda a data, e com mais de 6 dias é ignorado ao abrir. O que voltar repetido é descartado pelo id, como na 84.
 
@@ -192,13 +203,35 @@ Mensagem de outro bot, de canal ou em nome de um grupo é descartada: não há p
 
 **Apagar.** A pessoa que apaga uma mensagem no Telegram não a tira da fila, porque o bot não é avisado. Editar funciona.
 
-### 6. Botões
+### 6. Convite por link
+
+Valem as regras da 84 (seção da pessoa vinculada), sem mudança. São dois links diferentes:
+
+| | Convite do administrador | Código pedido pela própria pessoa |
+| --- | --- | --- |
+| O que vai no `start` | sorteio de 128 bits | 6 dígitos |
+| Prazo | 72 horas | 10 minutos |
+| Como chega | só por e-mail, à pessoa convidada; nem quem convida vê | na web, na sessão dela |
+| Confirmação | não há: a primeira mensagem prende o vínculo | na web, com senha de novo e o nome de quem enviou, antes do sim |
+
+Os dois servem uma vez só. O código não carrega nome, e-mail nem id da pessoa: é um sorteio, guardado no servidor só como referência.
+
+**Quando outra pessoa abre o link:**
+
+- **Convite ainda não usado.** Quem tocar em “Iniciar” primeiro fica vinculado como a pessoa convidada. O link vale como o de redefinir senha: quem o tem é tratado como o dono do e-mail. A convidada recebe aviso de vínculo novo, por e-mail e na web, e pode desfazer; o próximo turno já não o usa.
+- **Convite já usado ou vencido.** Não vincula. Quem abriu é tratado como desconhecido.
+- **Quem abre já está vinculado a outra pessoa.** Recebe “Este convite ou código não serve para esta conta”, e o convite continua valendo.
+- **Código de 6 dígitos.** Quem envia não fica vinculado: a web mostra o nome dele, e a pessoa recusa.
+
+**A decidir com a 84:** exigir também no convite a confirmação com o nome de quem abriu. Recomendo manter como está. A confirmação fecharia o caso do e-mail reenviado, mas obrigaria a pessoa a voltar à web, que é o passo que o convite existe para evitar. A regra é do núcleo e vale para todos os canais, então qualquer mudança entra pela 84.
+
+### 7. Botões
 
 O dado do botão é só a posição da opção. Ao toque, a conexão lê o texto na própria mensagem que o Telegram devolve, grava a escolha e só então chama `answerCallbackQuery`, que mostra a opção escolhida, e retira os botões. Falha nesses dois últimos não desfaz a escolha.
 
 Posição que não existe, ou mensagem a que o bot não tem mais acesso, não vira escolha: aparece um aviso pedindo que a pessoa escreva a resposta. Quem pode responder e se a pergunta ainda vale, o núcleo confere, como faz com texto digitado.
 
-### 7. Enviar
+### 8. Enviar
 
 **Texto.** O Markdown vira texto puro com entidades, em vez de Markdown ou HTML do Telegram. Assim nada precisa ser escapado, e o que veio de fora não cria formatação nem link escondido. Título vira negrito; marca sem par sai como está. O texto final nunca fica maior que o original. A prévia de link vai desligada: com ela, o Telegram visitaria os links da web do DmzBot.
 
@@ -230,7 +263,7 @@ Legenda acima de 1024 é recusada antes de sair, como `too-large`.
 | não chegou a conectar | `later` |
 | caiu depois de enviar, passou do prazo ou 5xx | `unknown`. Pode ter chegado; a saída repete uma vez, como na 84 |
 
-### 8. Cair e voltar
+### 9. Cair e voltar
 
 - Falha de rede ou 5xx na leitura leva a `down`, e o supervisor reabre com a espera dele, de 1 segundo a 5 minutos.
 - 401 leva a `refused: credentials`, e o canal não reabre sozinho.
@@ -253,7 +286,7 @@ O campo do token nunca volta preenchido.
 ## Segurança e operação
 
 - **Token.** É selado no banco de canais, como toda credencial da 84. Como vai no endereço, a camada de chamada nunca deixa sair o erro original da rede: lança um próprio, com o nome do método e o código.
-- **Máscara.** Testei o redator de segredos (`shared/redact.ts`) com um token inventado, solto e dentro dos dois formatos de endereço: ele **não** o mascara em nenhum dos três. Esta mudança acrescenta o padrão. Serve também a quem cola o token numa conversa.
+- **Máscara.** O redator de segredos (`shared/redact.ts`) não reconhecia o token. A correção é uma entrega à parte, `958be1529a`, e cobre o token solto e nos endereços. Dois lugares não passam pelo redator: a saída impressa do servidor e os detalhes da auditoria de identidade. Por isso o erro próprio do item anterior é obrigatório, com ou sem máscara.
 - **Vazou.** Gerar outro token no @BotFather e colar na web. O antigo é apagado.
 - **Conteúdo de fora.** Encaminhada, arquivo e mensagem de outro bot marcam a conversa como tendo lido de fora.
 - **Rede.** Um destino só, HTTPS, pelas travas fixas do servidor.
@@ -266,11 +299,14 @@ O campo do token nunca volta preenchido.
 | --- | --- |
 | bateria comum contra o Telegram falso | cumpre o contrato, inclusive nota gravada, nota encaminhada e arquivo de som |
 | número de atualização menor que o anterior | nada é confirmado sem ser lido |
-| falha ao gravar no meio de um lote | a mesma volta antes da seguinte; nenhuma some |
+| atualização malformada no meio de um lote, com e sem autor legível | vira `unsupported` ou só o tipo no log, sem conteúdo; as seguintes entram e o canal continua `on` |
+| falha do núcleo ao gravar no meio de um lote | a mesma volta antes da seguinte; na quinta, `down`; ao voltar, nenhuma sumiu |
+| os três acréscimos, no simulado e na bateria comum | o núcleo os cumpre sem o Telegram |
+| convite aberto por outra pessoa: novo, usado, vencido e por quem já tem vínculo | os quatro resultados da seção 6 |
 | troca para outro bot com os mesmos números de mensagem | nenhuma mensagem nova é tida como repetida |
 | webhook ativo, 409 passageiro e 409 que dura | recusa, espera e recusa |
 | dois canais com o mesmo token | o segundo é recusado, o primeiro continua |
-| tabela de respostas da seção 7 | cada caso dá o resultado escrito |
+| tabela de respostas da seção 8 | cada caso dá o resultado escrito |
 | Markdown quebrado, emoji no limite, HTML no texto | posições das entidades certas e texto literal |
 | botão com posição falsa ou mensagem inacessível | não vira escolha |
 | erro de rede com o token no endereço | token ausente de log, erro, rota, auditoria, banco lido em bruto e backup |
@@ -280,7 +316,7 @@ O campo do token nunca volta preenchido.
 
 **Prova real (U2), antes de fechar.** Num bot de teste: convite por link, texto formatado, foto, documento, nota de voz nos dois sentidos, nota encaminhada com e sem autor, botão, edição, bloqueio pela pessoa, token trocado e duas leituras ao mesmo tempo. O resultado corrige o falso onde ele divergir.
 
-**Migração.** Nenhuma: só acréscimo no banco de canais. **Desfazer:** tirar a conexão do registro; o cadastro fica, sem conectar. **Documentos:** charter de Integrações e a tabela do contrato na spec da 84.
+**Migração.** O banco de canais sobe de versão: a tabela `refusals` só aceita hoje três motivos e passa a aceitar `in-use`, e o endereço ganha lugar próprio. Vai na entrega dos acréscimos, sem perder canal nem vínculo. **Desfazer:** tirar a conexão do registro; o cadastro fica, sem conectar. **Documentos:** charter de Integrações e a tabela do contrato na spec da 84.
 
 ## Riscos
 
@@ -288,6 +324,7 @@ O campo do token nunca volta preenchido.
 | --- | --- |
 | mensagem duplicada quando a resposta do Telegram se perde | uma repetição só, já decidida na 84; o Telegram não oferece chave |
 | códigos de erro mudarem | decisão pelo código, texto só para achar conversa inexistente e erro de formatação; o desconhecido vira `unsupported`, sem repetir |
-| uma mensagem que nunca grava trava o canal | o contrato exige ordem; o canal fica em `down` e o administrador é avisado |
+| o banco não grava e o canal para | é o certo, para não perder mensagem; o canal fica em `down` e o administrador é avisado depois de 10 minutos |
+| convite reenviado vincula a pessoa errada | aviso à convidada e desfazer; confirmação a decidir com a 84 |
 | nome do bot mudar e o convite antigo quebrar | `getMe` a cada abertura; convites novos usam o nome atual |
 | pessoa bloquear o bot | `blocked` no envio seguinte, sem insistir |
