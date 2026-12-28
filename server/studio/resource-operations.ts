@@ -29,8 +29,8 @@ export interface ResourceFamilyDeps {
   bots(): readonly ResourceBot[];
   units(): ReadonlyMap<string, { name: string; parentId: string | null; archived: boolean }>;
   cutTakesEffect(server: string): "now" | "next-turn";
-  /** Saves and records which servers the bot uses; undefined is every one. */
-  saveServers(viewer: StudioViewer, bot: ResourceBot, servers: string[] | undefined): void;
+  /** Saves and records which servers the bot uses; undefined is every one. `back`: it puts back a change just made. */
+  saveServers(viewer: StudioViewer, bot: ResourceBot, servers: string[] | undefined, back?: boolean): void;
   pauses: {
     /** By its own name, whatever is above it. */
     paused(kind: Pause["kind"], id: string): boolean;
@@ -172,7 +172,7 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
       const bot = botSeen(viewer, asked.bot);
       if (viewer.visible.level(bot.id) !== "edit") throw denied();
       if (!isDeepStrictEqual(bot.mcpServers ?? null, asked.now)) throw stale();
-      return plan({ lines: [] }, () => deps.saveServers(viewer, bot, asked.to ?? undefined));
+      return plan({ lines: [] }, () => deps.saveServers(viewer, bot, asked.to ?? undefined, true));
     }
     if (!isDeepStrictEqual(targetsOf(key!), asked.now) || identityOf(key!) !== asked.is) throw stale();
     const living = new Set(deps.bots().map((bot) => bot.id));

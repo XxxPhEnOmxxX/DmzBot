@@ -114,7 +114,7 @@ describe("a person's own DmzBot", () => {
   });
 
   it("keeps closed what the administrator's default closed", async () => {
-    await ok(root, "PATCH", "/api/config", { newBotDefaults: { enabled: true, profile: { mcpServers: ["um"], composio: false } } });
+    await ok(root, "PATCH", "/api/config", { newBotDefaults: { profile: { mcpServers: ["um"], composio: false } } });
     const late = server.cookieFor(["bots.create"]), id = await own(late);
     expect((await set(late, id, { mcpServers: [] })).status).toBe(200);
     expect((await set(late, id, { mcpServers: ["um"] })).status, "back to the default").toBe(200);
