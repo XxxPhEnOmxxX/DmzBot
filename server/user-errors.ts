@@ -413,6 +413,7 @@ export const USER_ERROR = {
   "serverError.bot.limit": "This installation already has {max} bots, the most one installation holds (bots in the archive count too). To add another, delete a bot you no longer need, or create the new bots in another installation.",
   "serverError.bot.moreThanDefault": 'The bot wasn\'t created: "{field}" asks for more than this server\'s defaults for new bots allow. Choose the default or something more limited, or ask who manages the bots.',
   "serverError.bot.managerLimit": 'Nothing changed: "{field}" was limited by who manages this bot. You can limit it further, not open it past that. To open it, ask who manages the bot.',
+  "serverError.bot.pickAccounts": "Nothing changed: choose which accounts of {app} this bot uses before turning it on.",
   "serverError.computer.boatUpdating": "Boat account settings are being updated — wait for them to finish",
   "serverError.computer.vpsUpdating": "VPS connection settings are being updated — wait for them to finish",
   "serverError.model.askFirst": "Confirm switching this model with Ask permissions first (resetApprovalToAsk)",
