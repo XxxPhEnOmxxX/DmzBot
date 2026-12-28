@@ -41,6 +41,8 @@ export const AREA_CHECKS = {
  * path; with them in "web-tests", a renderer change runs every test that can see it. */
 export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/team-backup-config.e2e.test.ts",
+  "server/identity/stored-limits.e2e.test.ts",
+  "server/identity/create-closed.e2e.test.ts",
   "server/app-settings/places.test.ts",
   "server/identity/shared-bot-always-allow.e2e.test.ts",
   "server/app-settings/server-network.e2e.test.ts",
@@ -210,6 +212,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/studio-operations.e2e.test.ts",
   "server/identity/studio-parity.e2e.test.ts",
   "server/identity/unit-work.e2e.test.ts",
+  "server/messenger-blocks.e2e.test.ts",
   "server/messenger-contact.e2e.test.ts",
   "server/messenger-files.e2e.test.ts",
   "server/messenger-automation.e2e.test.ts",
@@ -225,6 +228,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/mandate-yes-once.e2e.test.ts",
   "server/demands-board.e2e.test.ts",
   "server/demands-restart.e2e.test.ts",
+  "server/work-lines.e2e.test.ts",
 ];
 
 /** The vitest files a pull request runs on Linux when it runs no full Linux

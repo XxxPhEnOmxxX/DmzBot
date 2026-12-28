@@ -511,3 +511,15 @@ it("says what the server says in the language of who reads it, a stranger includ
   expect(new Set(box.texts()).size).toBe(7);
   for (const text of box.texts()) expect(text).not.toMatch(/server\.|\{/);
 });
+
+it("signs what an operator wrote with their name, whichever bot has the conversation, also after a restart", async () => {
+  const box = fixture();
+  box.now.links.push(box.link("other"));
+  box.now.up = false;
+  box.send("It leaves on Monday", { signed: "Rui Reis" });
+  box.restart();
+  box.now.up = true;
+  box.outbox.changed("c");
+  await box.settle(MINUTE);
+  expect(box.texts()).toEqual([expect.stringMatching(/^\W*Rui Reis\W*\nIt leaves on Monday$/)]);
+});

@@ -223,3 +223,18 @@ Achado da conferência pedida pelo Chefe, em servidor de teste com motor falso, 
 - P12 (avisado à exec-84b): o cartão de ligar canal de entrada não pode ser respondido pelo mensageiro sem passar a origem, porque o sim tira a marca.
 - A trava de forma do banco dos canais de entrada recebeu valor novo, com a versão 3 mantida: as colunas entram onde faltam e nenhum canal se perde (testado com um arquivo sem elas).
 - P7-A, prova regra a regra (2026-12-28): 90 regras desligadas uma por vez; todas têm teste que falha. Pelo menos 25 não tinham teste de unidade que falhasse e ganharam; parte das outras só foi medida depois de escritos os testes novos. O campo `undoes` do `Editor` não fazia nada, porque o desfazer já escreve como bot (`cardEditor`), e saiu. De ponta a ponta: linha de item, sala e outro bot criam automação com a marca; a execução dá 403 até o autor confirmar. A linha não enxerga nem altera automação, só cria.
+
+## P10 e trechos juntos (2026-12-28)
+
+- Ruling (Chefe): “parar” de pessoa vinculada com trabalho em andamento interrompe e explica; com a opção na pergunta aberta, é resposta; senão bloqueia. Contato de fora: sempre bloqueia. Emendado na spec, seção 11.
+- Ruling (Chefe): bloqueio do administrador e pedido da pessoa seguem a mesma resposta pendente do usuário ao apagar contato; até lá, os dois são apagados (`forgetBlocks`).
+- Ruling: “voltar” sem pedido anterior é mensagem comum. “Parar” repetido sem nada no meio não ganha segunda confirmação; se a pessoa escreveu depois do pedido, ganha.
+- Ruling: pergunta que aceita qualquer texto não engole “parar”, como na web; a mensagem segue e interrompe o trabalho.
+- Ruling: o texto do aviso de interrupção não diz “de novo”, porque também sai quando o trabalho é interrompido na web. Custo se errado: trocar uma frase.
+- Ruling: só o que quem assumiu digita na web vai ao interlocutor. Texto que um bot escreveu a pedido da pessoa, de outro operador ou de outro bot fica só na conversa. Quem não tem nome cadastrado assina “Alguém da equipe”.
+- Aberto: `task-workspaces/<bot>/<conversa>`, a pasta dos arquivos que o bot fez, fica ao apagar contato. A D8 fala em conversa, notas e identificador. Decisão do usuário, por ser exclusão de dados.
+- Aberto: conta vinculada a uma pessoa continua vinculada depois de “apagar contato”; o vínculo tem a própria tela.
+- Aberto (P15): quando a saída barra o que o operador escreveu (contato bloqueado, permissão retirada), a web ainda não mostra.
+- Ruling: `gate.ts` continua o único lugar que decide o que sai depois de um pedido ou de um bloqueio; o P10 só grava em `blocks` e encerra as sessões.
+- Ruling: o registro da 82 (`line_events`) sobrevive à linha e, ao apagar contato, fica: não tem conteúdo nem identificador do contato, só ids internos, tipo, autor e hora.
+- A catraca da auditoria dos canais passou a ver `recordAudit`, que escapava dela.
