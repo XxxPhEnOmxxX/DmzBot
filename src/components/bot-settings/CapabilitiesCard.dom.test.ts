@@ -71,7 +71,7 @@ describe("the Capabilities card", () => {
   it("says when a change takes hold, and the calls it turned away", async () => {
     fixture.answer = answer([line("automations", { on: false, refused: 3 })]);
     await render({ toolsOff: ["automations"] });
-    expect(host.textContent).toContain("Changes apply to new conversations. One already open can still use, and spend on, what you turn off");
+    expect(host.textContent).toContain("Changes apply from its next message, in every conversation. That message may take a few seconds longer.");
     expect(row("automations")!.textContent).toContain("Asked for 3 times while off");
   });
 

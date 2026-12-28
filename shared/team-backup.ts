@@ -1,3 +1,4 @@
+import { normalizeConnectorScopes, type ConnectorScopes } from "./connector-scopes.ts";
 import { z } from "zod";
 import { mascotBodyColorSchema, mascotFaceColorSchema, mascotMaterialSchema } from "./bot-avatar.ts";
 
@@ -140,6 +141,9 @@ const connectorTools = z.record(
   z.object({ tools: z.union([z.literal("*"), z.array(z.string().regex(CONNECTOR_TOOL_NAME_PATTERN)).min(1).max(500)]) }),
 );
 
+/** The same as a limit, where an app with no tool at all says something. */
+const heldTools = z.record(z.string().regex(CONNECTOR_SLUG_PATTERN), z.object({ tools: z.union([z.literal("*"), z.array(z.string().regex(CONNECTOR_TOOL_NAME_PATTERN)).max(500)]) }));
+
 /** A responder kind from a newer release restores as the room's first
  * member as lead (what a room without one does) instead of refusing the
  * whole backup. Malformed values still fail the schema. */
@@ -190,6 +194,12 @@ const backupSchema = z.object({
     /** Its own usage cap; the server's is not a bot's. */
     usageCap: z.object({ dailyUsd: dollars, monthlyUsd: dollars, dailyTokens: tokens, monthlyTokens: tokens }).optional(),
     networkAllow: z.array(z.string().max(300)).min(1).max(1_000).optional(),
+    /** What who manages the bot closed on it, which its owner does not open; only in the file of who manages it. */
+    managerLimits: z.object({
+      composio: z.literal(false), connectorTools: heldTools, mcpServers: z.array(z.string().min(1).max(200)).max(1_000), toolsOff: z.array(z.enum(TOOL_GROUPS)).max(TOOL_GROUPS.length),
+      connectorScopes: z.custom<ConnectorScopes>((value) => normalizeConnectorScopes(value) !== null, "Invalid app levels").transform((value) => normalizeConnectorScopes(value)!),
+      browser: z.literal(false), helperModel: z.literal(false), memoryEnabled: z.literal(false), memoryUpkeep: z.literal(false), memoryLearnAboutMe: z.literal(false), voiceNotes: z.literal(false),
+    }).partial().strict().optional(),
     memory: memory.optional(),
     /** The group the bot is in, by its key in `units`. */
     unitKey: key.optional(),
