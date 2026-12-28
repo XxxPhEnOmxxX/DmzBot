@@ -92,10 +92,11 @@ describe("new-bot templates", () => {
 });
 
 describe("the saved level a bot made outside New bot starts at", () => {
-  const saved = (approvalMode?: "ask" | "auto" | "full" | "custom") => newBotDefaultsSchema.parse({ profile: approvalMode ? { approvalMode } : {} });
+  const saved = (approvalMode?: "ask" | "edits" | "auto" | "full" | "custom") => newBotDefaultsSchema.parse({ profile: approvalMode ? { approvalMode } : {} });
   it("is the template's level, and none when the template sets none", () => {
     expect(newBotApproval(saved("auto"))).toBe("auto");
     expect(newBotApproval(saved("ask"))).toBe("ask");
+    expect(newBotApproval(saved("edits"))).toBe("edits");
     expect(newBotApproval(saved("full"))).toBe("full");
     expect(newBotApproval(saved())).toBeUndefined();
     expect(newBotApproval(undefined)).toBeUndefined();
