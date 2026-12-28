@@ -4,7 +4,9 @@ import { heldToFloor } from "../host/bot-floor.ts";
 import { mayManageBot } from "../host/bot-manages.ts";
 import { reachesPastTheBot } from "../bot-responsibility.ts";
 import { approvalModeFor, isApprovalMode, type ApprovalMode } from "../../shared/approval-mode.ts";
-import { normalizeConnectorScopes } from "../../shared/connector-scopes.ts";
+import { normalizeConnectorScopes, type ConnectorScopes } from "../../shared/connector-scopes.ts";
+import { EMAIL_SLUG } from "../../shared/email.ts";
+import { canonicalToolkitSlug } from "../composio-project.ts";
 import { followUpsSchema } from "../../shared/follow-ups.ts";
 import { isBotLiveVoice } from "../../shared/live-call.ts";
 import { normalizeOutboundPolicy } from "../../shared/outbound.ts";
@@ -56,6 +58,15 @@ import { pinnedClientThreadGuard } from "./pinned-client-thread.ts";
 import type { ModelSelectionCheck } from "./bots-create.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
+/** The app `next` switches on for a bot that had a list without it and remembers nothing of it, when nobody said in which
+ * accounts: it would be on in every one of the company's. An empty list says none, and is an answer. */
+function appWithoutAccounts(before: ConnectorScopes | undefined, next: ConnectorScopes, personApps: readonly string[]): string | null {
+  if (!before) return null;
+  const personal = new Set(personApps.map(canonicalToolkitSlug));
+  return Object.keys(next.apps).find((app) => !Object.hasOwn(before.apps, app) && !Object.hasOwn(before.off ?? {}, app) && !Object.hasOwn(next.accounts ?? {}, app)
+    && app !== EMAIL_SLUG && !personal.has(canonicalToolkitSlug(app))) ?? null;
+}
+
 export interface BotPatchRouteDeps {
   store: Store;
   cfg: AppConfig;
@@ -69,6 +80,8 @@ export interface BotPatchRouteDeps {
   /** Stops the bot's running work when it leaves Custom for Ask, as the desktop's channel does. */
   stopForDowngrade?(botId: string): Promise<void>;
   activeVpsThreads: { has(botId: string): boolean };
+  /** The apps each person connects for themself. */
+  personApps?(): readonly string[];
   /** A person changed the bot's own network list (server/host/agent-network.ts). */
   networkListChanged?(auth: RequestAuth, bot: BotRecord, before: readonly string[], after: readonly string[]): void;
   /** Full access comes only from the workspace policy. */
@@ -325,6 +338,8 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
         else {
           const scopes = normalizeConnectorScopes(body.connectorScopes);
           if (!scopes) return json(res, 400, { error: "connectorScopes must be { apps: { <toolkit>: read | write }, accounts?: { <toolkit>: [account ids] } } or null" });
+          const unknown = appWithoutAccounts(existingBot?.connectorScopes, scopes, deps.personApps?.() ?? []);
+          if (unknown) return json(res, 400, userError("serverError.bot.pickAccounts", { app: unknown }));
           patch.connectorScopes = scopes;
         }
       }

@@ -38,6 +38,8 @@ async function serve(overrides: Partial<ResourceGrantRouteDeps> = {}) {
     personApps: () => ["notion"],
     appReleased: (botId, slug) => grants.granted(botId, appResource(slug)),
     bot: (id) => BOTS.find((bot) => bot.id === id) ?? null,
+    edits: () => false,
+    appAccounts: async () => ({}),
     group: (id) => id === "sales" || id === "support",
     cutTakesEffect: (name) => (name === "crm" ? "now" : "next-turn"),
     ...overrides,
