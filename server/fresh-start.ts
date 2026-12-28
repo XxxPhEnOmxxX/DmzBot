@@ -12,6 +12,13 @@ export function sinceFreshStart<T extends Pick<Message, "kind" | "compaction">>(
   return path.slice(path.findLastIndex(isFreshStart) + 1);
 }
 
+/** Whether nothing tells any more what this conversation had read by then: it was deleted, cannot be read, or was started
+ * fresh since, which cleared it (turn-taint.ts). Security: whoever asks takes that as having read outside content. */
+export function readingLost(store: Pick<Store, "botByThread" | "groupByThread" | "messagesFor">, threadId: string, since: number): boolean {
+  if (!store.botByThread(threadId) && !store.groupByThread(threadId)) return true;
+  try { return store.messagesFor(threadId).some((message) => isFreshStart(message) && message.at >= since); } catch { return true; }
+}
+
 type FreshStartStore = Pick<Store, "activePath" | "appendMessage" | "patchTask" | "taskByThread">;
 
 /** Writes the session state first: a divider with the old session still resumable would look fresh and not be. `rewound`
