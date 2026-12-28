@@ -36,6 +36,8 @@ import { PASS, type RouteHandler } from "./table.ts";
 import { checkConfirmed, confirmedOf, intoGroup, type ShareRouteDeps } from "./share.ts";
 import { ShareError } from "../share.ts";
 import { refusalBody } from "../user-errors.ts";
+import { asFile } from "../harness/http.ts";
+import type { AdminActionRow } from "../admin-activity.ts";
 
 export interface TeamRouteDeps {
   /** A request's person, and the group a team they add from the shelf lands in (ADR 0033). */
@@ -60,6 +62,10 @@ export interface TeamRouteDeps {
   threadShown?(auth: RequestAuth): (threadId: string) => boolean;
   /** On a Team Cloud: false for someone else's own DmzBot, which no export carries. */
   botShown?(auth: RequestAuth): (botId: string) => boolean;
+  /** Whether the person may edit the bot: a backup carries what a bot is set up with, so it holds no other. */
+  botEdited(auth: RequestAuth): (botId: string) => boolean;
+  /** Writes who took a backup away in the activity log. */
+  record(auth: RequestAuth, row: Omit<AdminActionRow, "at" | "actor">): void;
   /** On a Team Cloud: false for a routine its asker does not see whole. */
   routineShown?(auth: RequestAuth): (routine: Routine) => boolean;
   /** Webhooks and app events, carried by the backup as routines are. */
@@ -102,7 +108,13 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       const name = typeof body.name === "string" && body.name.trim() ? body.name.trim() : profileName ? `${profileName}'s Team` : "My DmzBot Team";
       if (exportable.length === 0) return json(res, 400, { error: "Create a bot before exporting your team" });
       try {
-        return json(res, 200, createTeamBackup(store, routinesFor(auth), name, deps.threadShown?.(auth), deps.effective, waysInFor(auth), structure?.(auth)));
+        const file = createTeamBackup(store, routinesFor(auth), name, deps.threadShown?.(auth), deps.effective, waysInFor(auth), structure?.(auth), { sees: botShown ?? (() => true), edits: deps.botEdited(auth) });
+        const included = file.bots.length, leftOut = file.botsLeftOut ?? 0;
+        deps.record(auth, { category: "bot", action: "bot.backup", target: { kind: "bots" }, after: { botsIncluded: included, botsLeftOut: leftOut } });
+        // Beside the file too: a caller that only saves it still learns that it is not every bot.
+        res.setHeader("x-dmzbot-backup-bots", included);
+        res.setHeader("x-dmzbot-backup-bots-left-out", leftOut);
+        return json(res, 200, asFile(file));
       } catch (error) {
         return json(res, 400, { error: error instanceof Error ? error.message : "Team could not be exported" });
       }

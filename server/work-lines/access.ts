@@ -6,7 +6,8 @@ import type { Line } from "./lines.ts";
 
 /** `person`: a person's key. `thread`: the conversation of the turn that asks; absent on the web. */
 export interface Asker { person?: string; bot?: string; thread?: string }
-export type LineAction = "read" | "guide" | "pause" | "resume" | "cancel" | "take" | "return";
+/** `demand`: changes what is owed in it (demands/commands.ts). */
+export type LineAction = "read" | "guide" | "pause" | "resume" | "cancel" | "take" | "return" | "demand";
 export type Reach = { ok: true } | { ok: false };
 
 /** Only a person takes a line over, and on the web, where they can answer in it. */
