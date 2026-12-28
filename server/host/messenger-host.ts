@@ -11,6 +11,7 @@ import { messengerKeyOf } from "../messenger-lines.ts";
 import { channelNamed } from "../identity/messengers.ts";
 import type { IdentityServices, ServerIdentity } from "../identity/service.ts";
 import { permissionGaps } from "../messengers/abilities.ts";
+import { createAccounts } from "../messengers/accounts.ts";
 import { createAsks } from "../messengers/asks.ts";
 import { createBlocks } from "../messengers/blocks.ts";
 import { createContacts } from "../messengers/contacts.ts";
@@ -158,17 +159,18 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     const key = personKeyOf(personId), language = deps.personLanguage(key);
     deps.inbox().deliver(key, { kind: "notice", from: { name: "DmzBot" }, notify: "incident", title: serverLine(language, title), text: serverLine(language, text, { channel }) });
   }
+  const signedIn = createAccounts(db);
   const accounts = messengerPeople({
-    ...db, messengers, service: ofChannel, uses,
+    ...db, messengers, service: ofChannel, uses, accounts: signedIn,
     tell: (personId, { channel }) => tell(personId, "server.messengers.linkedTitle", "server.messengers.linkedNotice", channel),
-    ask: (personId, { channel }) => tell(personId, "server.messengers.confirmTitle", "server.messengers.confirmNotice", channel),
+    ask: (personId, { channel, how }) => tell(personId, "server.messengers.confirmTitle", how === "again" ? "server.messengers.confirmAgainNotice" : "server.messengers.confirmNotice", channel),
     give: giveConversation(db),
   });
   const strangers = createMessengerMandate({ messengers, authority: deps.authority, db: db.db });
   const contacts = createMessengerContact({ db: db.db, store, lines: deps.lines, endSession: deps.endSession, busy: deps.busy, dropFiles: deps.dropFiles, deleteTasks: deps.deleteTasks, channelName: (channel) => messengers.channel(channel)?.name ?? null });
-  const personOf = accounts.personOf, trace = createTrace(db);
+  const personOf = accounts.speaks, trace = createTrace(db);
   const outage = createMessengerOutage({ inbox: deps.inbox, channels: messengers, language: deps.personLanguage });
-  const gate = createGate({ store: db, messengers, service, personOf });
+  const gate = createGate({ store: db, messengers, service, personOf, accountBefore: signedIn.before });
   const outbox = createOutbox({
     store: db, gate, service, connectionOf: (channel) => supervisor.connectionOf(channel), signatureOf: (channel, bot) => signatureOf({ messengers, nameOf }, channel, bot),
     // Security: a contact has no way into the web, so they are never told where it is.
@@ -217,7 +219,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const deliver = async (item: Received) => { const left = await asks.take(item); if (left) await person.deliver(left); };
   const invites = createInvites({ store: db, people: accounts });
   const intake = createIntake({
-    store: db, service, personOf, brought: invites.brought, waitsForYes: accounts.waitsForYes, deliver, notice: notices.say, unwanted: media.drop, meant,
+    store: db, service, personOf, brought: invites.brought, waitsForYes: accounts.waitsForYes, askAgain: accounts.askAgain, deliver, notice: notices.say, unwanted: media.drop, meant,
     ended: (channel, contact) => contacts.end(channel, contact, null),
     attends(conversation, personId, text) {
       if (personId !== null) deps.ensureOwn(personKeyOf(personId));
@@ -228,6 +230,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   });
   const supervisor = createSupervisor({
     store: db, channels: messengers, driverOf, receive: intake.receive, mayResend: gate.mayResend, changed: (channel) => { outbox.changed(channel); studioChanged(); }, out: outage.out, over: outage.over,
+    accountChanged: (id, actor) => identity.recordAudit({ actor, event: "agents.messenger-account-changed", details: channelNamed(messengers.channel(id) ?? { id, name: "" }) }),
   });
   const reply = createMessengerReply({
     store, conversationOf: trace.conversationOf, personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, enqueue: outbox.enqueue, say: notices.work,

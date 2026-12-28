@@ -23,7 +23,7 @@ function fixture(more: Partial<IntakeDeps> = {}) {
   const delivered: Received[] = [], notices: string[] = [], ended: string[][] = [], unwanted = vi.fn();
   const brought = vi.fn<IntakeDeps["brought"]>(() => null);
   const intake = createIntake({
-    store, service: () => ({ space: "one" }), personOf: (_space, ref) => (ref === store.refOf("one", "lia") ? "p_lia" : null), brought, waitsForYes: () => false, unwanted,
+    store, service: () => ({ space: "one" }), personOf: (_channel, _space, ref) => (ref === store.refOf("one", "lia") ? "p_lia" : null), brought, waitsForYes: () => false, askAgain: () => null, unwanted,
     attends: (_conversation, person) => ({ bot: "orders", link: "l1", by: "default", as: person ? "person" : "contact" }),
     deliver: async (item) => { delivered.push(item); }, notice: (_conversation, what) => { notices.push(what); }, ended: async (channel, contact) => { ended.push([channel, contact]); }, log: () => {}, ...more,
   });
