@@ -28,6 +28,13 @@ describe("what one bot may do with a connected app", () => {
 });
 
 describe("switching one app on or off for a bot", () => {
+  it("keeps the accounts its other apps are limited to, and drops those of the app switched off", () => {
+    const scopes = { apps: { gmail: "write" as const, slack: "read" as const }, accounts: { gmail: ["ca_1"], slack: ["ca_2"] } };
+    expect(withBotApp(scopes, [], "github", true)).toEqual({ apps: { gmail: "write", slack: "read", github: "write" }, accounts: scopes.accounts });
+    expect(withBotApp(scopes, [], "slack", false)).toEqual({ apps: { gmail: "write" }, accounts: { gmail: ["ca_1"] } });
+    expect(withBotApp({ apps: { gmail: "write" }, accounts: { gmail: ["ca_1"] } }, [], "gmail", false)).toEqual({ apps: {} });
+  });
+
   const connected = ["gmail", "slack", "github"];
 
   it("turns every-app into a list of the others when the first app goes off", () => {

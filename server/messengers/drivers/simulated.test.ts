@@ -3,10 +3,23 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ConnectionState, DriverContext, Incoming, MessengerConnection, Outgoing, PairingStep } from "../driver.ts";
 import { memorySession, messengerContract, type ContractRig } from "../testing/contract.ts";
 import { PROFILES } from "../testing/profiles.ts";
-import { createSimulated, type SimulatedDriver } from "./simulated.ts";
+import { createSimulated, type SimulatedDriver, type SimulatedService } from "./simulated.ts";
 
 const channel = { id: "ch_1", kind: "simulated", settings: {} };
 
+const groupsOf = (service: SimulatedService): NonNullable<ContractRig["groups"]> => {
+  const at = (id: string) => ({ conversation: { id, kind: "group" as const }, from: { id: "admin" } });
+  return {
+    account: "Desk",
+    put: (group) => { service.write({ is: "joined", bot: true, ...at(group) }); },
+    takeOut: (group) => { service.write({ is: "left", ...at(group) }); },
+    move(group, to) { for (let time = 0; time < 2; time += 1) service.write({ is: "moved", to, ...at(group) }); return true; },
+    let(group, may) { service.write({ is: "group", ...may, ...at(group) }); return true; },
+    write: ({ group, sender, text, calls = false, quoted }) => service.write({
+      is: "message", ...at(group), from: { id: sender }, text, mentioned: calls, ...(quoted ? { replyTo: "m0", quoted: { from: { id: quoted.sender }, text: quoted.text } } : {}),
+    }),
+  };
+};
 /** `learns`: a service that knows no names, whose connection finds its own address out as it opens. */
 const rig = (options: Parameters<typeof createSimulated>[0], learns = false) => () => {
   const driver = createSimulated(options), service = driver.service(channel.id);
@@ -27,9 +40,12 @@ const rig = (options: Parameters<typeof createSimulated>[0], learns = false) => 
     arrived: () => service.sent().map(({ text }) => text ?? ""),
     answerNext: (answer) => service.answerNext(answer === "later" ? { is: "later", afterMs: 5 } : answer === "refused" ? { is: "refused", why: "blocked" } : { is: "unknown" }),
     hold: () => service.hold(),
+    ...(driver.can.groups === "none" ? {} : { groups: groupsOf(service) }),
   } satisfies ContractRig;
 };
 for (const [name, can] of Object.entries(PROFILES)) messengerContract(`simulated, ${name}`, rig({ can }));
+messengerContract("simulated, in no group", rig({ can: { ...PROFILES.free, groups: "none" } }));
+messengerContract("simulated, with no list of its groups", rig({ can: PROFILES.replies, lists: false }));
 messengerContract("simulated, with an address it learns", rig({ address: "https://learnt.invalid/bot" }, true));
 
 describe("the simulated channel", () => {

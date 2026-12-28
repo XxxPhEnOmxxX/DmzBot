@@ -99,6 +99,10 @@ export interface MessengerConnection {
   show(conversation: string, what: "read" | "typing"): Promise<void>;
   /** Writes the file to `to` part by part, and stops at once when `to` rejects, with its error. */
   media(ref: string, to: MediaSink): Promise<void>;
+  /** Takes the bot's account out of a group. False when it could not, and it may still be there. */
+  leave?(conversation: string): Promise<boolean>;
+  /** The groups the account is in, where the service lists them. Rejects when it could not ask. */
+  groups?(): Promise<readonly { id: string; name?: string }[]>;
   /** Waits for what is being stored; a send with no answer yet ends as `unknown`. May be called again. */
   close(): Promise<void>;
 }
@@ -157,7 +161,10 @@ export type Incoming = Envelope & (
     /** It came with something this connection does not read: alone, its sender is told so. */
     unsupported?: "sticker" | "location" | "contact" | "poll" | "other";
     forwarded: boolean;
-    /** The bot was called by its account's name in a group. */
+    /** What `replyTo` says, where the service brings it along. Security: it comes inside the message of whoever answers,
+     * so it is nobody's word, not even when it is said to be the bot's or theirs. */
+    quoted?: { from?: Sender; text?: string; media?: readonly IncomingMedia[] };
+    /** The bot was called in a group by the service's own mark. Its name typed, or an answer to it, is not that. */
     mentioned: boolean;
     /** Sent from the channel's own account, on another device. */
     ownNumber: boolean;
@@ -168,6 +175,13 @@ export type Incoming = Envelope & (
   | { is: "reaction"; of: string; reaction: string | null }
   /** Someone entered the group: the bot's own account, or `from`. */
   | { is: "joined"; bot: boolean }
+  /** The bot's own account is no longer in the group, or there is no such group any more. `from`, in this and in what
+   * follows, is whoever did it, or the account itself when the service does not say. */
+  | { is: "left" }
+  /** The group goes on as another conversation. It may be told more than once. */
+  | { is: "moved"; to: string }
+  /** What the bot may do in the group now: read all that is written or only what calls it, and write. */
+  | { is: "group"; reads: "all" | "mentioned"; writes: boolean }
 );
 
 export interface OutMedia {
