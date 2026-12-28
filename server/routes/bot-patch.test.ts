@@ -117,7 +117,7 @@ describe("PATCH /api/bots/:id who sees the bot", () => {
   const person = (permissions: string[]) => ({ kind: "session", session: { id: "s1" }, principal: { permissions: new Set(permissions) } }) as unknown as RequestAuth;
 
   it("on a server takes people by key, keeps the owner in, and moves the levels with it", async () => {
-    const { store, bot, patch } = fixture({ serverPeople: { isActive: (key) => key === ANA } });
+    const { store, bot, patch } = fixture({ serverPeople: { permissionsOf: () => null, isActive: (key) => key === ANA } });
     store.patchBot(bot.id, { createdBy: DIEGO });
     const manager = { auth: person(["bots.manage"]) };
     expect((await patch(bot.id, { visibility: { people: [ANA] } }, manager)).status).toBe(200);
@@ -128,7 +128,7 @@ describe("PATCH /api/bots/:id who sees the bot", () => {
   });
 
   it("on a server is refused to the bot's own editor", async () => {
-    const { store, bot, patch } = fixture({ serverPeople: { isActive: () => true }, levelOf: () => "edit" });
+    const { store, bot, patch } = fixture({ serverPeople: { permissionsOf: () => null, isActive: () => true }, levelOf: () => "edit" });
     expect((await patch(bot.id, { visibility: "everyone" }, { auth: person(["bots.create"]) })).status).toBe(403);
     expect(store.bot(bot.id)!.access).toBeUndefined();
   });

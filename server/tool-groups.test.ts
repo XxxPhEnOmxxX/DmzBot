@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CAPABILITIES } from "../shared/capabilities.ts";
+import { leavesOut } from "../shared/capabilities.ts";
 import { CAPABILITY_PROFILES } from "../shared/capability-profiles.ts";
 import { TOOL_GROUPS } from "../shared/tool-groups.ts";
 import { availableToolGroups, builtInsOff, capabilitiesOff, filesOff, toolsOffPart } from "./tool-groups.ts";
@@ -39,7 +39,7 @@ describe("tool groups a bot has off", () => {
 
   it("takes Claude's own tools from Claude alone, and tells no other AI it lost them", () => {
     const off = capabilitiesOff({ toolsOff: ["web", "pages", "files"] });
-    expect(builtInsOff(off, "claudeAgent")).toEqual({ builtInsOff: [...CAPABILITIES.files.natives!, "WebSearch", "WebFetch"] });
+    expect(builtInsOff(off, "claudeAgent")).toEqual({ builtInsOff: ["files", "web"] });
     expect(filesOff(off, "claudeAgent")).toBe(true);
     for (const engine of ["codex", undefined]) { expect(builtInsOff(off, engine)).toEqual({}); expect(filesOff(off, engine)).toBe(false); }
     expect(builtInsOff(["pages"], "claudeAgent")).toEqual({});
@@ -49,6 +49,15 @@ describe("tool groups a bot has off", () => {
     expect(toolsOffPart(bot, "codex").text).toContain("for you: Pages and apps.");
     expect(toolsOffPart({ toolsOff: ["files"] }, "codex").text).toBe("");
     expect(toolsOffPart(bot, "claudeAgent", true).text).toContain("Not available here: Pages and apps, Terminal and files.");
+  });
+
+  it("says which AI can go without tools of its own: Codex not until a real turn has proven it", () => {
+    for (const id of ["files", "web", "subagents"] as const) {
+      expect(leavesOut("claudeAgent", id)).toBe(true);
+      for (const engine of ["codex", "piAgent", "toString", undefined]) expect(leavesOut(engine, id), `${engine} ${id}`).toBe(false);
+    }
+    // A tool of ours is ours to leave out, whichever AI runs.
+    for (const engine of ["codex", undefined]) expect(leavesOut(engine, "pages")).toBe(true);
   });
 
   it("counts Memory, which has a switch of its own, and no permission a bot was never given", () => {

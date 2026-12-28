@@ -1,7 +1,7 @@
 // What a deleted conversation leaves in runtime.db: nothing. The record of a run quotes who asked, and so does that of all
 // the work handed on from it, so both go in one transaction. Work that owes the conversation no answer goes on: until it
 // ends, only its own rows stay, with what was asked of it, and `forgotten` names them so that any end finds them, also
-// after a restart.
+// after a restart. So does the row of work done in the conversation, while whoever asked for it elsewhere has not ended.
 import type { RuntimeStore } from "./store.ts";
 import { isTerminal } from "./tree.ts";
 import type { Assignment } from "./types.ts";
@@ -59,11 +59,26 @@ export function openForget(store: RuntimeStore) {
     return stay;
   }
 
+  /** Whoever asked, in a conversation that stays, has not ended: by this row they are told how it ended, and the runtime
+   * resumes them if they wait for it. */
+  function asked(row: Assignment, rows: readonly Assignment[]): boolean {
+    const asker = row.parentId === undefined || rows.some(({ id }) => id === row.parentId) ? undefined : store.get(row.parentId);
+    return asker !== undefined && !isTerminal(asker);
+  }
+
   function reduce(rows: readonly Assignment[], threads: ReadonlySet<string>): void {
-    const stay = withThoseAbove(rows.filter((row) => !isTerminal(row)), rows);
+    const theirs = new Set(rows.filter((row) => isTerminal(row) && asked(row, rows)).map(({ id }) => id));
+    const stay = withThoseAbove(rows.filter((row) => !isTerminal(row) || theirs.has(row.id)), rows);
     for (const row of rows) {
       if (!stay.has(row.id)) { remove(row.id); continue; }
       statements.mark.run(row.id);
+      if (theirs.has(row.id)) {
+        // What they asked is theirs. How it was done is not, nor the answer: the host withholds one whose conversation is gone.
+        statements.events.run(row.id);
+        const why = row.status === "cancelled" && row.outcomeDetail !== undefined ? { outcomeDetail: row.outcomeDetail } : {};
+        store.update({ ...emptied(row, threads), brief: row.brief, ...why }, { kind: "reported", at: row.reportedAt ?? row.lastActivityAt, detail: "reported" });
+        continue;
+      }
       if (isTerminal(row)) { empty(row, threads); continue; }
       const { threadId: asker, ...requester } = row.requester;
       store.update({ ...row, origin: withoutOrigin(row.origin), requester: asker === undefined || threads.has(asker) ? requester : row.requester });
@@ -94,9 +109,10 @@ export function openForget(store: RuntimeStore) {
       const marked = ids(statements.marked.all());
       if (marked.length) {
         const rows = below(marked), reported = (row: Assignment) => row.reportedAt !== undefined || now - (row.finishedAt ?? 0) >= REPORT_MS;
-        const stay = withThoseAbove(rows.filter((row) => !isTerminal(row) || !reported(row)), rows);
+        const theirs = new Set(rows.filter((row) => isTerminal(row) && asked(row, rows)).map(({ id }) => id));
+        const stay = withThoseAbove(rows.filter((row) => !isTerminal(row) || !reported(row) || theirs.has(row.id)), rows);
         const over = [...new Set([...marked, ...rows.map(({ id }) => id)])].filter((id) => !stay.has(id));
-        const spent = rows.filter((row) => stay.has(row.id) && isTerminal(row) && reported(row) && row.brief !== "");
+        const spent = rows.filter((row) => stay.has(row.id) && !theirs.has(row.id) && isTerminal(row) && reported(row) && row.brief !== "");
         if (over.length || spent.length) {
           store.transaction(() => { for (const id of over) remove(id); for (const row of spent) empty(row, new Set()); });
           store.dropRead();
