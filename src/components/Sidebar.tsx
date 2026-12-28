@@ -19,7 +19,8 @@ import { searchMatchesThreads, useSearchDisclosure } from "@/lib/search-disclosu
 import { useHeldMenuMotion, useMenuMotion } from "./MenuMotion";
 import { lastNonReceipt } from "@/lib/receipts";
 import { botPreview, groupPreview, lastLine, waitingPreview } from "./sidebar-preview";
-import { activeLocale, t } from "@/lib/i18n"; import { isBotHeld } from "@/lib/bot-pause";
+import { activeLocale, t } from "@/lib/i18n";
+import { closedLine } from "@/lib/template-share"; import { isBotHeld } from "@/lib/bot-pause";
 import { copyText } from "@/lib/copy-text";
 import type { LocaleKey } from "@/locales";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -1460,7 +1461,8 @@ export const Sidebar = memo(function Sidebar({ open, onClose, collapseToIcons = 
                   : result.members === 1
                   ? t("sidebar.teamImportedOne")
                   : t("sidebar.teamImportedMany", { count: result.members })) +
-                (result.connections ? ` · ${t("sidebar.connectionsToFinish", { count: result.connections })}` : ""),
+                (result.connections ? ` · ${t("sidebar.connectionsToFinish", { count: result.connections })}` : "") +
+                (result.members ? `. ${closedLine(result.networkClosed)}` : ""),
             });
           }}
         />

@@ -10,6 +10,7 @@ import { z } from "zod";
 import { BOT_PROFILE_LIMITS, fitsOnOneLine } from "./bot-profile.ts";
 import { redactSecretsInText } from "./redact.ts";
 import { normalizeCronSchedule } from "./routine-schedule.ts";
+import { BOT_LIMIT_FIELDS } from "./bot-limits.ts";
 import { isToolGroup } from "./tool-groups.ts";
 import { MASCOT_COLOR_NAMES } from "./wire.ts";
 import { readWeekdays } from "./package-weekdays.ts";
@@ -353,7 +354,7 @@ const agentSchema = z.object({
   description: optionalText(4_000),
   soul: soulSchema.optional(),
   appearance: appearanceSchema,
-  /** A suggestion only: an imported bot starts at the workspace's default level (Full access outside a hosted company workspace). Record browser steps travels as set (no card). */
+  /** A suggestion only: the level an imported bot starts at is the one in `limits`, and without one it asks. Record browser steps travels as set (no card). */
   approval: z.enum(["ask", "auto"], { error: "must be ask or auto" }).optional(), recordBrowserSteps: z.boolean().optional(),
   playbooks: z.array(key).max(40).optional(),
   skills: z.array(skillName).max(AGENT_MAX_SKILLS).optional(),
@@ -363,6 +364,13 @@ const agentSchema = z.object({
   tools: z.object({
     off: z.array(z.string({ error: "must be text" }).max(40)).max(20).transform((groups) => [...new Set(groups.filter(isToolGroup))]),
   }).optional(),
+  /** What else narrows the bot. Security: a file without it brings a bot that asks, and a limit this app doesn't know refuses
+   * the file, since leaving it out would bring a bot more open than the author's. */
+  limits: z.object({
+    ...BOT_LIMIT_FIELDS,
+    /** The bot reaches only a list of places, which names the author's own and stays behind: it arrives reaching none. */
+    network: z.literal("closed").optional(),
+  }).strict().optional(),
 });
 
 const routineSchema = z.object({
@@ -821,8 +829,9 @@ export function downgradeToV1(document: PackageDocument):
   for (const preset of pkg.presets ?? []) dropped.push(`presets[${preset.key}]`);
   for (const connection of pkg.connections ?? []) dropped.push(`connections[${connection.key}]`);
   const agents = pkg.agents.map((agent) => {
-    const { approval, connections, seed, appearance, tools, ...kept } = agent;
+    const { approval, connections, seed, appearance, tools, limits, ...kept } = agent;
     if (tools?.off.length) dropped.push(`agents[${agent.key}].tools`);
+    if (limits) dropped.push(`agents[${agent.key}].limits`);
     const { avatar, ...look } = appearance;
     if (avatar) dropped.push(`agents[${agent.key}].appearance.avatar`);
     if (approval !== undefined) dropped.push(`agents[${agent.key}].approval`);

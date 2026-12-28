@@ -12,7 +12,7 @@ import type { BotRecord } from "./store.ts";
 import type { BACKUP_TREATMENT } from "./team-backup-fields.ts";
 
 /** A name no machine ever has (RFC 2606): a bot's list that is empty narrows nothing. */
-const NOWHERE = "none.invalid";
+export const NOWHERE = "none.invalid";
 
 interface Rule { reads(value: unknown): boolean; closed(value: unknown): unknown }
 const strings = (value: unknown) => Array.isArray(value) && value.every((one) => typeof one === "string");

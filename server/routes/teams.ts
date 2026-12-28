@@ -313,6 +313,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
         skipped: imported.skipped,
         notes: imported.notes,
         presets: imported.presets ?? [],
+        ...(imported.networkClosed ? { networkClosed: imported.networkClosed } : {}),
       });
     }
     return PASS;
