@@ -40,7 +40,7 @@ export interface DemandBoardHostDeps {
   personName(key: string): string | null | undefined;
   stopThread(bot: string, thread: string, person?: string): Promise<void>;
   /** turn-taint.ts. */
-  taint: { inherit(from: string, to: string): void; covers(to: string, from: string): boolean };
+  taint: { inherit(from: string, to: string): void; covers(to: string, from: string): boolean; markRead(threadId: string, source: { kind: "unknown" }): void };
   readAcross(thread: string): void;
   zone(): string;
   /** Hands the turns' side to the front of the bot's work. */
@@ -96,10 +96,10 @@ export function createDemandBoardHost(deps: DemandBoardHostDeps): RouteHandler {
     wordsOf: (thread, person, since) => store.messagesFor(thread).flatMap((message) => { const by = message.kind === "text" && message.at >= since ? personOrigin([message]) : null; return by?.kind === "person" && by.person === person && message.text ? [message.text] : []; }),
     stop(bot, thread, person) { deps.stopThread(bot, thread, person).catch((error: unknown) => { console.error(`demands: a cancelled one's turn was not stopped (${error instanceof Error ? error.name : "error"})`); }); },
   });
-  const prompt = createDemandPrompt({ view, life, clean: (demand, thread) => thread !== undefined && life.writtenIn(demand).every((from) => deps.taint.covers(thread, from)) });
+  const prompt = createDemandPrompt({ view, life, clean: (demand, thread) => thread !== undefined && !life.wordsLost(demand) && life.writtenIn(demand).every((from) => deps.taint.covers(thread, from)) });
   deps.front({
     demandBoard: prompt.demandBoard,
-    internal: createInternalDemandsRoutes({ on, view, runDemand: commands.runDemand, listed: prompt.listed, life, zone: deps.zone, now: Date.now, readAcross: deps.readAcross, inherit: deps.taint.inherit }),
+    internal: createInternalDemandsRoutes({ on, view, runDemand: commands.runDemand, listed: prompt.listed, life, zone: deps.zone, now: Date.now, readAcross: deps.readAcross, inherit: deps.taint.inherit, markUnknown: (thread) => { deps.taint.markRead(thread, { kind: "unknown" }); } }),
     crosses(who, id) { const demand = life.demands.get(id); return demand !== undefined && view.crosses(who, demand); },
   });
   return createDemandsRoutes({

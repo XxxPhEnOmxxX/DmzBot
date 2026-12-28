@@ -144,6 +144,7 @@ export interface DemandStore {
   threadsOf(id: string): string[];
   /** Its words were changed in this conversation, of another line: no execution of it runs there. */
   addHeard(id: string, thread: string): void;
+  /** Empty: one that was deleted, and nothing says which. */
   heardIn(id: string): string[];
   /** A bot's open demands and those closed since then, each with its executions. */
   worked(owner: string, since: number): WorkedDemand[];
@@ -317,6 +318,7 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
       JOIN assignment_events e ON e.assignment_id = a.id AND e.kind = 'started'
       WHERE a.assignee_thread_id IN (SELECT r.thread_id FROM demand_runs r JOIN demands d ON d.id = r.demand_id
         WHERE d.owner = ? AND (d.closed_at IS NULL OR d.closed_at >= ?)) ORDER BY e.at, e.id`),
+    leaveHeard: db.prepare("UPDATE OR REPLACE demand_heard SET thread_id = '' WHERE thread_id = ?"),
     addHeard: db.prepare("INSERT OR IGNORE INTO demand_heard (demand_id, thread_id) VALUES (?, ?)"),
     heardIn: db.prepare("SELECT thread_id FROM demand_heard WHERE demand_id = ? ORDER BY thread_id"),
     remove: ["DELETE FROM demand_events WHERE demand_id = ?1", "DELETE FROM demand_links WHERE from_id = ?1 OR to_id = ?1",
@@ -491,6 +493,7 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
         }
         statements.undoNaming.run(thread);
         statements.leaveThread.run(thread);
+        statements.leaveHeard.run(thread);
         return removed;
       });
     },
