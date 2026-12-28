@@ -29,5 +29,5 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md
 - Ruling (P1): `readsSince` nulo descarta tudo em Acompanha e Atua, que esperam a apresentação, e não em Chamado, que não tem apresentação. Quando o serviço não deixa ler tudo, quem monta `standing` diz o modo `called` (P8).
 - Risco para o P3: `readsSince` cobre também a época em que o canal ou o grupo esteve parado. Retomar tem de avançá-lo, inclusive em Chamado.
 - Ruling (P2): os testes de grupo da bateria são pulados, e ditos como pulados, em conexão cuja montagem não traz `groups`. A do Telegram só passa a ser coberta quando a montagem dela os trouxer (P12).
-- Intermitente, já na `main`: `server/identity/messengers.test.ts`, “is recorded once…”, procura `5511` no registro inteiro, com hashes e ids sorteados. Falhou uma vez aqui. Correção sugerida: procurar só nos detalhes.
+- Corrigido: `server/identity/messengers.test.ts`, “is recorded once…”, procurava `5511` também em hashes e ids sorteados. Agora procura nos detalhes, sem os ids. Vinte rodadas seguidas sem falha.
 - `messengers.db`: a versão 4 é do P8 da 84; a 5 fica para o P4 desta, combinado com a exec-84a.
