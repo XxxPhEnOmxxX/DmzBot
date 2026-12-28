@@ -8,22 +8,28 @@ import type { Gesture } from "@/lib/ipe-motion/types";
 import { areasOf, touches } from "@/lib/studio/areas";
 import { inProgress, stateWord } from "@/lib/studio/bot-state";
 import type { Camera } from "@/lib/studio/camera";
-import { carried, createDetail, openedAt, sizeAt, treeAt, type Detail, type StudioLook } from "@/lib/studio/detail";
+import { carried, createDetail, openedAt, treeAt, type Detail, type StudioLook } from "@/lib/studio/detail";
 import { acrossOf, destinationsOf, movingOf, stepOf } from "@/lib/studio/drag";
 import { focusOf, wayTo } from "@/lib/studio/focus";
-import { layoutTree, type Box, type StudioLayout } from "@/lib/studio/layout";
+import type { Box, StudioLayout } from "@/lib/studio/layout";
 import { drawnLinks, drawnWork, linksInUse, type Handed } from "@/lib/studio/lines";
 import { shownBalloons, type Happening, type Happenings } from "@/lib/studio/happenings";
 import { useIdleGesture, type IdleTurn } from "@/lib/studio/idle";
 import type { OpenedChoice } from "@/lib/studio/opened";
+import { branchTo } from "@/lib/studio/search";
 import { botsUnder, buildTree, FAMILY, isStructure, ITEM, WITHHELD, type StudioTree, type TreeNode } from "@/lib/studio/tree";
 import { placeInTree } from "@/lib/studio/keys";
+import { familyOf } from "@/lib/studio/config/open-tree";
 import { aroundScreen, MAX_DRAWN } from "@/lib/studio/visible";
 import { BotNode, type BotShow } from "./BotNode";
+import { nodeName } from "./families";
 import { CompanyNode } from "./CompanyNode";
 import { FamilyNode, ItemNode, WithheldNode } from "./ItemNode";
 import { DropMarks, Landing } from "./MoveMarks";
 import { NodeMenu } from "./NodeMenu";
+import { OpenNode, type RenderOpen } from "./open/OpenNode";
+import type { StudioConfig } from "./open/studio-config";
+import { useOpening, useOpenPlaces } from "./open/use-open-places";
 import { PersonNode } from "./PersonNode";
 import { PlainNode } from "./PlainNode";
 import { StudioCanvas } from "./StudioCanvas";
@@ -60,6 +66,7 @@ interface Drawn {
   onMenu?: (node: TreeNode, button: HTMLElement) => void;
   selected?: boolean;
   peek?: StudioTree;
+  draft?: boolean;
 }
 
 /** One node, drawn again only when something of its own changed. */
@@ -99,7 +106,7 @@ const NO_BOTS: ReadonlySet<string> = new Set(), NOTHING: readonly string[] = [];
 const NO_ACTIONS = (): readonly NodeAction[] => [];
 
 /** The organisation as a tree on the map, with the detail the zoom allows. */
-export function StudioTreeView({ view, camera, look, bots, happenings, work = NO_WORK, focus = null, chosen = NOTHING, onPoint, person, choice, onChoice, onChoose, onSelect = onChoose, onOpen, onRetry, goTo, onBackgroundClick, moves, screens, actionsOf = NO_ACTIONS }: {
+export function StudioTreeView({ view, camera, look, bots, happenings, work = NO_WORK, focus = null, chosen = NOTHING, onPoint, person, choice, onChoice, onChoose, onSelect = onChoose, onOpen, onRetry, goTo, onBackgroundClick, moves, screens, actionsOf = NO_ACTIONS, config, renderOpen }: {
   view: StudioView;
   camera: Camera;
   look: StudioLook;
@@ -135,26 +142,37 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
   screens?: ReadonlySet<string>;
   /** What a node's menu has besides putting it elsewhere. */
   actionsOf?: (node: TreeNode) => readonly NodeAction[];
+  /** What is open on the bots, and how to draw the inside of it. Left out, a family opens as a branch. */
+  config?: StudioConfig;
+  renderOpen?: RenderOpen;
 }) {
   const advanced = useAdvancedMode();
   const store = useMemo(() => createDetail(camera), [camera]);
   const detail = useSyncExternalStore(store.subscribe, store.get);
 
-  const whole = useMemo(() => buildTree(view), [view]);
-  const tree = useMemo(() => treeAt(whole, { detail, look, advanced }), [whole, detail, look, advanced]);
-  const opened = useMemo(() => openedAt(whole, { detail, look, advanced, choice, person }), [whole, detail, look, advanced, choice, person]);
-  const layout = useMemo(() => layoutTree(tree, opened, sizeAt(detail, screens)), [tree, opened, detail, screens]);
+  const built = useMemo(() => buildTree(view), [view]);
+  const { whole, at, near, arrange, onMeasure, draftOn, grown } = useOpenPlaces({ config: renderOpen && config, view, camera, built, screens });
+  const plainTree = useMemo(() => treeAt(whole, { detail, look, advanced }), [whole, detail, look, advanced]);
+  const plainOpened = useMemo(() => openedAt(whole, { detail, look, advanced, choice, person }), [whole, detail, look, advanced, choice, person]);
+  const { tree, opened, layout } = useMemo(() => arrange(plainTree, plainOpened, detail, near), [arrange, plainTree, plainOpened, detail, near]);
+  const opening = useOpening({ camera, whole, at, grown });
   const nodes = useMemo(() => new Map<string, StudioNode>(view.nodes.map((node) => [node.id, node])), [view]);
   const items = useMemo(() => new Map(view.items.map((item) => [item.id, item])), [view]);
   const inside = useMemo(() => botsUnder(whole), [whole]);
 
-  const latest = useRef({ choice, opened, onChoice, onChoose, onRetry });
-  useLayoutEffect(() => { latest.current = { choice, opened, onChoice, onChoose, onRetry }; });
-  const toggle = useCallback(({ key }: TreeNode) => {
-    const now = latest.current;
+  const latest = useRef({ choice, opened, onChoice, onChoose, onRetry, whole, at, layout });
+  useLayoutEffect(() => { latest.current = { choice, opened, onChoice, onChoose, onRetry, whole, at, layout }; });
+  const toggle = useCallback(({ key, id, kind, name, parent }: TreeNode) => {
+    const now = latest.current, bot = parent === null ? undefined : now.whole.nodes.get(parent), what = kind === FAMILY && bot?.kind === "bot" ? familyOf(name) : undefined;
+    if (config && renderOpen && what) {
+      if (now.at.has(key)) opening.approach(key, now.layout);
+      else config.nodes.open(bot!.id, what);
+      return;
+    }
+    if (now.opened.has(key)) config?.nodes.close(id);
     pressed.current = key;
     now.onChoice(new Map(now.choice).set(key, !now.opened.has(key)));
-  }, []);
+  }, [config, renderOpen, opening]);
   const choose = useCallback((node: TreeNode) => latest.current.onChoose(node), []);
   const retry = useCallback(() => latest.current.onRetry(), []);
   const looked = focus === null ? undefined : whole.nodes.get(focus);
@@ -175,8 +193,8 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
     const going = [...whole.places].filter(([id]) => inProgress(bots.get(id)?.state)).flatMap(([, keys]) => keys);
     return going.length || working.length ? new Set([...going, ...[...links, ...working].flatMap(({ from, to }) => [from, to])].flatMap((key) => wayTo(whole, key))) : null;
   }, [whole, view, looked, links, working, look, bots]);
-  const pointAt = (target: EventTarget) => onPoint?.((target as Element).closest<HTMLElement>("[data-studio-node]")?.dataset.key ?? null);
-  const keyboard = useTreeKeys({ camera, whole, tree, opened, layout, showing: { detail, look, advanced, screens }, person, choice, goTo, onChoice, onToggle: toggle, onSelect, onOpen, onRetry });
+  const pointAt = (target: EventTarget) => onPoint?.((target as Element).closest("[data-studio-open]") ? null : (target as Element).closest<HTMLElement>("[data-studio-node]")?.dataset.key ?? null);
+  const keyboard = useTreeKeys({ camera, whole, tree, opened, layout, showing: { detail, look, advanced, screens }, person, choice, goTo, arrange, onChoice, onToggle: toggle, onSelect, onOpen, onRetry });
 
   const { drag, ghost, props: dragging } = useNodeDrag({ camera, view, tree: whole, layout, moves });
   const movable = useMemo<ReadonlySet<string>>(() => new Set(moves ? [...layout.boxes.keys()].filter((key) => movingOf(view, whole, key)) : []), [moves === undefined, layout, view, whole]);
@@ -186,7 +204,7 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
   const openMenu = useCallback(({ key }: TreeNode, button: HTMLElement) => { const { left, bottom } = button.getBoundingClientRect(); setMenu({ key, at: { left, top: bottom + 4 } }); }, []);
   const onContextMenu = (event: MouseEvent) => {
     const item = (event.target as Element).closest<HTMLElement>("[data-studio-node]"), key = item?.dataset.key;
-    if (key === undefined || !hasMenu(key)) return;
+    if (key === undefined || !hasMenu(key) || (event.target as Element).closest("[data-studio-open]")) return;
     event.preventDefault();
     // The keyboard's has no place of its own on every system.
     const { left, bottom } = item!.getBoundingClientRect();
@@ -194,23 +212,31 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
   };
   const shownLit = spread === undefined ? lit : spread;
 
-  const pressed = useRef<string | null>(null);
+  const pressed = useRef<string | null>(null), own = useRef<HTMLDivElement>(null);
   const drawn = useRef(layout);
   // Before the frame is painted: what the person looks at, or the branch just opened, stays where it was.
   useLayoutEffect(() => {
-    const before = drawn.current, held = pressed.current;
+    const before = drawn.current, { came, changed } = opening.opened(at), held = changed ?? pressed.current ?? opening.grew();
     drawn.current = layout;
     pressed.current = null;
-    if (keyboard.land()) return;
+    if (came !== null) {
+      const closed = branchTo(whole, came).filter((one) => !opened.has(one)), active = document.activeElement;
+      if (closed.length) onChoice(new Map([...choice, ...closed.map((one) => [one, true] as const)]));
+      if (!active || active === document.body || own.current!.contains(active) || active.closest("[role=menu]")) keyboard.take(came);
+    }
+    if (keyboard.land()) { opening.stop(); return; }
     if (before === layout || !camera.size()) return;
     const { x, y, scale } = camera.get(), pivot = camera.pivot();
-    const from = held === null ? undefined : before.boxes.get(held), to = held === null ? undefined : layout.boxes.get(held);
-    const point = from && to ? from : { x: (pivot.x - x) / scale, y: (pivot.y - y) / scale };
-    const next = from && to ? to : carried(before, layout, point);
-    camera.shift({ x: (point.x - next.x) * scale, y: (point.y - next.y) * scale });
+    let drift = held === null ? null : opening.drift(held, before, layout);
+    if (!drift) {
+      const point = { x: (pivot.x - x) / scale, y: (pivot.y - y) / scale }, next = carried(before, layout, point);
+      drift = { x: point.x - next.x, y: point.y - next.y };
+    }
+    camera.shift({ x: drift.x * scale, y: drift.y * scale });
+    opening.aim(layout);
   }, [layout, camera]);
 
-  return <div className="relative size-full" onPointerOver={(event) => { if (event.pointerType !== "touch" && !event.buttons) pointAt(event.target); }} onPointerLeave={() => onPoint?.(null)}
+  return <div ref={own} className="relative size-full" onPointerDownCapture={opening.stop} onWheelCapture={opening.stop} onKeyDownCapture={opening.stop} onPointerOver={(event) => { if (event.pointerType !== "touch" && !event.buttons) pointAt(event.target); }} onPointerLeave={() => onPoint?.(null)}
     onFocusCapture={(event) => { if (event.target.matches(":focus-visible")) pointAt(event.target); }}>
     <div {...keyboard.props} className="size-full"><div {...dragging} onContextMenu={onContextMenu} className={cn("size-full", drag && "cursor-grabbing [&_*]:cursor-grabbing!")}><StudioCanvas camera={camera} layout={layout} kept={keyboard.stop} onBackgroundClick={onBackgroundClick}>
     {(keys) => <>
@@ -218,10 +244,12 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
       <Life camera={camera} layout={layout} tree={tree} keys={keys} detail={detail} bots={bots} happenings={happenings}>
         {(balloons, turn) => keys.map((key) => {
           const node = tree.nodes.get(key)!, item = node.kind === ITEM ? items.get(node.id) : undefined;
+          const place = at.get(key), draft = draftOn(node, tree, opened);
+          if (place && near) return <OpenNode key={`${key} ${place.what}`} place={place} title={nodeName(whole, whole.nodes.get(key)!)} camera={camera} config={config!} render={renderOpen!} onMeasure={onMeasure} node={node} box={layout.boxes.get(key)!} stop={key === keyboard.stop} {...countIn(tree, key)} />;
           const held = inside.get(key) ?? NO_BOTS;
           let needing = 0;
           for (const id of held) if (bots.get(id)?.state === "needs-you") needing++;
-          return <DrawnNode key={key} node={node} box={layout.boxes.get(key)!} detail={detail} open={opened.has(key)} stop={key === keyboard.stop} {...countIn(tree, key)} state={nodes.get(node.id)?.state}
+          return <DrawnNode key={key} node={place && node.kind === FAMILY ? whole.nodes.get(key)! : node} draft={draft || undefined} box={layout.boxes.get(key)!} detail={detail} open={opened.has(key)} stop={key === keyboard.stop} {...countIn(tree, key)} state={nodes.get(node.id)?.state}
             item={item} from={item?.origin.from === undefined ? undefined : nodes.get(item.origin.from)?.name} show={bots.get(node.id)} bots={held.size} needing={needing}
             dim={(shownLit !== null && !shownLit.has(key) && (drag !== null || !chosen.includes(key))) || drag?.moving.key === key} onMenu={hasMenu(key) ? openMenu : undefined} screen={detail === 4 && screens?.has(node.id)} selected={isStructure(node.kind) ? chosen.includes(key) : undefined} peek={key === focus && (chosen.length < 2 || !chosen.includes(key)) && node.kind === "bot" && !(opened.has(key) && node.children.length) ? whole : undefined}
             balloon={balloons.get(key)} gesture={turn?.id === key ? turn.gesture : undefined} onToggle={toggle} onChoose={choose} onRetry={retry} />;

@@ -1,8 +1,8 @@
 import type { StudioItem } from "../../../shared/studio";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import type { LocaleKey } from "@/locales";
 import { familyLook } from "./families";
+import { itemName, itemNote } from "./open/item-words";
 import { NODE_NOTE, NodeFace, StudioNodeFrame, type PlacedNode } from "./StudioNodeFrame";
 
 /** What a node has of one kind; its items open under it. One that did not load says so, and is not shown as empty. */
@@ -30,22 +30,15 @@ export function FamilyNode({ onRetry, ...placed }: PlacedNode & { onRetry: () =>
   </StudioNodeFrame>;
 }
 
-const ITEM_STATE: Readonly<Record<string, LocaleKey>> = { off: "studio.state.off", disabled: "studio.state.off", paused: "studio.state.paused" };
-/** A path is told by its last part; the whole of it is in the title. */
-const shortName = (family: string, name: string) => (family === "folder" ? name.split(/[\\/]/).findLast(Boolean) ?? name : name);
-
 export function ItemNode({ item, from, ...placed }: PlacedNode & {
   item: StudioItem;
   /** The name of where it came from, for who may know it. */
   from?: string;
 }) {
-  const { origin, state = "" } = item;
-  const came = origin.kind === "own" ? t("studio.origin.own") : origin.kind === "blocked" ? t("studio.origin.blocked")
-    : from ? t("studio.origin.inheritedFrom", { name: from }) : t("studio.origin.inherited");
-  const how = Object.hasOwn(ITEM_STATE, state) ? `${came} · ${t(ITEM_STATE[state]!)}` : came;
+  const how = itemNote(item, from);
   return <StudioNodeFrame {...placed} name={item.name}>
     <div className="flex size-full flex-col justify-center px-2">
-      <span title={item.name} className={cn("truncate text-[13px] leading-[18px]", origin.kind === "blocked" ? "text-ink-tertiary" : "text-ink")}><bdi>{shortName(item.family, item.name)}</bdi></span>
+      <span title={item.name} className={cn("truncate text-[13px] leading-[18px]", item.origin.kind === "blocked" ? "text-ink-tertiary" : "text-ink")}><bdi>{itemName(item)}</bdi></span>
       <span title={how} className={cn("truncate text-ink-secondary", NODE_NOTE)}>{how}</span>
     </div>
   </StudioNodeFrame>;
