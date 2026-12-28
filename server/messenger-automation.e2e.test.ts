@@ -173,35 +173,70 @@ describe("an automation set up through a messenger", () => {
     expect(await routine((next.body.routine as { id: string }).id)).toMatchObject({ unconfirmed: true });
   }, 400_000);
 
-  it("keeps the cut when another AI takes over the run its own could not do", async () => {
-    await server.restart((dataDir) => {
-      const cli = (name: string) => fileURLToPath(new URL(`./testing/${name}`, import.meta.url)), config = JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8")) as Record<string, unknown>;
-      writeFileSync(join(dataDir, "config.json"), JSON.stringify({ ...config, instances: {
-        claude: { driver: "claudeAgent", config: { cli: cli("fake-claude-cli.ts") } },
-        codex: { driver: "codex", displayName: "Limited", config: { cli: cli("fake-codex-app-server.ts") }, environment: { FAKE_CODEX_MODE: "usage-limit" } },
-      } }));
-    });
+  /** Starts again with a second AI, whose limit ends then; or, with no `reset`, with that AI free of it. */
+  const withLimit = (reset?: Date, change?: (dataDir: string) => void) => server.restart((dataDir) => {
+    const cli = (name: string) => fileURLToPath(new URL(`./testing/${name}`, import.meta.url)), config = JSON.parse(readFileSync(join(dataDir, "config.json"), "utf8")) as Record<string, unknown>;
+    // Codex says a time alone for today, so what a run does then would follow the hour this test runs at: here it says the date.
+    const says = reset && `${reset.toLocaleDateString("en-US", { month: "short" })} ${reset.getDate()}th, ${reset.getFullYear()} ${reset.getHours() % 12 || 12}:${String(reset.getMinutes()).padStart(2, "0")} ${reset.getHours() < 12 ? "AM" : "PM"}`;
+    writeFileSync(join(dataDir, "config.json"), JSON.stringify({ ...config, instances: {
+      claude: { driver: "claudeAgent", config: { cli: cli("fake-claude-cli.ts") } },
+      codex: says ? { driver: "codex", displayName: "Limited", config: { cli: cli("fake-codex-app-server.ts") }, environment: { FAKE_CODEX_MODE: "usage-limit", FAKE_CODEX_LIMIT_RESET: says } }
+        : { driver: "claudeAgent", displayName: "Limited", config: { cli: cli("fake-claude-cli.ts") } },
+    } }));
+    change?.(dataDir);
+  });
+  /** One of the limited AI's, whose words the messenger then changed to "hold-<mark> work"; its first run was refused. */
+  const limited = async (mark: string, backup: boolean): Promise<string> => {
     const models: Record<string, string> = {};
     await vi.waitFor(async () => {
       const { instances } = (await server.answer("GET", "/api/instances", server.ownerCookie())).body as { instances: Array<{ instanceId: string; models: { default: string; options: unknown[] } }> };
       for (const { instanceId, models: { default: model, options } } of instances) if (options.length) models[instanceId] = model;
       expect(models).toMatchObject({ claude: expect.any(String), codex: expect.any(String) });
     }, WAIT);
-    const backup = [{ instanceId: "claude", model: models.claude }];
-    expect((await server.answer("PATCH", `/api/bots/${bot.id}`, ana, {}, { threadId: bot.threadId, modelSelection: backup[0], fallback: backup })).status).toBe(200);
+    const claude = { instanceId: "claude", model: models.claude };
+    expect((await server.answer("PATCH", `/api/bots/${bot.id}`, ana, {}, { threadId: bot.threadId, modelSelection: claude, fallback: backup ? [claude] : [] })).status).toBe(200);
     const made = await server.answer("POST", "/api/routines", ana, {}, { botId: bot.id, name: "Limited", prompt: "hold-fourth work", schedule: { type: "interval", everyMinutes: 1440, anchorAt: Date.now() + 86_400_000 }, modelSelection: { instanceId: "codex", model: models.codex } });
     expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
     const { id } = made.body.routine as { id: string };
     await mayWrite(id);
-    await during(() => writes("hold-other"), "hold-other", async () => { expect((await trigger({ action: "update", triggerId: id, changes: { instructions: "hold-fifth work" } })).status).toBe(201); });
-    // Its own AI refuses the first run for its limit; from then on the other one takes them.
+    await during(() => writes(`hold-ask-${mark}`), `hold-ask-${mark}`, async () => { expect((await trigger({ action: "update", triggerId: id, changes: { instructions: `hold-${mark} work` } })).status).toBe(201); });
     await run(id)();
-    await vi.waitFor(async () => {
-      const { runs } = (await server.answer("GET", "/api/routines", ana)).body as { runs: Array<{ routineId: string; status: string }> };
-      expect(runs.find((one) => one.routineId === id)?.status).toBe("failed");
-    }, WAIT);
+    return id;
+  };
+  const runOf = async (id: string) => ((await server.answer("GET", "/api/routines", ana)).body as { runs: Array<{ id: string; routineId: string; status: string; retryAt?: number }> }).runs.find((one) => one.routineId === id);
+  const HOUR = 3_600_000;
+
+  it("keeps the cut when another AI takes over the run its own could not do", async () => {
+    await withLimit(new Date(Date.now() + 40 * 24 * HOUR));
+    const id = await limited("fifth", true);
+    // Its own AI refuses the first run for its limit; from then on the other one takes them.
+    await vi.waitFor(async () => { expect((await runOf(id))?.status).toBe("failed"); }, WAIT);
     await during(run(id), "hold-fifth", async () => { expect((await addServer("limited")).status).toBe(403); expect((await readTools()).status).toBe(403); });
     expect((await confirm(id, (await routine(id)).updatedAt)).status).toBe(200);
     await during(run(id), "hold-fifth", async () => { expect((await addServer("limited")).status).toBe(201); });
+  }, 400_000);
+
+  it.each([
+    ["", "sixth", false], [", with the words it already had when they were confirmed meanwhile", "seventh", true],
+  ] as const)("keeps the cut on a run that waited for its AI's limit to end, also after a restart%s", async (_also, mark, confirmed) => {
+    await withLimit(new Date(Date.now() + 6 * HOUR));
+    const id = await limited(mark, false);
+    await vi.waitFor(async () => { expect(await runOf(id)).toMatchObject({ status: "queued", retryAt: expect.any(Number) }); }, WAIT);
+    const { id: waiting, retryAt } = (await runOf(id))!;
+    expect(retryAt! - Date.now(), "at the end of the limit, not for ever").toBeLessThan(6 * HOUR + 2 * 60_000);
+    if (confirmed) expect((await confirm(id, (await routine(id)).updatedAt)).status).toBe(200);
+    expect((await routine(id)).unconfirmed).toBe(confirmed ? undefined : true);
+    // The limit ended: the run is due as soon as the server is back.
+    await during(() => withLimit(undefined, (dataDir) => {
+      const file = join(dataDir, "routines.json"), saved = JSON.parse(readFileSync(file, "utf8")) as { runs: Array<{ id: string; retryAt?: number }> };
+      saved.runs.find((one) => one.id === waiting)!.retryAt = Date.now();
+      writeFileSync(file, JSON.stringify(saved));
+    }), `hold-${mark}`, async () => {
+      expect(await runOf(id)).toMatchObject({ id: waiting, status: "running" });
+      expect(await addServer(`waited-${mark}`)).toMatchObject({ status: 403, body: { permission: "connectors.manage" } });
+      expect((await readTools()).status).toBe(403);
+    });
+    await vi.waitFor(async () => { expect(await runOf(id)).toMatchObject({ id: waiting, status: "completed" }); }, WAIT);
+    if (confirmed) await during(run(id), `hold-${mark}`, async () => { expect((await addServer(`waited-${mark}`)).status, "the next run").toBe(201); });
   }, 400_000);
 });
