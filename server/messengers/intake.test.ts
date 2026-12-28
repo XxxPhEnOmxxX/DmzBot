@@ -32,7 +32,8 @@ function fixture(more: Partial<IntakeDeps> = {}) {
   const persons: Record<string, string> = { "id-lia": "p_lia" };
   const make = () => createIntake({
     store, service: () => ({ space: "one" }), attends, brought: () => null, waitsForYes: () => false, ended: async () => {},
-    personOf: (_space, ref) => { const found = Object.keys(persons).find((id) => store.refOf("one", id) === ref); return found ? persons[found]! : null; },
+    askAgain: () => null,
+    personOf: (_channel, _space, ref) => { const found = Object.keys(persons).find((id) => store.refOf("one", id) === ref); return found ? persons[found]! : null; },
     deliver: async (item) => { delivered.push(item); }, notice: (conversation, what) => { notices.push([conversation, what]); }, log: (line) => { logged.push(line); }, ...more,
   });
   let intake = make();
@@ -422,5 +423,29 @@ describe("what wakes no bot", () => {
     await box.settle();
     expect(box.delivered).toEqual([]);
     expect(box.store.db.prepare("SELECT count(*) AS n FROM inbox").get()!.n).toBe(0);
+  });
+});
+
+describe("someone linked, once the channel is of another account", () => {
+  it("is told once, and nothing they send gets a turn or stays", async () => {
+    const asks: ("asked" | "waits")[] = ["asked", "waits"], unwanted = vi.fn(), askAgain = vi.fn(() => asks.shift() ?? null);
+    const box = fixture({ askAgain, unwanted, personOf: () => null }), one = message("pay it", { media: [{ ref: "f1", kind: "image" }] });
+    await box.receive(one);
+    await box.receive(message("now"));
+    await box.settle(MINUTE);
+    expect([box.delivered, box.notices.map(([, what]) => what), box.waiting()]).toEqual([[], ["again"], 0]);
+    expect(box.attends).not.toHaveBeenCalled();
+    expect(askAgain).toHaveBeenCalledWith("c", LIA);
+    expect(unwanted).toHaveBeenCalledTimes(2);
+  });
+
+  it("is not asked over a change to an old message, and still may ask for no more", async () => {
+    const askAgain = vi.fn(() => "asked" as const), box = fixture({ askAgain, personOf: () => null });
+    await box.receive(after(message("old"), { is: "edit", text: "other" }));
+    await box.settle(MINUTE);
+    expect([askAgain.mock.calls, box.notices, box.delivered, box.waiting()]).toEqual([[], [], [], 0]);
+    await box.receive(message("stop"));
+    await box.settle(MINUTE);
+    expect([askAgain.mock.calls, box.notices.map(([, what]) => what)]).toEqual([[], ["stopped"]]);
   });
 });

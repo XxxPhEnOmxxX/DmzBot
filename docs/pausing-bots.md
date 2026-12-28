@@ -35,10 +35,28 @@ A bot is paused by itself, or with its group or a group above it. One paused wit
 page; a bot moved into a paused group is paused with it. While every bot is paused, each one says so; resuming every
 bot leaves a bot or group that was paused by itself paused.
 
+## Pausing one line of work
+
+With `features.singleLine` on (it is off by default), an operator of a bot can hold a single line of its work, such as one
+order or one person, while the bot goes on with everything else. A person can pause, resume and cancel their own line, and
+only an operator can take one over:
+
+- **Pause**: no new turn starts in that line, and a turn already running ends by itself. What arrives waits, and goes on
+  after **Resume**.
+- **Take over**: the running turn stops and the operator answers in place of the bot. What the bot had handed to a teammate or
+  a room goes on; the answer waits, and the bot picks the request up with it once the line is given back.
+- **Cancel**: stops the running turn and what was handed on, and closes the sessions of a line of a process. It is never part of taking over.
+
+A pause and a take-over last through a restart. A line goes back to the bot by itself when whoever took it stops being an
+operator. In a room, the bot is paused as a member of it, and a room's line cannot be taken over. Pausing the bot still
+holds all of its lines.
+
 ## Who can pause
 
 Whoever has `server.manage` pauses a bot or every bot; a group, whoever manages it. Each pause and resume is recorded in the admin activity log
 (`bot.pause`, `bot.resume`, `unit.pause`, `unit.resume`, `all.pause`, `all.resume`).
+
+What an operator does to a line that is not theirs is in the audit log, with who did it.
 
 ## API
 
@@ -50,6 +68,8 @@ Whoever has `server.manage` pauses a bot or every bot; a group, whoever manages 
 - `POST /api/turns/stop` with `{ "all": true }` or `{ "botIds": [...] }` stops the work those bots are doing now and
   pauses nothing; it answers `{ botIds, stopped }`.
 
+- `POST /api/bots/<id>/lines/<line>/actions` with `{ "action": "pause" | "resume" | "take" | "return" | "cancel" }`, for an
+  operator of the bot, or for the person whose line it is (not `take` or `return`); `404` for anyone else, and for everyone while `features.singleLine` is off.
 - `GET` and `PUT /api/org/units/<id>/pause` (`{ "paused": true | false }`), for whoever manages the group.
 
 All of the `/api/paused` and `/api/turns/stop` requests need `server.manage`. From a terminal inside the server container: `dmzbot bots pause | resume (BOT… | --team NAME | --all) --as EMAIL` and

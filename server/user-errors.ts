@@ -405,6 +405,7 @@ export const USER_ERROR = {
   "serverError.bot.cloudDeleting": "The cloud computer deletion has started but is still finishing. The bot was kept; retry in a moment",
   "serverError.bot.cloudChanging": "this bot's cloud computer is being changed — wait for it to finish",
   "serverError.bot.limit": "This installation already has {max} bots, the most one installation holds (bots in the archive count too). To add another, delete a bot you no longer need, or create the new bots in another installation.",
+  "serverError.bot.moreThanDefault": 'The bot wasn\'t created: "{field}" asks for more than this server\'s defaults for new bots allow. Choose the default or something more limited, or ask who manages the bots.',
   "serverError.computer.boatUpdating": "Boat account settings are being updated — wait for them to finish",
   "serverError.computer.vpsUpdating": "VPS connection settings are being updated — wait for them to finish",
   "serverError.model.askFirst": "Confirm switching this model with Ask permissions first (resetApprovalToAsk)",

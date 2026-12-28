@@ -16,6 +16,7 @@ import { MAX_MCP_SERVERS_TOTAL, mcpServerNameError } from "../mcp-registry.ts";
 import { journalMemoryWrite } from "../memory-journal.ts";
 import { mergeBotCreationDefaults } from "../bot-creation-defaults.ts";
 import { resolveBotCreationDefaults } from "../new-bot-defaults.ts";
+import { ASKED_CLOSED, limitsOfDefaults, neverWiderThan, onlyNarrows } from "../never-wider.ts";
 import { PRESET_UNAVAILABLE_MESSAGE, applyPresetToBot, presetOffered, type OrgInstallStatus, type PresetStore } from "../presets.ts";
 import type { UnitDefaults } from "../../shared/org.ts";
 import { may, memberBotCreateViolation, type RequestAuth } from "../request-auth.ts";
@@ -138,14 +139,18 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         return json(res, copy.status, copy.body);
       }
       {
-        const trusted = trustRefusal(auth, body);
+        // Off is no computer: nobody needs trust to ask for less.
+        const { computer: _off, ...others } = Object(body.settings) as Record<string, unknown>;
+        const trusted = trustRefusal(auth, _off === "off" ? { ...body, settings: others } : body);
         if (trusted) return json(res, 403, { ...permissionRefusal("bots.trust"), error: `forbidden: "${trusted}" takes the bots.trust permission` });
       }
-      if (!may(auth, "bots.manage")) {
+      const heldToDefaults = !may(auth, "bots.manage");
+      if (heldToDefaults) {
         if (!may(auth, "bots.create")) return json(res, 403, userError("serverError.auth.lacksScope", { scope: "admin" }));
-        const field = memberBotCreateViolation(body, auth.kind === "session" && Boolean(auth.principal));
+        const field = memberBotCreateViolation(body, auth.kind === "session" && Boolean(auth.principal), ASKED_CLOSED);
         if (field) return json(res, 403, { error: `forbidden: "${field}" is an admin's to set` });
-        // The saved New bot defaults are an admin's choices, some of them an admin's alone to make.
+        // The saved New bot defaults are an admin's choices, some of them an admin's alone to make: they give this bot
+        // nothing, and hold it to what they take away (`limits`).
         body = { ...body, useDefaults: false };
       }
       const kept = keptBotIds(body, store);
@@ -163,6 +168,12 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       const effectiveDefaults = mergeBotCreationDefaults(cfg.newBotDefaults, group);
       const template = resolveBotCreationDefaults(effectiveDefaults, body);
       const settings = template.profile;
+      const limits = heldToDefaults ? limitsOfDefaults(effectiveDefaults?.profile) : null;
+      if (limits) {
+        const asked = Object(body.settings) as Record<string, unknown>, less = onlyNarrows(asked, limits);
+        const more = ASKED_CLOSED.find((field) => asked[field] !== undefined && asked[field] !== null && !less.has(field));
+        if (more) return json(res, 403, userError("serverError.bot.moreThanDefault", { field: more }));
+      }
       if (body.preset !== undefined && (typeof body.preset !== "string" || !/^[\w-]{1,64}$/.test(body.preset))) {
         return json(res, 400, { error: "preset must be a preset id from New bot" });
       }
@@ -241,6 +252,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
           ...(group?.capabilityProfile ? { capabilityProfile: group.capabilityProfile } : {}),
           ...(typeof unitId === "string" ? { unitId } : {}),
         } as Partial<BotRecord>);
+        if (limits) store.patchBot(made.id, neverWiderThan(store.bot(made.id) ?? made, limits, store.profileOff));
       } });
       const createdRoutines: Array<{ id: string; name: string; enabled: boolean }> = [];
       try {

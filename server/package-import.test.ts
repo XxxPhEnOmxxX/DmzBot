@@ -59,6 +59,16 @@ afterEach(async () => {
 });
 
 describe("importing a whole team", () => {
+  it("is no more open than the bot that brings it in", async () => {
+    const app = await installation(), source = fixture("full-team.v2.json") as PackageDocument;
+    source.package.agents[0]!.limits = { approvalMode: "auto" };
+    const maker = app.store.createBot({ name: "Maker" });
+    app.store.patchBot(maker.id, { approvalMode: "ask", outbound: { policy: "ask" }, networkAllow: ["example.com"], toolsOff: ["web"] });
+    const result = app.importer.importPackageDocument(app.parsePackageDocument(source), { trust: "file", mode: "add" }, { ...app.deps, maker: app.store.bot(maker.id)! });
+    if (result.alreadyAdded) throw new Error("unexpected");
+    for (const { id } of result.bots) expect(app.store.bot(id)).toMatchObject({ approvalMode: "ask", outbound: { policy: "ask" }, networkAllow: ["example.com"], toolsOff: expect.arrayContaining(["web"]) });
+  });
+
   it("adds every part from a file: persona, picture, rooms, paused routines, skills off, valueless connections, notes; the bots come in with no department, brief or Chief", async () => {
     const app = await installation({ servers: { crm: { type: "http", url: "https://existing.example.com", headers: { Authorization: "Bearer mine" }, enabled: true } } });
     const source = fixture("full-team.v2.json") as PackageDocument;

@@ -30,6 +30,8 @@ export interface AdminActionRow {
   /** Redacted values of the changed paths, keyed by path. */
   before?: Record<string, unknown>;
   after?: Record<string, unknown>;
+  /** On the way to a reader who may not see them: the fields whose values were left out. Never on disk. */
+  valuesHidden?: string[];
   /** A bot's own change (host/bot-authored.ts): the tool, the kind of memory, and what its turn's changes share. */
   tool?: string;
   layer?: string;
@@ -423,6 +425,8 @@ export type ActivityEntry =
       changed?: string[];
       before?: Record<string, unknown>;
       after?: Record<string, unknown>;
+      /** The fields whose values the reader may not see. */
+      valuesHidden?: string[];
       /** Set when a bot made the change: `count` of them with one tool in one turn. */
       author?: BotAuthor;
     };
@@ -505,6 +509,7 @@ export function activityEntries(
         ...(row.changed ? { changed: row.changed } : {}),
         ...(row.before ? { before: row.before } : {}),
         ...(row.after ? { after: row.after } : {}),
+        ...(row.valuesHidden ? { valuesHidden: row.valuesHidden } : {}),
       });
     }
   }

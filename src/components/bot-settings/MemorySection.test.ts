@@ -4,7 +4,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { MemoryCapacity, MemoryFileInfo, MemoryJournalRow } from "@/lib/memory";
 
-const { ConflictNotice, LendingReviewNotice, MemoryFileRows, MemoryGauge, MemoryJournalList, MemoryUpkeepCard } = await import("./MemorySection");
+const { LendingReviewNotice, MemoryGauge } = await import("./MemorySection");
+const { ConflictNotice } = await import("./MemoryEditor");
+const { MemoryFileRows } = await import("./MemoryFileRows");
+const { MemoryJournalList } = await import("./MemoryJournalList");
+const { MemoryUpkeepCard } = await import("./MemoryUpkeepCard");
 
 // renderToStaticMarkup HTML-escapes quotes and apostrophes; decode before comparing against plain-text fixtures.
 function render(element: Parameters<typeof renderToStaticMarkup>[0]): string {
