@@ -223,6 +223,24 @@ describe("a bot's configuration beside its routes", () => {
     expect(problems).toEqual([]);
   });
 
+  it("lets the same people leave an app or a skill out from the Studio as by the bot's own routes", async () => {
+    await hold([]);
+    const cell = (id: string) => CONFIG_MATRIX.find((row) => row.id === id)!.changes!;
+    const lets = {} as Record<string, Profile[]>;
+    const { groupSkill } = await make("groupSkill", "owner");
+    for (const [name, operation] of [["app", { op: "set_bot_app", app: "email" }], ["own", { op: "set_bot_skill", skill: "conferencia" }], ["group", { op: "set_bot_skill", skill: groupSkill }]] as const) for (const blocked of [true, false]) {
+      const said = lets[`${name} ${blocked}`] = [] as Profile[];
+      for (const profile of PROFILES) {
+        const { status, body } = await send(who[profile], "POST", "/api/studio/preview", { operations: [{ ...operation, bot: known[profile].bot, blocked }] });
+        if (status === 200) said.push(profile);
+        else expect([403, 404], `${profile} ${name}: ${JSON.stringify(body)}`).toContain(status);
+      }
+    }
+    const app = [...cell("access.app-level")], own = [...cell("skills.switch")], group = [...cell("skills.group-out")];
+    const inOrder = (cells: readonly Profile[]) => PROFILES.filter((profile) => cells.includes(profile));
+    expect(lets).toEqual({ "app true": inOrder(app), "app false": inOrder(app), "own true": inOrder(own), "own false": inOrder(own), "group true": inOrder(group), "group false": inOrder(group) });
+  }, 60_000);
+
   it("tells an automation's words to its author alone, and to who manages the bot only that it is there", () => {
     expect(told).toEqual({
       routine: { chatter: "full", manager: "summary", responsible: "summary", "personal-owner": "full" },

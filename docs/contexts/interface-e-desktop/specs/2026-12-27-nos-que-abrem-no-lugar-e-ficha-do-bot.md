@@ -135,7 +135,7 @@ Também fora: configuração nova de bot; mudar quem pode o quê, salvo a U2; as
 - Cada item mostra nome, origem e chave: “próprio”, “herdado de Compras”, “bloqueado aqui”. De onde vem só é dito a quem a 85 já diz.
 - A chave age **neste bot**. Se o efeito passa dele, o texto diz antes: desligar uma skill da biblioteca muda-a para todos os bots.
 - Item sem ação permitida não tem chave, e sim o motivo, vindo de `can`.
-- `set_bot_app` `{ bot, app, blocked }` e `set_bot_skill` `{ bot, skill, blocked }` seguem `set_bot_servers`: comum ao bloquear, prévia e sim ao desbloquear, por tela e por bot, com a permissão que a rota de hoje exige. Desbloquear skill mantém a leitura obrigatória do texto quando a origem é importada.
+- `set_bot_app` `{ bot, app, blocked }` e `set_bot_skill` `{ bot, skill, blocked }` seguem `set_bot_servers`: comum ao bloquear, prévia e sim ao desbloquear, com a permissão que a rota de hoje exige. Por ora só pela tela: pelo bot, mudam o catálogo de ferramentas. Desbloquear um app devolve o nível e as contas que ele tinha, ditos na prévia. Desbloquear skill mantém a leitura obrigatória do texto quando a origem é importada.
 - Bloquear um servidor num bot que usava “todos” cria a lista. Por isso o nó de ferramentas diz “usa todos” ou “usa uma lista” e oferece “Usar todos”, com prévia.
 - `withheld` não abre: “Você não vê os recursos deste bot”.
 

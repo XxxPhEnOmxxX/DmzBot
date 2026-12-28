@@ -89,12 +89,22 @@ O que ficara por exercitar: MCP, celular e leituras que responderam 404. Teste: 
 - **Onde:** `server/setup-card-view.ts`, só na saída. Passam por ele todo corpo JSON que uma pessoa recebe, os quadros ao vivo, a exportação em JSON e os registros. Página, `groups`, busca, MCP, token e inbox saem daí. O markdown só leva o título.
 - **O que fica para quem não edita:** título, motivo e nomes dos campos. Saem os textos, a pasta, os servidores MCP, o perfil do setor, os resumos criptográficos e o que o Desfazer guardava. Vale por bot: quem edita só o bot que propôs não lê o de outro.
 - **Achado:** o registro de decisões e a atividade administrativa, também em CSV, traziam a diferença das instruções a quem só tem `audit.view`. Mesmo corte; sem o cartão, fica só o motivo.
-- **Aprovar às cegas:** aceitar ou desfazer exige ler o cartão inteiro, pela mesma regra que o corta. Recusar segue como antes. O caso é quem pediu e perdeu a edição antes de responder; provado em teste de unidade.
-- **Ruling:** a etapa da ferramenta que propôs a mudança sai sem a entrada para todos. Quem pode ler tem o cartão ao lado. Se errado: quem edita não vê a chamada crua. Provado só em teste de unidade.
+- **Aprovar às cegas:** aceitar ou desfazer exige ler o cartão inteiro, pela mesma regra que o corta. Recusar segue como antes. O caso é quem pediu e perdeu a permissão antes de responder; provado em servidor real: sem a trava, a mudança era aplicada (200).
+- **Ruling:** a etapa da ferramenta que propôs a mudança sai sem a entrada para todos. Quem pode ler tem o cartão ao lado. Se errado: quem edita não vê a chamada crua. Provado em servidor real.
 - **Ruling:** cartão de bot já apagado aparece cortado até para quem gere bots, porque não há mais bot de que ser editor. Se errado: perde-se a leitura do texto antigo.
-- **Quadro ao vivo sem audiências:** num servidor sem setores nem restrição, `memberPayload` mandava o quadro inteiro a quem só conversa. O corte vale também ali; achado por leitura, sem teste próprio.
+- **Quadro ao vivo sem audiências, corrigido:** o texto anterior dizia que ali o quadro ia inteiro a quem só conversa. Não vai: no servidor real toda pessoa tem audiência, e só o dono local, que edita tudo, fica sem. O corte ficou como defesa e não tem e2e, porque o caso não existe.
 - **Quebra minha da T2, já na `main`:** `memberBot` passou a chamar `visible.level`, e os dublês de `threads-one-bot.test.ts` e `threads-snapshot-tail.test.ts` não o tinham: três testes vermelhos na `main` desde o #901. Só os dublês mudaram.
-- **Sobra, fora da 87:** `botAccess.cardRefusal`, que exigiria editar o bot para responder a cartão de modelo, habilidade ou webhook, existe com teste e ninguém a chama. Ligá-la mudaria quem responde a esses cartões; não mexi.
+- **Sobra, fora da 87:** `botAccess.cardRefusal`, que exigiria editar o bot para responder a cartão de modelo, habilidade ou webhook, existe com teste e ninguém a chama. O Chefe decidiu não ligar aqui (2026-12-28): fica para mudança própria. Ligada, ninguém passaria a responder a mais cartões. Deixaria de responder quem começou a conversa ou fez o pedido e só conversa com o bot que propôs, nos cartões de modelo, skill, webhook, gatilho de app e MCP. Seguiriam quem edita o bot, quem responde pelo setor e quem gere bots.
+
+## T3 — `set_bot_app` e `set_bot_skill`
+
+- **Vermelho:** o teste da família falhou por falta do módulo. O de não religar outro app falhou pelo motivo certo e levou à regra dos níveis, abaixo.
+- **Ruling, difere do plano:** bloquear um app tira-o dos níveis (`connectorScopes`), e não só da lista de ferramentas. O servidor, ao iniciar, devolve ferramentas a todo app que tenha nível (`grantScopedApps`), e o bloqueio pela lista se desfaria sozinho. O nível e as contas de antes ficam no desfazer da mudança gravada, e desbloquear os devolve; a prévia diz o nível e quantas contas. Se errado: volta um valor antigo, que a pessoa viu antes do sim.
+- **Achado corrigido:** o Studio mostrava como em uso um app desligado pela janela de hoje, porque só olhava a lista de ferramentas.
+- **Ruling:** com os apps do bot desligados na chave geral, desbloquear um é recusado (`apps-off`). Ligar a chave por ele ligaria os outros. Se errado: um clique a mais, na chave geral.
+- **Skill:** a que o setor ou a biblioteca passa a todos sai só deste bot. Própria e importada voltam com o texto inteiro na prévia, e o sim vale só para aquele texto. O desfazer não religa se os arquivos mudaram. Dada só a este bot não tem a operação: tira-se com “Remover deste”. A do projeto não tem chave.
+- **Quem pode:** os mesmos perfis das rotas, conferidos pela matriz no servidor real; editar o bot basta para app e não para skill.
+- **Aberto, para o Chefe:** só pela tela. O plano pede também pelo bot, mas isso acrescenta duas operações ao texto de `group_setup`, e o plano manda parar se o catálogo mudar de bytes.
 
 ## T4 — nó aberto, rascunho e desfazer (só lib)
 
