@@ -164,6 +164,20 @@ describe("pairing by a code typed on the phone", () => {
     expect(f.states.one).toEqual([{ is: "connecting" }, { is: "pairing" }, { is: "on" }]);
   }, 60_000);
 
+  it("asks for another when the network goes in the middle, for nothing is kept of a code nobody typed", async () => {
+    const f = await fixture();
+    await f.connect("one", { phone: OURS.phone });
+    const first = await f.shown();
+    expect(f.rows()).toBe(0);
+    f.fake.drop();
+    await vi.waitFor(() => { expect(f.states.one).toContainEqual({ is: "down" }); }, WAIT);
+    const second = await f.shown();
+    expect(second).toMatchObject({ show: "code" });
+    expect(second.value).not.toBe(first.value);
+    await f.fake.type(second.value, OURS);
+    await f.is({ is: "on" });
+  }, 60_000);
+
   it("refused for asking too much, asks no more and shows the QR code", async () => {
     const f = await fixture({ refs: 3, qrMs: 1500 });
     f.fake.refuseCodes();
