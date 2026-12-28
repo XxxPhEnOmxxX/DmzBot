@@ -10,7 +10,7 @@ import { z } from "zod";
 import { BOT_PROFILE_LIMITS, fitsOnOneLine } from "./bot-profile.ts";
 import { redactSecretsInText } from "./redact.ts";
 import { normalizeCronSchedule } from "./routine-schedule.ts";
-import { BOT_LIMIT_FIELDS } from "./bot-limits.ts";
+import { packageLimitsSchema } from "./bot-limits.ts";
 import { isToolGroup } from "./tool-groups.ts";
 import { MASCOT_COLOR_NAMES } from "./wire.ts";
 import { readWeekdays } from "./package-weekdays.ts";
@@ -364,13 +364,7 @@ const agentSchema = z.object({
   tools: z.object({
     off: z.array(z.string({ error: "must be text" }).max(40)).max(20).transform((groups) => [...new Set(groups.filter(isToolGroup))]),
   }).optional(),
-  /** What else narrows the bot. Security: a file without it brings a bot that asks, and a limit this app doesn't know refuses
-   * the file, since leaving it out would bring a bot more open than the author's. */
-  limits: z.object({
-    ...BOT_LIMIT_FIELDS,
-    /** The bot reaches only a list of places, which names the author's own and stays behind: it arrives reaching none. */
-    network: z.literal("closed").optional(),
-  }).strict().optional(),
+  limits: packageLimitsSchema.optional(),
 });
 
 const routineSchema = z.object({

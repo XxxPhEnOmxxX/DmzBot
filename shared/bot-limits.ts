@@ -25,3 +25,11 @@ export const BOT_LIMIT_FIELDS = {
   /** Only false is written and applied: a file can keep a bot off the helper model, never put one on it. */
   helperModel: z.boolean().optional(),
 };
+
+/** What narrows a package's bot, besides its tool groups. Security: a file without it brings a bot that asks, and a limit this
+ * app doesn't know refuses the file, since leaving it out would bring a bot more open than the author's. */
+export const packageLimitsSchema = z.object({
+  ...BOT_LIMIT_FIELDS,
+  /** The bot reaches only a list of places, which names the author's own and stays behind: it arrives reaching none. */
+  network: z.literal("closed").optional(),
+}).strict();
