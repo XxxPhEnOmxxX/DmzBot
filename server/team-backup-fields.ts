@@ -1,0 +1,92 @@
+// What a team backup does with each field of a bot. Security invariant: a restored bot never starts with more than the
+// original had. What narrows a bot travels; what cannot travel starts at its most closed; what was given to it is given again.
+import { approvalModeFor, threadApproval, type ApprovalFields, type ApprovalMode } from "../shared/approval-mode.ts";
+import type { BackupBot, BackupLevel } from "../shared/team-backup.ts";
+import { readDestinationList } from "./agent-network/destination-list.ts";
+import { helperModelAllowed } from "../shared/wire.ts";
+import type { BotRecord, RETIRED_FIELDS } from "./store.ts";
+
+/** - `carried`: as it is;
+ * - `limit`: only where it narrows the bot (`limitsOf`, `restoredLimits`);
+ * - `effect`: not itself, but what it takes away travels as a limit;
+ * - `closed`: starts at its most closed, for a person to open again;
+ * - `new`: the importer's or the server's choice, as for any new bot;
+ * - `left`: neither a limit nor access: how it answers, its state, what this installation knows of it. */
+type Treatment = "carried" | "limit" | "effect" | "closed" | "new" | "left";
+
+/** Every field of a bot, but those dropped as a bot is read. A new one does not compile until it says here what a backup does with it. */
+export const BACKUP_TREATMENT = {
+  name: "carried", title: "carried", description: "carried", soul: "carried", color: "carried", hidden: "carried", playbooks: "carried",
+  avatarId: "carried", mascotExpression: "carried", mascotBody: "carried", mascotFaceColor: "carried", mascotBodyColor: "carried", mascotMaterial: "carried",
+  tasks: "carried", threadId: "carried", unitId: "carried", unitSubgroups: "carried",
+  approvalMode: "limit", autoApprove: "limit", toolScope: "limit", toolsOff: "limit", outbound: "limit", phoneApps: "limit", networkAllow: "limit",
+  memoryEnabled: "limit", memoryUpkeep: "limit", memoryLearnAboutMe: "limit", helperModel: "limit", voiceNotes: "limit", xResearch: "limit", browserProfile: "limit",
+  capabilityProfile: "effect", toolsOn: "effect",
+  composio: "closed", connectorTools: "closed", connectorScopes: "closed", mcpServers: "closed", browser: "closed", computer: "closed",
+  cloudBackend: "closed", autoStartVps: "closed", vpsAlias: "closed", localVm: "closed", cwd: "closed", alwaysAllow: "closed", approvalGrant: "closed", teamFilesEdit: "closed",
+  id: "new", createdAt: "new", createdBy: "new", visibility: "new", access: "new", modelSelection: "new", notifications: "new", unread: "new", resumeCursors: "new",
+  onlyPeopleAdded: "left", yourAccess: "left", yourManage: "left", unitShared: "left", unitPlusPeople: "left", settingsOnly: "left", reportsTo: "left",
+  soulHash: "left", soulDrift: "left", imageModelSelection: "left", fallback: "left", memoryModel: "left", liveOverride: "left", newThreadModel: "left",
+  replyStyle: "left", lightPeerTurns: "left", parkDirectMessages: "left", cacheKeepWarm: "left", checkWork: "left", followUps: "left", recordBrowserSteps: "left",
+  speakReplies: "left", voiceNoteEveryReply: "left", voice: "left", voicePlaybackRate: "left", liveVoice: "left",
+  avatarUrl: "left", avatarCrop: "left", avatarZoom: "left", avatarFocusX: "left", avatarFocusY: "left", lastImageCrop: "left",
+  mainThreadId: "left", mainThreadChoice: "left", mainThreadKept: "left", threadCounts: "left", projects: "left",
+  waitingForTeammates: "left", rewound: "left", pinned: "left", pinnedMessageId: "left", movedTo: "left",
+  busy: "left", activity: "left", defaultBot: "left", sidebarHidden: "left", welcomed: "left",
+  installedPackage: "left", packageBase: "left",
+  assignedSkills: "left", lastProfileRequestId: "left", lastTeamSetupReceipt: "left",
+} as const satisfies Record<Exclude<keyof BotRecord, (typeof RETIRED_FIELDS)[number]>, Treatment>;
+
+const OFF_ONLY = ["memoryEnabled", "memoryUpkeep", "memoryLearnAboutMe", "voiceNotes", "xResearch"] as const;
+
+/** Which engine will run the bot is not known here, so a level only some engines have becomes the one all of them have. */
+const portable = (mode: ApprovalMode): BackupLevel => (mode === "full" || mode === "auto" ? mode : "ask");
+const levelOf = (bot: Pick<BotRecord, "approvalMode" | "autoApprove" | "approvalGrant">): BackupLevel =>
+  portable(approvalModeFor({ approvalMode: bot.approvalMode, autoApprove: bot.autoApprove, approvalGrant: bot.approvalGrant?.threadOnly ? undefined : bot.approvalGrant }));
+const RANK: Record<BackupLevel, number> = { ask: 0, auto: 1, full: 2 };
+
+type Limits = Pick<BackupBot, "approvalMode" | "toolScope" | "toolsOff" | "outbound" | "phoneApps" | "networkAllow" | "browserProfile" | "helperModel" | (typeof OFF_ONLY)[number]>;
+
+/** `bot` as its capability profile leaves it. The level is always said: a file without one is not trusted to mean none. */
+export function limitsOf(bot: BotRecord): Limits {
+  return {
+    approvalMode: levelOf(bot),
+    ...(bot.toolScope !== undefined ? { toolScope: structuredClone(bot.toolScope) } : {}),
+    ...(bot.toolsOff?.length ? { toolsOff: [...bot.toolsOff] } : {}),
+    ...(bot.outbound && bot.outbound.policy !== "allow" ? { outbound: { policy: "ask" as const } } : {}),
+    ...(bot.phoneApps ? { phoneApps: { ...bot.phoneApps } } : {}),
+    ...(bot.networkAllow?.length ? { networkAllow: [...bot.networkAllow] } : {}),
+    ...(bot.browserProfile === "guest" ? { browserProfile: "guest" as const } : {}),
+    ...(helperModelAllowed(bot) ? {} : { helperModel: false }),
+    ...Object.fromEntries(OFF_ONLY.filter((field) => bot[field] === false).map((field) => [field, false])),
+  };
+}
+
+/** A conversation's own level, when it asks more than its bot's. */
+export function threadLevelOf(bot: BotRecord, thread: ApprovalFields & { threadId: string }): Exclude<BackupLevel, "full"> | undefined {
+  const level = portable(approvalModeFor({ ...threadApproval(thread, bot), approvalGrant: bot.approvalGrant, threadId: thread.threadId }));
+  return level !== "full" && RANK[level] < RANK[levelOf(bot)] ? level : undefined;
+}
+
+/** "full" is not granted by a file: such a bot runs at this server's own default, as any new one. */
+export const restoredLevel = (level: BackupLevel): Pick<BotRecord, "approvalMode" | "autoApprove"> =>
+  level === "full" ? { autoApprove: false } : { approvalMode: level, autoApprove: level === "auto" };
+
+/** What a restored bot's record takes before its first save. */
+export function restoredLimits(source: BackupBot): Partial<BotRecord> {
+  const network = source.networkAllow && readDestinationList(source.networkAllow);
+  if (source.networkAllow && !(network && "list" in network)) throw new Error(`Invalid backup: “${source.name}” names a network destination that cannot be read, so its copy could reach more than the original.`);
+  return {
+    ...restoredLevel(source.approvalMode ?? "ask"),
+    // Absent would be allowed: every connected app, every MCP server released here, the browser and this computer.
+    composio: false, connectorTools: {}, mcpServers: [], computer: "off", browser: false,
+    ...(source.toolScope ? { toolScope: source.toolScope } : {}),
+    ...(source.toolsOff?.length ? { toolsOff: source.toolsOff } : {}),
+    ...(source.outbound ? { outbound: source.outbound } : {}),
+    ...(source.phoneApps ? { phoneApps: source.phoneApps } : {}),
+    ...(network && "list" in network ? { networkAllow: network.list } : {}),
+    ...(source.browserProfile ? { browserProfile: source.browserProfile } : {}),
+    ...(source.helperModel === false ? { helperModel: false } : {}),
+    ...Object.fromEntries(OFF_ONLY.filter((field) => source[field] === false).map((field) => [field, false])),
+  };
+}
