@@ -12152,17 +12152,7 @@
       "canvasComputers.whoUses": "8c4bfe0e4301fd1c2756c75d67d54f33abdd408841f289786894bc4ecb0f7dd8",
       "server.demands.noted": "b87e0d235256b627fd8cea29ff62f7d243e507f404bb1be28f15a31316d9dc71",
       "approval.applied.commitment": "2fbfb18d2b5920aca0399c6c0b3b97e99338134a0217e2758a79f8df201539a2",
-      "approval.applied.commitmentBy": "db85f16b931128fa873ac7a94923b1860a1479c7b92234d8d36cea30cf4bc2fe",
-      "serverError.skill.changedSince": "a49123aea17158775b5a5ed3da953aa41bbef1a66190b1e731c2ecac0fab56f5",
-      "server.messengers.refused.start": "d1dcb2c860d91e2641908b91d8eca915665427499c5fda0b356c06fbaddfcbeb",
-      "server.messengers.change.starts": "eadf7ee64d818bc89286348021a5d5bfab5e9bdbbdf5d2914314183d2bf6923c",
-      "server.messengers.change.startsNone": "b6eda6d262f13c4ca1fc7f0e2344524cb5b06b79ced77a00959b8d90f569412a",
-      "server.messengers.start.users": "0d1271c6c3458784ed01d950456e360def57995ec5e2465cbb1e8b64c84b553a",
-      "server.messengers.start.keepers": "72930d10499e7ab229084bbe030cdb77e51d827e3b45825bf273ff84eae60861",
-      "server.messengers.start.automation": "3c38ce3483f96c170f7271cbd353a3bf26b7e35574460dadd397637e166fbf2f",
-      "server.messengers.start.own": "1f1848a9f6b99b1d87f99d91803d1202a284d220f61af078cbaca0123fb93a49",
-      "server.messengers.start.risk": "1c1f9d273b791b15a98b581dd9016f7ca5addfe405c8281d830d1bb7ff40d961",
-      "server.demands.aloneNotice": "8c77c4b7e8cfca0902e429c2a604c9abc396090c935d81bc67bff644985e4031"
+      "approval.applied.commitmentBy": "db85f16b931128fa873ac7a94923b1860a1479c7b92234d8d36cea30cf4bc2fe"
     }
   }
 }
