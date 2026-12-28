@@ -11,21 +11,21 @@ import { type DemandLifecycle, type DemandLifecycleDeps, openDemandLifecycle } f
 const HOUR = 60 * 60_000, DAY = 24 * HOUR;
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-function fixture(more: Partial<DemandLifecycleDeps> & { off?: boolean } = {}) {
+function fixture(more: Partial<DemandLifecycleDeps> & { off?: boolean; level?: "ask" | "full" } = {}) {
   let now = 1_800_000_000_000, turns = 0;
-  const held = new Map<string, (result: HostTurnResult) => void>(), logged: string[] = [], ended: string[] = [];
+  const held = new Map<string, (result: HostTurnResult) => void>(), logged: string[] = [], ended: string[] = [], reminded: string[] = [];
   const sessions = new Set<string>(), pending = new Set<string>(), writing = new Set<string>();
   const host: CoordinatorHost = {
     validate: () => undefined, busy: () => false, park: () => {}, report: () => {}, changed: () => {},
     names: (node, parent) => ({ requester: parent?.botId ?? "Ana", assignee: node.botId, person: "Ana" }), leadOf: () => false,
-    levelOf: () => ({ level: "full" }),
+    levelOf: () => ({ level }), remind: (node) => { if (life === undefined || life.reminds(node.id)) reminded.push(node.id); },
     run: (node, _resumed, signal) => new Promise((resolve) => {
       signal.addEventListener("abort", () => resolve({ ok: false, text: "stopped" }), { once: true });
       held.set(node.id, resolve);
     }),
   } as CoordinatorHost;
   let life!: DemandLifecycle;
-  const { off, ...deps } = more;
+  const { off, level = "full", ...deps } = more;
   const coordinator = new RuntimeCoordinator({
     dataDir: ":memory:", host, now: () => now, log: () => {},
     ...(off ? {} : { demands: (runtime) => (life = openDemandLifecycle(runtime, {
@@ -53,7 +53,7 @@ function fixture(more: Partial<DemandLifecycleDeps> & { off?: boolean } = {}) {
   const all = () => life.demands.list({}), open = () => life.demands.list({ open: true });
   const only = () => { const demands = all(); expect(demands).toHaveLength(1); return demands[0]!; };
   const sound = () => { expect(checkDemands(life.demands)).toEqual([]); expect(logged).toEqual([]); };
-  return { coordinator, begin, end, hand, tick, all, open, only, sound, sessions, pending, writing, ended, logged, life: () => life, now: () => now };
+  return { coordinator, begin, end, hand, tick, all, open, only, sound, sessions, pending, writing, ended, reminded, logged, life: () => life, now: () => now };
 }
 const cards = (id = "card-1") => ({ cards: { question: "Which size?", ids: [id] } });
 
@@ -466,5 +466,55 @@ describe("a session whose conversation another bot took over", () => {
     await other.end(asked);
     expect(other.only()).toMatchObject({ status: "transferred" });
     other.sound();
+  });
+});
+
+describe("work handed on that waits for the person (P14)", () => {
+  /** kiwi hands plum a piece, and plum asks. */
+  const asks = async (more: Parameters<typeof fixture>[0] = {}) => {
+    const fx = fixture({ level: "ask", ...more }), root = fx.begin("Order shirts"), part = fx.hand(root, "plum", "Pick the size");
+    await fx.tick();
+    await fx.end(part!.id, cards());
+    await fx.end(root);
+    return { ...fx, part: part!.id, of: () => fx.life().demands.demandsOfRun(part!.id)[0]! };
+  };
+
+  it("is reminded of once: the reminder is the next question of its demand, which asks no sooner than its space after it", async () => {
+    const fx = await asks(), at = fx.now();
+    expect(fx.of()).toMatchObject({ status: "waiting", owes: "person", asked: 1, nextCheckAt: at + DAY });
+    await fx.tick(DAY + 1);
+    await fx.tick();
+    expect(fx.reminded).toEqual([fx.part]);
+    expect(fx.of()).toMatchObject({ status: "waiting", asked: 2, askedAt: fx.now(), nextCheckAt: fx.now() + 3 * DAY });
+    expect(fx.life().free(fx.of()), "while it waits there, its demand asks nothing").toBe(false);
+    await fx.tick(2 * DAY + 1);
+    expect(fx.coordinator.node(fx.part)).toMatchObject({ status: "failed", outcome: "expired" });
+    expect(fx.of(), "it closed, and the next question keeps its date").toMatchObject({ status: "waiting", asked: 2, nextCheckAt: at + 4 * DAY + 1 });
+    fx.sound();
+  });
+
+  it("holds the next question by their quiet hours, and is not reminded of past the most a bot asks, but still closes", async () => {
+    const quiet = await asks({ quietUntil: (_person, at) => at + HOUR });
+    await quiet.tick(DAY + 1);
+    expect(quiet.of().nextCheckAt).toBe(quiet.now() + 3 * DAY + HOUR);
+    for (const max of [0, 1]) {
+      const fx = await asks({ followUps: () => ({ max, days: [1, 3, 3] }) });
+      await fx.tick(DAY + 1);
+      expect([max, fx.reminded, fx.of().asked]).toEqual([max, [], 1]);
+      await fx.tick(2 * DAY + 1);
+      expect(fx.coordinator.node(fx.part)).toMatchObject({ outcome: "expired" });
+    }
+  });
+
+  it("with no demand is reminded of and closes as ever", async () => {
+    const fx = fixture({ off: true, level: "ask" }), root = fx.begin("Order shirts"), part = fx.hand(root, "plum", "Pick the size")!.id;
+    await fx.tick();
+    await fx.end(part, cards());
+    await fx.end(root);
+    await fx.tick(DAY + 1);
+    await fx.tick();
+    expect(fx.reminded).toEqual([part]);
+    await fx.tick(2 * DAY + 1);
+    expect(fx.coordinator.node(part)).toMatchObject({ status: "failed", outcome: "expired" });
   });
 });
