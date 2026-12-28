@@ -19,7 +19,7 @@ const ME = "p_aaaaaaaaaaaaaaaaaaaaaa", OTHER = "p_bbbbbbbbbbbbbbbbbbbbbb", NODE 
 const SETS_UP: readonly Profile[] = ["owner", "manager", "responsible", "personal-owner"];
 const LEVEL: Partial<Record<Profile, "chat" | "view">> = { chatter: "chat", viewer: "view", connectors: "view", operator: "view" };
 
-let container: HTMLDivElement, root: Root, config: StudioConfig, state: AppState, saved: Record<string, unknown>, writes: [string, unknown][], refused: string[], refuse: string | null, profile: Profile, dispatched: { type: string }[];
+let container: HTMLDivElement, root: Root, config: StudioConfig, state: AppState, saved: Record<string, unknown>, writes: [string, unknown][], refused: string[], refuse: string | null, oneLine = false, engine: object = {}, profile: Profile, dispatched: { type: string }[];
 
 function botOf(over: Partial<Bot> = {}): Bot {
   const level = LEVEL[profile] ?? "edit", personal = profile === "personal-owner";
@@ -37,7 +37,7 @@ const VIEW = {
 const settle = async () => { for (let round = 0; round < 4; round++) { for (let turn = 0; turn < 40; turn++) await Promise.resolve(); await vi.advanceTimersByTimeAsync(0); flushSync(() => {}); } };
 const draw = async (over: Partial<Bot> = {}) => {
   const bot = botOf(over);
-  state = { ...initialState, bots: [bot], instances: [{ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", lightModel: "haiku", snapshot: { state: "available" }, capabilities: { agentsMcp: true }, models: { default: "opus", options: [{ id: "opus", label: "Opus" }, { id: "haiku", label: "Haiku" }] } }], config: { cacheKeepWarm: { enabled: false } } } as unknown as AppState;
+  state = { ...initialState, bots: [bot], instances: [{ instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude", lightModel: "haiku", snapshot: { state: "available" }, capabilities: { agentsMcp: true, ...engine }, models: { default: "opus", options: [{ id: "opus", label: "Opus" }, { id: "haiku", label: "Haiku" }] } }], config: { cacheKeepWarm: { enabled: false }, features: { singleLine: oneLine } } } as unknown as AppState;
   const value = { state, dispatch: (action: { type: string }) => { dispatched.push(action); }, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   saved = { ...bot };
   flushSync(() => root.render(h(StoreContext.Provider, { value: value as never }, h(OpenNodeContext.Provider, { value: { slot: null, side: undefined, config, bring: () => {} } }, h(BotCard, { node: NODE, view: VIEW, config })))));
@@ -57,7 +57,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   setLocale("en");
   may.advanced = true;
-  config = createStudioConfig(); writes = []; refused = []; dispatched = []; refuse = null;
+  config = createStudioConfig(); writes = []; refused = []; dispatched = []; refuse = null; oneLine = false; engine = {};
   setTeamPeople({ people: [], me: { key: ME, email: "", name: "Lia", role: "member" } as never, admin: false, needsYou: [], perPerson: true });
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
     const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -201,6 +201,40 @@ describe("changing in place", () => {
     expect(dispatched.filter(({ type }) => type === "updateBot")).toEqual([]);
     await press(button("Undo"));
     expect(writes.at(-1)![1]).toEqual({ lightPeerTurns: false });
+  });
+});
+
+describe("the model", () => {
+  const OWN = [{ threadId: "t1", title: "Main", createdAt: 1, modelSelection: { instanceId: "claude", model: "haiku" }, followsBotModel: false }, { threadId: "t2", title: "Other", createdAt: 1, modelSelection: { instanceId: "claude", model: "haiku" }, followsBotModel: false }];
+  const EFFORTS = { effortLevels: ["low", "high"] };
+  const pick = () => press(button("High", $('[data-card-row="effort"]')!));
+
+  it("says how many conversations are on another one, and leaves them there", async () => {
+    engine = EFFORTS;
+    await as("editor", { tasks: OWN } as never);
+    expect($('[data-card-row="model"]')!.textContent).toContain("2 ");
+    expect($('[data-card-row="model"] [data-switch-them-too]')).not.toBeNull();
+    await pick();
+    expect(writes.at(-1)![1]).toEqual({ modelSelection: { instanceId: "claude", model: "opus", effort: "high" }, keepThreadModels: true });
+    await press(button("Undo"));
+    expect(writes.at(-1)![1]).toEqual({ modelSelection: { instanceId: "claude", model: "opus" }, keepThreadModels: true });
+  });
+
+  it("holds for the person's line where each has one, even with another conversation open", async () => {
+    engine = EFFORTS; oneLine = true;
+    await as("editor", { tasks: OWN, threadId: "t2", mainThreadId: "t1" } as never);
+    await pick();
+    expect(writes.at(-1)![1]).toEqual({ modelSelection: { instanceId: "claude", model: "opus", effort: "high" }, threadId: "t1" });
+    await press(button("Undo"));
+    expect(writes.at(-1)![1]).toEqual({ modelSelection: { instanceId: "claude", model: "opus" }, threadId: "t1" });
+  });
+
+  it("names no conversation for who does not read them", async () => {
+    engine = EFFORTS; oneLine = true;
+    await as("manager", { mainThreadId: "t1" } as never);
+    await pick();
+    expect(writes.at(-1)![1]).toMatchObject({ keepThreadModels: true });
+    expect(writes.at(-1)![1]).not.toHaveProperty("threadId");
   });
 });
 

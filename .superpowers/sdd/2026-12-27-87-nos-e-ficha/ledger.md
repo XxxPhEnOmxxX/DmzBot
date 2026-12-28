@@ -336,3 +336,10 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Corrigido na loja:** conferência, modelo de imagem e cache limpos no servidor saíam do quadro e continuavam na tela; a chave ficaria ligada depois de desligar. É o caso que a T6 achou nas listas, em campos que todos veem.
 - **Esc num campo aberto** segue a ordem da spec: fecha o nó, e o rascunho espera.
 - **A 390 px** o nó passa da borda no mapa da prévia. No celular a ficha é página cheia (T14).
+
+### T10, condição do Chefe sobre o modelo (2026-12-28)
+
+- **Sem linha única:** a ficha diz junto do campo quantas conversas usam outro modelo, com “trocar também”. Já existia pela peça de hoje; ganhou teste.
+- **Ruling: com `features.singleLine` ligada, o modelo da ficha vale também para a linha da pessoa** (`mainThreadId`), mesmo que ela tivesse modelo próprio ou que outra conversa esteja aberta. Quem não lê as conversas muda só o padrão. Teste contra rota falsa; a linha voltar a seguir o bot foi lido em `bot-patch.ts`, não exercitado num servidor.
+- **Custo aceito:** Desfazer devolve o padrão de antes, mas não o modelo próprio que a linha tinha.
+- **Corrigido:** `keepThreadModels` ia como se fosse campo do bot e entrava na comparação do Desfazer. Agora vai à parte (`along`, em `useBotField`).

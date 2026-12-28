@@ -19,6 +19,8 @@ export interface SaveField {
   said: string;
   /** What a field the bot does not have stands for, where null does not take it back. */
   absent?: FieldPatch;
+  /** How the route is to take it, sent with the change and with its undo. Not a field of the bot. */
+  along?: Pick<BotUpdatePatch, "keepThreadModels" | "threadId">;
   /** The draft it was typed in, by its draftField name: it goes once saved, unless more was typed meanwhile. */
   draft?: string;
 }
@@ -42,7 +44,7 @@ export function useBotField(bot: string, drafts?: Drafts) {
   }, []);
 
   /** Whether it was saved. */
-  const save = useCallback(async (patch: FieldPatch, { at, said, absent = {}, draft }: SaveField): Promise<boolean> => {
+  const save = useCallback(async (patch: FieldPatch, { at, said, absent = {}, along, draft }: SaveField): Promise<boolean> => {
     const names = Object.keys(patch) as (keyof FieldPatch)[], node = nodeId("bot", bot);
     const typed = draft === undefined ? undefined : drafts?.get(node, draft)?.text;
     const of = (kept: object): FieldPatch => Object.fromEntries(names.map((name) => [name, (kept as FieldPatch)[name] ?? absent[name] ?? null]));
@@ -55,7 +57,7 @@ export function useBotField(bot: string, drafts?: Drafts) {
           if (!kept) throw new Error(t("studio.field.gone"));
           return of(kept);
         },
-        write: async (to) => of((await api<{ bot: object }>(`/api/bots/${encodeURIComponent(bot)}`, { method: "PATCH", body: JSON.stringify(to) })).bot),
+        write: async (to) => of((await api<{ bot: object }>(`/api/bots/${encodeURIComponent(bot)}`, { method: "PATCH", body: JSON.stringify({ ...to, ...along }) })).bot),
       });
       if ("refused" in changed) { say(at, { text: changed.refused, failed: true }); return false; }
       if (draft !== undefined && typed !== undefined && drafts?.get(node, draft)?.text === typed) drafts.clear(node, draft);
