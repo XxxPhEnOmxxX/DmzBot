@@ -321,7 +321,7 @@ Dois servidores isolados com motor falso, Chrome a 2560 px, chave da linha únic
 | 15 | barra de mensagem | igual: a mensagem chega à Agenda e o cartão dela acende |
 | 16 | contagem | igual: 8 bots |
 
-Não visto em servidor real: repasse na fila (o motor falso não o produziu; há teste em `parity.dom`).
+O repasse na fila foi visto depois, na conferência da linha 8, abaixo.
 
 **Aberto, linha 8.** O mapa antigo desenha todo repasse em andamento (Versoes → Revisora, no mesmo setor; Conciliador → Contratos, entre coordenadores). O Studio só desenha o que passa por uma ligação, pela regra "linha é sempre permissão" da spec; estes dois não têm ligação e ficam só na lista. A matriz promete as linhas na visão Atividade. Levado ao Chefe.
 
@@ -342,6 +342,8 @@ Igual nos dois servidores, com Versoes → Revisora (mesmo setor) e Conciliador 
 - **Sem ligação ativa:** duas linhas de contas correndo na Atividade, com a legenda; setores fechados, uma; na Estrutura, nenhuma.
 - **Ligação entre os dois bots:** só a linha dela, correndo, com "Trabalho em andamento"; na Estrutura, "Em uso". A lista mostra os dois pares como trabalhando.
 - **Ligação entre os setores:** com eles fechados, uma linha só, "Trabalho em andamento". Com eles abertos, duas para o mesmo trabalho: a do setor, "Em uso", e a de contas entre os bots.
+- **Na fila:** com o limite de uma conversa simultânea por bot, Conciliador pede à Revisora, ocupada com Versoes. Contas espaçadas e paradas, "Waiting in line" escrito na linha e na legenda, "Queued" na lista; na Estrutura, nada. Com uma ligação ativa entre os dois, continua só a linha da fila.
+- **Motivo do repasse:** nunca aparece com servidor real, nem no mapa antigo: `liveEdges` (`server/runtime-coordinator.ts`) não o envia. Não é perda do Studio.
 - **Visual:** com o mapa inteiro à vista, a linha entre dois cartões vizinhos fica quase toda atrás do botão "⋯"; no nível 3 lê-se bem.
 
 Continua aberta só a linha 5 (coordenação no desfazer), que vem pela `main`.
