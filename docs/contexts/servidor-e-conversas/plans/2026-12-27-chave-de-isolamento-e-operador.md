@@ -12,7 +12,7 @@
 - `server/index.ts` não cresce: cada passo que o toca extrai pelo menos o que acrescenta. Arquivo novo tem até 1.000 linhas.
 - Código e comentários em inglês; documentos em PT-BR; textos de tela em todos os idiomas de `src/locales`.
 - Nenhuma palavra de processo específico no código, nos testes ou nos textos. Os testes usam um pedido e um lote.
-- Quadro, ferramentas da frente e seção “Operadores” ficam atrás de `features.singleLine`, desligada por padrão. O último passo do roadmap, depois do P15 desta e do P15 da 81, liga e retira a chave; a 86 entra na `main` com ela desligada ([decisão do usuário](../../../changes/decisions/2026-12-27-chave-da-linha-unica.md) de 2026-12-27, que emenda o I11). Os testes a ligam.
+- Quadro, ferramentas da frente, seção “Operadores” e a resposta ao lado de um assunto ocupado (P10) ficam atrás de `features.singleLine`, desligada por padrão. O último passo do roadmap, depois do P15 desta e do P15 da 81, liga e retira a chave; a 86 entra na `main` com ela desligada ([decisão do usuário](../../../changes/decisions/2026-12-27-chave-da-linha-unica.md) de 2026-12-27, que emenda o I11). Os testes a ligam.
 - Não tocar em agentes externos. Nenhuma ferramenta concede permissão.
 - Valores: 20 sessões por bot; quadro com 20 linhas e 1.500 bytes; estado com 1.200 bytes; 3 estados finais herdados; rótulo com 40 caracteres; `lines` e `line_act` com 1.100 bytes juntas.
 
@@ -117,6 +117,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Arquivos:** `server/host/{event-channel-wake,event-channel-thread,event-channel-prompt}.ts` e testes.
 - **Teste vermelho:** com `answer`, o evento novo abre uma sessão da mesma linha enquanto a outra trabalha, recebe o estado dela e pode orientá-la; com `wait`, espera; no máximo uma sessão extra por linha, e os demais eventos se juntam a ela; a extra encerra com o turno; ela é um turno `reply` e começa com o bot cheio (I7).
 - **Dependência corrigida em 2026-12-27** (com o Chefe): “pode orientá-la” usa a ferramenta `line_act`, que é do P9. O P10 é entregue depois do P8 sem essa parte, que entra quando o P9 estiver na `main`.
+- **Atrás da chave** (emenda do Chefe, 2026-12-27, em consequência da opção A da decisão do usuário): com `features.singleLine` desligada, todo canal espera a vez, qualquer que seja a configuração. **Teste:** nos dois estados; o e2e do estado desligado confere palavra por palavra o aviso seguinte e os campos gravados da execução, e passa igual no código anterior ao P10.
 - **Arquivos a mais:** novo `server/host/event-channel-beside.ts`, que decide quando responder ao lado e quando a extra encerra; `server/{routine-lanes,routines,routine-load}.ts`, porque a vez do assunto é da fila de rotinas; `server/host/{line-actions-host,demand-wakes}.ts`, para orientar e despertar sempre na sessão própria da linha, e nunca na extra.
 
 ### P11 — Linha de operação e contagens (R1 Q5, R4 Q6)

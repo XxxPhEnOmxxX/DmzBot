@@ -163,7 +163,7 @@ Pronto: `EventChannels.onBusy`; `whenBusy` e `besideNote` em `server/work-lines/
 - Grupo de bots e assunto repassado: a extra só existe ao lado de uma conversa do mesmo bot. Um assunto passado a outro bot espera o turno do primeiro acabar, como antes.
 - `channel_event` e perguntas funcionam na extra: provado em `server/event-channel-cycle.e2e.test.ts`.
 - Orientar uma linha e o despertar de uma demanda escolhiam a sessão usada por último, que podia ser a extra. Agora escolhem a própria.
-- `answer` é o padrão e não depende de `features.singleLine`: todo canal existente passa a responder na hora. É o que a spec e o plano pedem.
+- **Atrás de `features.singleLine`** (Chefe, em consequência da opção A do usuário). A primeira entrega valia sem a chave e foi recusada. O único leitor novo da chave é `singleLine` em `server/host/event-channel-beside.ts`, ligado em `createEventChannelHost` (`server/index.ts`): ao retirar a chave, sai dali. Desligada, `subjectWork` responde nulo, nenhuma execução recebe `beside`, e a fila decide como antes. O e2e do estado desligado foi rodado também no código anterior ao P10 (`72c69d7155`) e passou igual.
 
 O e2e achou um defeito que as unidades não viam: a extra que passava o assunto a outro bot ficava aberta até o fim do turno principal, porque o aviso do outro bot contava como “próximo a entrar nela”.
 

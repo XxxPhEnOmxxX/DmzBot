@@ -42,6 +42,8 @@ export interface EventChannelWakeDeps {
   channels: EventChannels;
   threads: Pick<EventChannelThreads, "open" | "beside" | "besides" | "whereTo" | "turnEnded" | "settle" | "whenEnded" | "intro">;
   runs: { enqueueWebhook(input: EventRunInput): { id: string }; cancelRun(id: string, reason: string): Promise<unknown>; runById(id: string): EndingRun | undefined; runForThread(threadId: string): Pick<RoutineRun, "status"> | null };
+  /** `features.singleLine` (event-channel-beside.ts). */
+  singleLine(): boolean;
   /** A turn, of a run or not, is going on in this conversation. */
   works(botId: string, threadId: string): boolean;
   /** Why this channel's author may not run it, asked right before; it is paused by then. */
@@ -70,8 +72,8 @@ const finishOf = ({ status, endedBy }: Pick<RoutineRun, "status" | "endedBy">): 
 /** What came of a conversation of one notice alone. */
 const OUTCOMES = { ended: "done", interrupted: "cancelled", failed: "failed" } as const;
 
-export function createEventChannelWake({ channels, threads, runs, check, conversation, members, ready, ownerLacks, botNow, botPaused, tell, works, questions }: EventChannelWakeDeps) {
-  const beside = createBeside({ channels, threads, works, botOf: (run) => runs.runById(run)?.botId, taken: (thread) => { const run = runs.runForThread(thread); return run !== null && !ENDED.has(run.status); } });
+export function createEventChannelWake({ channels, threads, runs, check, conversation, members, ready, ownerLacks, botNow, botPaused, tell, works, singleLine, questions }: EventChannelWakeDeps) {
+  const beside = createBeside({ singleLine, channels, threads, works, botOf: (run) => runs.runById(run)?.botId, taken: (thread) => { const run = runs.runForThread(thread); return run !== null && !ENDED.has(run.status); } });
   let timer: ReturnType<typeof setTimeout> | undefined, started = false, stopped = false, sweepAt = 0;
   let refused: { batches: ReadyBatch[]; at: number } | null = null;
   /** Runs that wait on a person, each with its clock. One stays here after it was told, until the wait ends. */

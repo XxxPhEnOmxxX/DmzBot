@@ -182,14 +182,21 @@ it("holds the work a line hands to a room to the rules of that line, past a rest
     await tool("profile-requests", thread, { changes: { soul: SAID }, reason: "asked" }, who),
     await tool("profile-requests", thread, { changes: { title: name }, reason: "asked" }, who),
   ];
+  /** Whether an automation written now waits for its author on the web. */
+  const hook = async (thread: string, who: string) => {
+    const { status, body } = await call("trigger-requests", thread, { action: "create", kind: "webhook", webhook: { name: "Leads", instructions: SAID } }, who);
+    return [status, "confirmationNote" in body];
+  };
   const thread = (await ok("GET", "/api/bots")).groups.find((one: any) => one.id === room).threadId as string;
   for (const origin of ["item", "contact", "group"] as const) {
     rmSync(gate, { force: true });
     const opened = await line(`Roomed ${origin}`, `mango-roomed-${origin}`, origin === "item" ? undefined : origin);
     const closed = origin === "item" ? [COMMON, SOUL, 201] : [COMMON, BOT, BOT];
+    expect([origin, await hook(opened, bot)]).toEqual([origin, [201, true]]);
     expect(await tool("coordinate-bots", opened, { groupId: room, botIds: [other], message: `Room work ${origin}` })).toBe(200);
     expect(await started(`Room work ${origin}`)).toBe(thread);
     expect([origin, await tries(thread, other, `Room ${origin}`)]).toEqual([origin, closed]);
+    expect([origin, await hook(thread, other)]).toEqual([origin, [201, true]]);
     expect(await tool("threads", thread, { toBotId: third, title: "Far", message: `Far work ${origin}` }, other)).toBe(200);
     const far = await started(`Far work ${origin}`);
     expect([origin, await tries(far, third, `Far ${origin}`)]).toEqual([origin, closed]);
@@ -211,6 +218,7 @@ it("holds the work a line hands to a room to the rules of that line, past a rest
   await started("Tidy up");
   const { env } = JSON.parse(readFileSync(server.dumpPath, "utf8")).mcpConfig.mcpServers.agents;
   expect(await tries(thread, env.DMZ_BOT_ID, "Asked")).toEqual([201, 201, 201]);
+  expect(await hook(thread, env.DMZ_BOT_ID)).toEqual([201, false]);
   writeFileSync(gate, "finish");
 }, 240_000);
 

@@ -34,7 +34,7 @@ const order = (more: object = {}) => ({ event: "OrderChanged", eventId: `w${++ti
 const note = (text = WORD) => ({ event: "NoteAdded", eventId: `w${++tick}`, sentAt: "2026-12-22T12:00:00Z", note: { text, createdAt: "2026-12-22T12:00:00Z", order: { id: 7, status: "new", assigneeId: null, region: "north" } } });
 
 /** The channel's file, its queue and its clock as the server has them; only the engine and the conversations are fake. */
-function world({ started = true, of = flow } = {}) {
+function world({ started = true, of = flow, singleLine = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-channel-wake-"));
   const bots = ["a", "b"].map((id) => ({ id, name: id.toUpperCase(), tasks: [] as TaskRecord[] }));
   const talk = new Map<string, HeardMessage[]>(), turns: { bot: string; thread: string; prompt: string }[] = [], news: ChannelNews[] = [];
@@ -66,7 +66,7 @@ function world({ started = true, of = flow } = {}) {
         enqueueWebhook: (input) => { if (at.full) throw Object.assign(new Error("full"), { status: 429 }); return routines.enqueueWebhook(input); },
         cancelRun: (id, reason) => routines.cancelRun(id, reason), runById: (id) => routines.runById(id), runForThread: (thread) => routines.runForThread(thread),
       },
-      works: (_bot, thread) => at.talking.has(thread),
+      singleLine: () => singleLine, works: (_bot, thread) => at.talking.has(thread),
       conversation: (thread) => ({ messages: talk.get(thread) ?? [], said: () => true }),
       members: (filling) => ("bots" in filling ? filling.bots : []), ready: (channel) => ["north-team", "south-team"].filter((slot) => !channel.slots[slot]).map((slot) => ({ code: "slot-empty" as const, slot })), botNow: (id) => (at.paused.has(id) ? "off" : "free"), botPaused: (id) => at.paused.has(id),
       questions: { store: { activePath: () => [], messagesFor: () => [], patchMessage: () => null, onChange: () => () => {} }, waits: () => false, stopTurn: async () => {} },
@@ -100,8 +100,8 @@ describe("a notice of an entry channel", () => {
     expect(one.bots[0]!.tasks).toHaveLength(1);
   });
 
-  it("waits for the subject's turn to end where the channel says so, and then goes to the same conversation without the instructions", async () => {
-    const one = world({ of: waits });
+  it("waits for the subject's turn to end, and then goes to the same conversation without the instructions", async () => {
+    const one = world();
     one.send(order());
     await one.pass();
     one.send(note());
@@ -128,7 +128,7 @@ describe("a notice of an entry channel", () => {
   });
 
   it("does not start once a person takes the subject over, though it was in the queue", async () => {
-    const one = world({ of: waits });
+    const one = world();
     one.send(order());
     await one.pass();
     one.send(note());
@@ -157,7 +157,7 @@ describe("a notice of an entry channel", () => {
   });
 
   it("goes to the new destination alone when that changes while it waits in the queue", async () => {
-    const one = world({ of: waits });
+    const one = world();
     one.send(order());
     await one.pass();
     one.send(order());
@@ -172,8 +172,8 @@ describe("a notice of an entry channel", () => {
 });
 
 describe("a notice of a subject whose conversation is in the middle of a turn", () => {
-  const working = async (of?: FlowDocument) => {
-    const one = world(of ? { of } : {});
+  const working = async (of = flow, singleLine = true) => {
+    const one = world({ of, singleLine });
     one.send(order());
     await one.pass();
     return { ...one, main: one.turns[0]!.thread, closed: (thread: string) => Boolean(one.bots[0]!.tasks.find((task) => task.threadId === thread)!.closedBy) };
@@ -192,6 +192,18 @@ describe("a notice of a subject whose conversation is in the middle of a turn", 
     one.end(one.turns[1]!.thread);
     await one.pass();
     expect([one.closed(one.turns[1]!.thread), one.closed(one.main), one.box.routines.isActiveThread(one.main)]).toEqual([true, false, true]);
+  });
+
+  it.each([["the channel says so", waits, true], ["the single line is off, whatever the channel says", flow, false]])("waits its turn where %s", async (_why, of, singleLine) => {
+    const one = await working(of, singleLine);
+    one.send(note());
+    await one.pass(60_000);
+    expect([one.turns.length, one.bots[0]!.tasks.length]).toEqual([1, 1]);
+    one.end(one.main);
+    await one.pass();
+    expect(threads(one)).toEqual([one.main, one.main]);
+    expect(one.turns[1]!.prompt).not.toContain("Another session of this same line");
+    expect(one.files()).not.toContain('"beside"');
   });
 
   it("joins the one session beside it, which stays for the notices behind and ends with the last", async () => {
@@ -379,7 +391,7 @@ describe("a paused bot alone in its slot", () => {
   });
 
   it("gets what came after the pause, too, behind the notice it was trying again", async () => {
-    const one = world({ of: waits });
+    const one = world();
     one.send(note("primeiro"));
     await one.pass();
     one.send(note("segundo"));

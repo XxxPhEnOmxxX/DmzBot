@@ -187,30 +187,6 @@ it("stops at the limit when two bots pass it to each other", async () => {
   expect((await ok("GET", "/api/inbox")).rows.filter((row: any) => JSON.stringify(row).includes("Loop"))).toHaveLength(1);
 }, 180_000);
 
-it("takes the event and the question of a session beside the subject's own, which works", async () => {
-  const one = await channel("Aside"), busy = async () => (await one.threads("North")).filter(({ busy: works }) => works).map(({ threadId }) => threadId);
-  const aside = (known: readonly string[]) => until(async () => { const found = (await one.threads("North")).find(({ threadId }) => !known.includes(threadId)); expect(found).toBeTruthy(); return found!.threadId; });
-  const closed = (threadId: string) => until(async () => { expect((await one.threads("North")).find((each) => each.threadId === threadId)!.closedBy).toBeTruthy(); });
-  await one.post("crates-held");
-  const [main] = await until(async () => { const found = await busy(); expect(found).toHaveLength(1); return found; });
-  await one.post("crates-held", {}, "unsure-of-crates");
-  const asking = await aside([main!]);
-  const card = await until(async () => { const found = (await messages(asking)).find((message) => message.card?.requestId)?.card; expect(found).toBeTruthy(); return found; });
-  await quiet();
-  expect((await one.threads("North")).find(({ threadId }) => threadId === asking)!.closedBy, "its question keeps it open").toBeFalsy();
-  await ok("POST", `/api/threads/${asking}/respond`, { requestId: card.requestId, behavior: "answer", message: "the-street-is-long" });
-  // The answer opens the chat again for whoever gave it, but the session of the line is over.
-  await until(() => { expect(file((db) => db.prepare("SELECT ended FROM conversations WHERE thread = ?").get(asking))).toMatchObject({ ended: expect.any(Number) }); });
-  await one.post("crates-held", {}, "pass-the-crates");
-  const passing = await aside([main!, asking]);
-  await until(() => { expect(one.inside()).toEqual([expect.objectContaining({ signal: "bot", effect: "wake", slot: "south-team" })]); });
-  await closed(passing);
-  expect(await busy()).toEqual([main]);
-  expect(await one.threads("South"), "the subject has one bot at a time").toEqual([]);
-  writeFileSync(at("release"), "");
-  try { expect((await asked(await one.talk("South")))[0]).toContain('note: "from-a-person"'); } finally { rmSync(at("release"), { force: true }); }
-}, 180_000);
-
 it("takes an event only from the channel's own turn, also when a colleague's answer brings it back", async () => {
   const one = await channel("Asked");
   await one.post("mango-ask");
@@ -255,3 +231,31 @@ it("shows what it ignored by its shape alone, and forgets it when asked", async 
   await ok("DELETE", `/api/event-channels/${one.id}/ignored`, { confirmed: true });
   expect((await shown()).groups).toEqual([]);
 }, 60_000);
+
+// Last: it turns the single line on, which every turn after it would follow.
+it("with the single line on, takes the event and the question of a session beside the subject's own, which works", async () => {
+  rmSync(at("release"), { force: true });
+  await server.restart((dir) => { const config = join(dir, "config.json"), saved = JSON.parse(readFileSync(config, "utf8")); writeFileSync(config, JSON.stringify({ ...saved, features: { ...saved.features, singleLine: true } })); });
+  owner = server.ownerCookie();
+  const one = await channel("Aside"), busy = async () => (await one.threads("North")).filter(({ busy: works }) => works).map(({ threadId }) => threadId);
+  const aside = (known: readonly string[]) => until(async () => { const found = (await one.threads("North")).find(({ threadId }) => !known.includes(threadId)); expect(found).toBeTruthy(); return found!.threadId; });
+  const closed = (threadId: string) => until(async () => { expect((await one.threads("North")).find((each) => each.threadId === threadId)!.closedBy).toBeTruthy(); });
+  await one.post("crates-held");
+  const [main] = await until(async () => { const found = await busy(); expect(found).toHaveLength(1); return found; });
+  await one.post("crates-held", {}, "unsure-of-crates");
+  const asking = await aside([main!]);
+  const card = await until(async () => { const found = (await messages(asking)).find((message) => message.card?.requestId)?.card; expect(found).toBeTruthy(); return found; });
+  await quiet();
+  expect((await one.threads("North")).find(({ threadId }) => threadId === asking)!.closedBy, "its question keeps it open").toBeFalsy();
+  await ok("POST", `/api/threads/${asking}/respond`, { requestId: card.requestId, behavior: "answer", message: "the-street-is-long" });
+  // The answer opens the chat again for whoever gave it, but the session of the line is over.
+  await until(() => { expect(file((db) => db.prepare("SELECT ended FROM conversations WHERE thread = ?").get(asking))).toMatchObject({ ended: expect.any(Number) }); });
+  await one.post("crates-held", {}, "pass-the-crates");
+  const passing = await aside([main!, asking]);
+  await until(() => { expect(one.inside()).toEqual([expect.objectContaining({ signal: "bot", effect: "wake", slot: "south-team" })]); });
+  await closed(passing);
+  expect(await busy()).toEqual([main]);
+  expect(await one.threads("South"), "the subject has one bot at a time").toEqual([]);
+  writeFileSync(at("release"), "");
+  try { expect((await asked(await one.talk("South")))[0]).toContain('note: "from-a-person"'); } finally { rmSync(at("release"), { force: true }); }
+}, 180_000);

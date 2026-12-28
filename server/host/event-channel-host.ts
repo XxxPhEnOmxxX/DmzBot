@@ -28,7 +28,7 @@ import { createEventChannelWake, type EventChannelWakeDeps } from "./event-chann
 
 const STOPPING_MS = 10_000, LOOK_MS = 50;
 
-export interface EventChannelHostDeps extends Pick<EventChannelWakeDeps, "runs" | "check" | "conversation" | "members" | "tell">, Pick<QuestionHost, "waits" | "stopTurn">, Pick<ReadinessDeps, "need">, Pick<EventChannelCardsDeps, "parked">, Pick<ChannelPollDeps, "tools">, Pick<ReadinessDeps, "units" | "respondsFor"> {
+export interface EventChannelHostDeps extends Pick<EventChannelWakeDeps, "singleLine" | "runs" | "check" | "conversation" | "members" | "tell">, Pick<QuestionHost, "waits" | "stopTurn">, Pick<ReadinessDeps, "need">, Pick<EventChannelCardsDeps, "parked">, Pick<ChannelPollDeps, "tools">, Pick<ReadinessDeps, "units" | "respondsFor"> {
   dataDir: string;
   lines: EventChannelThreadsDeps["lines"];
   /** Whether someone took this conversation over. */
