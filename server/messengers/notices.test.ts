@@ -10,5 +10,7 @@ it("sends a person to the web for what went wrong, and never someone outside, wh
   expect(said("ana")).toMatch(/on the web/);
   expect(said("contact")).not.toMatch(/on the web/);
   expect(said("contact")).toMatch(/could not finish/);
+  // Only someone linked says "stop" to work under way, and has to be told how to ask for no more messages.
+  expect([said("ana").includes("send STOP"), said("contact").includes("STOP")]).toEqual([true, false]);
   expect(out.filter((item) => item.conversation === "contact").every((item) => !("person" in item))).toBe(true);
 });
