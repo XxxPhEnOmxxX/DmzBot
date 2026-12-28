@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { closedLine } from "@/lib/template-share";
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -56,7 +57,7 @@ describe("Import", () => {
       await vi.waitFor(() => expect(document.body.textContent).toContain("Apps to connect"));
       button("Add")!.click();
       await vi.waitFor(() => expect(api).toHaveBeenCalledWith("/api/share/import", { method: "POST", body: JSON.stringify({ url: LINK }) }));
-      await vi.waitFor(() => expect(onAdded).toHaveBeenCalledWith("Added · 1 app to connect"));
+      await vi.waitFor(() => expect(onAdded).toHaveBeenCalledWith(`Added · 1 app to connect. ${closedLine()}`));
       expect(dispatch).toHaveBeenCalledWith({ type: "botAdded", bot: { id: "b1", name: "Quill" } });
       expect(dispatch).toHaveBeenCalledWith({ type: "select", id: "b1" });
     } finally { view.unmount(); }
@@ -78,7 +79,7 @@ describe("Import", () => {
       expect(document.querySelector("[data-import-brief]")!.textContent).toBe(team.brief);
       expect([...document.querySelectorAll<HTMLInputElement>("input[type=checkbox]")].map((box) => box.checked)).toEqual([false, false]);
       button("Add")!.click();
-      await vi.waitFor(() => expect(plain.onAdded).toHaveBeenCalledWith("Added"));
+      await vi.waitFor(() => expect(plain.onAdded).toHaveBeenCalledWith(`Added. ${closedLine()}`));
       expect(added()).toEqual({ url: LINK });
     } finally { plain.view.unmount(); }
     vi.clearAllMocks();
@@ -98,7 +99,7 @@ describe("Import", () => {
       expect(document.body.textContent).toContain("Never promise a date.");
       expect(document.querySelectorAll("input[type=checkbox]")).toHaveLength(0);
       button("Add")!.click();
-      await vi.waitFor(() => expect(onAdded).toHaveBeenCalledWith("Added · in no group yet"));
+      await vi.waitFor(() => expect(onAdded).toHaveBeenCalledWith(`Added · in no group yet. ${closedLine()}`));
       expect(added()).toEqual({ url: LINK });
     } finally { view.unmount(); }
   });

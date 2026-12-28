@@ -65,6 +65,7 @@ export interface MessengerHostDeps {
   endSession: MessengerContactDeps["endSession"];
   /** Whether a turn runs there, and deletes conversations as a person's own deletion does. */
   busy: MessengerContactDeps["busy"];
+  dropFiles: MessengerContactDeps["dropFiles"];
   deleteTasks: MessengerContactDeps["deleteTasks"];
   /** Whether "stop" typed there stops work, as on the web (host/person-stop.ts). */
   stoppable(botId: string, threadId: string): boolean;
@@ -164,7 +165,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     give: giveConversation(db),
   });
   const strangers = createMessengerMandate({ messengers, authority: deps.authority, db: db.db });
-  const contacts = createMessengerContact({ db: db.db, store, lines: deps.lines, endSession: deps.endSession, busy: deps.busy, deleteTasks: deps.deleteTasks, channelName: (channel) => messengers.channel(channel)?.name ?? null });
+  const contacts = createMessengerContact({ db: db.db, store, lines: deps.lines, endSession: deps.endSession, busy: deps.busy, dropFiles: deps.dropFiles, deleteTasks: deps.deleteTasks, channelName: (channel) => messengers.channel(channel)?.name ?? null });
   const personOf = accounts.personOf, trace = createTrace(db);
   const outage = createMessengerOutage({ inbox: deps.inbox, channels: messengers, language: deps.personLanguage });
   const gate = createGate({ store: db, messengers, service, personOf });

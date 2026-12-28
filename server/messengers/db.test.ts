@@ -32,6 +32,12 @@ function fill({ db, seal, refOf }: MessengerDb): void {
   db.prepare("INSERT INTO cursors (channel, sealed) VALUES ('ch_1', ?)").run(seal("cursor", "ch_1", VALUES.point));
   db.prepare("INSERT INTO pauses (link, why, at) VALUES ('l1', 'author-inactive', 1)").run();
   db.prepare("INSERT INTO sessions (channel, kind, ref, conversation, until, sealed) VALUES ('ch_1', ?, ?, ?, NULL, ?)").run(refOf("session-kind/ch_1", "session"), refOf("session/ch_1", VALUES.session), where, seal("session", "x", VALUES.session));
+  db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, pending, last_at) VALUES ('g1', 'ch_1', ?, 'group', ?, 1, 1)").run(refOf("ch_1", "g"), seal("conversation", "g1", VALUES.conversation));
+  db.prepare("INSERT INTO group_ids (channel, ref, conversation) VALUES ('ch_1', ?, 'g1')").run(refOf("ch_1", "g"));
+  db.prepare("INSERT INTO group_members (conversation, ref, label, sealed, last_at) VALUES ('g1', ?, 1, ?, 1)").run(refOf("member/g1", VALUES.id), seal("member", "g1/x", VALUES.name));
+  db.prepare("INSERT INTO group_marks (conversation, bot, read_to, thread, opened_at) VALUES ('g1', 'bot-a', 1, 't1', 1)").run();
+  db.prepare("INSERT INTO group_reads (conversation, reads, writes) VALUES ('g1', 'all', 1)").run();
+  db.prepare("INSERT INTO group_notices (channel, at, owed) VALUES ('ch_1', 1, 0)").run();
   db.prepare("INSERT INTO addresses (channel, sealed) VALUES ('ch_1', ?)").run(seal("address", "ch_1", VALUES.address));
 }
 /** The test values found in the bytes or the name of any file of the folder. */
@@ -102,9 +108,9 @@ describe("the database of the messengers", () => {
   });
 });
 
-describe.each([1, 2, 3])("a database of the messengers of version %i", (from) => {
+describe.each([1, 2, 3, 4])("a database of the messengers of version %i", (from) => {
   const tables = (db: DatabaseSync) => db.prepare("SELECT type, name, sql FROM sqlite_master ORDER BY type, name").all().map((row) => ({ ...row }));
-  const LATER = ["pauses", ...(from < 3 ? ["sessions", "accounts", "reconfirmed"] : []), ...(from < 2 ? ["addresses"] : [])];
+  const LATER = ["group_ids", "group_members", "group_marks", "group_reads", "group_notices", ...(from < 4 ? ["pauses"] : []), ...(from < 3 ? ["sessions", "accounts", "reconfirmed"] : []), ...(from < 2 ? ["addresses"] : [])];
   const all = (db: DatabaseSync) => Object.fromEntries(tables(db).filter(({ type, name }) => type === "table" && !String(name).startsWith("sqlite_") && !LATER.includes(String(name))).map(({ name }) => [name, db.prepare(`SELECT * FROM ${String(name)}`).all().map((row) => ({ ...row }))]));
   const REFUSALS = `DROP TABLE refusals;
     CREATE TABLE refusals (channel TEXT PRIMARY KEY, why TEXT NOT NULL CHECK (why IN ('banned', 'signed-out', 'credentials'${from < 2 ? "" : ", 'in-use'"})), at INTEGER NOT NULL) STRICT;`;
@@ -123,14 +129,16 @@ describe.each([1, 2, 3])("a database of the messengers of version %i", (from) =>
     const { dir, had } = old(), { db } = open(dir);
     expect(all(db)).toEqual(had);
     expect(had.refusals).toEqual([{ channel: "ch_2", why: "banned", at: 7 }]);
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 4 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 5 });
+    expect(db.prepare("SELECT channel, ref, conversation FROM group_ids").all(), "a group is found by the id it had").toEqual(db.prepare("SELECT channel, ref, id AS conversation FROM conversations WHERE kind = 'group'").all());
+    expect(db.prepare("SELECT id, pending FROM conversations WHERE kind = 'group'").all()).toEqual([{ id: "g1", pending: 1 }]);
     db.exec("INSERT INTO refusals VALUES ('ch_3', 'in-use', 8), ('ch_4', 'unpaired', 9)");
     expect(tables(db)).toEqual(tables(open(folder()).db));
     open(dir);
   });
 
   it("stays whole at that version when it is cut short", () => {
-    const { dir, had } = old("CREATE TABLE pauses (in_the_way TEXT);");
+    const { dir, had } = old("CREATE TABLE group_reads (in_the_way TEXT);");
     expect(() => openMessengers(dir)).toThrow(/could not be brought to this version.*left as it was/i);
     const db = new DatabaseSync(file(dir));
     expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: from });

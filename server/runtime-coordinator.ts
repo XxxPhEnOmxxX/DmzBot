@@ -518,6 +518,17 @@ export class RuntimeCoordinator implements Coordinator {
     for (const { root, work } of trees) if (root) this.rememberStop(root, work);
   }
 
+  leaveWaiting(threadId: string): boolean {
+    this.ready();
+    return this.sparingHandoffs(() => this.runtime.leaveWaiting({ threadId }));
+  }
+
+  sparingHandoffs<T>(stop: () => T): T {
+    const outer = this.stoppingHandoff;
+    this.stoppingHandoff = true;
+    try { return stop(); } finally { this.stoppingHandoff = outer; }
+  }
+
   stopHandoff(id: string): "stopped" | "ended" | undefined {
     this.ready();
     const n = this.store.get(id);

@@ -45,7 +45,7 @@ it("keeps what was done to a line and by whom, once, and lets the act stand when
   const person = registry.startSession({ bot: "kiwi", origin: "person", source: "", ref: "p-2" }, "chat").id, busy = new Set<string>();
   const act = createLineActionsHost({
     lines, places: { sessionsOf: (line: Line) => registry.sessionsOf(line.id) }, access: { allows: () => "operator", reachLine: () => ({ ok: true }) }, answers: () => false,
-    held: { holds, released: () => {} }, personName: () => "Ana", wrote: () => {}, drain: () => {}, threadBusy: (_bot: string, thread: string) => busy.has(thread), stopThread: async () => {}, endSession: () => {},
+    held: { holds, released: () => {} }, personName: () => "Ana", wrote: () => {}, drain: () => {}, threadBusy: (_bot: string, thread: string) => busy.has(thread), stopThread: async () => {}, takeOver: async () => {}, handedOn: () => [], endSession: () => {},
     store: { bot: () => ({ id: "kiwi", name: "Kiwi", tasks: [] }), groupByThread: () => null, appendMessage: () => {} },
   } as unknown as LineActionsHostDeps);
   for (const action of ["pause", "pause", "resume", "take", "guide", "return", "cancel"] as const) expect((await act({ person: "p-1" }, id, action, "Tangerina")).ok, action).toBe(true);

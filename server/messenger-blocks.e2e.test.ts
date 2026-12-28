@@ -16,6 +16,10 @@ const WAIT = { timeout: 90_000, interval: 150 };
 const quiet = () => new Promise((resolve) => setTimeout(resolve, 2_000));
 type Contact = { id: string; lastAt: number; name: string | null; blocked: string[]; linked: boolean };
 
+/** The files that hold any of these words, but for what the fakes of this test keep. */
+const holding = (dataDir: string, words: string[]) => readdirSync(dataDir, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name))
+  .filter((path) => { const text = readFileSync(path, "latin1"); return words.some((word) => text.includes(word)); }).map((path) => path.slice(dataDir.length + 1));
+
 describe("whoever is not to be written to", () => {
   let folder: string, server: IdentityServer, owner: string, member: string, bot: string, channel = "", revision = 0;
   const at = (name: string) => join(folder, name);
@@ -116,10 +120,14 @@ describe("whoever is not to be written to", () => {
     expect(await everything(line)).not.toContain("while blocked");
   }, 240_000);
 
-  it("is forgotten whole, and is someone new when they write again", async () => {
+  it("is forgotten whole but for the block, which still holds when they write again, as someone new once it is lifted", async () => {
     writes("rui", "plum price for RUI-SECRET");
     await vi.waitFor(() => { expect(out("rui")).toEqual(["Plums are ten."]); }, WAIT);
     const line = (await lineWith("LIA-SECRET"))!, threads = (await detail(line)).sessions.map(({ thread }) => thread), { id } = (await contact("lia"))!, dataDir = join(server.dumpPath, "..");
+    const bot = readdirSync(join(dataDir, "task-workspaces")).find((one) => existsSync(join(dataDir, "task-workspaces", one, threads.at(-1)!)))!;
+    writeFileSync(join(dataDir, "task-workspaces", bot, threads.at(-1)!, "quote.txt"), "made for lia");
+    await act("lia", "block");
+    const had = out("lia").length;
     await ok("DELETE", `/api/messengers/${channel}/contacts/${id}`);
     expect(await contact("lia")).toBeUndefined();
     expect((await server.answer("DELETE", `/api/messengers/${channel}/contacts/${id}`, owner)).status).toBe(404);
@@ -127,20 +135,28 @@ describe("whoever is not to be written to", () => {
     await vi.waitFor(async () => { expect(await lineWith("LIA-SECRET")).toBeNull(); }, WAIT);
     expect(await lineWith("RUI-SECRET")).not.toBeNull();
     await vi.waitFor(() => {
-      // The folder of the files a bot made in a conversation, and its links to skills, outlive any deleted one.
-      const names = readdirSync(dataDir, { recursive: true }).map(String).filter((name) => !/^(?:task-workspaces|skill-state)[\\/]/.test(name));
+      // The list of a conversation's links to skills outlives any deleted one.
+      const names = readdirSync(dataDir, { recursive: true }).map(String).filter((name) => !/^skill-state[\\/]/.test(name));
+      expect(names.filter((name) => name.endsWith("quote.txt"))).toEqual([]);
       for (const key of [line, ...threads]) expect(names.filter((name) => name.includes(key)), key).toEqual([]);
     }, WAIT);
+    // Those two do not overwrite what is deleted, and runtime.db keeps the record of each turn's work for a time.
+    await vi.waitFor(() => { expect(holding(dataDir, ["LIA-SECRET", "Name of lia", "made for lia"]).filter((name) => !/^(?:messages|runtime)\.db/.test(name))).toEqual([]); }, WAIT);
     const db = new DatabaseSync(join(dataDir, "messengers.db"), { readOnly: true });
     try { expect(db.prepare("SELECT count(*) AS n FROM conversations").get()!.n).toBe(1); } finally { db.close(); }
+    writes("lia", "plum price still blocked");
+    await vi.waitFor(async () => { expect((await contact("lia"))?.blocked).toEqual(["admin"]); }, WAIT);
+    await quiet();
+    expect(out("lia")).toHaveLength(had);
+    await act("lia", "unblock");
     writes("lia", "plum price as someone new");
-    await vi.waitFor(async () => { expect(await contact("lia")).toBeDefined(); expect(out("lia").at(-1)).toBe("Plums are ten."); }, WAIT);
+    await vi.waitFor(() => { expect(out("lia").slice(had).at(-1)).toBe("Plums are ten."); }, WAIT);
     expect((await contact("lia"))!.id).not.toBe(id);
     expect((await detail((await lineWith("as someone new"))!)).sessions).toHaveLength(1);
   }, 240_000);
 
   it("is written down for the admins with the channel, and never by name", () => {
-    expect(events().map(({ event }) => event)).toEqual(["agents.messenger-contact-blocked", "agents.messenger-contact-unblocked", "agents.messenger-contact-forgotten"]);
+    expect(events().map(({ event }) => event)).toEqual(["blocked", "unblocked", "blocked", "forgotten", "unblocked"].map((what) => `agents.messenger-contact-${what}`));
     for (const { details } of events()) expect(JSON.parse(String(details))).toEqual({ channel: "Office", channelId: channel });
     expect(server.output()).not.toMatch(/LIA-SECRET|Name of lia/);
   });

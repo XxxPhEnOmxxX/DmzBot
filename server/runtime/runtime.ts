@@ -309,7 +309,7 @@ export class Runtime {
   private readonly awayNow = new Set<string>();
 
   private away(n: Assignment): boolean {
-    if ((n.status !== "queued" && n.status !== "running") || this.runner.away === undefined) return false;
+    if ((n.status !== "queued" && n.status !== "running" && n.status !== "resume") || this.runner.away === undefined) return false;
     if (this.safe("away", () => this.runner.away!(n)) !== true) {
       // The place is back: its windows start when that is first seen, not when it was last seen away. However long this
       // look took to come (a slow disk, a busy host), the node is not expired by the look that finds its place again.
@@ -359,7 +359,7 @@ export class Runtime {
       const anchor = Math.max(this.since(root.lastActivityAt), this.rootActivity.get(rootId) ?? 0);
       if (now - anchor <= this.limits.stallMs) continue;
       const tree = this.store.all({ rootId });
-      if (tree.some(n => n.status === "needs_input" || (n.status === "queued" && (n.continuation !== undefined || this.away(n))) || (n.status === "running" && this.away(n))) || tree.some(n => this.pendingSettlements.has(n.id))) continue;
+      if (tree.some(n => n.status === "needs_input" || (n.status === "queued" && (n.continuation !== undefined || this.away(n))) || ((n.status === "running" || n.status === "resume") && this.away(n))) || tree.some(n => this.pendingSettlements.has(n.id))) continue;
       if (now - Math.max(anchor, ...tree.map(n => this.heldAway.get(n.id) ?? 0)) <= this.limits.stallMs) continue;
       this.store.update(root, { kind: "stalled", at: now, detail: `no progress for ${duration(now - anchor)}` });
       this.cancelTree(root, `no progress for ${duration(this.limits.stallMs)}`, "failed", "stalled");
@@ -732,6 +732,15 @@ export class Runtime {
         }
       }
     });
+  }
+
+  /** Someone takes the conversation over from the turn that runs in it. A request that waits for work it handed on is
+   * left to wait, as when its turn ends by itself; one that waits for nobody ends here, and alone. True: one was left. */
+  leaveWaiting(owner: Owner): boolean {
+    const held = this.store.all({ nonTerminal: true }).filter(n => ownsConversation(n, owner) && (n.status === "running" || n.status === "needs_input"));
+    const [waits, alone] = [true, false].map(on => held.filter(n => awaited(this.store.children(n.id)).some(child => !isTerminal(child)) === on));
+    this.withBatch(() => { for (const n of alone!) this.settle(n, "cancelled", "stopped", STOPPED_BY_USER); });
+    return waits!.some(n => n.status === "running");
   }
 
   status(id: string): StatusView | undefined {

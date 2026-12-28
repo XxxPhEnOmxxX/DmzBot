@@ -144,6 +144,26 @@ describe("what ends with the last demand", () => {
   });
 });
 
+it.each([
+  ["its run's words waited for their author", { unconfirmed: true }, [], true], ["its work was handed over from a messenger", {}, ["r-1"], true], ["neither", {}, [], undefined],
+] as const)("wakes the bot with what the messenger brought marked: %s", async (_why, mark, handed, messenger) => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+  const origins: unknown[] = [], routine = { id: "run-1", routineId: "r-9", routineName: "Morning check", target: "bot", status: "running", threadId: "t-7", ...mark } as RoutineRun;
+  const fx = world({ runFor: (thread) => (thread === "t-7" ? routine : null), actors: { turnActorOf: () => ANA, automationOf: () => "r-9" }, wakes: {
+    store: { bot: (id: string) => ({ id, name: "Kiwi" }), taskByThread: (_bot: string, threadId: string) => ({ threadId }), groupByThread: () => undefined, createTask: () => null } as never,
+    answers: () => false, conversationOf: () => "t-1", reaches: () => true, readsRoom: () => true, fromMessenger: () => false, handedByMessenger: (run) => (handed as readonly string[]).includes(run), inherit: () => {}, markOutside: () => {},
+    held: () => false, busy: () => false, full: () => false, heldLine: () => null,
+    startDirect: async (_bot, _where, _prompt, wake) => { origins.push((wake as { origin?: { messenger?: true } }).origin?.messenger); wake.began(); }, startRoom: async () => {},
+  } });
+  fx.complete(fx.run("r-1", { ...fx.at("t-7"), origin: { kind: "routine", source: "routine", ref: "r-9" } }), { status: "failed" });
+  await vi.advanceTimersByTimeAsync(1);
+  fx.host.start();
+  await vi.advanceTimersByTimeAsync(25 * 60 * 60_000);
+  fx.host.stop();
+  expect(origins[0]).toBe(messenger);
+  expect(origins.length).toBeGreaterThan(0);
+});
+
 it.each(["paused", "taken"] as const)("wakes nobody in a line that is %s, and does once that ends", async (how) => {
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
   let line = "", hold: "paused" | "taken" | null = how;
