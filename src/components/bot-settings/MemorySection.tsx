@@ -1,27 +1,19 @@
-import { FileText, FolderOpen, RotateCcw, Trash2 } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
-
+import { FolderOpen } from "lucide-react";
+import { useEffect, useState } from "react";
 import { cn } from "@/lib/cn";
 import {
   MEMORY_INDEX,
-  SOUL_PATH,
   capacityStatus,
   deleteMemoryDoc,
   fetchMemoryDoc,
   fetchMemoryJournal,
   fetchMemoryOverview,
   formatBytes,
-  journalSource,
-  journalSourceKey,
-  fileLabel,
   openMemoryLocation,
   revertMemoryChange,
   saveMemoryDoc,
   tidyMemoryNow,
-  tidySummary,
-  noticedCount,
   topicFileName,
-  type UpkeepStatus,
   type MemoryCapacity,
   type MemoryFileInfo,
   type MemoryJournalRow,
@@ -29,65 +21,21 @@ import {
   type LendingReview,
   markMemoryReviewed,
 } from "@/lib/memory";
-import { localizedRelativeTime } from "@/lib/relative-time";
-import { activeLocale, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { roomMemoryCaptureEnabled } from "@/lib/feature-flags";
 import { api, ApiError, type Bot, type ConfigStatus } from "@/state/store";
-import { Switch } from "../SettingsPrimitives";
-import { inputCls } from "./field";
+import { buttonCls, inputCls } from "./field";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
-import { useMinuteTick } from "@/lib/minute-tick";
 import { ThreadMemoryCard } from "../bot-panel/MemoryText";
 import { MemoryModelSetting } from "./MemoryModelSetting";
 import { useMemoryUpkeepStatus } from "./use-memory-upkeep-status";
-
-const buttonCls = "rounded-lg bg-control px-3 py-1.5 text-[13px] text-ink hover:bg-raised-hover disabled:opacity-50";
-const quietButtonCls = "rounded-md px-2 py-1 text-[13px] text-ink-secondary hover:bg-control hover:text-ink disabled:opacity-50";
-
-interface Editing {
-  path: string;
-  text: string;
-  hash: string;
-  dirty: boolean;
-  readOnly: boolean;
-}
-
-interface Conflict {
-  path: string;
-  current: string;
-  currentHash: string;
-}
+import { MemoryEditor, type Conflict, type Editing } from "./MemoryEditor";
+import { MemoryFileRows } from "./MemoryFileRows";
+import { localizedTidySummary, MemoryJournalList } from "./MemoryJournalList";
+import { MemoryUpkeepCard } from "./MemoryUpkeepCard";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-export function localizedTidySummary(report: Parameters<typeof tidySummary>[0]): string {
-  const parts: string[] = [];
-  const add = (count: number | undefined, one: "memory.upkeep.summary.archived.one" | "memory.upkeep.summary.merged.one" | "memory.upkeep.summary.crossed.one" | "memory.upkeep.summary.filed.one", many: "memory.upkeep.summary.archived.many" | "memory.upkeep.summary.merged.many" | "memory.upkeep.summary.crossed.many" | "memory.upkeep.summary.filed.many") => {
-    if (count) parts.push(t(count === 1 ? one : many, { count }));
-  };
-  add(report.expired, "memory.upkeep.summary.archived.one", "memory.upkeep.summary.archived.many");
-  add(report.duplicates, "memory.upkeep.summary.merged.one", "memory.upkeep.summary.merged.many");
-  add(report.superseded, "memory.upkeep.summary.crossed.one", "memory.upkeep.summary.crossed.many");
-  add(report.organized, "memory.upkeep.summary.filed.one", "memory.upkeep.summary.filed.many");
-  const summary = parts.length ? parts.join(", ") : t("memory.upkeep.summary.none");
-  return summary.charAt(0).toUpperCase() + summary.slice(1);
-}
-
-function localizedJournalSummary(row: MemoryJournalRow, botName: string): string {
-  const who = row.via === "team-setup" ? t("memory.journal.actor.teamSetup") : row.via === "disk" ? t("memory.journal.actor.outside") : row.actor === "bot" ? botName
-    : row.actor === "import" ? t("memory.journal.actor.import") : row.actor === "upkeep" ? t("memory.journal.actor.upkeep") : t("memory.journal.actor.you");
-  const file = fileLabel(row.path);
-  const topic = row.path === MEMORY_INDEX ? file : row.path === SOUL_PATH ? t("memory.journal.instructions")
-    : row.path.startsWith("memory/log/") ? t("memory.journal.log", { file }) : t("memory.journal.topic", { file });
-  const lines = (count: number) => t(count === 1 ? "memory.journal.line.one" : "memory.journal.line.many", { count });
-  if (row.kind === "created") return t("memory.journal.created", { who, topic, detail: row.added ? t("memory.journal.withLines", { lines: lines(row.added) }) : "" });
-  if (row.kind === "deleted") return t("memory.journal.deleted", { who, topic });
-  if (!row.added && !row.removed) return t("memory.journal.changed", { who, topic });
-  if (row.added && !row.removed) return t("memory.journal.added", { who, lines: lines(row.added), topic });
-  if (row.removed && !row.added) return t("memory.journal.removed", { who, lines: lines(row.removed), topic });
-  return t("memory.journal.rewrote", { who, lines: lines(Math.max(row.added, row.removed)), topic });
-}
 
 export function LendingReviewNotice({ changed, stale, busy, onReviewed }: { changed: readonly string[]; stale: boolean; busy: boolean; onReviewed: () => void }) {
   return (
@@ -292,7 +240,6 @@ export function MemorySection({ bot, active = true }: { bot: Bot; active?: boole
     }
   };
 
-
   return (
     <div className="flex flex-col gap-4">
       <div className="rounded-xl bg-card p-4">
@@ -355,61 +302,18 @@ export function MemorySection({ bot, active = true }: { bot: Bot; active?: boole
       />}
 
       {editing && (
-        <div className="rounded-xl bg-card p-4">
-          <div className="flex items-center justify-between gap-2">
-            <span className="truncate font-mono text-[13px] text-ink">{editing.path}</span>
-            {editing.path !== MEMORY_INDEX && (
-              <button type="button" className={quietButtonCls} onClick={() => void open(MEMORY_INDEX)}>
-                {t("memory.backToIndex")}
-              </button>
-            )}
-          </div>
-          {conflict && (
-            <ConflictNotice
-              botName={bot.name}
-              busy={saving}
-              onReload={reloadFromConflict}
-              onOverwrite={() => void save(conflict.currentHash)}
-            />
-          )}
-          <textarea
-            className={cn(inputCls, "mt-2 min-h-[200px] resize-y font-mono text-[13px] leading-relaxed")}
-            value={editing.text}
-            readOnly={editing.readOnly}
-            placeholder={
-              editing.path === MEMORY_INDEX
-                ? t("memory.indexPlaceholder")
-                : t("memory.notePlaceholder")
-            }
-            aria-label={editing.path === MEMORY_INDEX ? t("memory.botMemory") : t("memory.fileLabel", { path: editing.path })}
-            onChange={(e) => setEditing({ ...editing, text: e.target.value, dirty: true })}
-          />
-          {editing.readOnly ? (
-            <p className="mt-2 text-[12px] text-ink-secondary">{t("memory.logsReadOnly")}</p>
-          ) : (
-            <div className="mt-2 flex items-center gap-3">
-              <button type="button" onClick={() => void save(editing.hash)} disabled={saving || !editing.dirty} className={buttonCls}>
-                {saving ? t("memory.saving") : t("memory.save")}
-              </button>
-              {editing.dirty && (
-                <button type="button" className={quietButtonCls} disabled={saving} onClick={() => void open(editing.path)}>
-                  {t("memory.discard")}
-                </button>
-              )}
-            </div>
-          )}
-          {savedDraft !== null && (
-            <div className="mt-3">
-              <div className="mb-1 text-[12px] text-ink-secondary">{t("memory.unsavedDraft")}</div>
-              <pre className="max-h-[160px] overflow-auto whitespace-pre-wrap rounded-lg border border-hairline/40 bg-inset p-3 font-mono text-[12px] leading-relaxed text-ink">
-                {savedDraft}
-              </pre>
-              <button type="button" className={cn(quietButtonCls, "mt-1")} onClick={() => setSavedDraft(null)}>
-                {t("memory.dismissDraft")}
-              </button>
-            </div>
-          )}
-        </div>
+        <MemoryEditor
+          botName={bot.name}
+          editing={editing}
+          conflict={conflict}
+          saving={saving}
+          savedDraft={savedDraft}
+          onChange={(text) => setEditing({ ...editing, text, dirty: true })}
+          onOpen={(path) => void open(path)}
+          onSave={(expectedHash) => void save(expectedHash)}
+          onReload={reloadFromConflict}
+          onDismissDraft={() => setSavedDraft(null)}
+        />
       )}
 
       {overview && (
@@ -473,82 +377,6 @@ export function topicTemplate(fileName: string): string {
   return `---\ntitle: ${title}\ndescription: \naliases: []\n---\n\n`;
 }
 
-
-export function MemoryUpkeepCard({
-  enabled,
-  status,
-  tidying,
-  onToggle,
-  onTidy,
-  rooms,
-  aboutMe,
-  model,
-}: {
-  enabled: boolean;
-  status: UpkeepStatus | null;
-  tidying: boolean;
-  onToggle: () => void;
-  onTidy: () => void;
-  rooms?: { enabled: boolean; saving: boolean; error: string; onToggle: () => void };
-  aboutMe?: { enabled: boolean; onToggle: () => void };
-  model?: ReactNode;
-}) {
-  return (
-    <div className="rounded-xl bg-card p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-[15px] font-medium text-ink">{t("memory.upkeep.title")}</div>
-          <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">{t("memory.upkeep.help")}</p>
-        </div>
-        <Switch checked={enabled} aria-label={t("memory.upkeep.title")} onClick={onToggle} />
-      </div>
-      {model}
-      {enabled && rooms && (
-        <div className="mt-3 flex items-start justify-between gap-3 border-t border-hairline/40 pt-3">
-          <div className="min-w-0">
-            <div className="text-[13px] font-medium text-ink">{t("memory.learnFromRooms.title")}</div>
-            <p className="mt-0.5 text-[13px] leading-relaxed text-ink-secondary">{t("memory.learnFromRooms.subtitle")}</p>
-            {status && !status.modelSteps && (
-              <p className="mt-1 text-[13px] leading-relaxed text-ink-secondary">{t("memory.learnFromRooms.noModelSteps")}</p>
-            )}
-            {rooms.error && <p role="alert" className="mt-1 text-[13px] text-danger">{rooms.error}</p>}
-          </div>
-          <Switch
-            checked={rooms.enabled}
-            aria-label={t("memory.learnFromRooms.title")}
-            disabled={rooms.saving}
-            onClick={rooms.onToggle}
-            className="disabled:cursor-wait disabled:opacity-50"
-          />
-        </div>
-      )}
-      {enabled && aboutMe && (
-        <div className="mt-3 flex items-start justify-between gap-3 border-t border-hairline/40 pt-3">
-          <div className="min-w-0">
-            <div className="text-[13px] font-medium text-ink">{t("memory.learnAboutMe.title")}</div>
-            <p className="mt-0.5 text-[13px] leading-relaxed text-ink-secondary">{t("memory.learnAboutMe.subtitle")}</p>
-          </div>
-          <Switch checked={aboutMe.enabled} aria-label={t("memory.learnAboutMe.title")} onClick={aboutMe.onToggle} />
-        </div>
-      )}
-      {enabled && status && !status.modelSteps && (
-        <p className="mt-2 text-[13px] text-ink-secondary">{t("memory.upkeep.noModelSteps")}</p>
-      )}
-      {enabled && (
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <button type="button" className={buttonCls} disabled={tidying} onClick={onTidy}>
-            {tidying ? t("memory.upkeep.tidying") : t("memory.upkeep.tidyNow")}
-          </button>
-          <span className="text-[13px] text-ink-secondary">
-            {status?.lastTidy ? t("memory.upkeep.lastTidy", { time: localizedRelativeTime(status.lastTidy.at, activeLocale()), summary: localizedTidySummary(status.lastTidy).toLowerCase() }) : t("memory.upkeep.notTidied")}
-            {status?.lastCapture && noticedCount(status.lastCapture) ? ` ${t(noticedCount(status.lastCapture) === 1 ? "memory.upkeep.lastNoticed.one" : "memory.upkeep.lastNoticed.many", { count: noticedCount(status.lastCapture), time: localizedRelativeTime(status.lastCapture.at, activeLocale()) })}` : ""}
-          </span>
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function MemoryGauge({ index }: { index: MemoryCapacity }) {
   const status = capacityStatus(index);
   const fill = status.level === "over" ? "bg-danger" : status.level === "near" ? "bg-warning" : "bg-accent";
@@ -589,164 +417,5 @@ function GaugeBar({ label, share, fill }: { label: string; share: number; fill: 
         <div className={cn("h-full rounded-full", fill)} style={{ width }} />
       </div>
     </>
-  );
-}
-
-export function ConflictNotice({
-  botName,
-  busy,
-  onReload,
-  onOverwrite,
-}: {
-  botName: string;
-  busy: boolean;
-  onReload: () => void;
-  onOverwrite: () => void;
-}) {
-  return (
-    <div className="mt-2 rounded-lg border border-warning/25 bg-warning/10 p-3 text-[13px] leading-relaxed text-ink">
-      <div className="font-medium">{t("memory.conflict.title", { name: botName })}</div>
-      <div className="mt-0.5 text-ink-secondary">
-        {t("memory.conflict.help", { name: botName })}
-      </div>
-      <div className="mt-2 flex gap-2">
-        <button type="button" className={buttonCls} disabled={busy} onClick={onReload}>
-          {t("memory.reload")}
-        </button>
-        <button type="button" className={buttonCls} disabled={busy} onClick={onOverwrite}>
-          {t("memory.overwrite")}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-export function MemoryFileRows({
-  title,
-  hint,
-  files,
-  selected,
-  onOpen,
-  onDelete,
-}: {
-  title: string;
-  hint: string;
-  files: MemoryFileInfo[];
-  selected?: string;
-  onOpen: (file: MemoryFileInfo) => void;
-  onDelete: (file: MemoryFileInfo) => void;
-}) {
-  return (
-    <div>
-      <div className="text-[12px] font-medium uppercase tracking-[0.08em] text-ink-secondary">{title}</div>
-      <div className="mt-0.5 text-[12px] text-ink-secondary">{hint}</div>
-      {files.length === 0 ? (
-        <div className="mt-2 text-[13px] text-ink-secondary">{t("memory.noneYet")}</div>
-      ) : (
-        <div className="mt-2 overflow-hidden rounded-lg border border-hairline/40">
-          {files.map((file) => (
-            <div
-              key={file.path}
-              className={cn(
-                "flex items-center gap-2 border-b border-hairline/40 px-3 py-2 last:border-b-0",
-                selected === file.path ? "bg-control/60" : "hover:bg-control/40",
-              )}
-            >
-              <button type="button" onClick={() => onOpen(file)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                <FileText size={14} className="shrink-0 text-ink-secondary" />
-                <span className="truncate font-mono text-[13px] text-ink">{file.name}</span>
-                <span className="shrink-0 text-[12px] text-ink-secondary">
-                  {formatBytes(file.bytes)} · {localizedRelativeTime(file.modifiedAt, activeLocale())}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onDelete(file)}
-                aria-label={t("memory.deleteFile", { name: file.name })}
-                title={t("memory.delete")}
-                className="shrink-0 rounded-md p-1 text-ink-secondary hover:bg-control hover:text-danger"
-              >
-                <Trash2 size={14} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function MemoryJournalList({
-  rows,
-  botName,
-  reverting,
-  onRevert,
-  now = Date.now(),
-}: {
-  rows: MemoryJournalRow[] | null;
-  botName: string;
-  reverting: string | null;
-  /** Absent for someone who may read the history and not change it. */
-  onRevert?: (row: MemoryJournalRow) => void;
-  now?: number;
-}) {
-  useMinuteTick();
-  if (!rows) return <div className="text-[13px] text-ink-secondary">{t("memory.loading")}</div>;
-  if (rows.length === 0) return <div className="text-[13px] text-ink-secondary">{t("memory.noChanges")}</div>;
-  return (
-    <div className="flex flex-col gap-2">
-      {rows.map((row) => {
-        const source = journalSource(row);
-        const sourceKey = journalSourceKey(row);
-        return (
-          <div key={row.id} className="rounded-lg bg-inset px-3 py-2">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1 text-[13px] leading-relaxed text-ink">
-                <span>{localizedJournalSummary(row, botName)}</span>
-                {" · "}
-                <span className="text-ink-secondary">{localizedRelativeTime(row.at, activeLocale(), now)}</span>
-                {source && (
-                  <>
-                    {" · "}
-                    <span className="text-ink-secondary">{sourceKey ? t(sourceKey, row.threadTitle ? { title: row.threadTitle } : undefined) : source}</span>
-                  </>
-                )}
-                {row.by && (
-                  <>
-                    {" · "}
-                    <span className="text-ink-secondary">{t("memory.requestedBy", { name: row.by })}</span>
-                  </>
-                )}
-              </div>
-              {!onRevert ? null : row.canRevert ? (
-                <button
-                  type="button"
-                  disabled={reverting !== null}
-                  onClick={() => onRevert(row)}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[12px] font-medium text-accent-text hover:bg-accent/10 disabled:opacity-50"
-                >
-                  <RotateCcw size={12} />
-                  {reverting === row.id ? t("memory.undoing") : t("memory.undo")}
-                </button>
-              ) : (
-                <span className="shrink-0 text-[12px] text-ink-secondary" title={row.revertUnavailableReason}>
-                  {t("memory.cantUndo")}
-                </span>
-              )}
-            </div>
-            {row.diff && (
-              <details className="mt-1">
-                <summary className="cursor-pointer text-[12px] text-ink-secondary">
-                  +{row.added} −{row.removed} · {t("memory.showChanged")}
-                </summary>
-                <pre className="mt-1 max-h-[240px] overflow-auto whitespace-pre-wrap rounded-md bg-card p-2 font-mono text-[12px] leading-relaxed text-ink">
-                  {row.diff}
-                </pre>
-              </details>
-            )}
-          </div>
-        );
-      })}
-    </div>
   );
 }
