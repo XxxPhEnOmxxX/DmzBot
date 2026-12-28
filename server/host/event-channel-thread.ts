@@ -5,6 +5,7 @@
 import type { ReadyBatch } from "../event-channels/batches.ts";
 import type { EventChannels } from "../event-channels/store.ts";
 import type { Store } from "../store.ts";
+import { shortId } from "../work-lines/board.ts";
 import { besideNote } from "../work-lines/busy-line.ts";
 import { lineIntro } from "../work-lines/line-intro.ts";
 import type { NamedKey, Outcome } from "../work-lines/lines.ts";
@@ -17,6 +18,8 @@ export interface EventChannelThreadsDeps {
   store: Pick<Store, "bot" | "tasks" | "taskByThread" | "createTask" | "setTaskClosedBy">;
   /** Someone took this conversation over: its work ending does not end it, since they still answer in it. */
   kept?(threadId: string): boolean;
+  /** Whether the mandate of this channel lets the bot guide another session of its line. */
+  guides?(channel: string, botId: string): boolean;
   /** The flow ended the subject of this conversation, by an event of this type. */
   subjectClosed?(threadId: string, event: string): void;
   now?(): number;
@@ -24,7 +27,7 @@ export interface EventChannelThreadsDeps {
 
 const keyOf = (batch: string) => `event-channel:${batch}`;
 
-export function createEventChannelThreads({ channels, store, lines, kept = () => false, subjectClosed, now = Date.now }: EventChannelThreadsDeps) {
+export function createEventChannelThreads({ channels, store, lines, kept = () => false, guides = () => false, subjectClosed, now = Date.now }: EventChannelThreadsDeps) {
   const { conversations } = channels;
   const listeners: ((thread: string) => void)[] = [];
 
@@ -130,6 +133,13 @@ export function createEventChannelThreads({ channels, store, lines, kept = () =>
       conversations.end(threadId);
       settle();
     },
+    /** No session of work goes on in it any more. Closed by the time this is said, so that the notice which opened it is
+     * not given it again, and nothing it owed stays open beside what the next session owes. */
+    over(threadId: string): boolean {
+      if (conversations.about(threadId) !== null) return false;
+      settle();
+      return true;
+    },
     /** Someone cancelled it: it ends now, with what it still asks. */
     cancel(threadId: string): void {
       lines.registry()?.endSession(threadId, "cancelled");
@@ -148,7 +158,10 @@ export function createEventChannelThreads({ channels, store, lines, kept = () =>
       const registry = lines.registry();
       if (!registry) return "";
       const { main, beside } = openOf(threadId);
-      return [...(main !== undefined && beside === threadId ? [besideNote(registry.stateOf(main))] : []), lineIntro(registry, threadId)].filter(Boolean).join("\n\n");
+      if (main === undefined || beside !== threadId) return lineIntro(registry, threadId);
+      const channel = conversations.about(threadId)?.channel, line = registry.lineOfThread(threadId);
+      const told = channel !== undefined && line && guides(channel, line.bot) ? shortId(line.id) : undefined;
+      return [besideNote(registry.stateOf(main), told), lineIntro(registry, threadId)].filter(Boolean).join("\n\n");
     },
     settle,
     /** Told of each conversation once it ended and was closed. */
