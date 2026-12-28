@@ -218,6 +218,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/work-lines-actions.e2e.test.ts",
   "server/work-lines-front.e2e.test.ts",
   "server/mandate-yes-once.e2e.test.ts",
+  "server/demands-board.e2e.test.ts",
 ];
 
 /** The vitest files a pull request runs on Linux when it runs no full Linux

@@ -1,11 +1,12 @@
 // A demand follows its executions: it opens in the write that begins one, and each end of a turn decides what is left of
 // it, whatever ended the turn. It never decides for the execution: a demand that cannot be written is logged and left.
-import { DEMAND_LIMITS, isClosed, isFollowed, type Demand, type DemandActor, type DemandEventKind, type DemandPatch, type DemandRequester, type RootLine } from "../../shared/demands.ts";
+import { DEMAND_LIMITS, isClosed, isFollowed, type Demand, type DemandActor, type DemandEventKind, type DemandPatch, type DemandRequester, type NewDemand, type RootLine } from "../../shared/demands.ts";
 import type { GroupGoalRunStatus } from "../../shared/group-goal-run.ts";
 import { redactSecretsInText } from "../../shared/redact.ts";
 import { stoppedByPerson } from "../host/finished-work.ts";
 import { clip } from "../host/text-clip.ts";
 import type { RuntimeStore } from "../runtime/store.ts";
+import type { Origin } from "../../shared/work-origin.ts";
 import { isTerminal } from "../runtime/tree.ts";
 import type { Assignment, EventKind } from "../runtime/types.ts";
 import { onClosed } from "./links.ts";
@@ -194,7 +195,10 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
   }
 
   function ended(demand: Demand, run: Assignment, end: TurnEnd): void {
-    const patch = (unchangedSinceWoken(demand.id) ? afterWake : afterTurn)(demand, end, now());
+    // Someone changed it while this turn ran, so it is looked at again and not settled by an answer that did not know.
+    if (end.kind === "answered" && demand.status === "active" && reasons.has(demand.id)) return;
+    const decided = (unchangedSinceWoken(demand.id) ? afterWake : afterTurn)(demand, end, now());
+    const patch: DemandPatch = demand.answer !== undefined && end.kind !== "failed" && Object.keys(decided).length ? { ...decided, answer: undefined } : decided;
     const kind: DemandEventKind = patch.status === undefined ? "updated" : isClosed(patch.status) ? "closed" : patch.status === "stalled" ? "stalled" : end.kind === "asked" ? "asked" : "updated";
     change(demand, patch, kind, kind === "asked" ? bot(run) : SERVER);
   }
@@ -255,9 +259,41 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     });
   }
 
+  const liveRuns = (demand: string): Assignment[] => demands.runsOf(demand).flatMap((id) => { const run = runtime.get(id); return run && !isTerminal(run) ? [run] : []; });
+  /** Security: a title a bot wrote stands for nobody's words, so work with none of theirs counts as from outside. */
+  const originOf = ({ origin }: Assignment): Origin => (origin.kind === "person" && !origin.quote ? { kind: "outside", source: "peer" } : origin);
+
   return {
     demands,
     rootLineOf,
+    /** For commands.ts alone, which says who may. Throws what the store does. */
+    write: {
+      together: <T>(work: () => T): T => runtime.transaction(work),
+      change(demand: Demand, patch: DemandPatch, kind: DemandEventKind, by: DemandActor, why?: WakeReason): Demand {
+        const next = change(demand, patch, kind, by);
+        if (why) reasons.set(demand.id, why);
+        return next;
+      },
+      make(input: NewDemand, by: DemandActor): Demand {
+        const made = demands.insert(input, { kind: "opened", at: now(), by });
+        deps.changed?.();
+        return made;
+      },
+      /** What this conversation read may be in its words, so where the demand goes on takes that in (host/demand-wakes.ts). */
+      saidIn(demand: string, thread: string): void { if (!demands.threadsOf(demand).includes(thread)) demands.addRun(demand, `made:${thread}`, thread); },
+      told: (): void => { deps.changed?.(); },
+    },
+    working: runs,
+    /** The turns that go on for this demand and for no other open one. */
+    onlyFor: (demand: string): { bot: string; thread: string }[] => liveRuns(demand).filter(({ id }) => demands.demandsOfRun(id).every((one) => one.id === demand || isClosed(one.status)))
+      .map((run) => ({ bot: run.assignee.botId, thread: threadOf(run) })),
+    /** Where the work of the turn that goes on in this conversation came from; null when none does. */
+    cameFrom(thread: string): { origin: Origin; rootLine: RootLine | null } | null {
+      const live = runtime.all({ nonTerminal: true, assigneeThreadId: thread }).filter(({ status }) => status === "running");
+      if (!live.length) return null;
+      const origins = live.map((run) => originOf(runtime.get(run.rootId) ?? run)), first = (["outside", "routine", "person"] as const).flatMap((kind) => origins.filter((one) => one.kind === kind))[0]!;
+      return { origin: first.quote === undefined ? first : { ...first, quote: shown(first.quote, DEMAND_LIMITS.quote) }, rootLine: mostClosed(live.map((run) => cameBy(run, demands.demandsOfRun(run.id)))) };
+    },
     /** The same store, with each execution's demand in its own write. */
     watch(store: RuntimeStore): RuntimeStore {
       return {

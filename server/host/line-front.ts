@@ -75,7 +75,7 @@ export function createLineFront(deps: LineFrontDeps) {
   });
 
   return {
-    web, connected, lineOf,
+    web, connected, lineOf, access,
     routes: replies,
     /** For the volatile half of a turn's prompt; empty with nothing to tell. */
     part(botId: string, threadId: string, generation: string): PromptPart {
