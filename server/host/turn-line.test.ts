@@ -13,12 +13,13 @@ import { createTurnLine } from "./turn-line.ts";
 type Node = { rootId: string; threadId: string; origin?: WorkOrigin };
 
 /** `lines`: the line of each conversation. `nodes`: what the coordinator keeps of each piece of work. */
-const of = ({ lines = {}, nodes = {}, unread = false, gone = [], owed = {} }: { lines?: Record<string, LineOrigin>; nodes?: Record<string, Node>; unread?: boolean; gone?: string[]; owed?: Record<string, RootLine | null> }) => createTurnLine({
+const of = ({ lines = {}, nodes = {}, unread = false, gone = [], owed = {}, woken = [] }: { lines?: Record<string, LineOrigin>; nodes?: Record<string, Node>; unread?: boolean; gone?: string[]; owed?: Record<string, RootLine | null>; woken?: string[] }) => createTurnLine({
   subjectOf: (threadId) => (Object.hasOwn(lines, threadId) ? `line-${threadId}` : null),
   lines: { registry: () => (unread ? null : { line: (id: string) => { const origin = lines[id.slice("line-".length)]; return origin && { origin }; } }) as never },
   node: (id) => nodes[id],
   exists: (threadId) => !gone.includes(threadId),
   owed: (run) => owed[run],
+  woken: (_threadId, generation) => woken.includes(generation),
 });
 
 it("is the line of the conversation, whatever work the turn does there", () => {
@@ -54,6 +55,13 @@ it("is the line of what the server woke the bot for, and none for what a person 
   for (const origin of ["person", "room"] as const) expect(of({ nodes, owed: { woken: { origin, id: "l" } } })({ threadId: "r", generation: "woken" }), origin).toBeNull();
 });
 
+it("is not known in a turn the server woke the bot for, once no demand says it any more", () => {
+  const nodes = { woken: { rootId: "woken", threadId: "r" } }, turn = { threadId: "r", generation: "woken" };
+  expect(of({ nodes, woken: ["woken"] })(turn)).toEqual({ id: null, origin: null });
+  expect(of({ nodes, woken: ["woken"], owed: { woken: null } })(turn), "a person's own demand").toBeNull();
+  expect(of({ nodes })(turn), "a routine's turn").toBeNull();
+});
+
 it("is the most closed of them where the work and the conversation are of two lines", () => {
   const nodes = { root: { rootId: "root", threadId: "t", origin: OUTSIDE }, far: { rootId: "root", threadId: "f", origin: OUTSIDE } }, turn = { threadId: "f", generation: "g", roomHandoffId: "far" };
   expect(of({ lines: { f: "item", t: "contact" }, nodes })(turn)).toEqual({ id: "line-t", origin: "contact" });
@@ -76,7 +84,7 @@ it("still knows it once the server opens its records again", async () => {
     const after = open();
     const line = createTurnLine({
       subjectOf: (threadId) => (threadId === "t" ? "line-t" : null), lines: { registry: () => ({ line: () => ({ origin: "contact" }) }) as never },
-      node: (id) => after.node(id), exists: () => true, owed: () => undefined,
+      node: (id) => after.node(id), exists: () => true, owed: () => undefined, woken: () => false,
     });
     expect(line({ threadId: "r", generation: "g", roomHandoffId: node.id })).toEqual({ id: "line-t", origin: "contact" });
     after.close();

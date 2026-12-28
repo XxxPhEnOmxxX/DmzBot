@@ -232,6 +232,13 @@ describe("demand store: lists, links and runs", () => {
     expect(store.demandsOfRun("run-2").map(d => d.id)).toEqual([one.id]);
     expect(() => store.addRun("dmissing22", "run-1", "thread-1")).toThrow(/does not exist/);
   });
+  it("keeps which executions the server woke the bot for, and forgets them with the demand", () => {
+    const store = open(), one = store.insert(asked(), opened());
+    store.addRun(one.id, "run-1", "t-1"); store.addRun(one.id, "run-2", "t-1", true);
+    expect(["run-1", "run-2", "none"].map((run) => store.woke(run))).toEqual([false, true, false]);
+    store.forgetThread("t-1");
+    expect(store.woke("run-2")).toBe(false);
+  });
 });
 
 describe("the conversations of a demand", () => {

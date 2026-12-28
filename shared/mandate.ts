@@ -28,7 +28,7 @@ export type Mandate = z.infer<typeof mandateSchema>;
 export type Peer = NonNullable<Mandate["mayAsk"]>[number];
 
 /** What the server can name the origin of unattended work as (the automation log's subjects). */
-export interface WorkSubject { kind: "routine" | "webhook" | "app" | "channel" | "external-agent" | "group" | "link"; id: string }
+export interface WorkSubject { kind: "routine" | "webhook" | "app" | "channel" | "external-agent" | "group" | "link" | "demand"; id: string }
 
 export interface TurnRef { botId: string; threadId: string; generation: string }
 
@@ -44,10 +44,16 @@ export interface ActionAsk extends TurnRef {
   args?: unknown;
   /** Asking again after a wait: the answer is never "wait". */
   pendingId?: string;
+  /** The same call, asked about once more right before it goes. */
+  again?: true;
+  /** The engine's own request, which nothing the bot or the person allows beforehand answered: a card would open. */
+  opensCard?: true;
 }
 
 export type MandateRefusal =
-  | "outside-mandate" | "outside-link" | "responsible-lacks" | "bot-rule" | "no-answer" | "unknown-mandate";
+  | "outside-mandate" | "outside-link" | "responsible-lacks" | "bot-rule" | "no-answer" | "unknown-mandate"
+  /** In a turn the server woke a bot for (ADR 0036): it waits for a yes, or had a no. */
+  | "asks-first" | "said-no";
 
 export type MandateAnswer =
   | { kind: "not-unattended" }
@@ -69,4 +75,7 @@ export interface UnattendedTurn {
   responsible?: string;
   runId?: string;
   override(tool: string, server?: string): ActionClass | "read" | undefined;
+  /** The server woke the bot for what a person asked: the bot's level decides as if they were there, and what would open a
+   * card waits for them instead. */
+  woken?: { opensCard(action: ActionAsk): boolean; /** Only a card of theirs does this, so it waits for them to write. */ needsPerson(): void };
 }

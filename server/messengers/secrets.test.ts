@@ -1,6 +1,8 @@
+import { spawn } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { openMessengers, type MessengerDb } from "./db.ts";
@@ -83,6 +85,121 @@ describe("the secrets of a channel", () => {
     vault.accept("one");
     expect(vault.refusalOf("one")).toBeNull();
   });
+});
+
+describe("the session of a channel", () => {
+  const entry = (name: string, value = name, more: { conversation?: string; until?: number } = {}) => ({ name, value: Buffer.from(value), ...more });
+  const kept = (vault: ReturnType<typeof createVault>, channel: string, ...names: string[]) => Object.fromEntries([...vault.sessionOf(channel).read(names)].map(([name, value]) => [name, value.toString()]));
+
+  it("is read back by name and by kind, by its own channel alone", () => {
+    const { vault } = fixture(), one = vault.sessionOf("one");
+    one.commit({ write: [entry("session/lia"), entry("session/ben"), entry("session-memory/lia"), { name: "creds/me", value: Buffer.from([0, 255, 7]) }] });
+    expect(kept(vault, "one", "session/lia", "session/nobody")).toEqual({ "session/lia": "session/lia" });
+    expect(one.read(["creds/me"]).get("creds/me")).toEqual(Buffer.from([0, 255, 7]));
+    expect(one.names("session").sort()).toEqual(["session/ben", "session/lia"]);
+    expect([one.names("nothing"), vault.sessionOf("two").names("session"), kept(vault, "two", "session/lia")]).toEqual([[], [], {}]);
+  });
+
+  it("takes a change whole: what is written, what is written over and what goes", () => {
+    const { vault } = fixture(), one = vault.sessionOf("one");
+    one.commit({ write: [entry("key/1", "a"), entry("key/2", "b")] });
+    one.commit({ write: [entry("key/1", "c"), entry("key/3", "d")], remove: ["key/2", "key/9"] });
+    expect(kept(vault, "one", "key/1", "key/2", "key/3")).toEqual({ "key/1": "c", "key/3": "d" });
+    one.commit({});
+    one.commit({ write: [entry("key/3", "moved")], remove: ["key/3"] });
+    expect(kept(vault, "one", "key/3"), "gone and written in one change is written").toEqual({ "key/3": "moved" });
+  });
+
+  it("keeps nothing of a change that fails at its last part", () => {
+    const { vault } = fixture(), one = vault.sessionOf("one");
+    one.commit({ write: [entry("key/1", "a"), entry("key/2", "b")] });
+    expect(() => one.commit({ write: [entry("key/1", "z"), entry("no-kind")], remove: ["key/2"] })).toThrow(/kind/);
+    expect(() => one.commit({ write: [entry("key/1", "z"), entry("key/3", "c", { until: 1.5 })], remove: ["key/2"] }), "refused by the database itself").toThrow();
+    expect(kept(vault, "one", "key/1", "key/2")).toEqual({ "key/1": "a", "key/2": "b" });
+    try { one.commit({ write: [entry("lia-5511")] }); } catch (error) { expect(String(error)).not.toContain("5511"); }
+  });
+
+  it("holds no name, kind, value or conversation in the clear, and opens in no other row", () => {
+    const { dir, store, vault } = fixture(), one = vault.sessionOf("one");
+    one.commit({ write: [entry("sender-key/5511912345678", "the-private-key", { conversation: "group-9988" }), entry("sender-key/other")] });
+    for (const name of readdirSync(dir)) for (const said of ["5511912345678", "sender-key", "the-private-key", "group-9988"]) expect(readFileSync(join(dir, name)).includes(said), `${said} in ${name}`).toBe(false);
+    const [first, second] = rows(store, "sessions");
+    store.db.prepare("UPDATE sessions SET sealed = ? WHERE ref = ?").run(first!.sealed!, second!.ref!);
+    expect(() => one.names("sender-key")).toThrow(/session/);
+  });
+
+  it("lets go of what is past its time, unread from then on and deleted with the next sweep or change", () => {
+    let now = 1_000;
+    const { store } = fixture(), vault = createVault(store, () => now), one = vault.sessionOf("one");
+    one.commit({ write: [entry("sent/1", "a", { until: 2_000 }), entry("sent/2", "b", { until: 3_000 }), entry("sent/3", "c")] });
+    now = 1_999;
+    expect(one.names("sent")).toHaveLength(3);
+    now = 2_000;
+    expect([one.names("sent").sort(), kept(vault, "one", "sent/1")]).toEqual([["sent/2", "sent/3"], {}]);
+    vault.sweep();
+    expect(rows(store, "sessions")).toHaveLength(2);
+    now = 3_000;
+    vault.sessionOf("two").commit({ write: [entry("key/1")] });
+    expect(rows(store, "sessions").map(({ channel }) => channel).sort()).toEqual(["one", "two"]);
+    one.commit({ write: [entry("sent/4", "d", { until: 4_000 })] });
+    one.commit({ write: [entry("sent/4", "d")] });
+    now = 9_000;
+    expect(kept(vault, "one", "sent/4"), "written again with no time of its own").toEqual({ "sent/4": "d" });
+  });
+
+  it("loses what belongs to a conversation with it, or with its contact, and nothing else", () => {
+    const { store, vault } = fixture(), { db, refOf, seal } = store;
+    const contact = (channel: string) => {
+      db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES (?, ?, ?, ?, 1, 1)").run(`k-${channel}`, channel, refOf("space", channel), seal("contact", "k", "x"));
+      db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed, last_at) VALUES (?, ?, ?, 'direct', ?, ?, 1)").run(`v-${channel}`, channel, refOf(`conversation/${channel}`, "c1"), `k-${channel}`, seal("conversation", "v", "x"));
+      vault.sessionOf(channel).commit({ write: [entry("journal/1", "a", { conversation: "c1" }), entry("journal/2", "b", { conversation: "c2" }), entry("key/1")] });
+    };
+    contact("one");
+    contact("two");
+    db.exec("DELETE FROM contacts WHERE channel = 'one'");
+    expect(vault.sessionOf("one").names("journal")).toEqual(["journal/2"]);
+    expect(vault.sessionOf("one").names("key")).toEqual(["key/1"]);
+    expect(vault.sessionOf("two").names("journal")).toHaveLength(2);
+  });
+
+  it("goes with a new credential, with the end of the session and with the channel, and stays in the others", () => {
+    const { store, vault } = fixture(), all = ["one", "two", "three", "four", "five"];
+    for (const channel of all) vault.sessionOf(channel).commit({ write: [entry("creds/me")] });
+    vault.replace("one", { token: "t" });
+    vault.endSession("two", ["creds/me"]);
+    vault.forget("three");
+    vault.keepOnly(["one", "two", "three", "five"]);
+    expect(rows(store, "sessions").map(({ channel }) => channel)).toEqual(["five"]);
+  });
+
+  it("is whole, before or after a change, when the process is killed in the middle of one", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-vault-")), at = (file: string) => JSON.stringify(pathToFileURL(join(import.meta.dirname, file)).href);
+    ends.push(() => rmSync(dir, { recursive: true, force: true }));
+    const names = Array.from({ length: 800 }, (_, index) => `key/${index}`);
+    const script = `
+      const { openMessengers } = await import(${at("db.ts")}), { createVault } = await import(${at("secrets.ts")});
+      const session = createVault(openMessengers(${JSON.stringify(dir)})).sessionOf("one"), names = Array.from({ length: 800 }, (_, index) => "key/" + index);
+      const from = Number(session.read(["key/0"]).get("key/0") ?? 0);
+      for (let turn = from + 1; ; turn++) { session.commit({ write: names.map((name) => ({ name, value: Buffer.from(String(turn)) })) }); process.stdout.write(turn + "\\n"); }`;
+    let last = 0;
+    for (const wait of [0, 7, 19, 31]) {
+      const child = spawn(process.execPath, ["--input-type=module", "-e", script], { stdio: ["ignore", "pipe", "inherit"] });
+      const gone = new Promise((done) => { child.once("exit", done); });
+      let said = "";
+      await new Promise<void>((done, fail) => { child.stdout.on("data", (part) => { said += String(part); done(); }); child.once("exit", () => fail(new Error("it ended by itself"))); });
+      await new Promise((done) => { setTimeout(done, wait); });
+      child.kill("SIGKILL");
+      await gone;
+      const store = openMessengers(dir), values = [...createVault(store).sessionOf("one").read(names).values()].map(String);
+      store.close();
+      expect(values).toHaveLength(800);
+      expect(new Set(values).size, "every row of one change").toBe(1);
+      const confirmed = Number(said.trim().split("\n").at(-1));
+      expect(Number(values[0]), "what was confirmed is there").toBeGreaterThanOrEqual(confirmed);
+      expect(confirmed).toBeGreaterThan(last);
+      last = Number(values[0]);
+    }
+  }, 60_000);
 });
 
 describe("what is typed to connect a channel", () => {

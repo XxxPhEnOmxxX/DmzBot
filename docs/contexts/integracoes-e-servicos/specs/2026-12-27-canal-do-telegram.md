@@ -295,7 +295,7 @@ O campo do token nunca volta preenchido.
 ## Segurança e operação
 
 - **Token.** É selado no banco de canais, como toda credencial da 84. Como vai no endereço, a camada de chamada nunca deixa sair o erro original da rede: lança um próprio, com o nome do método e o código.
-- **Máscara.** O redator de segredos (`shared/redact.ts`) não reconhecia o token. A correção é uma entrega à parte, `958be1529a`, e cobre o token solto e nos endereços. Dois lugares não passam pelo redator: a saída impressa do servidor e os detalhes da auditoria de identidade. Por isso o erro próprio do item anterior é obrigatório, com ou sem máscara.
+- **Máscara.** O redator de segredos (`shared/redact.ts`) não reconhecia o token. A correção é uma entrega à parte, `958be1529a`, e cobre o token solto e nos endereços. Desde 2026-12-28, a saída impressa do servidor e os detalhes da auditoria de identidade também passam por ele. O erro próprio do item anterior continua obrigatório: a máscara é a segunda trava, não a primeira.
 - **Vazou.** Gerar outro token no @BotFather e colar na web. O antigo é apagado.
 - **Conteúdo de fora.** Encaminhada, arquivo e mensagem de outro bot marcam a conversa como tendo lido de fora.
 - **Rede.** Um destino só, HTTPS, pelas travas fixas do servidor.

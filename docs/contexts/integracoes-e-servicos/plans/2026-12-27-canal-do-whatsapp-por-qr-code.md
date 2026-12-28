@@ -1,6 +1,6 @@
 # Plano — Canais C3: WhatsApp via QR Code (2026-12-27-95)
 
-**Proposto em 2026-12-28. Não aprovado.** [Spec](../specs/2026-12-27-canal-do-whatsapp-por-qr-code.md) · [ADR 0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [registro](../../../changes/registro/2026-12-27-95.md).
+**Aprovado pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** [Spec](../specs/2026-12-27-canal-do-whatsapp-por-qr-code.md) · [ADR 0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [registro](../../../changes/registro/2026-12-27-95.md).
 
 - **W1 a W9:** aceitas pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).
 - **Código da conexão (P1 em diante):** só com U1.

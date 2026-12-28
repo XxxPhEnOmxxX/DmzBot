@@ -284,6 +284,106 @@ describe("the watch over a conversation", () => {
   });
 });
 
+describe("a message that waits its turn, for the sake of the account", () => {
+  const HOUR = 60 * MINUTE, paced = (afterMs: number): Sent => ({ is: "later", afterMs, paced: true });
+  const start = (box: ReturnType<typeof fixture>, text = "news") => box.send(text, { purpose: "notify-user" });
+  const free = () => fixture({ can: { ...PROFILES.replies, starts: "free" } });
+
+  it("goes in the end, however many times it was told to wait", async () => {
+    const box = free();
+    for (let n = 0; n < 20; n++) box.answers.push(paced(MINUTE));
+    start(box);
+    await box.settle(20 * MINUTE - 1);
+    expect(box.outcomes).toEqual([]);
+    await box.settle(1);
+    expect(box.whys()).toEqual(["sent"]);
+    expect(box.sent).toHaveLength(21);
+    expect(new Set(box.sent.map(({ id }) => id)).size).toBe(1);
+  });
+
+  it("is given up after a day of it, told apart from the tries of a service that does not answer", async () => {
+    const box = free();
+    for (let n = 0; n < 5; n++) box.answers.push(paced(100 * HOUR));
+    start(box);
+    await box.settle(DAY - 1);
+    expect([box.sent.length, box.outcomes]).toEqual([1, []]);
+    await box.settle(1);
+    expect(box.sent, "asked a last time").toHaveLength(2);
+    expect(box.whys()).toEqual(["paced"]);
+    expect(box.left()).toBe(0);
+  });
+
+  it("counts that day from the first wait, through a restart", async () => {
+    const box = free();
+    for (let n = 0; n < 5; n++) box.answers.push(paced(20 * HOUR));
+    start(box);
+    await box.settle(10 * HOUR);
+    box.restart();
+    await box.settle(14 * HOUR - 1);
+    expect(box.outcomes).toEqual([]);
+    await box.settle(1);
+    expect(box.whys()).toEqual(["paced"]);
+  });
+
+  it("still loses a try each time the service itself does not take it", async () => {
+    const box = free();
+    for (let n = 0; n < 6; n++) box.answers.push(paced(1), { is: "later", afterMs: 1 });
+    start(box);
+    await box.settle(HOUR);
+    expect(box.whys()).toEqual(["too-many"]);
+    expect(box.sent).toHaveLength(12);
+  });
+
+  it("holds no answer behind it, said before or during the wait, and keeps the order of the rest", async () => {
+    const box = free();
+    box.answers.push(paced(HOUR));
+    start(box, "news 1");
+    start(box, "news 2");
+    box.send("answer 1");
+    await box.settle();
+    expect(box.texts()).toEqual(["news 1", "answer 1"]);
+    await box.settle(MINUTE);
+    box.send("answer 2");
+    await box.settle();
+    expect(box.texts(), "the wait does not have to end first").toEqual(["news 1", "answer 1", "answer 2"]);
+    await box.settle(HOUR);
+    expect(box.texts()).toEqual(["news 1", "answer 1", "answer 2", "news 1", "news 2"]);
+  });
+
+  it("goes when it is time even if an answer behind it has to wait longer", async () => {
+    const box = free();
+    box.answers.push(paced(MINUTE), { is: "later", afterMs: 5 * MINUTE });
+    start(box);
+    box.send("answer");
+    await box.settle(MINUTE);
+    expect(box.texts()).toEqual(["news", "answer", "news"]);
+    await box.settle(5 * MINUTE);
+    expect(box.texts()).toEqual(["news", "answer", "news", "answer"]);
+  });
+
+  it("holds those behind it when it is an answer itself", async () => {
+    const box = free();
+    box.answers.push(paced(MINUTE));
+    box.send("one");
+    box.send("two");
+    await box.settle(MINUTE - 1);
+    expect(box.texts()).toEqual(["one"]);
+    await box.settle(1);
+    expect(box.texts()).toEqual(["one", "one", "two"]);
+  });
+
+  it("stays when the person asks for no more while it waits", async () => {
+    const box = free();
+    box.answers.push(paced(HOUR));
+    start(box);
+    await box.settle(MINUTE);
+    box.store.db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES ('c', ?, 'asked', NULL, 1)").run(box.store.refOf("one", "lia"));
+    await box.settle(HOUR);
+    expect(box.sent).toHaveLength(1);
+    expect(box.whys()).toEqual(["blocked"]);
+  });
+});
+
 describe("when it does not go", () => {
   it("waits as long as the service says, and those behind it too", async () => {
     const box = fixture();

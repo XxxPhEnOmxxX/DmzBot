@@ -26,6 +26,8 @@ export interface TurnLineDeps {
   node(id: string): Pick<HandoffView, "rootId" | "threadId" | "origin"> | undefined;
   /** What the demands of this work say (host/demands-host.ts rootLineOf): null for no line, undefined when none says it. */
   owed(run: string): RootLine | null | undefined;
+  /** The server woke the bot with this turn, or with the one its work came from (turn-actor.ts). */
+  woken(threadId: string, generation: string): boolean;
   /** The conversation is still there. */
   exists(threadId: string): boolean;
 }
@@ -33,7 +35,7 @@ export interface TurnLineDeps {
 const UNKNOWN: TurnLine = { id: null, origin: null };
 const FROM_OUTSIDE: ReadonlySet<LineOrigin | null> = new Set<LineOrigin | null>(["contact", "group", null]);
 
-export function createTurnLine({ subjectOf, lines, node, exists, owed }: TurnLineDeps) {
+export function createTurnLine({ subjectOf, lines, node, exists, owed, woken }: TurnLineDeps) {
   const ofConversation = (threadId: string): TurnLine | null => {
     const id = subjectOf(threadId);
     return id === null ? null : { id, origin: lines.registry()?.line(id)?.origin ?? null };
@@ -48,7 +50,9 @@ export function createTurnLine({ subjectOf, lines, node, exists, owed }: TurnLin
   }
   return ({ threadId, generation, roomHandoffId }: LineTurn): TurnLine | null => {
     const id = roomHandoffId ?? generation;
-    const found = [ofConversation(threadId), ...(id === undefined ? [] : ofWork(id))].filter((line) => line !== null);
+    const found = [ofConversation(threadId), ...(id === undefined ? [] : ofWork(id)),
+      // What it was woken for was deleted meanwhile.
+      id !== undefined && generation !== undefined && owed(id) === undefined && woken(threadId, generation) ? UNKNOWN : null].filter((line) => line !== null);
     // Of two lines, the one somebody outside writes in decides.
     return found.find(({ origin }) => FROM_OUTSIDE.has(origin)) ?? found[0] ?? null;
   };

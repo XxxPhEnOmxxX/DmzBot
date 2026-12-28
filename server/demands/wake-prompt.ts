@@ -4,7 +4,9 @@ import { escapeNotes } from "../peer-provenance.ts";
 
 /** Why it wakes before its date. */
 export type WakeReason = "answer" | "dependency" | "edited" | "authorized" | "resumed";
-export interface Woken { demand: Demand; why?: WakeReason }
+/** What was asked of the person and what they said (host/mandate.ts). */
+export interface Answered { tool: string; target?: string; state: "allowed" | "refused" }
+export interface Woken { demand: Demand; why?: WakeReason; answers?: readonly Answered[] }
 
 const WHY: Record<WakeReason, string> = {
   answer: "an answer to it arrived", dependency: "what it waited for is closed", edited: "someone changed it",
@@ -15,13 +17,20 @@ const OWED: Record<Demand["owes"], string> = { bot: "you owe the next step", per
 /** Security: a title and what is missing may be words from outside, so each is one JSON string that can open no note. */
 const said = (text: string): string => JSON.stringify(escapeNotes(text));
 
-function line({ demand: d, why }: Woken): string {
+/** The yes is for the call's own arguments, which are never kept: the bot has them in its conversation. */
+const answered = ({ tool, target, state }: Answered): string => {
+  const what = `${said(tool)}${target ? ` (label, shortened, not its arguments: ${said(target)})` : ""}`;
+  return state === "allowed" ? `the person said yes to ${what}: call it again now with exactly the same arguments, each one in full; it goes through once`
+    : `the person said no to ${what}: do not try it again, go on without it`;
+};
+
+function line({ demand: d, why, answers = [] }: Woken): string {
   const state = d.status === "authorization" ? "waits for permission" : d.reason === "depends" ? "waits for other work" : OWED[d.owes];
   return `- ${[
     `${d.id}: ${said(d.title)}`, state, ...(d.need ? [`missing: ${said(d.need)}`] : []),
     ...(d.reason === "question" ? [`asked ${d.asked === 1 ? "once" : `${d.asked} times`}, no answer noted`] : []),
     ...(d.reason === "failure" ? ["the last try failed"] : []), ...(d.urgent ? ["urgent"] : []),
-    ...(d.dueAt === null ? [] : [`due ${new Date(d.dueAt).toISOString()}`]), ...(why ? [WHY[why]] : []),
+    ...(d.dueAt === null ? [] : [`due ${new Date(d.dueAt).toISOString()}`]), ...(why ? [WHY[why]] : []), ...answers.map(answered),
   ].join("; ")}`;
 }
 

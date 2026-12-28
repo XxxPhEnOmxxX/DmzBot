@@ -17,7 +17,7 @@ afterEach(() => {
 const file = (dir: string) => join(dir, MESSENGERS_DB_FILE);
 const key = (dir: string) => join(dir, MESSENGERS_KEY_FILE);
 
-const VALUES = { id: "5511987654321@hidden", conversation: "group-9988776655", phone: "+5511987654321", name: "Lia Moreira", token: "777:AAbbCCddEEff", text: "the press stopped again", point: "update-424242", address: "https://chat.test/acme_orders_bot", message: "wamid.HBgNNTUx" };
+const VALUES = { id: "5511987654321@hidden", conversation: "group-9988776655", phone: "+5511987654321", name: "Lia Moreira", token: "777:AAbbCCddEEff", text: "the press stopped again", point: "update-424242", address: "https://chat.test/acme_orders_bot", message: "wamid.HBgNNTUx", session: "session/5511912345678.0" };
 
 /** One row in each table, with every test value where it belongs. */
 function fill({ db, seal, refOf }: MessengerDb): void {
@@ -30,6 +30,7 @@ function fill({ db, seal, refOf }: MessengerDb): void {
   db.prepare("INSERT INTO blocks (channel, ref, why, by, at) VALUES ('ch_1', ?, 'asked', NULL, 1)").run(who);
   db.prepare("INSERT INTO secrets (channel, name, sealed) VALUES ('ch_1', 'token', ?)").run(seal("secret", "ch_1/token", VALUES.token));
   db.prepare("INSERT INTO cursors (channel, sealed) VALUES ('ch_1', ?)").run(seal("cursor", "ch_1", VALUES.point));
+  db.prepare("INSERT INTO sessions (channel, kind, ref, conversation, until, sealed) VALUES ('ch_1', ?, ?, ?, NULL, ?)").run(refOf("session-kind/ch_1", "session"), refOf("session/ch_1", VALUES.session), where, seal("session", "x", VALUES.session));
   db.prepare("INSERT INTO addresses (channel, sealed) VALUES ('ch_1', ?)").run(seal("address", "ch_1", VALUES.address));
 }
 /** The test values found in the bytes or the name of any file of the folder. */
@@ -100,36 +101,37 @@ describe("the database of the messengers", () => {
   });
 });
 
-describe("a database of the messengers of version 1", () => {
+describe.each([1, 2])("a database of the messengers of version %i", (from) => {
   const tables = (db: DatabaseSync) => db.prepare("SELECT type, name, sql FROM sqlite_master ORDER BY type, name").all().map((row) => ({ ...row }));
-  const all = (db: DatabaseSync) => Object.fromEntries(tables(db).filter(({ type, name }) => type === "table" && !String(name).startsWith("sqlite_") && name !== "addresses").map(({ name }) => [name, db.prepare(`SELECT * FROM ${String(name)}`).all().map((row) => ({ ...row }))]));
-  /** As version 1 left it, with one row in each table and a channel turned away. */
+  const LATER = ["sessions", "accounts", "reconfirmed", ...(from < 2 ? ["addresses"] : [])];
+  const all = (db: DatabaseSync) => Object.fromEntries(tables(db).filter(({ type, name }) => type === "table" && !String(name).startsWith("sqlite_") && !LATER.includes(String(name))).map(({ name }) => [name, db.prepare(`SELECT * FROM ${String(name)}`).all().map((row) => ({ ...row }))]));
+  /** As that version left it, with one row in each table and a channel turned away. */
   const old = (more = "") => {
     const dir = folder(), one = openMessengers(dir);
     fill(one);
-    one.db.exec(`DROP TABLE addresses; DROP TABLE refusals;
-      CREATE TABLE refusals (channel TEXT PRIMARY KEY, why TEXT NOT NULL CHECK (why IN ('banned', 'signed-out', 'credentials')), at INTEGER NOT NULL) STRICT;
-      INSERT INTO refusals VALUES ('ch_2', 'banned', 7); ${more} PRAGMA user_version = 1;`);
+    one.db.exec(`DROP TRIGGER sessions_conversation; ${LATER.map((name) => `DROP TABLE ${name};`).join(" ")} DROP TABLE refusals;
+      CREATE TABLE refusals (channel TEXT PRIMARY KEY, why TEXT NOT NULL CHECK (why IN ('banned', 'signed-out', 'credentials'${from < 2 ? "" : ", 'in-use'"})), at INTEGER NOT NULL) STRICT;
+      INSERT INTO refusals VALUES ('ch_2', 'banned', 7); ${more} PRAGMA user_version = ${from};`);
     const had = all(one.db);
     one.close();
     return { dir, had };
   };
 
-  it("is brought to this one with all it had, takes the new refusal, and is as one made today", () => {
+  it("is brought to this one with all it had, takes the new refusals, and is as one made today", () => {
     const { dir, had } = old(), { db } = open(dir);
     expect(all(db)).toEqual(had);
     expect(had.refusals).toEqual([{ channel: "ch_2", why: "banned", at: 7 }]);
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 2 });
-    db.exec("INSERT INTO refusals VALUES ('ch_3', 'in-use', 8)");
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 3 });
+    db.exec("INSERT INTO refusals VALUES ('ch_3', 'in-use', 8), ('ch_4', 'unpaired', 9)");
     expect(tables(db)).toEqual(tables(open(folder()).db));
     open(dir);
   });
 
-  it("stays whole at version 1 when that is cut short", () => {
-    const { dir, had } = old("CREATE TABLE addresses (in_the_way TEXT);");
+  it("stays whole at that version when it is cut short", () => {
+    const { dir, had } = old("CREATE TABLE reconfirmed (in_the_way TEXT);");
     expect(() => openMessengers(dir)).toThrow(/could not be brought to this version.*left as it was/i);
     const db = new DatabaseSync(file(dir));
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 1 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: from });
     expect(all(db)).toEqual(had);
     db.close();
   });

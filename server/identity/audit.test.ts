@@ -187,3 +187,16 @@ describe("a refused action on the Audit page", () => {
     expect(verifyAudit(db)).toEqual({ ok: true, rows: 1 });
   });
 });
+
+describe("a secret that reaches a line's details", () => {
+  it("is not kept, and the chain still holds", () => {
+    const db = fresh(), token = [String(123456789), "Ab_9-".repeat(7)].join(":");
+    withTransaction(db, () => {
+      appendAudit(db, { actor: "system", event: "agents.messenger-changed", details: { name: "Caixa", reason: `https://api.telegram.org/bot${token}/getMe`, key: "k_12", on: true, count: 2, gone: null } });
+      appendAudit(db, { actor: "system", event: "agents.messenger-removed" });
+    });
+    expect(JSON.stringify(db.prepare("SELECT details FROM audit").all())).not.toContain(token);
+    expect(readAudit(db, {}).events[1]!.details).toEqual({ name: "Caixa", reason: `https://api.telegram.org/bot«redacted ${token.length} chars»/getMe`, key: "k_12", on: true, count: 2, gone: null });
+    expect(verifyAudit(db)).toEqual({ ok: true, rows: 2 });
+  });
+});
