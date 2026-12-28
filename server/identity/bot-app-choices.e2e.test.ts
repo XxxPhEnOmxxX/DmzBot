@@ -19,7 +19,7 @@ const app = async (slug: string) => (await resources(editor)).apps.find((one: An
 
 beforeAll(async () => {
   apps = await startFakeConnectedApps();
-  apps.connected.slack = apps.connected.notion = true;
+  apps.connected.slack = apps.connected.notion = apps.connected.weathermap = true;
   apps.accounts.notion = [{ id: "ca_loja", alias: "Loja", status: "ACTIVE" }, { id: "ca_marca", alias: "MARCA-DE-OUTRA-CONTA", status: "ACTIVE" }] as never;
   apps.accounts.slack = [{ id: "ca_time", alias: "Time", status: "ACTIVE" }] as never;
   server = await startIdentityServer({ ...apps.env }, { mcpServers: Object.fromEntries(["um", "dois"].map((name) => [name, { command: process.execPath, args: ["--version"], enabled: true }])) });
@@ -70,6 +70,12 @@ it("an app the bot never had is switched on only in accounts someone picked", as
   expect((await patch(editor, { connectorScopes: { apps: { notion: "write", slack: "write" } } })).status).toBe(200);
   expect((await patch(editor, { connectorScopes: { apps: { notion: "write" } } })).status).toBe(200);
   expect((await patch(editor, { connectorScopes: { apps: { notion: "write", slack: "read" } } })).status).toBe(200);
+});
+
+it("asks for no account of an app that is used without one, and still does of one that is not connected", async () => {
+  expect((await patch(editor, { connectorScopes: { apps: { notion: "write", weathermap: "read" } } })).status).toBe(200);
+  expect(await app("weathermap")).toMatchObject({ on: true, level: "read", accounts: [] });
+  expect(await patch(editor, { connectorScopes: { apps: { notion: "write", weathermap: "read", discord: "read" } } })).toMatchObject({ status: 400, body: { errorKey: "serverError.bot.pickAccounts" } });
 });
 
 it("asks nothing of the server's own e-mail, of an app each person connects, nor of a bot that had every app", async () => {
