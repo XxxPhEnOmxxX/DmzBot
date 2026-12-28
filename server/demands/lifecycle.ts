@@ -73,6 +73,8 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
   const named = new Map<string, string>();
   /** The demands a turn about to begin was woken for. */
   const waking = new Map<string, readonly string[]>();
+  /** The turns that give out what a group was asked, by their conversation, which ends with them. */
+  const leading = new Map<string, string>();
   /** It, and those whose words another demand brought to it. */
   const sources = (id: string): Demand[] => { const demand = demands.get(id); return demand ? [demand, ...(up?.quotedIn(demand) ?? [])] : []; };
   /** The conversations its own words were written in, whoever goes on with it there. */
@@ -216,6 +218,8 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     if (woken) {
       for (const id of woken) {
         const demand = demands.get(id);
+        // Whoever leads a group gives it out and does not work on it: their turn is none of its executions.
+        if (demand?.status === "unassigned") { leading.set(run.id, thread); change(demand, { nextCheckAt: now() + DEFAULT_CHECK_MS }, "woken"); continue; }
         if (!demand || !isFollowed(demand.status) || demand.owner !== botId || runs(id)) continue;
         demands.addRun(id, run.id, thread, true);
         change(demand, { idleWakes: demand.idleWakes + 1, nextCheckAt: now() + DEFAULT_CHECK_MS }, "woken");
@@ -305,6 +309,8 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
   }
 
   function moved(run: Assignment, kind: EventKind): void {
+    const led = isTerminal(run) ? leading.get(run.id) : undefined;
+    if (led !== undefined) { leading.delete(run.id); queueMicrotask(() => { try { deps.sessionDone(led, "done"); } catch (error) { deps.log(`session not ended: ${error instanceof Error ? error.name : "error"}`); } }); }
     for (const demand of demands.demandsOfRun(run.id)) if (!isClosed(demand.status)) moveOne(demand, run, kind);
   }
   function moveOne(demand: Demand, run: Assignment, kind: EventKind): void {
