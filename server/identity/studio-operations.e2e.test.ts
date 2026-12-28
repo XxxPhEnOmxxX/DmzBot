@@ -150,16 +150,18 @@ describe("resources, tools left out and pauses from the screen", () => {
     const levels = async () => ((await ok(owner, "GET", "/api/bots")).bots as { id: string; connectorScopes?: unknown; connectorTools?: unknown }[]).find((one) => one.id === bot)!;
     // The server's own email is the app every bot reaches with nothing connected.
     const block = { op: "set_bot_app", bot, app: "email", blocked: true };
-    await ok(owner, "PATCH", `/api/bots/${bot}`, { connectorScopes: { apps: { email: "read" } } });
+    await ok(owner, "PATCH", `/api/bots/${bot}`, { connectorScopes: { apps: { email: "write" } } });
     await ok(owner, "PATCH", `/api/bots/${bot}`, { connectorTools: { email: { tools: "*" } } });
     expect(await call(lia, "POST", "/api/studio/apply", { operations: [block] })).toMatchObject({ status: 404 });
     await ok(rui, "POST", "/api/studio/apply", { operations: [block] });
-    expect(await levels()).toMatchObject({ connectorScopes: { apps: {} } });
+    // Off, with what it had remembered beside it: an app nothing is remembered of comes back only reading.
+    const left = { apps: {}, off: { email: { level: "write" } } };
+    expect((await levels()).connectorScopes).toEqual(left);
     await server.restart();
-    expect((await levels()).connectorScopes, "a restart gives nothing back").toEqual({ apps: {} });
+    expect((await levels()).connectorScopes, "a restart gives nothing back").toEqual(left);
     expect(await call(rui, "POST", "/api/studio/apply", { operations: [{ ...block, blocked: false }] })).toMatchObject({ status: 409, body: { code: "confirm", preview: { confirm: true } } });
     await apply(rui, { ...block, blocked: false });
-    expect((await levels()).connectorScopes).toEqual({ apps: { email: "read" } });
+    expect((await levels()).connectorScopes, "nothing stays remembered of an app that is on").toEqual({ apps: { email: "write" } });
     const rows = (await ok(owner, "GET", "/api/admin-activity")).entries as { action: string; changed?: string[] }[];
     // Set once by its route, then blocked and unblocked here.
     expect(rows.filter((row) => row.action === "bot.update" && row.changed?.includes("connectorScopes"))).toHaveLength(3);

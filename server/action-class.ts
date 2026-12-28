@@ -70,6 +70,8 @@ const AGENTS: Record<string, Rule> = {
   // supersede strikes the old entry through and keeps it, so it changes memory without deleting.
   memory_update: by({ ...actions("write", "append", "replace", "supersede", "prefer"), ...actions("delete", "remove", "forget") }),
   propose_team_memory: by({ save: "write", forget: "delete" }),
+  // What the bot itself owes is organising. "elsewhere" is one in another line (host/held-actions.ts).
+  demands: by({ ...actions(null, "list", "read", "open", "update", "close", "same", "assign", "take", "link", "undo"), elsewhere: "write" }),
   trigger: by(actions("write", "create", "update", "pause", "resume", "run_now", "take", "allow", "deny")),
   event_flow: by({ ...actions(null, "guide", "list", "read", "test", "sample"), ...actions("write", "change", "turn_on", "pause"), delete: "delete" }),
   workflow_edit: by(actions("write", "add_case", "remove_case", "set_when", "undo")),
