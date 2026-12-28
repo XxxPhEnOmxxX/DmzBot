@@ -38,6 +38,7 @@ function createService(can: MessengerAbilities) {
   const sent: Arrived[] = [], shown: { conversation: string; what: "read" | "typing" }[] = [], answers: { answer: Answer; left: boolean }[] = [];
   const connections = new Set<(state: ConnectionState) => void>(), waiting = new Set<() => void>();
   let news: { number: number; message: Incoming }[] = [], last = 0;
+  let limited: { until: number | null } | null = null;
   let refusal: RefusedBecause | null = null, step: NonNullable<PairingStep> | null = null, held: ReturnType<typeof gate> | null = null;
 
   const wake = () => { for (const one of waiting) one(); };
@@ -48,7 +49,8 @@ function createService(can: MessengerAbilities) {
     waiting.add(done);
     signal.addEventListener("abort", done);
   });
-  const end = (state: ConnectionState) => { for (const one of connections) one(state); };
+  const on = (): ConnectionState => (limited ? { is: "on", limited } : { is: "on" });
+  const say = (state: ConnectionState) => { for (const one of connections) one(state); };
 
   return {
     /** For whoever plays the people and the service. */
@@ -78,14 +80,17 @@ function createService(can: MessengerAbilities) {
         const mine = held = gate();
         return () => { if (held === mine) held = null; mine.open(); };
       },
-      fall(): void { end({ is: "down" }); },
+      fall(): void { say({ is: "down" }); },
+      /** The account may answer, but not start; null ends it. */
+      limit(next: { until: number | null } | null): void { limited = next; say(on()); },
       /** Until `accept`, no connection opens. */
-      refuse(why: RefusedBecause): void { refusal = why; end({ is: "refused", why }); wake(); },
+      refuse(why: RefusedBecause): void { refusal = why; say({ is: "refused", why }); wake(); },
       /** The next connection waits for `accept`. */
       askToPair(next: NonNullable<PairingStep>): void { step = next; },
       accept(): void { refusal = null; step = null; wake(); },
     },
     change,
+    on,
     connections,
     refusal: () => refusal,
     step: () => step,
@@ -157,11 +162,11 @@ async function connect(service: Service, context: DriverContext): Promise<Messen
   };
 
   const sending = new Set<Promise<Sent>>();
-  const ended = (state: ConnectionState) => { finish(); context.state(state); };
-  const finish = () => { service.connections.delete(ended); signal.removeEventListener("abort", finish); stop.abort(); };
-  service.connections.add(ended);
+  const told = (state: ConnectionState) => { if (state.is !== "on") finish(); context.state(state); };
+  const finish = () => { service.connections.delete(told); signal.removeEventListener("abort", finish); stop.abort(); };
+  service.connections.add(told);
   signal.addEventListener("abort", finish);
-  context.state({ is: "on" });
+  context.state(service.on());
   const bringing = bring();
 
   return {

@@ -5,7 +5,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 | Passo | Estado |
 | --- | --- |
 | P0a | feito nesta branch: testes vermelhos antes; quatro proteções retiradas uma a uma, e os testes pegaram todas |
-| P0b | a combinar com a exec-84a, por causa de `outbox.ts` |
+| P0b | feito nesta branch: testes vermelhos antes; cinco proteções retiradas uma a uma, e os testes pegaram todas |
 | P0c | espera P8 e P10 da 84 na `main` |
 | P1 em diante | espera U1 |
 
@@ -19,3 +19,8 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 - Versão 4 do banco reservada para o P8 da 84 (`pauses`), combinado com a exec-84a. Quem entrar em segundo renumera.
 - Medido na VM com carga perto de 40, 200 bytes por linha: 1 linha, 4,8 ms (p95 7,1); 10 linhas, 5,4 ms (p95 8,9); 800 linhas, 111 ms (p95 132). Listar 800 nomes, 60 ms.
 - Risco: 800 linhas seguram o servidor por cerca de 0,1 s. Só se espera no pareamento e na reposição de chaves. O P1 confere com a biblioteca real.
+- Ruling (P0b, A4): só o que o bot inicia cede a vez, e só a uma resposta. Resposta em espera de ritmo segura as de trás, para não trocar a ordem do que a pessoa lê. Custo se errado: uma resposta sai mais tarde.
+- Ruling (P0b, A4): um `later` comum no meio da espera zera a contagem das 24 horas. Ele gasta tentativa, então o total segue limitado.
+- Ruling (P0b, A3): `limited` dura até a conexão dizer `on` sem ele; o núcleo não o encerra pela data. O P3 e o P4 têm de avisar o fim.
+- `operations.ts` e `notices.ts` não mudaram: o aviso é do administrador (`messenger-outage.ts`), e o estado já sai por `stateOf`. A exec-84a mexe nesses dois no P8.
+- Falta para a 87: a tela do canal mostrar “limitado” e a data de fim.
