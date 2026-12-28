@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale, t } from "@/lib/i18n";
 import { resetGrants } from "@/lib/resource-grants";
-import type { StudioAction, StudioItem, StudioView } from "../../../../shared/studio";
+import type { StudioAction, StudioItem, StudioNode, StudioView } from "../../../../shared/studio";
 
 const fixture = vi.hoisted(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -23,13 +23,13 @@ const item = (family: "mcp" | "app", name: string, more: Partial<StudioItem> = {
 const account = (id: string, alias: string) => ({ id, alias, status: "ACTIVE" });
 const OFF = { origin: { kind: "blocked" as const, from: "unit:buy" } };
 
-let host: HTMLDivElement, root: Root, items: StudioItem[], unavailable: string[], services: Record<string, unknown>, servers: unknown[], released: { mcp: unknown[]; apps: unknown[] }, email: unknown;
+let host: HTMLDivElement, root: Root, items: StudioItem[], unavailable: string[], has: StudioNode["has"], stale: boolean, services: Record<string, unknown>, servers: unknown[], released: { mcp: unknown[]; apps: unknown[] }, email: unknown;
 let calls: { method: string; path: string; body?: any }[], reload: ReturnType<typeof vi.fn<() => void>>, refuse: string | null;
 
 const settle = () => act(async () => { for (let turn = 0; turn < 60; turn += 1) await Promise.resolve(); await new Promise((go) => setTimeout(go, 0)); });
 const draw = async () => {
-  const view: StudioView = { version: "1", root: "company", places: [], links: [], unavailable, items, nodes: [{ id: "bot:led", kind: "bot", name: "Cotações", can: [] }, { id: "unit:buy", kind: "unit", name: "Compras", can: [] }] };
-  await act(async () => root.render(h(ToolsNode, { bot: "bot:led", view, hold: () => () => {}, reload })));
+  const view: StudioView = { version: "1", root: "company", places: [], links: [], unavailable, items, nodes: [{ id: "bot:led", kind: "bot", name: "Cotações", can: [], ...(has && { has }) }, { id: "unit:buy", kind: "unit", name: "Compras", can: [] }] };
+  await act(async () => root.render(h(ToolsNode, { bot: "bot:led", view, hold: () => () => {}, stale, reload })));
   await settle();
 };
 const row = (id: string) => host.querySelector<HTMLElement>(`[data-studio-item="bot:led/${id}"]`)!;
@@ -45,7 +45,7 @@ beforeEach(() => {
   fixture.dispatch = vi.fn();
   fixture.bot = { id: "led", name: "Cotações", threadId: "t1", modelSelection: { instanceId: "claude", model: "m" }, tasks: [], messages: [] };
   items = [item("mcp", "estoque"), item("app", "slack")];
-  unavailable = []; services = { slack: { connected: true, accounts: [account("ca_1", "Vendas"), account("ca_2", "Compras")] } };
+  unavailable = []; has = undefined; stale = false; services = { slack: { connected: true, accounts: [account("ca_1", "Vendas"), account("ca_2", "Compras")] } };
   servers = [{ name: "estoque", enabled: true }]; released = { mcp: [], apps: [] }; email = {}; calls = []; refuse = null;
   reload = vi.fn<() => void>();
   vi.stubGlobal("fetch", vi.fn(async (path: string, init?: RequestInit) => {
@@ -136,6 +136,38 @@ describe("what the bot has", () => {
     expect(reload).toHaveBeenCalledTimes(1);
     unavailable = []; services = {}; forgetConnectedApps();
     await act(async () => root.render(null));
+    await draw();
+    expect(host.textContent).toContain("No tool is released to this bot yet");
+  });
+});
+
+describe("before its items came", () => {
+  beforeEach(() => { items = []; has = { mcp: ["estoque"], app: ["slack"] }; });
+
+  it("says it is loading: no app as the bot's own, no switch, and no word that there is nothing", async () => {
+    fixture.bot = { ...fixture.bot, mcpServers: ["estoque"] };
+    await draw();
+    expect(host.querySelector("[data-studio-waiting]")?.textContent).toBe("Loading…");
+    expect(host.querySelectorAll("[data-studio-item], [data-studio-withheld]")).toHaveLength(0);
+    expect(host.textContent).not.toContain("No tool is released");
+    expect(button("Use all"), "what it would give back is not known").toBeUndefined();
+    has = undefined; items = [item("mcp", "estoque"), item("app", "slack", OFF)];
+    await draw();
+    expect(host.querySelector("[data-studio-waiting]")).toBeNull();
+    expect([row("mcp/estoque"), row("app/slack")]).not.toContain(null);
+    expect(button("Use all")).toBeDefined();
+  });
+
+  it("offers to try again when they could not be read", async () => {
+    stale = true;
+    await draw();
+    expect(host.querySelector("[data-studio-waiting]")).toBeNull();
+    await press(button("Try again"));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("says there is nothing where the names are only of something else", async () => {
+    has = { memory: ["MEMORY.md"] }; services = {}; forgetConnectedApps();
     await draw();
     expect(host.textContent).toContain("No tool is released to this bot yet");
   });
