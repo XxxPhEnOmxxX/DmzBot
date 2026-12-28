@@ -90,6 +90,8 @@ const finished = async () => {
   await until(async () => { expect((await fetch(`${env.DMZ_HARNESS_URL}/api/internal/mcp-servers`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ action: "list" }) })).status).toBe(401); });
   await quiet();
 };
+/** Off, a turn is not counted, so none of it is reviewed later with what another test wrote in `routes`. */
+const reviews = (on: boolean) => ok("PUT", "/api/config", { features: { skillReview: on } });
 const plan = (fields: object) => ({ plan: { reason: "asked", operations: [{ action: "update", botId: other, fields }] } });
 const receipt = async (threadId: string, origin: string): Promise<{ requestId: string; undone?: boolean }> => until(async () => {
   const card = origin === "item" ? ((await ok("GET", `/api/threads/${threadId}/messages`)).messages as { card?: any }[]).find((message) => message.card?.skillRequest)?.card : await operatorsReceipt(threadId);
@@ -169,6 +171,7 @@ it("learns from the steps alone, in a line of any origin, and an operator takes 
 }, 240_000);
 
 it("holds the work a line hands to another bot to the rules of that line", async () => {
+  await reviews(false);
   rmSync(gate, { force: true });
   const threadId = await line("Opened", "mango-opened", "contact");
   const handed = await call("coordinate-bots", threadId, { botIds: [other], message: "Do the side work" });
@@ -295,9 +298,9 @@ it("leaves for its author to confirm an automation that a line wrote, in its own
 }, 300_000);
 
 it("keeps out of the skill a value of the line that the review made out all the same", async () => {
-  // The reviews of the lines before this one are over, or one of them would take what this one is to answer.
-  const reviews = () => readFileSync(asides, "utf8").split(SKILL_REVIEW_MARKER).length;
-  await until(async () => { const before = reviews(); await new Promise((resolve) => { setTimeout(resolve, 3_000); }); expect(reviews()).toBe(before); });
+  await quiet();
+  await until(async () => { expect((await ok("GET", "/api/bots")).bots.filter((one: any) => one.busy)).toEqual([]); });
+  await reviews(true);
   review("reread-again", "Open mango-secret first.");
   const threadId = await line("Kept", "mango-secret");
   await until(() => { expect(server.output()).toContain("belongs to this line of work alone"); });

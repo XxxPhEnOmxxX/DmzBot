@@ -103,14 +103,14 @@ describe("the operations", () => {
   const recording = () => {
     const calls: unknown[][] = [];
     const ran = (name: string, answer: unknown) => async ({ person }: { person: string }, ...rest: unknown[]) => { calls.push([name, person, ...rest]); return answer as never; };
-    return { calls, operations: { preview: ran("preview", { mark: "m" }), apply: ran("apply", { change: "c1", undoable: true }), undo: ran("undo", undefined) } };
+    return { calls, operations: { preview: ran("preview", { mark: "m" }), apply: ran("apply", { change: "c1", undoable: true }), undo: ran("undo", { notice: "n" }) } };
   };
 
   it("hand each call to its operation, for who is signed in", async () => {
     const { calls, operations } = recording(), { get } = setup({}, operations), asked = [{ op: "create_group", name: "Sul" }];
     const answers = [];
     for (const [path, body] of [[PATHS[0]!, { operations: asked }], [PATHS[1]!, { operations: asked, mark: "m" }], [PATHS[2]!, {}]] as const) answers.push(await get(session(), {}, path, "POST", body));
-    expect(answers.map(({ status, body }) => [status, body])).toEqual([[200, { mark: "m" }], [200, { change: "c1", undoable: true }], [200, {}]]);
+    expect(answers.map(({ status, body }) => [status, body])).toEqual([[200, { mark: "m" }], [200, { change: "c1", undoable: true }], [200, { notice: "n" }]]);
     expect(calls).toEqual([["preview", "p_lia", asked], ["apply", "p_lia", asked, "m"], ["undo", "p_lia", "c1"]]);
   });
 

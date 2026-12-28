@@ -654,7 +654,7 @@ describe("bot memory API", () => {
       expect(readFileSync(soulFileOf(bot.id), "utf8")).toBe("Be kind.");
 
       const over = await api("PATCH", `/api/bots/${bot.id}`, { soul: "x".repeat(24_001) });
-      expect(over).toEqual({ status: 400, body: { error: "standing instructions must be at most 24000 bytes" } });
+      expect(over).toEqual({ status: 400, body: { error: "standing instructions must be at most 24000 bytes", errorKey: "serverError.profile.soulLength" } });
     } finally {
       await api("DELETE", `/api/bots/${bot.id}`);
     }
