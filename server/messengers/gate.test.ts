@@ -22,8 +22,9 @@ function fixture({ kind = "direct", permissions = ["reply-direct"] as MessengerP
   ends.push(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
   store.db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES ('k', 'c', ?, x'00', 1, 1)").run(REF);
   store.db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed, owner, last_at) VALUES ('v', 'c', ?, ?, ?, x'00', 'orders', 1)").run(REF, kind, kind === "direct" ? "k" : null);
-  const now = { changed: 0, on: true, linked: true, person: "lia" as string | null, link: testLink({ permissions }) };
+  const now = { changed: 0, on: true, linked: true, person: "lia" as string | null, link: testLink({ permissions }), answers: ["orders"] as string[] | null | "unread" };
   const gate = createGate({ startWaits: () => null,
+    groups: { standing: () => { if (now.answers === "unread") throw new Error("unread"); return now.answers && { is: "active", mode: "called", bots: now.answers, readsSince: 1 }; } },
     store, blocks: createBlocks(store, () => "org/one"), service: () => ({ space: "one", can }), accountBefore: (_channel, at) => at <= now.changed, personOf: (_channel, space, ref) => space === "one" && ref === REF ? now.person : null,
     messengers: { channel: () => ({ id: "c", on: now.on } as MessengerChannel), linkFor: (_channel, bot) => now.linked && bot === "orders" ? now.link : null },
   });
@@ -162,8 +163,33 @@ describe("what may leave", () => {
 
   it("is nothing in a group nobody decided on", () => {
     const box = fixture({ kind: "group", permissions: ["groups"] });
-    box.set("pending = 1");
+    for (const none of [null, "unread" as const]) {
+      box.now.answers = none;
+      for (const purpose of ["reply", "question", "notice", "to-group"] as const) expect(box.may(purpose, { bot: "orders" }), purpose).toBe("no-permission");
+      expect(box.may("notice", {}), "nor a word of the server's own").toBe("no-permission");
+    }
+  });
+
+  it("is, in a group, of a bot that is let into it now, whatever the group was before", () => {
+    const box = fixture({ kind: "group", permissions: ["groups"] });
+    box.set("pending = 1, owner = NULL");
+    expect([box.may("reply", { bot: "orders" }), box.may("notice", {})]).toEqual(["yes", "yes"]);
+    box.now.answers = ["press"];
     expect(box.may("reply", { bot: "orders" })).toBe("no-permission");
+    box.now.answers = [];
+    expect(box.may("notice", {}), "nobody is let into it").toBe("no-permission");
+  });
+
+  it("is never in a group for one person, whoever they are", () => {
+    expect(fixture({ kind: "group", permissions: ["groups"] }).may("reply", { bot: "orders", person: "lia" })).toBe("not-linked");
+  });
+
+  it("is nothing in a group while the server does not say how groups stand", () => {
+    const { store } = fixture({ kind: "group" }), gate = createGate({
+      store, blocks: createBlocks(store, () => "org/one"), service: () => ({ space: "one", can: PROFILES.free }), accountBefore: () => false, personOf: () => null, startWaits: () => null,
+      messengers: { channel: () => ({ id: "c", on: true } as MessengerChannel), linkFor: () => testLink({ permissions: ["groups"] }) },
+    });
+    expect(gate.mayLeave({ conversation: "v", purpose: "reply", bot: "orders" })).toEqual({ ok: false, why: "no-permission" });
   });
 });
 

@@ -39,7 +39,7 @@ function fixture({ can = PROFILES.replies as MessengerAbilities, permissions = [
   const connection = { send: async (message: Outgoing) => { sent.push(message); return answers.shift() ?? { is: "sent", id: `s${++ids}` }; } } as unknown as MessengerConnection;
   const messengers = { channel: () => ({ id: "c", on: now.on } as MessengerChannel), linksOf: () => now.links, linkFor: (_channel: string, bot: string) => now.links.find((one) => "bot" in one.to && one.to.bot === bot) ?? null };
   const make = () => {
-    const service = () => ({ space: "one", can }), gate = createGate({ startWaits: () => null, store, blocks: createBlocks(store, () => "org/one"), service, messengers, accountBefore: (_channel, at) => at <= now.changed, personOf: (_channel, _space, ref) => ref === store.refOf("one", "lia") ? "lia" : null });
+    const service = () => ({ space: "one", can }), gate = createGate({ startWaits: () => null, groups: { standing: () => ({ is: "active", mode: "called", bots: ["orders"], readsSince: 1 }) }, store, blocks: createBlocks(store, () => "org/one"), service, messengers, accountBefore: (_channel, at) => at <= now.changed, personOf: (_channel, _space, ref) => ref === store.refOf("one", "lia") ? "lia" : null });
     const outbox = createOutbox({
       store, gate, service, connectionOf: () => now.up ? connection : null, signatureOf: (channel, bot) => signatureOf({ messengers, nameOf: (one) => `Bot ${one}` }, channel, bot),
       webOf: () => WEB, language: () => "en", log: (line) => { logged.push(line); },
@@ -192,6 +192,55 @@ describe("what leaves", () => {
     expect(() => box.send(" ")).toThrow();
     expect(() => box.send("hi", { conversation: "none" })).toThrow();
     expect(() => box.send("hi", { purpose: "to-group" })).toThrow();
+  });
+});
+
+describe("in a group", () => {
+  function inGroup() {
+    const box = fixture({ permissions: ["groups", "media"] });
+    const group = createWho({ store: box.store, spaceOf: () => "one", personOf: () => null }).conversationOf("c", { is: "delete", of: "x", id: "n", at: 1, conversation: { id: "g", kind: "group" }, from: { id: "eve" } });
+    return { ...box, say: (text: string, more: Partial<OutItem> = {}) => box.outbox.enqueue({ conversation: group, purpose: "reply", bot: "orders", text, ...more }) };
+  }
+
+  it("quotes the message it answers, in the first of its parts, and says it again after a restart", async () => {
+    const box = inGroup(), max = PROFILES.replies.text.max;
+    box.answers.push({ is: "later", afterMs: MINUTE });
+    box.say(`${"a ".repeat(max * 0.6)}\n\n${"b ".repeat(max * 0.3)}`, { quotes: "m-7" });
+    await box.settle();
+    await box.settle(5 * MINUTE);
+    expect(box.sent.map(({ replyTo }) => replyTo)).toEqual(["m-7", "m-7", undefined]);
+  });
+
+  it("keeps the quoted id out of the clear", () => {
+    const box = inGroup();
+    box.now.up = false;
+    box.say("hi", { quotes: "quoted-message-id" });
+    expect(readFileSync(join(box.dir, "messengers.db")).includes("quoted-message-id") || readFileSync(join(box.dir, "messengers.db-wal")).includes("quoted-message-id")).toBe(false);
+  });
+
+  it("never offers choices", async () => {
+    const box = inGroup();
+    box.say("which one?", { purpose: "question", choices: ["this", "that"] });
+    await box.settle();
+    expect(box.sent).toHaveLength(1);
+    expect(box.sent[0]!.choices).toBeUndefined();
+    expect(box.sent[0]!.text, "it asks in plain words").toMatch(/this[\s\S]*that/);
+  });
+
+  it("never says where it is on the web", async () => {
+    const box = inGroup();
+    box.say("here", { files: [{ ref: "f1", kind: "document", name: "a.txt", mime: "text/plain", bytes: 10 ** 12 }] });
+    await box.settle();
+    expect(box.texts().join()).toContain("a.txt");
+    expect(box.texts().join()).not.toContain("https://");
+  });
+
+  it("has more than three parts go as a file", async () => {
+    const box = inGroup();
+    box.say("word ".repeat(PROFILES.replies.text.max));
+    await box.settle();
+    expect(box.sent.length).toBeLessThanOrEqual(3);
+    expect(box.sent.some(({ media }) => media?.kind === "document")).toBe(true);
   });
 });
 

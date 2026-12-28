@@ -123,3 +123,11 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - Ruling: busca na web, imagem, voz, arquivo, e-mail e dados ficam fechados, também para a pessoa vinculada, porque nenhuma marca os nomeia. Custo se errado: o bot faz menos no grupo do que poderia; abrir depois é uma linha.
 - Ruling: a recusa é uma frase só, igual para quem é de fora, vinculado sem acesso e conexão não marcada.
 - A conta conectada por aplicativo (`connectors/mcp`) conta como conexão; falta conferir se o inventário do P3 a lista e com que nome.
+
+### A saída em grupo (`gate.ts`, `outbox.ts`, 2026-12-28)
+
+- `gate` recebe `groups.standing`, opcional: sem ele, ou se não se lê, nada sai em grupo. A coluna `pending` deixou de contar na saída. Aviso do próprio servidor também exige grupo ativo com algum bot liberado.
+- `OutItem.quotes` é o id do serviço da mensagem respondida, selado na fila; vai só na primeira parte. **Falta de onde tirá-lo:** a entrada esquece a mensagem ao entregá-la. Precisa de tabela nova no `messengers.db`, versão 8, depois da 7 (exec-82a).
+- Opções nunca viram botão em grupo: vão escritas. O que passa de três partes já ia como arquivo.
+- Risco para a ligação: membro bloqueado entre a mensagem e a resposta. O portão não sabe a qual membro responde; quem monta a resposta precisa conferir, ou a tabela nova guarda a referência dele.
+- Risco para a ligação: link do DmzBot escrito pelo modelo no texto. O portão só garante o que o servidor acrescenta.

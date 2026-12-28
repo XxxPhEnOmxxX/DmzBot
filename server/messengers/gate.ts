@@ -6,6 +6,7 @@ import { permissionGaps } from "./abilities.ts";
 import type { Blocks } from "./blocks.ts";
 import type { MessengerDb } from "./db.ts";
 import type { MessengerAbilities } from "./driver.ts";
+import type { Standing } from "./group-intake.ts";
 import { ruleOf } from "./start-rule.ts";
 import type { StartLimits, StartWait } from "./starts.ts";
 
@@ -37,6 +38,8 @@ export interface GateDeps {
   /** Whether that was in the time of the account the channel had before (accounts.ts). */
   accountBefore(channel: string, at: number): boolean;
   startWaits: StartLimits["waits"];
+  /** Which bots are let into a group now. Without it none is. */
+  groups?: { standing(conversation: string): Standing | null };
 }
 
 const PERMISSION: Record<Exclude<Purpose, "to-group">, MessengerPermission> = {
@@ -48,9 +51,17 @@ const PERMISSION: Record<Exclude<Purpose, "to-group">, MessengerPermission> = {
 const answersAfter = (stopped: number, { purpose, bot, answering }: Leaving): boolean =>
   answers(purpose) && typeof answering === "number" && (answering > stopped || (answering === stopped && bot === undefined));
 
-export function createGate({ store: { db }, blocks, messengers, service, personOf, accountBefore, startWaits }: GateDeps) {
+export function createGate({ store: { db }, blocks, messengers, service, personOf, accountBefore, startWaits, groups }: GateDeps) {
   const no = (why: Kept): Leave => ({ ok: false, why });
-  const placeOf = (conversation: string) => db.prepare("SELECT v.channel, v.kind, v.owner, v.pending, v.contact, k.ref FROM conversations v LEFT JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
+  const placeOf = (conversation: string) => db.prepare("SELECT v.channel, v.kind, v.owner, v.contact, k.ref FROM conversations v LEFT JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
+
+  /** Security: one whose standing cannot be read has let nobody in. */
+  function letIn(group: string): readonly string[] {
+    try {
+      const standing = groups?.standing(group);
+      return standing?.is === "active" ? standing.bots : [];
+    } catch { return []; }
+  }
 
   return {
     /** Who the conversation is with, while they are linked. */
@@ -79,12 +90,15 @@ export function createGate({ store: { db }, blocks, messengers, service, personO
       if (leaving.written !== undefined && accountBefore(channel.id, leaving.written)) return no("other-account");
       const { space, can } = service(channel.id), direct = place.kind === "direct", ref = place.ref as string | null;
 
+      const inside = direct ? null : letIn(conversation);
+      if (inside && !(bot === undefined ? inside.length : inside.includes(bot))) return no("no-permission");
+
       let link: MessengerLink | null = null;
       if (bot !== undefined) {
         link = messengers.linkFor(channel.id, bot, person);
         if (!link) return no("no-link");
         const permission = direct && purpose !== "to-group" ? PERMISSION[purpose] : "groups";
-        if (!link.permissions.includes(permission) || permissionGaps(can)[permission] || place.pending === 1) return no("no-permission");
+        if (!link.permissions.includes(permission) || permissionGaps(can)[permission]) return no("no-permission");
         // What started with nobody knows whom behind does not leave.
         if (direct && !answers(purpose) && !(leaving.way && ruleOf(link).ways.includes(leaving.way))) return no("no-permission");
         if (direct && answers(purpose) && person === undefined && !link.strangers) return no("no-permission");
