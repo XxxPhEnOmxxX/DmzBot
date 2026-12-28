@@ -1,6 +1,6 @@
 // The demands a turn is told of and the tool it changes them with (2026-12-27-81, P11), on the real server with a fake engine.
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -114,7 +114,8 @@ it("tells an operator that another line has something open and no more, until th
 
 it("wakes the bot as if it had read outside when the conversation that changed the words is deleted or started fresh", async () => {
   await ok(owner, "PUT", `/api/bots/${bot}/operators`, { operators: [`person:${opKey}`] });
-  const reads = (thread: string) => (JSON.parse(readFileSync(join(server.dumpPath, "..", "turn-taint.json"), "utf8")) as { threads: Record<string, { kind: string }[]> }).threads[thread]?.map(({ kind }) => kind) ?? [];
+  const marks = join(server.dumpPath, "..", "turn-taint.json");
+  const reads = (thread: string) => existsSync(marks) ? (JSON.parse(readFileSync(marks, "utf8")) as { threads: Record<string, { kind: string }[]> }).threads[thread]?.map(({ kind }) => kind) ?? [] : [];
   for (const [then, title] of [["stays", "Buy violets"], ["is deleted", "Buy tulips"], ["is started fresh", "Buy daisies"]] as const) {
     const made = (await ok(ana, "POST", "/api/demands", { bot, title, checkAt: Date.now() + 86_400_000 })).demand as DemandRow;
     const thread = (await ok(op, "POST", `/api/bots/${bot}/tasks`, { title: "Beside" })).task.threadId as string;

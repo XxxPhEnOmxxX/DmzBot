@@ -10,6 +10,7 @@ import { WithheldHint } from "../release/WithheldHint";
 import { mcpServersForBot, mcpServersOfBot, mcpSwitch, useMcpServers } from "@/lib/mcp-servers";
 import { MEMORY_INDEX, ownMemoryHistory, saveMemoryDoc } from "@/lib/memory";
 import { openExternalLink } from "@/lib/app-links";
+import { SKILLS_SITE } from "@/lib/skill-import";
 import type { Bot } from "@/state/store";
 import { connectAppFromBot } from "../AppGrantPrompt";
 import { AccountChoice } from "../AccountChoice";
@@ -47,7 +48,6 @@ export interface PageContext {
 
 export const pageSurfaceCls = "flex flex-col gap-3";
 
-const SKILLS_SITE = "https://skills.sh";
 
 function errorText(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;

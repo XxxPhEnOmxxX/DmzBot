@@ -20,7 +20,7 @@ describe("making one", () => {
 
   it("for a group waits for someone to have it, from who is of the group", () => {
     const fx = boardWorld();
-    expect(ok(fx.runDemand({ person: MEMBER }, { do: "create", unit: "g1", title: "Anyone" }))).toMatchObject({ owner: null, line: null, unit: "g1", status: "unassigned", person: MEMBER });
+    expect(ok(fx.runDemand({ person: MEMBER }, { do: "create", unit: "g1", title: "Anyone" }))).toMatchObject({ owner: null, line: null, unit: "g1", status: "unassigned", person: MEMBER, nextCheckAt: 1_000 });
     expect(fx.runDemand({ person: ANA }, { do: "create", unit: "g1", title: "Anyone" })).toEqual({ ok: false, refused: "missing" });
     expect(fx.runDemand({ person: MEMBER }, { do: "create", title: "Nowhere" })).toEqual({ ok: false, refused: "bad" });
   });
@@ -132,6 +132,17 @@ describe("who has it", () => {
     expect([give({ person: HEAD }, "lime"), give({ person: HEAD }, "own"), give({ person: HEAD }, "gone"), give({ person: HEAD }, "kiwi", { person: NOBODY })]).toEqual(Array(4).fill({ ok: false, refused: "unreachable" }));
   });
 
+  it("for no person has a line of its own that no conversation is read by, the same however it came to have a bot", () => {
+    const fx = boardWorld(), asked = fx.add(null, { label: "Order" }), other = fx.add(null);
+    fx.give(asked, "kiwi"); fx.give(other, "kiwi");
+    const line = fx.registry.line(fx.get(asked.id).line!)!;
+    expect([line.origin, line.bot, line.label, fx.get(other.id).line === line.id]).toEqual(["group", "kiwi", "Order", false]);
+    expect(JSON.stringify(line), "the id of what was asked is no key to look for").not.toContain(asked.id);
+    expect(fx.get(asked.id)).toMatchObject({ owner: "kiwi", status: "active", nextCheckAt: 1_000 });
+    expect(kinds(fx, asked.id).at(-1)).toEqual(["assigned", { kind: "server" }]);
+    expect(fx.view.open({ person: ANA }, asked.id), "a person of the bot").toMatchObject({ view: "outline" });
+  });
+
   it("goes from a person's line to theirs with another bot, and from a contact's to the same contact's, for who operates both", () => {
     const fx = boardWorld(), mine = fx.add("ana"), contact = fx.add("contact", { person: ANA });
     expect(ok(fx.runDemand({ person: ANA }, { do: "assign", id: mine.id, to: "plum" }))).toMatchObject({ owner: "plum", line: fx.lines.plum });
@@ -227,7 +238,7 @@ describe("answering and ending", () => {
     }
     expect(fx.runDemand({ person: ANA }, { do: "reopen", id: closed.id })).toEqual({ ok: false, refused: "open" });
     expect(fx.runDemand({ person: ANA }, { do: "reopen", id: fx.add("ana", { status: "transferred", nextCheckAt: null }).id }), "another bot has it now").toEqual({ ok: false, refused: "closed" });
-    expect(ok(fx.runDemand({ person: HEAD }, { do: "reopen", id: fx.add(null, { status: "cancelled", nextCheckAt: null }).id }))).toMatchObject({ status: "unassigned", owner: null });
+    expect(ok(fx.runDemand({ person: HEAD }, { do: "reopen", id: fx.add(null, { status: "cancelled", nextCheckAt: null }).id }))).toMatchObject({ status: "unassigned", owner: null, nextCheckAt: 1_000 });
   });
 });
 
