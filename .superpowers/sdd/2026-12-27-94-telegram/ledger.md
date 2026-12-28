@@ -6,15 +6,29 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-telegram.
 | --- | --- |
 | Máscara do token (à parte) | na `main` (#895) |
 | Corpo em fluxo no `safeFetch` (à parte) | na `main` (#902); 81 arquivos de teste de rede rodados |
-| P1 | com a exec-84b, por decisão do Chefe |
 | P2 | feito nesta branch |
 | P3 | feito nesta branch: 16 testes, vermelhos antes; quatro proteções retiradas uma a uma, e os testes pegaram todas |
+| P1 | na `main` (#909), pela exec-84b |
+| P4 | feito: abre, confere token e webhook, um canal por bot |
+| P5 | feito: ordem, gravação, confirmação, numeração sorteada, disputa |
+| P6 | feito: texto, arquivo, ritmo, respostas; bateria comum inteira contra o falso |
+| P7 | feito: botões; seis proteções de P5 a P7 retiradas uma a uma, e os testes pegaram todas |
 
 ## Decisões e riscos
 
 - Ruling: `server/host/messenger-host.ts` continua imprimindo a causa ao recuperar o banco de canais. São instruções nossas, sem dado de fora nem segredo, e esconder tiraria do operador o que fazer. Acertado com o Chefe. Custo se errado: uma linha de log a mais.
-- Risco: a saída impressa do servidor não passa pelo redator; só a cópia guardada do log recente é mascarada. Recomendação: a camada do Telegram nunca deixa sair o erro original da rede (P3), e mascarar a saída impressa fica para uma mudança própria.
-- Risco: a auditoria de identidade (`appendAudit`) guarda os detalhes como chegam. Recomendação: nenhum texto do Telegram entra em detalhe de auditoria; só id do canal e tipo.
+- Risco resolvido em 28/12, à parte: tudo que o processo do servidor imprime passa pelo redator (`server/printed-output.ts`), num ponto só, a escrita de `stdout` e `stderr`. A cópia do log recente (`server/recent-log.ts`), citada aqui antes, não está ligada em lugar nenhum.
+- Risco resolvido em 28/12, à parte: `appendAudit` mascara segredo nos detalhes, e a catraca `scripts/testing/messenger-audit-ratchet.test.ts` lista tudo que os canais gravam ali. Valor novo exige linha nova na lista, com o que ele é.
 - Ruling (P3): prazo vencido ou canal fechado no meio é sempre `in-doubt`, mesmo se a conexão ainda não abriu: daqui não se distingue. Custo se errado: uma mensagem repetida, como a 84 já aceita em `unknown`.
 - Ruling (P3): token fora do formato do Telegram responde 401 sem chamar ninguém, porque ele vai no endereço e um caractere solto mudaria o caminho. Custo se errado: um formato novo de token seria recusado aqui, com a mesma mensagem de token inválido.
 - Ruling (P3): “método fora da lista faz o teste falhar” é `fake.check()`, chamado depois de cada teste. A camada de chamada engole o erro do falso, e por isso ele também anota.
+- Sobra (28/12): `server/recent-log.ts` não é usado pelo servidor, só pelos testes. O Chefe pediu para não remover agora: exclusão de arquivo é do usuário.
+- Ruling (saída impressa): sem teste barato antes do redator. A linha comum custa cerca de 15 µs, e um segredo guardado pelo valor não tem forma que um teste barato reconheça. Custo se errado: um pouco de CPU num servidor que imprima muito.
+- Ruling (saída impressa): segredo partido entre duas escritas não é visto, porque juntar pedaços seguraria a saída. `console` escreve cada chamada inteira. Custo se errado: um segredo partido por quem escreve direto no `stderr`.
+- Ruling (P7): em grupo os botões não são retirados ao toque. O plano manda retirar sempre, mas a conexão não sabe se quem tocou pode responder, e o núcleo só confere depois. Custo se errado: botões de pergunta já respondida ficam visíveis no grupo, e tocar neles não muda nada.
+- Ruling (P5): aviso do próprio grupo (entrada, título, mensagem fixada) é `nothing`, não `unsupported`. Custo se errado: um tipo novo do Telegram com nome parecido seria calado.
+- Ruling (P4): 404 no `getMe` conta como token recusado, porque é o que o Telegram responde a token com forma desconhecida. Conferir no P9.
+- Ruling (P5): atualizações de uma leitura são gravadas por número crescente, para que confirmar uma nunca confirme outra ainda não gravada.
+- Ruling (P7): o toque repetido tem o mesmo id (pergunta, pessoa e posição), já que o Telegram dá um número novo a cada toque.
+- Risco (P9): o limite do texto de um botão não está na documentação. Opção longa recusada pelo Telegram hoje vira `unsupported`; se a prova real mostrar um limite, a saída é mandar as opções numeradas no texto.
+- Risco: grupo que vira supergrupo muda de id. O Telegram recusa o envio ao id antigo e o núcleo trata o novo como outro grupo. Fora do escopo desta mudança.

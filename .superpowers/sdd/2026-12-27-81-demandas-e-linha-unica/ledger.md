@@ -9,9 +9,16 @@
 | P1 Registro e invariantes | feito | `dev/2026-12-27-81-registro` |
 | P2 Regras de estado, vínculo e tempo | feito | a mesma |
 | P4 Preferências da pessoa e silêncio | feito | a mesma |
-| P3, P5, P7 | esperam contratos da 82 e da 85 | |
-| P6, P8, P10 a P15 | liberados em 2026-12-27, com a U1 decidida; esperam os passos de que dependem | |
-| P9 | ainda não liberado | |
+| P3, P5, P7 | na `main` (#869, #883, #874) | a mesma |
+| P6 | na `main` (#913) | a mesma |
+| Correção do sim gasto nas automações | feita, depois do P6 | a mesma |
+| P10, depois P11 | próximos, nesta sessão (Chefe, 2026-12-28) | |
+| P12 a P15 | liberados; esperam os passos de que dependem | |
+| P8 e P9 | com a exec-81b desde 2026-12-28 | outra branch |
+
+### P9, liberado em 2026-12-28
+
+O que o segurava era o corte nas automações alteradas pelo mensageiro (#892 e #912), segundo o Chefe. Cuidados para quem o faz: `server/routines.ts` e `server/host/event-channel-wake.ts` também são da 84, e a execução com texto não confirmado tem de continuar cortada na demanda que ela abrir.
 
 ## Decisões de execução
 
@@ -115,3 +122,27 @@ Pedida pelo Chefe (2026-12-27), em entrega própria antes do P6; contrato combin
 - **Herança:** das demandas da raiz e da demanda de cima; sem nenhuma, vale a linha da conversa da raiz, inclusive de uma conversa que a linha abriu (`subjectOf`).
 - **Várias origens num turno:** vale a mais fechada (contato, grupo, item, as outras). Campo ausente ou linha que não se consegue ler conta como contato, com `id: null`.
 - **Leitura:** `demandsHost.rootLineOf(execução)`; `undefined` quando nenhuma demanda da árvore diz. Quem aplica as proteções é a 82, em `server/host/line-writes.ts`.
+
+### P6
+
+- **Autoridade do turno despertado** (`server/demands/authority.ts`), calculada a cada pedido: demanda de pessoa vale a pessoa e o nível do bot agora; demanda de automação vale o mandato dela. `automationOf` é o **ponto único** que diz qual automação está por trás. Lê a execução em que a demanda nasceu, nunca os vínculos, que pessoas e bots poderão criar.
+- **Marca `woken` na origem do turno** (`server/host/turn-actor.ts`), herdada pelo que ele repassa. A tabela nova `demand_wakes` a guarda para depois de um reinício; só acrescenta, sem versão nova do banco.
+- **O que abriria cartão** vira pendência da demanda em `mandate-pending.json`, sem prazo e sem os argumentos: só ferramenta, rótulo curto e impressão digital. A demanda fica `authorization`, devida pela pessoa, e a conversa mostra "Aguardando um sim".
+- **O sim vale para a mesma ação, uma vez.** Os argumentos não ficam em disco; o bot os repete, e a impressão tem de bater. Outros argumentos pedem outro sim. Depois do não, a mesma ação não é perguntada de novo.
+- **Uma pergunta por vez em cada demanda.** Enquanto uma espera, outra ação é recusada sem abrir outra pendência, para o sim ser sempre da que foi mostrada.
+- **Só quem a pendência espera pode responder** (`authorize`), e só enquanto alcança o bot. Mudou o responsável: a pendência expira e nasce outra.
+- **Automação despertada:** fora do mandato, espera o sim só se o mandato diz `outside: "wait"`; senão é recusada, como hoje. O P6 não amplia o que o mandato permite. O corte da 84 (automação que o mensageiro mudou e ninguém confirmou) chega por `ofRoutine`. A demanda nascida de uma execução ainda não confirmada continua cortada mesmo que a automação seja confirmada depois, porque a confirmação pode ser de outro texto.
+- **Linha de origem:** as regras de `line-writes.ts` são conferidas nas rotas, à parte do mandato. O sim da pessoa e o mandato não as abrem: o e2e da 82 exige só a recusa da linha no despertar que age pela automação. Turno despertado cuja demanda foi apagada conta como de linha desconhecida, a mais fechada (`server/host/turn-line.ts`).
+- **O que só existe em cartão da pessoa** (excluir bot, importar skill, vínculo entre agentes) não é feito no despertar: o bot pede que ela escreva na conversa. A pergunta estruturada e os cartões de preenchimento (credencial, login) continuam, porque não aprovam ação.
+- **Aviso com Desfazer não é cartão de pedido.** O que passa ainda deixa o aviso de sempre.
+- **Segunda conferência da mesma chamada:** aplicativos e e-mail perguntam duas vezes, a segunda logo antes de sair. O campo `again` faz a segunda reconhecer o sim já usado naquele turno, só para demandas. No e-mail, o pedido passou a levar a mensagem inteira, para o sim de uma não servir a outra; isso vale também para automações.
+- **Achado fora do escopo:** numa automação com `outside: "wait"`, o sim é gasto na primeira conferência e a segunda volta a esperar, então a chamada aprovada não sai. É anterior ao P6 (confirmado em `host/mandate.ts` com teste descartável); avisado ao Chefe.
+- **Fica para o P10:** as rotas e telas que chamam `demandsHost.authorize`, e a auditoria. Até lá, nada na tela responde a pendência de uma demanda; com a chave desligada, nenhuma nasce.
+
+### Correção: o sim das automações se perdia (2026-12-28)
+
+- **Defeito, anterior ao P6:** com `outside: "wait"`, e-mail e aplicativo perguntam ao mandato duas vezes, a segunda logo antes de sair. A primeira gastava o sim e a segunda abria outra espera: a pessoa permitia e nada saía, sem fim.
+- **Conserto em `host/mandate.ts`:** `again` reconhece o sim que já deixou passar aquela chamada naquele turno, como nas demandas (`wentThrough`). O bloqueio, a troca de responsável e o mandato que deixou de esperar continuam valendo na segunda conferência.
+- **Segundo defeito, na mesma porta (`mandate-gate.ts`):** numa chamada com duas ações, a porta parava na primeira espera. O sim da primeira era gasto enquanto a segunda ainda ia ser perguntada. Agora pergunta todas de uma vez; se alguma é recusada, a recusa vence.
+- **Limite:** se uma das duas ações recebe não, a chamada inteira não sai, e o sim da outra já foi gasto. O bot precisa pedi-la de novo sozinha.
+- **Prova:** `server/mandate-yes-once.e2e.test.ts`, vermelho antes nos dois caminhos (e-mail e aplicativo).

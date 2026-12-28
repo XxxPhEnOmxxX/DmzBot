@@ -173,6 +173,7 @@ export function toolLabel(tool?: string): string {
     mcp_server: "approval.tool.mcpServer",
     app_settings: "approval.tool.appSettings",
     event_flow: "approval.tool.eventFlow",
+    line_act: "approval.tool.lineAct",
     workflow_edit: "approval.tool.workflowEdit",
     memory_update: "approval.tool.memoryUpdate",
     memory_log: "approval.tool.memoryLog",

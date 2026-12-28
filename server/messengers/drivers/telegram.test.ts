@@ -1,0 +1,447 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import "../../server-line-packs.ts";
+import { undeclared } from "../abilities.ts";
+import type { ConnectionState, DriverContext, Incoming, MessengerConnection, MessengerDriver } from "../driver.ts";
+import { memorySession, messengerContract, type ContractRig } from "../testing/contract.ts";
+import { createFakeTelegram, type FakeAnswer, type FakeTelegram } from "../testing/fake-telegram.ts";
+import { createTelegram } from "./telegram.ts";
+
+const tokenOf = (bot: number) => [String(bot), "Ab_9-".repeat(7)].join(":");
+const TOKEN = tokenOf(123456789);
+const CHANGES_THE_BOT = /^(?:set|delete|log|close|promote|leave|ban|create|edit(?!MessageReplyMarkup))/i;
+
+/** How much later than now the connection believes it is. */
+let ahead = 0;
+let fake: FakeTelegram, driver: MessengerDriver, warned: string[];
+const open: MessengerConnection[] = [];
+beforeEach(() => {
+  fake = createFakeTelegram({ token: TOKEN });
+  driver = createTelegram({ fetch: fake.fetch, now: () => Date.now() + ahead, times: { storeMs: 5, busyRetryMs: 5 } });
+  ahead = 0;
+  warned = [];
+  for (const level of ["log", "info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation((...args) => { warned.push(args.map(String).join(" ")); });
+});
+afterEach(async () => {
+  await Promise.all(open.splice(0).map((one) => one.close()));
+  fake.check();
+  for (const { method } of fake.calls) expect(method).not.toMatch(CHANGES_THE_BOT);
+  expect(warned.join("\n")).not.toContain(TOKEN.split(":")[1]);
+  vi.restoreAllMocks();
+});
+
+/** A channel with its own storage, which outlives each connection. */
+function channel(id = "ch_1", { token = TOKEN as string | null, receive }: { token?: string | null; receive?: DriverContext["receive"] } = {}) {
+  const kept = { point: null as string | null, addresses: [] as string[], states: [] as ConnectionState[], got: [] as Incoming[] };
+  const ref = () => ({ id, kind: "telegram", settings: {}, ...(kept.addresses.length ? { address: kept.addresses.at(-1)! } : {}) });
+  const connect = async (stop = new AbortController(), by = driver) => {
+    const connection = await by.open({
+      channel: ref(), signal: stop.signal, address: (value) => { kept.addresses.push(value); }, state: (next) => { kept.states.push(next); }, pairing: () => {},
+      secrets: { read: (name) => (name === "token" && token !== null ? Buffer.from(token) : null), write: () => {}, clear: () => {} },
+      session: memorySession(), cursor: { read: () => kept.point, write: (value) => { kept.point = value; } },
+      receive: receive ?? (async (message) => { kept.got.push(message); }),
+    });
+    open.push(connection);
+    return connection;
+  };
+  return { ...kept, kept, ref, connect };
+}
+const called = () => fake.calls.map(({ method }) => method);
+
+describe("what it is", () => {
+  it("declares what Telegram gives a bot", () => {
+    expect(undeclared(driver.can)).toBeNull();
+    expect(driver).toMatchObject({ kind: "telegram", setup: [{ name: "token", secret: true }] });
+    expect(driver.can).toMatchObject({ starts: "never", replyWindowMs: null, groups: "existing", groupReads: "by-role", choices: 10, text: { max: 4096, style: "markdown" }, signals: { read: false, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: false, opensBy: "start-link" });
+    expect(driver.identitySpace(channel("a").ref())).toBe(driver.identitySpace(channel("b").ref()));
+  });
+
+  it("has a start link once it knows the bot's name, and only for what a link can carry", async () => {
+    const one = channel();
+    expect(driver.link(one.ref(), "abc")).toBeNull();
+    await one.connect();
+    expect(driver.link(one.ref(), "Ab_9-")).toBe("https://t.me/caixa_bot?start=Ab_9-");
+    expect(driver.link(one.ref(), "x".repeat(64))).not.toBeNull();
+    for (const code of ["", "x".repeat(65), "a b", "a&b=c", "é", "a\n"]) expect(driver.link(one.ref(), code), JSON.stringify(code)).toBeNull();
+    expect(driver.link({ ...one.ref(), address: "evil.test/x?" }, "abc")).toBeNull();
+  });
+});
+
+describe("opening", () => {
+  it("checks the token, looks for a webhook, tells the bot's name and is on", async () => {
+    const one = channel();
+    await one.connect();
+    expect(called().slice(0, 2)).toEqual(["getMe", "getWebhookInfo"]);
+    expect(one.states).toEqual([{ is: "connecting" }, { is: "on" }]);
+    expect(one.addresses).toEqual(["caixa_bot"]);
+  });
+
+  it("tells the name again at each opening, as it is then", async () => {
+    const one = channel();
+    await (await one.connect()).close();
+    fake.on("getMe", () => ({ result: { id: 123456789, is_bot: true, username: "outro_bot" } }));
+    await one.connect();
+    expect(one.addresses).toEqual(["caixa_bot", "outro_bot"]);
+  });
+
+  it("is refused for its credentials when Telegram does not know the token, or it is none", async () => {
+    for (const [token, code] of [[TOKEN, 401], [TOKEN, 404], ["not a token", 0], [null, 0]] as const) {
+      if (code) fake.on("getMe", () => ({ code, description: "Unauthorized" }));
+      const one = channel("ch_1", { token });
+      await expect(one.connect(), String(code)).rejects.toThrow();
+      expect(one.states.at(-1)).toEqual({ is: "refused", why: "credentials" });
+    }
+  });
+
+  it("takes a token pasted with the space or the line around it", async () => {
+    const one = channel("ch_1", { token: ` ${TOKEN}\n` });
+    await one.connect();
+    expect(one.states.at(-1)).toEqual({ is: "on" });
+  });
+
+  it("does not open, and refuses nothing, when Telegram cannot be reached or says something else", async () => {
+    for (const failure of ["no-name", "refused", "cut", "not-json", "redirect"] as const) {
+      const one = channel();
+      fake.fail(failure);
+      await expect(one.connect(), failure).rejects.toThrow();
+      expect(one.states).toEqual([{ is: "connecting" }]);
+    }
+    for (const result of [null, {}, { id: "1", username: "x" }, { id: 1.5, username: "caixa_bot" }, { id: 1 }, { id: 1, username: "a/b" }]) {
+      fake.on("getMe", () => ({ result }));
+      const one = channel();
+      await expect(one.connect(), JSON.stringify(result)).rejects.toThrow();
+      expect(one.states).toEqual([{ is: "connecting" }]);
+    }
+  });
+
+  it("is in use when another system has a webhook on it, which stays there and is told to nobody", async () => {
+    fake.on("getWebhookInfo", () => ({ result: { url: "https://other.test/hook-secret" } }));
+    const one = channel(), error = await one.connect().then(() => null, (thrown: Error) => thrown);
+    expect(one.states.at(-1)).toEqual({ is: "refused", why: "in-use" });
+    expect(called()).toEqual(["getMe", "getWebhookInfo"]);
+    expect([warned.join("\n"), String(error?.stack), JSON.stringify(one.states)].join("\n")).not.toContain("other.test");
+  });
+
+  it("gives a bot to one channel at a time", async () => {
+    const one = channel("ch_1"), two = channel("ch_2"), first = await one.connect();
+    await expect(two.connect()).rejects.toThrow();
+    expect(two.states.at(-1)).toEqual({ is: "refused", why: "in-use" });
+    expect(two.addresses).toEqual([]);
+    expect(one.states.at(-1)).toEqual({ is: "on" });
+    await first.close();
+    await two.connect();
+    expect(two.states.at(-1)).toEqual({ is: "on" });
+  });
+
+  it("stopped halfway it does not open, and leaves the bot to another channel", async () => {
+    for (const method of ["getMe", "getWebhookInfo"] as const) {
+      const stop = new AbortController(), one = channel("ch_1");
+      fake.on(method, () => { stop.abort(); return { result: method === "getMe" ? { id: 123456789, username: "caixa_bot" } : { url: "" } }; });
+      await expect(one.connect(stop), method).rejects.toThrow();
+      expect(one.states, method).toEqual([{ is: "connecting" }]);
+      fake.on(method, () => ({ result: method === "getMe" ? { id: 123456789, username: "caixa_bot" } : { url: "" } }));
+      await (await channel("ch_2").connect()).close();
+    }
+    const later = new AbortController();
+    await channel("ch_1").connect(later);
+    later.abort();
+    await (await channel("ch_2").connect()).close();
+    const stopped = new AbortController();
+    stopped.abort();
+    const before = fake.calls.length;
+    await expect(channel().connect(stopped)).rejects.toThrow();
+    expect(fake.calls).toHaveLength(before);
+  });
+});
+
+const lia = { id: 7, is_bot: false, first_name: "Lia" };
+let sent = 0;
+const says = (text: string, more: object = {}) => fake.tell({ message: { message_id: ++sent, date: Math.floor(Date.now() / 1000), chat: { id: 7, type: "private" }, from: lia, text, ...more } });
+const texts = (got: Incoming[]) => got.map((one) => (one.is === "message" ? one.text : one.is));
+const reads = () => fake.calls.filter(({ method }) => method === "getUpdates").map(({ params }) => params);
+const DAY = 24 * 60 * 60_000;
+
+describe("reading", () => {
+  it("asks for the same kinds each time, and waits for what comes", async () => {
+    const one = channel();
+    await one.connect();
+    says("one");
+    await vi.waitFor(() => expect(texts(one.got)).toEqual(["one"]));
+    await vi.waitFor(() => expect(reads().length).toBeGreaterThan(3));
+    for (const asked of reads()) expect(asked).toMatchObject({ timeout: 50, allowed_updates: ["message", "edited_message", "callback_query", "my_chat_member"] });
+  });
+
+  it("confirms only what is stored, in the read right after, and no other read says a number", async () => {
+    let stored = false;
+    const one = channel("ch_1", { receive: async () => { await new Promise((done) => setTimeout(done, 40)); stored = true; } });
+    const number = says("one");
+    await one.connect();
+    await vi.waitFor(() => expect(reads().length).toBeGreaterThan(3));
+    expect(stored).toBe(true);
+    expect(reads().filter(({ offset }) => offset !== undefined)).toEqual([expect.objectContaining({ offset: number + 1 })]);
+    expect(reads()[1]).toMatchObject({ offset: number + 1 });
+    expect(fake.waiting()).toBe(0);
+  });
+
+  it("says again the number that a failed read may not have taken", async () => {
+    const one = channel(), number = says("one");
+    let failing = true;
+    await one.connect();
+    await vi.waitFor(() => expect(one.got).toHaveLength(1));
+    fake.on("getUpdates", () => (failing ? { code: 429, description: "Too Many Requests", parameters: { retry_after: 0.01 } } : { result: [] }));
+    const from = reads().length;
+    await vi.waitFor(() => expect(reads().length).toBeGreaterThan(from + 1));
+    failing = false;
+    expect(reads().some(({ offset }) => offset === number + 1)).toBe(true);
+    expect(one.states.at(-1)).toEqual({ is: "on" });
+  });
+
+  it("brings what has a lower number than the last, after Telegram drew another start", async () => {
+    const one = channel();
+    fake.numberFrom(900_000);
+    await one.connect();
+    says("before");
+    await vi.waitFor(() => expect(reads().some(({ offset }) => offset === 900_001)).toBe(true));
+    await vi.waitFor(() => expect(reads().at(-1)).not.toHaveProperty("offset"));
+    fake.numberFrom(12);
+    says("after");
+    await vi.waitFor(() => expect(texts(one.got)).toEqual(["before", "after"]));
+  });
+
+  it("goes on from its point when opened again, but not from one kept for a week", async () => {
+    const one = channel();
+    fake.numberFrom(900_000);
+    says("one");
+    const first = await one.connect();
+    await vi.waitFor(() => expect(one.kept.point).not.toBeNull());
+    await first.close();
+    expect(reads().at(-1)).not.toEqual({ offset: expect.anything() });
+    let from = reads().length;
+    const second = await one.connect();
+    await vi.waitFor(() => expect(reads().length).toBeGreaterThan(from));
+    expect(reads()[from]).toMatchObject({ offset: 900_001 });
+    await second.close();
+    ahead = 7 * DAY;
+    fake.numberFrom(12);
+    says("a week later");
+    from = reads().length;
+    await one.connect();
+    await vi.waitFor(() => expect(texts(one.got)).toEqual(["one", "a week later"]));
+    expect(reads()[from]).not.toHaveProperty("offset");
+  });
+
+  it("does not take the point of another bot, nor one it cannot read", async () => {
+    for (const point of ["5", "", "{}", `111:900:${Date.now()}`, "123456789:x:y", `123456789:900:${Date.now() + 2 * DAY}`]) {
+      const one = channel();
+      one.kept.point = point;
+      const from = reads().length, connection = await one.connect();
+      await vi.waitFor(() => expect(reads().length).toBeGreaterThan(from));
+      expect(reads()[from], point).not.toHaveProperty("offset");
+      await connection.close();
+    }
+  });
+
+  it("brings everything of another bot put in the same channel, though its messages have the same numbers", async () => {
+    const one = channel();
+    says("of the first", { message_id: 1 });
+    await (await one.connect(), vi.waitFor(() => expect(one.got).toHaveLength(1)));
+    await open.splice(0)[0]!.close();
+    const other = createFakeTelegram({ token: TOKEN });
+    other.on("getMe", () => ({ result: { id: 555, username: "outra_caixa_bot" } }));
+    other.tell({ message: { message_id: 1, date: 1_798_400_000, chat: { id: 7, type: "private" }, from: lia, text: "of the second" } });
+    await one.connect(undefined, createTelegram({ fetch: other.fetch }));
+    await vi.waitFor(() => expect(texts(one.got)).toEqual(["of the first", "of the second"]));
+    expect(new Set(one.got.map(({ conversation, id }) => `${conversation.id}/${id}`)).size).toBe(2);
+  });
+});
+
+describe("what cannot be read or stored", () => {
+  it("does not hold up what follows, and only its type is logged", async () => {
+    const one = channel();
+    fake.tell({ message: { message_id: 1, chat: { id: 7, type: "private" }, text: "a private word" } });
+    says("", { text: undefined, sticker: { file_id: "s" } });
+    fake.tell({ "a private field": "a private word" });
+    says("next");
+    await one.connect();
+    await vi.waitFor(() => expect(texts(one.got)).toEqual([undefined, "next"]));
+    expect(one.got[0]).toMatchObject({ unsupported: "sticker" });
+    await vi.waitFor(() => expect(fake.waiting()).toBe(0));
+    expect(one.states.at(-1)).toEqual({ is: "on" });
+    expect(warned).toEqual([expect.stringMatching(/ch_1.*message$/), expect.stringMatching(/ch_1.*other$/)]);
+    expect(warned.join()).not.toContain("private");
+  });
+
+  it("is offered again, the same and before the next, and at the fifth failure the channel falls with nothing lost", async () => {
+    let failing = true;
+    const offered: string[] = [], one = channel("ch_1", { receive: async (message) => { offered.push(message.id); if (failing) throw new Error("the disk is full"); one.got.push(message); } });
+    says("one"); says("two");
+    await one.connect();
+    await vi.waitFor(() => expect(one.states.at(-1)).toEqual({ is: "down" }));
+    expect(offered).toEqual(Array(5).fill(offered[0]));
+    expect([one.kept.point, fake.waiting()]).toEqual([null, 2]);
+    failing = false;
+    await open.splice(0)[0]!.close();
+    await one.connect();
+    await vi.waitFor(() => expect(texts(one.got)).toEqual(["one", "two"]));
+    expect(one.got[0]!.id).toBe(offered[0]);
+  });
+
+  it("goes on when it is stored before the fifth", async () => {
+    let failures = 4;
+    const one = channel("ch_1", { receive: async (message) => { if (failures-- > 0) throw new Error("busy"); one.got.push(message); } });
+    says("one"); says("two");
+    await one.connect();
+    await vi.waitFor(() => expect(texts(one.got)).toEqual(["one", "two"]));
+    expect(one.states.at(-1)).toEqual({ is: "on" });
+  });
+});
+
+describe("falling", () => {
+  it("bears another reader for a minute, and then says that the bot is in use", async () => {
+    const one = channel();
+    await one.connect();
+    fake.on("getUpdates", () => ({ code: 409, description: "Conflict: terminated by other getUpdates request" }));
+    const from = reads().length;
+    await vi.waitFor(() => expect(reads().length).toBeGreaterThan(from + 3));
+    ahead = 50_000;
+    await new Promise((done) => setTimeout(done, 20));
+    expect(one.states.at(-1)).toEqual({ is: "on" });
+    fake.usual("getUpdates");
+    says("meanwhile");
+    await vi.waitFor(() => expect(texts(one.got)).toEqual(["meanwhile"]));
+    fake.on("getUpdates", () => ({ code: 409, description: "Conflict" }));
+    await new Promise((done) => setTimeout(done, 40));
+    ahead += 50_000;
+    await new Promise((done) => setTimeout(done, 20));
+    expect(one.states.at(-1), "a new dispute has a minute of its own").toEqual({ is: "on" });
+    ahead += 11_000;
+    await vi.waitFor(() => expect(one.states.at(-1)).toEqual({ is: "refused", why: "in-use" }));
+  });
+
+  it("is refused when the token stops being good, and down over anything else", async () => {
+    for (const [answer, state] of [[{ code: 401, description: "Unauthorized" }, { is: "refused", why: "credentials" }], [{ code: 500, description: "Internal" }, { is: "down" }], [{ result: "?" }, { is: "down" }], [{ result: [{}] }, { is: "down" }]] as const) {
+      const one = channel(), connection = await one.connect();
+      fake.on("getUpdates", () => answer);
+      await vi.waitFor(() => expect(one.states.at(-1), JSON.stringify(answer)).toEqual(state));
+      const from = reads().length;
+      await new Promise((done) => setTimeout(done, 30));
+      expect(reads()).toHaveLength(from);
+      await connection.close();
+      fake.usual("getUpdates");
+    }
+    for (const failure of ["no-name", "refused", "cut", "not-json"] as const) {
+      const one = channel(), connection = await one.connect();
+      fake.fail(failure);
+      await vi.waitFor(() => expect(one.states.at(-1), failure).toEqual({ is: "down" }));
+      await connection.close();
+    }
+  });
+});
+
+/** The common battery, against the fake: a person is a number, and a conversation the bot and that number. */
+messengerContract("telegram", () => {
+  const service = createFakeTelegram({ token: TOKEN }), texts: string[] = [], number = (name: string) => Number.parseInt(name.replace(/^of-/, ""), 36);
+  const where = `123456789:${number("c1")}`, from = (id: number | string) => ({ id: Number(id), is_bot: false, first_name: "Lia" });
+  let last = 0, files = 0, next: FakeAnswer | null = null, held: Promise<unknown> | null = null;
+  const tell = (chat: string, sender: string, more: object) => { service.tell({ message: { message_id: ++last, date: Math.floor(Date.now() / 1000), chat: { id: Number(chat.split(":")[1]), type: "private" }, from: from(sender), ...more } }); return String(last); };
+  service.on("sendMessage", async ({ params }) => {
+    texts.push(String(params.text));
+    await held;
+    const answer = next ?? { result: { message_id: ++last } };
+    next = null;
+    return answer;
+  });
+  return {
+    driver: createTelegram({ fetch: service.fetch, times: { conversationMs: 5, busyMs: 20, busyRetryMs: 5 } }),
+    channel: { id: "ch_1", kind: "telegram", settings: {} }, secrets: { token: TOKEN },
+    ids: { conversation: (name) => `123456789:${number(name)}`, sender: (name) => String(number(name)) },
+    write: ({ conversation, sender, text }) => tell(conversation, sender, { text }),
+    sound(how) {
+      if (how === "unclear") return false;
+      tell(where, String(number("c1")), how === "file" ? { audio: { file_id: "a" } } : { voice: { file_id: "v" }, ...(how === "forwarded" ? { forward_origin: { type: "hidden_user" } } : {}) });
+      return true;
+    },
+    odd(conversation, sender) { tell(conversation, sender, { sticker: { file_id: "s" } }); return true; },
+    takeOver() { service.on("getUpdates", () => ({ code: 409, description: "Conflict: terminated by other getUpdates request" })); return true; },
+    offer(_kind, bytes) { const path = `files/${++files}`; service.keep(path, Buffer.alloc(bytes, 7)); return path; },
+    handedOver: (ref) => service.handedOver(ref),
+    arrived: () => [...texts],
+    answerNext(answer) { next = answer === "later" ? { code: 429, description: "Too Many Requests", parameters: { retry_after: 1 } } : answer === "refused" ? { code: 403, description: "Forbidden: bot was blocked by the user" } : { code: 502, description: "Bad Gateway" }; },
+    hold() { let release!: () => void; held = new Promise<void>((resolve) => { release = resolve; }); return () => { held = null; release(); }; },
+    end: () => service.check(),
+  } satisfies ContractRig;
+});
+
+describe("sending through the connection", () => {
+  it("puts the channel out when the token is no longer good, and sends nothing more", async () => {
+    const one = channel(), connection = await one.connect(), message = { conversation: "123456789:7", id: "m1", reply: true, text: "oi" };
+    fake.on("sendMessage", () => ({ code: 401, description: "Unauthorized" }));
+    expect(await connection.send(message)).toMatchObject({ is: "later" });
+    expect(one.states.at(-1)).toEqual({ is: "refused", why: "credentials" });
+    expect(await connection.send(message)).toMatchObject({ is: "later" });
+    expect(called().filter((method) => method === "sendMessage")).toHaveLength(1);
+  });
+});
+
+describe("a tap", () => {
+  const question = (choices: string[], chat: object = { id: 7, type: "private" }) => ({ message_id: 30, date: 1_798_400_000, chat, from: { id: 123456789, is_bot: true }, text: "?", reply_markup: { inline_keyboard: choices.map((text, at) => [{ text, callback_data: String(at) }]) } });
+  const taps = (more: object = {}) => fake.tell({ callback_query: { id: "q1", from: { ...lia, language_code: "pt-br" }, message: question(["Sim", "Não"]), data: "1", ...more } });
+  const answers = () => fake.calls.filter(({ method }) => method === "answerCallbackQuery" || method === "editMessageReplyMarkup");
+
+  it("is shown as taken, and its buttons go, only once it is stored", async () => {
+    let let_go!: () => void;
+    const storing = new Promise<void>((resolve) => { let_go = resolve; }), one = channel("ch_1", { receive: async (message) => { await storing; one.got.push(message); } });
+    await one.connect();
+    taps();
+    await new Promise((done) => setTimeout(done, 40));
+    expect(answers()).toEqual([]);
+    let_go();
+    await vi.waitFor(() => expect(answers()).toEqual([
+      { method: "answerCallbackQuery", params: { callback_query_id: "q1", text: "Não" } }, { method: "editMessageReplyMarkup", params: { chat_id: 7, message_id: 30 } },
+    ]));
+    expect(one.got).toEqual([expect.objectContaining({ choice: "Não", replyTo: "30" })]);
+  });
+
+  it("shows at most what Telegram takes of a long choice, which arrives whole", async () => {
+    const one = channel(), long = "ação ".repeat(60).trim();
+    await one.connect();
+    taps({ message: question([long]), data: "0" });
+    await vi.waitFor(() => expect(answers()).toHaveLength(2));
+    expect(one.got[0]).toMatchObject({ choice: long });
+    expect(String(answers()[0]!.params.text).length).toBeLessThanOrEqual(200);
+  });
+
+  it("stays chosen, and what follows goes on, when Telegram does not take the answer", async () => {
+    const one = channel();
+    fake.on("answerCallbackQuery", () => ({ code: 400, description: "Bad Request: query is too old" }));
+    fake.on("editMessageReplyMarkup", () => new Promise(() => {}));
+    await one.connect();
+    taps();
+    says("next");
+    await vi.waitFor(() => expect(one.got).toHaveLength(2));
+    expect(one.got[0]).toMatchObject({ choice: "Não" });
+    expect(one.states.at(-1)).toEqual({ is: "on" });
+  });
+
+  it("leaves the buttons of a group, where who tapped may not be who may answer", async () => {
+    const one = channel();
+    await one.connect();
+    taps({ message: question(["Sim", "Não"], { id: -5, type: "group", title: "G" }) });
+    await vi.waitFor(() => expect(answers()).toHaveLength(1));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(answers().map(({ method }) => method)).toEqual(["answerCallbackQuery"]);
+  });
+
+  it("that chooses nothing asks the person to write, in their language, and brings nothing", async () => {
+    const one = channel();
+    await one.connect();
+    taps({ data: "9" });
+    taps({ id: "q2", data: "9", from: lia });
+    await vi.waitFor(() => expect(answers()).toHaveLength(2));
+    expect(answers().map(({ params }) => params)).toEqual([
+      { callback_query_id: "q1", text: "Este botão não funciona mais. Escreva a sua resposta.", show_alert: true }, { callback_query_id: "q2", text: "This button no longer works. Write your answer instead.", show_alert: true },
+    ]);
+    expect(one.got).toEqual([]);
+    expect(warned).toEqual([]);
+  });
+});

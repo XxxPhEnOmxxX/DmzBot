@@ -18,8 +18,8 @@ export interface OutItem extends Leaving {
   from?: { thread: string; message: string };
 }
 
-/** `too-many`: six tries. `in-doubt`: it may have arrived, and sending again could double it. `no-file`: it is gone. */
-export type Undelivered = Kept | RefusedSend | "too-many" | "in-doubt" | "no-file" | "unreadable";
+/** `too-many`: six tries. `paced`: a day waiting for its turn. `in-doubt`: it may have arrived, and sending again could double it. `no-file`: it is gone. */
+export type Undelivered = Kept | RefusedSend | "too-many" | "paced" | "in-doubt" | "no-file" | "unreadable";
 export interface Outcome { id: string; conversation: string; purpose: Purpose; thread?: string; message?: string; state: "sent" | "failed"; why?: Undelivered }
 
 export interface OutboxDeps {
@@ -43,6 +43,8 @@ const DAY = 86_400_000, REMEMBERED_MS = 30 * DAY;
 /** Some sixteen minutes: a voice note waits sealed in its row. */
 const VOICE_MAX_BYTES = 4 * 1024 * 1024;
 const TRIES = 6, FIRST_WAIT_MS = 2_000, WAIT_GROWS = 3, LONGEST_WAIT_MS = 5 * 60_000;
+/** The longest a message waits its turn. */
+const PACED_MS = DAY;
 
 const WORDS = {
   tableInFile: "server.messengers.tableInFile", tableOnWeb: "server.messengers.tableOnWeb", tableName: "server.messengers.tableName",
@@ -51,22 +53,25 @@ const WORDS = {
 } as const satisfies Record<ConvertLine, ServerLineKey>;
 
 /** What waits, sealed. `pieces` is what it became when it began to leave, and `next` the first that did not.
- * `voices`: the voice notes made of its recordings, in base64 by the `ref` of each; there once that was tried. */
-interface Held { text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; voices?: Record<string, string> }
+ * `voices`: the voice notes made of its recordings, in base64 by the `ref` of each; there once that was tried.
+ * `paced`: since when it waits its turn; not there when what it waits for is something else. */
+interface Held { text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; paced?: number; voices?: Record<string, string> }
 interface Row { id: string; conversation: string; purpose: Purpose; bot?: string; person?: string; thread?: string; message?: string; state: "waiting" | "sending"; attempts: number; due: number; held: Held | null }
 
 export function createOutbox(deps: OutboxDeps) {
   const { store, gate } = deps, { db } = store;
   const log = deps.log ?? ((line: string) => console.warn(line));
-  const running = new Map<string, Promise<void>>(), woken = new Set<string>(), listeners = new Set<(outcome: Outcome) => void>();
+  const running = new Map<string, Promise<void>>(), woken = new Set<string>(), naps = new Map<string, () => void>(), listeners = new Set<(outcome: Outcome) => void>();
   const stop = new AbortController();
   let cleaned = 0;
 
-  const sleep = (ms: number) => new Promise<void>((resolve) => {
+  /** With `lightly`, something new in that conversation ends it too. */
+  const sleep = (ms: number, lightly?: string) => new Promise<void>((resolve) => {
     if (stop.signal.aborted) return resolve();
-    const done = () => { clearTimeout(timer); stop.signal.removeEventListener("abort", done); resolve(); };
+    const done = () => { clearTimeout(timer); if (lightly !== undefined) naps.delete(lightly); stop.signal.removeEventListener("abort", done); resolve(); };
     const timer = setTimeout(done, ms);
     timer.unref();
+    if (lightly !== undefined) naps.set(lightly, done);
     stop.signal.addEventListener("abort", done);
   });
   const sealed = (id: string, held: Held) => store.seal("outgoing", id, JSON.stringify(held));
@@ -77,8 +82,8 @@ export function createOutbox(deps: OutboxDeps) {
     db.prepare("DELETE FROM outbox WHERE settled_at < ?").run(cleaned - REMEMBERED_MS);
   }
 
-  function first(conversation: string): Row | null {
-    const row = db.prepare("SELECT * FROM outbox WHERE conversation = ? AND state IN ('waiting', 'sending') ORDER BY number LIMIT 1").get(conversation);
+  function first(conversation: string, answer = false): Row | null {
+    const row = db.prepare(`SELECT * FROM outbox WHERE conversation = ? AND state IN ('waiting', 'sending') ${answer ? "AND purpose IN ('reply', 'question', 'notice')" : ""} ORDER BY number LIMIT 1`).get(conversation);
     if (!row) return null;
     const id = String(row.id), opened = row.sealed ? store.open("outgoing", id, row.sealed as Uint8Array) : null;
     const text = (name: "bot" | "person" | "thread" | "message") => (row[name] === null ? {} : { [name]: String(row[name]) });
@@ -86,6 +91,15 @@ export function createOutbox(deps: OutboxDeps) {
       id, conversation, purpose: row.purpose as Purpose, ...text("bot"), ...text("person"), ...text("thread"), ...text("message"),
       state: row.state as Row["state"], attempts: Number(row.attempts), due: Number(row.due_at), held: opened && JSON.parse(opened.toString("utf8")) as Held,
     };
+  }
+
+  /** The one to move, and until when at most to wait for it. Someone who wrote does not wait for what a bot starts to have
+   * its turn: an answer behind it goes ahead. */
+  function pick(conversation: string): { row: Row | null; until: number } {
+    const row = first(conversation), until = row?.due ?? 0;
+    if (row?.held?.paced === undefined || answers(row.purpose) || until <= Date.now()) return { row, until };
+    const answer = first(conversation, true);
+    return answer ? { row: answer, until: Math.min(answer.due, until) } : { row, until };
   }
 
   function settle(row: Row, state: Outcome["state"], why?: Undelivered): void {
@@ -102,13 +116,22 @@ export function createOutbox(deps: OutboxDeps) {
   function again(row: Row, held: Held, least = 0): void {
     if (row.attempts >= TRIES) return settle(row, "failed", held.doubted ? "in-doubt" : "too-many");
     // Nothing of it left, so it is made again: the signature, the permissions and the words are those of when it goes.
-    const { pieces, next = 0, ...asked } = held, kept = next > 0 || held.doubted ? { ...asked, pieces, next } : asked;
+    const { pieces, next = 0, paced: _turn, ...asked } = held, kept = next > 0 || held.doubted ? { ...asked, pieces, next } : asked;
     const wait = Math.max(least, FIRST_WAIT_MS * WAIT_GROWS ** (row.attempts - 1));
     db.prepare("UPDATE outbox SET state = 'waiting', due_at = ?, sealed = ? WHERE id = ?").run(Date.now() + wait, sealed(row.id, kept), row.id);
   }
 
+  /** Its turn did not come: that is no failed try, and it goes on until a day of it. */
+  function hold(row: Row, held: Held, afterMs: number): void {
+    const now = Date.now(), since = held.paced ?? now, last = since + PACED_MS;
+    if (now >= last) return settle(row, "failed", "paced");
+    const { pieces, next = 0, ...asked } = held, kept = { ...(next > 0 || held.doubted ? { ...asked, pieces, next } : asked), paced: since };
+    db.prepare("UPDATE outbox SET state = 'waiting', attempts = ?, due_at = ?, sealed = ? WHERE id = ?").run(row.attempts - 1, Math.min(now + afterMs, last), sealed(row.id, kept), row.id);
+  }
+
   function answered(row: Row, held: Held, sent: Sent, sameId: boolean): void {
     if (sent.is === "refused") return settle(row, "failed", sent.why);
+    if (sent.is === "later" && "paced" in sent) return hold(row, held, sent.afterMs);
     if (sent.is === "later") return again(row, held, sent.afterMs);
     if (sent.is === "unknown") {
       // A silence is worse to who waits for an answer; a second copy, to who asked for nothing.
@@ -118,7 +141,7 @@ export function createOutbox(deps: OutboxDeps) {
     const next = (held.next ?? 0) + 1;
     db.prepare("UPDATE outbox SET sent_ref = coalesce(sent_ref, ?) WHERE id = ?").run(store.refOf(`message/${row.conversation}`, sent.id), row.id);
     if (next >= held.pieces!.length) return settle(row, "sent");
-    const { doubted: _past, ...rest } = held;
+    const { doubted: _past, paced: _turn, ...rest } = held;
     db.prepare("UPDATE outbox SET state = 'waiting', attempts = 0, due_at = ?, sealed = ? WHERE id = ?").run(Date.now(), sealed(row.id, { ...rest, next }), row.id);
   }
 
@@ -148,7 +171,7 @@ export function createOutbox(deps: OutboxDeps) {
 
   /** Moves the first of the conversation one step. False: there is none, or it waits for its channel. */
   async function step(conversation: string): Promise<boolean> {
-    const row = first(conversation);
+    const { row, until } = pick(conversation);
     if (!row) return false;
     if (!row.held) { settle(row, "failed", "unreadable"); return true; }
     const leave = gate.mayLeave(row), held = row.held;
@@ -156,8 +179,9 @@ export function createOutbox(deps: OutboxDeps) {
     const { can } = deps.service(leave.channel);
     // The server stopped before the service answered.
     if (row.state === "sending") { answered(row, held, { is: "unknown" }, can.sameIdOnRetry); return true; }
+    // Shorter than its own when the one it went ahead of has its turn first.
     const wait = row.due - Date.now();
-    if (wait > 0) { await sleep(wait); return true; }
+    if (wait > 0) { await sleep(until - Date.now(), conversation); return true; }
     const connection = deps.connectionOf(leave.channel);
     if (!connection) return false;
     if (leave.media && can.media.out.voice > 0 && !held.voices && held.files?.some(({ kind }) => kind === "audio")) {
@@ -216,7 +240,7 @@ export function createOutbox(deps: OutboxDeps) {
   function wake(conversation: string): void {
     if (stop.signal.aborted) return;
     // It may be ending at this very moment.
-    if (running.has(conversation)) { woken.add(conversation); return; }
+    if (running.has(conversation)) { woken.add(conversation); naps.get(conversation)?.(); return; }
     running.set(conversation, Promise.resolve().then(() => run(conversation)));
   }
 
