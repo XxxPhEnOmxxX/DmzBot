@@ -59,7 +59,7 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   channels: Pick<EventChannelHost, "channels" | "views">;
   automations: Pick<AutomationsDeps, "routines" | "webhooks" | "appTriggers">;
   /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
-  messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf">;
+  messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf">;
   /** The pauses as their own route makes them. */
   pauses: Pick<BotHoldRouteDeps, "holds" | "groups" | "stop" | "audit">;
   /** A row of the admin activity log. */
