@@ -339,7 +339,7 @@ No Telegram, vincular-se por um bot não abre conversa com os outros. O aviso s�
 
 **Ferramentas do bot.** Uma, `write_first`: destino, texto, assunto. Um destino por chamada, classe “Enviar e pagar”. Só aparece no turno cujo caminho está liberado. Recado e retorno são ações da ferramenta `messenger` da 84. O teto de bytes sai do plano, com medida.
 
-**Dados, só acréscimo.** No `identity.db`: a regra de início por ligação e a autorização da automação. No `messengers.db`: inícios, assuntos, recados e as marcas. Versões: a seguinte livre em cada um, depois da 12 e da 5 que a 96 reservou. Nada existente é convertido.
+**Dados, só acréscimo.** No `identity.db`: a regra de início por ligação e a autorização da automação. No `messengers.db`: inícios, assuntos, recados e as marcas. Versões: `identity.db` 14, depois da 12 da 96 e da 13 da 82; `messengers.db` 6, depois da 5 da 96. Nada existente é convertido.
 
 ### 10. Apresentação
 

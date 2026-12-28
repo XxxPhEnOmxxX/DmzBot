@@ -81,7 +81,7 @@ Conferidas em 2026-12-28 na `main` e em todas as worktrees.
 
 | Banco | Na `main` | Reservada | Esta mudança |
 | --- | --- | --- | --- |
-| `identity.db` | 11, da 81 | nenhuma acima de 11 encontrada | **12**, no P3 |
+| `identity.db` | 11, da 81 | 13, da 82; 14, do P4 da 97 | **12**, no P3 |
 | `messengers.db` | 3, da 95 (P0a) | 4, da exec-84a (`pauses`, P8 da 84) | **5**, no P4 |
 
 Se o P10 ou o P11 da 84 precisarem de tabela, ou outra mudança chegar antes, quem entra em segundo renumera. O P3 e o P4 conferem de novo antes de começar e avisam o Chefe.

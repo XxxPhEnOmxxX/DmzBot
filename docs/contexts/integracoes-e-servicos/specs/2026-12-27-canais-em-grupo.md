@@ -366,7 +366,7 @@ Nenhum cita um serviço. Vão antes das conexões, com o canal simulado e a bate
 
 **`quoted` é conteúdo de fora**, mesmo citando a própria pessoa: o trecho chega dentro da mensagem de quem responde, e nada garante que seja igual ao original.
 
-**Banco de canais.** Só tabelas e colunas novas: apelidos de id, membros por referência, marca do lote e pausa da iniciativa. A versão 4 está combinada com a 84; esta usa a seguinte livre, que hoje é a 5. O `identity.db` está na 11 (da 81); a seguinte livre é a 12. No `identity.db`, a tabela da seção 1. Nenhum dado existente é convertido: as conversas de grupo já gravadas são todas pendentes e continuam assim.
+**Banco de canais.** Só tabelas e colunas novas: apelidos de id, membros por referência, marca do lote e pausa da iniciativa. A versão 4 está combinada com a 84; esta usa a 5, e a 6 é da 97. No `identity.db`, a 11 é da 81 e esta usa a 12; a 13 é da 82 e a 14, da 97. No `identity.db`, a tabela da seção 1. Nenhum dado existente é convertido: as conversas de grupo já gravadas são todas pendentes e continuam assim.
 
 ## Interfaces e UX
 
