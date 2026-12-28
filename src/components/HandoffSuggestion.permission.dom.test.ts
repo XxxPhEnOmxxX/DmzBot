@@ -14,8 +14,8 @@ vi.mock("@/state/store", () => ({ api: fixture.api }));
 vi.mock("@/state/store-select", () => ({ useStoreDispatch: () => fixture.dispatch, useStoreSelector: (select: (state: unknown) => unknown) => select({ bots: [bot] }) }));
 vi.mock("@/lib/sign-in", () => ({ answerSignIn: fixture.answer }));
 vi.mock("@/lib/connector-oauth", () => ({ reserveConnectionPage: () => ({ open: async () => true, cancel: () => undefined }) }));
-vi.mock("@/lib/connector-poll", () => ({ pollConnector: () => () => undefined }));
-vi.mock("@/lib/bot-app-access", () => ({ botAppScope: () => null, appSwitchPatch: () => ({ connectorScopes: { apps: { slack: "write" } } }) }));
+const polled = vi.hoisted(() => ({ end: (_result: string) => {} }));
+vi.mock("@/lib/connector-poll", () => ({ pollConnector: (_before: unknown, _read: unknown, end: (result: string) => void) => { polled.end = end; return () => undefined; } }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -28,7 +28,7 @@ let host: HTMLElement;
 beforeEach(() => { forgetIdentity(); fixture.api.mockReset(); fixture.dispatch.mockReset(); fixture.answer.mockReset().mockResolvedValue(undefined); host = document.createElement("div"); root = createRoot(host); });
 afterEach(() => { act(() => root.unmount()); vi.unstubAllGlobals(); });
 
-async function show(permissions: Permission[], status: { connected: boolean } | undefined) {
+async function show(permissions: Permission[], status: { connected: boolean; accounts?: { id: string; alias: string; status: string }[] } | undefined) {
   scriptFetch(me(permissions));
   const { HandoffSuggestion } = await import("./HandoffSuggestion");
   await act(async () => { root.render(createElement(HandoffSuggestion, { app, status: status as never, request, botName: "Ada", initialPhase: "ready" })); await settle(); });
@@ -50,8 +50,36 @@ describe("the Connect button of a sign-in suggestion, for someone without connec
     await show(["bots.manage"], { connected: true });
     await click(connect());
     expect(fixture.api).not.toHaveBeenCalled();
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "updateBot", botId: "b1", patch: { connectorScopes: { apps: { slack: "write" } } } });
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "updateBot", botId: "b1", patch: { composio: true, connectorScopes: { apps: { slack: "read" } } } });
     expect(fixture.answer).toHaveBeenCalled();
+  });
+
+  it("asks which of several accounts before giving the app, and gives it only reading in those", async () => {
+    await show(["bots.manage"], { connected: true, accounts: [{ id: "ca_1", alias: "work", status: "ACTIVE" }, { id: "ca_2", alias: "home", status: "ACTIVE" }] });
+    await click(connect());
+    expect([fixture.dispatch, fixture.answer].map((one) => one.mock.calls.length)).toEqual([0, 0]);
+    const use = [...host.querySelectorAll("button")].find((button) => button.textContent === "Use these accounts")!;
+    expect(use.disabled).toBe(true);
+    await act(async () => { [...host.querySelectorAll("label")].find((label) => label.textContent === "home")!.querySelector("input")!.click(); });
+    await click(use);
+    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "updateBot", botId: "b1", patch: { composio: true, connectorScopes: { apps: { slack: "read" }, accounts: { slack: ["ca_2"] } } } });
+    expect(fixture.answer).toHaveBeenCalledOnce();
+    expect(host.textContent).toContain("can only read Slack");
+  });
+
+  it("gives the account just signed in here, and none at all when it can't be told which that was", async () => {
+    const old = { id: "ca_1", alias: "work", status: "EXPIRED" };
+    fixture.api.mockImplementation(async (path: string) => (path.endsWith("/authorize") ? { url: "https://connect.example.test/x" } : { services: { slack: { connected: true, accounts: [old, { id: "ca_2", alias: "home", status: "ACTIVE" }] } } }));
+    await show(["bots.manage"], { connected: false, accounts: [old] });
+    await click(connect());
+    await act(async () => { polled.end("connected"); await settle(); });
+    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "updateBot", botId: "b1", patch: { composio: true, connectorScopes: { apps: { slack: "read" }, accounts: { slack: ["ca_2"] } } } });
+
+    fixture.dispatch.mockReset();
+    fixture.api.mockRejectedValue(new Error("down"));
+    await act(async () => { polled.end("connected"); await settle(); });
+    expect(fixture.dispatch).not.toHaveBeenCalled();
+    expect(host.querySelector("[data-handoff-suggestion]")?.getAttribute("data-handoff-suggestion")).toBe("failed");
   });
 
   it("does not link the app to the bot for someone who does not manage bots", async () => {

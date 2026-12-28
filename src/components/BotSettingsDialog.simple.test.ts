@@ -1425,6 +1425,19 @@ describe("the drill-in pages", () => {
   });
   const row = (rendered: { nodes: Node[] }, id: string) => find(rendered, "data-panel-row", id);
 
+  it("tells who does not manage the organization's apps so, once, in place of a failure, and claims no app is off", () => {
+    fixture.apps = { phase: "unknown", connectedSlugs: [], apps: [] };
+    fixture.mcp = { servers: null, error: true } as unknown as typeof fixture.mcp;
+    const value = () => find(settingsPage(makeBot()), "data-panel-page", "apps").props.value;
+    const mine = body("apps").html;
+    expect(mine.split("You don&#x27;t manage this organization&#x27;s apps")).toHaveLength(2);
+    expect(mine).not.toMatch(/Couldn&#x27;t check|Could not refresh/);
+    expect(value()).toBeUndefined();
+    fixture.canUse = true;
+    expect(body("apps").html).toMatch(/Couldn&#x27;t check your apps[^]*Could not refresh MCP servers/);
+    expect(value()).toBeUndefined();
+  });
+
   it("gives each connected app one switch that writes the same scopes as Access, with no scopes or tool grants", () => {
     fixture.apps = { phase: "ready", connectedSlugs: ["github", "gmail", "slack"], apps: [app("github", "write"), app("gmail", "write"), app("slack", "write")] };
     const rendered = body("apps");
@@ -1433,26 +1446,41 @@ describe("the drill-in pages", () => {
     expect(rendered.html).not.toContain("Read only");
     expect(rendered.html).not.toContain("github things");
     click(find(rendered, "aria-label", "Scout can use Github"));
-    expect(patch).toHaveBeenLastCalledWith({ connectorScopes: { apps: { gmail: "write", slack: "write" } } });
+    expect(patch).toHaveBeenLastCalledWith({ connectorScopes: { apps: { gmail: "write", slack: "write" }, off: { github: { level: "write" } } } });
 
     fixture.apps = { phase: "ready", connectedSlugs: ["github", "gmail", "slack"], apps: [app("github", null), app("gmail", "read"), app("slack", "write")] };
     const scoped = body("apps", makeBot({ connectorScopes: { apps: { gmail: "read", slack: "write" } } }));
     expect(find(scoped, "aria-label", "Scout can use Github").props.checked).toBe(false);
+    expect(scoped.html.match(/Only reads\./g)).toHaveLength(1);
     click(find(scoped, "aria-label", "Scout can use Github"));
-    expect(patch).toHaveBeenLastCalledWith({ connectorScopes: { apps: { gmail: "read", slack: "write", github: "write" } } });
+    expect(patch).toHaveBeenLastCalledWith({ connectorScopes: { apps: { gmail: "read", slack: "write", github: "read" } } });
+  });
+
+  it("says why a bot is left without an app whose account was signed in again, and lets another be picked at the same level", () => {
+    const now = [{ id: "ca_new", alias: "work", status: "ACTIVE" }];
+    fixture.apps = { phase: "ready", connectedSlugs: ["gmail"], apps: [{ ...app("gmail", "write"), accounts: now, company: now }] };
+    const scopes = { apps: { gmail: "write" as const, slack: "read" as const }, accounts: { gmail: ["ca_old"], slack: ["ca_2"] } };
+    const lost = body("apps", makeBot({ connectorScopes: scopes }));
+    expect(lost.html).toContain("Scout can&#x27;t use this app now");
+    expect(lost.html).not.toContain("ca_old");
+    expect(lost.html).toContain("data-account-choice");
+    const kept = body("apps", makeBot({ connectorScopes: { ...scopes, accounts: { gmail: ["ca_new"] } } }));
+    expect(kept.html).toContain("Accounts: work");
+    expect(kept.html).not.toContain("data-account-choice");
   });
 
   it("switching an app on while apps are off for the bot turns them on with only that app", () => {
     fixture.derived.connectedAppsEnabled = false;
     fixture.apps = { phase: "ready", connectedSlugs: ["gmail", "slack"], apps: [app("gmail", null), app("slack", null)] };
     click(find(body("apps", makeBot({ composio: false })), "aria-label", "Scout can use Gmail"));
-    expect(patch).toHaveBeenLastCalledWith({ connectorScopes: { apps: { gmail: "write" } }, composio: true });
+    expect(patch).toHaveBeenLastCalledWith({ connectorScopes: { apps: { gmail: "read" } }, composio: true });
     patch.mockReset();
     click(find(body("apps", makeBot({ composio: false, connectorScopes: { apps: { slack: "write" } } })), "aria-label", "Scout can use Gmail"));
-    expect(patch).toHaveBeenLastCalledWith({ connectorScopes: { apps: { slack: "write", gmail: "write" } }, composio: true });
+    expect(patch).toHaveBeenLastCalledWith({ connectorScopes: { apps: { slack: "write", gmail: "read" } }, composio: true });
   });
 
   it("says what it knows about the apps: checking, unreadable, empty or unusable, and leads to the catalog", () => {
+    fixture.canUse = true;
     fixture.apps = { phase: "loading", apps: [], connectedSlugs: [] };
     expect(body("apps").html).toContain("Checking…");
     fixture.apps = { phase: "unknown", apps: [], connectedSlugs: [] };
@@ -1501,6 +1529,7 @@ describe("the drill-in pages", () => {
   });
 
   it("draws no MCP card while loading or when the bot has no server, and says so when the list cannot load", () => {
+    fixture.canUse = true;
     fixture.mcp = { servers: null, error: false };
     expect(body("apps").html).not.toContain("MCP servers");
     fixture.mcp = { servers: [{ name: "theirs", enabled: true, bot: "other" }], error: false };

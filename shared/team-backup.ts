@@ -9,6 +9,7 @@ import {
 import { TOOL_GROUPS } from "./tool-groups.ts";
 import { isCapabilityProfileId } from "./capability-profiles.ts";
 import { BOT_LIMIT_FIELDS, fileLevel, type FileLevel } from "./bot-limits.ts";
+import { isSkillName } from "./skill-md.ts";
 
 export const MAX_TEAM_BACKUP_BYTES = 50 * 1024 * 1024;
 export const TEAM_BACKUP_CONTENTS = "Bot profiles, instructions, rooms, playbooks, routines, webhooks, app events, each bot's memory (MEMORY.md, topic notes and daily logs) and conversation text (all tasks and branches). Who manages the company's structure also takes its groups: tree, coordinators, resource bots and how they give out work, context and new-bot defaults, never their people.";
@@ -46,6 +47,8 @@ const message = z.object({
   serverCard: z.literal(true).optional(),
 });
 export type BackupLevel = FileLevel;
+const skillNames = z.array(z.string().refine(isSkillName)).max(5_000);
+const dollars = z.number().finite().positive().max(1_000_000).optional(), tokens = z.number().int().positive().max(1_000_000_000_000).optional();
 const task = z.object({
   key,
   /** Only where the conversation asks more than its bot. */
@@ -180,6 +183,12 @@ const backupSchema = z.object({
     connectorTools: connectorTools.optional(),
     ...BOT_LIMIT_FIELDS,
     toolsOff: z.array(z.enum(TOOL_GROUPS)).max(TOOL_GROUPS.length).optional(),
+    /** Always written: paused itself, with its group or with every bot. A file without it brings the bot back paused. */
+    paused: z.boolean().optional(),
+    /** Skills switched off for it: the library's, its engine's own and those brought in from a computer. */
+    skillsOff: z.object({ library: skillNames, engine: skillNames, imported: skillNames }).optional(),
+    /** Its own usage cap; the server's is not a bot's. */
+    usageCap: z.object({ dailyUsd: dollars, monthlyUsd: dollars, dailyTokens: tokens, monthlyTokens: tokens }).optional(),
     networkAllow: z.array(z.string().max(300)).min(1).max(1_000).optional(),
     memory: memory.optional(),
     /** The group the bot is in, by its key in `units`. */

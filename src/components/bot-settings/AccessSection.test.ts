@@ -225,6 +225,7 @@ describe("AccessSection always-allowed list", () => {
 
   it("offers a retry instead of a permanent MCP loading state after a read failure", () => {
     fixture.mcpError = true;
+    fixture.permissions = ["connectors.manage"];
     fixture.servers = [{ name: "notes", enabled: true }];
     const markup = render(makeBot());
     expect(markup).toContain("Could not refresh MCP servers.");

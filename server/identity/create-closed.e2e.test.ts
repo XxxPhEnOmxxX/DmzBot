@@ -2,6 +2,7 @@
 // that makes it. One made open and limited after is open in between, and stays open when the second request never lands.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
@@ -38,7 +39,14 @@ const draftWith = (profile: Any) => {
   return draft;
 };
 
-beforeAll(async () => { server = await startIdentityServer(); owner = server.ownerCookie(); creator = server.cookieFor(["bots.create"]); }, 120_000);
+const FAKES = fileURLToPath(new URL("../testing/", import.meta.url));
+beforeAll(async () => {
+  server = await startIdentityServer({}, { instances: {
+    claude: { driver: "claudeAgent", displayName: "Fixture", config: { cli: join(FAKES, "fake-claude-cli.ts") } },
+    codex: { driver: "codex", displayName: "Codex", config: { cli: join(FAKES, "fake-codex-app-server.ts") } },
+  } });
+  owner = server.ownerCookie(); creator = server.cookieFor(["bots.create"]);
+}, 120_000);
 afterAll(async () => { vi.unstubAllGlobals(); forgetIdentity(); await server?.stop(); });
 
 it("an administrator's bot has every limit in the answer that makes it, and nothing is sent after", async () => {
@@ -73,3 +81,48 @@ it("what the owner may not change after, they may not set at creation", async ()
     expect(answer.status, JSON.stringify(settings)).toBe(403);
   }
 });
+
+it("every value the screen offers makes a bot that has it", async () => {
+  const [{ MADE_WITH }, { approvalModeOptions }, { worksOnChoices }, wire, avatar, { REPLY_STYLES }, { VOICE_PLAYBACK_RATES }, { BOT_BODY_IDS }, { avatarIds }] = await Promise.all([
+    "../../src/lib/create-configured-bot.ts", "../../src/lib/approval-mode-options.ts", "../../src/components/WorksOnGrid.tsx", "../../packages/phone-protocol/src/wire.ts",
+    "../../packages/phone-protocol/src/bot-avatar.ts", "../../packages/phone-protocol/src/reply-style.ts", "../../shared/voice-playback.ts",
+    "../../packages/phone-protocol/src/bot-body.ts", "../../packages/phone-protocol/src/ipe-avatar.ts",
+  ].map(load)) as Any[];
+  const either = [true, false], text = ["Texto"];
+  // The looks are long lists of one kind each: two of them stand for the rest.
+  const offered: Record<string, readonly unknown[]> = {
+    approvalMode: (approvalModeOptions() as Any[]).map(({ mode }) => mode),
+    computer: (worksOnChoices() as Any[][]).map(([mode]) => mode), cloudBackend: ["box", "vps"], autoStartVps: either, cwd: [dirname(server.dumpPath), null],
+    composio: either, connectorTools: [{}, { gmail: { tools: "*" } }, { gmail: { tools: ["GMAIL_FETCH_EMAILS"] } }, null], mcpServers: [[], null],
+    toolScope: [{ allow: [] }, { deny: ["native:Bash"] }, null], alwaysAllow: [[], ["Read"]], browser: either, browserProfile: ["guest", null], helperModel: either,
+    name: text, title: ["", ...text], description: ["", ...text], soul: ["", ...text], notifications: either, color: wire.MASCOT_COLOR_NAMES.slice(0, 2),
+    avatarId: avatarIds.slice(0, 2), avatarUrl: ["", null], avatarCrop: avatar.BOT_AVATAR_CROPS, avatarZoom: [1, 3], avatarFocusX: [0, 1], avatarFocusY: [0, 1],
+    mascotBody: BOT_BODY_IDS.slice(0, 2), mascotFaceColor: [...avatar.MASCOT_FACE_COLORS, null], mascotBodyColor: ["#aabbcc", null], mascotMaterial: [...avatar.MASCOT_MATERIALS, null], mascotExpression: ["focused", null],
+    voice: ["", "nova"], voicePlaybackRate: [...VOICE_PLAYBACK_RATES, null], speakReplies: either, replyStyle: REPLY_STYLES, lightPeerTurns: either,
+    parkDirectMessages: either, voiceNotes: either, voiceNoteEveryReply: [true, false, null],
+    modelSelection: [undefined, "low", "medium", "high"].map((effort) => ({ instanceId: "claude", model: "claude-sonnet-5", ...(effort ? { effort } : {}) })),
+  };
+  expect(Object.keys(offered).sort(), "a choice the screen gained needs its values here").toEqual(Object.keys(MADE_WITH).sort());
+
+  const instances = (await server.answer("GET", "/api/instances", owner)).body.instances as Any[];
+  const codex = { instanceId: "codex", model: instances.find(({ instanceId }) => instanceId === "codex")!.models.default };
+  const { answers, request } = await screen(owner);
+  const refused: string[] = [];
+  for (const [field, values] of Object.entries(offered)) for (const value of values) {
+    const said = `${field} ${JSON.stringify(value)}`;
+    // Custom belongs to one kind of engine.
+    const custom = value === "custom" ? { modelSelection: codex } : {};
+    const before = answers.length, draft = draftWith({ name: "Escolha", ...custom, [field]: value });
+    try {
+      const { bot } = await createConfiguredBot(draft, request);
+      const has = saved(bot.id)[field];
+      if (field !== "modelSelection" && value !== null && value !== "" && JSON.stringify(has) !== JSON.stringify(value)) refused.push(`${said}: saved ${JSON.stringify(has)}`);
+      const calls = answers.slice(before).map(({ call }) => call);
+      const more = field === "approvalMode" && (value === "full" || value === "custom") ? (value === "custom" ? 2 : 1) : 0;
+      if (calls.length !== 1 + more) refused.push(`${said}: ${calls.join(", ")}`);
+      // An installation holds 100 bots.
+      expect((await server.answer("DELETE", `/api/bots/${bot.id}`, owner)).status).toBeLessThan(300);
+    } catch (error) { refused.push(`${said}: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+  expect(refused).toEqual([]);
+}, 120_000);
