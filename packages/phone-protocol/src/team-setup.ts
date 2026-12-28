@@ -29,6 +29,8 @@ export interface TeamSetupOperation {
   threadId?: string;
   fields: TeamSetupFields;
   expectedRevision?: string;
+  /** Create only: the bot it is a copy of, whose limits it is made with. */
+  copyFromBotId?: string;
 }
 
 export interface TeamSetupResult {
