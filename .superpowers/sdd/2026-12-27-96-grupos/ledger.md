@@ -89,3 +89,16 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md
 - Ruling: aviso de pendentes a cada 24 horas desde o último, e não por data. Sem ninguém a quem avisar, continua devendo e tenta no dia seguinte.
 - Na ligação: `pending` grava a dívida antes de avisar; chamar na mesma transação que cria a linha do grupo, ou uma queda entre as duas perde o aviso. `start()` depois de haver caixa de entrada, e `close()` ao parar.
 - Falta decidir na ligação: `quoted` de alguém bloqueado sai antes de guardar.
+
+## P6 — por onde uma ferramenta chega a um turno (levantado por leitura em 2026-12-28, na `main` dd76a00fce; nada foi rodado)
+
+| Caminho | Porta em que o servidor recusa | Situação |
+| --- | --- | --- |
+| ferramentas próprias (`agents`), navegador, computador, dados, e-mail, aplicativos ligados, arquivos e memória | todas chamam `/api/internal/*`, e toda chamada, de qualquer método, passa por `internalTurnGate.refusal` antes da rota | **porta única.** A lista fechada de grupo entra ali. `mandateGate.route` não serve: só vê `POST` das rotas que conhece |
+| servidor MCP próprio, sim ou não | `/api/internal/mcp-call`, perguntada antes de cada chamada, pelo motor, por gancho (Claude) ou por processo nosso | há porta, na mesma `internalTurnGate` |
+| servidor MCP próprio, **resultado** em “só agir” | nenhuma garantida: a porta só responde antes. No Claude o resultado vai do servidor da pessoa ao motor; no Codex, quando é ele quem inicia o servidor, também | **falta.** Proposta: em grupo a chamada marcada é feita pelo servidor (`GateServers.open`, `connector-gate.ts`), e o motor não monta esses servidores |
+| comandos, arquivos e busca do próprio motor | `guestConfined`: Claude, Codex e os de API de chat. No Claude sobram leitura e escrita na pasta da conversa, e a busca na web | os demais motores (ACP, Pi e outros sem `guestTurns: "confined"`) **não têm porta** |
+| dweb | nenhuma: o processo fala direto com o serviço local | **não tem porta** |
+| configuração MCP e ganchos da própria pessoa no Claude (`mcpFromUserConfig`) | nenhuma do servidor | não montar em grupo; conferir se a sessão mantida aberta não traz a de outro turno |
+
+A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de outra conversa não pode estar nela.
