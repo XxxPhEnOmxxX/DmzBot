@@ -59,3 +59,18 @@ Lido no código ao escrever, e que mudou o texto:
 - **O dono com `bots.trust` e sem gerir o bot não muda o computador hoje:** `computer` não está em `OWNER_BOT_PATCH_FIELDS`. A tabela mantém.
 - **O editor que não é dono já liga capacidades, mas não o navegador:** a tabela repete.
 - **`create_bot` é da classe “Gravar e alterar”** (`server/action-class.ts`). Conexões dadas por automação ao bot novo pedem também “Dar acesso”: escolha da spec, dentro da P8.
+
+## Revisão da spec e plano (2026-12-28)
+
+O Chefe aprovou a spec com cinco ajustes, aplicados. [Plano](../../../docs/contexts/provedores-e-ferramentas/plans/2026-12-27-bot-com-o-minimo-e-conexoes.md) em revisão: 17 passos, com o efeito desligado até a virada (T14).
+
+Lido no código para os ajustes, sem executar:
+
+- **Regime único.** Não apareceu motivo, fora dado antigo, para manter dois. O efeito fica desligado para todos até a virada, e depois ligado para todos.
+- **Censo por texto:** 899 arquivos de teste chamam `.createBot(` ou citam `/api/bots`; 441 deles também citam ferramenta, navegador, computador ou o que o motor recebeu. A busca é larga e não diz quem precisa de quê; o ensaio da T4 diz.
+- **Backup:** `restoredLimits` escreve `browser: false` e `computer: "off"` em todo bot, porque ausente queria dizer liberado. Com conexões, isso muda.
+- **Apagar:** `createDeletedRuns` envolve `store.threadsGoing`, que corre antes de a conversa sair. O pedido entra no mesmo ponto.
+- **Aviso:** `tellOnce` e `over` da caixa de entrada já dão um aviso por assunto. `home` cria a conversa da pessoa com o bot dela; se a pessoa saiu ou não tem bot próprio, não há linha, e o aviso passa à seguinte.
+- **P4:** o recorte por conversa guarda `toolsOff` de propósito até o cache do prompt expirar. A T6 desfaz isso para o que muda no bot, e por isso espera os números da T2.
+
+Nenhum teste nem typecheck rodado: só documentos, por pedido do Chefe.

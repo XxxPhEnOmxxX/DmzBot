@@ -1,6 +1,6 @@
 # Spec — Bot nasce com o mínimo e ganha capacidades por conexão (2026-12-27-89)
 
-Mudança [2026-12-27-89](../../../changes/registro/2026-12-27-89.md), Studio S5. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D). O que um bot carrega hoje está no [levantamento](../../../../.superpowers/sdd/2026-12-27-89-bot-com-o-minimo/ledger.md). **Em revisão pelo Chefe. Cinco pontos aguardam o usuário (P1, P5, P7, P8 e P9): cada um tem uma seção própria, com a recomendação como texto provisório.** Nenhum código antes da aprovação.
+Mudança [2026-12-27-89](../../../changes/registro/2026-12-27-89.md), Studio S5. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D). O que um bot carrega hoje está no [levantamento](../../../../.superpowers/sdd/2026-12-27-89-bot-com-o-minimo/ledger.md). **Aprovada pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), salvo cinco pontos que aguardam o usuário (P1, P5, P7, P8 e P9):** cada um tem uma seção própria, com a recomendação como texto provisório. Nenhum código que dependa deles antes da resposta. [Plano](../plans/2026-12-27-bot-com-o-minimo-e-conexoes.md).
 
 ## Perguntas
 
@@ -20,7 +20,7 @@ Mudança [2026-12-27-89](../../../changes/registro/2026-12-27-89.md), Studio S5.
 
 | Nº | Pergunta | Decisão |
 | --- | --- | --- |
-| P2 | Como gravar o mínimo? | Um campo novo com o que está conectado. Os limites de hoje ficam por cima e vencem. Bot sem o campo segue como hoje. |
+| P2 | Como gravar o mínimo? | Um campo novo com o que está conectado. Os limites de hoje ficam por cima e vencem. Campo ausente é lista vazia: há um regime só. |
 | P3 | E nos motores que não são o Claude? | Sem terminal onde o driver declara que sabe tirá-lo. Nos demais, a ficha diz “vem com o motor”, sem prometer que está desligado. |
 | P4 | Quando passa a valer numa conversa aberta? | No turno seguinte, ao ligar e ao desligar. O plano mede o custo de recomeçar a sessão do motor. |
 | P6 | O grupo traz capacidade, navegador e computador próprios? | Não. Traz o que já se concede hoje ([ADR 0014](../../../architecture/decisions/0014-modelo-da-organizacao.md), Q276 e Q704). |
@@ -54,11 +54,11 @@ O restante da spec cita essas seções e não repete o que elas dizem. Trocar um
 **Critérios de sucesso.**
 
 1. Bot criado sem modelo recebe, no primeiro turno, só o mínimo da P1 e o que lhe foi concedido. O teste lê a lista de ferramentas que foi ao motor, não o registro.
-2. Capacidade acrescentada ao produto depois não aparece em nenhum bot que tenha o campo.
+2. Capacidade acrescentada ao produto depois não aparece em nenhum bot que já existia.
 3. Nenhum caminho da tabela “quem pode” conecta mais do que ela diz. Há um teste por célula, com quem pode e com quem não pode.
 4. Conexão feita numa conversa aberta vale no turno seguinte dela, sem perder a conversa.
 5. Num trabalho sem pessoa, a falta de uma capacidade nunca deixa a execução esperando.
-6. Os testes da 2026-12-28-04 passam sem mudança de expectativa, salvo onde a P8 diz.
+6. Os testes da 2026-12-28-04 passam sem mudança de expectativa, salvo onde a P8 diz. Os que precisam de um bot com ferramentas passam a pedi-las na criação.
 7. Um modelo que declara suas conexões faz, com modelo de IA real, o mesmo que o bot com tudo ligado faz nos casos dele.
 
 ## Escopo
@@ -75,7 +75,7 @@ O restante da spec cita essas seções e não repete o que elas dizem. Trocar um
 | Pedido em linguagem natural que muda a estrutura | 91 |
 | Nível de aprovação de fábrica | não muda |
 
-Também fora: conceder capacidade por grupo (P6), converter bots que já existem, e mudar quem libera servidor MCP ou app.
+Também fora: conceder capacidade por grupo (P6), preencher a lista de bots que já existem, e mudar quem libera servidor MCP ou app.
 
 ## Design
 
@@ -95,8 +95,8 @@ O alcance real de uma capacidade é **conexão ∩ limites ∩ o que a instalaç
 
 `connections?: ConnectionId[]` no registro do bot. `ConnectionId` é uma lista fechada: os ids do catálogo de capacidades, `browser` e `computer`. O mínimo da P1 não é gravado: vale para todos.
 
-- **Presente, mesmo vazio:** o bot tem só o mínimo e o que está na lista.
-- **Ausente:** bot anterior a esta mudança, que segue como hoje. Nenhum caminho de criação deixa mais o campo ausente, e a cópia de um bot sem ele continua sem ele.
+- **Um regime só.** O bot tem o mínimo e o que está na lista. Campo ausente é o mesmo que lista vazia. Não há bot “anterior”, nem leitor que trate dois casos.
+- **Bots que já existem ficam com o mínimo** quando a regra passar a valer, inclusive os do ambiente de testes. Não há instalação em produção, e não se converte nada: quem os usa conecta o que precisa.
 - **Computador:** `computer` na lista diz que há um. Qual é continua no campo de hoje.
 - **`toolScope`, `toolsOff`, perfil, `browser: false`, `xResearch: false` e os demais limites** vencem a conexão. Conectar não os tira, e a resposta diz qual deles ainda fecha.
 
@@ -106,15 +106,26 @@ O alcance real de uma capacidade é **conexão ∩ limites ∩ o que a instalaç
 
 | Onde | Regra |
 | --- | --- |
-| `neverWiderThan` | interseção das listas; criador ou origem sem o campo não acrescenta limite por ele, e os outros limites dele valem como hoje |
+| `neverWiderThan` | interseção das listas; os outros limites do criador ou da origem valem como hoje |
 | Carga do disco | valor que não é lista vira lista vazia; id desconhecido sai; os dois com aviso na atividade |
 | Cópia | leva a lista da origem; `computer` só com `bots.trust`, como hoje |
-| Backup | vai como informação e volta vazio, com o que havia em “O que falta” |
+| Backup | leva a lista; ao restaurar, volta o que quem restaura pode conectar, e o resto vai para [“O que falta”](#restaurar-um-backup) |
 | Auditoria | cada id ligado ou desligado, com quem fez; quem audita sem editar o bot vê só o nome do campo |
 | Recorte de quem não edita (`memberBot`) | o campo não sai |
 | Piso (`managerLimits`) | não inclui o campo: nascer sem não é limite posto por alguém |
 
 **Desligar.** O dono, ou quem edita, desconecta. Quem gere um bot que não é seu, ao desligar, grava também o limite de hoje, que vira piso pela regra que já existe. Sem isso, o dono o religaria em seguida.
+
+### Restaurar um backup
+
+Quem restaura a própria equipe não deve perder função, e o arquivo não deve dar o que a pessoa não poderia dar. Vale a regra de aplicar um modelo:
+
+- O servidor conecta, da lista de cada bot, só o que quem restaura pode conectar a ele, pela [tabela](#quem-pode-conectar-o-quê). O resto vira pedido aberto em “O que falta”, com o motivo “estava no backup”.
+- **Nunca mais do que havia no arquivo, nem acima do piso e do padrão do administrador.** Os limites entram primeiro, no mesmo gravar, e vencem.
+- O resumo antes de confirmar mostra, por bot, o que volta conectado e o que vai faltar. Confirmar é o sim. Se a permissão mudar no meio, vale a da hora de gravar.
+- Servidores MCP e apps continuam sem viajar. Um computador específico também não: `computer` volta como automático, se quem restaura pode, e só se a origem não o tinha desligado.
+- Bot sem a lista no arquivo volta com o mínimo. Id desconhecido recusa o arquivo, como já se faz com limite.
+- `browser: false` deixa de ser escrito em todo bot restaurado: sem conexão, já não há navegador. Se era limite da origem, volta como limite.
 
 ### O que já é conexão e não muda
 
@@ -131,7 +142,9 @@ Hoje cada conversa guarda o recorte com que começou (`server/host/conversation-
 - **Conectar e desconectar valem no turno seguinte** de toda conversa aberta do bot. O turno em curso termina como começou.
 - A sessão do motor recomeça uma vez, com a conversa refeita pelo caminho que já existe quando o contrato da sessão muda. A sessão da linha não se encerra, e as mensagens não mudam.
 - O mesmo vale para `toolsOff` e exceções mudadas num bot. **Ajuste de um perfil**, que alcança muitos bots de uma vez, continua como hoje.
-- O custo é a releitura do contexto sem cache. O plano o mede em conversa curta e longa, no Claude e no Codex, antes de ligar a regra.
+- **Isto toca a frente de custo de tokens.** O recorte guardado por conversa existe para não invalidar o cache do prompt: mudar as ferramentas muda o começo do pedido, e tudo o que vem depois é lido de novo pelo preço cheio. Com a regra nova, cada mudança custa uma releitura por conversa em uso. Conversa parada há mais de uma hora já não tem cache e não paga a mais.
+- Várias mudanças entre dois turnos custam uma releitura só, porque o recorte é lido quando o turno parte. Nenhum pedido é feito só para refazer o cache.
+- **A medida do plano compara custo e latência, e não só se funciona:** tokens lidos do cache, escritos nele e novos, custo do turno e tempo até a primeira palavra, com a regra de hoje e com a nova, em conversa curta e longa, no Claude e no Codex. O Chefe decide com os números, antes de a regra ser ligada. Ela vale para `toolsOff` também, então muda o comportamento de hoje mesmo sem o campo novo.
 
 ### Motores (P3)
 
@@ -200,7 +213,7 @@ Nascer sem uma capacidade não é limite de ninguém, então conectá-la não co
 
 **A ferramenta** `request_connection` `{ item, reason }`. `item` é um id do catálogo ou o nome exato de um servidor ou app da empresa; `reason`, até 200 caracteres. Ela só registra: nunca conecta. A resposta ao bot diz que está pedido e manda seguir com o que dá.
 
-**O registro.** Um pedido aberto por bot e item, com motivo, data, conversa de origem e quem pediu o trabalho. Repetir atualiza o motivo, sem aviso novo. Fecha quando o item é conectado, quando alguém recusa ou quando o bot é apagado. Um item recusado não gera outro aviso por 30 dias, mas a ficha o mostra. São no máximo 20 abertos por bot.
+**O registro.** Um pedido aberto por bot e item, com motivo, data, conversa de origem e quem pediu o trabalho. Repetir atualiza o motivo, sem aviso novo. Fecha quando o item é conectado, quando alguém recusa ou quando o bot é apagado. Um item recusado não gera outro aviso por 30 dias, mas a ficha o mostra. São no máximo 20 abertos por bot. Motivo e conversa são sempre do mesmo pedido, o último, e saem quando ele fecha. De alguém de fora guarda-se só “de fora”, nunca quem.
 
 **O que acontece, conforme quem está na conversa:**
 
@@ -212,7 +225,16 @@ Nascer sem uma capacidade não é limite de ninguém, então conectá-la não co
 | Alguém de fora, por canal, API ou ligação | o bot só diz que ali não consegue, sem nomear configuração; o pedido é registrado |
 | Pessoa do time num mensageiro | o bot diz o que falta e manda o link do pedido; o sim é dado na web |
 
-Aviso a quem: o dono, se ele pode conectar o item; se não, o responsável pelo grupo; se não houver, quem tem a permissão do item.
+**Aviso a quem:** o dono, se ele pode conectar o item; se não, o responsável pelo grupo; se não houver, quem tem a permissão do item.
+
+**Por qual meio:** a caixa de entrada da pessoa (`server/host/person-inbox.ts`), que já avisa de rotina que falhou e de canal caído. É uma linha na conversa dela com o próprio bot, com a notificação de sempre. Nenhum canal novo, nem mensagem por mensageiro.
+
+- **Sem conversa com o bot que pediu, nada muda:** a linha chega na conversa da pessoa com o bot *dela*, que o servidor cria se ainda não existe. Ela não ganha acesso à conversa de origem, e a linha só a liga se a pessoa já podia lê-la.
+- A linha diz o bot e o item, e leva à ficha. Não traz o motivo nem o título da conversa.
+- Uma vez por item enquanto o pedido estiver aberto (`tellOnce`). Conectado ou recusado, a linha é dada como resolvida (`over`).
+- Se a pessoa não tem caixa de entrada, porque saiu ou não tem bot próprio, o aviso passa à seguinte na ordem acima. Se não sobrar ninguém, o pedido fica na ficha e no mapa.
+
+**Apagar de verdade** ([2026-12-28-05](../../../changes/registro/2026-12-28-05.md)). O pedido guarda a conversa de origem e um motivo que pode citá-la. Apagar a conversa tira dele os dois, antes de a conversa sair, no mesmo ponto que já limpa a execução (`server/host/deleted-runs.ts`). Se essa limpeza falhar, nada é apagado, e a ação pode ser repetida. Apagar contato, bot, sala e a retenção dos canais passam pelo mesmo ponto. O pedido continua aberto, sem texto: a ficha mostra o item e “motivo apagado com a conversa”. O cartão sai com a conversa.
 
 **O que o cartão mostra antes do sim.** Nesta ordem, tudo escrito pelo servidor, menos o motivo:
 
@@ -328,8 +350,8 @@ Vale para a tela, para o pedido em conversa e para a API: quem decide é a opera
 
 ## Dados
 
-- `connections` no registro do bot. Sem migração: não há instalação em produção, e bot sem o campo segue como hoje.
-- `connection-requests.json`, no diretório de dados, modo 0600, gravação atômica: os pedidos, só com id, motivo, datas e quem pediu. Se o arquivo não puder ser lido, a ficha diz que não carregou, e nenhuma conexão muda.
+- `connections` no registro do bot. Sem migração nem segundo regime: ausente é vazio.
+- `connection-requests.json`, no diretório de dados, modo 0600, gravação atômica: os pedidos, com bot, item, motivo, conversa de origem, datas e quem pediu. Não entra no backup de equipe. Se o arquivo não puder ser lido, a ficha diz que não carregou, e nenhuma conexão muda.
 - O modelo “Bot novo” continua em `newBotDefaults`; “Bot pessoal” ganha uma chave ao lado.
 
 ## Segurança e operação
@@ -343,9 +365,9 @@ Vale para a tela, para o pedido em conversa e para a API: quem decide é a opera
 
 ## Verificação e mudança
 
-- **Testes:** unidade na função efetiva, em `neverWiderThan`, na carga, na cópia e no backup; servidor isolado com motor falso para cada célula da tabela, para o cartão (sim de quem não pode, sim montado à mão, permissão perdida no meio, 409), para trabalho sem pessoa, para pacote com id desconhecido e com texto hostil no motivo, e para o turno seguinte na mesma conversa.
+- **Testes:** unidade na função efetiva, em `neverWiderThan`, na carga e na cópia; backup restaurado por quem pode tudo, por quem pode parte e com lista maior que o piso; conversa e contato apagados tiram id e motivo do pedido, os bytes do arquivo não os contêm, e uma falha ali não apaga nada; aviso a quem não tem conversa com o bot, sem o motivo, uma vez só; servidor isolado com motor falso para cada célula da tabela, para o cartão (sim de quem não pode, sim montado à mão, permissão perdida no meio, 409), para trabalho sem pessoa, para pacote com id desconhecido e com texto hostil no motivo, e para o turno seguinte na mesma conversa.
 - **Lista enviada ao motor:** o teste lê o que o motor falso recebeu, para cada caminho de criação.
-- **Medidas do plano:** prova do Codex; custo de recomeçar a sessão; bytes do primeiro pedido antes e depois; qualidade com modelo real do bot mínimo (pede o que falta em vez de fingir ou desistir) e de cada modelo do produto contra o bot com tudo ligado, no método da [medida dos perfis](../../../changes/decisions/2026-12-23-qualidade-dos-perfis.md). Modelo do produto que piorar não sai com a lista reduzida.
+- **Medidas do plano:** prova do Codex; custo e latência de recomeçar a sessão, contra a regra de hoje; bytes do primeiro pedido antes e depois; qualidade com modelo real do bot mínimo (pede o que falta em vez de fingir ou desistir) e de cada modelo do produto contra o bot com tudo ligado, no método da [medida dos perfis](../../../changes/decisions/2026-12-23-qualidade-dos-perfis.md). Modelo do produto que piorar não sai com a lista reduzida.
 - **Ordem com outras mudanças:** depende do piso do gerente (2026-12-28-04) na `main`. A ficha e o “+” dependem da 87. A equipe pausada, da 88, consome `missing`.
 - **ADR nova**, com o próximo número livre: a conexão como terceiro conceito ao lado de limite e concessão, e “ausente quer dizer não tem” para o campo novo. Não contraria a 0014, a 0021 nem a 0025.
 - **Charters na entrega:** [Provedores e ferramentas](../context.md) (o recorte deixa de valer só em conversa nova), Servidor e conversas (criação e pedidos) e Interface e desktop.
@@ -358,5 +380,6 @@ Vale para a tela, para o pedido em conversa e para a API: quem decide é a opera
 | Pessoas aprovarem cartões sem ler | só quem pode vê o botão; um item por cartão; texto fixo do servidor |
 | Um leitor de `browser` ou `toolsOff` escapar da função única | catraca e o teste da lista enviada ao motor |
 | Terminal do Codex não sair, ou sair com efeitos | prova antes de tudo; se falhar, a ficha diz “vem com o motor” |
-| Recomeçar a sessão custar caro em conversa longa | medido antes de ligar; o Chefe revê a P4 se o número surpreender |
+| Recomeçar a sessão custar caro em conversa longa | custo e latência medidos antes de ligar; o Chefe revê a P4 se o número surpreender |
+| Testes que dependiam do bot aberto passarem sem provar nada | pedem as ferramentas por um ajudante explícito; o plano os levanta cedo |
 | Automação que cria equipe deixar bots sem ferramentas | `missing` na resposta e na ficha; “Dar acesso” no mandato resolve antes |
