@@ -208,3 +208,9 @@ Hoje o bot limitado a uma conta que saiu ou entrou de novo fica sem o app em sil
 - **Ruling: "Aceitar edições" nasce em "Pedir".** O servidor não cria bot nesse nível; o segundo pedido só sobe, e se falhar o bot fica no mais fechado.
 - **Ruling: o grupo entra junto,** porque o perfil de capacidades do grupo só é aplicado na criação; antes o bot do arquivo não o recebia.
 - **Não muda:** arquivo sem `approval` segue o padrão do servidor, hoje acesso total, e o arquivo não tem campo para apps nem MCP.
+
+## Quem edita sem `connectors.manage` (2026-12-28)
+
+- **Ruling: só a tela e o texto.** O servidor lista os apps e os servidores MCP da organização só a quem os gerencia; para os outros a recusa não é falha. A ficha (`bot-panel/pages.tsx`) e o Acesso (`AccessSection.tsx`) dizem isso uma vez, sem alerta nem “tentar de novo”.
+- **Ruling: a linha “Apps” da ficha fica sem valor quando a lista não pôde ser lida,** para todos: “Nenhum ainda” seria uma afirmação sem base.
+- **Não mudou:** a rota e a matriz de permissões. O que falta decidir está em “Liberação da organização na hora do uso”.

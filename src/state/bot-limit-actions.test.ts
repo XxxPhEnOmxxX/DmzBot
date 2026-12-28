@@ -23,6 +23,8 @@ const REFUSED = { error: "You've reached the 5 bots Starter includes. To create 
 const json = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status }));
 
 const { StoreProvider, useStore } = await import("./store");
+// Loaded on its first use, which on a busy machine takes longer than waitFor waits.
+await import("@/lib/new-bot");
 const { api, ApiError } = await import("./api");
 const { botLimitReason, botLimitShown, closeBotLimit, createdPausedBot } = await import("@/lib/bot-limit");
 

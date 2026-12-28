@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { EVERYDAY_PERMISSIONS, PERMISSIONS } from "../../shared/identity/permissions.ts";
 import { noteWrite } from "../request-context.ts";
 
-export const IDENTITY_SCHEMA_VERSION = 11;
+export const IDENTITY_SCHEMA_VERSION = 12;
 
 /** The schema of version 1, as the 07 shipped it. A new file is born with it and then migrated like an old one. */
 export const SCHEMA_V1 = `
@@ -389,6 +389,48 @@ CREATE TABLE IF NOT EXISTS org_unit_work (
 `);
 }
 
+/** Version 11 to 12 (2026-12-27-96, ADR 0035): what was decided about each group of a messenger. Additive.
+ * messenger_groups: `conversation` is the channels' own id of the group, never the service's, and a group with no row was
+ * never decided on. messenger_group_tools: `reads` is the list of reading tools that was on the screen when the connection
+ * was marked. */
+function migrateToV12(db: DatabaseSync): void {
+  db.exec(`
+CREATE TABLE IF NOT EXISTS messenger_groups (
+  id TEXT PRIMARY KEY,
+  channel TEXT NOT NULL REFERENCES messenger_channels (id) ON DELETE CASCADE,
+  conversation TEXT NOT NULL UNIQUE,
+  state TEXT NOT NULL CHECK (state IN ('pending', 'active', 'stopped', 'refused', 'out')),
+  mode TEXT CHECK (mode IN ('called', 'follows', 'acts')),
+  reads_since INTEGER,
+  batch_size INTEGER NOT NULL DEFAULT 50 CHECK (batch_size > 0),
+  batch_minutes INTEGER NOT NULL DEFAULT 30 CHECK (batch_minutes > 0),
+  initiative_paused_at INTEGER,
+  responsible TEXT,
+  revision INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  CHECK (state <> 'active' OR (mode IS NOT NULL AND responsible IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS messenger_groups_channel ON messenger_groups (channel);
+CREATE TABLE IF NOT EXISTS messenger_group_bots (
+  group_id TEXT NOT NULL REFERENCES messenger_groups (id) ON DELETE CASCADE,
+  bot TEXT NOT NULL CHECK (bot <> ''),
+  main INTEGER NOT NULL DEFAULT 0 CHECK (main IN (0, 1)),
+  PRIMARY KEY (group_id, bot)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS messenger_group_bots_main ON messenger_group_bots (group_id) WHERE main = 1;
+CREATE TABLE IF NOT EXISTS messenger_group_tools (
+  group_id TEXT NOT NULL,
+  bot TEXT NOT NULL,
+  connection TEXT NOT NULL CHECK (connection <> ''),
+  mark TEXT NOT NULL CHECK (mark IN ('act', 'read-act')),
+  reads TEXT NOT NULL,
+  PRIMARY KEY (group_id, bot, connection),
+  FOREIGN KEY (group_id, bot) REFERENCES messenger_group_bots (group_id, bot) ON DELETE CASCADE
+);
+`);
+}
+
 /** The administrative permissions as they stood before `org.manage`: whoever held all of them runs the server. */
 const ADMINISTRATIVE_BEFORE_V5 = [
   "people.manage", "profiles.manage", "security.manage", "audit.view", "agents.network", "providers.manage",
@@ -573,6 +615,15 @@ export function openIdentityDb(dataDir: string): DatabaseSync {
           throw new Error(`identity.db could not be upgraded to schema 11 (${file}); it stays at schema 10: ${error instanceof Error ? error.message : String(error)}`);
         }
         db.exec("PRAGMA user_version = 11");
+        at = 11;
+      }
+      if (at === 11) {
+        try {
+          migrateToV12(db);
+        } catch (error) {
+          throw new Error(`identity.db could not be upgraded to schema 12 (${file}); it stays at schema 11: ${error instanceof Error ? error.message : String(error)}`);
+        }
+        db.exec("PRAGMA user_version = 12");
       }
     });
     guardWrites(db);

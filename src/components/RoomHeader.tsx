@@ -14,6 +14,7 @@ import { formatTokens } from "@/lib/usage";
 import type { Bot, Group, ConfigStatus } from "@/state/store";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import type { RoomQueueEntry } from "../../shared/wire";
+import { ChatPaneButtons } from "./studio/chat-pane";
 import { BotAvatar } from "./Avatar";
 import { RoomContextBadge } from "./ContextWarning";
 import { ConversationTurnLimit } from "./ConversationTurnLimit";
@@ -224,6 +225,7 @@ export function RoomHeader({
                 )}
               </span>
             </button>
+            <ChatPaneButtons />
           </div>
         </div>
       </div>
@@ -293,6 +295,7 @@ export function RoomHeader({
               </span>
             </button>
           )}
+          <ChatPaneButtons />
         </div>
         </div>
       </div>

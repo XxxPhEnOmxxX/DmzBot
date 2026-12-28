@@ -11,7 +11,7 @@ import type { Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { BotAvatar } from "./Avatar";
 import { reducedMotion } from "./MenuMotion";
-import { botShowsTabs, neighbourOf, openTabId, sameTabs, stripTabs, type ThreadTab } from "./thread-tabs";
+import { neighbourOf, openTabId, sameTabs, stripTabs, type ThreadTab } from "./thread-tabs";
 import { useSlidingIndicator, useTabMotion } from "./thread-tab-motion";
 import { UndoToast, useUndoToast } from "./UndoToast";
 import { canChat } from "@/lib/can-chat";
@@ -24,12 +24,6 @@ const FADE = 24;
  * for it: whenever Thread tabs is on, so a bot with one thread still has the strip's + to make another. */
 export function useThreadTabsShown(): boolean {
   return useFeature("threadTabs");
-}
-
-/** Whether this bot has two threads or more to switch between, its blank New thread chat counted: Simple's pill
- * switcher shows for these, whether or not Thread tabs is on. */
-export function useBotHasThreads(botId: string): boolean {
-  return useStoreSelector((state) => botShowsTabs(state.bots.find((bot) => bot.id === botId), state.newChat));
 }
 
 /** A bot's threads as tabs in the chat header, with a + for a new one, once Thread tabs is on. */

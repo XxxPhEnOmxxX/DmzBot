@@ -66,7 +66,7 @@ export function threadLabels(
   queued: Record<string, unknown[]>,
   { unfolded, current, rowThreadId, now }: { unfolded: boolean; current?: string; rowThreadId: string; now: number },
 ): ThreadLabels {
-  const main = botOpensTo(bot, false);
+  const main = botOpensTo(bot);
   const attention: LabelTask[] = [...sidebarBotActivityTasks(bot as Bot, queued), ...runningRoutineRuns(bot as Bot)];
   const pins = pinnedThreads(bot).map((task) => ({ ...task, queued: Boolean(queued[task.threadId]?.length) }));
   const pinIds = new Set(pins.map((task) => task.threadId));

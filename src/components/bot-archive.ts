@@ -20,6 +20,18 @@ export function onArchiveNotice(listener: (notice: ArchiveNotice | null) => void
   };
 }
 
+const asked = new Set<() => void>();
+
+/** The sidebar holds the archived bots' window; the account menu, in the rail, opens it here. */
+export function onArchivedBotsAsked(open: () => void): () => void {
+  asked.add(open);
+  return () => { asked.delete(open); };
+}
+
+export function askArchivedBots(): void {
+  for (const open of asked) open();
+}
+
 /** Shows `notice` in the sidebar; false when no sidebar is mounted to show it. */
 export function announceArchiveNotice(notice: ArchiveNotice | null): boolean {
   for (const listener of Array.from(listeners)) listener(notice);

@@ -317,7 +317,7 @@ export function SettingsPage({ bot, derived, renderPage, popup = null, onPopup }
           data-panel-page="apps"
           icon={AppWindow}
           title={t("botPanel.appsRow")}
-          value={hidden ? undefined : enabledApps.length > 0 ? enabledApps.join(", ") : t("botPanel.appsNoneYet")}
+          value={hidden ? undefined : enabledApps.length > 0 ? enabledApps.join(", ") : apps.phase === "ready" && allServers ? t("botPanel.appsNoneYet") : undefined}
           onClick={() => open("apps")}
         />
         {offersBotLinks(agentLinks, bot, canManageBots) && <NavRow data-panel-row="links" icon={Link2} title={t("agentLinks.title")} value={String(linkCount)} onClick={() => open("links")} />}

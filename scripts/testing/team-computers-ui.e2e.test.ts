@@ -6,7 +6,8 @@ import { expect, it } from "vitest";
 import { resolveAgentBrowserBinary } from "../../server/browser-engine.ts";
 import { waitForExit } from "../../server/testing/cleanup.ts";
 import { runControlDmz } from "../control-dmz.ts";
-import { ENABLE_ADVANCED_UI, OPEN_SIDEBAR_TOOLS, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { ENABLE_ADVANCED_UI, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
+import { RELOAD_STUDIO, STUDIO_SHOWN, studioLook, studioNode } from "./studio-page.ts";
 import { fixtureApi } from "./preview-fixture.ts";
 import { previewOf } from "./ui-owner.ts";
 
@@ -55,27 +56,27 @@ type Computer = { id: string; name: string; general: boolean; state: string; pro
     const record = async (id: string) => (await computers()).find(computer => computer.id === id);
     const receipts = () => provider("GET", "/__fixture");
     const focused = () => evaluate("document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent?.trim()");
-    const openMap = async () => { await evaluate(OPEN_SIDEBAR_TOOLS); await click("Team map"); await expect.poll(snapshot).toContain('region "Team canvas"'); };
+    // The desktops are in the look of activity.
+    const openMap = async () => {
+      await expect.poll(() => evaluate(STUDIO_SHOWN), { timeout: 60_000 }).toBe(true);
+      await evaluate(studioLook("activity"));
+      await click("Desktops");
+      await expect.poll(snapshot).toContain('complementary "Desktops"');
+    };
+    const usedBy = (id: string) => evaluate(`document.getElementById('computer-team-${id}')?.value`);
     await api("PATCH", `/api/bots/${fixture.botId}`, { name: "Ada", computer: "off" });
-    // A group's card beside "No group": the owner answers for it, so a bot can be put there.
+    // A group beside the bots in none: the owner answers for it, so a bot can be put there.
     const me = (await api("GET", "/api/identity/me")).person.id as string;
     const research = (await api("POST", "/api/org/units", { name: "Research" })).unit.id as string;
     await api("PUT", `/api/org/units/${research}/people/${me}`, { role: "responsible" });
-    await api("POST", "/api/bots", { name: "Ben", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } });
+    const ben = (await api("POST", "/api/bots", { name: "Ben", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).bot;
     const cleo = (await api("POST", "/api/bots", { name: "Cleo", computer: "off", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).bot;
     await api("PUT", `/api/bots/${cleo.id}/unit`, { unitId: research });
     const before = (await api("GET", "/api/bots?messages=10")).bots;
-    await evaluate("location.reload(); true");
-    await expect.poll(snapshot, { timeout: 15_000 }).toContain("Actions for Ada");
+    await evaluate(RELOAD_STUDIO);
     await openMap();
-    await click("Desktops");
-    await expect.poll(snapshot).toContain('complementary "Desktops"');
     expect((await receipts()).calls.every((call: { method: string }) => call.method === "GET")).toBe(true);
-    await click("Close desktops");
-    // Native <summary> appears in AX but agent-browser does not assign a ref.
-    await evaluate("document.querySelector('summary[aria-label=\"Add to team map\"]').focus(); true");
-    await ui("press", "--keys", "Enter");
-    await click("Cloud desktop");
+    await click("New cloud desktop");
     await expect.poll(() => evaluate("document.activeElement?.id")).toBe("canvas-computer-name");
     expect(await snapshot()).toContain("Your Boat plan and usage charges apply");
     expect(await evaluate("[...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Create cloud desktop')?.disabled")).toBe(true);
@@ -89,10 +90,10 @@ type Computer = { id: string; name: string; general: boolean; state: string; pro
     await expect.poll(snapshot).toContain("Engineering desktop");
     expect((await receipts()).calls.filter((call: { method: string; path: string }) => call.method === "POST" && call.path === "/sandboxes")).toHaveLength(1);
 
-    const drag = (section: string, cancel = false) => evaluate(`(async () => {
+    const drag = (node: string, cancel = false) => evaluate(`(async () => {
       const source = document.querySelector('[data-computer-drag-id="${machine.id}"]');
-      const target = document.querySelector(${JSON.stringify(`[data-team-key=${JSON.stringify(section)}]`)});
-      if (!source || !target) throw new Error('missing computer or team drag target');
+      const target = document.querySelector(${JSON.stringify(studioNode(node))});
+      if (!source || !target) throw new Error('missing computer or drag target');
       const rect = source.getBoundingClientRect(), destination = target.getBoundingClientRect();
       const from = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
       const to = { x: destination.left + destination.width / 2, y: destination.top + destination.height / 2 };
@@ -114,26 +115,26 @@ type Computer = { id: string; name: string; general: boolean; state: string; pro
         return source.dataset.computerDragId;
       } finally { patched.forEach(restore => restore()); }
     })()`);
-    // A group's card takes no computer: only "No group" does (a group's is assigned on the Groups page).
-    await drag(research);
+    // A group takes no computer: only the company does, for the bots in no group (a group's is assigned on the Groups page).
+    await drag(`unit:${research}`);
     expect(await snapshot()).not.toContain("alertdialog");
     expect((await record(machine.id))?.general).toBe(false);
-    await drag("", true);
+    await drag("company", true);
     expect((await record(machine.id))?.general).toBe(false);
     expect(await evaluate("document.querySelectorAll('[data-computer-dropping]').length")).toBe(0);
-    expect(await drag("")).toBe(machine.id);
+    expect(await drag("company")).toBe(machine.id);
     await expect.poll(snapshot).toContain('alertdialog "Assign Engineering desktop to No group?"');
     expect(await focused()).toBe("Cancel");
     expect((await record(machine.id))?.general).toBe(false);
     await ui("press", "--keys", "Escape");
     expect((await record(machine.id))?.general).toBe(false);
-    await drag("");
+    await drag("company");
     await expect.poll(focused).toBe("Cancel");
     await ui("press", "--keys", "Tab");
     expect(await focused()).toBe("Assign desktop");
     await ui("press", "--keys", "Enter");
     await expect.poll(async () => (await record(machine.id))?.general).toBe(true);
-    await expect.poll(snapshot).toContain("Desktop for No group: Engineering desktop");
+    await expect.poll(() => usedBy(machine.id)).toBe("team:");
 
     // Exercise the native select's change handler; popup keyboard behavior
     // varies by OS, while confirmation still uses real accessible controls.
@@ -158,19 +159,17 @@ type Computer = { id: string; name: string; general: boolean; state: string; pro
     // Wait for each destination before operating controls from the next view.
     await click("Close desktops");
     await expect.poll(snapshot, { timeout: 10_000 }).not.toContain('complementary "Desktops"');
-    await click("Open chat with Ben");
+    await evaluate(`document.querySelector('[data-sidebar-bot-row="${ben.id}"]').click(); true`);
     await expect.poll(snapshot, { timeout: 10_000 }).toContain('log "Conversation with Ben"');
     await click("Bot's screen");
     await expect.poll(snapshot, { timeout: 10_000 }).toContain("Ben's screen");
     await expect.poll(snapshot, { timeout: 20_000, interval: 250 }).toContain("Uses Engineering desktop, a shared cloud desktop.");
     expect(await snapshot()).not.toContain("Choose Cloud");
-    expect(await evaluate("(() => { const action = [...document.querySelectorAll('[data-testid=place-action]')].find(button => button.textContent === 'Open Team map'); action?.click(); return Boolean(action); })()")).toBe(true);
+    expect(await evaluate("(() => { const action = [...document.querySelectorAll('[data-testid=place-action]')].find(button => button.textContent === 'Open the Studio'); action?.click(); return Boolean(action); })()")).toBe(true);
     expect((await receipts()).calls.filter((call: { method: string; path: string }) => call.method === "POST" && call.path === "/sandboxes")).toHaveLength(1);
-    await evaluate("location.reload(); true");
-    await expect.poll(snapshot, { timeout: 15_000 }).toContain("Actions for Ada");
+    await evaluate(RELOAD_STUDIO);
     await openMap();
-    await expect.poll(snapshot).toContain("Desktop for No group: Engineering desktop");
-    await click("Desktop for No group: Engineering desktop");
+    await expect.poll(() => usedBy(machine.id)).toBe("team:");
     await click("Open desktop");
     await expect.poll(snapshot).toContain("Open secure desktop");
     expect((await record(machine.id))?.held).toBe(true);

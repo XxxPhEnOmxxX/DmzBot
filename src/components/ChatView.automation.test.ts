@@ -10,6 +10,7 @@ vi.mock("@/lib/cloud-guest", () => ({ useReactor: () => "user", useSpeakerViewer
 vi.mock("./ModelPicker", () => ({ ModelPicker: () => null }));
 
 const { ChatView } = await import("./ChatView");
+const { LazyWidgetMessage } = await import("./lazy-overlays");
 const { BotEditorStore, initialState } = await import("@/state/store");
 const { t } = await import("@/lib/i18n");
 
@@ -59,7 +60,9 @@ async function regenerateOffers(): Promise<string[]> {
   return found;
 }
 
-beforeAll(() => {
+beforeAll(async () => {
+  // Loaded on its first use, which on a busy machine takes longer than waitFor waits.
+  await LazyWidgetMessage.preload();
   vi.stubGlobal("fetch", () => new Promise(() => {}));
   const container = document.createElement("div");
   document.body.append(container);

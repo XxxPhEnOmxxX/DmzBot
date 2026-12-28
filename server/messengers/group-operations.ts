@@ -1,0 +1,165 @@
+// The operations of the Studio on the groups of a messenger, as one family of its executor (server/studio/apply.ts).
+// Security invariants: a group is decided on by a person at the screen and never by a bot (N3), so every operation has that
+// one path; and what a connection may read there is the list that was on the screen, never one that was read after the yes.
+import { z } from "zod";
+
+import { GROUP_MARKS, GROUP_MODES, type GroupMode } from "../../shared/messengers.ts";
+import type { GroupDecision, MessengerGroup, MessengerGroups } from "../identity/messenger-groups.ts";
+import { MessengerError } from "../identity/messengers.ts";
+import { serverLine, type ServerLineKey } from "../server-lines.ts";
+import type { FamilyOutcome, OperationFamily } from "../studio/apply.ts";
+import type { StoredOperation } from "../studio/changes.ts";
+import type { StudioViewer } from "../studio/structure.ts";
+import type { ConnectionView } from "./group-connections.ts";
+import { groupTitle } from "./group-view.ts";
+
+const id = z.string().min(1).max(200);
+const mode = z.enum(GROUP_MODES), bots = z.array(id).min(1).max(20);
+const tools = z.array(z.strictObject({ bot: id, connection: id, mark: z.enum(GROUP_MARKS) })).max(200);
+const batch = z.strictObject({ size: z.number().int(), minutes: z.number().int() });
+/** The group, by the channels' own id, and the revision its author saw; 0 while nobody decided on it. */
+const seen = { group: id, revision: z.number().int().nonnegative() };
+
+const operationSchema = z.discriminatedUnion("op", [
+  z.strictObject({ op: z.literal("activate_group"), ...seen, mode, bots, tools, batch: batch.optional() }),
+  z.strictObject({ op: z.literal("change_group"), ...seen, mode: mode.optional(), bots: bots.optional(), tools: tools.optional(), batch: batch.optional() }),
+  z.strictObject({ op: z.literal("stop_group"), ...seen }),
+  z.strictObject({ op: z.literal("refuse_group"), ...seen }),
+  z.strictObject({ op: z.literal("take_out_group"), ...seen }),
+  z.strictObject({ op: z.literal("resume_initiative"), ...seen }),
+]);
+type GroupOperation = z.infer<typeof operationSchema>;
+const OPERATIONS = operationSchema.options.map((option) => option.shape.op.value);
+
+const MODES: Record<GroupMode, ServerLineKey> = { called: "server.messengers.group.called", follows: "server.messengers.group.follows", acts: "server.messengers.group.acts" };
+
+export interface MessengerGroupFamilyDeps {
+  groups: MessengerGroups;
+  connectionView(bot: string): Promise<readonly ConnectionView[]>;
+  /** Has the bot leave the group; false when the service did not let it. */
+  leave(group: string): Promise<boolean>;
+  /** On the database of the groups' registry. */
+  transaction<T>(work: () => T): T;
+  /** The id of who has this key. */
+  personId(person: string): string;
+  names: { bot(id: string): string | null; group(id: string): string | null };
+  language?(person: string): string | undefined;
+  changed(): void;
+}
+
+/** Thrown to take back a run that only looks. */
+class Rehearsal extends Error {}
+type Done = Pick<FamilyOutcome, "lines" | "confirm"> & { shown?: string[]; kept: StoredOperation[]; undo?: StoredOperation[] };
+/** By bot. */
+type Views = ReadonlyMap<string, readonly ConnectionView[]>;
+
+export function messengerGroupFamily({ groups, connectionView, leave, transaction, personId, names, language, changed }: MessengerGroupFamilyDeps): OperationFamily {
+  /** What the connections were seen to do when each operation was looked at: the run that follows goes by the same. */
+  const looked = new WeakMap<object, Views>();
+
+  async function look(by: string, asked: GroupOperation): Promise<Views> {
+    const marked = "tools" in asked ? new Set(asked.tools?.map(({ bot }) => bot)) : new Set<string>();
+    // Listing the tools of a connection starts it, which is not for whoever may not decide here.
+    const views: Views = new Map(groups.mayDecide(by, asked.group) ? await Promise.all([...marked].map(async (bot) => [bot, await connectionView(bot)] as const)) : []);
+    looked.set(asked, views);
+    return views;
+  }
+
+  /** Does one operation, inside a transaction. */
+  function perform(viewer: StudioViewer, by: string, asked: GroupOperation, views: Views): Done {
+    const say = (key: ServerLineKey, params?: Record<string, string | number>) => serverLine(language?.(viewer.person), key, params);
+    const title = groupTitle(names.group(asked.group)), group = title === null ? say("server.messengers.group.unnamed") : `"${title}"`;
+    const botNamed = (bot: string) => (viewer.visible.bot(bot) ? names.bot(bot) : null) ?? say("server.messengers.change.anotherBot");
+    const viewOf = (bot: string, connection: string) => views.get(bot)?.find((one) => one.connection === connection);
+    const at = { op: asked.op, group: asked.group };
+
+    /** The marks with the reads that were shown, once whoever asks is known to be one who may. */
+    const withReads = (marks: z.infer<typeof tools>): GroupDecision["tools"] => marks.map((one) => ({ ...one, reads: viewOf(one.bot, one.connection)?.reads ?? null }));
+    const inSight = (chosen: readonly string[]) => { if (groups.mayDecide(by, asked.group) && chosen.some((bot) => !viewer.visible.bot(bot))) throw new MessengerError("target"); };
+    const listed = (list: readonly string[]) => list.join(", ") || say("server.messengers.group.nothing");
+    const marksShown = ({ tools: marks }: MessengerGroup): string[] => marks.map(({ bot, connection, mark, reads }) => {
+      const view = viewOf(bot, connection), acts = view && view.reads === null ? say("server.messengers.group.unlisted") : listed(view?.acts ?? []);
+      return say(mark === "act" ? "server.messengers.group.onlyActs" : "server.messengers.group.readsToo", { connection, bot: botNamed(bot), reads: listed(reads), acts });
+    });
+    const keptOf = ({ mode: kept, bots: chosen, tools: marks, batch: size }: MessengerGroup): StoredOperation[] =>
+      [{ ...at, mode: kept, bots: chosen, tools: marks.map(({ bot, connection, mark }) => ({ bot, connection, mark })), batch: size }];
+    const modeLines = ({ mode: now, bots: chosen }: MessengerGroup) => chosen.map((bot) => say(MODES[now!], { group, bot: botNamed(bot) }));
+
+    switch (asked.op) {
+      case "activate_group": {
+        inSight(asked.bots);
+        const made = groups.activate(by, asked.group, asked.revision, { mode: asked.mode, bots: asked.bots, tools: withReads(asked.tools), ...(asked.batch ? { batch: asked.batch } : {}) });
+        return { lines: [...modeLines(made), say("server.messengers.group.everyone")], shown: marksShown(made), confirm: true, kept: keptOf(made), undo: [{ op: "stop_group", group: asked.group, revision: made.revision }] };
+      }
+      case "change_group": {
+        const before = groups.group(asked.group);
+        inSight([...(asked.bots ?? []), ...(asked.tools ?? []).map(({ bot }) => bot)]);
+        const after = groups.change(by, asked.group, asked.revision, {
+          ...(asked.mode ? { mode: asked.mode } : {}), ...(asked.bots ? { bots: asked.bots } : {}), ...(asked.tools ? { tools: withReads(asked.tools) } : {}), ...(asked.batch ? { batch: asked.batch } : {}),
+        });
+        if (!before || after.revision === before.revision) return { lines: [], confirm: false, kept: [] };
+        const markOf = (one: MessengerGroup, bot: string, connection: string) => one.tools.find((tool) => tool.bot === bot && tool.connection === connection);
+        const came = after.bots.filter((bot) => !before.bots.includes(bot)), went = before.bots.filter((bot) => !after.bots.includes(bot));
+        const wider = after.tools.filter(({ bot, connection, mark, reads }) => {
+          const had = markOf(before, bot, connection);
+          return !had || (mark === "read-act" && (had.mark === "act" || reads.some((tool) => !had.reads.includes(tool))));
+        });
+        const unmarked = before.tools.filter(({ bot, connection }) => !markOf(after, bot, connection)), narrower = after.tools.filter((one) => !wider.includes(one) && markOf(before, one.bot, one.connection)?.mark !== one.mark);
+        const opens = GROUP_MODES.indexOf(after.mode!) > GROUP_MODES.indexOf(before.mode!) || came.length > 0 || wider.length > 0;
+        return {
+          lines: [
+            ...(after.mode !== before.mode ? modeLines(after) : modeLines({ ...after, bots: came })), ...went.map((bot) => say("server.messengers.group.botLeaves", { group, bot: botNamed(bot) })),
+            ...(after.bots[0] !== before.bots[0] && after.bots.length > 1 ? [say("server.messengers.group.main", { group, bot: botNamed(after.bots[0]!) })] : []),
+            ...unmarked.map(({ bot, connection }) => say("server.messengers.group.unmarked", { group, bot: botNamed(bot), connection })),
+            ...(after.batch.size !== before.batch.size || after.batch.minutes !== before.batch.minutes ? [say("server.messengers.group.batch", { group, ...after.batch })] : []),
+            ...(opens ? [say("server.messengers.group.everyone")] : []),
+          ],
+          shown: marksShown({ ...after, tools: [...wider, ...narrower] }), confirm: opens, kept: keptOf(after),
+        };
+      }
+      case "stop_group":
+      case "take_out_group": {
+        const before = groups.group(asked.group), after = groups.stop(by, asked.group, asked.revision), out = asked.op === "take_out_group";
+        if (!out && before?.revision === after.revision) return { lines: [], confirm: false, kept: [] };
+        return { lines: [say(out ? "server.messengers.group.takenOut" : "server.messengers.group.stopped", { group })], confirm: out, kept: [at] };
+      }
+      case "refuse_group":
+        groups.refuse(by, asked.group, asked.revision);
+        return { lines: [say("server.messengers.group.refused", { group })], confirm: true, kept: [at] };
+      case "resume_initiative": {
+        const after = groups.resumeInitiative(by, asked.group, asked.revision);
+        return after.revision === asked.revision ? { lines: [], confirm: false, kept: [] } : { lines: [say("server.messengers.group.initiative", { group })], confirm: false, kept: [at] };
+      }
+    }
+  }
+
+  const outcomeOf = ({ lines, shown = [], confirm, kept, undo = [] }: Done): FamilyOutcome => ({ lines, shown, confirm, gains: [], losses: [], hidden: false, undoable: undo.length > 0, undo, kept });
+  const one = (asked: readonly { op: string }[]) => asked[0] as GroupOperation;
+
+  return {
+    operations: Object.fromEntries(OPERATIONS.map((op) => [op, { paths: ["screen"], input: operationSchema, alone: true }])),
+
+    async rehearse(viewer, operations) {
+      const asked = one(operations), by = personId(viewer.person), views = await look(by, asked);
+      let done: Done | undefined;
+      try {
+        transaction(() => {
+          done = perform(viewer, by, asked, views);
+          throw new Rehearsal();
+        });
+      } catch (error) { if (!(error instanceof Rehearsal)) throw error; }
+      return outcomeOf(done!);
+    },
+
+    async run(viewer, operations, record, _via, by) {
+      const asked = one(operations), views = looked.get(asked) ?? await look(by, asked);
+      transaction(() => record(outcomeOf(perform(viewer, by, asked, views))));
+      if (asked.op === "refuse_group" || asked.op === "take_out_group") {
+        // It is silent there already: one the service keeps in the group is shown as stopped, or refused.
+        const left = await leave(asked.group).catch(() => false);
+        if (left && asked.op === "take_out_group") groups.left(asked.group);
+      }
+      changed();
+    },
+  };
+}

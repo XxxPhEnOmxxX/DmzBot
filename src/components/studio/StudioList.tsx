@@ -1,0 +1,112 @@
+import { useEffect, useMemo, useRef } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { BotAvatar, InitialsAvatar } from "@/components/Avatar";
+import { botShowsUnread } from "@/lib/bot-unread";
+import { cn } from "@/lib/cn";
+import { t } from "@/lib/i18n";
+import { useAdvancedMode } from "@/lib/interface-mode";
+import { profileInitials } from "@/lib/profile-name";
+import { mascotOf } from "@/lib/studio/bot-state";
+import { openedForList, structureOf } from "@/lib/studio/detail";
+import type { OpenedChoice } from "@/lib/studio/opened";
+import { branchTo } from "@/lib/studio/search";
+import type { StudioTree, TreeNode } from "@/lib/studio/tree";
+import type { StudioView } from "../../../shared/studio";
+import type { BotShow } from "./BotNode";
+import { BotStateMark } from "./BotStateMark";
+import { BranchNote } from "./BranchNote";
+import { NODE_NOTE } from "./StudioNodeFrame";
+import type { StudioTarget } from "./use-tree-keys";
+
+const ROW = "flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-start text-ink";
+const NAME = "truncate text-[15px] leading-5";
+
+function Unread() {
+  return <span className="shrink-0"><span aria-hidden className="block size-2 rounded-full bg-accent" /><span className="sr-only">{t("studio.list.unread")}</span></span>;
+}
+
+/** The organisation as a list by team: the same tree, choices and words as the map, for a narrow screen, for reading in
+ * order and for a screen reader. What a bot has stays on the map. */
+export function StudioList({ view, tree: whole, bots, person, choice, onChoice, chosen, goTo, onChoose }: {
+  view: StudioView;
+  /** The whole tree. */
+  tree: StudioTree;
+  bots: ReadonlyMap<string, BotShow>;
+  person?: string;
+  choice: OpenedChoice;
+  onChoice: (choice: OpenedChoice) => void;
+  /** The keys selected, or the bot whose conversation is open. */
+  chosen: readonly string[];
+  /** The place to show and give the focus to, once for each new object. */
+  goTo?: StudioTarget;
+  /** A press on a bot. */
+  onChoose: (node: TreeNode) => void;
+}) {
+  const advanced = useAdvancedMode(), list = useRef<HTMLUListElement>(null);
+  const tree = useMemo(() => structureOf(whole, advanced), [whole, advanced]);
+  const opened = useMemo(() => openedForList(whole, { advanced, choice, person }), [whole, advanced, choice, person]);
+  const paused = useMemo(() => new Set(view.nodes.filter(({ state }) => state === "paused").map(({ id }) => id)), [view]);
+  /** The bots in each branch, once each. */
+  const inside = useMemo(() => {
+    const found = new Map<string, Set<string>>();
+    for (const { key, id, kind } of tree.nodes.values()) if (kind === "bot") for (const above of branchTo(tree, key)) found.set(above, (found.get(above) ?? new Set()).add(id));
+    return found;
+  }, [tree]);
+
+  const wanted = useRef<string | null>(null);
+  useEffect(() => {
+    if (!goTo || !("key" in goTo) || !tree.nodes.has(goTo.key)) return;
+    wanted.current = goTo.key;
+    const shut = branchTo(tree, goTo.key).filter((key) => !opened.has(key));
+    if (shut.length) onChoice(new Map([...choice, ...shut.map((key) => [key, true] as const)]));
+    // Once for each place asked for.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goTo]);
+  useEffect(() => {
+    const row = wanted.current === null ? undefined : [...list.current!.querySelectorAll<HTMLElement>("[data-studio-row]")].find(({ dataset }) => dataset.key === wanted.current);
+    if (!row) return;
+    wanted.current = null;
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: "center" });
+  });
+
+  const unread = (id: string) => { const bot = bots.get(id)?.bot; return bot !== undefined && botShowsUnread(bot); };
+  const botRow = (node: TreeNode) => {
+    const { key, id, name } = node, { bot, state, line, target }: BotShow = bots.get(id) ?? { state: paused.has(id) ? "paused" : "ready" };
+    return <button type="button" data-studio-row data-key={key} aria-current={chosen.includes(key) || undefined} onClick={() => onChoose(node)}
+      className={cn(ROW, "hover:bg-ink/[0.06]", chosen.includes(key) && "bg-ink/[0.08]", target && "ring-2 ring-inset ring-accent")}>
+      <BotAvatar {...(bot ? mascotOf(bot, state) : { bot: { id, name, color: "silver" } })} label="" size={36} surface="list" rest />
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2"><span title={name} className={cn(NAME, "font-medium")}><bdi>{name}</bdi></span>{unread(id) && <Unread />}</span>
+        <BotStateMark state={state} word className={cn("flex", NODE_NOTE)} />
+        {line && <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}><bdi>{line}</bdi></span>}
+      </span>
+    </button>;
+  };
+  const branchRow = ({ key, id, kind, name, role, children }: TreeNode) => {
+    const open = opened.has(key), within = [...inside.get(key) ?? []], Arrow = open ? ChevronDown : ChevronRight;
+    const part = paused.has(id) ? t("org.personOff") : role === "responsible" ? t("org.role.responsible") : role === "member" ? t("org.role.member") : null;
+    const face = <>
+      <Arrow size={16} aria-hidden className={cn("shrink-0 text-ink-secondary", !open && "rtl:-scale-x-100", !children.length && "invisible")} />
+      {kind === "person" && <InitialsAvatar initials={profileInitials({ name })} size={28} fontSize={12} className="bg-control text-[12px]" />}
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2"><span title={name} className={cn(NAME, kind === "unit" && "font-semibold")}><bdi>{name}</bdi></span>{!open && within.some(unread) && <Unread />}</span>
+        {kind === "person" ? part && <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}>{part}</span>
+          : <BranchNote bots={within.length} needing={within.filter((bot) => bots.get(bot)?.state === "needs-you").length} paused={paused.has(id)} />}
+      </span>
+    </>;
+    return children.length ? <button type="button" data-studio-row data-key={key} aria-expanded={open} onClick={() => onChoice(new Map(choice).set(key, !open))} className={cn(ROW, "hover:bg-ink/[0.06]")}>{face}</button>
+      : <div data-studio-row data-key={key} tabIndex={-1} className={ROW}>{face}</div>;
+  };
+  const rows = (keys: readonly string[]) => keys.map((key) => {
+    const node = tree.nodes.get(key)!, { kind, name, children } = node;
+    return <li key={key}>
+      {kind === "bot" ? botRow(node) : branchRow(node)}
+      {children.length > 0 && (kind === "bot" || opened.has(key)) && <ul aria-label={name} className="ps-5">{rows(children)}</ul>}
+    </li>;
+  });
+  return <div data-studio-list className="size-full overflow-y-auto overscroll-contain">
+    {/* The room at the end is for the button that writes to a bot, which floats over it. */}
+    <ul ref={list} aria-label={t("studio.list.label")} className="mx-auto w-full max-w-[720px] px-2 pb-24 pt-2">{rows(tree.nodes.get(tree.root)!.children)}</ul>
+  </div>;
+}
