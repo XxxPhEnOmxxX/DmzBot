@@ -164,6 +164,8 @@ O responsável do setor vê os canais dele, mas não recebe aviso do que não po
 
 **Avisos de grupo pendente.** No máximo um por canal por dia, com a contagem. Qualquer um pode pôr um número em grupos, e isso não pode virar enxurrada.
 
+**Decisão do Chefe, 2026-12-28.** Nenhum grupo pendente fica mais de um ciclo sem constar num aviso: os que chegam depois do aviso do dia vão, acumulados, no do dia seguinte, mesmo que nenhum outro chegue. Continua sendo um aviso por canal, e não por grupo. O pendente aparece na web na hora, independente do aviso.
+
 A decisão mora no `identity.db`, porque dá acesso: tabela nova, por canal e grupo, com bot, modo, conexões e como cada uma foi marcada, responsável e revisão. A auditoria é gravada na mesma transação, sem o nome do grupo.
 
 ### 2. Os três modos
