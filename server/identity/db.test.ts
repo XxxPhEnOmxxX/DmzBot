@@ -31,7 +31,7 @@ const openAt = (path = dir) => {
 describe("identity.db", () => {
   it("is born at the latest schema with the tables of the spec", () => {
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 12 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 13 });
     expect(db.prepare("PRAGMA journal_mode").get()).toEqual({ journal_mode: "wal" });
     expect(db.prepare("PRAGMA foreign_keys").get()).toEqual({ foreign_keys: 1 });
     const tables = db
@@ -54,9 +54,9 @@ describe("identity.db", () => {
 
   it("refuses a file written by a newer version, and says why", () => {
     const newer = new DatabaseSync(join(dir, "identity.db"));
-    newer.exec("PRAGMA user_version = 13");
+    newer.exec("PRAGMA user_version = 14");
     newer.close();
-    expect(() => openIdentityDb(dir)).toThrow(/identity\.db was written by a newer version of DmzBot \(schema 13, this build knows 12\)/);
+    expect(() => openIdentityDb(dir)).toThrow(/identity\.db was written by a newer version of DmzBot \(schema 14, this build knows 13\)/);
   });
 
   it("refuses a file that is not a database, and says which", () => {
@@ -89,7 +89,7 @@ describe("migration from schema 1", () => {
     seed(old, true);
     old.close();
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 12 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 13 });
     expect(db.prepare("SELECT id, profile_id FROM people ORDER BY id").all().map((r) => [r.id, r.profile_id])).toEqual([["a", "admin"], ["m", "member"], ["o", "owner"]]);
     expect(db.prepare("SELECT count(*) AS n FROM sessions").get()!.n).toBe(1);
     expect(db.prepare("SELECT permissions FROM script_tokens WHERE id = 't'").get()!.permissions).toBe("");
@@ -157,7 +157,7 @@ describe("agent_links, schema 4", () => {
     const old = openAt();
     old.exec(`DROP TABLE agent_links; ${DROP_ORG}; PRAGMA user_version = 3`);
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 12 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 13 });
     expect(db.prepare("SELECT count(*) AS n FROM agent_links").get()!.n).toBe(0);
   });
 
@@ -214,7 +214,7 @@ describe("groups, schema 5", () => {
   it("opens a version 4 file at the latest, gives org.manage to the Administrator and whoever held every administrative permission, and keeps the data", () => {
     atSchema4();
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 12 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 13 });
     expect(holders(db)).toEqual(["admin", "full"]);
     const full = db.prepare("SELECT permission FROM profile_permissions WHERE profile_id = 'full'").all().map((r) => r.permission);
     expect(full).toEqual(expect.arrayContaining([...ADMINISTRATIVE_PERMISSIONS]));
@@ -261,7 +261,7 @@ describe("org_layout and org_changes, schema 9", () => {
   it("are added empty to a file at schema 8, which keeps its data", () => {
     atSchema8();
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 12 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 13 });
     for (const table of ["org_layout", "org_changes"]) expect(db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n).toBe(0);
     expect(db.prepare("SELECT name FROM org_units").all()).toEqual([{ name: "Ops" }]);
     expect(db.prepare("SELECT operator FROM bot_operators").all()).toEqual([{ operator: "person:p" }]);
@@ -318,7 +318,7 @@ describe("the groups of the messengers, schema 12", () => {
   it("are added empty to a file at schema 11, which keeps its data", () => {
     atSchema11();
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 12 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 13 });
     for (const table of TABLES) expect(db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n, table).toBe(0);
     expect(db.prepare("SELECT name FROM messenger_channels").all()).toEqual([{ name: "Sales" }]);
   });
@@ -369,7 +369,7 @@ describe("the messengers' tables, schema 10", () => {
   it("are added empty to a file at schema 9, which keeps its data", () => {
     atSchema9();
     const db = openAt();
-    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 12 });
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 13 });
     for (const table of TABLES) expect(db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n, table).toBe(0);
     expect(db.prepare("SELECT node FROM org_layout").all()).toEqual([{ node: "unit:ops" }]);
   });
@@ -387,6 +387,20 @@ describe("the messengers' tables, schema 10", () => {
     const db = filled();
     db.exec("DELETE FROM messenger_channels");
     expect(["messenger_links", "messenger_codes", "messenger_people"].map((table) => db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n)).toEqual([0, 0, 1]);
+  });
+
+  it("take a time for the quiet conversations of a link, schema 13, from 11 and from 12, and keep the links there were", () => {
+    filled().exec("ALTER TABLE messenger_links DROP COLUMN idle_hours; DROP TABLE messenger_group_tools; DROP TABLE messenger_group_bots; DROP TABLE messenger_groups; PRAGMA user_version = 11");
+    const from11 = openAt();
+    expect(from11.prepare("SELECT id, idle_hours FROM messenger_links").all()).toEqual([{ id: "l", idle_hours: null }]);
+    expect(from11.prepare("SELECT count(*) AS n FROM messenger_groups").get()).toEqual({ n: 0 });
+    from11.exec("UPDATE messenger_links SET idle_hours = 24");
+    expect(openAt().prepare("SELECT idle_hours FROM messenger_links").all(), "opening it again changes nothing").toEqual([{ idle_hours: 24 }]);
+    from11.exec("ALTER TABLE messenger_links DROP COLUMN idle_hours; PRAGMA user_version = 12");
+    const db = openAt();
+    expect(db.prepare("SELECT id, idle_hours FROM messenger_links").all()).toEqual([{ id: "l", idle_hours: null }]);
+    expect(db.prepare("PRAGMA user_version").get()).toEqual({ user_version: 13 });
+    for (const hours of [-1, 8_761]) expect(() => db.exec(`UPDATE messenger_links SET idle_hours = ${hours}`)).toThrow(/CHECK/);
   });
 
   it.each([

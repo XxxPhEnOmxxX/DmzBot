@@ -1,12 +1,12 @@
 import { z } from "zod";
 
 import type { FlowScalar } from "../../../../shared/event-channel.ts";
+import { DEFAULT_IDLE_HOURS, idleHoursSchema } from "../../../../shared/idle-hours.ts";
 import type { NodeEntry, NodeProblem } from "../contract.ts";
 import { pathFor } from "../reading.ts";
 import { fieldName, findEntry } from "../schema.ts";
 
 const conversation = z.enum(["per-subject", "per-event"]);
-export const DEFAULT_IDLE_HOURS = 168;
 /** The most notices one subject gets in 24 hours, so one caught in a loop does not take the whole channel's day. */
 export const DEFAULT_PER_SUBJECT = 50;
 /** The most events from inside one subject takes in 24 hours: what ends a loop of bots that wake each other. */
@@ -24,7 +24,7 @@ export const subject: NodeEntry = {
   name: "subject", since: "0.2.0", icon: "message-square",
   options: () => ({
     key: z.array(fieldName).min(1).max(5), order: fieldName.optional(), keep: z.array(fieldName).min(1).max(20).optional(),
-    conversation: conversation.optional(), idleHours: z.union([z.number().int().min(1).max(8_760), z.literal("never")]).optional(),
+    conversation: conversation.optional(), idleHours: idleHoursSchema.optional(),
     perDay: z.number().int().min(1).max(10_000).optional(), internalPerDay: z.number().int().min(1).max(100).optional(),
     memory: memory.optional(), about: about.optional(), label: z.string().max(LABEL_MAX).regex(/^\P{Cc}*\S\P{Cc}*$/u).optional(), onBusy: onBusy.optional(),
   }),

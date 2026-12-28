@@ -14,7 +14,10 @@ export const keeps = ({ slot: own, ruled }: Pick<SubjectOwner, "slot" | "ruled">
 /** A subject with a batch not finished, or a question whose time runs, is in use, however long ago its last event came. */
 const IDLE = `status <> 'closed' AND idle_ms IS NOT NULL AND last_at + idle_ms <= ? AND NOT EXISTS (SELECT 1 FROM batches WHERE batches.channel = subjects.channel AND batches.subject = subjects.ref) AND NOT EXISTS (SELECT 1 FROM questions WHERE questions.channel = subjects.channel AND questions.subject = subjects.ref AND (questions.state = 'due' OR (questions.state = 'open' AND ${QUESTION_RUNS})))`;
 
-export function subjectRows(db: DatabaseSync, seal: () => Seal) {
+/** When something last happened in a conversation: Infinity while something keeps it open, null where only events count. */
+export type ConversationUse = (thread: string) => number | null;
+
+export function subjectRows(db: DatabaseSync, seal: () => Seal, usedAt?: ConversationUse) {
   const rows = {
     one: db.prepare("SELECT status, sealed, idle_ms, last_at FROM subjects WHERE channel = ? AND ref = ?"),
     idle: db.prepare(`SELECT 1 FROM subjects WHERE channel = ? AND ref = ? AND ${IDLE}`),
@@ -30,7 +33,9 @@ export function subjectRows(db: DatabaseSync, seal: () => Seal) {
     owner: db.prepare("SELECT owner_node AS node, owner_slot AS slot, owner_ruled AS ruled FROM subjects WHERE channel = ? AND ref = ? AND owner_slot IS NOT NULL"),
     placed: db.prepare("SELECT bot, slot FROM subjects WHERE channel = ? AND ref = ? AND bot IS NOT NULL"),
     open: db.prepare("SELECT bot, count(*) AS count FROM subjects WHERE channel = ? AND status = 'open' AND bot IS NOT NULL GROUP BY bot"),
-    close: db.prepare(`UPDATE subjects SET status = 'closed', bot = NULL, slot = NULL, ruled_slot = NULL, owner_node = NULL, owner_slot = NULL, owner_ruled = NULL, last_at = ?1 WHERE ${IDLE.replaceAll("?", "?1")} RETURNING channel, ref AS subject`),
+    quiet: db.prepare(`SELECT channel, ref AS subject, idle_ms AS idleMs FROM subjects WHERE ${IDLE}`),
+    talks: db.prepare("SELECT thread FROM conversations WHERE channel = ? AND subject = ? AND ended IS NULL"),
+    close: db.prepare(`UPDATE subjects SET status = 'closed', bot = NULL, slot = NULL, ruled_slot = NULL, owner_node = NULL, owner_slot = NULL, owner_ruled = NULL, last_at = ? WHERE channel = ? AND ref = ?`),
     prune: db.prepare("DELETE FROM subjects WHERE status = 'closed' AND last_at < ?"),
     miss: db.prepare("INSERT INTO missed (channel, subject, count, first_at, node, slot) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (channel, subject) DO UPDATE SET count = count + excluded.count, first_at = min(first_at, excluded.first_at), node = iif(excluded.slot = '', node, excluded.node), slot = iif(excluded.slot = '', slot, excluded.slot)"),
     unmiss: db.prepare("DELETE FROM missed WHERE channel = ? AND subject = ? RETURNING count, first_at AS since"),
@@ -38,13 +43,16 @@ export function subjectRows(db: DatabaseSync, seal: () => Seal) {
     pruneMissed: db.prepare("DELETE FROM missed WHERE first_at < ?"),
   };
   type Kept = Omit<SubjectState, "status">;
+  /** Whether its conversations were used within its time, though no event came. */
+  const used = (channel: string, ref: string, idleMs: number, now: number): boolean =>
+    usedAt !== undefined && rows.talks.all(channel, ref).some(({ thread }) => (usedAt(String(thread)) ?? -Infinity) + idleMs > now);
   const bound = (channel: string, ref: string) => `${channel}/${ref}`;
   const open = (channel: string, ref: string, sealed: Uint8Array): Kept | null => { const text = seal().open("subject", bound(channel, ref), sealed); return text ? JSON.parse(text) as Kept : null; };
   const sealOf = (channel: string, ref: string, { order, memory, last }: Kept) => seal().seal("subject", bound(channel, ref), JSON.stringify({ order, memory, last }));
   return {
     read(channel: string, ref: string, now: number): SubjectState | null {
       const row = rows.one.get(channel, ref) as Row | undefined, kept = row && open(channel, ref, row.sealed);
-      return kept ? { ...kept, status: rows.idle.get(channel, ref, now) ? "closed" : row.status } : null;
+      return kept ? { ...kept, status: rows.idle.get(channel, ref, now) && !used(channel, ref, row.idle_ms!, now) ? "closed" : row.status } : null;
     },
     write(channel: string, ref: string, { status, ...kept }: SubjectState, { node, idleMs, apart }: SubjectRules, now: number): void {
       rows.put.run(channel, ref, status, sealOf(channel, ref, kept), idleMs, Number(apart), now, node);
@@ -69,7 +77,8 @@ export function subjectRows(db: DatabaseSync, seal: () => Seal) {
     /** How many open subjects each bot of a group has. */
     open: (channel: string) => new Map((rows.open.all(channel) as { bot: string; count: number }[]).map(({ bot, count }) => [bot, count])),
     /** The last values events brought go with it, as when a rule closes one. */
-    closeIdle: (now: number) => (rows.close.all(now) as { channel: string; subject: string }[]).map(({ channel, subject }) => {
+    closeIdle: (now: number) => (rows.quiet.all(now) as { channel: string; subject: string; idleMs: number }[]).filter(({ channel, subject, idleMs }) => !used(channel, subject, idleMs, now)).map(({ channel, subject }) => {
+      rows.close.run(now, channel, subject);
       const kept = open(channel, subject, (rows.one.get(channel, subject) as Row).sealed);
       if (kept?.last) rows.reseal.run(sealOf(channel, subject, { ...kept, last: undefined }), channel, subject);
       return { channel, subject };

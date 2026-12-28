@@ -258,6 +258,19 @@ describe("the conversations of a demand", () => {
   });
 });
 
+it("says what is owed in a conversation or its line, and when the last of it closed", () => {
+  const store = open(), at = { line: "line-order-1", thread: "t1" }, elsewhere = { line: "other", thread: "t1" };
+  expect([store.openFor(at), store.lastClosedFor(at)]).toEqual([false, 0]);
+  const one = store.insert(asked(), opened());
+  expect([store.openFor(at), store.openFor(elsewhere)]).toEqual([true, false]);
+  store.addRun(one.id, "run-1", "t1");
+  expect(store.openFor(elsewhere)).toBe(true);
+  const stalled = store.update(one.id, 1, { status: "stalled", reason: "failure", nextCheckAt: null }, by("updated"));
+  expect(store.openFor(at), "one on the boards for someone is owed").toBe(true);
+  store.update(one.id, stalled.version, CLOSED, by("closed", NOW + 9));
+  expect([store.openFor(at), store.lastClosedFor(at), store.lastClosedFor(elsewhere), store.lastClosedFor({ line: "x", thread: "y" })]).toEqual([false, NOW + 9, NOW + 9, 0]);
+});
+
 describe("demand store: what leaves", () => {
   const leftovers = (runtime: RuntimeStore, id: string): number => ["demand_events WHERE demand_id = ?1", "demand_runs WHERE demand_id = ?1", "demand_undo WHERE demand_id = ?1",
     "demand_links WHERE from_id = ?1 OR to_id = ?1"].reduce((sum, from) =>
