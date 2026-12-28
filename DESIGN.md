@@ -19,7 +19,8 @@ lists them. The rest rely on review.
 
 1. **Calm by default.** The resting screen is quiet. Nothing blinks, counts
    or competes for attention unless the person needs to act. When in doubt,
-   leave it out.
+   leave it out. In the Studio, life comes from real work. At rest one visible
+   mascot at a time may make a small idle gesture, 20 to 40 seconds apart.
 2. **One product.** A new screen looks like it was always there. Use the
    tokens, components and words that already exist. A one-off style is a bug.
 3. **Name it, don't explain it.** A good label beats a paragraph. If a
@@ -36,20 +37,16 @@ lists them. The rest rely on review.
 
 ## 2. Where things go
 
-The app has three places: the **sidebar** (bots and conversations), the
-**chat**, and the **bot panel** (everything about one bot). Put new things
-where they belong instead of adding new places.
+The app has four places: the **Studio** (the organisation, and home), the
+**bot list**, the **chat** and the **bot panel**. Put new things where they
+belong instead of adding new places.
 
 - **No new header buttons.** The chat header shows the bot, its model and its
   screen; Advanced mode's composer shows the model under its field instead. Anything else goes in the bot panel, a menu or the command palette.
   A button that exists only while the conversation has what it shows (its
   pinned message) is fine: it opens a menu and is gone when there is nothing
-  to show. One exception: **New thread** (a plus, also ⌘T) sits at the end of the
-  header in both modes, because starting a thread is an everyday action people
-  look for at the top. With Thread tabs on, the bot's threads take the pill's
-  place in the header as tabs, with the plus at their end. With it off, Simple
-  mode's pill opens a bot's threads in a menu under it once it has two, with
-  New thread as the menu's last row.
+  to show. New conversation and other conversations live in the chat's ⋯ menu;
+  ⌘T still starts one. With Thread tabs on, the tabs keep their plus.
 - **No count badges and no "needs you" summaries** above the sidebar list or
   in the header. A status mark on the row it belongs to is fine.
 - **Settings for one bot live in its bot panel.** App-wide settings live in
@@ -72,6 +69,8 @@ where they belong instead of adding new places.
 - **No new asks.** No new permission asks, approval cards, confirm dialogs,
   nags or waits that interrupt the person, and no default below Full access.
   A bot gets on with the work; a change that needs undoing gets **Undo**.
+  In the Studio, a change of access shows a ghost preview with Apply and Cancel
+  in place; it is not a dialog.
 - **Bots set themselves up.** A new bot asks its questions in chat
   (`/setup`). Don't add form fields for things the bot can learn by asking.
 - **Simple mode comes first.** It is the default for new installs. Design the
@@ -162,6 +161,9 @@ Regular text is weight 400 (`--font-weight-normal`, which `font-normal`
 uses). Text is not tracked (`--tracking-ui` is 0). Titles of 17px and up keep
 `tracking-[-0.01em]`. Arial has no 500 or 600: there 500 reads as 400 and
 600 as bold, so a label's weight never carries meaning alone.
+
+On the Studio canvas the 12px floor is measured on screen: a detail level only
+shows text that clears it at that level's smallest zoom.
 
 | Use | Size / line height | Weight | Ink |
 |---|---|---|---|
@@ -261,9 +263,9 @@ a pixel value:
   time; one with news stays a row, and a new line opens it again. The header is plain
   words, so the feed is masked under it. Below 768px the room is today's single
   transcript.
-- **The sidebar stays open beside a side panel** while the chat keeps 440px:
-  from 1040px with a 320px panel (a room, Simple's inbox, Notifications), from
-  1280px with a wider one. Narrower, it folds to its avatars.
+- **The rail is 56px.** The bot list opens beside it at 280px and stays until
+  closed. The chat keeps 440px and the map 480px; when both don't fit, the chat
+  takes the map's place.
 - **Simple's bot panel never moves the sidebar.** Opening or closing it leaves
   the sidebar's width and its pinned bots exactly as they were. The chat makes
   the room; under 970px, where the chat would get less than 320px beside the
@@ -330,7 +332,8 @@ a pixel value:
   controls (`shadow-(--shadow-float)`, through `ELEVATED_FLOAT`) and the
   composer (`shadow-(--shadow-composer)`, through `ELEVATED_COMPOSER`). The
   lift shows on light grounds only; in Marfim the composer drops its 0.5px
-  ring at rest and gets it back on hover and focus.
+  ring at rest and gets it back on hover and focus. The Studio's message bar,
+  minimap and balloons float over the map, with `popover-surface`.
 - **Simple's chat header has no band.** The transcript runs up to the
   window's top edge under the floating pill and buttons and fades in, in even
   steps, over the header's 60px (over its bottom 12px on a phone, so nothing
@@ -405,12 +408,15 @@ Motion explains a change. It never decorates.
   and the sidebar's bot rows and pinned bots shrink to 98% while pressed, over
   50ms, and not at all with reduced motion. The stylesheet does this; don't
   add your own press scale.
-- **No loops** except a live status that is really live (a bot working).
+- **No loops** except a live status that is really live: a bot working and, in
+  the Studio, a link in use and work under way between two bots.
   Never animate something just to draw the eye.
 - **Mascots hold still at rest.** A mascot moves while its bot is doing
   something, for a beat that explains a change, and under the pointer (its
   eyes follow, it blinks). Every change blends in over about 300ms, and it
-  settles and stops when the reason ends.
+  settles and stops when the reason ends. The Studio's idle gesture is the one
+  exception ([section 1](#1-principles)).
+- **The Studio's camera and tree move in 260ms at most.**
 - **Respect reduced motion.** Pair every transition with
   `motion-reduce:transition-none` and every animation with
   `motion-reduce:animate-none`, or gate it in CSS on
@@ -483,6 +489,7 @@ on. Simple is the default for new installs.
   effort picker sits in that footer, next to the + menu both modes share.
 - **A bot panel's page is reachable in both.** A page the Simple panel offers is also a section of the Advanced
   one, under the same rule for when it shows.
+- **The Studio is the same in both modes;** Simple shows fewer kinds of node.
 - **Switching modes never loses data.**
 
 ## 14. Accessibility
@@ -596,3 +603,20 @@ file would not allow. These are the exceptions, and the rules that go with them.
   The owner picker keeps the selected mark and gives keyboard focus its own ring. The gallery is
   `people-preview.html`.
 
+## 18. Studio
+
+The organisation as a tree on a canvas, and the app's first page (change 2026-12-27-86).
+
+- **Three weights.** A bot is a card with a surface, a border in its own colour and its mascot. A unit is a discreet
+  label over a shaded area that holds what is in it. A resource is almost text. Nothing else on the canvas competes
+  with a bot.
+- **State is three signals:** a mark with a shape of its own, the word, and the mascot's expression. Colour alone never
+  tells two states apart. From afar the mark stays when the word does not fit.
+- **Focus keeps the context.** Pointing at a node, or selecting it, lights the way to the company, its branch and what
+  it is linked to; the rest fades to 40% and stays as usable as before. Nothing disappears.
+- **A line is a permission.** Links have a word and a stroke for each state, and from afar the ones between two units
+  become one, with the count. The only other line is work under way, in the look of activity alone: a row of beads,
+  moving while it runs and still, with its words, while it waits. The legend names every stroke in sight.
+- **Balloons come from a fixed catalogue** of things that really happened: writing, a reply, done, needs you, passed
+  on, failed. No model and no chance picks one. Three at most, the ones that need the person first, from the third level
+  on.

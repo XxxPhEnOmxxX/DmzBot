@@ -185,6 +185,7 @@ Use only mapped, tested commands:
 - [Sharing a whole team](team-sharing.md)
 - [Preset bots](presets.md)
 - [A teammate's consult on the light model](light-peer-turns.md)
+- [Studio: the map, its chat and its frames](studio.md)
 - [Teams and shared instructions](teams.md)
 - [Shared-workspace governance: bot visibility and admin activity](shared-workspace-governance.md)
 - [Usage ledger](usage-ledger.md)
