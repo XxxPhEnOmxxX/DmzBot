@@ -6,13 +6,13 @@ import type { Line, LineSession } from "./lines.ts";
 import type { SessionState } from "./session-state.ts";
 
 /** Of its open sessions, or of all when none is: one at work says the line is, or one that waits its turn, and the latest that waits says for what. */
-export function lineView(line: Line, sessions: readonly LineSession[], stateOf: (thread: string) => SessionState | null, name: string | null, person: string, hold: { paused: boolean; taken: LineView["taken"] }): LineView {
+export function lineView(line: Line, sessions: readonly LineSession[], stateOf: (thread: string) => SessionState | null, name: string | null, person: string, hold: { paused: boolean; taken: LineView["taken"] }, handedOn: LineView["handedOn"]): LineView {
   const open = sessions.filter(({ endedAt }) => endedAt === null);
   const states = (open.length ? open : sessions).flatMap(({ thread }) => stateOf(thread) ?? []).sort((a, b) => b.at - a.at);
   const told = leading(states), opened = sessions.reduce((last, { openedAt }) => Math.max(last, openedAt), line.createdAt);
   return {
     id: line.id, origin: line.origin, label: line.label, name, mine: line.origin === "person" && line.ref === person, sessions: sessions.length,
-    status: told?.status ?? null, blocked: states.find(({ blocked }) => blocked !== null)?.blocked ?? (hold.paused ? "paused" : null), paused: hold.paused, taken: hold.taken, since: told?.at ?? opened,
+    status: told?.status ?? null, blocked: states.find(({ blocked }) => blocked !== null)?.blocked ?? (hold.paused ? "paused" : null), paused: hold.paused, taken: hold.taken, handedOn, since: told?.at ?? opened,
   };
 }
 

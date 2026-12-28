@@ -37,7 +37,7 @@ import {
 import { inputCls } from "./field";
 import { withAppOff, withAppOn, type ConnectorScope, type ConnectorScopes } from "../../../shared/connector-scopes";
 import { companyAccounts, type ConnectorAccount } from "@/lib/connector-status";
-import { accountsGone } from "@/lib/bot-app-access";
+import { accountsGone, accountsGoneText } from "@/lib/bot-app-access";
 import type { useBotSettingsDerived } from "./useBotSettingsDerived";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 import { useReloadWebhooks } from "@/state/reload-routines";
@@ -884,7 +884,7 @@ export function ConnectorScopesControl({ name, connectedSlugs, hidden = [], labe
               {account.alias ?? account.id}
             </label>;
           })}
-          {accountsGone({ connectorScopes: scopes }, slug, companyAccounts({ connected: true, accounts: accounts[slug] })) && <p className="w-full text-[12px] text-ink-secondary">{t("apps.accountGone", { name })}</p>}
+          {accountsGone({ connectorScopes: scopes }, slug, companyAccounts({ connected: true, accounts: accounts[slug] })) && <p className="w-full text-[12px] text-ink-secondary">{t(accountsGoneText({ connectorScopes: scopes }, slug), { name })}</p>}
         </fieldset>}
       </div>)}
     </div>}

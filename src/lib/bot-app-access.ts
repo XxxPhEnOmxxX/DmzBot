@@ -40,6 +40,9 @@ export function accountsGone(bot: AccessBot, slug: string, connected: readonly {
   return Boolean(limit && connected.length && !connected.some(({ id }) => limit.includes(id)));
 }
 
+/** Why such an app is on and gives nothing: nobody picked its accounts yet, or those picked are gone. */
+export const accountsGoneText = (bot: AccessBot, slug: string) => (bot.connectorScopes?.accounts?.[slug]?.length === 0 ? "apps.accountNone" : "apps.accountGone");
+
 /** What one app's switch saves. Going on, it gives back what the app had; `accounts` are those accountsFor found
  * or the person picked, which also replace those of one that is on. The first app switched on while the bot's apps are off turns them on with only that app granted. */
 export function appSwitchPatch(

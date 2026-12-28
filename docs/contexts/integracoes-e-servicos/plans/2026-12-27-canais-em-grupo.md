@@ -3,13 +3,15 @@
 **Aprovado em 2026-12-28 pelo Chefe, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** [Spec](../specs/2026-12-27-canais-em-grupo.md) · [ADR 0034](../../../architecture/decisions/0034-linha-por-chave-e-operador-do-bot.md) · [ADR 0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [registro](../../../changes/registro/2026-12-27-96.md).
 
 - **G1 e G3 a G14:** aceitas pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).
-- **U1 a U4:** com o usuário.
+- **U1 a U4:** aceitas pelo usuário em 2026-12-28. A prova real (P14) é em hora combinada com ele.
 
 **Objetivo:** um bot participa de grupos de WhatsApp e de Telegram que já existem, nos modos Chamado, Acompanha e Atua.
 
 **Arquitetura:** o descarte, o estado e a autoridade ficam no núcleo dos canais e no hospedeiro dos turnos, provados com o canal simulado. As conexões só traduzem entrada, saída e troca de id. **Stack:** a do projeto, sem dependência nova.
 
 ## Onde cada resposta do usuário trava
+
+**Nada aqui trava mais.** Em 2026-12-28 o usuário aceitou todas as recomendações ([respostas do usuário](../../../changes/decisions/2026-12-28-respostas-dos-canais.md)). A tabela fica como histórico, e onde o plano diz “com U…”, a parte está liberada.
 
 | Pergunta | Sem o sim | O que segue andando |
 | --- | --- | --- |
