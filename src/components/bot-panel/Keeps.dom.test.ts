@@ -33,8 +33,8 @@ afterEach(() => {
   host.remove();
 });
 
-const render = async (onOpen: (page: string) => void = () => {}) => {
-  await act(async () => root.render(createElement(BotKeeps, { bot, onOpen })));
+const render = async (onOpen: (page: string) => void = () => {}, more: Partial<Bot> = {}) => {
+  await act(async () => root.render(createElement(BotKeeps, { bot: { ...bot, ...more }, onOpen })));
 };
 
 it("lists what it remembers, its skills and its folder, and each opens its page", async () => {
@@ -44,6 +44,14 @@ it("lists what it remembers, its skills and its folder, and each opens its page"
   expect(rows.map((row) => row.dataset.panelPage)).toEqual(["memory", "skills", "folder"]);
   for (const row of rows) await act(async () => row.click());
   expect(opened).toEqual(["memory", "skills", "folder"]);
+});
+
+it("claims no private folder to who was not sent the bot's folder", async () => {
+  const folder = () => host.querySelector('[data-panel-page="folder"]')!.textContent;
+  await render();
+  const private_ = folder();
+  await render(undefined, { yourAccess: "chat" });
+  expect(folder()).not.toBe(private_);
 });
 
 it("counts a saved Skill Burger among the bot's skills only while Skill Burger is on", async () => {
