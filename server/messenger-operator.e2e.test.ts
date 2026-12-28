@@ -1,0 +1,130 @@
+// Whoever took a line over answers who it is with, by the route of the line (spec 2026-12-27-84, section 12), on a real
+// server with a fake engine and the simulated service.
+import { randomUUID } from "node:crypto";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+import type { LineDetail, LineReplySent, LineView } from "../shared/work-lines.ts";
+import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+
+type Dump = { prompt: unknown; systemPrompt?: string };
+const WAIT = { timeout: 90_000, interval: 150 };
+const sendId = () => randomUUID();
+
+describe("an operator who answers in place of the bot", () => {
+  let folder: string, server: IdentityServer, owner: string, second: string, bot: string, line = "", channel = "", link = "";
+  const people: Record<string, string> = {}, at = (name: string) => join(folder, name);
+  const writes = (text: string) => {
+    const news = { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "lia", kind: "direct" }, from: { id: "lia", name: "Lia" }, text };
+    appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news })}\n`);
+  };
+  const out = (): string[] => (existsSync(at("out.jsonl")) ? readFileSync(at("out.jsonl"), "utf8").trim().split("\n").filter(Boolean) : []).map((one) => (JSON.parse(one) as { text: string }).text);
+  const ok = async (method: string, path: string, body?: unknown, cookie = owner) => {
+    const answer = (await server.answer(method, path, cookie, {}, body)) as { status: number; body: any };
+    expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300);
+    return answer.body;
+  };
+  const studio = async (operation: object) => {
+    const { mark } = await ok("POST", "/api/studio/preview", { operations: [operation] });
+    return await ok("POST", "/api/studio/apply", { operations: [operation], mark });
+  };
+  const links = async (permissions: string[]) => studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions, strangers: true, mandate: { classes: [], native: "refused", outside: "wait" } });
+  const say = async (text: string, id: string, cookie = owner) => await server.answer("POST", `/api/bots/${bot}/lines/${line}/reply`, cookie, {}, { text, sendId: id }) as unknown as { status: number; body: LineReplySent & { errorKey?: string } };
+  const act = async (action: string, cookie = owner) => await ok("POST", `/api/bots/${bot}/lines/${line}/actions`, { action }, cookie);
+  const messages = async () => (await ok("GET", `/api/bots/${bot}/lines/${line}`) as LineDetail).messages;
+  const operators = (...who: string[]) => ok("PUT", `/api/bots/${bot}/operators`, { operators: who.map((one) => `person:${people[one]}`) });
+
+  beforeAll(async () => {
+    folder = mkdtempSync(join(tmpdir(), "dmz-messenger-operator-"));
+    writeFileSync(at("replies.json"), JSON.stringify({ "plum price": "Plums are ten.", "and now": "Back with you." }));
+    server = await startIdentityServer({
+      NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
+      FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"),
+    }, { features: { singleLine: true } });
+    owner = server.ownerCookie();
+    second = server.cookieFor([]);
+    bot = (await ok("POST", "/api/bots", { name: "sales", visibility: "everyone" })).bot.id;
+    const all = (await ok("GET", "/api/team/people")).people as { key: string; email: string }[];
+    for (const [name, cookie] of [["owner", owner], ["second", second]] as const) { const { email } = (await ok("GET", "/api/identity/me", undefined, cookie)).person; people[name] = all.find((one) => one.email === email)!.key; }
+    await operators("owner", "second");
+    await studio({ op: "add_channel", kind: "simulated", name: "Office", place: { at: "company" }, bot: { bot } });
+    const [made] = (await ok("GET", "/api/messengers")).channels as Array<{ id: string; links: { id: string }[] }>;
+    [channel, link] = [made!.id, made!.links[0]!.id];
+    await links(["reply-direct"]);
+    await ok("POST", `/api/messengers/${channel}/connect`, { revision: (await ok("GET", `/api/messengers/${channel}`)).revision, fields: {} });
+    await vi.waitFor(async () => { expect((await ok("GET", `/api/messengers/${channel}`)).state).toBe("on"); }, WAIT);
+    writes("plum price?");
+    await vi.waitFor(() => { expect(out(), server.output().slice(-2_000)).toHaveLength(1); }, WAIT);
+    line = ((await ok("GET", `/api/bots/${bot}/lines`)).lines as LineView[]).find(({ origin }) => origin === "contact")!.id;
+  }, 240_000);
+  afterAll(async () => { await server?.stop(); rmSync(folder, { recursive: true, force: true }); });
+
+  it("writes only once the line is theirs, and what is sent again arrives once", async () => {
+    const id = sendId(), had = out().length;
+    expect(await say("On Monday.", id)).toMatchObject({ status: 409, body: { errorKey: "serverError.lines.notTaken" } });
+    await act("take");
+    expect(await say("Mine.", sendId(), second)).toMatchObject({ status: 409, body: { errorKey: "serverError.lines.taken" } });
+    const [first, again] = await Promise.all([say("On Monday.", id), say("On Monday.", id)]);
+    expect([first.status, again.status, first.body.repeated, again.body.repeated, again.body.message.id === first.body.message.id]).toEqual([200, 200, false, true, true]);
+    await vi.waitFor(() => { expect(out().slice(had)).toEqual([expect.stringMatching(/\nOn Monday\.$/)]); }, WAIT);
+    await vi.waitFor(async () => { expect((await messages()).at(-1)).toMatchObject({ text: "On Monday.", operator: true, out: { is: "sent" } }); }, WAIT);
+    await server.restart();
+    expect(await say("On Monday.", id)).toMatchObject({ status: 200, body: { repeated: true, message: { id: first.body.message.id, text: "On Monday.", out: { is: "sent" } } } });
+    expect(await say("On Tuesday.", id)).toMatchObject({ status: 409, body: { errorKey: "serverError.send.idReused" } });
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    expect(out().length).toBe(had + 1);
+  }, 240_000);
+
+  it("is told when it did not leave, and why", async () => {
+    const had = out().length;
+    await links([]);
+    expect((await say("Lost words.", sendId())).status).toBe(200);
+    await vi.waitFor(async () => { expect((await messages()).at(-1)).toMatchObject({ text: "Lost words.", out: { is: "failed", why: "no-permission" } }); }, WAIT);
+    await links(["reply-direct"]);
+    expect(out().length).toBe(had);
+  }, 240_000);
+
+  it("gives it back to a bot that reads what was said, and then writes no more there", async () => {
+    await act("return");
+    expect((await say("Too late.", sendId())).body.errorKey).toBe("serverError.lines.notTaken");
+    writes("and now?");
+    await vi.waitFor(() => { expect(out().at(-1)).toMatch(/Back with you\.$/); }, WAIT);
+    const { prompt, systemPrompt } = JSON.parse(readFileSync(server.dumpPath, "utf8")) as Dump;
+    expect(`${systemPrompt}${JSON.stringify(prompt)}`).toContain("On Monday.");
+  }, 240_000);
+
+  it("does not reach who asked for no more, on this channel or on another of the same service, and says so", async () => {
+    await act("take");
+    // "Stop" said elsewhere holds here too, and leaves this conversation open.
+    const db = new DatabaseSync(join(server.dumpPath, "..", "messengers.db"));
+    try { db.prepare("INSERT INTO stops (scope, ref, at) SELECT 'org/simulated', ref, ? FROM contacts").run(Date.now()); } finally { db.close(); }
+    const had = out().length;
+    expect((await say("One more thing.", sendId())).status).toBe(200);
+    await vi.waitFor(async () => { expect((await messages()).at(-1)).toMatchObject({ text: "One more thing.", out: { is: "failed", why: "asked" } }); }, WAIT);
+    writes("parar");
+    await vi.waitFor(async () => { expect((await say("And another.", sendId())).body.errorKey).toBe("serverError.lines.askedForNoMore"); }, WAIT);
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    expect(out().slice(had).join()).not.toMatch(/One more thing|And another/);
+    writes("voltar");
+    await vi.waitFor(async () => { expect(((await ok("GET", `/api/messengers/${channel}/contacts`)).contacts as { blocked: string[] }[])[0]!.blocked).toEqual([]); }, WAIT);
+    await act("return");
+    const before = out().length;
+    writes("and now, again?");
+    await vi.waitFor(() => { expect(out().slice(before)).toEqual([expect.stringMatching(/Back with you\.$/)]); }, WAIT);
+  }, 240_000);
+
+  it("reaches nothing once they operate the bot no more, nor who an admin blocked", async () => {
+    await act("take", second);
+    await operators("owner");
+    expect((await say("Still here?", sendId(), second)).status).toBe(404);
+    await act("take");
+    const { id } = ((await ok("GET", `/api/messengers/${channel}/contacts`)).contacts as { id: string }[])[0]!, had = out().length;
+    await ok("POST", `/api/messengers/${channel}/contacts/${id}/block`, {});
+    expect((await say("To someone blocked.", sendId())).body.errorKey).toBe("serverError.lines.blockedByAdmin");
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    expect(out().length).toBe(had);
+  }, 240_000);
+});

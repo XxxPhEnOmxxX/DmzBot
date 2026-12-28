@@ -129,7 +129,8 @@ export type Sent =
   | { is: "refused"; why: RefusedSend }
   /** It may have left. */
   | { is: "unknown" };
-export type RefusedSend = "blocked" | "window" | "gone" | "too-large" | "unsupported";
+/** `blocked-by-them`: they, on the service. */
+export type RefusedSend = "blocked-by-them" | "window" | "gone" | "too-large" | "unsupported";
 
 export interface Sender {
   /** The service's own hidden id, the only thing that identifies someone. */

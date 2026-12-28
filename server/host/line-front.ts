@@ -44,7 +44,7 @@ export interface LineFrontDeps extends Omit<LineAccessHostDeps, "stateOf"> {
   mainOf(person: string, botId: string): string | undefined;
   /** The messengers this server has a connection for, which of them a line sent with this id came by, and whether files may
    * go where the last one of this conversation came from. */
-  messengers?: { routes: readonly ReplyRoute[]; cameBy(sendId: string): string | null; files(botId: string, threadId: string): boolean };
+  messengers?: LineAccessHostDeps["messengers"] & { routes: readonly ReplyRoute[]; cameBy(sendId: string): string | null; files(botId: string, threadId: string): boolean };
   readAcross(threadId: string): void;
   inherit(from: string, to: string): void;
 }
