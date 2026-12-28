@@ -98,7 +98,7 @@ Possuídos, em `~/.dmzbot` ou `DMZ_DATA_DIR` (`server/data-dir.ts`):
 - `~/.dmzbot/attachments/` (`server/attachments.ts`), `~/.dmzbot/themes/` (`server/themes/`) e `data-format.json`.
 - `config.json` (`server/config.ts`); as entradas `instances` e `mcpServers` têm formato definido por [Provedores e ferramentas](../provedores-e-ferramentas/context.md).
 
-Consumidos: eventos dos drivers, estado de Cloud e conectores, e o ledger de uso (`server/usage-ledger.ts`). Credenciais em `config.json` são só de escrita e nunca saem em evento, log ou resposta HTTP.
+Consumidos: eventos dos drivers, estado de Cloud e conectores, e o ledger de uso (`server/usage-ledger.ts`). Credenciais em `config.json` são só de escrita e nunca saem em evento, log ou resposta HTTP. Tudo que o processo do servidor imprime passa antes pelo redator, num ponto só (`server/printed-output.ts`, primeiro import de `server/index.ts`).
 
 Origens remotas: o build não tem destino para o check-in diário (`ANALYTICS_TARGET = null` em `server/analytics-target.ts`), origem da flag de thread-rows (`THREAD_ROWS_FLAG_URL = null`, valendo só a cópia empacotada) nem biblioteca de times (`TEAM_LIBRARY_SOURCE = null`: catálogo vazio, time não encontrado e nenhum papel para o bot líder). Importar um time por link do GitHub continua.
 

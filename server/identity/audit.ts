@@ -1,11 +1,13 @@
 // The identity audit: append-only, each line hashed over the one before (ADR 0005). Retention is 12 months; pruning keeps
 // the hash of the last removed line as the anchor the remaining chain starts from.
-// Security: `details` never carries a password, code, token or full e-mail address.
+// Security: `details` never carries a password, code, token, full e-mail address or anything said in a messenger. What
+// has a credential's shape is masked all the same before the line is written.
 import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
 import { AUDIT_EVENTS, type AuditEventName } from "../../shared/identity/audit-events.ts";
 import { AUDIT_PAGE_DEFAULT, AUDIT_PAGE_MAX, type AuditFilter, type AuditQuery } from "../../shared/identity/types.ts";
+import { redactTechnicalText } from "../redact.ts";
 import { withTransaction } from "./db.ts";
 
 export interface AuditEntry {
@@ -67,7 +69,7 @@ export function appendAudit(db: DatabaseSync, entry: AuditEntry, now: number = D
     event: entry.event,
     target: entry.target ?? null,
     ip_prefix: entry.ipPrefix ?? null,
-    details: entry.details ?? {},
+    details: Object.fromEntries(Object.entries(entry.details ?? {}).map(([name, value]) => [name, typeof value === "string" ? redactTechnicalText(value) : value])),
   };
   db.prepare("INSERT INTO audit (seq, at, actor, event, target, ip_prefix, details, previous_hash, hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").run(
     row.seq, row.at, row.actor, row.event, row.target, row.ip_prefix, canonicalJson(row.details), previous, lineHash(previous, row),
