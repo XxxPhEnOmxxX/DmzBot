@@ -21,14 +21,12 @@ export interface Move {
 const BY_BOTS = 2;
 
 export function createOwners({ db, transaction, seal, open, refOf }: Pick<MessengerDb, "db" | "transaction" | "seal" | "open" | "refOf">) {
-  // ponytail: kept in memory, so a restart lets two bots pass it on twice more.
-  const passes = new Map<string, { last: number; times: number }>();
   // By the hour it came: what is passed on keeps the one of its message.
   const lastIn = (conversation: string) => Number(db.prepare("SELECT max(received_at) AS at FROM inbox WHERE conversation = ?").get(conversation)?.at ?? 0);
 
   function timesOf(conversation: string): number {
-    const had = passes.get(conversation);
-    return had?.last === lastIn(conversation) ? had.times : 0;
+    const had = db.prepare("SELECT passes, passes_at AS last FROM conversations WHERE id = ?").get(conversation);
+    return had?.last === lastIn(conversation) ? Number(had.passes) : 0;
   }
 
   /** It counts as received when `key` was: an answer to it is one to them, and what they asked for since holds. */
@@ -54,15 +52,15 @@ export function createOwners({ db, transaction, seal, open, refOf }: Pick<Messen
       if (by === "bot" && times >= BY_BOTS) return "back-and-forth";
       const moved = transaction(() => {
         const { changes } = db.prepare("UPDATE conversations SET owner = ?, owner_since = ? WHERE id = ? AND kind = 'direct' AND owner = ?").run(to, Date.now(), conversation, from);
+        if (changes && by === "bot") db.prepare("UPDATE conversations SET passes = ?, passes_at = ? WHERE id = ?").run(times + 1, last, conversation);
         if (changes) for (const { key, ...one } of passed) put(conversation, key, one);
         return changes > 0;
       });
-      if (moved && by === "bot") passes.set(conversation, { last, times: times + 1 });
       return moved ? "moved" : "not-owner";
     },
 
-    /** What a bot that no longer has it finished for them, for whoever has it when it is handed over. */
-    finished(conversation: string, key: string, by: string, text: string): void { transaction(() => put(conversation, key, { what: "result", by, text })); },
+    /** What a bot that no longer has it finished for them, or failed to, for whoever has it when it is handed over. */
+    finished(conversation: string, key: string, by: string, text: string, failed = false): void { transaction(() => put(conversation, key, { what: "result", by, text, ...(failed ? { failed: true as const } : {}) })); },
   };
 }
 export type Owners = ReturnType<typeof createOwners>;
