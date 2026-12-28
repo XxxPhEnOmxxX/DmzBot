@@ -162,3 +162,18 @@ describe("what a turn is told of a read-only folder", () => {
     expect(plain.volatile).not.toContain("read-only in this turn");
   });
 });
+
+describe("a turn that read another line of work", () => {
+  it("writes no memory by tool, by file or by the server, until the next turn begins", () => {
+    const one = policy(), save = { log: false, body: { action: "append", text: "x" }, notes: null };
+    one.begin(turn("mine", ANA));
+    expect([one.folder("bot-a", "mine"), one.serverWrites("mine"), one.toolRefusal("mine", save)]).toEqual([true, true, null]);
+    one.readAcross("mine");
+    expect([one.folder("bot-a", "mine"), one.serverWrites("mine"), one.serverWrites("office")]).toEqual([false, false, true]);
+    expect(one.toolRefusal("mine", save)?.error).toMatch(/another line/);
+    expect(one.toolRefusal("mine", { ...save, log: true })?.error).toMatch(/another line/);
+    expect(one.toolRefusal("mine", { log: false, body: { action: "append", text: "x", scope: "thread" }, notes: "" })?.error, "its own notes too").toMatch(/another line/);
+    one.begin(turn("mine", ANA));
+    expect([one.folder("bot-a", "mine"), one.serverWrites("mine"), one.toolRefusal("mine", save)]).toEqual([true, true, null]);
+  });
+});

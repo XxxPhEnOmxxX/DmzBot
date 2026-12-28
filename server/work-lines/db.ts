@@ -87,5 +87,7 @@ export function openWorkLinesDb(dataDir: string) {
   }
   db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY");
   db.exec(STATES + HOLDS);
+  // By where the line's last message came in (reply-route.ts). Added the same way.
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('lines') WHERE name = 'arrived_by'").get()) db.exec("ALTER TABLE lines ADD COLUMN arrived_by TEXT");
   return { db, transaction };
 }

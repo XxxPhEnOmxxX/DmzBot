@@ -73,6 +73,8 @@ const AGENTS_TOOL_LABELS: Record<string, Described> = {
   x_profile: { app: "X", label: "Looked up an X profile", labelKey: "activity.tool.lookedUpXProfile" },
   research_search: { app: "Research", appKey: "activity.app.research", label: "Searched research tools", labelKey: "activity.tool.searchedResearch" },
   event_flow: { app: "Team", appKey: "activity.app.team", label: "Event channel", labelKey: "activity.tool.team.eventChannel" },
+  lines: { app: "Team", appKey: "activity.app.team", label: "Lines of work", labelKey: "activity.tool.team.lines" },
+  line_act: { app: "Team", appKey: "activity.app.team", label: "Acted on a line of work", labelKey: "activity.tool.team.lineAct" },
   channel_event: { app: "Team", appKey: "activity.app.team", label: "Event channel", labelKey: "activity.tool.team.eventChannel" },
   research_endpoint: { app: "Research", appKey: "activity.app.research", label: "Read a research tool", labelKey: "activity.tool.readResearchTool" },
 };
