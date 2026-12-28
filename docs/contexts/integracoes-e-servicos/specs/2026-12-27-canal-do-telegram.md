@@ -120,6 +120,8 @@ Não achei na documentação: os códigos de erro de cada recusa (ela avisa que 
 | `drivers/telegram.ts` | a conexão: abrir, ler, enviar, fechar |
 | `drivers/telegram-api.ts` | a chamada HTTPS, o prazo e o erro sem endereço |
 | `drivers/telegram-text.ts` | de Markdown para texto com entidades, e de volta |
+| `drivers/telegram-updates.ts` | o que o Telegram conta, nas palavras do contrato |
+| `drivers/telegram-send.ts` | o que sai: método, ritmo, respostas e botões |
 | `testing/fake-telegram.ts` | o Telegram falso, local, dos testes |
 
 A conexão usa o `safeFetch` do servidor, sem seguir redirecionamento, sempre para `api.telegram.org`. O endereço é constante no código, sem configuração. Os testes trocam o cliente pela fábrica da conexão.
@@ -205,7 +207,7 @@ A tabela `refusals` do módulo não serve para a primeira causa: ela registra qu
 | `my_chat_member`, bot posto em grupo | `joined` com `bot: true` |
 | figurinha, localização, contato, enquete, mensagem rica e outros | `unsupported` |
 
-Mensagem de outro bot, de canal ou em nome de um grupo é descartada: não há pessoa por trás.
+Mensagem de outro bot, de canal ou em nome de um grupo é descartada: não há pessoa por trás. O mesmo vale para o que o próprio grupo conta, como alguém entrar, o nome mudar ou uma mensagem ser fixada: não vira `unsupported`, para o bot não responder a isso.
 
 **Nota de voz.** `voice` sem marca de encaminhada vale como fala da pessoa vinculada (decisão de 2026-12-27). Áudio em `audio` ou `document` é sempre arquivo. O limite conhecido está em U4.
 
@@ -236,7 +238,7 @@ Os dois servem uma vez só. O código não carrega nome, e-mail nem id da pessoa
 
 ### 7. Botões
 
-O dado do botão é só a posição da opção. Ao toque, a conexão lê o texto na própria mensagem que o Telegram devolve, grava a escolha e só então chama `answerCallbackQuery`, que mostra a opção escolhida, e retira os botões. Falha nesses dois últimos não desfaz a escolha.
+O dado do botão é só a posição da opção. Ao toque, a conexão lê o texto na própria mensagem que o Telegram devolve, grava a escolha e só então chama `answerCallbackQuery`, que mostra a opção escolhida, e retira os botões. Falha nesses dois últimos não desfaz a escolha. Em grupo os botões ficam: quem tocou pode não ser quem pode responder, e retirá-los tiraria a pergunta de quem pode.
 
 Posição que não existe, ou mensagem a que o bot não tem mais acesso, não vira escolha: aparece um aviso pedindo que a pessoa escreva a resposta. Quem pode responder e se a pergunta ainda vale, o núcleo confere, como faz com texto digitado.
 
