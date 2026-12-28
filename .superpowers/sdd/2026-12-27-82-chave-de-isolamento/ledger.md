@@ -385,3 +385,9 @@ Pedido pelo Chefe a partir do achado do P15; emenda na spec, item 4.
 - **`handedOn`** na visão da linha: bot e sala, com nome só para quem vê o bot ou a sala; `null` nos outros casos.
 - Ruling: o tempo em que alguém segura a linha, pausada ou assumida, não conta nos prazos do runtime (4 h sem progresso, 24 h na fila). Sem isso, uma linha retida por mais de 4 h perdia a resposta do colega. Usa `away`, que já existia no contrato e ninguém preenchia. Se errado: um pedido fica aberto enquanto a linha estiver retida.
 - Limite: o quadro e as ferramentas do bot (`lines`) não mostram `handedOn`; só a rota do Studio mostra.
+
+### P15: charters de Integrações e de Provedores (exec-82d, 2026-12-28)
+
+- Integrações e serviços: linha do assunto, assunto ocupado, aviso que volta à fila e prazo das conversas paradas. Saiu a frase de que nada no servidor usa `server/messengers/`: `messenger-host.ts` o liga.
+- Provedores e ferramentas: `lines` e `line_act`, o mandato de quem orienta e a revisão do que uma linha ensina. Conferido no código: essa revisão não depende de `features.singleLine` (`isLine` em `server/index.ts` é `teamHost.isSubject`).
+- Só documentos. O que falta da 82 é da exec-82a, que a marca entregue.
