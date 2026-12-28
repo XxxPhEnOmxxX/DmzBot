@@ -8,8 +8,7 @@ import {
 } from "./routine-schedule-schema.ts";
 import { TOOL_GROUPS } from "./tool-groups.ts";
 import { isCapabilityProfileId } from "./capability-profiles.ts";
-import { parseToolScope, type ToolScope } from "./tool-scope.ts";
-import { PHONE_CAPABILITIES } from "./phone-apps.ts";
+import { BOT_LIMIT_FIELDS, fileLevel, type FileLevel } from "./bot-limits.ts";
 import { isSkillName } from "./skill-md.ts";
 
 export const MAX_TEAM_BACKUP_BYTES = 50 * 1024 * 1024;
@@ -47,15 +46,13 @@ const message = z.object({
   /** A card the server built from records: it replays to a bot as records, never as the bot's own words. */
   serverCard: z.literal(true).optional(),
 });
+export type BackupLevel = FileLevel;
 const skillNames = z.array(z.string().refine(isSkillName)).max(5_000);
 const dollars = z.number().finite().positive().max(1_000_000).optional(), tokens = z.number().int().positive().max(1_000_000_000_000).optional();
-/** A level every engine has. "full" is a bot that asks nothing: restored, it runs at the server's own default. */
-const level = z.enum(["ask", "auto", "full"]);
-export type BackupLevel = z.infer<typeof level>;
 const task = z.object({
   key,
   /** Only where the conversation asks more than its bot. */
-  approvalMode: level.exclude(["full"]).optional(),
+  approvalMode: fileLevel.exclude(["full"]).optional(),
   title: z.string().max(2_000),
   createdAt: timestamp,
   // Travels only when the first message already named this task, so a
@@ -184,29 +181,15 @@ const backupSchema = z.object({
     hidden: z.boolean(),
     playbooks: z.array(playbook).max(200),
     connectorTools: connectorTools.optional(),
-    toolScope: z.custom<ToolScope>((value) => value !== undefined && parseToolScope(value).ok, "Invalid tool selection")
-      .transform((value) => { const parsed = parseToolScope(value); return parsed.ok ? parsed.scope! : value; }).optional(),
+    ...BOT_LIMIT_FIELDS,
     toolsOff: z.array(z.enum(TOOL_GROUPS)).max(TOOL_GROUPS.length).optional(),
-    /** Always written. A file without one brings its bots back asking. */
-    approvalMode: level.optional(),
     /** Always written: paused itself, with its group or with every bot. A file without it brings the bot back paused. */
     paused: z.boolean().optional(),
     /** Skills switched off for it: the library's, its engine's own and those brought in from a computer. */
     skillsOff: z.object({ library: skillNames, engine: skillNames, imported: skillNames }).optional(),
     /** Its own usage cap; the server's is not a bot's. */
     usageCap: z.object({ dailyUsd: dollars, monthlyUsd: dollars, dailyTokens: tokens, monthlyTokens: tokens }).optional(),
-    /** Limits: written, and applied, only where they narrow the bot (server/team-backup-fields.ts). */
-    outbound: z.object({ policy: z.literal("ask") }).optional(),
-    phoneApps: z.partialRecord(z.enum(PHONE_CAPABILITIES), z.enum(["read", "write"])).optional(),
     networkAllow: z.array(z.string().max(300)).min(1).max(1_000).optional(),
-    browserProfile: z.literal("guest").optional(),
-    memoryEnabled: z.boolean().optional(),
-    memoryUpkeep: z.literal(false).optional(),
-    memoryLearnAboutMe: z.literal(false).optional(),
-    voiceNotes: z.literal(false).optional(),
-    xResearch: z.literal(false).optional(),
-    /** Only false is written and applied: a file can keep a bot off the helper model, never put one on it. */
-    helperModel: z.boolean().optional(),
     memory: memory.optional(),
     /** The group the bot is in, by its key in `units`. */
     unitKey: key.optional(),

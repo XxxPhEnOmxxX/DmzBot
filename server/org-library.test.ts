@@ -332,7 +332,7 @@ describe("adding from the shelf", () => {
       expect(Object.keys(bot.packageBase!).sort()).toEqual([...app.parts.AGENT_PARTS].sort());
       for (const value of Object.values(bot.packageBase!)) expect(value).toEqual({ r: expect.stringMatching(hex), w: expect.stringMatching(hex) });
       expect(bot.packageBase!.approval!.w).toBe(app.parts.partHash("ask"));
-      expect(bot).not.toHaveProperty("approvalMode");
+      expect(bot.approvalMode).toBe("ask");
     }
     expect(scout.packageBase!.name).toEqual({ r: app.parts.partHash("Scout"), w: app.parts.partHash("Scout 2") });
     const lead = byKey.get("lead")!;
@@ -662,6 +662,26 @@ describe("a newer release of an added team", () => {
     // A later release that changes the soul again still leaves the person's version alone.
     await update(release("full-team.v2.json", (document) => { NEXT(document); document.package.release = "1.5.0"; document.package.agents[0].soul = "Third version."; }));
     expect(botOf("lead").soul).toBe("My own instructions.");
+  });
+
+  it("takes away what the author closed since, over what the person chose, and never opens what either closed", async () => {
+    const { app, botOf, update } = await addedTeam();
+    const lead = botOf("lead");
+    app.store.patchBot(lead.id, { approvalMode: "full", browser: true, toolsOff: ["images"], toolScope: { deny: ["native:Write"] } });
+    const closing = (release_: string, agent: Record<string, unknown>) => release("full-team.v2.json", (document) => {
+      NEXT(document);
+      document.package.release = release_;
+      Object.assign(document.package.agents.find((one: any) => one.key === "lead"), agent);
+    });
+    await update(closing("1.4.0", { tools: { off: ["web"] }, limits: { approvalMode: "auto", toolScope: { deny: ["native:Bash"] }, helperModel: false, voiceNotes: false, network: "closed" } }));
+    expect(botOf("lead")).toMatchObject({ approvalMode: "auto", browser: true, toolsOff: ["images", "web"], toolScope: { deny: ["native:Write", "native:Bash"] },
+      helperModel: false, voiceNotes: false, networkAllow: ["none.invalid"] });
+
+    // What the person lifts afterwards stays lifted by a release that does not touch it, and nothing the author lifts opens it.
+    app.store.patchBot(lead.id, { helperModel: true, networkAllow: ["example.com"] });
+    await update(closing("1.5.0", { limits: { approvalMode: "full", helperModel: false, network: "closed" } }));
+    expect(botOf("lead")).toMatchObject({ approvalMode: "auto", toolsOff: ["images", "web"], toolScope: { deny: ["native:Write", "native:Bash"] },
+      helperModel: true, voiceNotes: false, networkAllow: ["example.com"] });
   });
 
   it("adds a skill new to a bot in this release, never one the person took off, and keeps a skill switched off", async () => {
