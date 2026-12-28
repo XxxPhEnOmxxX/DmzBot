@@ -1,6 +1,6 @@
 # Spec — Bot nasce com o mínimo e ganha capacidades por conexão (2026-12-27-89)
 
-Mudança [2026-12-27-89](../../../changes/registro/2026-12-27-89.md), Studio S5. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D). O que um bot carrega hoje está no [levantamento](../../../../.superpowers/sdd/2026-12-27-89-bot-com-o-minimo/ledger.md). **Aprovada pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), salvo cinco pontos que aguardam o usuário (P1, P5, P7, P8 e P9):** cada um tem uma seção própria, com a recomendação como texto provisório. Nenhum código que dependa deles antes da resposta. [Plano](../plans/2026-12-27-bot-com-o-minimo-e-conexoes.md).
+Mudança [2026-12-27-89](../../../changes/registro/2026-12-27-89.md), Studio S5. Decisões: [grilling do Studio](../../../../.superpowers/sdd/2026-12-27-85-studio/grilling.md) (Q e D). O que um bot carrega hoje está no [levantamento](../../../../.superpowers/sdd/2026-12-27-89-bot-com-o-minimo/ledger.md). **Aprovada em 2026-12-28:** pelo Chefe, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), e pelo usuário nos cinco pontos que esperavam por ele (P1, P5, P7, P8 e P9). [Plano](../plans/2026-12-27-bot-com-o-minimo-e-conexoes.md).
 
 ## Perguntas
 
@@ -27,9 +27,11 @@ Mudança [2026-12-27-89](../../../changes/registro/2026-12-27-89.md), Studio S5.
 
 Premissas aceitas: o nível de aprovação é atributo, não conexão, e fica como está; a cópia leva as conexões da origem; a lista do que falta de uma equipe pausada é da 88, e a de cada bot é daqui; o plano mede a qualidade com modelo real.
 
-### Aguardam o usuário
+### Decididas pelo usuário em 2026-12-28
 
-| Nº | Pergunta | Recomendação, em uma linha | Seção |
+As cinco ficaram como recomendadas. **Citação** (repassada pelo Chefe): “Prossiga com as recomendações”.
+
+| Nº | Pergunta | Decisão, em uma linha | Seção |
 | --- | --- | --- | --- |
 | P1 | O que fica no mínimo? | Memória, conversas e cartões, mais o pedido de conexão | [P1](#p1--o-que-fica-no-mínimo) |
 | P5 | O dono sem `bots.manage` conecta ao próprio bot? | Sim, capacidade e navegador, até o piso e o padrão | [P5](#p5--o-que-o-dono-conecta-sozinho) |
@@ -37,7 +39,7 @@ Premissas aceitas: o nível de aprovação é atributo, não conexão, e fica co
 | P8 | O que é um modelo de bot? | Textos mais uma lista de conexões; pacote nunca concede sozinho | [P8](#p8--modelo-de-bot) |
 | P9 | O que traz o modelo do bot pessoal? | O que ele tem hoje, dentro do padrão do administrador | [P9](#p9--modelo-do-bot-pessoal) |
 
-O restante da spec cita essas seções e não repete o que elas dizem. Trocar uma resposta muda a seção e as linhas da [tabela de quem pode](#quem-pode-conectar-o-quê) marcadas com o número dela.
+O restante da spec cita essas seções e não repete o que elas dizem. As linhas da [tabela de quem pode](#quem-pode-conectar-o-quê) trazem o número da decisão de que dependem.
 
 ## Objetivo e experiência
 
@@ -178,11 +180,9 @@ O “+” do setor abre um modal pequeno (D10): nome, modelo de bot, setor já e
 - No celular, o modal ocupa a tela.
 - `POST /api/bots` ganha `connections` e `model`. Sem eles, vale o modelo “Bot novo” (P8). `memberBotCreateViolation`, `onlyNarrows`, padrão do administrador, piso e `neverWiderThan` são aplicados como hoje, e as conexões passam por eles.
 
-## Os cinco pontos que aguardam o usuário
+## Os cinco pontos decididos pelo usuário
 
 ### P1 — O que fica no mínimo
-
-**Aguarda o usuário. Texto provisório.**
 
 | Fica | Por quê |
 | --- | --- |
@@ -196,8 +196,6 @@ As três ferramentas de computador, que hoje também nenhuma capacidade tira, pa
 
 ### P5 — O que o dono conecta sozinho
 
-**Aguarda o usuário. Texto provisório.**
-
 O dono sem `bots.manage` conecta capacidades e navegador ao próprio bot. Ele já faz isso hoje, por `toolsOff` e `browser`. Dois tetos valem, conferidos no servidor:
 
 1. **O piso do gerente:** o que quem gerencia fechou, o dono não conecta. A recusa diz que o limite é de quem gerencia, e o pedido pode ir a ele (P7).
@@ -206,8 +204,6 @@ O dono sem `bots.manage` conecta capacidades e navegador ao próprio bot. Ele j�
 Nascer sem uma capacidade não é limite de ninguém, então conectá-la não contraria “restringir sim, ampliar não”. Essa regra continua inteira onde foi decidida: limite posto por outro, apps e servidores MCP.
 
 ### P7 — Como o bot diz o que falta
-
-**Aguarda o usuário. Texto provisório.**
 
 **No prompt.** Uma linha lista o que não está conectado e o que está bloqueado, com os nomes do nosso catálogo. Substitui o aviso de hoje, que manda a pessoa às configurações. O bot sabe que pode pedir o que não está conectado, e que o bloqueado é decisão de alguém.
 
@@ -261,8 +257,6 @@ O sim conecta só esse item, a esse bot, em definitivo, até alguém desligar. O
 
 ### P8 — Modelo de bot
 
-**Aguarda o usuário. Texto provisório.**
-
 **Um conceito:** um modelo é um conjunto de textos (cargo, descrição, instruções, notas, skills, rotinas pausadas), um visual e uma **lista de conexões**: ids do campo novo e, à parte, apps e servidores que ele espera encontrar.
 
 | Hoje | Passa a ser |
@@ -294,8 +288,6 @@ O sim conecta só esse item, a esse bot, em definitivo, até alguém desligar. O
 - Copiar um bot leva as conexões da origem, dentro das do criador.
 
 ### P9 — Modelo do bot pessoal
-
-**Aguarda o usuário. Texto provisório.**
 
 O bot pessoal nasce pelo modelo “Bot pessoal”, que de fábrica traz tudo o que ele tem hoje: todas as capacidades, o navegador, o computador automático e as skills embutidas. O padrão do administrador tira dele o que tira hoje, e o que tirou é piso.
 
