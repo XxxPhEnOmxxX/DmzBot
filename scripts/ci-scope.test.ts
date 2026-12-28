@@ -258,6 +258,7 @@ describe("CI outputs", () => {
       "scripts/testing/secret-card-descriptions.test.ts",
       "scripts/testing/upstream-ref-ratchet.test.ts",
       "server/host/brief-words.test.ts",
+      "server/host/commitments-host.test.ts",
       "server/email/send-hold.test.ts",
       "server/host/messenger-group-notices.test.ts",
       "server/messengers/group-operations.test.ts",
