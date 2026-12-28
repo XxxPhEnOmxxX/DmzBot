@@ -412,6 +412,20 @@ describe("waiting for the responsible", () => {
     expect(mandates.ask(before)).toMatchObject({ kind: "refuse", reason: "outside-mandate" });
   });
 
+  it("tells a call that had a no or no answer in this run, and spends nothing by telling", () => {
+    const { mandates, turns, pendingId } = waitingSetup();
+    turns.set("tomorrow", { automation: "r1", runId: "run2" });
+    const other = action("delete", { args: { path: "/other" } });
+    mandates.ask(other);
+    expect(mandates.turnedDown(action("delete")), "still waiting").toBeNull();
+    mandates.answer(pendingId, true, MARCOS);
+    mandates.answer(mandates.pendings().find(({ id }) => id !== pendingId)!.id, false, MARCOS);
+    expect(mandates.turnedDown(action("delete")), "allowed").toBeNull();
+    expect(mandates.turnedDown(other)).toContain("/other");
+    expect(mandates.turnedDown({ ...other, generation: "tomorrow" }), "another run").toBeNull();
+    expect(mandates.ask(action("delete"))).toEqual({ kind: "allow" });
+  });
+
   it("asks again in the next run, whether the yes was used or not", () => {
     const { mandates, turns, pendingId } = waitingSetup();
     mandates.answer(pendingId, true, MARCOS);

@@ -397,3 +397,13 @@ Com isso, as 16 linhas da matriz estão cobertas pelo Studio, com a linha 13 vis
 - **`studio-ui.e2e.test.ts`:** app real no motor falso, com mouse e teclas do navegador. Passou em 148 s com a VM cheia; duas tentativas antes caíram no prazo de 60 s da primeira abertura (Vite frio), agora de 300 s. Entrou em `ci.yml`, `ci-scope.mjs` e nos dois arquivos de pesos; o peso (60) é estimado. Nenhum workflow disparado.
 - **Celular no e2e:** é o mesmo navegador estreitado, então o mapa volta ao ponto deixado no computador. A primeira abertura num celular sem histórico não está nele.
 - **Falhas da `main` até o #923, de outras mudanças:** 2 em `ci-scope.test.ts` (`messenger-group-discard.e2e` da 96 e `telegram.test` da 94 fora das listas). Levadas ao Chefe.
+
+### Rodada final no Chrome (2026-12-28, código em `fbd63f7a04`, main até #923)
+
+Chrome 153 contra dois servidores isolados com motor falso, chave da linha única desligada e ligada. Sem erro na página.
+
+- **Nos dois servidores:** roteiro da paridade; ordem e desfazer; repasse no mesmo setor e entre setores, com e sem ligação ativa, setores abertos e fechados; fila ("Waiting in line", "Queued"); criar, atribuir, soltar e arrastar computador; clique na tela; mover e desfazer de coordenador, com a recusa quando outro já coordena; celular (lista, mapa, chat, girar, gaveta, uma seta só) e a volta de Automações à gaveta, pela seta e pelo voltar do aparelho.
+- **Chave:** "In progress" só aparece ligada; desligada, nenhum pedido da web a `/lines` ou `/operators`, e a rota responde 404.
+- **Só no servidor desligado:** menu "Manage links", arrastar bot com prévia e desfazer, caixa do DmzBot.
+- **Linhas cortadas perto da tela:** num setor de 26 bots, com o repasse do segundo ao último, 204 leituras durante arrasto e zoom, 31 com troca do trecho desenhado: maior salto da fase, 0,57 unidade do mapa (cerca de 1 px); a animação nunca recomeça. A linha continua com os dois nós fora da tela. Zoom todo para fora, para dentro e "See everything" devolvem o desenho.
+- **Limites:** o site em que o bot navega (linha 13) segue visto só com resposta trocada, na rodada anterior; o aviso `notice` do desfazer, só em teste de componente. Sem aparelho real nem leitor de tela.
