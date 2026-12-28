@@ -38,6 +38,9 @@ export interface DemandWakesDeps {
   automationOf(demand: Demand): string | undefined;
   /** The conversations its words were written in (demands/lifecycle.ts). */
   wordsFrom(demand: string): string[];
+  /** What one of them had read cannot be told any more. */
+  wordsLost(demand: string): boolean;
+  markUnknown(thread: string): void;
   /** What one conversation read from outside counts as read in the other. */
   inherit(from: string, to: string): void;
   markOutside(thread: string): void;
@@ -83,7 +86,7 @@ export function createDemandWakes(deps: DemandWakesDeps) {
   function originOf(demand: Demand, room: boolean): WorkOrigin {
     const { origin, person } = demand;
     // Security: what the resource bot brings back is in the words of its person, who may have written them there.
-    const far = deps.wordsFrom(demand.id).some((thread) => deps.fromMessenger(thread)) || deps.handedByMessenger(demand), marked = far ? { messenger: true as const } : {};
+    const far = deps.wordsLost(demand.id) || deps.wordsFrom(demand.id).some((thread) => deps.fromMessenger(thread)) || deps.handedByMessenger(demand), marked = far ? { messenger: true as const } : {};
     if (origin.kind === "routine") return { ...(origin.ref ? { kind: "outside" as const, routine: origin.ref } : OUTSIDE), ...marked };
     if (origin.kind === "outside") return { ...(origin.source === "webhook" ? OUTSIDE_EVENT : OUTSIDE), ...marked };
     const request = quoteInNote(origin.quote || demand.title, 400);
@@ -105,6 +108,7 @@ export function createDemandWakes(deps: DemandWakesDeps) {
     async start(bot: string, at: WakePlace, prompt: string, demands: readonly Demand[]): Promise<void> {
       const origin = originOf(demands[0]!, at.room !== undefined);
       for (const from of new Set(demands.flatMap(({ id }) => deps.wordsFrom(id)))) if (from !== at.thread) deps.inherit(from, at.thread);
+      if (demands.some(({ id }) => deps.wordsLost(id))) deps.markUnknown(at.thread);
       if (eventOrigin(origin)) deps.markOutside(at.thread);
       let begun = false, tell = (): void => {};
       const began = new Promise<void>((resolve) => { tell = () => { begun = true; resolve(); }; });
