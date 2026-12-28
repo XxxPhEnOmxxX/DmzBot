@@ -657,7 +657,7 @@ if (START_REFUSAL) { console.error(`DmzBot startup failed: ${START_REFUSAL}`); p
 const THREAD_STARTERS_REFUSAL = threadStarters.refusal();
 if (THREAD_STARTERS_REFUSAL) { console.error(`DmzBot startup failed: ${THREAD_STARTERS_REFUSAL}`); process.exit(1); }
 // Server mode's identity answers for sessions in place of the local registry (server/identity/service.ts).
-const identity = createServerIdentity({ dataDir: DATA_DIR, env: process.env, environmentId: ENVIRONMENT_ID, notify: (reason) => { broadcast({ kind: "identity", type: "identity", reason }); if (reason === "people") { studioChanged(); broadcast({ kind: "config", ...configStatus() }); } } });
+const identity = createServerIdentity({ dataDir: DATA_DIR, env: process.env, environmentId: ENVIRONMENT_ID, notify: (reason) => { broadcast({ kind: "identity", type: "identity", reason }); if (reason === "people") { studioChanged(); broadcast({ kind: "config", ...configStatus() }); } }, auditShown: (auth) => privateRecords.auditEvent(auth) });
 const backupAlert = createBackupAlert({ dir: process.env[BACKUP_STATUS_DIR_ENV] || BACKUP_STATUS_DIR, dataDir: DATA_DIR, managers: () => identity.people.managersOfBots(), notify: (forPerson) => broadcast({ kind: "notify", notification: logNotification({ ...buildBackupNotification(personLanguages.forPlace()), forPerson }) }) });
 identity.takeOverSessions(sessions);
 const FALLBACK_PUBLIC_URL = process.env.DMZ_PUBLIC_URL?.trim().replace(/\/+$/, "") || null;

@@ -20,12 +20,12 @@ function fixture({ kind = "direct", permissions = ["reply-direct"] as MessengerP
   ends.push(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
   store.db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at, last_at) VALUES ('k', 'c', ?, x'00', 1, 1)").run(REF);
   store.db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed, owner, last_at) VALUES ('v', 'c', ?, ?, ?, x'00', 'orders', 1)").run(REF, kind, kind === "direct" ? "k" : null);
-  const now = { on: true, linked: true, person: "lia" as string | null, link: { id: "l", channel: "c", to: { bot: "orders" }, permissions, strangers: true, mandate: null, mandateBy: null, default: true } as MessengerLink };
+  const now = { changed: 0, on: true, linked: true, person: "lia" as string | null, link: { id: "l", channel: "c", to: { bot: "orders" }, permissions, strangers: true, mandate: null, mandateBy: null, default: true } as MessengerLink };
   const gate = createGate({
-    store, service: () => ({ space: "one", can }), personOf: (space, ref) => space === "one" && ref === REF ? now.person : null,
+    store, service: () => ({ space: "one", can }), accountBefore: (_channel, at) => at <= now.changed, personOf: (_channel, space, ref) => space === "one" && ref === REF ? now.person : null,
     messengers: { channel: () => ({ id: "c", on: now.on } as MessengerChannel), linkFor: (_channel, bot) => now.linked && bot === "orders" ? now.link : null },
   });
-  const may = (purpose: Purpose, more: { bot?: string; person?: string; answering?: number | null } = { bot: "orders", person: "lia" }) => {
+  const may = (purpose: Purpose, more: { bot?: string; person?: string; answering?: number | null; written?: number } = { bot: "orders", person: "lia" }) => {
     const leave = gate.mayLeave({ conversation: "v", purpose, ...more });
     return leave.ok ? "yes" : leave.why;
   };
@@ -147,4 +147,12 @@ describe("what may leave", () => {
     box.set("pending = 1");
     expect(box.may("reply", { bot: "orders" })).toBe("no-permission");
   });
+});
+
+it("nothing written for the account the channel had before leaves by the one it has now, nor goes again", () => {
+  const { now, may, store, mayResend } = fixture();
+  store.db.exec("INSERT INTO outbox (id, conversation, purpose, state, created_at, due_at) VALUES ('old', 'v', 'reply', 'sent', 5, 5), ('new', 'v', 'reply', 'sent', 6, 6)");
+  now.changed = 5;
+  expect([may("reply", { bot: "orders", person: "lia", written: 5 }), may("notice", { written: 5 }), may("reply", { bot: "orders", person: "lia", written: 6 })]).toEqual(["other-account", "other-account", "yes"]);
+  expect([mayResend("c", "old-0"), mayResend("c", "new-0")]).toEqual([false, true]);
 });
