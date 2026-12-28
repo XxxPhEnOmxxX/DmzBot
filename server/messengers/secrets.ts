@@ -53,6 +53,11 @@ export function createVault({ db, transaction, seal, open, refOf }: MessengerDb,
     for (const table of ["secrets", "sessions", "cursors", "refusals", "addresses"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(channel);
   };
 
+  const gone = (channel: string): void => {
+    wipe(channel);
+    for (const table of ["accounts", "reconfirmed"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(channel);
+  };
+
   const partRef = (channel: string, name: string) => refOf(`session/${channel}`, name), kindRef = (channel: string, kind: string) => refOf(`session-kind/${channel}`, kind);
   const kindOf = (name: string): string => {
     const end = name.indexOf("/");
@@ -123,7 +128,8 @@ export function createVault({ db, transaction, seal, open, refOf }: MessengerDb,
         db.prepare("INSERT INTO addresses (channel, sealed) VALUES (?, ?) ON CONFLICT (channel) DO UPDATE SET sealed = excluded.sealed").run(channel, seal("address", channel, value));
       },
     }),
-    /** A new credential may be of another account, where the old session and point mean nothing. */
+    /** A new credential may be of another account, where the old session and point mean nothing. Which account it was stays,
+     * for the change to be seen (accounts.ts). */
     replace(channel: string, values: Readonly<Record<string, string>>): void {
       transaction(() => {
         wipe(channel);
@@ -139,12 +145,12 @@ export function createVault({ db, transaction, seal, open, refOf }: MessengerDb,
         for (const table of ["sessions", "cursors", "addresses"]) db.prepare(`DELETE FROM ${table} WHERE channel = ?`).run(channel);
       });
     },
-    forget: (channel: string): void => transaction(() => wipe(channel)),
+    forget: (channel: string): void => transaction(() => gone(channel)),
     /** A channel removed while the server was going down leaves nothing here. */
     keepOnly(channels: readonly string[]): void {
       transaction(() => {
-        for (const { channel } of db.prepare("SELECT channel FROM secrets UNION SELECT channel FROM sessions UNION SELECT channel FROM cursors UNION SELECT channel FROM refusals UNION SELECT channel FROM addresses").all()) {
-          if (!channels.includes(String(channel))) wipe(String(channel));
+        for (const { channel } of db.prepare("SELECT channel FROM secrets UNION SELECT channel FROM sessions UNION SELECT channel FROM cursors UNION SELECT channel FROM refusals UNION SELECT channel FROM addresses UNION SELECT channel FROM accounts UNION SELECT channel FROM reconfirmed").all()) {
+          if (!channels.includes(String(channel))) gone(String(channel));
         }
       });
     },

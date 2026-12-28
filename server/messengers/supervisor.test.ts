@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createAccounts } from "./accounts.ts";
 import { openMessengers } from "./db.ts";
 import type { ConnectionState, DriverContext, Incoming, MessengerConnection, MessengerDriver, SetupField } from "./driver.ts";
 import { createSimulated } from "./drivers/simulated.ts";
@@ -41,7 +42,7 @@ function fixture({ setup = [], ...more }: { setup?: SetupField[]; open?: (contex
       } catch (error) { left(); throw error; }
     },
   };
-  const got: { channel: string; message: Incoming; missed: boolean }[] = [], states: string[] = [], told: string[] = [], over: string[] = [];
+  const got: { channel: string; message: Incoming; missed: boolean }[] = [], states: string[] = [], told: string[] = [], over: string[] = [], moved: string[] = [];
   const io = { mayResend: (_channel: string, _id: string): boolean => true, receive: async (channel: string, message: Incoming, { missed }: { missed: boolean }) => { got.push({ channel, message, missed }); } };
   const make = (): Supervisor => {
     const made = createSupervisor({
@@ -50,6 +51,7 @@ function fixture({ setup = [], ...more }: { setup?: SetupField[]; open?: (contex
       receive: (channel, message, how) => io.receive(channel, message, how), mayResend: (channel, id) => io.mayResend(channel, id),
       changed: (channel, state) => { states.push(`${channel} ${state.is}`); },
       out: (channel, why) => { told.push(`${channel} ${why}`); }, over: (channel) => { over.push(channel); },
+      accountChanged: (channel, by) => { moved.push(`${channel} ${by}`); },
     });
     ends.push(() => made.stop());
     return made;
@@ -57,7 +59,7 @@ function fixture({ setup = [], ...more }: { setup?: SetupField[]; open?: (contex
   ends.push(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
   const say = (text: string, conversation = "c1", channel = "one") => service.service(channel).write({ is: "message", text, conversation: { id: conversation, kind: "direct" }, from: { id: `of-${conversation}` } });
   const texts = (channel = "one") => got.filter((one) => one.channel === channel).map(({ message }) => (message.is === "message" ? message.text : message.is));
-  return { store, channels, service, opens, contexts, got, states, told, over, io, make, say, texts, most: () => most, live: (channel: string) => live.get(channel) ?? 0 };
+  return { store, channels, service, opens, contexts, got, states, told, over, moved, io, make, say, texts, most: () => most, live: (channel: string) => live.get(channel) ?? 0 };
 }
 const refusal = (work: () => unknown) => { try { work(); } catch (error) { if (error instanceof ConnectError || error instanceof FieldError) return error.code; throw error; } return "done"; };
 
@@ -80,8 +82,8 @@ describe("the connections of the channels", () => {
   it("are one for each channel, even when two people ask at once, or while it opens", async () => {
     const held = gate(), f = fixture({ open: async (_context, usual) => { await held.promise; return usual(); } }), supervisor = f.make();
     supervisor.start();
-    void supervisor.connect("one", {});
-    void supervisor.connect("one", {});
+    void supervisor.connect("one", {}, "admin");
+    void supervisor.connect("one", {}, "admin");
     await pass();
     held.open();
     await pass(5 * SECOND);
@@ -94,9 +96,9 @@ describe("the connections of the channels", () => {
     const f = fixture(), supervisor = f.make();
     f.channels.get("two")!.on = false;
     f.channels.set("three", { id: "three", kind: "pigeon", settings: {}, on: true });
-    expect(refusal(() => supervisor.connect("two", {}))).toBe("off");
-    expect(refusal(() => supervisor.connect("nobody", {}))).toBe("missing");
-    expect(refusal(() => supervisor.connect("three", {}))).toBe("kind");
+    expect(refusal(() => supervisor.connect("two", {}, "admin"))).toBe("off");
+    expect(refusal(() => supervisor.connect("nobody", {}, "admin"))).toBe("missing");
+    expect(refusal(() => supervisor.connect("three", {}, "admin"))).toBe("kind");
     supervisor.start();
     await pass();
     expect(supervisor.stateOf("three")).toEqual({ is: "down" });
@@ -261,7 +263,7 @@ describe("a service that refuses the account", () => {
     await pass();
     service.accept();
     f.over.length = 0;
-    await supervisor.connect("one", {});
+    await supervisor.connect("one", {}, "admin");
     await pass();
     expect(supervisor.stateOf("one")).toEqual({ is: "on" });
     expect(f.over).toEqual(["one"]);
@@ -274,7 +276,7 @@ describe("a service that refuses the account", () => {
 
   it("takes the session it ended, and keeps what was typed", async () => {
     const f = fixture({ setup: [{ name: "token", secret: true }] }), supervisor = f.make();
-    await supervisor.connect("one", { token: "t" });
+    await supervisor.connect("one", { token: "t" }, "admin");
     await pass();
     f.contexts[0]!.secrets.write("session", Buffer.from("s"));
     f.service.service("one").refuse("signed-out");
@@ -289,7 +291,7 @@ describe("an account nobody paired in time", () => {
   it("waits for someone to ask again, through a restart, with no notice and nothing left of the attempt", async () => {
     const f = fixture({ setup: [{ name: "phone", secret: true, optional: true }] }), supervisor = f.make(), service = f.service.service("one");
     service.askToPair(step());
-    await supervisor.connect("one", { phone: "p" });
+    await supervisor.connect("one", { phone: "p" }, "admin");
     await pass();
     f.contexts[0]!.session.commit({ write: [{ name: "creds/me", value: Buffer.from("half") }] });
     service.refuse("unpaired");
@@ -306,7 +308,7 @@ describe("an account nobody paired in time", () => {
     expect(again.stateOf("one")).toEqual({ is: "refused", why: "unpaired" });
     expect([f.opens.length, f.told]).toEqual([1, []]);
     service.accept();
-    await again.connect("one", {});
+    await again.connect("one", {}, "admin");
     await pass();
     expect(again.stateOf("one")).toEqual({ is: "on" });
   });
@@ -314,7 +316,7 @@ describe("an account nobody paired in time", () => {
   it("is not out while someone pairs it, and is told ten minutes after it was on and fell", async () => {
     const f = fixture(), supervisor = f.make(), service = f.service.service("one");
     service.askToPair(step());
-    await supervisor.connect("one", {});
+    await supervisor.connect("one", {}, "admin");
     await pass(11 * MINUTE);
     expect(supervisor.stateOf("one")).toEqual({ is: "pairing" });
     expect(f.told).toEqual([]);
@@ -333,7 +335,7 @@ describe("an account nobody paired in time", () => {
     let context!: DriverContext;
     const f = fixture({ open: async (given) => { context = given; return new Promise<never>((_, fail) => { given.signal.addEventListener("abort", () => fail(new Error("stopped"))); }); } }), supervisor = f.make();
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    await supervisor.connect("one", {});
+    await supervisor.connect("one", {}, "admin");
     await pass(5 * MINUTE);
     context.state({ is: "pairing" });
     await pass(20 * MINUTE);
@@ -391,10 +393,10 @@ describe("an account the service limited", () => {
 describe("the session kept for a connection", () => {
   it("is out of its reach once it is closed", async () => {
     const f = fixture(), supervisor = f.make();
-    await supervisor.connect("one", {});
+    await supervisor.connect("one", {}, "admin");
     await pass();
     f.contexts[0]!.session.commit({ write: [{ name: "key/1", value: Buffer.from("new") }] });
-    await supervisor.connect("one", {});
+    await supervisor.connect("one", {}, "admin");
     await pass();
     const old = f.contexts[0]!.session, current = f.contexts[1]!.session;
     expect(() => old.commit({ write: [{ name: "key/1", value: Buffer.from("old") }] })).toThrow(/closed/);
@@ -406,7 +408,7 @@ describe("the session kept for a connection", () => {
   it("asks whether a message goes again of its own channel, and no is the answer once it is closed or that cannot be told", async () => {
     const f = fixture(), supervisor = f.make(), asked: string[] = [];
     f.io.mayResend = (channel, id) => { asked.push(`${channel} ${id}`); return id === "a-0"; };
-    await supervisor.connect("one", {});
+    await supervisor.connect("one", {}, "admin");
     await pass();
     const { mayResend } = f.contexts[0]!;
     expect(["a-0", "b-0"].map(mayResend)).toEqual([true, false]);
@@ -416,7 +418,7 @@ describe("the session kept for a connection", () => {
     expect(mayResend("a-0")).toBe(false);
     expect(warned.mock.calls.flat().join()).not.toContain("a-0");
     f.io.mayResend = () => true;
-    await supervisor.connect("one", {});
+    await supervisor.connect("one", {}, "admin");
     await pass();
     expect(mayResend("a-0")).toBe(false);
     expect(f.contexts[1]!.mayResend("a-0")).toBe(true);
@@ -441,12 +443,12 @@ describe("the credential", () => {
 
   it("goes to the connection, and a new one takes the place of the old with all that came from it", async () => {
     const f = fixture({ setup }), supervisor = f.make();
-    await supervisor.connect("one", { token: "old", account: "12" });
+    await supervisor.connect("one", { token: "old", account: "12" }, "admin");
     await pass();
     expect(token(f.contexts[0]!)).toBe("old");
     f.contexts[0]!.secrets.write("session", Buffer.from("s"));
     f.contexts[0]!.cursor.write("7");
-    await supervisor.connect("one", { token: "new" });
+    await supervisor.connect("one", { token: "new" }, "admin");
     await pass();
     expect(token(f.contexts[1]!)).toBe("new");
     expect([f.contexts[1]!.secrets.read("session"), f.contexts[1]!.cursor.read()]).toEqual([null, null]);
@@ -455,11 +457,11 @@ describe("the credential", () => {
 
   it("is asked for when there is none, and the one there stays when what was typed is refused", async () => {
     const f = fixture({ setup }), supervisor = f.make();
-    expect(refusal(() => supervisor.connect("one", {}))).toBe("missing");
-    await supervisor.connect("one", { token: "t" });
+    expect(refusal(() => supervisor.connect("one", {}, "admin"))).toBe("missing");
+    await supervisor.connect("one", { token: "t" }, "admin");
     await pass();
-    expect(refusal(() => supervisor.connect("one", { token: "u", colour: "red" }))).toBe("unknown");
-    await supervisor.connect("one", {});
+    expect(refusal(() => supervisor.connect("one", { token: "u", colour: "red" }, "admin"))).toBe("unknown");
+    await supervisor.connect("one", {}, "admin");
     await pass();
     expect(token(f.contexts.at(-1)!)).toBe("t");
   });
@@ -467,7 +469,7 @@ describe("the credential", () => {
   it("comes with the address the connection learnt: kept through a restart, never in the clear, and gone with the credential", async () => {
     const f = fixture({ setup: [{ name: "token", secret: true }] }), supervisor = f.make();
     supervisor.start();
-    await supervisor.connect("one", { token: "t" });
+    await supervisor.connect("one", { token: "t" }, "admin");
     await pass();
     expect(supervisor.addressOf("one")).toBeNull();
     f.contexts.at(-1)!.address("https://chat.test/acme_bot");
@@ -480,7 +482,7 @@ describe("the credential", () => {
     expect(again.addressOf("one")).toBe("https://chat.test/acme_bot");
     const old = f.contexts.findLast(({ channel }) => channel.id === "one")!;
     expect(old.channel.address).toBe("https://chat.test/acme_bot");
-    await again.connect("one", { token: "another" });
+    await again.connect("one", { token: "another" }, "admin");
     await pass();
     expect(again.addressOf("one")).toBeNull();
     expect(() => old.address("https://chat.test/acme_bot")).toThrow(/closed/);
@@ -489,9 +491,9 @@ describe("the credential", () => {
 
   it("is out of reach of a connection already closed", async () => {
     const f = fixture({ setup }), supervisor = f.make();
-    await supervisor.connect("one", { token: "old" });
+    await supervisor.connect("one", { token: "old" }, "admin");
     await pass();
-    await supervisor.connect("one", { token: "new" });
+    await supervisor.connect("one", { token: "new" }, "admin");
     await pass();
     const old = f.contexts[0]!;
     expect(() => old.secrets.write("token", Buffer.from("old"))).toThrow();
@@ -506,8 +508,8 @@ describe("the credential", () => {
 
   it("goes with the channel: when it is removed, or if it was while the server was down", async () => {
     const f = fixture({ setup }), supervisor = f.make();
-    await supervisor.connect("one", { token: "a" });
-    await supervisor.connect("two", { token: "b" });
+    await supervisor.connect("one", { token: "a" }, "admin");
+    await supervisor.connect("two", { token: "b" }, "admin");
     await pass();
     const kept = () => f.store.db.prepare("SELECT channel FROM secrets").all().map(({ channel }) => channel);
     f.channels.get("two")!.on = false;
@@ -530,7 +532,7 @@ describe("pairing", () => {
     const said = (["log", "warn", "error", "info"] as const).map((how) => vi.spyOn(console, how).mockImplementation(() => {}));
     const f = fixture(), supervisor = f.make(), service = f.service.service("one");
     service.askToPair(step(Date.now() + MINUTE));
-    await supervisor.connect("one", {});
+    await supervisor.connect("one", {}, "admin");
     await pass();
     expect(supervisor.stateOf("one")).toEqual({ is: "pairing" });
     expect(supervisor.pairingOf("one", "admin")).toEqual(step(Date.now() + MINUTE));
@@ -548,7 +550,7 @@ describe("pairing", () => {
   it("goes when the channel is disconnected in the middle of it", async () => {
     const f = fixture(), supervisor = f.make();
     f.service.service("one").askToPair(step(Date.now() + MINUTE));
-    await supervisor.connect("one", {});
+    await supervisor.connect("one", {}, "admin");
     await pass();
     await supervisor.disconnect("one");
     expect(supervisor.pairingOf("one", "admin")).toBeNull();
@@ -603,7 +605,7 @@ describe("stopping", () => {
     await supervisor.stop();
     const before = f.opens.length;
     expect(vi.getTimerCount()).toBe(0);
-    expect(refusal(() => supervisor.connect("one", {}))).toBe("stopping");
+    expect(refusal(() => supervisor.connect("one", {}, "admin"))).toBe("stopping");
     await pass(30 * MINUTE);
     expect(f.opens).toHaveLength(before);
     expect(f.told).toEqual([]);
@@ -628,4 +630,88 @@ it("goes on when whoever hears of a state fails", async () => {
   supervisor.start();
   await pass();
   expect(supervisor.stateOf("one")).toEqual({ is: "on" } satisfies ConnectionState);
+});
+
+describe("the account of a channel", () => {
+  const WHO = "r".repeat(43);
+  /** On with one account, and then turned off by the phone. */
+  async function signedOut() {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const f = fixture(), supervisor = f.make(), service = f.service.service("one"), accounts = createAccounts(f.store);
+    service.be("number-one");
+    supervisor.start();
+    await pass(SECOND);
+    f.contexts.find(({ channel }) => channel.id === "one")!.account("number-one").write(Buffer.from("four today"));
+    service.refuse("signed-out");
+    await pass(SECOND);
+    service.accept();
+    return { ...f, supervisor, service, accounts };
+  }
+
+  it("stays the same when it is paired again, with its notebook", async () => {
+    const { supervisor, moved, accounts, contexts } = await signedOut();
+    await supervisor.connect("one", {}, "admin");
+    await pass();
+    expect([supervisor.stateOf("one"), moved, accounts.waits("one", WHO, 1)]).toEqual([{ is: "on" }, [], false]);
+    expect(contexts.at(-1)!.account("number-one").read()!.toString()).toBe("four today");
+  });
+
+  it("is another when who may connect it pairs another, and who did it is told", async () => {
+    const { supervisor, service, moved, accounts, contexts } = await signedOut();
+    service.be("number-two");
+    await supervisor.connect("one", {}, "admin");
+    await pass();
+    expect([supervisor.stateOf("one"), moved, accounts.waits("one", WHO, 1), accounts.waits("two", WHO, 1)]).toEqual([{ is: "on" }, ["one admin"], true, false]);
+    expect(contexts.at(-1)!.account("number-two").read()).toBeNull();
+  });
+
+  it("is refused when it is another and nobody asked, and the session of it goes", async () => {
+    const { supervisor, service, moved, accounts, told, contexts, store } = await signedOut();
+    await supervisor.connect("one", {}, "admin");
+    await pass(SECOND);
+    contexts.at(-1)!.session.commit({ write: [{ name: "key/1", value: Buffer.from("k") }] });
+    service.be("number-two");
+    service.fall();
+    await pass(5 * SECOND);
+    expect([supervisor.stateOf("one"), told.at(-1), moved, accounts.waits("one", WHO, 1)]).toEqual([{ is: "refused", why: "signed-out" }, "one signed-out", [], false]);
+    expect(store.db.prepare("SELECT count(*) AS n FROM sessions").get()!.n).toBe(0);
+    await supervisor.connect("one", {}, "admin");
+    await pass();
+    expect([supervisor.stateOf("one"), moved]).toEqual([{ is: "on" }, ["one admin"]]);
+  });
+
+  it("is refused when who asked may not connect the channel any more", async () => {
+    const { supervisor, service, moved } = await signedOut();
+    service.be("number-two");
+    await supervisor.connect("one", {}, "lia");
+    await pass();
+    expect([supervisor.stateOf("one"), moved]).toEqual([{ is: "refused", why: "signed-out" }, []]);
+  });
+
+  it("does not change by a connection that is over", async () => {
+    const { supervisor, contexts, accounts, channels, moved } = await signedOut();
+    await supervisor.connect("one", {}, "admin");
+    await pass();
+    const context = contexts.at(-1)!, notebook = context.account("number-one");
+    channels.get("one")!.on = false;
+    await supervisor.disconnect("one");
+    expect(() => context.account("number-two")).toThrow();
+    expect(() => notebook.write(Buffer.from("x"))).toThrow();
+    expect([moved, accounts.waits("one", WHO, 1)]).toEqual([[], false]);
+  });
+
+  it("is refused once, however often the connection says it while it closes", async () => {
+    const held = gate(), f = fixture({ open: async (_context, usual) => { const one = await usual(); return { ...one, close: async () => { await held.promise; await one.close(); } }; } });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const supervisor = f.make();
+    f.service.service("one").be("number-one");
+    supervisor.start();
+    await pass(SECOND);
+    const { account } = f.contexts.find(({ channel }) => channel.id === "one")!;
+    for (let time = 0; time < 2; time += 1) expect(() => account("number-two")).toThrow();
+    await pass();
+    held.open();
+    await pass(SECOND);
+    expect([supervisor.stateOf("one"), f.told, f.moved]).toEqual([{ is: "refused", why: "signed-out" }, ["one signed-out"], []]);
+  });
 });
