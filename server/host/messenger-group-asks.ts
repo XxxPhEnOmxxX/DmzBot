@@ -23,10 +23,12 @@ export interface GroupAsksDeps {
   /** Where this person talks with the bot alone; null when there is nowhere. */
   direct(person: string, botId: string): string | null;
   language(person: string): string | undefined;
-  posted?(threadId: string, title: string): void;
+  /** In which group it was asked, in the words of this person's language. */
+  whereOf?(group: string, person: string): string;
+  posted?(person: string, group: string): void;
 }
 
-export function createGroupAsks({ store, personOf, direct, language, posted }: GroupAsksDeps) {
+export function createGroupAsks({ store, personOf, direct, language, whereOf, posted }: GroupAsksDeps) {
   const open = new Map<string, { person: string; bot: string; group: string; threadId: string; web: boolean; end(result: Result): void }>();
   const lineOf = (threadId: string, request: string) => store.messagesFor(threadId).find(({ card }) => card?.requestId === request && card.groupRequest);
   function patch(threadId: string, request: string, change: Partial<OptionCardData>): void {
@@ -51,7 +53,7 @@ export function createGroupAsks({ store, personOf, direct, language, posted }: G
   return {
     resolve,
     async ask({ botId, threadId: group }: GroupTurn, { person, label, tool, cls, args }: GroupAsk): Promise<boolean> {
-      const threadId = direct(person, botId), subtitle = redactSecretsInText(`${label}: ${tool}\n${JSON.stringify(args, null, 2)}`);
+      const threadId = direct(person, botId), subtitle = redactSecretsInText(`${whereOf ? `${whereOf(group, person)}\n` : ""}${label}: ${tool}\n${JSON.stringify(args, null, 2)}`);
       // Nobody says yes to what they were not shown.
       if (threadId === null || subtitle.length > SHOWN_MAX) return false;
       const request = randomUUID(), web = cls === "delete" || cls === "grant-access", groupRequest = { tool, ...(web ? { web: true as const } : {}) };
@@ -68,7 +70,7 @@ export function createGroupAsks({ store, personOf, direct, language, posted }: G
         }
         open.set(request, { person, bot: botId, group, threadId, web, end });
         store.appendMessage(threadId, { role: "bot", kind: "options", card: { title, subtitle, options: ["Allow", "Deny"], requestType: "permission", requestId: request, tool, groupRequest } });
-        posted?.(threadId, title);
+        posted?.(person, group);
       });
     },
 

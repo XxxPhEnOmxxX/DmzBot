@@ -192,6 +192,14 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
     /** Who it speaks for on the channel. Read at every message: a disabled person is nobody at once. */
     speaks: (channelId: string, space: string, ref: string): string | null => (waitsAgain(channelId, space, ref) === null ? personOf(space, ref) : null),
 
+    /** The references of whoever speaks for this person on the channel now; none when they are linked to nobody there. */
+    speakingFor(channelId: string, personId: string): string[] {
+      const channel = messengers.channel(channelId);
+      if (!channel || !active(personId)) return [];
+      const { space } = service(channel);
+      return db.prepare("SELECT ref FROM messenger_people WHERE person_id = ? AND space = ?").all(personId, space).map(({ ref }) => String(ref)).filter((ref) => waitsAgain(channelId, space, ref) === null);
+    },
+
     /** They wrote to a channel that is of another account since they were linked: their person is asked on the web, once
      * until the answer or the end of the day. Null when there is nothing to ask. */
     askAgain(channelId: string, sender: Sender): "asked" | "waits" | null {

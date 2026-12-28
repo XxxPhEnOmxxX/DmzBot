@@ -5,7 +5,7 @@ import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
 import type { GroupFacts, MessengerGroups } from "../identity/messenger-groups.ts";
 import { messengerSendId } from "../messenger-lines.ts";
 import type { MessengerDb } from "../messengers/db.ts";
-import type { Reach } from "../messengers/group-calls.ts";
+import type { GroupCallers } from "../messengers/group-callers.ts";
 import type { CalledInGroup, GroupHooks, ReceivedInGroup } from "../messengers/group-rounds.ts";
 import type { Taken, TakenFile, WithFiles } from "../messengers/media.ts";
 import { serverLine, type LineLanguage } from "../server-lines.ts";
@@ -16,6 +16,7 @@ import { fileWords, imageRoom, quoted as asQuote, untagged, type ImageRoom } fro
 
 export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines" | "busy">, RefusalsDeps, Pick<GroupHooks, "nameOf" | "uses">, Pick<GroupFacts, "confines" | "connects"> {
   store: Pick<MessengerDb, "db" | "open" | "refOf">;
+  callers: Pick<GroupCallers, "keep">;
   /** The conversations of the bots. */
   talks: MessengerGroupDeps["store"];
   groups: MessengerGroups;
@@ -31,8 +32,6 @@ export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines"
   /** Rejects for the message to come again. */
   files(item: WithFiles): Promise<Taken>;
 }
-
-const REMEMBERED = 5_000;
 
 export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
   const { store: { db, open, refOf }, talks, groups, channel } = deps;
@@ -60,12 +59,6 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
   const refusals = createRefusals(deps);
   /** What is being handed over now, by the conversation of the bot. */
   const handing = new Map<string, { conversation: string; bot: string }>();
-  /** Whose each call was, by the key of the first message of its turn. After a restart it is not known, and whatever needs it is refused. */
-  const reaches = new Map<string, Reach>();
-  function remember(key: string, reach: Reach): void {
-    reaches.set(key, reach);
-    if (reaches.size > REMEMBERED) reaches.delete(reaches.keys().next().value!);
-  }
 
   function saidOf(threadId: string, { key, at, member, name, linked, text, quoted, media, forwarded }: CalledInGroup, taken: Taken, images: ImageRoom): SaidInGroup {
     const language = deps.threadLanguage(threadId), files = taken.get(key) ?? [], own = media?.length ?? 0;
@@ -87,7 +80,7 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     if (some && !(standing?.is === "active" && standing.bots.includes(bot) && ("outsider" in reach || deps.uses(from, reach.person, bot)))) throw new Error("This message is no longer this bot's to answer.");
     const images = imageRoom(), text = talk.framed(threadId, from, messages.map((message) => saidOf(threadId, message, taken, images)));
     deps.readOutside(threadId);
-    remember(first.key, reach);
+    deps.callers.keep(first.key, { conversation, reach, quotes: messages.at(-1)!.id });
     const asker = "person" in reach ? reach.person : groups.responsibleOf(conversation), email = asker === null ? null : deps.emailOf(asker), label = channel(from)?.name;
     handing.set(threadId, { conversation, bot });
     try {
@@ -109,10 +102,9 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
   return {
     hooks,
     of: talk.of,
+    groupOf: talk.groupOf,
     openThread: talk.openThread,
     nameOf,
-    /** Whose call this was; null when it is not known. */
-    reachOf: (key: string): Reach | null => reaches.get(key) ?? null,
     /** Work in this conversation found every place taken. */
     workWaits(threadId: string): void {
       const from = handing.get(threadId);

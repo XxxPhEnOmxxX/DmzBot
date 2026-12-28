@@ -12,6 +12,8 @@ import type { createWho } from "./who.ts";
 
 export interface CalledInGroup {
   key: string;
+  /** The service's own, for the answer to quote. */
+  id: string;
   at: number;
   /** Their number in the group, and what they are shown as. */
   member: number;
@@ -78,7 +80,7 @@ export function createGroupRounds({ store: { db, transaction, refOf }, blocks, w
     return {
       key, bot, person, entry,
       said: {
-        key, at: news.at, member: label, name, linked: person !== null, text, forwarded: news.forwarded, ...(media?.length ? { media } : {}),
+        key, id: news.id, at: news.at, member: label, name, linked: person !== null, text, forwarded: news.forwarded, ...(media?.length ? { media } : {}),
         ...(quoted && (saidBefore || quoted.media?.length) && !(quoted.from && blocked(channel, quoted.from))
           ? { quoted: { name: shownName(quoted.from?.name ?? "") || null, ...(saidBefore ? { text: saidBefore } : {}), ...(quoted.media?.length ? { media: quoted.media } : {}) } } : {}),
       },

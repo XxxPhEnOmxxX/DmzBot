@@ -16,15 +16,16 @@ import { openWorkLines, type WorkLines } from "../work-lines/lines.ts";
 import { createMessengerGroupHost } from "./messenger-group-host.ts";
 
 let dir: string, lines: WorkLines, channels: MessengerDb, facts: GroupFacts, standing: Standing | null, sent: DirectSendInput[], failing: unknown[], busy: Set<string>, queue: Set<string>, said: Record<string, Message[]>;
+let kept: unknown[][];
 let files: Record<string, TakenFile[]>, whileFetching: () => void, users: Set<string>, outside: string[], told: string[], inbox: { to: string; title: string; text: string }[], host: ReturnType<typeof createMessengerGroupHost>;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-group-host-")); lines = openWorkLines(dir); channels = openMessengers(dir);
   channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES ('sales', 'office', ?, 'group', ?, 1), ('lia', 'office', ?, 'direct', x'00', 1)").run(channels.refOf("c", "sales"), channels.seal("conversation", "sales", JSON.stringify({ id: "-100", name: "Vendas" })), channels.refOf("c", "lia"));
-  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; failing = []; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = [];
+  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; failing = []; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = [];
   const tasks: (TaskRecord & { bot: string })[] = [];
   host = createMessengerGroupHost({
-    store: channels, channel: (id) => (id === "office" ? { id, name: "Office" } : null), nameOf: (bot) => ({ orders: "Orders" })[bot] ?? null,
+    store: channels, callers: { keep: (...one) => { kept.push(one); } }, channel: (id) => (id === "office" ? { id, name: "Office" } : null), nameOf: (bot) => ({ orders: "Orders" })[bot] ?? null,
     groups: { judgeWith(given: GroupFacts) { facts = given; }, standing: () => standing, group: () => ({ state: standing?.is }), toTellOfGroup: () => ["resp"], responsibleOf: () => "resp" } as never as MessengerGroups,
     confines: (bot) => bot === "orders", connects: (bot, connection) => bot === "orders" && connection === "crm", uses: (_channel, person) => users.has(person), emailOf: (person) => `${person}@acme.test`,
     lines: { registry: () => lines, refusal: () => new Error("unreadable") } as never, language: () => "en", threadLanguage: () => "en",
@@ -53,7 +54,7 @@ beforeEach(() => {
 });
 afterEach(() => { host.close(); lines.close(); channels.close(); rmSync(dir, { recursive: true, force: true }); });
 
-const say = (key: string, text: string, more: Partial<CalledInGroup> = {}): CalledInGroup => ({ key, at: 60_000, member: 1, name: "Eve", linked: false, text, forwarded: false, ...more });
+const say = (key: string, text: string, more: Partial<CalledInGroup> = {}): CalledInGroup => ({ key, id: `id-${key}`, at: 60_000, member: 1, name: "Eve", linked: false, text, forwarded: false, ...more });
 const called = (messages: CalledInGroup[], reach: ReceivedInGroup["reach"] = { outsider: true }) => host.hooks.deliver({ channel: "office", conversation: "sales", bot: "orders", reach, messages });
 
 describe("a call in a group", () => {
@@ -76,10 +77,10 @@ describe("a call in a group", () => {
     expect(sent[0]!.text).not.toContain("ana@acme.test");
   });
 
-  it("keeps whose it was by what it was sent with, and by nothing else", async () => {
-    await called([say("k1", "one")], { person: "ana" });
-    await called([say("k2", "two")]);
-    expect([host.reachOf("k1"), host.reachOf("k2"), host.reachOf("k3")]).toEqual([{ person: "ana" }, { outsider: true }, null]);
+  it("has it kept whose it was and what its answer quotes, by what it was sent with", async () => {
+    await called([say("k1", "one"), say("k2", "more")], { person: "ana" });
+    expect(kept).toEqual([["k1", { conversation: "sales", reach: { person: "ana" }, quotes: "id-k2" }]]);
+    expect([host.groupOf(sent[0]!.threadId), host.groupOf("elsewhere")]).toEqual(["sales", null]);
   });
 
   it("that comes again is not sent twice", async () => {

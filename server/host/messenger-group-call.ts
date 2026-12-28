@@ -27,8 +27,8 @@ export interface GroupCallsDeps {
   classOf(connection: string, tool: string, args: Record<string, unknown>, definition: Record<string, unknown>): ActionClass | null;
   /** The yes of that person to exactly this; false when they say no or do not answer. */
   ask(turn: GroupTurn, what: GroupAsk): Promise<boolean>;
-  /** For the record of what a bot did: never the values, nor the answer. */
-  record(row: { turn: GroupTurn; connection: string; tool: string; outcome: Outcome }): void;
+  /** For the record of what a bot did: never the values, nor the answer. `yes`: who asked confirmed it. */
+  record(row: { turn: GroupTurn; connection: string; tool: string; outcome: Outcome; yes: boolean }): void;
   /** What came of a call that waited for a yes, for the bot to say in the group. */
   settled(turn: GroupTurn, end: { connection: string; tool: string; text: string }): void;
   callMs?: number;
@@ -52,10 +52,28 @@ export function createGroupCalls({ reachOf, toolsOf, bot, connects, open, classO
   }
 
   return {
+    /** What this turn may call, each tool as its server describes it, for the model. Never throws. */
+    async list(turn: GroupTurn): Promise<string> {
+      try {
+        const now = bot(turn.botId), marked = toolsOf(turn.threadId).filter((one) => one.bot === turn.botId), found: { connection: string; tools: Record<string, unknown>[] }[] = [];
+        const may = (connection: string, tool: string, cls: ActionClass | null) => mayInGroup(reachOf(turn), toolsOf(turn.threadId), { bot: turn.botId, connection, tool, cls, own: connects(turn.botId, connection) }).ok;
+        if (!now) return NOT_IN_GROUP;
+        for (const { connection } of marked) {
+          // Nobody else makes the server open anything.
+          if (!may(connection, "", "write") || !canUseMcpServer(now.toolScope, connection)) continue;
+          const listed = await within(async (signal) => { const opened = await open(now, null, connection); return opened.ok ? await opened.server.tools(signal) : []; }).catch(() => []);
+          const tools = listed.filter((one) => { const name = String(one.name); return modelVisible(one) && allowsTool(now.toolScope, { kind: "mcp", server: connection, name }) && may(connection, name, classOf(connection, name, {}, one)); });
+          found.push({ connection, tools: tools.map(({ name, description, inputSchema }) => ({ name, ...(description === undefined ? {} : { description }), ...(inputSchema === undefined ? {} : { inputSchema }) })) });
+        }
+        return found.length ? JSON.stringify(fitResult(found, ANSWER_BYTES).value) : NOT_IN_GROUP;
+      } catch { return NOT_IN_GROUP; }
+    },
+
     /** What the model is told. Never throws. */
     async call(turn: GroupTurn, { connection, tool, args: given }: { connection: string; tool: string; args: Record<string, unknown> }): Promise<string> {
       const args = structuredClone(given);
-      const end = (outcome: Outcome, text: string): string => { record({ turn, connection, tool, outcome }); return text; };
+      let yes = false;
+      const end = (outcome: Outcome, text: string): string => { record({ turn, connection, tool, outcome, yes }); return text; };
       const may = (cls: ActionClass | null): { person: string; answer: GroupAnswer } | null => {
         const reach = reachOf(turn), answer = mayInGroup(reach, toolsOf(turn.threadId), { bot: turn.botId, connection, tool, cls, own: connects(turn.botId, connection) });
         return reach && "person" in reach ? { person: reach.person, answer } : null;
@@ -87,6 +105,7 @@ export function createGroupCalls({ reachOf, toolsOf, bot, connects, open, classO
       async function asked(first: Going): Promise<string> {
         try {
           if (!(await ask(turn, { person: first.person, connection, label: first.server.label, tool, cls: first.cls!, args: structuredClone(args) }))) return end("no", GROUP_NOT_DONE);
+          yes = true;
           const again = await judge();
           if (!again || again.person !== first.person || again.cls !== first.cls || again.result !== first.result) return end("refused", GROUP_NOT_DONE);
           return await make(again);

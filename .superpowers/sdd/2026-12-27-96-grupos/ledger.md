@@ -209,3 +209,10 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - Ruling: membro bloqueado enquanto o bot já responde ainda recebe essa última resposta, que é do grupo todo. Custo: uma resposta a mais.
 - Ruling: link do DmzBot escrito pelo modelo não é filtrado, igual a contato; o servidor nunca o acrescenta em grupo.
 - Motor escolhido só na conversa do grupo e sem confinamento: o turno é recusado no despacho, não na ativação.
+
+### Fatia 4a: de quem é o turno e o pedido de confirmação (2026-12-28)
+
+- `group_calls` (versão 9 do `messengers.db`) guarda por 7 dias de quem foi cada chamada e a mensagem a citar; vale depois de reinício.
+- Turno com palavras de duas pessoas, ou com linha que não veio do mensageiro, não é de ninguém: nada das conexões marcadas.
+- O fim do que esperou um "sim" volta ao grupo num turno sem dono, que não pode chamar nada.
+- Achado: a definição da ferramenta trazia as dicas em `annotations` e era lida crua; leitura surgida depois da marcação contaria como ação. Corrigido com `hintsOf` (mcp-probe.ts), com teste.

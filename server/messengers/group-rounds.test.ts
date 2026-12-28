@@ -59,7 +59,7 @@ describe("what calls a bot in a group", () => {
   it("is a turn, with who wrote it told by a number of the group", async () => {
     await says("eve", "@bot what time?");
     await settled();
-    expect(got).toMatchObject([{ channel: "c", bot: "orders", reach: { outsider: true }, messages: [{ at: 1_001, member: 1, name: "EVE", linked: false, text: "@bot what time?" }] }]);
+    expect(got).toMatchObject([{ channel: "c", bot: "orders", reach: { outsider: true }, messages: [{ id: "m1", at: 1_001, member: 1, name: "EVE", linked: false, text: "@bot what time?" }] }]);
     expect(JSON.stringify(got)).not.toContain('"eve"');
   });
 

@@ -25,7 +25,7 @@ function fixture() {
       patchMessage: (thread: string, id: string, patch: object) => { Object.assign(lines[thread]!.find((one) => one.id === id)!, patch); return undefined as never; },
     },
     personOf: (auth) => { const id = (auth as unknown as { is: string | null }).is; return id === null ? null : { key: personKeyOf(id), id }; },
-    direct: () => now.direct, language: () => "en", posted: (thread, title) => { told.push(`${thread}: ${title}`); },
+    direct: () => now.direct, language: () => "en", posted: (person, group) => { told.push(`${person}: ${group}`); },
   });
   const ask = (more: Partial<GroupAsk> = {}) => {
     const ended: (boolean | "threw")[] = [];

@@ -101,6 +101,14 @@ export function createMessengerGroup({ db, refOf, store, lines, channelName, bus
       return line?.origin === "group" && line.source.startsWith(OURS) ? { channel: line.source.slice(OURS.length), bot: line.bot } : null;
     },
 
+    /** The group this conversation is with; null when it is not one's, or that cannot be read. */
+    groupOf(threadId: string): string | null {
+      const line = lines.registry()?.lineOfThread(threadId);
+      if (line?.origin !== "group" || !line.source.startsWith(OURS)) return null;
+      const found = db.prepare("SELECT id FROM conversations WHERE channel = ? AND kind = 'group'").all(line.source.slice(OURS.length)).find(({ id }) => refOf("group-line", String(id)) === line.ref);
+      return found ? String(found.id) : null;
+    },
+
     /** What called the bot, as it reads it. */
     framed(threadId: string, channel: string, messages: readonly SaidInGroup[]): string {
       const registry = lines.registry(), first = !store.messagesFor(threadId).some(({ role }) => role === "user"), intro = registry && first ? noCommand(lineIntro(registry, threadId)) : "";
