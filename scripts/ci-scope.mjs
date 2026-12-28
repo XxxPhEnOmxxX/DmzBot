@@ -47,6 +47,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/audit-without-values.e2e.test.ts",
   "server/identity/manager-floor.e2e.test.ts",
   "server/identity/connections-only-close.e2e.test.ts",
+  "server/identity/new-bot-closed.e2e.test.ts",
   "server/identity/bot-app-choices.e2e.test.ts",
   "server/identity/template-limits.e2e.test.ts",
   "server/app-settings/places.test.ts",
