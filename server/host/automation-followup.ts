@@ -19,7 +19,7 @@ const refusal = (one: WorkLine) => one.type === "mandate-refused" || one.type ==
 export interface FollowUpSummary {
   /** Only with ids in `waiting`. */
   howToAnswer?: string;
-  waiting: Array<{ id?: string; what: string; tool: string; reason: string; since: string; until: string; yours: boolean; target?: string }>;
+  waiting: Array<{ id?: string; what: string; tool: string; reason: string; since: string; until?: string; yours: boolean; target?: string }>;
   refused: Array<{ what?: string; tool?: string; to?: string; reason?: string; at: string; times: number }>;
   results?: Array<{ at: string; status: string; answer?: string }>;
 }
@@ -48,7 +48,7 @@ export function followUpOf(id: string, person: string, records: { events: readon
   const waiting = records.pendings.filter((one) => one.subject.id === id && one.state === "waiting").slice(-LINES).map((one) => ({
     // The id answers it (host/pending-tool.ts): only in a turn of the responsible's own that may.
     ...(records.answerable && one.responsible === person ? { id: one.id } : {}),
-    what: one.cls, tool: one.tool, reason: one.reason, since: iso(one.at), until: iso(one.expiresAt), yours: one.responsible === person,
+    what: one.cls, tool: one.tool, reason: one.reason, since: iso(one.at), ...(one.expiresAt === undefined ? {} : { until: iso(one.expiresAt) }), yours: one.responsible === person,
     ...(one.responsible === person && one.target ? { target: one.target } : {}),
   }));
   const refused = records.events.filter((one) => one.subject.id === id && refusal(one))

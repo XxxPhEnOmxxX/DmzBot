@@ -6,7 +6,7 @@ import { startDueTimer } from "../due-timer.ts";
 import { compareWaiting } from "../waiting-order.ts";
 import { byUrgency, WAKE_BATCH } from "./rules.ts";
 import type { DemandStore } from "./store.ts";
-import { wakePrompt, type WakeReason } from "./wake-prompt.ts";
+import { type Answered, wakePrompt, type WakeReason } from "./wake-prompt.ts";
 
 /** How long what could not be woken now (its bot is paused, its conversation busy, no place free) waits for another look. */
 export const WAKE_RETRY_MS = 15_000;
@@ -21,6 +21,9 @@ export interface DemandClockDeps {
   /** No execution of it goes on, and nothing it waits for is open. */
   free(demand: Demand): boolean;
   why(demand: string): WakeReason | undefined;
+  /** What the person answered about it and the bot has not heard; `heard` once its turn began. */
+  answers?(demand: string): readonly Answered[];
+  heard?(demands: readonly string[]): void;
   now(): number;
   /** The bot, or a group it is in, is paused. */
   held(bot: string): boolean;
@@ -69,7 +72,8 @@ export function createDemandClock(deps: DemandClockDeps): DemandClock {
     if (!place || deps.busy(bot, place)) return;
     if (deps.full(bot, place)) return deps.waiting(first, place);
     try {
-      await deps.start(bot, place, wakePrompt(allowed.map((demand) => { const why = deps.why(demand.id); return why ? { demand, why } : { demand }; })), allowed);
+      await deps.start(bot, place, wakePrompt(allowed.map((demand) => { const why = deps.why(demand.id), answers = deps.answers?.(demand.id) ?? []; return { demand, ...(why ? { why } : {}), ...(answers.length ? { answers } : {}) }; })), allowed);
+      deps.heard?.(allowed.map(({ id }) => id));
       refused.delete(line);
     } catch (error) {
       if (deps.waits(error)) return;

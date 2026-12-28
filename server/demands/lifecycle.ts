@@ -131,7 +131,7 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
     const open = demands.openIn(threadOf(root));
     if (root.goalRunId !== undefined) return open.find(({ id }) => lastRun(id)?.goalRunId === root.goalRunId);
     return open.find((d) => d.owner === root.assignee.botId && same(d.requester, requester) && !runs(d.id)
-      && ((d.reason === "failure" && d.title === title) || (requester.kind === "person" && d.owes === "person" && d.reason === "question")));
+      && ((d.reason === "failure" && d.title === title) || (requester.kind === "person" && d.owes === "person" && (d.reason === "question" || d.status === "authorization"))));
   }
 
   /** Undefined when this execution's tree has no demand to say it. */
@@ -155,7 +155,7 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
       for (const id of woken) {
         const demand = demands.get(id);
         if (!demand || !isFollowed(demand.status) || demand.owner !== botId || runs(id)) continue;
-        demands.addRun(id, run.id, thread);
+        demands.addRun(id, run.id, thread, true);
         change(demand, { idleWakes: demand.idleWakes + 1, nextCheckAt: now() + DEFAULT_CHECK_MS }, "woken");
       }
       return;
@@ -289,6 +289,37 @@ export function openDemandLifecycle(runtime: RuntimeStore, deps: DemandLifecycle
       const live = runtime.all({ nonTerminal: true, assigneeThreadId: thread }).filter(({ status }) => status === "running");
       const asked = live.flatMap(({ id }) => demands.demandsOfRun(id)).findLast((d) => d.status === "waiting" && d.owes === "person" && d.reason === "question" && d.person === person);
       if (asked) attempt("answer", () => { change(asked, takeUp(), "answered", { kind: "person", ref: person }); });
+    },
+    /** Those of a turn that an action of it may be for: the turn does not say which, so each the bot owes, or all. */
+    owed(ids: readonly string[]): string[] {
+      const active = ids.filter((id) => demands.get(id)?.status === "active");
+      return active.length ? active : [...ids];
+    },
+    /** Something of theirs waits for this person's yes. */
+    askedYes(ids: readonly string[], person: string): void {
+      attempt("ask", () => {
+        for (const id of ids) {
+          const demand = demands.get(id);
+          if (demand && demand.owner !== null && !isClosed(demand.status)) change(demand, { ...afterTurn({ ...demand, person }, { kind: "refused" }, now()), person }, "updated");
+        }
+      });
+    },
+    /** It goes on only once its person writes there. */
+    needsPerson(ids: readonly string[]): void {
+      attempt("ask", () => {
+        for (const id of ids) { const demand = demands.get(id); if (demand && isFollowed(demand.status)) change(demand, afterTurn(demand, { kind: "asked" }, now()), "asked", SERVER); }
+      });
+    },
+    /** The yes or the no came: the bot goes on now, with it or without. */
+    authorized(ids: readonly string[], person: string): void {
+      attempt("authorize", () => {
+        for (const id of ids) {
+          const demand = demands.get(id);
+          if (!demand || demand.owner === null || isClosed(demand.status)) continue;
+          change(demand, { ...takeUp(), nextCheckAt: now() }, "authorized", { kind: "person", ref: person });
+          reasons.set(id, "authorized");
+        }
+      });
     },
     halt(demand: Demand, reason: "access"): void { attempt("halt", () => { change(demand, { status: "stalled", reason, nextCheckAt: null }, "stalled"); }); },
     /** The server never got to start their turn. */

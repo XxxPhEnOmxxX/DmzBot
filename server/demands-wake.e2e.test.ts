@@ -84,7 +84,13 @@ it("wakes a bot once for each thing that is due, wherever it is owed", async () 
     await api("/api/paused", { kind: "bot", id: mango.id, paused: false });
     await expect.poll(() => said(`/api/threads/${mango.threadId}/messages?limit=50`), { timeout: 50_000 }).toContain("HELD-CHECKED");
     expect(wakes(inLine), "its line is paused").toBe(0);
+    // An operator has it now, which outlasts the pause; longer than the clock's own retry, so it did look.
+    await api(`/api/bots/${kiwi.id}/operators`, { operators: [`person:${ofKiwi.person}`] }, "PUT");
+    await act("take");
     await act("resume");
+    await new Promise((resolve) => setTimeout(resolve, 20_000));
+    expect(wakes(inLine), "an operator has its line").toBe(0);
+    await act("return");
     await expect.poll(() => said(`/api/threads/${kiwi.threadId}/messages?limit=50`), { timeout: 50_000 }).toContain("LINE-CHECKED");
     expect([chat, stock, held, gone, inLine].map(wakes)).toEqual([1, 1, 1, 0, 1]);
     expect(demands(), "a wake opens nothing of its own").toHaveLength(8);
@@ -92,4 +98,4 @@ it("wakes a bot once for each thing that is due, wherever it is owed", async () 
   } finally {
     await server.close();
   }
-}, hostTimeout(200_000));
+}, hostTimeout(240_000));

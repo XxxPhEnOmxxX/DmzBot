@@ -142,6 +142,10 @@ Um turno que o servidor começa por causa de uma demanda não tem ninguém prese
 
 O que precisaria de aprovação não abre cartão. O servidor recusa a ação, guarda qual era, pelo resumo e sem os argumentos, e põe a demanda em “aguardando autorização”. O pedido fica à vista na conversa e no quadro, sem prazo de motor. O sim abre um turno novo, em que só aquela ação passa, uma vez. O não encerra o caminho, e o bot segue sem ela ou fecha.
 
+Cada demanda tem uma pergunta de autorização por vez: enquanto uma espera, outra ação é recusada sem abrir nova, para o sim ser sempre da ação mostrada. O que só existe em cartão da pessoa (excluir bot, importar skill, vínculo entre agentes) não é feito no despertar: o bot pede que ela escreva na conversa.
+
+No e-mail, o pedido ao mandato leva a mensagem inteira, para o sim de um e-mail não servir a outro. Isso vale para toda automação, também com `features.singleLine` desligada, por ser aperto de segurança.
+
 A regra de conteúdo de fora (ADR 0022) continua: uma demanda aberta por um turno marcado desperta marcada.
 
 ### 7. Bot de recurso (R6 Q3 a Q3b)
