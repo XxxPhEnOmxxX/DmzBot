@@ -155,6 +155,37 @@ describe("a preview", () => {
   });
 });
 
+describe("undoing the move of the bot that coordinated its group", () => {
+  const setUp = async () => {
+    const pay = group("Contas"), tax = group("Fiscal"), service = make();
+    bots[0]!.unitId = pay;
+    org.setCoordinator(boss.person, pay, "till");
+    const { change } = await yes(service, boss, [{ op: "move_bot", bot: "till", group: tax }]);
+    responders = [];
+    return { pay, service, change: change!, leads: () => structure.read().coordinators.get(pay) };
+  };
+
+  it("restores the coordination in the same step, and tells the rooms", async () => {
+    const { pay, service, change, leads } = await setUp();
+    expect(await service.undo(boss, change)).toEqual({});
+    expect([bots[0]!.unitId, leads(), responders]).toEqual([pay, "till", [`${pay}:till`]]);
+    expect(changes.find(change)).toMatchObject({ undoneBy: bossId });
+  });
+
+  it("answers with what is missing when who undoes may not choose a coordinator", async () => {
+    const { pay, service, change, leads } = await setUp();
+    identity.db.prepare("UPDATE people SET profile_id = (SELECT profile_id FROM people WHERE id = ?) WHERE id = ?").run(ginaId, bossId);
+    expect(await service.undo(boss, change)).toEqual({ notice: expect.stringMatching(/Caixa.*"Contas".*no coordinator.*responsible/) });
+    expect([bots[0]!.unitId, leads(), responders]).toEqual([pay, undefined, []]);
+    expect(changes.find(change)).toMatchObject({ undoneBy: bossId });
+  });
+
+  it("is not something a call may ask for", async () => {
+    const pay = group("Contas");
+    expect(await refused(make().preview(boss, [{ op: "move_bot", bot: "till", group: pay, led: true }]))).toMatchObject({ status: 400, code: "invalid" });
+  });
+});
+
 describe("what a call may carry", () => {
   it("is refused when empty, over the limit, unknown or malformed", async () => {
     const service = make(), many = Array.from({ length: 41 }, (_, n) => ({ op: "create_group", name: `G${n}` }));

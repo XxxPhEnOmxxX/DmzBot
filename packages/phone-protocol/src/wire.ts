@@ -672,6 +672,8 @@ export interface OptionCardData extends WaitCardField, ComputerAskField, AccessR
   autoApplied?: boolean;
   /** A person undid that change. */
   undone?: boolean;
+  /** What the undo could not put back, in words: shown in place of a plain "Undone". */
+  undoneNote?: string;
   /** A durable chat-created routine proposal. */
   routineRequest?: RoutineRequestCardData;
   /** A webhook trigger a bot made or changed from chat. */
