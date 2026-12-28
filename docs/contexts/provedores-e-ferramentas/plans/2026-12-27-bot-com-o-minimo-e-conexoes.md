@@ -115,10 +115,14 @@ O Codex entra em `leavesOut` com `files` se 1, 2, 4 e 5 passarem, e com `web` se
 
 *Três coisas que o texto acima não dizia:*
 1. **Sem computador não é `off`.** `off` fecha também o navegador (`isOffPlace`). Bot com navegador e sem computador trabalha no lugar `browser`; sem os dois, em `off`. Vale em `turnSurfacePlan`, `roomPlan`, `botPlace` e `botOff`.
-2. **O lugar fixado na conversa vence o do bot.** Uma conversa fixada em `cloud` abriria o computador de um bot que não o tem. A conexão é conferida depois da fixação, e o mesmo vale para o computador da equipe herdado e para `runOn: "cloud"` de uma rotina.
+2. **O lugar fixado na conversa vence o do bot.** Uma conversa fixada em `cloud` abriria o computador de um bot que não o tem. A conexão é conferida depois da fixação, e o mesmo vale para `runOn: "cloud"` de uma rotina. O computador da equipe fica de fora: pela spec, vem com o grupo e não pede conexão.
 3. **O recorte por conversa separa bot e perfil (T6).** A parte das conexões entra do lado do bot. Entrando pelo `effective`, uma conexão nova esperaria uma hora, como o perfil.
 
 *Feito em 2026-12-28, sem efeito:* `server/connections.ts` com `hasBrowser`, a catraca e os quatro leitores de fora. `server/bot-overview.ts` fica como está, porque lê os fatos que `index.ts` lhe dá: o campo `browser` desses fatos passa a `hasBrowser(bot)` no commit de `index.ts`. `effectiveBot`, `hasComputer` e `hasCapability` entram com o primeiro uso, nesse mesmo commit.
+
+*Feito em 2026-12-28, `index.ts`, sem efeito:* todas as leituras de `browser` passam a `hasBrowser`; `computerOn(bot)` (conexão própria ou computador da equipe) entra em `botPlace`, `botOff`, `turnSurfacePlan`, `roomPlan`, na prévia do prompt, na escolha de computador, na fixação automática, no lugar do login e na rotina na nuvem, que é recusada com o motivo. `withConnections(bot)` faz o papel de `effectiveBot`: na conversa entra do lado do bot, na prévia entra depois do perfil. `hasCapability` não foi criado, porque nada o usa.
+
+*Para a T14 decidir:* as rotas em que uma pessoa cria, acorda ou abre o computador de um bot pela tela não olham a conexão, e a pergunta de recomeçar o computador próprio também não. Não dão nada ao bot, mas deixam criar uma máquina que ele não usa. A frase “Turned off for you” ainda chama de desligado o que só não foi conectado; é da T10.
 
 *Ordem dos commits:* (1) `server/connections.ts` com testes e a catraca, com as leituras de hoje na lista; (2) leitores fora de `index.ts`; (3) `index.ts`, sozinho e curto; a lista da catraca encolhe nos dois; (4) ajudante nos testes do ensaio, em lotes. Só o (3) precisa da janela, e o (4) da memória.
 

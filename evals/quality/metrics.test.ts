@@ -20,6 +20,14 @@ describe("run metrics", () => {
     expect(rowMetrics([{ botId: "b", input: 10, output: 1 }])).toEqual({ turns: 1, steps: 0, tokens: { fresh: 10, written: 0, read: 0, output: 1 }, costUsd: null });
   });
 
+  it("counts what the server wrote about a session in the cost, and not as a turn of the bot", () => {
+    const turn = { botId: "b", threadId: "t1", input: 10, output: 1, costUsd: 0.1, trigger: { kind: "bot" } };
+    const state = { ...turn, threadId: "line-state-6f0c", costUsd: 0.2 };
+    expect(rowMetrics([turn, state]).turns).toBe(1);
+    expect(rowMetrics([turn, state]).tokens.fresh).toBe(20);
+    expect(rowMetrics([turn, state]).costUsd).toBeCloseTo(0.3);
+  });
+
   it("lists the tools in the order they started, one per span id", () => {
     const dir = tempDir("quality-metrics-");
     mkdirSync(join(dir, "usage", "spans"), { recursive: true });

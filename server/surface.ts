@@ -41,21 +41,31 @@ const NO_BROWSER_NOTE =
 const OFF_NOTE =
   " This bot's \"Works on\" setting is Off, so no computer and no built-in browser are mounted this turn: you cannot open a page, click, or type on any screen. If the user asks for something that needs one, tell them Works on is Off in this bot's settings — never claim you are opening a browser you do not have.";
 
+const NOWHERE_NOTE =
+  " No computer and no built-in browser are connected to you, so you cannot open a page, click, or type on any screen this turn. If the user asks for something that needs one, tell them it has to be connected to you first — never claim to have done it.";
+
+const NO_COMPUTER_NOTE =
+  " This work was set to a cloud computer, but no computer is connected to you, so only the built-in browser is available this turn. If the task needs a computer, say so instead of guessing.";
+
 export function computerSkippedNote(cause: string): string {
   const why = cause.trim().replace(/[\s.]+$/, "");
   return ` This turn answers a Team incidents report and your computer could not be prepared for it (${why}), so no computer is mounted: you cannot open, click or check anything on it this turn. Act through your teammates, or tell the person what only they can fix — never claim to have checked that computer yourself.`;
 }
 
 /** A saved `vm` or `local` names a place no server has: it reads as the built-in browser when that is on for the bot,
- * and as Off when not. Read on every use; the record is never rewritten. */
-export function effectivePlace<T>(saved: T, browserOn: boolean): Exclude<T, "vm" | "local"> | "browser" | "off" {
-  return saved === "vm" || saved === "local" ? (browserOn ? "browser" : "off") : saved as Exclude<T, "vm" | "local">;
+ * and as Off when not. So do Auto and the cloud for a bot with no computer. Read on every use; the record is never rewritten. */
+export function effectivePlace<T>(saved: T, browserOn: boolean, computerOn = true): Exclude<T, "vm" | "local"> | "browser" | "off" {
+  const none = saved === "vm" || saved === "local" || (!computerOn && (saved === undefined || saved === null || saved === "cloud"));
+  return none ? (browserOn ? "browser" : "off") : saved as Exclude<T, "vm" | "local">;
 }
+
+/** Security invariant: a conversation pinned to a computer gives none to a bot that has none. */
+export const heldPin = <T>(pinned: T, computerOn: boolean): T | undefined => (pinned === "cloud" && !computerOn ? undefined : pinned);
 
 /** Whether a conversation is Off. The person's Off beats any pin; a saved place that only reads as Off (`vm` or `local`
  * with no browser) does not take a conversation's own pin away. A `vm` or `local` pin is a browser pin, never Off. */
-export function isOffPlace(saved: unknown, pinned: unknown, browserOn: boolean): boolean {
-  return saved === "off" || pinned === "off" || (!pinned && effectivePlace(saved, browserOn) === "off");
+export function isOffPlace(saved: unknown, pinned: unknown, browserOn: boolean, computerOn = true): boolean {
+  return saved === "off" || pinned === "off" || (!heldPin(pinned, computerOn) && effectivePlace(saved, browserOn, computerOn) === "off");
 }
 
 /** One computer per turn, with the built-in browser beside it whenever the browser is on, so one task can use a website
@@ -64,14 +74,23 @@ export function resolveSurface(input: {
   destination: Destination;
   pinnedSurface?: Surface | null;
   browserOn: boolean;
+  /** False when the bot has no computer (connections.ts). */
+  computerOn?: boolean;
   botOpened?: boolean;
 }): SurfacePlan {
   const plan = placeOf(input);
   return input.botOpened ? { ...plan, botOpened: true } : plan;
 }
 
-function placeOf(input: { destination: Destination; pinnedSurface?: Surface | null; browserOn: boolean }): SurfacePlan {
-  const { browserOn } = input;
+function placeOf(input: { destination: Destination; pinnedSurface?: Surface | null; browserOn: boolean; computerOn?: boolean }): SurfacePlan {
+  const { browserOn, computerOn = true } = input;
+  if (!computerOn && input.destination !== "off") {
+    const pinnedSurface = heldPin(input.pinnedSurface, computerOn), place = effectivePlace(input.destination, browserOn, computerOn);
+    if (!pinnedSurface && place === "off") return { computer: "off", browser: false, pinned: null, note: NOWHERE_NOTE };
+    const plan = placeOf({ destination: place, pinnedSurface, browserOn });
+    const asked = input.pinnedSurface ? input.pinnedSurface === "cloud" : input.destination === "cloud";
+    return asked ? { ...plan, note: plan.browser ? NO_COMPUTER_NOTE : plan.note } : plan;
+  }
   const destination = effectivePlace(input.destination, browserOn);
   // A `vm` or `local` pin is a browser pin whether the browser is there or not; an Off pin was answered above.
   const read = effectivePlace(input.pinnedSurface ?? null, true);
