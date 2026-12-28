@@ -292,6 +292,12 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Quem alcança:** pela rede o app só adianta essas telas 5 s depois de abrir; um toque antes disso espera.
 - **Nos roteiros:** `automations-journey.ui` apertava o canto a cada volta até a página responder, e assim desfazia a própria navegação. Agora espera quando o canto já diz “Voltar”.
 
+### Trilha A — passo pequeno em aberto: destino que carrega (Chefe, 2026-12-28)
+
+- **Quando:** junto de um passo da trilha A que já toque `lazyScreen` ou a moldura; não na T10.
+- **Critério:** em até 150 ms o destino mostra estado de carregando, e o canto não desfaz a navegação em curso.
+- **Teste vermelho:** reproduz o toque duplo — tocar em Automações e, antes de a página chegar, tocar no canto.
+
 ## T6 — nós Ferramentas e Pastas (2026-12-28)
 
 - **O que há:** `nodes/ToolsNode.tsx`, `nodes/AppModal.tsx`, `nodes/FoldersNode.tsx`, com `NodeBody` em `nodes/body.ts`. Nenhuma página os monta ainda: isso é da T13 (P4).
@@ -326,3 +332,16 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Vale também para o “Ligar” do nó,** não só para o desfazer.
 - **Fora daqui:** as telas de hoje (Skills do bot e Configurações) ligam sem mandar `seen`, como antes. O nó as substitui na ficha; Configurações continua.
 - **Mutação:** as quatro conferências e o 400 retirados um a um; os cinco pegos.
+
+## T10 — ficha: casca, quem é, como trabalha (2026-12-28, exec-86a)
+
+- **Onde:** `src/components/studio/card/`. Só na página de prévia até a T13 (P4), com `?as=owner|editor|viewer|manager`.
+- **Ruling: um adaptador só.** Dentro da ficha, a loja que as peças reaproveitadas leem manda `updateBot` e `setModel` deste bot por `useBotField`. Assim elas ganham Desfazer e recusa na própria linha sem mudar nas telas de hoje. Custo se errado: campo novo de peça reaproveitada precisa entrar em `FIELDS` de `card-hold.tsx`; fora dela, segue pela loja, como hoje.
+- **Ruling: modelo pela ficha muda só o padrão do bot.** A conversa que tem modelo próprio fica com ele (`keepThreadModels`). Custo se errado: uma linha em `card-hold.tsx`.
+- **Ruling: quem configura (dono ou quem gere) se sabe pela lista da equipe.** A cópia do bot não distingue dono de quem edita. Até a lista chegar, resumo, histórico e prévia não são pedidos, para não haver 403.
+- **Ruling: instruções gravam ao salvar, não a cada tecla.** O texto espera como rascunho, inclusive acima do limite. Se as instruções salvas mudaram enquanto a pessoa escrevia, o modal avisa.
+- **“O que falta”** leva também ao que espera um sim, para quem conversa com o bot.
+- **Corrigido na peça:** `PackageProvenance` pedia a biblioteca da organização a quem o servidor recusa; agora só pede quem gere o servidor.
+- **Corrigido na loja:** conferência, modelo de imagem e cache limpos no servidor saíam do quadro e continuavam na tela; a chave ficaria ligada depois de desligar. É o caso que a T6 achou nas listas, em campos que todos veem.
+- **Esc num campo aberto** segue a ordem da spec: fecha o nó, e o rascunho espera.
+- **A 390 px** o nó passa da borda no mapa da prévia. No celular a ficha é página cheia (T14).

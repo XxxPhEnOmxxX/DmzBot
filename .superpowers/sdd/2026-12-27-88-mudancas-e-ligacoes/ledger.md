@@ -1,0 +1,36 @@
+# Ledger — 2026-12-27-88
+
+[Registro](../../../docs/changes/registro/2026-12-27-88.md) · [Spec](../../../docs/contexts/interface-e-desktop/specs/2026-12-27-mudancas-com-consequencia-e-ligacoes.md) · [Grilling do Studio](../2026-12-27-85-studio/grilling.md)
+
+## Levantamento e spec (2026-12-28)
+
+Lido no código, sem executar nada: nenhum teste, typecheck, lint ou servidor, por ordem da tarefa.
+
+- **Conversa da ligação é de quem a concedeu.** `turn.ts` a abre com a chave de `grantedBy`, e `view.ts` mostra a conversa a `grantedBy`. Gravar ali o administrador lhe daria a conversa do bot pessoal de outro. A spec separa quem fez de quem lê.
+- **Desfazer hoje compara a versão inteira da estrutura** (`apply.ts`): qualquer mudança depois o impede. A conferência de permissão do desfazer acontece antes do gravar.
+- **O histórico tem buracos.** `/api/org` (`server/routes/org.ts`), importação (`org-setup-host.ts`) e restauração (`team-backup-structure.ts`) mudam a estrutura sem `org_changes`.
+- **A pausa vive num arquivo** (`paused-bots.json`), fora da transação que cria o grupo. Por isso a marca “em montagem” fica no `identity.db`.
+- **Perda de ligação ao mover** sai como “concedido” em `impact.ts`; pela Q11 é encaminhamento.
+- **Entre pessoas, a web não faz nada hoje** (`webActions`), e o ajuste “ninguém” pausa as ligações existentes.
+
+**Perguntas:** 11 ao Chefe. Decididas por ele em 2026-12-28, pela recomendação: P7 a P11. Levadas ao usuário: U1 a U6; a U5 foi dividida em liberar (a) e perguntar ou pedir trabalho (b).
+
+## Revisão do Chefe (2026-12-28)
+
+Spec aprovada no que não aguarda o usuário.
+
+- **Confirmado:** um lembrete só, na hora que vem no recado; turno sem pessoa não ativa equipe; a ligação da administração pausa se quem a criou perde a permissão, e outro administrador a assume; “as pessoas de um grupo” pedindo a uma pessoa entram no par da U5 (o Chefe diz isso ao usuário); aumento de escopo do histórico.
+- **Ajustado:** importação e backup de equipe nascem em montagem, e a restauração do servidor inteiro não muda o estado; apagar a conversa ou o contato apaga o recado.
+- **Conferido, texto da recusa:** `server.botHeldGroup` diz hoje o bot, o grupo e quem retoma. “Em montagem” contaria a mais que a equipe nunca foi ativada. Fica só para quem gerencia; `text()` e `handoff()` (`server/host/bot-holds.ts`) não recebem a pessoa hoje, então, sem ela, vale o texto da pausa.
+- **Achado:** a linha da caixa de entrada (`person-inbox.json`) guarda um trecho do texto. Apagar o recado precisa alcançá-la.
+
+## Plano (2026-12-28)
+
+Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: espera vaga na VM para a Entrega A.
+
+## Respostas do usuário (2026-12-28, relatadas pelo Chefe)
+
+- **U1 a U4, U5a e U6:** pela recomendação da spec.
+- **U5b, diferente da spec:** fica “perguntar” entre bots pessoais, com a resposta voltando a quem perguntou, e sai só “pedir trabalho”. Foi a recomendação que o Chefe levou.
+- **Consequência:** a ligação nasce com “avisar” e pode ganhar “perguntar”; a resposta é conteúdo de fora para quem perguntou; “só a confirmação de entrega” (Q17c) vale para o recado. Mudaram a U5, a tabela de quem pode, a T14 e os itens da ADR. O aceite da ADR está liberado.
+- **Ruling: T13 e T14 na mesma entrega,** para as duas formas mudarem de uma vez.

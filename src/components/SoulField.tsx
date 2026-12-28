@@ -20,17 +20,21 @@ interface SoulFieldProps {
   bot: Bot;
   onPatch: (patch: { soul?: string; description?: string }) => void;
   simple?: { label: string; placeholder: string };
+  /** The caller keeps what is typed and saves it itself. `drift`: whether this person may read the file. It opens no
+   * window of its own. */
+  typed?: { text: string; onText: (text: string) => void; drift: boolean };
 }
 
 export function SoulField(props: SoulFieldProps) {
   return configHidden(props.bot) ? <OnlyEditors /> : <SoulEditor {...props} />;
 }
 
-function SoulEditor({ bot, onPatch, simple }: SoulFieldProps) {
+function SoulEditor({ bot, onPatch, simple, typed }: SoulFieldProps) {
   const { dispatch, flushBotPatches } = useStoreActions();
   const { request: api } = useBotEditor();
   const limit = BOT_PROFILE_LIMITS.soul;
-  const [draft, setDraft] = useState(bot.soul ?? "");
+  const [own, setDraft] = useState(bot.soul ?? ""), draft = typed?.text ?? own;
+  const reads = typed?.drift !== false;
   const [info, setInfo] = useState<SoulRead | null>(null);
   const [resolving, setResolving] = useState(false);
   const [large, setLarge] = useState(false);
@@ -49,11 +53,12 @@ function SoulEditor({ bot, onPatch, simple }: SoulFieldProps) {
       .then((read: SoulRead) => setInfo(read))
       .catch(() => setInfo(null));
   };
-  useEffect(() => { void refresh(); }, [bot.id, bot.soulDrift, flushBotPatches]);
+  useEffect(() => { if (reads) void refresh(); }, [bot.id, bot.soulDrift, flushBotPatches, reads]);
 
   const bytes = utf8Bytes(draft);
   const over = bytes > limit;
   const change = (value: string) => {
+    if (typed) return typed.onText(value);
     setDraft(value);
     const patch = soulPatchFor(value, limit);
     if (patch) onPatch(patch);
@@ -111,7 +116,7 @@ function SoulEditor({ bot, onPatch, simple }: SoulFieldProps) {
               {t("botIdentity.soul.moveToFile")}
             </button>
           )}
-          {advanced && (
+          {advanced && !typed && (
             <button type="button" disabled={resolving} onClick={() => setLarge(true)} className={HEADER_BUTTON}>
               {t("botIdentity.soul.openLarge")}
             </button>
@@ -142,7 +147,7 @@ function SoulEditor({ bot, onPatch, simple }: SoulFieldProps) {
         </span>
         {byteCount()}
       </div>}
-      {advanced && large && (
+      {advanced && !typed && large && (
         <Layer modal>
           <SoulLargeDialog titleId={largeTitleId} title={label} byteCount={byteCount(largeCountId)} onClose={() => setLarge(false)}>
             {editor(
