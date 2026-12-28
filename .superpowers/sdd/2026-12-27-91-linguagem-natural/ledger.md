@@ -29,3 +29,7 @@ Devolvida com dez achados, todos corrigidos. Decisões dele: P1 só reduz; P2 no
 **A conferir na execução:** se a 88 entregou `activate_group` e `set_reach` pela conversa (T1).
 
 **Pergunta aberta:** U1, ao usuário (hora da prova com modelo real).
+
+## Aprovação (2026-12-28)
+
+Spec e plano aprovados pelo Chefe, com a U1 pendente do usuário. A T3 precisa chamar de verdade as três rotas em conversa marcada: a conclusão de que só `group_setup` muda veio de leitura.
