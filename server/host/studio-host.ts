@@ -16,7 +16,9 @@ import { refusedSkills, shownSkills, type BotSkillsRouteDeps } from "../routes/b
 import type { RouteHandler } from "../routes/pass.ts";
 import { createStudioRoutes } from "../routes/studio.ts";
 import type { Store } from "../store.ts";
-import { createStudioOperations } from "../studio/apply.ts";
+import { createStudioOperations, StudioRefusal } from "../studio/apply.ts";
+import type { BotRecord } from "../store.ts";
+import { heldToFloor } from "./bot-floor.ts";
 import type { ChannelsDeps } from "../studio/channels.ts";
 import { choiceFamily, skillStamp } from "../studio/choice-operations.ts";
 import { skillKind } from "../studio/items.ts";
@@ -47,7 +49,7 @@ import { studioChanged } from "../studio/live.ts";
 const OF_CONFIG = ["mcpServers", "features", "computerName"] as const;
 
 export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, Pick<BotSkillsRouteDeps, "cfg" | "listBotSkills" | "readBotSkillFile"> {
-  store: Pick<Store, "bot" | "bots" | "patchBot">;
+  store: Pick<Store, "bot" | "bots" | "patchBot" | "profileOff">;
   identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey" | "permissionsOf">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
   org: Pick<ReturnType<typeof createOrgSetupHost>, "view" | "studio">;
   visible(auth: RequestAuth): VisibleSet;
@@ -120,6 +122,14 @@ export function createStudioHost({ store, identity, visible, resources, computer
       return { person: key, auth, visible: visible(auth) };
     },
   });
+  /** The change with the floor it leaves (bot-floor.ts), or a refusal: nobody goes past what who manages the bot closed. */
+  const withFloor = (auth: RequestAuth, id: string, next: Partial<BotRecord>): Partial<BotRecord> => {
+    const bot = store.bot(id);
+    if (!bot) return next;
+    const held = heldToFloor({ people: identity.people, profileOff: store.profileOff ?? (() => []) }, auth, bot, next);
+    if ("past" in held) throw new StudioRefusal(403, "denied", "server.org.failed.denied");
+    return held.patch;
+  };
   const operations = createStudioOperations({
     families: [
       groupFamily({ operations: createOperations({ org: host, bots, language }), impact, changed }),
@@ -133,8 +143,9 @@ export function createStudioHost({ store, identity, visible, resources, computer
         apps: {
           connected: async () => [...await resources.connectedApps(), ...resources.personApps()], released: resources.appReleased, eachPersons: (app) => resources.personApps().includes(app),
           save({ auth }, { id, connectorScopes, connectorTools }, next) {
-            const before = structuredClone({ connectorScopes, connectorTools }), saved = store.patchBot(id, next);
-            if (saved && !saved.defaultBot?.person) for (const row of botChangeRows(saved, before, { ...next })) record(auth, row);
+            const { managerLimits } = store.bot(id) ?? {}, before = structuredClone({ connectorScopes, connectorTools, managerLimits });
+            const patch = withFloor(auth, id, next), saved = store.patchBot(id, patch);
+            if (saved && !saved.defaultBot?.person) for (const row of botChangeRows(saved, before, { ...next, managerLimits: saved.managerLimits })) record(auth, row);
           },
         },
         skills: {
@@ -161,9 +172,9 @@ export function createStudioHost({ store, identity, visible, resources, computer
       resourceFamily({
         release, bots: () => store.bots, units: () => identity.org.read().units, cutTakesEffect: resources.cutTakesEffect, language,
         saveServers({ auth }, { id, mcpServers }, next) {
-          const saved = store.patchBot(id, { mcpServers: next });
+          const before = structuredClone(store.bot(id)?.managerLimits), saved = store.patchBot(id, withFloor(auth, id, { mcpServers: next }));
           // A person's own bot is not the team's: what they do with it is never an admin's to read.
-          if (saved && !saved.defaultBot?.person) for (const row of botChangeRows(saved, { mcpServers }, { mcpServers: next })) record(auth, row);
+          if (saved && !saved.defaultBot?.person) for (const row of botChangeRows(saved, { mcpServers, managerLimits: before }, { mcpServers: next, managerLimits: saved.managerLimits })) record(auth, row);
         },
         pauses: {
           paused: (kind, id) => (kind === "unit" ? holds.groupPause(id).paused : pauses.holds.state().bots.includes(id)),
