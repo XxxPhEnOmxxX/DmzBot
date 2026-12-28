@@ -3393,6 +3393,7 @@
       "activity.action.bot.update": "eb5761a8155be446507375dedd15fd465e94371e03e68c6e593b41070e293d7b",
       "activity.action.bot.delete": "49fc1ed436c4475114b37e9e6a82cca657ddd36676189cc0c396f0409289b729",
       "activity.action.bot.backup": "c5feb16a229e23435b41d508ce62fcf60af572aab468f067160d78f7fa0927c0",
+      "activity.action.bot.limits-closed": "9972ef3d0e006052334522b974f12d464c54e73b8baec108f6744f3e315bcf57",
       "activity.action.visibility.update": "922093948224588f603a54c4e636bb77e3aba7bfe7b9673099832e067d7d2f09",
       "activity.action.access.update": "ab6341ab7ea495e88137a06fb2365311d1e781bc8270de11521cf6eab39bb80a",
       "activity.action.access.allow": "2d3b429d4a3843337009f5552232e1c6ac484e1d240be50724ad502aa5491df1",
