@@ -23,3 +23,7 @@ Spec aprovada no que não aguarda o usuário.
 - **Ajustado:** importação e backup de equipe nascem em montagem, e a restauração do servidor inteiro não muda o estado; apagar a conversa ou o contato apaga o recado.
 - **Conferido, texto da recusa:** `server.botHeldGroup` diz hoje o bot, o grupo e quem retoma. “Em montagem” contaria a mais que a equipe nunca foi ativada. Fica só para quem gerencia; `text()` e `handoff()` (`server/host/bot-holds.ts`) não recebem a pessoa hoje, então, sem ela, vale o texto da pausa.
 - **Achado:** a linha da caixa de entrada (`person-inbox.json`) guarda um trecho do texto. Apagar o recado precisa alcançá-la.
+
+## Plano (2026-12-28)
+
+Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: espera vaga na VM para a Entrega A, ou as respostas de U1 a U6, que atualizam as seções da spec.

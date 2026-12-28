@@ -1,6 +1,6 @@
 # Plano — Mudanças com consequência e ligações no mapa (2026-12-27-88)
 
-**Em revisão.** [Spec](../specs/2026-12-27-mudancas-com-consequencia-e-ligacoes.md), aprovada pelo Chefe em 2026-12-28, salvo U1 a U6, que aguardam o usuário · [registro](../../../changes/registro/2026-12-27-88.md) · [ledger](../../../../.superpowers/sdd/2026-12-27-88-mudancas-e-ligacoes/ledger.md).
+**Aprovado pelo Chefe em 2026-12-28, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md), no que não aguarda o usuário.** [Spec](../specs/2026-12-27-mudancas-com-consequencia-e-ligacoes.md), aprovada por ele em 2026-12-28, salvo U1 a U6, que aguardam o usuário · [registro](../../../changes/registro/2026-12-27-88.md) · [ledger](../../../../.superpowers/sdd/2026-12-27-88-mudancas-e-ligacoes/ledger.md).
 
 **Objetivo:** mudar a estrutura no mapa vendo o efeito antes, ativar uma equipe só quando estiver pronta, ligar bots por uma linha e desfazer qualquer mudança, uma a uma.
 
@@ -78,6 +78,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 - **Arquivos:** `server/studio/{apply,group-operations,arrange-operations,resource-operations,choice-operations}.ts`, `server/messengers/operations.ts` e testes.
 - **Produz:** `run` recebe `expect: { mark?: string }` e refaz permissão, estado e `mark` no ponto em que grava: dentro da transação nas famílias do `identity.db`; nas de arquivo, sem `await` entre conferir e escrever.
 - **Teste vermelho:** permissão retirada, bot movido e grupo renomeado entre a prévia e o gravar dão recusa, com `org_changes` e arquivo iguais aos de antes; o mesmo no desfazer; duas aplicações da mesma `mark` ao mesmo tempo gravam uma vez; a recusa por mudança traz a prévia nova.
+- **Fecha também** a janela que a exec-86b achou no desfazer do desligamento de uma skill da biblioteca (87): o estado pode mudar entre conferir e gravar. Se a rota dela for corrigida antes, este passo parte daí.
 
 ### T3 — O que cada mudança tocou, e desfazer uma a uma [srv] [host] [loc]
 
