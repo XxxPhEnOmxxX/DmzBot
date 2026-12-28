@@ -24,3 +24,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 - Ruling (P0b, A3): `limited` dura até a conexão dizer `on` sem ele; o núcleo não o encerra pela data. O P3 e o P4 têm de avisar o fim.
 - `operations.ts` e `notices.ts` não mudaram: o aviso é do administrador (`messenger-outage.ts`), e o estado já sai por `stateOf`. A exec-84a mexe nesses dois no P8.
 - Falta para a 87: a tela do canal mostrar “limitado” e a data de fim.
+- P1, rede (feita antes da biblioteca, a pedido do Chefe): `whatsapp-qr-net.ts`, testes vermelhos antes; dez proteções retiradas uma a uma, e os testes pegaram todas.
+- Achado (P1): o Baileys recebe o agente em **três** opções: `agent` (WebSocket), `fetchAgent` (arquivos e sincronização) e, desde a 7.3.0, `options.agent` (o resto). A linha própria passa o mesmo agente nas três; faltando uma, há saída sem conferência.
+- Ruling (P1, rede): só a porta 443, e consulta de nome desistida em 10 s. O Node só encerra um pedido cancelado quando o agente responde. Custo se errado: rede muito lenta cai e religa.
+- Dependências (P1): Baileys 7.3.1 e mais 33 pacotes novos, nenhum trocado nem removido; integridade conferida com o registro do npm. As indiretas saíram com a trava de sete dias do pnpm, só para gerar o lockfile.

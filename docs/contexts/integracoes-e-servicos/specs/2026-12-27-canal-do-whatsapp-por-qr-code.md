@@ -71,6 +71,8 @@ Conferido em 2026-12-28 no registro do npm, no GitHub e na documentação da ver
 | Script de instalação | um, que só confere a versão do Node. O pnpm do projeto não o executa |
 | Segurança | 14 avisos publicados, 13 deles em dezembro de 2026. Entre os corrigidos: aceitar servidor falso, baixar mídia de endereço escolhido por quem envia, falsificar mensagem e derrubar o processo à distância |
 
+**Versão escolhida em 2026-12-28: 7.3.1.** Decisão do usuário, relatada pelo Chefe: entra sem completar os sete dias, porque as anteriores têm avisos que só ela corrige. É exceção desta versão; a regra da U1 segue valendo para as próximas e para as dependências. O usuário também aceitou as dependências indiretas, que esta tabela não listava, com três cuidados: `lru-cache` 11.6.4 e `protococktail` 3.1058448691.0 fixados, nenhum script de instalação liberado e `ws` 8.23.0 ou mais nova. O `protobufjs`, que vem com o `protococktail`, traz um segundo script, que só avisa sobre versões.
+
 **Os 14 avisos pesam dos dois lados.** Mostram que há quem procure e corrija, e que a biblioteca lida mal com dado hostil com alguma frequência. Por isso W1, a rede fechada (seção 10) e a versão exata.
 
 **Alternativa: não usar biblioteca.** Diferente do Telegram, aqui não existe API pública. Seria preciso escrever e manter:
