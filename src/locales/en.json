@@ -11943,6 +11943,8 @@
   "studio.link.mixed": "Mixed",
   "studio.link.other": "Unknown",
   "studio.link.inUse": "In use",
+  "studio.work.running": "Work in progress",
+  "studio.work.queued": "Waiting in line",
   "studio.link.sentence": "{from} to {to}: {state}",
   "studio.why.personal": "A personal bot stays with its person",
   "studio.why.managesBot": "You don't manage this bot",

@@ -20,6 +20,7 @@ import type { StudioLook } from "./lib/studio/detail";
 import type { BotState } from "./lib/studio/bot-state";
 import type { Happening } from "./lib/studio/happenings";
 import { studioFixture } from "./lib/studio/fixtures";
+import type { Handed } from "./lib/studio/lines";
 import type { OpenedChoice } from "./lib/studio/opened";
 import { buildTree } from "./lib/studio/tree";
 import "./styles.css";
@@ -67,8 +68,8 @@ function happen() {
   for (const listener of listeners) listener();
 }
 
-/** The first link in force carries work. */
-const WORK = view.links.filter(({ state }) => state === "active").slice(0, 1);
+/** The first link in force carries work; the rest goes on with none, inside a unit and between two. */
+const WORK: readonly Handed[] = [...view.links.filter(({ state }) => state === "active").slice(0, 1), { from: "bot:b0", to: "bot:b3" }, { from: "bot:b1", to: "bot:b2", queued: true }, { from: "bot:b4", to: "bot:b1", queued: true }];
 
 function Preview() {
   const camera = useMemo(() => createCamera({ x: 0, y: 0, scale: Number(params.get("scale")) || 1 }), []);
@@ -88,7 +89,7 @@ function Preview() {
   const button = "ui-button ui-button-sm";
   return <main className="flex h-dvh flex-col bg-app text-ink">
     <div className="flex items-start border-b border-hairline">
-      <div className="min-w-0 flex-1"><StudioTopBar tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={bots} links={view.links} choice={choice} onChoice={setChoice} onSelect={select} onGo={setGoTo} /></div>
+      <div className="min-w-0 flex-1"><StudioTopBar tree={tree} look={look} onLook={setLook} advanced={advanced} focus={focus} bots={bots} links={view.links} work={WORK} choice={choice} onChoice={setChoice} onSelect={select} onGo={setGoTo} /></div>
       <button type="button" className={`${button} m-2`} onClick={happen}>balloons</button>
       <output className="py-3 text-[12px]">{said}</output>
     </div>

@@ -211,6 +211,23 @@ describe("the work between bots", () => {
     expect(did().length).toBeGreaterThan(0);
   });
 
+  it("draws a line for work with no link, waiting or running, as the old map did", async () => {
+    const work = () => all("[data-studio-canvas] *").flatMap((one) => one.getAttribute("data-studio-work") ?? []);
+    live.activity = working;
+    await open();
+    expect(work(), "out of the activity a line is only permission").toEqual([]);
+    await look("Activity");
+    expect(work()).toEqual(["running"]);
+    expect(named("Who hands work to whom · 1"), "the list says the same to who does not see the line").toBeDefined();
+  });
+
+  it("draws the one that waits apart, and none for a bot the person does not see", async () => {
+    live.activity = { ...EMPTY_TEAM_MAP_SNAPSHOT, queued: [{ sourceBotId: "led", targetBotId: "rel" }, { sourceBotId: "led", targetBotId: "secret" }] };
+    await open();
+    await look("Activity");
+    expect(all("[data-studio-canvas] *").flatMap((one) => one.getAttribute("data-studio-work") ?? [])).toEqual(["queued"]);
+  });
+
   it("says why a waiting one was asked, whole on hover", async () => {
     live.activity = { ...EMPTY_TEAM_MAP_SNAPSHOT, queued: [{ sourceBotId: "led", targetBotId: "rel", reason: "Conferir o saldo de dezembro" }] };
     await open();

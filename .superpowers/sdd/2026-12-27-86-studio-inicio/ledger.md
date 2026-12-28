@@ -326,3 +326,11 @@ Não visto em servidor real: repasse na fila (o motor falso não o produziu; há
 **Aberto, linha 8.** O mapa antigo desenha todo repasse em andamento (Versoes → Revisora, no mesmo setor; Conciliador → Contratos, entre coordenadores). O Studio só desenha o que passa por uma ligação, pela regra "linha é sempre permissão" da spec; estes dois não têm ligação e ficam só na lista. A matriz promete as linhas na visão Atividade. Levado ao Chefe.
 
 **Aberto, linha 5.** Mover um coordenador e desfazer devolve o lugar, diz "Undone" e não devolve a coordenação: reproduzido nos dois servidores com Contratos, coordenador do Jurídico. Em `server/studio/operations.ts`, o desfazer de `move_bot` só guarda `move_bot`, e `org.moveBot` apaga a coordenação. É código da 85, já na `main`. Levado ao Chefe.
+
+### Linha 8, resolvida: o repasse é desenhado na Atividade
+
+Decisão do Chefe (28/12), com emenda na spec. Linha de contas, distinta dos traços das ligações; fila com espaçamento, palavra e legenda próprios. `drawnWork` em `lines.ts`; a rota não mudou.
+
+- **Decidido aqui:** o que corre por uma ligação em uso, entre os mesmos dois nós, não ganha segunda linha. Vários repasses do mesmo par viram um, com a contagem; se algum corre, a linha corre.
+- **Defeito achado pelo teste, corrigido:** linha entre dois nós da coluna mais externa corre por fora de todos e era cortada como fora da vista. Valia também para as ligações. A nota dessas linhas não achava lugar entre cartões empilhados; agora vai para o lado de fora.
+- **Visto no Chrome, pela prévia com dados fictícios:** as duas aparências, RTL, 390 px no simples, de longe e de perto; com movimento reduzido a animação fica desligada. **Não visto em servidor real:** a repetir na paridade da exec-86c.

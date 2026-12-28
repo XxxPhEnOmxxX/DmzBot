@@ -5,12 +5,13 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { inProgress } from "@/lib/studio/bot-state";
 import { collapseAll, expandAll, structureOf, treeAt, type StudioLook } from "@/lib/studio/detail";
+import type { Handed } from "@/lib/studio/lines";
 import type { OpenedChoice } from "@/lib/studio/opened";
 import type { StudioTree } from "@/lib/studio/tree";
 import type { LocaleKey } from "@/locales";
 import type { BotShow } from "./BotNode";
 import { FocusPath } from "./FocusPath";
-import { LinkLegend } from "./StudioLines";
+import { LinkLegend, WorkLegend } from "./StudioLines";
 import { StudioSearch } from "./StudioSearch";
 import type { StudioTarget } from "./use-tree-keys";
 
@@ -25,7 +26,7 @@ function Tool({ icon: Icon, label, onClick }: { icon: LucideIcon; label: string;
 }
 
 /** Over the map: how to look at it, the search, what is open, and the way to the place looked at. */
-export function StudioTopBar({ listed = false, onListed, tree, look, onLook, advanced, focus, bots, links, choice, onChoice, onSelect, onGo, children }: {
+export function StudioTopBar({ listed = false, onListed, tree, look, onLook, advanced, focus, bots, links, work, choice, onChoice, onSelect, onGo, children }: {
   /** The list is what shows below, not the map. */
   listed?: boolean;
   /** Left out, there is no list to go to. */
@@ -38,6 +39,8 @@ export function StudioTopBar({ listed = false, onListed, tree, look, onLook, adv
   focus: string | null;
   bots: ReadonlyMap<string, BotShow>;
   links: readonly StudioLink[];
+  /** What bots are doing for one another now. */
+  work: readonly Handed[];
   choice: OpenedChoice;
   onChoice: (choice: OpenedChoice) => void;
   onSelect: (key: string) => void;
@@ -72,7 +75,7 @@ export function StudioTopBar({ listed = false, onListed, tree, look, onLook, adv
     {!listed && <div className="flex min-h-[26px] flex-wrap items-center gap-x-4 gap-y-1 touch:min-h-10">
       {focus !== null && tree.nodes.has(focus) ? <FocusPath tree={tree} focus={focus} onGo={go} />
         : look === "links" ? links.length > 0 ? <LinkLegend links={links} /> : <p className="text-[13px] leading-[18px] text-ink-secondary">{t("studio.noLinks")}</p>
-        : look === "activity" && <p className="text-[13px] leading-[18px] text-ink-secondary">{going === 0 ? t("studio.nothingGoing") : going === 1 ? t("studio.goingOne") : t("studio.going", { count: going })}</p>}
+        : look === "activity" && <><p className="text-[13px] leading-[18px] text-ink-secondary">{going === 0 ? t("studio.nothingGoing") : going === 1 ? t("studio.goingOne") : t("studio.going", { count: going })}</p><WorkLegend tree={tree} work={work} /></>}
     </div>}
   </div>;
 }

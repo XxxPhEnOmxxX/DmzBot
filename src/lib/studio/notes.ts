@@ -15,13 +15,16 @@ function pointAt({ x1, y1, c1, c2, x2, y2 }: Curve, t: number): { x: number; y: 
   return { x: a * x1 + b * c1 + c * c2 + d * x2, y: (a + b) * y1 + (c + d) * y2 };
 }
 
-/** The middle of each note: on its line, clear of the nodes and, while there is room, of the notes before it. When nodes cover the
- * whole line, just above or below what covers its middle; null when there is no room there either. */
+/** The middle of each note: on its line, clear of the nodes and, while there is room, of the notes before it. When nodes leave
+ * no room on the line, to one side of its middle, or else just above or below what covers it; null when there is no room there either. */
 export function placeNotes(notes: readonly { line: Curve; width: number; height: number }[], nodes: readonly Box[]): ({ x: number; y: number } | null)[] {
   const taken: Box[] = [];
   return notes.map(({ line, width, height }) => {
     const boxAt = ({ x, y }: { x: number; y: number }): Box => ({ x: x - width / 2, y: y - height / 2, width, height });
-    const middle = pointAt(line, 0.5), beside = ASIDE.map((step) => ({ x: middle.x, y: middle.y + step * height }));
+    const middle = pointAt(line, 0.5), beside = [
+      ...[-1, 1].map((side) => ({ x: middle.x + side * (width / 2 + height / 4), y: middle.y })),
+      ...ASIDE.map((step) => ({ x: middle.x, y: middle.y + step * height })),
+    ];
     const free = [...PLACES.map((t) => pointAt(line, t)), ...beside].filter((one) => !nodes.some((box) => touches(box, boxAt(one))));
     const point = free.find((one) => !taken.some((box) => touches(box, boxAt(one)))) ?? free[0] ?? null;
     if (point) taken.push(boxAt(point));

@@ -11943,6 +11943,8 @@
   "studio.link.mixed": "Situações diferentes",
   "studio.link.other": "Desconhecida",
   "studio.link.inUse": "Em uso",
+  "studio.work.running": "Trabalho em andamento",
+  "studio.work.queued": "Trabalho na fila",
   "studio.link.sentence": "{from} para {to}: {state}",
   "studio.why.personal": "O bot pessoal fica com a pessoa dele",
   "studio.why.managesBot": "Você não gerencia este bot",
