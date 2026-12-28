@@ -29,10 +29,10 @@ export function HowBlock() {
   const shared = !bot.defaultBot;
   return <>
     <CardBlock id="how" title={t("studio.card.how")} rows={[
-      <CardRow key="model" id="model" label={t("model.section.default")} value={named(main)} proposed>
+      <CardRow key="model" id="model" label={t("studio.card.model")} value={named(main)} proposed>
         {who.edits ? <><ModelPicker bot={bot} contained className="mt-1" />
           <ThreadModelsLine bot={bot} className="mt-1" />
-          {newThreadModel && <p className="mt-1 text-[12px] leading-4 text-ink-secondary">{t("model.section.newThreads", { model: named(newThreadModel) })}</p>}</> : undefined}
+          {newThreadModel && <p className="mt-1 text-[12px] leading-4 text-ink-secondary">{t("studio.card.newThreads", { model: named(newThreadModel) })}</p>}</> : undefined}
       </CardRow>,
       who.edits ? reasons && <CardSetting key="effort" id="effort"><EffortRow bot={bot} label={<span className="text-[12px] leading-4 text-ink-secondary">{t("model.simple.reasoning")}</span>} /></CardSetting>
         : main.effort && <CardRow key="effort" id="effort" label={t("model.simple.reasoning")} value={effortLabel(main.effort)} />,
