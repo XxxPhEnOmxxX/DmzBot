@@ -11538,6 +11538,7 @@
   "serverError.bot.cloudDeleting": "A exclusão do computador na nuvem começou, mas ainda não terminou. O bot foi mantido; tente de novo em instantes.",
   "serverError.bot.cloudChanging": "O computador na nuvem deste bot está sendo alterado. Espere terminar.",
   "serverError.bot.limit": "Esta instalação já tem {max} bots, o máximo que uma instalação comporta (os arquivados também contam). Para criar outro, exclua um bot de que não precisa mais ou crie os novos bots em outra instalação.",
+  "serverError.bot.moreThanDefault": "O bot não foi criado: “{field}” pede mais do que o padrão deste servidor para bots novos permite. Escolha o padrão ou algo mais limitado, ou fale com quem gerencia os bots.",
   "serverError.computer.boatUpdating": "A configuração da conta do Boat está sendo atualizada. Espere terminar.",
   "serverError.computer.vpsUpdating": "A configuração da conexão com a VPS está sendo atualizada. Espere terminar.",
   "serverError.model.askFirst": "Antes de trocar para este modelo, confirme a mudança do nível de aprovação para “Pedir aprovação”.",
