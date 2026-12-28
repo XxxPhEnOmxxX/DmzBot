@@ -13,7 +13,7 @@ const far = (id: string, key = KEY, more: Partial<Message> = {}) => line(id, { r
 const web = (id: string) => line(id, { role: "user", sendId: "web-0123456789abcdef", sender: { name: "Ana", id: ANA } });
 const last = (id: string, more: Partial<Message> = {}) => line(id, { turnId: "t", turnTerminal: true, ...more });
 
-let path: Message[], out: OutItem[], told: string[], sent: string[];
+let path: Message[], out: OutItem[], told: string[], toldOf: (string | null | undefined)[], sent: string[];
 const make = () => createMessengerReply({
   store: { activePath: () => path },
   conversationOf: (key) => ({ [KEY]: "talk", [OTHER]: "elsewhere" })[key] ?? null,
@@ -21,20 +21,20 @@ const make = () => createMessengerReply({
   alreadyOut: (_thread, message) => sent.includes(message),
   file: (at) => (at === "/gone" ? null : { ref: at.slice(1), bytes: 7 }),
   enqueue: (item) => { out.push(item); return "id"; },
-  say: (conversation, bot, what) => { told.push(`${conversation} ${bot} ${what}`); },
+  say: (conversation, bot, what, answering) => { told.push(`${conversation} ${bot} ${what}`); toldOf.push(answering); },
 });
 const turn = { bot: { id: "bot" }, threadId: "main", turnId: "t", stoppedByPerson: false, internal: false };
 const settle = (more: Partial<SettledReply> = {}) => make().turnSettled({ ...turn, ...more });
 const failed = (more: object = {}) => ({ ending: { stop: undefined, cause: "Error: secret path /x", interrupted: false, ...more } });
 
-beforeEach(() => { path = []; out = []; told = []; sent = []; });
+beforeEach(() => { path = []; out = []; told = []; toldOf = []; sent = []; });
 
 describe("the voice note made of an answer, which is ready after it", () => {
   const note = { path: "/note", mime: "audio/mpeg" };
   it("follows the answer to where it went, alone", () => {
     path = [far("q"), last("Done.")];
     make().noteLanded(turn, note);
-    expect(out).toEqual([{ conversation: "talk", purpose: "reply", bot: "bot", person: "ana", files: [{ ref: "note", bytes: 7, kind: "audio", name: "note", mime: "audio/mpeg" }], from: { thread: "main", message: "Done." } }]);
+    expect(out).toEqual([{ conversation: "talk", purpose: "reply", bot: "bot", person: "ana", answering: KEY, files: [{ ref: "note", bytes: 7, kind: "audio", name: "note", mime: "audio/mpeg" }], from: { thread: "main", message: "Done." } }]);
   });
 
   it("stays on the web when the answer did, and when the turn failed", () => {
@@ -46,11 +46,33 @@ describe("the voice note made of an answer, which is ready after it", () => {
   });
 });
 
+describe("a turn that nobody's message began", () => {
+  const before = () => [far("q"), last("I will look.", { turnId: "before" })];
+  it("goes where the last one did, but answers nothing that was written", () => {
+    path = [...before(), last("It arrived.")];
+    settle();
+    make().noteLanded(turn, { path: "/note", mime: "audio/mpeg" });
+    expect(out.map(({ conversation, answering }) => [conversation, answering])).toEqual([["talk", null], ["talk", null]]);
+    path = before();
+    settle(failed());
+    expect([told, toldOf]).toEqual([["talk bot failed"], [null]]);
+  });
+
+  it("is not one whose message came while another ran, nor one that failed", () => {
+    path = [...before(), far("q2"), last("Done.")];
+    settle();
+    expect(out[0]!.answering).toBe(KEY);
+    path = [far("q")];
+    settle(failed());
+    expect(toldOf).toEqual([KEY]);
+  });
+});
+
 describe("the answer of a turn", () => {
   it("leaves by the messenger the last message read came by: only the final text", () => {
     path = [web("w"), last("old", { turnId: "before" }), far("q"), line("thinking aloud", { turnId: "t" }), last("Done.")];
     settle();
-    expect(out).toEqual([{ conversation: "talk", purpose: "reply", bot: "bot", person: "ana", text: "Done.", from: { thread: "main", message: "Done." } }]);
+    expect(out).toEqual([{ conversation: "talk", purpose: "reply", bot: "bot", person: "ana", answering: KEY, text: "Done.", from: { thread: "main", message: "Done." } }]);
   });
 
   it("stays on the web when the last message read was written there, and follows one that came by another channel", () => {

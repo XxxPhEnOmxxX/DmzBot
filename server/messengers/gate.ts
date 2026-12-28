@@ -8,10 +8,12 @@ import type { MessengerAbilities } from "./driver.ts";
 
 /** Why something is said: an answer, a question of a bot's, a word of the server's own, or what a bot starts. */
 export type Purpose = "reply" | "question" | "notice" | "notify-user" | "to-contact" | "to-group";
-/** Said to someone who wrote, and expected by them. */
+/** Said to someone who wrote, and expected by them. To who asked for no more that is not enough (`answersAfter`). */
 export const answers = (purpose: Purpose): boolean => purpose === "reply" || purpose === "question" || purpose === "notice";
 
-export interface Leaving { conversation: string; purpose: Purpose; /** None: the server speaks. */ bot?: string; /** Whom it was written for; none: a contact, or a group. */ person?: string }
+export interface Leaving { conversation: string; purpose: Purpose; /** None: the server speaks. */ bot?: string; /** Whom it was written for; none: a contact, or a group. */ person?: string;
+  /** When what it answers was received here (`received_at`); null or none: nobody there wrote for it to exist. */ answering?: number | null;
+}
 export type Kept = "channel-off" | "no-link" | "no-permission" | "blocked" | "not-owner" | "not-linked";
 export type Leave = { ok: true; channel: string; link: MessengerLink | null; media: boolean } | { ok: false; why: Kept };
 
@@ -26,9 +28,19 @@ const PERMISSION: Record<Exclude<Purpose, "to-group">, MessengerPermission> = {
   reply: "reply-direct", question: "reply-direct", notice: "reply-direct", "notify-user": "start-user", "to-contact": "write-contact",
 };
 
+/** Security invariant: a purpose is only a name, and a turn the server woke has questions and answers too. The server's own
+ * word may be about the very message that asked for no more. */
+const answersAfter = (stopped: number, { purpose, bot, answering }: Leaving): boolean =>
+  answers(purpose) && typeof answering === "number" && (answering > stopped || (answering === stopped && bot === undefined));
+
 export function createGate({ store: { db }, messengers, service, personOf }: GateDeps) {
   const no = (why: Kept): Leave => ({ ok: false, why });
   const placeOf = (conversation: string) => db.prepare("SELECT v.channel, v.kind, v.owner, v.pending, k.ref FROM conversations v LEFT JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
+
+  /** When they asked for no more; null: they did not. The one place that says how far that reaches: this channel. */
+  const stoppedAt = (channel: string, ref: string): number | null =>
+    (db.prepare("SELECT at FROM blocks WHERE channel = ? AND ref = ? AND why = 'asked'").get(channel, ref)?.at as number | undefined) ?? null;
+  const barred = (channel: string, ref: string): boolean => db.prepare("SELECT 1 FROM blocks WHERE channel = ? AND ref = ? AND why = 'admin'").get(channel, ref) !== undefined;
 
   return {
     /** Who the conversation is with, while they are linked. */
@@ -37,7 +49,8 @@ export function createGate({ store: { db }, messengers, service, personOf }: Gat
       return place && typeof place.ref === "string" ? personOf(service(String(place.channel)).space, place.ref) : null;
     },
 
-    mayLeave({ conversation, purpose, bot, person }: Leaving): Leave {
+    mayLeave(leaving: Leaving): Leave {
+      const { conversation, purpose, bot, person } = leaving;
       const place = placeOf(conversation), channel = place ? messengers.channel(String(place.channel)) : null;
       if (!place || !channel?.on) return no("channel-off");
       const { space, can } = service(channel.id), direct = place.kind === "direct", ref = place.ref as string | null;
@@ -54,8 +67,8 @@ export function createGate({ store: { db }, messengers, service, personOf }: Gat
       if (person !== undefined && (ref === null || personOf(space, ref) !== person)) return no("not-linked");
 
       if (ref !== null) {
-        const why = db.prepare("SELECT why FROM blocks WHERE channel = ? AND ref = ?").all(channel.id, ref).map((row) => row.why);
-        if (why.includes("admin") || (why.length > 0 && !answers(purpose))) return no("blocked");
+        const stopped = stoppedAt(channel.id, ref);
+        if (barred(channel.id, ref) || (stopped !== null && !answersAfter(stopped, leaving))) return no("blocked");
       }
       if (direct && bot !== undefined && place.owner !== bot && !(place.owner === null && !answers(purpose))) return no("not-owner");
       return { ok: true, channel: channel.id, link, media: link?.permissions.includes("media") ?? false };
