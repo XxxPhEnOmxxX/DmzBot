@@ -337,3 +337,9 @@ O registro fica na tabela `line_events`, no mesmo arquivo das linhas, então o a
 **Feito: itens 1, 2 e 3, e a sessão extra** (`server/work-lines.e2e.test.ts`). Um pedido e um lote, em dois canais diferentes, com o mesmo bot. Escolhas do teste: o bot não é visível a todos, porque quem conversa com ele lê as linhas de item (P7); a sessão de item encerra sozinha quando nada fica devido.
 
 **Defeito achado pelo e2e, nas demandas (81).** Um turno de canal cortado por reinício deixa a demanda dele `active`, com motivo `failure` e nova conferência em 24 h. A execução recomeça e termina, mas o turno dela abre outra demanda, porque `continues()` compara o título e ele mudou (leitura da exec-81a). A sessão da linha não encerra. Relatado à exec-81a; a correção é dela ou da exec-81b. Quando entrar, o último teste do arquivo deve exigir que a sessão encerre.
+
+**Feito: item 4, linha assumida.** Com o turno já terminado e o bot à espera de um colega, a resposta que chega com a linha assumida não abre turno, e é contada ao bot quando a linha é devolvida (`server/work-lines.e2e.test.ts`). O despertar de demanda numa linha retida já tem prova em `server/demands/clock.test.ts`.
+
+- Limite, visto no e2e: assumir com um turno em curso para esse turno, e parar o turno cancela também o que ele tinha repassado. Ao devolver, o bot não retoma esse trabalho sozinho. É consequência da decisão do P8 ("assumir para o turno em curso"), não foi mudado, e foi levado ao Chefe.
+
+**Terceira corrida em `procedure.e2e`.** Um teste soltava o turno e o seguinte prendia de novo antes de ele terminar. Agora o primeiro espera o fim (`finished()`).

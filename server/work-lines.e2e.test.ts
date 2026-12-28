@@ -4,18 +4,21 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import type { FlowDocument } from "../shared/event-channel.ts";
 import type { LineActed, LineActionName, LineDetail, LineView } from "../shared/work-lines.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
+import { coordinate } from "./testing/coordinate.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
 const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./testing/fixtures/event-flows/format-1/${name}.json`, import.meta.url), "utf8")) as FlowDocument;
-const folder = mkdtempSync(join(tmpdir(), "dmz-lines-e2e-")), gate = join(folder, "finish"), routes = join(folder, "routes.json");
+const folder = mkdtempSync(join(tmpdir(), "dmz-lines-e2e-")), gate = join(folder, "finish"), mateGate = join(folder, "mate-finish"), routes = join(folder, "routes.json");
+const cli = fileURLToPath(new URL("./testing/fake-claude-cli.ts", import.meta.url));
 const finish = (yes: boolean) => { if (yes) writeFileSync(gate, "finish"); else rmSync(gate, { force: true }); };
 const until = <T>(look: () => Promise<T> | T) => vi.waitFor(look, { timeout: 60_000, interval: 100 });
-let server: IdentityServer, owner: string, op: string, manager: string, bot: string;
+let server: IdentityServer, owner: string, op: string, manager: string, bot: string, mate: string;
 
 /** What each process is about, and the words only it knows. */
 const ORDER = { key: "plum-7", goal: "Deliver order plum-7 to the north dock", note: "The north dock opens at six" };
@@ -52,16 +55,22 @@ let order: () => Promise<void>, batch: (left: number) => Promise<void>, orderLin
 beforeAll(async () => {
   finish(true);
   writeFileSync(routes, JSON.stringify(Object.fromEntries([ORDER, BATCH].map(({ key, goal }) => [key, JSON.stringify({ goal, done: [], pending: [] })]))));
-  server = await startIdentityServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_TEXT_ROUTES: routes }, { features: { singleLine: true }, threads: { maxConcurrentPerBot: 8 } });
+  server = await startIdentityServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate, FAKE_CLAUDE_TEXT_ROUTES: routes }, {
+    features: { singleLine: true }, threads: { maxConcurrentPerBot: 8 },
+    // The teammate's own engine, which ends its turns apart.
+    instances: { claude: { driver: "claudeAgent", config: { cli } }, scale: { driver: "claudeAgent", displayName: "Scale", config: { cli }, environment: { FAKE_CLAUDE_SLOW_FINISH_GATE: mateGate } } },
+  });
   owner = server.ownerCookie();
   [op, manager] = [server.cookieFor([]), server.cookieFor(["bots.manage"])];
   bot = (await ok(owner, "POST", "/api/bots", { name: "Desk", visibility: "everyone" })).bot.id;
+  mate = (await ok(owner, "POST", "/api/bots", { name: "Scale", visibility: "everyone", modelSelection: { instanceId: "scale", model: "claude-sonnet-5-5" } })).bot.id;
+  await coordinate((method, path, body) => ok(owner, method, path, body), bot, [bot, mate]);
   const { email } = (await ok(op, "GET", "/api/identity/me")).person;
   const { key } = ((await ok(owner, "GET", "/api/team/people")).people as { key: string; email: string }[]).find((one) => one.email === email)!;
   await ok(owner, "PUT", `/api/bots/${bot}/operators`, { operators: [`person:${key}`] });
 
   // Who chats with a bot reads its items' lines, so nobody else here does.
-  await ok(owner, "PUT", `/api/bots/${bot}/access`, { everyone: "none", people: {} });
+  for (const id of [bot, mate]) await ok(owner, "PUT", `/api/bots/${id}/access`, { everyone: "none", people: {} });
 
   const open = async (name: string, nodes: object[], links: unknown[], slots: string[]) => {
     const quick = nodes.map((node) => { const { needs: _needs, ...rest } = node as { needs?: unknown; type?: string }; return rest.type === "wait" ? { ...rest, ms: 300 } : rest; });
@@ -80,7 +89,7 @@ beforeAll(async () => {
   const postOrder = await open("Orders", orders.nodes, orders.links, ["north-team", "south-team"]);
   order = () => { const at = new Date(Date.UTC(2026, 11, 23, 12, ++count)).toISOString(); return postOrder({ event: "OrderChanged", eventId: `o${count}`, sentAt: at, order: { id: ORDER.key, status: "new", assigneeId: null, region: "north", updatedAt: at } }); };
   // Every low reading counts, the first included.
-  const nodes = stock.nodes.map((node) => (node.type === "decide" ? { ...node, cases: node.cases.map((one) => (one.port === "low" ? { ...one, when: one.when.filter(({ is }) => is === "below") } : one)) } : node));
+  const nodes = stock.nodes.map((node) => (node.type === "decide" ? { ...node, cases: (node.cases as { port: string; when: { is: string }[] }[]).map((one) => (one.port === "low" ? { ...one, when: one.when.filter(({ is }) => is === "below") } : one)) } : node));
   const postStock = await open("Stock", nodes, stock.links, ["buyer"]);
   batch = (left) => postStock({ reading: { id: `s${++count}`, sku: BATCH.key, left, counted: true } });
 }, 180_000);
@@ -148,6 +157,31 @@ it("lets whoever operates the bot read, guide, pause, take over and give back ei
     await act([orderLine, batchLine][at]!, action);
     expect([action, await stands()]).toEqual([action, at === 0 ? [now, "free"] : ["free", now]]);
   }
+}, 240_000);
+
+it("keeps for the bot what a teammate answers while someone has the line, and tells it once the line is given back", async () => {
+  finish(false);
+  await order();
+  const asking = await turnWith(ORDER.key);
+  const { env } = asking, handed = await fetch(`${env.DMZ_HARNESS_URL}/api/internal/coordinate-bots`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ fromBotId: bot, fromThreadId: env.DMZ_THREAD_ID, botIds: [mate], message: "Weigh the crate" }) });
+  expect(handed.status, await handed.text()).toBe(200);
+  await turnWith("Weigh the crate");
+  const asleep = (id: string) => until(async () => { expect(((await ok(owner, "GET", "/api/bots")).bots as { id: string; busy?: boolean }[]).find((one) => one.id === id)!.busy ?? false).toBe(false); });
+  finish(true);
+  await asleep(bot);
+  // Taken over with nothing running: a turn it stopped would take what it handed on with it.
+  await act(orderLine, "take");
+  writeFileSync(mateGate, "finish");
+  await asleep(mate);
+  const turns = () => (server.output().match(/\[dmz-turn\] bot=\S+/g) ?? []).filter((one) => one.endsWith(bot)).length;
+  const before = turns();
+  // Longer than a settled answer takes to wake whoever asked.
+  await new Promise((resolve) => { setTimeout(resolve, 5_000); });
+  expect(turns()).toBe(before);
+  expect((await detail(orderLine)).line).toMatchObject({ taken: { mine: true } });
+  await act(orderLine, "return");
+  await until(() => { expect(turns()).toBeGreaterThan(before); expect(dumped().env.DMZ_THREAD_ID).toBe(env.DMZ_THREAD_ID); });
+  await ended(orderLine, 5);
 }, 240_000);
 
 it("tells who manages bots and operates none the same of a line as of one that is not there", async () => {
