@@ -108,7 +108,7 @@ export function createInternalDemandsRoutes(deps: InternalDemandsDeps) {
       ...(one.answer ? [`Answered on a board by ${one.answer.by === "operator" ? "an operator" : "the person"}: ${one.answer.text}`] : []), ...(one.evidence ? [`Evidence: ${one.evidence}`] : []),
       ...(one.parts.total ? [`Parts: ${one.parts.open} of ${one.parts.total} open`] : []),
       // Another's title may come from what another conversation read, so it is read by itself.
-      ...one.links.map(({ kind, from, other }) => `Link: ${{ part: from === one.id ? "part of" : "has the part", depends: from === one.id ? "depends on" : "is waited for by", related: "related to" }[kind]} ${other.id} (${other.status})`),
+      ...one.links.map(({ kind, from, other }) => `Link: ${{ part: from === one.id ? "part of" : "has the part", depends: from === one.id ? "depends on" : "is waited for by", related: "related to", continues: from === one.id ? "goes on from" : "is gone on with by" }[kind]} ${other.id} (${other.status})`),
       ...one.events.slice(-EVENTS_MAX).map(({ at, kind, by }) => `${stamp(at)} ${kind} by ${by.name ?? by.kind}`),
     ].join("\n");
   }

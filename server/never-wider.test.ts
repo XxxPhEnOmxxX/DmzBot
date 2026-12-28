@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { CONNECTION_IDS } from "../shared/connections.ts";
 import { limitsOfDefaults, neverWiderThan, onlyNarrows } from "./never-wider.ts";
 import type { BotRecord } from "./store.ts";
 
@@ -47,6 +48,13 @@ describe("a bot kept within another's limits", () => {
     expect(other).toEqual({ toolsOff: ["voice"], memoryEnabled: false });
   });
 
+  it("is connected only to what both are, and to nothing when the other's list is missing", () => {
+    expect(within({ connections: ["web", "data", "browser"] }, { connections: ["browser", "web", "images"] }).connections).toEqual(["web", "browser"]);
+    for (const limit of [{}, { connections: [] }]) expect(within({ connections: ["web"] }, limit).connections).toEqual([]);
+    expect(neverWiderThan({ connections: ["web"] }, { connections: ["web", "data"] })).toEqual({});
+    expect(neverWiderThan({}, { connections: ["web"] })).toEqual({});
+  });
+
   it("works where the other works at most", () => {
     expect(within({}, { computer: "local" }).computer).toBe("browser");
     expect(within({ computer: "cloud" }, { computer: "off" }).computer).toBe("off");
@@ -65,6 +73,9 @@ describe("what someone may ask of a bot they make", () => {
     expect(less({ computer: "browser", cwd: "/x", alwaysAllow: ["Bash"], browserProfile: "work", cloudBackend: "vps" })).toEqual([]);
   });
   it("reads null in the defaults as nothing chosen", () => {
-    expect(limitsOfDefaults({ mcpServers: null, toolScope: null, approvalMode: "ask" })).toEqual({ approvalMode: "ask" });
+    expect(limitsOfDefaults({ mcpServers: null, toolScope: null, approvalMode: "ask" })).toEqual({ approvalMode: "ask", connections: [...CONNECTION_IDS] });
+  });
+  it("is no bot, so defaults that say nothing of connections take none away", () => {
+    expect(neverWiderThan({ connections: ["web", "computer"] }, limitsOfDefaults({}))).toEqual({});
   });
 });

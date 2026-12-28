@@ -152,6 +152,8 @@ export interface DemandStore {
   turnsBeside(owner: string, since: number): { run: string; bot: string; thread: string; at: number }[];
   /** Open and worked on in this conversation, the newest first. */
   openIn(thread: string): Demand[];
+  /** Worked on in this conversation, which another bot took over, and gone on with by no demand yet. */
+  passedOnIn(thread: string): Demand[];
   /** Whether something is owed in this conversation or in this line. */
   openFor(at: { line: string; thread: string }): boolean;
   /** When the last demand of either closed; 0: none did. */
@@ -301,6 +303,8 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     runs: db.prepare("SELECT run_id FROM demand_runs WHERE demand_id = ? ORDER BY at"),
     openIn: db.prepare(`SELECT id, json FROM demands WHERE ${OPEN} AND id IN (SELECT demand_id FROM demand_runs WHERE thread_id = ?)
       ORDER BY created_at DESC, rowid DESC`),
+    passedOnIn: db.prepare(`SELECT id, json FROM demands WHERE status = 'transferred' AND id IN (SELECT demand_id FROM demand_runs WHERE thread_id = ?)
+      AND id NOT IN (SELECT to_id FROM demand_links WHERE kind = 'continues') ORDER BY created_at, rowid`),
     openFor: db.prepare(`SELECT 1 FROM demands WHERE ${OPEN} AND (line = ?1 OR id IN (SELECT demand_id FROM demand_runs WHERE thread_id = ?2)) LIMIT 1`),
     lastClosedFor: db.prepare("SELECT max(closed_at) AS at FROM demands WHERE line = ?1 OR id IN (SELECT demand_id FROM demand_runs WHERE thread_id = ?2)"),
     onlyIn: db.prepare(`SELECT DISTINCT demand_id AS id FROM demand_runs r WHERE thread_id = ?1
@@ -474,6 +478,9 @@ export function openDemands(runtime: RuntimeStore): DemandStore {
     },
     openIn(thread) {
       return (statements.openIn.all(thread) as Row[]).map(readDemand);
+    },
+    passedOnIn(thread) {
+      return (statements.passedOnIn.all(thread) as Row[]).map(readDemand);
     },
     openFor: ({ line, thread }) => statements.openFor.get(line, thread) !== undefined,
     lastClosedFor: ({ line, thread }) => (statements.lastClosedFor.get(line, thread) as { at: number | null }).at ?? 0,

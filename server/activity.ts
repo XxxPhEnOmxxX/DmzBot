@@ -76,6 +76,7 @@ const AGENTS_TOOL_LABELS: Record<string, Described> = {
   lines: { app: "Team", appKey: "activity.app.team", label: "Lines of work", labelKey: "activity.tool.team.lines" },
   line_act: { app: "Team", appKey: "activity.app.team", label: "Acted on a line of work", labelKey: "activity.tool.team.lineAct" },
   demands: { app: "Team", appKey: "activity.app.team", label: "Open work", labelKey: "activity.tool.team.demands" },
+  messenger: { app: "Team", appKey: "activity.app.team", label: "Messenger conversation", labelKey: "activity.tool.team.messenger" },
   channel_event: { app: "Team", appKey: "activity.app.team", label: "Event channel", labelKey: "activity.tool.team.eventChannel" },
   research_endpoint: { app: "Research", appKey: "activity.app.research", label: "Read a research tool", labelKey: "activity.tool.readResearchTool" },
 };
