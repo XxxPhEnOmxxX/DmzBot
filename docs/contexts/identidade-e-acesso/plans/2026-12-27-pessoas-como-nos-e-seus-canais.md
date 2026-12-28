@@ -105,7 +105,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 
 ### T7 — Matriz por perfil, ponta a ponta e escala
 
-- **Arquivos:** `server/identity/studio-parity.e2e.test.ts` (casos novos); `server/person-arrival.e2e.test.ts` (novo); `server/studio/view.scale.test.ts`.
+- **Arquivos:** `server/identity/studio-parity.e2e.test.ts` (casos novos); `server/person-arrival.e2e.test.ts` (novo); `server/studio/view.scale.test.ts` (da 85, F13, ainda não está na `main`: quem chegar primeiro o cria).
 - **Teste vermelho:**
   - paridade: para os oito perfis do arquivo, mais um só com `people.manage`, todo nome e estado de pessoa e de canal já está numa resposta que a mesma pessoa recebe hoje. As exceções escritas no teste são `sent` e `planned` a quem administra o canal (E7);
   - ponta a ponta, com dois canais simulados de espaços diferentes: criar, aceitar, setor, dois convites, dois sins; depois, web, canal 1 e canal 2 respondem na mesma linha, e a mesma conta não se vincula a outra pessoa;
