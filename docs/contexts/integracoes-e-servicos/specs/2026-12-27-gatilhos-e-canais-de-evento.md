@@ -329,6 +329,7 @@ Só tabelas novas. As versões são as próximas livres no dia, conferidas no pl
 - **Depende de muita coisa em curso.** Palavra e pessoa nova esperam a 96 ligar Acompanha e Atua. A parte do canal de evento e o gatilho de queda podem ir antes.
 - **Entrada em grupo grande do Telegram** pode não chegar se o bot não for administrador. A tela avisa, e a prova real confirma.
 - **O WhatsApp pode informar a mesma pessoa por dois ids.** Se a conexão não os juntar, uma entrada conta duas vezes no mesmo trabalho. O custo é uma linha repetida. Se outro número da casa aparecer só pelo telefone, a entrada dele pode contar como a de uma pessoa; por palavra ele não dispara, porque não é vinculado. A prova do P13 mede os dois casos.
+- **Escrita sem espaço entre palavras.** A palavra só conta inteira, sem letra encostada. Em japonês ou chinês ela só é achada isolada ou junto de pontuação. Limite conhecido.
 - **Palavra comum demais** gera muito trabalho. A tela mostra quantas vezes o gatilho disparou nas últimas 24 horas.
 - **A regra 4 da seção 5 é estrita.** Basta uma consulta a sistema não marcado para o gatilho não falar mais no grupo. É de propósito: não há como saber o que ficou anotado. Quem quer que ele fale marca as conexões antes, como na 96.
 - **O repasse precisa dizer de onde veio.** O prazo só alcança os repasses se a linha própria deles, em obra na 81, guardar a linha de origem. Sem isso, o P10 não fecha.
