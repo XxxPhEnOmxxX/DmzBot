@@ -158,7 +158,7 @@ import {
   skillReviewSteps,
   autoRecallEnabled,
   captureQuietMs,
-  roomMemoryCaptureEnabled,
+  roomMemoryCaptureEnabled, skillCuratorEnabled,
   tidyHour,
 
   builtInBrowserEnabled,
@@ -175,7 +175,7 @@ import { startUpkeep } from "./host/start-upkeep.ts";
 import { ComputerControl, type ControlSnapshot } from "./computer-control.ts"; import { createSharedVmControl } from "./host/shared-vm-control.ts";
 import { resetPathCache } from "./env-path.ts";
 import { registerEnginesBinDir } from "./engine-install.ts"; import { keepsLoadedEngine } from "./engine-entry.ts"; import { antigravityInUse, engineUpdatesFor } from "./engine-updates-host.ts"; import { cliUpdatesFor } from "./cli-updates.ts";
-import { appendUsage, flushUsageLedger, queuedTurnTrigger, usageTriggerFor, type UsageRow, type UsageTrigger, readUsage } from "./usage-ledger.ts"; import { bookingGroup, createUsageAttribution } from "./usage-attribution.ts"; import { createTurnMeasures } from "./turn-measure.ts";
+import { appendUsage, flushUsageLedger, queuedTurnTrigger, usageTriggerFor, type UsageRow, type UsageTrigger, readUsage } from "./usage-ledger.ts"; import { bookingGroup, createUsageAttribution } from "./usage-attribution.ts"; import { createTurnMeasures } from "./turn-measure.ts"; import { createTurnUsageBooking } from "./host/turn-usage-booking.ts";
 import { createTraceRecorder } from "./usage-trace/recorder.ts";
 import { GroupUsageReader } from "./group-thread-usage.ts";
 import { ledgerCost } from "./model-prices.ts";
@@ -347,7 +347,7 @@ import { applyStagedSkillWrite, applySkillWriteWithReceipt, getStagedSkillWrite,
 import { setSkillOwnerView } from "./skills-owner-view.ts";
 import { fetchSkillFromSource, skillImportToken } from "./skill-fetch.ts"; import { readScriptSkill } from "./skill-burger/script/skill.ts";
 import { ensureTaskWorkspaceWithSkills } from "./skill-task-links.ts"; import { noteTurnTypingSession, sendingSession } from "./sending-sessions.ts";
-import { importedSkillRequest, parseSkillManageReferences, previousSkillVersion, skillCardCopy, skillRequestData, skillStagesForMessage } from "./skill-request-card.ts"; import { skillWriteRequest } from "./skill-patch.ts"; import { personRuleSkillTexts } from "./skills-index.ts";
+import { importedSkillRequest, parseSkillManageReferences, previousSkillVersion, skillCardCopy, skillRequestData, skillStagesForMessage } from "./skill-request-card.ts"; import { rulesByOf, skillWriteRequest } from "./skill-patch.ts"; import { createSkillCurator, skillCitations } from "./skill-curator/host.ts"; import { skillInUse } from "./skill-curator/state.ts"; import { personRuleSkillTexts } from "./skills-index.ts";
 import { skillReferencesSha256 } from "./skill-storage.ts";
 import { createSkillsLibraryHost } from "./host/skills-library.ts"; import { startSkillUsageHost } from "./host/skill-usage-host.ts";
 import { skillExport } from "./skill-export.ts";
@@ -460,7 +460,6 @@ import { OrgLibrary } from "./org-library.ts";
 import { keepTransient, lazyClaimFailedText, lazyClaimRetryText, reclaimAutoVm, settledWithin, startAutoVmClaim, withinBudget, type AutoVmClaimSlot, type AutoVmClaimTable } from "./auto-vm-claims.ts";
 import { CONTROL_ACT_WITHIN_MS, CONTROL_HANDED_BACK, CONTROL_NOT_READY, CONTROL_WAIT_MS, controlRefusal, type ControlState } from "./control-client.ts";
 import { computerFreeAfterText, computerParkedRefusal, computerParkedText, computerPersonAwayText, computerStoppedWaitingText, computerWaitingText, type ComputerHolder } from "./computer-wait.ts"; import { createComputerGateAnswers } from "./host/computer-gate-answers.ts";
-import { modelContextWindow } from "./model-context-window.ts";
 import { browserIsThePlace, chosenPin, cloudPlaceRefusal, computerSelectionPrompt, computerSkippedNote, computerToolsRefusal, handoffUsesOwnCloud, heldPin, isHandedWork, isOffPlace, openBrowserBeside, ownCloudStateWithin, parseSurface, pinSource, PlaceUnavailableError, placeUnavailable, resolveSurface, surfaceLabel, surfaceOfComputerKind, surfacePrompt, effectivePlace, type ComputerWant, type PlaceSource, type Surface } from "./surface.ts"; import { chatComputer, runCloudComputerOwner, runComputerPin, type RunCloudComputerDeps } from "./routine-computer.ts"; import type { RoutineComputer } from "../shared/routines.ts";
 import { cloudRefusal, type PlaceRow } from "../shared/place-view.ts";
 import { cloudFailureOf, cloudLimitText } from "./boat-limit.ts";
@@ -2251,7 +2250,7 @@ const mediaCards = createMediaCards(store); const clipNotice = createClipCostNot
 const botNameClash = createBotNameClash({ store, people: () => peopleByName(identity.people.activeByChosenName() ?? []), profileName: () => cfg.profile?.name });
 const peerAsks = createPeerAsks({ mandates: () => mandates, reach: () => personalReach, bots: () => store.bots, generationOf: (threadId) => activeInternalGenerationByThread.get(threadId), agentOnThread: (threadId) => externalRuntime.agentOnThread(threadId), outsideGeneration: EXTERNAL_RUNTIME_GENERATION }), refusedHandoffs = createRefusedHandoffs({ asks: peerAsks, bots: () => store.bots, hides: (from, target) => personalReach.hides(from, target), runOf: (threadId) => (routines?.isActiveThread(threadId) ? routines.runForThread(threadId) ?? undefined : undefined), statusOf: (runId) => routines?.runById(runId)?.status, language: conversationLanguage, showRefused: (threadId, from, target) => { const sender = store.bot(from.id); if (sender && !personalReach.listed(from, target, threadId)) store.appendMessage(threadId, refusedRow(conversationLanguage(threadId), sender, target)); } }); const takeRefusedRun = (threadId: string) => refusedHandoffs.take(threadId); const botProcessOwners = footprintOwners({ botOf: (threadId) => store.botByThread(threadId)?.id ?? null, browsers: browserOwners }); const perf = createPerfHost({ dataDir: DATA_DIR, bus, store, watchStalls: true, limits: () => limitClock.report(), engines: () => engineMemory.enginePids(), owners: botProcessOwners, pruneOwners: (rows) => engineOwners.prune(rows), cap: botMemoryCapReport, storage: { knownBot: (id) => Boolean(store.bot(id)) }}); startBotMemoryCapHost({ owners: botProcessOwners, botName: (botId) => store.bot(botId)?.name, closeBrowsers: closeCapBrowsers }); const settingNudges = createSettingNudges({ dataDir: DATA_DIR, store }); const lightPeer = createLightPeerTurns({ store: () => store, lightModel: (id) => providerConfigs()[id]?.lightModel, instance: (id) => registry.get(id) ?? undefined, held: (selection) => limitTakeover.modelHeld(selection) !== null, hold: (selection, resetsAt) => { if (!runsOnOwnSubscription(selection.instanceId)) limitTakeover.holdModel(selection, "model", resetsAt); }, retire: retireProviderTurn, language: threadLanguage });
 const skillsHost = createSkillsLibraryHost({ store, cfg, appendSkillRequestCard, engineConfig: (instanceId) => providerConfigs()[instanceId], instanceOf: (instanceId) => { const instance = registry.get(instanceId); return instance ? { instanceId, driverKind: instance.driverKind } : undefined; } });
-const { listBotSkills, readBotSkillFile } = skillsHost;
+const { listBotSkills, readBotSkillFile } = skillsHost; const opensOwnFiles = (bot: BotRecord, threadId: string) => { const kind = registry.get(bot.modelSelection.instanceId)?.driverKind; return Boolean(kind) && supportsWorkspaceFiles(kind!) && !filesOff(conversationCapabilities.offInTurn(bot, threadId), kind); };
 const skillBatchHost = createSkillBatchHost({ store, dataDir: DATA_DIR, editable: (botId, name) => skillsHost.editable(botId, name), read: (bot, name) => readBotSkillFile(bot, name), noteSkillChange: (botId, threadId) => skillReview.noteSkillChange(botId, threadId), answerCardNode });
 const emailHost = createEmailHost({ service: emailService, people: personEmail && { of: personEmail.of, person: teamConnections.turnPerson, available: () => teamConnections.rules?.available() === true }, dataDir: DATA_DIR, bot: (id) => store.bot(id), inRoom: (threadId) => Boolean(store.groupByThread(threadId)), appendMessage: (threadId, message) => { store.appendMessage(threadId, message as Parameters<typeof store.appendMessage>[1]); }, markRead: (threadId) => turnTaint.markRead(threadId, { kind: "email" }), sendHold: createEmailSendHold({ holds: riskGate.holds, mandate: (botId, threadId, tool, args, again) => mandateGate.calls(mandateGate.turnOf(botId, threadId), [{ tool, server: "email", args }], again), hold: () => outboundHold, bot: (id) => store.bot(id), fullAccess: (botId, threadId) => roomTurnLevels.forRequest(threadId, botId, () => sourceApprovalMode(botId, threadId)) === "full" }), onChange: (listener) => store.onChange(listener as never) });
 const routineAuthors = createCloudRoutineAuthors(join(DATA_DIR, "owner-routines.json"));
@@ -2396,7 +2395,7 @@ function previewSystemPrompt(bot: BotRecord, seen = (parts: PromptPart[]) => par
     { id: "team-memory", label: "Team memory", text: teamMemory.systemPrompt(teamScopeOf(bot)) + (agentsMounted ? TEAM_MEMORY_PROMPT : "") },
     teamAvailabilityPart(agentsMounted && coordination ? peers : []),
     { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(bot.id, memoryOpts) }, { id: "memory", label: "Memory", text: memoryNotesPrompt(bot.id, memoryOpts) },
-    { id: "skills", label: "Skills index", text: can.skillsIndex(Boolean(privateWorkspace), agentsMounted, (opensFiles) => skillsHost.skillsIndex(bot, undefined, instance ?? undefined, undefined, undefined, opensFiles)) }, ...bundledSkillParts({ agents: agentsMounted, toolScope: bot.toolScope, skills: availableSkills(), capabilities: skillAuthoringEnabled(cfg) ? ["skillAuthoring"] : [], off: can.off, texts: [], botNames: [], includeRoot: false }),
+    { id: "skills", label: "Skills index", text: can.skillsIndex(Boolean(privateWorkspace), agentsMounted, (opensFiles) => skillsHost.skillsIndex(bot, undefined, instance ?? undefined, undefined, undefined, opensFiles, agentsMounted && skillAuthoringEnabled(cfg) && can.allows("skills_list"))) }, ...bundledSkillParts({ agents: agentsMounted, toolScope: bot.toolScope, skills: availableSkills(), capabilities: skillAuthoringEnabled(cfg) ? ["skillAuthoring"] : [], off: can.off, texts: [], botNames: [], includeRoot: false }),
   ])), agentsMounted ? { env: agentsToolBridgeEnv(cfg, bot, instance && turnEngine(instance, providerConfigs(), registry.lastSnapshot(instance.instanceId), bot.cwd ?? undefined)) } : undefined, { replyStyle: bot.replyStyle, rules: cfg.everyBotRules, pagesOff: !can.allows("publish_page") });
   const totalBytes = built.sections.reduce((n, s) => n + s.bytes, 0);
   return {
@@ -2460,7 +2459,7 @@ async function botOverview(bot: BotRecord, shown: { routine(routine: Routine): b
     skills: listBotSkills(bot).map((skill) => ({
       name: skill.name,
       description: skill.description,
-      enabled: skill.enabled,
+      enabled: skillInUse(skill),
     })),
     engine,
     browserEnabled: builtInBrowserEnabled(cfg),
@@ -3878,79 +3877,16 @@ const routedRoomReplies = new Map<string, { botId: string; routedBy: RoutedBy }>
 const turnUsage = new Map<string, { input: number; output: number; cachedInput?: number }>();
 const turnContext = new Map<string, { tokens?: number; window?: number }>();
 
-/** The task tally and ledger row of one direct turn, written once: by its completion, or by the watchdog that cut it. */
-function bookDirectTurnUsage({ bot, threadId, turnId, tokens, context, cost, routineRun, internal }: {
-  bot: BotRecord; threadId: string; turnId?: string; tokens?: { input?: number; output?: number; cachedInput?: number };
-  context?: { tokens?: number; window?: number }; cost: number | null;
-  routineRun: ReturnType<typeof activeRoutineRunForThread>; internal: boolean;
-}) {
-  const routedModel = quickFallback.routedModel(threadId);
-  const contextModel = routedModel ?? store.taskByThread(bot.id, threadId)?.modelSelection?.model ?? bot.modelSelection.model;
-  store.addTaskUsage(bot.id, threadId, {
-    input: tokens?.input,
-    output: tokens?.output,
-    cachedInput: tokens?.cachedInput,
-    costUsd: cost,
-    context: { tokens: context?.tokens, window: context?.window ?? modelContextWindow(contextModel) },
-  });
-  const settledTask = store.taskByThread(bot.id, threadId);
-  const selection = settledTask?.modelSelection ?? bot.modelSelection;
-  // A provider that omitted a context measurement must not reuse a stale reading from another model or a pre-compaction session.
-  const measuredSelection = directTurnBots.get(threadId)?.modelSelection ?? selection;
-  store.patchTask(bot.id, threadId, { lastContextModel: Number.isFinite(context?.tokens) && (context?.tokens ?? 0) > 0
-    ? `${measuredSelection.instanceId}:${routedModel ?? measuredSelection.model}` : undefined });
-  const measured = turnMeasures.take(threadId, turnId);
-  bookTurnUsage({
-    botId: bot.id,
-    botName: bot.name,
-    threadId,
-    instanceId: selection.instanceId,
-    driverKind: registry.get(selection.instanceId)?.driverKind ?? "unknown",
-    model: routedModel ?? selection.model,
-    input: tokens?.input ?? 0,
-    output: tokens?.output ?? 0,
-    ...(typeof tokens?.cachedInput === "number" ? { cachedInput: tokens.cachedInput } : {}),
-    ...measured,
-    costUsd: cost,
-    trigger: routineRun
-      ? { kind: "routine", routineId: routineRun.routineId, label: routineRun.routineName, runId: routineRun.id }
-      : internal
-        ? { kind: "bot", ...(settledTask?.openedBy?.botId ? { botId: settledTask.openedBy.botId } : {}) }
-        : turnTriggers.get(threadId) ?? { kind: "owner" },
-  }, Boolean(tokens));
-  return selection;
-}
-
-/** The ledger row of one room member's turn, written once: by its completion, or by the watchdog or time limit that cut it. */
-function bookRoomTurnUsage({ groupId, speaker, threadId, turnId, tokens, cost }: {
-  groupId: string; speaker: { botId: string; name: string }; threadId: string; turnId?: string;
-  tokens?: { input?: number; output?: number; cachedInput?: number }; cost: number | null;
-}) {
-  const selection = roomLimits.selectionOf(threadId) ?? store.bot(speaker.botId)?.modelSelection;
-  const routineRun = activeRoutineRunForThread(threadId);
-  const measured = turnMeasures.take(threadId, turnId);
-  bookTurnUsage({
-    botId: speaker.botId, botName: speaker.name,
-    threadId,
-    instanceId: selection?.instanceId ?? "unknown",
-    driverKind: (selection && registry.get(selection.instanceId)?.driverKind) ?? "unknown",
-    model: selection?.model ?? "unknown",
-    input: tokens?.input ?? 0,
-    output: tokens?.output ?? 0,
-    ...(typeof tokens?.cachedInput === "number" ? { cachedInput: tokens.cachedInput } : {}),
-    ...measured,
-    costUsd: cost,
-    trigger: routineRun
-      ? { kind: "routine", routineId: routineRun.routineId, label: routineRun.routineName, runId: routineRun.id }
-      : turnTriggers.get(threadId) ?? { kind: "owner" },
-  }, Boolean(tokens));
-  void flushUsageLedger(DATA_DIR).then(() => {
+const { bookDirectTurnUsage, bookRoomTurnUsage } = createTurnUsageBooking({
+  store, book: (row, reported) => bookTurnUsage(row, reported), measures: turnMeasures, routedModel: (threadId) => quickFallback.routedModel(threadId),
+  turnBot: (threadId) => directTurnBots.get(threadId), driverKind: (instanceId) => registry.get(instanceId)?.driverKind, trigger: (threadId) => turnTriggers.get(threadId),
+  routineRun: activeRoutineRunForThread, roomSelection: (threadId) => roomLimits.selectionOf(threadId),
+  roomBooked: (groupId) => void flushUsageLedger(DATA_DIR).then(() => {
     groupUsageReader.refresh();
     const current = store.group(groupId);
     if (current) broadcast({ kind: "group", group: publicGroupState(current) });
-  }).catch(() => {});
-  return selection;
-}
+  }).catch(() => {}),
+});
 
 const TURN_STALL_MS = Math.max(60_000, stallLimitMs(process.env.DMZ_TURN_STALL_MS, 20 * 60_000));
 const TOOL_STALL_MS = Math.max(TURN_STALL_MS, stallLimitMs(process.env.DMZ_TOOL_STALL_MS, 2 * 60 * 60_000));
@@ -4306,6 +4242,13 @@ const lineReview = createLineReview({
   owned: connectorThread, appliesDirectly, holds: (botId, threadId) => riskGate.holds(botId, threadId), isUnattended, isInternalTurn,
   mayPropose: skillProposalPersistence, propose: appendSkillRequestCard, applyOwn: applyOwnStagedSkill,
 }), skillReview = skillReviewHost.review, skillUsage = startSkillUsageHost({ bus, store, cfg: () => cfg, ignore: shouldIgnoreProviderEvent });
+const skillCurator = createSkillCurator({
+  dataDir: DATA_DIR, bots: () => store.bots.map((bot) => bot.id), busy: botHasActiveTurn, enabled: () => skillCuratorEnabled(cfg),
+  citations: (botId) => skillCitations(store.bot(botId) ?? { id: botId }, {
+    routines: routines?.listRoutines() ?? [], webhooks: webhooks.list(), triggers: appTriggers.manager.list(), channels: eventChannels.channels.list(), groups: store.groups,
+  }),
+});
+skillCurator.start();
 
 bus.subscribe((event: RuntimeEvent) => {
   if (shouldIgnoreProviderEvent(event)) return;
@@ -6788,7 +6731,7 @@ async function beginTurn(
         { id: "memory-rules", label: "How memory works", text: memoryRulesPrompt(teamHost.layer(bot.id, threadId), memoryOpts) }, { id: "memory", label: "Memory", text: memoryNotesPrompt(teamHost.layer(bot.id, threadId), { ...memoryOpts, ...(apiFenced ? { topics: false as const } : {}) }) + linkTurns.ownerMemory(bot.id, threadId, memoryOpts.enabled) + threadNotesPrompt(threadNotesHome(bot.id, threadId) ?? bot.id, threadId, { ...memoryOpts, enabled: memoryOpts.enabled !== false && threadNotesHome(bot.id, threadId) !== null, scoped: threadScoped(bot.id, threadId), consult: isConsultThread(store.taskByThread(bot.id, threadId)) }) + teamHost.sharedNotesPrompt(bot.id, threadId, { files: !inGroup }) + memoryFolderNotice({ writable: memoryPolicy.folder(bot.id, threadId), boxOn: botBox.enabled(), ...memoryOpts }) },
         // liveBot predates awaited setup work; an assignment PUT in that window must still reach this prompt.
         { id: "skills", label: "Skills index", text: can.skillsIndex(Boolean(privateWorkspace), Boolean(integrations.agents),
-          (opensFiles) => skillsHost.skillsIndex(store.bot(bot.id) ?? bot, threadId, instance, cwd ?? null, undefined, opensFiles)) },
+          (opensFiles) => skillsHost.skillsIndex(store.bot(bot.id) ?? bot, threadId, instance, cwd ?? null, undefined, opensFiles, Boolean(integrations.agents) && skillAuthoring && can.allows("skills_list"))) },
         ...bundledSkillParts({ agents: Boolean(integrations.agents), toolScope, skills, capabilities: skillAuthoring ? ["skillAuthoring"] : [], off: can.off, texts: [providerText], botNames: store.bots.map((candidate) => candidate.name), includeRoot: worksInWorkspace && can.opensFiles }),
         { id: "playbooks", label: "Playbooks", text: packagePlaybooks },
         { id: "webhook", label: "Webhook provenance", text: provenancePrompt(opts?.automationSource, routines?.runForThread(threadId)?.triggerSource, botApiThread(threadId)) },
@@ -11245,7 +11188,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         if (!connectorThread(from.id, fromThreadId)) {
           return json(res, 403, { error: "source conversation does not belong to sender" });
         }
-        const skills = skillsHost.harnessListing(from.id, listBotSkills(from, from.threadId, teamConnections.turnPerson(fromThreadId, internalCapability.generation, from.id)));
+        const skills = skillsHost.harnessListing(from.id, listBotSkills(from, from.threadId, teamConnections.turnPerson(fromThreadId, internalCapability.generation, from.id)), opensOwnFiles(from, fromThreadId));
         const staged = listStagedSkillWrites(from.id).map(stagedSkillListing);
         return json(res, 200, { skills, staged, ...(url.searchParams.get("query")?.trim() ? { offered: await mcpSkills.offered(from, new Set([...skills, ...staged].map((skill) => skill.name)), callSignal, { threadId: fromThreadId, generation: internalCapability.generation }) } : {}) });
       }
@@ -11295,7 +11238,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
           targetName: targetName || undefined,
           files: [{ path: "SKILL.md", content: skillMd }, ...references],
           gist: typeof body.gist === "string" ? body.gist : undefined,
-          source: learnSource(source),
+          source: learnSource(source), rulesBy: rulesByOf(body),
           ...(typeof body.owner === "string" && body.owner ? { owner: body.owner } : {}),
         });
         if ("error" in staged) return json(res, 422, { error: staged.error });
@@ -12633,7 +12576,7 @@ const gracefulShutdown = createGracefulShutdown({
       calendarCalls?.stop(); botWaits.stop(); checkBacks.stop(); demandsHost.stop(); lineIdle.stop();
       memoryUpkeep.stop();
       cacheKeepWarm.dispose(); warmSummaries.dispose();
-      skillReview.stop();
+      skillReview.stop(); skillCurator.stop();
       webhookIngress?.server.close(); webhookIngress?.socketServer?.close(); eventChannels.close();
       tunnelListener?.close();
     },

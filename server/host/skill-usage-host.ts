@@ -1,11 +1,13 @@
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 import type { AppConfig } from "../config.ts";
 import { stagedSkillSources } from "../drivers/antigravity-skills.ts";
+import { takeChildToolCalls } from "../skill-curator/skill-reads.ts";
+import { noteTurnSkillUses } from "../skill-curator/turn-reads.ts";
 import { readSkillLibraryIndex, skillsLibraryEnabled, skillsLibraryRoot } from "../skill-library.ts";
 import { recordSkillUses, skillsUsedByTools } from "../skill-usage.ts";
 import type { Store } from "../store.ts";
 
-/** Counts library skill uses: each finished turn's Skill calls and SKILL.md reads, and saved workflows started with
+/** Counts the bot's own learned skills' uses (skill-curator/turn-reads.ts), and library skill uses while the library is on: each finished turn's Skill calls and SKILL.md reads, and saved workflows started with
  * run_workflow (reported through `ran`), once per bot per turn. */
 export function startSkillUsageHost(deps: {
   bus: { subscribe(listener: (event: RuntimeEvent) => void): unknown };
@@ -18,6 +20,11 @@ export function startSkillUsageHost(deps: {
   deps.bus.subscribe((event) => {
     if (deps.ignore(event)) return;
     if (event.type !== "turn.completed" || !event.turnId) return;
+    const { threadId, turnId } = event, childCalls = takeChildToolCalls(threadId);
+    setImmediate(() => {
+      try { noteTurnSkillUses(deps.store, threadId, turnId, childCalls); }
+      catch (error) { console.warn(`skill curator: could not count a turn's reads: ${(error as Error).message}`); }
+    });
     if (!skillsLibraryEnabled(deps.cfg())) return;
     setImmediate(() => recordTurnSkillUses(event.threadId, event.turnId!));
   });

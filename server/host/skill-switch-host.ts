@@ -58,7 +58,7 @@ export function createSkillSwitchHost(deps: SkillSwitchHostDeps) {
   function switchableSkill(bot: BotRecord, name: string): SwitchableSkill | undefined {
     const own = listSkills(bot.id).find((skill) => skill.name === name);
     // Org skills an Admin pushed stay the person's to change, like library skills.
-    if (own) return { kind: own.source.startsWith("org:") ? "fixed" : "own", enabled: own.enabled, text: readSkillFile(bot.id, name), source: own.source, description: own.description };
+    if (own) return { kind: own.source.startsWith("org:") ? "fixed" : "own", enabled: own.enabled, ...(own.archived ? { archived: true } : {}), text: readSkillFile(bot.id, name), source: own.source, description: own.description };
     const seen = deps.listBotSkills(bot).find((skill) => skill.name === name);
     if (!seen) return undefined;
     const imported = (seen as { origin?: string }).origin === "imported";

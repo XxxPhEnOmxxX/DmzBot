@@ -12,6 +12,7 @@ export type SwitchableSkillKind = "own" | "imported" | "fixed";
 export interface SwitchableSkill {
   kind: SwitchableSkillKind;
   enabled: boolean;
+  archived?: boolean;
   /** The current SKILL.md, or null when it no longer verifies. */
   text: string | null;
   source?: string;
@@ -51,7 +52,7 @@ export function skillSwitchTarget(
   if (action === "enable" && skill.kind === "imported") {
     return { error: `skill "${name}" comes from this computer; only the person can turn it on, in the bot's Skills settings` };
   }
-  if (action === "enable" && skill.enabled) return { error: `skill "${name}" is already on` };
+  if (action === "enable" && skill.enabled) return { error: `skill "${name}" is already on${skill.archived ? ", but archived for lack of use: load it with skill_read to use it again" : ""}` };
   if (action === "disable" && !skill.enabled) return { error: `skill "${name}" is already off` };
   if (skill.text === null) {
     return { error: `skill "${name}" changed outside DmzBot and can't be shown for review; the person can fix it in the bot's Skills settings` };
