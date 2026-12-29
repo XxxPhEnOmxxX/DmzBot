@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { topicTemplate } from "@/lib/memory";
@@ -33,6 +33,9 @@ export function MemoryEditor({ bot, node, file, stamp, onSaved, onClose }: Opene
   const fresh = doc !== null && !doc.exists && file.kind === "topic", text = draft?.text ?? (fresh ? topicTemplate(file.name) : doc?.text ?? "");
   const changed = draft !== null && (fresh || draft.text !== doc?.text), conflict = changed && doc !== null && draft.base !== doc.hash;
 
+  const open = useRef(true);
+  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
+
   const type = (next: string) => { if (!doc) return; if (doc.exists && next === doc.text) drafts.clear(node, field); else drafts.set(node, field, { text: next, base: draft?.base ?? doc.hash }); };
   const save = async (seen: string) => {
     setSaving(true); setError(null);
@@ -41,9 +44,11 @@ export function MemoryEditor({ bot, node, file, stamp, onSaved, onClose }: Opene
     try {
       const saved = await saveMemoryFile(bot.id, file, text, seen);
       if (!saved.ok) return put({ ...doc!, text: saved.current, hash: saved.currentHash, exists: true });
-      if (drafts.get(node, field)?.text === text) drafts.clear(node, field);
+      // The window may have been closed and opened again meanwhile: what was typed there goes on, over what was just saved.
+      const now = drafts.get(node, field);
+      if (now && now.text !== text) drafts.set(node, field, { text: now.text, base: saved.doc.hash }); else drafts.clear(node, field);
       onSaved();
-      onClose();
+      if (open.current) onClose();
     } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)); } finally { setSaving(false); }
   };
   const reload = () => {

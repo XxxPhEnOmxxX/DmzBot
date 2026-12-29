@@ -84,7 +84,7 @@ function Memory({ bot: node, view, hold, reload, chatOpen = false, own: bot }: N
     {overview && <>
       <ul data-memory-part="files" className="divide-y divide-hairline border-t border-hairline">{[indexFile, ...topics, ...loose].map(rowOf)}</ul>
       {notice("files") && <div className="px-3 pb-2">{notice("files")}</div>}
-      <NewTopic onNew={(name) => setEditing(topics.find((topic) => topic.name === name) ?? topicFile(name))} />
+      <NewTopic onNew={(name) => setEditing(topicFile(name))} />
       {overview.logs.length > 0 && <details data-memory-part="logs" className="border-t border-hairline">
         <summary className="cursor-pointer px-3 py-2 text-[13px] leading-[18px] touch:py-3">{t("memory.dailyLogs")} · {overview.logs.length}</summary>
         <p className="px-3 text-[12px] leading-4 text-ink-secondary">{t("memory.dailyLogsHint")}</p>

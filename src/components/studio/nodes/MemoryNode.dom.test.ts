@@ -19,7 +19,7 @@ const SETS_UP: readonly Profile[] = ["owner", "manager", "responsible", "persona
 const LEVEL: Partial<Record<Profile, "chat" | "view">> = { chatter: "chat", viewer: "view", connectors: "view", operator: "view" };
 
 let host: HTMLDivElement, slot: HTMLDivElement, root: Root, config: StudioConfig, state: AppState, profile: Profile, bot: Bot, chatOpen: boolean;
-let files: Record<string, string>, thread: { text: string; scoped: boolean }, rooms: boolean, heavy: boolean, journal: object[], lending: object | undefined, refuse: Record<string, [number, object]>;
+let files: Record<string, string>, thread: { text: string; scoped: boolean }, rooms: boolean, heavy: boolean, journal: object[], lending: object | undefined, refuse: Record<string, [number, object]>, slow: Promise<void> | null, late: Promise<void> | null;
 let calls: { method: string; path: string; body?: any }[], denied: string[], held: number, reload: ReturnType<typeof vi.fn<() => void>>;
 
 const hash = (text: string) => `h(${text})`;
@@ -61,7 +61,7 @@ const wrote = () => calls.filter(({ method }) => method !== "GET").map(({ method
 beforeEach(() => {
   setLocale("en");
   may.advanced = true;
-  config = createStudioConfig(); chatOpen = true; rooms = false; heavy = false; lending = undefined; refuse = {}; calls = []; denied = []; held = 0; reload = vi.fn<() => void>();
+  config = createStudioConfig(); chatOpen = true; rooms = false; heavy = false; lending = undefined; refuse = {}; slow = null; late = null; calls = []; denied = []; held = 0; reload = vi.fn<() => void>();
   files = { "MEMORY.md": "Pay on Fridays.", "memory/prazos.md": "Five days.", "memory/log/2026-12-27.md": "Checked three invoices." };
   thread = { text: "Waits for the quote.", scoped: true };
   journal = [{ id: "j1", at: 1, botId: "led", path: "memory/prazos.md", actor: "bot", via: "turn", kind: "edited", beforeHash: "a", afterHash: "b", diff: "+Five days.", added: 1, removed: 0, canRevert: true }];
@@ -85,10 +85,11 @@ beforeEach(() => {
       return reply({ path: "memory/threads/t1.md", text: thread.text, hash: hash(thread.text), exists: true, scoped: thread.scoped });
     }
     if ((rest.startsWith("/memory") || rest === "/system-prompt") && !SETS_UP.includes(profile)) { denied.push(path); return reply({ error: "no" }, 403); }
-    if (rest === "/memory") return reply(overview());
+    if (rest === "/memory") { const told = overview(), wait = late; late = null; await wait; return reply(told); }
     if (rest === "/memory/file" && method === "GET") return reply(doc(at));
     if (rest === "/memory/file" && method === "DELETE") { delete files[at]; return reply({ ok: true, overview: overview() }); }
     if (rest === "/memory/file") {
+      await slow;
       if (body.expectedHash !== hash(files[body.path] ?? "")) return reply({ error: "since", current: files[body.path] ?? "", currentHash: hash(files[body.path] ?? "") }, 409);
       files[body.path] = body.text;
       return reply({ ok: true, ...doc(body.path), overview: overview() });
@@ -199,6 +200,36 @@ describe("files", () => {
     expect(config.drafts.any()).toBe(false);
   });
 
+  it("keeps both texts when it is reloaded twice", async () => {
+    await as("owner");
+    await edit("memory/prazos.md");
+    for (const [mine, theirs] of [["One.", "Bot one."], ["Two.", "Bot two."]] as const) {
+      await type(area(), mine);
+      files["memory/prazos.md"] = theirs;
+      await press(button("Save", modal()!));
+      await press(button("Reload", modal()!));
+    }
+    expect($("pre", modal()!)!.textContent).toBe("One.\n\nTwo.");
+  });
+
+  it("goes on with what is typed in a window opened again before the save was answered", async () => {
+    await as("owner");
+    await edit("memory/prazos.md");
+    await type(area(), "Six days.");
+    let answer = () => {};
+    slow = new Promise<void>((go) => { answer = go; });
+    await press(button("Save", modal()!));
+    await press(button("Close", modal()!));
+    await edit("memory/prazos.md");
+    await type(area(), "Six days, and more.");
+    answer();
+    await settle();
+    expect(files["memory/prazos.md"]).toBe("Six days.");
+    expect(area().value).toBe("Six days, and more.");
+    expect(modal()!.textContent).not.toContain("while you were editing");
+    expect(button("Save", modal()!)!.disabled).toBe(false);
+  });
+
   it("finds the conflict of a draft from before as soon as it opens, and when a turn ends with it open", async () => {
     config.drafts.set(NODE, draftField("memory", "memory/prazos.md"), { text: "Mine.", base: hash("Older.") });
     await as("owner");
@@ -212,6 +243,9 @@ describe("files", () => {
     await draw({ busy: false });
     expect(modal()!.textContent).toContain("while you were editing");
     expect(area().value).toBe("Mine again.");
+    await type(area(), "Mine again, longer.");
+    expect(modal()!.textContent).toContain("while you were editing");
+    expect(button("Save", modal()!)!.disabled).toBe(true);
   });
 
   it("says why it was not saved and keeps the text", async () => {
@@ -232,6 +266,26 @@ describe("files", () => {
     await draw({ busy: false });
     expect(file("memory/clientes.md")).not.toBeNull();
     expect(reload).toHaveBeenCalled();
+  });
+
+  it("does not go back to an older list that answers late", async () => {
+    await as("owner");
+    let answer = () => {};
+    late = new Promise<void>((go) => { answer = go; });
+    await draw({ busy: true }); await draw({ busy: false });
+    files["memory/clientes.md"] = "Acme.";
+    await draw({ busy: true }); await draw({ busy: false });
+    expect(file("memory/clientes.md")).not.toBeNull();
+    answer();
+    await settle();
+    expect(file("memory/clientes.md")).not.toBeNull();
+  });
+
+  it("lists a text kept aside of a topic that is gone", async () => {
+    config.drafts.set(NODE, draftField("memory", "kept:memory/antigo.md"), { text: "Mine." });
+    await as("owner");
+    await press($("button", file("memory/antigo.md")!));
+    expect($("pre", modal()!)!.textContent).toBe("Mine.");
   });
 
   it("keeps the daily logs folded and only to be read or deleted", async () => {
