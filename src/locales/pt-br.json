@@ -9373,6 +9373,7 @@
   "server.messengers.group.takenOut": "O bot sai do grupo {group}. A conversa fica guardada.",
   "server.messengers.group.intro": "Olá, sou {bot}, um assistente automático. A partir de agora leio as mensagens deste grupo e guardo o que leio por até {days} dias. Para me chamar, me mencione ou responda a uma mensagem minha.",
   "server.messengers.group.introActs": "Olá, sou {bot}, um assistente automático. A partir de agora leio as mensagens deste grupo, guardo o que leio por até {days} dias e posso escrever aqui por conta própria. Para me chamar, me mencione ou responda a uma mensagem minha. Para eu ficar quieto, peça aqui.",
+  "server.messengers.group.added": "{group}: entrou na lista e espera ser autorizado. Até lá, nada de lá é lido.",
   "server.messengers.group.resent": "{group}: o bot vai dizer lá de novo que lê as mensagens.",
   "server.messengers.group.unintroducedNotice": "A apresentação do bot não pôde ser enviada ao grupo {group}, então ele ainda não lê o que é dito lá. Envie de novo pela tela do canal, ou deixe-o respondendo só a quem o chama.",
   "server.messengers.group.initiative": "No grupo {group}, o bot volta a poder escrever por iniciativa própria.",
