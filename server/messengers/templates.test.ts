@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { MessageTemplate } from "./driver.ts";
-import { FIELD_MAX_CHARS, refusalToOffer, rendered, saysHowToStop } from "./templates.ts";
+import { createTemplateCatalog, FIELD_MAX_CHARS, markOf, refusalToOffer, rendered, saysHowToStop, viewOfTemplates } from "./templates.ts";
 
 const template = (more: Partial<MessageTemplate> = {}): MessageTemplate =>
   ({ name: "order", language: "pt_BR", category: "utility", text: "Your order {{number}} is at {{place}}.", fields: ["number", "place"], usable: true, state: "APPROVED", ...more });
@@ -54,5 +54,50 @@ describe("a text that says how to stop", () => {
 
   it("is not a text that only has the word in it", () => {
     for (const text of ["A máquina vai parar amanhã.", "Stop by the shop.", "Responda. Parar é outra coisa.", "Reply to us before the bus stop closes on the corner near the old square downtown, STOP", "Responda SAIR.", "Responda preparar.", "Depending on the context: stop.", "Please resend STOP.", ""]) expect(saysHowToStop(text), text).toBe(false);
+  });
+});
+
+describe("the list of a channel's templates", () => {
+  const HOUR = 3_600_000;
+  const chosen = { name: "order", language: "pt_BR", mark: markOf("Your order {{number}} is at {{place}}."), category: "utility", reminder: false };
+  const fixture = () => {
+    const now = { at: 0, list: [template()], on: true, asked: 0 };
+    const catalog = createTemplateCatalog({ connectionOf: () => now.on ? { templates: async () => { now.asked++; return now.list; } } : null, chosenOf: () => [chosen], now: () => now.at });
+    return { now, catalog };
+  };
+
+  it("is asked of the service when it is read, and is at hand after", async () => {
+    const { now, catalog } = fixture();
+    expect(catalog.listed("c")).toBeNull();
+    expect(await catalog.read("c")).toEqual(now.list);
+    expect(catalog.listed("c")).toEqual(now.list);
+    now.on = false;
+    await expect(catalog.read("c")).rejects.toMatchObject({ code: "off" });
+  });
+
+  it("gives to use those turned on that are still as they were seen, asking again after an hour", async () => {
+    const { now, catalog } = fixture();
+    expect((await catalog.usableOn("c")).map(({ name, reminder }) => [name, reminder])).toEqual([["order", false]]);
+    now.list = [template({ text: "Another text." })];
+    now.at = HOUR - 1;
+    expect(await catalog.usableOn("c")).toHaveLength(1);
+    now.at = HOUR;
+    expect(await catalog.usableOn("c")).toEqual([]);
+    expect(now.asked).toBe(2);
+    for (const list of [[template({ category: "marketing" })], [template({ usable: "state" })], []]) {
+      now.list = list; now.at += HOUR;
+      expect(await catalog.usableOn("c"), JSON.stringify(list)).toEqual([]);
+    }
+  });
+
+  it("is what a connection without templates does not have", async () => {
+    const catalog = createTemplateCatalog({ connectionOf: () => ({}), chosenOf: () => [] });
+    expect(await catalog.read("c")).toEqual([]);
+  });
+
+  it("says of each whether it is on, was changed since, and says how to stop", () => {
+    const list = [template(), template({ name: "stop", text: "Responda PARAR para sair.", fields: [] })];
+    expect(viewOfTemplates(list, [chosen]).map(({ name, on, changed, saysStop, mark }) => [name, on, changed, saysStop, typeof mark])).toEqual([["order", true, false, false, "string"], ["stop", false, false, true, "string"]]);
+    expect(viewOfTemplates([template({ text: "x" })], [chosen])[0]).toMatchObject({ on: false, changed: true });
   });
 });

@@ -34,6 +34,7 @@ import { createInvites, giveConversation, serviceOf } from "../messengers/invite
 import { createMedia, type WithFiles } from "../messengers/media.ts";
 import { createNotices } from "../messengers/notices.ts";
 import { createOutbox } from "../messengers/outbox.ts";
+import { createTemplateCatalog } from "../messengers/templates.ts";
 import { createRename } from "../messengers/rename.ts";
 import type { StartOrigin } from "../messengers/start-rule.ts";
 import { createStarts } from "../messengers/starts.ts";
@@ -446,10 +447,11 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     store: db, blocks, unwanted: media.drop, end: (channel, contact, by) => contacts.end(channel, contact, personKeyOf(by)), erase: (channel, ref, by) => contacts.erase(channel, ref, personKeyOf(by)),
     record: (actor, event, id) => identity.recordAudit({ actor, event, details: channelNamed(messengers.channel(id) ?? { id, name: "" }) }),
   });
+  const templates = createTemplateCatalog({ connectionOf: (channel) => supervisor.connectionOf(channel), chosenOf: messengers.templatesOf });
   const mine = createMyMessengersRoutes({ ...accounts, blocks, sensitive });
   const viewsOf = groupViews({ groups: messengerGroups, found: groups.found, person: (id) => people.byKey(personKeyOf(id))?.name ?? null });
   const shared = createMessengerRoutes({
-    groups: { botsFor: messengerGroups.botsFor, views: viewsOf }, triggers: triggers.viewsOf, messengers, connections: supervisor, registry: { kinds, driverOf }, store: db, blocks, starting, transaction: org.transaction, people: accounts, bindByHand: invites.bindByHand, ...outside,
+    groups: { botsFor: messengerGroups.botsFor, views: viewsOf }, triggers: triggers.viewsOf, messengers, connections: supervisor, registry: { kinds, driverOf }, store: db, templates, blocks, starting, transaction: org.transaction, people: accounts, bindByHand: invites.bindByHand, ...outside,
     names: { bot: nameOf, person: (id) => people.byKey(personKeyOf(id))?.name ?? null, byKey: (key) => people.byKey(key)?.name ?? null }, seesBot: deps.seesBot, language: languageOf, changed: studioChanged,
   });
   /** The server may have stopped between the end of a turn and its answer being on its way. One at a time, with room for
@@ -491,7 +493,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     studio: {
       triggers: { ...triggers.family, viewsOf: triggers.viewsOf }, groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, group: groups.nameOf },
       accounts,
-      messengers, held: heldBy(db), disconnect: supervisor.disconnect, starting: { ...starting, held: starting.limits.held }, stateOf: (channel) => supervisor.stateOf(channel).is,
+      messengers, offered: templates.listed, held: heldBy(db), disconnect: supervisor.disconnect, starting: { ...starting, held: starting.limits.held }, stateOf: (channel) => supervisor.stateOf(channel).is,
       gaps(kind) { const driver = driverOf(kind); return driver ? permissionGaps(driver.can) : {}; },
       ownerOf(botId) { const bot = store.bot(botId), owner = bot && (bot.defaultBot?.person ?? botOwner(bot)); return owner ? idOf(owner) : null; },
     },

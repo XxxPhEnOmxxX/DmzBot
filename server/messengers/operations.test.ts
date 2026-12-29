@@ -17,6 +17,7 @@ import { createChanges } from "../studio/changes.ts";
 import type { StudioViewer } from "../studio/structure.ts";
 import { openMessengers } from "./db.ts";
 import { heldBy, messengerFamily } from "./operations.ts";
+import { markOf, type OfferedTemplate } from "./templates.ts";
 
 const closes: (() => void)[] = [];
 afterEach(() => { for (const close of closes.splice(0)) close(); });
@@ -32,7 +33,7 @@ function fixture({ language }: { language?: string } = {}) {
   const bots: Record<string, { name: string; owner: string | null; own: boolean }> = {
     quotes: { name: "Quotes", owner: admin, own: false }, deliveries: { name: "Deliveries", owner: null, own: false }, "of-lia": { name: "Lia's", owner: lia, own: true },
   };
-  const hidden = new Set<string>(), owners = new Map<string, number>();
+  const hidden = new Set<string>(), owners = new Map<string, number>(), offered: { now: OfferedTemplate[] | null } = { now: [] };
   const org = createOrg(db), messengers = createMessengers(db, org.read), changes = createChanges(db);
   messengers.judgeWith({
     bot: (id) => bots[id] ?? null, ownBotOf: (person) => Object.keys(bots).find((id) => bots[id]!.own && bots[id]!.owner === person) ?? null,
@@ -43,7 +44,7 @@ function fixture({ language }: { language?: string } = {}) {
   const service = createStudioOperations({
     families: [messengerFamily({
       messengers, disconnect, changed, starting, transaction: (work) => withTransaction(db, work), personId: (key) => ids.get(key)!,
-      held: () => owners, names: { bot: (id) => bots[id]?.name ?? null, unit: () => "Sales team" }, language: () => language,
+      held: () => owners, offered: () => offered.now, names: { bot: (id) => bots[id]?.name ?? null, unit: () => "Sales team" }, language: () => language,
     })],
     asNow: (who) => who, nodeName: () => null, changes, version: () => 1, personId: (key) => ids.get(key)!,
   });
@@ -59,7 +60,7 @@ function fixture({ language }: { language?: string } = {}) {
   const stored = () => ["messenger_channels", "messenger_links", "org_changes", "audit", "settings"].map((table) => JSON.stringify(db.prepare(`SELECT * FROM ${table}`).all()));
   const only = () => messengers.channels()[0]!;
   const secondBoss = () => { const { id } = activePerson(db, "second@acme.test", "admin"); ids.set(personKeyOf(id), id); return caller(id); };
-  return { db, admin, lia, boss, member, secondBoss, messengers, service, yes, shared, personal, stored, only, hidden, owners, disconnect, changed, waiting, letLink, letAll };
+  return { db, admin, lia, boss, member, secondBoss, messengers, service, yes, shared, personal, stored, only, hidden, owners, offered, disconnect, changed, waiting, letLink, letAll };
 }
 const refused = async (work: Promise<unknown>) => {
   try { await work; } catch (error) { if (error instanceof StudioRefusal) return { status: error.status, code: error.code, preview: error.preview }; throw error; }
@@ -73,7 +74,7 @@ describe("the path", () => {
     const operations = [
       { op: "add_channel", kind: "simulated", name: "x", place: COMPANY, bot: { bot: "quotes" } }, { op: "change_channel", ...at, name: "y" }, { op: "remove_channel", ...at },
       { op: "link_bot", ...at, to: { bot: "deliveries" } }, { op: "change_link", ...at, link, permissions: [] }, { op: "unlink_bot", ...at, link },
-      { op: "set_channel_policy", policy: "forbid", was: "allow" }, { op: "resume_link_starts", ...at, link }, { op: "release_starts" },
+      { op: "set_channel_policy", policy: "forbid", was: "allow" }, { op: "resume_link_starts", ...at, link }, { op: "release_starts" }, { op: "set_channel_templates", ...at, templates: [] },
     ];
     // An automation's turn is of the person it answers for, so it comes as one of these two.
     for (const who of [boss, member]) for (const operation of operations) {
@@ -448,5 +449,62 @@ describe("what bots start, while it waits for someone", () => {
     expect(letAll).not.toHaveBeenCalled();
     await yes(boss, release);
     expect(letAll.mock.calls).toEqual([[admin]]);
+  });
+});
+
+describe("the templates the bots of a channel may use", () => {
+  const listed = (name: string, more: Partial<OfferedTemplate> = {}): OfferedTemplate => ({ name, language: "pt_BR", category: "utility", text: `The text of ${name}.`, fields: [], usable: true, state: "APPROVED", ...more });
+  const chosen = (name: string, more: object = {}) => ({ name, language: "pt_BR", mark: markOf(`The text of ${name}.`), category: "utility", reminder: false, ...more });
+  const set = (channel: { id: string; revision: number }, templates: object[]) => ({ op: "set_channel_templates", channel: channel.id, revision: channel.revision, templates });
+  const open = () => {
+    const f = fixture(), channel = f.shared();
+    f.offered.now = [listed("order"), listed("waits"), listed("paused", { usable: "state", state: "PAUSED" }), listed("button", { usable: "unsupported" }), listed("field", { fields: ["number"] })];
+    const on = () => f.messengers.templatesOf(channel.id).map(({ name, reminder }) => [name, reminder]);
+    return { ...f, channel, on };
+  };
+
+  it("are none until who manages the channel turns some on, which asks for a yes and is written down, and undone", async () => {
+    const { yes, channel, on, boss, admin, db, service, only } = open();
+    expect(on()).toEqual([]);
+    const asked = set(channel, [chosen("order"), chosen("waits", { reminder: true })]), preview = await service.preview(boss, [asked]);
+    expect(preview.confirm).toBe(true);
+    expect(preview.lines.join(" ")).toMatch(/order.*waits/);
+    const applied = await yes(boss, asked);
+    expect(on()).toEqual([["order", false], ["waits", true]]);
+    expect(db.prepare("SELECT actor FROM audit WHERE event = 'agents.messenger-templates-set'").all()).toEqual([{ actor: admin }]);
+    expect(only().revision).toBe(channel.revision + 1);
+    await service.undo(boss, applied.change!);
+    expect(on()).toEqual([]);
+  });
+
+  it("are turned on only by who manages the channel", async () => {
+    const { service, channel, member, on } = open();
+    expect(await refused(service.preview(member, [set(channel, [chosen("order")])]))).toMatchObject({ status: 404 });
+    expect(on()).toEqual([]);
+  });
+
+  it.each([
+    ["is paused", chosen("paused")], ["has a button or media", chosen("button")], ["is not listed", chosen("nothing")], ["reads otherwise than was seen", chosen("order", { mark: markOf("another") })],
+    ["is of another category than was seen", chosen("order", { category: "marketing" })], ["is the reminder and has a field", chosen("field", { reminder: true })],
+  ])("refuses one that %s", async (_what, one) => {
+    const { service, channel, boss, on } = open();
+    expect((await refused(service.preview(boss, [set(channel, [one])]))).code).toMatch(/template/);
+    expect(on()).toEqual([]);
+  });
+
+  it("refuses two reminders, the same one twice, and what was not listed yet", async () => {
+    const { service, channel, boss, offered } = open();
+    expect((await refused(service.preview(boss, [set(channel, [chosen("order", { reminder: true }), chosen("waits", { reminder: true })])]))).code).toMatch(/template/);
+    expect((await refused(service.preview(boss, [set(channel, [chosen("order"), chosen("order")])]))).code).toMatch(/template/);
+    offered.now = null;
+    expect((await refused(service.preview(boss, [set(channel, [chosen("order")])]))).code).toMatch(/stale/);
+  });
+
+  it("keeps what was on without asking the list again, and turns it off without it", async () => {
+    const { yes, channel, boss, offered, on, only } = open();
+    await yes(boss, set(channel, [chosen("order"), chosen("waits")]));
+    offered.now = null;
+    await yes(boss, set(only(), [chosen("order")]));
+    expect(on()).toEqual([["order", false]]);
   });
 });
