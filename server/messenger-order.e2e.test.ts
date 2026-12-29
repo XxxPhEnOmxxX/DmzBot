@@ -160,6 +160,29 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     expect(told).toContain("Did the box arrive?");
     expect(told).not.toContain("Did the part arrive?");
     writeFileSync(at("release"), "");
+    // Its reply leaves: the turn is over before anything else is said.
+    await vi.waitFor(() => { expect(out().slice(had + 1), server.output().slice(-2_000)).toHaveLength(1); }, WAIT);
+  }, 180_000);
+
+  it("concludes a matter with their own words, and the person who had it written closes the other", async () => {
+    const open = () => (kept("matters") as { closed_at: number | null; why: string | null }[]).filter(({ closed_at }) => closed_at === null).length;
+    const writes = (text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui" }, text } })}\n`);
+    const before = open(), had = out().length;
+    expect(before).toBe(2);
+    rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
+    writes("hold- the box is here, all good");
+    await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-2_000)).toContain("all good"); }, WAIT);
+    token = (JSON.parse(env().DMZ_GATE_UPSTREAM!) as { env: Record<string, string> }).env.DMZ_COMMS_TOKEN!;
+    const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/messenger`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ action: "report", matter: "The box", text: "The box arrived.", quote: "the box is here, all good", done: true }) });
+    expect(answer.status, await answer.text()).toBe(200);
+    writeFileSync(at("release"), "");
+    await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toEqual([expect.objectContaining({ conversation: "rui" })]); }, WAIT);
+    expect(open()).toBe(1);
+
+    await turn("the part is settled, drop it");
+    expect(await tool({ close: true, matter: "The part", text: undefined, to: undefined })).toMatchObject({ status: 200 });
+    await end();
+    expect(open()).toBe(0);
   }, 180_000);
 
   it("keeps the question through a restart, and starts nothing once the permission is gone", async () => {

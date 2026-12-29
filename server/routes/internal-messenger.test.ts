@@ -66,4 +66,7 @@ it("hands a report, or that the message is of something else, to what holds the 
   expect(await post({ action: "off_matter" })).toMatchObject({ status: 409, body: { error: "Nothing is open." } });
   expect(matter.mock.calls).toEqual([["t", "sales", { action: "report", text: "It arrived.", quote: "arrived" }], ["t", "sales", { action: "off_matter" }]]);
   expect((await post({ action: "report" })).status).toBe(400);
+  await post({ action: "report", text: "Done.", quote: "ok", done: true, owes: false });
+  expect(matter.mock.calls.at(-1)).toEqual(["t", "sales", { action: "report", text: "Done.", quote: "ok", done: true, owes: false }]);
+  expect((await post({ action: "report", text: "Done.", done: "yes" })).status).toBe(400);
 });
