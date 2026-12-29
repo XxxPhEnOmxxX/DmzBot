@@ -148,11 +148,11 @@ describe("making a bot with a list", () => {
   }, 60_000);
 
   it("takes the request back when something after it fails, with the bot", async () => {
-    const maker = server.cookieFor(["bots.create", "bots.manage"]), skill = { name: "one", description: "One.", source: "Company", enabled: true, text: "---\nname: other\ndescription: Another.\n---\nText\n" };
-    await ok(root, "PATCH", "/api/config", { newBotDefaults: { profile: {}, skills: [skill] } });
+    const maker = server.cookieFor(["bots.create", "bots.manage"]), skill = { name: "one", description: "One.", source: "Company", enabled: true, text: "---\nname: one\ndescription: One.\n---\nText\n" };
+    await ok(root, "PATCH", "/api/config", { newBotDefaults: { profile: {}, skills: [skill, skill] } });
     try {
       const [bots, requests] = [await count(), requested()];
-      expect((await make(maker, { useDefaults: true, connections: ["computer"] })).status).toBe(400);
+      expect((await make(maker, { useDefaults: true, connections: ["computer"] })).status).toBe(422);
       expect([await count(), requested()]).toEqual([bots, requests]);
     } finally { await ok(root, "PATCH", "/api/config", { newBotDefaults: { profile: {} } }); }
     expect((await make(maker, { connections: ["computer"] })).body.missing).toHaveLength(1);
