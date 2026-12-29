@@ -423,6 +423,7 @@ export const USER_ERROR = {
   "serverError.bot.connectionsByOperation": 'Nothing changed: what is connected to a bot is changed by connecting or disconnecting it, not in its settings.',
   "serverError.bot.requestsUnreadable": "The list of what bots are missing can't be read, so nothing was made. Someone who looks after this server has to repair it.",
   "serverError.bot.badConnections": "connections must be a list of things a bot can be connected to, each once",
+  "serverError.bot.previewNotBackup": "Only a backup has a summary to read before it is restored.",
   "serverError.bot.pickAccounts": "Nothing changed: choose which accounts of {app} this bot uses before turning it on.",
   "serverError.computer.boatUpdating": "Boat account settings are being updated — wait for them to finish",
   "serverError.computer.vpsUpdating": "VPS connection settings are being updated — wait for them to finish",

@@ -38,7 +38,7 @@ import { mayRunCommands, permissionRefusal } from "../identity/trust-fields.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import { checkConfirmed, confirmedOf, intoGroup, type ShareRouteDeps } from "./share.ts";
 import { ShareError } from "../share.ts";
-import { refusalBody } from "../user-errors.ts";
+import { refusalBody, userError } from "../user-errors.ts";
 import { asFile } from "../harness/http.ts";
 import type { AdminActionRow } from "../admin-activity.ts";
 
@@ -261,7 +261,7 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
       // The folder was judged before the body; asked again of who the sender is now.
       if (projectCwd !== null && !mayRunCommands(requireSender(req, auth))) return json(res, 403, permissionRefusal("bots.trust"));
       const preview = url.searchParams.has("preview");
-      if (preview && body?.format !== "dmzbot.backup") return json(res, 400, { error: "Only a backup has a summary to read before it is restored." });
+      if (preview && body?.format !== "dmzbot.backup") return json(res, 400, userError("serverError.bot.previewNotBackup"));
       if (body?.format === "dmzbot.backup") {
         if (importMode !== "add") return json(res, 400, { error: "Import backups alongside your existing bots; project mode is only for templates" });
         try {
