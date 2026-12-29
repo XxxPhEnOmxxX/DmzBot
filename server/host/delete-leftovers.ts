@@ -68,8 +68,8 @@ export interface DeleteLeftoversDeps {
   /** What removing the data tables needs (data/cleanup.ts). */
   data?: Pick<DataCleanupDeps, "engine" | "sheets" | "env">;
   /** The lines of work (work-lines-host.ts). `forget`: the key whose things go with this conversation, null while others
-   * have them; `has`: whether a line is there. Without them every conversation is a subject of its own. */
-  lines?: { forget(threadId: string): string | null; has(line: string): boolean; botGone?(botId: string): void };
+   * have them; `leftBy`: the lines that had only what was handed on from that one; `has`: whether a line is there. Without them every conversation is a subject of its own. */
+  lines?: { forget(threadId: string): string | null; has(line: string): boolean; leftBy?(line: string): string[]; botGone?(botId: string): void };
   /** Closes a memory layer's tables, before its folder goes. */
   closeData?(layer: string): Promise<void>;
   /** Gives the server back the sign-ins an engine renewed in an audience's home, before the home goes; it stays when this throws. */
@@ -407,9 +407,9 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
     attempt("engine sessions", () => removeSessions(new Set([...threads.values()].flatMap((found) => [...found.sessions]))));
     for (const threadId of threads.keys()) attempt(`box uploads of ${threadId}`, () => removeBoxUploads(threadId));
     for (const threadId of threads.keys()) attempt(`notes of ${threadId}`, () => removeThreadNotes(threadId));
-    const keys: string[] = [];
-    for (const threadId of threads.keys()) attempt(`the line of ${threadId}`, () => { const key = deps.lines ? deps.lines.forget(threadId) : threadId; if (key !== null) keys.push(key); });
-    const subjects = keys.map(removeSubject);
+    const keys = new Set<string>();
+    for (const threadId of threads.keys()) attempt(`the line of ${threadId}`, () => { const key = deps.lines ? deps.lines.forget(threadId) : threadId; if (key !== null) for (const one of [key, ...(deps.lines?.leftBy?.(key) ?? [])]) keys.add(one); });
+    const subjects = [...keys].map(removeSubject);
     for (const botId of bots) attempt(`the lines of ${botId}`, () => deps.lines?.botGone?.(botId));
     for (const botId of bots) removeBot(botId);
     if (deps.folders) {
@@ -417,7 +417,7 @@ export function createDeleteLeftovers(deps: DeleteLeftoversDeps) {
       attempt("conversation folders", () => folders.conversationsGone(threads.keys(), [...threads.values()].flatMap((found) => [...found.folders])));
       for (const botId of bots) if (!isLayerId(botId)) attempt(`conversation folders of ${botId}`, () => folders.botGone(botId));
     }
-    const cleared = tables ? [...bots.map(tables.botGone), ...rooms.map(tables.roomGone), ...keys.map(tables.subjectGone)] : [];
+    const cleared = tables ? [...bots.map(tables.botGone), ...rooms.map(tables.roomGone), ...[...keys].map(tables.subjectGone)] : [];
     return Promise.all([uploads, ...subjects, ...cleared]).then(() => {});
   }
 

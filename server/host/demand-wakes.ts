@@ -73,19 +73,21 @@ export function createDemandWakes(deps: DemandWakesDeps) {
     const last = threadsOf(demand).find((thread) => openChat(bot.id, thread));
     if (last !== undefined) return { thread: last };
     if (line.origin === "person") return line.ref === null ? null : { thread: deps.conversationOf(line.ref, bot) };
-    return session(bot, line);
+    // Work handed on from another line stays that one's in the next session too.
+    const from = demand.rootLine?.id;
+    return session(bot, line, from != null && registry.rootsOf(line.id).includes(from) ? from : undefined);
   }
   /** The open conversation of a line that is neither a person's nor a room's, or a new one. */
-  function session(bot: BotRecord, line: Line): WakePlace | null {
+  function session(bot: BotRecord, line: Line, root?: string): WakePlace | null {
     const registry = deps.lines.registry();
     if (!registry) return null;
     const sessions = registry.sessionsOf(line.id).reverse(), open = sessions.find(({ thread, endedAt }) => endedAt === null && openChat(bot.id, thread) && !deps.answers(thread));
     if (open) return { thread: open.thread };
-    const before = sessions.map(({ thread }) => store.taskByThread(bot.id, thread)?.openedBy).find((by) => by !== undefined);
+    const before = sessions.map(({ thread }) => store.taskByThread(bot.id, thread)?.openedBy).find((by) => by !== undefined && by.threadId === undefined);
     // Privacy: the title is kept outside the conversation's file, so it says only the kind the configuration gives the line.
     const task = store.createTask(bot.id, line.label ?? undefined, false, undefined, before ?? { kind: "channel", botId: bot.id, name: bot.name, at: Date.now() });
     if (!task) return null;
-    registry.openSession(line.id, task.threadId);
+    registry.openSession(line.id, task.threadId, undefined, root);
     return { thread: task.threadId };
   }
 
