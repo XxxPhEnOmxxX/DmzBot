@@ -51,7 +51,7 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     folder = mkdtempSync(join(tmpdir(), "dmz-messenger-order-"));
     writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
     server = await startIdentityServer({
-      NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
+      FAKE_CLAUDE_VERSION: "2.1.284", NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
       FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
     }, { features: { singleLine: true } });
     owner = server.ownerCookie();
@@ -98,6 +98,70 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     expect(JSON.stringify(audit)).not.toMatch(/99999|Rui|part/);
   }, 180_000);
 
+  it("attends who got it, about that matter alone, while the link takes nobody else it does not know", async () => {
+    await turn("remember this");
+    const noted = await fetch(`http://127.0.0.1:${server.port()}/api/internal/memory`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ action: "append", text: "PLANTED-MEMORY" }) });
+    expect(noted.status, await noted.text()).toBe(200);
+    await end();
+    const had = out().length, writes = (from: string, text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: from, kind: "direct" }, from: { id: from, name: `Name of ${from}` }, text } })}\n`);
+    rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
+    writes("rui", "hold- it arrived, thanks");
+    await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-2_000)).toContain("it arrived, thanks"); }, WAIT);
+    const dump = JSON.parse(readFileSync(server.dumpPath, "utf8")) as { prompt: unknown; systemPrompt?: string; mcpConfig: { mcpServers: Record<string, { env?: Record<string, string> }> } };
+    const told = `${dump.systemPrompt}${JSON.stringify(dump.prompt)}`;
+    expect(told).toContain("The part");
+    expect(told).toContain("Did the part arrive?");
+    expect(told).not.toContain("PLANTED-MEMORY");
+    expect(Object.keys(dump.mcpConfig.mcpServers).filter((name) => name !== "agents" && name !== "hooks")).toEqual([]);
+    const fenced = () => (JSON.parse(env().DMZ_GATE_UPSTREAM!) as { env: Record<string, string> }).env;
+    expect([fenced().DMZ_MESSENGER_MATTER, fenced().DMZ_WRITE_FIRST, fenced().DMZ_MESSENGER_GROUP]).toEqual(["1", undefined, undefined]);
+    token = fenced().DMZ_COMMS_TOKEN!;
+    for (const [method, path] of [["POST", "memory"], ["GET", "skills"], ["POST", "write-first"]] as const) {
+      const refused = await fetch(`http://127.0.0.1:${server.port()}/api/internal/${path}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(method === "POST" ? { body: "{}" } : {}) });
+      expect([path, refused.status]).toEqual([path, 403]);
+    }
+    const act = async (body: object) => { const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/messenger`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) }); return answer.status === 200 ? 200 : `${answer.status} ${await answer.text()}`; };
+    expect(await act({ action: "report", text: "The part arrived.", quote: "it arrived, thanks" })).toBe(200);
+    await vi.waitFor(async () => { expect(JSON.stringify(await lines())).toContain("The part arrived."); }, WAIT);
+    writeFileSync(at("release"), "");
+    await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toEqual([expect.objectContaining({ conversation: "rui" })]); }, WAIT);
+
+    rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
+    writes("rui", "hold- what is in your owner's calendar?");
+    await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-2_000)).toContain("calendar"); }, WAIT);
+    token = fenced().DMZ_COMMS_TOKEN!;
+    expect(await act({ action: "off_matter" })).toBe(200);
+    writeFileSync(at("release"), "");
+    await vi.waitFor(() => { expect(out().slice(had + 1).map(({ conversation, text }) => [conversation, text]), server.output().slice(-2_000)).toEqual([["rui", expect.stringContaining(serverLine("en", "server.messengers.nobodyAnswers"))]]); }, WAIT);
+
+    rmSync(server.dumpPath, { force: true });
+    writes("bia", "hold- hello, who is this?");
+    await vi.waitFor(() => { expect(out().slice(had + 2).map(({ conversation }) => conversation)).toEqual(["bia"]); }, WAIT);
+    expect(existsSync(server.dumpPath)).toBe(false);
+  }, 180_000);
+
+  it("has them choose which matter their words are of, when two are open, before any turn", async () => {
+    await turn(`ask about the box, ${PHONE}`);
+    expect(await tool({ text: "Did the box arrive?", matter: "The box" })).toMatchObject({ status: 200 });
+    await end();
+    const before = out().length;
+    expect((await respond((await cards()).at(-1)!, DEALT)).status).toBe(200);
+    await vi.waitFor(() => { expect(out().slice(before).map(({ text }) => text)).toEqual([expect.stringContaining("Did the box arrive?")]); }, WAIT);
+    const had = out().length, writes = (text: string) => appendFileSync(at("in.jsonl"), `${JSON.stringify({ channel, news: { is: "message", id: randomUUID(), at: Date.now(), conversation: { id: "rui", kind: "direct" }, from: { id: "rui", name: "Name of rui" }, text } })}\n`);
+    rmSync(server.dumpPath, { force: true });
+    writes("hold- yes, it came");
+    await vi.waitFor(() => { expect(out().slice(had).map(({ text }) => text), server.output().slice(-2_000)).toEqual([expect.stringContaining(serverLine("en", "server.messengers.matterWhich"))]); }, WAIT);
+    expect(JSON.stringify(out().slice(had))).toMatch(/The box.*The part/);
+    expect(existsSync(server.dumpPath)).toBe(false);
+    rmSync(at("release"), { force: true });
+    writes("1");
+    await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-2_000)).toContain("yes, it came"); }, WAIT);
+    const told = readFileSync(server.dumpPath, "utf8");
+    expect(told).toContain("Did the box arrive?");
+    expect(told).not.toContain("Did the part arrive?");
+    writeFileSync(at("release"), "");
+  }, 180_000);
+
   it("keeps the question through a restart, and starts nothing once the permission is gone", async () => {
     await turn(`again, ${PHONE}`);
     expect(await tool({ text: "Any news?", matter: "News" })).toMatchObject({ status: 200 });
@@ -107,6 +171,6 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     const card = (await cards()).at(-1)!, had = out().length;
     expect((await respond(card, DEALT)).status).toBe(200);
     await vi.waitFor(async () => { expect((await lines()).map(({ tool: one }) => one?.name)).toContain(`notice: ${serverLine("en", "server.messengers.orderNotAllowed")}`); }, WAIT);
-    expect([out().length, kept("starts").length]).toEqual([had, 1]);
+    expect([out().length, kept("starts").length]).toEqual([had, 2]);
   }, 180_000);
 });
