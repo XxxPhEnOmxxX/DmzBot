@@ -627,6 +627,13 @@ it("says that the map changed once at each write, and never at a reading", async
   expect(await wakes(() => f.people.invite(f.admin, f.lia, at)), "invited").toBe(1);
   expect(await wakes(() => f.people.acceptInvite(at, LIA, tokenOf(f.mail))), "opened").toBe(1);
   expect(await wakes(() => f.people.acceptInvite(at, LIA, tokenOf(f.mail))), "opened again").toBe(0);
+  // Already theirs: opening the invitation asks for no yes, and it is used up.
+  await f.people.confirmCode(f.lia, f.people.of(f.lia).codes[0]!.id);
+  await f.people.invite(f.admin, f.lia, at);
+  expect(await wakes(() => f.people.acceptInvite(at, LIA, tokenOf(f.mail))), "opened by who is linked").toBe(1);
+  f.mail.sendAwaited = async () => false;
+  // It was open for a moment, and is not any more.
+  expect(await wakes(() => refusal(() => f.people.invite(f.admin, f.lia, at))), "not sent").toBe(2);
 });
 
 describe("the channels of the person's own", () => {
