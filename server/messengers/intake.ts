@@ -460,7 +460,7 @@ export function createIntake(deps: IntakeDeps) {
       const quoted = message.is === "message" ? message.quoted?.from : undefined, hushed = quoted && isBlocked(channel, quoted) ? { ...message, quoted: undefined } : message;
       if (!add(id, message, { ...keptOf(hushed, keep), missed, keep })) return null;
       if (message.is === "message") deps.triggers?.heard({ channel, group: id, standing }, message);
-      return keep === "called" ? id : null;
+      return id;
     });
     if (kept !== null && rounds) wake(kept);
   }
