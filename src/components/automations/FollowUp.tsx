@@ -64,7 +64,7 @@ export function FollowUp({ automation, followUp, reload }: { automation: Automat
       {paused && (
         <div className="space-y-1.5 rounded-xl border border-warning/40 bg-warning/10 p-3">
           <p className="text-ink">{codeText("automations.pausedReason", paused)}</p>
-          {!responsible.you && !automation.contentHidden && <TakeButton automation={automation} label={t("automations.take.reactivate")} onTaken={reload} />}
+          {!responsible.you && !automation.contentHidden && automation.kind !== "channel" && <TakeButton automation={{ ...automation, kind: automation.kind }} label={t("automations.take.reactivate")} onTaken={reload} />}
         </div>
       )}
       {pendings.map((pending) => (

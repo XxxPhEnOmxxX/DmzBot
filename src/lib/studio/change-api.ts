@@ -16,6 +16,7 @@ export type StudioOperation =
   | { op: "release_resource"; family: "mcp" | "app"; name: string; node: string }
   | { op: "activate_unit"; group: string }
   | ChannelOperation
+  | TriggerOperation
   | ItemOperation;
 type OfChannel = { channel: string; revision: number };
 /** What is changed on the channels people talk to bots through (server/messengers/operations.ts). */
@@ -24,6 +25,8 @@ export type ChannelOperation =
   | (OfChannel & { link: string } & ({ op: "change_link"; permissions?: MessengerPermission[]; strangers?: boolean; mandate?: Mandate; start?: StartRule; idleHours?: IdleHours | null } | { op: "unlink_bot"; heir?: string } | { op: "resume_link_starts" }))
   | { op: "set_channel_policy"; policy: PersonalPolicy; was: PersonalPolicy }
   | { op: "release_starts" };
+/** What Automations does to a trigger of a channel; `revision`: the one the person saw. */
+export type TriggerOperation = { trigger: string; revision: number } & ({ op: "turn_trigger"; on: boolean } | { op: "take_trigger" } | { op: "remove_trigger" });
 /** What the switch of an item does: on a bot it leaves the item out or takes it back; on a unit or the company it takes away what was released. */
 export type ItemOperation =
   | { op: "set_bot_servers"; bot: string; server: string; blocked: boolean }

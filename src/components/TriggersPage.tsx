@@ -18,6 +18,7 @@ import { LoadFailed, Loading } from "./LoadFailed";
 import { useEventChannels } from "@/state/event-channels";
 import { useBotsApartFromTurns } from "@/state/apart-from-turns";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { channelAutomations, loadChannelTriggers, mayFlip, useChannelTriggers } from "@/lib/channel-triggers";
 import { useAppTriggers } from "@/lib/app-triggers";
 import { useMinuteTick } from "@/lib/minute-tick";
 import { groupNameOf, useGroupNames } from "@/state/group-names";
@@ -59,6 +60,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const reloadRoutines = useReloadRoutines(), reloadWebhooks = useReloadWebhooks();
   const minute = useMinuteTick();
   const appTriggers = useAppTriggers();
+  const channelTriggers = useChannelTriggers();
   const backButtonRef = useBackFocus();
   const focus = state.routinesFocus;
   const view = focus?.view === "calendar" ? "calendar" : "list";
@@ -82,8 +84,11 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
     if (focus?.routineId && focus.section !== "logs") setOpenId(focus.routineId);
   }, [focus]);
 
-  const all = useMemo(() => automationsFrom({ routines: state.routines, webhooks: state.webhooks, appTriggers: appTriggers.triggers, appService: appTriggers.service, runs: state.routineRuns, bots }),
-    [state.routines, state.webhooks, appTriggers.triggers, appTriggers.service, state.routineRuns, bots]);
+  const all = useMemo(() => [...automationsFrom({ routines: state.routines, webhooks: state.webhooks, appTriggers: appTriggers.triggers, appService: appTriggers.service, runs: state.routineRuns, bots }),
+    ...channelAutomations(channelTriggers.channels, state.routineRuns).filter(({ botId }) => bots.some((bot) => bot.id === botId))],
+    [state.routines, state.webhooks, appTriggers.triggers, appTriggers.service, state.routineRuns, bots, channelTriggers.channels]);
+  // Nothing tells the page of a trigger changed elsewhere.
+  useEffect(() => { void loadChannelTriggers(); }, [minute, state.routineRuns]);
   const group = useGroupFilter(bots), inGroup = (botId: string) => !group.within || group.within(botId);
   useEffect(() => {
     if (!group.gone) return;
@@ -105,7 +110,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
   const webhooksFailed = state.webhooksLoadState === "error", webhooksUnread = webhooksFailed || state.webhooksLoadState === "loading";
   const emptyShown = view === "list" && listed.length === 0 && !query && !state.routinesUnreadable && (all.length > 0 || (state.routinesLoadState === "ready" && state.hydrated && !webhooksUnread));
   const routinesFailed = state.routinesLoadState === "error" && !state.routinesUnreadable;
-  const readFailed = routinesFailed || webhooksFailed;
+  const readFailed = routinesFailed || webhooksFailed || channelTriggers.failed;
   const pending = all.length === 0 && !state.routinesUnreadable && !readFailed && (state.routinesLoadState === "loading" || state.webhooksLoadState === "loading" || !state.hydrated);
   const groups = groupByBot(listed, botName);
   const open = all.find((automation) => automation.id === openId) ?? null;
@@ -175,7 +180,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
             <div className="mx-auto w-full max-w-3xl p-4 sm:p-6">
               <LimitWarnings botFilter={showFilter ? botFilter : "all"} />
               {state.routinesUnreadable && <div role="alert" className="mb-4 rounded-lg bg-danger/10 p-3 text-[12px] leading-relaxed text-danger" data-routines-unreadable="">{t("routines.unreadable")}</div>}
-              {readFailed && <LoadFailed text={routinesFailed ? t("routines.loadError") : undefined} onRetry={() => { if (routinesFailed) reloadRoutines(); if (webhooksFailed) reloadWebhooks(); }} className="mb-4 rounded-lg bg-danger/10 p-3" />}
+              {readFailed && <LoadFailed text={routinesFailed ? t("routines.loadError") : undefined} onRetry={() => { if (routinesFailed) reloadRoutines(); if (webhooksFailed) reloadWebhooks(); if (channelTriggers.failed) void loadChannelTriggers(); }} className="mb-4 rounded-lg bg-danger/10 p-3" />}
               {pending ? <Loading data-automations-loading="" className="px-1 py-6 text-center" />
               : readFailed && all.length === 0 ? null
               : all.length === 0 && !state.routinesUnreadable ? (
@@ -219,8 +224,9 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
                             {group && <span data-automation-bot-group={group} className="ui-chip border border-hairline text-ink-secondary">{group}</span>}
                           </div>
                           {name && <div className="mt-0.5 text-[13px] text-ink">{sentenceOf(automation)}</div>}
+                          {automation.channelTrigger && automation.authorName && <div className="mt-0.5 text-[13px] text-ink-secondary">{t("automations.channel.responsible", { name: automation.authorName })}</div>}
                           {status.state === "needs-you"
-                            ? <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-warning">{t("automations.needsYou", { reason: status.reason ?? "" })}<FixButton automation={automation} status={status} actions={actions} onEdit={() => setEditing({ kind: automation.kind, id: automation.id })} className="relative z-10" /></div>
+                            ? <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-warning">{t("automations.needsYou", { reason: status.reason ?? "" })}<FixButton automation={automation} status={status} actions={actions} onEdit={() => automation.kind !== "channel" && setEditing({ kind: automation.kind, id: automation.id })} className="relative z-10" /></div>
                             : <div className="mt-0.5 text-[13px] text-ink-secondary">{statusLine(automation)}</div>}
                           {automation.unconfirmed && <div className="mt-1 text-[13px] font-medium text-warning" data-automation-unconfirmed="">{t("automations.unconfirmed.short")}</div>}
                           {!!waiting[automation.id]?.mine && <div className="mt-1 text-[13px] font-medium text-warning" data-automation-waiting="">{t(waiting[automation.id]!.mine === 1 ? "automations.waitingYou.one" : "automations.waitingYou.other", { count: waiting[automation.id]!.mine })}</div>}
@@ -231,7 +237,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
                           {!!automation.noStartStreak && <div className="mt-1 text-[13px] text-warning" data-automation-no-start="">{t("routines.noStartStreak", { count: automation.noStartStreak })}</div>}
                           {!open && actions.error && actions.errorFor?.endsWith(`:${automation.id}`) && <p role="alert" className="mt-1 text-[12px] text-danger">{actions.error}</p>}
                         </div>
-                        {status.state !== "done" && !(automation.contentHidden && automation.pausedReason) && <Switch checked={automation.enabled} disabled={actions.busy === `toggle:${automation.id}` || actions.busy === SET_ALL_BUSY} aria-label={t("automations.toggle", { name: automation.name })} onClick={() => { setAll.forget(automation.id); void actions.toggle(automation); }} className="relative z-10 mt-0.5 shrink-0" />}
+                        {status.state !== "done" && mayFlip(automation) && !(automation.contentHidden && automation.pausedReason) && <Switch checked={automation.enabled} disabled={actions.busy === `toggle:${automation.id}` || actions.busy === SET_ALL_BUSY} aria-label={t("automations.toggle", { name: automation.name })} onClick={() => { setAll.forget(automation.id); void actions.toggle(automation); }} className="relative z-10 mt-0.5 shrink-0" />}
                       </li>
                     );
                   })}
@@ -254,7 +260,7 @@ export function TriggersPage({ onBack, onOpenRoom }: { onBack: () => void; onOpe
         )}
         {open && (
           <div className="absolute inset-y-0 right-0 z-30 flex shadow-2xl lg:static lg:shadow-none">
-            <AutomationPanel key={open.id} automation={open} sentence={sentenceOf(open)} actions={actions} onClose={() => setOpenId(null)} onDeleted={() => setOpenId(null)} onEdit={() => setEditing({ kind: open.kind, id: open.id })} />
+            <AutomationPanel key={open.id} automation={open} sentence={sentenceOf(open)} actions={actions} onClose={() => setOpenId(null)} onDeleted={() => setOpenId(null)} onEdit={() => open.kind !== "channel" && setEditing({ kind: open.kind, id: open.id })} />
           </div>
         )}
       </div>
@@ -280,7 +286,7 @@ function usePauseAll(listed: readonly Automation[], everyAutomation: readonly Au
   const [toast, showToast] = useUndoToast();
   const latest = useRef({ everyAutomation, actions });
   latest.current = { everyAutomation, actions };
-  const switchable = listed.filter((automation) => automationStatus(automation).state !== "done");
+  const switchable = listed.filter((automation) => automationStatus(automation).state !== "done" && mayFlip(automation));
   const toResume = switchable.filter((automation) => !automation.enabled && !automation.pausedReason && pausedByAll.includes(automation.id));
   const toPause = switchable.filter((automation) => automation.enabled);
   const offer = switchable.length < 2 ? null : toResume.length ? "resume" : toPause.length ? "pause" : null;

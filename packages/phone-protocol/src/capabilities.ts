@@ -37,7 +37,7 @@ export const CAPABILITIES: Readonly<Record<CapabilityId, Capability>> = {
   setup: {
     label: "Settings and team setup",
     tools: ["app_settings", "mcp_server", "propose_profile", "propose_model", "list_models", "usage_limits", "create_bot", "list_team_setup",
-      "list_team_library", "propose_team_setup", "group_setup", "propose_bot_deletion", "propose_team_memory"],
+      "list_team_library", "propose_team_setup", "group_setup", "studio", "propose_bot_deletion", "propose_team_memory"],
   },
   credentials: { label: "Credentials and sign-ins", tools: ["request_credential", "request_sign_in", "fill_login"] },
   cards: { label: "Cards and forms", tools: ["show_widget", "show_draft", "create_options_card"] },
