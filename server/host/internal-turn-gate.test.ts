@@ -29,7 +29,7 @@ function gate(held: Record<string, readonly Permission[]>) {
   });
 }
 const unread = async (): Promise<unknown> => { throw new Error("the body was read"); };
-const ask = (turns: ReturnType<typeof gate>, route: string, capability: { botId: string; threadId?: string; actor?: string }, body?: unknown) => {
+const ask = (turns: ReturnType<typeof gate>, route: string, capability: { botId: string; flowStep?: true; threadId?: string; actor?: string }, body?: unknown) => {
   const [method, path] = route.split(" ");
   return turns.refusal({ threadId: "t", ...capability }, method!, `/api/internal/${path}`, body === undefined ? unread : async () => body);
 };
@@ -248,6 +248,15 @@ describe("what was turned off or left out for the bot", () => {
     for (const route of ["POST connectors/request", "POST connectors/find"]) {
       expect([route, await say(limited({ scope: { deny: ["mcp:composio:COMPOSIO_MANAGE_CONNECTIONS", "mcp:own_apps:*"] } }), route)]).toMatchObject([route, { code: "bot_limit", errorParams: { tool: "COMPOSIO_MANAGE_CONNECTIONS" } }]);
       for (const server of ["composio", "own_apps"]) expect([route, server, await say(limited({ scope: { allow: [`mcp:${server}:*`] } }), route)]).toEqual([route, server, null]);
+    }
+  });
+
+  it("lets a step of a saved flow look up only what its line says", async () => {
+    const none = limited({ off: [...CAPABILITY_IDS], scope: { allow: [] } });
+    for (const { route, use } of calls) {
+      if ("none" in use) continue;
+      const answer = await ask(none, route, { botId: "anas", actor: ANA, flowStep: true }, {});
+      expect([route, answer === null]).toEqual([route, route === "GET agents" || route === "GET assignment-status"]);
     }
   });
 

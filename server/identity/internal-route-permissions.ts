@@ -101,9 +101,11 @@ export const internalLineCovers = (entry: InternalRoute, path: string): boolean 
  * where the route is one action's (shared/agents-tool-names.ts); which capability each is in is said in
  * shared/capabilities.ts alone. The call is refused when the bot has none of them. `named`: the body says which one; null,
  * none. `server`: the route is that whole MCP server. `asks`: it is that one
- * tool of any of these servers. `none`: no limit of the bot's is about it, and why. */
+ * tool of any of these servers. `flow`: a step of a saved flow looks
+ * it up too, to do what the person who saved it asked, and then the bot's limits are not asked: the bearer for that is the
+ * server's own and never reaches the bot. `none`: no limit of the bot's is about it, and why. */
 export type RouteUse =
-  | { tools: readonly string[]; named?: (body: Record<string, unknown>) => string | null }
+  | { tools: readonly string[]; named?: (body: Record<string, unknown>) => string | null; flow?: true }
   | { server: string }
   | { asks: string; of: readonly string[] }
   | { none: string };
@@ -161,7 +163,7 @@ export const ROUTE_USES: Readonly<Record<string, RouteUse>> = {
   "POST research/search": tools("research_search"),
   "POST research/endpoint": tools("research_endpoint"),
   "POST research/call": tools("research_call"),
-  "GET agents": tools("list_bots"),
+  "GET agents": { tools: ["list_bots"], flow: true },
   "GET rooms": tools("list_rooms"),
   "GET room-targets": tools("list_room_targets"),
   "GET threads": tools("list_threads"),
@@ -173,7 +175,7 @@ export const ROUTE_USES: Readonly<Record<string, RouteUse>> = {
   "POST folders/move": tools("chat_folders"),
   "GET session-search": tools("session_search"),
   "GET session-read": tools("session_read"),
-  "GET assignment-status": tools("assignment_status"),
+  "GET assignment-status": { tools: ["assignment_status"], flow: true },
   "GET team-setup-catalog": tools("list_team_setup", "group_setup"),
   "GET team-library": tools("list_team_library"),
   "POST coordinate-bots": tools("coordinate_bots"),

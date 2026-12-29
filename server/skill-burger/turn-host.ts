@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 
 import { parseMcpResponse } from "../connector-tools-list.ts";
 import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
+import { internalRuleOf, internalUseOf } from "../identity/internal-route-permissions.ts";
 import { deskReach } from "./desk-caller.ts";
 import type { TurnDesk } from "./desk.ts";
 import type { BurgerTurn, StepEvent } from "./runs.ts";
@@ -15,7 +16,7 @@ export interface BurgerHostDeps {
   port: number;
   cwd(botId: string, threadId: string): string;
   /** A bearer of `kind` for the same turn. */
-  mint(turn: CallingTurn, kind: "connectors" | "computer"): string;
+  mint(turn: CallingTurn, kind: "connectors" | "computer" | "flow"): string;
   /** The bot's browser for this turn, as the turn's browser tools would get it; null while it has none. */
   browser(turn: CallingTurn): Promise<{ env?: Record<string, string | undefined> } | null>;
   /** The chat's event bus, with the engine of the turn that is running in the thread. */
@@ -54,6 +55,10 @@ export function burgerTurn(host: BurgerHostDeps, turn: CallingTurn, authorizatio
     publish: (event: StepEvent) => host.publish(turn.threadId, { eventId: randomUUID(), createdAt: new Date().toISOString(), threadId: turn.threadId, itemType: "tool", ...event }),
     async internal(kind, path, body, signal) {
       if (kind === "agents") {
+        const { pathname } = new URL(path, "http://127.0.0.1");
+        const line = body === undefined ? internalRuleOf("GET", pathname) : null, use = line && internalUseOf("GET", line);
+        // What the step looks up for itself: under a bearer of the server's own, since the bot need not be able to ask it.
+        if (use && "tools" in use && use.flow) return post(path, host.mint(turn, "flow"), body, signal);
         const bearer = authorization?.replace(/^Bearer\s+/i, "") ?? "";
         return bearer ? post(path, bearer, body, signal) : { ok: false, body: { error: "this run has no capability" } };
       }

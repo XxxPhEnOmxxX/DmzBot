@@ -175,4 +175,4 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 
 - **Decisão do Chefe, por delegação:** as rotas internas passam a recusar o que o bot não tem, antes da T14 e na frente dos lotes da T4. Registro: [2026-12-29-04](../../../docs/changes/registro/2026-12-29-04.md).
 - **O que muda para esta:** ligar o efeito das conexões fecha também as rotas, sem código novo. O teste do servidor passa com o efeito desligado e com ele ligado (a linha de `server/connections.ts` trocada numa árvore à parte, sem commit).
-- **Falta da T4:** os três lotes do ajudante nos testes e a nova rodada de ensaio.
+- **Ordem, decisão do Chefe por delegação (2026-12-29):** T7, T8, depois os três lotes do ajudante e o ensaio com o efeito ligado. Motivo: 132 dos 196 arquivos criam o bot só por `POST /api/bots`, que ainda ignora `connections`.

@@ -124,6 +124,8 @@ O Codex entra em `leavesOut` com `files` se 1, 2, 4 e 5 passarem, e com `web` se
 
 *Emenda de 2026-12-29 (Chefe, por delegação):* a [2026-12-29-04](../../../changes/registro/2026-12-29-04.md) entra antes da T14. O ensaio mostrou que as rotas internas não conferiam o que o bot não tem, e um bot com terminal as alcança. A recusa passa a sair do portão único, pela mesma conta da lista de ferramentas; a parte das conexões vale ali sem código novo quando o efeito for ligado.
 
+*Ordem emendada em 2026-12-29 (Chefe, por delegação):* os lotes do ajudante e a nova rodada de ensaio passam para depois da T8. Dos 196 arquivos que mudaram no ensaio, 132 criam o bot só por `POST /api/bots`, que ainda ignora `connections`; antes da T8 o ajudante não teria efeito neles, e o lote não poderia ser provado com o efeito ligado. Fica: T7, T8, três lotes, ensaio com o efeito ligado.
+
 *Para a T14 decidir:* as rotas em que uma pessoa cria, acorda ou abre o computador de um bot pela tela não olham a conexão, e a pergunta de recomeçar o computador próprio também não. Não dão nada ao bot, mas deixam criar uma máquina que ele não usa. A frase “Turned off for you” ainda chama de desligado o que só não foi conectado; é da T10.
 
 *Ordem dos commits:* (1) `server/connections.ts` com testes e a catraca, com as leituras de hoje na lista; (2) leitores fora de `index.ts`; (3) `index.ts`, sozinho e curto; a lista da catraca encolhe nos dois; (4) ajudante nos testes do ensaio, em lotes. Só o (3) precisa da janela, e o (4) da memória.

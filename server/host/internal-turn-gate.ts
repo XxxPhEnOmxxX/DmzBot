@@ -65,7 +65,7 @@ export function createInternalTurnGate({ people, bot, body, limits, readsRoom, w
       }
       const use = internalUseOf(method, line);
       if (!use) return undeclared;
-      const missing = await missingTool(use, "none" in use ? null : limits(capability), readBody);
+      const missing = capability.flowStep && "tools" in use && use.flow ? null : await missingTool(use, "none" in use ? null : limits(capability), readBody);
       if (missing !== null) return botLimitRefusal(missing);
       const refused = ({ permission, reason }: TurnRefusal) => {
         onRefused?.(capability, permission, reason, `${method} ${line.path}`);
