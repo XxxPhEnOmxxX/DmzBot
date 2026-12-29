@@ -273,3 +273,11 @@ Cerca de 40 mutantes em ids, entrada, saída, host, turnos, operador, leitura pe
 - Para liberar (trocar `wholeReads`): P9 na `main` (o Codex já sai dos grupos lá) e, junto, um e2e com Telegram falso que prove que nada do turno de leitura sai no grupo e que a instrução escondida no lote não age.
 - Devido: baixar para Chamado com a apresentação na fila não a cancela; exclusão depois de lida não chega ao modelo nem sai da linha (o prazo é o que apaga); a tela ainda não diz por que não começou quando o serviço não mostra tudo (87, `readsAll` já vai no leitor).
 - Mutantes: 18 nas barreiras; os cinco que sobreviveram ganharam teste e foram revistos mortos.
+
+## P11 — Atua (2026-12-29, exec-84b)
+
+- Ruling: o que o bot fala por iniciativa sai num bloco `[SAY TO THE GROUP]` do texto final do turno de leitura (não numa ferramenta: o turno segue sem porta nenhuma e vale em qualquer motor). Custo se errado: ferramenta própria e uma linha em GROUP_ROUTES.
+- Ruling: o pedido de silêncio é reconhecido pelo modelo, que escreve `[SILENCE ASKED]` numa linha, no turno de leitura ou na resposta a uma chamada; o servidor tira a linha, pausa só onde o grupo está em Atua e avisa uma vez. Qualquer membro pode pedir (G11), e a marca só cala.
+- Ruling: o teto conta por `due_at` as mensagens `to-group` (apresentação e iniciativa) da última hora que saíram ou podem sair. `say` da 99 recebe `limit`; a fala do turno de leitura espera a vaga. Vence 1 h depois de posta na fila.
+- A barreira de saída (`gate.initiative`) pergunta de novo: modo, pausa, hora e canal limitado. Sem ela, nada de iniciativa sai.
+- `speak(group, bot, text)` é a assinatura que a 99 (P9) usa; a leitura continua desligada em produto (`wholeReads` falso) até a liberação.

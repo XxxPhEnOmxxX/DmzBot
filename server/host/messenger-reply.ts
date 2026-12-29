@@ -22,6 +22,8 @@ export interface MessengerReplyDeps {
   store: Pick<Store, "activePath">;
   /** The conversation a message came in by; null when none is known by that key. */
   conversationOf(key: string): string | null;
+  /** The text as it may be said there (messenger-group-host.ts). */
+  answeredInGroup?(conversation: string, text: string): string;
   /** The service's own id of the message this one answers, in a group. */
   quotesOf(key: string): string | undefined;
   personId(key: string): string | null;
@@ -104,13 +106,15 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
         return;
       }
       const lines = path.filter((line) => line.role === "bot" && (line.turnId === turnId || line.sentInTurn === turnId));
-      const text = path[final]?.text?.trim() ? path[final]!.text! : undefined, files = filesOf(lines), message = (path[final] ?? lines.at(-1))?.id;
-      if (message === undefined || (text === undefined && !files.length) || deps.alreadyOut(threadId, message)) return;
+      const written = path[final]?.text?.trim() ? path[final]!.text! : undefined, files = filesOf(lines), message = (path[final] ?? lines.at(-1))?.id;
+      if (message === undefined || (written === undefined && !files.length) || deps.alreadyOut(threadId, message)) return;
       const { key, ...where } = from, quotes = deps.quotesOf(key);
       if (passedOn(from, bot.id)) {
-        if (text !== undefined) deps.finished(where.conversation, key, bot.id, text, deps.undone(bot.id, threadId));
+        if (written !== undefined) deps.finished(where.conversation, key, bot.id, written, deps.undone(bot.id, threadId));
         return;
       }
+      const text = written === undefined ? undefined : (deps.answeredInGroup?.(where.conversation, written) ?? written).trim() || undefined;
+      if (text === undefined && !files.length) return;
       deps.enqueue({ ...where, purpose: "reply", bot: bot.id, ...(quotes === undefined ? {} : { quotes }), ...(text === undefined ? {} : { text }), ...(files.length ? { files } : {}), from: { thread: threadId, message } });
     },
   };

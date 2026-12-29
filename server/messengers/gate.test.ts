@@ -200,3 +200,21 @@ it("nothing written for the account the channel had before leaves by the one it 
   expect([may("reply", { bot: "orders", person: "lia", written: 5 }), may("notice", { written: 5 }), may("reply", { bot: "orders", person: "lia", written: 6 })]).toEqual(["other-account", "other-account", "yes"]);
   expect([mayResend("c", "old-0"), mayResend("c", "new-0")]).toEqual([false, true]);
 });
+
+describe("what a bot says first in a group", () => {
+  const said = { conversation: "v", purpose: "to-group" as const, bot: "orders", message: "initiative", written: 5 };
+
+  it("leaves only when the pace says so, and never where nothing says", () => {
+    const box = fixture({ kind: "group", permissions: ["groups"] });
+    expect(box.mayLeave(said)).toEqual({ ok: false, why: "no-permission" });
+    const gate = (answer: ReturnType<NonNullable<Parameters<typeof createGate>[0]["initiative"]>>) => createGate({
+      startWaits: () => null, uses: () => true, store: box.store, blocks: createBlocks(box.store, () => "org/one"), service: () => ({ space: "one", can: PROFILES.free }), accountBefore: () => false, personOf: () => null,
+      groups: { standing: () => ({ is: "active", mode: "acts", bots: ["orders"], readsSince: 1 }) }, initiative: (group, written) => (group === "v" && written === 5 ? answer : { why: "no-permission", at: null }),
+      messengers: { channel: () => ({ id: "c", on: true } as MessengerChannel), linkFor: () => box.now.link },
+    });
+    expect(gate(null).mayLeave(said).ok).toBe(true);
+    expect(gate({ why: "paced", at: 9 }).mayLeave(said)).toEqual({ ok: false, why: "paced", at: 9 });
+    expect(gate({ why: "no-permission", at: null }).mayLeave(said)).toEqual({ ok: false, why: "no-permission" });
+    expect(gate({ why: "no-permission", at: null }).mayLeave({ ...said, message: "presentation" }).ok).toBe(true);
+  });
+});

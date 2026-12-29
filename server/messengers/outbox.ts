@@ -13,11 +13,11 @@ import { answers, type Gate, type Kept, type Leaving, type Purpose } from "./gat
 import type { StartWait } from "./starts.ts";
 import { numberingOf } from "./group-moves.ts";
 
-export interface OutItem extends Omit<Leaving, "answering" | "written"> {
+export interface OutItem extends Omit<Leaving, "answering" | "written" | "message"> {
   /** The key of the message it answers; null: of none. A notice that does not say is about the last one received. */
   answering?: string | null;
   /** What a message of the server itself is, so that how it ended is known for what it was. */
-  about?: "presentation";
+  about?: "presentation" | "initiative";
   text?: string;
   files?: readonly OutFile[];
   choices?: readonly string[];

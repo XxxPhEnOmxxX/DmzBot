@@ -287,7 +287,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     dataDir: deps.dataDir, store: db, channels: messengers, inbox: deps.inbox, language: deps.personLanguage, botName: nameOf, idOf, recordAudit: identity.recordAudit,
     resumed(channel) { for (const id of channel === null ? messengers.channels().map((one) => one.id) : [channel]) outbox.changed(id); },
   });
-  const gate = createGate({ store: db, blocks, messengers, service, personOf, accountBefore: signedIn.before, startWaits: starting.limits.waits, groups: messengerGroups, uses });
+  const gate = createGate({ store: db, blocks, messengers, service, personOf, accountBefore: signedIn.before, startWaits: starting.limits.waits, groups: messengerGroups, uses, initiative: (group, written) => groups.mayLeaveFirst(group, written) });
   const outbox = createOutbox({
     store: db, gate, service, connectionOf: (channel) => supervisor.connectionOf(channel), signatureOf: (channel, bot) => signatureOf({ messengers, nameOf }, channel, bot),
     // Security: a contact has no way into the web, so they are never told where it is.
@@ -327,7 +327,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   });
   const callers = createGroupCallers(db);
   const groups = createMessengerGroupHost({
-    store: db, callers, enqueue: outbox.enqueue, onOutcome: outbox.onOutcome, talks: store, lines: deps.lines, busy: deps.busy, groups: messengerGroups, channel: messengers.channel, nameOf, confines: deps.confines, connects: deps.connects,
+    store: db, callers, limited: (id) => { const state = supervisor.stateOf(id); return state.is === "on" && state.limited !== undefined; }, enqueue: outbox.enqueue, onOutcome: outbox.onOutcome, talks: store, lines: deps.lines, busy: deps.busy, groups: messengerGroups, channel: messengers.channel, nameOf, confines: deps.confines, connects: deps.connects,
     uses: usesInGroup, leaves: (channel, id) => supervisor.leave(channel, id),
     inbox: deps.inbox, language: deps.personLanguage, threadLanguage: deps.threadLanguage, emailOf: (id) => people.byKey(personKeyOf(id))?.email ?? null, send: deps.send, readOutside: (threadId) => deps.markRead(threadId, { kind: "messenger" }),
     queued(bot, threadId) { let some = false; deps.takeQueued(bot, threadId, () => { some = true; return null; }); return some; },
@@ -416,7 +416,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   });
   const reply = createMessengerReply({
     // What came of a call in a group is told there by a turn that no message began.
-    store, conversationOf: (key) => callers.answeredIn(key, trace.conversationOf(key)), quotesOf: (key) => callers.of(key)?.quotes, personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, saidSince: trace.saidSince, enqueue: outbox.enqueue, say: notices.work, ownerOf: (conversation) => (trace.isGroup(conversation) ? undefined : owners.ownerOf(conversation)),
+    store, conversationOf: (key) => callers.answeredIn(key, trace.conversationOf(key)), quotesOf: (key) => callers.of(key)?.quotes, answeredInGroup: (conversation, text) => groups.answered(conversation, text), personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, saidSince: trace.saidSince, enqueue: outbox.enqueue, say: notices.work, ownerOf: (conversation) => (trace.isGroup(conversation) ? undefined : owners.ownerOf(conversation)),
     undone: deps.undone, finished(conversation, key, bot, text, failed) { if (owners.finished(conversation, key, bot, text, failed)) intake.wake(conversation); },
     file: fileAt,
   });
@@ -527,6 +527,8 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     turnSettled(turn) {
       try { reply.turnSettled(turn); }
       catch (error) { console.error(`messengers: an answer was not handed over (${error instanceof Error ? error.name : "unknown"})`); }
+      try { if (turn.turnId && !turn.ending && !turn.stoppedByPerson) groups.settled({ botId: turn.bot.id, threadId: turn.threadId, turnId: turn.turnId }); }
+      catch (error) { console.error(`messengers: what a bot would say in a group was not handed over (${error instanceof Error ? error.name : "unknown"})`); }
       try {
         const bot = turn.turnId && !turn.ending && !turn.stoppedByPerson && !turn.internal ? store.bot(turn.bot.id) : null, said = bot && reply.unasked(turn.threadId, turn.turnId!), origin = said && deps.wokenFor(turn.threadId);
         if (bot && said && origin) tellUser(bot, turn.threadId, said, origin, store.activePath(turn.threadId).filter((line) => line.role === "bot" && (line.turnId === turn.turnId || line.sentInTurn === turn.turnId)));
