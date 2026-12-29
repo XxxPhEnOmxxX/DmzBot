@@ -111,4 +111,19 @@ describe("a link asked for on the map", () => {
     await ok(lia, "POST", "/api/agent-links", { toBot: desk, from: { kind: "bot", id: stock } });
     expect(history().slice(before).map(({ via, ops }) => [via, ops[0]!.op])).toEqual([["screen", "pause_agent_link"], ["screen", "end_agent_link"], ["screen", "create_agent_link"]]);
   }, 60_000);
+
+  it("is drawn only to what the reader sees, each destination with whether it may be and why not", async () => {
+    const targets = async (cookie: string, from: string) => call(cookie, "GET", `/api/studio/link-targets?from=${encodeURIComponent(from)}`);
+    const to = (body: any, node: string) => body.targets.find((one: { node: string }) => one.node === node);
+    const mine = (await targets(rui, `unit:${pay}`)).body;
+    expect(to(mine, `unit:${tax}`)).toEqual({ node: `unit:${tax}`, allowed: true, operation: between() });
+    expect(to(mine, `unit:${pay}`), "nothing is linked to itself").toBeUndefined();
+    const theirs = to((await targets(gil, `unit:${pay}`)).body, `unit:${tax}`);
+    expect(theirs).toEqual({ node: `unit:${tax}`, allowed: false, reason: expect.any(String) });
+    expect(theirs.reason).not.toMatch(/Contas|Fiscal|Caixa|Balc/);
+    const shared = (await targets(lia, `bot:${stock}`)).body;
+    expect(to(shared, `bot:${desk}`)).toMatchObject({ allowed: true, operation: { op: "create_agent_link", from: { kind: "bot", id: stock }, to: { kind: "bot", id: desk } } });
+    expect(to(shared, `bot:${till}`), "a bot the reader does not see is not listed").toBeUndefined();
+    expect((await targets(lia, `bot:${till}`)).status).toBe(404);
+  }, 60_000);
 });
