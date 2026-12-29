@@ -12,6 +12,7 @@ import type { FamilyOutcome, OperationFamily } from "../studio/apply.ts";
 import type { StoredOperation } from "../studio/changes.ts";
 import type { StudioViewer } from "../studio/structure.ts";
 import type { MessengerDb } from "./db.ts";
+import { mandateWords } from "./mandate-words.ts";
 import { ruleOf, starts, widens } from "./start-rule.ts";
 
 const id = z.string().min(1).max(128);
@@ -47,10 +48,6 @@ const MAY: Record<MessengerPermission, ServerLineKey> = {
   groups: "server.messengers.may.groups", media: "server.messengers.may.media", "manage-group": "server.messengers.may.manage-group",
 };
 const STARTS_BY: Record<Exclude<StartWay, "order">, ServerLineKey> = { automation: "server.messengers.start.automation", own: "server.messengers.start.own" };
-const MANDATE_CLASSES: readonly [Mandate["classes"][number], ServerLineKey][] = [
-  ["send-pay", "server.messengers.mandate.pay"], ["write", "server.messengers.mandate.write"],
-  ["delete", "server.messengers.mandate.delete"], ["grant-access", "server.messengers.mandate.grant-access"],
-];
 
 export interface MessengerFamilyDeps {
   messengers: Messengers;
@@ -104,13 +101,8 @@ export function messengerFamily({ messengers, held, disconnect, starting, transa
     const placeNamed = (at: Place): string => (at.at === "company" ? say("server.messengers.change.company") : at.at === "bot" ? botNamed({ bot: at.id }) : names.unit(at.id) ?? "");
     const mayWords = (permissions: readonly MessengerPermission[]) => permissions.map((one) => say(MAY[one])).join(", ");
 
-    const mandateWords = (mandate: Mandate): string => {
-      const may = [...MANDATE_CLASSES.filter(([cls]) => mandate.classes.includes(cls)).map(([, key]) => say(key)), ...(mandate.native === "free" ? [say("server.messengers.mandate.native")] : []),
-        ...(mandate.publicPages?.length ? [say("server.messengers.mandate.pages")] : []), ...(mandate.mayAsk?.length ? [say("server.messengers.mandate.ask", { count: mandate.mayAsk.length })] : [])];
-      // Nobody answers a contact's turn, so what the mandate leaves out is refused whatever it says of waiting (host/mandate.ts).
-      const rest = say("server.messengers.mandate.refused");
-      return `${say("server.messengers.mandate.may", { what: may.join(", ") || say("server.messengers.mandate.nothing") })} ${rest}`;
-    };
+    // Nobody answers a contact's turn, so what the mandate leaves out is refused whatever it says of waiting (host/mandate.ts).
+    const mandateLine = (mandate: Mandate): string => `${say("server.messengers.mandate.may", { what: mandateWords(mandate, say) })} ${say("server.messengers.mandate.refused")}`;
 
     const startWords = ({ ways, orders, perDay }: StartRule, where: { bot: string; channel: string }): string => {
       const how = ways.map((way) => say(way !== "order" ? STARTS_BY[way] : orders === "users" ? "server.messengers.start.users" : "server.messengers.start.keepers"));
@@ -145,7 +137,7 @@ export function messengerFamily({ messengers, held, disconnect, starting, transa
           ...(starts(after.permissions) && !same(rule, ruled) ? [startWords(rule, where)] : []),
           ...(after.idleHours === (before?.idleHours ?? null) ? [] : [after.idleHours === "never" ? say("server.messengers.change.idleNever", where) : say("server.messengers.change.idle", { ...where, hours: after.idleHours ?? DEFAULT_IDLE_HOURS })]),
         ],
-        shown: [...(governs && after.mandate ? [mandateWords(after.mandate)] : []), ...(riskier ? [say("server.messengers.start.risk")] : [])],
+        shown: [...(governs && after.mandate ? [mandateLine(after.mandate)] : []), ...(riskier ? [say("server.messengers.start.risk")] : [])],
         confirm: more.length > 0 || governs || riskier,
       };
     }

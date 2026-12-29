@@ -96,7 +96,7 @@ export function studioCompany(bots: number, { whole = false, people = 0 }: { who
       }, bot, who, bot.threadId, names),
       computer: () => ({ id: "pc", name: "PC da oficina" }),
     },
-    automations: () => ({ routines: () => (whole ? list.map(automation("r")) : []), webhooks: () => (whole ? list.map(automation("w")) : []), appTriggers: () => [], channels: () => [], hasBot: (id: string) => byId.has(id) }) as never,
+    automations: () => ({ routines: () => (whole ? list.map(automation("r")) : []), webhooks: () => (whole ? list.map(automation("w")) : []), appTriggers: () => [] }) as never,
     links: async () => ({ links: whole ? list.map(({ id }) => ({ id: `l-${id}`, standing: { status: "active" } })) : [], ends: (id: string) => ({ from: { kind: "bot", id: id.slice(2) }, to: { kind: "bot", id: list[0]!.id } }), personalOwner: () => null }) as never,
     layout: createLayout(db),
   };

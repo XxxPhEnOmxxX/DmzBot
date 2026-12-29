@@ -25,10 +25,20 @@ export const mandateSchema = z.strictObject({
   publicPages: z.array(publicPage).max(50).optional(),
 });
 export type Mandate = z.infer<typeof mandateSchema>;
+
+/** The ready-made mandate this one is (ADR 0021, 3.2); "own" when someone chose each part, "none" when there is none. */
+export type MandateModel = "read" | "operate" | "all" | "own" | "none";
+export function mandateModel(mandate: Pick<Mandate, "classes" | "native"> | undefined): MandateModel {
+  if (!mandate) return "none";
+  const held = MANDATE_CLASSES.filter((one) => mandate.classes.includes(one)).join(), free = mandate.native === "free";
+  if (held === MANDATE_CLASSES.join()) return free ? "all" : "own";
+  return free ? "own" : held === "" ? "read" : held === "send-pay,write" ? "operate" : "own";
+}
 export type Peer = NonNullable<Mandate["mayAsk"]>[number];
 
 /** What the server can name the origin of unattended work as (the automation log's subjects). */
-export interface WorkSubject { kind: "routine" | "webhook" | "app" | "channel" | "messenger" | "external-agent" | "group" | "link" | "demand"; id: string }
+export const WORK_KINDS = ["routine", "webhook", "app", "channel", "messenger", "messenger-trigger", "external-agent", "group", "link", "demand"] as const;
+export interface WorkSubject { kind: (typeof WORK_KINDS)[number]; id: string }
 
 export interface TurnRef { botId: string; threadId: string; generation: string }
 

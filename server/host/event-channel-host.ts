@@ -7,6 +7,7 @@ import { createChannelIngress } from "../event-channels/ingress.ts";
 import type { PollMcpTool } from "../event-channels/poll-call.ts";
 import { membersOf } from "../event-channels/groups.ts";
 import { createIntake } from "../event-channels/intake.ts";
+import { createChannelChanges } from "../event-channels/channel-changes.ts";
 import { createChannelRequests } from "../event-channels/requests.ts";
 import { openEventChannels } from "../event-channels/store.ts";
 import { type DueTimer, startDueTimer } from "../due-timer.ts";
@@ -144,6 +145,7 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
   });
   const toolTaken = (id: string, { bot: botId, server, tool }: PollMcpTool): void => { mcp.taken(id, botId, server, tool); };
   const cards = createEventChannelCards({ dataDir, channels, requests, views, names, store, wake: { applied, turnedOn: wake.turnedOn }, ready, leftOut, toolTaken, remove, parked });
+  const changes = createChannelChanges({ channels, ready, leftOut, names, wake: { applied, turnedOn: wake.turnedOn }, toolTaken });
 
   return {
     /** What bots ask for, and who answers it. */
@@ -153,7 +155,9 @@ export function createEventChannelHost({ dataDir, ingress, visible, people, leve
     event: createChannelEvent({ channels, emit: wake.emit }), listsEvent: (threadId: string): boolean => !closed && listsChannelEvent(channels, threadId),
     /** The person key of whom this conversation's asks are for; null when no channel opened it. */
     authorOf: (threadId: string): string | null => (closed ? null : threads.authorOf(threadId)),
-    routes: createEventChannelRoutes({ channels, query: polls.query, ready, leftOut, ingress, toolTaken, wake: { applied, turnedOn: wake.turnedOn }, remove, names, views }),
+    /** The one way a person's change is checked, agreed to and written, for every screen that makes one. */
+    changes,
+    routes: createEventChannelRoutes({ channels, query: polls.query, ingress, changes, applied, remove, views }),
     /** Whether this conversation only answers beside one that works: its turns take none of the bot's places. */
     answers: (threadId: string): boolean => !closed && threads.answers(threadId),
     workDone: (threadId: string, outcome: "done" | "cancelled"): void => { if (!closed) threads.workDone(threadId, outcome); },
