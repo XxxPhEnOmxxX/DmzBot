@@ -122,10 +122,14 @@ describe("a file that comes", () => {
   }, 60_000);
 
   it("of 100 MB is never whole in memory", async () => {
-    const f = await talking(), { bytes, media } = await f.document({}, Buffer.alloc(100 * MB, 7));
-    let taken = 0, most = 0;
+    const f = await talking(), { bytes, kept, media } = await f.document({}, Buffer.alloc(100 * MB, 7));
+    let taken = 0, most = 0, ahead: number | undefined;
     const before = process.memoryUsage().rss;
-    await f.supervisor.connectionOf("one")!.media(media.ref, { async write(part) { taken += part.length; most = Math.max(most, process.memoryUsage().rss - before); } });
+    await f.supervisor.connectionOf("one")!.media(media.ref, { async write(part) {
+      if (ahead === undefined) { await new Promise((done) => { setTimeout(done, 1000); }); ahead = f.files.handed(kept.directPath); }
+      taken += part.length; most = Math.max(most, process.memoryUsage().rss - before);
+    } });
+    expect(ahead! / MB, "who takes it slowly holds it back").toBeLessThan(20);
     expect(taken).toBe(bytes.length);
     expect(most / MB).toBeLessThan(60);
   }, 120_000);
