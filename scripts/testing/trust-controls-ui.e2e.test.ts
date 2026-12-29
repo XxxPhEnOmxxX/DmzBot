@@ -133,9 +133,9 @@ describe("trust controls in the real renderer", () => {
     expect(seeded.ok).toBe(true);
     if (!await present(card)) await evaluate(studioMenu(`bot:${bot.id}`)).then(() => expect.poll(() => evaluate(studioMenuItem("Configure")), { timeout: 10_000 }).toBe(true));
     await pressIn(`${card} [data-card-row=fallback]`, "Edit Backup models for this bot");
-    await expect.poll(snapshot, { timeout: 10_000 }).toContain("Work that may have run is not replayed");
-    await expect.poll(() => evaluate("Boolean(document.querySelector('button[aria-label$=\"from the fallback list\"]'))"), { timeout: 10_000 }).toBe(true);
-    await evaluate("document.querySelector('button[aria-label$=\"from the fallback list\"]').click(); true");
+    await expect.poll(snapshot, { timeout: 10_000 }).toContain("Used only when Pepper's AI is at its usage limit");
+    await expect.poll(() => evaluate("Boolean(document.querySelector('button[aria-label$=\"from backups\"]'))"), { timeout: 10_000 }).toBe(true);
+    await evaluate("document.querySelector('button[aria-label$=\"from backups\"]').click(); true");
     await expect.poll(async () => (await saved()).fallback, { timeout: 10_000 }).toEqual([]);
     expect((await saved()).modelSelection).toEqual(bot.modelSelection);
     await ui("press", "--keys", "Escape");
