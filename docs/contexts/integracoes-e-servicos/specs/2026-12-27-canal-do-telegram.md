@@ -139,7 +139,7 @@ A conexão usa o `safeFetch` do servidor, sem seguir redirecionamento, sempre pa
 | `media.in` | 20 MB em todos | Limite de `getFile`. |
 | `media.out` | imagem 10 MB; os demais 50 MB | Limites de envio. |
 | `signals.read` | não | Só em conta Business. |
-| `signals.typing` | sim | Um `sendChatAction` por chamada de `show`. Quem chama renova a cada 4 segundos. |
+| `signals.typing` | sim | Um `sendChatAction` por chamada de `show`. Quem chama renova a cada 4 segundos: `server/messengers/typing.ts`, ligado em 2026-12-29 pela 2026-12-27-95, entre o P6 e o P7 dela. Um 429 no sinal cala só o sinal, pelo tempo pedido. Em grupo que já está no limite de mensagens por minuto ele não sai, e nunca gasta esse limite. A documentação do Telegram não diz se o sinal conta. |
 | `extras` | `edits` | Edição recebida é tratada. Reação, enquete e contato existem no Telegram, mas só são declarados quando algo os usar. |
 | `needsPublicAddress` | não | `getUpdates` parte do servidor. |
 | `sameIdOnRetry` | não | Não há chave de repetição: reenviar pode duplicar. |

@@ -6,6 +6,7 @@ import type { OrgOperation } from "../../shared/org.ts";
 import { ORG_LIMITS } from "../identity/org.ts";
 import { UNIT_CONTEXT_MAX_BYTES } from "../unit-context.ts";
 import { unitDefaultsSchema } from "../unit-defaults.ts";
+import { UNIT_REACHES } from "../unit-wall.ts";
 import type { FamilyOutcome, OperationFamily } from "./apply.ts";
 import type { Impact, ImpactMove } from "./impact.ts";
 import { OPERATION_PATHS, type Operations, type Outcome } from "./operations.ts";
@@ -14,7 +15,8 @@ import type { Touches } from "./touched.ts";
 
 const group = z.string().trim().min(1).max(ORG_LIMITS.name * 4);
 const fields = { name: z.string().max(ORG_LIMITS.name * 4), parent: z.string().max(ORG_LIMITS.name * 4), label: z.string().max(ORG_LIMITS.label * 4), level: z.enum(["view", "chat"]) };
-export const groupOperationSchema = z.discriminatedUnion("op", [
+/** What a bot's plan may carry (org-setup-requests.ts). */
+export const plannedGroupSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("create_group"), name: fields.name, parent: fields.parent.optional(), label: fields.label.optional(), level: fields.level.optional() }).strict(),
   z.object({ op: z.literal("change_group"), group, name: fields.name.optional(), parent: fields.parent.optional(), label: fields.label.optional(), level: fields.level.optional() }).strict(),
   z.object({ op: z.literal("archive_group"), group }).strict(),
@@ -31,8 +33,10 @@ export const groupOperationSchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("set_group_defaults"), group, defaults: unitDefaultsSchema }).strict(),
   z.object({ op: z.literal("move_bot"), bot: z.string().trim().min(1).max(128), group, subgroups: z.boolean().optional() }).strict(),
 ]);
-/** Its text is a file outside identity.db, which the transaction of a call does not cover: it goes alone. */
-export const isAlone = (one: { op: string }): boolean => ["set_group_context", "undo_group_context", "set_group_defaults"].includes(one.op);
+/** With the reach between groups, which a bot changes by its settings tool alone. */
+export const groupOperationSchema = z.discriminatedUnion("op", [...plannedGroupSchema.options, z.object({ op: z.literal("set_reach"), reach: z.enum(UNIT_REACHES) }).strict()]);
+/** What it writes is a file outside identity.db, which the transaction of a call does not cover: it goes alone. */
+export const isAlone = (one: { op: string }): boolean => ["set_group_context", "undo_group_context", "set_group_defaults", "set_reach"].includes(one.op);
 
 /** What each touches (touched.ts). A group made and filled since is not taken away by undoing it, so its people count. */
 export const GROUP_TOUCHES: Readonly<Record<OrgOperation["op"], Touches>> = {
@@ -43,6 +47,7 @@ export const GROUP_TOUCHES: Readonly<Record<OrgOperation["op"], Touches>> = {
   remove_person: ({ group: unit, person }) => [`unit:${unit}.person:${person}`],
   move_bot: ({ bot, led }) => [`bot:${bot}.group`, ...(led ? [`unit:${led}.coordinator`] : [])],
   set_coordinator: ({ group: unit }) => [`unit:${unit}.coordinator`],
+  set_reach: () => ["reach"],
   set_group_context: ({ group: unit }) => [`unit:${unit}.context`],
   undo_group_context: ({ group: unit }) => [`unit:${unit}.context`],
   set_group_defaults: ({ group: unit }) => [`unit:${unit}.defaults`],

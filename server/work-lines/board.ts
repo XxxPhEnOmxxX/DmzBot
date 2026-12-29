@@ -35,7 +35,8 @@ const WAITS_FOR: Record<Exclude<BlockedBy, "paused">, string> = { question: "wai
 
 export interface BoardDeps {
   linesOf(botId: string): Line[];
-  sessionsOf(line: Line): LineSession[];
+  /** The ones they may read. */
+  sessionsOf(line: Line, who: Asker): LineSession[];
   /** With `stateNow`. */
   stateOf(line: Line, thread: string): SessionState | null;
   shows(who: Asker, line: Line): boolean;
@@ -55,9 +56,9 @@ const HEAD = "\n\nWork under way behind this conversation, as DmzBot keeps it (i
 const FOOT = "\nRead one with lines; act on one with line_act, only as asked.";
 
 export function createBoard(deps: BoardDeps) {
-  function rowOf(botId: string, line: Line, { thread }: Asker, skip: ReadonlySet<string>): BoardRow | null {
-    const own = thread !== undefined && deps.ownLine(botId, thread) === line.id, main = own ? deps.mainOf(line) : null;
-    const sessions = deps.sessionsOf(line).filter((one) => one.endedAt === null && !(own && (one.thread === thread || one.thread === main)));
+  function rowOf(botId: string, line: Line, asker: Asker, skip: ReadonlySet<string>): BoardRow | null {
+    const { thread } = asker, own = thread !== undefined && deps.ownLine(botId, thread) === line.id, main = own ? deps.mainOf(line) : null;
+    const sessions = deps.sessionsOf(line, asker).filter((one) => one.endedAt === null && !(own && (one.thread === thread || one.thread === main)));
     if (!sessions.length) return null;
     const held = deps.heldNow(line);
     const states = sessions.filter((one) => held !== null || !skip.has(one.thread)).flatMap((one) => { const state = deps.stateOf(line, one.thread); return underWay(one, state) ? [state!] : []; }).sort((a, b) => b.at - a.at);
