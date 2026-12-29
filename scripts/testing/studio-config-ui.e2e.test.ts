@@ -44,6 +44,7 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
       return answer.body;
     };
     const { id: unit } = (await ok("POST", "/api/org/units", { name: "Payables" })).unit;
+    await ok("PUT", `/api/org/units/${unit}/people/${(await ok("GET", "/api/identity/me")).person.id}`, { role: "responsible" });
     const { id: bot } = (await ok("POST", "/api/bots", { name: "Ledger" })).bot;
     await ok("PUT", `/api/bots/${bot}/unit`, { unitId: unit });
     await ok("PATCH", `/api/bots/${bot}`, { cwd: project });

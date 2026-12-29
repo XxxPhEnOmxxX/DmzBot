@@ -83,14 +83,24 @@ describe("trust controls in the real renderer", () => {
       .find(([, entry]) => entry.role === "button" && entry.name === "Open Pepper's profile");
     expect(profile).toBeDefined();
     await ui("click", "--ref", `@${profile![0]}`);
-    // The profile panel is a lazy chunk: wait for it to be drawn.
-    await expect.poll(snapshot, { timeout: 60_000 }).toContain('"Permissions"');
-    await click("Permissions");
-    await click("Send without asking");
+    // It opens the bot's card on the map, which comes over the chat where both do not fit.
+    const card = "[data-studio-what=card]", present = (selector: string) => evaluate(`Boolean(document.querySelector(${JSON.stringify(selector)}))`);
+    /** A button of a part of the page, by its words or its label. */
+    const pressIn = (part: string, words: string) => expect.poll(() => evaluate(`(() => {
+      const one = [...document.querySelectorAll(${JSON.stringify(`${part} button`)})].find((button) => button.textContent.trim().startsWith(${JSON.stringify(words)}) || button.getAttribute('aria-label') === ${JSON.stringify(words)});
+      one?.click();
+      return Boolean(one);
+    })()`), { timeout: 10_000, message: `${words} in ${part}` }).toBe(true);
+    await expect.poll(() => present(`${card} [data-card-row=sends]`), { timeout: 60_000 }).toBe(true);
+    // Sending with nobody asked is said before it holds; asking again holds at once.
+    await pressIn(`${card} [data-card-row=sends]`, "Send without asking");
+    await expect.poll(() => present(`${card} [data-card-row=sends] [data-studio-inline-preview]`)).toBe(true);
+    expect((await saved()).outbound?.policy).not.toBe("allow");
+    await pressIn(`${card} [data-card-row=sends]`, "Apply");
     await expect.poll(async () => (await saved()).outbound, { timeout: 10_000 }).toEqual({ policy: "allow" });
-    expect(await evaluate("[...document.querySelectorAll('div')].find(el => el.firstElementChild?.textContent === 'Sending on your behalf')?.querySelectorAll('input').length")).toBe(0);
-    expect(await snapshot()).not.toContain("used today");
-    await click("Ask every time");
+    expect(await evaluate(`document.querySelectorAll('${card} [data-card-row=sends] input').length`)).toBe(0);
+    expect(await evaluate(`document.querySelector('${card} [data-card-row=sends]').innerText`)).not.toContain("used today");
+    await pressIn(`${card} [data-card-row=sends]`, "Ask every time");
     await expect.poll(async () => (await saved()).outbound, { timeout: 10_000 }).toEqual({ policy: "ask" });
 
     // Only this page's inventory reads are synthetic; policy writes still
@@ -105,17 +115,15 @@ describe("trust controls in the real renderer", () => {
       await (await import('/src/components/PluginsPanel.tsx')).preloadConnectedApps(true);
       return true;
     })()`);
-    await click("Access");
-    await expect.poll(snapshot, { timeout: 10_000 }).toContain("Limit this bot to specific apps");
-    await click("Limit this bot to specific apps");
-    await expect.poll(async () => (await saved()).connectorScopes, { timeout: 10_000 }).toEqual({ apps: {} });
-    await click("Read");
-    await expect.poll(async () => (await saved()).connectorScopes, { timeout: 10_000 }).toEqual({ apps: { gmail: "read" } });
-    expect(await snapshot()).toContain("Per-app tools");
-    await click("Read & write");
-    await expect.poll(async () => (await saved()).connectorScopes, { timeout: 10_000 }).toEqual({ apps: { gmail: "write" } });
-    await click("Limit this bot to specific apps");
-    await expect.poll(async () => (await saved()).connectorScopes, { timeout: 10_000 }).toBeUndefined();
+    // Each app is one of the bot's tools, whose name opens what it may do there.
+    await pressIn(`${card} [data-card-families]`, "Tools");
+    await pressIn('[data-studio-what=tools] [data-studio-item$="/app/gmail"]', "Gmail");
+    await pressIn("[role=dialog]", "Read");
+    await expect.poll(async () => (await saved()).connectorScopes, { timeout: 10_000 }).toMatchObject({ apps: { gmail: "read" } });
+    await pressIn("[role=dialog]", "Read & write");
+    await expect.poll(async () => (await saved()).connectorScopes, { timeout: 10_000 }).toMatchObject({ apps: { gmail: "write" } });
+    await ui("press", "--keys", "Escape");
+    await expect.poll(() => present("[role=dialog]")).toBe(false);
     // Seed a saved chain without any real account/auth or execution. The
     // actual Model control must remove it via the existing bot patch queue.
     const seeded = await fixtureFetch(`${info.url}/api/bots/${bot.id}`, {
@@ -123,9 +131,9 @@ describe("trust controls in the real renderer", () => {
       body: JSON.stringify({ fallback: [{ instanceId: bot.modelSelection.instanceId, model: bot.modelSelection.model }] }),
     }, asOwner(info));
     expect(seeded.ok).toBe(true);
-    await click("Model");
-    expect(await snapshot()).toContain("Backup models for this bot");
-    expect(await snapshot()).toContain("Work that may have run is not replayed");
+    if (!await present(card)) await evaluate(studioMenu(`bot:${bot.id}`)).then(() => expect.poll(() => evaluate(studioMenuItem("Configure")), { timeout: 10_000 }).toBe(true));
+    await pressIn(`${card} [data-card-row=fallback]`, "Edit Backup models for this bot");
+    await expect.poll(snapshot, { timeout: 10_000 }).toContain("Work that may have run is not replayed");
     await expect.poll(() => evaluate("Boolean(document.querySelector('button[aria-label$=\"from the fallback list\"]'))"), { timeout: 10_000 }).toBe(true);
     await evaluate("document.querySelector('button[aria-label$=\"from the fallback list\"]').click(); true");
     await expect.poll(async () => (await saved()).fallback, { timeout: 10_000 }).toEqual([]);
