@@ -11,8 +11,8 @@ export function archiveSkill(botId: string, name: string, workDays: number, at: 
 }
 
 /** Its count begins again. A skill someone switched off comes back switched off. */
-export function restoreSkill(botId: string, name: string): "restored" | "not-archived" {
-  if (!unarchive(botId, name)) return "not-archived";
+export function restoreSkill(botId: string, name: string, byPerson = false): "restored" | "not-archived" {
+  if (!unarchive(botId, name, Date.now(), byPerson)) return "not-archived";
   syncSkillLinks(botId);
   return "restored";
 }
