@@ -18,8 +18,8 @@ import { ChannelAddress } from "../../event-channels/ChannelAddress";
 import { ChannelConfirm } from "../../event-channels/ChannelConfirm";
 import { useChannelChange } from "../../event-channels/use-channel-change";
 import { LoadFailed } from "../../LoadFailed";
-import { NodeModal, type ModalStep } from "../open/NodeModal";
 import { NodeRow } from "../open/NodeRow";
+import { EventChannelSlot } from "./EventChannelSlot";
 import { useChannelChanges } from "./use-channel-changes";
 
 export interface EventChannelNodeProps {
@@ -58,8 +58,6 @@ function filterText(catalog: ChannelCatalog | null, filter: StudioFilter): strin
   return t("studio.channels.event.when", { rules: ways.join(` ${t("studio.channels.event.or")} `) });
 }
 
-type Step = { ask: "who" } | { ask: "slot"; to: string } | { ask: "how"; to: string; slot: string };
-
 export function EventChannelNode({ id, view, hold, reload, onOpenEvent }: EventChannelNodeProps) {
   const node = view.nodes.find((one) => one.id === `event-channel:${id}`);
   const may = (op: string) => node?.can.some((one) => one.op === op && one.allowed) ?? false;
@@ -78,7 +76,7 @@ export function EventChannelNode({ id, view, hold, reload, onOpenEvent }: EventC
   }, [id, changes, worded, view.version, tries]);
 
   const bots = useStoreSelector((state) => state.bots);
-  const [step, setStep] = useState<Step | null>(null), [address, setAddress] = useState(false);
+  const [linking, setLinking] = useState(false), [address, setAddress] = useState(false);
   const { change, under, busy } = useChannelChanges({ hold, changed: () => { setTries((now) => now + 1); reload(); } });
   const card = useChannelChange(id, () => { setTries((now) => now + 1); reload(); });
 
@@ -92,41 +90,10 @@ export function EventChannelNode({ id, view, hold, reload, onOpenEvent }: EventC
   const send = (at: string, operation: EventChannelOperation) => change(at, operation);
   const title = t("studio.channels.event.changing", { channel: node.name });
 
-  /** The slots `target` has no line in yet. */
-  const open = (target: string) => slots.filter((slot) => !lines.some((link) => link.to === target && slotOf(link) === slot.id));
-  const fill = (target: string, slot: string, mode: "replace" | "share") => {
-    setStep(null);
-    if (revision !== undefined) send("event-link", { op: "link_event_channel", channel: id, revision, slot, to: end(target), mode });
-  };
-  const choose = (target: string, slot: string) => {
-    if (lines.some((link) => slotOf(link) === slot)) setStep({ ask: "how", to: target, slot });
-    else fill(target, slot, "replace");
-  };
-  const pick = (target: string) => {
-    const free = open(target);
-    if (slots.length === 1 && free.length === 1) choose(target, free[0]!.id);
-    else setStep({ ask: "slot", to: target });
-  };
   const turn = async (to: "on" | "paused") => {
     if (to === "on" && !(await askMandate(id, node.name))) return;
     if (revision !== undefined) send("event-turn", { op: "turn_event_channel", channel: id, revision, to });
   };
-
-  const button = (key: string, label: string, onClick: () => void) => <li key={key} className="py-1"><button type="button" className="ui-button w-full touch:min-h-10" onClick={onClick}>{label}</button></li>;
-  const steps: ModalStep[] = !step ? [] : [
-    { title: t("studio.channels.event.link"), body: <ul>{view.nodes.filter((one) => one.kind === "bot" || one.kind === "unit").map((one) => button(one.id, one.name, () => pick(one.id)))}</ul> },
-    ...(step.ask === "who" ? [] : [{ title: t("studio.channels.event.which"), body: <>
-      <ul>{open(step.to).map((slot) => button(slot.id, slot.name, () => choose(step.to, slot.id)))}</ul>
-      {!open(step.to).length && <p className="text-ink-secondary">{t("studio.channels.event.noSlot")}</p>}
-    </> }]),
-    ...(step.ask === "how" ? [{ title: t("studio.channels.event.taken"),
-      body: <p>{t("studio.channels.event.takenBody", { slot: slots.find((slot) => slot.id === step.slot)?.name ?? step.slot, who: lines.filter((link) => slotOf(link) === step.slot).map((link) => nameOf(link.to)).join(", ") })}</p>,
-      foot: <>
-        <button type="button" className="ui-button" onClick={() => fill(step.to, step.slot, "replace")}>{t("studio.channels.event.replace")}</button>
-        {/* A group fills a slot alone. */}
-        {step.to.startsWith("bot:") && !lines.some((link) => slotOf(link) === step.slot && link.to.startsWith("unit:")) && <button type="button" className="ui-button ui-button-primary" onClick={() => fill(step.to, step.slot, "share")}>{t("studio.channels.event.share")}</button>}
-      </> }] : []),
-  ];
 
   const standing = standingOfEvent(node.state ?? "", node.why ?? null).standing;
   const secret = items(node.id, "event-secret"), mandate = items(node.id, "event-mandate"), source = items(node.id, "event-address");
@@ -164,10 +131,10 @@ export function EventChannelNode({ id, view, hold, reload, onOpenEvent }: EventC
     })}</ul>
     <div className="px-3 empty:hidden">{under("event-unlink", title)}{under("event-link", title)}{under("event-turn", title)}</div>
     <div className="flex flex-wrap gap-2 p-3 empty:hidden">
-      {may("link_event_channel") && detail && catalog && <button type="button" className={SMALL} onClick={() => setStep({ ask: "who" })}>{t("studio.channels.event.link")}</button>}
+      {may("link_event_channel") && detail && catalog && <button type="button" className={SMALL} onClick={() => setLinking(true)}>{t("studio.channels.event.link")}</button>}
       {may("turn_event_channel") && detail && <button type="button" className={SMALL} disabled={busy} onClick={() => void turn(node.state === "on" || node.state === "watching" ? "paused" : "on")}>{t(node.state === "on" || node.state === "watching" ? "studio.channels.event.off" : "studio.channels.event.on")}</button>}
       {onOpenEvent && <button type="button" className={SMALL} onClick={() => onOpenEvent(id)}>{t("studio.channels.openEvent")}</button>}
     </div>
-    {step && <NodeModal steps={steps} onBack={() => setStep(step.ask === "how" ? { ask: "slot", to: step.to } : { ask: "who" })} onClose={() => setStep(null)} />}
+    {linking && revision !== undefined && <EventChannelSlot id={id} view={view} revision={revision} slots={slots} onChoose={(operation) => send("event-link", operation)} onClose={() => setLinking(false)} />}
   </>;
 }
