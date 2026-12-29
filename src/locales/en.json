@@ -12269,7 +12269,6 @@
   "studio.talk.chipTo": "To",
   "studio.talk.chipAbout": "About",
   "studio.talk.takeOff": "Take {name} off",
-  "studio.talk.aboutText": "About {names}:",
   "studio.sent.label": "Your message",
   "studio.sent.sent": "Sent",
   "studio.sent.queued": "In line",

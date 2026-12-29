@@ -1,6 +1,6 @@
-import { AppWindow, Crosshair, MessageSquare } from "lucide-react";
+import { AppWindow, Crosshair, MessageSquare, Network } from "lucide-react";
 import type { Message } from "@/state/store";
-import { t } from "@/lib/i18n";
+import { activeLocale, t } from "@/lib/i18n";
 import { BurstCard } from "./BurstCard";
 import { DraftBlockCard } from "./DraftBlockCard";
 import { EmailDraftCard } from "./EmailDraftCard";
@@ -70,6 +70,15 @@ export function UserLineNote({ message }: { message: Message }) {
     return (
       <span data-sent-from-app={message.fromApp.messageId} className="mt-1 flex items-center gap-1 text-[11px] text-ink-tertiary" title={label}>
         <AppWindow aria-hidden="true" size={11} className="shrink-0" />
+        <bdi dir="auto" className="min-w-0 truncate">{label}</bdi>
+      </span>
+    );
+  }
+  if (message.studioNodes?.length) {
+    const label = `${t("studio.talk.chipAbout")} ${new Intl.ListFormat(activeLocale(), { type: "conjunction" }).format(message.studioNodes.map(({ name }) => name))}`;
+    return (
+      <span data-studio-note className="mt-1 flex min-w-0 items-center gap-1 text-[11px] text-ink-tertiary" title={label}>
+        <Network aria-hidden="true" size={11} className="shrink-0" />
         <bdi dir="auto" className="min-w-0 truncate">{label}</bdi>
       </span>
     );
