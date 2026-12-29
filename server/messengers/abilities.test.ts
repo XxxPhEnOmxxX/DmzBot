@@ -62,5 +62,8 @@ describe("what does not fit in a connection", () => {
     expect(unfit(out({ choices: ["a", "b", "c"] }), small)).toBe("unsupported");
     expect(unfit(out({ media: file("image", 11) }), small)).toBe("too-large");
     expect(unfit(out({ media: file("voice", 1) }), small)).toBe("unsupported");
+    const alone = { ...small, soundAlone: true as const, media: { in: small.media.in, out: { image: 10, document: 10, audio: 10, voice: 10 } } };
+    expect((["audio", "voice", "image"] as const).map((kind) => unfit(out({ text: "hi", media: file(kind, 1) }), alone))).toEqual(["unsupported", "unsupported", null]);
+    expect(unfit(out({ media: file("voice", 1) }), alone)).toBeNull();
   });
 });

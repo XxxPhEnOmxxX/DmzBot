@@ -19,6 +19,8 @@ export interface MessengerAbilities {
   /** `max` in UTF-16 units. */
   text: { max: number; style: "markdown" | "messenger" | "plain" };
   media: { in: MediaLimits; out: MediaLimits };
+  /** A sound, a voice note included, goes with no words beside it. */
+  soundAlone?: true;
   signals: { read: boolean; typing: boolean };
   extras: readonly ("reactions" | "polls" | "contacts" | "edits")[];
   /** The service calls this server, so it needs a public HTTPS address. */
