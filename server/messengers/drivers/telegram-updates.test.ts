@@ -249,6 +249,7 @@ describe("someone who comes into a group", () => {
     ["muted while there", member, { status: "restricted", is_member: true }],
     ["let speak again", { status: "restricted", is_member: true }, member],
     ["gone", member, gone],
+    ["banned after having left", gone, { status: "kicked" }],
   ])("is not someone %s", (_what, was, is) => {
     expect(told(changed(was, is))).toEqual({ is: "nothing" });
   });
