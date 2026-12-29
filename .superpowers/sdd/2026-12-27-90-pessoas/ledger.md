@@ -3,12 +3,12 @@
 ```text
 Mudança: 2026-12-27-90
 Responsável: exec-85b; server/identity/arrivals.ts, server/studio/people.ts e person-channels.ts, server/host/arrival-host.ts, src/components/studio/people/
-Base: 2026-12-29, branch dev/2026-12-29-90-palavras-da-arvore, com a main 26a866cc1c e a correção 2026-12-29-06
+Base: 2026-12-29, branch dev/2026-12-29-90-chegada, sobre a T8 e a main
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-28 por delegação do usuário; ordem, níveis D e emenda da leitura por ramo aprovados pelo Chefe em 2026-12-29; U1, U2 e U3 esperam o usuário, com o padrão de cada uma valendo
-Progresso: T5, T1, T2 e T3 na main (#1088, #1095, #1096, #1097); T7 em parte (tamanho e perfil só de pessoas) e T8 prontas, à espera da ponta
-Evidência: servidor real, 302 bots e 2.000 pessoas com três canais: 735.942 bytes; mediana de 1,34 s, e de 1,21 s sem as pessoas; a paridade passou antes de refazer a pilha sobre a 06
+Progresso: T5, T1, T2 e T3 na main (#1088, #1095, #1096, #1097); T7 em parte e T8 na ponta (b90t8); T6 pronta, à espera da ponta
+Evidência: T6: fluxo em servidor real com mensageiro e e-mail de teste; 17 regras retiradas uma a uma, cada uma com ao menos um teste falhando
 Bloqueios: T4 espera a 96 na main; T10 espera a T20 da 87; T4b só com sim à U3
-Próxima ação: ponta da T7 em parte com a T8; em seguida a T6, liberada pela T4 da 88 (#1091)
+Próxima ação: ponta da T6; depois o resto da T7 e a T9
 ```
 
 [Spec](../../../docs/contexts/identidade-e-acesso/specs/2026-12-27-pessoas-como-nos-e-seus-canais.md), [plano](../../../docs/contexts/identidade-e-acesso/plans/2026-12-27-pessoas-como-nos-e-seus-canais.md) e [ADR 0014](../../../docs/architecture/decisions/0014-modelo-da-organizacao.md).
@@ -38,3 +38,9 @@ GitHub: branch local; push, pull request e merge são do Chefe.
   - as palavras do que o servidor nomeia por código (Outras pessoas, web) entram num ponto só, na chegada da leitura, e assim a busca acha o nó pelo nome da tela;
   - a pessoa de recurso tem um rótulo mais largo, para a frase dela caber;
   - com o banco dos canais fechado, “Não carregou” aparece em cada pessoa só para quem tem `people.manage`. Os demais só receberiam os próprios canais, e a leitura não diz qual nó é o deles; o nó da pessoa aberto (T10) dirá isso a eles.
+- **2026-12-29, T6.** O pedido do convite é aplicado na chegada. O plano não dizia:
+  - `arrivals.settle` grava e audita cada parte (`invite.arrival-done` e `invite.arrival-refused`); a spec pedia a auditoria e o plano não dava o método;
+  - erro inesperado deixa a parte em espera para a partida seguinte, e o aviso espera com ela, para continuar a ser um só;
+  - o DmzBot da pessoa só é criado aqui quando há canal pedido; sem canal, ele nasce na primeira entrada, como hoje. Se a criação falhar, “ninguém atende” não é gravado como motivo;
+  - com quem convidou desativado e sem grupo no pedido, só quem tem `people.manage` é avisado; quem também vê os canais recebe o detalhe. A própria pessoa que chegou não recebe o aviso;
+  - de grupo arquivado, que ninguém gerencia, o aviso sai sem nome nem motivo, pela tabela da spec.

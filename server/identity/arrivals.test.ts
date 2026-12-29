@@ -174,6 +174,17 @@ describe("who still has something waiting", () => {
   });
 });
 
+describe("coming in", () => {
+  it("is refused, with nothing of the request done, once whoever invited may not manage people", async () => {
+    const f = fixture();
+    await f.invite(f.admin, { unit: f.buying });
+    const token = mailedToken(f.mail, "convite");
+    f.db.prepare("UPDATE people SET profile_id = 'member' WHERE id = ?").run(f.admin);
+    expect(await f.onboarding.acceptInvite({ token, name: "New Buyer", password: "harbor-violet-27-lantern" }, CLIENT)).toEqual({ status: "link" });
+    expect([f.arrivals.of(f.idOf())!.unitState, f.arrivals.waiting()]).toEqual(["waits", []]);
+  });
+});
+
 describe("a part of the request", () => {
   it("is settled once, and audited as it is, with why when it was not done", async () => {
     const f = fixture();
