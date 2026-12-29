@@ -328,6 +328,54 @@ describe("once it is on", () => {
     }
   });
 
+  it("puts its address back when the number has none, or an old one of this channel", async () => {
+    const one = channel();
+    await one.connect();
+    for (const gone of [null, "https://old.invalid/ch_1"]) {
+      fake.numberOf(NUMBER).address = gone;
+      await later();
+      expect(fake.numberOf(NUMBER).address, `${gone}`).toBe(ADDRESS);
+      expect(one.kept.states.at(-1)).toEqual({ is: "on" });
+    }
+  });
+
+  it("puts nothing back where another is by then: on the number, or behind it once its own is gone", async () => {
+    const theirs = "https://there.invalid/hook";
+    for (const [number, account, app] of [[theirs, null, null], [`${HERE}ch_2`, null, null], [null, theirs, null], [null, null, theirs]] as const) {
+      fake.app(null);
+      fake.account(ACCOUNT);
+      fake.number(NUMBER, { account: ACCOUNT });
+      const one = channel(), connection = await one.connect(), before = fake.changes().length;
+      fake.numberOf(NUMBER).address = number;
+      fake.accountOf(ACCOUNT).address = account;
+      fake.app(app);
+      await later();
+      expect(one.kept.states.at(-1), `${number} ${account} ${app}`).toEqual({ is: "refused", why: "in-use" });
+      expect(fake.changes()).toHaveLength(before);
+      expect(fake.numberOf(NUMBER).address).toBe(number);
+      await connection.close();
+    }
+  });
+
+  it("puts nothing back once the channel is off, not even when it was turned off in the middle of the reading", async () => {
+    const one = channel(), connection = await one.connect();
+    await connection.close();
+    expect(await driver.signOut(one.leaving())).toBe(true);
+    await later(2 * HOUR);
+    expect(fake.numberOf(NUMBER).address).toBeNull();
+
+    const other = await one.connect(), before = fake.changes().length;
+    fake.numberOf(NUMBER).address = null;
+    fake.fail("silent");
+    const count = fake.calls.length;
+    await later();
+    expect(fake.calls, "it is being read").toHaveLength(count + 1);
+    await other.close();
+    await later(2 * HOUR);
+    expect(fake.changes()).toHaveLength(before);
+    expect(fake.numberOf(NUMBER).address).toBeNull();
+  });
+
   it("falls when it cannot ask, and stays when the service only asks for less", async () => {
     const one = channel();
     await one.connect();
