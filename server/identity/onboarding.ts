@@ -236,7 +236,7 @@ export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEn
     },
 
     /** The link proves the address. Where the profile asks for a code, this first session runs on the shorter term. */
-    async acceptInvite(input: AcceptInviteRequest, client: Client): Promise<Throttled | Busy | Weak | Link400 | Entered> {
+    async acceptInvite(input: AcceptInviteRequest, client: Client): Promise<Throttled | Busy | Weak | Link400 | (Entered & { personId: string })> {
       const blocked = originThrottle(client);
       if (blocked) return blocked;
       const person = invited(checkLink(db, input.token, "invite", now()));
@@ -257,7 +257,7 @@ export function createOnboarding(context: IdentityContext, env: NodeJS.ProcessEn
         if (input.language) setLanguage(db, current.id, input.language);
         audit("invite.accepted", current.id, client, current.id);
         const accepted = getPerson(db, current.id)!;
-        return enter(accepted, client, mfaRequirement(db, accepted).required);
+        return { ...enter(accepted, client, mfaRequirement(db, accepted).required), personId: accepted.id };
       });
     },
   };

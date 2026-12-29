@@ -23,7 +23,7 @@ export function createConnectFirst({ bots, sees, ask, withConnections = effectiv
   /** The answer to the call, or null to make the change as ever. `value` is the setting's, already validated. */
   return async (turn: ConnectFirstTurn, setting: string, value: unknown): Promise<Answer | null> => {
     const change = value as Change;
-    const wanted: ConnectionId[] = setting === "bots.tools" ? change.turnOn ?? [] : setting === "bots.settings" && change.browser === true ? ["browser"] : [];
+    const wanted: ConnectionId[] = setting === "bots.tools" ? change.turnOn ?? [] : setting === "bots.settings" && change.browser ? ["browser"] : [];
     if (!wanted.length) return null;
     const targets = change.botIds === "all" ? bots().filter((bot) => !bot.hidden) : bots().filter((bot) => bot.id === change.botId || change.botIds?.includes(bot.id));
     // What someone turned off besides does not count here: that is the change's own to undo.

@@ -21,6 +21,7 @@ import type { SessionState } from "../work-lines/session-state.ts";
 import { mayManageBot } from "./bot-manages.ts";
 import { createLineActionsHost, openSessionsOf, type LineActionsHostDeps } from "./line-actions-host.ts";
 import { createLineReply, type LineReplyDeps } from "./line-reply.ts";
+import { isGroupLine } from "./messenger-group.ts";
 import type { LinePlaces } from "./line-places.ts";
 import type { messagePages } from "./message-pages.ts";
 import type { WorkLinesHost } from "./work-lines-host.ts";
@@ -66,6 +67,11 @@ export function createLineAccessHost({ on, lines, places, store, operators, peop
       if (!visible.seesAudience(line.bot, lineAudience(line), false)) return "none";
       const level = visible.level(line.bot);
       return (line.origin === "person" || line.origin === "room") && (level === "chat" || level === "edit") ? "act" : "read";
+    },
+    // Of who writes there none has an account here: a line of another person is of another origin (ADR 0034, as amended).
+    owns(key, line) {
+      const bot = store.bot(line.bot);
+      return (line.origin === "contact" || isGroupLine(line)) && bot != null && defaultBotPerson(bot) === key && people.byKey(key)?.state === "active";
     },
     isOperator: operators.isOperator,
     privateTo(threadId, who) {

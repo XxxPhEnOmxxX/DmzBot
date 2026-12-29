@@ -2,10 +2,11 @@
 // reading went over the megabyte of the spec, so the items come whole only for the branches that are open.
 import { studioItemId, type StudioItem, type StudioNode } from "../../shared/studio.ts";
 
-const FOLDED = /^(?:bot|person):/u;
+const FOLDED = /^(?:bot|person):/u, COUNTED = "person:";
 const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** `nodes` and `items` with the items of the bots and the people out of `open` turned into names on their node. Only what is already in
+/** `nodes` and `items` with the items of the bots and the people out of `open` turned into names on their node, or into how many
+ * they are on a person's. Only what is already in
  * the reading goes in, so an id in `open` that the person does not see says nothing. */
 export function foldBranches(nodes: readonly StudioNode[], items: readonly StudioItem[], open: ReadonlySet<string>): { nodes: StudioNode[]; items: StudioItem[] } {
   const kept: StudioItem[] = [], closed = new Map<string, StudioItem[]>();
@@ -23,5 +24,13 @@ export function foldBranches(nodes: readonly StudioNode[], items: readonly Studi
     }
     return has;
   };
-  return { items: kept, nodes: nodes.map((node) => { const mine = closed.get(node.id); return mine ? { ...node, has: told(mine) } : node; }) };
+  const counted = (list: readonly StudioItem[]): NonNullable<StudioNode["counts"]> => {
+    const counts: NonNullable<StudioNode["counts"]> = {};
+    for (const { family } of list) counts[family] = (counts[family] ?? 0) + 1;
+    return counts;
+  };
+  return { items: kept, nodes: nodes.map((node) => {
+    const mine = closed.get(node.id);
+    return !mine ? node : node.id.startsWith(COUNTED) ? { ...node, counts: counted(mine) } : { ...node, has: told(mine) };
+  }) };
 }

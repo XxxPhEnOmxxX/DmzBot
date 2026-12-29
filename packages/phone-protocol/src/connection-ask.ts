@@ -19,3 +19,8 @@ export interface ConnectionAskView {
   /** The yes to what this shows, and to nothing else. */
   mark?: string;
 }
+
+/** The part of a message that carries the card; its `text` says it for a client that draws none. */
+export interface ConnectionAskField {
+  connectionAsk?: ConnectionAsk;
+}

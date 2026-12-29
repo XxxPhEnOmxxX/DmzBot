@@ -9,7 +9,7 @@ import type { AutomationKind } from "./automation-authority.ts";
 
 export interface AutomationEvent {
   type: "paused" | "resumed" | "taken";
-  items: ReadonlyArray<{ kind: AutomationKind | "agent-link"; id: string; name: string; botId: string; author?: string; previous?: string; reason?: AutomationPause }>;
+  items: ReadonlyArray<{ kind: AutomationKind | "agent-link"; id: string; name: string; botId: string; author?: string; previous?: string; reason?: AutomationPause; /** The only person who hears of it (AutomationItem). */ home?: string }>;
   /** A change of hands that Undo reversed: its author has it back. */
   returned?: true;
   /** Who did it; the server itself when absent. */
@@ -55,7 +55,8 @@ export function createAutomationReport(deps: AutomationReportDeps): (event: Auto
       const language = deps.language(person);
       const named: typeof items[number][] = [], homes = new Set<string>();
       for (const item of items) {
-        const home = item.kind === "agent-link" ? null : deps.homeOf(item.kind, item.id);
+        if (item.home !== undefined && item.home !== person) continue;
+        const home = item.home !== undefined || item.kind === "agent-link" ? null : deps.homeOf(item.kind, item.id);
         // The author is not always the person whose private chat it lives in: only that person and the author see it.
         if (home === null || home === person || item.author === person) named.push(item);
         else if (deps.people.managersOfBots().includes(person)) homes.add(home);

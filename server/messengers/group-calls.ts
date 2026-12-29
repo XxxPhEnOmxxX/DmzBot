@@ -1,6 +1,7 @@
 // Who answers a call in a group, and which calls go together (spec 2026-12-27-96, sections 5, 7 and 8).
 // Security invariant: a turn has the reach of one person, or of nobody known. What someone else asked never joins it.
-import { isLetter, plain } from "./attend.ts";
+import { plain } from "../../shared/trigger-words.ts";
+import { isLetter } from "./attend.ts";
 
 export interface GroupCall {
   key: string;

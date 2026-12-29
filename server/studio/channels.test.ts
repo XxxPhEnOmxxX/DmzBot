@@ -39,6 +39,19 @@ function fixture() {
 const names = ({ nodes }: ReturnType<typeof readChannels>) => nodes.map(({ name }) => name).sort();
 
 describe("a channel in the Studio", () => {
+  it("has what wakes the bot of a link as items of that link, and says who may do what with each", () => {
+    const { add, read, deps, desk, admin, ANA, GINA } = fixture(), { id } = add({ at: "unit", id: desk }), asked: unknown[] = [];
+    expect(read(ANA).links[0]!.can.map(({ op }) => op), "a server without them").not.toContain("add_trigger");
+    deps.triggers = { viewsOf(_link, reader) { asked.push(reader); return [{ id: "t1", kind: "down", name: "Fell", perPerson: null, perGroup: null, groups: [], state: "paused", responsible: "Ana", day: 0, dropped: 0, revision: 1, can: { change: false, stop: reader.manages } }]; } };
+    const holder = `channel-link:${deps.messengers.linksOf(id)[0]!.id}`, of = (who: StudioViewer) => read(who).items.filter(({ family }) => family === "channel-trigger");
+    const may = (op: string, allowed: boolean, reason?: string) => ({ op, allowed, ...(reason ? { reason } : {}) });
+    expect(of(ANA)).toEqual([{ id: `${holder}/channel-trigger/t1`, holder, family: "channel-trigger", name: "Fell", state: "paused", meaning: "assigned", origin: { kind: "own" },
+      can: [may("change_trigger", false, "bot"), may("take_trigger", false, "bot"), may("turn_trigger", true), may("remove_trigger", true)] }]);
+    expect(of(GINA)[0]!.can).toEqual(["change_trigger", "take_trigger", "turn_trigger", "remove_trigger"].map((op) => may(op, false, "connectors.manage")));
+    expect(asked).toEqual([{ id: admin, manages: true }, { id: expect.any(String), manages: false }]);
+    expect(read(ANA).links[0]!.can).toContainEqual(may("add_trigger", true));
+  });
+
   it("is a node under the company, its group or its owner's bot, in the state of its connection", () => {
     const { add, personal, read, states, desk, ANA, LIA } = fixture(), front = add({ at: "company" }), group = add({ at: "unit", id: desk }, "Desk line"), mine = personal();
     states.set(front.id, "down");
@@ -165,7 +178,7 @@ describe("the whole reading", () => {
     const studio = {
       company: () => "Acme", org: { view: () => ({ version: 1, structure: false, units: [], reach: "open" }) }, person: () => null, bots: () => [], holds: { heldBots: () => [], groupPause: () => ({ paused: false }) },
       apps: async () => [], items: { profileOff: () => [], servers: () => [], grants: { list: () => [], atOnce: () => () => false }, appReleased: () => false, lineOf: () => [], units: () => [], skills: () => ({ skills: [] }), memory: () => [], computer: () => undefined },
-      automations: () => ({ routines: () => [], webhooks: () => [], appTriggers: () => [], channels: () => [], hasBot: () => false }), links: async () => ({ links: [], ends: () => null, personalOwner: () => null }),
+      automations: () => ({ routines: () => [], webhooks: () => [], appTriggers: () => [] }), links: async () => ({ links: [], ends: () => null, personalOwner: () => null }),
       layout: { ordered: (places: unknown[]) => places }, ...(deps ? { channels: () => deps } : {}),
     } as unknown as StudioDeps;
     return studioView({ ...who, visible }, studio);

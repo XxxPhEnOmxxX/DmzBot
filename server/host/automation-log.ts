@@ -4,13 +4,13 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 
-import { MANDATE_CLASSES } from "../../shared/mandate.ts";
+import { MANDATE_CLASSES, WORK_KINDS } from "../../shared/mandate.ts";
 import { writeFileAtomic } from "../atomic.ts";
 
 const eventSchema = z.object({
   at: z.number(),
   type: z.enum(["mandate-refused", "mandate-waiting", "mandate-answered", "gate-refused", "outside-content-read", "data-egress", "group-without-responsible", "resource-revoked", "peer-asked", "provider-refused"]),
-  subject: z.object({ kind: z.enum(["routine", "webhook", "app", "channel", "messenger", "external-agent", "group", "link", "demand"]), id: z.string() }),
+  subject: z.object({ kind: z.enum(WORK_KINDS), id: z.string() }),
   responsible: z.string().optional(),
   runId: z.string().optional(),
   threadId: z.string().optional(),

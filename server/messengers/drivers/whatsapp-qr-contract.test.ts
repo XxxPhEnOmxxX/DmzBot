@@ -40,6 +40,7 @@ messengerContract("WhatsApp by a paired phone", async (): Promise<ContractRig> =
     arrived: () => fake.sent.map(({ text }) => text),
     answerNext(answer) { fake.answerNext(answer === "later" ? { error: 463 } : answer === "refused" ? { error: 479 } : "silent"); },
     hold: () => fake.hold(),
+    inAccount: () => !fake.left.length,
     end: async () => { await line.catch(() => {}); await fake.close(); },
   };
 });
