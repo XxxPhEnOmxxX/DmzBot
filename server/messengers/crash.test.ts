@@ -68,7 +68,7 @@ function world(can: (typeof PROFILES)[keyof typeof PROFILES]) {
 
   const start = (death: Death | null) => {
     const opened = openMessengers(dir), { store, life, alive } = mortal(opened, death), serving = () => ({ space: "one", can }), blocks = createBlocks(store, () => "org/simulated");
-    const gate = createGate({ startWaits: () => null, store, blocks, service: serving, messengers: { channel: () => channel as unknown as MessengerChannel, linkFor: () => link }, personOf: () => null, accountBefore: () => false });
+    const gate = createGate({ startWaits: () => null, uses: () => true, store, blocks, service: serving, messengers: { channel: () => channel as unknown as MessengerChannel, linkFor: () => link }, personOf: () => null, accountBefore: () => false });
     const outbox = createOutbox({
       store, gate, service: serving, connectionOf: (id) => supervisor.connectionOf(id), signatureOf: () => null, webOf: () => null, language: () => "en", log: () => {},
       fileOf: () => async function* () { yield Buffer.from("bytes"); },
