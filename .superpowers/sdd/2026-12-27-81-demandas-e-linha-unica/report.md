@@ -76,6 +76,6 @@ Cada um está no ledger. Os que mudaram a spec, decididos pelo Chefe em 2026-12-
 
 - Trabalho repassado por um canal não abre demanda própria; o bot recebe um erro claro.
 - A captura de compromisso e promessa só lê a conversa principal da pessoa com o bot; nas outras vale a ferramenta.
-- Uma execução de rotina cortada por reinício no meio do turno é refeita uma vez, como antes. Se a refeita responde sem dizer que ainda espera, a demanda fecha, mesmo que o turno cortado já tivesse perguntado.
+- Corrigido depois, na [2026-12-29-01](../../../docs/changes/registro/2026-12-29-01.md): o turno refeito depois de um reinício perdia a pergunta ou a data que o turno cortado tinha gravado.
 - O relatório de incidente que o servidor manda a outro bot quando uma rotina falha abre e fecha a própria demanda, em silêncio.
 - O arquivo antigo de retornos continua no código, só para se esvaziar. Tirá-lo é remoção, com plano próprio.
