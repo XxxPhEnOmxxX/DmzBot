@@ -104,6 +104,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
     computer: (bot) => computers.forBot(bot),
     hasContext: (unitId) => (unitId === null ? Boolean(readGeneralContext()?.text.trim()) : hasContext(unitId)),
     pausedByName: (unitId) => holds.groupPause(unitId).paused,
+    pausedItself: (botId) => { const { all, bots: paused } = pauses.holds.state(); return all === true || paused.includes(botId); },
     manages: (viewer, unitId) => (unitId === null ? mayManageUnit(viewer.auth) : identity.manages.managesUnit(viewer.person, unitId)),
     activeLinks: links.active,
     seenLink: (viewer, id) => links.seen(viewer.auth, id),
@@ -133,7 +134,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
   };
   const operations = createStudioOperations({
     families: [
-      groupFamily({ operations: createOperations({ org: host, bots, language }), impact, changed }),
+      groupFamily({ operations: createOperations({ org: host, bots, language }), impact, changed, heldBots: holds.heldBots, stop: pauses.stop }),
       arranging,
       ...(messengers ? [messengerFamily({
         ...messengers, transaction: host.transaction, personId, language, changed,

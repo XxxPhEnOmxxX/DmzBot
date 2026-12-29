@@ -89,6 +89,7 @@ export function createOrgHost(deps: OrgHostDeps) {
       const coordinator = mine || hasStructure(key) ? snapshot.coordinators.get(unit.id) : undefined;
       return {
         id: unit.id, parentId: unit.parentId, name: unit.name, label: unit.label, defaultLevel: unit.defaultLevel, manages: mine,
+        ...(mine && unit.assembling ? { assembling: true as const } : {}),
         ...(coordinator ? { coordinatorId: coordinator } : {}),
         ...(deps.roomFor?.(key, unit.id) ? { room: true as const } : {}),
         ...(mine && deps.work ? { work: { ...deps.work.current(unit.id), resource: deps.work.resourceOf(unit.id) !== null } } : {}),
@@ -132,6 +133,7 @@ export function createOrgHost(deps: OrgHostDeps) {
     },
     createUnit: (key: string, input: UnitInput): Unit => org.createUnit(idOf(key), input, deps.now?.()),
     changeUnit: (key: string, id: string, patch: Partial<UnitInput>): Unit => org.changeUnit(idOf(key), id, patch, deps.now?.()),
+    setAssembling: (key: string, id: string, assembling: boolean): void => org.setAssembling(idOf(key), id, assembling, deps.now?.()),
     archiveUnit(key: string, id: string): void {
       org.archiveUnit(idOf(key), id, { bots: deps.botsIn(id) }, deps.now?.());
     },

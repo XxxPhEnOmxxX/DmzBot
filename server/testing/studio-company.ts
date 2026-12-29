@@ -74,7 +74,7 @@ export function studioCompany(bots: number, { whole = false }: { whole?: boolean
   const deps: StudioDeps = {
     company: () => "Empresa", org: { view: () => ({ version: 1, structure: true, units: views, reach: "open" }) },
     person: () => ({ id: "lia", name: "Lia" }), bots: () => list,
-    holds: { heldBots: () => [], groupPause: () => ({ paused: false, above: null }) },
+    holds: { heldBots: () => [], assemblingOf: () => null, groupPause: () => ({ paused: false, above: null }) },
     apps: release.companyApps,
     items: {
       servers: release.servers, grants, lineOf, appReleased: (id, slug, granted) => granted(id, appResource(slug)),

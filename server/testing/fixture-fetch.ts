@@ -53,7 +53,7 @@ export function proxyHeaders(caller: FixtureCaller): Record<string, string> {
 /** `api(method, path, body, { as })` against the server listening at `url`, as `person` unless `as` says otherwise. */
 export function fixtureApi(url: string, person: FixtureCaller): FixtureApi {
   const { hostname, port } = new URL(url);
-  return (method, path, body, options = {}) => new Promise<FixtureAnswer>((resolve, reject) => {
+  const ask: FixtureApi = (method, path, body, options = {}) => new Promise<FixtureAnswer>((resolve, reject) => {
     const caller = options.as === undefined ? person : options.as;
     const text = body === undefined ? undefined : JSON.stringify(body);
     const req = request({
@@ -78,7 +78,21 @@ export function fixtureApi(url: string, person: FixtureCaller): FixtureApi {
     req.on("error", reject);
     req.end(text);
   });
+  return async (method, path, body, options) => {
+    const answer = await ask(method, path, body, options);
+    if (!madeGroup(method, path, answer)) return answer;
+    // A group is born being put together, and holds its bots: a test's group is one that works already.
+    const operations = [{ op: "activate_unit", group: answer.body.unit.id }];
+    const { mark } = (await ask("POST", "/api/studio/preview", { operations }, options)).body;
+    const active = await ask("POST", "/api/studio/apply", { operations, mark }, options);
+    if (active.status !== 200) throw new Error(`the test's group could not be activated: ${JSON.stringify(active.body)}`);
+    return answer;
+  };
 }
+
+/** Whether this request made a group by the groups' own route. */
+export const madeGroup = (method: string, path: string, answer: { status: number }): boolean =>
+  method === "POST" && path === "/api/org/units" && answer.status >= 200 && answer.status < 300;
 
 /** `fetch(url, init)` through the reverse proxy as `caller` (`null` for nobody), for a test that reads more of the answer
  * than `api()` gives: its headers, a byte range, a binary body. The test's own headers win over the proxy's; a redirect

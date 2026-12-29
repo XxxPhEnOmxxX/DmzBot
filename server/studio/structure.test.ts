@@ -17,7 +17,7 @@ const unit = (id: string, more: Partial<OrgUnitView> = {}): OrgUnitView =>
   ({ id, parentId: null, name: `Group ${id}`, label: "", defaultLevel: "chat", manages: false, ...more });
 
 /** What one person reads, with the real visibility over these bots and groups. */
-function readAs(key: string, { bots = [], units = [], permissions = [], held = [] }: { bots?: Bot[]; units?: OrgUnitView[]; permissions?: Permission[]; held?: string[] }) {
+function readAs(key: string, { bots = [], units = [], permissions = [], held = [], assembling = {} }: { bots?: Bot[]; units?: OrgUnitView[]; permissions?: Permission[]; held?: string[]; assembling?: Record<string, string> }) {
   const id = key === LIA ? "lia" : "rui";
   const may = new Set(permissions);
   const auth = { kind: "session", via: "cookie", session: { id: "s", userId: id, identityPerson: true }, principal: { permissions: may } } as unknown as RequestAuth;
@@ -29,7 +29,7 @@ function readAs(key: string, { bots = [], units = [], permissions = [], held = [
     org: { view: () => view },
     person: (one) => ({ id: one === LIA ? "lia" : "rui", name: NAMES[one]! }),
     bots: () => bots,
-    holds: { heldBots: () => held, groupPause: (unitId) => ({ paused: held.includes(unitId), above: null }) },
+    holds: { heldBots: () => [...held, ...Object.keys(assembling)], assemblingOf: (id) => assembling[id] ?? null, groupPause: (unitId) => ({ paused: held.includes(unitId), above: null }) },
   };
   return readStructure({ person: key, auth, visible }, deps);
 }
@@ -104,6 +104,15 @@ describe("the tree one person reads", () => {
 
   it("leaves out an archived bot", () => {
     expect(JSON.stringify(readAs(LIA, { bots: [bot("old", { hidden: true })] }))).not.toContain("old");
+  });
+
+  it("says that a group is being put together, and may be activated, only to who manages it: to others its bots are paused", () => {
+    const read = (manages: boolean) => {
+      const view = readAs(LIA, { units: [unit("ops", manages ? { manages, assembling: true } : {})], bots: [bot("a", { unitId: "ops" })], assembling: { a: "ops" } });
+      return { states: ["unit:ops", "bot:a"].map((id) => view.nodes.find((one) => one.id === id)?.state), can: canOf(view, "unit:ops", "activate_unit") };
+    };
+    expect(read(true)).toEqual({ states: ["assembling", "assembling"], can: { op: "activate_unit", allowed: true } });
+    expect(read(false)).toEqual({ states: [undefined, "paused"], can: undefined });
   });
 
   it("says what is paused: a bot to who sees it, a group to who manages it", () => {

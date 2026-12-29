@@ -10,7 +10,7 @@ import { createImpact, type ImpactBot, type ImpactDeps, type ImpactViewer } from
 // Operações > (Contas a pagar, Fiscal > Notas). Conciliador is in Contas a pagar.
 let identity: ReturnType<typeof temporaryIdentity>;
 let grants: ReturnType<typeof createResourceGrants>;
-let units: Map<string, { name: string; parentId: string | null; archived: boolean; defaultLevel: "view" | "chat" }>;
+let units: Map<string, { name: string; parentId: string | null; archived: boolean; defaultLevel: "view" | "chat"; assembling?: boolean }>;
 let bots: ImpactBot[];
 let coordinators: Map<string, string>;
 let skills: Record<string, string[]>, own: Record<string, string[]>, computers: Record<string, string>;
@@ -52,6 +52,7 @@ const deps = (): ImpactDeps => ({
   computer: (bot) => (computers[bot.unitId ?? ""] ? { id: bot.unitId ?? "", name: computers[bot.unitId ?? ""]! } : undefined),
   hasContext: (unitId) => contexts.has(unitId),
   pausedByName: (unitId) => paused.has(unitId),
+  pausedItself: (botId) => paused.has(botId),
   manages: (_viewer, unitId) => managed.has(unitId),
   activeLinks: () => links,
   seenLink: (_viewer, id) => {
@@ -131,6 +132,36 @@ describe("what comes down from the groups", () => {
     managed.delete("ops");
     const seen = impact({ bot: "recon", to: "lab" });
     expect(things(seen)).toEqual({ gains: [], losses: [] });
+    expect(seen.hidden).toBe(true);
+  });
+});
+
+describe("a group being put together", () => {
+  const assemble = (...ids: string[]) => { for (const id of ids) units.set(id, { ...units.get(id)!, assembling: true }); };
+  const told = (seen: ReturnType<typeof impact>) => [of(seen.gains, "assembling"), of(seen.losses, "assembling")];
+
+  it("holds a bot that enters it, which is a loss, and lets go of one that leaves", () => {
+    assemble("tax");
+    expect(told(impact(toTax))).toEqual([[], ["Conciliador: no new work until \"Fiscal\" is activated."]]);
+    bots = [{ id: "recon", name: "Conciliador", unitId: "tax" }];
+    expect(told(impact({ bot: "recon", to: "pay" }))).toEqual([["Starts to take work: Conciliador."], []]);
+  });
+
+  it("names who starts to work when it is activated: nobody a pause or a group of its own still holds", () => {
+    assemble("tax", "notes");
+    bots = [{ id: "recon", name: "Conciliador", unitId: "tax" }, { id: "scribe", name: "Escriba", unitId: "tax" }, { id: "stamp", name: "Carimbo", unitId: "notes" }];
+    paused = new Set(["scribe"]);
+    const seen = impact({ activate: "tax", on: true });
+    expect(seen).toMatchObject({ gains: [{ family: "assembling", text: "Starts to take work: Conciliador." }], losses: [], hidden: false });
+    units.set("tax", { ...units.get("tax")!, assembling: false });
+    expect(told(impact({ activate: "tax", on: false }))).toEqual([[], ["Conciliador: no new work until \"Fiscal\" is activated."]]);
+  });
+
+  it("is not told to who does not manage it, only that something changes", () => {
+    assemble("tax");
+    managed.delete("tax");
+    const seen = impact(toTax);
+    expect(told(seen)).toEqual([[], []]);
     expect(seen.hidden).toBe(true);
   });
 });

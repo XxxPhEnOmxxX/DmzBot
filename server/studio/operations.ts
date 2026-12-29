@@ -30,6 +30,7 @@ export const OPERATION_PATHS: Paths = {
   create_group: BOTH,
   change_group: BOTH,
   archive_group: BOTH,
+  activate_unit: BOTH,
   add_person: BOTH,
   remove_person: BOTH,
   move_bot: BOTH,
@@ -126,6 +127,8 @@ export type KeptOperation = { op: string } & Record<string, unknown>;
 /** What undoes the move of a bot that coordinated the group it left: written by this file alone, since what a call may
  * carry has no such field. */
 type MoveBack = Extract<OrgOperation, { op: "move_bot" }> & { led?: true };
+/** What undoes an activation: the mark back, which no call may ask for. */
+type ActivateBack = Extract<OrgOperation, { op: "activate_unit" }> & { back?: true };
 /** `as` is what the operations after it, in the same call, name the new group by. Only the server writes it: no call may
  * carry the field. */
 type NamedGroup = Extract<OrgOperation, { op: "create_group" }> & { as?: string };
@@ -137,7 +140,7 @@ export interface OperationHooks {
   born?: ReadonlySet<string>;
   /** The bots the person sees; one they don't is answered like one that does not exist. */
   sees?(botId: string): boolean;
-  /** Called before each move of a bot or a group, with its ids. What the move brings is for who asks to tell (impact.ts):
+  /** Called before each move of a bot or a group and each activation, with its ids. What the move brings is for who asks to tell (impact.ts):
    * the lines don't, since the person may not read all of it (P4). */
   moving?(move: ImpactMove): void;
   /** Called with what it is about to do, in the transaction and before anything is recorded: throwing takes it all back. */
@@ -264,6 +267,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
         if (operation.op === "create_group") {
           const unit = org.createUnit(person, { name: operation.name, parentId: parentId(operation.parent), label: operation.label, defaultLevel: operation.level });
           lines.push(unit.parentId ? say("server.org.createdInside", { name: unit.name, parent: nameOf(unit.parentId) }) : say("server.org.created", { name: unit.name }));
+          lines.push(say("server.org.assembling", { name: unit.name }));
           undo.unshift({ op: "archive_group", group: unit.id });
           assembled.add(unit.id);
           const { as, ...asked } = operation as NamedGroup;
@@ -313,6 +317,20 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           continue;
         }
         const unit = sought(() => find(operation.group), () => (operation.op === "change_group" || operation.op === "archive_group") && changesStructure());
+        if (operation.op === "activate_unit") {
+          const back = (operation as ActivateBack).back === true;
+          manages(unit.id);
+          if (unit.assembling !== back) moving?.({ activate: unit.id, on: !back });
+          org.setAssembling(person, unit.id, back);
+          if (unit.assembling === back) continue;
+          lines.push(say(back ? "server.org.assembling" : "server.org.activated", { name: unit.name }));
+          gives ||= !back;
+          takes ||= back;
+          kept.push({ op: "activate_unit", group: unit.id });
+          const other: ActivateBack = { op: "activate_unit", group: unit.id, ...(back ? {} : { back: true }) };
+          undo.unshift(other);
+          continue;
+        }
         if (operation.op === "set_coordinator") {
           const to = operation.bot === NONE ? null : sought(() => botOf(operation.bot), () => org.hasStructure(person) || answersFor(unit.id));
           const before = org.view(person).units.find((one) => one.id === unit.id)?.coordinatorId ?? null;
@@ -479,7 +497,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
       if (fact.startsWith("person:")) return org.peopleOf(id).get(fact.slice("person:".length)) ?? null;
       if (fact === "coordinator") return org.coordinatorOf(id);
       if (fact.startsWith("work.")) return org.work?.current(id)[fact.slice("work.".length) as keyof GroupWork] ?? null;
-      return { name: unit.name, parent: unit.parentId, label: unit.label, level: unit.defaultLevel }[fact] ?? null;
+      return { name: unit.name, parent: unit.parentId, label: unit.label, level: unit.defaultLevel, assembling: unit.assembling }[fact] ?? null;
     },
     /** Runs the operations in order, all of them or none. */
     run(person: string, operations: readonly OrgOperation[], via: OperationPath, hooks?: OperationHooks): Outcome {
