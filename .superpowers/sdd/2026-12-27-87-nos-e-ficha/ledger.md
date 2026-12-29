@@ -423,3 +423,6 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Ruling: limites recusados deixam a janela aberta com o que foi marcado,** e o erro aparece nela. No diálogo de hoje a janela já fechou quando o erro chega.
 - **Provado retirando:** nove proteções.
 - **Aceite novo da T13 (exec-86b, pelo Chefe):** percurso no navegador de “restringir sim, ampliar não” no nó Ferramentas, junto da troca de tela.
+- **Impacto visual: D2.** Os dois nós compõem peças que já existem: moldura do nó, linha (`NodeRow`), prévia, aviso, cartão de leitura e janela com passos. Nenhum componente novo.
+- **Visto no Chrome, na prévia:** lista, prévia de ligar, cartão com execuções, editor, prévia de aceitar, janela da ligação, limites e “Quem pode pedir”; Midnight e Daylight, 1440 e 390 px. As fotos acharam o título repetido na janela “Quem pode pedir”, corrigido com teste.
+- **Prévia:** `?fails=links` faz um nó falhar; antes era o próprio nó Ligações.

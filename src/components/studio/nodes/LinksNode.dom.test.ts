@@ -226,7 +226,7 @@ describe("who may ask this bot", () => {
   it("lets one more ask, from its own window", async () => {
     await draw();
     await press(named("Add", host));
-    expect(modal()!.textContent).toContain("Who may ask this agent");
+    expect(modal()!.textContent!.split("Who may ask this agent").length).toBe(2);
     expect(calls.some(({ path }) => path === "/api/agent-links/askers/led")).toBe(true);
     expect(modal()!.querySelector("[data-link-askers]")).not.toBeNull();
   });

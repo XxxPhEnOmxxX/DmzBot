@@ -12,9 +12,11 @@ import type { LinkAskers } from "../../../shared/agent-link-view";
 const ABILITIES = ["ask", "work", "notify"] as const;
 const KINDS = [["group", "groups", "agentLinks.askerGroup"], ["bot", "bots", "agentLinks.askerBot"], ["person", "people", "agentLinks.askerPerson"]] as const;
 
-export function BotAskers({ botId, onAdded, waiting = null, missing = null }: {
+export function BotAskers({ botId, onAdded, titled = true, waiting = null, missing = null }: {
   botId: string;
   onAdded: () => void | Promise<void>;
+  /** Whether it says itself what it is; not where its window does. */
+  titled?: boolean;
   /** In its place while the server is asked, and when it did not say who may be chosen. */
   waiting?: ReactNode;
   missing?: ReactNode;
@@ -50,8 +52,8 @@ export function BotAskers({ botId, onAdded, waiting = null, missing = null }: {
   };
 
   return (
-    <section ref={form} data-link-askers className="flex flex-col items-start gap-2 px-4 py-3">
-      <h3 className="text-[13px] font-semibold text-ink">{t("agentLinks.askers")}</h3>
+    <section ref={form} data-link-askers aria-label={titled ? undefined : t("agentLinks.askers")} className="flex flex-col items-start gap-2 px-4 py-3">
+      {titled && <h3 className="text-[13px] font-semibold text-ink">{t("agentLinks.askers")}</h3>}
       {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
       <Select aria-label={t("agentLinks.askers")} value={chosen} onChange={(event) => setChosen(event.target.value)}>
         <option value="">{t("agentLinks.chooseAsker")}</option>

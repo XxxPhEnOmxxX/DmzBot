@@ -88,7 +88,7 @@ function Links({ hold, own: bot }: NodeBody & { own: Bot }) {
       <button type="button" className="ui-button ui-button-sm" onClick={() => setAdding(true)}><Plus size={14} aria-hidden />{t("studio.links.add")}</button>
     </div>}
     {shown && <LinkModal key={shown.id} link={shown} act={(action, change) => act(shown.id, action, change)} onConversation={at && (() => { setOpen(null); converse(at); })} onClose={() => setOpen(null)} />}
-    {adding && <NodeModal onClose={() => setAdding(false)} steps={[{ title: t("agentLinks.askers"), body: <div className="-mx-4"><BotAskers botId={bot.id} onAdded={async () => { await refresh(); setAdding(false); }}
+    {adding && <NodeModal onClose={() => setAdding(false)} steps={[{ title: t("agentLinks.askers"), body: <div className="-mx-4"><BotAskers botId={bot.id} titled={false} onAdded={async () => { await refresh(); setAdding(false); }}
       waiting={<Loading className="px-4 py-3" />} missing={<p role="alert" className="px-4 py-3 text-[13px] text-danger">{t("studio.links.askersFailed")}</p>} /></div> }]} />}
   </>;
 }
