@@ -32,7 +32,11 @@ export interface LineSession {
   outcome: Outcome | null;
   /** The line it was handed over to. */
   to: string | null;
+  /** The line where its work entered, when another bot handed it on: the first one, however far. That line may be gone. */
+  rootLine: string | null;
 }
+/** Where work of a line went. `line` null: into a conversation of no line of its own, where `work` says which it is. */
+export interface HandedSession { thread: string; line: string | null; work?: string; room?: true }
 
 /** What a channel's keyed reference looks like (event-channels/seal.ts). */
 const KEYED = /^[\w-]{43}$/;
@@ -54,9 +58,15 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
     // A person's and a room's stay for as long as the bot does: they still exist, and what names the line would lose it.
     drop: db.prepare("DELETE FROM lines WHERE id = ? AND origin NOT IN ('person', 'room') AND NOT EXISTS (SELECT 1 FROM sessions WHERE sessions.line = lines.id)"),
     dropBot: db.prepare("DELETE FROM lines WHERE bot = ? AND NOT EXISTS (SELECT 1 FROM sessions WHERE sessions.line = lines.id)"),
-    open: db.prepare("INSERT INTO sessions (thread, line, came_from, opened_at) VALUES (?, ?, ?, ?)"),
+    open: db.prepare("INSERT INTO sessions (thread, line, came_from, opened_at, root_line) VALUES (?, ?, ?, ?, ?)"),
     end: db.prepare("UPDATE sessions SET ended_at = ?, outcome = ?, to_line = ? WHERE thread = ? AND ended_at IS NULL"),
     forget: db.prepare("DELETE FROM sessions WHERE thread = ? RETURNING line"),
+    from: db.prepare("SELECT thread, line FROM sessions WHERE root_line = ? ORDER BY rowid"),
+    roots: db.prepare("SELECT DISTINCT root_line AS root FROM sessions WHERE line = ? AND root_line IS NOT NULL AND root_line <> line"),
+    left: db.prepare("SELECT DISTINCT line FROM sessions WHERE root_line = ? AND NOT EXISTS (SELECT 1 FROM sessions AS other WHERE other.line = sessions.line AND (other.root_line IS NULL OR other.root_line IN (SELECT id FROM lines)))"),
+    into: db.prepare("INSERT OR IGNORE INTO handed_into (root_line, thread, work, room, at) VALUES (?, ?, ?, ?, ?)"),
+    intoFrom: db.prepare("SELECT thread, work, room FROM handed_into WHERE root_line = ? ORDER BY rowid"),
+    forgetInto: db.prepare("DELETE FROM handed_into WHERE thread = ?"),
     state: db.prepare("SELECT status, blocked, stale, words, at FROM states WHERE thread = ?"),
     // One that ended keeps how it ended.
     facts: db.prepare("INSERT INTO states (thread, status, blocked, stale, at) SELECT thread, ?2, ?3, coalesce(?4, 0), ?5 FROM sessions WHERE thread = ?1 AND ended_at IS NULL ON CONFLICT (thread) DO UPDATE SET status = excluded.status, blocked = excluded.blocked, stale = coalesce(?4, stale), at = excluded.at"),
@@ -68,10 +78,10 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
     dropHold: db.prepare("DELETE FROM holds WHERE line = ?"),
     heldAt: db.prepare("SELECT held_at AS at FROM lines WHERE id = ?"),
     setHeldAt: db.prepare("UPDATE lines SET held_at = ? WHERE id = ?"),
-    session: db.prepare("SELECT thread, came_from AS \"from\", opened_at AS openedAt, ended_at AS endedAt, outcome, to_line AS \"to\" FROM sessions WHERE thread = ?"),
+    session: db.prepare("SELECT thread, came_from AS \"from\", opened_at AS openedAt, ended_at AS endedAt, outcome, to_line AS \"to\", root_line AS rootLine FROM sessions WHERE thread = ?"),
     openOutside: db.prepare("SELECT sessions.thread, sessions.line FROM sessions JOIN lines ON lines.id = sessions.line WHERE ended_at IS NULL AND origin NOT IN ('person', 'room') ORDER BY sessions.rowid"),
     heldLines: db.prepare("SELECT line FROM holds ORDER BY rowid"),
-    sessions: db.prepare("SELECT thread, came_from AS \"from\", opened_at AS openedAt, ended_at AS endedAt, outcome, to_line AS \"to\" FROM sessions WHERE line = ? ORDER BY rowid"),
+    sessions: db.prepare("SELECT thread, came_from AS \"from\", opened_at AS openedAt, ended_at AS endedAt, outcome, to_line AS \"to\", root_line AS rootLine FROM sessions WHERE line = ? ORDER BY rowid"),
   };
   const lineOf = (row: unknown): Line | null => row ? { ...(row as Line) } : null;
   const lineOfThread = (thread: string): Line | null => lineOf(rows.ofThread.get(thread));
@@ -94,11 +104,11 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
     lineFor: (key: NamedKey): Line => transaction(() => find(key)),
     /** `lineFor` and `openSession` in one write, so a stop leaves no line without a session. A conversation that already is
      * a session keeps its line. */
-    startSession: (key: NamedKey, thread: string, from?: string): Line => transaction(() => {
+    startSession: (key: NamedKey, thread: string, from?: string, root?: string): Line => transaction(() => {
       const has = lineOfThread(thread);
       if (has) return has;
       const line = find(key);
-      rows.open.run(thread, line.id, from ?? null, now());
+      rows.open.run(thread, line.id, from ?? null, now(), root ?? null);
       events.record({ line: line.id, kind: "opened", thread });
       return line;
     }),
@@ -126,14 +136,25 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
     openFromOutside: (): { thread: string; line: string }[] => (rows.openOutside.all() as { thread: string; line: string }[]).map((row) => ({ ...row })),
     /** Oldest first. */
     sessionsOf: (line: string): LineSession[] => (rows.sessions.all(line) as unknown as LineSession[]).map((row) => ({ ...row })),
-    /** `from`: the session, of another bot, that passed the conversation to this one. Asked again for the same line, it changes nothing. */
-    openSession(line: string, thread: string, from?: string): void {
+    /** Every conversation the work of this line was handed on to, open or ended, at any depth. */
+    sessionsFrom: (root: string): HandedSession[] => [
+      ...(rows.from.all(root) as unknown as { thread: string; line: string }[]).map((row) => ({ ...row })),
+      ...(rows.intoFrom.all(root) as unknown as { thread: string; work: string; room: number }[]).map(({ thread, work, room }): HandedSession => ({ thread, line: null, work, ...(room ? { room: true } : {}) })),
+    ],
+    /** Work of the line went into a conversation that is no session of it. */
+    handedInto(root: string, thread: string, work: string, room: boolean): void { rows.into.run(root, thread, work, Number(room), now()); },
+    /** The other lines whose work this one has some of. */
+    rootsOf: (line: string): string[] => rows.roots.all(line).map(({ root }) => String(root)),
+    /** Once this one is gone: the lines with nothing but work handed on from lines that are gone too. */
+    leftBy: (root: string): string[] => rows.left.all(root).map(({ line }) => String(line)),
+    /** `from`: the session, of another bot, that passed the conversation to this one. `root`: the line where its work entered. Asked again for the same line, it changes nothing. */
+    openSession(line: string, thread: string, from?: string, root?: string): void {
       transaction(() => {
         const has = lineOfThread(thread);
         if (has?.id === line) return;
         if (has) throw new Error("This conversation is already a session of another line.");
         if (!rows.one.get(line)) throw new Error("There is no such line of work.");
-        rows.open.run(thread, line, from ?? null, now());
+        rows.open.run(thread, line, from ?? null, now(), root ?? null);
         events.record({ line, kind: "opened", thread });
       });
     },
@@ -168,6 +189,7 @@ export function openWorkLines(dataDir: string, { now = Date.now }: { now?: () =>
     /** A deleted conversation. `lineGone`: the line that had no other, and went with it. */
     forgetThread(thread: string): { lineGone: string | null } {
       return transaction(() => {
+        rows.forgetInto.run(thread);
         const row = rows.forget.get(thread) as { line: string } | undefined;
         return { lineGone: row && rows.drop.run(row.line).changes ? row.line : null };
       });

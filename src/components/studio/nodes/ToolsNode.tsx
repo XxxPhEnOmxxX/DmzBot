@@ -1,10 +1,12 @@
 import { useCallback, useMemo, useState, type ReactNode } from "react";
-import { Plus } from "lucide-react";
+import { Ban, Plus } from "lucide-react";
 import type { StudioItem, StudioPreview } from "../../../../shared/studio";
 import { appSwitchPatch, botAppScope } from "@/lib/bot-app-access";
 import { t } from "@/lib/i18n";
 import { mcpServersOfBot, useMcpServers } from "@/lib/mcp-servers";
 import { appResourceOf, useBotResources } from "@/lib/resource-grants";
+import { configHidden } from "@/lib/bot-config-seen";
+import { useOpensConnections } from "@/lib/use-opens-connections";
 import { useCan } from "@/lib/use-permission";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-select";
@@ -13,7 +15,7 @@ import { connectAppFromBot } from "../../AppGrantPrompt";
 import { appLimitsText, appNeedsAccounts } from "../../bot-settings/app-limits";
 import { usageLine, useBotCapabilities } from "../../bot-settings/bot-capabilities";
 import { ToolBudgetLine } from "../../bot-settings/ToolBudgetLine";
-import { useBotApps, type BotApp } from "../../bot-settings/useBotApps";
+import { botAppsFrom, useBotApps, type BotApp } from "../../bot-settings/useBotApps";
 import { useBotSettingsDerived } from "../../bot-settings/useBotSettingsDerived";
 import { LoadFailed, Loading } from "../../LoadFailed";
 import { WithheldHint } from "../../release/WithheldHint";
@@ -23,6 +25,7 @@ import { ItemRow } from "../open/ItemRow";
 import { isOut } from "../open/item-words";
 import { useBotField } from "../open/use-bot-field";
 import { useItemChanges } from "../open/use-item-changes";
+import { reasonText } from "../use-studio-changes";
 import { AppModal } from "./AppModal";
 import { itemsOf, missingOf, useNodeBot, useTurnsEnded, waitingOf, type NodeBody } from "./body";
 
@@ -39,11 +42,13 @@ function Tools({ bot: node, view, hold, stale, reload, own: bot }: NodeBody & { 
   const ended = useTurnsEnded(Boolean(bot.busy), reload), dispatch = useStoreDispatch();
   const apps = useBotApps(bot, true, ended), { servers: every } = useMcpServers(), withheld = useBotResources(bot.id);
   const { answer: use } = useBotCapabilities(bot.id), { canUseConnectedApps, connectedAppsConfigured, connectedAppsEnabled } = useBotSettingsDerived(bot);
-  const field = useBotField(bot.id), adds = useCan("connectors.manage") !== false;
-  const [opened, setOpened] = useState<string | null>(null), [picked, setPicked] = useState<{ slug: string; ids: string[] } | null>(null), [asked, setAsked] = useState(false);
+  const field = useBotField(bot.id), adds = useCan("connectors.manage") !== false, edits = !configHidden(bot), opens = useOpensConnections(bot);
+  const [opened, setOpened] = useState<string | null>(null), [picked, setPicked] = useState<{ slug: string; ids: string[] } | null>(null), [asked, setAsked] = useState<"all" | "off" | null>(null);
 
-  const appOf = useCallback((slug: string): BotApp => apps.apps.find((app) => sameApp(app.slug, slug))
-    ?? { slug, label: slug.charAt(0).toUpperCase() + slug.slice(1), blurb: "", card: { logo: null, domain: null, label: slug }, scope: botAppScope(bot, slug) }, [apps.apps, bot]);
+  // Who does not manage connections is refused the company's apps, and still has a mail of their own.
+  const listed = useMemo(() => (adds ? apps.apps : botAppsFrom(bot, { services: {}, authoritative: true }, new Map(), apps.email).apps), [adds, apps.apps, apps.email, bot]);
+  const appOf = useCallback((slug: string): BotApp => listed.find((app) => sameApp(app.slug, slug))
+    ?? { slug, label: slug.charAt(0).toUpperCase() + slug.slice(1), blurb: "", card: { logo: null, domain: null, label: slug }, scope: botAppScope(bot, slug) }, [listed, bot]);
   const nameOf = useCallback((item: StudioItem) => (item.family === "app" ? appOf(item.name).label : item.name), [appOf]);
   const changes = useItemChanges({ hold, nameOf });
 
@@ -51,12 +56,16 @@ function Tools({ bot: node, view, hold, stale, reload, own: bot }: NodeBody & { 
   // Until the items come, an app of the group would show as the bot's own, and "use all" would not say what it gives back.
   const waiting = waitingOf(view, node, "tools"), missing = missingOf(view, "tools") || (waiting && stale);
   // Email and an app of the person's own are not the company's to release, so the reading does not name them.
-  const others = apps.apps.filter((app) => !withheld("app", app.slug) && !read.some((item) => item.family === "app" && sameApp(item.name, app.slug))).map((app): StudioItem => ({
+  const mayChoose = (on: boolean) => {
+    const reason = !edits ? "manages-bot" : !connectedAppsEnabled ? "apps-off" : on || opens ? undefined : "connectors.manage";
+    return { op: "set_bot_app", allowed: reason === undefined, ...(reason && { reason }) };
+  };
+  const others = listed.filter((app) => !withheld("app", app.slug) && !read.some((item) => item.family === "app" && sameApp(item.name, app.slug))).map((app): StudioItem => ({
     id: `${node}/app/${app.slug}`, holder: node, family: "app", name: app.slug, meaning: "assigned", origin: { kind: "own" }, ...(app.scope === null ? { state: "off" } : {}),
-    can: [{ op: "set_bot_app", allowed: connectedAppsEnabled, ...(connectedAppsEnabled ? {} : { reason: "apps-off" }) }],
+    can: [mayChoose(app.scope !== null)],
   }));
   const servers = every ? mcpServersOfBot(every, bot.id) : [], items = [...others, ...read].toSorted((one, other) => one.family.localeCompare(other.family) || nameOf(one).localeCompare(nameOf(other)));
-  const kept = [...apps.apps.filter((app) => withheld("app", app.slug)).map((app) => app.label), ...servers.filter((server) => server.bot !== bot.id && withheld("mcp", server.name)).map((server) => server.name)];
+  const kept = [...listed.filter((app) => withheld("app", app.slug)).map((app) => app.label), ...servers.filter((server) => server.bot !== bot.id && withheld("mcp", server.name)).map((server) => server.name)];
 
   const noteOf = (item: StudioItem): ReactNode => {
     if (item.family === "app") return isOut(item) || !connectedAppsEnabled ? null : appLimitsText(bot, appOf(item.name)) || null;
@@ -78,26 +87,33 @@ function Tools({ bot: node, view, hold, stale, reload, own: bot }: NodeBody & { 
 
   const list = Array.isArray(bot.mcpServers), returning = read.filter((item) => item.family === "mcp" && item.state !== "disabled" && isOut(item));
   const preview: StudioPreview = { mark: "", confirm: true, lines: [t("studio.tools.useAllLater")], shown: [], gains: returning.map((item) => ({ family: "mcp", meaning: "granted", text: item.name })), losses: [], hidden: false, undoable: true };
-  const useAll = () => void field.save({ mcpServers: null }, { at: "all", said: t("studio.tools.useAllDone") }).then(() => setAsked(false));
-  const cannot = !connectedAppsConfigured ? t("botAccess.apps.connectFirst") : !canUseConnectedApps ? t("botAccess.apps.modelUnsupportedShort") : null;
+  const useAll = () => void field.save({ mcpServers: null }, { at: "all", said: t("studio.tools.useAllDone") }).then(() => setAsked(null));
+  // Who may not switch them on again is told so before, since the server would refuse the undo.
+  const off: StudioPreview = { mark: "", confirm: true, lines: [t("studio.tools.appsOffLater")], shown: [], gains: [], losses: [], hidden: false, undoable: false };
+  const switchApps = () => void field.save({ composio: !connectedAppsEnabled }, { at: "apps", absent: { composio: true }, said: t(connectedAppsEnabled ? "studio.tools.appsOff" : "studio.tools.appsOn"), final: !opens }).then(() => setAsked(null));
+  const why = !edits ? "manages-bot" : !connectedAppsEnabled && !opens ? "connectors.manage" : null;
+  const cannot = !connectedAppsConfigured && adds ? t("botAccess.apps.connectFirst") : !canUseConnectedApps ? t("botAccess.apps.modelUnsupportedShort") : null;
   const app = opened === null ? null : appOf(opened);
 
   return <>
-    <div className="border-b border-hairline px-3 py-2.5">
+    <div data-tools-apps="" className="border-b border-hairline px-3 py-2.5">
       <div className="flex min-h-8 items-center gap-3">
         <div className="min-w-0 flex-1">
           <span className="block text-[13px] font-medium leading-[18px]">{t("botAccess.apps.title")}</span>
           {cannot && <span className="block text-[12px] leading-4 text-ink-secondary">{cannot}</span>}
+          {why && <span className="mt-0.5 flex items-start gap-1.5 text-[12px] leading-4 text-ink-secondary"><Ban size={12} aria-hidden className="mt-0.5 shrink-0" />{reasonText(why)}</span>}
         </div>
-        <Switch compact checked={connectedAppsEnabled} disabled={!connectedAppsEnabled && cannot !== null} aria-disabled={field.saving("apps") || undefined} aria-label={t("botAccess.apps.allow")} className="touch:before:absolute touch:before:-inset-3"
-          onClick={() => void field.save({ composio: !connectedAppsEnabled }, { at: "apps", absent: { composio: true }, said: t(connectedAppsEnabled ? "studio.tools.appsOff" : "studio.tools.appsOn") })} />
+        {why ? <span className="shrink-0 text-[12px] leading-4 text-ink-secondary">{t(connectedAppsEnabled ? "botPanel.on" : "botPanel.off")}</span> : <Switch compact checked={connectedAppsEnabled} disabled={!connectedAppsEnabled && cannot !== null} aria-disabled={field.saving("apps") || undefined} aria-label={t("botAccess.apps.allow")} className="touch:before:absolute touch:before:-inset-3"
+          onClick={() => { if (opens) switchApps(); else setAsked("off"); }} />}
       </div>
+      {asked === "off" && connectedAppsEnabled && !why && <InlinePreview title={t("studio.tools.appsOffAsk")} preview={off} sending={field.saving("apps")} onApply={switchApps} onCancel={() => setAsked(null)} />}
+      {edits && !opens && <p className="mt-1 text-[12px] leading-4 text-ink-secondary">{t("studio.tools.onlyLess")}</p>}
       {field.below("apps")}
       <div className="mt-1 flex min-h-8 items-center gap-3 text-[12px] leading-4 text-ink-secondary">
         <span className="min-w-0 flex-1">{t(list ? "studio.tools.list" : "studio.tools.all")}</span>
-        {list && !asked && !waiting && <button type="button" className={small} onClick={() => setAsked(true)}>{t("studio.tools.useAll")}</button>}
+        {list && edits && opens && asked !== "all" && !waiting && <button type="button" className={small} onClick={() => setAsked("all")}>{t("studio.tools.useAll")}</button>}
       </div>
-      {asked && list && !waiting && <InlinePreview title={t("studio.tools.useAllAsk")} preview={preview} sending={field.saving("all")} onApply={useAll} onCancel={() => setAsked(false)} />}
+      {asked === "all" && list && !waiting && <InlinePreview title={t("studio.tools.useAllAsk")} preview={preview} sending={field.saving("all")} onApply={useAll} onCancel={() => setAsked(null)} />}
       {field.below("all")}
       <ToolBudgetLine botId={bot.id} busy={Boolean(bot.busy)} />
       {bot.busy && <p className="mt-2 text-[12px] leading-4 text-ink-secondary">{t("botAccess.nextTurn")}</p>}
@@ -108,7 +124,7 @@ function Tools({ bot: node, view, hold, stale, reload, own: bot }: NodeBody & { 
       {items.map((item) => {
         const { onBlock, busy, below } = changes(item), slug = item.family === "app" ? appOf(item.name).slug : null, at = `accounts:${slug}`;
         return <ItemRow key={item.id} item={slug === null ? item : { ...item, name: nameOf(item) }} from={view.nodes.find(({ id }) => id === item.origin.from)?.name} note={noteOf(item)} busy={busy}
-          onBlock={item.state === "disabled" || !onBlock ? undefined : (blocked) => { field.clear(at); onBlock(blocked); }} onOpen={slug !== null && !isOut(item) && connectedAppsEnabled ? () => setOpened(slug) : undefined}
+          onBlock={item.state === "disabled" || !onBlock ? undefined : (blocked) => { field.clear(at); onBlock(blocked); }} onOpen={edits && slug !== null && !isOut(item) && connectedAppsEnabled ? () => setOpened(slug) : undefined}
           below={<>{field.below(at) ?? below}{accountsOf(item)}</>} />;
       })}
       {kept.map((name) => <li key={`kept:${name}`} data-studio-withheld className="flex min-h-12 items-center gap-3 px-3 py-2 text-[13px] text-ink-secondary">

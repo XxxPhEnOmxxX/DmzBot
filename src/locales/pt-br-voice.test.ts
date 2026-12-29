@@ -13,6 +13,7 @@ const STEP_BESIDE: Record<string, string> = {
   "chat.handoffExchange.failed": "a Try again button under it",
   "computer.preview.cantConnect": "the problem and a retry button follow it",
   "common.loadFailed": "a Try again button beside it",
+  "studio.links.askersFailed": "a Try again button beside it",
   "teamFiles.loadFailed": "a Try again button under it",
   "publishedApps.loadFailed": "a Try again button under it",
   "localApps.loadFailed": "a Try again button beside it",
