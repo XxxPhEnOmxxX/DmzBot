@@ -14,6 +14,7 @@ import {
   saveMemoryDoc,
   tidyMemoryNow,
   topicFileName,
+  topicTemplate,
   type MemoryCapacity,
   type MemoryFileInfo,
   type MemoryJournalRow,
@@ -31,32 +32,12 @@ import { ThreadMemoryCard } from "../bot-panel/MemoryText";
 import { MemoryModelSetting } from "./MemoryModelSetting";
 import { useMemoryUpkeepStatus } from "./use-memory-upkeep-status";
 import { MemoryEditor, type Conflict, type Editing } from "./MemoryEditor";
+import { LendingReviewNotice } from "./LendingReviewNotice";
 import { MemoryFileRows } from "./MemoryFileRows";
 import { localizedTidySummary, MemoryJournalList } from "./MemoryJournalList";
 import { MemoryUpkeepCard } from "./MemoryUpkeepCard";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-export function LendingReviewNotice({ changed, stale, busy, onReviewed }: { changed: readonly string[]; stale: boolean; busy: boolean; onReviewed: () => void }) {
-  return (
-    <div role="status" className="rounded-xl border border-danger/40 bg-card p-4">
-      <p className="text-[13px] leading-relaxed text-ink">{t(stale ? "memory.lendingReviewStale" : "memory.lendingReview")}</p>
-      {changed.length > 0 && (
-        <>
-          <p className="mt-2 text-[12px] text-ink-secondary">{t("memory.lendingReviewChanged")}</p>
-          <ul className="mt-1 space-y-0.5">
-            {changed.map((file) => (
-              <li key={file} className="break-all font-mono text-[12px] text-ink">{file}</li>
-            ))}
-          </ul>
-        </>
-      )}
-      <button type="button" className={cn(buttonCls, "mt-3")} disabled={busy} onClick={onReviewed}>
-        {t("memory.lendingReviewed")}
-      </button>
-    </div>
-  );
-}
 
 export function MemorySection({ bot, active = true }: { bot: Bot; active?: boolean }) {
   // A fine-grained choice: Advanced only. Every bot learns into About me unless this bot's switch says otherwise.
@@ -370,11 +351,6 @@ export function MemorySection({ bot, active = true }: { bot: Bot; active?: boole
       {error && <div className="text-[13px] text-danger">{error}</div>}
     </div>
   );
-}
-
-export function topicTemplate(fileName: string): string {
-  const title = fileName.replace(/\.md$/, "");
-  return `---\ntitle: ${title}\ndescription: \naliases: []\n---\n\n`;
 }
 
 export function MemoryGauge({ index }: { index: MemoryCapacity }) {

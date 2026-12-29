@@ -423,7 +423,8 @@ export function messengerContract(name: string, make: () => ContractRig | Promis
       await waitFor(() => expect(asked).toHaveBeenCalled());
       const closing = connection.close().then(closed);
       say("two");
-      await new Promise((done) => setTimeout(done, 20));
+      // Long enough for all but that to be closed.
+      await new Promise((done) => setTimeout(done, 700));
       expect(closed).not.toHaveBeenCalled();
       resolve();
       await closing;
