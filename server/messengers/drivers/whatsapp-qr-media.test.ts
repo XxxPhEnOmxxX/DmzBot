@@ -189,8 +189,8 @@ describe("a file that goes", () => {
   }, 60_000);
 
   it("leaves nothing on the disk of this machine, sent, refused or cut short", async () => {
-    const had = folders(), f = await talking(), [mine] = folders().filter((name) => !had.includes(name));
-    const left = () => readdirSync(`${tmpdir()}/${mine}`);
+    const had = folders(), f = await talking(), mine = () => folders().filter((name) => !had.includes(name)), left = () => readdirSync(`${tmpdir()}/${mine()[0]}`);
+    expect(mine()).toEqual([]);
     expect(await f.send(answer(file("image", randomBytes(5000), "image/png")))).toMatchObject({ is: "sent" });
     f.files.refuseUploads(true);
     expect(await f.send(answer(file("document", randomBytes(5000), "text/csv")))).toMatchObject({ is: "later" });
@@ -201,6 +201,6 @@ describe("a file that goes", () => {
     await vi.waitFor(() => { expect(left()).toHaveLength(1); }, WAIT);
     await f.supervisor.stop();
     expect(await stopped).toMatchObject({ is: "unknown" });
-    expect(folders()).not.toContain(mine);
+    expect(mine()).toEqual([]);
   }, 60_000);
 });

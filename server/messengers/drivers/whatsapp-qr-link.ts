@@ -2,7 +2,8 @@
 // here for each part of the session, and goes on only once it is told a step is on disk.
 // Security invariant: what WhatsApp sends is read in the thread alone, and an error or a line of its log comes out as a
 // level and a code, never as text: the library has put keys in both.
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Worker } from "node:worker_threads";
@@ -91,7 +92,8 @@ function threadFile(): URL {
 
 export function openLink({ session, journal, sending, said, phone, thread }: LinkOptions) {
   // A file waits here, under its cipher, while it goes out; whatever ends the thread, nothing of it stays.
-  const folder = mkdtempSync(join(tmpdir(), "dmzbot-whatsapp-"));
+  const folder = join(tmpdir(), `dmzbot-whatsapp-${randomUUID()}`);
+  let made = false;
   const worker = new Worker(thread?.file ?? threadFile(), {
     // Security: the variables of the server hold secrets, and its flags may load code; the thread gets neither.
     workerData: thread?.data, execArgv: [], env: { TMPDIR: folder },
@@ -143,7 +145,14 @@ export function openLink({ session, journal, sending, said, phone, thread }: Lin
   return {
     /** Resolves once the thread is no more. */
     ended,
-    order(one: LineOrder): void { if (!over) worker.postMessage(one); },
+    order(one: LineOrder): void {
+      if (over) return;
+      if (one.do === "send" && one.file && !made) {
+        mkdirSync(folder, { mode: 0o700 });
+        made = true;
+      }
+      worker.postMessage(one);
+    },
     async close(): Promise<void> {
       closing = true;
       if (!over) worker.postMessage({ do: "close" } satisfies LineOrder);
