@@ -22,7 +22,7 @@ const base: StudioView = {
   places: [{ node: "unit:pay", parent: "company", side: "left", order: 0 }, { node: "unit:tax", parent: "company", side: "right", order: 1 }, { node: "unit:lab", parent: "company", side: "right", order: 2 },
     { node: "bot:a", parent: "unit:pay", order: 0 }, { node: "bot:b", parent: "unit:pay", order: 1 }, { node: "person:rui", parent: "unit:pay", order: 2 }, { node: "bot:t", parent: "unit:tax", order: 0 }],
 };
-const PAY = "company/unit:pay", TAX = "company/unit:tax", LAB = "company/unit:lab", A = `${PAY}/bot:a`, B = `${PAY}/bot:b`, T = `${TAX}/bot:t`;
+const PAY = "company/unit:pay", TAX = "company/unit:tax", LAB = "company/unit:lab";
 const PREVIEW = { mark: "m1", confirm: true, lines: ["Puts Ana in Fiscal."], shown: [], gains: [], losses: [], hidden: false, undoable: true };
 
 let choice = new Map<string, boolean>();
@@ -43,15 +43,6 @@ const middle = (key: string, down = 0) => {
 };
 const settle = async () => { for (let turn = 0; turn < 10; turn++) await new Promise((resolve) => setTimeout(resolve, 0)); flushSync(() => {}); };
 const send = (type: string, on: EventTarget, at: { clientX: number; clientY: number }, more: PointerEventInit = {}) => flushSync(() => { on.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", button: 0, buttons: type === "pointerup" ? 0 : 1, ...at, ...more })); });
-const face = (key: string) => one(key).querySelector<HTMLElement>("button:not([data-studio-more])") ?? one(key);
-function drag(key: string, to: { clientX: number; clientY: number }, more: PointerEventInit = {}) {
-  const from = middle(key);
-  send("pointerdown", face(key), from, more);
-  send("pointermove", face(key), { clientX: from.clientX + 8, clientY: from.clientY }, more);
-  send("pointermove", face(key), to, more);
-}
-const release = async (key: string, at: { clientX: number; clientY: number }) => { send("pointerup", face(key), at); flushSync(() => face(key).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }))); await settle(); };
-const ghost = () => container.querySelector<HTMLElement>("[data-studio-ghost]");
 const faded = () => [...container.querySelectorAll<HTMLElement>("[data-studio-node][data-dim]")].map(({ dataset }) => dataset.key);
 const menuItems = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
 
