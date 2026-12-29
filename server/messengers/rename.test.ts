@@ -43,7 +43,7 @@ function fixture() {
   const who = () => createWho({ store, spaceOf: () => "one", personOf: () => null });
   const from = (id: string, at = Date.now()) => who().conversationOf("c", { is: "message", id: `m${++ids}`, at, conversation: { id, kind: "direct" }, from: { id, name: id.toUpperCase() }, text: "hi", forwarded: false });
   const link: MessengerLink = testLink({ id: "orders", to: { bot: "orders" }, permissions: ["reply-direct", "start-user"], default: true });
-  const sent: Outgoing[] = [], outcomes: Outcome[] = [], now = { up: true };
+  const sent: Outgoing[] = [], outcomes: Outcome[] = [], now = { up: true }, woken: string[] = [];
   const connection = { send: async (message: Outgoing) => { sent.push(message); return { is: "sent", id: `s${++ids}` }; } } as unknown as MessengerConnection;
   const messengers = { channel: () => ({ id: "c", on: true } as MessengerChannel), linkFor: () => link };
   const can = PROFILES.replies as MessengerAbilities;
@@ -52,7 +52,7 @@ function fixture() {
     const gate = createGate({ startWaits: () => null, uses: () => true, store, blocks, messengers, service, personOf, accountBefore: () => false });
     const outbox = createOutbox({ store, gate, service, connectionOf: () => now.up ? connection : null, signatureOf: () => null, webOf: () => null, language: () => "en", log: (line) => { logged.push(line); }, fileOf: () => null });
     outbox.onOutcome((one) => { outcomes.push(one); });
-    const rename = createRename({ store, spaceOf: () => "one", people, outbox, log: (line) => { logged.push(line); } });
+    const rename = createRename({ store, spaceOf: () => "one", people, outbox, wake: (conversation) => { woken.push(conversation); }, log: (line) => { logged.push(line); } });
     return { blocks, outbox, rename };
   };
   let made = make();
@@ -60,13 +60,13 @@ function fixture() {
   store.db.prepare("UPDATE conversations SET owner = 'orders' WHERE id = ?").run(lia);
   ends.push(() => { made.rename.close(); void made.outbox.close(); store.close(); rmSync(dir, { recursive: true, force: true }); });
   return {
-    lia, from, ref, linked, open, asked, sent, outcomes, logged, now, fail,
+    lia, from, ref, linked, open, asked, sent, outcomes, logged, now, fail, woken,
     get store() { return store; }, get blocks() { return made.blocks; }, get outbox() { return made.outbox; }, get rename() { return made.rename; },
     change: (to = "lia2", was = "lia") => made.rename.renamed("c", was, { id: to, phone: "+5511987654321" }),
     send: (text: string, more: Partial<OutItem> = {}) => made.outbox.enqueue({ conversation: lia, purpose: "reply", bot: "orders", person: "lia", text, ...more }),
     /** The person said yes: the link moves, as identity.db does it. */
-    yes(to = "lia2") { const one = open.get(to)!; open.delete(to); delete linked[one.from]; linked[to] = one.person; made.rename.answered("c", ref(to), true); },
-    no(to = "lia2") { const one = open.get(to)!; open.delete(to); delete linked[one.from]; made.rename.answered("c", ref(to), false); },
+    yes(to = "lia2") { const one = open.get(to)!; open.delete(to); delete linked[one.from]; linked[to] = one.person; made.rename.answered("c", ref(to)); },
+    no(to = "lia2") { const one = open.get(to)!; open.delete(to); delete linked[one.from]; made.rename.answered("c", ref(to)); },
     texts: () => sent.map(({ text }) => text), to: () => sent.map(({ conversation }) => conversation), whys: () => outcomes.map((one) => one.why ?? one.state),
     settle: (ms = 0) => vi.advanceTimersByTimeAsync(ms),
     restart() { made.rename.close(); void made.outbox.close(); store.close(); store = openMessengers(dir); made = make(); made.rename.resume(); made.outbox.resume(); },
@@ -113,6 +113,21 @@ describe("a contact the service says has another id now", () => {
     box.store.db.prepare("UPDATE conversations SET owner = 'billing' WHERE id = ?").run(other);
     box.change();
     expect(box.all("conversations").map(({ owner }) => owner)).toEqual(["billing"]);
+  });
+
+  it("takes what was queued and what waited to be read to the conversation it is joined to", async () => {
+    const box = fixture(), other = box.from("lia2");
+    delete box.linked.lia;
+    box.store.db.prepare("INSERT INTO inbox (conversation, ref, at, received_at, sealed) VALUES (?, ?, 1, 1, ?)").run(box.lia, box.ref("m"), new Uint8Array(1));
+    box.now.up = false;
+    box.send("one", { person: undefined });
+    await box.settle();
+    box.now.up = true;
+    expect(box.change()).toBe("joined");
+    await box.settle();
+    expect([box.texts(), box.to()]).toEqual([["one"], ["lia2"]]);
+    expect(box.all("inbox").map((one) => one.conversation)).toEqual([other]);
+    expect(box.woken).toContain(other);
   });
 
   it("changes nothing when said again, or of an id nobody here has", () => {

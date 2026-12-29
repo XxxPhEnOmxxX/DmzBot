@@ -80,6 +80,8 @@ export interface IntakeDeps {
   /** Whether a bot was let into a group, and what it reads there; without it none was. The rest is what becomes of what is
    * kept of it, which waits while nobody takes it. */
   groups?: GroupHooks | Pick<GroupHooks, "standing">;
+  /** The service says an identity is now another (rename.ts). When it throws, the service says it again. */
+  renamed?(channel: string, from: string, to: Sender): void;
   /** What this bot finished was told to nobody, since they asked for no more or an admin blocked them. */
   untold?(bot: string, channel: string): void;
   /** These messages will not be delivered: what was fetched for them can go. Said before they are forgotten. */
@@ -455,6 +457,7 @@ export function createIntake(deps: IntakeDeps) {
     /** Resolves once it is stored, and rejects when it was not. */
     async receive(channel: string, message: Incoming, { missed = false }: { missed?: boolean } = {}): Promise<void> {
       if (message.conversation.kind === "group") return message.is === "left" || message.is === "moved" || message.is === "group" ? heardOf(channel, message) : receiveInGroup(channel, message, missed);
+      if (message.is === "renamed") return deps.renamed?.(channel, message.from.id, message.to);
       if (!isWritten(message) || (message.is === "message" && message.ownNumber)) return;
       const conversation = transaction(() => {
         const id = who.conversationOf(channel, message);

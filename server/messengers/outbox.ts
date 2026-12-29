@@ -324,7 +324,7 @@ export function createOutbox(deps: OutboxDeps) {
       return true;
     },
 
-    /** Everything that waits there for this person stays where it is until `release`, `drop` or `until`. */
+    /** Everything that waits there for this person stays where it is until `release` or `until`. */
     holdFor(conversation: string, person: string, why: HeldWhy, until: number): void {
       for (const { id } of db.prepare("SELECT id FROM outbox WHERE conversation = ? AND person = ? AND state IN ('waiting', 'sending') AND id NOT IN (SELECT out FROM held)").all(conversation, person)) kept.hold(String(id), why, until);
       // Not now: the caller may be in a transaction.
@@ -333,11 +333,6 @@ export function createOutbox(deps: OutboxDeps) {
 
     release(conversation: string, why: HeldWhy): void {
       for (const id of kept.of(conversation, why)) kept.forget(id);
-      wake(conversation);
-    },
-
-    drop(conversation: string, why: HeldWhy, reason: Undelivered): void {
-      for (const id of kept.of(conversation, why)) fail(id, reason);
       wake(conversation);
     },
 

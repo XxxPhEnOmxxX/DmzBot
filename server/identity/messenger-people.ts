@@ -47,7 +47,7 @@ export interface MessengerPeopleDeps extends Seal {
    * `since`: when it was linked. */
   accounts: { waits(channelId: string, ref: string, since: number): boolean; confirm(channelId: string, ref: string): void };
   /** The person said whether an identity that changed is theirs: what waited for them goes on, or never does. */
-  renamed?(channelId: string, toRef: string, yes: boolean): void;
+  renamed?(channelId: string, toRef: string): void;
   /** Which of these are of someone who is a contact of the channel. */
   contactsAmong(channelId: string, refs: readonly string[]): ReadonlySet<string>;
 }
@@ -382,7 +382,7 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
         return { ...made, change: change ? { channel: channel.id, toRef } : null };
       });
       done.tell();
-      if (done.change) deps.renamed?.(done.change.channel, done.change.toRef, true);
+      if (done.change) deps.renamed?.(done.change.channel, done.change.toRef);
       return { is: "linked", id: done.id };
     },
 
@@ -399,7 +399,7 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
         endChange(String(row.sender_space), String(row.sender_ref), personId);
         return { channel: String(row.channel), toRef: String(row.sender_ref) };
       });
-      if (ended) deps.renamed?.(ended.channel, ended.toRef, false);
+      if (ended) deps.renamed?.(ended.channel, ended.toRef);
     },
 
     /** Goes only by e-mail: whoever has the link may ask to be the person, so not even who invites gets to see it. */

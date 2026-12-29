@@ -733,6 +733,22 @@ describe("an account the service says is now another", () => {
     expect(told).toHaveLength(1);
   });
 
+  it("asks nothing when the new id is already somebody else's", async () => {
+    const { people, db, at, bo, lia, refOf, linked } = await open();
+    await linked(at, bo, EVE);
+    expect(people.renamed(at, LIA.id, EVE)).toBeNull();
+    expect(rows(db)).toBe(0);
+    expect([people.speaks(at, "one", refOf(LIA)), people.speaks(at, "one", refOf(EVE))]).toEqual([lia, bo]);
+  });
+
+  it("is not asked about once its day is over", async () => {
+    const { people, at, told, clock } = await open();
+    people.renamed(at, LIA.id, NEW);
+    clock.advance(24 * HOUR);
+    expect(people.askRename(at, NEW.id)).toBe(false);
+    expect(told).toEqual([]);
+  });
+
   it("is nothing for who is linked to nobody, and the admin's unlink closes what is open", async () => {
     const { people, db, at, lia, admin, refOf } = await open();
     expect(people.renamed(at, "tg-nobody", NEW)).toBeNull();

@@ -21,12 +21,14 @@ export interface RenameDeps {
     openRenames(): { channel: string; fromRef: string; to: Sender; person: string }[];
     expireRenames(): { channel: string; toRef: string }[];
   };
-  outbox: Pick<Outbox, "holdFor" | "release" | "drop">;
+  outbox: Pick<Outbox, "holdFor" | "release" | "changed">;
+  /** Something waits to be read in this conversation. */
+  wake(conversation: string): void;
   log?(line: string): void;
 }
 export type Renamed = "moved" | "joined" | "same";
 
-export function createRename({ store, spaceOf, people, outbox, log = (line: string) => console.warn(line) }: RenameDeps) {
+export function createRename({ store, spaceOf, people, outbox, wake, log = (line: string) => console.warn(line) }: RenameDeps) {
   const { db, transaction, seal, refOf } = store;
 
   /** What is known by `fromRef` is known by the new id from here on. */
@@ -76,21 +78,24 @@ export function createRename({ store, spaceOf, people, outbox, log = (line: stri
       if (conversation !== undefined) outbox.holdFor(conversation, person!, "confirm", Date.now() + ANSWER_MS);
       return moved;
     });
+    // What was of two conversations may be of one now: it goes on from where it is.
+    const conversation = conversationOf(channel, refOf(spaceOf(channel), to.id));
+    if (conversation !== undefined) wake(conversation);
+    outbox.changed(channel);
     if (person !== null) people.askRename(channel, to.id);
     return done;
   }
 
-  /** Their person said whether the new id is theirs, or the day went by. */
-  function answered(channel: string, toRef: string, yes: boolean): void {
+  /** Their person said whether the new id is theirs, or the day went by. What was held is asked again whether it may
+   * leave: after a no, or a day, nothing for that person does. */
+  function answered(channel: string, toRef: string): void {
     const conversation = conversationOf(channel, toRef);
-    if (conversation === undefined) return;
-    if (yes) outbox.release(conversation, "confirm");
-    else outbox.drop(conversation, "confirm", "not-linked");
+    if (conversation !== undefined) outbox.release(conversation, "confirm");
   }
 
   function sweep(): void {
     try {
-      for (const { channel, toRef } of people.expireRenames()) answered(channel, toRef, false);
+      for (const { channel, toRef } of people.expireRenames()) answered(channel, toRef);
     } catch (error) { log(`messengers: the changes of id nobody answered were not closed (${error instanceof Error ? error.name : "unknown"})`); }
   }
   let sweeping: NodeJS.Timeout | undefined;
