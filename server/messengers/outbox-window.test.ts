@@ -30,7 +30,7 @@ function fixture({ can = PROFILES.templates as MessengerAbilities, permissions =
   const wrote = (id: string, at = Date.now()) => createWho({ store, spaceOf: () => "one", personOf: () => null }).conversationOf("c", { is: "message", id: `in${++ids}`, at, conversation: { id: `v-${id}`, kind: "direct" }, from: { id }, text: "hi", forwarded: false });
   const lia = wrote("lia");
   store.db.prepare("UPDATE conversations SET owner = 'orders' WHERE id = ?").run(lia);
-  const now = { reminder: REMINDER as typeof REMINDER | null };
+  const now = { reminder: REMINDER as typeof REMINDER | null, uses: true };
   const link: MessengerLink = testLink({ id: "orders", to: { bot: "orders" }, permissions, default: true, strangers: true });
   const sent: Outgoing[] = [], answers: Sent[] = [], outcomes: Outcome[] = [];
   const connection = { send: async (message: Outgoing) => { sent.push(message); return answers.shift() ?? { is: "sent", id: `s${++ids}` }; } } as unknown as MessengerConnection;
@@ -38,7 +38,7 @@ function fixture({ can = PROFILES.templates as MessengerAbilities, permissions =
   let blocks = createBlocks(store, () => "org/one");
   const make = () => {
     blocks = createBlocks(store, () => "org/one");
-    const service = () => ({ space: "one", can }), gate = createGate({ startWaits: () => null, uses: () => true, store, blocks, messengers, service, personOf: (_c, _s, ref) => (ref === store.refOf("one", "lia") ? "lia" : null), accountBefore: () => false });
+    const service = () => ({ space: "one", can }), gate = createGate({ startWaits: () => null, uses: () => now.uses, store, blocks, messengers, service, personOf: (_c, _s, ref) => (ref === store.refOf("one", "lia") ? "lia" : null), accountBefore: () => false });
     const outbox = createOutbox({ store, gate, service, connectionOf: () => connection, signatureOf: () => "Orders", webOf: () => null, language: () => "en", log: () => {}, fileOf: () => null, reminderOf: async () => now.reminder });
     outbox.onOutcome((one) => { outcomes.push(one); });
     return outbox;
@@ -159,6 +159,16 @@ describe("an answer past the time the service takes free words", () => {
     box.send("one");
     await box.settle(HOUR);
     expect(box.sent).toHaveLength(1);
+    expect(box.whys()).toEqual(["window"]);
+  });
+
+  it("is not told to who may use the bot no more", async () => {
+    const box = fixture();
+    box.now.uses = false;
+    await box.settle(DAY);
+    box.send("one");
+    await box.settle();
+    expect([box.whys(), box.sent.length]).toEqual([["window"], 0]);
   });
 
   it("sends nothing of what waited to who asked for no more meanwhile", async () => {
