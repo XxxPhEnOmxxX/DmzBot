@@ -21,6 +21,7 @@ let who: Record<Profile, string>, invited: string;
 const bots: Record<string, string> = {};
 let south: string, desk: string, line: string;
 const INVITED = "waiting@example.test", TEAM = "Setor-Pretendido";
+const OPEN_INVITE = "open-invitation-row";
 
 const ok = async (cookie: string, method: string, path: string, body?: unknown) => {
   const answer = await server.answer(method, path, cookie, {}, body);
@@ -103,11 +104,15 @@ beforeAll(async () => {
   }
 
   // Someone invited, with a group asked for, which no screen says.
-  const wanted = await unit(TEAM);
+  const wanted = await unit(TEAM), asked = await idOf(who.botOwner);
   server.database((db) => {
     const inviter = db.prepare("SELECT id FROM people WHERE profile_id = 'owner'").get()!.id as string, id = "invited-person";
     db.prepare("INSERT INTO people (id, email, name, role, profile_id, state, created_at, updated_at) VALUES (?, ?, 'Waiting-Name', 'member', 'member', 'invited', 1, 1)").run(id, INVITED);
     db.prepare(`INSERT INTO person_arrivals (person_id, unit_id, role, unit_state, "by", created_at) VALUES (?, ?, 'member', 'waits', ?, 1)`).run(id, wanted, inviter);
+    // Someone here with an invitation to a messenger nobody opened, and a request of their arrival that could not be done.
+    db.prepare("INSERT INTO messenger_codes (id, kind, person_id, channel, code_ref, created_by, created_at, expires_at) VALUES (?, 'invite', ?, ?, 'no-code', ?, 1, ?)").run(OPEN_INVITE, asked, line, inviter, Date.now() + 86_400_000);
+    db.prepare(`INSERT INTO person_arrivals (person_id, unit_id, role, unit_state, "by", created_at) VALUES (?, ?, 'member', 'denied', ?, 1)`).run(asked, wanted, inviter);
+    db.prepare("INSERT INTO person_arrival_channels (person_id, channel, state) VALUES (?, ?, 'mail')").run(asked, line);
     invited = id;
   });
 }, 180_000);
@@ -226,7 +231,12 @@ describe("the Studio's reading beside today's screens", () => {
       .toEqual(named.filter((id) => id !== me && nodes.has(id)).map((id) => [id, "linked"]).sort());
     const web = items.filter((item) => item.id.endsWith("/web")).map(({ holder }) => holder);
     expect(web.sort()).toEqual(["owner", "administrator", "peopleOnly"].includes(profile) ? view.nodes.filter(({ kind }) => kind === "person").map(({ id }) => id).sort() : [me]);
-    expect(JSON.stringify(view)).not.toContain("SECRET-ACCOUNT");
+    // An invitation nobody opened, and what an arrival asked for, are told by no reading (U2): the one asked knows only
+    // that a channel of theirs was asked for, as their own page says.
+    expect(JSON.stringify(view)).not.toMatch(new RegExp(`SECRET-ACCOUNT|${OPEN_INVITE}`));
+    const about = `person:${personKeyOf(await idOf(who.botOwner))}`;
+    expect(items.filter((item) => item.holder === about && !item.id.endsWith("/web")).map(({ state }) => state)).toEqual(profile === "botOwner" ? ["asked"] : []);
+    expect(view.places.filter((place) => place.node === about && place.parent.startsWith("unit:"))).toEqual([]);
   }, 60_000);
 
   it.each(PROFILES)("names to %s no bot their list of bots leaves out", async (profile) => {
