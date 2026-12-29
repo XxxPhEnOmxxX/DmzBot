@@ -35,6 +35,7 @@ Por leitura, contra a `main` em 52b30ca6fc. O desenho aprovado não muda.
 | U1, N3 no canal de evento | nada trava; o bot segue como hoje. Se vier “só pela web”, entra um passo novo, com ADR que emenda o item 10 da 0020, e o plano volta ao Chefe | tudo |
 | U2, quem dispara por palavra | é o que o plano já faz: só pessoa vinculada, sem opção | tudo. Se vier “sim”, a G4 da 96 é emendada e entra um passo próprio depois do P6, com a escolha por gatilho; o plano volta ao Chefe |
 | U3, prazo e apagar | P10 não entra, e o servidor recusa ligar `word` e `newcomer` | `down` e a entrega C inteiros; os outros passos, sem poder ligar |
+| U5, anotações depois do prazo | as anotações ficam; nenhuma remoção é escrita | o P10 inteiro, menos essa remoção |
 | U4, prova real | P20 não faz a prova, e a mudança não fecha | tudo o mais |
 
 ## Restrições globais
@@ -220,11 +221,20 @@ P2 e P3 conferem de novo e pedem o número ao Chefe antes de começar.
 ### P10 — Prazo e apagar grupo (U3)
 
 - **Espera:** P9 e P10 da 96, e a linha própria do repasse, da 81, na `main`.
-- **Arquivos:** `server/host/messenger-group-expiry.ts` e `server/messengers/{contacts,group-operations}.ts` (`forget_group`), da 96; novo `server/host/messenger-trigger-lines.ts` e teste; `server/messengers/trigger-events.ts`. Aqui o cadastro deixa de recusar ligar `word` e `newcomer`.
-- **Produz:** `linesOfGroup(conversation): { line: string; bot: string }[]`, com as linhas dos gatilhos daquele grupo e **todas as de repasse que descendem delas**, em qualquer profundidade. `expireGroups` e `forget_group` passam a percorrê-la.
+- **Arquivos:** `server/host/messenger-group-expiry.ts` e `server/messengers/{contacts,group-operations}.ts` (`forget_group`), da 96; novo `server/host/messenger-trigger-lines.ts` e teste; `server/messengers/trigger-events.ts`. Aqui o cadastro deixa de recusar ligar `word` e `newcomer`, **menos com `features.singleLine` desligada**: aí a recusa fica, com motivo próprio.
+- **Produz:** `linesOfGroup(conversation): { bot: string; thread: string; line: string | null; work: string | null }[]`, uma entrada por **conversa**, com as das linhas dos gatilhos daquele grupo e **todas as de repasse que descendem delas**, em qualquer profundidade. `expireGroups` e `forget_group` passam a percorrê-la.
 - **Consome da 81:** a linha do repasse guarda a linha de origem. Se o contrato dela não trouxer isso, parar e voltar ao Chefe: sem origem não há como cumprir o prazo.
+- **Emendas de 2026-12-29**, da conferência da 81 (`server/work-lines/{handed-on,lines}.ts`):
+  - com `line` nula (sala, ou repasse a outra conversa do mesmo bot), só o que é daquele `work` sai, nunca a conversa inteira;
+  - percorrem-se conversas, não linhas inteiras: a linha de um item pode ter trabalho de outras origens;
+  - o prazo é por texto e precisa da data: `sessionOf(thread)` dá `openedAt` e `endedAt`; a de sala (`handed_into.at`) não é exposta, e a 81 a acrescenta a pedido;
+  - a relação entre o grupo e os ids das linhas de origem é guardada fora do gatilho, porque `sessionsFrom` responde pelo id depois de a linha sumir;
+  - o texto também está no `runtime.db`, cuja limpeza conta 30 dias do **fim** da árvore de trabalho, e nas demandas, do fechamento: trabalho longo passa do prazo, e o passo cuida dele;
+  - a conversa é encerrada antes de apagada: linha encerrada não reabre;
+  - as anotações ficam até a U5.
+- **Teste vermelho, chave:** ligar `word` ou `newcomer` com `features.singleLine` desligada é recusado com o motivo; `down` liga; desligar a chave depois faz os dois pararem de disparar, com o motivo no estado.
 - **Teste vermelho, prazo:** aos 30 dias o texto plantado sai de `messages.db`, WAL, busca, sessão do motor e registro de execuções, e aos 29 ainda está. O mesmo na conversa do bot que recebeu o repasse e na do repasse do repasse, com bots e motores diferentes, e com o texto de demanda e a nota de retorno. Repasse que nasceu de conversa de pessoa não é tocado; repasse sem origem legível conta como do gatilho.
-- **Teste vermelho, apagar:** leva conversas, anotações, espera, marcas e repasses; trabalho rodando, também no outro bot, é parado antes; falha no meio não apaga pela metade e pode ser repetida; gatilho apagado antes do grupo não deixa linha órfã; a linha de um gatilho de queda não é tocada; o gatilho continua cadastrado, “esperando”; a confirmação diz que o gravado em sistema ligado fica.
+- **Teste vermelho, apagar:** leva conversas, espera, marcas e repasses; trabalho rodando, também no outro bot, é parado antes; falha no meio não apaga pela metade e pode ser repetida; gatilho apagado antes do grupo não deixa linha órfã; a linha de um gatilho de queda não é tocada; o gatilho continua cadastrado, “esperando”; a confirmação diz que o gravado em sistema ligado e as anotações ficam.
 - **Commit:** `feat(integracoes-e-servicos): o prazo e o apagar do grupo alcançam os gatilhos (2026-12-27-99)`.
 
 ### P11 — Operações e leitura do gatilho
