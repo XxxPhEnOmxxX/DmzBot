@@ -101,7 +101,7 @@ describe("connecting", () => {
 
 describe("a limit and a connection", () => {
   it("stays: connecting says which one still closes it", async () => {
-    Object.assign(bot, { toolsOff: ["images"], browser: false, toolScope: { deny: ["mcp:agents:show_html", ...["publish_page", "unpublish_page", "page_links", "publish_app", "check_app_hosting", "share"].map((name) => `mcp:agents:${name}`)] } });
+    Object.assign(bot, { toolsOff: ["images"], browser: false, toolScope: { allow: ["native:Bash"] } });
     const { lines } = await make().preview(viewer("owner"), connect("images", "browser", "pages"));
     expect(lines.join("\n")).toMatch(/Images and video.*switched off[\s\S]*browser.*switched off[\s\S]*Pages and apps.*selection/i);
     await yes(make(), viewer("owner"), connect("images", "browser"));

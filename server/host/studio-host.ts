@@ -18,8 +18,10 @@ import { createStudioRoutes } from "../routes/studio.ts";
 import type { Store } from "../store.ts";
 import { createStudioOperations, StudioRefusal } from "../studio/apply.ts";
 import type { BotRecord } from "../store.ts";
+import { respondsForBot } from "../bot-responsibility.ts";
 import { heldToFloor } from "./bot-floor.ts";
 import type { ChannelsDeps } from "../studio/channels.ts";
+import { connectionFamily } from "../studio/connection-operations.ts";
 import { choiceFamily, skillStamp } from "../studio/choice-operations.ts";
 import { skillKind } from "../studio/items.ts";
 import { arrangeFamily } from "../studio/arrange-operations.ts";
@@ -139,6 +141,17 @@ export function createStudioHost({ store, identity, visible, resources, computer
         ...messengers, transaction: host.transaction, personId, language, changed,
         names: { bot: (id) => store.bot(id)?.name ?? null, unit: (id) => identity.org.read().units.get(id)?.name ?? null },
       })] : []),
+      connectionFamily({
+        bots: () => store.bots, language, profileOff: store.profileOff ?? (() => []), responds: respondsForBot,
+        save({ auth }, { id }, next, back) {
+          const before = structuredClone(store.bot(id)) as unknown as Record<string, unknown>, patch = withFloor(auth, id, next, back), saved = store.patchBot(id, patch);
+          if (saved && !saved.defaultBot?.person) for (const row of botChangeRows(saved, before, saved as unknown as Record<string, unknown>, Object.keys(patch))) record(auth, row);
+          studioChanged();
+        },
+        denied({ auth }, bot, items) {
+          if (!bot.defaultBot?.person) record(auth, { category: "bot", action: "bot.connect-denied", target: { kind: "bot", id: bot.id, name: bot.name }, changed: [...items] });
+        },
+      }),
       choiceFamily({
         bots: () => store.bots, language,
         apps: {
