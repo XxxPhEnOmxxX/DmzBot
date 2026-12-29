@@ -1,0 +1,377 @@
+import { randomBytes } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { undeclared } from "../abilities.ts";
+import type { ConnectionState, DriverContext, MessengerConnection } from "../driver.ts";
+import { driverOf } from "../registry.ts";
+import { memorySession } from "../testing/contract.ts";
+import { callOf, createFakeWhatsAppOfficial, signed, type FakeWhatsAppOfficial } from "../testing/fake-whatsapp-official.ts";
+import { createWhatsAppOfficial } from "./whatsapp-official.ts";
+
+const TOKEN = `EAA${randomBytes(20).toString("hex")}`, KEY = randomBytes(16).toString("hex"), PIN = "212834", VERIFY = randomBytes(16).toString("hex");
+const NUMBER = "106540352242922", ACCOUNT = "102290129340398";
+const HERE = "https://here.invalid/hooks/mg_", ADDRESS = `${HERE}ch_1`;
+const HOUR = 60 * 60_000;
+
+let fake: FakeWhatsAppOfficial, driver: ReturnType<typeof createWhatsAppOfficial>, said: string[];
+const open: MessengerConnection[] = [];
+beforeEach(() => {
+  fake = createFakeWhatsAppOfficial({ token: TOKEN, appSecret: KEY });
+  fake.account(ACCOUNT);
+  fake.number(NUMBER, { account: ACCOUNT });
+  driver = createWhatsAppOfficial({ fetch: fake.fetch });
+  // The door of this server, as far as the service sees it.
+  fake.serve(async (url, call) => {
+    const proof = url.startsWith(HERE) ? driver.calls!.proves(call, { secret: () => Buffer.from(KEY), token: VERIFY }) : null;
+    return proof?.is === "echo" ? { status: 200, text: proof.text } : { status: 401, text: "" };
+  });
+  said = [];
+  for (const level of ["log", "info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation((...args) => { said.push(args.map(String).join(" ")); });
+});
+afterEach(async () => {
+  await Promise.all(open.splice(0).map((one) => one.close()));
+  vi.useRealTimers();
+  fake.check();
+  for (const secret of [TOKEN, KEY, PIN, VERIFY]) expect(said.join("\n")).not.toContain(secret);
+  vi.restoreAllMocks();
+});
+
+/** A channel with its own storage, which outlives each connection. */
+function channel(id = "ch_1", { number = NUMBER, account = ACCOUNT, typed = { token: TOKEN, appSecret: KEY } }: { number?: string; account?: string; typed?: Record<string, string> } = {}) {
+  const secrets = new Map(Object.entries(typed).map(([name, value]) => [name, Buffer.from(value)]));
+  const kept = { address: null as string | null, states: [] as ConnectionState[], accounts: [] as string[] };
+  let mine = true;
+  const ref = () => ({ id, kind: "whatsapp-official", settings: { phoneNumberId: number, accountId: account }, ...(kept.address === null ? {} : { address: kept.address }) });
+  const read = (name: string) => secrets.get(name) ?? null;
+  const callAt = (url: string): NonNullable<DriverContext["call"]> => ({ url, token: VERIFY, ours: (at) => (at.startsWith(HERE) ? (at === `${HERE}${id}` ? "this" : "other") : at === `https://old.invalid/${id}` ? "this" : null) });
+  const leaving = () => ({ channel: ref(), secrets: { read, write: () => {}, clear: () => {} }, call: callAt(`${HERE}${id}`), signal: new AbortController().signal });
+  const connect = async (stop = new AbortController(), url = `${HERE}${id}`) => {
+    const context: DriverContext = {
+      channel: ref(), signal: stop.signal, address: (value) => { kept.address = value; }, state: (next) => { kept.states.push(next); }, pairing: () => {}, mayResend: () => true,
+      account(one) { if (!mine) throw new Error("another account"); kept.accounts.push(one); return { read: () => null, write: () => {} }; },
+      secrets: { read, write: (name, value) => { secrets.set(name, Buffer.from(value)); }, clear: () => secrets.clear() },
+      session: memorySession(), cursor: { read: () => null, write: () => {} }, receive: async () => {},
+      call: callAt(url),
+    };
+    const connection = await driver.open(context);
+    open.push(connection);
+    return connection;
+  };
+  return { kept, ref, connect, leaving, secrets, ofAnother() { mine = false; } };
+}
+const asked = () => fake.calls.map(({ method, path }) => `${method} ${path}`);
+
+describe("what it is", () => {
+  it("is not offered to anyone before it is proved with the real service (P15 of 2026-12-27-98)", () => {
+    expect(driverOf("whatsapp-official")).toBeNull();
+  });
+
+  it("declares what the service gives", () => {
+    expect(undeclared(driver.can)).toBeNull();
+    expect(driver).toMatchObject({
+      kind: "whatsapp-official",
+      setup: [{ name: "phoneNumberId", secret: false }, { name: "accountId", secret: false }, { name: "token", secret: true }, { name: "appSecret", secret: true }, { name: "pin", secret: true, optional: true }],
+    });
+    expect(driver.can).toEqual({
+      starts: "template", replyWindowMs: 24 * HOUR, groups: "none", groupReads: "all", choices: 10, choiceChars: 72, text: { max: 4096, style: "messenger" },
+      media: { in: { image: 100e6, document: 100e6, audio: 100e6, voice: 100e6 }, out: { image: 5e6, document: 100e6, audio: 16e6, voice: 16e6 } },
+      signals: { read: true, typing: true }, extras: ["reactions"], needsPublicAddress: true, sameIdOnRetry: false, opensBy: "text-link", service: "whatsapp",
+    });
+  });
+
+  it("keeps the people of two accounts apart, and one person of two numbers of an account together", () => {
+    const other = channel("ch_2", { number: "9" }), elsewhere = channel("ch_3", { account: "8" });
+    expect(driver.identitySpace(channel().ref())).toBe(driver.identitySpace(other.ref()));
+    expect(driver.identitySpace(channel().ref())).not.toBe(driver.identitySpace(elsewhere.ref()));
+  });
+
+  it("has a link to its own number once it knows it", async () => {
+    const one = channel();
+    expect(driver.link(one.ref(), "abc")).toBeNull();
+    await one.connect();
+    expect(driver.link(one.ref(), "a b&c")).toBe("https://wa.me/551155550100?text=a+b%26c");
+    expect(driver.link({ ...one.ref(), address: "evil.test/x?" }, "abc")).toBeNull();
+  });
+});
+
+describe("a call of the service", () => {
+  const keys = (key = KEY) => ({ secret: (name: string) => Buffer.from(name === "appSecret" ? key : "not this one"), token: VERIFY });
+  const body = Buffer.from('{"object":"whatsapp_business_account","entry":[]}'), good = signed(KEY, body);
+
+  it("is known by the signature of its bytes", () => {
+    expect(driver.calls!.mayRead(callOf("POST", { signature: good }))).toBe(true);
+    expect(driver.calls!.proves(callOf("POST", { signature: good, body }), keys())).toEqual({ is: "proven" });
+    expect(driver.calls!.proves(callOf("POST", { signature: good, body: Buffer.from(`${body} `) }), keys())).toBeNull();
+    expect(driver.calls!.proves(callOf("POST", { signature: good, body }), keys("another"))).toBeNull();
+  });
+
+  it("is not read with a signature that is not one: in capitals, short, long, of another kind or not there", () => {
+    for (const signature of [good.toUpperCase(), `sha256=${good.slice(7).toUpperCase()}`, good.slice(0, -1), `${good}0`, good.replace("sha256", "sha1"), good.slice(7), "", undefined]) {
+      const call = callOf("POST", { ...(signature === undefined ? {} : { signature }), body });
+      expect(driver.calls!.mayRead(call), signature).toBe(false);
+      expect(driver.calls!.proves(call, keys()), signature).toBeNull();
+    }
+  });
+
+  it("checks the address with the right code, the right mode and something fit to be said back", () => {
+    const query = { "hub.mode": "subscribe", "hub.challenge": "1158201444", "hub.verify_token": VERIFY };
+    const ask = (more: Record<string, string>) => driver.calls!.proves(callOf("GET", { query: { ...query, ...more } }), keys());
+    expect(ask({})).toEqual({ is: "echo", text: "1158201444" });
+    expect(ask({ "hub.challenge": "a".repeat(128) })).toEqual({ is: "echo", text: "a".repeat(128) });
+    const wrongs: Record<string, string>[] = [{ "hub.verify_token": "x" }, { "hub.verify_token": "" }, { "hub.mode": "unsubscribe" }, { "hub.challenge": "<b>" }, { "hub.challenge": "" }, { "hub.challenge": "a".repeat(129) }, { "hub.challenge": "1\n" }];
+    for (const wrong of wrongs) expect(ask(wrong), JSON.stringify(wrong)).toBeNull();
+  });
+});
+
+describe("opening", () => {
+  it("has the calls of the number come here, tells the number and is on", async () => {
+    const one = channel();
+    await one.connect();
+    expect(fake.numberOf(NUMBER).address).toBe(ADDRESS);
+    expect(fake.accountOf(ACCOUNT).subscribed).toBe(true);
+    expect(one.kept).toEqual({ address: "551155550100", states: [{ is: "connecting" }, { is: "on" }], accounts: [NUMBER] });
+  });
+
+  it("changes nothing when it is opened again", async () => {
+    const one = channel();
+    await (await one.connect()).close();
+    const before = fake.changes().length;
+    await one.connect();
+    expect(fake.changes().slice(before).filter(({ path }) => path === NUMBER)).toEqual([]);
+    expect(one.kept.states.at(-1)).toEqual({ is: "on" });
+  });
+
+  it("finds its number in an account of many", async () => {
+    for (let at = 0; at < 60; at += 1) fake.number(`${at + 1}`, { account: ACCOUNT });
+    fake.number("77", { account: ACCOUNT });
+    await channel("ch_1", { number: "77" }).connect();
+    expect(fake.numberOf("77").address).toBe(ADDRESS);
+  });
+
+  it("refuses a credential the service does not take, and what could not be one, and changes nothing", async () => {
+    const wrong = [
+      channel("ch_1", { typed: { token: "EAAwrong", appSecret: KEY } }), channel("ch_1", { typed: { token: TOKEN } }), channel("ch_1", { typed: { token: "a\r\nb", appSecret: KEY } }),
+      channel("ch_1", { number: "4" }), channel("ch_1", { number: "4/../5" }), channel("ch_1", { account: "" }),
+    ];
+    for (const one of wrong) {
+      await expect(one.connect()).rejects.toThrow();
+      expect(one.kept.states.at(-1)).toEqual({ is: "refused", why: "credentials" });
+    }
+    expect(fake.changes()).toEqual([]);
+  });
+
+  it("refuses a number that is of another account", async () => {
+    fake.account("5");
+    fake.number("6", { account: "5" });
+    const one = channel("ch_1", { number: "6" });
+    await expect(one.connect()).rejects.toThrow();
+    expect(one.kept.states.at(-1)).toEqual({ is: "refused", why: "credentials" });
+    expect(fake.changes()).toEqual([]);
+  });
+
+  it("registers a number that is not, with the PIN, and that PIN is never used again", async () => {
+    fake.becomes(NUMBER, "DISCONNECTED");
+    const one = channel("ch_1", { typed: { token: TOKEN, appSecret: KEY, pin: PIN } });
+    const connection = await one.connect();
+    expect(fake.numberOf(NUMBER).status).toBe("CONNECTED");
+    expect(one.secrets.get("pin")?.toString() ?? "").toBe("");
+    await connection.close();
+    fake.becomes(NUMBER, "DISCONNECTED");
+    await expect(one.connect()).rejects.toThrow();
+    expect(one.kept.states.at(-1)).toEqual({ is: "refused", why: "signed-out" });
+    expect(asked().filter((what) => what.endsWith("/register"))).toHaveLength(1);
+  });
+
+  it("uses up a PIN even when it was wrong, or was not needed, and asks for another", async () => {
+    fake.becomes(NUMBER, "PENDING");
+    const one = channel("ch_1", { typed: { token: TOKEN, appSecret: KEY, pin: "000000" } });
+    for (const code of [133005, 131031]) {
+      one.secrets.set("pin", Buffer.from("000000"));
+      fake.refuses(`POST ${NUMBER}/register`, { code });
+      await expect(one.connect()).rejects.toThrow();
+      expect(one.kept.states.at(-1), `${code}`).toEqual({ is: "refused", why: "signed-out" });
+      expect(one.secrets.get("pin")).toHaveLength(0);
+    }
+    fake.becomes(NUMBER, "CONNECTED");
+    one.secrets.set("pin", Buffer.from(PIN));
+    await one.connect();
+    expect(one.secrets.get("pin")).toHaveLength(0);
+    expect(asked().filter((what) => what.endsWith("/register"))).toHaveLength(2);
+  });
+
+  it("without a PIN asks for the number to be registered, and tries nothing", async () => {
+    fake.becomes(NUMBER, "DISCONNECTED");
+    const one = channel();
+    await expect(one.connect()).rejects.toThrow();
+    expect(one.kept.states.at(-1)).toEqual({ is: "refused", why: "signed-out" });
+    expect(fake.changes()).toEqual([]);
+  });
+
+  it("goes in where nobody else is: no address, or one of ours in the app or in the account", async () => {
+    for (const [app, account] of [[null, null], [ADDRESS, null], [`${HERE}ch_9`, `${HERE}ch_9`]] as const) {
+      fake.app(app);
+      fake.account(ACCOUNT, { address: account, subscribed: account !== null });
+      fake.number(NUMBER, { account: ACCOUNT });
+      const one = channel();
+      await one.connect();
+      expect(fake.numberOf(NUMBER).address).toBe(ADDRESS);
+      expect(fake.accountOf(ACCOUNT).address, "another channel's address of the account stays").toBe(account);
+      await open.pop()!.close();
+    }
+  });
+
+  it("takes nobody's place: another system anywhere, or another channel on the number itself, and it changes nothing", async () => {
+    const theirs = "https://there.invalid/hook";
+    for (const [number, account, app] of [[theirs, null, null], [null, theirs, null], [null, null, theirs], [`${HERE}ch_2`, null, null], [ADDRESS, null, theirs]] as const) {
+      fake.app(app);
+      fake.account(ACCOUNT, { address: account, subscribed: true });
+      fake.number(NUMBER, { account: ACCOUNT, address: number, status: "DISCONNECTED" });
+      const one = channel("ch_1", { typed: { token: TOKEN, appSecret: KEY, pin: PIN } });
+      await expect(one.connect()).rejects.toThrow();
+      expect(one.kept.states.at(-1), `${number} ${account} ${app}`).toEqual({ is: "refused", why: "in-use" });
+      expect(fake.numberOf(NUMBER).address).toBe(number);
+    }
+    expect(fake.changes()).toEqual([]);
+    expect(said.join("\n")).not.toContain("there.invalid");
+  });
+
+  it("points the number here when the address of this server is another now", async () => {
+    fake.account(ACCOUNT, { subscribed: true });
+    fake.number(NUMBER, { account: ACCOUNT, address: "https://old.invalid/ch_1" });
+    await channel().connect();
+    expect(fake.numberOf(NUMBER).address).toBe(ADDRESS);
+  });
+
+  it("lets go when the channel was of another number and nobody asked for this one, before it changes anything", async () => {
+    const one = channel();
+    one.ofAnother();
+    await expect(one.connect()).rejects.toThrow();
+    expect(fake.changes()).toEqual([]);
+  });
+
+  it("is limited where the service lets the number only answer, and banned where it lets it nothing", async () => {
+    fake.becomes(NUMBER, "RESTRICTED");
+    const one = channel();
+    await one.connect();
+    expect(one.kept.states.at(-1)).toEqual({ is: "on", limited: { until: null } });
+    await open.pop()!.close();
+    fake.refuses(`GET ${NUMBER}`, { code: 368 }, { code: 131031 });
+    for (let time = 0; time < 2; time += 1) {
+      await expect(one.connect()).rejects.toThrow();
+      expect(one.kept.states.at(-1)).toEqual({ is: "refused", why: "banned" });
+    }
+    fake.becomes(NUMBER, "BANNED");
+    await expect(one.connect()).rejects.toThrow();
+    expect(one.kept.states.at(-1)).toEqual({ is: "refused", why: "banned" });
+  });
+
+  it("fails without a refusal, and without the token in it, when the network or the service does", async () => {
+    for (const failure of ["no-name", "refused", "cut", "not-json", "redirect"] as const) {
+      fake.fail(failure);
+      const one = channel(), error = await one.connect().then(() => null, (wrong: unknown) => wrong as Error);
+      expect(error, failure).toBeInstanceOf(Error);
+      for (let at: unknown = error; at instanceof Error; at = at.cause) for (const secret of [TOKEN, KEY]) expect(`${at.message}\n${at.stack}`).not.toContain(secret);
+      expect(one.kept.states, failure).toEqual([{ is: "connecting" }]);
+    }
+    fake.refuses(`GET ${NUMBER}`, { status: 500, code: 2 });
+    await expect(channel().connect()).rejects.toThrow();
+    fake.serve(null);
+    const unheard = channel();
+    await expect(unheard.connect()).rejects.toThrow();
+    expect(unheard.kept.states).toEqual([{ is: "connecting" }]);
+  });
+
+  it("stops when it is told to, and points nothing here afterwards", async () => {
+    const stop = new AbortController();
+    fake.fail("silent");
+    const opening = channel().connect(stop);
+    await vi.waitFor(() => expect(fake.calls).toHaveLength(1));
+    stop.abort();
+    await expect(opening).rejects.toThrow();
+    expect(fake.changes()).toEqual([]);
+  });
+});
+
+describe("once it is on", () => {
+  const later = async (ms = HOUR) => { await vi.advanceTimersByTimeAsync(ms); };
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] }); });
+
+  it("reads every hour how the number is: a limit begins, and ends", async () => {
+    const one = channel();
+    await one.connect();
+    fake.becomes(NUMBER, "RATE_LIMITED");
+    await later(HOUR - 1);
+    expect(one.kept.states.at(-1)).toEqual({ is: "on" });
+    await later(1);
+    expect(one.kept.states.at(-1)).toEqual({ is: "on", limited: { until: null } });
+    await later();
+    fake.becomes(NUMBER, "CONNECTED");
+    await later();
+    expect(one.kept.states.slice(-2)).toEqual([{ is: "on", limited: { until: null } }, { is: "on" }]);
+  });
+
+  it("says what someone has to mend: the token taken back, the number out, another system in its place", async () => {
+    const mend: [() => void, string][] = [
+      [() => fake.becomes(NUMBER, "DISCONNECTED"), "signed-out"], [() => fake.becomes(NUMBER, "BANNED"), "banned"],
+      [() => { fake.numberOf(NUMBER).address = "https://there.invalid/hook"; }, "in-use"], [() => fake.revoke(), "credentials"],
+    ];
+    for (const [change, why] of mend) {
+      fake.number(NUMBER, { account: ACCOUNT });
+      const one = channel(), connection = await one.connect();
+      change();
+      await later();
+      expect(one.kept.states.at(-1)).toEqual({ is: "refused", why });
+      const count = fake.calls.length;
+      await later(2 * HOUR);
+      expect(fake.calls, "and it asks nothing more").toHaveLength(count);
+      await connection.close();
+    }
+  });
+
+  it("falls when it cannot ask, and stays when the service only asks for less", async () => {
+    const one = channel();
+    await one.connect();
+    fake.refuses(`GET ${NUMBER}`, { code: 80007 });
+    await later();
+    expect(one.kept.states.at(-1)).toEqual({ is: "on" });
+    fake.fail("no-name");
+    await later();
+    expect(one.kept.states.at(-1)).toEqual({ is: "down" });
+  });
+
+  it("asks nothing more once it is closed, and leaves its address, for the server may only be starting again", async () => {
+    await (await channel().connect()).close();
+    const count = fake.calls.length;
+    await later(3 * HOUR);
+    expect(fake.calls).toHaveLength(count);
+    expect(fake.numberOf(NUMBER).address).toBe(ADDRESS);
+  });
+});
+
+describe("a channel that is gone", () => {
+  it("takes back only the address it put on the number, with no connection open", async () => {
+    const one = channel();
+    await (await one.connect()).close();
+    expect(await driver.signOut(one.leaving())).toBe(true);
+    expect(fake.numberOf(NUMBER).address).toBeNull();
+    const before = fake.changes().length;
+    for (const address of [null, "https://there.invalid/hook", `${HERE}ch_2`]) {
+      fake.numberOf(NUMBER).address = address;
+      expect(await driver.signOut(one.leaving())).toBe(true);
+      expect(fake.numberOf(NUMBER).address).toBe(address);
+    }
+    expect(fake.changes()).toHaveLength(before);
+  });
+
+  it("says so when the address may still be there, and never rejects", async () => {
+    const one = channel();
+    await (await one.connect()).close();
+    fake.fail("cut");
+    expect(await driver.signOut(one.leaving())).toBe(false);
+    fake.refuses(`POST ${NUMBER}`, { code: 2 });
+    expect(await driver.signOut(one.leaving())).toBe(false);
+    one.secrets.clear();
+    expect(await driver.signOut(one.leaving())).toBe(false);
+    expect(fake.numberOf(NUMBER).address).toBe(ADDRESS);
+  });
+});
