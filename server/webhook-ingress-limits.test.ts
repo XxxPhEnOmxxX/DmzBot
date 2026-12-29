@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { connect, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { type IngressDoor, listenWebhookIngress, MAX_BODIES_ARRIVING, MAX_DOOR_BODY_BYTES, readRawBody } from "./webhook-ingress.ts";
 import { WebhookManager } from "./webhooks.ts";
@@ -21,7 +21,7 @@ async function receiver(bodyDeadlineMs?: number) {
   let letGo = () => {};
   const held = new Promise<void>((done) => { letGo = done; });
   const door: IngressDoor = async (req, res, url) => {
-    if (!/^\/hooks\/(?:ch_|api\/)/.test(url.pathname)) return false;
+    if (!/^\/hooks\/(?:ch_|mg_|api\/)/.test(url.pathname)) return false;
     seen.push(await readRawBody(req, MAX_DOOR_BODY_BYTES));
     await held;
     res.end("door");
@@ -105,6 +105,19 @@ describe("the bodies arriving at the webhook receiver", () => {
     await answered(channel, 408);
     await new Promise((done) => setTimeout(done, 1_500));
     expect(image.answer()).toBe("");
+  });
+
+  it("get ten seconds, and the time of their size, where nobody has proven a call yet", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      const one = await receiver(), slow = await one.send("/hooks/mg_1", 3, "content-length: 262144"), event = await one.send("/hooks/ch_1", 3, "content-length: 262144");
+      await vi.advanceTimersByTimeAsync(11_900);
+      expect(slow.answer()).toBe("");
+      await vi.advanceTimersByTimeAsync(200);
+      vi.useRealTimers();
+      await answered(slow, 408);
+      expect(event.answer()).toBe("");
+    } finally { vi.useRealTimers(); }
   });
 
   it("have the same time when they do not say how long they are", async () => {

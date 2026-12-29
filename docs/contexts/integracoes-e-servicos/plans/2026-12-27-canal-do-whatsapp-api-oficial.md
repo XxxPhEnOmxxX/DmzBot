@@ -189,7 +189,7 @@ notDelivered(id: string, why: RefusedSend): void;
 
 - **Arquivos:** `server/messengers/{outbox,supervisor}.ts`, `server/host/{messenger-host,messenger-outage}.ts`, `src/locales/*` e testes.
 - **Produz:** `outbox.notDelivered(channel, id, why)`; o ouvinte de resultado recebe a mudança de `sent` para `failed`; aviso de limite por pagamento.
-- **Teste vermelho:** falha tardia muda a linha, uma vez mesmo que o aviso se repita, avisa a web e o registro de inícios, e não envia de novo; duas falhas da mesma mensagem avisam uma vez; id de outro canal, desconhecido ou já apagado não faz nada; parte 2 de 3 que falha marca a mensagem; início que falhou depois continua contando no limite de insistência; os três motivos novos têm texto nos dois idiomas.
+- **Teste vermelho:** falha tardia muda a linha, uma vez mesmo que o aviso se repita, avisa a web e o registro de inícios, e não envia de novo; duas falhas da mesma mensagem avisam uma vez; id de outro canal, desconhecido ou já apagado não faz nada; parte 2 de 3 que falha marca a mensagem; início que falhou depois continua contando no limite de insistência. Os três motivos novos (`template`, `held-back`, `payment`) vão no dado; o texto deles na tela é do P14.
 - **Commit:** `feat(integracoes-e-servicos): mensagem aceita e não entregue aparece com o motivo (2026-12-27-98)`.
 
 ## Entrega C — início por modelo
@@ -247,6 +247,9 @@ notDelivered(id: string, why: RefusedSend): void;
 - **Primeiro:** ler `src/components/studio/channels/` como a 87 entregou. Sem T19 e T20 na `main`, parar.
 - **Arquivos:** `ConnectModal.tsx`, `ChannelNode.tsx`, `ChannelLink.tsx`; novos `ChannelTemplates.tsx` e teste; `src/locales/*`. As telas continuam sem citar o serviço: os textos vêm pelo tipo.
 - **Teste vermelho:** passos da conexão na ordem, com endereço para copiar e sem segredo de volta; tipo indisponível diz por quê; família “Modelos” no nó, com estado, categoria e se serve ao primeiro contato; quem não vê o canal não vê nem a contagem; nada de grupo ou enquete; aviso ao ligar “o bot pessoal de quem escreve”; teclado, leitor de tela e celular.
+- **Motivo da mensagem que não saiu** (vem do P7, decisão do Chefe em 2026-12-29). **Aceitação: a pessoa vê por que a mensagem não saiu, nos dois idiomas.** Aparece junto da mensagem, na tela que mostra a conversa do canal, só a quem já vê aquela conversa.
+  - **Arquivos a mais:** `server/host/messenger-operator.ts`, a tela da conversa que a 87 entregou, `src/locales/*` e testes. Hoje `outOf` só diz o resultado do que uma pessoa escreveu; passa a dizer também o da resposta do bot.
+  - **Teste vermelho:** `template`, `held-back` e `payment` têm texto próprio em inglês e português; todo valor de `LineNotOut` tem texto, e um novo sem texto quebra o teste; a falha tardia troca “enviada” pelo motivo sem recarregar a página; quem não vê a conversa não recebe o motivo.
 - **Prova no Chrome:** contra o serviço falso, com captura.
 - **Commit:** `feat(interface-e-desktop): conectar WhatsApp oficial e escolher modelos no Studio (2026-12-27-98)`.
 

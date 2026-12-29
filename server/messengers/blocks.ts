@@ -32,8 +32,9 @@ export function wishOf({ text, forwarded, media, choice }: Pick<ReceivedMessage,
 }
 
 /** Until where a "stop" said on a channel holds (2026-12-27-97, U3): the channels of the organization on the same service,
- * or those a person has of their own on it. A channel made later is among them. */
-export const reachOf = ({ kind, owner }: Pick<MessengerChannel, "kind" | "owner">): string => (owner === null ? `org/${kind}` : `own/${owner}/${kind}`);
+ * or those a person has of their own on it. A channel made later is among them. `service`: what its connection says it
+ * reaches, where another kind reaches it too (driver.ts). */
+export const reachOf = ({ kind, owner }: Pick<MessengerChannel, "kind" | "owner">, service: string = kind): string => (owner === null ? `org/${service}` : `own/${owner}/${service}`);
 
 /** `reach`: `reachOf` the channel; throws when there is no such channel. */
 export function createBlocks(store: Pick<MessengerDb, "db" | "open" | "refOf">, reach: (channel: string) => string) {
