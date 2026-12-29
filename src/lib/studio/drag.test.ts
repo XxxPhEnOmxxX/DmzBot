@@ -74,7 +74,7 @@ describe("where it is dropped", () => {
     const view = allow("unit:pay", [no("arrange", "org.manage"), yes("receive_bot")]), { tree, layout, at } = map(view);
     expect(dropAt(tree, layout, movingOf(view, tree, A)!, at(B, 5))).toBeNull();
   });
-  it("puts a unit on the side of the company it is dropped at, and never inside another", () => {
+  it("puts a unit on the side of the company it is dropped at, and never inside another for who may only arrange", () => {
     const { at, drop } = map();
     expect(drop(LAB, { x: at(PAY).x, y: at(PAY).y + 5 })).toEqual({ kind: "arrange", parent: "company", after: "unit:pay", side: "left" });
     expect(drop(TAX, at(LAB))).toBeNull();
@@ -112,4 +112,58 @@ it("marks the place between the two it goes between", () => {
   expect(slot.y).toBeGreaterThanOrEqual(b.y + b.height);
   expect(slot.y).toBeLessThanOrEqual(c.y);
   expect([slot.x, slot.width]).toEqual([b.x, b.width]);
+});
+
+describe("a unit taken into another", () => {
+  const changes = (id: string) => ({ ...base.nodes.find((one) => one.id === id)!, can: [yes("arrange"), yes("receive_bot"), yes("change_group")] });
+  const view = { ...base, nodes: base.nodes.map((one) => (one.id.startsWith("unit:") ? changes(one.id) : one)) };
+
+  it("goes in by the middle of the card, and between its siblings by the edge", () => {
+    const { at, drop } = map(view);
+    expect(drop(LAB, at(PAY, 5))).toEqual({ kind: "move", unit: "unit:pay", allowed: true });
+    expect(drop(LAB, at(PAY, 22))).toEqual({ kind: "arrange", parent: "company", after: "unit:pay", side: "left" });
+    expect(drop(TAX, at("company"))).toEqual({ kind: "move", unit: null, allowed: true });
+  });
+  it("does not go into itself nor below, and stays put over its own card", () => {
+    const { at, drop } = map(view);
+    expect(drop(PAY, at(TAX))).toEqual({ kind: "move", unit: "unit:tax", allowed: false, reason: "inside-itself" });
+    expect(drop(PAY, at(PAY, 3))).toBeNull();
+  });
+  it("has the same places in the menu, with why not", () => {
+    const { tree } = map(view), of = (key: string) => destinationsOf(tree, movingOf(view, tree, key)!).map(({ key: to, drop }) => [to, drop.allowed, drop.reason]);
+    expect(of(PAY)).toEqual([[TAX, false, "inside-itself"], [LAB, true, undefined]]);
+    expect(of(TAX)).toEqual([[LAB, true, undefined], ["company", true, undefined]]);
+  });
+});
+
+describe("a tool given to a unit or to the company", () => {
+  const item = (holder: string, family: string, name: string) => ({ id: `${holder}/${family}/${name}`, holder, family, name, meaning: "granted" as const, origin: { kind: "own" as const }, can: [] });
+  const releases = (reason?: string): StudioView => ({
+    ...base, items: [item("bot:a", "mcp", "notas"), item("unit:lab", "mcp", "notas"), item("bot:a", "memory", "rotina")],
+    nodes: base.nodes.map((one) => (one.id === "company" || one.id.startsWith("unit:") ? { ...one, can: [...one.can, reason ? no("release_resource", reason) : yes("release_resource")] } : one)),
+  });
+  const NOTES = `${A}/family:bot:a:mcp/bot:a%2Fmcp%2Fnotas`, tool = { family: "mcp", name: "notas" };
+
+  it("starts for who may release, and only with a tool", () => {
+    const { tree } = map(releases());
+    expect(movingOf(releases(), tree, NOTES)).toMatchObject({ arranges: false, tool });
+    expect(movingOf(releases("connectors.manage"), tree, NOTES)).toBeNull();
+    expect(movingOf(releases(), tree, `${A}/family:bot:a:memory/bot:a%2Fmemory%2Frotina`)).toBeNull();
+  });
+  it("is given to the unit under it or to the company, and not to one that has it nor to a bot", () => {
+    const { at, drop } = map(releases());
+    expect(drop(NOTES, at(PAY))).toEqual({ kind: "move", unit: "unit:pay", allowed: true, release: tool });
+    expect(drop(NOTES, at("company"))).toEqual({ kind: "move", unit: null, allowed: true, release: tool });
+    expect(drop(NOTES, at(LAB))).toEqual({ kind: "move", unit: "unit:lab", allowed: false, reason: "has-tool", release: tool });
+    expect(drop(NOTES, at(B))).toEqual({ kind: "move", unit: "bot:b", allowed: false, reason: "tool-to-bot", release: tool });
+  });
+  it("is nothing on the bot that has it, nor for a short gesture inside its own unit", () => {
+    const { at, drop } = map(releases());
+    expect(drop(NOTES, at(A))).toBeNull();
+    expect(drop(NOTES, at(NOTES, 1))).toBeNull();
+  });
+  it("lists in the menu the units and the company", () => {
+    const { tree } = map(releases());
+    expect(destinationsOf(tree, movingOf(releases(), tree, NOTES)!).map(({ key, drop }) => [key, drop.allowed])).toEqual([[PAY, true], [TAX, true], [LAB, false], ["company", true]]);
+  });
 });
