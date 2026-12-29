@@ -113,8 +113,11 @@ export interface MessengerHost {
   studio?: NonNullable<StudioHostDeps["messengers"]>;
   /** Once deliveries can be taken. */
   start(): void;
-  /** Resolves once nothing of it is open. */
+  /** Nothing is taken in or sent from here on, and it resolves once its connections are closed. A turn that starts still
+   * reads who its conversation is with. */
   stop(): Promise<void>;
+  /** Closes its database, once no turn can start. */
+  release(): void;
   turnSettled(turn: SettledReply): void;
   /** What this conversation had handed on is over, and no turn there reads what came of it. */
   workLost(botId: string, threadId: string): void;
@@ -174,7 +177,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   try { db = openMessengers(deps.dataDir); }
   catch (error) {
     console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
-    return { routes: NOT_WORKING, start() {}, async stop() {}, turnSettled() {}, workLost() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, tool: () => async () => PASS, listsTool: () => false, answersThere: () => false, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
+    return { routes: NOT_WORKING, start() {}, async stop() {}, release() {}, turnSettled() {}, workLost() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, tool: () => async () => PASS, listsTool: () => false, answersThere: () => false, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
       ways: { routes: ROUTES, cameBy: () => null, files: () => false, outOf: (_threadId, message) => (isReply(message) ? { is: "failed", why: "unreadable" } : null), isOut: () => false, barred: () => null }, contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), quiet: { waits: ({ origin }) => origin === "contact", idleHours }, responsible: () => undefined, standing: () => undefined };
   }
 
@@ -356,8 +359,8 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       intake.close();
       const leaving = outbox.close();
       await Promise.allSettled([leaving, supervisor.stop()]);
-      db.close();
     },
+    release() { db.close(); },
     workLost(botId, threadId) {
       try { reply.workLost({ id: botId }, threadId); }
       catch (error) { console.error(`messengers: work that failed was not told (${error instanceof Error ? error.name : "unknown"})`); }

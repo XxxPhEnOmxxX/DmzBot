@@ -35,3 +35,10 @@ export function createGracefulShutdown({
     });
   };
 }
+
+/** One that does not close keeps neither the others open nor the process alive. */
+export function closeEach(closes: Record<string, () => void>): void {
+  for (const [name, close] of Object.entries(closes)) {
+    try { close(); } catch (error) { console.error(`shutdown: ${name} did not close (${error instanceof Error ? error.message : String(error)})`); }
+  }
+}
