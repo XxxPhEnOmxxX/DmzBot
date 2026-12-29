@@ -1,6 +1,7 @@
 import { createAdaptiveScheduler } from "@/lib/adaptive-poll";
 import { boatCapableEngine, cloudEngineOf } from "@/lib/remote-desktop";
 import { canWorkOnCloud } from "../../shared/cloud-computer";
+import { openBotSettings } from "./bot-panel/panel-link";
 import { Switch } from "./SettingsPrimitives";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
@@ -868,7 +869,7 @@ export function ComputerPanel({
   const leavePanel = (toSettings?: { section?: BotSettingsSection }) => {
     releaseComputerPanelFocus(panelRef.current, bot.id);
     dispatch({ type: "toggleComputer", open: false });
-    if (toSettings) dispatch({ type: "toggleSettings", open: true, ...toSettings });
+    if (toSettings) openBotSettings(dispatch, toSettings.section ?? "overview", { botId: bot.id });
   };
 
   const emptyState = {

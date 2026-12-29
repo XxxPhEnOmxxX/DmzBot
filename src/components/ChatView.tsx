@@ -82,6 +82,7 @@ import { AttachmentGallery, collectMessageFiles, replyAttachmentGroup, splitMess
 import { ScreenFrame } from "./ScreenFrame";
 import { CompactionChip, DigestChip } from "./DigestChip";
 import { RenameTitle } from "./RenameTitle"; import { ChatHeadRole } from "./BotRole"; import { MemoryLimitMark, useMemoryLimitLabel } from "./MemoryLimitMark";
+import { openBotSettings } from "./bot-panel/panel-link";
 import { BotActivityPicker } from "./TaskPicker"; import { ChatHeadPill } from "./ChatHeadPill"; import { isPlaceId } from "../../shared/place-ids"; import { ThreadPresenceFaces } from "./TeamPresence"; import { useStoreRef } from "@/state/store-ref"; import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select"; import { sameDrawnBots } from "@/lib/drawn-bots"; import { ChatActivityControls, chatActivityMessages, useChatActivity } from "./ChatActivity"; import { useSubagentsFor } from "@/lib/subagent-rows";
 import { ELEVATED_FLOAT, ELEVATED_HOVER } from "./elevated"; import { HeaderThreadTabs, useThreadTabsShown } from "./HeaderThreadTabs"; import { LineSessions } from "./studio/LineSessions";
 import { ModelPicker } from "./ModelPicker"; import { useFailedTurnFix } from "./FailedTurnFix";
@@ -894,13 +895,13 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
             <ChatHeadPill
               bot={bot} switcher={!inForkPanel} memoryAlert={memoryAlert}
               state={stateForBot({ ...bot, messages })}
-              onToggle={() => { const open = !state.settingsOpen; dispatch({ type: "toggleSettings", open, section: open && memoryAlert ? "memory" : undefined }); }}
+              onToggle={() => openBotSettings(dispatch, memoryAlert ? "memory" : "overview")}
             />
           ) : advanced ? (
             <div data-chathead-pill className={cn(CHATHEAD_PILL, "pr-1")}>
               <button
                 type="button"
-                onClick={() => dispatch({ type: "toggleSettings", open: true, section: memoryAlert ? "memory" : undefined })}
+                onClick={() => openBotSettings(dispatch, memoryAlert ? "memory" : "overview")}
                 className="flex shrink-0 items-center justify-center rounded-full"
                 title={t("chat.openProfile")}
                 aria-label={t("chat.openProfileAria", { name: bot.name })}
@@ -917,19 +918,19 @@ export const ChatView = memo(function ChatView({ bot: profile, inForkPanel = fal
                 onCommit={(name) => {
                   dispatch({ type: "updateBot", botId: bot.id, patch: { name } });
                 }}
-                onActivate={() => dispatch({ type: "toggleSettings", open: true, section: memoryAlert ? "memory" : undefined })}
+                onActivate={() => openBotSettings(dispatch, memoryAlert ? "memory" : "overview")}
                 showEditButton editable={!isPlaceId(bot.id)}
                 className="truncate text-[14px] font-semibold text-ink"
                 editButtonClassName="size-6 rounded-full"
                 inputClassName="max-w-[220px] rounded-full bg-inset px-2 py-0.5 text-[14px] font-semibold"
               />
-              {memoryAlert && <MemoryLimitMark label={memoryAlert} onOpen={() => dispatch({ type: "toggleSettings", open: true, section: "memory" })} />}
+              {memoryAlert && <MemoryLimitMark label={memoryAlert} onOpen={() => openBotSettings(dispatch, "memory")} />}
             </div>
           ) : (
             <button
               type="button"
               data-chathead-pill data-tour="bot-pill"
-              onClick={() => dispatch({ type: "toggleSettings", open: true, section: memoryAlert ? "memory" : undefined })}
+              onClick={() => openBotSettings(dispatch, memoryAlert ? "memory" : "overview")}
               title={memoryAlert ?? t("chat.openProfile")}
               aria-label={[t("chat.openProfileAria", { name: bot.name }), memoryAlert].filter(Boolean).join(", ")}
               className={cn("group flex h-9 min-w-0 items-center gap-2.5 rounded-full py-0.5 pl-2 pr-3.5 text-ink", ELEVATED_FLOAT, ELEVATED_HOVER)}

@@ -11993,6 +11993,8 @@
   "studio.search.label": "Find on the map",
   "studio.search.none": "Nothing on the map has that name",
   "studio.search.more": "{count} more. Keep typing to narrow it down.",
+  "studio.backToChat": "Back to the conversation",
+  "studio.config.notSeen": "You can't see this bot, or it no longer exists.",
   "studio.search.settingOf": "Setting of {bot}",
   "studio.line.title": "In progress ({count})",
   "studio.line.open": "Open",

@@ -40,6 +40,8 @@ interface TreeKeys {
   /** `adds`: to what is selected already, or takes it away from there. */
   onSelect: (node: TreeNode, adds?: boolean) => void;
   onOpen: (node: TreeNode) => void;
+  /** F2 on a bot: its card. */
+  onConfigure?: (node: TreeNode) => void;
   onRetry: () => void;
 }
 
@@ -47,7 +49,7 @@ interface TreeKeys {
  * The tree under the keyboard: one stop of Tab, which is always drawn, and the keys that go from it. `props` go on the
  * element around the canvas; `land` is asked at each new layout, before anything else holds the map still.
  */
-export function useTreeKeys({ camera, whole, tree, opened, layout, showing, person, choice, goTo, arrange, onChoice, onToggle, onSelect, onOpen, onRetry }: TreeKeys) {
+export function useTreeKeys({ camera, whole, tree, opened, layout, showing, person, choice, goTo, arrange, onChoice, onToggle, onSelect, onOpen, onConfigure, onRetry }: TreeKeys) {
   const [current, setCurrent] = useState(tree.root);
   const [focused, setFocused] = useState(false);
   // A node that was put elsewhere takes the keyboard with it.
@@ -136,6 +138,10 @@ export function useTreeKeys({ camera, whole, tree, opened, layout, showing, pers
         case "-": zoom(1 / ZOOM_STEP); return true;
         case "0": seeAll(); return true;
         case " ": if (!event.repeat && isStructure(node.kind)) onSelect(node, true); return true;
+        case "F2":
+          if (node.kind !== "bot" || !onConfigure) return false;
+          if (!event.repeat) onConfigure(node);
+          return true;
         case "Enter":
           if (event.repeat) return true;
           if (!event.shiftKey && goInto(event.target as Element)) return true;

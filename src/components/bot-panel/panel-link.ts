@@ -20,9 +20,9 @@ let latest: PanelLink | null = null;
 const watchers = new Set<() => void>();
 
 /**
- * Opens the bot's settings at a section, exactly as `toggleSettings` does, and tells the bot panel where to land:
- * `page`, when given, is the panel page that holds what the caller is about (it must belong to the section); `anchor`
- * is a card on the section's tab.
+ * The one way into a bot's configuration: takes the person to it on the map (`configTarget`). `page`, when given, is
+ * the closer place that holds what the caller is about, and `anchor` one with no page of its own. Without a bot it is
+ * the one whose conversation is open.
  */
 export function openBotSettings(
   dispatch: (action: Action) => void,
@@ -30,7 +30,7 @@ export function openBotSettings(
   options: { botId?: string; page?: PageId; anchor?: string } = {},
 ): void {
   latest = { section, ...(options.page ? { page: options.page } : {}), ...(options.anchor ? { anchor: options.anchor } : {}), nonce: (latest?.nonce ?? 0) + 1 };
-  dispatch({ type: "toggleSettings", open: true, section, ...(options.botId !== undefined ? { botId: options.botId } : {}) });
+  dispatch({ type: "configure", section, ...options });
   for (const watch of Array.from(watchers)) watch();
 }
 

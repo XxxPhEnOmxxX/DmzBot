@@ -107,7 +107,7 @@ const never = () => () => {};
 const NO_ACTIONS = (): readonly NodeAction[] => [];
 
 /** The organisation as a tree on the map, with the detail the zoom allows. */
-export function StudioTreeView({ view, camera, look, bots, happenings, work = NO_WORK, focus = null, chosen = NOTHING, onPoint, person, choice, onChoice, onChoose, onSelect = onChoose, onOpen, onRetry, goTo, onBackgroundClick, moves, screens, actionsOf = NO_ACTIONS, config, renderOpen }: {
+export function StudioTreeView({ view, camera, look, bots, happenings, work = NO_WORK, focus = null, chosen = NOTHING, onPoint, person, choice, onChoice, onChoose, onSelect = onChoose, onOpen, onConfigure, onRetry, goTo, onBackgroundClick, moves, screens, actionsOf = NO_ACTIONS, config, renderOpen }: {
   view: StudioView;
   camera: Camera;
   look: StudioLook;
@@ -133,6 +133,8 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
   onSelect?: (node: TreeNode, adds?: boolean) => void;
   /** Enter on a bot: its chat. */
   onOpen: (node: TreeNode) => void;
+  /** F2 on a bot: its card. */
+  onConfigure?: (node: TreeNode) => void;
   onRetry: () => void;
   /** Where to take the map, once for each new object. */
   goTo?: StudioTarget;
@@ -195,7 +197,7 @@ export function StudioTreeView({ view, camera, look, bots, happenings, work = NO
     return going.length || working.length ? new Set([...going, ...[...links, ...working].flatMap(({ from, to }) => [from, to])].flatMap((key) => wayTo(whole, key))) : null;
   }, [whole, view, looked, links, working, look, bots]);
   const pointAt = (target: EventTarget) => onPoint?.((target as Element).closest("[data-studio-open]") ? null : (target as Element).closest<HTMLElement>("[data-studio-node]")?.dataset.key ?? null);
-  const keyboard = useTreeKeys({ camera, whole, tree, opened, layout, showing: { detail, look, advanced, screens }, person, choice, goTo, arrange, onChoice, onToggle: toggle, onSelect, onOpen, onRetry });
+  const keyboard = useTreeKeys({ camera, whole, tree, opened, layout, showing: { detail, look, advanced, screens }, person, choice, goTo, arrange, onChoice, onToggle: toggle, onSelect, onOpen, onConfigure, onRetry });
 
   const { drag, ghost, props: dragging } = useNodeDrag({ camera, view, tree: whole, layout, moves });
   const movable = useMemo<ReadonlySet<string>>(() => new Set(moves ? [...layout.boxes.keys()].filter((key) => movingOf(view, whole, key)) : []), [moves === undefined, layout, view, whole]);

@@ -24,11 +24,11 @@ import { StudioRail } from "@/components/studio/StudioRail";
 import { StudioShell } from "@/components/studio/StudioShell";
 import { useRoomFeed } from "@/components/room-feed/use-room-feed";
 import { useFeedThreadFull } from "@/components/room-feed/feed-fit";
-import { PHONE_LAYOUT, SIDEBAR_AND_BOT_PANEL_FIT, SIDEBAR_AND_NARROW_PANEL_FIT, SIDEBAR_AND_PANEL_FIT, SIDEBAR_INLINE, TWO_SIDE_PANELS_FIT, useMediaQuery } from "@/lib/use-media-query";
-import { anySidePanel, botPanelFloats, panelsMovingSidebar, sidebarFoldsForPanel, type OpenSidePanels } from "@/lib/sidebar-fold";
+import { PHONE_LAYOUT, SIDEBAR_AND_NARROW_PANEL_FIT, SIDEBAR_AND_PANEL_FIT, SIDEBAR_INLINE, TWO_SIDE_PANELS_FIT, useMediaQuery } from "@/lib/use-media-query";
+import { anySidePanel, panelsMovingSidebar, sidebarFoldsForPanel, type OpenSidePanels } from "@/lib/sidebar-fold";
 import { preloadConnectedApps } from "@/lib/connected-apps";
 import {
-  ActivityPanel, AnnouncementsPage, BotSettingsDialog, ComputerPanel, InboxPanel, InspectorPanel, KeyboardShortcutsModal,
+  ActivityPanel, AnnouncementsPage, ComputerPanel, InboxPanel, InspectorPanel, KeyboardShortcutsModal,
   PluginsPanel, preloadScreens, PublishedAppsPage, SkillBurgersPage, RoomDataPanel, RoomPanel, SettingsModal, TeamFilesPage, TriggersPage,
 } from "@/components/lazy-screens";
 import {
@@ -85,7 +85,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const dispatch = store.dispatch;
   const {
     config, bots, groups, notifications, forkPanel, hydrated, connected,
-    activeView, behind, selectedId, newChat, pluginsOpen, settingsOpen, notificationsOpen,
+    activeView, behind, selectedId, newChat, pluginsOpen, settingsOpen, configAsk, mapOver, notificationsOpen,
     computerOpen, inspectorOpen, activityOpen, routinesFocus, instances,
     shortcutsOpen, webPanelId, appSettingsOpen, notice, error,
   } = useStoreSelector((s) => ({
@@ -102,6 +102,8 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     newChat: s.newChat,
     pluginsOpen: s.pluginsOpen,
     settingsOpen: s.settingsOpen,
+    configAsk: s.configAsk,
+    mapOver: s.mapOver,
     notificationsOpen: s.notificationsOpen,
     computerOpen: s.computerOpen,
     inspectorOpen: s.inspectorOpen,
@@ -131,7 +133,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   const twoSidePanelsFit = useMediaQuery(TWO_SIDE_PANELS_FIT, true);
   const sidebarAndPanelFit = useMediaQuery(SIDEBAR_AND_PANEL_FIT, true);
   const sidebarAndNarrowPanelFit = useMediaQuery(SIDEBAR_AND_NARROW_PANEL_FIT, true);
-  const sidebarAndBotPanelFit = useMediaQuery(SIDEBAR_AND_BOT_PANEL_FIT, true);
   const sidebarInline = useMediaQuery(SIDEBAR_INLINE, false), [listOpen] = useBotListOpen();
   useEffect(() => {
     if (!sidebarInline && forkPanel) dispatch({ type: "closeForkPanel" });
@@ -157,7 +158,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
   useReadAhead(store.state);
   const shownChat = useSwitchHold(activeView === "chat" ? drawnChat : undefined, (id) => bots.find((held) => held.id === id)) ?? drawnChat;
   const { open: drawerOpen, show: openDrawer, hide: hideDrawer, noteAction: noteDrawerAction, back: drawerBack, backSteps: drawerBackSteps } = useBotListDrawer({ selectedId, botThread: chatBot?.threadId, groupThread: group?.threadId,
-    view: activeView, pluginsOpen, settingsOpen });
+    view: activeView, pluginsOpen, settingsOpen: configAsk !== null });
   const closeDrawer = useCallback(() => { hideDrawer(); menuButtonRef.current?.focus(); }, [hideDrawer]);
   const notificationFeed = useNotificationFeed();
   const advanced = useAdvancedMode(), skillBurger = useFeature("skillBurger"), roomFeed = useRoomFeed(group);
@@ -305,6 +306,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
     if (!toWebPanel()) dispatch(behind === "studio" ? { type: "leavePage" } : { type: "select", id: selectedId });
   }, [dispatch, behind, selectedId, toWebPanel]);
   const closeChat = useCallback(() => dispatch({ type: "showStudio" }), [dispatch]);
+  const backToChat = useCallback(() => dispatch({ type: "showChat" }), [dispatch]);
   const openCalendarRoom = useCallback((id: string) => {
     dispatch({ type: "select", id });
   }, [dispatch]);
@@ -366,7 +368,7 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
       <div className="contents">
       <div className="contents">
       {page ?? (mapAlone || (activeView !== "studio" && conversation) ? (
-        <StudioShell chat={mapAlone ? null : conversation} sidePanel={sidePanels.bot || sidePanels.room || sidePanels.wide} onCloseChat={closeChat} />
+        <StudioShell chat={mapAlone ? null : conversation} sidePanel={sidePanels.bot || sidePanels.room || sidePanels.wide} onCloseChat={closeChat} mapOver={mapOver} onBackToChat={backToChat} />
       ) : noEngines ? (
         <NoEngines />
       ) : (
@@ -385,9 +387,6 @@ function Shell({ viewer }: { viewer: WelcomeViewer | null }) {
         </main>
       ))}
       {/* Sibling panels need distinct keys: two keyed `bot.id` collide in React's keyed reconciliation. */}
-      {settingsOpen && bot && !isPlaceId(bot.id) && (
-        <BotSettingsDialog key="settings" bot={bot} overlay={((inspectorOpen || computerOpen || (notificationFeed && notificationsOpen)) && !twoSidePanelsFit) || botPanelFloats(sidePanels, sidebarAndBotPanelFit || !listOpen)} />
-      )}
       {computerOpen && bot && !isPlaceId(bot.id) && (
         <ComputerPanel
           key={`computer:${bot.id}`}
