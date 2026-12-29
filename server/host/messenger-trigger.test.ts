@@ -28,13 +28,13 @@ const trigger = (id: string, more: Partial<MessengerTrigger> = {}): MessengerTri
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "dmz-trigger-work-")), store = openMessengers(dir);
   closes.push(() => removeTempDir(dir), () => store.close());
-  const triggers = new Map([["a", trigger("a")], ["b", trigger("b", { name: "Trigger b" })]]), standing = new Map<string, TriggerStanding>(), blocked = new Map<string, AutomationPause>();
+  const triggers = new Map([["a", trigger("a")], ["b", trigger("b", { name: "Trigger b" })]]), standing = new Map<string, TriggerStanding>(), blocked = new Map<string, AutomationPause>(), left = new Set<string>();
   const host = fakeChannelHost(["quotes"]), lines = testLines(), told: TriggerNotice[] = [], kept = new Set<string>(), messages = new Map<string, { role: string; kind: string; text: string }[]>();
   const events = createTriggerEvents({ store, ruleOf: (id) => triggers.get(id) ?? null }), opened: unknown[][] = [];
   const runs = host.seen.runs as unknown as (RoutineRun & { batchRef: string })[];
   const make = () => {
     const work = createTriggerWork({
-      events, refOf: store.refOf, lines, triggers: { byId: (id) => triggers.get(id) ?? null, standingOf: (id) => (triggers.has(id) ? standing.get(id) ?? { is: "on" } : null) },
+      events, refOf: store.refOf, lines, triggers: { byId: (id) => triggers.get(id) ?? null, firesAt: (id, place) => triggers.has(id) && (standing.get(id)?.is ?? "on") === "on" && !left.has(place) },
       channelName: () => "Front desk", check: (id) => blocked.get(id), runs: host.deps.runs,
       store: { ...host.store, createTask: (...asked: Parameters<typeof host.store.createTask>) => { opened.push(asked); return host.store.createTask(...asked); }, activePath: (thread: string) => messages.get(thread) ?? [] } as never,
       kept: (thread) => kept.has(thread), tell: (news) => { told.push(news); },
@@ -56,7 +56,7 @@ function fixture() {
   };
   const end = (run: RoutineRun, status: RoutineRun["status"] = "completed") => { Object.assign(run, { status }); return work.runChanged(run); };
   const waiting = () => Number(store.db.prepare("SELECT count(*) AS n FROM trigger_events WHERE sealed IS NOT NULL").get()!.n);
-  return { store, events, triggers, standing, blocked, host, lines, told, kept, runs, fell, start, end, waiting, opened, get work() { return work; }, restart() { work.stop(); work = make(); work.start(); vi.advanceTimersByTime(0); } };
+  return { store, events, triggers, standing, left, blocked, host, lines, told, kept, runs, fell, start, end, waiting, opened, get work() { return work; }, restart() { work.stop(); work = make(); work.start(); vi.advanceTimersByTime(0); } };
 }
 
 describe("one that fired", () => {
@@ -143,6 +143,7 @@ describe("the server stopping", () => {
 describe("what no longer holds", () => {
   const cases: [string, (made: ReturnType<typeof fixture>) => void][] = [
     ["it is off", ({ standing }) => standing.set("a", { is: "off" })],
+    ["the group it was said in no longer is one it fires in", ({ left }) => left.add("ch_1")],
     ["its bot lost the permission", ({ standing }) => standing.set("a", { is: "waiting", why: "permission" })],
     ["who answers for it may not", ({ blocked }) => blocked.set("a", "author-lacks-permission")],
     ["it is gone, with its channel", ({ triggers }) => triggers.delete("a")],
