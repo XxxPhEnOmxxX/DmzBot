@@ -17,7 +17,7 @@ const LENGTH = 1_000;
 /** What a card of an engine has. Any other field is content to read or something of the server's. */
 const OF_AN_ENGINE: ReadonlySet<string> = new Set([
   "title", "subtitle", "summaryCode", "summaryParams", "options", "requestType", "requestId", "tool", "held", "heldCode", "allowKey", "allowSession", "commandAllowlist",
-  "questionRequest", "answered", "answeredText", "answeredBy", "dismissed", "expired", "stopped", "fixedOptions", "groupRequest",
+  "questionRequest", "answered", "answeredText", "answeredBy", "dismissed", "expired", "stopped", "fixedOptions", "groupRequest", "startRequest",
 ]);
 
 /** Null: it is answered on the web alone. */

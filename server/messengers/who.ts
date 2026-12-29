@@ -81,6 +81,17 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
   return {
     conversationOf,
 
+    /** Who is about to be written to, as the service told of them, with nothing received: a row for each that is not there,
+     * and what is known already stays. `name`: what a person here calls them. */
+    reached(channel: string, { id: user, conversation: talk, phone, name }: { id: string; conversation: string; phone: string; name?: string }): { conversation: string; contact: string; fresh: boolean } {
+      const ref = refOf(spaceOf(channel), user), place = refOf(`conversation/${channel}`, talk), now = Date.now();
+      const born = randomUUID(), sealed = sealSender(store, "contact", born, { id: user, phone, ...(name ? { name, said: true } : {}) });
+      db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT (channel, ref) DO NOTHING").run(born, channel, ref, sealed, now);
+      const contact = db.prepare("SELECT id, last_at FROM contacts WHERE channel = ? AND ref = ?").get(channel, ref)!, row = randomUUID();
+      db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed) VALUES (?, ?, ?, 'direct', ?, ?) ON CONFLICT (channel, ref) DO NOTHING").run(row, channel, place, contact.id!, seal("conversation", row, JSON.stringify({ id: talk })));
+      return { conversation: String(db.prepare("SELECT id FROM conversations WHERE channel = ? AND ref = ?").get(channel, place)!.id), contact: String(contact.id), fresh: contact.last_at === null };
+    },
+
     /** Security: the reference is made with the group's own id, so nobody is followed from one group to another, nor to
      * their direct conversation; of them only the name they show is kept, and never their id or phone. */
     memberOf(group: string, sender: Sender, at: number): GroupMember {
