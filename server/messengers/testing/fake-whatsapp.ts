@@ -219,8 +219,12 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
       ...(group.suspended ? [{ tag: "suspended", attrs: {} }] : []),
     ],
   });
-  /** What the server tells of a group to whoever is connected. */
-  const tellGroup = (group: FakeGroup, child: BinaryNode, actor: string) => live?.send({ tag: "notification", attrs: { id: `group-${++ids}`, from: group.id, participant: actor, type: "w:gp2", t: String(Math.floor(Date.now() / 1000)) }, content: [child] });
+  /** What the server tells of a group. Like a message, it waits for an account that is not connected. */
+  const tellGroup = (group: FakeGroup, child: BinaryNode, actor: string) => {
+    const id = `group-${++ids}`, stanza: BinaryNode = { tag: "notification", attrs: { id, from: group.id, participant: actor, type: "w:gp2", t: String(Math.floor(Date.now() / 1000)) }, content: [child] };
+    waiting.push({ id, stanza });
+    live?.send(stanza);
+  };
 
   /** The phone said yes: it signs the device in, and the device has to sign back. */
   const signIn = (secret: Uint8Array, phone: FakePhone) => {
@@ -346,7 +350,10 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
         settle(node.attrs.id!, node.attrs.type ?? "delivered");
         send({ tag: "ack", attrs: { class: "receipt", id: node.attrs.id!, from: node.attrs.to! } });
       } else if (node.tag === "ack" && node.attrs.class === "message") settle(node.attrs.id!, node.attrs.error ? `ack ${node.attrs.error}` : "ack");
-      else if (node.tag === "ib" && getBinaryNodeChild(node, "offline_batch")) {
+      else if (node.tag === "ack" && node.attrs.class === "notification") {
+        const at = waiting.findIndex((one) => one.id === node.attrs.id);
+        if (at >= 0) waiting.splice(at, 1);
+      } else if (node.tag === "ib" && getBinaryNodeChild(node, "offline_batch")) {
         const batch = waiting.slice();
         batch.forEach(({ stanza }, at) => send({ ...stanza, attrs: { ...stanza.attrs, offline: String(at) } }));
         send({ tag: "ib", attrs: {}, content: [{ tag: "offline", attrs: { count: String(batch.length) } }] });

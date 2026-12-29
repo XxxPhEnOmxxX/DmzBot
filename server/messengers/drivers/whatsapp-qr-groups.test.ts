@@ -110,21 +110,28 @@ describe("a group of WhatsApp", () => {
 
   it("writes nothing of what the core does not let in, not even to hand it over later", async () => {
     const f = await fixture(), ana = await inGroup(f), words = "MARCA-DE-GRUPO-NAO-AUTORIZADO";
+    const nowhere = () => {
+      expect(session(f)).not.toContain(words);
+      expect(f.vault.sessionOf("one").names("journal")).toEqual([]);
+      expect(f.bytes()).not.toContain(words);
+    };
     f.breaks((message) => message.is === "message");
     await ana.writeIn(GROUP, words);
     await vi.waitFor(() => { expect(f.fake.confirmations.length).toBeGreaterThan(0); }, WAIT);
-    await quiet(500);
-    expect(session(f)).not.toContain(words);
-    expect(f.vault.sessionOf("one").names("journal")).toEqual([]);
-    expect(f.bytes()).not.toContain(words);
+    nowhere();
+    // The connection falls while it still tries to hand it over: what was never written is gone.
+    await vi.waitFor(() => { expect(f.states.one).toContainEqual({ is: "down" }); }, WAIT);
+    nowhere();
     f.breaks(null);
-    await quiet(500);
+    await f.is({ is: "on" });
+    await quiet(2000);
     expect(of(f, "message")).toEqual([]);
+    nowhere();
   }, 60_000);
 
   it("keeps neither who is there nor their phones", async () => {
     const f = await fixture(), ana = await inGroup(f), bia = f.fake.person(BIA.phone, BIA.lid, "Bia");
-    f.fake.group(GROUP, [`${BIA.lid}@lid`]);
+    f.fake.addMember(GROUP, `${BIA.lid}@lid`, ADMIN);
     await bia.writeIn(GROUP, "oi");
     await ana.writeIn(GROUP, "oi");
     await arrives(f, "message", 2);

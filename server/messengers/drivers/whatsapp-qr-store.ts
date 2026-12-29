@@ -95,7 +95,7 @@ export async function openSession(ask: Ask): Promise<{ creds: AuthenticationCred
  * The entry goes inside the transaction that opens the message, and not in one around it: the library lets go of the
  * session's lock when the inner one ends, and another step would then read the session as it was before. */
 export function withJournal(make: SocketConfig["makeSignalRepository"], describe: (ciphertext: Uint8Array, opened: Uint8Array, from: string, auth: Parameters<SocketConfig["makeSignalRepository"]>[0]) => Promise<Described | null>, over: (why: LineOver) => void): SocketConfig["makeSignalRepository"] {
-  const opening = new AsyncLocalStorage<{ ciphertext: Uint8Array; from: string; seen: boolean }>();
+  const opening = new AsyncLocalStorage<{ ciphertext: Uint8Array; from: string; seen: boolean; group?: true }>();
   return (auth, logger, find): SignalRepositoryWithLIDStore => {
     const keys = auth.keys as SignalKeyStoreWithTransaction & { transactWith<T>(scope: unknown, work: () => Promise<T>): Promise<T> };
     // Told of an error, the library lets go of the message, and nobody sends it again.
@@ -106,7 +106,9 @@ export function withJournal(make: SocketConfig["makeSignalRepository"], describe
     const inner = make({ ...auth, keys: {
       ...keys,
       transactWith: <T>(scope: unknown, work: () => Promise<T>) => keys.transactWith(scope, async () => {
-        const result = await work(), now = opening.getStore(), opened = (result as { plaintext?: unknown } | undefined)?.plaintext;
+        const result = await work(), now = opening.getStore();
+        // Of a group the library gives the text itself, and of a person inside an object.
+        const opened = now?.group ? result : (result as { plaintext?: unknown } | undefined)?.plaintext;
         if (now && !now.seen && opened instanceof Uint8Array) {
           now.seen = true;
           const found = await describe(now.ciphertext, opened, now.from, auth);
@@ -118,7 +120,7 @@ export function withJournal(make: SocketConfig["makeSignalRepository"], describe
     return {
       ...inner,
       async decryptGroupMessage(asked) {
-        const now = { ciphertext: asked.msg, from: asked.authorJid, seen: false }, opened = await opening.run(now, () => inner.decryptGroupMessage(asked));
+        const now = { ciphertext: asked.msg, from: asked.authorJid, seen: false, group: true as const }, opened = await opening.run(now, () => inner.decryptGroupMessage(asked));
         if (!now.seen) { over("unkept"); return new Promise<never>(() => {}); }
         return opened;
       },

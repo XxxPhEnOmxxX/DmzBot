@@ -28,24 +28,27 @@ async function until(what: string, done: () => boolean, ms = 60_000): Promise<vo
 const clean: (() => Promise<void> | void)[] = [];
 afterEach(async () => { for (const undo of clean.splice(0).reverse()) await undo(); });
 
-function serverOf(dir: string, fake: FakeWhatsApp, dies: DiesAt) {
+function serverOf(dir: string, fake: FakeWhatsApp, dies: DiesAt, group?: string) {
   const child: ChildProcess = spawn(process.execPath, [SERVER], { stdio: ["pipe", "ignore", "pipe"], env: { PATH: process.env.PATH, TMPDIR: process.env.TMPDIR } });
   let errors = "";
   child.stderr!.on("data", (part) => { errors += part; });
   const over = new Promise<string>((done) => { child.once("exit", (code, signal) => done(signal ?? `code ${code}: ${errors}`)); });
-  child.stdin!.end(JSON.stringify({ dir, url: fake.url, root: { ...fake.root, publicKey: Buffer.from(fake.root.publicKey).toString("base64") }, dies }));
+  child.stdin!.end(JSON.stringify({ dir, url: fake.url, root: { ...fake.root, publicKey: Buffer.from(fake.root.publicKey).toString("base64") }, dies, group }));
   const kill = async () => { child.kill("SIGKILL"); await over; };
   clean.push(kill);
   return { over, kill, errors: () => errors };
 }
 
 describe("the WhatsApp connection, killed", () => {
-  it.each<[string, DiesAt]>([
+  const STEPS: [string, DiesAt][] = [
     ["before what it opened is kept", "before-commit"],
     ["once it is kept, and before WhatsApp is told", "after-commit"],
     ["once WhatsApp is told, and before the core has it", "before-receive"],
     ["once the core has it, and before it leaves the journal", "after-receive"],
-  ])("%s, loses nothing and repeats nothing", async (_name, dies) => {
+  ];
+  const GROUP = "120363000000000001@g.us", HERE = `90000000000001/${GROUP}`;
+  it.each(["a person", "a group"].flatMap((where) => STEPS.map(([name, dies]) => [where, name, dies] as const)))("by what %s writes, %s, loses nothing and repeats nothing", async (where, _name, dies) => {
+    const group = where === "a group" ? HERE : undefined;
     const dir = mkdtempSync(join(tmpdir(), "dmz-crash-")), kept = join(dir, "kept.txt"), received = join(dir, "received.txt"), delivered = join(dir, "delivered.txt");
     clean.push(() => rmSync(dir, { recursive: true, force: true }));
     const early: string[] = [];
@@ -56,16 +59,18 @@ describe("the WhatsApp connection, killed", () => {
     messengers.close();
 
     const ana = fake.person("5511900000002", "90000000000002"), sent: string[] = [];
+    if (group) fake.group(GROUP, ["90000000000001@lid", "90000000000002@lid"]);
+    const write = (text: string) => group ? ana.writeIn(GROUP, { extendedTextMessage: { text, contextInfo: { mentionedJid: ["90000000000001@lid"] } } }) : ana.write(text);
     for (let round = 0; round < ROUNDS; round += 1) {
-      sent.push(await ana.write(`round ${round}`));
-      const dying = serverOf(dir, fake, dies);
+      sent.push(await write(`round ${round}`));
+      const dying = serverOf(dir, fake, dies, group);
       if (dies === "before-receive") {
         await until(`round ${round} confirmed; ${dying.errors()}`, () => fake.confirmations.some(({ id }) => id === sent.at(-1)));
         await dying.kill();
       } else expect(await dying.over, `round ${round}`).toBe("SIGKILL");
       expect(lines(received).includes(sent.at(-1)!), "it died at the step meant").toBe(dies === "after-receive");
       if (dies === "before-commit" || dies === "after-commit") expect(fake.confirmations.map(({ id }) => id), "WhatsApp was told nothing").not.toContain(sent.at(-1));
-      const back = serverOf(dir, fake, null);
+      const back = serverOf(dir, fake, null, group);
       await until(`round ${round} received; ${back.errors()}`, () => lines(received).length >= sent.length && lines(delivered).length >= sent.length && fake.waiting.length === 0);
       await back.kill();
     }
