@@ -102,6 +102,16 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 - O plano não previa `whatsapp-official-templates.ts`; o que lê um modelo ficou separado do que envia.
 - A bateria comum e as mutações não provam o formato real da resposta da Meta; isso é do P15.
 
+## P7 — falha depois do aceite
+
+- A mensagem que o serviço aceitou e depois não entregou passa de enviada para falha, com o motivo, uma vez, e não é enviada de novo. Quem ouve o resultado é avisado. Conta com problema de pagamento gera um aviso próprio a quem administra o canal.
+- Vermelho lido antes do código. Seis trechos retirados, um a um; os testes pegaram os seis.
+- `notDelivered` é obrigatório no contrato, e `openChoices` vai com as escolhas, no idioma da conversa: as duas condições do Chefe.
+- Ruling: a falha tardia só vale para linha de que ao menos uma parte foi aceita (`sent_ref`). Sem isso, a tentativa sem resposta segue o caminho dela e é repetida. **Custo se errado:** uma falha avisada antes da resposta do envio se perde, e a mensagem termina como dúvida.
+- Ruling: o que falhou depois do aceite continua contando nos limites de início, pela hora em que saiu e não pela do aviso. A pessoa pode ter visto parte dele.
+- Ruling: se uma parte falha enquanto outras ainda saem, a mensagem inteira vira falha e as que faltam não saem.
+- O aviso de pagamento usa o mesmo título do aviso de conta limitada, com texto próprio.
+
 ## P7 — onde o motivo aparece
 
 - **Lacuna da `main`, não só desta mudança:** em 2026-12-29 nenhuma tela mostra por que uma mensagem não saiu. O dado existe (`LineNotOut`, em `shared/work-lines.ts`), mas nada em `src/` o usa, para nenhum motivo.

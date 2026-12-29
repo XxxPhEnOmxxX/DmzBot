@@ -2,7 +2,7 @@
 // (spec, section 3). What is wanted on is in identity.db; how it is doing is here.
 import { createAccounts } from "./accounts.ts";
 import type { MessengerDb } from "./db.ts";
-import type { ConnectionState, DriverContext, Incoming, MessengerConnection, MessengerDriver, MessengerRef, PairingStep, RefusedBecause } from "./driver.ts";
+import type { ConnectionState, DriverContext, Incoming, MessengerConnection, MessengerDriver, MessengerRef, PairingStep, RefusedBecause, RefusedSend } from "./driver.ts";
 import { createPairing } from "./pairing.ts";
 import { createVault, secretFields } from "./secrets.ts";
 
@@ -13,9 +13,9 @@ const OUT_MS = 10 * 60_000;
 /** How often what is past its time is deleted, for a channel too quiet to do it by itself. */
 const SWEEP_MS = 60 * 60_000;
 
-/** Why someone has to look at a channel: out for ten minutes, limited, or turned away by the service. Not because nobody
+/** Why someone has to look at a channel: out for ten minutes, limited, owing the service, or turned away by the service. Not because nobody
  * paired it: whoever asked for that has it on the screen. */
-export type Outage = "down" | "limited" | Exclude<RefusedBecause, "unpaired">;
+export type Outage = "down" | "limited" | "unpaid" | Exclude<RefusedBecause, "unpaired">;
 type Channel = MessengerRef & { on: boolean };
 
 export interface SupervisorDeps {
@@ -26,6 +26,8 @@ export interface SupervisorDeps {
   receive(channel: string, message: Incoming, how: { missed: boolean }): Promise<void>;
   /** Whether what was sent by that id may be given again (gate.ts). */
   mayResend(channel: string, id: string): boolean;
+  /** The service took what was sent by that id, and says now that it did not get there. */
+  notDelivered(channel: string, id: string, why: RefusedSend): void;
   changed?(channel: string, state: ConnectionState): void;
   /** Once for each outage since the server started. */
   out(channel: string, why: Outage): void;
@@ -60,7 +62,7 @@ export class ConnectError extends Error {
 const SESSION_OVER: ReadonlySet<RefusedBecause> = new Set(["signed-out", "unpaired", "banned"]);
 
 /** One opening of a connection. `over`: what it says no longer counts. `closed`: it reaches nothing of the channel's. */
-interface Attempt { stop: AbortController; opening: Promise<MessengerConnection | null>; connection: MessengerConnection | null; onAt: number | null; limited?: { until: number | null } | undefined; over: boolean; closed: boolean }
+interface Attempt { stop: AbortController; opening: Promise<MessengerConnection | null>; connection: MessengerConnection | null; onAt: number | null; limited?: Extract<ConnectionState, { is: "on" }>["limited"]; over: boolean; closed: boolean }
 interface Line {
   id: string;
   state: ConnectionState;
@@ -101,7 +103,8 @@ export function createSupervisor(deps: SupervisorDeps) {
   /** On, as far as its last word goes. */
   function live(line: Line, limited: Attempt["limited"]): void {
     enter(line, limited ? { is: "on", limited } : { is: "on" });
-    if (!limited) over(line); else if (line.told !== "limited") out(line, "limited");
+    const why = limited?.why === "payment" ? "unpaid" : "limited";
+    if (!limited) over(line); else if (line.told !== why) out(line, why);
   }
   const stopClock = (line: Line) => { clearTimeout(line.clock); line.clock = undefined; };
   function startClock(line: Line): void {
@@ -204,7 +207,7 @@ export function createSupervisor(deps: SupervisorDeps) {
           const before = attempt.limited;
           attempt.onAt ??= Date.now();
           attempt.limited = next.limited;
-          if (line.state.is === "on" && before?.until !== next.limited?.until) live(line, next.limited);
+          if (line.state.is === "on" && (before?.until !== next.limited?.until || before?.why !== next.limited?.why)) live(line, next.limited);
         }
         else if (next.is !== line.state.is) {
           if (next.is === "pairing" && line.asked !== null) stopClock(line); else startClock(line);
@@ -215,6 +218,7 @@ export function createSupervisor(deps: SupervisorDeps) {
         try { return !attempt.closed && deps.mayResend(line.id, id); }
         catch (error) { warn("whether a message may go again could not be told", line.id, error); return false; }
       },
+      notDelivered(id, why) { if (!attempt.closed) tell(line.id, () => deps.notDelivered(line.id, id, why)); },
       pairing(step) { if (!attempt.over) pairing.give(line.id, step); },
       signal: attempt.stop.signal,
     };

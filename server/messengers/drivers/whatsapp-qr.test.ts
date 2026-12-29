@@ -102,7 +102,7 @@ describe("pairing by QR code", () => {
     const f = await fixture(), stop = new AbortController(), session = f.vault.sessionOf("one");
     const opening = f.driver.open({
       channel: { id: "one", kind: "whatsapp-qr", settings: {} }, session, secrets: f.vault.secretsOf("one"), cursor: f.vault.cursorOf("one"),
-      address: () => {}, account: () => { throw new Error("disk full"); }, receive: async () => {}, mayResend: () => true, signal: stop.signal,
+      address: () => {}, account: () => { throw new Error("disk full"); }, receive: async () => {}, notDelivered: () => {}, mayResend: () => true, signal: stop.signal,
       state: ({ is }) => { if (is === "refused") throw new Error("disk full"); }, pairing: (step) => { if (step) f.fake.scan(step.value, OURS); },
     });
     await expect(opening).rejects.toThrow("did not open");

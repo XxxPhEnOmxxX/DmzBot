@@ -43,12 +43,12 @@ function fixture({ setup = [], ...more }: { setup?: SetupField[]; open?: (contex
     },
   };
   const got: { channel: string; message: Incoming; missed: boolean }[] = [], states: string[] = [], told: string[] = [], over: string[] = [], moved: string[] = [], wiped: string[] = [];
-  const io = { wiped: (channel: string): void => { wiped.push(channel); }, mayResend: (_channel: string, _id: string): boolean => true, receive: async (channel: string, message: Incoming, { missed }: { missed: boolean }) => { got.push({ channel, message, missed }); } };
+  const io = { undelivered: (_channel: string, _id: string, _why: string): void => {}, wiped: (channel: string): void => { wiped.push(channel); }, mayResend: (_channel: string, _id: string): boolean => true, receive: async (channel: string, message: Incoming, { missed }: { missed: boolean }) => { got.push({ channel, message, missed }); } };
   const make = (): Supervisor => {
     const made = createSupervisor({
       store, driverOf: (kind) => (kind === "simulated" ? driver : null),
       channels: { channel: (id) => channels.get(id) ?? null, channels: () => [...channels.values()], mayManage: (person) => person === "admin" },
-      receive: (channel, message, how) => io.receive(channel, message, how), mayResend: (channel, id) => io.mayResend(channel, id),
+      receive: (channel, message, how) => io.receive(channel, message, how), mayResend: (channel, id) => io.mayResend(channel, id), notDelivered: (channel, id, why) => { io.undelivered(channel, id, why); },
       changed: (channel, state) => { states.push(`${channel} ${state.is}`); },
       out: (channel, why) => { told.push(`${channel} ${why}`); }, over: (channel) => { over.push(channel); },
       accountChanged: (channel, by) => { moved.push(`${channel} ${by}`); }, bannedSessionEnded: (channel) => { io.wiped(channel); },
@@ -416,6 +416,43 @@ describe("an account nobody paired in time", () => {
     expect(f.told).toEqual([]);
     await pass(1);
     expect(f.told).toEqual(["one down"]);
+  });
+});
+
+describe("a message the service took and did not deliver", () => {
+  it("is told by its channel and its id, until that connection is closed, and what goes wrong there stays here", async () => {
+    const f = fixture(), lost: string[] = [], supervisor = f.make();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    f.io.undelivered = (channel, id, why) => { lost.push(`${channel} ${id} ${why}`); if (id === "bad") throw new Error("the disk is full"); };
+    supervisor.start();
+    await pass();
+    const { notDelivered } = f.contexts[0]!;
+    notDelivered("m-0", "held-back");
+    expect(() => notDelivered("bad", "gone")).not.toThrow();
+    expect(lost).toEqual(["one m-0 held-back", "one bad gone"]);
+    f.channels.get("one")!.on = false;
+    await supervisor.disconnect("one");
+    notDelivered("m-1", "gone");
+    expect(lost).toHaveLength(2);
+  });
+});
+
+describe("an account that owes the service", () => {
+  it("is told apart from one it limited, also when one follows the other", async () => {
+    const f = fixture(), supervisor = f.make();
+    supervisor.start();
+    await pass();
+    const { state } = f.contexts[0]!;
+    state({ is: "on", limited: { until: null } });
+    state({ is: "on", limited: { until: null, why: "payment" } });
+    state({ is: "on", limited: { until: null, why: "payment" } });
+    expect(supervisor.stateOf("one")).toEqual({ is: "on", limited: { until: null, why: "payment" } });
+    expect(f.told).toEqual(["one limited", "one unpaid"]);
+    state({ is: "on", limited: { until: null } });
+    expect(f.told.at(-1)).toBe("one limited");
+    const had = f.over.length;
+    state({ is: "on" });
+    expect(f.over.length).toBe(had + 1);
   });
 });
 

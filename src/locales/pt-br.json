@@ -9148,6 +9148,8 @@
   "server.messengers.inUseNotice": "Outro sistema já recebe as mensagens da conta do canal {channel}, e ninguém é atendido por ele. A credencial está certa. Desligue o outro sistema e conecte o canal de novo.",
   "server.messengers.limitedTitle": "O canal {channel} está limitado",
   "server.messengers.limitedNotice": "O serviço limitou a conta do canal {channel}. Quem escreve por ele continua sendo atendido, mas os bots não iniciam conversas até o limite acabar. Conectar de novo não encerra o limite.",
+  "server.messengers.unpaidNotice": "O serviço não entrega o que o canal {channel} envia, por um problema de pagamento da conta. Resolva com o serviço: até lá, ninguém recebe resposta por ele. Conectar de novo não adianta.",
+  "server.messengers.openChoices": "Ver as opções",
   "server.messengers.refused.missing": "Não há um canal ou uma ligação assim.",
   "server.messengers.refused.stale": "O canal mudou desde que você o viu. Confira de novo.",
   "server.messengers.refused.linked": "Este bot já está ligado ao canal.",
