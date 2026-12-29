@@ -99,7 +99,7 @@ export type LineHoldsHost = ReturnType<typeof createLineHoldsHost>;
 export interface LineActionsHostDeps {
   lines: Pick<WorkLinesHost, "registry">;
   places: Pick<LinePlaces, "sessionsOf">;
-  access: Pick<LineAccess, "reachLine" | "allows">;
+  access: Pick<LineAccess, "reachLine" | "allows" | "opens">;
   held: LineHoldsHost;
   store: Pick<Store, "bot" | "groupByThread" | "appendMessage" | "messagesFor">;
   personName(key: string): string | null | undefined;
@@ -163,7 +163,7 @@ export function createLineActionsHost(deps: LineActionsHostDeps): LineActions {
   return createLineActions({
     line: (id) => deps.lines.registry()?.line(id) ?? null,
     allows: access.allows, reachLine: access.reachLine, holds: held.holds,
-    openSessions: (line) => openSessionsOf(deps, line),
+    openSessions: (line, who) => openSessionsOf({ ...deps, places: { sessionsOf: (one) => deps.places.sessionsOf(one).filter((session) => access.opens(who, one, session)) } }, line),
     working: (botId, threadId) => (store.groupByThread(threadId) ? deps.roomSpeaker(threadId) === botId : deps.threadBusy(botId, threadId)),
     // In a room its members' hand-offs share the conversation: stopping one member is the room's own to say.
     handedOn: (threadId) => !store.groupByThread(threadId) && deps.handedOn(threadId).length > 0,

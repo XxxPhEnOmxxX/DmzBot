@@ -3,7 +3,9 @@ import { useState } from "react";
 import type { StudioItem, StudioView } from "../shared/studio";
 import { CODES, type OpenPlace } from "./lib/studio/config/open-tree";
 import { BotCard } from "./components/studio/card/BotCard";
+import { LinksNode } from "./components/studio/nodes/LinksNode";
 import { MemoryNode } from "./components/studio/nodes/MemoryNode";
+import { RoutinesNode } from "./components/studio/nodes/RoutinesNode";
 import { ItemRow } from "./components/studio/open/ItemRow";
 import { NodeModal, type ModalStep } from "./components/studio/open/NodeModal";
 import { ReadingCard } from "./components/studio/open/ReadingCard";
@@ -91,11 +93,49 @@ function memoryAnswer(rest: string, path: string, init?: RequestInit): Response 
   if (meanwhile && at in memory) memory[at] += "\nNota nova. (bot)";
   return Response.json(read);
 }
+const HOUR = 3_600_000, given = { classes: ["write"], native: "refused", outside: "refuse" };
+const routinesOf = (botId: string): AppState["routines"] => [
+  { id: "r0", name: "Resumo dos títulos do dia", schedule: { type: "daily", time: "08:00", weekdays: [1, 2, 3, 4, 5] }, enabled: true, nextRunAt: Date.now() + HOUR },
+  { id: "r1", name: "Conferir o extrato do banco contra os boletos lançados no ERP", schedule: { type: "daily", time: "18:30", weekdays: [0, 1, 2, 3, 4, 5, 6] }, enabled: true, nextRunAt: Date.now() + 9 * HOUR, failureStreak: 3 },
+  { id: "r2", name: "Cobrar aprovações paradas", schedule: { type: "daily", time: "14:00", weekdays: [0, 1, 2, 3, 4, 5, 6] }, enabled: false, nextRunAt: null },
+  { id: "r3", name: "Fechamento do mês", schedule: { type: "daily", time: "09:00", weekdays: [0, 1, 2, 3, 4, 5, 6] }, enabled: false, nextRunAt: null, heldFor: "no_engine", contentHidden: true, authorName: "Ana Prado" },
+].map((one) => ({ prompt: "Liste os títulos que vencem hoje, confira cada um contra o extrato e avise o que não bate.", target: "bot", botId, runOn: "server", durationMinutes: 30, createdAt: 1, updatedAt: 1, ...one })) as never;
+const runsOf = (botId: string): AppState["routineRuns"] => [["n0", "r0", "completed", 2], ["n1", "r1", "failed", 5], ["n2", "r0", "completed", 26], ["n3", "r0", "failed", 50]].map(([id, routineId, status, ago]) => {
+  const at = Date.now() - Number(ago) * HOUR;
+  return { id, routineId, routineName: "Resumo", botId, target: "bot", runOn: "server", status, manual: false, scheduledFor: at, createdAt: at, startedAt: at, finishedAt: at + 48_000, ...(status === "failed" ? { error: "O extrato do banco não abriu." } : { output: "Três títulos vencem hoje. Todos batem com o extrato." }) };
+}) as never;
+const linkEnd = (kind: string, name: string, more: object = {}) => ({ kind, name, mine: false, ...more });
+let links = [
+  { id: "l0", from: linkEnd("group", "Compras", { scope: "people" }), can: ["ask", "work"], standing: { status: "active" }, actions: ["pause", "end"], files: ["prazos-de-pagamento.pdf", "fornecedores.csv"], history: true, lastUsedAt: Date.now() - HOUR },
+  { id: "l1", from: linkEnd("bot", "Estoque"), can: ["ask"], standing: { status: "paused", reason: "paused" }, actions: ["resume", "end"], history: true },
+  { id: "l2", from: linkEnd("group", "Vendas", { scope: "bots-coordinator" }), can: ["ask", "notify"], standing: { status: "pending", reason: "awaiting-grant" }, actions: ["accept", "limit", "end"], exchange: true, history: true },
+].map((one) => ({ side: "mine", reads: [], rounds: 3, expiresAt: null, ...one }));
+function linksAnswer(path: string, botId: string, init?: RequestInit): Response {
+  const [, id, action] = /^\/api\/agent-links\/([^/]+)\/([^/]+)$/.exec(path) ?? [];
+  if (id === "askers") return Response.json({ groups: [{ id: "g1", name: "Fiscal" }], bots: [{ id: "b9", name: "Contratos" }], people: PEOPLE.map(({ key, name }) => ({ id: key, name })) });
+  if (action === "exchange") return Response.json({ entries: [{ at: Date.now() - HOUR, request: "Quais títulos da Acme vencem nesta semana?", answer: "Dois: um no dia 10 e outro no dia 12." }, { at: Date.now() - DAY, request: "O boleto 4821 foi pago?" }] });
+  if (action === "requests") return Response.json({ requests: [{ at: Date.now() - HOUR, from: "Compras", state: "answered", sent: 1 }, { at: Date.now() - DAY, from: "Compras", state: "unanswered", refused: 2 }] });
+  if (init?.method === "POST" && action) {
+    const change = init.body ? JSON.parse(String(init.body)) as { dropFile?: { at: number } } & object : {}, { dropFile, ...terms } = change;
+    links = links.flatMap((one) => one.id !== id ? [one] : action === "end" ? [] : [{ ...one, ...terms,
+      ...(dropFile && { files: one.files?.filter((_, at) => at !== dropFile.at) }), ...(action === "pause" && { standing: { status: "paused", reason: "paused" }, actions: ["resume", "end"] }),
+      ...(["resume", "accept", "approve"].includes(action) && { standing: { status: "active" }, actions: ["pause", "end"] }) } as (typeof links)[number]]);
+    return Response.json({});
+  }
+  return Response.json({ links: as === "viewer" ? [] : links.map((one) => ({ ...one, to: { kind: "bot", name: "Financeiro", botId, mine: true } })), outside: as === "viewer" ? [] : [{ kind: "agent", botId, bot: "Financeiro", name: "Agente do ERP", responsible: "Ana Prado" }, { kind: "api", botId, bot: "Financeiro", stopped: true }] });
+}
 const step = (id: string, done = false) => ({ id, label: id, done, section: "identity" });
 const network = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const path = typeof input === "string" ? input : "", [, id, rest = ""] = /^\/api\/bots\/([^/?]+)(\/[^?]*)?/.exec(path) ?? [], bot = state.bots.find((one) => one.id === id);
-  if (path === "/api/identity/me") return Response.json({ person: { id: "p1", email: "", name: "Lia" }, permissions: as === "manager" ? ["bots.manage", "bots.trust", "providers.manage", "connectors.manage", "server.manage", "webhooks.create", "usage.manage"] : as === "viewer" ? [] : ["webhooks.create"] });
+  if (path === "/api/identity/me") return Response.json({ person: { id: "p1", email: "", name: "Lia" }, permissions: as === "manager" ? ["bots.manage", "bots.trust", "providers.manage", "connectors.manage", "server.manage", "webhooks.create", "usage.manage", "routines.create"] : as === "viewer" ? [] : ["webhooks.create", "routines.create"] });
+  if (path.startsWith("/api/agent-links")) return linksAnswer(path, "b0", init);
+  if (path.endsWith("/mandate")) return Response.json(path.includes("/r3/") ? { responsible: { name: "Ana Prado", you: false } } : { mandate: given, responsible: { name: "Lia", you: true }, able: { classes: true, native: true, botAsksFirst: false }, bot: "b0" });
+  if (path.startsWith("/api/routines/") && init?.method === "PATCH") {
+    const routine = { ...state.routines.find(({ id: one }) => path.endsWith(one))!, ...JSON.parse(String(init.body)) as object, updatedAt: Date.now() };
+    keep({ ...state, routines: state.routines.map((one) => (one.id === routine.id ? routine : one)) });
+    return Response.json({ routine });
+  }
   if (path === "/api/vault") return Response.json(vault);
   if (path.startsWith("/api/vault/") && init?.method === "DELETE") { vault.secrets = []; return Response.json({}); }
   if (path === "/api/capability-profiles") return Response.json({ profiles: [profile] });
@@ -134,13 +174,14 @@ export const previewOpen = (view: StudioView, config: StudioConfig) => {
   units = view.nodes.filter(({ kind }) => kind === "unit").map(({ id, name }) => ({ id: id.slice(5), parentId: view.places.find(({ node }) => node === id)?.parent?.split("unit:")[1] ?? null, name, manages: as === "manager" }));
   const webhooks = ["Pedido novo no ERP", "Boleto pago"].map((name, at) => ({ id: `w${at}`, botId: "b0", name, enabled: at === 0, deliveryCount: 14 - at, createdAt: 1, updatedAt: 1, ...(at === 1 && as === "manager" && { contentHidden: true }) })) as never[];
   const webhookAttempts = [["accepted", 202, '{"pedido": 4821, "valor": 1290.5}'], ["rejected", 401, ""]].map(([outcome, statusCode, preview], at) => ({ id: `a${at}`, webhookId: "w0", receivedAt: Date.now() - at * 3_600_000, outcome, statusCode, preview })) as never[];
-  keep({ ...initialState, webhooks: as === "viewer" ? [] : webhooks, webhookAttempts, webhooksLoadState: "ready", instances, config: { cacheKeepWarm: { enabled: true }, team: { id: "acme" }, features: { browser: true, singleLine: true }, browserEngine: { kind: "engine" }, toolGroups: ["images", "pages"], tts: { provider: "openai", configured: true }, live: { configured: true, provider: "openai" }, treg: { configured: true }, box: { configured: true } }, bots: view.nodes.filter(({ kind }) => kind === "bot").map(({ id, name }, at) => ({ ...cardBot(id.slice("bot:".length), name, at), unitId: view.places.find(({ node }) => node === id)?.parent?.split("unit:")[1] })) } as unknown as AppState);
+  keep({ ...initialState, routines: routinesOf("b0"), routineRuns: runsOf("b0"), routinesLoadState: "ready", webhooks: as === "viewer" ? [] : webhooks, webhookAttempts, webhooksLoadState: "ready", instances, config: { cacheKeepWarm: { enabled: true }, team: { id: "acme" }, features: { browser: true, singleLine: true }, browserEngine: { kind: "engine" }, toolGroups: ["images", "pages"], tts: { provider: "openai", configured: true }, live: { configured: true, provider: "openai" }, treg: { configured: true }, box: { configured: true } }, bots: view.nodes.filter(({ kind }) => kind === "bot").map(({ id, name }, at) => ({ ...cardBot(id.slice("bot:".length), name, at), unitId: view.places.find(({ node }) => node === id)?.parent?.split("unit:")[1] })) } as unknown as AppState);
   setTeamPeople({ people: PEOPLE, me: { key: ME, email: "", name: "Lia", role: as === "manager" ? "admin" : "member" } as never, admin: false, needsYou: [], perPerson: true });
   return (place: OpenPlace) => {
-    if (place.what === "links") throw new Error("a node that fails");
-    if (place.what !== "card" && place.what !== "memory") return <Items view={view} place={place} config={config} />;
+    if (new URLSearchParams(location.search).get("fails") === place.what) throw new Error("a node that fails");
+    if (place.what === "tools" || place.what === "folders" || place.what === "skills") return <Items view={view} place={place} config={config} />;
     return <StoreContext.Provider value={whole}><StoreSourceContext.Provider value={source}>
-      {place.what === "card" ? <BotCard node={place.bot} view={view} config={config} hold={still} /> : <MemoryNode bot={place.bot} view={view} hold={still} reload={() => {}} chatOpen={as !== "manager"} />}
+      {place.what === "card" ? <BotCard node={place.bot} view={view} config={config} hold={still} /> : place.what === "memory" ? <MemoryNode bot={place.bot} view={view} hold={still} reload={() => {}} chatOpen={as !== "manager"} />
+        : place.what === "routines" ? <RoutinesNode bot={place.bot} view={view} hold={still} reload={() => {}} /> : <LinksNode bot={place.bot} view={view} hold={still} reload={() => {}} />}
     </StoreSourceContext.Provider></StoreContext.Provider>;
   };
 };

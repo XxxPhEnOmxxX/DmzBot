@@ -205,6 +205,13 @@ describe("a deleted subject's conversation", () => {
     expect(one.there()).toEqual([[false, false, false], [true, true, true]]);
   });
 
+  it("takes with a line what other bots remember of work handed on from it alone", async () => {
+    const one = subjects({ lines: { forget: () => "gone", has: () => false, leftBy: (line) => (line === "gone" ? ["s1"] : []) } });
+    one.bots.push({ id: "lined", tasks: [{ threadId: "t1" }] });
+    await one.deleteThreads("t1");
+    expect(one.there()).toEqual([[false, false, false], [true, true, true]]);
+  });
+
   it("takes it once both conversations of the line go together", async () => {
     const sessions = new Set(["t1", "t2"]);
     const one = subjects({ lines: { forget: (threadId) => { sessions.delete(threadId); return sessions.size ? null : "s1"; }, has: () => false } });

@@ -24,6 +24,16 @@ export function useBotLinks(bot: Bot, wanted = true): AgentLinksState {
   return { ...all, links: linksOfBot(all.links, bot, ownAgent), outside: all.outside?.filter((entry) => entry.botId === bot.id) };
 }
 
+/** Goes to the conversation that answers a link. */
+export function useOpenLinkConversation(): (at: LinkConversation) => void {
+  const dispatch = useStoreDispatch();
+  return ({ botId, threadId }) => {
+    dispatch({ type: "select", id: botId });
+    dispatch({ type: "switchTask", botId, threadId });
+    dispatch({ type: "revealThread", threadId });
+  };
+}
+
 export function LinksBody({ state, onOpened, empty, noted }: {
   state: AgentLinksState;
   onOpened?: () => void;
@@ -31,19 +41,14 @@ export function LinksBody({ state, onOpened, empty, noted }: {
   empty?: string;
   noted?: boolean;
 }) {
-  const dispatch = useStoreDispatch();
+  const go = useOpenLinkConversation();
   const [failed, setFailed] = useState(false);
   const act = (linkId: string, action: LinkWebAction, change?: LinkLimit) => {
     setFailed(false);
     void api(`/api/agent-links/${linkId}/${action}`, { method: "POST", ...(change ? { body: JSON.stringify(change) } : {}) })
       .catch(() => setFailed(true)).finally(() => void state.refresh());
   };
-  const open = ({ botId, threadId }: LinkConversation) => {
-    dispatch({ type: "select", id: botId });
-    dispatch({ type: "switchTask", botId, threadId });
-    dispatch({ type: "revealThread", threadId });
-    onOpened?.();
-  };
+  const open = (at: LinkConversation) => { go(at); onOpened?.(); };
   if (state.status === "loading") return <p role="status" className="px-4 py-3 text-[13px] text-ink-secondary">{t("common.checking")}</p>;
   if (state.status === "failed") {
     return (
