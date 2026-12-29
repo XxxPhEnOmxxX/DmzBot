@@ -122,7 +122,7 @@ export interface DriverContext {
    * another system's. */
   call?: { url: string; token: string; ours(url: string): "this" | "other" | null };
   /** The service took a message, by its `Outgoing.id`, and says later that it did not deliver it. */
-  notDelivered?(id: string, why: RefusedSend): void;
+  notDelivered(id: string, why: RefusedSend): void;
   /** Security: a step opens the account to whoever reads it, so it never goes to a log. */
   pairing(step: PairingStep): void;
   /** Aborted, it is as if `close` had been called; an `open` still under way rejects. */

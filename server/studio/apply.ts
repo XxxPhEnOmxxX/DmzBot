@@ -58,7 +58,7 @@ export interface RunHooks {
 }
 
 /** A new family joins here, and says in bot-tools.ts by which tool a bot does each of its operations. */
-export type FamilyName = "groups" | "arrange" | "resources" | "choices" | "connections" | "channels" | "messenger-groups";
+export type FamilyName = "groups" | "arrange" | "resources" | "choices" | "connections" | "channels" | "messenger-groups" | "event-channels" | "triggers";
 /** `notice`: what is left for the person to do, in their language, found only once it was done. */
 type RunEnd = void | { notice: string };
 

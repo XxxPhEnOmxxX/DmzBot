@@ -120,7 +120,7 @@ export interface BotMessageRouteDeps {
   resolveAndSendMcp(res: ServerResponse, args: McpCardAnswer): Promise<boolean>;
   /** A card about an entry channel; null when it is another kind. */
   answerChannelCard: EventChannelCards["respond"];
-  answerOrgCard?(args: { threadId: string; requestId: string; behavior: string; message?: string; auth: RequestAuth }): { status: number; body: Record<string, unknown> } | Promise<{ status: number; body: Record<string, unknown> }> | null;
+  answerOrgCard?(args: { threadId: string; requestId: string; behavior: string; message?: string; auth: RequestAuth }): { status: number; body: Record<string, unknown> } | Promise<{ status: number; body: Record<string, unknown> } | null> | null;
   resolveAndSendRoutine(res: ServerResponse, args: CardAnswer): boolean;
   resolveAndSendProfile(res: ServerResponse, args: CardAnswer): boolean;
   resolveAndSendModel(res: ServerResponse, args: CardAnswer): boolean;

@@ -50,6 +50,17 @@ export const BOT_TOOLS: Readonly<Record<`${FamilyName}/${string}`, BotTool>> = {
   "messenger-groups/refuse_messenger_group": CHANNELS,
   "messenger-groups/take_out_messenger_group": CHANNELS,
   "messenger-groups/resume_messenger_initiative": CHANNELS,
+  "event-channels/link_event_channel": CHANNELS,
+  "event-channels/unlink_event_channel": CHANNELS,
+  "event-channels/turn_event_channel": CHANNELS,
+  "event-channels/fill_event_channel": CHANNELS,
+  "triggers/add_trigger": CHANNELS,
+  "triggers/change_trigger": CHANNELS,
+  "triggers/turn_trigger": CHANNELS,
+  "triggers/take_trigger": CHANNELS,
+  "triggers/remove_trigger": CHANNELS,
+  "triggers/restore_trigger": CHANNELS,
+  "triggers/revert_trigger": CHANNELS,
 };
 
 export function botToolOf(family: FamilyName, op: string): BotTool | null {
@@ -65,7 +76,7 @@ export function botToolNamed(op: string): BotTool | null {
 
 /** What an action on a node is done by; null for one that is no operation, as where a bot may be dropped. */
 export function botToolFor(nodeKind: string, op: string): BotTool | null {
-  const families: readonly FamilyName[] = nodeKind.startsWith("channel") ? ["channels", "messenger-groups"] : ["groups", "arrange", "resources", "choices", "channels"];
+  const families: readonly FamilyName[] = nodeKind.startsWith("channel") ? ["channels", "messenger-groups", "triggers"] : ["groups", "arrange", "resources", "choices", "channels", "event-channels"];
   for (const family of families) {
     const found = botToolOf(family, op);
     if (found) return found;

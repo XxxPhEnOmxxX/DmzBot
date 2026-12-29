@@ -30,6 +30,7 @@ describe("which requests change the Vault or a bot's setup", () => {
     ["POST", "/api/bots/b1/skills", "skill.create"],
     ["POST", "/api/bots/b1/skill-template", "skill.create"],
     ["PATCH", "/api/bots/b1/skills/notes", "skill.update"],
+    ["POST", "/api/bots/b1/skills/notes/restore", "skill.restore"],
     ["POST", "/api/bots/b1/skills/notes/all-bots", "skill.update"],
     ["DELETE", "/api/bots/b1/skills/notes/all-bots", "skill.delete"],
     ["DELETE", "/api/bots/b1/skills/notes", "skill.delete"],

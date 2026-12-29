@@ -53,6 +53,8 @@ export interface CatalogProfile {
   lines?: boolean;
   /** Someone writes in this conversation by a messenger: the messenger tool is mounted. Absent means off. */
   messenger?: boolean;
+  /** A person may have this bot write first to someone outside: write_first is mounted. Absent means off. */
+  writeFirst?: boolean;
   /** The conversation is of a messenger's group: only what is on a closed list is mounted. Absent means off. */
   messengerGroup?: boolean;
   imageGeneration?: boolean;
@@ -96,6 +98,7 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     channelEvents: env.DMZ_CHANNEL_EVENTS === "1",
     lines: env.DMZ_LINES === "1",
     messenger: env.DMZ_MESSENGER === "1",
+    writeFirst: env.DMZ_WRITE_FIRST === "1",
     messengerGroup: env.DMZ_MESSENGER_GROUP === "1",
     imageGeneration: env.DMZ_IMAGE_GENERATION === "1",
     videoGeneration: env.DMZ_VIDEO_GENERATION === "1",

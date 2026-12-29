@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { fullInputSchema } from "../drivers/agents-catalog.ts";
 import { messengerGroupFamily } from "../messengers/group-operations.ts";
 import { messengerFamily } from "../messengers/operations.ts";
+import { triggerFamily } from "../messengers/trigger-operations.ts";
+import { eventChannelFamily } from "../event-channels/studio-operations.ts";
 import { createStudioOperations, type FamilyName, type OperationFamily } from "./apply.ts";
 import { arrangeFamily } from "./arrange-operations.ts";
 import { BOT_TOOLS, botToolOf, uncovered, type BotTool } from "./bot-tools.ts";
@@ -16,6 +18,7 @@ const none = {} as never;
 const FAMILIES: Record<FamilyName, OperationFamily> = {
   groups: groupFamily({ operations: none, impact: none, changed: none, heldBots: none, stop: none }), arrange: arrangeFamily(none), resources: resourceFamily(none), choices: choiceFamily(none), connections: connectionFamily(none),
   channels: messengerFamily(none), "messenger-groups": messengerGroupFamily(none),
+  "event-channels": eventChannelFamily(none), triggers: triggerFamily(none),
 };
 const every = Object.values(FAMILIES);
 /** Operations a bot does not reach yet, though the table says by which tool. It only gets shorter. */
@@ -45,12 +48,12 @@ describe("each operation of the Studio", () => {
   });
 
   it("on a channel or a group of a messenger is for the screen alone (N3)", () => {
-    for (const family of [FAMILIES.channels, FAMILIES["messenger-groups"]]) for (const [op, { paths }] of Object.entries(family.operations)) {
+    for (const family of [FAMILIES.channels, FAMILIES["messenger-groups"], FAMILIES["event-channels"], FAMILIES.triggers]) for (const [op, { paths }] of Object.entries(family.operations)) {
       expect(paths, op).toEqual(["screen"]);
       expect(botToolOf(family.name, op), op).toMatchObject({ none: "web-only", where: expect.any(String) });
     }
     const webOnly = Object.keys(BOT_TOOLS).filter((key) => "none" in BOT_TOOLS[key as keyof typeof BOT_TOOLS]!);
-    expect(new Set(webOnly.map((key) => key.split("/")[0]))).toEqual(new Set(["channels", "messenger-groups"]));
+    expect(new Set(webOnly.map((key) => key.split("/")[0]))).toEqual(new Set(["channels", "messenger-groups", "event-channels", "triggers"]));
   });
 });
 

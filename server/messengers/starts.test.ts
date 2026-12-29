@@ -95,6 +95,31 @@ describe("a start", () => {
     expect(box.audit[1]).toEqual({ event: "settled", channel: "c", bot: "orders", start: row.id, state: "sent" });
   });
 
+  it("asked for days ahead, leaves at its hour, and has a day from then when the service makes it wait", async () => {
+    const box = fixture(), at = TEN + 3 * DAY;
+    box.known("rui");
+    expect(box.ask("rui", { text: "On Friday.", notBefore: at })).toEqual({ ok: true, id: expect.any(String), until: at });
+    await box.settle(3 * DAY - MINUTE);
+    expect(box.texts()).toEqual([]);
+    box.answers.push({ is: "later", afterMs: HOUR, paced: true });
+    await box.settle(2 * MINUTE);
+    expect([box.texts(), box.outcomes]).toEqual([["On Friday."], []]);
+    await box.settle(HOUR);
+    expect(box.whys()).toEqual(["sent"]);
+  });
+
+  it("is judged by the hour it is for, not by the one it is asked at", async () => {
+    const box = fixture();
+    box.known("rui");
+    const matter = box.matter("m1", "rui");
+    expect(said(box.ask("rui", { matter }))).toBe("yes");
+    await box.settle(DAY);
+    expect(said(box.ask("rui", { matter }))).toBe("yes");
+    await box.settle();
+    expect(said(box.ask("rui", { matter, again: true }))).toBe("insisting");
+    expect(said(box.ask("rui", { matter, again: true, notBefore: Date.now() + 8 * DAY }))).toBe("yes");
+  });
+
   it("does not leave when it cannot be written down", async () => {
     const box = fixture();
     box.now.audit = false;
@@ -186,6 +211,17 @@ describe("to someone who does not answer", () => {
     box.ask("rui", { matter });
     await box.settle();
     expect(box.whys()).toEqual(["in-doubt"]);
+    expect([box.ask("rui", { matter }), box.ask("rui", { matter })].map(said)).toEqual(["yes", "insisting"]);
+  });
+
+  it("counts one the service took and did not deliver, from when it left, and puts that on record", async () => {
+    const box = fixture(), matter = box.matter("m1", "rui"), first = box.ask("rui", { matter });
+    await box.settle();
+    const left = () => box.store.db.prepare("SELECT settled_at FROM outbox").get()!.settled_at, at = left();
+    await box.settle(60_000);
+    box.outbox.notDelivered("c", `${first.ok && first.id}-0`, "held-back");
+    expect(box.audit.slice(1)).toMatchObject([{ event: "settled", state: "sent" }, { event: "settled", state: "failed", why: "held-back" }]);
+    expect(left()).toBe(at);
     expect([box.ask("rui", { matter }), box.ask("rui", { matter })].map(said)).toEqual(["yes", "insisting"]);
   });
 
