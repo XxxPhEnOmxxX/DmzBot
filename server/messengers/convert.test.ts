@@ -148,4 +148,9 @@ it("puts the signature on the first line, and on a file that goes alone", () => 
   expect(convert({ text: "hi" }, small(500, "plain"), to({ signature: "Orders" }))).toEqual([{ text: "Orders\nhi" }]);
   expect(convert({ files: [file()] }, can(), to({ signature: "Orders" }))).toEqual([{ text: "**Orders**", file: file() }]);
   expect(texts(convert({ text: "0".repeat(400) }, small(100), to({ signature: "Orders" })))[0]).toBe("**Orders**\ntextInFile");
+  // Where a sound takes no words beside it, they go before it.
+  const alone = { ...can(), soundAlone: true as const }, sound = file({ kind: "audio" });
+  expect(convert({ files: [sound] }, alone, to({ signature: "Orders" }))).toEqual([{ text: "**Orders**" }, { file: sound }]);
+  expect(convert({ files: [file()] }, alone, to({ signature: "Orders" }))).toEqual([{ text: "**Orders**", file: file() }]);
+  expect(convert({ files: [sound] }, can(), to({ signature: "Orders" }))).toEqual([{ text: "**Orders**", file: sound }]);
 });
