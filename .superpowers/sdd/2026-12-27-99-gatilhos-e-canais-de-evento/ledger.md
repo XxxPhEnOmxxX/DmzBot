@@ -96,3 +96,10 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - Ruling (P11): `can` do gatilho é `{ change, stop }`: mudar, ligar e assumir pedem administrar o canal e editar o bot; desligar e remover, só administrar o canal.
 - `word` e `newcomer` continuam sem ligar: `expires` responde `false` até o P10.
 - E2e novo: `server/messenger-trigger.e2e.test.ts` (4 casos). Barreiras das leituras: 11 retiradas, 11 pegas.
+
+| P6 | feito para texto e sem ligar o gatilho; a voz espera o P8 da 96 |
+- Espera dos P8 a P11 da 96: é do **código** dela (a exec-84b está no P7), não de resposta do usuário, que aceitou as recomendações em 28/12 (Chefe, 29/12).
+- Ruling (P6): quem dispara é decidido em `server/messengers/trigger-heard.ts`, na transação que guarda a mensagem, dentro de um ponto de retorno: o que falhar ali não perde a mensagem do grupo.
+- Ruling (P6): `firesAt(gatilho, lugar)` substitui `standingOf` na fila: um gatilho ligado noutro grupo não dispara nem roda pelo grupo que parou ou passou a Chamado.
+- P6: 12 proteções retiradas, 11 pegas. A que sobra, `follows` na regra, é redundante: em Acompanha e Atua o grupo tem um bot só, e quando ele não serve o `keepsOf` não guarda nada.
+- P6 sem e2e: `expires` responde `false`, então nenhum servidor liga um gatilho de palavra até o P10 e a U3.

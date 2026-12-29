@@ -11,6 +11,7 @@ import { isWritten, keepsOf, keptOf, type Keep, type Standing, type Written } fr
 import { createGroupRounds, type GroupHooks } from "./group-rounds.ts";
 import type { Brought } from "./invites.ts";
 import { shownName } from "./sender.ts";
+import type { TriggerHeard } from "./trigger-heard.ts";
 import { createWho, type Who } from "./who.ts";
 
 /** What another bot had, in a conversation it passed on. "message": what they wrote and it left for the other to answer, with
@@ -79,6 +80,8 @@ export interface IntakeDeps {
   /** Whether a bot was let into a group, and what it reads there; without it none was. The rest is what becomes of what is
    * kept of it, which waits while nobody takes it. */
   groups?: GroupHooks | Pick<GroupHooks, "standing">;
+  /** What is kept of a group may wake a bot with nobody calling it. It never throws. */
+  triggers?: TriggerHeard;
   /** What this bot finished was told to nobody, since they asked for no more or an admin blocked them. */
   untold?(bot: string, channel: string): void;
   /** These messages will not be delivered: what was fetched for them can go. Said before they are forgotten. */
@@ -408,7 +411,9 @@ export function createIntake(deps: IntakeDeps) {
       if (keep === "nothing") return null;
       // Whoever is blocked may be known by the phone alone, which is not kept.
       const quoted = message.is === "message" ? message.quoted?.from : undefined, hushed = quoted && isBlocked(channel, quoted) ? { ...message, quoted: undefined } : message;
-      return add(id, message, { ...keptOf(hushed, keep), missed, keep }) && keep === "called" ? id : null;
+      if (!add(id, message, { ...keptOf(hushed, keep), missed, keep })) return null;
+      if (message.is === "message") deps.triggers?.heard({ channel, group: id, standing }, message);
+      return keep === "called" ? id : null;
     });
     if (kept !== null && rounds) wake(kept);
   }
