@@ -159,6 +159,17 @@ describe("a bot", () => {
   });
 });
 
+describe("a channel", () => {
+  it("opens in its own place with one click, and no conversation with it", async () => {
+    setAdvancedMode(true);
+    await open({ view: { ...view, nodes: [...view.nodes, node("channel:tg", "Portaria", { state: "on" })], places: [...view.places, { node: "channel:tg", parent: "company" }] } });
+    flushSync(() => [...item("channel:tg")!.querySelectorAll("button")].find((found) => found.textContent?.includes("Portaria"))!.click());
+    await settle();
+    expect(container.querySelector("[data-inside]")?.getAttribute("data-inside")).toBe("channel channel:tg");
+    expect(dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "select" }));
+  });
+});
+
 describe("the selection", () => {
   const press = (key: string, on: Element = document.activeElement!) => flushSync(() => { on.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
   const selected = () => [...container.querySelectorAll<HTMLElement>("[role=treeitem][aria-selected=true]")].map(({ dataset }) => dataset.key!.split("/").at(-1));

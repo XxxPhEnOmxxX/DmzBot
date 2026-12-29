@@ -241,7 +241,10 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
     (itemOf(selectedId) ?? page.current!.querySelector<HTMLElement>("[role=treeitem][tabindex='0'], button[data-studio-row]"))?.focus({ preventScroll: true });
   }, [chatOpen, selectedId]);
 
-  const open = ({ kind, id }: TreeNode) => { if (kind === "bot") openTreeBot(parseNodeId(id)?.id ?? ""); };
+  const open = ({ kind, id }: TreeNode) => {
+    if (kind === "bot") openTreeBot(parseNodeId(id)?.id ?? "");
+    else if (kind === "channel") config.nodes.open(id, "channel");
+  };
   return <div ref={page} className="flex size-full flex-col">
     {watched.map(({ bot, held }) => {
       const handed = handedTo(activity, bot.id, bots);
