@@ -39,17 +39,20 @@ function fixture() {
   const groups = createMessengerGroups(db, messengers), triggers = createMessengerTriggers(db, messengers, groups);
   groups.judgeWith({ channelOf: (group) => String(store.db.prepare("SELECT channel FROM conversations WHERE id = ?").get(group)!.channel), wholeReads: () => true, confines: () => confined.on, connects: () => false, lapsed: () => undefined });
   triggers.judgeWith({ edits: () => true, expires: () => expiry.on });
-  const linked = new Set(["lia-phone", "bo-phone"]), uses = new Set(["p_lia desk", "p_lia yard"]), ours = new Map<string, true | null>(), changes: number[] = [], logged: string[] = [];
+  const linked = new Set(["lia-phone", "bo-phone"]), uses = new Set(["p_lia desk", "p_lia yard"]), ours = new Map<string, true | null>(), changes: number[] = [], emptied: string[] = [], logged: string[] = [];
   const events = createTriggerEvents({ store, ruleOf: triggers.byId }), asked: string[][] = [];
   const people = { spaceOf: () => "one", personOf: (_channel: string, space: string, ref: string) => { const id = [...linked].find((one) => store.refOf(space, one) === ref); return id ? `p_${id.replace("-phone", "")}` : null; } };
   const heard = createTriggerHeard({
     store, events, triggers, channels: messengers.channels, ...people, uses: (_channel, person, bot) => uses.has(`${person} ${bot}`),
-    ours: (channels, sender) => { asked.push([...channels]); return ours.has(sender.id) ? ours.get(sender.id)! : false; }, changed: () => { changes.push(1); }, log: (line) => { logged.push(line); },
+    ours: (channels, sender) => { asked.push([...channels]); return ours.has(sender.id) ? ours.get(sender.id)! : false; }, changed: () => { changes.push(1); }, emptied: (group) => { emptied.push(group); events.cancel({ place: group }); }, log: (line) => { logged.push(line); },
   });
   const blocks = createBlocks(store, () => "org/one"), intake = createIntake({
     store, blocks, service: () => ({ space: "one" }), personOf: people.personOf, attends: () => ({ refuse: "no-bot" }), brought: () => null, waitsForYes: () => false, askAgain: () => null, ended: async () => {}, deliver: async () => {}, notice() {}, log: (line) => { logged.push(line); },
     // The group was told already that all of it is read.
-    groups: { standing: (group) => { const is = groups.standing(group); return is?.is === "active" ? { ...is, readsSince: 1 } : is; } }, triggers: heard,
+    groups: {
+      standing: (group) => { const is = groups.standing(group); return is?.is === "active" ? { ...is, readsSince: 1 } : is; },
+      deliver: async () => {}, left: groups.left, decided: groups.decided, pending() {}, back() {}, changed() {},
+    } as never, triggers: heard,
   });
   ends.push(() => intake.close());
   let count = 0;
@@ -77,7 +80,7 @@ function fixture() {
   const fired = () => rows().map(({ number, sealed }) => JSON.parse(store.open("trigger-event", `trigger/${number}`, sealed as Uint8Array)!.toString("utf8")) as object);
   const bytes = () => [...readdirSync(dir).map((name) => readFileSync(join(dir, name)).toString("latin1")), ...logged].join("\n");
   const inbox = () => Number(store.db.prepare("SELECT count(*) AS n FROM inbox").get()!.n);
-  return { ana, main, other, store, groups, triggers, events, blocks, intake, linked, uses, ours, asked, changes, logged, expiry, confined, says, enters, follow, rows, fired, bytes, inbox };
+  return { ana, main, other, store, groups, triggers, events, blocks, intake, linked, uses, ours, asked, changes, logged, emptied, expiry, confined, says, enters, follow, rows, fired, bytes, inbox, groupOf };
 }
 
 describe("a word in a group", () => {
@@ -225,6 +228,17 @@ describe("someone new in a group", () => {
     await other.follow("follows", { kind: "newcomer" });
     await other.says("a leak");
     expect(other.rows()).toEqual([]);
+  });
+});
+
+describe("a group the bot is in no more", () => {
+  it("has nothing of what waited for a trigger left, and its runs are let go", async () => {
+    const at = fixture();
+    await at.follow();
+    await at.says("a leak in 302");
+    await at.intake.receive(at.main, { is: "left", id: "out", at: Date.now(), conversation: { id: "site", kind: "group" }, from: { id: "admin" } });
+    expect(at.rows().map(({ sealed }) => sealed)).toEqual([null]);
+    expect(at.emptied).toEqual([at.groupOf()]);
   });
 });
 

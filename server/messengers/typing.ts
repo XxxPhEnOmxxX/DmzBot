@@ -3,6 +3,7 @@
 import type { MessengerDb } from "./db.ts";
 import type { MessengerConnection } from "./driver.ts";
 import type { Gate } from "./gate.ts";
+import type { GroupCallers } from "./group-callers.ts";
 
 /** Telegram shows it for five seconds at most: https://core.telegram.org/bots/api#sendchataction */
 const AGAIN_MS = 4000;
@@ -12,8 +13,8 @@ export interface TurnBegan { botId: string; threadId: string; turnId: string }
 export interface TypingDeps {
   /** Who waits for the turn that began there, and by which message; null when nobody in a messenger does. */
   answered(threadId: string): { conversation: string; person?: string; answering: string } | null;
-  /** The service's own name of a conversation; null where no signal is shown. */
-  place(conversation: string): { channel: string; ref: string } | null;
+  /** The service's own name of a conversation; null where no signal is shown for a turn that answers this message. */
+  place(conversation: string, answering: string): { channel: string; ref: string } | null;
   receivedAt(key: string): number | null;
   /** Whether the turn there waits for a person. */
   waits(threadId: string): boolean;
@@ -23,9 +24,14 @@ export interface TypingDeps {
   running(threadId: string): string | undefined;
 }
 
-/** Only direct conversations: a group, where not every turn answers someone who called the bot, waits for 2026-12-27-96. */
-export const placesOf = ({ db, open }: Pick<MessengerDb, "db" | "open">): TypingDeps["place"] => (conversation) => {
-  const row = db.prepare("SELECT channel, sealed FROM conversations WHERE id = ? AND kind = 'direct'").get(conversation), opened = row && open("conversation", conversation, row.sealed as Uint8Array);
+/** In a group not every turn answers someone who called the bot: what the server tells it there is nobody's. */
+export const placesOf = ({ db, open }: Pick<MessengerDb, "db" | "open">, callers: Pick<GroupCallers, "of">): TypingDeps["place"] => (conversation, answering) => {
+  const row = db.prepare("SELECT channel, kind, sealed FROM conversations WHERE id = ?").get(conversation);
+  if (row && row.kind !== "direct") {
+    const caller = callers.of(answering);
+    if (caller?.conversation !== conversation || "nobody" in caller.reach) return null;
+  }
+  const opened = row && open("conversation", conversation, row.sealed as Uint8Array);
   return opened ? { channel: String(row.channel), ref: (JSON.parse(opened.toString("utf8")) as { id: string }).id } : null;
 };
 
@@ -50,7 +56,7 @@ export function createTyping(deps: TypingDeps) {
         try {
           if (deps.running(threadId) !== turnId) return end();
           to ??= deps.answered(threadId);
-          const place = to && deps.place(to.conversation);
+          const place = to && deps.place(to.conversation, to.answering);
           if (!to || !place) return end();
           const { conversation, person } = to;
           const leave = deps.waits(threadId) ? null : deps.mayLeave({ conversation, purpose: "reply", bot, ...(person === undefined ? {} : { person }), answering: deps.receivedAt(to.answering) });

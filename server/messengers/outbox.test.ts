@@ -14,6 +14,7 @@ import { createOutbox, type Outcome, type OutItem } from "./outbox.ts";
 import { signatureOf } from "./sign.ts";
 import { testLink } from "./testing/link.ts";
 import { PROFILES } from "./testing/profiles.ts";
+import { createGroupMoves, numberingOf } from "./group-moves.ts";
 import { createWho } from "./who.ts";
 import "../server-line-packs.ts";
 
@@ -209,6 +210,21 @@ describe("in a group", () => {
     await box.settle();
     await box.settle(5 * MINUTE);
     expect(box.sent.map(({ replyTo }) => replyTo)).toEqual(["m-7", "m-7", undefined]);
+  });
+
+  it("goes on by the id the group has when it leaves, quoting nothing of before by its number", async () => {
+    const box = inGroup(), { store } = box, moves = createGroupMoves({ store, decided: () => true });
+    box.answers.push({ is: "later", afterMs: MINUTE }, { is: "sent", id: "9" });
+    box.say("the total", { quotes: "m-7" });
+    await box.settle();
+    const { group } = moves.moved("c", "g", "g2") as { group: string };
+    await box.settle(5 * MINUTE);
+    box.say("and more", { quotes: "m-1" });
+    await box.settle();
+    expect(box.sent.map(({ conversation, replyTo }) => [conversation, replyTo])).toEqual([["g", "m-7"], ["g2", undefined], ["g2", "m-1"]]);
+    const said = store.db.prepare("SELECT sent_ref AS ref FROM outbox ORDER BY number").get()!.ref;
+    expect(said).toBe(store.refOf(numberingOf(store, group), "9"));
+    expect(said, "another message had that number").not.toBe(store.refOf(numberingOf(store, group, store.refOf("conversation/c", "g")), "9"));
   });
 
   it("keeps the quoted id out of the clear", () => {

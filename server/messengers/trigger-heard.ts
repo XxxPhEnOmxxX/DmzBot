@@ -21,11 +21,13 @@ export interface TriggerHeardDeps extends Pick<WhoDeps, "spaceOf" | "personOf"> 
   ours(channels: readonly string[], sender: Pick<Sender, "id" | "aliases">): boolean | null;
   /** Something was added. */
   changed(): void;
+  /** Lets go of what waits from a group and has not begun. */
+  emptied(group: string): void;
   log?(line: string): void;
 }
 export interface HeardIn { channel: string; group: string; standing: Extract<Standing, { is: "active" }> }
 
-export function createTriggerHeard({ store, events, triggers, channels, uses, ours, changed, log = (line) => console.error(line), ...people }: TriggerHeardDeps) {
+export function createTriggerHeard({ store, events, triggers, channels, uses, ours, changed, emptied, log = (line) => console.error(line), ...people }: TriggerHeardDeps) {
   const { db } = store, who = createWho({ store, ...people });
 
   /** Security: an account of the house in another channel is known by the service's own id, so every channel of that service is asked. */
@@ -61,6 +63,8 @@ export function createTriggerHeard({ store, events, triggers, channels, uses, ou
   }
 
   return {
+    /** The bot is in the group no more: nothing said there is held on to. */
+    emptied,
     /** Someone wrote it, and it is kept. */
     heard(at: HeardIn, message: Extract<Incoming, { is: "message" }>): void {
       const { text, from, forwarded, ownNumber } = message;

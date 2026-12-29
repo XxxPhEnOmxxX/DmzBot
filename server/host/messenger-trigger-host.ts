@@ -38,11 +38,11 @@ export function createTriggerHost({ store, triggers, messengers, authority, audi
   const work = createTriggerWork({ ...works, events, triggers, refOf: store.refOf, channelName: (id) => messengers.channel(id)?.name ?? null, check: held.check, tell: createTriggerNews(news) });
   const { out, over } = createTriggerOutage({ store, events, triggersOf: triggers.forChannel, notice, changed: work.changed, cancel: work.cancelAt });
 
-  const { heard, entered } = createTriggerHeard({ ...people, store, events, triggers, channels: messengers.channels, changed: work.changed });
+  const { heard, entered, emptied } = createTriggerHeard({ ...people, store, events, triggers, channels: messengers.channels, changed: work.changed, emptied: work.cancelAt });
 
   return {
     /** For the way in, as it keeps what was said in a group. */
-    heard: { heard, entered },
+    heard: { heard, entered, emptied },
     out, over, start: work.start, stop: work.stop,
     /** For the automations' queue, which asks here before it asks the entry channels: null, or false, for a run of theirs. */
     runs: { threadOf: work.threadOf, prompt: work.prompt, runChanged: work.runChanged, whereTo: work.whereTo, authorOf: work.authorOf },
