@@ -204,6 +204,22 @@ describe("what waits for a yes", () => {
     expect(host.units().find((unit) => unit.id === stock)!.parentId).toBe(sales);
   });
 
+  it("asks for everything in a conversation that read content from outside, and applies only with that yes", () => {
+    const boss = person("admin@x.test", "admin"), south = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, south, person("gina@x.test").id, "responsible"); // or no bot could be moved into it
+    const outside = (operation: object) => requests.submit({ botId: "b1", threadId: "t1", person: boss.key, owner: null, readOutside: true, plan: { reason: "asked", org: [operation] } });
+    const before = JSON.stringify([host.units(), bots, kept()]);
+    for (const operation of [{ op: "create_group", name: "Norte" }, { op: "change_group", group: south, name: "Sudeste" }, { op: "move_bot", bot: "till", group: south }, { op: "arrange", node: `unit:${south}`, parent: "company", side: "left" }]) {
+      expect(outside(operation), operation.op).toMatchObject({ applied: false, state: "pending" });
+      expect(card()).toMatchObject({ options: ["Confirm", "Cancel"], orgRequest: { person: boss.key } });
+      expect(JSON.stringify([host.units(), bots, kept()]), operation.op).toBe(before);
+    }
+    outside({ op: "change_group", group: south, name: "Sudeste" });
+    requests.respond({ threadId: "t1", requestId: card().requestId!, behavior: "allow", person: boss.key });
+    expect(names()).toEqual(["Sudeste"]);
+    expect(submit(boss, [{ op: "create_group", name: "Norte" }])).toMatchObject({ applied: true });
+  });
+
   it("answers null for a card that is not its own", () => {
     expect(requests.respond({ threadId: "t1", requestId: "zz", behavior: "allow", person: "p_x" })).toBeNull();
   });

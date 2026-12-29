@@ -143,6 +143,7 @@ export function messengerGroupFamily({ groups, connectionView, leave, present, t
   const one = (asked: readonly { op: string }[]) => asked[0] as GroupOperation;
 
   return {
+    name: "messenger-groups",
     operations: Object.fromEntries(OPERATIONS.map((op) => [op, { paths: ["screen"], input: operationSchema, alone: true, touches: ({ group }) => [`messenger-group:${String(group)}`] }])),
     valueOf: (key) => groups.group(key.slice("messenger-group:".length))?.revision ?? null,
 

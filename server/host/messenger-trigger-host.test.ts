@@ -28,7 +28,7 @@ function fixture() {
   groups.activate(ana, "g", groups.group("g")?.revision ?? 0, { mode: "follows", bots: ["quotes"], tools: [] });
   const host = createTriggerHost({
     store, triggers, messengers, authority: { register() {}, check: () => undefined, claim: () => undefined, removed() {} } as never, audit() {}, mandates: { get: () => undefined, check() {}, give() {} },
-    edits: (person) => person === ana, work: {} as never, notice: { out() {}, over() {} }, news: {} as never, personName: (person) => (person === ana ? "Ana" : null), groupName: () => "The site",
+    edits: (person) => person === ana, work: {} as never, notice: { out() {}, over() {} }, news: {} as never, people: {} as never, personName: (person) => (person === ana ? "Ana" : null), groupName: () => "The site",
   });
   return { ana, rui, id, link, store, triggers, host };
 }
