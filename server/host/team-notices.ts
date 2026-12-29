@@ -38,6 +38,8 @@ export interface TeamNoticeDeps {
   threadSettling?(threadId: string): boolean;
   /** The thread waits for a free slot and starts on its own. */
   threadQueued?(botId: string, threadId: string): boolean;
+  /** Work the thread handed on is still to come back to it, and starts it again by itself. */
+  comesBack?(threadId: string): boolean;
   /** Runs DmzBot's automatic retry after the failed turn's own handling is done; the host's next tick by default. */
   schedule?(run: () => void): void;
   /** Starts this thread's request again where it stopped: a continuation of the request the harness recorded, never a line
@@ -158,7 +160,7 @@ export function createTeamNotices(deps: TeamNoticeDeps) {
     later(() => {
       if (!store.bot(bot.id) || !store.taskByThread(bot.id, threadId)) return;
       if (store.activePath(threadId).some((line) => line.role === "user" && line.at > failedAt)) return;
-      if (deps.threadBusy(bot.id, threadId) || deps.threadQueued?.(bot.id, threadId)) return;
+      if (deps.threadBusy(bot.id, threadId) || deps.threadQueued?.(bot.id, threadId) || deps.comesBack?.(threadId)) return;
       continueRequest(bot.id, threadId, text)
         .catch((error) => report({ notRetried: `its retry could not start (${error instanceof Error ? error.message : String(error)})` }));
     }, MEMORY_RETRY_MS);
@@ -168,7 +170,7 @@ export function createTeamNotices(deps: TeamNoticeDeps) {
   /** Why a teammate's stopped thread cannot be retried now, in words a lead can act on, or null. */
   function retryRefusal(botId: string, threadId: string): string | null {
     const blocked = deps.threadBusy(botId, threadId) ? (deps.threadSettling?.(threadId) ? "settling" : "running")
-      : deps.threadQueued?.(botId, threadId) ? "queued" : null;
+      : deps.threadQueued?.(botId, threadId) ? "queued" : deps.comesBack?.(threadId) ? "waiting" : null;
     if (blocked) return RETRY_BLOCKED[blocked];
     // A thread that finished a run since it was last reported has nothing to resume: resuming would redo finished work.
     const reportedAt = incidentLedger.lastAt(threadId);
@@ -425,6 +427,8 @@ export function createTeamNotices(deps: TeamNoticeDeps) {
     }
     if (input.kind === "failed" && !group && !leadRetries && memoryStopped(input.detail) && retryForRoom(bot, threadId, report)) return;
     if (!lead || !leadRetries) return report();
+    // The request goes on by itself: started again, it would hand the same work on twice and be answered twice (2026-12-29-07).
+    if (input.kind === "failed" && retriesTeammateThread(input.detail, input.facts) && deps.comesBack?.(threadId)) return;
     if (answered.startsWith(AUTO_RETRY_LEAD)) return report({ retried: true });
     if (input.kind !== "failed" || answered.startsWith(RETRY_LEAD) || !count.mayRetry || !retriesTeammateThread(input.detail, input.facts)) return report();
     if (acted.length) return report({ notRetried: `its run had already acted outward (${acted.slice(0, 4).join(", ")})` });
