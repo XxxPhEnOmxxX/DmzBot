@@ -1,6 +1,6 @@
 // Loaded with --import in fixtures when DMZ_TEST_SIMULATED_MESSENGER is a folder: another process plays the people of the
 // simulated messenger (server/messengers/drivers/simulated.ts) of the server under test. Each line {channel, news} of
-// <folder>/in.jsonl is written there once in each run of the server ({channel, be} says whose account the next connection is, {channel, refuse} why the service lets go of it, null once it takes it again, and {channel, knows: {phone, id, conversation}} who has a phone), and what the bots sent is kept in <folder>/out.jsonl,
+// <folder>/in.jsonl is written there once in each run of the server ({channel, be} says whose account the next connection is, {channel, refuse} why the service lets go of it, null once it takes it again, and {channel, knows: {phone, id, conversation}} who has a phone, {channel, member: {id, name}} a group the account was already in), and what the bots sent is kept in <folder>/out.jsonl,
 // one {channel, conversation, text, files, kinds, choices} a line. A file of `news.media` brings its bytes in `base64`. Nothing of the module itself changes. A process that is not the server
 // loads it as a no-op, since it never loads the registry.
 // With DMZ_TEST_MESSENGER_PROFILES there is also a kind of channel for each profile of messengers/testing/profiles.ts, and a
@@ -46,10 +46,11 @@ import { appendFileSync as testAppend, existsSync as testExists, readFileSync as
     if (!testExists(folder + "/in.jsonl")) return;
     const lines = testRead(folder + "/in.jsonl", "utf8").split("\\n").slice(0, -1);
     for (const line of lines.slice(read)) {
-      const { channel, kind, news, be, knows, refuse } = JSON.parse(line);
+      const { channel, kind, news, be, knows, member, refuse } = JSON.parse(line);
       if (kind) kindOf.set(channel, kind);
       if (be) { service(channel).be(be); continue; }
       if (refuse !== undefined) { if (refuse === null) service(channel).accept(); else service(channel).refuse(refuse); continue; }
+      if (member) { service(channel).member(member.id, member.name); continue; }
       if (knows) { service(channel).knows(knows.phone, knows); if (!seen.has(channel)) seen.set(channel, 0); continue; }
       const media = news.media?.map(({ base64, ...one }: { base64: string }) => ({ ...one, ref: service(channel).offer(Buffer.from(base64, "base64")) }));
       service(channel).write({ ...news, ...(media ? { media } : {}) });

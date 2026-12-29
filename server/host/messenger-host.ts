@@ -12,7 +12,7 @@ import { deleteAttachments, openStoredFile } from "../attachments.ts";
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
 import { cameByMessenger, messengerKeyOf } from "../messenger-lines.ts";
 import type { MessengerPeople } from "../identity/messenger-people.ts";
-import { channelNamed } from "../identity/messengers.ts";
+import { channelNamed, MessengerError } from "../identity/messengers.ts";
 import type { IdentityServices, ServerIdentity } from "../identity/service.ts";
 import { permissionGaps } from "../messengers/abilities.ts";
 import { createAccounts } from "../messengers/accounts.ts";
@@ -329,6 +329,12 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const groups = createMessengerGroupHost({
     store: db, callers, enqueue: outbox.enqueue, onOutcome: outbox.onOutcome, talks: store, lines: deps.lines, busy: deps.busy, groups: messengerGroups, channel: messengers.channel, nameOf, confines: deps.confines, connects: deps.connects,
     uses: usesInGroup, leaves: (channel, id) => supervisor.leave(channel, id),
+    async lists(channel) {
+      const connection = supervisor.connectionOf(channel);
+      if (!connection) throw new MessengerError("off");
+      if (!connection.groups) throw new MessengerError("kind");
+      return connection.groups();
+    },
     inbox: deps.inbox, language: deps.personLanguage, threadLanguage: deps.threadLanguage, emailOf: (id) => people.byKey(personKeyOf(id))?.email ?? null, send: deps.send, readOutside: (threadId) => deps.markRead(threadId, { kind: "messenger" }),
     queued(bot, threadId) { let some = false; deps.takeQueued(bot, threadId, () => { some = true; return null; }); return some; },
     files: media.take, drop: media.drop, waits: (conversation, bot) => notices.work(conversation, bot, "waits"), failed: (conversation, bot) => notices.work(conversation, bot, "failed"),
@@ -450,7 +456,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const mine = createMyMessengersRoutes({ ...accounts, blocks, sensitive });
   const viewsOf = groupViews({ groups: messengerGroups, found: groups.found, person: (id) => people.byKey(personKeyOf(id))?.name ?? null });
   const shared = createMessengerRoutes({
-    groups: { botsFor: messengerGroups.botsFor, views: viewsOf }, triggers: triggers.viewsOf, messengers, connections: supervisor, registry: { kinds, driverOf }, store: db, blocks, starting, transaction: org.transaction, people: accounts, bindByHand: invites.bindByHand, ...outside,
+    groups: { botsFor: messengerGroups.botsFor, views: viewsOf, listed: groups.listed }, triggers: triggers.viewsOf, messengers, connections: supervisor, registry: { kinds, driverOf }, store: db, blocks, starting, transaction: org.transaction, people: accounts, bindByHand: invites.bindByHand, ...outside,
     names: { bot: nameOf, person: (id) => people.byKey(personKeyOf(id))?.name ?? null, byKey: (key) => people.byKey(key)?.name ?? null }, seesBot: deps.seesBot, language: languageOf, changed: studioChanged,
   });
   /** The server may have stopped between the end of a turn and its answer being on its way. One at a time, with room for
@@ -490,7 +496,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return answered === PASS ? shared(context) : answered;
     },
     studio: {
-      triggers: { ...triggers.family, viewsOf: triggers.viewsOf }, groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, present: groups.present, group: groups.nameOf },
+      triggers: { ...triggers.family, viewsOf: triggers.viewsOf }, groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, present: groups.present, list: groups.listed, keep: groups.meet, group: groups.nameOf },
       accounts,
       messengers, held: heldBy(db), disconnect: supervisor.disconnect, starting: { ...starting, held: starting.limits.held }, stateOf: (channel) => supervisor.stateOf(channel).is,
       gaps(kind) { const driver = driverOf(kind); return driver ? permissionGaps(driver.can) : {}; },
