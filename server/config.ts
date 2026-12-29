@@ -17,7 +17,7 @@ import { configBackupRefusal, configSaveRefusal, readConfigFile, writeConfigBack
 import { defaultBotThreads, MAX_CONCURRENT_BOT_THREADS } from "./bot-thread-limits.ts";
 import { anthropicKeyEnv } from "./anthropic-key-env.ts";
 import { withoutComputerEngine } from "./computer-engine-removal.ts";
-import { connectionListSchema, newBotDefaultsSchema, type NewBotDefaults } from "./new-bot-defaults.ts";
+import { newBotDefaultsSchema, personalBotModelSchema, type NewBotDefaults } from "./new-bot-defaults.ts";
 import { replaySettings } from "./replay-settings.ts";
 import { EFFORT_LEVELS, type EffortLevel } from "../shared/wire.ts";
 import { isModelVariant, type InstanceConfigMap, type McpServerSpec, type ModelSelection } from "./contracts.ts";
@@ -282,8 +282,7 @@ const appConfigSchema = z.object({
   automaticRecovery: automaticRecoverySchema.optional(),
   cacheKeepWarm: cacheKeepWarmSchema.optional(),
   newBotDefaults: newBotDefaultsSchema.optional(),
-  /** What a personal bot is made with; changed only by PUT /api/bot-models/personal. */
-  personalBotModel: z.object({ connections: connectionListSchema }).strict().optional(),
+  personalBotModel: personalBotModelSchema.optional(),
   newBots: newBotsConfigSchema.optional(),
   /** CLI launch preferences; never enables remote access implicitly. */
   mistral: z.object({ key: secretText }).optional(), minimax: z.object({ key: secretText }).optional(),

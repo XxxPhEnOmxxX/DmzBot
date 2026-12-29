@@ -112,6 +112,8 @@ export const botSkillTemplateSchema = z.object({
 
 /** A list of what to connect, each once. */
 export const connectionListSchema = z.array(z.enum(CONNECTION_IDS as [ConnectionId, ...ConnectionId[]])).refine((list) => new Set(list).size === list.length, "each once");
+/** What a personal bot is made with; changed only by PUT /api/bot-models/personal. */
+export const personalBotModelSchema = z.object({ connections: connectionListSchema }).strict();
 
 export const newBotDefaultsSchema = z.object({
   profile: z.preprocess(value => {
