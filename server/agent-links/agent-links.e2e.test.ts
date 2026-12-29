@@ -63,7 +63,6 @@ describe("one person's agent asking another's through a link", () => {
   });
 
   const anaAsks = (text: string) => asks(ana, anas, text);
-  /** A person asks in their own DmzBot chat; the engine holds the turn, and its bearer is used. */
   /** Nobody is in a turn. */
   async function quiet() {
     await vi.waitFor(async () => {
@@ -71,6 +70,7 @@ describe("one person's agent asking another's through a link", () => {
       expect(busy).toEqual([]);
     }, { timeout: 40_000, interval: 200 });
   }
+  /** A person asks in their own DmzBot chat; the engine holds the turn, and its bearer is used. */
   async function asks(cookie: string, bot: Bot, text: string) {
     // Whatever the last test set going ends first: holding the gate again would keep it, and queue this message behind it.
     writeFileSync(gate, "");
