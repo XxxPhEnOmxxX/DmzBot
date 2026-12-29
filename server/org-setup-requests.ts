@@ -12,7 +12,7 @@ import { serverLine, type ServerLineKey } from "./server-lines.ts";
 import { LAYOUT_REFUSALS, OWN_UNDO_MS, type FamilyOutcome } from "./studio/apply.ts";
 import { arrangeSchema, type ArrangeFamily } from "./studio/arrange-operations.ts";
 import type { Changes, StoredOperation } from "./studio/changes.ts";
-import { GROUP_TOUCHES, groupOperationSchema, isAlone } from "./studio/group-operations.ts";
+import { GROUP_TOUCHES, isAlone, plannedGroupSchema } from "./studio/group-operations.ts";
 import type { Impact, ImpactMove } from "./studio/impact.ts";
 import { LayoutError } from "./studio/layout.ts";
 import { MAX_OPERATIONS } from "./studio/limits.ts";
@@ -26,7 +26,7 @@ export { OrgSetupError, type OrgBots };
 type Operation = OrgOperation | ArrangeOperation;
 const isArrange = (one: Operation): one is ArrangeOperation => one.op === "arrange";
 /** Strict engines leave a null out, so no `after` is the first place. */
-const byBot = z.discriminatedUnion("op", [...groupOperationSchema.options, arrangeSchema.extend({ after: arrangeSchema.shape.after.default(null) })]);
+const byBot = z.discriminatedUnion("op", [...plannedGroupSchema.options, arrangeSchema.extend({ after: arrangeSchema.shape.after.default(null) })]);
 const planSchema = z.object({ reason: z.string().trim().min(1).max(500), org: z.array(byBot).min(1).max(MAX_OPERATIONS)
   .refine((all) => all.length === 1 || !all.some(isArrange), "an arrangement goes alone in its plan")
   // Its text is a file outside identity.db, which the transaction of a plan does not cover: it goes alone.

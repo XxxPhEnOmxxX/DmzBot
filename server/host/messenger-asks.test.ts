@@ -12,7 +12,7 @@ import type { Outcome, OutItem } from "../messengers/outbox.ts";
 import { personKeyOf } from "../person-key.ts";
 import "../server-line-packs.ts";
 import type { Message } from "../store.ts";
-import { createMessengerAsks, type CardAnswer } from "./messenger-asks.ts";
+import { createMessengerAsks, waitsNow, type CardAnswer } from "./messenger-asks.ts";
 
 const ANA = personKeyOf("ana"), KEY = "a".repeat(43), OTHER = "b".repeat(43);
 const line = (id: string, more: Partial<Message>): Message => ({ id, at: 0, role: "bot", kind: "text", text: id, ...more }) as Message;
@@ -252,4 +252,13 @@ describe("\"stop\" while a question waits", () => {
     await raise(approval("a"));
     expect(asks.offers("talk", "ana", "parar")).toBe(false);
   });
+});
+
+it("tells whether the bot waits for a person now, and not by a question they wrote past", () => {
+  const line = (more: object) => ({ id: "x", at: 0, kind: "text", role: "bot", ...more }) as Message, asked = line({ card: { requestId: "r", kind: "question", tool: "AskUserQuestion", ask: { questions: [{ question: "Q?", options: [{ label: "A" }] }] } } });
+  const person = line({ role: "user" });
+  expect(waitsNow([person, asked])).toBe(true);
+  expect(waitsNow([person, line({ card: { requestId: "r" } })])).toBe(true);
+  expect(waitsNow([person, asked, person, line({ text: "working" })])).toBe(false);
+  expect([waitsNow([]), waitsNow([person]), waitsNow([person, line({ card: { requestId: "r", answered: "allow" } })])]).toEqual([false, false, false]);
 });

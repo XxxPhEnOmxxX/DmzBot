@@ -112,7 +112,8 @@ describe("the bots whose items are in sight", () => {
     const choice = new Map([
       ["company", true], ["company/unit:x/bot:a", true], ["company/unit:x/bot:b", true], ["company/unit:x/bot:b/family:bot:b:mcp", true],
       ["company/bot:c/family:bot:c:skill", false], ["company/unit:x/family:unit:x:mcp", true], ["company/bot:b/bot:d%2Fe/family:bot:d%2Fe:app", true],
+      ["company/person:lia", true], ["company/person:rui/family:person:rui:person-channel", true],
     ]);
-    expect([...openBots(choice)]).toEqual(["bot:b", "bot:d/e"]);
+    expect([...openBots(choice)]).toEqual(["bot:b", "bot:d/e", "person:rui"]);
   });
 });
