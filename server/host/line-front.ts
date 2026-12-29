@@ -132,6 +132,8 @@ export function createLineFront(deps: LineFrontDeps) {
     routes: replies,
     /** The host of the demands asks who may read a line, so it comes after this one. */
     withDemands(one: FrontDemands): void { demands = one; },
+    /** A demand `person` opens for themselves with this bot, as they would at the screen; false where it cannot be. */
+    openDemand: (person: string, botId: string, title: string): boolean => demands?.runDemand({ person }, { do: "create", title, bot: botId }).ok === true,
     /** For what else a turn keeps open (come-backs.ts); null where no demands are for it. */
     demandTurn({ botId, threadId, generation }: { botId: string; threadId: string; generation: string }): ComeBackTurn | null {
       const who = demandAsker(botId, threadId, generation);

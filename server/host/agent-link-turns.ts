@@ -22,6 +22,7 @@ import type { ProviderRegistry } from "../harness/registry.ts";
 import type { BotRecord, Store } from "../store.ts";
 import type { SendTurnInput } from "../contracts.ts";
 import { linkFacts, type LinkFactsDeps } from "./agent-link-facts.ts";
+import { createLinkNotesHost, type LinkNotesHost, type LinkNotesHostDeps } from "./link-notes.ts";
 import { createLinkTurnFolders } from "./agent-link-folder.ts";
 
 export interface LinkTurnsHostDeps {
@@ -43,9 +44,14 @@ export interface LinkTurnsHostDeps {
   org: LinkFactsDeps["org"];
   /** The other bot of this conversation operates this one (host/line-front.ts). */
   operatingBot(threadId: string): boolean;
+  /** Where a note between two people's own bots lands, and what its card opens (link-notes.ts). */
+  inbox: LinkNotesHostDeps["inbox"];
+  tasks: LinkNotesHostDeps["tasks"];
+  personOf: LinkNotesHostDeps["personOf"];
 }
 
 export interface LinkTurnsHost extends LinkTurns {
+  notes: LinkNotesHost;
   /** The new folder of the attended turn about to start (agent-link-folder.ts), to be filled before the engine starts;
    * null outside a link's conversation. */
   openFolder(threadId: string, workspace: string | undefined): string | null;
@@ -144,7 +150,14 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
   const sends = (threadId: string, engine: string) => (engine === "claudeAgent" && turns.inForce(threadId) ? folders.of(threadId) : null);
   const operates = (threadId: string) => turns.inForce(threadId) && deps.operatingBot(threadId);
   const { opensRoute } = turns;
+  const notes = createLinkNotesHost({
+    dataDir: deps.dataDir, store: deps.store, inbox: deps.inbox, tasks: deps.tasks, personOf: deps.personOf, language: deps.language, facts,
+    standing: (link) => linkStatus(link, facts, deps.links.policy(), Date.now()).status === "active",
+    spend: turns.spend, keyOfPerson: facts.keyOfPerson, nameOfPerson: (id) => deps.people.byId(id)?.name ?? null,
+    markOutside: (threadId, source) => deps.markOutside?.(threadId, source),
+  });
   return Object.assign(turns, {
+    notes,
     opensRoute: (threadId: string, method: string, path: string) => opensRoute(threadId, method, path)
       || (method === "POST" && path === ATTACH_ROUTE && folders.of(threadId) !== null && turns.inForce(threadId))
       || (LINE_ROUTES.has(`${method} ${path}`) && operates(threadId)),

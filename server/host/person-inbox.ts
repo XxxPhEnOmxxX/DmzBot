@@ -607,6 +607,19 @@ export function createPersonInbox(deps: PersonInboxDeps) {
       for (const item of items) if (item.person === person && item.threadId === threadId && !item.seen) { item.seen = true; changed = true; }
       if (changed) { save(); touch(threadId); }
     },
+    /** Whether the person marked this line done. */
+    done(person: string, id: string): boolean {
+      return items.some((item) => item.person === person && item.id === id && item.done === true);
+    },
+    /** A line of this inbox changed in the conversation: whoever shows the list reads it again. */
+    refresh: (threadId: string): void => touch(threadId),
+    /** Before these conversations are deleted: the words kept of their lines go first; throws when they cannot. */
+    forgetThreads(threadIds: readonly string[]): void {
+      const kept = items.filter((item) => !threadIds.includes(item.threadId));
+      if (kept.length === items.length) return;
+      writeFileAtomic(file, `${JSON.stringify({ version: 1, homes, items: kept })}\n`, { mode: 0o600 });
+      items = kept;
+    },
     /** The person left: their inbox and what waited in it are forgotten. */
     forget(person: string): void {
       delete homes[person];

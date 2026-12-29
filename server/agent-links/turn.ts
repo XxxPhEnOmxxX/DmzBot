@@ -223,6 +223,15 @@ export function createLinkTurns(deps: LinkTurnsDeps) {
       }
     },
 
+    /** Takes one of the link's rounds for this work; false once they are spent. */
+    spend(link: AgentLink, rootId: string): boolean {
+      const request = `${link.id}\n${rootId}`, done = rounds.get(request) ?? 0;
+      if (done >= (link.maxRounds ?? deps.defaultRounds?.() ?? LINK_ROUNDS)) return false;
+      rounds.set(request, done + 1);
+      if (rounds.size > ROUNDS_KEPT) rounds.delete(rounds.keys().next().value!);
+      return true;
+    },
+
     /** The conversation this work runs in; throws with the sentence for the asking bot when it may not be sent. */
     open(link: AgentLink, send: LinkSend): TaskRecord {
       const refuse = (key: LinkKey): Error => new Error(deps.line(send.fromThreadId, key, { name: peerName(send.target.name) }));

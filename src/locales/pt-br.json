@@ -9456,6 +9456,7 @@
   "server.links.note": "{name}: {text}",
   "server.links.note.due": "{name}: {text} (até {time})",
   "server.links.note.title": "Recado de {name}",
+  "server.links.note.notOpened": "Não foi possível abrir a tarefa.",
   "server.links.note.offer": "Abrir como tarefa?",
   "server.links.note.open": "Abrir como tarefa",
   "server.links.note.later": "Agora não",
