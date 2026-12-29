@@ -448,3 +448,11 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Recusa:** a janela fica aberta com o motivo, relê o padrão e mantém as escolhas. Enquanto cria, não fecha. O limite de bots tem aviso próprio.
 - **Sem lugar para perguntar, nenhum bot:** nunca um aberto no lugar do pedido.
 - **Testes:** vermelho antes no servidor real (2), na tela (24) e no Chrome (nomes de app cortados a 390 px em português). 28 proteções retiradas uma a uma: 26 pegas de início; as outras duas se cobriam, e o teste passou a separá-las.
+
+## T19 — nó de canal e ligação (exec-86b, 2026-12-29)
+
+- Componentes novos em `src/components/studio/channels/`; `ChannelOperation` em `src/lib/studio/change-api.ts`; 34 testes em `channels.dom.test.ts`.
+- **Provado retirando:** 19 proteções (permissões todas enviadas, aviso da regra de início, sem chave no que o tipo não cumpre e para quem só vê, mandato obrigatório, canal próprio sem desconhecidos, horas fora do limite, quem assume, ações só a quem pode, leitura que não tem o canal, família e regra só do que a leitura traz).
+- **Vermelho antes:** não foi lido; o teste foi escrito antes e rodou só depois do código.
+- **Não cumprido:** a spec pede “quem conectou” no nó, e a leitura não diz.
+- **Espera:** T13 para abrir os nós; a conferência no Chrome vem com ela.
