@@ -20,7 +20,7 @@ beforeAll(async () => {
     FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_MARKER_REPLIES: at("replies.json"), FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
   });
   owner = server.ownerCookie();
-  bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Sales", visibility: "everyone" })).body.bot;
+  bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Sales", visibility: "everyone" })).body.bot as typeof bot;
 }, 240_000);
 afterAll(async () => { await server?.stop(); rmSync(folder, { recursive: true, force: true }); });
 
