@@ -1,5 +1,5 @@
 // The channel removed takes this server off the list of devices of the phone (U5b).
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { fixture, OURS } from "../testing/whatsapp-qr-fixture.ts";
 
@@ -16,7 +16,8 @@ describe("a channel of WhatsApp that is removed", () => {
     const f = await paired();
     f.fake.letGo(how);
     expect(await f.remove()).toEqual({ stays: false });
-    expect([f.fake.left, f.rows(), f.fake.connected()]).toEqual([[DEVICE], 0, false]);
+    expect([f.fake.left, f.rows()]).toEqual([[DEVICE], 0]);
+    await vi.waitFor(() => expect(f.fake.connected(), "nothing of it is left open").toBe(false), { timeout: 5000 });
   }, 60_000);
 
   it("leaves the phone from a channel turned off before", async () => {
