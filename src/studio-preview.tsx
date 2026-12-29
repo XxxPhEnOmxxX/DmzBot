@@ -1,7 +1,7 @@
 // Dev-only: the Studio's tree with made-up organisations at /studio-preview.html.
 // ?size=30|300|1200 &skin=midnight|daylight &lang=pt-br &mode=simple|advanced &look=structure|resources|links|activity
 // &state=missing|company &long=1 &dir=rtl &scale=0.6 (the first zoom; left out, everything fits)
-// &open=b0:tools,b1:card (what is open on which bot; the menu of a bot opens its card, and "links" is one that fails)
+// &open=b0:tools,b1:card (what is open on which bot; the menu of a bot opens its card) &fails=links (that one does not draw)
 import { useLayoutEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Settings } from "lucide-react";

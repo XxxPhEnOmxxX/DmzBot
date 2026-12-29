@@ -313,7 +313,13 @@ O link traz o número do canal, que passa a ser conhecido por quem o recebe.
 
 **Nota de voz enviada.** A 84 já converte para Ogg/Opus com o ffmpeg. A conexão manda com a marca `ptt` e a duração. Sem `audio-decode`, o desenho da onda não é calculado e pode aparecer liso.
 
-**Imagem e documento.** Seguem em partes, sem ficar inteiros na memória. A biblioteca não recebe endereço para baixar, só o conteúdo. Prévia de link não é gerada.
+**Áudio não leva texto.** O WhatsApp não tem legenda em áudio nem em nota de voz. A assinatura do bot, que iria no primeiro arquivo, sai numa mensagem antes dele. A conexão declara isso (`soundAlone`), e o núcleo decide pelo que foi declarado.
+
+**Arquivo apagado.** O celular é pedido uma vez por mensagem. Se disser que não tem, o arquivo é dado como perdido na hora; se não responder em 30 s, cada nova tentativa do núcleo espera pela mesma resposta, sem outro pedido.
+
+**No disco.** Enquanto sai, o arquivo fica cifrado numa pasta temporária do thread, sem a chave, apagada no fim do envio e do thread. Só a morte forçada do servidor a deixa para trás.
+
+**Imagem e documento.** Vão sem miniatura: calculá-la gravaria a imagem aberta no disco. Seguem em partes, sem ficar inteiros na memória. A biblioteca não recebe endereço para baixar, só o conteúdo. Prévia de link não é gerada.
 
 ### 8. Enviar
 
@@ -340,6 +346,8 @@ Isso é conversa em repouso, com estas regras:
 - **No backup:** vai com o resto do banco, no arquivo cifrado.
 
 **Resposta** (I1). Sai sem fila. Marca como lida, mostra “digitando” por 1 segundo a cada 25 caracteres, no mínimo 1 e no máximo 12, e desconta o tempo em que o sinal já apareceu enquanto o bot pensava. Os números são escolha nossa.
+
+**Enquanto o bot pensa.** O núcleo mostra a mensagem como lida e “digitando” desde o começo do turno, e renova o sinal a cada 4 segundos (`server/messengers/typing.ts`, entregue entre o P6 e o P7, por decisão do Chefe em 2026-12-29). O sinal é só cortesia: se falhar, o turno segue. A cada renovação ele passa pela mesma conferência de uma resposta que sai, então não aparece para bloqueado, para quem pediu “pare” nem em turno que ninguém dali começou. Para enquanto o bot espera a pessoa responder a uma pergunta. Em grupo fica calado até a 2026-12-27-96, que o liga só para quem chamou o bot.
 
 ### 9. Proteção do número
 

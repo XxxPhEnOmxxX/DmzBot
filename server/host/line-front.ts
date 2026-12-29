@@ -55,7 +55,7 @@ export interface LineFrontDeps extends Omit<LineAccessHostDeps, "stateOf"> {
 export function createLineFront(deps: LineFrontDeps) {
   const { on, lines, places, store, actions } = deps;
   const stateOf: LineAccessHostDeps["stateOf"] = ({ bot }, thread) => stateNow(lines.registry()?.stateOf(thread) ?? null, store.botByThread(thread)?.id === bot && deps.waits(bot, thread));
-  const { access, act, routes: web, nameOf, notes, page, counted } = createLineAccessHost({ ...deps, actions: { ...actions, inherit: deps.inherit }, stateOf });
+  const { access, act, routes: web, nameOf, notes, page, counted, sessionsOf } = createLineAccessHost({ ...deps, actions: { ...actions, inherit: deps.inherit }, stateOf });
   let demands: FrontDemands | undefined;
   const heldNow = ({ id }: { id: string }) => actions.held.holds.held(id);
   const openedBy = (threadId: string) => taskIn(store.botByThread(threadId)?.tasks, threadId)?.openedBy;
@@ -79,7 +79,7 @@ export function createLineFront(deps: LineFrontDeps) {
   const replies = createReplyRoutes({ registry: () => (on() ? lines.registry() : null) });
   for (const route of deps.messengers?.routes ?? []) replies.registerRoute(route);
   const board = createBoard({
-    linesOf: places.linesOf, sessionsOf: places.sessionsOf, stateOf, shows: access.shows, heldNow,
+    linesOf: places.linesOf, sessionsOf, stateOf, shows: access.shows, heldNow,
     ownLine: (botId, threadId) => places.ofThread(threadId, botId),
     mainOf: ({ origin, ref, bot }) => (origin === "person" && ref !== null ? deps.mainOf(ref, bot) ?? null : null),
   });
@@ -123,7 +123,7 @@ export function createLineFront(deps: LineFrontDeps) {
   }
 
   const internal = createInternalLinesRoutes({
-    on, readable: () => lines.registry() !== null, askerOf, linesOf: places.linesOf, sessionsOf: places.sessionsOf, stateOf, shows: access.shows, allows: access.allows, reachLine: access.reachLine,
+    on, readable: () => lines.registry() !== null, askerOf, linesOf: places.linesOf, sessionsOf, stateOf, shows: access.shows, allows: access.allows, reachLine: access.reachLine,
     heldNow, nameOf, act, personName: (key) => deps.personName(key) ?? "", notes, page, readAcross: deps.readAcross, inherit: deps.inherit,
   });
 

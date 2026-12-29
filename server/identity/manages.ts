@@ -2,10 +2,10 @@
 // and profile are read at each call; only the structure comes from the snapshot.
 import type { DatabaseSync } from "node:sqlite";
 
-import { personKeyOf } from "../person-key.ts";
 import { authorityOf, holds, type Authority } from "./delegation.ts";
 import type { OrgSnapshot } from "./org.ts";
 import { getPerson } from "./people.ts";
+import { createPersonIds } from "./person-ids.ts";
 
 const isActive = (db: DatabaseSync, personId: string): boolean => getPerson(db, personId)?.state === "active";
 
@@ -33,10 +33,7 @@ export function managesUnitAs(db: DatabaseSync, snapshot: OrgSnapshot, by: Autho
 
 /** The same questions for the other contexts, which hold a person's key. */
 export function createManages(db: DatabaseSync, read: () => OrgSnapshot) {
-  const idOf = (key: string): string | null => {
-    const row = db.prepare("SELECT id FROM people").all().find((person) => personKeyOf(String(person.id)) === key);
-    return row ? String(row.id) : null;
-  };
+  const { idOf } = createPersonIds(db);
   return {
     /** The group's responsibility alone, an active person's: no permission over bots counts here. */
     respondsFor(key: string, unitId: string): boolean {

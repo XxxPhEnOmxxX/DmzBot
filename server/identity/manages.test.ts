@@ -27,7 +27,29 @@ const disable = (id: string) => db.prepare("UPDATE people SET state = 'disabled'
 const unit = (id: string, personId: string) => manages.managesUnit(personKeyOf(personId), id);
 const bot = (personId: string, unitId: string | null, personal = false) => manages.managesBot(personKeyOf(personId), { unitId, personal });
 
+/** How many rows of people an answer takes from the database. */
+function peopleRead(ask: (counted: ReturnType<typeof createManages>) => void): number {
+  let read = 0;
+  const counting = { prepare: (sql: string) => {
+    const statement = db.prepare(sql), count = <T>(rows: T): T => { if (/ FROM people\b/.test(sql)) read += Array.isArray(rows) ? rows.length : rows ? 1 : 0; return rows; };
+    return { all: (...values: never[]) => count(statement.all(...values)), get: (...values: never[]) => count(statement.get(...values)) };
+  } } as unknown as DatabaseSync;
+  const counted = createManages(counting, org.read);
+  ask(counted);
+  read = 0;
+  ask(counted);
+  return read;
+}
+
 describe("who manages", () => {
+  it("does not read everyone to answer for one", () => {
+    const a = make("A"), ana = person("ana@example.test"), ask = (one: typeof manages) => { expect(one.managesUnit(personKeyOf(ana), a)).toBe(true); };
+    org.setPerson("cli", a, ana, "responsible");
+    const few = peopleRead(ask);
+    for (let at = 0; at < 20; at++) person(`other${at}@example.test`);
+    expect(peopleRead(ask)).toBe(few);
+  });
+
   it("tells a group's responsibility apart from the permission over every bot", () => {
     const a = make("A"), ana = person("ana@example.test"), boss = person("boss@example.test", "admin");
     org.setPerson("cli", a, ana, "responsible");
