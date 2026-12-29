@@ -14,6 +14,7 @@ const WRITERS: Record<string, { writes: number; asks?: string; why?: string }> =
   "server/team-setup-requests.ts": { writes: 1, asks: "this.options.born?.(" },
   "server/bot-copy.ts": { writes: 1, why: "a copy has what the bot it is of has, less its computer without bots.trust" },
   "server/default-bot.ts": { writes: 1, why: "a person's own DmzBot starts with the organization's model, less what who manages it closed (bot-models.ts, P9)" },
+  "server/drivers/agents-group-tool.ts": { writes: 1, why: "not the store's createBot: what was asked, on its way to the create-bot route, where born-host.ts decides" },
   "server/headless/team-apply.ts": { writes: 1, why: "the team's file as it is written from the bots here, not a bot" },
   "server/package-export.ts": { writes: 2, why: "another thing by that name: the servers a package's bots need, not a bot" },
 };
@@ -36,6 +37,7 @@ const CARRIERS: Record<string, { count: number; why: string }> = {
   "server/bot-copy.ts": { count: 1, why: "the table of what a copy does with each field, not a value" },
   "server/bot-models.ts": { count: 2, why: "the list a model asks for: it reaches a bot through the rule, at creation" },
   "server/chat-apps-mcp.ts": { count: 1, why: "another thing by that name: the connections of the chat apps" },
+  "server/drivers/agents-call.ts": { count: 1, why: "what create_bot asked, sent to the route, where born-host.ts decides" },
   "server/host/bot-floor.ts": { count: 1, why: "a refusal that names the field, not a list" },
   "server/index.ts": { count: 1, why: "what create_bot asked, passed on to the team setup, where born-host.ts decides" },
   "server/package-import.ts": { count: 2, why: "another thing by that name: the servers a package's bots need" },
