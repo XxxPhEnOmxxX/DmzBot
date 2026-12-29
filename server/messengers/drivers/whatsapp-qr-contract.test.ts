@@ -1,6 +1,7 @@
 import { BufferJSON } from "baileys";
 import type { proto } from "baileys";
 
+import type { FileRef } from "./whatsapp-qr-news.ts";
 import type { ContractRig } from "../testing/contract.ts";
 import { messengerContract } from "../testing/contract.ts";
 import { startFakeWhatsApp, type FakePerson, type How } from "../testing/fake-whatsapp.ts";
@@ -11,7 +12,7 @@ const OURS = "90000000000001", BY_LINK = { url: "https://mmg.whatsapp.net/x", di
 
 messengerContract("WhatsApp by a paired phone", async (): Promise<ContractRig> => {
   const fake = await startFakeWhatsApp(), creds = Buffer.from(JSON.stringify(fake.pair(), BufferJSON.replacer));
-  const driver = createWhatsAppQr({ speed: 1000, thread: { file: new URL("../testing/whatsapp-qr-test.worker.ts", import.meta.url), data: { url: fake.url, root: fake.root, ackMs: 500 } satisfies TestThread } });
+  const driver = createWhatsAppQr({ speed: 1000, thread: { file: new URL("../testing/whatsapp-qr-test.worker.ts", import.meta.url), data: { url: fake.url, root: fake.root, files: fake.files.port, ackMs: 500 } satisfies TestThread } });
   const people = new Map<string, FakePerson>(), lids = new Map<string, string>();
   const lidOf = (name: string) => { if (!lids.has(name)) lids.set(name, String(90000000000100 + lids.size)); return lids.get(name)!; };
   /** Of a conversation `c1`, the person is `of-c1`. */
@@ -32,6 +33,8 @@ messengerContract("WhatsApp by a paired phone", async (): Promise<ContractRig> =
     odd(_conversation, sender) { write(sender, { stickerMessage: { ...BY_LINK, mimetype: "image/webp" } }, { attrs: { type: "media" } }); return true; },
     takeOver() { fake.send({ tag: "stream:error", attrs: { code: "440" }, content: [{ tag: "conflict", attrs: { type: "replaced" } }] }); return true; },
     async askAgain(text) { const one = fake.sent.find((sent) => sent.text === text); return personOf(lidOf("of-c1")).askAgain(one?.id ?? "3EB0NEVER"); },
+    offer(_kind, bytes) { const { mediaKey, directPath, fileLength } = fake.files.keep(Buffer.alloc(bytes, 7)); return JSON.stringify({ type: "document", id: "A1", chat: `${lidOf("of-c1")}@lid`, fromMe: false, mediaKey: mediaKey.toString("base64"), directPath, fileLength } satisfies FileRef); },
+    handedOver: (ref) => fake.files.handed((JSON.parse(ref) as FileRef).directPath!),
     arrived: () => fake.sent.map(({ text }) => text),
     answerNext(answer) { fake.answerNext(answer === "later" ? { error: 463 } : answer === "refused" ? { error: 479 } : "silent"); },
     hold: () => fake.hold(),
