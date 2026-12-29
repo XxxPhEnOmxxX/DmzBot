@@ -228,7 +228,7 @@ describe("a channel of a group", () => {
   function desk() {
     const org = { living: true, responds: true, bots: [{ id: "a", unitId: "u_desk" }, { id: "b" }] };
     const parties = channelParties({ bot: (id) => ({ name: id }), get bots() { return org.bots; } }, {
-      org: { read: () => ({ version: 1, units: new Map(org.living ? [["u_desk", { id: "u_desk", parentId: null, name: "Desk", label: "", defaultLevel: "chat" as const, archived: false }]] : []), people: new Map(), coordinators: new Map() }) },
+      org: { read: () => ({ version: 1, units: new Map(org.living ? [["u_desk", { id: "u_desk", parentId: null, name: "Desk", label: "", defaultLevel: "chat" as const, archived: false, assembling: false }]] : []), people: new Map(), coordinators: new Map() }) },
       manages: { respondsFor: () => org.responds },
     });
     const one = world({ ...parties, bot: () => ({ name: "Bot", ready: true, owner: null, open: false }) }), { host } = one;

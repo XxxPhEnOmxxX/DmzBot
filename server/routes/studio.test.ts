@@ -31,7 +31,7 @@ function setup(over: Partial<StudioDeps> = {}, operations: Partial<StudioOperati
   const get = async (auth: RequestAuth = session(), headers: Record<string, string> = {}, path = "/api/studio", method = "GET", sentBody: unknown = {}) => {
     const sent: { status?: number; body?: any; headers: Record<string, string> } = { headers: {} };
     const res = { setHeader: (name: string, value: string) => { sent.headers[name.toLowerCase()] = value; }, writeHead: (status: number) => { sent.status = status; return res; }, end: () => res };
-    const answer = await routes({ method, path, auth, req: { headers }, res, url: new URL(`http://x${path}`), readBody: async () => sentBody, json: (_res: unknown, status: number, body: unknown) => { sent.status = status; sent.body = body; } } as unknown as RouteContext);
+    const answer = await routes({ method, path: path.split("?")[0]!, auth, req: { headers }, res, url: new URL(`http://x${path}`), readBody: async () => sentBody, json: (_res: unknown, status: number, body: unknown) => { sent.status = status; sent.body = body; } } as unknown as RouteContext);
     return answer === PASS ? PASS : sent;
   };
   return { bots, get: get as (...args: Parameters<typeof get>) => Promise<{ status?: number; body?: any; headers: Record<string, string> }>, raw: get };
@@ -63,6 +63,20 @@ describe("GET /api/studio", () => {
     const { version } = (await get()).body;
     bots.reverse();
     expect((await get()).body.version).toBe(version);
+  });
+
+  it("gives whole only the items of the branches asked for, and each choice of them has its own digest", async () => {
+    const { get, bots } = setup();
+    bots[0]!.createdBy = "p_lia";
+    bots.push({ id: "b", name: "Desk", threadId: "t-b", visibility: "everyone", createdBy: "p_lia" });
+    const ask = async (query: string) => (await get(session(), {}, `/api/studio${query}`)).body as StudioView;
+    const whole = await ask(""), one = await ask("?open=bot:a"), none = await ask("?open=");
+    const holders = (view: StudioView) => [...new Set(view.items.map(({ holder }) => holder))].sort();
+    expect([holders(whole), holders(one), holders(none)]).toEqual([["bot:a", "bot:b"], ["bot:a"], []]);
+    expect(one.nodes.find(({ id }) => id === "bot:b")!.has).toEqual({ memory: ["MEMORY.md"] });
+    expect(new Set([whole, one, none].map(({ version }) => version)).size).toBe(3);
+    for (const view of [whole, one, none]) expect(studioViewSchema.parse(view)).toEqual(view);
+    expect((await get(session(), { "if-none-match": `"${one.version}"` }, "/api/studio?open=bot:a")).status).toBe(304);
   });
 
   it("refuses a script token and whoever is no person", async () => {

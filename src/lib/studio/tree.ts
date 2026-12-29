@@ -1,6 +1,6 @@
 // The reading of the structure as a tree of places (2026-12-27-86): a node that shows in two places is there twice, with
 // a key for each and one id.
-import type { StudioNode, StudioPlace, StudioView } from "../../../shared/studio";
+import { studioItemId, type StudioNode, type StudioPlace, type StudioView } from "../../../shared/studio";
 
 export type Side = "left" | "right";
 
@@ -42,6 +42,8 @@ export const WITHHELD = "withheld";
 export const isStructure = (kind: string): boolean => kind !== ITEM && kind !== FAMILY && kind !== WITHHELD;
 
 const keyUnder = (parent: string, id: string) => `${parent}/${id.replace(/[%/]/g, encodeURIComponent)}`;
+/** The id at the end of a key, from its part of the key. */
+export const idUnder = (part: string) => part.replace(/%25|%2F/g, decodeURIComponent);
 export const familyId = (holder: string, family: string) => `${FAMILY}:${holder}:${family}`;
 
 export const familyKey = (parent: string, holder: string, family: string) => keyUnder(parent, familyId(holder, family));
@@ -104,6 +106,15 @@ const RELEASED = new Set(["mcp", "app"]);
 const mayHave = ({ kind, items, can }: StudioNode, family: string): boolean =>
   (kind === "bot" ? !items : RELEASED.has(family) && can.some(({ op, allowed }) => op === "release_resource" && allowed));
 
+/** What every node has, by name: from its items, or from what it says it has while they did not come. */
+export const namesIn = (view: StudioView): { id: string; holder: string; family: string; name: string }[] => [
+  ...view.items,
+  ...view.nodes.flatMap(({ id: holder, has }) => Object.entries(has ?? {}).flatMap(([family, names]) => names.map((one) => {
+    const [name, key] = typeof one === "string" ? [one, one] : one;
+    return { id: studioItemId(holder, family, key), holder, family, name };
+  }))),
+];
+
 /** The families of each node, and the items of each family. */
 function held(view: StudioView, nodes: ReadonlyMap<string, StudioNode>): Map<string, Entry[]> {
   const families = new Map<string, Set<string>>(), found = new Map<string, Entry[]>();
@@ -113,7 +124,7 @@ function held(view: StudioView, nodes: ReadonlyMap<string, StudioNode>): Map<str
     const names = [...missing].filter((family) => mayHave(node, family));
     if (names.length) families.set(node.id, new Set(names));
   }
-  for (const { id, holder, family, name } of view.items) {
+  for (const { id, holder, family, name } of namesIn(view)) {
     if (!nodes.has(holder)) continue;
     families.set(holder, (families.get(holder) ?? new Set()).add(family));
     const group = familyId(holder, family);

@@ -69,6 +69,17 @@ describe("the mandate as the server wires it", () => {
     expect(mandates.ask(action("t", "run1"))).toEqual({ kind: "allow" });
   });
 
+  it("says each action it refused, by its tool alone, and none that it let through", () => {
+    const refused: unknown[] = [];
+    const { mandates, turns } = setup({ workRefused: ({ threadId, generation }, what) => { refused.push([threadId, generation, what]); } });
+    turns.directTurn("t", "run1", { generations: new Set(["run1"]), automationRunId: "run1" }, {});
+    mandates.give("r1", { classes: ["write"], native: "refused", outside: "refuse" }, { person: ANA, unattended: false });
+    mandates.ask(action("t", "run1"));
+    expect(refused).toEqual([]);
+    mandates.ask({ ...action("t", "run1", "send-pay"), args: { to: "x@example.com" } });
+    expect(refused).toEqual([["t", "run1", "save"]]);
+  });
+
   it("keeps a send behind a bot that always asks first", () => {
     const { mandates, turns, bots } = setup();
     turns.directTurn("t", "run1", { generations: new Set(["run1"]), automationRunId: "run1" }, {});

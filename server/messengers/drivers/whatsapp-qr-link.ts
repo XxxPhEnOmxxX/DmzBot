@@ -6,13 +6,14 @@ import { existsSync } from "node:fs";
 import { Worker } from "node:worker_threads";
 
 import type { DriverContext, SessionEntry } from "../driver.ts";
+import { onDay } from "./whatsapp-qr-news.ts";
 import type { Arrived } from "./whatsapp-qr-unopened.ts";
 
 /** What the thread asks; `ask` is answered under the same `id`. A commit carries whole values, never what changed in them. */
 export type LineAsks =
   | { id: number; ask: "read"; names: string[] }
   | { id: number; ask: "names"; kind: string }
-  | { id: number; ask: "commit"; write: { name: string; value: Uint8Array; conversation?: string; until?: number }[]; remove: string[]; opened?: (Omit<Arrived, "value"> & { value: Uint8Array })[] };
+  | { id: number; ask: "commit"; write: { name: string; value: Uint8Array; of?: { conversation: string; at: number }; until?: number }[]; remove: string[]; opened?: (Omit<Arrived, "value"> & { value: Uint8Array })[] };
 export type LineSays =
   | { say: "log"; level: LogLevel; code: string | null }
   /** Whose session it is. Of an account just paired, it comes before the session is written, and the phone is told after. */
@@ -83,7 +84,7 @@ export function openLink({ session, journal, said, phone, thread }: LinkOptions)
     if (asked.ask === "read") return answer({ id: asked.id, values: [...session.read(asked.names)] });
     if (asked.ask === "names") return answer({ id: asked.id, names: session.names(asked.kind) });
     const entries = (asked.opened ?? []).map((one) => journal.entry({ ...one, value: Buffer.from(one.value) }));
-    session.commit({ write: [...asked.write.map((one) => ({ ...one, value: Buffer.from(one.value) })), ...entries.map(({ write }) => write)], remove: [...asked.remove, ...entries.flatMap(({ remove }) => remove ?? [])] });
+    session.commit({ write: [...asked.write.map(({ of, ...one }) => ({ ...one, value: Buffer.from(one.value), ...(of ? { conversation: onDay(of.conversation, of.at) } : {}) })), ...entries.map(({ write }) => write)], remove: [...asked.remove, ...entries.flatMap(({ remove }) => remove ?? [])] });
     answer({ id: asked.id, done: true });
     for (const { kept } of entries) kept();
   }

@@ -375,7 +375,7 @@ export function createIntake(deps: IntakeDeps) {
     transaction(() => {
       const id = who.conversationOf(channel, message), standing = standingOf(id);
       if (standing?.is !== "active" || !isWritten(message)) return;
-      const { asked, admin } = blocks.about(channel, refOf(deps.service(channel).space, message.from.id), message.from.phone), has = (sql: string, ...values: string[]) => db.prepare(sql).get(...values) !== undefined;
+      const { asked, admin } = blocks.about(channel, refOf(deps.service(channel).space, message.from.id), message.from.phone, message.from.passing), has = (sql: string, ...values: string[]) => db.prepare(sql).get(...values) !== undefined;
       const keep = keepsOf(standing, message, {
         // Redundant on purpose: `keyOf` is already of this conversation, so it and the condition on it cover each other.
         answersBot: message.is === "message" && message.replyTo !== undefined && has("SELECT 1 FROM outbox WHERE conversation = ? AND sent_ref = ?", id, keyOf(id, message.replyTo)),

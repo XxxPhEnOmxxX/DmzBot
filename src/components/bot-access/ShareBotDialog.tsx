@@ -9,7 +9,7 @@ import { groupNameOf, useGroupNames } from "@/state/group-names";
 import { t } from "@/lib/i18n";
 import { type Bot } from "@/state/store";
 import { mayChangeOwner, ownerChanged, ownerOf, useTeamPeople, type TeamPeople, type TeamPerson } from "@/state/team-people";
-import { accessOfBot, addablePeople, canShare, levelWhenAdded, nameOf, personOf, saveAccess, saveOwner, withPerson } from "./access";
+import { accessOfBot, addablePeople, canShare, changeAccess, levelWhenAdded, nameOf, personOf, saveOwner, withPerson, type AccessChange as Change } from "./access";
 import { choiceItem, EntryFace, PersonMenu, QuietMenu } from "./ShareControls";
 import { SuggestField } from "./SuggestField";
 import { useStoreDispatch } from "@/state/store-select";
@@ -62,10 +62,7 @@ export function ShareBotDialog({ bot, teamName, onClose, onChanged, headerMenu }
       setBusy(false);
     }
   };
-  const apply = (after: BotAccess, text: string) => run(async () => {
-    await saveAccess(bot.id, after);
-    onChanged({ before: access, after, text });
-  });
+  const apply = (change: Change, text: string) => run(async () => onChanged({ ...await changeAccess(bot.id, change), text }));
   const handOver = (person: TeamPerson) => run(async () => {
     dispatch({ type: "botPatched", bot: await saveOwner(bot.id, person.email) });
     ownerChanged();
@@ -103,7 +100,7 @@ export function ShareBotDialog({ bot, teamName, onClose, onChanged, headerMenu }
           {editable && team && (
             <div className="relative z-10 shrink-0 px-5 pb-1">
               <AddPerson team={team} access={access} owner={botOwner(bot)} disabled={busy}
-                onAdd={(person, level) => void apply(withPerson(access, person.email, level), t("botAccess.toast.addedPlain", { name: person.name }))} />
+                onAdd={(person, level) => void apply((now) => withPerson(now, person.email, level), t("botAccess.toast.addedPlain", { name: person.name }))} />
             </div>
           )}
           <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-2 pt-3">
@@ -118,7 +115,7 @@ export function ShareBotDialog({ bot, teamName, onClose, onChanged, headerMenu }
                     trailing={<PersonMenu disabled={busy} label={t("botAccess.personMenu", { name: nameOf(entry, team) })}
                       onMakeOwner={handsOver && person ? () => { setError(""); setNewOwner(person); } : undefined}
                       makeOwnerLabel={person ? t("lookedAfter.make", { name: person.name }) : undefined}
-                      onRemove={() => void apply(withPerson(access, entry, null), t("botAccess.toast.removed", { name: nameOf(entry, team) }))} />} />
+                      onRemove={() => void apply((now) => withPerson(now, entry, null), t("botAccess.toast.removed", { name: nameOf(entry, team) }))} />} />
                 );
               })}
             </ul>
@@ -126,7 +123,7 @@ export function ShareBotDialog({ bot, teamName, onClose, onChanged, headerMenu }
             {editable && <>
               <h3 className="mb-1.5 mt-4 text-[13px] font-semibold">{t("botAccess.general")}</h3>
               <GeneralAccess access={access} teamName={teamName} group={group} disabled={busy}
-                onChange={(everyone) => void apply({ everyone, people: access.people }, everyone !== "none"
+                onChange={(everyone) => void apply((now) => ({ everyone, people: now.people }), everyone !== "none"
                   ? t("botAccess.toast.everyoneUse", { team: teamName })
                   : group ? t("botAccess.toast.unit", { unit: group }) : t("botAccess.toast.onlyAdded"))} />
             </>}

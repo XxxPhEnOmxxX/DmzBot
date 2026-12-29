@@ -110,6 +110,8 @@ export interface HostTurnResult {
   privateQuestion?: boolean;
   /** An approval this turn asked for went unanswered: handed-off work a person started parks on this question. Never a grant. */
   approvalAsk?: string;
+  /** What this handed-off work was refused for lack of authorisation, in any of its turns, with nobody there (host/refused-work.ts). */
+  denied?: readonly string[];
   /** The host's stall watchdog stopped the turn, including a room turn a stall ended during setup, before it had an
    * outcome: it failed as `stalled`, not as a provider error. */
   stalled?: boolean;

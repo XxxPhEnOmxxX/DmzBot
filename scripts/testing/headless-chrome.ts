@@ -32,6 +32,8 @@ async function within<T>(work: Promise<T>, ms: number, error: () => Error): Prom
 
 export async function openHeadlessChrome(profile: string): Promise<HeadlessPage> {
   const chrome = spawn(CHROME_PATH, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain",
+    // As root Chrome starts only without its sandbox; the operator says so, as for the bots' browser.
+    ...(process.env.DMZ_BROWSER_SANDBOX === "0" ? ["--no-sandbox"] : []),
     `--user-data-dir=${profile}`, "--remote-debugging-port=0", "about:blank"], { stdio: "ignore" });
   const ended = new Promise<void>((done) => { chrome.once("exit", () => done()); });
   let spawnError: Error | undefined;

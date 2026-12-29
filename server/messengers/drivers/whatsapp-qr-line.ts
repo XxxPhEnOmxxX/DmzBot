@@ -83,7 +83,7 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
     const carriers = new WeakMap<Uint8Array, BinaryNode>();
     const entryOf = (key: WAMessageKey, at: unknown, name: string | null | undefined, message: proto.IMessage, phone = false): Opened[] => {
       const conversation = conversationOf(jidDecode(creds.me!.lid)!.user, key.remoteJid, key.remoteJidAlt);
-      return conversation === null || !key.id ? [] : [{ conversation, id: key.id, value: Buffer.from(JSON.stringify({ key, at: Number(at) * 1000, name: name ?? undefined, message: plainOf(message) })), ...(phone ? { phone } : {}) }];
+      return conversation === null || !key.id ? [] : [{ conversation, id: key.id, at: Number(at) * 1000, value: Buffer.from(JSON.stringify({ key, at: Number(at) * 1000, name: name ?? undefined, message: plainOf(message) })), ...(phone ? { phone } : {}) }];
     };
     const describe = async (ciphertext: Uint8Array, opened: Uint8Array, from: string, { keys: stored }: { keys: SignalKeyStore }): Promise<Described | null> => {
       const node = carriers.get(ciphertext);
