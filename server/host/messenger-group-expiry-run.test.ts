@@ -26,7 +26,7 @@ const expiry = (change?: (deps: GroupExpiryDeps) => void) => {
     store: {
       bots: [{ id: "orders", name: "Orders" }] as never, taskByThread: () => undefined, messagesFor: (thread) => said[thread] ?? [],
       cutMessage(thread, next) { said[thread] = said[thread]!.map((one) => (one.id === next.id ? next : one)); },
-      setTaskClosedBy(_bot, thread) { closed.push(thread); }, forgetResumeCursors(_bot, thread) { resumed.push(thread); },
+      setTaskClosedBy(_bot, thread) { closed.push(thread); return null; }, forgetResumeCursors(_bot, thread) { resumed.push(thread); },
     },
     forgetSessions: (going) => { forgotten.push(...going.map(({ threadId }) => threadId)); return engines; },
     forgetCopies: (threads) => { copies.push(...threads); }, forgetRuns: (threads) => { runs.push(...threads); }, removeUploads: async (names) => { uploads.push([...names]); },
