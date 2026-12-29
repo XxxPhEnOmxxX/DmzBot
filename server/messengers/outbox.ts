@@ -12,6 +12,7 @@ import type { MessengerAbilities, MessengerConnection, OutMedia, RefusedSend, Se
 import { answers, type Gate, type Kept, type Leaving, type Purpose } from "./gate.ts";
 import type { StartWait } from "./starts.ts";
 import { numberingOf } from "./group-moves.ts";
+import { createHeld, type HeldWhy } from "./held.ts";
 
 export interface OutItem extends Omit<Leaving, "answering" | "written"> {
   /** The key of the message it answers; null: of none. A notice that does not say is about the last one received. */
@@ -74,8 +75,8 @@ export function createOutbox(deps: OutboxDeps) {
   const { store, gate } = deps, { db } = store;
   const log = deps.log ?? ((line: string) => console.warn(line));
   const running = new Map<string, Promise<void>>(), woken = new Set<string>(), naps = new Map<string, () => void>(), listeners = new Set<(outcome: Outcome) => void>();
-  const stop = new AbortController();
-  let cleaned = 0;
+  const stop = new AbortController(), kept = createHeld(store);
+  let cleaned = 0, expiry: NodeJS.Timeout | undefined;
 
   /** With `lightly`, something new in that conversation ends it too. */
   const sleep = (ms: number, lightly?: string) => new Promise<void>((resolve) => {
@@ -95,7 +96,7 @@ export function createOutbox(deps: OutboxDeps) {
   }
 
   function first(conversation: string, answer = false): Row | null {
-    const row = db.prepare(`SELECT *, (SELECT way FROM starts WHERE out = outbox.id) AS way FROM outbox WHERE conversation = ? AND state IN ('waiting', 'sending') ${answer ? "AND purpose IN ('reply', 'question', 'notice')" : ""} ORDER BY number LIMIT 1`).get(conversation);
+    const row = db.prepare(`SELECT *, (SELECT way FROM starts WHERE out = outbox.id) AS way FROM outbox WHERE conversation = ? AND state IN ('waiting', 'sending') AND id NOT IN (SELECT out FROM held) ${answer ? "AND purpose IN ('reply', 'question', 'notice')" : ""} ORDER BY number LIMIT 1`).get(conversation);
     if (!row) return null;
     const id = String(row.id), opened = row.sealed ? store.open("outgoing", id, row.sealed as Uint8Array) : null;
     const text = (name: "bot" | "person" | "thread" | "message") => (row[name] === null ? {} : { [name]: String(row[name]) });
@@ -116,6 +117,7 @@ export function createOutbox(deps: OutboxDeps) {
 
   function settle(row: Pick<Row, "id" | "conversation" | "purpose" | "thread" | "message">, state: Outcome["state"], why?: Undelivered): void {
     db.prepare("UPDATE outbox SET state = ?, why = ?, sealed = NULL, settled_at = coalesce(settled_at, ?) WHERE id = ?").run(state, why ?? null, Date.now(), row.id);
+    kept.forget(row.id);
     const { id, conversation, purpose, thread, message } = row;
     for (const listener of listeners) {
       try {
@@ -252,6 +254,25 @@ export function createOutbox(deps: OutboxDeps) {
     return true;
   }
 
+  /** One whose row is all there is to go by. */
+  function fail(id: string, why: Undelivered): void {
+    const row = db.prepare("SELECT conversation, purpose, thread, message FROM outbox WHERE id = ? AND state IN ('waiting', 'sending')").get(id);
+    if (!row) return kept.forget(id);
+    const text = (name: "thread" | "message") => (row[name] === null ? {} : { [name]: String(row[name]) });
+    settle({ id, conversation: String(row.conversation), purpose: row.purpose as Purpose, ...text("thread"), ...text("message") }, "failed", why);
+  }
+
+  /** What was held past its time fails, and the next time is waited for. */
+  function expire(): void {
+    clearTimeout(expiry);
+    if (stop.signal.aborted) return;
+    for (const { out, why } of kept.due(Date.now())) fail(out, why === "confirm" ? "not-linked" : "window");
+    const next = kept.next();
+    if (next === null) return;
+    expiry = setTimeout(expire, Math.max(0, next - Date.now()));
+    expiry.unref();
+  }
+
   async function run(conversation: string): Promise<void> {
     for (let failures = 0, more = true; !stop.signal.aborted && (more || woken.has(conversation));) {
       woken.delete(conversation);
@@ -303,6 +324,23 @@ export function createOutbox(deps: OutboxDeps) {
       return true;
     },
 
+    /** Everything that waits there for this person stays where it is until `release`, `drop` or `until`. */
+    holdFor(conversation: string, person: string, why: HeldWhy, until: number): void {
+      for (const { id } of db.prepare("SELECT id FROM outbox WHERE conversation = ? AND person = ? AND state IN ('waiting', 'sending') AND id NOT IN (SELECT out FROM held)").all(conversation, person)) kept.hold(String(id), why, until);
+      // Not now: the caller may be in a transaction.
+      queueMicrotask(expire);
+    },
+
+    release(conversation: string, why: HeldWhy): void {
+      for (const id of kept.of(conversation, why)) kept.forget(id);
+      wake(conversation);
+    },
+
+    drop(conversation: string, why: HeldWhy, reason: Undelivered): void {
+      for (const id of kept.of(conversation, why)) fail(id, reason);
+      wake(conversation);
+    },
+
     onOutcome(listener: (outcome: Outcome) => void): () => void {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
@@ -328,12 +366,14 @@ export function createOutbox(deps: OutboxDeps) {
     /** What waited when the server stopped. */
     resume(): void {
       clean();
+      expire();
       for (const one of db.prepare("SELECT DISTINCT conversation FROM outbox WHERE state IN ('waiting', 'sending')").all()) wake(String(one.conversation));
     },
 
     /** Nothing new leaves. Resolves once what was leaving has its answer, which closing the connections gives it. */
     async close(): Promise<void> {
       stop.abort();
+      clearTimeout(expiry);
       await Promise.all(running.values());
     },
   };
