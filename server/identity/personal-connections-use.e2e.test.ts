@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { appLimits } from "../../src/lib/bot-app-access.ts";
 import { startFakeComposioProject, type FakeComposioProject } from "../testing/fake-composio-project.ts";
 import { grantAppIn } from "../testing/grant-app.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
@@ -117,6 +118,15 @@ describe("a person's own Gmail on a server", () => {
     expect((await server.answer("POST", "/api/email-draft", ana, {}, press)).status).toBe(200);
     expect(sent).toEqual([anasUser]);
     expect(new Set(fake.toolCalls.map((done) => done.user))).toEqual(new Set([anasUser]));
+  }, 120_000);
+
+  it("is still hers after another app of the bot is limited from the screen", async () => {
+    const { apps, personApps = [] } = (await server.answer("GET", `/api/bots/${anasBot.id}/resources`, ana)).body as { apps: { slug: string }[]; personApps?: string[] };
+    const connectorScopes = appLimits({}, [...apps.map(({ slug }) => slug), ...personApps], "slack", { level: "read" });
+    expect((await server.answer("PATCH", `/api/bots/${anasBot.id}`, ana, {}, { connectorScopes })).status).toBe(200);
+    const { mounted, finish } = await turn(ana, anasBot, "Read my mail again");
+    expect(await call(mounted.own_apps!, "COMPOSIO_MULTI_EXECUTE_TOOL", { tools: [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: {} }] })).toContain("ANSWER_MARKER");
+    await finish();
   }, 120_000);
 
   it("holds her account to the bot's scopes, and asks for an app she hasn't connected without a card on the company's account", async () => {
