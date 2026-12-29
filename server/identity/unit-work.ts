@@ -59,10 +59,23 @@ export function createUnitWork(db: DatabaseSync, org: Pick<Org, "read" | "workCh
     };
   }
 
-  /** The key of who answers for the group, or for the nearest one above that has someone. */
+  /** Who answers for the group, or for the nearest one above that has someone; `unit` is the one they answer for. */
+  function answering(unitId: string): { person: string; unit: string } | null {
+    for (const unit of line(unitId)) {
+      const found = [...(org.read().people.get(unit) ?? [])].find(([who, role]) => role === "responsible" && active(who));
+      if (found) return { person: found[0], unit };
+    }
+    return null;
+  }
+  /** The key of that person. */
   function answersFor(unitId: string): string | null {
-    const found = line(unitId).flatMap((at) => [...(org.read().people.get(at) ?? [])]).find(([who, role]) => role === "responsible" && active(who))?.[0];
-    return found === undefined ? null : personKeyOf(found);
+    const found = answering(unitId);
+    return found && personKeyOf(found.person);
+  }
+  /** The id of whom the group's own resource bot turns to, and the group they come from. Null without a bot of its own. */
+  function turnsTo(unitId: string): { person: string; unit: string } | null {
+    const { bot, person } = current(unitId);
+    return bot === null ? null : person === null ? answering(unitId) : { person, unit: unitId };
   }
 
   /** The bot that is the way to a person for this group's, and the key of that person. Null when there is none: a bot that
@@ -83,6 +96,7 @@ export function createUnitWork(db: DatabaseSync, org: Pick<Org, "read" | "workCh
     read,
     current,
     resourceOf,
+    turnsTo,
     answersFor,
     rule: (unitId: string): Pick<GroupWork, "pick" | "types"> => { const { pick, types } = current(unitId); return { pick, types }; },
     /** Only who manages the group. Returns what counted before, and which fields changed. */

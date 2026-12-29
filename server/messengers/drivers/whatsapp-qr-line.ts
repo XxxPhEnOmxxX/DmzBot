@@ -1,12 +1,14 @@
 // The thread of the WhatsApp connection: the only place that runs the library. Whatever breaks here breaks one channel.
+import type { Agent } from "node:https";
 import type { MessagePort } from "node:worker_threads";
 import {
   cleanMessage, configureSuccessfulPairing, DEFAULT_CONNECTION_CONFIG, decodeMessageNode, decryptMessageAddon, getMessageSecret, getMessageSecretKeyId, DisconnectReason, getBinaryNodeChild, getBinaryNodeChildren, isJidBroadcast, isJidGroup, isJidNewsletter, isLidUser, jidDecode, makeWASocket, normalizeMessageContent, proto, unpadRandomMax16,
-  type AuthenticationCreds, type BinaryNode, type SignalKeyStore, type SocketConfig, type WAMessageKey,
+  type AuthenticationCreds, type BinaryNode, type SignalKeyStore, type SocketConfig, type WAMessageKey, type WASocket,
 } from "baileys";
 
 import type { LineAnswer, LineAsks, LineOrder, LineOver, LineSays } from "./whatsapp-qr-link.ts";
 import { createOut, type Out } from "./whatsapp-qr-out.ts";
+import { createFiles, type Files } from "./whatsapp-qr-media.ts";
 import { conversationOf } from "./whatsapp-qr-news.ts";
 import { createWhatsAppAgent } from "./whatsapp-qr-net.ts";
 import { createAsker, openSession, withJournal, type Described, type Opened } from "./whatsapp-qr-store.ts";
@@ -57,17 +59,20 @@ async function unsealed(key: WAMessageKey, message: proto.IMessage, { creds: { m
 }
 
 /** The fake of the tests is another address and another root of trust; the thread that ships passes neither. */
-export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSocketUrl" | "noiseCertificateRoot"> & { answerMs?: number; qrMs?: number; ackMs?: number }): void {
+export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSocketUrl" | "noiseCertificateRoot"> & { answerMs?: number; qrMs?: number; ackMs?: number; fileMs?: number; agent?: Agent }): void {
   const say = (what: LineSays) => port.postMessage(what);
   /** Ends the thread as it stands, with nothing more said to WhatsApp. */
   const over = (why: LineOver): void => { say({ say: "over", why }); process.exit(); };
   const { ask, answered } = createAsker((message: LineAsks) => port.postMessage(message), over, fake?.answerMs);
-  let leave = (): void => over("closed"), phone: string | null = null, restartedAt = -Infinity, out: Out | null = null;
+  let leave = (): void => over("closed"), phone: string | null = null, restartedAt = -Infinity, out: Out | null = null, files: Files | null = null, current: WASocket;
   port.on("message", (message: LineAnswer | LineOrder) => {
     if (!("do" in message)) answered(message);
     else if (message.do === "code") ({ phone } = message);
     else if (message.do === "close") leave();
-    else if (out) void out.do(message);
+    else if (message.do === "fetch" || message.do === "more" || message.do === "drop" || message.do === "part") {
+      if (files) files.do(message);
+      else if (message.do === "fetch") say({ say: "file", file: message.file, how: "failed" });
+    } else if (out) void out.do(message);
     else if (message.do === "send") say({ say: "sent", id: message.id, how: "failed" });
   });
   const crashed = () => over("crashed");
@@ -116,12 +121,12 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
         };
       } catch { return null; }
     };
-    const agent = fake ? undefined : createWhatsAppAgent();
+    const agent = fake ? fake.agent : createWhatsAppAgent();
     const socket = makeWASocket({
       ...(fake && { waWebSocketUrl: fake.waWebSocketUrl, noiseCertificateRoot: fake.noiseCertificateRoot }),
       auth: { creds, keys }, logger: createLogger(say), browser: ["DmzBot", "Chrome", "1.0"],
       // The three ways out the library has: one left out would go unchecked.
-      agent, fetchAgent: agent, options: { agent },
+      agent: fake ? undefined : agent, fetchAgent: agent, options: { agent },
       makeSignalRepository: withJournal(DEFAULT_CONNECTION_CONFIG.makeSignalRepository, describe, over),
       getMessage: async (key) => out?.copyOf(key),
       ...(fake?.qrMs ? { qrTimeout: fake.qrMs } : {}),
@@ -129,7 +134,9 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
       // Let go before they are opened.
       shouldIgnoreJid: (jid) => Boolean(isJidGroup(jid) || isJidBroadcast(jid) || isJidNewsletter(jid)),
     });
-    const mine = out = createOut({ socket, say, ask, ackMs: fake?.ackMs });
+    current = socket;
+    const held = files ??= createFiles({ socket: () => current, say, agent, waitMs: fake?.fileMs });
+    const mine = out = createOut({ socket, say, ask, files: held, ackMs: fake?.ackMs });
     leave = () => { void socket.end(undefined).finally(() => over("closed")); };
     // Before the library's own listener, which starts to open the message in the same turn.
     socket.ws.prependListener("CB:message", (node: BinaryNode) => {

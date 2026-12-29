@@ -76,7 +76,7 @@ Cada um está no ledger. Os que mudaram a spec, decididos pelo Chefe em 2026-12-
 
 - Trabalho repassado por um canal já tem linha e demanda próprias (`work-lines-handed-on.e2e`). O que um canal repassou antes de a chave ser ligada continua sem.
 - A captura de compromisso e promessa só lê a conversa principal da pessoa com o bot; nas outras vale a ferramenta.
-- Uma execução de rotina cortada por reinício no meio do turno é refeita uma vez, como antes. Se a refeita responde sem dizer que ainda espera, a demanda fecha, mesmo que o turno cortado já tivesse perguntado. A correção é a 2026-12-29-01: vale o que o turno cortado já tinha gravado na demanda. Pergunta escrita só no texto da resposta continua de fora.
+- Uma execução de rotina cortada por reinício no meio do turno é refeita uma vez, como antes. Se a refeita responde sem dizer que ainda espera, a demanda fecha, mesmo que o turno cortado já tivesse perguntado. Corrigido na 2026-12-29-01: vale o que o turno cortado já tinha gravado na demanda. Pergunta escrita só no texto da resposta continua de fora.
 - O relatório de incidente que o servidor manda a outro bot quando uma rotina falha abre e fecha a própria demanda, em silêncio.
 - O arquivo antigo de retornos continua no código, só para se esvaziar. Tirá-lo é remoção, com plano próprio.
 
@@ -113,8 +113,11 @@ Conferência de 2026-12-29 (exec-81b), a pedido do Chefe. A chave continua desli
 
 Nenhum código da 81 ou da 82 falta, além do desta entrega.
 
-1. **Gate completo e build** sobre a main do momento, só quando o usuário pedir.
-2. **Teste do usuário** no ambiente funcional, com a chave ligada: é nesse passo, por decisão dele.
+Pela [emenda de 2026-12-29](../../../docs/changes/decisions/2026-12-27-chave-da-linha-unica.md#emenda-de-2026-12-29-quem-liga-e-quando), só o usuário decide ligar, depois de:
+
+1. **todo o roadmap de 27/12** na `main`;
+2. **gate completo e build** sobre a `main` do momento, verde e lido;
+3. **o teste dele**, com a chave ligada só no ambiente funcional.
 
 ### Para saber ao ligar
 
