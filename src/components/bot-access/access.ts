@@ -1,4 +1,5 @@
 import { accessFromVisibility, entryMatches, higherLevel, type BotAccess, type BotAccessLevel, type GrantedLevel } from "../../../shared/bot-access";
+import { t } from "@/lib/i18n";
 import { api, type Bot } from "@/state/store";
 import { sameId, type TeamPeople, type TeamPerson } from "@/state/team-people";
 
@@ -46,7 +47,33 @@ export async function saveOwner(botId: string, email: string): Promise<Bot> {
   return answer.bot;
 }
 
-export async function saveAccess(botId: string, access: BotAccess): Promise<Bot> {
-  const answer = await api<{ bot: Bot }>(`/api/bots/${botId}/access`, { method: "PUT", body: JSON.stringify(access) });
+/** `seen` is the sharing this one was made over: the server refuses it once that is not what it has. */
+export async function saveAccess(botId: string, access: BotAccess, seen: BotAccess): Promise<Bot> {
+  const answer = await api<{ bot: Bot }>(`/api/bots/${botId}/access`, { method: "PUT", body: JSON.stringify({ ...access, seen }) });
   return answer.bot;
 }
+
+export type AccessChange = (now: BotAccess) => BotAccess;
+
+/** The sharing the server has now, which may not be what the screen last heard. */
+export async function readAccess(botId: string): Promise<BotAccess> {
+  const kept = (await api<{ bots: Bot[] }>("/api/bots?messages=0")).bots.find(({ id }) => id === botId);
+  if (!kept) throw new Error(t("studio.field.gone"));
+  return accessOfBot(kept);
+}
+
+/** Security: the route takes the whole list, so a change goes over what the server has now. Sending the screen's own copy
+ * would give back what someone else took away since; a write between this reading and this writing is refused. */
+export async function changeAccess(botId: string, change: AccessChange): Promise<{ before: BotAccess; after: BotAccess }> {
+  const before = await readAccess(botId), after = change(before);
+  await saveAccess(botId, after, before);
+  return { before, after };
+}
+
+/** Takes back what one change did and nothing else: whatever was set again since stays. */
+export const undoAccess = (botId: string, { before, after }: { before: BotAccess; after: BotAccess }) => changeAccess(botId, (now) => {
+  const moved = [...new Set([...Object.keys(before.people), ...Object.keys(after.people)])]
+    .filter((entry) => before.people[entry] !== after.people[entry] && now.people[entry] === after.people[entry]);
+  return moved.reduce((access, entry) => withPerson(access, entry, before.people[entry] ?? null),
+    { ...now, everyone: now.everyone === after.everyone ? before.everyone : now.everyone });
+});

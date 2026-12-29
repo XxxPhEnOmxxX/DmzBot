@@ -30,6 +30,8 @@ Delegações temporárias do usuário ("pode decidir", "todas as recomendações
 
 ## Documentação
 
+Antes de trabalhar, confira estado e contrato por [`.harness/recovery.md`](.harness/recovery.md); em inconsistência, suspenda o produto. Em sessão nova, compactação ou transferência, siga [`.harness/retomada.md`](.harness/retomada.md).
+
 Com contexto limpo, leia: este arquivo, `ROADMAP.md`, o que está aberto no registro (`node scripts/changes.mjs`), `docs/contexts/README.md` e o `context.md` de cada contexto tocado; em feature ou remoção, também as ADRs, a spec e o plano dela. `docs/history/` é arquivo, sem leitura obrigatória.
 
 O charter (`context.md`) é a verdade do estado atual e muda só quando muda o que ele descreve. Specs e planos ficam em `docs/contexts/<contexto>/`; decisões transversais ou duradouras exigem ADR em `docs/architecture/decisions/`. ADR aceita que altere o presente atualiza o charter na mesma mudança. Feature fora dos contextos do roadmap exige ADR e contexto novo antes de qualquer código. Divergência documental bloqueia implementação.
@@ -66,6 +68,8 @@ Vale desde 2026-12-24, por decisão do usuário, enquanto o projeto não estiver
 - **Volta ao fluxo normal** quando houver produção: o gate completo por mudança torna a ser obrigatório e esta seção sai.
 
 ## Verificação
+
+Ao alterar registros, rode `bash .harness/check-context.sh` antes da entrega.
 
 Teste primeiro: o teste falha antes da implementação. Nenhuma conclusão sem rodar a verificação e ler a saída. Correção e ajuste rodam os checks rápidos e os testes do que foi tocado; o gate inteiro é obrigatório em feature, remoção, migração e antes de atualizar o ambiente funcional.
 
@@ -117,6 +121,6 @@ Exigem pedido explícito: merge fora dos requisitos das ADRs 0006 e 0019, push n
 
 ## Frontend
 
-Siga [DESIGN.md](DESIGN.md) e use Impeccable. Confira Midnight e Daylight em tela larga e estreita com dados de teste. Valide catálogos com `pnpm i18n:check`. Consulte bibliotecas com `find-docs`.
+Siga sempre [DESIGN.md](DESIGN.md). Proponha o impacto visual D0–D4 junto da trilha, pela [classificação](.harness/design/classification.md), que diz quando usar Impeccable. Confira Midnight e Daylight em tela larga e estreita com dados de teste. Valide catálogos com `pnpm i18n:check`. Consulte bibliotecas com `find-docs`.
 
 Mantenha este arquivo com no máximo 2.000 palavras.

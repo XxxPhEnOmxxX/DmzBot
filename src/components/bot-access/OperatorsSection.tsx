@@ -51,16 +51,19 @@ function Operators({ botId }: { botId: string }) {
     ) : null;
   }
 
-  const change = async (operators: OperatorView[]) => {
+  // Security: the route takes the whole list, so a change goes over what the server has now, or it would give back what someone
+  // else took away since this list was read.
+  const change = async (to: (now: OperatorView[]) => OperatorView[]) => {
     if (busy) return;
     const before = view;
     setBusy(true);
     setError("");
-    setView({ ...view, operators });
+    setView({ ...view, operators: to(view.operators) });
     try {
-      setView(await api<BotOperatorsView>(path, { method: "PUT", body: JSON.stringify({ operators: operators.map((one) => one.key) }) }));
+      const now = (await api<BotOperatorsView>(path)).operators, keysOf = (list: OperatorView[]) => list.map(({ key }) => key);
+      setView(await api<BotOperatorsView>(path, { method: "PUT", body: JSON.stringify({ operators: keysOf(to(now)), seen: keysOf(now) }) }));
     } catch (cause) {
-      setView(before);
+      setView(await api<BotOperatorsView>(path).catch(() => before));
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setBusy(false);
@@ -68,7 +71,7 @@ function Operators({ botId }: { botId: string }) {
   };
   return (
     <div data-bot-operators className={CARD}>
-      <OperatorsList view={view} busy={busy} onAdd={(one) => void change([...view.operators, one])} onRemove={(one) => void change(view.operators.filter(({ key }) => key !== one.key))} />
+      <OperatorsList view={view} busy={busy} onAdd={(one) => void change((now) => [...now.filter(({ key }) => key !== one.key), one])} onRemove={(one) => void change((now) => now.filter(({ key }) => key !== one.key))} />
       {error && <p role="alert" className="mt-1.5 text-[13px] text-danger">{error}</p>}
     </div>
   );

@@ -25,3 +25,9 @@ Cubra dados sensíveis, auditoria, logs, métricas, falhas, recuperação e limi
 ## Verificação e mudança
 
 Defina testes, migração, rollout, compatibilidade, critérios de aceite e as alterações necessárias no charter ou em ADRs.
+
+Em trabalho visual, indique o impacto D1–D4, padrões aplicáveis e critérios de aprovação das decisões novas.
+
+## Critérios rastreáveis
+
+Identifique cada requisito dentro desta spec (R1, R2) e cada cenário de aceite (A1, A2). Para cada cenário descreva condição inicial, ação e resultado observável, incluindo falhas e limites relevantes. Relacione cada requisito a pelo menos um cenário. Não recicle IDs após aprovação.
