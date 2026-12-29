@@ -100,6 +100,7 @@ describe("what may be asked", () => {
     broken.add("/api/identity/profiles");
     await draw(); await type("Email", "new@acme.test");
     expect(dialog().querySelector("[role=alert]")).toBeTruthy();
+    expect([...dialog().querySelectorAll("button")].find((one) => one.textContent === "Send the invite")!.disabled).toBe(true);
     await press("Send the invite");
     expect(sent).toEqual([]);
     broken.clear();
