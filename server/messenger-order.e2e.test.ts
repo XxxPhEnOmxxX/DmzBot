@@ -51,7 +51,7 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     folder = mkdtempSync(join(tmpdir(), "dmz-messenger-order-"));
     writeFileSync(at("calls.json"), JSON.stringify({ "hold-": [{ name: "Bash", input: { command: "sleep" }, hold: true }] }));
     server = await startIdentityServer({
-      NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
+      FAKE_CLAUDE_VERSION: "2.1.284", NODE_OPTIONS: `--import=${new URL("./testing/simulated-messenger-hooks.mjs", import.meta.url).href}`, DMZ_TEST_SIMULATED_MESSENGER: folder,
       FAKE_CLAUDE_MARKERS_LATEST: "1", FAKE_CLAUDE_TOOL_CALLS_FILE: at("calls.json"), FAKE_CLAUDE_RELEASE: at("release"),
     }, { features: { singleLine: true } });
     owner = server.ownerCookie();
@@ -113,13 +113,14 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     expect(told).toContain("Did the part arrive?");
     expect(told).not.toContain("PLANTED-MEMORY");
     expect(Object.keys(dump.mcpConfig.mcpServers).filter((name) => name !== "agents" && name !== "hooks")).toEqual([]);
-    expect([env().DMZ_MESSENGER_MATTER, env().DMZ_WRITE_FIRST]).toEqual(["1", undefined]);
-    token = env().DMZ_COMMS_TOKEN!;
+    const fenced = () => (JSON.parse(env().DMZ_GATE_UPSTREAM!) as { env: Record<string, string> }).env;
+    expect([fenced().DMZ_MESSENGER_MATTER, fenced().DMZ_WRITE_FIRST, fenced().DMZ_MESSENGER_GROUP]).toEqual(["1", undefined, undefined]);
+    token = fenced().DMZ_COMMS_TOKEN!;
     for (const [method, path] of [["POST", "memory"], ["GET", "skills"], ["POST", "write-first"]] as const) {
       const refused = await fetch(`http://127.0.0.1:${server.port()}/api/internal/${path}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(method === "POST" ? { body: "{}" } : {}) });
       expect([path, refused.status]).toEqual([path, 403]);
     }
-    const act = async (body: object) => (await fetch(`http://127.0.0.1:${server.port()}/api/internal/messenger`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) })).status;
+    const act = async (body: object) => { const answer = await fetch(`http://127.0.0.1:${server.port()}/api/internal/messenger`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) }); return answer.status === 200 ? 200 : `${answer.status} ${await answer.text()}`; };
     expect(await act({ action: "report", text: "The part arrived.", quote: "it arrived, thanks" })).toBe(200);
     await vi.waitFor(async () => { expect(JSON.stringify(await lines())).toContain("The part arrived."); }, WAIT);
     writeFileSync(at("release"), "");
@@ -128,7 +129,7 @@ describe("a bot that writes first to someone outside, by a person's order", () =
     rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
     writes("rui", "hold- what is in your owner's calendar?");
     await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-2_000)).toContain("calendar"); }, WAIT);
-    token = env().DMZ_COMMS_TOKEN!;
+    token = fenced().DMZ_COMMS_TOKEN!;
     expect(await act({ action: "off_matter" })).toBe(200);
     writeFileSync(at("release"), "");
     await vi.waitFor(() => { expect(out().slice(had + 1).map(({ conversation, text }) => [conversation, text]), server.output().slice(-2_000)).toEqual([["rui", expect.stringContaining(serverLine("en", "server.messengers.nobodyAnswers"))]]); }, WAIT);
