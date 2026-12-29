@@ -33,6 +33,7 @@ import { useOpening, useOpenPlaces } from "./open/use-open-places";
 import { PeopleNode } from "./PeopleNode";
 import { PersonNode } from "./PersonNode";
 import { PlainNode } from "./PlainNode";
+import { useActiveLocale } from "@/lib/use-active-locale";
 import { StudioCanvas } from "./StudioCanvas";
 import { isOf, isWorkOf, StudioLines, StudioLinks } from "./StudioLines";
 import { StudioMinimap } from "./StudioMinimap";
@@ -72,6 +73,7 @@ interface Drawn {
 
 /** One node, drawn again only when something of its own changed. */
 const DrawnNode = memo(function DrawnNode({ onChoose, onRetry, state, item, from, show, balloon, gesture, bots, needing, ...placed }: Drawn) {
+  useActiveLocale();
   const choose = () => onChoose(placed.node);
   switch (placed.node.kind) {
     case STUDIO_ROOT: return <CompanyNode {...placed} bots={bots} needing={needing} onChoose={choose} />;
@@ -88,6 +90,7 @@ const DrawnNode = memo(function DrawnNode({ onChoose, onRetry, state, item, from
 
 /** The units' areas that come near the screen. */
 const Areas = memo(function Areas({ tree, layout, seen }: { tree: StudioTree; layout: StudioLayout; seen: Box }) {
+  useActiveLocale();
   const areas = useMemo(() => areasOf(tree, layout), [tree, layout]);
   return areas.filter(({ box }) => touches(box, seen)).map(({ key, box }) => <div key={key} aria-hidden data-studio-area={key}
     className="pointer-events-none absolute bg-ink/[0.04]" style={{ left: box.x, top: box.y, width: box.width, height: box.height, borderRadius: layout.boxes.get(key)!.height * 0.3 }} />);

@@ -445,6 +445,14 @@ describe("the list", () => {
   });
 });
 
+it("says the nodes again in a language that arrives after they were drawn", async () => {
+  await open();
+  expect(item("bot:led")!.textContent).toContain("Ready");
+  flushSync(() => setLocale("pt-br"));
+  await settle();
+  expect(item("bot:led")!.textContent).toContain("Pronto");
+});
+
 describe("the configuration", () => {
   const inside = () => [...container.querySelectorAll<HTMLElement>("[data-inside]")].map(({ dataset }) => dataset.inside);
   const ask = async (more: Partial<NonNullable<AppState["configAsk"]>> = {}) => {
