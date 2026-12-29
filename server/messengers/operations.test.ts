@@ -60,7 +60,7 @@ function fixture({ language }: { language?: string } = {}) {
   const stored = () => ["messenger_channels", "messenger_links", "org_changes", "audit", "settings"].map((table) => JSON.stringify(db.prepare(`SELECT * FROM ${table}`).all()));
   const only = () => messengers.channels()[0]!;
   const secondBoss = () => { const { id } = activePerson(db, "second@acme.test", "admin"); ids.set(personKeyOf(id), id); return caller(id); };
-  return { db, admin, lia, boss, member, secondBoss, messengers, service, yes, shared, personal, stored, only, hidden, owners, offered, disconnect, changed, waiting, letLink, letAll };
+  return { db, admin, lia, boss, member, secondBoss, messengers, service, yes, shared, personal, stored, org: { db, org }, ids, caller, only, hidden, owners, offered, disconnect, changed, waiting, letLink, letAll };
 }
 const refused = async (work: Promise<unknown>) => {
   try { await work; } catch (error) { if (error instanceof StudioRefusal) return { status: error.status, code: error.code, preview: error.preview }; throw error; }
@@ -481,6 +481,15 @@ describe("the templates the bots of a channel may use", () => {
     const { service, channel, member, on } = open();
     expect(await refused(service.preview(member, [set(channel, [chosen("order")])]))).toMatchObject({ status: 404 });
     expect(on()).toEqual([]);
+  });
+
+  it("are not even checked for who only sees the channel", async () => {
+    const { org, admin, messengers, service, ids, caller, offered } = fixture(), gina = activePerson(org.db, "gina@acme.test", "member").id, desk = org.org.createUnit(admin, { name: "Desk" }).id;
+    ids.set(personKeyOf(gina), gina);
+    org.org.setPerson(admin, desk, gina, "responsible");
+    const channel = messengers.add(admin, { kind: "simulated", name: "Desk", place: { at: "unit", id: desk }, default: { bot: "quotes" } });
+    offered.now = null;
+    expect(await refused(service.preview(caller(gina), [set(channel, [chosen("order")])]))).toMatchObject({ status: 403, code: "denied" });
   });
 
   it.each([
