@@ -39,6 +39,8 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   // Its own conversations, folders, bots and rooms: what they may see is each route's own filter.
   ...get("chat", "agents", "rooms", "room-targets", "threads", "folders", "session-search", "session-read", "assignment-status", "team-setup-catalog", "team-library"),
   ...post("chat", "threads", "threads/:id/close", "main-thread", "folders", "folders/move"),
+  // The structure, as the person sees it, and their changes to it: who may do each is the operation's own to ask (studio/requests.ts).
+  ...get("chat", "studio"), ...post("chat", "studio"),
   // Work and messages between bots, rooms and people (Q193).
   ...post("chat", "coordinate-bots", "retry-thread", "post-to-thread", "post-to-room", "people/message", "bursts", "agent-links"),
   // The tool asks for publish.create or server.manage itself, by what is asked (host/page-link-tool.ts).
@@ -47,6 +49,8 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   ...post("chat", "channel-event"),
   // The messenger conversation the turn answers, passed on or told to stop: which, and to whom, the server says (host/messenger-transfer.ts).
   ...post("chat", "messenger"),
+  // Writing first to someone outside: by whose order, and by which channel, the server says (host/messenger-order.ts).
+  ...post("chat", "write-first"),
   // The connections marked for a messenger's group: each call is judged there by who asked (host/messenger-group-turns.ts).
   ...post("chat", "group-connections"),
   // The bot's other lines of work: which of them, and what may be done there, is who asks' (work-lines/access.ts).
@@ -189,10 +193,13 @@ export const ROUTE_USES: Readonly<Record<string, RouteUse>> = {
   "POST agent-links": tools("agent_link"),
   "POST page-links": tools("page_links"),
   "POST messenger": tools("messenger"),
+  "POST write-first": tools("write_first"),
   "POST group-connections": tools("group_connections"),
   "GET lines": tools("lines"),
   "POST line-act": tools("line_act"),
   "POST demands": tools("demands"),
+  "GET studio": tools("studio"),
+  "POST studio": tools("studio"),
   "POST connectors/mcp": { none: "the route reads the bot's apps and its tool selection itself, by service and tool (connector-gate.ts)" },
   "POST connectors/request": ASKS_FOR_APP,
   "POST connectors/find": ASKS_FOR_APP,

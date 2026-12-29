@@ -5,7 +5,7 @@ import { LINK_ROUNDS } from "../agent-links/turn.ts";
 import { exchangeOf, type ExchangeLine } from "../agent-links/exchange.ts";
 import { requestsOf, type RequestLine } from "../agent-links/requests.ts";
 import { linkViews, outsideEntries, readsExchange, requestReader, webActions, type OutsideViewDeps } from "../agent-links/view.ts";
-import type { BotLinkInput, LinkAskers, LinkLimit, LinkViews, LinkWebAction } from "../../shared/agent-link-view.ts";
+import type { BotLinkInput, LinkAskers, LinkLimit, LinkView, LinkViews, LinkWebAction } from "../../shared/agent-link-view.ts";
 import type { AgentLink, LinkEnd, LinkTermsInput } from "../../shared/agent-link.ts";
 import type { OrgView } from "../../shared/org.ts";
 import type { RequestAuth } from "../request-auth.ts";
@@ -157,24 +157,30 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
     groupName: (id: string) => deps.org?.read().units.get(id)?.name ?? null,
   });
 
-  const views = async (auth: RequestAuth): Promise<LinkViews | null> => {
+  /** The links as this person is shown them; null for nobody active. */
+  const listed = async (auth: RequestAuth): Promise<LinkView[] | null> => {
     const viewer = viewerOf(auth);
     if (!viewer) return null;
     const links = deps.store.list();
     const granters = new Set(links.filter((link) => link.released.sources?.length).map((link) => facts.keyOfPerson(link.grantedBy ?? "")));
     for (const granter of granters) if (granter) await deps.readApps?.(granter);
     const answering = conversations(), working = underWay();
+    return linkViews(links, viewer.id, {
+      ...naming(), policy: settings().policy, rounds: settings().rounds, now: Date.now(),
+      conversation: (link) => answering.get(link.id) ?? null,
+      refusals,
+      running: (linkId) => working.get(linkId) ?? null,
+    });
+  };
+  const views = async (auth: RequestAuth): Promise<LinkViews | null> => {
+    const viewer = viewerOf(auth), links = await listed(auth);
+    if (!viewer || !links) return null;
     const bot = (id: string) => deps.bots().find((one) => one.id === id);
     const botName = (id: string) => { const one = bot(id); return one && !one.hidden && !defaultBotPerson(one) ? one.name : null; };
     const outside = outsideEntries(viewer.id, { facts, nameOfPerson, botName, botIds: deps.bots().filter((one) => !one.hidden).map((one) => one.id), apiOn: deps.apiOn, agents: deps.outsiders() });
     return {
       ...(outside.length ? { outside } : {}),
-      links: linkViews(links, viewer.id, {
-        ...naming(), policy: settings().policy, rounds: settings().rounds, now: Date.now(),
-        conversation: (link) => answering.get(link.id) ?? null,
-        refusals,
-        running: (linkId) => working.get(linkId) ?? null,
-      }),
+      links,
       ...(facts.isAdmin(viewer.id) ? { settings: settings() } : {}),
     };
   };
@@ -251,7 +257,7 @@ export function createAgentLinkViewHost(deps: AgentLinkViewHostDeps) {
     views,
   });
   return {
-    routes, views, active, seen,
+    routes, listed, active, seen,
     /** Between whom a link is; null when there is none. */
     ends: (linkId: string): Pick<AgentLink, "from" | "to"> | null => deps.store.get(linkId),
     personalOwner: facts.personalOwner,

@@ -1576,9 +1576,19 @@ describe("Chat MCP schema validation", () => {
     const readOnly = fixture(hangOnce, schema, { readOnlyHint: true });
     const session = await mountChatTools({ custom: { audit: readOnly.server } }, readOnly.controller.signal, false, undefined, 100);
     sessions.push(session);
-    await expect(session.execute("audit_write", { value: "x" }, readOnly.controller.signal))
-      .resolves.toMatchObject({ ok: false, text: expect.stringContaining("advertises that tool as read-only") });
-    await expect(session.execute("audit_write", { value: "y" }, readOnly.controller.signal)).resolves.toMatchObject({ ok: true, text: "recorded:y" });
+    // The clock is faked so that only the test ends a wait: a busy machine may take past the 100 ms to answer the second call.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const hung = session.execute("audit_write", { value: "x" }, readOnly.controller.signal);
+      const started = Date.now();
+      while (!readOnly.read().calls.some((call) => call.method === "tools/call")) {
+        if (Date.now() - started > 5_000) throw new Error("the call never reached the server");
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      await vi.advanceTimersByTimeAsync(100);
+      await expect(hung).resolves.toMatchObject({ ok: false, text: expect.stringContaining("advertises that tool as read-only") });
+      await expect(session.execute("audit_write", { value: "y" }, readOnly.controller.signal)).resolves.toMatchObject({ ok: true, text: "recorded:y" });
+    } finally { vi.useRealTimers(); }
 
     const required = fixture(`if (message.method === "tools/call" && !globalThis.__dmzHung3) { globalThis.__dmzHung3 = true; return; }`, schema, { readOnlyHint: true });
     const mandatory = await mountChatTools({ agents: required.server }, required.controller.signal, false, undefined, 100);

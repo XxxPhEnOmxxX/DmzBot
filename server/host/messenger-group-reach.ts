@@ -26,6 +26,8 @@ export const GROUP_ROUTES: Readonly<Record<string, GroupRoute>> = {
   ...all("closed", "POST", "agent-links", "bursts", "channel-event", "coordinate-bots", "demands", "folders", "folders/move", "line-act", "main-thread", "messenger", "notifications/read", "people/message",
     "post-to-room", "post-to-thread", "retry-thread", "thread-title", "threads", "threads/:id/close", "what-changed"),
   // The server, the bot and whatever starts by itself.
+  // The structure is changed for a person at their own conversation, never because a group asked.
+  ...all("closed", "GET", "studio"), ...all("closed", "POST", "studio"),
   ...all("closed", "GET", "engine-limits", "mcp-servers", "models", "team-library", "team-setup-catalog", "trigger-events", "triggers"),
   ...all("closed", "POST", "app-settings", "bot-deletion-requests", "check-backs", "create-bot", "create-room", "event-channel", "manage-room", "mcp-servers", "memory/log", "model-requests", "profile-requests",
     "skill-burgers/edit", "skill-burgers/resume", "skill-burgers/run", "skill-burgers/undo", "skills/stage", "team-memory", "team-setup-requests", "trigger-requests", "waits", "waits/cancel"),
@@ -34,7 +36,7 @@ export const GROUP_ROUTES: Readonly<Record<string, GroupRoute>> = {
   ...all("closed", "POST", "attach-file", "browser/mcp", "cloud-computer/reset", "computer/journal", "computer/mcp", "computer/select", "fill-login", "vm-exec"),
   // Mail, data, searches, what is made and what is published: no mark names them.
   ...all("closed", "POST", "apps/publish", "connectors/find", "connectors/request", "data/mcp", "email/mcp", "helpers/decide", "helpers/extract", "images/edit", "images/generate", "page-links", "pages/publish",
-    "pages/unpublish", "research/call", "research/endpoint", "research/search", "share", "speech/generate", "videos/generate", "voice-note", "x/post", "x/profile", "x/search", "x/user-posts"),
+    "pages/unpublish", "research/call", "research/endpoint", "research/search", "share", "speech/generate", "videos/generate", "voice-note", "write-first", "x/post", "x/profile", "x/search", "x/user-posts"),
   // What only a person at the web answers.
   ...all("closed", "POST", "options-card", "request-credential", "request-sign-in"),
 };

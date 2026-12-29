@@ -161,8 +161,13 @@ O Codex entra em `leavesOut` com `files` se 1, 2, 4 e 5 passarem, e com `web` se
 
 ### T9 — Restaurar um backup [loc]
 
-- **Arquivos:** `server/team-backup-fields.ts`, `server/team-backup.ts`, `shared/team-backup.ts`, `server/routes/teams.ts` e testes, e o resumo antes de importar na web.
+- **Arquivos:** `server/team-backup-fields.ts`, `server/team-backup.ts`, `shared/team-backup.ts`, `server/routes/teams.ts` e testes, e o resumo antes de importar (ver a emenda).
 - **Teste vermelho:** quem pode tudo recebe a equipe com as mesmas conexões; quem pode parte recebe essa parte, e o resto está em “O que falta” com “estava no backup”; lista maior que o piso ou o padrão não passa deles; arquivo editado à mão com mais itens não dá nada que a pessoa não pudesse dar; id desconhecido recusa o arquivo; bot sem a lista volta com o mínimo; `computer` específico volta automático, e desligado continua desligado; `browser: false` só volta se era limite; permissão perdida entre o resumo e o confirmar vale a da hora; pedidos abertos não entram no arquivo.
+
+*Emenda de 2026-12-29 (Chefe, por delegação; revisável), feita com o passo:*
+1. **O resumo é da API, sem tela.** A web não tem tela para restaurar backup: a única entrada é `POST /api/teams/import`. Com `?preview=1`, ela responde o que cada bot recebe de volta e o que vai faltar, e não grava nada; a restauração responde o mesmo e confere tudo de novo ao gravar. A tela fica com a U1 da [2026-12-29-10](../../../changes/registro/2026-12-29-10.md).
+2. **Até a T14, o que não volta conectado volta também fechado** (`browser: false`, `computer: "off"`), porque até lá ausente ainda é lido como ligado. A regra pergunta a `server/connections.ts` e deixa de valer sozinha quando a T14 trocar a linha de lá.
+3. **Quem restaura sem `bots.manage` fica preso ao padrão do administrador,** como ao criar um bot: o padrão entra como limite e como piso antes das conexões.
 
 ## Entrega C — pedir e modelos
 

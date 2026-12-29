@@ -309,8 +309,9 @@ function OpenMenu({ tree, view, menu: { key, at }, actionsOf, onDrop, onClose }:
   const node = tree.nodes.get(key), moving = node && onDrop && movingOf(view, tree, key);
   const actions = node ? actionsOf(node) : [], name = node?.name || t("studio.organization");
   if (!moving) return actions.length > 0 && <NodeMenu at={at} name={name} actions={actions} across={null} destinations={[]} onDrop={() => {}} onClose={onClose} />;
-  return <NodeMenu at={at} name={name} actions={actions} up={moving.arranges ? stepOf(tree, moving, -1) : undefined} down={moving.arranges ? stepOf(tree, moving, 1) : undefined} across={acrossOf(tree, moving)}
-    destinations={destinationsOf(tree, moving).map(({ key: to, drop }) => { const unit = tree.nodes.get(to)!; return { name: to === tree.root ? t("studio.noUnit") : unit.name, level: to === tree.root ? 1 : unit.level - 1, drop }; })}
+  const none = moving.tool ? t("studio.release.all") : t("studio.noUnit");
+  return <NodeMenu at={at} name={name} listTitle={moving.tool ? t("studio.release.menu") : undefined} actions={actions} up={moving.arranges ? stepOf(tree, moving, -1) : undefined} down={moving.arranges ? stepOf(tree, moving, 1) : undefined} across={acrossOf(tree, moving)}
+    destinations={destinationsOf(tree, moving).map(({ key: to, drop }) => { const unit = tree.nodes.get(to)!; return { name: to === tree.root ? none : unit.name, level: to === tree.root ? 1 : unit.level - 1, drop }; })}
     onDrop={(drop) => onDrop(moving.id, drop)} onClose={onClose} />;
 }
 

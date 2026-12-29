@@ -119,6 +119,17 @@ describe("skills brought in from this computer", () => {
     expect(setImportedSkillEnabled(mine, "missing", true)).toHaveProperty("error");
   });
 
+  it("tells many bots by name from one reading of what came in, each with its own removals, and sees what came in after", () => {
+    store([input("pdf"), input("review")]);
+    const [mine, other] = [newBot(), newBot()];
+    removeImportedSkillForBot(mine, "pdf");
+    const reading = {};
+    expect(names(importedSkillListings(mine, new Set(), "", reading))).toEqual(["review"]);
+    store([input("lint")]);
+    expect(names(importedSkillListings(other, new Set(), "", reading)), "one reading, one index").toEqual(["pdf", "review"]);
+    expect(names(importedSkillListings(other, new Set(), "", {}))).toEqual(["lint", "pdf", "review"]);
+  });
+
   it("stays out of a turn whose engine loads the same folder itself, and only while the original is there", () => {
     store([input("pdf"), input("review", { source: "codex" })]);
     mkdirSync(join(HOME, ".claude", "skills", "pdf"), { recursive: true });

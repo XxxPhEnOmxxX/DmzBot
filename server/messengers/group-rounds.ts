@@ -2,6 +2,7 @@
 // Security invariants: whether the bot is in the group, who is blocked and who may use the bot are asked again as a turn is
 // handed over; what one person asked never goes in the turn of another.
 import type { Blocks } from "./blocks.ts";
+import { batchOf } from "./group-batches.ts";
 import type { MessengerDb } from "./db.ts";
 import type { IncomingMedia, Sender } from "./driver.ts";
 import { answererOf, callsOf, createEndless, type GroupCall, type Reach } from "./group-calls.ts";
@@ -25,7 +26,10 @@ export interface CalledInGroup {
   media?: readonly IncomingMedia[];
   forwarded: boolean;
 }
-export interface ReceivedInGroup { channel: string; conversation: string; bot: string; reach: Reach; messages: CalledInGroup[] }
+/** `before`: what was said there and not read yet, none of it asking anything. */
+export interface ReceivedInGroup { channel: string; conversation: string; bot: string; reach: Reach; messages: CalledInGroup[]; before?: CalledInGroup[] }
+/** What was said there with nobody calling: nobody asked anything, and nothing is answered. */
+export type ReadInGroup = Pick<ReceivedInGroup, "channel" | "conversation" | "bot" | "messages">;
 
 export interface GroupHooks {
   /** Whether a bot was let into a group, and what it reads there. */
@@ -39,6 +43,10 @@ export interface GroupHooks {
   taken(conversation: string, bot: string): boolean;
   /** As `Deliver` of a direct conversation. */
   deliver(item: ReceivedInGroup): Promise<void>;
+  /** As `deliver`, of a batch of a group that is followed. */
+  read(item: ReadInGroup): Promise<void>;
+  /** The service said something of the group that may let the bot be told it reads it. */
+  readable?(conversation: string): void;
   /** Whether somebody ever decided on this group. */
   decided(conversation: string): boolean;
   /** The bot is no longer in it. What waits there is forgotten after this; when it throws, it is told again. */
@@ -70,7 +78,7 @@ export interface GroupRoundsDeps {
   stopped(): boolean;
 }
 
-const POLL_MS = 1_000, MOST = 20;
+const POLL_MS = 1_000, MOST = 20, BATCH = { size: 50, minutes: 30 };
 type Call = GroupCall & { entry: Entry; said: CalledInGroup };
 
 export function createGroupRounds({ store: { db, transaction, refOf }, blocks, who, hooks, spaceOf, waiting, forget, unwanted, stopped }: GroupRoundsDeps) {
@@ -100,6 +108,23 @@ export function createGroupRounds({ store: { db, transaction, refOf }, blocks, w
     };
   }
 
+  /** One not called for, as the bot reads it; null when there is nothing of it to read. */
+  function heard(channel: string, group: string, bot: string, { first: { news, ref: key }, text: said, gone }: Entry): CalledInGroup | null {
+    if (gone || news.is === "delete" || blocked(channel, news.from)) return null;
+    const text = (said ?? "").trim(), media = news.is === "message" ? news.media : undefined;
+    if (!text && !media?.length) return null;
+    const known = who.linkedTo(channel, news.from), { label, name } = who.memberOf(group, news.from, news.at);
+    return { key, at: news.at, member: label, name, linked: known !== null && hooks.uses(channel, known, bot), text, forwarded: news.is === "message" && news.forwarded, ...(media?.length ? { media } : {}) };
+  }
+  const heardAll = (channel: string, group: string, bot: string, entries: readonly Entry[]): CalledInGroup[] =>
+    transaction(() => entries.flatMap((entry) => heard(channel, group, bot, entry) ?? []));
+  const rowsOf = (entries: readonly Entry[]) => entries.flatMap(({ rows }) => rows);
+  /** So that what was chosen is chosen again after a stop. */
+  const choose = (rows: Entry["rows"]) => transaction(() => {
+    const mark = db.prepare("UPDATE inbox SET batch = ? WHERE number = ? AND sealed IS NOT NULL");
+    for (const row of rows) mark.run(rows[0]!.number, row.number);
+  });
+
   return {
     /** Someone wrote there, whether or not it is kept. */
     spoke: (group: string, from: Sender): void => { endless.spoke(group, memberIn(group, from)); },
@@ -113,25 +138,43 @@ export function createGroupRounds({ store: { db, transaction, refOf }, blocks, w
         unwanted?.(group, entries.flatMap(({ first }) => (first.news.is === "message" ? first.ref : [])));
         forget(entries.flatMap(({ rows }) => rows));
       };
+      const reads = standing?.is === "active" && standing.mode !== "called" ? standing.batch ?? BATCH : null;
+      // Of a group that is no longer followed, what nobody called for is not read.
+      const unfollowed = reads ? [] : all.filter(({ first }) => first.later), here = all.filter((entry) => !unfollowed.includes(entry));
+      if (unfollowed.length) letGo(unfollowed);
       // Chosen before the server stopped: the same again, so what was handed over is known by its keys.
-      const chosen = all.filter(({ first }) => first.batch !== null), calls: Call[] = [], nothing: Entry[] = [];
+      const chosen = here.filter(({ first }) => first.batch !== null), pool = chosen.length ? chosen : here, unread = pool.filter(({ first }) => first.later);
+      const calls: Call[] = [], nothing: Entry[] = [];
       transaction(() => {
-        for (const entry of chosen.length ? chosen : all) {
+        for (const entry of pool.filter(({ first }) => !first.later)) {
           const call = callOf(channel, group, bots, entry);
           if (call) calls.push(call); else nothing.push(entry);
         }
       });
       if (nothing.length) letGo(nothing);
-      if (!calls.length) return null;
+      if (!calls.length) {
+        const [bot] = bots;
+        if (!reads || !bot || !unread.length) return null;
+        const batch = chosen.length ? { is: "read" as const, take: unread.length }
+          : batchOf(unread.map(({ first, text, gone }) => ({ receivedAt: first.receivedAt, worth: !gone && Boolean(text?.trim() || (first.news.is === "message" && first.news.media?.length)) })), reads, Date.now());
+        if (batch.is === "none") return null;
+        if (batch.is === "wait") return batch.ms;
+        const entries = unread.slice(0, batch.take);
+        if (batch.is === "drop") { letGo(entries); return 0; }
+        if (hooks.busy(group, bot)) return hooks.pollMs ?? POLL_MS;
+        choose(rowsOf(entries));
+        const messages = heardAll(channel, group, bot, entries);
+        if (messages.length) await hooks.read({ channel, conversation: group, bot, messages });
+        if (!stopped()) forget(rowsOf(entries));
+        return stopped() ? null : 0;
+      }
       const turn = callsOf(calls).find(({ bot }) => !hooks.busy(group, bot));
       if (!turn) return hooks.pollMs ?? POLL_MS;
 
-      const { bot, reach } = turn, taken = turn.messages.slice(0, MOST), rows = taken.flatMap(({ entry }) => entry.rows), number = rows[0]!.number;
-      transaction(() => {
-        const mark = db.prepare("UPDATE inbox SET batch = ? WHERE number = ? AND sealed IS NOT NULL");
-        for (const row of rows) mark.run(number, row.number);
-      });
-      await hooks.deliver({ channel, conversation: group, bot, reach, messages: taken.map(({ said }) => said) });
+      const { bot, reach } = turn, taken = turn.messages.slice(0, MOST), rows = [...taken.flatMap(({ entry }) => entry.rows), ...rowsOf(unread)];
+      choose(rows);
+      const before = heardAll(channel, group, bot, unread);
+      await hooks.deliver({ channel, conversation: group, bot, reach, messages: taken.map(({ said }) => said), ...(before.length ? { before } : {}) });
       if (stopped()) return null;
       forget(rows);
       if ("outsider" in reach && !hooks.taken(group, bot)) {
