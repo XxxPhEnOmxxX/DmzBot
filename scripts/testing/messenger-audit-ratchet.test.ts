@@ -60,6 +60,7 @@ const ALLOWED: Record<string, string> = {
   "start: entry.start": "the same",
   "contact": "the channels' own id of a contact, made up here: never their name, phone nor the service's id",
   "fresh": "whether they had never written",
+  "...(relation ? { relation } : {})": "a word of ours, picked from two on the card: how who ordered it knows them",
   "way: origin.way": "a word of ours: an order, an automation or the bot itself",
   "...sourceOf(origin)": "the server's own id of the automation or of what the bot owed",
   "result: entry.state": "a word of ours: sent or failed",

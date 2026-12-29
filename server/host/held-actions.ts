@@ -89,7 +89,7 @@ const RULES: ReadonlyArray<readonly [string, Rule]> = [
     "request-sign-in", "browser/mcp", "computer/mcp", "computer/select", "computer/journal", "vm-exec", "skill-burgers/run",
     "skill-burgers/resume", "mcp-http/:kind"].map((path): [string, Rule] => [path, PASS]),
   ...["connectors/mcp", "email/mcp", "team-memory", "bot-deletion-requests", "team-setup-requests", "studio", "profile-requests", "model-requests",
-    "skills/stage", "agent-links", "group-connections"].map((path): [string, Rule] => [path, OWN]),
+    "skills/stage", "agent-links", "group-connections", "write-first"].map((path): [string, Rule] => [path, OWN]),
   ["people/message", as("message_person")],
   // A person's own MCP server, asked by whoever makes the call (drivers/chat-mcp-tools.ts) before it reaches the server.
   ["mcp-call", (body) => {
