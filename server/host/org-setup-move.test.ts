@@ -3,15 +3,16 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { createManages } from "../identity/manages.ts";
 import { createOrg } from "../identity/org.ts";
 import { createResourceGrants } from "../identity/resource-grants.ts";
 import { createPeopleDirectory } from "../identity/people-directory.ts";
 import { activePerson, temporaryIdentity } from "../identity/test-fixtures.ts";
-import { personKey } from "../person-key.ts";
+import { personKey, personKeyOf } from "../person-key.ts";
 import { PASS } from "../routes/pass.ts";
+import { configureUnitAccess, unitReaders } from "../unit-access.ts";
 import { createOrgSetupHost } from "./org-setup-host.ts";
 
 let identity: ReturnType<typeof temporaryIdentity>, dir: string;
@@ -71,4 +72,22 @@ it("makes a template's group for who may change the structure, tells the screens
   expect([...org.read().units.values()].filter((unit) => !unit.archived).map((unit) => unit.name)).toEqual(["Sul"]);
   expect(org.read().units.get(made.id)?.archived).toBe(true);
   expect(frames).toMatchObject([{ kind: "org" }]);
+});
+
+it("tells who reads a group's room without reading everyone on the server, and as they are now", () => {
+  const boss = activePerson(identity.db, "admin@x.test", "admin").id, gina = activePerson(identity.db, "gina@x.test", "member").id, rui = activePerson(identity.db, "rui@x.test", "member").id;
+  const org = createOrg(identity.db), people = createPeopleDirectory(identity.db), unit = org.createUnit(boss, { name: "Sul" }).id;
+  for (const one of [gina, rui]) org.setPerson(boss, unit, one, "member");
+  createOrgSetupHost({
+    dataDir: dir,
+    identity: { org, manages: createManages(identity.db, org.read), people, onPersonChanged: () => {}, resourceGrants: createResourceGrants(identity.db) },
+    store: () => ({ groups: [], bots: [], bot: () => undefined, patchBot: () => {} }), assertIdle: () => {}, accessChanged: () => {}, announce: () => {},
+  } as unknown as Parameters<typeof createOrgSetupHost>[0]);
+  try {
+    const everyone = [vi.spyOn(people, "active"), vi.spyOn(people, "everyone")];
+    expect(unitReaders(unit).sort()).toEqual([personKeyOf(gina), personKeyOf(rui)].sort());
+    identity.db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(rui);
+    expect(unitReaders(unit)).toEqual([personKeyOf(gina)]);
+    for (const one of everyone) expect(one).not.toHaveBeenCalled();
+  } finally { configureUnitAccess(null); }
 });

@@ -6,8 +6,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { nameFromEmail } from "../../shared/bot-owner.ts";
 import { isAdministrative, type Permission } from "../../shared/identity/permissions.ts";
 import type { PersonState } from "../../shared/identity/types.ts";
-import { personKeyOf } from "../person-key.ts";
 import { narrowedHere } from "../request-context.ts";
+import { createPersonIds } from "./person-ids.ts";
 import { getProfile } from "./profiles.ts";
 
 export interface DirectoryPerson {
@@ -18,27 +18,16 @@ export interface DirectoryPerson {
 }
 
 export function createPeopleDirectory(db: DatabaseSync) {
-  /** The key of each id and back. A key is made from the id alone, so only this may be kept: whether the person is still
-   * there, and how they are, is read each time. */
-  let keys = new Map<string, string>(), ids = new Map<string, string>();
-  const keyOf = (id: string): string => {
-    let key = keys.get(id);
-    if (key === undefined) { key = personKeyOf(id); keys.set(id, key); ids.set(key, id); }
-    return key;
-  };
+  const ids = createPersonIds(db);
   const read = (rest: string, ...values: string[]) => db.prepare(`SELECT id, email, name, profile_id AS profileId, state, language FROM people ${rest}`).all(...values)
     .map((row) => {
       const id = String(row.id), email = String(row.email);
-      return { key: keyOf(id), id, name: String(row.name).trim() || nameFromEmail(email), chosen: String(row.name).trim(), email, profileId: row.profileId as string | null, state: row.state as PersonState, language: String(row.language ?? "") };
+      return { key: ids.keyOf(id), id, name: String(row.name).trim() || nameFromEmail(email), chosen: String(row.name).trim(), email, profileId: row.profileId as string | null, state: row.state as PersonState, language: String(row.language ?? "") };
     });
   const rows = () => read("ORDER BY email");
   const rowOf = (key: string) => {
-    if (!ids.has(key)) {
-      keys = new Map(); ids = new Map();
-      for (const { id } of db.prepare("SELECT id FROM people").all()) keyOf(String(id));
-    }
-    const id = ids.get(key);
-    return id === undefined ? undefined : read("WHERE id = ?", id)[0];
+    const id = ids.idBehind(key);
+    return id === null ? undefined : read("WHERE id = ?", id)[0];
   };
   const activeRows = () => rows().filter((person) => person.state === "active");
   const ownerKey = (): string | undefined => activeRows().find((person) => person.profileId === "owner")?.key;
