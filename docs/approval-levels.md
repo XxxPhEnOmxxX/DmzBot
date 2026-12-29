@@ -233,7 +233,9 @@ and runs at the bot's level with that person's authority as it is then. What
 would have opened a card is refused and waits, with no end, for the yes of that
 person: one action at a time for each demand, kept without its arguments. The
 yes lets that same action through once. When an automation asked for the work,
-its mandate decides, as above.
+its mandate decides, as above. With neither a person nor an automation behind
+it, whatever needs an approval is refused, also at Full access and for a command
+set to always allow, and whoever answers for the group is told once.
 
 ### Approvals relayed by another bot, a webhook or an outside page
 

@@ -345,6 +345,8 @@ function AppliedChangeLine({
       .catch((failure: unknown) => {
         // A wait that had already ended answers 409, and its card then says how it ended.
         if (cancels && failure instanceof ApiError && failure.status === 409) return;
+        // The groups' refusals say what changed, or where to do it instead, in the person's language.
+        if (card.orgRequest && failure instanceof ApiError && failure.status === 409) return setError(failure.message);
         setError(failure instanceof ApiError && failure.body?.code === "changed-since"
           ? t("approval.applied.changedSince")
           : cancels ? t("approval.applied.cancelFailed", { name })

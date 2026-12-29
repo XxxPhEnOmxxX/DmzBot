@@ -197,6 +197,7 @@ A lista avisa e não impede. Bot que a pessoa não vê não é nomeado nem conta
 - O desfazer compara com o valor de agora. Igual, segue. Diferente, recusa e diz qual mudou: “Cotações já está em outro setor”. Nome que a pessoa não pode ler vira “algo que você não vê”. A comparação é com o estado, não com o histórico, e por isso pega mudança feita por qualquer caminho.
 - Também recusa quando o resultado deixou de ser possível, como voltar a um setor arquivado.
 - **No histórico, desfazer sempre mostra a prévia** e pede o sim quando dá ou tira acesso, também ao próprio autor. O “Desfazer” de segundos, logo depois da mudança, continua direto.
+- **No cartão do bot** (emenda de 2026-12-29), que não mostra prévia: o desfazer que só tira o que a mudança deu segue direto, sem prazo. O que devolve acesso, permissão ou recurso vale direto só no prazo curto do “Desfazer” de segundos. Depois dele, o cartão não desfaz e diz para refazer a mudança na página dos grupos; com a visão Histórico (T16), passa a levar a ela. Decisão do Chefe, por delegação do usuário, em 2026-12-29; o usuário pode revê-la.
 - Vale a permissão de agora de quem desfaz, não a do autor. “Restringir sim, ampliar não” (2026-12-28-04) continua: quem não pode conceder não devolve acesso desfazendo.
 - Desfazer uma ligação criada a encerra. Desfazer um encerramento cria outra, com os mesmos termos e sem o que era liberado, pelas regras de criar de hoje.
 - O que não tem desfazer (arquivar, contexto, padrões do grupo) aparece sem o botão, com “não tem desfazer”.

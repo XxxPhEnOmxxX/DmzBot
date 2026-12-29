@@ -109,6 +109,20 @@ The suite asserts these after every scenario (`server/runtime/invariants.ts`):
 - **I9** A wake happens only when the owner is idle, and only on terminal, `needs_input` or `stalled`.
 - **I10** The runtime never throws into a turn: every refusal is a typed result.
 
+### Demands
+
+With `features.singleLine` on, each execution carries what it is for: one or more demands
+([ADR 0036](architecture/decisions/0036-demanda-retomada-pelo-servidor.md), `server/demands/`), written in the same
+transaction as the execution. The runtime decides nothing by them, and a demand that cannot be written never stops the
+execution. They outlive it: the end of a turn closes them, or leaves them waiting with a date.
+
+- **D1** An open demand that is followed always has a date; a closed or stopped one has none.
+- **D2** A demand with a live execution is not woken, `needs_input` included. The reminder of a parked execution (§6) is then the demand's next question, and none leaves once the bot asked as often as it may.
+- **D3** The start of a woken turn and the wake are one write: a restart neither loses nor repeats it.
+- **D4** What a woken turn may do follows the person, or the mandate of the automation, as they are then; it opens no card.
+
+With the switch off, no demand is written and everything above is as it was.
+
 ## 8. Ports
 
 The host (today `server/index.ts`) implements `TurnRunner`: `validate`, `canStart`, `run`, `park`, `report`, `changed`, `names`, and optionally `away(a)` (the assignee's place cannot be reached now; §6) and `outward(a)`: the short labels of the outward actions (sends, posts, publishes, commits, pushes, payments) the node's cut turn completed since it began, read from the thread's activity rows (a room thread's rows attributed to the member); the restart policy (§5) reads it once at open and never reruns a turn that acted outward. The runtime owns the record and the decisions; the host owns engines, threads, chips, cards, names and notifications. A turn the host runs itself (a person's, a routine's, a room member's) begins its root with `begin()` and ends it through `end()` with the turn's evidence, cards and seat; a turn the runtime dispatched ends through its `run` result. There is no other settle, and a hand-off from a turn whose root was never begun is refused ("no turn"). The level the host records at enqueue (`levelOf`) is the level the target's turn will run with: a room hand-off's is resolved from its source, since a Chief's level flows into a room with the hand-off and never onto the shared thread (invariant I6). When that level came down a Chief's chain, `levelOf` also returns the Chief conversation's level, which the coordinator passes as `levels.chief`; the host resolves the chain from the requester's node up its parents (`server/host/delegated-level.ts`). A host method that throws is logged and read as "not now"; the next tick retries. The host calls `tick()` on its own schedule and `progress(id)` when it sees activity on a turn; `progress` writes no event (per-tool-call rows would be noise), every status change does.

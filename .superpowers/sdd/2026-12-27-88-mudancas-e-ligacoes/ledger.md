@@ -44,3 +44,13 @@ Aprovado pelo Chefe no que não aguarda o usuário. Nenhum código começado: es
   - **Fica como está:** `resume_link_starts` e `release_starts` escrevem depois da transação, no mesmo passo e sem espera; se essa escrita falhar, sobra a linha no histórico, e repetir funciona.
 - **T1 (2026-12-28).** `identity.db` 15: `org_units.assembling`, `agent_links.origin`, `made_by` e `reader_id`, `org_changes.touched`. Vermelho lido: 19 testes. Nada ainda grava os campos novos: T3 (`touched`), T5 (`assembling`) e T12 (ligação da administração).
   - **Mais fechado que o plano:** o plano dizia que ligação sem `readerId` é lida por `grantedBy`. Isso vale só para a combinada; a da administração sem leitor não é lida por ninguém.
+- **T3 (2026-12-28).** Vermelho lido: 12 testes. Cada operação declara o que toca (`touches`, obrigatório no tipo) e cada família diz o valor de agora (`valueOf`); `org_changes.touched` guarda o que a mudança deixou. A comparação da versão da estrutura saiu, na tela e no cartão.
+  - **Prazo do autor:** o próprio autor, em até 60 s, desfaz direto. Depois disso, ou sendo de outra pessoa, vale a prévia com o sim quando dá ou tira acesso. `back` agora vem do executor e só vale nesse prazo.
+  - **Achado e corrigido:** desfazer um nome devolvia também rótulo, nível e lugar do grupo. Sem a trava da versão, apagaria mudanças feitas no meio. Agora volta só o campo que mudou.
+  - **Muda:** texto de skill ou mandato desligado por outra pessoa podia só ser recusado; agora quem pode fazê-lo direto vê o texto na prévia e dá o sim.
+  - **Muda:** o cartão de um pedido que não mudou nada (já era assim) não oferece mais Desfazer.
+  - **Limite:** ferramentas e apps de um bot, e a liberação de um recurso, são um fato inteiro. Bloquear duas ferramentas no mesmo bot e desfazer a primeira recusa, até a segunda ser desfeita. É o que já valia, e o plano dá uma chave por recurso.
+  - **Limite:** ordem no mapa compara o vizinho anterior; pôr outro item entre os dois recusa o desfazer.
+  - **Cartão do bot (2026-12-29):** decisão do Chefe, por delegação: o que só tira segue direto; o que devolve acesso, só em 60 s. Emenda na spec. A tela do cartão trocava a frase do servidor por uma genérica; no cartão dos grupos agora mostra a do servidor.
+  - **A junção da T3 falhou (2026-12-29):** `POST /api/studio/changes/:id/preview` não tinha linha em `route-permissions.ts`. O lote de ponta levava os `*.guard.test.ts` e não as catracas de `scripts/testing`; agora leva as duas.
+  - **Recusa única:** quem não pode desfazer a mudança de outra pessoa recebe o mesmo que num id inexistente, viva, velha, desfeita ou sem desfazer. A permissão é conferida antes do estado; a política de canais comparava o estado antes e foi invertida.

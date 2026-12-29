@@ -110,7 +110,7 @@ describe("in the Studio, without connectors.manage", () => {
     // Somebody else's, taken out before hers.
     const theirs = await change(keeper, out(others));
     expect(theirs.status, JSON.stringify(theirs.body)).toBe(200);
-    expect((await undo(ana, theirs.body.change)).status, "not hers to undo").toBe(403);
+    expect((await undo(ana, theirs.body.change)).status, "not hers to undo").toBe(404);
     const first = await change(ana, out(mine));
     expect((await undo(ana, first.body.change)).status).toBe(200);
     expect(await on(), "only hers came back").toEqual(is({ [mine]: true, [others]: false }));
