@@ -72,7 +72,7 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     const type = (text: string) => send("Input.insertText", { text });
     const node = studioNode(`bot:${bot}`), inside = (what: string) => `[data-studio-open="bot:${bot}"][data-studio-what=${what}]`;
     const row = (name: string) => `[data-studio-item$="/${name}"]`;
-    const press = (selector: string, label: string) => `(() => { const one = [...document.querySelectorAll(${JSON.stringify(`${selector} button`)})].find((button) => (button.getAttribute("aria-label") ?? button.textContent).trim().startsWith(${JSON.stringify(label)})); one?.click(); return Boolean(one); })()`;
+    const press = (selector: string, label: string) => `(() => { const one = [...document.querySelectorAll(${JSON.stringify(`${selector} button`)})].find((button) => (button.getAttribute("aria-label") ?? button.textContent).trim().startsWith(${JSON.stringify(label)})); if (!one || one.disabled) return false; one.click(); return true; })()`;
     const read = (selector: string) => evaluate(`document.querySelector(${JSON.stringify(selector)})?.innerText ?? ""`) as Promise<string>;
     const parts = (name: string) => evaluate(`(() => { const row = document.querySelector(${JSON.stringify(row(name))}); return { toggle: row.querySelector("[role=switch]")?.getAttribute("aria-checked") ?? null, menu: Boolean(row.querySelector("[aria-haspopup=menu]")) }; })()`);
     const map = async () => {
