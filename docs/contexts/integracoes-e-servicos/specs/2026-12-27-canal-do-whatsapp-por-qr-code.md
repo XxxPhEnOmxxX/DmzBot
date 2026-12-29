@@ -313,7 +313,13 @@ O link traz o número do canal, que passa a ser conhecido por quem o recebe.
 
 **Nota de voz enviada.** A 84 já converte para Ogg/Opus com o ffmpeg. A conexão manda com a marca `ptt` e a duração. Sem `audio-decode`, o desenho da onda não é calculado e pode aparecer liso.
 
-**Imagem e documento.** Seguem em partes, sem ficar inteiros na memória. A biblioteca não recebe endereço para baixar, só o conteúdo. Prévia de link não é gerada.
+**Áudio não leva texto.** O WhatsApp não tem legenda em áudio nem em nota de voz. A assinatura do bot, que iria no primeiro arquivo, sai numa mensagem antes dele. A conexão declara isso (`soundAlone`), e o núcleo decide pelo que foi declarado.
+
+**Arquivo apagado.** O celular é pedido uma vez por mensagem. Se disser que não tem, o arquivo é dado como perdido na hora; se não responder em 30 s, cada nova tentativa do núcleo espera pela mesma resposta, sem outro pedido.
+
+**No disco.** Enquanto sai, o arquivo fica cifrado numa pasta temporária do thread, sem a chave, apagada no fim do envio e do thread. Só a morte forçada do servidor a deixa para trás.
+
+**Imagem e documento.** Vão sem miniatura: calculá-la gravaria a imagem aberta no disco. Seguem em partes, sem ficar inteiros na memória. A biblioteca não recebe endereço para baixar, só o conteúdo. Prévia de link não é gerada.
 
 ### 8. Enviar
 
