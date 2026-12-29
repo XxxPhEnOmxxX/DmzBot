@@ -20,7 +20,7 @@ const ME = "p_aaaaaaaaaaaaaaaaaaaaaa", OTHER = "p_bbbbbbbbbbbbbbbbbbbbbb", ANA =
 const SETS_UP: readonly Profile[] = ["owner", "manager", "responsible", "personal-owner"];
 const LEVEL: Partial<Record<Profile, "chat" | "view">> = { chatter: "chat", viewer: "view", connectors: "view", operator: "view" };
 
-let container: HTMLDivElement, root: Root, config: StudioConfig, state: AppState, saved: Record<string, unknown>, writes: [string, unknown][], refused: string[], refuse: string | null, oneLine = false, engine: object = {}, setup: object = {}, vault: object = {}, webhooks: object[] = [], attempts: object[] = [], library: object = {}, operators: { key: string; name: string }[] = [], botApi: Record<string, unknown> = {}, profile: Profile, dispatched: { type: string }[];
+let container: HTMLDivElement, root: Root, config: StudioConfig, state: AppState, saved: Record<string, unknown>, writes: [string, unknown][], refused: string[], refuse: string | null, unread = 0, oneLine = false, engine: object = {}, setup: object = {}, vault: object = {}, webhooks: object[] = [], attempts: object[] = [], library: object = {}, operators: { key: string; name: string }[] = [], botApi: Record<string, unknown> = {}, profile: Profile, dispatched: { type: string }[];
 
 function botOf(over: Partial<Bot> = {}): Bot {
   const level = LEVEL[profile] ?? "edit", personal = profile === "personal-owner";
@@ -64,7 +64,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   setLocale("en");
   may.advanced = true;
-  config = createStudioConfig(); writes = []; refused = []; dispatched = []; refuse = null; oneLine = false; engine = {}; setup = {}; vault = { logins: [{ id: "l1", site: "bank.com", hosts: ["bank.com"], exactHost: false, username: "lia", password: "hunter2", hasTotp: false, source: "settings", bots: ["led"], createdAt: 1 }], secrets: [{ id: "s1", name: "Stripe key", value: "hunter2", source: "settings", bots: "all", createdAt: 1, updatedAt: 1 }, { id: "s2", name: "Not its own", source: "settings", bots: ["other"], createdAt: 1, updatedAt: 1 }] };
+  config = createStudioConfig(); writes = []; refused = []; dispatched = []; refuse = null; unread = 0; oneLine = false; engine = {}; setup = {}; vault = { logins: [{ id: "l1", site: "bank.com", hosts: ["bank.com"], exactHost: false, username: "lia", password: "hunter2", hasTotp: false, source: "settings", bots: ["led"], createdAt: 1 }], secrets: [{ id: "s1", name: "Stripe key", value: "hunter2", source: "settings", bots: "all", createdAt: 1, updatedAt: 1 }, { id: "s2", name: "Not its own", source: "settings", bots: ["other"], createdAt: 1, updatedAt: 1 }] };
   webhooks = [{ id: "w1", botId: "led", name: "New order", enabled: true, deliveryCount: 2, prompt: "", createdAt: 1, updatedAt: 1 }, { id: "w2", botId: "other", name: "Not its own", enabled: true, deliveryCount: 0, createdAt: 1, updatedAt: 1 }];
   attempts = [{ id: "a1", webhookId: "w1", receivedAt: 5, outcome: "accepted", statusCode: 202, preview: "order 42" }];
   library = { pages: [{ threadId: "t1", messageId: "m1", at: 5, title: "Price page", url: "https://x/p" }], apps: [{ threadId: "t1", messageId: "m2", at: 4, title: "Calculator" }], files: [{ threadId: "t1", messageId: "m3", at: 3, attachments: [{ path: "/w/report.csv", kind: "file" }], links: [] }, { threadId: "t1", messageId: "m4", at: 1, attachments: [{ path: "/w/old.csv", kind: "file" }], links: [] }], folderFiles: [{ threadId: "t1", path: "/w/draft.txt", at: 9 }] };
@@ -86,10 +86,10 @@ beforeEach(() => {
     if (path.endsWith("/operators")) {
       if (!oneLine || profile === "personal-owner") { refused.push(path); return reply(404, { error: "no" }); }
       const mayChange = ["manager", "responsible"].includes(profile);
-      if (init?.method === "PUT") { const body = JSON.parse(String(init.body)) as { operators: string[] }; writes.push([path, body]); operators = body.operators.map((key) => ({ key, name: key.endsWith(ANA) ? "Ana" : "Bia" })); }
+      if (init?.method === "PUT") { const { seen, ...body } = JSON.parse(String(init.body)) as { operators: string[]; seen: string[] }; expect(seen, "what it goes over").toEqual(operators.map(({ key }) => key)); writes.push([path, body]); operators = body.operators.map((key) => ({ key, name: key.endsWith(ANA) ? "Ana" : "Bia" })); }
       return reply(200, { operators, mayChange, ...(mayChange && { connectable: [] }) });
     }
-    if (path.endsWith("/access")) { const access = JSON.parse(String(init!.body)) as object; writes.push([path, access]); if (refuse) return reply(400, { error: refuse }); saved = { ...saved, access }; return reply(200, { bot: saved }); }
+    if (path.endsWith("/access")) { const { seen, ...access } = JSON.parse(String(init!.body)) as { seen: object }; expect(seen, "what it goes over").toEqual(saved.access); writes.push([path, access]); if (refuse) return reply(400, { error: refuse }); saved = { ...saved, access }; return reply(200, { bot: saved }); }
     if (path.endsWith("/new-key")) { writes.push([path, null]); return reply(200, { ...botApi, canManage: true, key: "sk-planted-key" }); }
     if (path.endsWith("/bot-api")) { const canManage = [...SETS_UP, "editor"].includes(profile); if (init?.method === "POST") { writes.push([path, JSON.parse(String(init.body))]); botApi = { ...botApi, enabled: true }; } return reply(200, { ...botApi, canManage }); }
     if (path.endsWith("/library")) return reply(200, library);
@@ -106,7 +106,7 @@ beforeEach(() => {
       return reply(200, ["manager", "responsible"].includes(profile) ? { networkAllow: ["example.com"] } : { restricted: true });
     }
     if (path.startsWith("/api/bots/led/tasks/")) { writes.push([path, JSON.parse(String(init!.body))]); return reply(200, {}); }
-    if (path.startsWith("/api/bots?")) return reply(200, { bots: [saved] });
+    if (path.startsWith("/api/bots?")) return unread-- > 0 ? reply(503, { error: "Not reading now." }) : reply(200, { bots: [saved] });
     if (path.endsWith("/overview")) return reply(200, { who: { name: "", title: "", blurb: "", soulLead: "" }, does: [], reaches: [], wont: ["Won't act on a schedule."], recent: [{ at: 1, summary: "Changed the instructions" }], setup: [{ id: "folder", label: "Folder", done: false, section: "access" }, { id: "soul", label: "Soul", done: false, section: "soul" }] });
     if (path.endsWith("/system-prompt")) return reply(200, { sections: [], total: 0 });
     if (path.endsWith("/soul")) return reply(200, { soul: saved.soul, revision: "r", bytes: 3, limit: 24_000, file: "/x/SOUL.md", drift: Boolean(saved.soulDrift), fileText: "From the file" });
@@ -630,6 +630,17 @@ describe("who uses it", () => {
     operators = [];
     await press(button("Apply", preview()!));
     expect(last()).toEqual({ operators: [`person:${BIA}`] });
+  });
+
+  it("saves nothing over a list it could not read again", async () => {
+    await as("manager");
+    await people();
+    await choose(levelOf("Bia"), "chat");
+    saved = { ...saved, access: { everyone: "none", people: {} } };
+    unread = 1;
+    await press(button("Apply", preview()!));
+    expect(writes).toEqual([]);
+    expect(modal()!.querySelector("[role=alert]")!.textContent).toContain("Not reading now.");
   });
 
   it("asks before opening it to everyone, and says why the server would not", async () => {

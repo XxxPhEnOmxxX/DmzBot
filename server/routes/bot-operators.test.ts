@@ -52,6 +52,17 @@ describe("/api/bots/:id/operators", () => {
     });
   });
 
+  it("refuses a change made over a list that is not the one there now, in whatever order it was read", async () => {
+    const { call, wrote } = fixture();
+    for (const seen of [[ANA], [ANA, GONE, HELPER], [ANA, HELPER]]) {
+      expect(await call("PUT", LEAD, { operators: [HELPER], seen })).toMatchObject({ status: 409, body: { errorKey: "serverError.operators.changedSince" } });
+    }
+    expect((await call("PUT", LEAD, { operators: [HELPER], seen: ["Ana"] })).status).toBe(400);
+    expect(wrote).toEqual([]);
+    expect((await call("PUT", LEAD, { operators: [HELPER], seen: [GONE, ANA] })).status).toBe(200);
+    expect(wrote).toEqual([["shared", [HELPER], "lead"]]);
+  });
+
   it("sets the list whole, in the name of who asked, and answers with it", async () => {
     const { call, wrote } = fixture();
     const reply = await call("PUT", LEAD, { operators: [HELPER, personOperator("lead")] });
