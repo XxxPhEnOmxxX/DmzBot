@@ -2,6 +2,32 @@
 
 [Registro](../../../docs/changes/registro/2026-12-27-91.md) · [Spec](../../../docs/contexts/provedores-e-ferramentas/specs/2026-12-27-configurar-a-estrutura-por-linguagem-natural.md) · [Plano](../../../docs/contexts/provedores-e-ferramentas/plans/2026-12-27-configurar-a-estrutura-por-linguagem-natural.md) · [Grilling do Studio](../2026-12-27-85-studio/grilling.md)
 
+```text
+Mudança: 2026-12-27-91
+Responsável: exec-91; server/studio/{bot-tools,bot-look,thread-readers}.ts e, passo a passo, os arquivos que o plano marca
+Base: 2026-12-29, dev/2026-12-29-exec-91-inicio, sobre e9ea98a357
+Autorização: plano aprovado pelo Chefe em 2026-12-28; goal de 2026-12-29; commits locais apenas
+Progresso: T1 e T2 escritas
+Evidência: 314 testes de server/studio e das duas famílias de mensageiro verdes em 2026-12-29; typecheck inteiro não rodado (vai na ponta)
+Bloqueios: T13 espera a T15 da 88; T14 aguarda a prova do usuário (U1); T8 e T10 pedem aprovação visual do usuário
+Próxima ação: juntar a origin/main e dizer ao Chefe os arquivos da T3 antes de escrevê-la
+```
+
+## Execução (2026-12-29)
+
+**T1, tabela.** Vermelho lido: módulo inexistente. Diferenças do plano:
+
+- `set_reach` está como `app_settings`, não `group_setup`: é por ela que o bot já a muda (`server/host/org-setup-host.ts`), e o esquema de `group_setup` a recusa de propósito.
+- `action` e `only` do plano: só `only` ficou no tipo, e ninguém o usa até a T12. A ação de `mcp_server` se lê no nome da operação.
+- A recusa de operação repetida já existia. O nome da família entrou, porque a chave da tabela precisa dele.
+- Pendentes, numa lista que só encolhe: as quatro da T3 e as duas da T11.
+
+**T2, leitura.** Vermelho lido junto com o código da T1: os testes foram escritos antes do código, mas a primeira execução deles já foi com ele. A prova é a retirada de cada barreira.
+
+- `sharedViewer`, além do plano: a mudança é ensaiada por quem pede, vendo só os bots que todos os leitores veem. É o que recusa o efeito que alguém não vê (T3).
+- **Bot que opera outro:** contam como leitores todos os que veem o bot operador, porque ele pode repetir ali o que leu.
+- Estado, aviso e origem de um nó só saem quando são os mesmos para todos os leitores.
+
 ## Levantamento, spec e plano (2026-12-28)
 
 Lido no código, sem executar nada: nenhum teste de produto, typecheck, lint ou servidor, por ordem da tarefa.
