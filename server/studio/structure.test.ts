@@ -64,6 +64,19 @@ describe("the tree one person reads", () => {
     expect([canOf(view, "unit:bare", "set_group_work"), canOf(view, "unit:old", "set_group_work")]).toEqual([{ op: "set_group_work", allowed: true }, undefined]);
   });
 
+  it("says all that a group being put together lacks, to who manages it alone, and counts no bot the reader does not see", () => {
+    const work = (resource: boolean) => ({ bot: null, person: null, pick: "load" as const, types: [], resource });
+    const warned = (more: Partial<OrgUnitView>, bots: Bot[] = []) => readAs(LIA, { units: [unit("ops", { manages: true, assembling: true, work: work(false), ...more })], bots }).nodes.find((node) => node.id === "unit:ops")!.warnings;
+    const inside = bot("a", { unitId: "ops" });
+    expect(warned({})).toEqual(["no-bots", "no-resource"]);
+    expect(warned({}, [inside])).toEqual(["no-coordinator", "no-resource"]);
+    expect(warned({}, [bot("hr", { unitId: "ops", visibility: { people: [RUI] } })])).toEqual(["no-bots", "no-resource"]);
+    expect(warned({ coordinatorId: "a", work: work(true) }, [inside])).toBeUndefined();
+    expect(warned({ work: undefined }, [inside])).toEqual(["no-coordinator"]);
+    expect(warned({ assembling: undefined, work: undefined }, [inside])).toBeUndefined();
+    expect(warned({ manages: false, assembling: undefined, work: undefined })).toBeUndefined();
+  });
+
   it("gives a person in two groups one node and two places", () => {
     const people = (role: "member" | "responsible") => [{ id: "lia", name: "Lia", role, active: true }];
     const view = readAs(LIA, { units: [unit("ops", { people: people("member") }), unit("tax", { people: people("responsible") })] });

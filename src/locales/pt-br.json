@@ -9362,6 +9362,8 @@
   "server.org.workPick.type": "\"{group}\" entrega a demanda sem dono aos bots indicados para o tipo dela.",
   "server.org.workTypes": "Bots por tipo em \"{group}\": {types}.",
   "server.org.workTypesNone": "\"{group}\" deixa de indicar bots por tipo.",
+  "server.org.noBots": "\"{group}\" ainda não tem bots.",
+  "server.org.noCoordinator": "\"{group}\" não tem coordenador: nenhum bot dele responde pelo trabalho do grupo.",
   "server.org.noResource": "\"{group}\" não tem bot de recurso: o que os bots dele não resolvem para ali, à espera de alguém que olhe.",
   "server.org.coordinatorCleared": "\"{group}\" fica sem coordenador.",
   "server.org.coordinatorNotBack": "{bot} voltou para \"{group}\", mas o grupo está sem coordenador, porque você não pode escolher um. Quem é responsável pelo grupo ou administra os grupos da empresa pode escolher de novo.",

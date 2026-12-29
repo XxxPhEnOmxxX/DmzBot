@@ -10,6 +10,7 @@ import type { OrgHost } from "../host/org-host.ts";
 import { personKeyOf } from "../person-key.ts";
 import { may, type RequestAuth } from "../request-auth.ts";
 import { mayMoveBot } from "../routes/bot-unit.ts";
+import { missingOf } from "./missing.ts";
 
 /** Who reads: `person` is their key, and `visible` what they see of bots and conversations. */
 export interface StudioViewer { person: string; auth: RequestAuth; visible: VisibleSet }
@@ -58,9 +59,13 @@ export function readStructure(viewer: StudioViewer, deps: StructureDeps): Pick<S
 
   for (const unit of units) {
     const id = nodeId("unit", unit.id);
+    const missing = unit.manages ? missingOf({
+      bots: deps.bots().some((bot) => !bot.hidden && !bot.defaultBot && visible.bot(bot.id) && visible.groupOf(bot.id) === unit.id),
+      coordinator: unit.coordinatorId !== undefined, resource: unit.work?.resource,
+    }, unit.assembling === true) : [];
     nodes.push({
       id, kind: "unit", name: unit.name, ...(unit.assembling ? { state: "assembling" } : unit.manages && deps.holds.groupPause(unit.id).paused ? { state: "paused" } : {}),
-      ...(unit.work && !unit.work.resource && deps.bots().some((bot) => !bot.hidden && !bot.defaultBot && visible.groupOf(bot.id) === unit.id) ? { warnings: ["no-resource"] } : {}),
+      ...(missing.length ? { warnings: missing } : {}),
       can: [
         ...needs("org.manage", ["create_group", "change_group", "archive_group"]),
         ...["add_person", "remove_person", "set_coordinator", "set_group_context", "set_group_defaults", ...(unit.assembling ? ["activate_unit"] : []), ...(unit.work ? ["set_group_work"] : []), "pause"].map((op) => action(op, unit.manages, "manages-group")),

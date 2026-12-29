@@ -9865,6 +9865,8 @@
   "server.org.workPick.type": "\"{group}\" gives a demand with no owner to the bots named for its type.",
   "server.org.workTypes": "Bots by type in \"{group}\": {types}.",
   "server.org.workTypesNone": "\"{group}\" no longer names bots by type.",
+  "server.org.noBots": "\"{group}\" has no bots yet.",
+  "server.org.noCoordinator": "\"{group}\" has no coordinator: no bot in it answers for the group's work.",
   "server.org.noResource": "\"{group}\" has no resource bot: what its bots cannot settle stops there, waiting for someone to look.",
   "server.org.coordinatorCleared": "\"{group}\" no longer has a coordinator.",
   "server.org.coordinatorNotBack": "{bot} is back in \"{group}\", but the group has no coordinator now, because you can't choose one. Someone responsible for the group, or who manages the company's groups, can choose it again.",

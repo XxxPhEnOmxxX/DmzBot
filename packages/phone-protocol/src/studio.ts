@@ -11,7 +11,7 @@ export interface StudioNode {
   kind: string;
   name: string;
   state?: string;
-  /** What it is missing, as codes: "no-resource", for who manages the group. */
+  /** What it is missing, as codes (`StudioWarning`), for who manages the group. */
   warnings?: string[];
   /** The reader sees the bot and not what it has. */
   items?: "withheld";
@@ -61,8 +61,9 @@ export interface StudioView {
   unavailable: string[];
 }
 
-/** "no-resource": the bots of the group have no way to a person. */
-export interface StudioWarning { code: "no-resource"; group: string }
+/** What a group lacks: "no-bots", "no-coordinator", and "no-resource" when its bots have no way to a person. Open: a client
+ * passes over one it does not know. */
+export interface StudioWarning { code: string; group: string }
 
 /** One line of what a move gives or takes. */
 export interface StudioImpactLine { family: string; meaning: StudioMeaning; text: string }
