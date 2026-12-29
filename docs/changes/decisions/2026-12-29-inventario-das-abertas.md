@@ -51,7 +51,7 @@ Vereditos: **pronta**; **ressalva** (executável, com o que está dito); **falta
 
 ### Correções de 29/12
 
-Têm registro aqui a 08 e as de 10 a 14; os outros estão nas branches das executoras ou por escrever.
+Têm registro aqui a 01, a 06, a 08, as de 10 a 14 e a 16; os outros estão nas branches das executoras ou por escrever.
 
 | Id | Assunto | Situação |
 | --- | --- | --- |
@@ -72,6 +72,8 @@ Abertas depois do levantamento, no mesmo dia:
 | [12](../registro/2026-12-29-12.md) | aquecimento do cache com recorte antigo | exec-82d; medir antes, com motor real |
 | [13](../registro/2026-12-29-13.md) | aviso, ao salvar um fluxo, do passo que o bot não pode executar | sem executora; espera a 04 e dois pontos a fechar |
 | [14](../registro/2026-12-29-14.md) | nível de aprovação no comando de frota | **pronta**, sem executora |
+| 15 | trabalho repassado sem pedir resposta é repassado de novo depois de uma falha | em andamento, exec-81b; registro só na branch dela |
+| [16](../registro/2026-12-29-16.md) | conferência geral das automações grava dentro de um GET | **pronta**, sem executora |
 
 ## Ledgers
 
