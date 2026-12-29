@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { removeTempDir } from "./testing/cleanup.ts";
@@ -71,11 +71,9 @@ const learn = (bot: Bot, names: string[]) => turn(bot, HELD, async (at) => {
 });
 const skills = async (bot: Bot): Promise<Record<string, string>> => Object.fromEntries(((await ok("GET", `/api/bots/${bot.id}/skills`)).skills as Skill[])
   .filter((one) => ["send-invoice", "weekly-recap"].includes(one.name)).map((one) => [one.name, one.archived ? `archived ${one.archived.workDays}` : one.enabled ? "in use" : "off"]));
-/** The curator's hour is over; its pass over every bot leaves `expected`. */
-const pass = async (bot: Bot, expected: Record<string, string>) => {
-  writeFileSync(join(folder, "hour-over"), randomUUID());
-  await expect.poll(() => skills(bot), WAIT).toEqual(expected);
-};
+const hourOver = () => writeFileSync(join(folder, "hour-over"), randomUUID());
+/** The unused days the last pass wrote down: a pass that changes nothing else is only seen there. */
+const idleDays = (bot: Bot, name: string) => JSON.parse(readFileSync(join(dirname(server.dumpPath), "skill-state", bot.id, "skill-curator.json"), "utf8")).skills[name].idleDays;
 
 it("archives what the bot did not use in 30 working days, and gives it back when read", async () => {
   const works = await newBot("Works"), rests = await newBot("Rests");
@@ -89,10 +87,16 @@ it("archives what the bot did not use in 30 working days, and gives it back when
     await new Promise((resolve) => setTimeout(resolve, 60));
     prompt = await turn(works, reads("send-invoice"));
     if (day === 15) await server.restart();
-    if (day === 29) await pass(works, { "send-invoice": "in use", "weekly-recap": "in use" });
+    if (day === 29) {
+      // Its pass must be over before the clock moves: one that ran on day 30 would be that day's.
+      hourOver();
+      await expect.poll(() => idleDays(works, "weekly-recap"), WAIT).toBe(29);
+      expect(await skills(works)).toEqual({ "send-invoice": "in use", "weekly-recap": "in use" });
+    }
   }
   expect(prompt).toContain("weekly-recap");
-  await pass(works, { "send-invoice": "in use", "weekly-recap": "archived 30" });
+  hourOver();
+  await expect.poll(() => skills(works), WAIT).toEqual({ "send-invoice": "in use", "weekly-recap": "archived 30" });
   expect(await skills(rests)).toEqual({ "weekly-recap": "in use" });
 
   await server.restart();

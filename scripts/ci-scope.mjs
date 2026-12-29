@@ -65,6 +65,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/cancelled-turn.e2e.test.ts",
   "server/data-quota.e2e.test.ts",
   "server/server-backup-alert.e2e.test.ts",
+  "server/skill-curator.e2e.test.ts",
   "server/data/per-layer.e2e.test.ts",
   "server/data/sql-file-access.e2e.test.ts",
   "server/drafts.test.ts",
