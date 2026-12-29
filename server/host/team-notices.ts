@@ -40,6 +40,8 @@ export interface TeamNoticeDeps {
   threadQueued?(botId: string, threadId: string): boolean;
   /** Work the thread handed on is still to come back to it, and starts it again by itself. */
   comesBack?(threadId: string): boolean;
+  /** The work the thread's runs sent on since then for good, as short labels (host/sent-onward.ts). */
+  sentOnward?(threadId: string, since: number): string[];
   /** Runs DmzBot's automatic retry after the failed turn's own handling is done; the host's next tick by default. */
   schedule?(run: () => void): void;
   /** Starts this thread's request again where it stopped: a continuation of the request the harness recorded, never a line
@@ -411,7 +413,8 @@ export function createTeamNotices(deps: TeamNoticeDeps) {
     const leadRetries = Boolean(lead && !group && reachesLead(lead, bot, threadId));
     // A line steered into the running turn is part of it, not a new request.
     const path = store.activePath(threadId);
-    const acted = outwardActions(path.slice(path.findLastIndex((line) => line.role === "user" && !line.steered) + 1));
+    const asked = path.findLastIndex((line) => line.role === "user" && !line.steered);
+    const onward = deps.sentOnward?.(threadId, path[asked]?.at ?? 0) ?? [], acted = [...outwardActions(path.slice(asked + 1)), ...onward];
     // What a lead's retry may take up again as who asked: only what the automatic one would, and never a lead's own retry.
     const answered = store.activePath(threadId).findLast((line) => line.role === "user")?.text ?? "";
     if (requester && leadRetries && input.kind === "failed" && count.mayRetry && !(answered.startsWith(RETRY_LEAD) && !answered.startsWith(AUTO_RETRY_LEAD)) && !acted.length && retriesTeammateThread(input.detail, input.facts)) {
@@ -422,10 +425,10 @@ export function createTeamNotices(deps: TeamNoticeDeps) {
     if (noRoom || stoppedHere) {
       const person = (retry?: IncidentRetry): void => void deliver({ lead: null, title: INCIDENTS_THREAD_TITLE, bot, threadId, chip: incidentChip(incident, deps.threadLanguage?.(threadId)),
         text: incidentText(incident, count, retry), alreadyNotified: input.notified === true || input.kind === "could-not-start" || input.kind === "routine-failed" });
-      if (group || input.kind === "routine-failed" || (leadRetries && acted.length > 0) || !retryForRoom(bot, threadId, person, noRoom ? ROOM_RETRY_TEXT : SERVER_MEMORY_RETRY_TEXT)) person();
+      if (group || input.kind === "routine-failed" || (leadRetries && acted.length > 0) || onward.length > 0 || !retryForRoom(bot, threadId, person, noRoom ? ROOM_RETRY_TEXT : SERVER_MEMORY_RETRY_TEXT)) person();
       return;
     }
-    if (input.kind === "failed" && !group && !leadRetries && memoryStopped(input.detail) && retryForRoom(bot, threadId, report)) return;
+    if (input.kind === "failed" && !group && !leadRetries && !onward.length && memoryStopped(input.detail) && retryForRoom(bot, threadId, report)) return;
     if (!lead || !leadRetries) return report();
     // The request goes on by itself: started again, it would hand the same work on twice and be answered twice (2026-12-29-07).
     if (input.kind === "failed" && retriesTeammateThread(input.detail, input.facts) && deps.comesBack?.(threadId)) return;
