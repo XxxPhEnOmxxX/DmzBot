@@ -38,6 +38,8 @@ export interface MandateHostDeps {
   denials: Pick<AgentDenialsHost, "log" | "refused" | "waiting" | "peerRefused">;
   /** Told of each refusal, so the turn's result says the step did not run (waiting-on-person.ts). */
   notRun?(threadId: string, tool: string, command: string | undefined): void;
+  /** Told of each action refused, by its tool (refused-work.ts). */
+  workRefused?(turn: { botId: string; threadId: string; generation: string }, tool: string): void;
   audit(entry: AuditEntry): void;
 }
 
@@ -87,5 +89,12 @@ export function createMandateHost(deps: MandateHostDeps) {
     audit: deps.audit,
   });
   deps.authority.onRemoved((id) => mandates.forget(id));
-  return mandates;
+  return {
+    ...mandates,
+    ask(action: Parameters<typeof mandates.ask>[0]): ReturnType<typeof mandates.ask> {
+      const answer = mandates.ask(action);
+      if (answer.kind === "refuse") deps.workRefused?.(action, action.tool);
+      return answer;
+    },
+  };
 }

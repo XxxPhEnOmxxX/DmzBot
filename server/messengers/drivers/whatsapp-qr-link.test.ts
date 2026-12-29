@@ -16,6 +16,7 @@ import { withJournal } from "./whatsapp-qr-store.ts";
 
 const TEST_THREAD = new URL("../testing/whatsapp-qr-test.worker.ts", import.meta.url);
 type Session = DriverContext["session"];
+const nothingSent = { keep: () => {}, copy: () => null };
 const WAIT = { timeout: 40_000, interval: 10 };
 
 const clean: (() => Promise<unknown> | void)[] = [];
@@ -34,7 +35,7 @@ async function fixture() {
     const received: string[] = [], session = wrap(vault.sessionOf(channel), () => link);
     const journal = createJournal({ session, stuck: () => {}, deliver: async (value) => { received.push(JSON.parse(value.toString()).key.id); } });
     const left = journal.empty();
-    const link: Link = openLink({ session, journal, said: (what) => said.push(what), thread: { file: TEST_THREAD, data: { url: fake.url, root: fake.root, ...thread } satisfies TestThread } });
+    const link: Link = openLink({ session, journal, sending: nothingSent, said: (what) => said.push(what), thread: { file: TEST_THREAD, data: { url: fake.url, root: fake.root, ...thread } satisfies TestThread } });
     clean.push(() => link.kill());
     return { link, received, left };
   }
@@ -60,7 +61,7 @@ describe("the thread of the WhatsApp connection, with a message on its way to di
     // It says something and asks for a write, one after the other.
     const file = new URL(`data:text/javascript,${encodeURIComponent('import { parentPort } from "node:worker_threads"; parentPort.postMessage({ say: "connection", is: "open" }); parentPort.postMessage({ id: 1, ask: "commit", write: [], remove: [] }); setInterval(() => {}, 1000);')}`);
     const journal = createJournal({ session, stuck: () => {}, deliver: async () => {} });
-    const link: Link = openLink({ session: { ...session, commit }, journal, thread: { file, data: null }, said: () => { void link.kill(); } });
+    const link: Link = openLink({ session: { ...session, commit }, journal, sending: nothingSent, thread: { file, data: null }, said: () => { void link.kill(); } });
     await link.ended;
     expect(commit).not.toHaveBeenCalled();
   });
@@ -103,13 +104,13 @@ describe("the thread of the WhatsApp connection", () => {
   it("knows no variable of the server", async () => {
     const { session } = await fixture(), said = vi.fn();
     const file = new URL(`data:text/javascript,${encodeURIComponent('import { parentPort } from "node:worker_threads"; parentPort.postMessage({ say: "log", level: "warn", code: JSON.stringify([process.env, process.execArgv]) });')}`);
-    await openLink({ session, journal: createJournal({ session, stuck: () => {}, deliver: async () => {} }), thread: { file, data: null }, said }).ended;
+    await openLink({ session, sending: nothingSent, journal: createJournal({ session, stuck: () => {}, deliver: async () => {} }), thread: { file, data: null }, said }).ended;
     expect(said.mock.calls).toEqual([[{ say: "log", level: "warn", code: "[{},[]]" }]]);
   });
 
   it("goes no further with a message the library opened where the journal does not see it", async () => {
     const over = vi.fn(), settled = vi.fn(), make = () => ({ decryptMessage: async () => Buffer.from("opened") });
-    const repository = withJournal(make as never, () => null, over)({ creds: {}, keys: {} } as never, createLogger(() => {}), async () => undefined);
+    const repository = withJournal(make as never, async () => null, over)({ creds: {}, keys: {} } as never, createLogger(() => {}), async () => undefined);
     void repository.decryptMessage({ jid: "1@lid", type: "msg", ciphertext: Buffer.alloc(1) }).then(settled, settled);
     await new Promise((done) => { setTimeout(done, 20); });
     expect(over).toHaveBeenCalledExactlyOnceWith("unkept");
@@ -171,8 +172,8 @@ describe("the WhatsApp library", () => {
   const read = (file: string) => readFileSync(join(server, file), "utf8");
 
   it("is loaded by the thread and the fake alone", () => {
-    expect(files.filter((file) => /["']baileys(?:\/[^"']*)?["']/.test(read(file))).toSorted()).toEqual(["messengers/drivers/whatsapp-qr-line.ts", "messengers/drivers/whatsapp-qr-store.ts", "messengers/testing/fake-whatsapp.ts"]);
-    expect(files.filter((file) => /from "[^"]*whatsapp-qr-(?:line|store)\.ts"/.test(read(file).replace(/^import type .*$/gm, ""))).toSorted()).toEqual(["messengers/drivers/whatsapp-qr-line.ts", "messengers/drivers/whatsapp-qr.worker.ts", "messengers/testing/whatsapp-qr-test.worker.ts"]);
+    expect(files.filter((file) => /["']baileys(?:\/[^"']*)?["']/.test(read(file))).toSorted()).toEqual(["messengers/drivers/whatsapp-qr-line.ts", "messengers/drivers/whatsapp-qr-out.ts", "messengers/drivers/whatsapp-qr-store.ts", "messengers/testing/fake-whatsapp.ts"]);
+    expect(files.filter((file) => /from "[^"]*whatsapp-qr-(?:line|out|store)\.ts"/.test(read(file).replace(/^import type .*$/gm, ""))).toSorted()).toEqual(["messengers/drivers/whatsapp-qr-line.ts", "messengers/drivers/whatsapp-qr.worker.ts", "messengers/testing/whatsapp-qr-test.worker.ts"]);
   });
 
   it("has one agent for its three ways out, and no other server in the thread that ships", () => {

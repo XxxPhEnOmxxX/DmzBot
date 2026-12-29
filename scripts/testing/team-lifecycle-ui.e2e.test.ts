@@ -73,7 +73,7 @@ if (!enabled) console.log("skipping team lifecycle UI e2e: set DMZ_UI_E2E=1 to i
     // Room confirmations also sit over the mobile drawer. Escape must cancel
     // just that confirmation, leaving the drawer and its room intact.
     preview = await mountPreview(previewOf(info!), {
-      entry: "/__slow-sidebar-entry.js", route: "/__sidebar-room-delete.html", title: "Room deletion drawer regression", logLevel: "silent",
+      entry: "/__slow-sidebar-entry.js", compiles: "/scripts/testing/sidebar-preview.tsx", route: "/__sidebar-room-delete.html", title: "Room deletion drawer regression", logLevel: "silent",
       extraRoutes: [{ path: "/__slow-sidebar-entry.js", handler: async (_req, res) => {
         // Hold the actual sidebar import beyond expect.poll's default window,
         // reproducing a cold preview without replacing its UI or server.

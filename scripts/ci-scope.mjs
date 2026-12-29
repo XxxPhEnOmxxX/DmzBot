@@ -47,6 +47,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/audit-without-values.e2e.test.ts",
   "server/identity/manager-floor.e2e.test.ts",
   "server/identity/connections-only-close.e2e.test.ts",
+  "server/identity/new-bot-closed.e2e.test.ts",
   "server/identity/bot-app-choices.e2e.test.ts",
   "server/identity/template-limits.e2e.test.ts",
   "server/app-settings/places.test.ts",
@@ -264,6 +265,7 @@ export const VITEST_SUBSETS = {
     files: [
       "src/",
       "scripts/generate-locale.test.mjs",
+      "scripts/testing/bot-access-two-people.e2e.test.ts",
       "scripts/testing/bot-tools-ui.e2e.test.ts",
       "scripts/testing/key-readback.e2e.test.ts",
       "scripts/testing/secret-card-descriptions.test.ts",

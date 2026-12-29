@@ -44,7 +44,7 @@ function fixture({ language, whole = false }: { language?: string; whole?: boole
       groups, leave, changed, transaction: (work) => withTransaction(db, work), personId: (key) => ids.get(key)!, language: () => language,
       connectionView: createConnectionView(listed), names: { bot: (id) => names[id] ?? null, group: () => title.of },
     })],
-    changes, version: () => 1, personId: (key) => ids.get(key)!,
+    asNow: (who) => who, changes, version: () => 1, personId: (key) => ids.get(key)!,
   });
   const caller = (id: string): StudioViewer => ({
     person: personKeyOf(id), auth: { kind: "session", session: { id: "s", userId: id } } as unknown as RequestAuth, visible: { bot: (one: string) => !hidden.has(one) } as unknown as StudioViewer["visible"],

@@ -204,3 +204,18 @@ describe("the clock and the limits", () => {
     expect(f.box.kept!.length).toBeLessThan(6_000);
   });
 });
+
+it("says what keeps the bot from starting, until when, and nothing once it is over", () => {
+  const f = fixture();
+  expect(f.pace().limit()).toBeNull();
+  f.pace().cap({ level: 1, until: START + DAY });
+  expect(f.pace().limit(), "a first warning holds nothing").toBeNull();
+  f.pace().lock(START + 2 * HOUR);
+  expect(f.pace().limit()).toEqual({ until: START + 2 * HOUR });
+  f.pace().cap({ level: 2, until: START + HOUR });
+  expect(f.pace().limit(), "the later of the two").toEqual({ until: START + 2 * HOUR });
+  f.pass(2 * HOUR);
+  expect(f.pace().limit()).toBeNull();
+  f.pace().cap({ level: 2, until: null });
+  expect(f.pace().limit()).toEqual({ until: null });
+});

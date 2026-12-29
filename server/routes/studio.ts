@@ -1,5 +1,6 @@
 // The structure of the organisation, whole, as one person may see it, and its operations (2026-12-27-85):
-//   GET  /api/studio                   → StudioView; its `version` is the ETag, and If-None-Match with it answers 304
+//   GET  /api/studio?open=<id>,<id>    → StudioView; its `version` is the ETag, and If-None-Match with it answers 304.
+//                                      The items of a bot not in `open` come as names; without `open`, all come whole
 //   POST /api/studio/preview           { operations } → StudioPreview; writes nothing
 //   POST /api/studio/apply             { operations, mark? } → StudioApplied; 409 with the preview when a yes is missing
 //                                      or what it was given to changed
@@ -28,8 +29,9 @@ const UNDO = /^\/api\/studio\/changes\/([\w-]{1,64})\/undo$/;
 const applyBody = z.object({ operations: z.unknown(), mark: z.string().max(128).optional() }).strict();
 
 export function createStudioRoutes({ studio, operations, viewer, language }: StudioRouteDeps): RouteHandler {
-  const read = async ({ req, res, json }: RouteContext, who: StudioViewer) => {
-    const view = await studioView(who, studio);
+  const read = async ({ req, res, url, json }: RouteContext, who: StudioViewer) => {
+    const open = url.searchParams.get("open");
+    const view = await studioView(who, studio, open === null ? undefined : new Set(open.split(",")));
     const etag = `"${view.version}"`;
     res.setHeader("ETag", etag);
     res.setHeader("Cache-Control", "private, no-cache");

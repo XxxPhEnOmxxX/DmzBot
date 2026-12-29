@@ -1,5 +1,5 @@
 import { proto } from "baileys";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { IncomingMedia } from "../driver.ts";
 import { plainOf } from "./whatsapp-qr-line.ts";
@@ -12,7 +12,7 @@ const key = { remoteJid: LID, remoteJidAlt: PHONE, fromMe: false, id: "A1" };
 const entry = (message: proto.IMessage, more: object = {}, keyMore: object = {}) => JSON.parse(JSON.stringify({ key: { ...key, ...keyMore }, at: AT, name: "Lia", message: plainOf(proto.Message.decode(proto.Message.encode(message).finish())), ...more }));
 const read = (message: proto.IMessage, more?: object, keyMore?: object) => readNews(entry(message, more, keyMore), ACCOUNT);
 const news = (...given: Parameters<typeof read>) => { const one = read(...given); expect(one, JSON.stringify(given)).toMatchObject({ is: "news" }); return one.is === "news" ? one.message : null!; };
-const PLAIN = { is: "message", id: "A1", at: AT, conversation: { id: "9000/7001", kind: "direct" }, from: { id: "7001", phone: "+5511900000002", name: "Lia" }, forwarded: false, mentioned: false, ownNumber: false };
+const PLAIN = { is: "message", id: "A1", at: AT, conversation: { id: "9000/7001", kind: "direct" }, from: { id: "7001", aliases: [expect.any(String)], phone: "+5511900000002", name: "Lia" }, forwarded: false, mentioned: false, ownNumber: false };
 
 const bytes = (fill: number) => Buffer.alloc(32, fill);
 const file = { mediaKey: bytes(1), directPath: "/v/t62/a?b=c", url: "https://mmg.whatsapp.net/a", fileSha256: bytes(2), fileEncSha256: bytes(3), fileLength: 1234 };
@@ -22,7 +22,7 @@ describe("a message", () => {
   it("comes with who, where and when, and nothing it does not have", () => {
     expect(news({ conversation: "Olá" })).toEqual({ ...PLAIN, text: "Olá" });
     expect(news({ extendedTextMessage: { text: "Olá" } })).toEqual({ ...PLAIN, text: "Olá" });
-    expect(news({ conversation: "x" }, { name: undefined }).from).toEqual({ id: "7001", phone: "+5511900000002" });
+    expect(news({ conversation: "x" }, { name: undefined }).from).toEqual({ id: "7001", aliases: [expect.any(String)], phone: "+5511900000002" });
     expect(news({ conversation: "x" }, {}, { remoteJidAlt: undefined }).from).toEqual({ id: "7001", name: "Lia" });
   });
 
@@ -32,14 +32,39 @@ describe("a message", () => {
     expect(news({ conversation: "x" }, {}, { remoteJid: "7002@lid" }).from).toMatchObject({ id: "7002", phone: "+5511900000002" });
   });
 
-  it("of a phone alone is from nobody known: the next one is from somebody else, so no link holds", () => {
-    const from = (id: string) => news({ conversation: "x" }, {}, { remoteJid: PHONE, remoteJidAlt: undefined, id });
-    expect(from("A1").conversation).toEqual(from("A2").conversation);
-    expect(from("A1").from.id).not.toBe(from("A2").from.id);
-    expect(from("A1").from).toMatchObject({ phone: "+5511900000002" });
-    expect(from("A1").from.id).not.toContain("5511900000002");
-    // Nor can a made-up id of a message pass for the id of someone.
-    expect(from("7001").from.id).not.toBe("7001");
+  describe("of a phone alone", () => {
+    const BY_PHONE = { remoteJid: PHONE, remoteJidAlt: undefined }, HOUR = 3_600_000;
+    const by = (at: number, keyMore: object = {}) => { const { conversation, from } = news({ conversation: "x" }, { at }, { ...BY_PHONE, ...keyMore }); return { conversation: conversation.id, id: from.id }; };
+    /** Midnight of the installation, on 2026-12-28 in São Paulo. */
+    const MIDNIGHT = Date.parse("2026-12-28T03:00:00Z");
+    beforeEach(() => { vi.stubEnv("TZ", "America/Sao_Paulo"); });
+    afterEach(() => { vi.unstubAllEnvs(); });
+
+    it("is one person for a day, whose phone is only told", () => {
+      expect(by(MIDNIGHT)).toEqual(by(MIDNIGHT + 23 * HOUR, { id: "A2" }));
+      expect(by(MIDNIGHT).id).not.toContain("5511900000002");
+      expect(by(MIDNIGHT).id).not.toBe(by(MIDNIGHT, { remoteJid: "5511900000003@s.whatsapp.net" }).id);
+      expect(news({ conversation: "x" }, {}, BY_PHONE).from).toMatchObject({ passing: true, phone: "+5511900000002" });
+      expect(news({ conversation: "x" }).from).not.toHaveProperty("passing");
+    });
+
+    it("is another person and another conversation from midnight on, where the server is", () => {
+      const before = by(MIDNIGHT - 1), after = by(MIDNIGHT);
+      expect(after.id).not.toBe(before.id);
+      expect(after.conversation).not.toBe(before.conversation);
+      // Midnight of somewhere else is nothing here.
+      expect(by(MIDNIGHT - 3 * HOUR - 1)).toEqual(by(MIDNIGHT - 3 * HOUR));
+      vi.stubEnv("TZ", "UTC");
+      expect(by(MIDNIGHT - 3 * HOUR - 1)).not.toEqual(by(MIDNIGHT - 3 * HOUR));
+    });
+
+    it("is said to be who WhatsApp names later that day, and of no other day", () => {
+      const named = (at: number) => news({ conversation: "x" }, { at }).from;
+      expect(named(MIDNIGHT + HOUR)).toMatchObject({ id: "7001", aliases: [by(MIDNIGHT).id] });
+      expect(named(MIDNIGHT - HOUR).aliases).toEqual([by(MIDNIGHT - HOUR).id]);
+      expect(named(MIDNIGHT + HOUR).aliases).not.toContain(by(MIDNIGHT - HOUR).id);
+      expect(news({ conversation: "x" }, {}, { remoteJidAlt: undefined }).from).not.toHaveProperty("aliases");
+    });
   });
 
   it("is another conversation with another account", () => {

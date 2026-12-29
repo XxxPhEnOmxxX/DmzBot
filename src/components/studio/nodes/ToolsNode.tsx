@@ -15,7 +15,7 @@ import { usageLine, useBotCapabilities } from "../../bot-settings/bot-capabiliti
 import { ToolBudgetLine } from "../../bot-settings/ToolBudgetLine";
 import { useBotApps, type BotApp } from "../../bot-settings/useBotApps";
 import { useBotSettingsDerived } from "../../bot-settings/useBotSettingsDerived";
-import { LoadFailed } from "../../LoadFailed";
+import { LoadFailed, Loading } from "../../LoadFailed";
 import { WithheldHint } from "../../release/WithheldHint";
 import { Switch } from "../../SettingsPrimitives";
 import { InlinePreview } from "../open/InlinePreview";
@@ -24,7 +24,7 @@ import { isOut } from "../open/item-words";
 import { useBotField } from "../open/use-bot-field";
 import { useItemChanges } from "../open/use-item-changes";
 import { AppModal } from "./AppModal";
-import { itemsOf, missingOf, useNodeBot, useTurnsEnded, type NodeBody } from "./body";
+import { itemsOf, missingOf, useNodeBot, useTurnsEnded, waitingOf, type NodeBody } from "./body";
 
 const small = "ui-button ui-button-sm";
 const sameApp = (one: string, other: string) => appResourceOf(one) === appResourceOf(other);
@@ -35,7 +35,7 @@ export function ToolsNode(props: NodeBody) {
   return bot ? <Tools {...props} own={bot} /> : <p className="p-3 text-[13px] text-ink-secondary">{t("studio.field.gone")}</p>;
 }
 
-function Tools({ bot: node, view, hold, reload, own: bot }: NodeBody & { own: Bot }) {
+function Tools({ bot: node, view, hold, stale, reload, own: bot }: NodeBody & { own: Bot }) {
   const ended = useTurnsEnded(Boolean(bot.busy), reload), dispatch = useStoreDispatch();
   const apps = useBotApps(bot, true, ended), { servers: every } = useMcpServers(), withheld = useBotResources(bot.id);
   const { answer: use } = useBotCapabilities(bot.id), { canUseConnectedApps, connectedAppsConfigured, connectedAppsEnabled } = useBotSettingsDerived(bot);
@@ -48,6 +48,8 @@ function Tools({ bot: node, view, hold, reload, own: bot }: NodeBody & { own: Bo
   const changes = useItemChanges({ hold, nameOf });
 
   const read = useMemo(() => itemsOf(view, node, "tools"), [view, node]);
+  // Until the items come, an app of the group would show as the bot's own, and "use all" would not say what it gives back.
+  const waiting = waitingOf(view, node, "tools"), missing = missingOf(view, "tools") || (waiting && stale);
   // Email and an app of the person's own are not the company's to release, so the reading does not name them.
   const others = apps.apps.filter((app) => !withheld("app", app.slug) && !read.some((item) => item.family === "app" && sameApp(item.name, app.slug))).map((app): StudioItem => ({
     id: `${node}/app/${app.slug}`, holder: node, family: "app", name: app.slug, meaning: "assigned", origin: { kind: "own" }, ...(app.scope === null ? { state: "off" } : {}),
@@ -93,15 +95,16 @@ function Tools({ bot: node, view, hold, reload, own: bot }: NodeBody & { own: Bo
       {field.below("apps")}
       <div className="mt-1 flex min-h-8 items-center gap-3 text-[12px] leading-4 text-ink-secondary">
         <span className="min-w-0 flex-1">{t(list ? "studio.tools.list" : "studio.tools.all")}</span>
-        {list && !asked && <button type="button" className={small} onClick={() => setAsked(true)}>{t("studio.tools.useAll")}</button>}
+        {list && !asked && !waiting && <button type="button" className={small} onClick={() => setAsked(true)}>{t("studio.tools.useAll")}</button>}
       </div>
-      {asked && list && <InlinePreview title={t("studio.tools.useAllAsk")} preview={preview} sending={field.saving("all")} onApply={useAll} onCancel={() => setAsked(false)} />}
+      {asked && list && !waiting && <InlinePreview title={t("studio.tools.useAllAsk")} preview={preview} sending={field.saving("all")} onApply={useAll} onCancel={() => setAsked(false)} />}
       {field.below("all")}
       <ToolBudgetLine botId={bot.id} busy={Boolean(bot.busy)} />
       {bot.busy && <p className="mt-2 text-[12px] leading-4 text-ink-secondary">{t("botAccess.nextTurn")}</p>}
     </div>
-    {missingOf(view, "tools") && <LoadFailed text={t("studio.missing")} onRetry={reload} className="border-b border-hairline p-3" />}
-    <ul className="divide-y divide-hairline">
+    {missing && <LoadFailed text={t("studio.missing")} onRetry={reload} className="border-b border-hairline p-3" />}
+    {waiting && !missing && <Loading data-studio-waiting="" className="p-3" />}
+    {!waiting && <ul className="divide-y divide-hairline">
       {items.map((item) => {
         const { onBlock, busy, below } = changes(item), slug = item.family === "app" ? appOf(item.name).slug : null, at = `accounts:${slug}`;
         return <ItemRow key={item.id} item={slug === null ? item : { ...item, name: nameOf(item) }} from={view.nodes.find(({ id }) => id === item.origin.from)?.name} note={noteOf(item)} busy={busy}
@@ -111,8 +114,8 @@ function Tools({ bot: node, view, hold, reload, own: bot }: NodeBody & { own: Bo
       {kept.map((name) => <li key={`kept:${name}`} data-studio-withheld className="flex min-h-12 items-center gap-3 px-3 py-2 text-[13px] text-ink-secondary">
         <span title={name} className="min-w-0 flex-1 truncate"><bdi>{name}</bdi></span><span className="shrink-0 text-[12px]"><WithheldHint /></span>
       </li>)}
-    </ul>
-    {!items.length && !kept.length && !missingOf(view, "tools") && <p className="p-3 text-[13px] text-ink-secondary">{t("studio.tools.none")}</p>}
+    </ul>}
+    {!items.length && !kept.length && !waiting && !missing && <p className="p-3 text-[13px] text-ink-secondary">{t("studio.tools.none")}</p>}
     {adds && <div className="flex flex-wrap gap-2 border-t border-hairline p-3">
       {connectedAppsConfigured && connectedAppsEnabled && <button type="button" className={small} onClick={() => connectAppFromBot(dispatch, bot.id)}><Plus size={14} aria-hidden />{t("botAccess.connectApp")}</button>}
       <button type="button" className={small} onClick={() => dispatch({ type: "togglePlugins", open: true, surface: "mcp" })}><Plus size={14} aria-hidden />{t("botAccess.mcpAdd")}</button>

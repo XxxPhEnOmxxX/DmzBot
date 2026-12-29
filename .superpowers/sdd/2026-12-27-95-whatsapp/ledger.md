@@ -11,7 +11,9 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 | P2 | feito nesta branch: teste vermelho antes; vinte proteções retiradas uma a uma, todas pegas (uma só depois de o teste ganhar a citação de visualização única) |
 | P3 | feito nesta branch, antes do P1: testes vermelhos antes; doze proteções retiradas, todas pegas (uma só depois de o teste ganhar a virada do dia) |
 | P4 | feito nesta branch: vermelho antes; 23 proteções retiradas uma a uma, todas pegas (duas só depois de o teste melhorar: telefone apagado na recusa do código e nada gravado antes de parear) |
-| P5 em diante | a fazer |
+| P5a, receber | feito nesta branch: testes vermelhos antes; 17 proteções retiradas uma a uma, todas pegas |
+| P5b, contato por telefone por dia | feito nesta branch, com a versão 8 do `messengers.db`; 21 proteções retiradas uma a uma, todas pegas |
+| P6 em diante | a fazer |
 
 ## Decisões e riscos
 
@@ -75,3 +77,30 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 - Ruling (P4): a entrega do diário ao núcleo já está ligada, porque o fim da sessão depende dela. O P5 acrescenta a procura do identificador, a edição selada e o teto.
 - Decisão do Chefe (P4, núcleo): `banned` também apaga a sessão, com registro na auditoria (`agents.messenger-banned`, sem conteúdo). O que foi digitado fica, como o token; a conexão do Telegram nunca diz `banned`. Por isso o ramo não foi separado por canal. Se o servidor morrer antes de apagar, a partida seguinte termina. A auditoria fica em outro banco: morrer entre os dois repete a linha, nunca a perde.
 - Para o P6: `send` ainda responde `later`. Durante um 515 o estado segue `on`, então o envio precisa esperar a linha voltar.
+- A exec-84a assumiu a 95 no lugar da exec-86c, a partir do P4.
+- Achado (P5a): se a consulta do identificador oculto falha ou não responde, a biblioteca recusa a mensagem ao WhatsApp, e ela se perde. A linha passou a tratar isso como “não se sabe quem é”, com prazo de 10 s. Teste: a mensagem chega como de desconhecido e só é confirmada depois de guardada.
+- Ruling (P5a): a procura do identificador é a da própria biblioteca, que abre a mensagem já com o LID. A linha só o aproveita.
+- Ruling (P5a): o segredo de uma mensagem é gravado junto com ela. A biblioteca só o gravaria depois; uma queda no meio deixaria a edição sem abrir. Vence em 30 dias (U5d) e sai com a conversa.
+- Ruling (P5a): a edição selada é aberta na linha, antes do diário, pela função da biblioteca, que confere se quem edita é quem escreveu. A que não abre fica no log como `sealed` e não muda nada.
+- Ruling (P5a): a mensagem que não abre é anotada na sessão por 14 dias, o prazo em que a biblioteca ainda a pede ao celular. O aviso de 2 minutos sobrevive a reinício e sai uma vez. Visualização única cai na mesma regra.
+- Ruling (P5a): conteúdo recuperado só é aceito do próprio número, e leva o autor e a hora que a mensagem original trazia. Custo se errado: a recuperada que chega depois de 14 dias aparece com o que o celular disser dela.
+- Ruling (P5a): mensagem de grupo não é aberta; o grupo é dito uma vez por abertura, como `joined`, e fica pendente. O resto é da 96.
+- Ruling (P5a): a entrada do diário e o segredo levam a conversa do contrato (conta mais LID), para sumirem com ela.
+- A prova de queda passou ao caminho inteiro: conexão, diário e entrada do núcleo, até o bot. Na versão curta, 2 mortes por linha, sustentou. As 80 mortes nesse caminho ainda não rodaram.
+- Ruling (P5b, Chefe): contato do dia não vincula, como a W6 já dizia; a condição de vínculo até o fim do dia caiu. `Sender.passing` marca quem o serviço não disse quem é, e a recusa fica em `identity/messenger-people.ts`.
+- Achado (P5b): uma thread do Node não acompanha a troca de `TZ` do processo principal (medido). O dia é calculado sempre no servidor, em `onDay`; na linha, a conversa apagada deixaria sobras depois de uma troca de fuso.
+- Ruling (P5b): apagar ou editar depois da meia-noite uma mensagem de antes, por quem só tem telefone, cai na conversa do novo dia e não altera a anterior. Custo se errado: a edição tardia de um desconhecido não chega.
+- Ruling (P5b): o “pare” continua valendo pelo telefone (97), também para quem herda o número. É o lado fechado, e “volte” o desfaz.
+- Para o P6: não enviar a uma conversa só de telefone cujo dia já passou, porque o número pode ser de outra pessoa.
+- Ruling (P5b): a junção vem com a primeira mensagem que traz o identificador e `aliases`. Contato, dono, pergunta aberta, recados, contagem do que o bot iniciou e bloqueio do administrador passam ao estável, numa transação só. A conversa do dia continua, agora do contato estável; as mensagens dela não mudam de lugar, para que uma entrega repetida seja reconhecida.
+- Ruling (P5b): só se junta quem o serviço não havia identificado (`passing`). Sem isso, um alias tomaria um contato conhecido.
+- Ruling (P5b): se o telefone voltar a escrever sem identificador no mesmo dia, é de novo um desconhecido, e se junta na próxima vez. O contrário faria o telefone falar pela pessoa vinculada.
+- Ruling (P5b): a linha do bot fica com a referência com que nasceu, e a busca passa pelas antigas (`contact_refs`). Assim não há escrita em dois bancos que uma queda possa partir. Custo se errado: a linha mostra a referência antiga a quem a ler sem `contact-refs.ts`.
+- Achado (pedido do Chefe de testar o bloqueio): quem o administrador bloqueou pelo identificador estável e chegava só pelo telefone passava como contato novo, sem bloqueio. Corrigido em `blocks.ts`.
+- Ruling (bloqueio, confirmado pelo Chefe em 28/12, por delegação, com a condição de a lista dizer `barredBy: "phone"` e de o herdeiro receber o mesmo que qualquer bloqueado): para quem o serviço não identifica, o bloqueio do administrador vale também pelo telefone, como o “pare”. Quem é identificado responde só por si. Custo se errado: quem herda o número e chega sem identificador fica bloqueado até ser identificado ou desbloqueado.
+- Ruling (bloqueio): desbloquear apaga também as referências antigas e o telefone; sem isso, a próxima junção bloquearia de novo. `barred` agora tem teste próprio.
+- Ruling (P6): depois de um 463 com trava ativa, só a conversa recusada espera a data; as outras respostas seguem, e a espera acaba se a pessoa escrever. Custo se errado: uma tentativa a mais por conversa durante a trava.
+- Ruling (P6): 463 com trava inativa é falta da prova da conversa, que a biblioteca pede sozinha: nova tentativa em 1 minuto, sem estado `limited`. Trava ou cota sem data: 1 hora, e a cota é perguntada de novo a cada hora.
+- Ruling (P6): o cache de reenvio da biblioteca foi neutralizado, porque devolveria a mensagem a quem pedisse, sem passar por `mayResend`. O gerenciador continua ligado, para não mudar o reenvio do P5a.
+- Ruling (P6): conversa só de telefone de dia passado é `refused: gone`, e a cópia também não é devolvida.
+- Achado (P6): ninguém no núcleo chama `connection.show`. “Digitando” enquanto o turno roda não está ligado; o desconto do tempo já mostrado está pronto e testado na conexão.

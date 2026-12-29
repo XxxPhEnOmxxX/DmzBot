@@ -71,10 +71,11 @@ function simulateReplies(dispatch: Dispatch<Action>) {
       if (scenario === "error" || (scenario === "retry" && reads === 1)) return json(500, { error: "unavailable" });
       return json(200, { people: PEOPLE });
     }
+    if (path === "/api/bots") return json(200, { bots: [bot] });
     if (path === "/api/bots/payroll/access" && init?.method === "PUT") {
       if (scenario === "saving") return new Promise<Response>(() => {});
       if (scenario === "save-denied") return json(403, { errorKey: "serverError.identity.permission", errorParams: { permission: t("permission.bots.manage.name") } });
-      const access = JSON.parse(String(init.body)) as Bot["access"];
+      const { seen: _seen, ...access } = JSON.parse(String(init.body)) as NonNullable<Bot["access"]> & { seen: unknown };
       return apply({ access });
     }
     if (path === "/api/bots/payroll/reports-to" && init?.method === "PUT") {

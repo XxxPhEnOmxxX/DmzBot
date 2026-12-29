@@ -10,16 +10,19 @@ import type { Bot } from "@/state/store";
 import type { TeamPerson } from "@/state/team-people";
 import { pickOption, selectBehind } from "@/testing/select";
 
-const server = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, fail: false, hold: null as null | (() => void) }));
+const server = vi.hoisted(() => ({ calls: [] as Array<{ path: string; method?: string; body: unknown }>, fail: false, hold: null as null | (() => void), bot: null as null | { access?: unknown } }));
 const identity = vi.hoisted(() => ({ state: { status: "loading" } as unknown }));
 vi.mock("@/identity/use-identity", async (original) => ({ ...await original<typeof import("@/identity/use-identity")>(), useIdentity: () => { useState(null); return identity.state; }, currentIdentity: () => identity.state }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: vi.fn(async (path: string, init?: RequestInit) => {
-    server.calls.push({ path, method: init?.method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    if (path === "/api/bots?messages=0") return { bots: [server.bot] };
+    const { seen: _seen, ...access } = JSON.parse(String(init!.body));
+    server.calls.push({ path, method: init?.method, body: access });
     if (server.hold) await new Promise<void>((resolve) => { server.hold = resolve; });
     if (server.fail) throw new Error("boom");
-    return { bot: {} };
+    server.bot = { ...server.bot, access };
+    return { bot: server.bot };
   }),
 }));
 // What reading the people again answers: a list, or a failure.
@@ -40,7 +43,8 @@ const { PersonAccessSection, useShowsPersonAccess } = await import("./PersonAcce
 const ADA = { key: "p_AdaZyXwVuTsRqPoNmLkJiH", email: "ada@acme.test", name: "Ada", role: "member", you: true as const };
 const BIA = { key: "p_BiaAbCdEfGhIjKlMnOpQrS", email: "bia@acme.test", name: "Bia", role: "member" };
 const CAL = { key: "p_CalMnOpQrStUvWxYzAbCdE", email: "cal@acme.test", name: "Cal Longname-Hyphenated Quartermain", role: "member" };
-const bot = (fields: Partial<Bot> = {}) => ({ id: "payroll", name: "Payroll", createdBy: ADA.key, access: { everyone: "none", people: {} }, ...fields }) as unknown as Bot;
+/** A bot on the screen, and the same one on the server. */
+const bot = (fields: Partial<Bot> = {}) => (server.bot = { id: "payroll", name: "Payroll", createdBy: ADA.key, access: { everyone: "none", people: {} }, ...fields } as object) as unknown as Bot;
 const team = (people: TeamPerson[] = [ADA, BIA, CAL]) => ({ people, me: ADA, admin: true, needsYou: [], presence: false, perPerson: true as const });
 const grant = (permissions: string[]) => { identity.state = { status: "server", me: { person: { id: "u1", email: ADA.email, name: "Ada" }, permissions } }; };
 
@@ -113,6 +117,18 @@ it("saves a person's level by their key and says so", async () => {
   await settle();
   expect(server.calls).toEqual([{ path: "/api/bots/payroll/access", method: "PUT", body: { everyone: "none", people: { [BIA.key]: "chat" } } }]);
   expect(host.querySelector("[data-person-access-status]")?.textContent).toBe("Saved. It applies at once.");
+});
+
+it("keeps what someone else took away while this screen was open", async () => {
+  await draw(createElement(PersonAccessSection, { bot: bot({ access: { everyone: "none", people: { [CAL.key]: "edit" } } }) }));
+  bot();
+  await pickOption(levelControl("Bia")!, "chat");
+  await settle();
+  expect(server.calls.at(-1)!.body).toEqual({ everyone: "none", people: { [BIA.key]: "chat" } });
+  bot({ access: { everyone: "none", people: {} } });
+  await pickOption(levelControl("Everyone")!, "view");
+  await settle();
+  expect(server.calls.at(-1)!.body, "the level of everyone brings nobody back either").toEqual({ everyone: "view", people: {} });
 });
 
 it("shows the saving state while the server answers, and the error when it refuses", async () => {

@@ -22,7 +22,7 @@ export function useCardWho(bot: Bot): CardWho {
   return { edits: !configHidden(bot), uses: bot.yourAccess !== "view", talks: canChat(bot), manages, setsUp: manages || owns };
 }
 
-export interface CardHold extends Pick<ReturnType<typeof useBotField>, "save" | "saving" | "below"> {
+export interface CardHold extends Pick<ReturnType<typeof useBotField>, "save" | "write" | "saving" | "below"> {
   bot: Bot;
   /** The id of its node, which its drafts are kept by. */
   node: string;
@@ -51,7 +51,7 @@ const KEEP = { keepThreadModels: true } as const;
 /** The card of one bot. The settings it shares with the bot's window write through the store; in here their changes go by
  * the bot's route instead, to say on the row what came of them and to be undone. */
 export function CardHolder({ bot, node, config, children }: { bot: Bot; node: string; config: StudioConfig; children: ReactNode }) {
-  const { save, saving, below } = useBotField(bot.id, config.drafts), who = useCardWho(bot);
+  const { save, write, saving, below } = useBotField(bot.id, config.drafts), who = useCardWho(bot);
   // With one line for each person the bot's model is the line's: one it had of its own would leave the choice with no effect.
   const oneLine = useStoreSelector((state) => state.config?.features?.singleLine === true), line = oneLine && who.talks ? bot.mainThreadId : undefined;
   const lineTask = bot.tasks?.find(({ threadId }) => threadId === line), own = lineTask?.followsBotModel === false ? lineTask.modelSelection : undefined;
@@ -70,7 +70,7 @@ export function CardHolder({ bot, node, config, children }: { bot: Bot; node: st
     dispatch(action);
   }, [bot.id, bot.modelSelection, line, own, save, dispatch]);
   const inside = useMemo<StoreSource>(() => ({ ...source, dispatch: send }), [source, send]);
-  return <Hold.Provider value={{ bot, node, config, who, save, saving, below }}><StoreSourceContext.Provider value={inside}>{children}</StoreSourceContext.Provider></Hold.Provider>;
+  return <Hold.Provider value={{ bot, node, config, who, save, write, saving, below }}><StoreSourceContext.Provider value={inside}>{children}</StoreSourceContext.Provider></Hold.Provider>;
 }
 
 /** The text of a field typed and not saved, or null. */

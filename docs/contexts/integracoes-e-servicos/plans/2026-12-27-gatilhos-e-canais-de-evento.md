@@ -1,6 +1,6 @@
 # Plano — Canais C7: gatilhos e canais de evento na família “Canais” (2026-12-27-99)
 
-**Proposto em 2026-12-28 e revisto no mesmo dia, com as decisões do Chefe.** [Spec](../specs/2026-12-27-gatilhos-e-canais-de-evento.md) · [ADR 0020](../../../architecture/decisions/0020-canal-de-entrada.md) · [ADR 0021](../../../architecture/decisions/0021-mandato-das-automacoes.md) · [ADR 0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [registro](../../../changes/registro/2026-12-27-99.md).
+**Aprovado em 2026-12-28 pelo Chefe, por [delegação do usuário](../../../changes/decisions/2026-12-27-delegacao-de-specs-e-planos.md).** As entregas A e C podem começar; a B espera a 96 e a 88. [Spec](../specs/2026-12-27-gatilhos-e-canais-de-evento.md) · [ADR 0020](../../../architecture/decisions/0020-canal-de-entrada.md) · [ADR 0021](../../../architecture/decisions/0021-mandato-das-automacoes.md) · [ADR 0035](../../../architecture/decisions/0035-conversa-por-mensageiro-e-caminho-de-saida.md) · [registro](../../../changes/registro/2026-12-27-99.md).
 
 **Objetivo:** um canal de conversa acorda um bot por palavra, pessoa nova ou queda, com mandato; e o canal de evento é um nó completo da família “Canais”.
 
@@ -23,7 +23,7 @@
 - Gatilho só se configura pelo caminho `screen`.
 - Fora de `drivers/`, `testing/` e do registro de conexões, nada cita um serviço (`core.guard.test.ts`).
 - `server/index.ts` (12.674 linhas) só ganha linhas de ligação, no P5. Arquivo novo tem até 1.000 linhas. Código e comentários em inglês; textos em `en.json` e `pt-br.json`.
-- Valores: nome 60; 1 a 20 palavras de 2 a 60 letras; instrução 4.000; junção de 60 s (palavra) e 120 s (pessoa nova); 20 por trabalho; freio de 3 por pessoa e 20 por grupo a cada 10 min; 100 à espera; mesma pessoa entra uma vez a cada 10 min; marca de repetição por 30 dias; 4 falas por hora, o teto da 96.
+- Valores: nome 60; 1 a 20 palavras de 2 a 60 letras; instrução 4.000; junção de 60 s (palavra) e 120 s (pessoa nova); 20 por trabalho; freio inicial de 3 por pessoa (1 a 20) e 20 por grupo (1 a 100) a cada 10 min, ajustável por gatilho por quem administra o canal; 100 à espera; mesma pessoa entra uma vez a cada 10 min; marca de repetição por 30 dias; 4 falas por hora, o teto da 96.
 
 Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `tc` e `vaga pnpm lint`. Cada passo termina com os testes dele e os de quem importa os arquivos tocados verdes, e `tc` limpo.
 
@@ -126,7 +126,7 @@ P2 e P3 conferem de novo e pedem o número ao Chefe antes de começar.
 ### P2 — Cadastro do gatilho
 
 - **Arquivos:** novos `shared/messenger-triggers.ts`, `server/identity/messenger-triggers.ts` e teste; `server/identity/db.ts`, `shared/identity/audit-events.ts`.
-- **Banco:** `messenger_triggers (id, link_id, kind, name, words, instructions, created_by, enabled, paused_reason, revision, created_at, updated_at)` e `messenger_trigger_groups (trigger_id, group_id)`, com exclusão em cascata pela ligação e pelo grupo.
+- **Banco:** `messenger_triggers (id, link_id, kind, name, words, per_person, per_group, instructions, created_by, enabled, paused_reason, revision, created_at, updated_at)` e `messenger_trigger_groups (trigger_id, group_id)`, com exclusão em cascata pela ligação e pelo grupo.
 - **Produz:**
   - `type TriggerKind = "word" | "newcomer" | "down"`; `triggerInputSchema`, com os valores das restrições;
   - `messengerTriggers.{add, change, turn, take, remove, pause, resume, of(link), byId, forGroup(group), forChannel(channel)}`; cada escrita recebe `by` e grava a auditoria na mesma transação;
@@ -139,7 +139,7 @@ P2 e P3 conferem de novo e pedem o número ao Chefe antes de começar.
 - **Arquivos:** novo `server/messengers/trigger-events.ts` e teste; `server/messengers/db.ts`.
 - **Banco:** `trigger_events (number, trigger, place, ref, sender, at, received_at, batch, run, sealed)` com `UNIQUE (trigger, place, ref)`, `trigger_overflow (trigger, place, count, told)` `trigger_lines (line, saw, at)` e `trigger_outages (channel, why, at)`. `sender` é marca embaralhada própria de cada grupo, como em `group_members`. `place` é o id da conversa do módulo ou o do canal.
 - **Produz:** `createTriggerEvents({ store, now })` com `add(trigger, place, { ref, sender, at, content }): "kept" | "known" | "dropped"`, chamado dentro da transação de quem chama; `due(now): TriggerBatch[]`, com `TriggerBatch = { id: string; trigger: string; place: string; more: number }`; `queued(batch, run)`; `begin(batch): Content[] | null`, que lê e apaga o selado; `ended(run)`; `drop(where)`; `nextDue()`.
-- **Teste vermelho:** duas em 59 s saem juntas, e a de 61 s, noutro; 21 viram 20 e 1; com um trabalho em curso, o próximo espera; a 101ª só conta; a quarta da mesma pessoa em dez minutos e a 21ª do grupo são descartadas, contadas, e o texto plantado não está no banco; passados dez minutos, voltam a entrar; duas pessoas não gastam a conta uma da outra; reiniciar não zera a janela; mesma `ref` duas vezes entra uma; depois de `begin`, o texto plantado não está no banco nem no WAL; morto antes e depois de cada escrita, `due` devolve o mesmo lote com o mesmo id; marca de 30 dias sai e a de 29 fica.
+- **Teste vermelho:** duas em 59 s saem juntas, e a de 61 s, noutro; 21 viram 20 e 1; com um trabalho em curso, o próximo espera; a 101ª só conta; a quarta da mesma pessoa em dez minutos e a 21ª do grupo são descartadas, contadas, e o texto plantado não está no banco; passados dez minutos, voltam a entrar; duas pessoas não gastam a conta uma da outra; reiniciar não zera a janela; freio mudado vale na contagem seguinte; mesma `ref` duas vezes entra uma; depois de `begin`, o texto plantado não está no banco nem no WAL; morto antes e depois de cada escrita, `due` devolve o mesmo lote com o mesmo id; marca de 30 dias sai e a de 29 fica.
 - **Commit:** `feat(integracoes-e-servicos): o que dispara um gatilho espera selado e junto (2026-12-27-99)`.
 
 ### P4 — Tipo de automação
@@ -209,7 +209,7 @@ P2 e P3 conferem de novo e pedem o número ao Chefe antes de começar.
 
 - **Espera:** T2 e T3 da 88 na `main`.
 - **Arquivos:** novo `server/messengers/trigger-operations.ts` e teste; `server/studio/channels.ts`, `server/host/studio-host.ts`, `server/routes/messengers.ts`, `shared/messengers.ts`.
-- **Produz:** `triggerFamily(deps): OperationFamily` com `add_trigger`, `change_trigger`, `turn_trigger`, `take_trigger`, `remove_trigger`, todas `paths: ["screen"]`; item `channel-trigger` com a ligação como dono; `MessengerTriggerView = { id, kind, name, words?, groups: { id; name: string | null }[], instructions?, state, why?, responsible, day: number, dropped: number, silent?: { at: number }, revision, can }`, dentro de `MessengerLinkView.triggers`. `words` e `instructions` só a quem administra o canal. `silent`: a linha viu mais e não fala no grupo.
+- **Produz:** `triggerFamily(deps): OperationFamily` com `add_trigger`, `change_trigger`, `turn_trigger`, `take_trigger`, `remove_trigger`, todas `paths: ["screen"]`; item `channel-trigger` com a ligação como dono; `MessengerTriggerView = { id, kind, name, perPerson, perGroup, words?, groups: { id; name: string | null }[], instructions?, state, why?, responsible, day: number, dropped: number, silent?: { at: number }, revision, can }`, dentro de `MessengerLinkView.triggers`. `words` e `instructions` só a quem administra o canal. `silent`: a linha viu mais e não fala no grupo.
 - **Mandato:** `turn_trigger` e `take_trigger` levam a escolha. O servidor grava o mandato antes de ligar; se a segunda escrita falha, fica desligado.
 - **Teste vermelho:** cada operação por caminho de bot, com pessoa, sem pessoa e com “Dar acesso”, recusada; quem não vê o canal não recebe o item nem a contagem; quem vê e não administra recebe sem palavras nem instrução; prévia não grava; permissão tirada entre prévia e gravar recusa; `org_changes` não contém palavra, instrução nem nome de grupo; desfazer a criação remove, desfazer a remoção recria **desligado e sem mandato**; mudar a instrução mantém o mandato.
 - **Commit:** `feat(integracoes-e-servicos): operações dos gatilhos no Studio (2026-12-27-99)`.
@@ -264,7 +264,7 @@ P2 e P3 conferem de novo e pedem o número ao Chefe antes de começar.
 ### P17 — Gatilho na ligação
 
 - **Arquivos:** novos `src/components/studio/channels/{TriggerList,TriggerForm}.tsx` e testes `.dom`; `src/components/studio/families.ts`, `src/locales/*`, `DESIGN.md`. A pasta segue a que a 87 criar para o nó de canal.
-- **Teste vermelho:** opção que não pode aparece com o motivo; “experimente uma frase” usa `matches`; gatilho que não fala mais no grupo diz por quê; grupo em Chamado aparece esmaecido para palavra e pessoa nova; salvar cria desligado, e ligar abre a escolha de mandato; erro do servidor fica no campo certo; estado em palavra; teclado e 390 px; sem administrar, só leitura.
+- **Teste vermelho:** opção que não pode aparece com o motivo; “experimente uma frase” usa `matches`; freio com 3 e 20 já preenchidos, e valor fora da faixa recusado no campo; gatilho que não fala mais no grupo diz por quê; grupo em Chamado aparece esmaecido para palavra e pessoa nova; salvar cria desligado, e ligar abre a escolha de mandato; erro do servidor fica no campo certo; estado em palavra; teclado e 390 px; sem administrar, só leitura.
 - **Commit:** `feat(integracoes-e-servicos): gatilhos na ligação do canal (2026-12-27-99)`.
 
 ### P18 — Canal de evento e gesto
