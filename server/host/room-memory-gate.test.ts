@@ -9,7 +9,7 @@ const ANA = "p_aaaaaaaaaaaaaaaaaaaaaa", BIA = "p_bbbbbbbbbbbbbbbbbbbbbb", DIEGO 
 const held: Record<string, readonly Permission[]> = { [ANA]: [], [BIA]: PERMISSIONS, [DIEGO]: [] };
 const readers = new Set([ANA, BIA, GONE]);
 
-const gate = createInternalTurnGate({
+const gate = createInternalTurnGate({ limits: () => ({ off: [], scope: undefined }),
   people: { permissionsOf: (key) => (held[key] ? new Set(held[key]) : null) },
   bot: (id) => (id === "diegos" ? { reportsTo: DIEGO } : id === "gones" ? { reportsTo: GONE } : id === "nobodys" ? {} : undefined),
   body: { triggerKind: () => "webhook", settingNeeds: () => [], mcpServers: () => undefined, conversationOwner: () => null, ownBot: () => null, teamSkill: () => false, ownRoom: ({ threadId }) => (threadId === "office" ? "g-office" : null) },

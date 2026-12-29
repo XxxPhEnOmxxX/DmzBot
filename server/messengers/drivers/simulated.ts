@@ -1,9 +1,9 @@
 // A messaging service that lives in this process, with no network: for the tests, and for trying a channel out. It can
 // have the limits of any other, fail on purpose and fall.
-import { randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 
 import { unfit } from "../abilities.ts";
-import type { ConnectionState, DriverContext, Incoming, MessengerAbilities, MessengerConnection, MessengerDriver, Outgoing, PairingStep, RefusedBecause, Sent } from "../driver.ts";
+import type { CallRequest, ConnectionState, DriverContext, Incoming, MessageTemplate, MessengerAbilities, MessengerConnection, MessengerDriver, Outgoing, PairingStep, RefusedBecause, RefusedSend, Sent } from "../driver.ts";
 
 const MB = 1024 * 1024;
 const SIZES = { image: 20 * MB, document: 100 * MB, audio: 20 * MB, voice: 20 * MB };
@@ -25,6 +25,23 @@ export type SimulatedNews = Loose<Incoming>;
 type Answer = Exclude<Sent, { is: "sent" }>;
 type Arrived = Outgoing & { sentId: string };
 
+const SIGNATURE = "x-simulated-signature", SIGNED = /^[0-9a-f]{64}$/;
+const signatureOf = (key: string | Buffer, body: Buffer) => createHmac("sha256", key).update(body).digest("hex");
+const same = (one: string, other: string) => timingSafeEqual(createHash("sha256").update(one).digest(), createHash("sha256").update(other).digest());
+/** The call the service makes to bring that news. */
+export function signedCall(key: string | Buffer, news: readonly Incoming[]): CallRequest {
+  const body = Buffer.from(JSON.stringify(news)), signature = signatureOf(key, body);
+  return { method: "POST", header: (name) => (name.toLowerCase() === SIGNATURE ? signature : undefined), query: new URLSearchParams(), body };
+}
+const calls: NonNullable<MessengerDriver["calls"]> = {
+  mayRead: ({ header }) => SIGNED.test(header(SIGNATURE) ?? ""),
+  proves({ method, header, query, body }, { secret, token }) {
+    if (method === "GET") return same(query.get("token") ?? "", token) ? { is: "echo", text: query.get("text") ?? "" } : null;
+    return same(header(SIGNATURE) ?? "", signatureOf(secret("key"), body)) ? { is: "proven" } : null;
+  },
+};
+const written = ({ text }: MessageTemplate, values: Readonly<Record<string, string>>) => text.replace(/\{\{(\w+)\}\}/g, (_whole, field: string) => values[field] ?? "");
+
 const gate = () => {
   let open!: () => void;
   const promise = new Promise<void>((resolve) => { open = resolve; });
@@ -38,9 +55,10 @@ function createService(can: MessengerAbilities, lists: boolean) {
   const birth = randomUUID(), files = new Map<string, { bytes: Uint8Array; given: number }>(), heard = new Map<string, number>();
   const sent: Arrived[] = [], shown: { conversation: string; what: "read" | "typing" }[] = [], answers: { answer: Answer; left: boolean }[] = [];
   const people = new Map<string, { id: string; conversation: string }>(), copies = new Set<(id: string) => boolean>();
+  const losses = new Set<(id: string, why: RefusedSend) => void>(), templates = new Map<string, MessageTemplate>(), templateKey = (one: { name: string; language: string }) => `${one.language}/${one.name}`;
   const connections = new Set<(state: ConnectionState) => void>(), waiting = new Set<() => void>();
   let news: { number: number; message: Incoming }[] = [], last = 0;
-  let account: string | null = null;
+  let account: string | null = null, calledAt: string | null = null;
   let limited: { until: number | null } | null = null;
   let refusal: RefusedBecause | null = null, step: NonNullable<PairingStep> | null = null, held: ReturnType<typeof gate> | null = null;
 
@@ -63,12 +81,16 @@ function createService(can: MessengerAbilities, lists: boolean) {
     else if (news.is === "left") groups.delete(id);
     else if (news.is === "moved" && groups.delete(id)) group(news.to);
   };
-  const write = (what: SimulatedNews): string => {
+  const made = (what: SimulatedNews): Incoming => {
     const base = { id: randomUUID(), at: Date.now(), ...what };
     const message = (base.is === "message" ? { forwarded: false, mentioned: false, ownNumber: false, ...base } : base) as Incoming;
-    news.push({ number: ++last, message });
     heard.set(message.conversation.id, Math.max(message.at, heard.get(message.conversation.id) ?? 0));
     follow(message);
+    return message;
+  };
+  const write = (what: SimulatedNews): string => {
+    const message = made(what);
+    news.push({ number: ++last, message });
     wake();
     return message.id;
   };
@@ -78,6 +100,14 @@ function createService(can: MessengerAbilities, lists: boolean) {
     outside: {
       /** Says the id of the news. */
       write,
+      /** The same, for `signedCall` to bring in place of the connection asking for it. */
+      news: made,
+      approve(template: MessageTemplate): void { templates.set(templateKey(template), template); },
+      /** `text` had been taken, and is not delivered after all. */
+      failLater(text: string, why: RefusedSend): void { const one = sent.find((message) => message.text === text); if (one) for (const lose of losses) lose(one.id, why); },
+      calledAt: () => calledAt,
+      /** Someone points the account at that address by hand. */
+      callAt(url: string | null): void { calledAt = url; },
       /** A file to bring by reference in a message's `media`. */
       offer(bytes: Uint8Array): string {
         const ref = randomUUID();
@@ -115,6 +145,10 @@ function createService(can: MessengerAbilities, lists: boolean) {
     change,
     on,
     copies,
+    losses,
+    calledAt: () => calledAt,
+    callAt(url: string): void { calledAt = url; },
+    templates: () => [...templates.values()],
     person: (phone: string) => people.get(phone) ?? null,
     lists,
     groups: () => [...groups.values()],
@@ -136,13 +170,15 @@ function createService(can: MessengerAbilities, lists: boolean) {
     async take(message: Outgoing, signal: AbortSignal): Promise<Sent> {
       const wrong = unfit(message, can);
       if (wrong) return { is: "refused", why: wrong };
+      const { template } = message, approved = template && templates.get(templateKey(template));
+      if (template && (approved?.usable !== true || approved.fields.some((field) => !template.values[field]))) return { is: "refused", why: "template" };
       const lastHeard = heard.get(message.conversation);
       const open = lastHeard === undefined ? can.starts === "free" : can.replyWindowMs === null || Date.now() - lastHeard <= can.replyWindowMs;
-      if (!open) return { is: "refused", why: "window" };
+      if (!open && !approved) return { is: "refused", why: "window" };
       const before = can.sameIdOnRetry && sent.find(({ id }) => id === message.id);
       if (before) return { is: "sent", id: before.sentId };
       const planned = answers.shift(), sentId = randomUUID();
-      if (!planned || (planned.answer.is === "unknown" && planned.left)) keep(sent, { ...message, sentId });
+      if (!planned || (planned.answer.is === "unknown" && planned.left)) keep(sent, { ...message, ...(approved ? { text: written(approved, template!.values) } : {}), sentId });
       if (planned) return planned.answer;
       const until = held?.promise;
       if (until) {
@@ -178,6 +214,11 @@ async function connect(service: Service, context: DriverContext, can: MessengerA
     } finally { context.pairing(null); }
     refused();
   }
+  if (context.call) {
+    const at = service.calledAt();
+    if (at !== null && context.call.ours(at) !== "this") { context.state({ is: "refused", why: "in-use" }); throw new Error("Another system has the calls of this account."); }
+    service.callAt(context.call.url);
+  }
   const account = service.account();
   if (account !== null) context.account(account);
 
@@ -196,12 +237,14 @@ async function connect(service: Service, context: DriverContext, can: MessengerA
     }
   };
 
-  const sending = new Set<Promise<Sent>>();
+  const sending = new Set<Promise<Sent>>(), storing = new Set<Promise<void>>();
+  const lost = (id: string, why: RefusedSend) => context.notDelivered?.(id, why);
   const told = (state: ConnectionState) => { if (state.is !== "on") finish(); context.state(state); };
   const resends = (id: string) => context.mayResend(id);
-  const finish = () => { service.connections.delete(told); service.copies.delete(resends); signal.removeEventListener("abort", finish); stop.abort(); };
+  const finish = () => { service.connections.delete(told); service.copies.delete(resends); service.losses.delete(lost); signal.removeEventListener("abort", finish); stop.abort(); };
   service.connections.add(told);
   service.copies.add(resends);
+  service.losses.add(lost);
   signal.addEventListener("abort", finish);
   context.state(service.on());
   const bringing = bring();
@@ -214,6 +257,15 @@ async function connect(service: Service, context: DriverContext, can: MessengerA
       try { return await one; } finally { sending.delete(one); }
     },
     async find(phone) { stop.signal.throwIfAborted(); return service.person(phone); },
+    ...(can.needsPublicAddress ? {
+      async called(body: Buffer) {
+        stop.signal.throwIfAborted();
+        const one = (async () => { for (const message of JSON.parse(body.toString("utf8")) as Incoming[]) await context.receive(message); })();
+        storing.add(one);
+        try { await one; } finally { storing.delete(one); }
+      },
+    } : {}),
+    ...(can.starts === "template" ? { async templates() { stop.signal.throwIfAborted(); return service.templates(); } } : {}),
     async show(conversation, what) { if (!stop.signal.aborted) service.show(conversation, what); },
     async media(ref, to) {
       const file = service.file(ref);
@@ -229,7 +281,7 @@ async function connect(service: Service, context: DriverContext, can: MessengerA
     ...(can.groups === "none" || !service.lists ? {} : { async groups() { stop.signal.throwIfAborted(); return service.groups(); } }),
     async close() {
       finish();
-      await Promise.allSettled([bringing, ...sending]);
+      await Promise.allSettled([bringing, ...sending, ...storing]);
     },
   };
 }
@@ -248,7 +300,8 @@ export function createSimulated({ can = EVERYTHING, space = "simulated", address
     return own;
   };
   return {
-    kind: "simulated", can, setup: [], identitySpace: () => space,
+    kind: "simulated", can, identitySpace: () => space,
+    ...(can.needsPublicAddress ? { calls, setup: [{ name: "key", secret: true, optional: true }] } : { setup: [] }),
     link(channel, text) {
       const at = address === undefined ? `https://simulated.invalid/${encodeURIComponent(channel.id)}` : channel.address;
       return at === undefined ? null : `${at}?${new URLSearchParams({ [can.opensBy === "start-link" ? "start" : "text"]: text })}`;

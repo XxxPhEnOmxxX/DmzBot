@@ -168,7 +168,7 @@ export function convert(message: { text?: string; files?: readonly OutFile[]; ch
   }
 
   const mark = style === "markdown" ? "**" : style === "messenger" ? "*" : "", signature = to.signature ? `${mark}${to.signature}${mark}` : "";
-  const buttons = message.choices?.length && message.choices.length <= can.choices ? [...message.choices] : undefined;
+  const longest = can.choiceChars ?? Infinity, buttons = message.choices?.length && message.choices.length <= can.choices && message.choices.every((choice) => choice.length <= longest) ? [...message.choices] : undefined;
   if (message.choices?.length && !buttons) after.unshift(message.choices.map((choice, n) => `${n + 1}. ${choice}`).join("\n"));
   const under = (text: string) => [text.trim() ? text : "", ...after].filter(Boolean).join("\n\n");
   const signed = (text: string) => [signature, text].filter(Boolean).join("\n");
