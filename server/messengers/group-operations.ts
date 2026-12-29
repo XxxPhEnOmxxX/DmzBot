@@ -60,6 +60,8 @@ export interface MessengerGroupFamilyDeps {
   names: { bot(id: string): string | null; group(id: string): string | null };
   language?(person: string): string | undefined;
   changed(): void;
+  /** A group was let in, or is no longer: the connections go by it at once. */
+  regrouped?(): void;
 }
 
 /** Thrown to take back a run that only looks. */
@@ -68,7 +70,7 @@ type Done = Pick<FamilyOutcome, "lines" | "confirm"> & { shown?: string[]; kept:
 /** By bot. */
 type Views = ReadonlyMap<string, readonly ConnectionView[]>;
 
-export function messengerGroupFamily({ groups, connectionView, leave, forget, present, list, keep, transaction, personId, names, language, changed }: MessengerGroupFamilyDeps): OperationFamily {
+export function messengerGroupFamily({ groups, connectionView, leave, forget, present, list, keep, transaction, personId, names, language, changed, regrouped }: MessengerGroupFamilyDeps): OperationFamily {
   /** What the connections were seen to do when each operation was looked at: the run that follows goes by the same. */
   const looked = new WeakMap<object, Views>();
   /** The same for the group the service listed. */
@@ -195,7 +197,8 @@ export function messengerGroupFamily({ groups, connectionView, leave, forget, pr
       if (asked.op === "forget_messenger_group") {
         const outcome = outcomeOf(perform(viewer, by, asked, views));
         expect(outcome);
-        if (outcome.kept.length) await forget(asked.group, by);
+        // What the connection holds of it goes too, also when the deletion stopped with the bot already out.
+        if (outcome.kept.length) await forget(asked.group, by).finally(() => regrouped?.());
         record(outcome);
         changed();
         return;
@@ -205,6 +208,8 @@ export function messengerGroupFamily({ groups, connectionView, leave, forget, pr
         expect(outcome);
         record(outcome);
       });
+      // Before the bot presents itself, or is taken out.
+      regrouped?.();
       if (asked.op === "add_messenger_group") {
         groups.added(by, asked.channel, keep(asked.channel, picked.get(asked)!));
         changed();

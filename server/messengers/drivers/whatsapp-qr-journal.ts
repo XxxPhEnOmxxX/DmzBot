@@ -12,6 +12,8 @@ export interface JournalOptions {
   deliver(value: Buffer): Promise<void>;
   /** The core failed to keep an entry `TRIES` times. It stays here. */
   stuck(): void;
+  /** Whether an entry of this conversation may be written before the core has it. Absent: every one may. */
+  keeps?(conversation: string): boolean;
   now?: () => number;
   /** Resolves early once `signal` is aborted. */
   wait?: (ms: number, signal: AbortSignal) => Promise<void>;
@@ -24,18 +26,18 @@ const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((done) => {
   signal.addEventListener("abort", end);
 });
 
-export function createJournal({ session, deliver, stuck, now = Date.now, wait = sleep }: JournalOptions) {
+export function createJournal({ session, deliver, stuck, keeps, now = Date.now, wait = sleep }: JournalOptions) {
   const turns = new Map<string, Promise<void>>(), stop = new AbortController();
   // The names are the order of arrival, so one is never before another that is already there, whatever the clock says.
   const left = session.names(KIND).sort();
   let last = Number(left.at(-1)?.slice(KIND.length + 1) ?? 0);
 
-  async function hand(name: string, value: Buffer): Promise<void> {
+  async function hand(name: string | null, value: Buffer): Promise<void> {
     for (let tries = 1; !stop.signal.aborted; tries += 1) {
       try {
         await deliver(value);
         // Closed too late to write, it is left for the next opening: the core knows it by its id.
-        session.commit({ remove: [name] });
+        if (name !== null) session.commit({ remove: [name] });
         return;
       } catch {
         if (tries === TRIES) { stop.abort(); stuck(); return; }
@@ -44,14 +46,16 @@ export function createJournal({ session, deliver, stuck, now = Date.now, wait = 
     }
   }
   /** One of a conversation at a time, in order; the conversations do not wait for each other. */
-  function take(conversation: string, name: string, value: Buffer): void {
+  function take(conversation: string, name: string | null, value: Buffer): void {
     const mine = (turns.get(conversation) ?? Promise.resolve()).then(() => hand(name, value)).finally(() => { if (turns.get(conversation) === mine) turns.delete(conversation); });
     turns.set(conversation, mine);
   }
 
   return {
-    /** What to write, in the same `commit` as the key it spends, and what to call once that is on disk. */
-    entry({ conversation, value }: JournalEntry): { write: SessionEntry; kept(): void } {
+    /** What to write, in the same `commit` as the key it spends, and what to call once that is on disk. Security: of what
+     * may not be kept nothing is written, and it is lost if the server falls before the core has it. */
+    entry({ conversation, value }: JournalEntry): { write: SessionEntry | undefined; kept(): void } {
+      if (keeps && !keeps(conversation)) return { write: undefined, kept: () => take(conversation, null, value) };
       last = Math.max(last + 1, now() * 1000);
       const name = `${KIND}/${String(last).padStart(17, "0")}`, packed = pack(conversation, value);
       return { write: { name, value: packed, conversation }, kept: () => take(conversation, name, value) };

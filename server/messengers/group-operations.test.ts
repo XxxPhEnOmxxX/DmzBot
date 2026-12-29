@@ -39,12 +39,12 @@ function fixture({ language, whole = false }: { language?: string; whole?: boole
   groups.judgeWith({ channelOf: (id) => (id === "g" ? channel : null), wholeReads: () => whole, confines: () => true, connects: (bot, connection) => (connections[bot] ?? []).some((one) => one.connection === connection), lapsed: () => undefined });
   const listed = vi.fn(async (bot: string) => connections[bot] ?? []);
   const present = vi.fn();
-  const forget = vi.fn(async (_group: string, _by: string): Promise<void> => {});
+  const forget = vi.fn(async (_group: string, _by: string): Promise<void> => {}), regrouped = vi.fn();
   const list = vi.fn(async (_channel: string) => [{ found: "f1", id: "-200", name: "Obra\nnova" }]), keep = vi.fn((_channel: string, _group: { id: string }) => "new");
   const hidden = new Set<string>(), leave = vi.fn(async (_group: string): Promise<boolean> => true), changed = vi.fn(), title = { of: TITLE as string | null };
   const service = createStudioOperations({
     families: [messengerGroupFamily({
-      groups, leave, present, forget, changed, list, keep, transaction: (work) => withTransaction(db, work), personId: (key) => ids.get(key)!, language: () => language,
+      groups, leave, present, forget, regrouped, changed, list, keep, transaction: (work) => withTransaction(db, work), personId: (key) => ids.get(key)!, language: () => language,
       connectionView: createConnectionView(listed), names: { bot: (id) => names[id] ?? null, group: () => title.of },
     })],
     asNow: (who) => who, nodeName: () => null, changes, version: () => 1, personId: (key) => ids.get(key)!,
@@ -54,7 +54,7 @@ function fixture({ language, whole = false }: { language?: string; whole?: boole
   });
   const boss = caller(admin), yes = async (operation: object, who = boss) => service.apply(who, [operation], (await service.preview(who, [operation])).mark);
   const stored = () => ["messenger_groups", "messenger_group_bots", "messenger_group_tools", "org_changes", "audit"].map((table) => JSON.stringify(db.prepare(`SELECT * FROM ${table}`).all()));
-  return { list, keep, present, db, admin, boss, responsible: caller(gina), nobody: caller(bo), messengers, groups, channel, service, yes, stored, hidden, leave, forget, changed, connections, listed, title };
+  return { list, keep, present, db, admin, boss, responsible: caller(gina), nobody: caller(bo), messengers, groups, channel, service, yes, stored, hidden, leave, forget, regrouped, changed, connections, listed, title };
 }
 const refused = async (work: Promise<unknown>) => {
   try { await work; } catch (error) { if (error instanceof StudioRefusal) return { status: error.status, code: error.code }; throw error; }
@@ -310,6 +310,18 @@ describe("deleting a group", () => {
     await yes(FORGET);
     expect(changes()).toBe(1);
     expect(await service.preview(boss, [FORGET])).toMatchObject({ confirm: true });
+  });
+
+  it("has the connection drop what it holds of the group, also when the deletion stopped halfway", async () => {
+    const { service, boss, yes, forget, regrouped } = fixture();
+    await service.preview(boss, [FORGET]);
+    expect(regrouped).not.toHaveBeenCalled();
+    forget.mockRejectedValueOnce(new MessengerError("leave"));
+    await refused(yes(FORGET));
+    expect(regrouped).toHaveBeenCalledTimes(1);
+    await yes(FORGET);
+    expect(regrouped).toHaveBeenCalledTimes(2);
+    expect(regrouped.mock.invocationCallOrder[1]).toBeGreaterThan(forget.mock.invocationCallOrder[1]!);
   });
 
   it("is refused over what the person did not see", async () => {
