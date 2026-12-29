@@ -31,6 +31,7 @@
   "scripts/testing/sidebar-attention-ui.e2e.test.ts": 19,
   "scripts/testing/studio-config-ui.e2e.test.ts": 60,
   "scripts/testing/studio-ui.e2e.test.ts": 60,
+  "scripts/testing/studio-people-ui.e2e.test.ts": 140,
   "scripts/testing/team-canvas-ui.e2e.test.ts": 31,
   "scripts/testing/team-computers-ui.e2e.test.ts": 27,
   "scripts/testing/team-lifecycle-ui.e2e.test.ts": 49,

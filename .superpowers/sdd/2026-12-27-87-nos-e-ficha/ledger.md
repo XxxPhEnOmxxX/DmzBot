@@ -494,3 +494,11 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - **Como:** `open/give.ts` leva do mapa ao nó o lugar do item (`movingOf`) e o menu; soltar sobre o nó aberto não concede nada.
 - **Reservas na ficha:** o editor é o do painel simples (`BackupAis`); o texto do editor antigo (“Work that may have run is not replayed… charges may apply”) não aparece na ficha. Para a T16, antes de apagar o `FallbackChain`: confirmar que o texto pode sair.
 - **Para a T16:** `preloadOverNetwork` e a exportação `BotSettingsDialog` de `lazy-screens` ficaram sem uso no produto.
+
+## T19 — nó de canal e ligação (exec-86b, 2026-12-29)
+
+- Componentes novos em `src/components/studio/channels/`; `ChannelOperation` em `src/lib/studio/change-api.ts`; 34 testes em `channels.dom.test.ts`.
+- **Provado retirando:** 19 proteções (permissões todas enviadas, aviso da regra de início, sem chave no que o tipo não cumpre e para quem só vê, mandato obrigatório, canal próprio sem desconhecidos, horas fora do limite, quem assume, ações só a quem pode, leitura que não tem o canal, família e regra só do que a leitura traz).
+- **Vermelho antes:** não foi lido; o teste foi escrito antes e rodou só depois do código.
+- **Não cumprido:** a spec pede “quem conectou” no nó, e a leitura não diz.
+- **Espera:** T13 para abrir os nós; a conferência no Chrome vem com ela.
