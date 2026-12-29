@@ -2,7 +2,8 @@
 // library's own way of sending does not wait for.
 import { generateWAMessageContent, proto, type WAMessageKey, type WASocket } from "baileys";
 
-import type { LineOrder, LineSays } from "./whatsapp-qr-link.ts";
+import type { LineFile, LineOrder, LineSays } from "./whatsapp-qr-link.ts";
+import type { Files } from "./whatsapp-qr-media.ts";
 import type { Ask } from "./whatsapp-qr-store.ts";
 
 const ACK_MS = 20_000;
@@ -20,13 +21,14 @@ export interface OutDeps {
   socket: WASocket;
   say(what: LineSays): void;
   ask: Ask;
+  files: Pick<Files, "put">;
   ackMs?: number | undefined;
 }
 
 const seconds = (value: unknown): number | null => { const at = Number(value) * 1000; return Number.isSafeInteger(at) && at > 0 ? at : null; };
 const capOf = (cap: Cap): NonNullable<Limits["cap"]> => ({ level: LEVELS[cap.capping_status ?? "NONE"] ?? 0, until: seconds(cap.cycle_end_timestamp) });
 
-export function createOut({ socket, say, ask, ackMs = ACK_MS }: OutDeps) {
+export function createOut({ socket, say, ask, files, ackMs = ACK_MS }: OutDeps) {
   const answers = new Map<string, (error: string | null) => void>(), relaying = new Set<string>(), doubted = new Set<string>(), taken = new Set<string>();
   // Security: the library would give what it sent lately to whoever asks, and the core has to be asked first (`copyOf`).
   if (socket.messageRetryManager) socket.messageRetryManager.getRecentMessage = () => undefined;
@@ -64,13 +66,15 @@ export function createOut({ socket, say, ask, ackMs = ACK_MS }: OutDeps) {
     say({ say: "limits", cap: { level: 2, until } });
   }
 
-  async function sendAs(id: string, to: string, text: string): Promise<How> {
+  async function sendAs(id: string, to: string, text: string, file: LineFile | undefined): Promise<How> {
     // Its answer came late, and it is there.
     if (taken.delete(id)) return "sent";
     if (relaying.has(id)) return "unknown";
     try { if (!(await inTime(socket.getUSyncDevices([to], true, false))).length) return "gone"; } catch { return "failed"; }
     // Null: no preview, for which the library would fetch the address.
-    const message = await generateWAMessageContent({ text, linkPreview: null }, { upload: async () => { throw new Error("There is no file in it."); } });
+    const words = () => generateWAMessageContent({ text, linkPreview: null }, { upload: async () => { throw new Error("There is no file in it."); } });
+    let message: proto.IMessage;
+    try { message = file ? await files.put(id, file, text) : await words(); } catch { return "failed"; }
     await ask({ ask: "keep", sent: id, value: proto.Message.encode(message).finish() });
     const answered = new Promise<string | null>((done) => { answers.set(id, done); });
     relaying.add(id);
@@ -90,8 +94,8 @@ export function createOut({ socket, say, ask, ackMs = ACK_MS }: OutDeps) {
   }
 
   return {
-    async do(order: Exclude<LineOrder, { do: "close" | "code" }>): Promise<void> {
-      if (order.do === "send") return say({ say: "sent", id: order.id, how: await sendAs(order.id, order.to, order.text).catch((): How => "unknown") });
+    async do(order: Extract<LineOrder, { do: "send" | "typing" | "read" | "limits" }>): Promise<void> {
+      if (order.do === "send") return say({ say: "sent", id: order.id, how: await sendAs(order.id, order.to, order.text, order.file).catch((): How => "unknown") });
       // A signal that was not shown, or a limit not told, is tried again when there is a reason to.
       try {
         if (order.do === "typing") await socket.sendPresenceUpdate("composing", order.to);
