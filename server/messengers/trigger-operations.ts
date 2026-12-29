@@ -67,6 +67,8 @@ export interface TriggerFamilyDeps {
   /** The id of who has this key. */
   personId(person: string): string;
   botName(id: string): string | null;
+  /** Whether the engine of this bot reaches anything without asking the server (messenger-trigger-speech.ts). */
+  ownTools(bot: string): boolean;
   language?(person: string): string | undefined;
   changed(): void;
 }
@@ -89,7 +91,7 @@ interface Done {
 
 const NONE: Mandate = { classes: [], native: "refused", outside: "refuse" };
 
-export function triggerFamily({ triggers, messengers, followed, mandates, transaction, personId, botName, language, changed }: TriggerFamilyDeps): OperationFamily {
+export function triggerFamily({ triggers, messengers, followed, mandates, transaction, personId, botName, ownTools, language, changed }: TriggerFamilyDeps): OperationFamily {
   const texts = new Map<string, { at: number; value: TriggerInput | TriggerPatch }>();
   function wait(key: string, value: TriggerInput | TriggerPatch): void {
     const now = Date.now();
@@ -111,6 +113,14 @@ export function triggerFamily({ triggers, messengers, followed, mandates, transa
       const now = (given === undefined ? mandates.get(one.id) : given) ?? NONE;
       return `${say("server.messengers.trigger.alone", { what: mandateWords(now, say) })} ${say(now.outside === "wait" ? "server.messengers.trigger.waits" : "server.messengers.mandate.refused")}`;
     };
+    /** Said before the first firing: such work marks its line, and a marked line never speaks in the group. */
+    const mute = (one: MessengerTrigger, given: Mandate | null | undefined): string[] => {
+      if (one.kind === "down") return [];
+      if ((given === undefined ? mandates.get(one.id) : given)?.native === "free") return [say("server.messengers.trigger.muteCommands")];
+      let own = true;
+      try { own = ownTools(one.bot); } catch {}
+      return own ? [say("server.messengers.trigger.muteEngine")] : [];
+    };
     /** Asked once the trigger is of who gives it. */
     function mayGive(trigger: string, given: Mandate | null | undefined): void {
       if (!given) return;
@@ -124,7 +134,7 @@ export function triggerFamily({ triggers, messengers, followed, mandates, transa
     function made(link: string, input: TriggerInput): Done {
       const after = triggers.add(by, link, input);
       return {
-        lines: [say("server.messengers.trigger.added", where(after))], confirm: false, before: null, after,
+        lines: [say("server.messengers.trigger.added", where(after))], shown: mute(after, null), confirm: false, before: null, after,
         kept: [{ op: "add_trigger", trigger: after.id, link, kind: after.kind }], undo: [{ op: "remove_trigger", trigger: after.id, revision: after.revision }],
       };
     }
@@ -161,7 +171,7 @@ export function triggerFamily({ triggers, messengers, followed, mandates, transa
         if (!turned && given === undefined) return { lines: [], confirm: false, kept: [], undo: [], before, after };
         return {
           lines: [...(turned ? [say(asked.on ? "server.messengers.trigger.on" : "server.messengers.trigger.off", where(after))] : [say("server.messengers.trigger.mandate", where(after))]), ...(after.responsible !== before?.responsible ? [say("server.messengers.trigger.yours", where(after))] : [])],
-          shown: asked.on ? [alone(after, given)] : [], confirm: asked.on, before, after, mandate: given,
+          shown: asked.on ? [alone(after, given), ...mute(after, given)] : [], confirm: asked.on, before, after, mandate: given,
           kept: [{ op: "turn_trigger", trigger: asked.trigger, on: asked.on }], undo: turned ? [{ op: "turn_trigger", trigger: asked.trigger, revision: after.revision, on: !asked.on }] : [],
         };
       }
@@ -170,7 +180,7 @@ export function triggerFamily({ triggers, messengers, followed, mandates, transa
         if (after.revision === before?.revision) return { lines: [], confirm: false, kept: [], undo: [], before, after };
         mayGive(asked.trigger, asked.mandate);
         return {
-          lines: [say("server.messengers.trigger.yours", where(after))], shown: [alone(after, asked.mandate ?? null)], confirm: true, before, after, mandate: asked.mandate,
+          lines: [say("server.messengers.trigger.yours", where(after))], shown: [alone(after, asked.mandate ?? null), ...mute(after, asked.mandate ?? null)], confirm: true, before, after, mandate: asked.mandate,
           kept: [{ op: "take_trigger", trigger: asked.trigger }], undo: [],
         };
       }
