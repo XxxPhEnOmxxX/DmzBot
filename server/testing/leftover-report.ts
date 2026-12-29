@@ -1,10 +1,11 @@
 import { lstatSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 
 const MAX_LINES = 200;
 
 /** Says what is still in a folder a test expected gone, and who may be writing there; "" when the folder is gone.
- * Names, sizes, times and command lines only: never a file's content or a process's environment. */
+ * Names, sizes and times only, never a file's content or a process's environment; a command line may carry a
+ * token, so of it only the executable's name and the paths under the folder are shown. */
 export async function leftoverReport(dir: string, againAfterMs = 500): Promise<string> {
   if (!entry(dir)) return "";
   const first = snapshot(dir);
@@ -36,11 +37,18 @@ function processes(dir: string): string[] {
   try { pids = readdirSync("/proc").filter((name) => /^\d+$/.test(name)); } catch { return ["  (no /proc)"]; }
   const found = pids.flatMap((pid) => {
     try {
-      const command = readFileSync(`/proc/${pid}/cmdline`, "utf8").replaceAll("\0", " ").trim();
+      const args = readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").filter(Boolean);
       let cwd = "";
       try { cwd = readlinkSync(`/proc/${pid}/cwd`); } catch {}
-      return command.includes(dir) || cwd.startsWith(dir) ? [`  ${pid} ${command.slice(0, 300)}`] : [];
+      const paths = args.flatMap((arg) => pathsUnder(dir, arg));
+      if (!paths.length && !cwd.startsWith(dir)) return [];
+      return [`  ${pid} ${basename((args[0] ?? "?").split(" ")[0])} ${paths.join(" ")}`.trimEnd()];
     } catch { return []; }
   });
   return found.length ? found : ["  (none)"];
+}
+
+/** The path itself, not the argument around it, which may be a whole script or config. */
+function pathsUnder(dir: string, arg: string): string[] {
+  return arg.split(dir).slice(1).map((rest) => dir + /^[^\s"',;:=]*/.exec(rest)![0]);
 }
