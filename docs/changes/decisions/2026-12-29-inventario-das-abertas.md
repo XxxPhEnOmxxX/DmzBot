@@ -113,6 +113,18 @@ Nenhuma trava o começo. Sem resposta, vale o padrão.
 
 ## O que fechar antes
 
+**Fechado em 2026-12-29 pelo Chefe,** revisável pelo usuário. O texto de cada item é o do levantamento; a resposta vem primeiro.
+
+- **1, ordem da 89:** T7, T8, resto da T4, T9 a T13, T14. A exec-82d emenda o plano na branch dela.
+- **2, alvo da 85:** fica em 300 ms, com a F14 nova no plano para chegar lá.
+- **3, registro do Telegram:** P9b, no plano da 94.
+- **4, a chave:** só o usuário liga, no passo final do plano da 81. O goal não liga.
+- **5, trabalho sem id:** a C8 é a [2026-12-29-11](../registro/2026-12-29-11.md), fora do goal; o aquecimento do cache é a [2026-12-29-12](../registro/2026-12-29-12.md), da exec-82d; Kinema e base documental têm uma linha no roadmap.
+- **65:** o Actions constrói a imagem com o módulo, mas falta um passo que leia o log ([o que falta](../registro/2026-12-27-65.md#prova-no-actions)).
+- **Impacto visual** da 91, da 98 e da 99: proposto nos planos.
+
+O levantamento:
+
 1. **89, ordem (Chefe).** O plano diz T7 depois da T4, e o ensaio que falta à T4 precisa que `POST /api/bots` aceite conexões, que é da T8. A exec-82d recomenda T7, T8 e então o resto da T4: as duas partes da T4 já na `main` bastariam para a T7. Pede emenda ao plano.
 2. **85, alvo (Chefe).** Manter 300 ms e cortar mais, ou mudar o alvo. Mudar critério da spec é emenda.
 3. **94, registro de canais (Chefe).** Dar passo próprio à linha que mostra o Telegram a toda instalação, depois da prova.
@@ -149,7 +161,7 @@ Nenhuma trava o começo. Sem resposta, vale o padrão.
 
 ## O que o goal precisa dizer
 
-1. **Escopo.** As 15 features em aberto de 81 a 99, a 65 e as correções de 29/12. Fora: a 71 e a C8. Dizer se a 2026-12-29-10 entra: ela ainda pede grilling e não está no roadmap de 27/12.
+1. **Escopo.** As 15 features em aberto de 81 a 99, a 65 e as correções de 29/12. Fora: a 71 e a C8 (2026-12-29-11). Dizer se a 2026-12-29-10 entra: ela ainda pede grilling e não está no roadmap de 27/12.
 2. **Ordem.** A do [roadmap](../../../ROADMAP.md#frente-de-2712), mais as esperas entre mudanças que hoje mandam:
    - 96 P5 e P6 → 97 P6 e 90 T4;
    - 96 P5 a P13 → 99 entregas B e D;

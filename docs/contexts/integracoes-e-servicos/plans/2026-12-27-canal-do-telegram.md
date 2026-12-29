@@ -44,7 +44,8 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 | P8a | Provas pelas rotas, com o Telegram fora do registro | P7; 84 (P8, P10, P12, P15) | D |
 | P8b | Transferência e linha do registro pronta | P8a; 84 P11 | D |
 | P9 | Prova com bot real | 87 T20; hora combinada pelo Chefe (U2: sim); disco conferido (U3) | D |
-| P10 | Fechamento | P9; disco do servidor conferido (U3) | D |
+| P9b | Telegram no registro de canais | P9; disco do servidor conferido (U3) | D |
+| P10 | Fechamento | P9b | D |
 
 **Entregas.** A vai à `main` antes de C começar. B não depende de A e pode andar ao lado. C entra na `main` sem ligar nada, porque a conexão ainda não está no registro. Disputados: `src/locales/*` no P1 e no P8; `driver.ts`, `db.ts`, `intake.ts` e `testing/contract.ts` no P1.
 
@@ -129,6 +130,15 @@ O usuário disse sim em 2026-12-28: “Prova final do Telegram com um bot real d
 - **Passo a passo:** [prova-real.md](../../../../.superpowers/sdd/2026-12-27-94-telegram/prova-real.md), com o que falta antes, o que se espera de cada passo e as três dúvidas que só a prova responde.
 - **O que falta antes:** a T20 da 87, a hora com o usuário e a linha do Telegram no registro, que é mudança de código feita por quem executa o P9.
 - **Onde (U3, decidida pelo usuário em 2026-12-28):** na VM de desenvolvimento, só com bot de teste e sem contato de fora. O servidor que receber canais de verdade precisa de disco cifrado, com a chave à parte.
+
+### P9b — Telegram no registro de canais
+
+Emenda do Chefe de 2026-12-29, revisável pelo usuário. A linha não tinha passo próprio. Na `main`, ela mostra o Telegram a quem administra canais em toda instalação atualizada; por isso vem depois da prova. Para a prova, a linha vale só na versão que o Chefe põe no ambiente funcional.
+
+- **Condição que já existe:** o teste do registro manda mudar a lista só depois de conferido o disco de quem roda o servidor (U3). Nada mais no produto impede hoje um contato de fora num disco sem cifra.
+- **Arquivos:** `server/messengers/registry.ts` (a linha `createTelegram({ fetch: safeFetch })` e o comentário), `server/messengers/registry.test.ts`, registro e ledger.
+- **Teste vermelho:** o caso “ships without Telegram, whose line is ready” vira o contrário: `kinds` é `["simulated", "telegram"]`, e falha antes da linha. As divergências achadas no P9 já têm teste contra o Telegram falso. `server/messenger-telegram.e2e.test.ts` e `server/messenger-telegram-routes.e2e.test.ts` passam pelo registro real, com o falso só no `fetch`. A guarda do núcleo segue verde.
+- **Commit:** `feat(integracoes-e-servicos): Telegram no registro de canais (2026-12-27-94)`.
 
 ### P10 — Fechamento
 
