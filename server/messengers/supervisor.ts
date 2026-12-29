@@ -370,6 +370,12 @@ export function createSupervisor(deps: SupervisorDeps) {
     stateOf: (id: string): ConnectionState => lines.get(id)?.state ?? { is: "off" },
     pairingOf: (id: string, person: string): PairingStep => pairing.read(id, person),
     connectionOf,
+    /** What may be kept of the groups may have changed (`keeps`). */
+    regroup(): void {
+      for (const id of lines.keys()) {
+        try { connectionOf(id)?.regroup?.(); } catch (error) { warn("what is kept of its groups could not be settled", id, error); }
+      }
+    },
     /** Takes the bot out of a group of the channel. False when it may still be there. */
     leave: async (id: string, group: string): Promise<boolean> => await connectionOf(id)?.leave?.(group) ?? false,
   };

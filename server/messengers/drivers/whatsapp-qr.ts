@@ -2,6 +2,7 @@
 // (whatsapp-qr-line.ts); here are the account, the state and what goes on from the journal.
 import type { ConnectionState, DriverContext, Incoming, MediaLimits, MessengerAbilities, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
 import { createIncomingFiles } from "./whatsapp-qr-files.ts";
+import { createGroupKeys } from "./whatsapp-qr-group-keys.ts";
 import { createJournal } from "./whatsapp-qr-journal.ts";
 import { openLink, type LineSays, type Link, type LinkOptions } from "./whatsapp-qr-link.ts";
 import { isGroupAddress, readNews } from "./whatsapp-qr-news.ts";
@@ -38,6 +39,11 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
     const opened = deferred<void>(), known = deferred<string>();
     let account: string | null = null, stuck = false, on = false, ending: Promise<void> | undefined, sending: Sending | null = null;
 
+    const keys = createGroupKeys({ session, account: () => account, keeps: (conversation) => context.keeps?.(conversation) ?? false, closing: () => ending !== undefined });
+    function settle(): void {
+      // Left as it is, the next write or the next opening sees to it.
+      try { keys.settle(); } catch { console.warn(`channels: the keys of a group could not be settled (${context.channel.id})`); }
+    }
     /** What was said of groups, in order: a message waits for it. */
     let told: Promise<void> = Promise.resolve();
     const journal = createJournal({
@@ -68,6 +74,7 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
           const me = await known.promise, by = "by" in room ? /^(\d+)(?::\d+)?@/.exec(room.by ?? "")?.[1] : undefined, name = "name" in room ? room.name : undefined;
           const envelope = { id: `room/${Date.now()}/${++news}`, at: Date.now(), conversation: { id: `${me}/${id}`, kind: "group" as const, ...(name ? { name } : {}) }, from: { id: by ?? me } };
           await context.receive(what === "left" ? { ...envelope, is: "left" } : what === "state" ? { ...envelope, is: "group", reads: "all", writes: ("writes" in room && room.writes) !== false } : { ...envelope, is: "joined", bot: true });
+          settle();
         } catch {
           // Said again when something is next written there.
           if (what !== "left") groups.delete(id);
@@ -124,13 +131,14 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
       try { notebook = context.account(lid); } catch { void finish({ is: "refused", why: "signed-out" }); return; }
       accounts.add(account = lid);
       sending = createSending({
-        session, account: lid, notebook, settings: context.channel.settings, can, mayResend: context.mayResend,
+        session: keys.session, account: lid, notebook, settings: context.channel.settings, can, mayResend: context.mayResend,
         order: (one) => link.order(one), limited: () => { if (on && !ending) context.state(now()); },
       }, speed);
       context.address(phone);
       context.secrets.clear();
       context.pairing(null);
       known.resolve(lid);
+      settle();
     }
     function said(what: Exclude<LineSays, { say: "over" }>): void {
       if (what.say === "log") {
@@ -170,7 +178,7 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
     void journal.empty();
     unopened.resume();
     const link: Link = openLink({
-      session, journal: unopened, said, sending: { keep: (...given) => sending!.keep(...given), copy: (...given) => sending?.copy(...given) ?? null },
+      session: keys.session, journal: unopened, said, sending: { keep: (...given) => sending!.keep(...given), copy: (...given) => sending?.copy(...given) ?? null },
       ...(/^\d{7,15}$/.test(phone) ? { phone } : {}), ...(thread ? { thread } : {}) });
     signal.addEventListener("abort", abort);
     void link.ended.then(() => finish({ is: "down" }));
@@ -180,6 +188,7 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
       send: sending!.send,
       show: sending!.show,
       media: files.media,
+      regroup: settle,
       async leave(conversation) {
         const [me, id] = conversation.split("/");
         const left = me === account && isGroupAddress(id) && await ask({ do: "leave-group", id }) === true;

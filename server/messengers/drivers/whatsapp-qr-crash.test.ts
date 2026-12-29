@@ -79,4 +79,25 @@ describe("the WhatsApp connection, killed", () => {
     expect(early).toEqual([]);
     expect(fake.confirmations.filter(({ how }) => how === "retry"), "nobody was asked to send again").toEqual([]);
   }, 60_000 + ROUNDS * 30_000);
+
+  it("leaves nothing that names a group not let in, killed with its key in hand", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "dmz-crash-"));
+    clean.push(() => rmSync(dir, { recursive: true, force: true }));
+    const fake = await startFakeWhatsApp({});
+    clean.push(() => fake.close());
+    let messengers = openMessengers(dir);
+    createVault(messengers).sessionOf("c1").commit({ write: [{ name: "creds/main", value: Buffer.from(JSON.stringify(fake.pair(), BufferJSON.replacer)) }] });
+    messengers.close();
+    const ana = fake.person("5511900000002", "90000000000002");
+    fake.group(GROUP, ["90000000000001@lid", "90000000000002@lid"]);
+    const sent = await ana.writeIn(GROUP, "oi");
+    const dying = serverOf(dir, fake, "before-receive");
+    await until(`confirmed; ${dying.errors()}`, () => fake.confirmations.some(({ id }) => id === sent));
+    await dying.kill();
+    messengers = openMessengers(dir);
+    clean.push(() => messengers.close());
+    const session = createVault(messengers).sessionOf("c1");
+    expect(["sender-key", "message-secret", "journal", "unopened"].flatMap((kind) => session.names(kind))).toEqual([]);
+    expect(session.names("session"), "the device that wrote, with no group").toEqual([expect.stringContaining("90000000000002")]);
+  }, 90_000);
 });

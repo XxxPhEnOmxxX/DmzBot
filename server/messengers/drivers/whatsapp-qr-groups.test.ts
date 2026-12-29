@@ -163,4 +163,75 @@ describe("a group of WhatsApp", () => {
     expect(logged.flatMap((one) => one.mock.calls).join()).not.toContain(BIA.phone);
     expect(f.vault.sessionOf("one").names("sender-key-memory")).toEqual([]);
   }, 60_000);
+
+  /** The kinds of the session whose names say which group, who writes in it and by which device. */
+  const named = (f: Fixture) => ["sender-key", "message-secret"].flatMap((kind) => f.vault.sessionOf("one").names(kind));
+  const sealedWords = { conversation: "oi", messageContextInfo: { messageSecret: Buffer.alloc(32, 7) } };
+  const reopen = async (f: Fixture) => {
+    f.channels.get("one")!.on = false;
+    await f.supervisor.disconnect("one");
+    f.channels.get("one")!.on = true;
+    await f.connect("one");
+    await f.is({ is: "on" });
+    await vi.waitFor(() => { expect(f.fake.connected()).toBe(true); }, WAIT);
+  };
+
+  it("leaves on disk nothing that names a group not let in, only the session with the device that wrote there", async () => {
+    const f = await fixture(), ana = await inGroup(f);
+    await ana.writeIn(GROUP, sealedWords);
+    await ana.writeIn(GROUP, "de novo");
+    // Held in memory, the key still opens what comes.
+    await arrives(f, "message", 2);
+    expect(named(f)).toEqual([]);
+    expect(session(f)).not.toContain(GROUP);
+    // The limit: the session with one person's device, which says nothing of where they were met.
+    expect(f.vault.sessionOf("one").names("session")).toEqual([expect.stringContaining(ANA.lid)]);
+    // Turned off, the channel keeps its session.
+    await reopen(f);
+    expect(session(f)).not.toContain(GROUP);
+    expect(f.vault.sessionOf("one").names("session")).toHaveLength(1);
+    expect(f.bytes()).not.toContain(GROUP);
+    f.channels.delete("one");
+    await f.supervisor.disconnect("one");
+    expect(f.rows(), "taken off, the account leaves no session").toBe(0);
+  }, 60_000);
+
+  it("writes the keys it holds as soon as the group is let in, and they stand a restart", async () => {
+    const f = await fixture(), ana = await inGroup(f);
+    await ana.writeIn(GROUP, sealedWords);
+    await arrives(f, "message", 1);
+    f.lets(HERE);
+    f.supervisor.regroup();
+    expect(named(f).map((name) => name.split("/")[0])).toEqual(["sender-key", "message-secret"]);
+    await reopen(f);
+    await ana.writeIn(GROUP, "depois de reabrir");
+    await arrives(f, "message", 2);
+    expect(of(f, "message").at(-1)!.text).toBe("depois de reabrir");
+  }, 60_000);
+
+  it("takes the keys off the disk when the group is no longer let in, and still opens what comes", async () => {
+    const f = await fixture(), ana = await inGroup(f);
+    f.lets(HERE);
+    await ana.writeIn(GROUP, sealedWords);
+    await arrives(f, "message", 1);
+    expect(named(f)).not.toEqual([]);
+    f.shuts(HERE);
+    f.supervisor.regroup();
+    expect(named(f)).toEqual([]);
+    expect(session(f)).not.toContain(GROUP);
+    await ana.writeIn(GROUP, "segue chegando");
+    await arrives(f, "message", 2);
+  }, 60_000);
+
+  it("asks to be sent again what it cannot open, a group being let in only after a restart", async () => {
+    const f = await fixture(), ana = await inGroup(f);
+    await ana.writeIn(GROUP, "antes");
+    await arrives(f, "message", 1);
+    await reopen(f);
+    f.lets(HERE);
+    f.supervisor.regroup();
+    const id = await ana.writeIn(GROUP, "sem a chave");
+    await vi.waitFor(() => { expect(f.fake.confirmations).toContainEqual(expect.objectContaining({ id, how: "retry" })); }, WAIT);
+    expect(of(f, "message")).toHaveLength(1);
+  }, 60_000);
 });

@@ -154,6 +154,8 @@ export interface MessengerConnection {
   leave?(conversation: string): Promise<boolean>;
   /** The groups the account is in, where the service lists them. Rejects when it could not ask. */
   groups?(): Promise<readonly { id: string; name?: string }[]>;
+  /** What may be kept of a group may have changed (`DriverContext.keeps`): what it wrote down, or did not, follows. */
+  regroup?(): void;
   /** What a proven call brought. Resolves once all of it is stored; when it rejects, the service makes the call again. */
   called?(body: Buffer): Promise<void>;
   /** All the service has, usable or not. There exactly where a bot starts from one. Rejects when it could not ask. */

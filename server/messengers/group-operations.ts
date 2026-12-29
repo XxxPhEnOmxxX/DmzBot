@@ -48,6 +48,8 @@ export interface MessengerGroupFamilyDeps {
   names: { bot(id: string): string | null; group(id: string): string | null };
   language?(person: string): string | undefined;
   changed(): void;
+  /** A group was let in, or is no longer: the connections go by it at once. */
+  regrouped?(): void;
 }
 
 /** Thrown to take back a run that only looks. */
@@ -56,7 +58,7 @@ type Done = Pick<FamilyOutcome, "lines" | "confirm"> & { shown?: string[]; kept:
 /** By bot. */
 type Views = ReadonlyMap<string, readonly ConnectionView[]>;
 
-export function messengerGroupFamily({ groups, connectionView, leave, present, transaction, personId, names, language, changed }: MessengerGroupFamilyDeps): OperationFamily {
+export function messengerGroupFamily({ groups, connectionView, leave, present, transaction, personId, names, language, changed, regrouped }: MessengerGroupFamilyDeps): OperationFamily {
   /** What the connections were seen to do when each operation was looked at: the run that follows goes by the same. */
   const looked = new WeakMap<object, Views>();
 
@@ -166,6 +168,8 @@ export function messengerGroupFamily({ groups, connectionView, leave, present, t
         expect(outcome);
         record(outcome);
       });
+      // Before the bot presents itself, or is taken out.
+      regrouped?.();
       if (asked.op === "refuse_messenger_group" || asked.op === "take_out_messenger_group") {
         // It is silent there already: one the service keeps in the group is shown as stopped, or refused.
         const left = await leave(asked.group).catch(() => false);
