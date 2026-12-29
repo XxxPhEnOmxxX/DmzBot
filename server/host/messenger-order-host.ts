@@ -1,0 +1,80 @@
+// The order of a person to write first to someone outside, put together with what the server knows (messenger-order.ts,
+// messenger-recipient.ts): where it may go now, what it is about, and what they are told as it goes.
+import type { MessengerChannel, Messengers } from "../identity/messengers.ts";
+import { permissionGaps } from "../messengers/abilities.ts";
+import type { Blocks } from "../messengers/blocks.ts";
+import type { MessengerDb } from "../messengers/db.ts";
+import type { MessengerAbilities } from "../messengers/driver.ts";
+import type { Finder } from "../messengers/finder.ts";
+import { createMatters } from "../messengers/matters.ts";
+import type { Outbox } from "../messengers/outbox.ts";
+import { permits, ruleOf } from "../messengers/start-rule.ts";
+import type { StartLimits, Starts } from "../messengers/starts.ts";
+import { createWho } from "../messengers/who.ts";
+import { serverLine } from "../server-lines.ts";
+import { createMessengerOrder, type MessengerOrderDeps, type OrderedStart } from "./messenger-order.ts";
+import { createRecipients } from "./messenger-recipient.ts";
+
+export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "readOf" | "personOf" | "language" | "toUser"> {
+  store: MessengerOrderDeps["store"];
+  db: Pick<MessengerDb, "db" | "seal" | "open" | "refOf">;
+  messengers: { channels(): readonly MessengerChannel[]; linkFor: Messengers["linkFor"] };
+  service(channel: string): { space: string; can: MessengerAbilities };
+  findIn(channel: string): Finder | null;
+  blocks: Blocks;
+  limits: StartLimits;
+  start: Starts["start"];
+  onOutcome: Outbox["onOutcome"];
+  personAt(channel: string, space: string, ref: string): string | null;
+  taken(channel: string, bot: string, contact: string): boolean;
+  /** The id of who has this key; null: they are not active any more. */
+  idOf(key: string): string | null;
+  /** Whether they may use the bot, and whether they edit or operate it. */
+  uses(key: string, bot: string): boolean;
+  keeps(key: string, bot: string): boolean;
+}
+
+export function createOrderHost(deps: OrderHostDeps) {
+  const { db, messengers, service, store } = deps, matters = createMatters(db);
+  const recipients = createRecipients({
+    store: db, blocks: deps.blocks, limits: deps.limits, taken: deps.taken, personOf: deps.personAt, spaceOf: (channel) => service(channel).space, who: createWho({ store: db, spaceOf: (channel) => service(channel).space, personOf: deps.personAt }),
+    findIn: deps.findIn,
+  });
+  /** The links that let this person's order go out; with nobody, those that would let someone's. */
+  function open(bot: string, person: string | null) {
+    const id = person === null ? null : deps.idOf(person);
+    if (person !== null && (id === null || !deps.uses(person, bot))) return [];
+    return messengers.channels().flatMap((channel) => {
+      const link = channel.on ? messengers.linkFor(channel.id, bot, id ?? undefined) : null;
+      if (!link?.permissions.includes("write-contact")) return [];
+      const { can } = service(channel.id), rule = ruleOf(link);
+      if (permissionGaps(can)["write-contact"] || !(person === null ? rule.ways.includes("order") : permits(rule, { way: "order", person }, (one) => deps.keeps(one, bot)))) return [];
+      return [{ channel, link, rule, can }];
+    });
+  }
+
+  function start({ conversation, bot, origin, text, matter: title, thread, open: known, relation, notBefore, again }: OrderedStart): ReturnType<MessengerOrderDeps["start"]> {
+    const matter = known ?? matters.open({ conversation, bot, person: origin.person, thread, title });
+    let done: ReturnType<Starts["start"]> | undefined;
+    try {
+      done = deps.start({ conversation, purpose: "to-contact", bot, origin, matter, text, ...(again ? { again } : {}), ...(relation ? { relation } : {}), ...(notBefore === undefined ? {} : { notBefore }) });
+      if (done.ok) matters.began(conversation, bot);
+      return done;
+    } finally { if (!done?.ok && known === undefined) matters.drop(matter); }
+  }
+
+  const order = createMessengerOrder({
+    ...deps, start, named: recipients.named,
+    ways: (bot, person) => open(bot, person).map(({ channel, can }) => ({ channel: channel.id, name: channel.name, finds: can.starts !== "never" && deps.findIn(channel.id) !== null })),
+    openMatter: ({ matter, ...asked }) => matters.find({ ...asked, title: matter }),
+    async reach({ channel, bot, by, ...asked }) {
+      const way = open(bot, by).find((one) => one.channel.id === channel);
+      return way ? await recipients.reach({ ...asked, channel, bot, by, link: way.link.id, perDay: way.rule.perDay }) : { is: "no", why: "unreachable" };
+    },
+  });
+  deps.onOutcome(({ id, state }) => {
+    const about = matters.ofMessage(id);
+    if (about) store.appendMessage(about.thread, { role: "bot", kind: "activity", tool: { name: `notice: ${serverLine(deps.language(about.person), state === "sent" ? "server.messengers.orderSent" : "server.messengers.orderLost")}`, ok: state === "sent" } });
+  });
+  return { ...order, /** Whether anyone's order could go out by this bot; `person`: of whose own it is. */ lists: (bot: string, person: string | null): boolean => open(bot, person).length > 0 };
+}

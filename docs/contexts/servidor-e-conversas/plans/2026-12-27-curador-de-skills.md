@@ -98,7 +98,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Produz:** `POST /api/bots/:id/skills/:nome/restore`; `curation` em `GET /api/bots/:id/skills`.
 - **Teste vermelho:** dono, quem gerencia, responsável pelo setor e dono do bot pessoal restauram; editor e estranho são recusados; não arquivada responde sem mudar nada; parada e arquivada mostram data e motivo; arquivadas no fim; “Restaurar” só na arquivada e só para quem pode; desligada continua desligada; ligar e desligar uma arquivada muda só `enabled`, não restaura e não zera o prazo; a linha distingue arquivada e ligada de arquivada e desligada, em palavra; erro aparece e a linha fica como estava; teclado e nome acessível.
 - **Conferência:** roteiro de captura a 1440 e 390 px, Midnight e Daylight, com lista vazia, só arquivadas (ligada e desligada) e nome longo.
-- **Último ato do passo (emenda de 2026-12-29):** `features.skillCurator` passa a nascer ligada, só depois de a rota e a tela estarem provadas.
+- **Último ato do passo (emendas de 2026-12-29):** `features.skillCurator` passa a nascer ligada, só depois de a rota e a tela estarem provadas, de a prévia sem efeito (`preview()`) ir ao usuário e de o Chefe dizer que sim.
 - **Commit:** `feat(studio): skills paradas e arquivadas, com restaurar (2026-12-27-92)`.
 
 ### P8 — Prova de ponta a ponta e documentos
