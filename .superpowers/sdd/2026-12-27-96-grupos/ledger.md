@@ -9,6 +9,8 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md
 | P3 | feito nesta branch, sem ligação ao produto |
 | P4 | feito, sem quem o use ainda |
 | P12 | feito na conexão, contra o Telegram falso; a prova com o núcleo espera o P7 |
+| P5 | em andamento: peças prontas sem ligação (`group-calls.ts`, `messenger-group.ts`, avisos de pendentes); a ligação espera o P5 da 97 e as correções da transferência |
+| P6 | não começou; sai junto do P5 |
 | P8, P9 e P11 | esperam U1 |
 
 ## Resultado do P1
@@ -75,3 +77,159 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canais-em-grupo.md
 - Risco (P14): quando o grupo inteiro só deixa administradores escreverem, o papel do bot continua “membro” e `writes` sai verdadeiro. O envio é recusado como `unsupported`. Conferir na prova real o que o Telegram diz.
 - Risco (P14): o falso não entrega `@bot` solto com o modo de privacidade ligado, porque a lista do Telegram não o cita. Se o real entregar, corrigir o falso; a conexão já reconhece a menção.
 - Para o P14 da 97: 403 e “chat not found” do envio são traduzidos num lugar só, em `send` de `telegram-send.ts`.
+
+## P5 — peças sem ligação (2026-12-28)
+
+- Ruling: resposta à mensagem de um bot é atendida por ele, se segue liberado no grupo; o nome de outro no começo vence. A spec só diz do nome. Custo se errado: o bot principal do grupo deixa de receber essas respostas.
+- Ruling: o nome conta só no começo, depois da menção ou do comando, sem acento e sem maiúscula; entre dois nomes que servem, o mais longo.
+- Ruling: vinculado sem acesso ao bot chega como `person: null`, igual a quem é de fora. Assim nem o bot sabe a diferença, e não pode dizê-la.
+- Ruling: o freio de dez respostas fica na memória. Reiniciar recomeça a conta; custo: até dez respostas a mais a outro robô.
+- Ruling: a sessão de grupo abre com `openedBy.kind: "contact"`, que quer dizer “alguém de fora escreve aqui”. Tudo o que já é fechado para contato fica fechado para grupo, sem lista nova a manter. Quem distingue é a origem da linha: na ligação, conferir todo uso de `isContactThread` e de `contacts` em `messenger-host.ts`, para grupo não ser tratado como conversa direta.
+- Ruling: a sessão do dia é decidida pelo registro das linhas (`openedAt`), e não por `group_marks`, para não haver duas fontes. Não vira com turno rodando nem com a linha pausada ou assumida.
+- Ruling: aviso de pendentes a cada 24 horas desde o último, e não por data. Sem ninguém a quem avisar, continua devendo e tenta no dia seguinte.
+- Na ligação: `pending` grava a dívida antes de avisar; chamar na mesma transação que cria a linha do grupo, ou uma queda entre as duas perde o aviso. `start()` depois de haver caixa de entrada, e `close()` ao parar.
+- Falta decidir na ligação: `quoted` de alguém bloqueado sai antes de guardar.
+
+## P6 — por onde uma ferramenta chega a um turno (levantado por leitura em 2026-12-28, na `main` dd76a00fce; nada foi rodado)
+
+| Caminho | Porta em que o servidor recusa | Situação |
+| --- | --- | --- |
+| ferramentas próprias (`agents`), navegador, computador, dados, e-mail, aplicativos ligados, arquivos e memória | todas chamam `/api/internal/*`, e toda chamada, de qualquer método, passa por `internalTurnGate.refusal` antes da rota | **porta única.** A lista fechada de grupo entra ali. `mandateGate.route` não serve: só vê `POST` das rotas que conhece |
+| servidor MCP próprio, sim ou não | `/api/internal/mcp-call`, perguntada antes de cada chamada, pelo motor, por gancho (Claude) ou por processo nosso | há porta, na mesma `internalTurnGate` |
+| servidor MCP próprio, **resultado** em “só agir” | nenhuma garantida: a porta só responde antes. No Claude o resultado vai do servidor da pessoa ao motor; no Codex, quando é ele quem inicia o servidor, também | **falta.** Proposta: em grupo a chamada marcada é feita pelo servidor (`GateServers.open`, `connector-gate.ts`), e o motor não monta esses servidores |
+| comandos, arquivos e busca do próprio motor | `guestConfined`: Claude, Codex e os de API de chat. No Claude sobram leitura e escrita na pasta da conversa, e a busca na web | os demais motores (ACP, Pi e outros sem `guestTurns: "confined"`) **não têm porta** |
+| dweb | nenhuma: o processo fala direto com o serviço local | **não tem porta** |
+| configuração MCP e ganchos da própria pessoa no Claude (`mcpFromUserConfig`) | nenhuma do servidor | não montar em grupo; conferir se a sessão mantida aberta não traz a de outro turno |
+
+A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de outra conversa não pode estar nela.
+
+### Respostas do Chefe (2026-12-28)
+
+- **Pendente do usuário:** se o turno da pessoa vinculada também fica confinado em grupo (recomendado), ou se ela pode usar comandos e arquivos com o sim a cada um, como diz a seção 5 da spec. Até lá: confinar todo turno de grupo, que é a base das duas; não emendar a seção 5; não dar por definitivo o texto que oferece a conversa direta.
+- Aceito: motores sem confinamento e o dweb ficam fora de grupos. A rota diz quais motores podem e por quê; a tela é a T21 da 87.
+- Aceito: em “só agir”, o servidor faz a chamada ao MCP próprio e o bot recebe só “feito”. Exige teste de que o resultado não chega ao motor.
+- **Antes de ligar:** a tabela de caminhos precisa de prova rodada em cada motor, e não só de leitura.
+
+### Quais bots podem estar em grupo (2026-12-28)
+
+- `groups.botsFor(channel)` dá os bots ligados ao canal, cada um com o que o impede: `permission` ou `engine` (`GroupBot`, em `shared/messengers.ts`). Falta a rota devolver isso no canal, na ligação do P5: é o que a T21 da 87 lê.
+- Ativar com um bot de motor sem confinamento é recusado (`engine`). Se o motor mudar depois, o bot deixa de valer no grupo na mensagem seguinte e volta quando o motor voltar; o grupo não muda de estado.
+- Na ligação: `confines(bot)` lê `guestTurns === "confined"` do motor do bot, como `confinedEngine` de `agent-link-turns.ts`; conferir também o motor escolhido só para a conversa.
+
+### A regra do que uma chamada pode (`messenger-group-reach.ts`, 2026-12-28; sem ligação)
+
+- A lista fechada é por rota interna, e não por nome de ferramenta: é a rota que passa pela porta única. A catraca é o teste que exige uma decisão para cada linha de `INTERNAL_ROUTES`.
+- Ruling: abertas a qualquer turno de grupo só o transporte, `skills`, `skill-read` e `memory`. **A provar na ligação:** `memory` só grava nas anotações da própria linha, e não lê memória de pessoa.
+- Ruling: busca na web, imagem, voz, arquivo, e-mail e dados ficam fechados, também para a pessoa vinculada, porque nenhuma marca os nomeia. Custo se errado: o bot faz menos no grupo do que poderia; abrir depois é uma linha.
+- Ruling: a recusa é uma frase só, igual para quem é de fora, vinculado sem acesso e conexão não marcada.
+- A conta conectada por aplicativo (`connectors/mcp`) conta como conexão; falta conferir se o inventário do P3 a lista e com que nome.
+
+### A saída em grupo (`gate.ts`, `outbox.ts`, 2026-12-28)
+
+- `gate` recebe `groups.standing`, opcional: sem ele, ou se não se lê, nada sai em grupo. A coluna `pending` deixou de contar na saída. Aviso do próprio servidor também exige grupo ativo com algum bot liberado.
+- `OutItem.quotes` é o id do serviço da mensagem respondida, selado na fila; vai só na primeira parte. **Falta de onde tirá-lo:** a entrada esquece a mensagem ao entregá-la. Precisa de tabela nova no `messengers.db`, **versão 9**: a 7 é da exec-82a e a 8 da exec-84a (95 P5b). Avisar o Chefe antes de usar.
+- Opções nunca viram botão em grupo: vão escritas. O que passa de três partes já ia como arquivo.
+- Risco para a ligação: membro bloqueado entre a mensagem e a resposta. O portão não sabe a qual membro responde; quem monta a resposta precisa conferir, ou a tabela nova guarda a referência dele.
+- Risco para a ligação: link do DmzBot escrito pelo modelo no texto. O portão só garante o que o servidor acrescenta.
+
+### A porta única recusa em grupo (`internal-turn-gate.ts`, 2026-12-28; sem ligação)
+
+- `inGroup(threadId)`: em grupo só passam as rotas "open", por qualquer método e antes de ler o corpo. Conversa que não se lê conta como grupo. A recusa não nomeia permissão nem chama `onRefused`: nada diz de quem pediu.
+- Rotas "connection" (`mcp-call`, `connectors/mcp`) ficam fechadas até existir a chamada pelo servidor com `mayInGroup`.
+- `memory`, conferido **por leitura**: a linha abre como `contact`, então é `isSubject` e a política só deixa gravar as notas da própria conversa. Falta a prova rodada no servidor.
+- Falta ligar em `index.ts` (linha do `createInternalTurnGate`), depois da exec-82a: `inGroup` lê a origem da linha.
+
+### O que o motor recebe num turno de grupo (`messenger-group-turn.ts`, 2026-12-28; sem ligação)
+
+- `GROUP_TURN`: `ask`, `guestConfined`, sem imagem do motor e sem `files`, `web` e `subagents`. Só `guestConfined` deixava no Claude seis ferramentas próprias (arquivos da pasta e busca) e no Codex os ajudantes.
+- Prova rodada com os três motores FALSOS (Claude, Codex, API de chat): conferem o que mandamos ao motor, não o que o motor real faz com isso. A prova com CLI real fica devida. Cinco retiradas, cinco pegas.
+- `builtInsOff` vai direto, sem passar por `builtInsOff()` de `tool-groups.ts`, que tira do Codex o que o interruptor da pessoa não alcança.
+- `ask_user` e `mcpFromUserConfig`: resolvidos na tabela por motor, no fim deste arquivo.
+
+### A chamada marcada, feita pelo servidor (`messenger-group-call.ts`, 2026-12-28; sem ligação)
+
+- `createGroupCalls(...).call(turn, { connection, tool, args })` devolve o texto que o modelo recebe. Abre a conexão por `GateServers.open`, com a do bot (`person` nulo), só depois de saber que quem pediu pode. Ação espera o sim; depois dele tudo é relido, e a chamada só sai se pessoa, classe e marca seguem as mesmas. Os valores são copiados na entrada.
+- Em "só agir": frases fixas (feito, não foi feito, enviado e não se sabe). Nem o erro do serviço chega ao modelo. Teste com valor plantado na resposta, no erro e na exceção.
+- Ruling: resposta que não veio a tempo é "enviado, não se sabe", e o bot é mandado não repetir. Custo se errado: uma ação não feita que alguém terá de conferir.
+- Doze mutantes: onze pegos; o outro dá o mesmo resultado (nulo estoura e cai em "não foi feito").
+- Falta: aplicativo conectado (`connectors/mcp`) por este caminho; quem monta a ferramenta que o modelo chama no lugar do MCP próprio; `askAside`, que responde `ask`; ligar `classOf` com a classe salva pela pessoa e o que o servidor declara.
+
+### O sim fora do grupo (`messenger-group-asks.ts`, 2026-12-28; sem ligação)
+
+- Ruling: a chamada que espera o sim **não prende o turno**. Devolve na hora o aviso de confirmação pedida (`GROUP_WAITS`), e o fim chega por `settled`, para o bot dizer no grupo. O mesmo pedido, com os mesmos valores, não é perguntado duas vezes enquanto espera. Por isso `reachOf(turn)` tem de responder também depois do turno encerrado.
+- O cartão nasce na conversa direta da pessoa com o bot, com o campo `groupRequest` (o nome terminado em `Request` já o esconde do bot em `turn-taint.ts`). Só ela responde, uma vez, em nove minutos. Apagar e dar acesso: `web: true`, só na tela.
+- Ruling: se os valores não cabem inteiros no cartão (4.000 caracteres), a resposta é não; ninguém aprova o que não viu. Custo: pedido com texto muito longo não se faz pelo grupo.
+- Em memória: reiniciar encerra o cartão e nada roda.
+- Oito mutantes, oito pegos.
+- Falta na ligação: `trust-answers.ts` chamar `resolve` com a pessoa e a via (web ou mensageiro); `messenger-asks.ts` levar o cartão à conversa direta do mensageiro, porque hoje ele só leva cartão nascido de mensagem de lá; dizer no cartão de que grupo veio o pedido (texto novo); conferir como a web desenha o cartão com `groupRequest`; `src/state/store.tsx` tem tipo próprio de cartão.
+
+### A resposta ao cartão (2026-12-28; sem ligação)
+
+- `messenger-asks.ts` leva o cartão com `groupRequest` só aonde `aside(thread, request)` disser (conversa direta de quem pediu, naquele canal); nunca aonde a última mensagem lida veio. Sem ela, fica na web.
+- `groupAsks.answer({ threadId, requestId, behavior, auth })` entra na lista `answerOrgCard` de `index.ts`, junto de `pageLinkTool.answer`: `trust-answers.ts` não muda. A via (web ou mensageiro) sai de `narrowedHere`.
+- `groupAsks.whose(thread, request)` dá pessoa, linha e bot: é de onde a ligação tira o canal para responder `aside`.
+
+### Confinamento da pessoa vinculada: decidido (Chefe, por delegação, 2026-12-28)
+
+- Opção (a): todo turno de grupo é confinado. Substitui o "Pendente do usuário" das respostas do Chefe, acima. Seção 5 da spec, plano (P6) e registro emendados.
+- `framed` diz ao bot para oferecer a conversa direta, com as mesmas palavras a quem quer que peça, para a oferta não dizer quem tem conta.
+
+### Tabela de caminhos, provada por motor com motores falsos (2026-12-28)
+
+| Caminho | Claude | Codex | API de chat |
+| --- | --- | --- | --- |
+| comando, arquivo, busca, imagem e ajudante do motor | nenhum na lista que o CLI recebe | desligados no comando e sem ambiente | não há nenhum |
+| MCP próprio do bot | não é montado | não é montado | não é montado |
+| MCP da configuração da máquina | configuração estrita; onde o servidor herda a configuração da pessoa, o turno **não roda** | desligado, e o Codex confere que não sobrou outro antes de enviar | não lê nenhuma |
+| se um MCP próprio fosse montado e a porta recusasse | o gancho para a chamada (`mcp-door-hook.test.ts`) | responde "decline" (`codex-door.test.ts`) | não executa (`chat-mcp-tools.test.ts`) |
+| pergunta à pessoa | não é oferecida | **o Codex pode abrir por conta própria** | não é oferecida |
+
+- **Furo achado e fechado:** `GROUP_TURN` sem seleção deixava montar o MCP do bot e o da máquina nos motores que os têm. Agora é `groupTurn(seleção do bot, motor)`: só `agents`, nunca mais do que a seleção do bot, e `mcpFromUserConfig: false`.
+- O que isto prova é o que mandamos ao motor. O que o CLI real faz com isso é a prova devida.
+- **Falta na ligação:** (1) toda pergunta ou pedido de permissão aberto num turno de grupo é recusado na hora pelo servidor, senão o turno do Codex fica parado; (2) `confines(bot)` diz não para Claude com `DMZ_CLAUDE_INHERIT_USER_CONFIG=1`, para o grupo recusar na ativação em vez de falhar no turno; (3) a ferramenta das conexões marcadas tem de ser do servidor `agents`, o único montado.
+
+### A origem `group` tem três fontes (2026-12-28, aviso da espec-99)
+
+- Demanda (`demands`, `demands:give-out`), canal de evento cujo assunto é um grupo (`source` = id do canal) e grupo de mensageiro. `groups.of` olhava só a origem e tomava as três por grupo de mensageiro. Agora a linha do mensageiro tem a fonte `messenger:<canal>`, e só ela conta.
+- **Na ligação:** `inGroup` (porta única e `messenger-start-origin.ts`) sai de `groups.of`, nunca de `origin === "group"`. `of` devolve null também quando as linhas não se leem: quem liga precisa tratar esse caso como grupo.
+
+### Dívida recebida da 84 (exec-82a, 2026-12-28)
+
+- Provar em servidor real: o bot A passa a conversa de um contato ao bot B, que já tem sessão aberta com ele. A primeira mensagem depois da passagem chega a B com "Another bot handed this over to you. Its session:" e o estado final da sessão de A, uma vez só e sem notas. Hoje só há prova em unidade (`messenger-contact.test.ts`, "is told how it stood also in a session the other has open already…").
+- Partir de `server/messenger-transfer.e2e.test.ts`. Esperar o estado da sessão de A existir antes de passar; B precisa ter falado antes com o contato, com a sessão ainda aberta. Se a porta de grupos não permitir montar o caso, avisar o Chefe.
+
+### Nomes das operações de grupo (2026-12-28, pedido do Chefe; achado da exec-88)
+
+- `change_group` já é a operação de setor. As de grupo de mensageiro passam a ser `activate_messenger_group`, `change_messenger_group`, `stop_messenger_group`, `refuse_messenger_group`, `take_out_messenger_group` e `resume_messenger_initiative`. A família não estava montada: nenhuma linha gravada com o nome antigo.
+
+### Ligação de P5+P6 (2026-12-28)
+
+- Fatias 1 a 3 feitas: `group-rounds.ts` (entrada), `messenger-group-host.ts` (conversa, arquivos, avisos, de quem foi a chamada), saída e resposta em `messenger-host.ts`.
+- Ruling: quem chama o bot com arquivo, ou respondendo a um arquivo, tem o arquivo aberto como na conversa de contato (G7), se o canal tem a permissão de mídia. Custo se errado: o bot vê um arquivo que alguém do grupo lhe mostrou de propósito.
+- Ruling: membro bloqueado enquanto o bot já responde ainda recebe essa última resposta, que é do grupo todo. Custo: uma resposta a mais.
+- Ruling: link do DmzBot escrito pelo modelo não é filtrado, igual a contato; o servidor nunca o acrescenta em grupo.
+- Motor escolhido só na conversa do grupo e sem confinamento: o turno é recusado no despacho, não na ativação.
+
+### Fatia 4a: de quem é o turno e o pedido de confirmação (2026-12-28)
+
+- `group_calls` (versão 9 do `messengers.db`) guarda por 7 dias de quem foi cada chamada e a mensagem a citar; vale depois de reinício.
+- Turno com palavras de duas pessoas, ou com linha que não veio do mensageiro, não é de ninguém: nada das conexões marcadas.
+- O fim do que esperou um "sim" volta ao grupo num turno sem dono, que não pode chamar nada.
+- Achado: a definição da ferramenta trazia as dicas em `annotations` e era lida crua; leitura surgida depois da marcação contaria como ação. Corrigido com `hintsOf` (mcp-probe.ts), com teste.
+
+### Fatias 4b e 5: cerca, ligação e prova no servidor (2026-12-28)
+
+- Cerca do turno (`messenger-group-fence.ts`): ferramentas e partes do pedido por lista fechada; linha de contato que não se lê conta como grupo; pedido do motor é recusado na hora.
+- Ruling: o Telegram declara grupos por padrão, como o Chefe decidiu para o P6. Nada muda para quem não ativa um grupo.
+- Ruling: conexão marcada vai sempre pela conexão do próprio bot, e a lista da marcação sai do mesmo caminho da chamada. Custo se errado: uma conexão pessoal exposta.
+- Ruling: a pergunta fora do grupo só vai à conversa direta que é daquele bot; se outro bot a tem, vai à web, com aviso. Custo: a pessoa precisa abrir a web.
+- Ruling: a memória comum entra no grupo (spec, seção 6), sem o aviso da pasta compartilhada: ali não há arquivo, e o caminho do servidor não interessa a quem é de fora.
+- Aceito: o Telegram data em segundos, então a mensagem escrita no mesmo segundo da ativação conta como anterior e não é lida.
+- Aceito: com dois bots no grupo, uma resposta do outro depois da chamada pode impedir a retomada de uma resposta após reinício (`saidSince`). Custo: a pessoa chama de novo.
+- Uso: o turno conta para quem chamou, quando é vinculado, e para o responsável pelo grupo quando a chamada é de fora.
+- Achado na prova: a resposta ao cartão pelo chat não dizia quem respondeu (`index.ts`, `passAnswered`); os tipos o pegaram. Corrigido.
+- Achado na prova: o motor falso lia `--tools ""` como todas as ferramentas; o verdadeiro lê como nenhuma. Corrigido no falso.
+- Dívida da exec-82a paga em `messenger-transfer.e2e.test.ts`. Passar adiante encerra a sessão de quem passa, então “já aberta” só acontece quando o bot deixa de atender por um tempo e a conversa vai ao padrão do canal.
+- **Fica para o P7:** tratar as notícias `left`, `moved` e `group` (`who.groupIs` ainda não tem quem chame).
+- **Quem ligar `createStartOrigin` (97)** passa `inGroup: groupFence.holds`.
+- Mutantes: 35 nas quatro peças (cerca, turnos, chamadas guardadas, pedidos). Sobram vivos os redundantes: leitura das dicas (equivalente), memória só de turnos de grupo, a conferência da conversa do cartão (coberta por `lineOf`), a marca de bloco na resposta e, em `asks`, o lugar do pedido (coberto em `turns`).

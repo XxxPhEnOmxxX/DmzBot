@@ -143,11 +143,12 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
       return (other) => mayRead(audienceOf(other), turn) || (audienceSubject(source) !== null && server.sourceOf(other) === source);
     },
     /** The shared notes, read-only, for a turn that writes elsewhere (a room's or a member's layer), and that the box
-     * keeps the shared folder read-only for it, so a refused write there is never a surprise. */
-    sharedNotesPrompt(botId: string, threadId: string): string {
-      if (layer(botId, threadId) === botId) return "";
+     * keeps the shared folder read-only for it, so a refused write there is never a surprise. `files` false: it has none to
+     * open, and is told nothing of a folder. */
+    sharedNotesPrompt(botId: string, threadId: string, { files = true }: { files?: boolean } = {}): string {
+      if (layer(botId, threadId) === botId || (!files && deps.memoryOn?.(botId) === false)) return "";
       if (deps.memoryOn?.(botId) === false) return `\n\nYour shared folder (${workspaceDir(botId)}) holds ${SHARED_OWNER} skills: in this conversation they are read-only, and writing there fails. Make files in your working folder.`;
-      const readOnly = `\n\nYour shared folder (${workspaceDir(botId)}) holds ${SHARED_OWNER} notes and skills: in this conversation they are read-only, and writing there fails. ${audienceSubject(audienceOf(threadId)) !== null ? "Make files" : "Save what you learn here with your memory tools, and make files"} in your working folder.`;
+      const readOnly = !files ? "" : `\n\nYour shared folder (${workspaceDir(botId)}) holds ${SHARED_OWNER} notes and skills: in this conversation they are read-only, and writing there fails. ${audienceSubject(audienceOf(threadId)) !== null ? "Make files" : "Save what you learn here with your memory tools, and make files"} in your working folder.`;
       const shared = loadMemory(botId);
       if (!shared) return readOnly;
       return `${readOnly}\n\n${SHARED_OWNER} shared notes with you (read-only here; what you save in this conversation stays with it):\n${shared.text}`;
