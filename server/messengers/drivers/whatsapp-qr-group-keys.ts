@@ -38,6 +38,7 @@ export function createGroupKeys({ session, account, keeps, closing }: {
     mine.set(entry.name, entry);
     const same = [...mine.keys()].filter((name) => groupOf(name)!.kind === kind);
     if (same.length > HELD[kind]) mine.delete(same[0]!);
+    if (held.size > HELD.groups) held.delete(held.keys().next().value!);
     
   }
 

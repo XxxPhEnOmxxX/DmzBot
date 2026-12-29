@@ -294,3 +294,9 @@ Toca `server/messengers/drivers/whatsapp-qr*.ts`, o falso, e, por decisão do Ch
 - G13 (procurar grupos): a conexão expõe `groups`; a operação é da frente da Acompanha.
 - Retirada (cada teste falha sem a proteção): `keeps` no diário e no supervisor, conta própria por LID e por telefone, telefone escondido da biblioteca, quem tem a chave só em memória, lista em memória, `keeps` por id antigo e novo, menção.
 - Verificação na junção com a `main` 79524e989e: `server/messengers`, `server/host/messenger*`, catracas, preflight e `server-lines` (2532 verdes, 93 pulados), `pnpm lint`, `pnpm typecheck` e `check-context.sh`. O typecheck achou erros de tipo no falso e no teste do diário, corrigidos; um teste caía por acaso, ao procurar "Bia" em chaves aleatórias, e passou a usar um nome que o base64 não forma.
+
+## Procurar grupos (2026-12-29)
+
+- Feito: `listed` e `meet` em `messenger-group-host.ts`; leitura `GET /api/messengers/:id/groups`; operação `add_messenger_group`.
+- Ruling: a busca é rota e não operação, porque o executor do Studio não devolve dados. A chave `found` é a referência selada do id do serviço (a mesma de `group_ids`); o id do serviço não sai do servidor. A escolha pergunta a lista de novo e recusa o que não está nela.
+- Ruling: o escolhido entra como um grupo em que o bot acabou de ser posto, sem aviso (quem escolheu está na tela). Sem revisão esperada: não há o que comparar antes de ele existir.
