@@ -386,3 +386,17 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Histórico:** a volta das instruções é um passo da janela, e a recusa aparece nela, não no aviso da página.
 - **Peças comuns mexidas, sem mudar a tela de hoje:** `PersonAccessSection` (`taker`), `OperatorsList` e `BotLibraries`/`LibraryFilter` extraídas, `BotApiCard` (`titled`), `useBotHistory` (`onRefused`), `useBotField` (`write`), `useStudioChanges` (`move`).
 - **Vermelho antes:** 35 testes da ficha pelas linhas que não existiam (outros 3 caíram por defeito do meu mock, corrigido) e, depois, o da lista antiga gravada.
+
+## T7 — nó Memória (2026-12-29, exec-86b)
+
+- **O que há:** `nodes/MemoryNode.tsx`, `MemoryEditor.tsx` (cartão e janela), `MemoryChanges.tsx`, `MemoryUpkeep.tsx` e `memory-files.ts`. Nenhuma página o monta até a T13. Impacto visual proposto: D2.
+- **Para a T13:** `NodeBody.chatOpen` diz que a conversa deste bot está aberta ao lado. Sem ele, as notas da conversa não aparecem.
+- **Ruling: o nó lê os arquivos pela rota da memória, não pela leitura do Studio.** A do Studio não traz diário, tamanho nem data. Custo se errado: um pedido a mais ao abrir.
+- **Ruling: o rascunho guarda a versão sobre a qual foi escrito.** O conflito aparece ao salvar, ao reabrir a janela e no fim de um turno. “Recarregar” guarda o texto da pessoa como rascunho à parte até ela dispensar, mesmo com a janela fechada. Na tela de hoje ele some ao fechar.
+- **Ruling: as notas da conversa abrem no mesmo cartão e janela.** O campo de hoje grava sozinho e, se o bot escreveu antes, troca o texto da pessoa pelo dele; aqui ela escolhe. Custo se errado: um clique a mais.
+- **Ruling: sem “abrir no Obsidian” e “abrir na pasta”.** A rota responde 403 a todos neste servidor. O nó mostra o caminho, com copiar. Custo se errado: duas ações de menu.
+- **Ruling: tópico novo que já existe abre o que existe,** sem modelo por cima.
+- **Ruling: a manutenção fica no topo, recolhida, e a capacidade em uma linha.** No Chrome, abertas, elas escondiam os arquivos. O aviso de bot pesado fica à vista. Custo se errado: um clique para chegar à manutenção.
+- **Peças separadas da tela de hoje, sem mudar comportamento:** `LendingReviewNotice`, `topicTemplate` (em `lib/memory.ts`).
+- **Testes:** vermelho antes em 39 dos 40 primeiros. 23 proteções retiradas uma a uma: 17 pegas de início; cinco ganharam teste e a sexta era código sem efeito, retirado.
+- **Defeito achado assim:** fechar a janela durante o “Salvar” e reabri-la fazia a resposta fechar a nova e acusar conflito com o próprio texto. Corrigido, com teste.
