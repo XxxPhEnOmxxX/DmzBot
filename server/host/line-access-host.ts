@@ -122,7 +122,7 @@ export function createLineAccessHost({ on, lines, places, store, operators, peop
       return (who.startsWith("bot:") ? store.bot(key)?.name : personName(key) ?? people.byKey(key)?.name) || null;
     },
     ...(transfer ? { transfer } : {}), ...(reply ? { reply } : {}), ...(messengers ? { outOf: messengers.outOf } : {}), mayTransfer: (person, line) => access.allows({ person }, line.id, "take") === "operator",
-    act, holdOf: ({ id }) => ({ paused: actions.held.holds.paused(id), takenBy: actions.held.holds.takenBy(id) }), personName: (key) => personName(key) ?? "",
+    act, can: act.can, holdOf: ({ id }) => ({ paused: actions.held.holds.paused(id), takenBy: actions.held.holds.takenBy(id) }), personName: (key) => personName(key) ?? "",
     registry: lines.registry, bot: listed, sees,
     linesOf: places.linesOf, sessionsOf: (line, person) => sessionsOf(line, { person }), handedOn: (person, _line, sessions) => handedOn(person, sessions),
     shows: (person, line) => access.shows({ person }, line), reachLine: access.reachLine,

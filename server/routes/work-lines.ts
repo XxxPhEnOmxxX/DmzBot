@@ -54,6 +54,8 @@ export interface WorkLinesRouteDeps {
   shows(person: string, line: Line): boolean;
   reachLine(who: Asker, line: string, action: LineAction): Reach;
   act: LineActions;
+  /** What `act` would take from them now, with nothing recorded. */
+  can(who: Asker, line: string): LineDetail["can"];
   /** Whether they may pass on who writes in this line: whoever could take it over. */
   mayTransfer(person: string, line: Line): boolean;
   transfer?(person: string, line: Line, to: string, summary?: boolean): Transferred;
@@ -148,7 +150,7 @@ export function createWorkLinesRoutes(deps: WorkLinesRouteDeps): RouteHandler {
     return json(res, 200, {
       line: view(line, sessions), notes: session === null ? "" : deps.notes(line, session, person), session,
       sessions: latest.slice(0, SESSIONS).map(({ thread, openedAt, endedAt, outcome }) => ({ thread, openedAt, endedAt, outcome, state: deps.stateOf(line, thread) })),
-      messages: page.messages.map((message) => told(session ?? "", message)), earlier: page.hasMore ? page.messages[0]?.id ?? null : null,
+      messages: page.messages.map((message) => told(session ?? "", message)), can: deps.can({ person }, line.id), earlier: page.hasMore ? page.messages[0]?.id ?? null : null,
     } satisfies LineDetail);
   };
 }
