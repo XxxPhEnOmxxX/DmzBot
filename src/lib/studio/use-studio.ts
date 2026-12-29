@@ -1,11 +1,13 @@
 // The structure of the organisation on this screen (2026-12-27-86): read when the Studio opens and again when the server
 // says it may have changed. A reading that fails never takes away the one that is shown. The items of a bot come whole only
 // while something of it is open (2026-12-27-85): the others say the names of what they have, in `has`.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { studioViewSchema, type StudioView } from "../../../shared/studio";
 import { listenLiveFrames } from "@/lib/live-events";
+import { useActiveLocale } from "@/lib/use-active-locale";
 import { api, ApiError } from "@/state/api";
+import { inWords } from "./in-words";
 
 const BURST_MS = 50, GIVE_UP_MS = 30_000;
 /** Past this many the address would not fit, and everything comes. */
@@ -110,5 +112,9 @@ export function useStudio(open: ReadonlySet<string> | undefined): Studio {
   const known = open !== undefined;
   useEffect(() => { if (open) reader.open(open); }, [reader, open]);
   useEffect(() => (known ? reader.start() : undefined), [reader, known]);
-  return { ...reading, reload: reader.reload, hold: reader.hold };
+  const locale = useActiveLocale(), { view } = reading;
+  // The words change with the language, and the reading does not.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const said = useMemo(() => view && inWords(view), [view, locale]);
+  return { ...reading, view: said, reload: reader.reload, hold: reader.hold };
 }

@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Bot = { id: string; name: string; threadId: string };
 type Skill = { name: string; enabled: boolean; allBots?: true; canUseOnAllBots?: true };
@@ -20,7 +21,7 @@ describe("a skill on all of one person's bots, on a server", () => {
   let owner: string, ana: string, beto: string, manager: string;
   let hers: Bot, his: Bot;
 
-  const make = async (cookie: string, name: string, extra: object = {}) => (await server.answer("POST", "/api/bots", cookie, {}, { name, ...extra })).body.bot as Bot;
+  const make = async (cookie: string, name: string, extra: object = {}) => (await server.answer("POST", "/api/bots", cookie, {}, withOnly({ name, ...extra }, "skill-authoring"))).body.bot as Bot;
   const skillsOf = async (cookie: string, bot: Bot) => ((await server.answer("GET", `/api/bots/${bot.id}/skills`, cookie)).body.skills as Skill[]).filter((skill) => skill.name === "client-onboarding");
   type Turn = { botId: string; evidence?: Array<{ step?: unknown; response: { result: { content: Array<{ text: string }> } } }> };
   const turns = (): Turn[] => existsSync(`${plan}.evidence.jsonl`)

@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, promisify } from "node:util";
+import { Worker } from "node:worker_threads";
 import { browserBundlePaths, browserBundleSpec } from "../server/browser-bundle-release.ts";
 import { STARTER_APPS } from "../server/local-apps/starters.ts";
 
@@ -181,6 +182,16 @@ try {
 } catch (error) {
   proxyReport = { error: String((error && error.message) || error) };
 }
+
+// The thread of the WhatsApp connection reads its WebAssembly as it loads, then asks for its session: that far it reaches
+// nothing outside.
+const whatsAppLine = await new Promise((done) => {
+  const thread = new Worker(join(staging, "server", "messengers", "drivers", "whatsapp-qr.worker.js"), { env: {}, stdout: true, stderr: true });
+  const end = (report) => { clearTimeout(timer); void thread.terminate().then(() => done(report)); };
+  const timer = setTimeout(() => end({ error: "it said nothing" }), 20_000);
+  thread.once("message", ({ ask }) => end({ ask }));
+  thread.once("error", (error) => end({ error: String(error) }));
+});
 
 // The public MCP process is a second packaged entry point. Closing stdin right
 // after a request proves shutdown lets the final JSON-RPC frame drain.
@@ -372,6 +383,11 @@ if (!proxyReport || proxyReport.error || proxyReport.missing.length > 0) {
   process.exit(1);
 }
 
+if (whatsAppLine.ask !== "read") {
+  console.error("the thread of the packaged WhatsApp connection did not start, or its WebAssembly is not beside it:", whatsAppLine);
+  process.exit(1);
+}
+
 if (
   !mcpReport ||
   mcpReport.error ||
@@ -409,6 +425,7 @@ if (!strangerReport || strangerReport.error || !closed(strangerReport.list) || !
 }
 console.log(`packaged server started with no node_modules in reach (port ${port}) ✓`);
 console.log(`all ${count} spawned proxy paths resolve inside the packaged server dir ✓`);
+console.log("packaged WhatsApp connection starts its thread, with its WebAssembly beside it ✓");
 console.log("packaged MCP stdio server answered its handshake and flushed its final frames ✓");
 console.log("packaged dmzbot command ran from the bundle: --version, and doctor read the server without a session ✓");
 console.log(`packaged server's starter app pages sit beside the bundle (${STARTER_APPS.length}) ✓`);

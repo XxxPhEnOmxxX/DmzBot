@@ -2,7 +2,7 @@
 // it is taken.
 import { randomBytes } from "node:crypto";
 
-import type { MessengerConnection, MessengerDriver, RefusedSend } from "../driver.ts";
+import type { DriverContext, MessengerConnection, MessengerDriver, RefusedSend } from "../driver.ts";
 import { messengerContract, type ContractRig } from "../testing/contract.ts";
 import { callOf, createFakeWhatsAppOfficial } from "../testing/fake-whatsapp-official.ts";
 import { createWhatsAppOfficial } from "./whatsapp-official.ts";
@@ -37,13 +37,15 @@ messengerContract("WhatsApp by its official API", (): ContractRig => {
     return { id, value: { contacts: [{ user_id: sender, profile: { name: "Lia" } }], messages: [{ id, from_user_id: sender, timestamp: String(Math.floor(at / 1000)), ...more }] } };
   };
   const from = (sender: string, more: object) => { const { id, value } = written(sender, more); put(value); return id; };
+  const call: DriverContext["call"] = { url: ADDRESS, token: VERIFY, ours: (url) => (url === ADDRESS ? "this" : null) };
   const driver: MessengerDriver = {
     ...real,
     async open(context) {
-      connection = await real.open({ ...context, call: { url: ADDRESS, token: VERIFY, ours: (url) => (url === ADDRESS ? "this" : null) } });
+      connection = await real.open({ ...context, call });
       void bring();
       return connection;
     },
+    signOut: (context) => real.signOut({ ...context, call }),
   };
   const user = (name: string) => `BR.${name.replace(/^of-/, "")}`;
   return {
@@ -70,6 +72,7 @@ messengerContract("WhatsApp by its official API", (): ContractRig => {
       put({ statuses: [{ id, status: "failed", timestamp: String(Math.floor(Date.now() / 1000)), recipient_user_id: to, biz_opaque_callback_data: opaque, errors: [{ code: CODES[why] }] }] });
     },
     offer(_kind, bytes) { const id = String(5000 + (files += 1)); fake.offer(id, bytes); return id; },
+    inAccount: () => fake.numberOf(NUMBER).address === ADDRESS,
     handedOver: (ref) => fake.handedOver(ref),
     arrived: () => fake.taken.map(({ text }) => text),
     answerNext: (answer) => fake.answerNext(answer),

@@ -1,0 +1,45 @@
+{
+  "origin": {
+    "kind": "capture",
+    "date": "2026-12-29",
+    "network": "private network namespace with loopback only; every request reached the fake API",
+    "api": "fake, on loopback, with a made-up key; the script chose which file to open, the engine wrote these events",
+    "home": "throwaway home and configuration folders; clean environment, no credential or folder of the machine in it",
+    "engine": "claude",
+    "version": "2.1.358",
+    "command": "claude -p --input-format stream-json --output-format stream-json --verbose --allowedTools Read Bash Skill Agent --setting-sources project --strict-mcp-config --add-dir <workspace>",
+    "left_out": "session_id, uuid and timestamp of each event"
+  },
+  "folders": {"invoice-check": ["/mnt/data/workspaces/maus-1/skills/.revisions/3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f", "/mnt/data/workspaces/maus-1/skills/invoice-check", "/mnt/data/workspaces/maus-1/tasks/t-1/.claude/skills/invoice-check", "/mnt/data/workspaces/maus-1/tasks/t-1/.agents/skills/invoice-check", ".claude/skills/invoice-check", ".agents/skills/invoice-check"], "weekly-report": ["/mnt/data/workspaces/maus-1/skills/weekly-report"]},
+  "cases": [
+    { "path": ".revisions/<hash>/SKILL.md", "skill": "invoice-check", "events": [
+      {"type": "assistant", "message": {"id": "msg_capture_1", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": [{"type": "tool_use", "id": "toolu_capture_1", "name": "Read", "input": {"file_path": "/mnt/data/workspaces/maus-1/skills/.revisions/3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f/SKILL.md"}}], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 1}, "context_management": null}, "parent_tool_use_id": null}
+    ] },
+    { "path": ".revisions/<hash>/ another file", "skill": "invoice-check", "events": [
+      {"type": "assistant", "message": {"id": "msg_capture_2", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": [{"type": "tool_use", "id": "toolu_capture_2", "name": "Read", "input": {"file_path": "/mnt/data/workspaces/maus-1/skills/.revisions/3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f/references/fields.md"}}], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 1}, "context_management": null}, "parent_tool_use_id": null}
+    ] },
+    { "path": "skills/<name>/SKILL.md", "skill": "weekly-report", "events": [
+      {"type": "assistant", "message": {"id": "msg_capture_3", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": [{"type": "tool_use", "id": "toolu_capture_3", "name": "Read", "input": {"file_path": "/mnt/data/workspaces/maus-1/skills/weekly-report/SKILL.md"}}], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 1}, "context_management": null}, "parent_tool_use_id": null}
+    ] },
+    { "path": "link in the task folder", "skill": "invoice-check", "events": [
+      {"type": "assistant", "message": {"id": "msg_capture_4", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": [{"type": "tool_use", "id": "toolu_capture_4", "name": "Read", "input": {"file_path": "/mnt/data/workspaces/maus-1/tasks/t-1/.claude/skills/invoice-check/SKILL.md"}}], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 1}, "context_management": null}, "parent_tool_use_id": null}
+    ] },
+    { "path": "terminal, .revisions/<hash>", "skill": "invoice-check", "events": [
+      {"type": "assistant", "message": {"id": "msg_capture_5", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": [{"type": "tool_use", "id": "toolu_capture_5", "name": "Bash", "input": {"command": "cat /mnt/data/workspaces/maus-1/skills/.revisions/3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f/SKILL.md", "description": "Show the skill"}}], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 1}, "context_management": null}, "parent_tool_use_id": null}
+    ] },
+    { "path": "terminal, relative link", "skill": "invoice-check", "events": [
+      {"type": "assistant", "message": {"id": "msg_capture_6", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": [{"type": "tool_use", "id": "toolu_capture_6", "name": "Bash", "input": {"command": "cat .claude/skills/invoice-check/SKILL.md", "description": "Show the skill"}}], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 1}, "context_management": null}, "parent_tool_use_id": null}
+    ] },
+    { "path": "skill tool, by name", "skill": "invoice-check", "events": [
+      {"type": "assistant", "message": {"id": "msg_capture_7", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": [{"type": "tool_use", "id": "toolu_capture_7", "name": "Skill", "input": {"skill": "invoice-check"}}], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 1}, "context_management": null}, "parent_tool_use_id": null}
+    ] },
+    { "path": "subagent, .revisions/<hash>/SKILL.md", "skill": "invoice-check", "events": [
+      {"type": "assistant", "message": {"id": "msg_capture_1", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": [{"type": "tool_use", "id": "toolu_capture_1_0_1", "name": "Agent", "input": {"description": "Read it", "prompt": "CHILD-TASK read it", "subagent_type": "general-purpose"}}], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 1}, "context_management": null}, "parent_tool_use_id": null},
+      {"type": "assistant", "message": {"id": "msg_capture_2", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": [{"type": "tool_use", "id": "toolu_capture_1_1_2", "name": "Read", "input": {"file_path": "/mnt/data/workspaces/maus-1/skills/.revisions/3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f/SKILL.md"}}], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 1}, "context_management": null}, "parent_tool_use_id": "toolu_capture_1_0_1", "agent_id": "a6a5cf6404ab8a56c", "subagent_type": "general-purpose", "task_description": "Read it"}
+    ] },
+    { "path": "subagent, skill tool", "skill": "invoice-check", "events": [
+      {"type": "assistant", "message": {"id": "msg_capture_1", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": [{"type": "tool_use", "id": "toolu_capture_1_0_1", "name": "Agent", "input": {"description": "Read it", "prompt": "CHILD-TASK read it", "subagent_type": "general-purpose"}}], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 1}, "context_management": null}, "parent_tool_use_id": null},
+      {"type": "assistant", "message": {"id": "msg_capture_3", "type": "message", "role": "assistant", "model": "claude-opus-5-6", "content": [{"type": "tool_use", "id": "toolu_capture_1_2_3", "name": "Skill", "input": {"skill": "invoice-check"}}], "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 1, "output_tokens": 1}, "context_management": null}, "parent_tool_use_id": "toolu_capture_1_0_1", "agent_id": "a6a5cf6404ab8a56c", "subagent_type": "general-purpose", "task_description": "Read it"}
+    ] }
+  ]
+}

@@ -26,6 +26,7 @@ import { fixtureApi, mountPreview, onChat, type MountedPreview } from "./preview
 import { FIXTURE_PUBLIC_URL, fixtureApi as sessionApi } from "../../server/testing/fixture-fetch.ts";
 import { devProxy } from "../dev-proxy.ts";
 import { credentialStoreFlags } from "../../server/browser/egress/gate.ts";
+import { EVERYTHING } from "../../server/testing/bot-with-everything.ts";
 
 // This driver, and the tests that import it, run the screens with agent-browser: the tool of the tests, not the bots' browser.
 useAgentBrowserAsTestDriver();
@@ -451,7 +452,8 @@ export async function prepareUiFixture(fixture: Pick<VerificationServer, "info" 
   await api("PATCH", "/api/config", { language: "en" });
   const { bots } = await api("GET", "/api/bots") as { bots: Array<{ id: string; defaultBot?: object }> };
   for (const bot of bots.filter((bot) => bot.defaultBot)) await api("PATCH", `/api/bots/${bot.id}`, { welcomed: true });
-  const created = await runControlDmz(["new-bot", "--name", SEEDED_BOT, "--url", fixture.info.url],
+  // The screens show what a bot can have, so this one has it all.
+  const created = await runControlDmz(["new-bot", "--connect", EVERYTHING.join(","), "--name", SEEDED_BOT, "--url", fixture.info.url],
     verbsAs({ url: fixture.info.url, token: fixture.auth.token })) as { bot: { id: string } };
   return created.bot.id;
 }

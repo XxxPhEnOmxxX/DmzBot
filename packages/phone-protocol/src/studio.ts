@@ -22,6 +22,9 @@ export interface StudioNode {
   /** What a bot has, when its items did not come because its branch was not asked for: by family, each one's name, with
    * the end of its id where that is another (`studioItemId`). */
   has?: Record<string, (string | [name: string, key: string])[]>;
+  /** The same of a person (2026-12-27-90): only how many of each family, and nothing where there is none. Names would make
+   * the reading grow with the people times their channels. */
+  counts?: Record<string, number>;
   can: StudioAction[];
 }
 
@@ -103,7 +106,8 @@ export interface StudioPreview {
 }
 
 /** `change` is what `/api/studio/changes/:id/undo` takes; null when it was already so. */
-/** `notice`: what it opened besides, to be shown with the change. */
+/** `notice`: what it opened besides, to be shown with the change, or what is left for the person to do, found only once it was
+ * done. */
 export interface StudioApplied { change: string | null; undoable: boolean; notice?: string }
 
 /** The company's node: there is one, so it has no id. */
@@ -124,7 +128,7 @@ export const studioViewSchema: z.ZodType<StudioView> = z.object({
   version: z.string(),
   root: id,
   nodes: z.array(z.object({ id, kind: id, name: z.string(), state: z.string().optional(), why: z.string().optional(), warnings: z.array(z.string()).optional(), items: z.literal("withheld").optional(),
-    has: z.record(z.string(), z.array(z.union([z.string(), z.tuple([z.string(), z.string()])]))).optional(), can })),
+    has: z.record(z.string(), z.array(z.union([z.string(), z.tuple([z.string(), z.string()])]))).optional(), counts: z.record(z.string(), z.number().int().positive()).optional(), can })),
   places: z.array(z.object({ node: id, parent: id, role: z.string().optional(), side: z.enum(["left", "right"]).optional(), order: z.number().int().optional() })),
   items: z.array(z.object({
     id, holder: id, family: id, name: z.string(), state: z.string().optional(),

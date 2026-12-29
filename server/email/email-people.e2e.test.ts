@@ -8,6 +8,7 @@ import { createInterface } from "node:readline";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Mounted = { command: string; args: string[]; env: Record<string, string> };
 type Bot = { id: string; threadId: string; defaultBot?: { person?: string } };
@@ -74,7 +75,7 @@ beforeAll(async () => {
   ana = server.cookieFor(["bots.manage", "bots.trust", "connections.own"]);
   bia = server.cookieFor(["bots.manage", "bots.trust", "connections.own"]);
   admin = server.cookieFor(["connectors.manage", "connections.own", "people.manage"]);
-  const made = await server.answer("POST", "/api/bots", owner, {}, { name: "Shared", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } });
+  const made = await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Shared", modelSelection: { instanceId: "claude", model: "claude-sonnet-5-5" } }, "email"));
   sharedId = (made.body.bot as { id: string }).id;
   expect((await server.answer("PUT", `/api/bots/${sharedId}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
 }, 180_000);

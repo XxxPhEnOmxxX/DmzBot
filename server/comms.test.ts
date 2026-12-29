@@ -17,6 +17,7 @@ import { noHostContainerEnv } from "./testing/container-env.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { SERVER_READY_MS } from "./testing/server-ready.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FAKE_CLI = join(SERVER_DIR, "testing", "fake-acp-cli.ts");
@@ -172,7 +173,7 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
     && (await api("GET", "/api/bots?messages=0")).body.bots.every((candidate: any) => !candidate.busy), 30_000, "the fleet never went idle");
   const named = async (name: string, patch: Record<string, unknown>) => {
     if (patch.section !== undefined) await awaitIdle();
-    const created = (await api("POST", "/api/bots")).body.bot;
+    const created = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
     const patched = await api("PATCH", `/api/bots/${created.id}`, { name, ...patch });
     expect(patched.status, JSON.stringify(patched.body)).toBe(200);
     return created;
@@ -916,9 +917,9 @@ describe("routine comms e2e on the job runtime (fake ACP fleet)", () => {
       for (const existing of (await api("GET", "/api/bots")).body.bots) {
         await api("PATCH", `/api/bots/${existing.id}`, { hidden: true });
       }
-      const helper = (await api("POST", "/api/bots")).body.bot;
+      const helper = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
       await api("PATCH", `/api/bots/${helper.id}`, { name: "PoolHelper", modelSelection: { instanceId: "grok", model: "fake-model" } });
-      const asker = (await api("POST", "/api/bots")).body.bot;
+      const asker = (await api("POST", "/api/bots", withOnly({}, "teamwork"))).body.bot;
       await api("PATCH", `/api/bots/${asker.id}`, { name: "PoolAsker", modelSelection: { instanceId: "poolLister", model: "fake-model" } });
 
       const replies = async (count: number) => {

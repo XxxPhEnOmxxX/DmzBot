@@ -79,8 +79,8 @@ describe("routine delegation through the isolated harness", () => {
   beforeEach(async () => {
     fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
     evidence = [{ fixture: fixture.info }];
-    source = (await control(["new-bot", "--name", "Routine owner"]) as any).bot;
-    peer = (await control(["new-bot", "--name", "Routine peer"]) as any).bot;
+    source = (await control(["new-bot", "--connect", "teamwork", "--name", "Routine owner"]) as any).bot;
+    peer = (await control(["new-bot", "--connect", "teamwork", "--name", "Routine peer"]) as any).bot;
     const wrapper = join(fixture.info.dataDir, "routine-gated.mjs");
     writeFileSync(wrapper, [
       "#!/usr/bin/env node",

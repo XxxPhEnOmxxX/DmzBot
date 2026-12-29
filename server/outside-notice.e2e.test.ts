@@ -21,7 +21,7 @@ const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env 
 
 it("keeps one notice for a conversation a webhook opened, whoever writes in it", async () => {
   const planPath = join(session.info.dataDir, "room-plan.json"), evidencePath = `${planPath}.evidence.jsonl`;
-  const bot = (await cli("new-bot", "--name", "Front desk")).bot;
+  const bot = (await cli("new-bot", "--connect", "pages", "--name", "Front desk")).bot;
   await api(`/api/bots/${bot.id}`, { computer: "off", approvalMode: "auto", toolsOff: ["pages"] }, "PATCH");
   writeFileSync(planPath, JSON.stringify({ [bot.id]: { steps: [], reply: "Done." } }));
   const rows = () => (existsSync(evidencePath) ? readFileSync(evidencePath, "utf8").trim().split("\n").filter(Boolean) : []).map((line) => JSON.parse(line));

@@ -30,6 +30,8 @@
 //   FAKE_STREAM_SCRIPT, FAKE_STREAM_CADENCE  a scripted reply chosen by a marker in the prompt (as stream-script.ts)
 //   FAKE_CODEX_PATCH_BYTES  each turn first writes web/index.html by apply_patch, streamed as two
 //     item/fileChange/patchUpdated notifications (codex-cli 0.160.1's schema) of half and all this many bytes
+//   FAKE_CODEX_EXTRA_NOTIFICATIONS  a JSON file of recorded notifications each turn sends before it finishes. Those of the
+//                     first one's thread are sent as this turn's; any other thread is a child agent's and keeps its ids
 //   FAKE_CODEX_PLANS  JSON list of plans each turn sends as turn/plan/updated before it finishes ({step, status} entries, codex-cli 0.172.0)
 //   FAKE_CODEX_COMPACTION  "1": each turn first compacts its context, as codex-cli 0.160.1 reports it (a contextCompaction item)
 //   FAKE_CODEX_IGNORE_FEATURES  "1": config/read reports no `-c features.*` override
@@ -487,6 +489,8 @@ const contextReading = (): number => {
 };
 
 const finishTurn = () => {
+  const recorded = process.env.FAKE_CODEX_EXTRA_NOTIFICATIONS ? JSON.parse(readFileSync(process.env.FAKE_CODEX_EXTRA_NOTIFICATIONS, "utf8")) as Array<{ method: string; params: { threadId: string } }> : [];
+  for (const { method, params } of recorded) notify(method, params.threadId === recorded[0]!.params.threadId ? { ...params, threadId: nativeThreadId, turnId: nativeTurnId } : params);
   for (const plan of JSON.parse(process.env.FAKE_CODEX_PLANS ?? "[]") as unknown[]) notify("turn/plan/updated", { turnId: nativeTurnId, explanation: null, plan });
   if (process.env.FAKE_CODEX_COMPACTION === "1") {
     notify("item/started", { item: { id: "c1", type: "contextCompaction" } });

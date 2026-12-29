@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, Users } from "lucide-react";
 import { BotAvatar, InitialsAvatar } from "@/components/Avatar";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { cn } from "@/lib/cn";
@@ -15,6 +15,7 @@ import type { StudioView } from "../../../shared/studio";
 import type { BotShow } from "./BotNode";
 import { BotStateMark } from "./BotStateMark";
 import { BranchNote } from "./BranchNote";
+import { howManyPeople, personNote } from "./person-words";
 import { NODE_NOTE } from "./StudioNodeFrame";
 import type { StudioTarget } from "./use-tree-keys";
 
@@ -47,6 +48,7 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
   const advanced = useAdvancedMode(), list = useRef<HTMLUListElement>(null);
   const tree = useMemo(() => structureOf(whole, advanced), [whole, advanced]);
   const opened = useMemo(() => openedForList(whole, { advanced, choice, person }), [whole, advanced, choice, person]);
+  const states = useMemo(() => new Map(view.nodes.map(({ id, state }) => [id, state])), [view]);
   const held = useMemo(() => new Map(view.nodes.flatMap(({ id, state }) => { const why = heldOf(state); return why ? [[id, why] as const] : []; })), [view]);
   /** The bots in each branch, once each. */
   const inside = useMemo(() => {
@@ -87,13 +89,14 @@ export function StudioList({ view, tree: whole, bots, person, choice, onChoice, 
   };
   const branchRow = ({ key, id, kind, name, role, children }: TreeNode) => {
     const open = opened.has(key), within = [...inside.get(key) ?? []], Arrow = open ? ChevronDown : ChevronRight;
-    const part = held.has(id) ? t("org.personOff") : role === "responsible" ? t("org.role.responsible") : role === "member" ? t("org.role.member") : null;
+    const part = kind === "people" ? howManyPeople(children.length) : personNote(states.get(id), role);
     const face = <>
       <Arrow size={16} aria-hidden className={cn("shrink-0 text-ink-secondary", !open && "rtl:-scale-x-100", !children.length && "invisible")} />
       {kind === "person" && <InitialsAvatar initials={profileInitials({ name })} size={28} fontSize={12} className="bg-control text-[12px]" />}
+      {kind === "people" && <Users size={20} aria-hidden className="mx-1 shrink-0 text-ink-secondary" />}
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2"><span title={name} className={cn(NAME, kind === "unit" && "font-semibold")}><bdi>{name}</bdi></span>{!open && within.some(unread) && <Unread />}</span>
-        {kind === "person" ? part && <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}>{part}</span>
+        {kind === "person" || kind === "people" ? part && <span className={cn("block truncate text-ink-secondary", NODE_NOTE)}>{part}</span>
           : <BranchNote bots={within.length} needing={within.filter((bot) => bots.get(bot)?.state === "needs-you").length} held={held.get(id)} />}
       </span>
     </>;

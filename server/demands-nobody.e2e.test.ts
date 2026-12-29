@@ -13,6 +13,7 @@ import { openRuntimeStore } from "./runtime/store.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { launchRestartableServer } from "./testing/restartable-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const flow = JSON.parse(readFileSync(new URL("./testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
 const RUN = (command: string) => ({ tool_name: "Bash", input: { command } });
@@ -61,7 +62,7 @@ it("runs no command alone in a turn it woke the bot for with nobody behind it, b
     await api(`/api/org/units/${unit.id}/people/${me.id}`, { role: "responsible" }, "PUT");
     const bots = {} as Record<string, any>, routineOf = {} as Record<string, string>;
     for (const [name, level, given] of cases) {
-      const { bot } = await api("/api/bots", { name: `Bot ${name}` });
+      const { bot } = await api("/api/bots", withOnly({ name: `Bot ${name}` }, "teamwork"));
       await api(`/api/bots/${bot.id}`, { approvalMode: level }, "PATCH");
       bots[name] = bot;
       await api(`/api/bots/${bot.id}/unit`, { unitId: unit.id }, "PUT");
@@ -103,7 +104,7 @@ it("keeps, in what a bot opens in an automation's turn, that automation, and in 
   try {
     const COMMAND = "rm -rf ./old";
     const [free, held, lead, helper, idle, worker] = await Promise.all(["Free", "Held", "Lead", "Helper", "Idle", "Worker"].map(async (name) => {
-      const { bot } = await api("/api/bots", { name });
+      const { bot } = await api("/api/bots", withOnly({ name }, "teamwork"));
       await api(`/api/bots/${bot.id}`, { approvalMode: "full" }, "PATCH");
       return bot;
     }));
