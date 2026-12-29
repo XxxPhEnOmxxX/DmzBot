@@ -13,7 +13,7 @@ import { startIdentityServer, type IdentityServer } from "../testing/identity-se
 
 const flow = JSON.parse(readFileSync(new URL("../testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
 const EVERYTHING: Permission[] = ["org.manage", "connectors.manage", "bots.manage", "bots.create", "bots.trust", "server.manage", "people.manage", "webhooks.create", "routines.create"];
-const PROFILES = ["owner", "administrator", "orgOnly", "connectorsOnly", "responsible", "member", "ungrouped", "botOwner"] as const;
+const PROFILES = ["owner", "administrator", "orgOnly", "connectorsOnly", "peopleOnly", "responsible", "member", "ungrouped", "botOwner"] as const;
 type Profile = (typeof PROFILES)[number];
 
 let server: IdentityServer, apps: Awaited<ReturnType<typeof startFakeConnectedApps>>;
@@ -36,7 +36,7 @@ beforeAll(async () => {
   server = await startIdentityServer({ ...apps.env, DMZ_GET_WRITES: "throw" });
   const owner = server.ownerCookie(), as = (...permissions: Permission[]) => server.cookieFor(permissions);
   who = {
-    owner, administrator: as(...EVERYTHING), orgOnly: as("org.manage"), connectorsOnly: as("connectors.manage"),
+    owner, administrator: as(...EVERYTHING), orgOnly: as("org.manage"), connectorsOnly: as("connectors.manage"), peopleOnly: as("people.manage"),
     responsible: as("webhooks.create", "routines.create"), member: as("routines.create"), ungrouped: as(), botOwner: as("bots.create", "routines.create"),
   };
   const unit = async (name: string, parentId?: string) => (await ok(owner, "POST", "/api/org/units", { name, ...(parentId ? { parentId } : {}) })).unit.id as string;
@@ -196,7 +196,7 @@ describe("the Studio's reading beside today's screens", () => {
   it.each(PROFILES)("shows %s everyone of the People screen when they have it, and otherwise nobody invited nor how many", async (profile) => {
     const cookie = who[profile], view = await studio(cookie), listed = await server.answer("GET", "/api/identity/people", cookie);
     const others = view.places.filter((place) => place.parent === "people:others");
-    expect(listed.status).toBe(["owner", "administrator"].includes(profile) ? 200 : 403);
+    expect(listed.status).toBe(["owner", "administrator", "peopleOnly"].includes(profile) ? 200 : 403);
     if (listed.status === 200) {
       const people = (listed.body as { people: { id: string }[] }).people.map(({ id }) => `person:${personKeyOf(id)}`);
       expect(people.filter((id) => !view.places.some((place) => place.node === id))).toEqual([]);
@@ -225,7 +225,7 @@ describe("the Studio's reading beside today's screens", () => {
     expect(items.filter((item) => item.holder !== me && !item.id.endsWith("/web")).map(({ holder, state }) => [holder, state]).sort())
       .toEqual(named.filter((id) => id !== me && nodes.has(id)).map((id) => [id, "linked"]).sort());
     const web = items.filter((item) => item.id.endsWith("/web")).map(({ holder }) => holder);
-    expect(web.sort()).toEqual(["owner", "administrator"].includes(profile) ? view.nodes.filter(({ kind }) => kind === "person").map(({ id }) => id).sort() : [me]);
+    expect(web.sort()).toEqual(["owner", "administrator", "peopleOnly"].includes(profile) ? view.nodes.filter(({ kind }) => kind === "person").map(({ id }) => id).sort() : [me]);
     expect(JSON.stringify(view)).not.toContain("SECRET-ACCOUNT");
   }, 60_000);
 
