@@ -10,7 +10,7 @@ const PATH = "/api/internal/messenger";
 const BODY = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("transfer"), to: z.string().trim().min(1).max(200) }),
   z.strictObject({ action: z.literal("stop_messages") }),
-  z.strictObject({ action: z.literal("report"), text: z.string().max(4_000), quote: z.string().max(4_000).optional(), matter: z.string().max(200).optional() }),
+  z.strictObject({ action: z.literal("report"), text: z.string().max(4_000), quote: z.string().max(4_000).optional(), matter: z.string().max(200).optional(), done: z.boolean().optional(), owes: z.boolean().optional() }),
   z.strictObject({ action: z.literal("off_matter") }),
 ]);
 const NOT_HERE = "Not done: the message you are answering did not come by a messenger.";
@@ -45,7 +45,7 @@ export function createInternalMessengerRoutes({ transfer, stop, matter }: Intern
     const parsed = BODY.safeParse(await readBody());
     // After the body, which may take a while to come.
     if (!active()) return json(res, 401, { error: "This turn is over." });
-    if (!parsed.success) return json(res, 400, { error: "messenger takes action: transfer, with to (the other bot's name), or stop_messages; or, where one is open, report (text, quote, matter) or off_matter. Nothing else." });
+    if (!parsed.success) return json(res, 400, { error: "messenger takes action: transfer, with to (the other bot's name), or stop_messages; or, where one is open, report (text, quote, matter, done, owes) or off_matter. Nothing else." });
     if (parsed.data.action === "report" || parsed.data.action === "off_matter") {
       const done = matter(threadId, botId, parsed.data);
       return json(res, done.ok ? 200 : 409, done.ok ? { text: done.text } : { error: done.text });

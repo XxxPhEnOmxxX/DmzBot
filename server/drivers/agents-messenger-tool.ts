@@ -5,8 +5,8 @@ import type { Json } from "./agents-client.ts";
 
 export const MESSENGER_TOOL = "messenger";
 
-export async function callMessengerTool({ action, to, text, quote, matter }: Json, { client }: ToolCallContext): Promise<ToolCallResult> {
-  const given = Object.fromEntries(Object.entries({ to, text, quote, matter }).filter(([, value]) => value !== undefined && value !== null));
+export async function callMessengerTool({ action, to, text, quote, matter, done, owes }: Json, { client }: ToolCallContext): Promise<ToolCallResult> {
+  const given = Object.fromEntries(Object.entries({ to, text, quote, matter, done, owes }).filter(([, value]) => value !== undefined && value !== null));
   const { ok, body } = await client.apiResponse("/api/internal/messenger", { method: "POST", body: JSON.stringify({ action, ...given }) });
   return ok ? { text: String(body.text ?? "") } : { text: String(body.error ?? "The messenger could not be reached. Try again shortly."), isError: true };
 }
@@ -25,10 +25,10 @@ export const MESSENGER_TOOL_DEFINITION = {
 /** The same tool where who writes is answered only about what was opened with them (spec 2026-12-27-97, section 4). */
 export const MATTER_MESSENGER_TOOL_DEFINITION = {
   name: MESSENGER_TOOL,
-  description: "What you do besides answering here. report: what they answered goes to who had you write (text: the answer in your words; quote: their own sentence; matter: which one, when there are several). off_matter: they ask about anything but the matters you were told; they get a fixed answer and what you write is not sent.",
+  description: "What you do besides answering here. report: their answer goes to who had you write (text: in your words; quote: their sentence; matter: when several; done: concluded, quote copied exactly; owes: you promised something, false once settled). off_matter: they ask about anything else; they get a fixed answer and yours is not sent.",
   inputSchema: {
     type: "object",
-    properties: { action: { type: "string", enum: ["report", "off_matter"] }, text: { type: "string", maxLength: 1200 }, quote: { type: "string", maxLength: 400 }, matter: { type: "string" } },
+    properties: { action: { type: "string", enum: ["report", "off_matter"] }, text: { type: "string", maxLength: 1200 }, quote: { type: "string", maxLength: 400 }, matter: { type: "string" }, done: { type: "boolean" }, owes: { type: "boolean" } },
     required: ["action"],
   },
 };
