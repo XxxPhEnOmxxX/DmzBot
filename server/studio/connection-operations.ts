@@ -54,10 +54,13 @@ const missing = () => new StudioRefusal(404, "missing", "server.studio.refused.m
 const kept = ({ connections, toolsOff, toolsOn, browser }: BotRecord): Kept =>
   structuredClone({ connections: connections ?? null, toolsOff: toolsOff ?? null, toolsOn: toolsOn ?? null, browser: browser ?? null });
 
+/** Whether the switch for `item`, in the bot itself, is off. */
+const switchedOff = (bot: BotRecord, item: ConnectionId): boolean => (item === "browser" ? bot.browser === false : (bot.toolsOff as readonly string[] | undefined)?.includes(item) === true);
+
 /** Which limit of the bot closes `item` though it is connected, by its line; null when none does. */
 export function stillOff(bot: BotRecord, item: ConnectionId, profileOff: ProfileOff): ServerLineKey | null {
   if (item === "computer") return null;
-  if (item === "browser" ? bot.browser === false : (bot.toolsOff as readonly string[] | undefined)?.includes(item)) return "server.studio.connection.off.switch";
+  if (switchedOff(bot, item)) return "server.studio.connection.off.switch";
   if (item === "browser") return canUseMcpServer(bot.toolScope, "browser") ? null : "server.studio.connection.off.selection";
   if (item === "research" && bot.xResearch === false) return "server.studio.connection.off.permission";
   if (profileOff(bot).includes(item) && !bot.toolsOn?.includes(item)) return "server.studio.connection.off.profile";
@@ -99,10 +102,10 @@ export function connectionFamily({ bots, profileOff, responds, save, denied, lan
   };
   /** The limits of `changed` that are there before and not after, each in words. */
   const reopened = (viewer: StudioViewer, bot: BotRecord, after: BotRecord, changed: readonly ConnectionId[]): string[] => changed.flatMap((item) => {
-    const params = { who: bot.name, what: named(viewer, item) }, off = ({ toolsOff }: BotRecord) => (toolsOff as readonly string[] | undefined)?.includes(item) === true;
+    const params = { who: bot.name, what: named(viewer, item) };
     const byProfile = (one: BotRecord) => item !== "browser" && item !== "computer" && profileOff(one).includes(item) && !one.toolsOn?.includes(item);
     return [
-      ...((item === "browser" ? bot.browser === false && after.browser !== false : off(bot) && !off(after)) ? [sayTo(viewer)("server.studio.connection.reopens.switch", params)] : []),
+      ...(switchedOff(bot, item) && !switchedOff(after, item) ? [sayTo(viewer)("server.studio.connection.reopens.switch", params)] : []),
       ...(byProfile(bot) && !byProfile(after) ? [sayTo(viewer)("server.studio.connection.reopens.profile", params)] : []),
     ];
   });
@@ -127,10 +130,10 @@ export function connectionFamily({ bots, profileOff, responds, save, denied, lan
     const patch: ConnectionPatch = { connections: CONNECTION_IDS.filter((id) => (moved.includes(id) ? connects : has.includes(id))) };
     if (connects) {
       // The floor moves back as the limit does (manager-limits.ts).
-      const switched = groups.filter((item) => opens(item, "switch") && bot.toolsOff?.includes(item)), byProfile = groups.filter((item) => opens(item, "profile") && profileOff(bot).includes(item) && !bot.toolsOn?.includes(item));
+      const switched = groups.filter((item) => opens(item, "switch") && switchedOff(bot, item)), byProfile = groups.filter((item) => opens(item, "profile") && profileOff(bot).includes(item) && !bot.toolsOn?.includes(item));
       if (switched.length) patch.toolsOff = bot.toolsOff!.filter((one) => !switched.includes(one as typeof switched[number]));
       if (byProfile.length) patch.toolsOn = [...(bot.toolsOn ?? []), ...byProfile];
-      if (moved.includes("browser") && opens("browser", "switch") && bot.browser === false) patch.browser = undefined;
+      if (moved.includes("browser") && opens("browser", "switch") && switchedOff(bot, "browser")) patch.browser = undefined;
     } else if (setsItsFloor(who, bot) && botOwner(bot) !== viewer.person) {
       // Without the limit, its owner would connect it again right away.
       if (groups.length) patch.toolsOff = [...new Set([...(bot.toolsOff ?? []), ...groups])];
