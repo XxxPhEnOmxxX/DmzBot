@@ -18,6 +18,7 @@ import { createOrgSetupRequests } from "./org-setup-requests.ts";
 import "./server-line-packs.ts";
 import { personKeyOf } from "./person-key.ts";
 import type { Message, Store } from "./store.ts";
+import { OWN_UNDO_MS } from "./studio/apply.ts";
 import { arrangeFamily } from "./studio/arrange-operations.ts";
 import { createChanges } from "./studio/changes.ts";
 import { createLayout } from "./studio/layout.ts";
@@ -46,6 +47,8 @@ const registry = () => ({
 
 /** What a move gives and takes, as this person may read it (server/studio/impact.ts). */
 let impact: (person: string, move: object) => { gains?: string[]; losses?: string[]; hidden?: boolean };
+/** How long after what was done it is. */
+let later: number;
 /** The bots each person does not see. */
 let unseen: Map<string, Set<string>>;
 /** The whole tree, arranged by who holds the structure. */
@@ -57,7 +60,7 @@ const tree = (allowed: boolean) => {
 const stored = () => {
   const people = createPeopleDirectory(identity.db), idOf = (key: string) => people.byKey(key)!.id;
   const family = arrangeFamily({ layout: createLayout(identity.db), transaction: (work) => host.transaction(work), tree: (viewer) => tree(host.hasStructure(viewer.person)) });
-  return { changes: createChanges(identity.db), personId: idOf, studio: () => ({ family, impact: ({ person: who }: StudioViewer, move: object) => {
+  return { changes: createChanges(identity.db), personId: idOf, now: () => Date.now() + later, studio: () => ({ family, impact: ({ person: who }: StudioViewer, move: object) => {
     const { gains = [], losses = [], hidden = false } = impact(who, move), line = (text: string) => ({ family: "mcp", meaning: "granted" as const, text });
     return { gains: gains.map(line), losses: losses.map(line), hidden, stays: "" };
   }, viewer: (key: string) => ({ person: key, visible: { bot: (id: string) => !unseen.get(key)?.has(id) } }) as unknown as StudioViewer }) };
@@ -70,7 +73,7 @@ beforeEach(() => {
   messages = [];
   bots = [{ id: "till", name: "Caixa" }, { id: "locked", name: "Cofre" }, { id: "own", name: "DmzBot", defaultBot: { person: "x" } }];
   staged.clear();
-  unseen = new Map();
+  unseen = new Map(); later = 0;
   impact = () => ({});
   gains = () => [];
   under = () => [];
@@ -137,13 +140,18 @@ describe("what applies at once", () => {
     expect(requests.undo({ threadId: "t1", requestId: card().requestId!, person: boss.key })).toMatchObject({ state: "undone" });
   });
 
-  it("will not undo after the structure moved on, nor for someone else", () => {
+  it("undoes with other changes since, and not once what it touched changed, nor for someone else", () => {
     const boss = person("admin@x.test", "admin"), other = person("other@x.test", "admin");
     submit(boss, [{ op: "create_group", name: "Sul" }]);
     const requestId = card().requestId!;
     expect(requests.undo({ threadId: "t1", requestId, person: other.key })).toMatchObject({ state: "invalid", status: 403 });
+    const south = host.units()[0]!.id;
     host.createUnit(boss.key, { name: "Norte" });
-    expect(requests.undo({ threadId: "t1", requestId, person: boss.key })).toMatchObject({ state: "invalid", stale: true });
+    host.changeUnit(boss.key, south, { name: "Sudeste" });
+    expect(requests.undo({ threadId: "t1", requestId, person: boss.key })).toMatchObject({ state: "invalid", stale: true, error: expect.stringContaining('"Sudeste" changed since') });
+    host.changeUnit(boss.key, south, { name: "Sul" });
+    expect(requests.undo({ threadId: "t1", requestId, person: boss.key })).toMatchObject({ state: "undone" });
+    expect(names()).toEqual(["Norte"]);
   });
 
   it("changes nothing when one operation of the plan is refused", () => {
@@ -280,6 +288,65 @@ describe("a bot's group", () => {
     expect(caixa().unitId).toBe(sul);
     submit(boss, [move("none"), { op: "archive_group", group: "Sul" }]);
     expect(caixa().unitId).toBe(sul);
+  });
+});
+
+describe("Undo on the card, once some time has passed", () => {
+  const LATE = OWN_UNDO_MS + 60_000;
+  const undo = (who: { key: string }) => requests.undo({ threadId: "t1", requestId: card().requestId!, person: who.key });
+  const setUp = () => {
+    const boss = person("admin@x.test", "admin"), gina = person("gina@x.test"), sul = host.createUnit(boss.key, { name: "Sul" }).id;
+    host.setPerson(boss.key, sul, boss.id, "responsible");
+    host.setPerson(boss.key, sul, gina.id, "member");
+    bots[0]!.unitId = sul;
+    host.setCoordinator(boss.key, sul, "till");
+    return { boss, gina, sul };
+  };
+  const role = (unit: string, id: string) => host.peopleOf(unit).get(id);
+
+  it("still goes straight when it only takes away what the change gave", () => {
+    const { boss, sul } = setUp();
+    submit(boss, [{ op: "create_group", name: "Norte" }]);
+    later = LATE;
+    expect(undo(boss)).toMatchObject({ state: "undone" });
+    expect(names()).toEqual(["Sul"]);
+    later = 0;
+    submit(boss, [{ op: "change_group", group: sul, name: "Sudeste" }]);
+    later = LATE;
+    expect(undo(boss)).toMatchObject({ state: "undone" });
+    expect(names()).toEqual(["Sul"]);
+  });
+
+  it("gives nothing back: neither a person, a coordinator, a bot's group nor a level", () => {
+    const { boss, gina, sul } = setUp();
+    const state = () => [role(sul, gina.id), host.coordinatorOf(sul), bots[0]!.unitId, host.units()[0]!.defaultLevel];
+    for (const operation of [
+      { op: "remove_person", group: "Sul", person: gina.email }, { op: "set_coordinator", group: "Sul", bot: "none" },
+      { op: "change_group", group: "Sul", level: "view" }, { op: "move_bot", bot: "Caixa", group: "none" },
+    ]) {
+      const before = state();
+      later = 0;
+      expect(submit(boss, [operation]), operation.op).toMatchObject({ applied: true });
+      const after = state();
+      later = LATE;
+      expect(undo(boss), operation.op).toMatchObject({ state: "invalid", status: 409, error: expect.stringMatching(/gives access back/) });
+      expect([state(), card().undone]).toEqual([after, undefined]);
+      later = OWN_UNDO_MS - 5_000;
+      expect(undo(boss), operation.op).toMatchObject({ state: "undone" });
+      expect(state()).toEqual(before);
+    }
+  });
+
+  it("holds back a group's return to where its bots get more, or something the person can't read", () => {
+    const { boss, sul } = setUp(), norte = host.createUnit(boss.key, { name: "Norte", parentId: sul }).id;
+    for (const brings of [{ gains: ["Sul's people see Norte"] }, { hidden: true }]) {
+      later = 0; impact = () => ({});
+      submit(boss, [{ op: "change_group", group: norte, parent: "top" }]);
+      later = LATE; impact = () => brings;
+      expect(undo(boss)).toMatchObject({ state: "invalid", status: 409 });
+      impact = () => ({});
+      expect(undo(boss)).toMatchObject({ state: "undone" });
+    }
   });
 });
 
