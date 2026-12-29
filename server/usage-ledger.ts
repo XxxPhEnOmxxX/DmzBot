@@ -24,6 +24,9 @@ export type UsageTrigger =
 
 export interface UsageRow {
   at: string;
+  /** A turn of the bot, finished or cut: only `host/turn-usage-booking.ts` sets it. Every other row is a side call (a
+   * summary, a title, memory, a cache read, a compaction), and rows older than the mark have none. */
+  turn?: true;
   botId: string;
   botName: string;
   threadId: string;

@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import type { DirectApply } from "./direct-apply.ts";
 import { learnSource } from "./skill-learn.ts";
+import { rulesByOf } from "./skill-patch.ts";
 import { parseSkillManageReferences, skillRequestData } from "./skill-request-card.ts";
 import { skillReferencesSha256 } from "./skill-storage.ts";
 import {
@@ -94,6 +95,7 @@ export async function stageSkillBatch(options: {
         files: [{ path: "SKILL.md", content: body.skill_md as string }, ...references],
         gist: typeof body.gist === "string" ? body.gist : undefined,
         source: learnSource(body.source as string),
+        rulesBy: rulesByOf(body),
       });
       if ("error" in entry) {
         for (const previous of staged) rejectStagedSkillWrite(options.botId, previous.id);
