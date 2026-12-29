@@ -19,6 +19,7 @@ import { refusedSkills, shownSkills, type BotSkillsRouteDeps } from "../routes/b
 import { createStudioRoutes } from "../routes/studio.ts";
 import type { Store } from "../store.ts";
 import { createStudioOperations, StudioRefusal } from "../studio/apply.ts";
+import { createStudioMarks, markingApply } from "../studio/marks.ts";
 import type { BotRecord } from "../store.ts";
 import { respondsForBot } from "../bot-responsibility.ts";
 import { heldToFloor } from "./bot-floor.ts";
@@ -67,6 +68,8 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   channels: Pick<EventChannelHost, "channels" | "views" | "changes">;
   /** The mandates of the automations: each is read while whoever gave it is still its author. */
   mandates: EventChannelFamilyDeps["mandates"];
+  /** Tells that person's own screens that there is a mark of what a bot did for them (studio/marks.ts). */
+  marked(person: string, id: string): void;
   automations: AutomationsDeps;
   /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
   messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf" | "groups">
@@ -79,7 +82,7 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   record(auth: RequestAuth, row: ReturnType<typeof botChangeRows>[number]): void;
 }
 
-export function createStudioHost({ store, identity, visible, resources, computers, links, channels, mandates, automations, cfg, listBotSkills, readBotSkillFile, company, org, holds, pauses, record, messengers, connectionRequests }: StudioHostDeps) {
+export function createStudioHost({ store, identity, visible, resources, computers, links, channels, mandates, marked, automations, cfg, listBotSkills, readBotSkillFile, company, org, holds, pauses, record, messengers, connectionRequests }: StudioHostDeps) {
   const release = createResourceRelease(resources);
   onConfigSaved((before, after) => {
     if (OF_CONFIG.some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))) studioChanged();
@@ -224,10 +227,11 @@ export function createStudioHost({ store, identity, visible, resources, computer
       return { person: key, auth: now, visible: visible(now) };
     },
   });
+  const marks = createStudioMarks({ tell: marked });
   return {
-    routes: createStudioRoutes({ studio, operations, language, viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) }),
+    routes: createStudioRoutes({ studio, operations, marks, language, viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) }),
     /** What the tool of a bot's turn takes (studio-tool-host.ts). */
-    tool: { operations, viewer: viewerOf, read: (viewer: StudioViewer) => studioView(viewer, studio) },
+    tool: { operations: markingApply(operations, identity.studio.changes, marks), viewer: viewerOf, read: (viewer: StudioViewer) => studioView(viewer, studio) },
     /** What a message's selection is read by (studio-focus-host.ts). */
     focus: { viewer: viewerOf, read: (viewer: StudioViewer) => studioViewNow(viewer, studio) },
   };

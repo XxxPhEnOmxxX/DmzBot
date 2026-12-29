@@ -5,6 +5,7 @@ import { VisibleSet, type VisibilityBot } from "../bot-visibility.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import "../server-line-packs.ts";
 import { StudioRefusal, type StudioOperations } from "../studio/apply.ts";
+import type { StudioMarks } from "../studio/marks.ts";
 import type { StudioDeps } from "../studio/view.ts";
 import { PASS, type RouteContext } from "./pass.ts";
 import { createStudioRoutes } from "./studio.ts";
@@ -12,7 +13,7 @@ import { createStudioRoutes } from "./studio.ts";
 const session = (more: object = {}) => ({ kind: "session", via: "cookie", session: { id: "s", userId: "lia", identityPerson: true, ...more }, principal: { permissions: new Set() } }) as unknown as RequestAuth;
 afterEach(() => { vi.restoreAllMocks(); });
 
-function setup(over: Partial<StudioDeps> = {}, operations: Partial<StudioOperations> = {}) {
+function setup(over: Partial<StudioDeps> = {}, operations: Partial<StudioOperations> = {}, marks: Partial<StudioMarks> = {}) {
   const bots: (VisibilityBot & { name: string })[] = [{ id: "a", name: "Till", threadId: "t-a", visibility: "everyone" }];
   const deps: StudioDeps = {
     company: () => "Office", org: { view: () => ({ units: [] }) as never }, person: () => ({ id: "lia", name: "Lia" }),
@@ -25,7 +26,7 @@ function setup(over: Partial<StudioDeps> = {}, operations: Partial<StudioOperati
     ...over,
   };
   const routes = createStudioRoutes({
-    studio: deps, operations: operations as StudioOperations, language: () => "pt-BR",
+    studio: deps, operations: operations as StudioOperations, marks: marks as StudioMarks, language: () => "pt-BR",
     viewer: (auth) => ({ person: "p_lia", auth, visible: new VisibleSet(bots, [], { kind: "member", person: "p_lia", org: true }, undefined, { of: () => undefined, person: "p_lia", ownerActive: () => true }) }),
   });
   const get = async (auth: RequestAuth = session(), headers: Record<string, string> = {}, path = "/api/studio", method = "GET", sentBody: unknown = {}) => {
@@ -142,5 +143,20 @@ describe("the operations", () => {
     const preview = { mark: "n" } as never;
     const { get } = setup({}, { apply: async () => { throw new StudioRefusal(409, "changed", "server.studio.refused.changed", preview); } });
     expect(await get(session(), {}, PATHS[1], "POST", {})).toMatchObject({ status: 409, body: { code: "changed", error: "Algo mudou desde que você viu isto. Confira de novo.", preview } });
+  });
+});
+
+describe("GET /api/studio/marks/:id", () => {
+  const kept = { id: "m1", nodes: ["bot:a", "bot:gone", STUDIO_ROOT], undo: { change: "c1" } };
+  const marks = { get: (person: string, id: string) => (person === "p_lia" && id === "m1" ? kept : null) };
+  const ask = (id: string, auth = session()) => setup({}, {}, marks).get(auth, {}, `/api/studio/marks/${id}`);
+
+  it("answers the mark with only the nodes the person sees now", async () => {
+    expect(await ask("m1")).toMatchObject({ status: 200, body: { id: "m1", nodes: ["bot:a", STUDIO_ROOT], undo: { change: "c1" } } });
+  });
+
+  it("answers 404 to a mark that is not theirs or is gone, and 403 to a script", async () => {
+    expect(await ask("other")).toMatchObject({ status: 404, body: { code: "missing" } });
+    expect((await ask("m1", session({ token: true }))).status).toBe(403);
   });
 });
