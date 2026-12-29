@@ -200,6 +200,8 @@ Todas na tabela central com regra `base` (ADR 0010): a rota aceita qualquer pess
   - **Acionado em 2026-12-28.** Inteira, a leitura deu 1,76 MB com 300 bots (0,15 MB com 25; 1,59 MB com 270; 6,39 MB com 1.090). O alvo não mudou.
   - **Como ficou:** `GET /api/studio?open=<nó>,<nó>` traz inteiros só os itens dos bots pedidos. O bot não pedido leva `has`, os nomes do que tem por família, para a árvore, a busca e a contagem seguirem completas. Sem `open`, vem tudo. Um bot que a pessoa não vê e um que não existe dão a mesma resposta.
   - **Medida nova, com 20 bots abertos:** 0,12 MB com 25 bots; 0,36 MB com 270; 0,39 MB com 300; 1,17 MB com 1.090.
+  - **O trabalho também é por ramo (2026-12-28).** Do bot fechado a leitura pega só os nomes: as skills pelo manifesto, sem abrir nem conferir nenhum `SKILL.md`, e a memória pela lista da pasta. As liberações são lidas uma vez por leitura, com a regra de `granted`. Por bot fechado, 5 chamadas de disco (11 com a biblioteca de skills ligada) e nenhuma consulta; eram 41 e 10. `server/studio/view.work.test.ts` guarda o teto. Fora da conta ficam as skills que vêm da pasta do projeto e do motor, em que o nome só vale depois de ler o arquivo.
+  - **Skill alterada depois da revisão:** a conferência do hash impede que ela seja usada, e no mapa a deixa como desligada. Ela nunca tirou o nome da lista, nem quando o arquivo sumiu. O bot fechado diz o nome sem marca nenhuma; o estado aparece quando ele é aberto. O uso da skill num turno continua conferindo o hash.
 - **Falha no meio:** mover um bot grava o grupo dele fora do `identity.db`, como hoje; se essa gravação falhar, a mudança não é registrada como feita e a resposta é erro.
 
 ## Verificação e mudança

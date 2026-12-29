@@ -33,7 +33,7 @@ import {
   directoryEntryState, entryExistsWithoutFollowing, formatKb, isSkillReferencePath, learnedSkillDirectoryMatches, publishReviewedRevision,
   readReferenceFiles, referenceLimitError, referencePathError, REFERENCES_ADVICE, skillReferencesSha256, STAGED_SKILL_FILE_MAX_BYTES,
 } from "./skill-storage.ts";
-import { skillVisible, type SkillViewContext } from "./skills-owner-view.ts";
+import { skillVisible, type SkillViewContext, type SkillNames } from "./skills-owner-view.ts";
 import { workspaceDir } from "./workspace.ts";
 import { isSkillName, parseSkillMd, scanSkillTextWarnings, SKILL_FILE_MAX_BYTES, type ParsedSkill } from "../shared/skill-md.ts";
 
@@ -488,16 +488,16 @@ export function skillContentMatches(botId: string, name: string, entry: SkillMan
   }
 }
 
-function skillListing(botId: string, name: string, entry: SkillManifestEntry): SkillListing {
+function skillListing(botId: string, name: string, entry: SkillManifestEntry, names?: SkillNames): SkillListing {
   const { appliedStageId, storageRevision: _storageRevision, package: _package, allBots: mark, owner: _owner, ...visible } = entry;
-  const intact = skillContentMatches(botId, name, entry);
+  const intact = !names && skillContentMatches(botId, name, entry);
   return {
     name,
     ...visible,
     ...(mark && sharedSkills?.current(botId, mark) ? { allBots: true as const } : {}),
     enabled: entry.enabled && intact,
     editable: entry.source.startsWith(LEARN_SOURCE_PREFIX) && Boolean(appliedStageId),
-    warnings: intact
+    warnings: intact || names
       ? visible.warnings
       : [...visible.warnings, "stored skill files changed after review — enablement is blocked"],
   };
@@ -516,7 +516,7 @@ export function listSkills(botId: string, view?: SkillViewContext): SkillListing
   const manifest = readManifest(botId);
   return Object.entries(manifest)
     .filter(([, entry]) => !view || skillVisible(botId, entry, view))
-    .map(([name, entry]) => skillListing(botId, name, entry))
+    .map(([name, entry]) => skillListing(botId, name, entry, view?.names))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -1290,7 +1290,7 @@ export function resolveBotSkills(bot: LibraryBot, assignedLibrary: readonly stri
   const own = listSkills(bot.id, view);
   if (assignedLibrary === undefined) return own; // the library is off: no library skill reaches the bot by any route
   const ownNames = new Set(own.map((skill) => skill.name));
-  return [...own, ...librarySkillsForBot(bot, assignedLibrary, ownNames)];
+  return [...own, ...librarySkillsForBot(bot, assignedLibrary, ownNames, undefined, view.names)];
 }
 
 export interface BotSkillWithOrigin extends SkillListing { origin: "private" | "library"; via?: LibraryGrant }
@@ -1301,7 +1301,7 @@ export function listBotSkillsWithOrigin(bot: LibraryBot, assignedLibrary: readon
   const grant = libraryGrantFor(bot, assignedLibrary ?? []);
   const skills: BotSkillWithOrigin[] = own.map((skill) => ({ ...skill, origin: "private" as const }));
   const library: LibrarySkillListing[] = [];
-  for (const entry of listLibrarySkills()) {
+  for (const entry of listLibrarySkills(undefined, view.names)) {
     if (ownNames.has(entry.name)) continue;
     const via = grant(entry);
     if (via) skills.push({ ...entry, origin: "library", via });

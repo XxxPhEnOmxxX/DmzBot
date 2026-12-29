@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createCoordinator, type Coordinator, type CoordinatorHost, type HandoffView, type HostTurnResult } from "../coordinator.ts";
 import { OUTSIDE_EVENT } from "../peer-provenance.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
+import { HandedPeople } from "./acting-person.ts";
 import { createRefusedWork } from "./refused-work.ts";
 
 const ends: (() => void)[] = [];
@@ -15,7 +16,7 @@ afterEach(() => { for (const end of ends.splice(0)) end(); });
 function handing(play: (turn: number, refuse: (what: string, at?: { threadId: string; botId: string }) => void, coordinator: Coordinator, node: HandoffView) => HostTurnResult, { attended = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "refused-work-")), turns = new Map<string, number>();
   let coordinator: Coordinator;
-  const refused = createRefusedWork({ runningIn: (threadId) => coordinator.runningIn(threadId), attended: () => attended });
+  const refused = createRefusedWork({ runningIn: (threadId) => coordinator.runningIn(threadId), attended: () => attended, kept: new HandedPeople(join(dir, "handed-people.json")) });
   const refuse = (what: string, at = { threadId: "peer-work", botId: "peer" }) => refused.note({ ...at, generation: "g" }, what);
   const host: CoordinatorHost = {
     validate: () => undefined, busy: () => false, changed: () => undefined, park: () => undefined, names: (node) => ({ requester: "Chief", assignee: node.botId }),
@@ -94,20 +95,36 @@ describe("handed-on work that was refused something for lack of authorisation", 
 describe("what is kept of a refusal", () => {
   const node = (id: string, parentId?: string) => ({ id, botId: "peer", threadId: "t", ...(parentId ? { parentId } : {}) }) as HandoffView;
   const turn = { botId: "peer", threadId: "t", generation: "g" };
+  const file = () => { const dir = mkdtempSync(join(tmpdir(), "refused-work-")); ends.push(() => { removeTempDir(dir); }); return join(dir, "handed-people.json"); };
   const ran = (refused: ReturnType<typeof createRefusedWork>, one: HandoffView) =>
     refused.around(async () => ({ ok: true, text: "" }))(one, false, new AbortController().signal, {} as never);
 
   it("is of work handed on, and never of the request it came from", async () => {
-    const root = node("root"), refused = createRefusedWork({ runningIn: () => [root], attended: () => false });
+    const root = node("root"), refused = createRefusedWork({ runningIn: () => [root], attended: () => false, kept: new HandedPeople(file()) });
     refused.note(turn, "send_mail");
     expect([refused.of(turn), await ran(refused, root)]).toEqual([undefined, { ok: true, text: "" }]);
   });
 
+  it("is still there after a restart, for work that does not ask again", async () => {
+    const at = file(), work = node("w1", "root"), before = createRefusedWork({ runningIn: () => [work], attended: () => false, kept: new HandedPeople(at) });
+    for (const what of ["send_mail", "connectors.manage", "send_mail"]) before.note(turn, what);
+    const after = createRefusedWork({ runningIn: () => [work], attended: () => false, kept: new HandedPeople(at) });
+    expect(await ran(after, work)).toMatchObject({ denied: ["send_mail", "connectors.manage"] });
+  });
+
+  it("is only so much, however often it asks", () => {
+    const kept = new HandedPeople(file());
+    for (let n = 0; n < 50; n += 1) kept.refuse("w1", `${"x".repeat(500)}${n}`);
+    for (let n = 0; n < 50; n += 1) kept.refuse("w2", `tool-${n}`);
+    expect([kept.refusals("w1"), kept.refusals("w2").length]).toEqual([["x".repeat(200)], 20]);
+  });
+
   it("goes with the work's end", async () => {
-    const work = node("w1", "root"), refused = createRefusedWork({ runningIn: () => [work], attended: () => false });
+    const at = file(), work = node("w1", "root"), refused = createRefusedWork({ runningIn: () => [work], attended: () => false, kept: new HandedPeople(at) });
     refused.note(turn, "send_mail");
     expect(await ran(refused, work)).toMatchObject({ denied: ["send_mail"] });
     refused.ended("w1");
     expect(await ran(refused, work)).toEqual({ ok: true, text: "" });
+    expect(new HandedPeople(at).refusals("w1")).toEqual([]);
   });
 });

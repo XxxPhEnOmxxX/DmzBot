@@ -1,7 +1,7 @@
 // What one bot leaves out of what reaches it, an app or a skill, as a family of the Studio's operations (2026-12-27-87).
 // Security invariant: leaving out only restricts and asks no yes; taking back asks one, which shows the level and the
 // accounts an app returns with, and the whole text of a skill nobody passed on. An undo is only while all is as the change
-// left it, so it never turns on a text that was not read.
+// left it and shows the same, so it never turns on a text that was not read.
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
@@ -18,6 +18,7 @@ import type { StoredOperation } from "./changes.ts";
 import { readsBot } from "./impact.ts";
 import { leavesOut } from "./items.ts";
 import type { StudioViewer } from "./structure.ts";
+import { factOf } from "./touched.ts";
 
 export type AppChoice = Pick<BotRecord, "connectorScopes" | "connectorTools">;
 /** "library" is one every bot or the bot's group passes on; "native" comes with the bot's engine; "imported" was brought
@@ -32,7 +33,7 @@ export interface ChoiceFamilyDeps {
     released(botId: string, app: string): boolean;
     /** Each person uses it with their own connection, so there is no account of the company's to pick. */
     eachPersons(app: string): boolean;
-    /** `back`: it puts back a change just made. */
+    /** `back`: its author puts back a change just made. */
     save(viewer: StudioViewer, bot: BotRecord, next: AppChoice, back?: boolean): void;
   };
   skills: {
@@ -53,16 +54,16 @@ const skillSchema = z.object({ op: z.literal("set_bot_skill"), bot: text, skill:
 interface Chosen { scopes: ConnectorScopes | null; tools: NonNullable<AppChoice["connectorTools"]> | null }
 /** What undoes, written by this file alone: the schemas above refuse the fields it has more. */
 type PutBack =
-  | { op: "set_bot_app"; bot: string; to: Chosen; now: Chosen }
+  | { op: "set_bot_app"; bot: string; app: string; /** What undoing leaves it as. */ blocked: boolean; to: Chosen; now: Chosen }
   | { op: "set_bot_skill"; bot: string; skill: string; to: boolean; stamp: string };
 type Asked = z.infer<typeof appSchema> | z.infer<typeof skillSchema> | PutBack;
-interface Planned { outcome: FamilyOutcome; write(): void }
+interface Planned { outcome: FamilyOutcome; write(back?: boolean): void }
 
 const missing = () => new StudioRefusal(404, "missing", "server.studio.refused.missing");
 const denied = () => new StudioRefusal(403, "denied", "server.org.failed.denied");
 const stale = () => new StudioRefusal(409, "stale", "server.studio.refused.since");
 const stored = (undo: PutBack) => undo as unknown as StoredOperation;
-const planned = (outcome: Partial<FamilyOutcome> & Pick<FamilyOutcome, "lines">, write: () => void = () => {}): Planned =>
+const planned = (outcome: Partial<FamilyOutcome> & Pick<FamilyOutcome, "lines">, write: Planned["write"] = () => {}): Planned =>
   ({ outcome: { shown: [], gains: [], losses: [], hidden: false, confirm: false, undoable: true, undo: [], kept: [], ...outcome }, write });
 export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps): OperationFamily {
   const sayTo = (viewer: StudioViewer) => (key: ServerLineKey, params?: Record<string, string | number>) => serverLine(language?.(viewer.person), key, params);
@@ -95,6 +96,15 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
   const told = (viewer: StudioViewer, gain: boolean, family: "app" | "skill", name: string, who: string): StudioImpactLine =>
     ({ family, meaning: "granted", text: sayTo(viewer)(gain ? "server.studio.impact.gain" : "server.studio.impact.loss", { who, what: sayTo(viewer)(`server.studio.impact.${family}`, { name }) }) });
 
+  /** With what an app is on: its level and its accounts. */
+  function returnsWith(viewer: StudioViewer, scopes: ConnectorScopes | null, app: string, who: string): string[] {
+    const say = sayTo(viewer), accounts = scopes?.accounts?.[app];
+    return [
+      say(scopes?.apps[app] === "read" ? "server.studio.apps.read" : "server.studio.apps.write", { who }),
+      accounts?.length === 0 ? say("server.studio.apps.noAccount", { who }) : accounts ? say("server.studio.apps.accounts", { count: accounts.length }) : say("server.studio.apps.everyAccount"),
+    ];
+  }
+
   function choosingApp(viewer: StudioViewer, asked: z.infer<typeof appSchema>, connected: readonly string[]): Planned {
     const say = sayTo(viewer), bot = forApps(viewer, asked.bot), app = canonicalToolkitSlug(asked.app), { blocked } = asked;
     const known = [...new Set([...connected, EMAIL_SLUG])];
@@ -116,15 +126,13 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
       // Security: with nothing known of before, which accounts it had is not known either. Nobody is there to pick them, so
       // it is on in none, and who edits the bot picks them on its page.
       if (next !== listed && !Object.hasOwn(listed.off ?? {}, app) && app !== EMAIL_SLUG && !apps.eachPersons(app)) next = { ...next, accounts: { ...next.accounts, [app]: [] } };
-      const level = next.apps[app], accounts = next.accounts?.[app];
       to = { scopes: next, tools: tools && !Object.hasOwn(tools, app) ? { ...tools, [app]: { tools: "*" } } : tools };
-      lines.push(say(level === "read" ? "server.studio.apps.read" : "server.studio.apps.write", { who }));
-      lines.push(accounts?.length === 0 ? say("server.studio.apps.noAccount", { who }) : accounts ? say("server.studio.apps.accounts", { count: accounts.length }) : say("server.studio.apps.everyAccount"));
+      lines.push(...returnsWith(viewer, next, app, who));
     }
     const impact = [told(viewer, !blocked, "app", app, who)];
     return planned({
       lines, confirm: !blocked, ...(blocked ? { losses: impact } : { gains: impact }),
-      undo: [stored({ op: "set_bot_app", bot: bot.id, to: { scopes, tools }, now: to })], kept: [{ op: "set_bot_app", bot: bot.id, app, blocked }],
+      undo: [stored({ op: "set_bot_app", bot: bot.id, app, blocked: !blocked, to: { scopes, tools }, now: to })], kept: [{ op: "set_bot_app", bot: bot.id, app, blocked }],
     }, () => save(viewer, bot, to));
   }
 
@@ -144,16 +152,28 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
   }
 
   function puttingBack(viewer: StudioViewer, asked: PutBack): Planned {
+    const say = sayTo(viewer);
     if (asked.op === "set_bot_app") {
       const bot = forApps(viewer, asked.bot);
       if (!isDeepStrictEqual(chosenBy(bot), asked.now)) throw stale();
-      return planned({ lines: [] }, () => save(viewer, bot, asked.to, true));
+      const { app, blocked, to } = asked, who = bot.name, what = say("server.studio.impact.app", { name: app }), impact = [told(viewer, !blocked, "app", app, who)];
+      return planned({
+        lines: [
+          say(blocked ? "server.studio.servers.blocked" : "server.studio.servers.unblocked", { who, what }), ...(blocked ? [] : returnsWith(viewer, to.scopes, app, who)),
+          // No list again is every app.
+          ...(!to.scopes && !to.tools ? [say("server.studio.apps.unlisted", { who })] : []),
+        ],
+        confirm: !blocked, ...(blocked ? { losses: impact } : { gains: impact }),
+      }, (back) => save(viewer, bot, to, back));
     }
     const bot = forSkills(viewer, asked.bot), skill = skills.find(viewer, bot, asked.skill);
     if (!skill || skill.blocked === asked.to || skill.stamp !== asked.stamp) throw stale();
-    // On again, it is a text to read, which only who turned it off is known to have had there.
-    const reads = !asked.to && (skill.kind === "own" || skill.kind === "imported");
-    return planned({ lines: [], ...(reads ? { confirm: true, shown: [skills.text(viewer, bot, asked.skill) ?? ""] } : {}) }, () => { if (!skills.set(viewer, bot, skill, asked.to)) throw stale(); });
+    const { to: blocked, skill: name } = asked, reads = !blocked && (skill.kind === "own" || skill.kind === "imported"), shown = reads ? skills.text(viewer, bot, name) : null;
+    if (reads && !shown) throw new StudioRefusal(409, "unread", "server.studio.refused.unread");
+    const impact = [told(viewer, !blocked, "skill", name, bot.name)];
+    return planned({
+      lines: [say(blocked ? "server.studio.skills.blocked" : "server.studio.skills.unblocked", { who: bot.name, name })], shown: shown ? [shown] : [], confirm: !blocked, ...(blocked ? { losses: impact } : { gains: impact }),
+    }, () => { if (!skills.set(viewer, bot, skill, asked.to)) throw stale(); });
   }
 
   /** The apps each asked operation was rehearsed with: the run then waits for nothing, so that nothing changes between
@@ -172,16 +192,23 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
     ("to" in asked ? puttingBack(viewer, asked) : asked.op === "set_bot_app" ? choosingApp(viewer, asked, known) : choosingSkill(viewer, asked));
 
   return {
-    operations: { set_bot_app: { paths: ["screen"], input: appSchema, alone: true, givenBackBy: ({ blocked }) => (blocked === true ? "connectors.manage" : null) }, set_bot_skill: { paths: ["screen"], input: skillSchema, alone: true } },
+    operations: { set_bot_app: { paths: ["screen"], input: appSchema, alone: true, touches: ({ bot }) => [`bot:${bot}.apps`], givenBackBy: ({ blocked }) => (blocked === true ? "connectors.manage" : null) }, set_bot_skill: { paths: ["screen"], input: skillSchema, alone: true, touches: ({ bot, skill }) => [`bot:${bot}.skill:${skill}`] } },
+    valueOf(key, viewer) {
+      const at = factOf(key), bot = at && bots().find((one) => one.id === at.id);
+      if (!at || !bot) return null;
+      if (at.fact === "apps") return chosenBy(bot);
+      const skill = at.fact.startsWith("skill:") ? skills.find(viewer, bot, at.fact.slice("skill:".length)) : null;
+      return skill && { blocked: skill.blocked, stamp: skill.stamp };
+    },
     async rehearse(viewer, [one]) {
       const asked = one as Asked;
       if (asked.op === "set_bot_app") forApps(viewer, asked.bot);
       return plan(viewer, asked, await connected(asked)).outcome;
     },
-    async run(viewer, [one], { expect, record }) {
+    async run(viewer, [one], { expect, record, back }) {
       const asked = one as Asked, known = read.get(asked) ?? await connected(asked), { outcome, write } = plan(viewer, asked, known);
       expect(outcome);
-      write();
+      write(back);
       record(outcome);
     },
   };

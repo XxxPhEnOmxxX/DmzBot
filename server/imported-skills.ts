@@ -19,6 +19,7 @@ import { z } from "zod";
 
 import { rankSkills } from "../shared/skill-fit.ts";
 import { isSkillName } from "../shared/skill-md.ts";
+import type { SkillNames } from "./skills-owner-view.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { DATA_DIR } from "./config.ts";
 import { directoryEntryState, entryExistsWithoutFollowing } from "./skill-storage.ts";
@@ -393,20 +394,21 @@ export type ImportedSkillListing = SkillListing & { origin: "imported"; listed: 
 /** Bot Settings → Skills: every imported skill not shadowed by one of the bot's own or removed from it, with its switch
  * for this bot, the ones in its list (`about` is what the bot is for) first. An enabled one names its SKILL.md, so a
  * search finds it. */
-export function importedSkillListings(botId: string, shadowed: ReadonlySet<string>, about = ""): ImportedSkillListing[] {
+/** `names`: the files are not checked, and each is told as off. */
+export function importedSkillListings(botId: string, shadowed: ReadonlySet<string>, about = "", names?: SkillNames): ImportedSkillListing[] {
   const index = readImportedSkills();
   const choices = readChoices(botId);
   const removed = new Set(readRemoved(botId));
   const listings = Object.keys(index).filter((name) => !shadowed.has(name) && !removed.has(name)).sort().map((name): ImportedSkillListing => {
     const entry = index[name]!;
-    const intact = importedSkillIntact(name, entry);
+    const intact = !names && importedSkillIntact(name, entry);
     const enabled = intact && enabledFor(name, entry, choices);
     return {
       name,
       description: entry.description,
       enabled,
       listed: false,
-      sourceGone: sourceFolderGone(entry),
+      sourceGone: !names && sourceFolderGone(entry),
       ...(enabled ? { file: join(IMPORTED_SKILLS_DIR, name, "SKILL.md") } : {}),
       editable: false,
       source: entry.label,
@@ -414,7 +416,7 @@ export function importedSkillListings(botId: string, shadowed: ReadonlySet<strin
       importedAt: entry.importedAt,
       ...(entry.license ? { license: entry.license } : {}),
       ...(entry.compatibility ? { compatibility: entry.compatibility } : {}),
-      warnings: intact ? entry.warnings : [...entry.warnings, IMPORTED_CHANGED_WARNING],
+      warnings: intact || names ? entry.warnings : [...entry.warnings, IMPORTED_CHANGED_WARNING],
       skippedFiles: [],
       origin: "imported" as const,
     };

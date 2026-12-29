@@ -137,7 +137,8 @@ export function messengerGroupFamily({ groups, connectionView, leave, transactio
   const one = (asked: readonly { op: string }[]) => asked[0] as GroupOperation;
 
   return {
-    operations: Object.fromEntries(OPERATIONS.map((op) => [op, { paths: ["screen"], input: operationSchema, alone: true }])),
+    operations: Object.fromEntries(OPERATIONS.map((op) => [op, { paths: ["screen"], input: operationSchema, alone: true, touches: ({ group }) => [`messenger-group:${String(group)}`] }])),
+    valueOf: (key) => groups.group(key.slice("messenger-group:".length))?.revision ?? null,
 
     async rehearse(viewer, operations) {
       const asked = one(operations), by = personId(viewer.person), views = await look(by, asked);

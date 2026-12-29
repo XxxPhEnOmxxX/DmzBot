@@ -9,7 +9,7 @@ import { botChangeRows } from "../admin-activity.ts";
 import { onConfigSaved } from "../config.ts";
 import { messengerFamily, type MessengerFamilyDeps } from "../messengers/operations.ts";
 import { messengerGroupFamily, type MessengerGroupFamilyDeps } from "../messengers/group-operations.ts";
-import { memoryOverview } from "../memory-store.ts";
+import { memoryTopics } from "../memory-store.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { applyPause, type BotHoldRouteDeps } from "../routes/bot-holds.ts";
@@ -54,7 +54,7 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey" | "permissionsOf">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
   org: Pick<ReturnType<typeof createOrgSetupHost>, "view" | "studio">;
   visible(auth: RequestAuth): VisibleSet;
-  resources: ResourceReleaseDeps & { grants: Pick<ResourceGrants, "list" | "granted" | "gains" | "losses">; appReleased(botId: string, slug: string): boolean };
+  resources: ResourceReleaseDeps & { grants: Pick<ResourceGrants, "list" | "granted" | "atOnce" | "gains" | "losses">; appReleased(botId: string, slug: string, granted?: ResourceGrants["granted"]): boolean };
   computers: Pick<TeamComputers, "forBot">;
   links: Pick<ReturnType<typeof createAgentLinkViewHost>, "views" | "ends" | "personalOwner" | "active" | "seen">;
   channels: Pick<EventChannelHost, "channels" | "views">;
@@ -83,8 +83,8 @@ export function createStudioHost({ store, identity, visible, resources, computer
       servers: release.servers, grants: resources.grants, appReleased: resources.appReleased,
       lineOf: (botId) => unitLine(identity.org.read().units, store.bot(botId)?.unitId),
       units: () => [...identity.org.read().units].flatMap(([id, unit]) => (unit.archived ? [] : [{ id, name: unit.name }])),
-      skills: (bot, auth) => shownSkills({ cfg, listBotSkills, person }, bot, auth, bot.threadId),
-      memory: memoryOverview,
+      skills: (bot, auth, names) => shownSkills({ cfg, listBotSkills, person }, bot, auth, bot.threadId, names),
+      memory: memoryTopics,
       computer: (bot) => computers.forBot(bot),
     },
     automations: ({ auth }) => ({
@@ -124,7 +124,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
     },
   });
   /** The change with the floor it leaves (bot-floor.ts), or a refusal: nobody goes past what who manages the bot closed,
-   * nor turns on an app or a server without managing connections, unless it puts back (`back`) what they just took out. */
+   * nor turns on an app or a server without managing connections, unless they put back (`back`) what they just took out. */
   const withFloor = (auth: RequestAuth, id: string, next: Partial<BotRecord>, back?: boolean): Partial<BotRecord> => {
     const bot = store.bot(id);
     if (!bot) return next;
@@ -186,6 +186,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
       }),
     ],
     changes: identity.studio.changes, version: host.version, personId,
+    nodeName: (viewer, node) => readStructure(viewer, studio).nodes.find((one) => one.id === node)?.name ?? null,
     /** Security: what the request came with and the profile still gives: a permission given meanwhile waits for the next. */
     asNow({ person: key, auth }) {
       const permissions = identity.people.permissionsOf(key);

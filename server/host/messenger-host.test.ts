@@ -93,6 +93,10 @@ it("holds back the answer to a blocked contact in a conversation they had by an 
   } as unknown as MessengerHostDeps);
   expect(refs.map((one) => host.ways.barred({ origin: "contact", source: "ch", ref: one } as never))).toEqual(["blocked", "blocked", "blocked", null]);
   await host.stop();
+  // A turn may still start while the server stops, and it reads who the conversation is with.
+  expect(host.ways.barred({ origin: "contact", source: "ch", ref: refs[0]! } as never)).toBe("blocked");
+  host.release();
+  expect(() => host.ways.barred({ origin: "contact", source: "ch", ref: refs[0]! } as never)).toThrow();
 });
 
 it("says what each kind of messenger cannot show", async () => {

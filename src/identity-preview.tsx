@@ -190,7 +190,7 @@ const VIEWS: Record<string, () => ReactNode> = {
     <ApprovalCard key={String(done)} bot={{ name: "DmzBot" }} threadId="t1" message={{ id: String(done), role: "bot", kind: "options", at: AT, card: {
       title: done ? "Grupos alterados" : "Mudar os grupos?", subtitle: 'Motivo: pedido\nColocar Helena Vaz (helena.vaz@example.test) em "Loja Centro" como membro.', requestId: String(done), tool: "set_up_org", options: done ? [] : ["Confirm", "Cancel"],
       ...(done ? { answered: "allow", autoApplied: true } : {}),
-      orgRequest: { requestId: String(done), botId: "b", threadId: "t1", person: "p", reason: "pedido", operations: [], ...(done ? { undo: [], version: 1 } : {}) } } }} />
+      orgRequest: { requestId: String(done), botId: "b", threadId: "t1", person: "p", reason: "pedido", operations: [], ...(done ? { undo: [] } : {}) } } }} />
   ))}</StoreProvider></div>),
   reauth: () => settings(<><IdentityAccount me={ME as never} advanced={false} /><ReauthDemo /></>),
 };
