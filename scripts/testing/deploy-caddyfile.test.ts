@@ -166,6 +166,7 @@ describe.runIf(hasCaddy)("the edge's log and the secrets a request carries", () 
       ["/hooks/wh_one/S3CRETpath"],
       ["/hooks/ch_two/S3CRETchannel?a=1"],
       ["/hooks/ch_three?hub.mode=subscribe&hub.verify_token=S3CRETverify&hub.challenge=9"],
+      ["/hooks/mg_four?hub.mode=subscribe&hub.verify_token=S3CRETcalls&hub.challenge=9"],
       ["/mcp-oauth/callback?code=S3CRETcode&state=S3CRETstate"],
       ["/api/events?since=4&ticket=S3CRETticket"],
       ["/hooks/api/bots/helper/messages", { "x-dmzbot-secret": "S3CRETheader", "x-channel-key": "S3CRETnamed" }],
@@ -181,6 +182,7 @@ describe.runIf(hasCaddy)("the edge's log and the secrets a request carries", () 
     expect(log).toContain('"uri":"/hooks/wh_one/redacted"');
     expect(log).toContain('"uri":"/hooks/ch_two/redacted"');
     expect(log).toContain('"uri":"/hooks/ch_three?redacted"');
+    expect(log).toContain('"uri":"/hooks/mg_four?redacted"');
     expect(log).toContain('"uri":"/mcp-oauth/callback?code=redacted&state=redacted"');
     expect(log).toContain('"uri":"/api/events?since=4&ticket=redacted"');
     expect(log).not.toContain(address);
