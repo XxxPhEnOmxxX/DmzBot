@@ -50,8 +50,8 @@ function fixture() {
     store, blocks, service: () => ({ space: "one" }), personOf: people.personOf, attends: () => ({ refuse: "no-bot" }), brought: () => null, waitsForYes: () => false, askAgain: () => null, ended: async () => {}, deliver: async () => {}, notice() {}, log: (line) => { logged.push(line); },
     // The group was told already that all of it is read.
     groups: {
-      standing: (group) => { const is = groups.standing(group); return is?.is === "active" ? { ...is, readsSince: 1 } : is; },
-      deliver: async () => {}, left: groups.left, decided: groups.decided, pending() {}, back() {}, changed() {},
+      standing: (group: string) => { const is = groups.standing(group); return is?.is === "active" ? { ...is, readsSince: 1 } : is; },
+      deliver: async () => {}, left: groups.left, decided: (group: string) => (groups.group(group)?.revision ?? 0) > 0, pending() {}, back() {}, changed() {},
     } as never, triggers: heard,
   });
   ends.push(() => intake.close());
@@ -214,7 +214,7 @@ describe("someone new in a group", () => {
     const at = fixture();
     await at.follow("follows", { kind: "newcomer" });
     const groups = () => at.store.db.prepare("SELECT count(*) AS n FROM conversations").get()!.n, had = groups();
-    await at.enters(...(how(at) ?? [NOA]));
+    await at.enters(...((how(at) || [NOA]) as Parameters<typeof at.enters>));
     expect([at.rows(), at.changes, at.logged, groups()]).toEqual([[], [], [], had]);
     expect(at.bytes()).not.toContain("Noa");
   });
