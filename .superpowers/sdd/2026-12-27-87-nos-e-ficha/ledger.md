@@ -386,3 +386,12 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Histórico:** a volta das instruções é um passo da janela, e a recusa aparece nela, não no aviso da página.
 - **Peças comuns mexidas, sem mudar a tela de hoje:** `PersonAccessSection` (`taker`), `OperatorsList` e `BotLibraries`/`LibraryFilter` extraídas, `BotApiCard` (`titled`), `useBotHistory` (`onRefused`), `useBotField` (`write`), `useStudioChanges` (`move`).
 - **Vermelho antes:** 35 testes da ficha pelas linhas que não existiam (outros 3 caíram por defeito do meu mock, corrigido) e, depois, o da lista antiga gravada.
+
+## Antes da T13: destinos, busca e “Conversas” (2026-12-29, exec-86a)
+
+- **Destinos e busca:** `lib/studio/config/targets.ts` e `find-setting.ts`, ainda sem tela. As 17 seções e todas as páginas de `PageId` têm destino, com teste.
+- **Ruling: `configTarget` não devolve o bot,** ao contrário do plano: quem abre já sabe qual é, e a função não o recebe. Se errado, custa um parâmetro.
+- **Ruling: “Celular Android” cai em “Onde trabalha”.** A página não tem controle próprio hoje (`phoneApps` não é gravado por rota nenhuma).
+- **Falha minha nas T10 a T12:** a ficha não tinha “Conversas”, que a spec pede. O teste da matriz lia a spec só até a seção 17, e a linha está em “Só no painel simples”. Agora ele lê também essa tabela.
+- **Spec × matriz, linha a linha:** as 98 linhas das seções 1 a 17 são iguais. Das 6 de “Só no painel simples”, só “Conversas” faltava na ficha.
+- **`tasks` na lista de bots não prova quem lê conversa:** vem para todos. A linha é provada por `GET /api/threads/:id/messages`.
