@@ -10,6 +10,7 @@ import { ViewerBoundary } from "../../file-viewers/ViewerBoundary";
 import { LoadFailed } from "../../LoadFailed";
 import type { PlacedNode } from "../StudioNodeFrame";
 import { OpenNodeContext, placeName, type StudioConfig } from "./studio-config";
+import { useActiveLocale } from "@/lib/use-active-locale";
 
 const READING_WIDTH = 360, BESIDE = 12, EDGES = 2;
 
@@ -30,6 +31,7 @@ export const OpenNode = memo(function OpenNode({ place, title, camera, config, r
   /** How tall it would be with nothing to scroll, in pixels of the screen. */
   onMeasure: (place: OpenPlace, height: number) => void;
 }) {
+  useActiveLocale();
   const { bot, what } = place, { side } = node, left = side === "left", name = placeName(bot, what);
   const face = useRef<HTMLDivElement>(null), head = useRef<HTMLDivElement>(null), scroller = useRef<HTMLDivElement>(null), content = useRef<HTMLDivElement>(null);
   const [slot, setSlot] = useState<HTMLElement | null>(null), [tries, setTries] = useState(0), named = useId();
