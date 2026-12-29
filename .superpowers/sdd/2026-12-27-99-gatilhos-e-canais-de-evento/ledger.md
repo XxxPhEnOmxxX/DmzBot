@@ -7,10 +7,10 @@ Mudança: 2026-12-27-99
 Responsável: exec-99; os arquivos de cada passo do plano, e os disputados só depois de avisar a dona pelo Chefe
 Base: 2026-12-29, dev/2026-12-27-99-regra-e-canal-de-evento, a partir de e9ea98a357, sem alteração local
 Autorização: plano aprovado pelo Chefe em 2026-12-28, por delegação do usuário; goal de 2026-12-29. U1 a U5 sem resposta: vale o padrão da spec
-Progresso: P1, P14 e P15 feitos
+Progresso: P1, P2, P14 e P15 feitos
 Evidência: na tabela e em cada passo abaixo. Typecheck inteiro, suíte e telas: não rodados, ficam para a ponta no Actions
 Bloqueios: P6, P7, P9, P10, P12 e P13 esperam a 96; P10 também a 81 e a U3; P17, a T19 da 87; P18, a T11 da 88; a prova real do P20, o usuário
-Próxima ação: P2, com a versão 17 do identity.db
+Próxima ação: P4 e P5, sem banco; o P3, com a versão 10 do messengers.db, depois da 9 da 96
 ```
 
 | Passo | Estado |
@@ -18,7 +18,8 @@ Próxima ação: P2, com a versão 17 do identity.db
 | P1 | feito: testes vermelhos antes; 17 proteções retiradas uma a uma, todas pegas (duas só depois de o teste melhorar) |
 | P14 | feito: teste vermelho antes; o estado sem tradução pede alguém |
 | P15 | feito: testes vermelhos antes; 14 proteções retiradas uma a uma, todas pegas; a trava de paridade confere filtro, endereço, segredo e mandato contra as rotas de hoje, para oito perfis |
-| P2 em diante | a fazer |
+| P2 | feito: testes vermelhos antes; `identity.db` 17; 19 proteções retiradas uma a uma, todas pegas (duas só depois de completar o teste) |
+| P3 em diante | a fazer |
 
 Versões de banco dadas pelo Chefe em 2026-12-29: `identity.db` 17 (P2) e `messengers.db` 10 (P3), que só entra depois da 9, da 96.
 
@@ -38,3 +39,9 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - Processo (P15): o aviso às donas dos arquivos disputados saiu pelo Chefe depois da edição local, e não antes, como a ordem pede.
 - Conferência do P10 pela exec-81b (2026-12-29), oito pontos: seis acolhidos nas emendas do passo. Dois decididos pelo Chefe: anotações ficam até a resposta do usuário (U5, nova), e `word` e `newcomer` não ligam com `features.singleLine` desligada.
 - Ordem de entrada (Chefe, 2026-12-29): a ponta do P1, P14 e P15 só é pedida depois de juntar a `main` com a 96, a T8 da 90 e a Entrega B da 88, e de repetir a paridade e os cinco do preflight.
+- Ruling (P2): quem muda palavras, grupos ou instrução passa a responder pelo gatilho, e o mandato anterior deixa de valer (o de quem não é mais o autor já não conta). Nome e freio não trocam o responsável. É a regra comum das automações. Custo se errado: trocar a lista de campos.
+- Ruling (P2): desligar e remover pedem só administrar o canal, sem editar o bot. Quem administra já pode tirar a ligação inteira, e parar não pode ser mais difícil que isso. Custo se errado: uma palavra em duas chamadas.
+- Ruling (P2): ligar `word` e `newcomer` depende de um fato que o servidor informa (`expires`), como `wholeReads` dos grupos. Até o P10 ele é falso; o P10 o liga a `features.singleLine`. Um gatilho já ligado passa a “esperando”, com o motivo `expiry`, que o plano não tinha.
+- Ruling (P2): pausar e retomar não gravam auditoria aqui, porque a autoridade das automações já grava a dela (`automation-notices.ts`), no P4. Todas as escritas de pessoa gravam na mesma transação.
+- Ruling (P2): a pausa desliga (`enabled` 0) e a volta religa, como nas outras automações; depois de assumido, um pausado fica desligado até alguém o ligar.
+- Conferido (P2): `node scripts/generate-locale.mjs --record-hashes` grava também 124 hashes que faltam de outras entregas; só os três desta entraram.
