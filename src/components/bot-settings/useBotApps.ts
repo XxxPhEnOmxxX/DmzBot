@@ -86,6 +86,8 @@ export interface BotAppsState extends BotApps {
   inventorySettled: boolean;
   cardsSettled: boolean;
   emailSettled: boolean;
+  /** The person's own mail, which they are told of even where the company's apps are not theirs to see. */
+  email: EmailStatus | null;
 }
 
 /** `load` false skips the requests until it turns true (the settings search loads apps only once someone searches). `again`
@@ -126,5 +128,5 @@ export function useBotApps(bot: AppAccess, load = true, again = 0): BotAppsState
   }, [load, again]);
 
   const apps = useMemo(() => botAppsFrom(bot, inventory, cards, email), [bot, inventory, cards, email]);
-  return { ...apps, inventorySettled, cardsSettled, emailSettled };
+  return { ...apps, inventorySettled, cardsSettled, emailSettled, email };
 }

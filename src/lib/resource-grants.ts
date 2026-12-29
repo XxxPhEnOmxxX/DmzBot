@@ -74,7 +74,8 @@ export async function saveRelease(resource: ResourceKey, choice: ReleaseChoice):
 /** One bot's answer, readable by whoever can see the bot: names and whether each is released to it. */
 export interface BotResources {
   mcp: Array<{ name: string; released: boolean }>;
-  apps: Array<{ slug: string; released: boolean }>;
+  /** `on` and what follows it only for who edits the bot: the accounts are those it uses, and never that there are others. */
+  apps: Array<{ slug: string; released: boolean; on?: boolean; level?: "read" | "write"; accounts?: Array<{ id: string; name?: string }> }>;
 }
 const ofBot = new Map<string, BotResources>();
 
@@ -83,6 +84,13 @@ async function loadBotResources(botId: string): Promise<void> {
   if (!answer?.mcp || !answer.apps) return;
   ofBot.set(botId, { mcp: answer.mcp, apps: answer.apps });
   set({ ...cached });
+}
+
+/** The same answer, whole, read again by whatever starts to show it: what the bot does with each app of the company, for who
+ * edits it and is refused the company's list. Null until it came. */
+export function useBotResourceList(botId: string): BotResources | null {
+  useEffect(() => { void loadBotResources(botId); }, [botId]);
+  return useSyncExternalStore(subscribe, () => ofBot.get(botId), () => undefined) ?? null;
 }
 
 /** Whether a resource is known to be withheld from the bot. While unread it says no: the server is what enforces,

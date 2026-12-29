@@ -400,6 +400,16 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Peças separadas da tela de hoje, sem mudar comportamento:** `LendingReviewNotice`, `topicTemplate` (em `lib/memory.ts`).
 - **Testes:** vermelho antes em 39 dos 40 primeiros. 23 proteções retiradas uma a uma: 17 pegas de início; cinco ganharam teste e a sexta era código sem efeito, retirado.
 - **Defeito achado assim:** fechar a janela durante o “Salvar” e reabri-la fazia a resposta fechar a nova e acusar conflito com o próprio texto. Corrigido, com teste.
+- **Rascunho das notas (condição do Chefe):** aparece mesmo com a conversa fechada, e o de outra conversa vem com o título dela. A rota já recusa com 409 por `expectedHash`. Vermelho antes: 2 testes.
+
+## Nó Ferramentas: restringir sim, ampliar não (2026-12-29, exec-86b)
+
+- **De onde vem o que a pessoa vê:** sem `connectors.manage`, a lista de apps é recusada. Nível e contas vêm de `GET /api/bots/:id/resources`, que só nomeia as contas que o bot usa; o Email vem da rota própria.
+- **Ruling: primeiro limite num bot sem limites leva todos os apps que essa leitura diz, mais o Email,** como faz `set_bot_app`. Resposta sem nenhum app pode ser falha de leitura: aí o Email não se limita, para não tirar os outros. Custo se errado: `known` em `AppModal.tsx`.
+- **Ruling: sem “Desfazer” no que passa pela rota do bot.** O PATCH recusa a volta a quem não gerencia as conexões. Por isso desligar todos os apps pergunta antes. Desligar um app ou servidor segue com “Desfazer”, pela operação do Studio.
+- **Ruling: a última conta e a última ferramenta não se desmarcam.** Nenhuma é o app desligado, que tem chave própria.
+- **Ruling: ferramentas só se tiram de uma lista que já existe.** Sem lista, a pessoa não recebe os nomes das ferramentas.
+- **Testes:** vermelho antes em 10 dos 11 novos. 24 proteções retiradas uma a uma: 20 pegas de início; três ganharam teste e uma, sem efeito, saiu.
 
 ## Antes da T13: destinos, busca e “Conversas” (2026-12-29, exec-86a)
 
