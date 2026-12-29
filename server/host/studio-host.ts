@@ -22,6 +22,7 @@ import { respondsForBot } from "../bot-responsibility.ts";
 import { heldToFloor } from "./bot-floor.ts";
 import type { ChannelsDeps } from "../studio/channels.ts";
 import { connectionFamily } from "../studio/connection-operations.ts";
+import type { PersonChannelsDeps } from "../studio/person-channels.ts";
 import { choiceFamily, skillStamp } from "../studio/choice-operations.ts";
 import { skillKind } from "../studio/items.ts";
 import { arrangeFamily } from "../studio/arrange-operations.ts";
@@ -52,7 +53,7 @@ const OF_CONFIG = ["mcpServers", "features", "computerName"] as const;
 
 export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, Pick<BotSkillsRouteDeps, "cfg" | "listBotSkills" | "readBotSkillFile"> {
   store: Pick<Store, "bot" | "bots" | "patchBot" | "profileOff">;
-  identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey" | "permissionsOf">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
+  identity: { org: Pick<Org, "read">; people: Pick<PeopleDirectory, "byKey" | "permissionsOf" | "everyone">; manages: Pick<ReturnType<typeof createManages>, "managesUnit">; studio: { layout: Layout; changes: Changes } };
   org: Pick<ReturnType<typeof createOrgSetupHost>, "view" | "studio">;
   visible(auth: RequestAuth): VisibleSet;
   resources: ResourceReleaseDeps & { grants: Pick<ResourceGrants, "list" | "granted" | "atOnce" | "gains" | "losses">; appReleased(botId: string, slug: string, granted?: ResourceGrants["granted"]): boolean };
@@ -61,7 +62,8 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   channels: Pick<EventChannelHost, "channels" | "views">;
   automations: Pick<AutomationsDeps, "routines" | "webhooks" | "appTriggers">;
   /** The channels people talk to bots through. Absent: the reading has none, and their operations do not exist. */
-  messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf">;
+  messengers?: Pick<MessengerFamilyDeps, "messengers" | "held" | "disconnect" | "starting"> & Pick<ChannelsDeps, "stateOf" | "gaps" | "ownerOf">
+    & Pick<PersonChannelsDeps, "accounts">;
   /** The pauses as their own route makes them. */
   pauses: Pick<BotHoldRouteDeps, "holds" | "groups" | "stop" | "audit">;
   /** A row of the admin activity log. */
@@ -78,6 +80,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
   const studio: StudioDeps = {
     company, org, holds, layout: identity.studio.layout,
     person: (key) => identity.people.byKey(key),
+    people: identity.people,
     bots: () => store.bots,
     apps: release.companyApps,
     items: {
@@ -94,6 +97,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
       hasBot: (id) => Boolean(store.bot(id)),
     }),
     ...(messengers ? { channels: () => ({ ...messengers, personId }) } : {}),
+    personChannels: () => (messengers ? { messengers: messengers.messengers, accounts: messengers.accounts, everyone: identity.people.everyone } : null),
     links: async (auth) => ({ links: (await links.views(auth))?.links ?? [], ends: links.ends, personalOwner: links.personalOwner }),
   };
   const { host, bots, language, changed, placed, hasContext, forBots } = org.studio;

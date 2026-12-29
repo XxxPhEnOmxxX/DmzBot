@@ -3,12 +3,12 @@
 ```text
 Mudança: 2026-12-27-90
 Responsável: exec-85b; server/identity/arrivals.ts, server/studio/people.ts e person-channels.ts, server/host/arrival-host.ts, src/components/studio/people/
-Base: 2026-12-29, branch dev/2026-12-29-90-humano-de-recurso, a partir da ponta da T5 (f8ac6454bc) com a main junta
+Base: 2026-12-29, branch dev/2026-12-29-90-canais-da-pessoa, a partir da ponta da T2 (52402ea5a4)
 Autorização: spec e plano aprovados pelo Chefe em 2026-12-28 por delegação do usuário; ordem, níveis D e emenda da leitura por ramo aprovados pelo Chefe em 2026-12-29; U1, U2 e U3 esperam o usuário, com o padrão de cada uma valendo
-Progresso: T5 entregue ao Chefe (f8ac6454bc); T1 implementada
-Evidência: T5: 1.038 testes da entrega e 593 da lista fixa na ponta f8ac6454bc; T1: vermelho lido antes do código, 78 de 78 nos arquivos da mudança, e cada regra retirada derruba um teste; gate completo e navegador não executados
+Progresso: T5 na main (#1088); T1 e T2 com o Chefe, à espera da ponta no Actions; T3 implementada
+Evidência: T3: vermelho lido antes do código; leitura, vínculos e a paridade por perfil num servidor real com contas simuladas (45 de 45) verdes; oito regras retiradas, uma por vez; typecheck inteiro e navegador ficam para a ponta no Actions
 Bloqueios: T4 espera a 96 na main; T6 espera a T4 da 88; T10 espera a T20 da 87; T4b só com sim à U3
-Próxima ação: conferir a ponta da T1 e entregar; depois T2
+Próxima ação: entregar a T3 e pedir a ponta; depois T4 e T6, quando a 96 e a T4 da 88 estiverem na main; até lá, T7 no que não depende delas
 ```
 
 [Spec](../../../docs/contexts/identidade-e-acesso/specs/2026-12-27-pessoas-como-nos-e-seus-canais.md), [plano](../../../docs/contexts/identidade-e-acesso/plans/2026-12-27-pessoas-como-nos-e-seus-canais.md) e [ADR 0014](../../../docs/architecture/decisions/0014-modelo-da-organizacao.md).
@@ -25,3 +25,10 @@ GitHub: branch local; push, pull request e merge são do Chefe.
   - `turnsTo` leva `id` e `name`, sem `active`: só conta conta ativa, então o campo seria sempre verdadeiro;
   - o lugar folha, que estava na T8, veio para cá: sem ele o mapa de hoje contaria no setor o bot pessoal dessa pessoa até a T8 entrar;
   - o catálogo que um bot lê dos setores continua sem o nome dela; o plano não dizia, e `work` ia inteiro para ele.
+- **2026-12-29, T2.** Quem nenhum lugar do mapa mostra aparece em Outras pessoas, só para quem tem `people.manage`. O plano não dizia:
+  - o nó leva o nome em inglês, "Other people", para um cliente que não conhece o tipo; a tela terá a palavra dela na T8. Até lá ele aparece assim, e só no modo Avançado.
+- **2026-12-29, T3.** Os canais de cada pessoa são itens do nó dela, com a emenda da leitura por ramo. O plano não dizia:
+  - `GET /api/me/messengers` ganha também `again`, além de `asked`: a leitura precisa dele, e a pessoa passa a saber que tem de confirmar de novo antes de escrever ao canal;
+  - `invite_to_channel` só sai para quem pode, e só em conta ativa: dizer "não pode" em cada uma de 2.000 pessoas gastaria o limite de tamanho;
+  - o item da web tem o nome `web`, um código que a tela traduz (T8); até lá aparece assim, no modo Avançado;
+  - com o banco dos canais fechado, a tela de hoje não marca a falta em cada pessoa, porque não sabe de quem faltaria. A T8 decide onde dizer isso.

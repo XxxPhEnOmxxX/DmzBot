@@ -1,6 +1,7 @@
 // The connection to WhatsApp by a paired phone, as the core sees it. The library runs in a thread of its own
 // (whatsapp-qr-line.ts); here are the account, the state and what goes on from the journal.
 import type { ConnectionState, DriverContext, Incoming, MediaLimits, MessengerAbilities, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
+import { createIncomingFiles } from "./whatsapp-qr-files.ts";
 import { createJournal } from "./whatsapp-qr-journal.ts";
 import { openLink, type LineSays, type Link, type LinkOptions } from "./whatsapp-qr-link.ts";
 import { readNews } from "./whatsapp-qr-news.ts";
@@ -12,7 +13,7 @@ const FILE = 16e6, DOCUMENT = 100e6;
 const MEDIA: MediaLimits = { image: FILE, audio: FILE, voice: FILE, document: DOCUMENT };
 const can: MessengerAbilities = {
   starts: "free", replyWindowMs: null, groups: "existing", groupReads: "all", choices: 0, text: { max: 65_536, style: "messenger" },
-  media: { in: MEDIA, out: MEDIA }, signals: { read: true, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: true, opensBy: "text-link",
+  media: { in: MEDIA, out: MEDIA }, soundAlone: true, signals: { read: true, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: true, opensBy: "text-link",
 };
 
 /** The closings nothing but a person mends. After any other the session is as good as it was. */
@@ -49,6 +50,7 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
       },
     });
 
+    const files = createIncomingFiles((one) => link.order(one));
     const unopened = createUnopened({ session, journal, ...(unopenedMs === undefined ? {} : { waitMs: unopenedMs }) });
     /** The groups the core was told of. */
     const groups = new Set<string>();
@@ -76,6 +78,7 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
         // Security: at once, so that what the thread has asked for and is not done never is.
         await (last ? link.kill() : link.close());
         sending?.close();
+        files.close();
         const over = last?.is === "refused" && (last.why === "signed-out" || last.why === "banned");
         // The session goes with it, and nobody would send again what was opened.
         if (over && account !== null) await journal.empty();
@@ -110,7 +113,8 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
     function said(what: Exclude<LineSays, { say: "over" }>): void {
       if (what.say === "log") {
         if (what.level === "error" && what.code) console.warn(`channels: the WhatsApp library failed (${context.channel.id}): ${what.code}`);
-      } else if (what.say === "sent" || what.say === "limits") sending?.said(what);
+      } else if (what.say === "sent" || what.say === "limits" || what.say === "want") sending?.said(what);
+      else if (what.say === "part" || what.say === "file") files.said(what);
       else if (what.say === "account") owned(what.lid, what.phone);
       else if (what.say === "group") void inGroup(what.id);
       else if (what.say === "unopened") {
@@ -149,8 +153,7 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
     return {
       send: sending!.send,
       show: sending!.show,
-      // Files are P7 of 2026-12-27-95; until P9 no server has this connection.
-      async media() { throw new Error("This connection does not bring files yet."); },
+      media: files.media,
       close: () => finish(null),
     };
   }

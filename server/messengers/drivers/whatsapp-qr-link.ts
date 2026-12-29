@@ -2,11 +2,14 @@
 // here for each part of the session, and goes on only once it is told a step is on disk.
 // Security invariant: what WhatsApp sends is read in the thread alone, and an error or a line of its log comes out as a
 // level and a code, never as text: the library has put keys in both.
-import { existsSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Worker } from "node:worker_threads";
 
-import type { DriverContext, SessionEntry } from "../driver.ts";
-import { onDay } from "./whatsapp-qr-news.ts";
+import type { DriverContext, MediaKind, SessionEntry } from "../driver.ts";
+import { onDay, type FileRef } from "./whatsapp-qr-news.ts";
 import type { CapStatus } from "./whatsapp-qr-pace.ts";
 import type { Sending } from "./whatsapp-qr-send.ts";
 import type { Arrived } from "./whatsapp-qr-unopened.ts";
@@ -20,6 +23,8 @@ export type LineAsks =
   /** What left as `sent`, for a device of who has these addresses. */
   | { id: number; ask: "copy"; sent: string; who: string[] }
   | { id: number; ask: "commit"; write: { name: string; value: Uint8Array; of?: { conversation: string; at: number }; until?: number }[]; remove: string[]; opened?: (Omit<Arrived, "value"> & { value: Uint8Array })[] };
+/** A file that goes out. `seconds`: how long a voice note lasts. */
+export interface LineFile { kind: MediaKind; name: string; mime: string; seconds?: number }
 export type LineSays =
   | { say: "log"; level: LogLevel; code: string | null }
   /** Whose session it is. Of an account just paired, it comes before the session is written, and the phone is told after. */
@@ -39,6 +44,12 @@ export type LineSays =
   | { say: "sent"; id: string; how: "sent" | "gone" | "refused" | "failed" | "unknown" | "token" | "locked" | "capped" }
   /** WhatsApp lets the account start nothing until then, or how its quota stands. `until` null: it does not say. */
   | { say: "limits"; lock?: { until: number | null }; cap?: CapStatus }
+  /** The next bytes of a file that comes. Nothing more of it is read until `more`. */
+  | { say: "part"; file: number; part: Uint8Array }
+  /** How a file that comes ended. `larger`: than its message says. `gone`: asked for again, it would not come either. */
+  | { say: "file"; file: number; how: "whole" | "larger" | "gone" | "failed" }
+  /** The next bytes of the file that goes as `id`. */
+  | { say: "want"; id: string }
   /** Every code went by and none was used. */
   | { say: "connection"; is: "unpaired" }
   | { say: "connection"; is: "closed"; status: number | null }
@@ -47,7 +58,10 @@ export type LineSays =
 export type LineAnswer = { id: number; values: [string, Uint8Array][] } | { id: number; names: string[] } | { id: number; copy: Uint8Array | null } | { id: number; done: true };
 export type LineOrder =
   | { do: "close" } | { do: "code"; phone: string }
-  | { do: "send"; id: string; to: string; text: string }
+  | { do: "send"; id: string; to: string; text: string; file?: LineFile }
+  /** What `want` asked for: null at the end of the file, undefined when it cannot be read. */
+  | { do: "part"; id: string; part: Uint8Array | null | undefined }
+  | { do: "fetch"; file: number; ref: FileRef } | { do: "more"; file: number } | { do: "drop"; file: number }
   | { do: "typing"; to: string } | { do: "read"; to: string; ids: string[] }
   /** Asks WhatsApp how the account stands, which `limits` tells. */
   | { do: "limits" };
@@ -77,9 +91,12 @@ function threadFile(): URL {
 }
 
 export function openLink({ session, journal, sending, said, phone, thread }: LinkOptions) {
+  // A file waits here, under its cipher, while it goes out; whatever ends the thread, nothing of it stays.
+  const folder = join(tmpdir(), `dmzbot-whatsapp-${randomUUID()}`);
+  let made = false;
   const worker = new Worker(thread?.file ?? threadFile(), {
     // Security: the variables of the server hold secrets, and its flags may load code; the thread gets neither.
-    workerData: thread?.data, execArgv: [], env: {},
+    workerData: thread?.data, execArgv: [], env: { TMPDIR: folder },
     // Read and dropped: nothing the library prints is worth its risk.
     stdout: true, stderr: true, resourceLimits: { maxOldGenerationSizeMb: MEMORY_MB },
   });
@@ -123,12 +140,19 @@ export function openLink({ session, journal, sending, said, phone, thread }: Lin
   });
   worker.on("error", () => stop("crashed"));
   // Only now is it surely doing nothing more, and another may take the session.
-  worker.on("exit", () => { over ??= closing ? "closed" : "crashed"; end(over); });
+  worker.on("exit", () => { rmSync(folder, { recursive: true, force: true }); over ??= closing ? "closed" : "crashed"; end(over); });
 
   return {
     /** Resolves once the thread is no more. */
     ended,
-    order(one: LineOrder): void { if (!over) worker.postMessage(one); },
+    order(one: LineOrder): void {
+      if (over) return;
+      if (one.do === "send" && one.file && !made) {
+        mkdirSync(folder, { mode: 0o700 });
+        made = true;
+      }
+      worker.postMessage(one);
+    },
     async close(): Promise<void> {
       closing = true;
       if (!over) worker.postMessage({ do: "close" } satisfies LineOrder);

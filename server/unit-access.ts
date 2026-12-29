@@ -8,6 +8,8 @@ import { personKeyOf } from "./person-key.ts";
 
 export type Grouped = { unitId?: string; unitSubgroups?: boolean; hidden?: boolean; defaultBot?: unknown };
 
+type ActivePeople = Pick<ReadonlySet<string>, "has">;
+
 export interface UnitAccessSource {
   /** The structure as it is now (identity/org.ts): the same object until something changes. */
   read(): {
@@ -16,8 +18,8 @@ export interface UnitAccessSource {
     /** Group id to the id of its coordinator. */
     coordinators?: ReadonlyMap<string, string>;
   };
-  /** The ids of the active people. */
-  active(): ReadonlySet<string>;
+  /** Which ids are of active people. Asked one by one: a server may have thousands. */
+  active(): ActivePeople;
   /** The name the person chose; a prompt never carries one made from their address. */
   name?(personId: string): string | null;
 }
@@ -26,7 +28,7 @@ type Levels = Map<string, BotAccessLevel>;
 const NOBODY: Levels = new Map();
 
 let source: UnitAccessSource | null = null;
-let built: { structure: object; active: ReadonlySet<string>; byBot: Map<string, Levels> } | null = null;
+let built: { structure: object; active: ActivePeople; byBot: Map<string, Levels> } | null = null;
 
 /** Set once by the server; called again when a person changes. */
 export function configureUnitAccess(next: UnitAccessSource | null): void {
