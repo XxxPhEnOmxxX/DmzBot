@@ -19,7 +19,7 @@ export type FakePhoneAnswer = "again" | "no" | "silent";
 
 export async function startFakeFiles() {
   const kept = new Map<string, Buffer>(), moved = new Map<string, string>(), handed = new Map<string, number>(), got: string[] = [], put: string[] = [];
-  let ids = 0, taking = true;
+  let ids = 0, taking = true, under = 0;
   const http = createServer((req, res) => {
     const { pathname } = new URL(req.url!, `https://${HOST}`);
     void (async () => {
@@ -36,6 +36,8 @@ export async function startFakeFiles() {
       const to = moved.get(pathname), bytes = kept.get(pathname);
       if (to) return res.writeHead(302, { location: to }).end();
       if (!bytes) return res.writeHead(404).end();
+      under += 1;
+      res.once("close", () => { under -= 1; });
       for (let at = 0; at < bytes.length && !res.destroyed; at += PART) {
         const part = bytes.subarray(at, at + PART);
         handed.set(pathname, (handed.get(pathname) ?? 0) + part.length);
@@ -76,6 +78,8 @@ export async function startFakeFiles() {
     /** WhatsApp let go of it, and the phone still has it. */
     lose(id: string, file: FakeFile, ...next: FakePhoneAnswer[]): void { ofMessage.set(id, { file, bytes: kept.get(file.directPath)! }); kept.delete(file.directPath); answers.push(...next); },
     refuseUploads: (refuses: boolean) => { taking = !refuses; },
+    /** How many files are being handed over. */
+    under: () => under,
     handed: (path: string) => handed.get(path) ?? 0,
     /** The phone is asked for the file of a message again. What WhatsApp tells the account, if anything. */
     async askedAgain(asked: BinaryNode, rmr: BinaryNode): Promise<BinaryNode | null> {

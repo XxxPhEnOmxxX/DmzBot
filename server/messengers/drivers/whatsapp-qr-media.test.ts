@@ -77,7 +77,7 @@ describe("a file that comes", () => {
   it("is stopped by who takes it, with their own error, and the next one comes", async () => {
     const f = await talking(), { kept, media } = await f.document({}, randomBytes(8 * MB)), next = await f.document();
     await expect(f.bring(media, 100_000)).rejects.toBeInstanceOf(MediaTooLargeError);
-    await new Promise((done) => { setTimeout(done, 200); });
+    await vi.waitFor(() => { expect(f.files.under(), "nothing holds the rest of it").toBe(0); }, { timeout: 5000 });
     expect(f.files.handed(kept.directPath)).toBeLessThan(5 * MB);
     expect((await f.bring(next.media)).equals(next.bytes)).toBe(true);
   }, 60_000);
