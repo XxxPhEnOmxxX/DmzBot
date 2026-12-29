@@ -80,3 +80,4 @@ Spec e plano aprovados pelo Chefe, com a U1 pendente do usuário. A T3 precisa c
 - **T3, classe da ação:** consultar é leitura; mandar operação é escrita. Sem isso, a consulta contaria como mudança.
 - **T5 num ramo próprio** (`dev/2026-12-29-exec-91-t5`), para a ponta levar só a entrega A.
 - **Main com a 89 junta (2026-12-29):** a família `connections` ganhou nome e linha na tabela. Pela spec da 89, `connect_bot` e `disconnect_bot` vêm pela conversa em `app_settings`, mas hoje só aceitam a tela: ficam em `PENDING`, e a ferramenta `studio` não as anuncia. Quem abrir o caminho do bot tira as duas da lista.
+- **T3, provas de retirada do catálogo e da rota (7):** seis derrubaram o seu teste. A sétima, “só em modo servidor”, passou porque o caso usava um bot sem poder nenhum; o teste passou a usar o bot principal com todos, e agora cai.

@@ -38,7 +38,9 @@ describe("the bots shown the structure's tool", () => {
   afterEach(() => { readPersonPowersWith(null); readPersonOrgWith(null); });
 
   it("are each person's main one in server mode, whatever the person may do, and no other", () => {
-    expect(roleToolEnv(own(ana)), "no Studio outside server mode").not.toHaveProperty("DMZ_STUDIO");
+    const alone = roleToolEnv({ defaultBot: {} });
+    expect(alone, "a main bot with every power").toMatchObject({ DMZ_TEAM_TOOLS: "1", DMZ_DMZBOT_TOOLS: "1" });
+    expect(alone, "no Studio outside server mode").not.toHaveProperty("DMZ_STUDIO");
     readPersonPowersWith(() => false);
     expect(roleToolEnv(own(ana))).toMatchObject({ DMZ_STUDIO: "1", DMZ_TEAM_TOOLS: "0" });
     expect(roleToolEnv(own("nobody's key"))).not.toHaveProperty("DMZ_STUDIO");
