@@ -45,13 +45,13 @@ Vereditos: **pronta**; **ressalva** (executável, com o que está dito); **falta
 | Mudança | Situação | Veredito |
 | --- | --- | --- |
 | [92](../registro/2026-12-27-92.md) curador de skills | grilling respondido em 29/12; spec e plano por escrever | **falta contexto:** spec e plano (exec-doc escreve, o Chefe revisa) |
-| [2026-12-29-10](../registro/2026-12-29-10.md) limite sempre gravado | rumo decidido (opção A) | **falta contexto:** levantamento, grilling, spec e plano |
+| [2026-12-29-10](../registro/2026-12-29-10.md) limite sempre gravado | grilling respondido em 29/12; spec e plano aprovados; ADR 0040 proposta até a execução | **fora do goal** a partir daqui |
 | [65](../registro/2026-12-27-65.md) segredo no log do WAF | opção A decidida em 29/12 | **ressalva:** a prova pede Docker, que a VM não tem. O CI já constrói e roda imagens; se serve para esta prova não foi conferido |
 | [71](../registro/2026-12-27-71.md) histórico inteiro | o usuário mandou esperar conversa longa que pese | **fora do goal** |
 
 ### Correções de 29/12
 
-Só a 08 e a 10 têm registro nesta branch; os outros estão nas branches das executoras ou por escrever.
+Têm registro aqui a 08 e as de 10 a 14; os outros estão nas branches das executoras ou por escrever.
 
 | Id | Assunto | Situação |
 | --- | --- | --- |
@@ -63,6 +63,15 @@ Só a 08 e a 10 têm registro nesta branch; os outros estão nas branches das ex
 | 07 | resposta em dobro depois de nova tentativa | provada na `main`, exec-81b; a prova está só em `orquestracao/provas/` |
 | [08](../registro/2026-12-29-08.md) | falha repassada avisada duas vezes | **pronta**, sem executora |
 | 09 | roteiro `team-template-ui` intermitente | em investigação; sem registro achado |
+
+Abertas depois do levantamento, no mesmo dia:
+
+| Id | Assunto | Situação |
+| --- | --- | --- |
+| [11](../registro/2026-12-29-11.md) | segunda leva de canais | sem data, sem executora; pede grilling; fora do goal |
+| [12](../registro/2026-12-29-12.md) | aquecimento do cache com recorte antigo | exec-82d; medir antes, com motor real |
+| [13](../registro/2026-12-29-13.md) | aviso, ao salvar um fluxo, do passo que o bot não pode executar | sem executora; espera a 04 e dois pontos a fechar |
+| [14](../registro/2026-12-29-14.md) | nível de aprovação no comando de frota | **pronta**, sem executora |
 
 ## Ledgers
 
@@ -169,9 +178,24 @@ O levantamento:
    - 89 T7 → T8 → resto da T4 → T9 a T13 → T14 → T15 (também espera 87 T13) → 88 T17;
    - 88 T11 → 99 P18; 88 T15 → 91 T13;
    - 97 P7 e P12 → 98 P8.
-3. **Bancos.** O Chefe dá o número da versão. Hoje: `identity.db` em 16; `messengers.db` em 8, com a 9 da 96.
+3. **Bancos.** O Chefe dá o número da versão, e as reservas estão [abaixo](#versões-de-banco).
 4. **Verificação.** Na máquina: teste vermelho lido, focados, catracas e guardas da área, os cinco do preflight (`scripts/ci-scope.test.ts`, `ci-linux-lanes`, `ci-workflow`, `testing/verification-docs`, `changes`) e `bash .harness/check-context.sh`. O resto na ponta do Actions, disparada só pelo Chefe. Gate completo na cadência das delegações.
 5. **Papéis.** Executora: commits locais, uma área de escrita por vez. Push, PR e merge: Chefe. “Verificada”: só o usuário.
 6. **Para e chama o usuário:** exclusão de dados, dependência nova, serviço ou provedor real, segredo, gravação em sistema externo, mudança de arquitetura ou de roadmap, e as perguntas U cujo padrão deixe de servir. O que sai da spec e do rumo dado, o Chefe decide e registra.
 7. **O que não segura o fim.** Prova que depende do usuário fica como “aguarda a prova do usuário”, com o roteiro pronto. Sem essa frase o goal não termina: 84, 89, 90, 91, 94, 95, 96, 97, 98 e 99 têm uma.
 8. **Estado final.** Cada mudança do escopo “entregue”, ou pronta e aguardando só a prova do usuário; `main` com gate completo lido, cada vermelho explicado; nenhuma branch com trabalho fora da `main`; ledgers e relatórios em dia.
+
+## Versões de banco
+
+Cópia da tabela do Chefe em 2026-12-29. Quem precisa de número novo pede a ele.
+
+| Banco | Versão | Dona | Estado |
+| --- | --- | --- | --- |
+| `identity.db` | 15 | 88 T1 (#1064) | na `main` |
+| `identity.db` | 16 | 90 T5 (#1088) | na `main` |
+| `identity.db` | 17 | 99 P2 | reservada |
+| `identity.db` | 18 | 98 P4 e P5 | reservada; entra depois da 17 |
+| `messengers.db` | 8 | 95 P5b (#1062) | na `main` |
+| `messengers.db` | 9 | 96 P5 e P6 | em junção |
+| `messengers.db` | 10 | 99 P3 | reservada; entra depois da 9 |
+| `messengers.db` | 11 | 98 P4 e P6 | reservada; entra depois da 10 |
