@@ -1,6 +1,6 @@
 // On a real server, with the connection to Telegram taking part in groups and the permission given, a group that nobody
-// decided on opens no turn and leaves no word of what is written there (spec 2026-12-27-96, section 3). As it ships, the
-// connection takes part in none: only a test turns that on, until the rule of what a group's turn may reach is in.
+// decided on opens no turn and leaves no word of what is written there (spec 2026-12-27-96, section 3). What happens in
+// one that was let in is in messenger-group-turn.e2e.test.ts.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
