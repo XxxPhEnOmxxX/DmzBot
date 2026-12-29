@@ -11,14 +11,13 @@ import { launchVerificationServer } from "../control-dmz.ts";
 import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import type { HeadlessPage } from "./headless-chrome.ts";
 import { fixtureApi, mountPreview, type MountedPreview } from "./preview-fixture.ts";
-import { STUDIO_SHOWN, studioNode, studioPress } from "./studio-page.ts";
+import { type Point, STUDIO_SHOWN, studioMouse, studioNode, studioPress } from "./studio-page.ts";
 
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
 const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(binary);
 if (!enabled) console.info("skipping the Studio UI e2e: set DMZ_UI_E2E=1 to install the pinned browser");
 
 type Bot = { id: string; name: string; unitId?: string; threadId?: string };
-type Point = { x: number; y: number };
 
 const has = (selector: string) => `Boolean(document.querySelector(${JSON.stringify(selector)}))`;
 const MAP_BESIDE = `${has("[data-studio-chat=beside]")} && !document.querySelector("[data-studio-map]").hidden`;
@@ -65,28 +64,7 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
       await send("Page.navigate", { url: preview!.previewUrl });
     };
     const rest = (ms: number) => new Promise((done) => setTimeout(done, ms));
-    /** The middle of an element once it stops moving, where the element itself is what the pointer would touch. */
-    const middle = async (selector: string): Promise<Point> => {
-      let last = "", point: Point | null = null;
-      await expect.poll(async () => {
-        point = await evaluate(`(() => {
-          const element = document.querySelector(${JSON.stringify(selector)}), rect = element?.getBoundingClientRect();
-          if (!rect) return null;
-          const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
-          return element.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
-        })()`);
-        const now = JSON.stringify(point), same = point !== null && now === last;
-        last = now;
-        return same;
-      }, { timeout: 15_000, interval: 120, message: `${selector} in reach of the pointer` }).toBe(true);
-      return point!;
-    };
-    const mouse = (type: string, { x, y }: Point, more: object = {}) => send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1, ...more });
-    const click = async (selector: string, more: object = {}) => {
-      const at = await middle(selector);
-      await mouse("mousePressed", at, { buttons: 1, ...more });
-      await mouse("mouseReleased", at, { buttons: 0, ...more });
-    };
+    const { middle, mouse, click } = studioMouse(page);
     const enter = async () => { for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }); };
     const type = (text: string) => send("Input.insertText", { text });
     const nodesOf = (kind: string) => evaluate(`document.querySelectorAll('[data-studio-node][data-kind=${kind}]').length`) as Promise<number>;
