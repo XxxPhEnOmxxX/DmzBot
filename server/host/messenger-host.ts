@@ -33,6 +33,7 @@ import { heldBy } from "../messengers/operations.ts";
 import { driverOf, kinds } from "../messengers/registry.ts";
 import { signatureOf } from "../messengers/sign.ts";
 import { createSupervisor } from "../messengers/supervisor.ts";
+import { createTyping, placesOf, type TurnBegan, type TypingDeps } from "../messengers/typing.ts";
 import { createTrace } from "../messengers/trace.ts";
 import { personKeyOf } from "../person-key.ts";
 import { PASS, type RouteHandler } from "../routes/pass.ts";
@@ -50,7 +51,7 @@ import type { Line } from "../work-lines/lines.ts";
 import type { AutomationAuthority } from "./automation-authority.ts";
 import type { LineFrontDeps } from "./line-front.ts";
 import type { MandateDeps } from "./mandate.ts";
-import { createMessengerAsks, type MessengerAsksDeps } from "./messenger-asks.ts";
+import { createMessengerAsks, waitsNow, type MessengerAsksDeps } from "./messenger-asks.ts";
 import { keepIncoming, voiceNoteOf } from "./messenger-files.ts";
 import { createMessengerContact, isContactThread, type MessengerContactDeps } from "./messenger-contact.ts";
 import { createMessengerMandate } from "./messenger-mandate.ts";
@@ -75,6 +76,8 @@ export interface MessengerHostDeps {
   endSession: MessengerContactDeps["endSession"];
   /** Whether a turn runs there, and deletes conversations as a person's own deletion does. */
   busy: MessengerContactDeps["busy"];
+  /** The turn that runs there now. */
+  running: TypingDeps["running"];
   dropFiles: MessengerContactDeps["dropFiles"];
   deleteTasks: MessengerContactDeps["deleteTasks"];
   passedOn: MessengerContactDeps["passedOn"];
@@ -115,6 +118,8 @@ export interface MessengerHost {
   start(): void;
   /** Resolves once nothing of it is open. */
   stop(): Promise<void>;
+  /** A turn began to run: who wrote by a messenger sees that the bot is at it. */
+  turnStarted(turn: TurnBegan): void;
   turnSettled(turn: SettledReply): void;
   /** What this conversation had handed on is over, and no turn there reads what came of it. */
   workLost(botId: string, threadId: string): void;
@@ -174,7 +179,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   try { db = openMessengers(deps.dataDir); }
   catch (error) {
     console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
-    return { routes: NOT_WORKING, start() {}, async stop() {}, turnSettled() {}, workLost() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, tool: () => async () => PASS, listsTool: () => false, answersThere: () => false, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
+    return { routes: NOT_WORKING, start() {}, async stop() {}, turnStarted() {}, turnSettled() {}, workLost() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, tool: () => async () => PASS, listsTool: () => false, answersThere: () => false, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
       ways: { routes: ROUTES, cameBy: () => null, files: () => false, outOf: (_threadId, message) => (isReply(message) ? { is: "failed", why: "unreadable" } : null), isOut: () => false, barred: () => null }, contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), quiet: { waits: ({ origin }) => origin === "contact", idleHours }, responsible: () => undefined, standing: () => undefined };
   }
 
@@ -287,6 +292,10 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     undone: deps.undone, finished(conversation, key, bot, text, failed) { owners.finished(conversation, key, bot, text, failed); intake.wake(conversation); },
     file(path) { const ref = basename(path), found = openStoredFile(ref); return found && { ref, bytes: found.size }; },
   });
+  const typing = createTyping({
+    answered: reply.answered, place: placesOf(db), receivedAt: trace.receivedAt, mayLeave: gate.mayLeave, connectionOf: supervisor.connectionOf, running: deps.running,
+    waits: (threadId) => waitsNow(store.activePath(threadId)),
+  });
   const transfers = createMessengerTransfer({
     owners, conversationOf: trace.conversationOf, placeOf: trace.placeOf, messengers, attends, takesStrangers: strangers.takes, nameOf, personId: idOf, store, contacts,
     personal: (bot) => store.bot(bot)?.defaultBot?.person !== undefined, heldBy: deps.heldBy, giveBack: deps.giveBack, readOf: deps.readOf, wake: (conversation) => intake.wake(conversation), language: languageOf,
@@ -352,6 +361,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     async stop() {
       stopping = true;
       for (const end of deaf) end();
+      typing.close();
       asks.close();
       intake.close();
       const leaving = outbox.close();
@@ -362,6 +372,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       try { reply.workLost({ id: botId }, threadId); }
       catch (error) { console.error(`messengers: work that failed was not told (${error instanceof Error ? error.name : "unknown"})`); }
     },
+    turnStarted: typing.began,
     /** Never throws: a turn ends whatever becomes of its answer. */
     turnSettled(turn) {
       try { reply.turnSettled(turn); }

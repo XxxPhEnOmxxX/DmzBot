@@ -36,6 +36,10 @@ export interface MessengerAsksDeps {
   language(person: string): string | undefined;
 }
 
+const waits = (message: Message) => message.role === "bot" && (liveCardKind(message.card) !== null || requestNeedsInput(message));
+/** Whether what the bot said since a person last wrote waits for them. What it asked before that may stay open for good. */
+export const waitsNow = (path: readonly Message[]): boolean => path.slice(path.findLastIndex(({ role }) => role === "user") + 1).some(waits);
+
 export function createMessengerAsks(deps: MessengerAsksDeps) {
   const { asks, store } = deps;
   const lineOf = ({ thread, message }: Pick<Ask, "thread" | "message">) => store.messagesFor(thread).find((line) => line.id === message);
@@ -102,8 +106,6 @@ export function createMessengerAsks(deps: MessengerAsksDeps) {
     asks.add({ ...ask, request });
     advance(from.conversation);
   }
-  const waits = (message: Message) => message.role === "bot" && (liveCardKind(message.card) !== null || requestNeedsInput(message));
-
   /** Whether `message` is said to this question, and not to another or before it was there. */
   function saidTo(ask: Ask, { replyTo, at }: ReceivedMessage): boolean {
     if (replyTo !== undefined) return deps.answeredLine(ask.conversation, replyTo) === ask.message;

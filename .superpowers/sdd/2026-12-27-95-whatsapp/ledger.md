@@ -104,3 +104,7 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 - Ruling (P6): o cache de reenvio da biblioteca foi neutralizado, porque devolveria a mensagem a quem pedisse, sem passar por `mayResend`. O gerenciador continua ligado, para não mudar o reenvio do P5a.
 - Ruling (P6): conversa só de telefone de dia passado é `refused: gone`, e a cópia também não é devolvida.
 - Achado (P6): ninguém no núcleo chama `connection.show`. “Digitando” enquanto o turno roda não está ligado; o desconto do tempo já mostrado está pronto e testado na conexão.
+- Ruling (digitando, combinado com a exec-84b): um ponto de chamada, `messengerHost.turnStarted`, no `turn.started`. O fim não é avisado: a cada volta o sinal pergunta por `liveTurns` se o turno ainda é aquele.
+- Ruling (digitando): para enquanto o bot espera a pessoa. O teste no servidor real mostrou que sem isso ele aparecia durante a pergunta. Só conta o que foi perguntado depois da última mensagem da pessoa.
+- Ruling (digitando): sem limite de duração; vale enquanto o turno rodar. Custo se errado: num turno de horas, um pedido a cada 4 segundos ao serviço.
+- Para ligar o grupo (quem entrar por último, 95 ou 96): exigir `callers.of(key)` com `reach` diferente de `nobody`, tirar o filtro `kind = 'direct'` de `placesOf`, e renovar mais devagar ali.
