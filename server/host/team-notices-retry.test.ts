@@ -182,6 +182,34 @@ describe("DmzBot's one automatic retry of a teammate's failed thread", () => {
     expect(told!.text).toContain("retry_thread");
   });
 
+  it("never runs again, nor reports, a run whose handed-on work comes back to it: that goes on with the request by itself", () => {
+    let back = true;
+    const scheduled: (() => void)[] = [], f = fixture({ comesBack: (threadId) => back && threadId === "ada-job", schedule: (run) => { scheduled.push(run); } });
+    f.store.appendMessage("ada-job", { role: "user", kind: "text", text: "Reconcile the September invoices." });
+    f.notices.reportIncident({ kind: "failed", bot: f.ada as never, threadId: "ada-job", detail: CRASH });
+    for (const run of scheduled.splice(0)) run();
+    expect([f.turnsOf("ada"), f.turnsOf("chief")]).toEqual([[], []]);
+    // What comes back and fails is a failure like any other.
+    back = false;
+    f.notices.reportIncident({ kind: "failed", bot: f.ada as never, threadId: "ada-job", detail: CRASH });
+    for (const run of scheduled.splice(0)) run();
+    expect(f.turnsOf("ada")).toHaveLength(1);
+  });
+
+  it("tells of a run that no retry would mend, whatever comes back to it", () => {
+    const f = fixture({ comesBack: () => true });
+    f.notices.reportIncident({ kind: "stalled", bot: f.ada as never, threadId: "ada-job", detail: "no activity for 20 minutes" });
+    expect(f.turnsOf("chief")).toHaveLength(1);
+  });
+
+  it("refuses a coordinator's own retry of it too, until that work is back", async () => {
+    let back = true;
+    const f = fixture({ comesBack: () => back });
+    await expect(f.notices.retryThread({ lead: f.chief as never, bot: f.ada as never, threadId: "ada-job", unattended: true })).rejects.toThrow(RETRY_BLOCKED.waiting);
+    back = false;
+    expect(f.notices.retryRefusal("ada", "ada-job")).toBeNull();
+  });
+
   const pushed = (command = "git push origin main", ok = true) => ({ role: "bot", kind: "activity", tool: { name: "Bash", ok, input: command } });
 
   it("never runs again a run that already acted outward: the Chief hears at once, told why", () => {
@@ -194,6 +222,19 @@ describe("DmzBot's one automatic retry of a teammate's failed thread", () => {
     expect(f.turnsOf("ada")).toEqual([]);
     expect(f.turnsOf("chief")).toHaveLength(1);
     expect(f.turnsOf("chief")[0]!.text).toContain("DmzBot did not retry it: its run had already acted outward (git push).");
+  });
+
+  it("never runs again a run that sent work onward for this request: the Chief hears at once, told to whom", () => {
+    const asked: Array<[string, number]> = [];
+    const f = fixture({ sentOnward: (threadId, since) => { asked.push([threadId, since]); return ["coordinate_bots: Bea"]; } });
+    const request = f.store.appendMessage("ada-job", { role: "user", kind: "text", text: "Pass the September invoices on." });
+    f.notices.reportIncident({ kind: "failed", bot: f.ada as never, threadId: "ada-job", detail: CRASH });
+    expect(f.turnsOf("ada")).toEqual([]);
+    expect(f.turnsOf("chief")).toHaveLength(1);
+    expect(f.turnsOf("chief")[0]!.text).toContain("DmzBot did not retry it: its run had already acted outward (coordinate_bots: Bea).");
+    expect(asked).toEqual([["ada-job", request.at]]);
+    // It is the Chief's to decide, knowing what went out.
+    expect(f.notices.retryRefusal("ada", "ada-job")).toBeNull();
   });
 
   it("runs again a run whose outward call failed, or that acted only for an earlier request", () => {
@@ -370,6 +411,26 @@ describe("a run stopped to free memory", () => {
     f.settle();
     expect(f.continued).toEqual([]);
     expect(f.turnsOf("ada")).toEqual([]);
+    expect(f.told).toHaveLength(1);
+  });
+
+  it.each(["ada", "chief"] as const)("never starts again by itself a run that sent work onward, whoever leads it (%s)", (who) => {
+    const f = roomFixture({ selfHosted: () => true, sentOnward: () => ["coordinate_bots: Bea"] });
+    const threadId = who === "ada" ? "ada-job" : "chief-main";
+    f.store.appendMessage(threadId, { role: "user", kind: "text", text: "Pass the September invoices on." });
+    f.notices.reportIncident({ kind: "failed", bot: f[who] as never, threadId, detail: STOPPED });
+    f.settle();
+    expect(f.continued).toEqual([]);
+    expect(f.turnsOf("ada")).toEqual([]);
+    expect(f.told).toHaveLength(1);
+  });
+
+  it("nor where the server is not the one that is short of room", () => {
+    const f = roomFixture({ sentOnward: () => ["coordinate_bots: Bea"] });
+    f.store.appendMessage("chief-main", { role: "user", kind: "text", text: "Pass the September invoices on." });
+    f.notices.reportIncident({ kind: "failed", bot: f.chief as never, threadId: "chief-main", detail: STOPPED });
+    f.settle();
+    expect(f.continued).toEqual([]);
     expect(f.told).toHaveLength(1);
   });
 

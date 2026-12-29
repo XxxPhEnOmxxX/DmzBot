@@ -11,11 +11,14 @@ export function ConnectorToolsGrants({
   bot,
   patch,
   slugs,
+  every,
   shown,
 }: {
   bot: Bot;
   patch: ReturnType<typeof useBotSettingsDerived>["patch"];
   slugs: string[];
+  /** Every app a first list of tools has to name. */
+  every: string[];
   /** The apps released to the bot, the only ones with a row. */
   shown: string[];
 }) {
@@ -55,7 +58,7 @@ export function ConnectorToolsGrants({
               </button>
               {open && (
                 <div className="border-t border-hairline/40 bg-inset/40 px-3 py-3">
-                  <AppTools bot={bot} slug={slug} slugs={slugs} kept={kept.current} onChange={(connectorTools) => patch({ connectorTools })} />
+                  <AppTools bot={bot} slug={slug} slugs={every} kept={kept.current} onChange={(connectorTools) => patch({ connectorTools })} />
                 </div>
               )}
             </div>
