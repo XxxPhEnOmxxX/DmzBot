@@ -12,6 +12,7 @@ const WRITERS: Record<string, { writes: number; asks?: string; why?: string }> =
   "server/studio/connection-operations.ts": { writes: 2, asks: "mayConnect(" },
   "server/team-backup-connections.ts": { writes: 1, asks: "connectAllowed(" },
   "server/bot-copy.ts": { writes: 1, why: "a copy has what the bot it is of has, less its computer without bots.trust" },
+  "server/default-bot.ts": { writes: 1, why: "a person's own DmzBot starts with the organization's model, less what who manages it closed (bot-models.ts, P9)" },
   "server/headless/team-apply.ts": { writes: 1, why: "the team's file as it is written from the bots here, not a bot" },
   "server/package-export.ts": { writes: 2, why: "another thing by that name: the servers a package's bots need, not a bot" },
 };
