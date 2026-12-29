@@ -40,6 +40,7 @@ export const USER_ERROR = {
   "serverError.identity.invalid": "something in that request is not valid",
   "serverError.identity.origin": "forbidden: this request did not come from this server's own pages",
   "serverError.identity.signIn": "unauthorized: sign in to this server",
+  "serverError.agents.botLimit": "This bot does not have {tool}: it is off, or was left out, in this bot's settings",
   "serverError.agents.permission": "This action needs the permission {permission}",
   "serverError.agents.permissionOnWeb": "This action needs the permission {permission}, which cannot be used from a messenger. Ask the person to do it on the web: {link}",
   "serverError.agents.outsidePolicy": "{destination} is outside the agents' internet access. Ask who manages the agents' network to allow it.",

@@ -26,7 +26,7 @@ import { canUseOnAllBots, onAllBots, skillSwitchOn, useManagedSkills, useSkillIm
 import { OnlyEditors } from "../bot-settings/OnlyEditors";
 import { configHidden } from "@/lib/bot-config-seen";
 import { useCan } from "@/lib/use-permission";
-import { useBotApps, type BotApp } from "../bot-settings/useBotApps";
+import { everyAppSlug, useBotApps, type BotApp } from "../bot-settings/useBotApps";
 import { appLimitsText, appNeedsAccounts } from "../bot-settings/app-limits";
 import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
 import { ThreadsPage } from "./Conversations";
@@ -72,7 +72,7 @@ function AppsList({ bot, derived }: PageContext) {
   const [picking, setPicking] = useState<{ slug: string; ids: string[] } | null>(null);
 
   const save = (app: BotApp, on: boolean, accounts?: string[]) => {
-    const next = appSwitchPatch(bot, apps.connectedSlugs, app.slug, on, accounts);
+    const next = appSwitchPatch(bot, everyAppSlug(apps), app.slug, on, accounts);
     if (Object.keys(next).length > 0) patch(next);
     setPicking(null);
   };
