@@ -30,6 +30,7 @@ const LINES: Record<MessengerRefusal | "stopping", ServerLineKey> = {
   email: "server.messengers.refused.email",
   mail: "server.messengers.refused.mail",
   state: "server.messengers.refused.state",
+  leave: "server.messengers.refused.leave",
   whole: "server.messengers.refused.whole",
   "one-bot": "server.messengers.refused.oneBot",
   groups: "server.messengers.refused.groups",

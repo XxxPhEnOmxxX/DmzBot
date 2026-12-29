@@ -57,6 +57,8 @@ export interface CatalogProfile {
   writeFirst?: boolean;
   /** The conversation is of a messenger's group: only what is on a closed list is mounted. Absent means off. */
   messengerGroup?: boolean;
+  /** Someone outside is answered there only about a matter: one tool is mounted. Absent means off. */
+  messengerMatter?: boolean;
   imageGeneration?: boolean;
   /** A video provider's key is saved: generate_video is mounted. Absent means off. */
   videoGeneration?: boolean;
@@ -100,6 +102,7 @@ export function catalogProfileFromEnv(env: NodeJS.ProcessEnv): CatalogProfile {
     messenger: env.DMZ_MESSENGER === "1",
     writeFirst: env.DMZ_WRITE_FIRST === "1",
     messengerGroup: env.DMZ_MESSENGER_GROUP === "1",
+    messengerMatter: env.DMZ_MESSENGER_MATTER === "1",
     imageGeneration: env.DMZ_IMAGE_GENERATION === "1",
     videoGeneration: env.DMZ_VIDEO_GENERATION === "1",
     meetings: env.DMZ_MEETINGS === "1",

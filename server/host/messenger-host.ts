@@ -1,6 +1,7 @@
 // The messengers of the server put together (ADR 0035): the registry and the links in identity.db, what waits in
 // messengers.db, the connections, the way in and the only way out. Without a readable messengers.db the module stays
 // shut, says why, and the rest of the server works.
+import { once } from "../reading-memo.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import type { OutsideSource } from "../turn-taint.ts";
 import { basename } from "node:path";
@@ -64,6 +65,8 @@ import type { LineFrontDeps } from "./line-front.ts";
 import type { MandateDeps } from "./mandate.ts";
 import { createMessengerAsks, waitsNow, type MessengerAsksDeps } from "./messenger-asks.ts";
 import { keepIncoming, voiceNoteOf } from "./messenger-files.ts";
+import { createLineEnding } from "./line-ending.ts";
+import { createGroupForget } from "./messenger-group-forget.ts";
 import { createMessengerGroupHost, type MessengerGroupHostDeps } from "./messenger-group-host.ts";
 import { createGroupTurns, type GroupTurns, type GroupTurnsDeps } from "./messenger-group-turns.ts";
 import { createMessengerContact, isContactThread, type MessengerContactDeps } from "./messenger-contact.ts";
@@ -77,6 +80,9 @@ import { createMessengerStarts } from "./messenger-starts.ts";
 import { personOperator } from "../../shared/bot-operators.ts";
 import { finderOf } from "../messengers/finder.ts";
 import { createOrderHost } from "./messenger-order-host.ts";
+import { createMatters } from "../messengers/matters.ts";
+import { createMessengerMatter } from "./messenger-matter.ts";
+import { openSender } from "../messengers/sender.ts";
 import type { MessengerOrder, MessengerOrderDeps } from "./messenger-order.ts";
 import { createInternalWriteFirstRoutes, type WriteFirstTurn } from "../routes/internal-write-first.ts";
 import { createMessengerNotify, toldPlacesOf, WHY_KEPT, type NotifyDeps, type Told } from "./messenger-notify.ts";
@@ -202,6 +208,8 @@ export interface MessengerHost {
   /** The answer to a question of a transfer; null when the card is none. */
   passAnswered(args: Parameters<MessengerTransfer["answered"]>[0] & { auth: RequestAuth }): ReturnType<MessengerTransfer["answered"]> | ReturnType<MessengerOrder["answer"]>;
   /** For the turns of outside contacts (turn-actor.ts, mandate.ts): whose they are, and what they may do. */
+  /** Whether this is of someone outside answered only about a matter (messenger-matter.ts). */
+  matterOnly(threadId: string): boolean;
   contactOf: NonNullable<TurnRecords["contactOf"]>;
   /** Where answers go out by a messenger (host/line-front.ts), one for each kind of connection. */
   ways: NonNullable<LineFrontDeps["messengers"]>;
@@ -241,7 +249,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   try { db = openMessengers(deps.dataDir); }
   catch (error) {
     console.error(`messengers: not started. ${error instanceof Error ? error.message : String(error)}`);
-    return { routes: NOT_WORKING, queues: null, door: async () => false, start() {}, async stop() {}, release() {}, turnStarted() {}, turnSettled() {}, workLost() {}, reported() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, groupTurn: { began() {} }, groupTool: () => async () => PASS, tool: () => async () => PASS, listsTool: () => false, writeFirst: () => async () => PASS, listsWriteFirst: () => false, answersThere: () => false, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
+    return { routes: NOT_WORKING, queues: null, door: async () => false, start() {}, async stop() {}, release() {}, turnStarted() {}, matterOnly: () => true, turnSettled() {}, workLost() {}, reported() {}, noteLanded() {}, botGone(botId, name) { messengers.botGone(botId, name); }, sessionEnded() {}, operatorWrote() {}, groupTurn: { began() {} }, groupTool: () => async () => PASS, tool: () => async () => PASS, listsTool: () => false, writeFirst: () => async () => PASS, listsWriteFirst: () => false, answersThere: () => false, transfer: () => ({ ok: false, why: "not-here" }), passAnswered: () => null,
       ways: { routes: ROUTES, cameBy: () => null, files: () => false, outOf: (_threadId, message) => (isReply(message) ? { is: "failed", why: "unreadable" } : null), isOut: () => false, barred: () => null }, contactOf: (threadId) => (isContactThread(store, threadId) ? { person: null } : undefined), quiet: { waits: ({ origin }) => origin === "contact", idleHours }, responsible: () => undefined, standing: () => undefined };
   }
 
@@ -289,7 +297,8 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     dataDir: deps.dataDir, store: db, channels: messengers, inbox: deps.inbox, language: deps.personLanguage, botName: nameOf, idOf, recordAudit: identity.recordAudit,
     resumed(channel) { for (const id of channel === null ? messengers.channels().map((one) => one.id) : [channel]) outbox.changed(id); },
   });
-  const gate = createGate({ store: db, blocks, messengers, service, personOf, accountBefore: signedIn.before, startWaits: starting.limits.waits, groups: messengerGroups, uses });
+  const matters = createMatters(db);
+  const gate = createGate({ store: db, blocks, messengers, service, personOf, accountBefore: signedIn.before, startWaits: starting.limits.waits, groups: messengerGroups, uses, matter: (conversation, bot) => matters.openOf(conversation, bot).length > 0 });
   const outbox = createOutbox({
     store: db, gate, service, connectionOf: (channel) => supervisor.connectionOf(channel), signatureOf: (channel, bot) => signatureOf({ messengers, nameOf }, channel, bot),
     // Security: a contact has no way into the web, so they are never told where it is.
@@ -351,18 +360,18 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     inheritRead: (threadId, sources) => { for (const source of sources) deps.markRead(threadId, source); },
     readOutside: (threadId) => deps.markRead(threadId, { kind: "messenger" }),
     nameOf, result: (by, bot, text, failed) => contacts.result(nameOf(by) ?? "", deps.tells(by, bot) ? text : null, failed),
-    contact({ channel, bot, link, who, messages }) {
-      const by = "contact" in who && strangers.takes(link) ? strangers.responsible(link) : null;
+    contact({ channel, conversation, bot, link, who, messages }) {
+      const by = "contact" in who ? (strangers.takes(link) ? strangers.responsible(link) : matter.by(conversation, bot, link)) : null;
       if (by === null || !("contact" in who)) return null;
       const passed = messages.find((message) => message.passed?.what === "message")?.passed;
       // Done already, unless the server stopped between the two.
       if (passed) contacts.handOver(channel, who.contact, passed.by, bot, { bot: passed.by });
       const threadId = contacts.contactThread(channel, bot, who.contact), email = people.byKey(by)?.email;
-      return { threadId, trigger: { kind: "routine", label: messengers.channel(channel)?.name, ...(email ? { email } : {}) }, framed: (text) => contacts.framed(threadId, channel, text) };
+      return { threadId, trigger: { kind: "routine", label: messengers.channel(channel)?.name, ...(email ? { email } : {}) }, framed: (text) => [matter.note(conversation, bot, link), contacts.framed(threadId, channel, text)].filter(Boolean).join("\n\n") };
     },
     waits: (conversation, bot) => notices.work(conversation, bot, "waits"), failed: (conversation, bot) => notices.work(conversation, bot, "failed"),
     language: deps.threadLanguage, files: media.take, drop: media.drop,
-    still: (item) => linkOf(item)?.id === item.link && ("person" in item.who ? uses(item.who.person, item.bot) : strangers.takes(item.link)),
+    still: (item) => linkOf(item)?.id === item.link && ("person" in item.who ? uses(item.who.person, item.bot) : strangers.takes(item.link) || matter.by(item.conversation, item.bot, item.link) !== null),
   });
   const groupTurns = createGroupTurns({
     ...deps.calls, callers, of: groups.of, groupOf: groups.groupOf, nameOf: groups.nameOf, groups: messengerGroups, connects: deps.connects, store, language: deps.personLanguage, send: deps.send,
@@ -392,8 +401,33 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     const bot = owner === null || !isStopCommand(text) ? null : store.bot(owner), threadId = bot && deps.conversation(personKeyOf(personId), bot);
     return bot && threadId && deps.stoppable(bot.id, threadId) ? "work" : null;
   }
-  const attends = createAttend({ messengers, uses, nameOf });
-  const deliver = async (item: Received) => { const left = await asks.take(item); if (left) await person.deliver(left); };
+  const say = (person: string | null, key: ServerLineKey, vars?: Record<string, string>) => serverLine(deps.personLanguage(person ?? undefined), key, vars);
+  const matter = createMessengerMatter({
+    matters, of: contacts.of, linkFor: (channel, bot) => messengers.linkFor(channel, bot), takes: strangers.takes, say,
+    ask: ({ conversation, bot, answering, choices }) => { outbox.enqueue({ conversation, purpose: "question", bot, answering, choices, text: say(null, "server.messengers.matterWhich") }); },
+    conversationOf: (threadId) => reply.answered(threadId)?.conversation ?? null, lines: (threadId) => store.activePath(threadId),
+    mark: (threadId, name) => { store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name, ok: true } }); },
+    repliesSince: (conversation, bot, since) => Number(db.db.prepare("SELECT count(*) AS n FROM outbox WHERE conversation = ? AND bot = ? AND purpose = 'reply' AND created_at > ?").get(conversation, bot, since)!.n),
+    contactName(conversation) {
+      const row = db.db.prepare("SELECT k.id, k.sealed FROM conversations v JOIN contacts k ON k.id = v.contact WHERE v.id = ?").get(conversation);
+      return (row && openSender(db, "contact", String(row.id), row.sealed as Uint8Array)?.name) || "?";
+    },
+    // Security: what someone outside said reaches who asked as something read from outside, quoted, and starts no turn.
+    tell({ person, thread, bot, contact, title, text, quote }) {
+      if (store.botByThread(thread)?.id !== bot) return false;
+      const quoted = (quote ?? "").split("\n").filter(Boolean).map((line) => `> ${line}`).join("\n");
+      store.appendMessage(thread, { role: "bot", kind: "text", text: [say(person, "server.messengers.matterReport", { contact, title, text }), quoted].filter(Boolean).join("\n\n") });
+      deps.markRead(thread, { kind: "messenger" });
+      return true;
+    },
+  });
+  // Only a bot whose engine runs a turn with nothing of its own is held to a matter.
+  const attends = createAttend({ messengers, uses, nameOf, matter: (conversation, bot) => deps.confines(bot) && matters.openOf(conversation, bot).length > 0 });
+  const deliver = async (item: Received) => {
+    const opens = matter.choose(item), left = opens && await asks.take(opens);
+    if (left) await person.deliver(left);
+    if (opens) matter.delivered(opens);
+  };
   const invites = createInvites({ store: db, people: accounts });
   const triggers = createTriggerHost({
     store: db, triggers: messengerTriggers, messengers, authority: deps.authority, audit: identity.recordAudit, mandates: deps.mandates, edits: (personId, bot) => deps.level(personKeyOf(personId), bot) === "edit",
@@ -409,7 +443,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       if (personId !== null) deps.ensureOwn(personKeyOf(personId));
       const answer = attends(conversation, personId, text);
       // Whoever opened the link may not have it open now.
-      return "as" in answer && answer.as === "contact" && !strangers.takes(answer.link) ? { refuse: "strangers" } : answer;
+      return "as" in answer && answer.as === "contact" && !answer.matter && !strangers.takes(answer.link) ? { refuse: "strangers" } : answer;
     },
   });
   const calls = createCalls({ store: db, channel: (id) => messengers.channel(id), kinds, driverOf, connectionOf: (id) => supervisor.connectionOf(id), receiver: deps.receiver });
@@ -425,6 +459,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const reply = createMessengerReply({
     // What came of a call in a group is told there by a turn that no message began.
     store, conversationOf: (key) => callers.answeredIn(key, trace.conversationOf(key)), quotesOf: (key) => callers.of(key)?.quotes, personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, saidSince: trace.saidSince, enqueue: outbox.enqueue, say: notices.work, ownerOf: (conversation) => (trace.isGroup(conversation) ? undefined : owners.ownerOf(conversation)),
+    instead: (threadId, bot) => (contacts.has(threadId) ? matter.instead(threadId, bot) : undefined),
     undone: deps.undone, finished(conversation, key, bot, text, failed) { if (owners.finished(conversation, key, bot, text, failed)) intake.wake(conversation); },
     file: fileAt,
   });
@@ -499,11 +534,11 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return answered === PASS ? shared(context) : answered;
     },
     studio: {
-      triggers: { ...triggers.family, viewsOf: triggers.viewsOf }, groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, present: groups.present, regrouped: supervisor.regroup, list: groups.listed, keep: groups.meet, group: groups.nameOf },
+      triggers: { ...triggers.family, viewsOf: triggers.viewsOf }, groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, forget: createGroupForget({ store: db, groups: messengerGroups, leave: groups.leave, out: groups.gone, empty: intake.empty, erase: async (group, by) => { const found = groups.linesOf(group); await createLineEnding(deps).erase(deps.lines.registry()!, found, personKeyOf(by)); } }), present: groups.present, regrouped: supervisor.regroup, list: groups.listed, keep: groups.meet, group: groups.nameOf },
       accounts,
       messengers, held: heldBy(db), disconnect: supervisor.disconnect, starting: { ...starting, held: starting.limits.held }, stateOf: (channel) => supervisor.stateOf(channel).is,
       gaps(kind) { const driver = driverOf(kind); return driver ? permissionGaps(driver.can) : {}; },
-      ownerOf(botId) { const bot = store.bot(botId), owner = bot && (bot.defaultBot?.person ?? botOwner(bot)); return owner ? idOf(owner) : null; },
+      ownerOf(botId, reading) { const bot = store.bot(botId), owner = bot && (bot.defaultBot?.person ?? botOwner(bot)); return owner ? once(reading, `person\0${owner}`, () => idOf(owner)) : null; },
     },
     start() {
       supervisor.start();
@@ -558,7 +593,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     },
     operatorWrote: operator.wrote,
     sessionEnded: contacts.settle,
-    tool: createInternalMessengerRoutes({ transfer: transfers.transfer, stop: stopMessages }),
+    tool: createInternalMessengerRoutes({ transfer: transfers.transfer, stop: stopMessages, matter: matter.act }),
     writeFirst: createInternalWriteFirstRoutes(ordered.ask),
     // Whoever is outside orders nothing, and a group has nobody to say yes.
     listsWriteFirst: (bot, threadId) => groups.of(threadId) === null && !contacts.has(threadId) && ordered.lists(bot.id, bot.defaultBot?.person ?? null),
@@ -576,6 +611,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     groupTurn: groupTurns,
     groupTool: createInternalGroupConnectionRoutes(groupTurns),
     passAnswered: (args) => groupTurns.answer(args) ?? transfers.answered(args) ?? ordered.answer(args),
+    matterOnly: (threadId) => contacts.has(threadId) && groups.of(threadId) === null && matter.only(threadId),
     contactOf(threadId) {
       if (!contacts.has(threadId)) return undefined;
       const at = contacts.of(threadId), link = at && messengers.linkFor(at.channel, at.bot);

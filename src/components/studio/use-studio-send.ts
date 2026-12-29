@@ -28,8 +28,8 @@ export function useStudioSend(who: string) {
   const dispatch = useStoreDispatch(), now = useSyncExternalStore(subscribe, () => held), mine = now.who === who ? now : NONE;
   const isIt = (sendId: string) => held.who === who && held.sends.some((send) => send.sendId === sendId);
 
-  const post = ({ botId, threadId, sendId, text }: Send) => dispatch({
-    type: "send", botId, threadId, sendId, text,
+  const post = ({ botId, threadId, sendId, text, studioFocus }: Send) => dispatch({
+    type: "send", botId, threadId, sendId, text, ...(studioFocus && { studioFocus }),
     onSent: () => {
       if (!isIt(sendId)) return;
       hold({ ...held, sends: settled(held.sends, sendId, true), lit: new Map(held.lit).set(botId, sendId) });
@@ -46,8 +46,8 @@ export function useStudioSend(who: string) {
   return {
     ...mine,
     /** What did not go before stays until it goes or the summary is closed. */
-    send(botIds: readonly string[], bots: readonly Pick<Bot, "id" | "threadId">[], text: string) {
-      const next = sendsOf(botIds, bots, text, randomUuid);
+    send(botIds: readonly string[], bots: readonly Pick<Bot, "id" | "threadId">[], text: string, studioFocus?: string[]) {
+      const next = sendsOf(botIds, bots, text, randomUuid, studioFocus);
       const left = held.who === who ? held.sends.filter(({ state }) => state === "failed") : [];
       hold({ who, sends: [...left, ...next], told: left.length + next.length > 1, lit: held.who === who ? held.lit : NONE.lit });
       next.forEach(post);
