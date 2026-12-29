@@ -73,3 +73,9 @@ Spec e plano aprovados pelo Chefe, com a U1 pendente do usuário. A T3 precisa c
 - **T3, servidor isolado:** `studio-tool` 4 de 4 e `studio-tool-origins` 3 de 3. O segundo chama de verdade `team-setup-requests`, `app-settings`, `mcp-servers` com `withdraw` e `studio` em conversa marcada: nada muda antes do sim.
 - **T3, as duas provas repetidas:** cada uma derrubou o seu teste. Nenhuma barreira da T3 no servidor está sem teste.
 - **T3, falta para fechar:** a 2026-12-29-04 na main; refazer sobre ela a linha de `internal-route-permissions.ts`, conferir o limite do bot na rota, com prova de retirada; catálogo, goldens, bytes, `action-class`, `activity`, `PENDING`.
+- **T3, conferência do commit 7cb09f0074:** duas catracas caíram e foram corrigidas no commit da T5: o endereço montado no motor era lido como outra rota (`studiox`), e faltava listar os testes novos em `scripts/ci-scope.mjs`. O resto passou; `studio-tool*` 7 de 7.
+- **T5, vermelho lido:** os dois módulos inexistentes, a fila sem o bloco, a edição sem a seleção.
+- **T5, só os ids que a pessoa vê são guardados.** O plano mandava descartar na leitura; descartar já no envio dá a mesma resposta e não deixa id alheio no registro.
+- **T5, leitura imediata:** a fila resolve no instante de rodar, sem espera, para nada entrar no meio. Por isso a leitura não traz os apps, que vêm de fora: item de app na seleção é ignorado. Servidor, skill e os demais itens entram.
+- **T5, aviso ao vivo:** o quadro da mensagem sai sem ids e sem etiquetas; elas vêm na resposta do envio, na página da conversa, na reação e na exportação. A T6 precisa manter as do envio e pedir as da leitura inicial (`/api/bots`), que vem sem elas.
+- **T5, vazamento achado na própria revisão:** a exportação em JSON e a resposta da reação devolviam os ids crus.
