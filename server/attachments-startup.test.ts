@@ -1,5 +1,5 @@
 import type { SpawnOptions } from "node:child_process";
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 
@@ -47,5 +47,7 @@ it("starts despite attachment cleanup failure and initializes quota after the di
   } finally {
     await session.close();
   }
-  expect(existsSync(session.info.dataDir)).toBe(false);
+  // Seen once on the runner and not reproduced: should it recur, the message says what was left behind.
+  const left = existsSync(session.info.dataDir) ? readdirSync(session.info.dataDir, { recursive: true }) : null;
+  expect(left, `left after close: ${JSON.stringify(left)}`).toBeNull();
 }, 30_000);
