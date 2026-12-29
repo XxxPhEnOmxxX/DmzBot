@@ -50,6 +50,7 @@ export interface BotCreateRouteDeps {
   routines(): RoutineManager | null;
   storedAvatarExists(avatarUrl: string): boolean;
   defaultSelection(): Promise<ModelSelection>;
+  engineOf(instanceId: string): string | undefined;
   checkedModelSelection(raw: unknown, current?: { selection: ModelSelection; busy: boolean }, requireAvailableModel?: boolean): ModelSelectionCheck;
   wireBot(bot: BotRecord): WireBot;
   /** Whoever makes a bot is its owner, by their key. */
@@ -149,7 +150,10 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
       const refused = unitId === undefined ? null : deps.units?.refusal(auth, unitId) ?? null;
       if (refused) return json(res, refused.status, refused.body);
       const group = unitId === undefined ? undefined : deps.units?.startsWith(unitId);
-      return json(res, 200, await newBotAnswer(auth, newBotStart(auth, cfg.newBotDefaults, group), group, unitId, deps.company(), store.profileOff ?? (() => [])));
+      // The default's own AI goes only to who may take the defaults whole.
+      const named = may(auth, "bots.manage") ? mergeBotCreationDefaults(cfg.newBotDefaults, group)?.profile.modelSelection : undefined;
+      const engine = deps.engineOf((named?.instanceId ? named : await defaultSelection()).instanceId);
+      return json(res, 200, await newBotAnswer(auth, newBotStart(auth, cfg.newBotDefaults, group), group, unitId, deps.company(), store.profileOff ?? (() => []), engine));
     }
     if (method === "POST" && path === "/api/bots") {
       let body = await readBody(req);

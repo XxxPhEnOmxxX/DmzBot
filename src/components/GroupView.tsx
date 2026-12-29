@@ -86,6 +86,7 @@ import { simpleRoomHeader } from "@/lib/room-panel";
 import { transcriptRowKeys } from "@/lib/transcript-row-keys";
 
 export const RoomToolChip = memo(function RoomToolChip({ message, roomId, threadId, live = false, subagents = [] }: { message: Message; roomId?: string; threadId?: string; live?: boolean; /** Drawn again in a new language. */ locale?: string; subagents?: readonly import("../../shared/subagents").SubagentRecord[] }) {
+  useActiveLocale();
   const bots = useStoreSelector((s) => s.bots), instances = useStoreSelector((s) => s.instances), dispatch = useStoreDispatch(), store = useStoreRef();
   const tool = message.tool;
   if (!tool) return null;
@@ -150,6 +151,7 @@ export const Transcript = memo(function Transcript({
   unreadDividerFading?: boolean;
   onReply: (message: Message) => void;
 }) {
+  useActiveLocale();
   const dispatch = useStoreDispatch(), store = useStoreRef(), config = useStoreSelector((s) => s.config), focus = useStoreSelector((s) => s.focusMessage);
   const phone = useMediaQuery(PHONE_LAYOUT);
   const showThreads = useShowThreads();
