@@ -35,6 +35,13 @@ describe("a server person's own DmzBot, made on their first request", () => {
     expect(claimed[0]?.defaultBot).toEqual({ person: personKeyOf("ana") });
   });
 
+  it("connects what the server says a personal bot starts with, told of its limits, and before anyone is told of it", () => {
+    const seen: unknown[] = [];
+    store.onChange((change) => { if (change.type === "bot") seen.push(store.bot(change.botId)?.connections); });
+    const made = createOwnDmzBot({ store: () => store, dataDir, active: () => true, claim: () => {}, limits: () => ({ browser: false }), starts: (bot) => (bot.browser === false ? ["web"] : ["browser"]) }).ensureFor(asSession("ana", "ana@acme.test"))!;
+    expect([made.connections, seen[0]]).toEqual([["web"], ["web"]]);
+  });
+
   it("makes no second one on a second request, a new address or a fresh instance, and none for another person's key", () => {
     const first = own().ensureFor(asSession("ana", "ana@acme.test"))!;
     const again = own();

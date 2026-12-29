@@ -1,5 +1,6 @@
 import type { WireBot } from "./wire";
 import type { RoutineInput } from "./routines";
+import type { ConnectionId } from "./connections";
 import type { ToolScope } from "./tool-scope";
 
 /** Data shared by the default template and an individual creation draft. */
@@ -36,4 +37,6 @@ export interface NewBotDefaults {
   memory: Record<string, string>;
   skills: BotSkillTemplate[];
   routines: BotRoutineTemplate[];
+  /** What a new bot is to have connected; saving without it keeps the saved list. */
+  connections?: ConnectionId[];
 }

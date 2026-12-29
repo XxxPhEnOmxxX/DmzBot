@@ -1,11 +1,17 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { failedTurnTool } from "../../shared/failed-turn.ts";
 import { messengerSendId } from "../messenger-lines.ts";
+import { openMessengers } from "../messengers/db.ts";
 import type { OutItem } from "../messengers/outbox.ts";
+import { createOwners } from "../messengers/owner.ts";
+import { sealSender } from "../messengers/sender.ts";
 import { personKeyOf } from "../person-key.ts";
 import type { Message } from "../store.ts";
-import { createMessengerReply, type SettledReply, undoneAmong } from "./messenger-reply.ts";
+import { createMessengerReply, type MessengerReplyDeps, type SettledReply, undoneAmong } from "./messenger-reply.ts";
 
 const ANA = personKeyOf("ana"), KEY = "a".repeat(43), OTHER = "b".repeat(43);
 const line = (id: string, more: Partial<Message>): Message => ({ id, at: 0, role: "bot", kind: "text", text: id, ...more }) as Message;
@@ -15,7 +21,7 @@ const last = (id: string, more: Partial<Message> = {}) => line(id, { turnId: "t"
 
 let quotes: string | undefined;
 let undone = false, since: number[] = [], path: Message[], out: OutItem[], finished: unknown[][], owner: string | undefined, told: string[], toldOf: (string | null | undefined)[], sent: string[], contact = false;
-const make = () => createMessengerReply({
+const deps = (): MessengerReplyDeps => ({
   store: { activePath: () => path },
   conversationOf: (key) => ({ [KEY]: "talk", [OTHER]: "elsewhere" })[key] ?? null,
   quotesOf: (key) => (key === KEY ? quotes : undefined),
@@ -27,6 +33,7 @@ const make = () => createMessengerReply({
   enqueue: (item) => { out.push(item); return "id"; },
   say: (conversation, bot, what, answering) => { told.push(`${conversation} ${bot} ${what}`); toldOf.push(answering); },
 });
+const make = () => createMessengerReply(deps());
 const turn = { bot: { id: "bot" }, threadId: "main", turnId: "t", stoppedByPerson: false, internal: false };
 const settle = (more: Partial<SettledReply> = {}) => make().turnSettled({ ...turn, ...more });
 const failed = (more: object = {}) => ({ ending: { stop: undefined, cause: "Error: secret path /x", interrupted: false, ...more } });
@@ -136,12 +143,9 @@ describe("a bot that passed the contact's conversation on", () => {
     expect([finished, told], "never the cause nor half an answer").toEqual([[["talk", KEY, "bot", "", true]], []]);
   });
 
-  it("says so once, also when the work ends with no turn to read it", () => {
+  it("says so also when the work ends with no turn to read it", () => {
     path = [theirs("q"), last("I will look.", { turnId: "before" })];
-    const reply = make();
-    reply.workLost({ id: "bot" }, "main");
-    reply.workLost({ id: "bot" }, "main");
-    reply.turnSettled({ ...turn, internal: true, ...failed() });
+    make().workLost({ id: "bot" }, "main");
     expect(finished).toEqual([["talk", KEY, "bot", "", true]]);
   });
 
@@ -174,6 +178,53 @@ describe("a bot that passed the contact's conversation on", () => {
     path = [far("q"), last("I will look.", { turnId: "before" }), last("It weighs 40 kg.")];
     settle();
     expect(finished).toEqual([]);
+  });
+});
+
+describe("a failure told while the server stops and starts", () => {
+  let dir: string, store: ReturnType<typeof openMessengers>, woken: number;
+  const open = () => { store = openMessengers(dir); };
+  const keyAt = (n: number) => String(n).padStart(43, "k");
+  const reply = () => {
+    const owners = createOwners(store);
+    return createMessengerReply({ ...deps(), conversationOf: () => "talk", finished: (...one) => { if (owners.finished(...one)) woken++; } });
+  };
+  const asks = (key: string) => { path = [line("q", { role: "user", sendId: messengerSendId(key) }), last("I will look.", { turnId: "before" })]; };
+  const notices = () => Number(store.db.prepare("SELECT count(*) AS n FROM inbox WHERE sealed IS NOT NULL").get()!.n);
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "dmz-reply-")); woken = 0; contact = true; owner = "other";
+    open();
+    store.db.prepare("INSERT INTO contacts (id, channel, ref, sealed, first_at) VALUES ('rui', 'c', ?, ?, 1)").run(KEY, sealSender(store, "contact", "rui", { id: "id-rui" }));
+    store.db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed) VALUES ('talk', 'c', ?, 'direct', 'rui', x'00')").run(KEY);
+    const came = store.db.prepare("INSERT INTO inbox (conversation, ref, at, received_at) VALUES ('talk', ?, 1, 1)");
+    store.transaction(() => { for (let n = 0; n <= 1_001; n++) came.run(keyAt(n)); });
+  });
+  afterEach(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
+
+  it("is told once, by the turn cut short before and the work that is over after", () => {
+    asks(keyAt(0));
+    reply().turnSettled({ ...turn, internal: true, ...failed() });
+    reply().workLost({ id: "bot" }, "main");
+    expect([notices(), woken]).toEqual([1, 1]);
+    store.close();
+    open();
+    reply().workLost({ id: "bot" }, "main");
+    expect([notices(), woken]).toEqual([1, 1]);
+  });
+
+  it("is told once however many others failed meanwhile, and each of those too", () => {
+    const one = reply();
+    for (let n = 0; n <= 1_001; n++) { asks(keyAt(n)); one.workLost({ id: "bot" }, "main"); }
+    asks(keyAt(0));
+    one.workLost({ id: "bot" }, "main");
+    expect([notices(), woken]).toEqual([1_002, 1_002]);
+  });
+
+  it("is told of each bot that had handed work on", () => {
+    asks(keyAt(0));
+    reply().workLost({ id: "bot" }, "main");
+    reply().workLost({ id: "third" }, "main");
+    expect(notices()).toBe(2);
   });
 });
 
