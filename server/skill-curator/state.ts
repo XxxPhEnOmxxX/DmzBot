@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
+import type { SkillCurationShown } from "../../shared/skill-curation.ts";
 import { isSkillName } from "../../shared/skill-md.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
@@ -120,14 +121,20 @@ export function noteIdle(botId: string, idle: Readonly<Record<string, number>>):
   });
 }
 
-/** Whether it was archived and now is not. */
-export function unarchive(botId: string, name: string, at: number = Date.now()): boolean {
+/** Nothing when there is nothing to say of it. */
+export function curationShown(entry: SkillCuration | undefined): SkillCurationShown | undefined {
+  if (entry?.archived) return { state: "archived", since: entry.archived.at, workDays: entry.archived.workDays };
+  return entry?.idleDays ? { state: "idle", since: Math.max(entry.countedSince, entry.lastUsedAt ?? 0), workDays: entry.idleDays } : undefined;
+}
+
+/** Whether it was archived and now is not. `byPerson`: their request is what the activity tells, so the bot writes no line. */
+export function unarchive(botId: string, name: string, at: number = Date.now(), byPerson = false): boolean {
   const kept = update(botId, (state) => {
     if (!Object.hasOwn(state, name) || !state[name]!.archived) return false;
     state[name] = { countedSince: at };
     return true;
   });
-  if (kept) curated?.({ botId, name, to: "in-use" });
+  if (kept && !byPerson) curated?.({ botId, name, to: "in-use" });
   return kept;
 }
 

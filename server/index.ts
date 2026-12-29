@@ -4083,6 +4083,7 @@ function captureTurnFor(threadId: string, turnId: string): CaptureTurn | null {
 // instead of a full re-write on the next message.
 const keepWarmTargets = new Map<string, KeepWarmTarget>();
 const keepWarmContext = new Map<string, number>();
+const keepWarmCut = (botId: string, threadId: string): string => { const bot = store.projectBotForTask(botId, threadId) ?? store.bot(botId); return bot ? JSON.stringify([capabilitiesOff(conversationCapabilities.forTurn(bot, threadId)), mcpServersHost.given(bot)]) : ""; };
 function keepWarmBotFor(threadId: string): BotRecord | null {
   return store.botByThread(threadId) ?? (groupSpeakers.get(threadId) ? store.bot(groupSpeakers.get(threadId)!.botId) : null);
 }
@@ -4111,11 +4112,12 @@ const cacheKeepWarm = createCacheKeepWarm({
     const on = bot?.cacheKeepWarm ?? workspace.enabled;
     return bot && on ? workspace.windowMinutes * 60_000 : null;
   },
-  ineligible: ({ threadId, botId, instanceId }) => {
+  ineligible: ({ threadId, botId, instanceId, cut }) => {
     if (!store.bot(botId)) return "the bot was deleted";
     if (!store.taskByThread(botId, threadId) && !store.groupByThread(threadId)) return "the thread was deleted";
     const instance = registry.get(instanceId);
     if (!instance?.adapter.cacheKeepWarm) return "this engine cannot keep its cache warm";
+    if (cut !== keepWarmCut(botId, threadId)) return "what the bot can do was changed";
     return cacheKeepWarmUnavailableReason(registry.lastSnapshot(instanceId)?.billing, instanceConfigs(cfg)[instanceId]);
   },
   busy: (target) => keepWarmBusy(target, { thread: threadBusy, group: (threadId) => Boolean(store.groupByThread(threadId)?.busyBotId) }),
@@ -4152,7 +4154,7 @@ bus.subscribe((event: RuntimeEvent) => {
     } else if (event.type === "turn.started") {
       keepWarmContext.delete(event.threadId);
       const bot = keepWarmBotFor(event.threadId), kind = directRequestOwners.get(event.threadId)?.kind;
-      if (bot && event.providerInstanceId && (!kind || kind === "person") && !activeRoutineRunForThread(event.threadId)) keepWarmTargets.set(event.threadId, { threadId: event.threadId, botId: bot.id, instanceId: event.providerInstanceId }); else { keepWarmTargets.delete(event.threadId); cacheKeepWarm.cancelThread(event.threadId); }
+      if (bot && event.providerInstanceId && (!kind || kind === "person") && !activeRoutineRunForThread(event.threadId)) keepWarmTargets.set(event.threadId, { threadId: event.threadId, botId: bot.id, instanceId: event.providerInstanceId, cut: keepWarmCut(bot.id, event.threadId) }); else { keepWarmTargets.delete(event.threadId); cacheKeepWarm.cancelThread(event.threadId); }
       cacheKeepWarm.noteTurnStarted(event.threadId); warmSummaries.turnStarted(event.threadId);
     } else if (event.type === "turn.completed") {
       conversationCapabilities.requested(event.threadId); const target = keepWarmTargets.get(event.threadId);
