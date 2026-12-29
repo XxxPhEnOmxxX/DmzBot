@@ -74,7 +74,7 @@ async function withFixture(test: (f: any) => Promise<void>, options: { ownKey: b
       status: () => api("/api/x/status?refresh=1", undefined, "GET"),
       /** Everything the bot's engine was started with in its latest turn: argv, environment, prompt, system prompt, tool servers. */
       engineLaunch: () => readFileSync(session.fixtureDumpPath, "utf8"),
-      newBot: async (name: string) => (await cli("new-bot", "--name", name)).bot,
+      newBot: async (name: string) => (await cli("new-bot", "--connect", "research", "--name", name)).bot,
       /** Runs one turn of `bot` with these tool steps; answers its listed tools and each step's tool result. */
       turn: async (bot: any, steps: Array<{ tool: string; arguments: unknown }>, options: { failing?: boolean } = {}) => {
         writeFileSync(planPath, JSON.stringify({ [bot.id]: { steps, reply: "Done." } }));

@@ -13,6 +13,7 @@ import { removeTempDir } from "./testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 import { releaseMcpServersIn } from "./testing/mcp-release.ts";
 import { WORK_LINES_DB_FILE } from "./work-lines/db.ts";
+import { withEverything } from "./testing/bot-with-everything.ts";
 
 const flow = JSON.parse(readFileSync(new URL("./testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
 const folder = mkdtempSync(join(tmpdir(), "dmz-channel-wake-e2e-")), gate = join(folder, "finish");
@@ -67,7 +68,8 @@ beforeAll(async () => {
   finish(true);
   server = await startIdentityServer({ FAKE_CLAUDE_MODE: "slow", FAKE_CLAUDE_SLOW_FINISH_GATE: gate });
   owner = server.ownerCookie();
-  bot = (await ok("POST", "/api/bots", { name: "Support", visibility: "everyone" })).bot.id;
+  // It has it all: what a person turned off is then the one thing it lacks.
+  bot = (await ok("POST", "/api/bots", withEverything({ name: "Support", visibility: "everyone" }))).bot.id;
 }, 120_000);
 afterAll(async () => { finish(true); await server?.stop(); if (existsSync(folder)) await removeTempDir(folder); });
 

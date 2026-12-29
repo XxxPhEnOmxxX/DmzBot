@@ -129,6 +129,23 @@ describe("moving to another unit", () => {
     expect(dialog()).toBeNull();
     expect(notice()!.textContent).toContain("Puts Ana in Tax.");
   });
+  it("says what is left to do in place of what was done, and stays until it is closed", async () => {
+    const left = "The channel was removed. On the phone of the account, remove DmzBot.";
+    answers = [{ status: 200, body: preview("m1") }, { status: 200, body: { change: "c1", undoable: false, notice: left } }];
+    await act(() => changes.drop("bot:a", move));
+    await act(() => button("Apply")!.click());
+    expect([notice()!.textContent, notice()!.getAttribute("role")]).toEqual([left, "alert"]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    flushSync(() => {});
+    expect(notice()).not.toBeNull();
+  });
+  it("keeps what was done and Undo when the notice only repeats the preview", async () => {
+    answers = [{ status: 200, body: preview("m1", { lines: ["Connects the units.", "It opens the way to Law."] }) }, { status: 200, body: { change: "c1", undoable: true, notice: "It opens the way to Law." } }];
+    await act(() => changes.drop("bot:a", move));
+    await act(() => button("Apply")!.click());
+    expect(notice()!.textContent).toContain("Connects the units. It opens the way to Law.");
+    expect(button("Undo")).toBeDefined();
+  });
   it("shows the new preview of a 409 and asks again", async () => {
     answers = [{ status: 200, body: preview("m1") }, { status: 409, body: { error: "Something changed.", code: "changed", preview: preview("m2", { lines: ["Puts Ana in Tax, below Money."] }) } }, { status: 200, body: { change: "c1", undoable: true } }];
     await act(() => changes.drop("bot:a", move));

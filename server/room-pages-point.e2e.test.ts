@@ -25,8 +25,8 @@ it("sends a pick on a room page to the bot that made it, and to no other member"
     return { status: response.status, body: await response.json() as any };
   };
   const planPath = join(fixture.info.dataDir, "room-plan.json");
-  const designer = (await cli("new-bot", "--name", "Designer")).bot;
-  const helper = (await cli("new-bot", "--name", "Helper")).bot;
+  const designer = (await cli("new-bot", "--connect", "pages", "--name", "Designer")).bot;
+  const helper = (await cli("new-bot", "--connect", "pages", "--name", "Helper")).bot;
   const evidence = (botId: string) => (existsSync(`${planPath}.evidence.jsonl`) ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean) : [])
     .map((line) => JSON.parse(line)).filter((entry: any) => entry.botId === botId && entry.prompt !== undefined);
   const plan = (steps: Array<{ tool: string; arguments: unknown }>) =>

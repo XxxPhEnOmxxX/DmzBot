@@ -42,7 +42,7 @@ async function server(env: NodeJS.ProcessEnv = {}) {
     return value;
   };
   const cli = (...args: string[]) => runControlDmz(args, { env: fixture!.auth!.env }) as Promise<any>;
-  const { bot } = await cli("new-bot", "--name", "Pepper");
+  const { bot } = await cli("new-bot", "--connect", "teamwork", "--name", "Pepper");
   const main = bot.activeTaskId as string;
   const planPath = join(dataDir, "room-plan.json");
   const script = (entries: ScriptEntry[], others: Record<string, ScriptEntry[]> = {}) => writeFileSync(planPath, JSON.stringify(
@@ -411,7 +411,7 @@ it("still reports the person's own failed turn in a chat a run once continued", 
 
 it("does not take a person's failed turn in a run's conversation for the run's own while the run waits on a teammate", async () => {
   const s = await server();
-  const { bot: sam } = await s.cli("new-bot", "--name", "Sam");
+  const { bot: sam } = await s.cli("new-bot", "--connect", "teamwork", "--name", "Sam");
   const samGate = join(s.dataDir, "sam-counts");
   s.script([
     { key: "run", match: [s.header("Stock check")], steps: [{ tool: "coordinate_bots", arguments: { bot_ids: [sam.id], message: "Count the boxes in stock." } }], reply: "Asked Sam to count the stock." },
@@ -460,7 +460,7 @@ it("tells the main chat about a run missed while the computer was off, which has
   const restartable = await launchRestartableServer({ scripted: true });
   const api = async (method: string, path: string, body?: unknown) => (await restartable.api!(method, path, body)).body as any;
   try {
-    const { bot } = await runControlDmz(["new-bot", "--name", "Pepper"], { env: restartable.auth!.env }) as any;
+    const { bot } = await runControlDmz(["new-bot", "--connect", "teamwork", "--name", "Pepper"], { env: restartable.auth!.env }) as any;
     const main = bot.activeTaskId as string;
     const { routine } = await api("POST", "/api/routines", {
       name: "Inbox watch", prompt: "Do the Inbox watch check.", botId: bot.id,
@@ -513,7 +513,7 @@ it("leaves the images a run's tools returned in the run, and reports the files i
   fixture = await launchVerificationServer({ ...process.env, FAKE_CLAUDE_TOOL_CALLS_FILE: calls }, undefined, undefined, undefined, undefined, []);
   const { dataDir } = fixture.info;
   const api = async (method: string, path: string, body?: unknown) => (await fixture!.api!(method, path, body)).body as any;
-  const { bot } = await runControlDmz(["new-bot", "--name", "Pepper"], { env: fixture.auth!.env }) as any;
+  const { bot } = await runControlDmz(["new-bot", "--connect", "teamwork", "--name", "Pepper"], { env: fixture.auth!.env }) as any;
   const folder = join(dataDir, "workspaces", bot.id);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "brief.pdf"), "%PDF-brief");

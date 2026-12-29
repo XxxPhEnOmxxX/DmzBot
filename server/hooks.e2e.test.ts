@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { SERVER_READY_MS } from "./testing/server-ready.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 /** The server's owner, once it answers. */
 let owner: FixtureOwner;
@@ -104,7 +105,7 @@ function harness(label: string, serverEnv: Record<string, string>, instanceEnv: 
     waitFor,
     home: () => home,
     runTurn: async () => {
-      const created = (await api("POST", "/api/bots")).body.bot;
+      const created = (await api("POST", "/api/bots", withOnly({}, "files"))).body.bot;
       expect((await api("PATCH", `/api/bots/${created.id}`, { modelSelection: { instanceId: "claude", model: "fake-model" } })).status).toBe(200);
       expect((await api("POST", `/api/bots/${created.id}/messages`, { text: "read the big log" })).status).toBe(202);
       await waitFor(async () => {

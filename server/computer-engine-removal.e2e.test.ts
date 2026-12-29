@@ -14,6 +14,7 @@ import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
 import { serverModeEnvironment } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_CLI = join(ROOT, "server/testing/fake-claude-cli.ts");
@@ -182,8 +183,8 @@ describe("removing the Computer engine", () => {
     const { task: opened } = await server.api("POST", `/api/bots/${starter.id}/tasks`, {});
     const main = opened.threadId;
     const other = starter.threadId;
-    const { bot: auto } = await server.api("POST", "/api/bots", { name: "Atlas" });
-    const { bot: mixed } = await server.api("POST", "/api/bots", { name: "Iris" });
+    const { bot: auto } = await server.api("POST", "/api/bots", withOnly({ name: "Atlas" }, "computer"));
+    const { bot: mixed } = await server.api("POST", "/api/bots", withOnly({ name: "Iris" }, "computer"));
     const { task: mixedConversation } = await server.api("POST", `/api/bots/${mixed.id}/tasks`, {});
     await server.stop();
 
@@ -250,7 +251,7 @@ describe("removing the Computer engine", () => {
     const defaults = await server.api("GET", "/api/bot-defaults");
     expect(defaults.defaults.profile.modelSelection).toEqual(replacement);
     expect(defaults.modelSelection).toEqual(replacement);
-    const { bot: created } = await server.api("POST", "/api/bots", { name: "Nova" });
+    const { bot: created } = await server.api("POST", "/api/bots", withOnly({ name: "Nova" }, "computer"));
     expect(created.modelSelection).toEqual(replacement);
     expect(created.computer).toBeUndefined();
     expect((await server.api("GET", "/api/config")).automaticRecovery).toEqual({ enabled: false });

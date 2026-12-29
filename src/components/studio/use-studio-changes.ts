@@ -157,7 +157,10 @@ export function useStudioChanges({ hold }: { hold: () => () => void }) {
       if (question.current !== mine) return;
       if (!answer.ok) { setAsking({ ...shown, preview: answer.preview ?? preview, error: answer.message, sending: false }); return; }
       close();
-      say(shown.activated ?? preview.lines.join(" "), { node: shown.node, ...(answer.data.undoable && answer.data.change !== null && { change: answer.data.change }) });
+      const { notice: told, undoable, change } = answer.data, back = undoable && change !== null && { change };
+      // What the preview already said is in its lines; the rest was found only once it was done.
+      if (told && !preview.lines.join("\n").includes(told)) say(told, { node: shown.node, stays: true, ...back });
+      else say(shown.activated ?? preview.lines.join(" "), { node: shown.node, ...back });
     });
   }, [close, once, say]);
 
