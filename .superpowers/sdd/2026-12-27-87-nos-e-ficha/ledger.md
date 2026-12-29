@@ -485,3 +485,12 @@ Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200)
 - **Recusa:** a janela fica aberta com o motivo, relê o padrão e mantém as escolhas. Enquanto cria, não fecha. O limite de bots tem aviso próprio.
 - **Sem lugar para perguntar, nenhum bot:** nunca um aberto no lugar do pedido.
 - **Testes:** vermelho antes no servidor real (2), na tela (24) e no Chrome (nomes de app cortados a 390 px em português). 28 proteções retiradas uma a uma: 26 pegas de início; as outras duas se cobriam, e o teste passou a separá-las.
+
+## T13 — a ponta t87t13 e a porta direta de conceder ferramenta (2026-12-29, exec-86a)
+
+- **Ponta vermelha em oito casos.** Causas: a janela antiga saiu da varredura de pré-carga com a chamada esquecida no `ChatHeadPill`; testes e roteiros ainda procuravam a janela e o painel antigos; a guarda de idioma listava como pendente o `StudioTreeView`, que a branch já tinha consertado.
+- **Perda que o roteiro do Studio acusou:** com o nó Ferramentas abrindo no lugar, o item do bot deixou de ser desenhado, e com ele o “Conceder a…” e o arrasto da 88. A busca ainda chegava ao item, mas não é porta direta.
+- **Ruling do Chefe:** cada linha do nó ganha “Conceder a…” (mesmo menu e mesma prévia do item no mapa) e é arrastável dali; mesma permissão; botão em linha própria, longe do interruptor. Sem protótipo: interação já aprovada em lugar novo; capturas vão ao usuário no lote.
+- **Como:** `open/give.ts` leva do mapa ao nó o lugar do item (`movingOf`) e o menu; soltar sobre o nó aberto não concede nada.
+- **Reservas na ficha:** o editor é o do painel simples (`BackupAis`); o texto do editor antigo (“Work that may have run is not replayed… charges may apply”) não aparece na ficha. Para a T16, antes de apagar o `FallbackChain`: confirmar que o texto pode sair.
+- **Para a T16:** `preloadOverNetwork` e a exportação `BotSettingsDialog` de `lazy-screens` ficaram sem uso no produto.
