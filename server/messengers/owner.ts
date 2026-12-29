@@ -29,13 +29,16 @@ export function createOwners({ db, transaction, seal, open, refOf }: Pick<Messen
     return had?.last === lastIn(conversation) ? Number(had.passes) : 0;
   }
 
-  /** It counts as received when `key` was: an answer to it is one to them, and what they asked for since holds. */
-  function put(conversation: string, key: string, passed: PassedOn): void {
+  /** It counts as received when `key` was: an answer to it is one to them, and what they asked for since holds. False when
+   * `ref` is there already: it stays as long as the message it is about does (intake.ts). */
+  function put(conversation: string, key: string, passed: PassedOn, ref = refOf(`passed/${conversation}`, randomUUID())): boolean {
     const row = db.prepare("SELECT i.at, i.received_at, k.id, k.sealed FROM inbox i JOIN conversations v ON v.id = i.conversation JOIN contacts k ON k.id = v.contact WHERE i.conversation = ? AND i.ref = ?").get(conversation, key);
     const from = row && openSender({ open }, "contact", String(row.id), row.sealed as Uint8Array);
     if (!row || !from) throw new Error("The message of this conversation is not known any more.");
-    const { lastInsertRowid: number } = db.prepare("INSERT INTO inbox (conversation, ref, at, received_at) VALUES (?, ?, ?, ?)").run(conversation, refOf(`passed/${conversation}`, randomUUID()), row.at!, row.received_at!);
+    const { changes, lastInsertRowid: number } = db.prepare("INSERT INTO inbox (conversation, ref, at, received_at) VALUES (?, ?, ?, ?) ON CONFLICT (conversation, ref) DO NOTHING").run(conversation, ref, row.at!, row.received_at!);
+    if (changes === 0) return false;
     db.prepare("UPDATE inbox SET sealed = ? WHERE number = ?").run(seal("incoming", `inbox/${number}`, JSON.stringify({ is: "message", at: row.at, from, forwarded: false, missed: false, passed })), number);
+    return true;
   }
 
   return {
@@ -59,8 +62,12 @@ export function createOwners({ db, transaction, seal, open, refOf }: Pick<Messen
       return moved ? "moved" : "not-owner";
     },
 
-    /** What a bot that no longer has it finished for them, or failed to, for whoever has it when it is handed over. */
-    finished(conversation: string, key: string, by: string, text: string, failed = false): void { transaction(() => put(conversation, key, { what: "result", by, text, ...(failed ? { failed: true as const } : {}) })); },
+    /** What a bot that no longer has it finished for them, or failed to, for whoever has it when it is handed over. A failure
+     * with nothing to tell is kept once for each message and bot, across restarts: false when it was before. */
+    finished(conversation: string, key: string, by: string, text: string, failed = false): boolean {
+      const once = failed && text === "" ? refOf(`failed/${conversation}`, `${by}/${key}`) : undefined;
+      return transaction(() => put(conversation, key, { what: "result", by, text, ...(failed ? { failed: true as const } : {}) }, once));
+    },
   };
 }
 export type Owners = ReturnType<typeof createOwners>;

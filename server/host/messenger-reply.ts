@@ -29,7 +29,7 @@ export interface MessengerReplyDeps {
   contact(threadId: string): boolean;
   /** The bot that has the conversation; undefined for a group, which is no bot's own and is not passed on. */
   ownerOf(conversation: string): string | null | undefined;
-  /** What this bot finished for a contact that another has now. `key`: of the message it goes back to. `failed`: some or all of it did not get done. */
+  /** What this bot finished for a contact that another has now. `key`: of the message it goes back to. `failed`: some or all of it did not get done; with no text, told once however often it is said here. */
   finished(conversation: string, key: string, botId: string, text: string, failed: boolean): void;
   /** Whether some of what the turn now ending there had handed on did not get done. */
   undone(botId: string, threadId: string): boolean;
@@ -43,7 +43,6 @@ export interface MessengerReplyDeps {
   say(conversation: string, botId: string, what: "failed" | "stopped" | "waits", answering: string | null): void;
 }
 
-const REMEMBERED = 1_000;
 const KINDS = { image: "image", file: "document", audio: "audio" } as const;
 
 /** Whether some of the work a turn handed on, oldest first, did not get done, nor by the same bot when asked again. */
@@ -69,18 +68,11 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
 
   const filesOf = (lines: readonly Message[]): OutFile[] => outFiles(lines, deps.file);
 
-  // Whose work ended with nothing done, told once: a turn cut short and the request it belonged to both end.
-  const lost = new Set<string>();
   const anothers = (conversation: string, botId: string): boolean => { const owner = deps.ownerOf(conversation); return owner !== undefined && owner !== botId; };
   /** The bot answered them before it passed them on, so what ends now is the work it had handed on. */
   const passedOn = (from: NonNullable<ReturnType<typeof asked>>, botId: string) => from.person === undefined && from.answering === null && anothers(from.conversation, botId);
-  function sayLost(from: NonNullable<ReturnType<typeof asked>>, botId: string): void {
-    const id = `${botId}/${from.key}`;
-    if (lost.has(id)) return;
-    deps.finished(from.conversation, from.key, botId, "", true);
-    lost.add(id);
-    if (lost.size > REMEMBERED) lost.delete(lost.values().next().value!);
-  }
+  /** A turn cut short and the request it belonged to both end, and either may come again after a restart. */
+  const sayLost = (from: NonNullable<ReturnType<typeof asked>>, botId: string): void => { deps.finished(from.conversation, from.key, botId, "", true); };
 
   const hand = {
     /** The voice note made of an answer, ready after it left: it goes where the answer went. */

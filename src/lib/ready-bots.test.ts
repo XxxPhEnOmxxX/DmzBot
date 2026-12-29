@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { MASCOT_COLORS } from "./mascot";
 import { CLASSIC_ROLE_IDS, READY_BOT_CATEGORIES, READY_BOTS, checkerTemplate, matchesReadyBot, readyBot, readyBotCopy, readyBotTemplate } from "./ready-bots";
+import { READY_BOT_MODELS, type ReadyBotId } from "../../shared/bot-models";
 import { setLocale } from "./i18n";
 import en from "@/locales/en.json";
 import { BOT_BODY_IDS } from "../../shared/bot-body";
@@ -40,6 +41,14 @@ describe("ready-made bots", () => {
     expect(new Set(READY_BOTS.map((bot) => bot.look.avatarId)).size).toBe(READY_BOTS.length);
     const look = readyBot("plant-care")!.look;
     expect(readyBotTemplate(defaults(), readyBot("plant-care")!).profile.avatarId).toBe(look.avatarId);
+  });
+
+  it("each says what it needs connected, and routines come with the way to change them", () => {
+    expect(READY_BOTS.map((bot) => bot.id).sort()).toEqual(Object.keys(READY_BOT_MODELS).sort());
+    for (const bot of READY_BOTS) {
+      expect(READY_BOT_MODELS[bot.id as ReadyBotId].connections.length, bot.id).toBeGreaterThan(0);
+      if (bot.routines?.length) expect(READY_BOT_MODELS[bot.id as ReadyBotId].connections, bot.id).toContain("automations");
+    }
   });
 
   it("fit the standing-instructions limit", () => {
