@@ -59,6 +59,8 @@ export interface RunHooks {
 
 /** A new family joins here, and says in bot-tools.ts by which tool a bot does each of its operations. */
 export type FamilyName = "groups" | "arrange" | "resources" | "choices" | "connections" | "channels" | "messenger-groups";
+/** `notice`: what is left for the person to do, in their language, found only once it was done. */
+type RunEnd = void | { notice: string };
 
 export interface OperationFamily {
   name: FamilyName;
@@ -69,7 +71,7 @@ export interface OperationFamily {
   /** What the run would do, with nothing kept and nobody told. */
   rehearse(viewer: StudioViewer, operations: readonly Operation[], via: OperationPath): FamilyOutcome | Promise<FamilyOutcome>;
   /** Of operations that were rehearsed, it waits for nothing before it writes. `by` is the id of the person. */
-  run(viewer: StudioViewer, operations: readonly Operation[], hooks: RunHooks, via: OperationPath, by: string): void | Promise<void>;
+  run(viewer: StudioViewer, operations: readonly Operation[], hooks: RunHooks, via: OperationPath, by: string): RunEnd | Promise<RunEnd>;
 }
 
 /** How the operation comes. `readOutside`: the bot's conversation holds content from outside (ADR 0022). */
@@ -257,7 +259,7 @@ export function createStudioOperations({ families, changes, version, personId, n
       if (owner) boundBy(owner, family, operations, via);
       const who = present(viewer), by = personId(who.person);
       let applied: StudioApplied = { change: null, undoable: false };
-      await family.run(who, operations, {
+      const end = await family.run(who, operations, {
         expect,
         record({ kept, undo, undoable, notices = [] }) {
           if (!kept.length) return;
@@ -266,7 +268,7 @@ export function createStudioOperations({ families, changes, version, personId, n
             touched: touchedBy(kept, (op) => family.operations[op]?.touches, (key) => family.valueOf(key, who)) }), undoable: back, ...(notices.length ? { notice: notices.join("\n") } : {}) };
         },
       }, via, by);
-      return applied;
+      return end ? { ...applied, notice: end.notice } : applied;
     }),
 
     /** What undoing it would do, now and for this person. */

@@ -150,7 +150,9 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
   const linked: FakePhone[] = [], codesAsked: string[] = [];
   /** The hidden ids WhatsApp tells when asked by phone; "broken", it answers with an error, and "silent", not at all. */
   const hidden = new Map<string, string>();
-  let lookup: "well" | "broken" | "silent" = "well";
+  let lookup: "well" | "broken" | "silent" = "well", leaving: "well" | "closes" | "silent" | "refused" = "well";
+  /** The devices that asked to be taken off the list of the phone. */
+  const left: string[] = [];
   /** Who has the application, by each of their addresses. */
   const people = new Map<string, { keys: BinaryNode[]; open(enc: BinaryNode, from: string): Promise<proto.IMessage> }>();
   const sent: FakeSent[] = [], answers: FakeAnswer[] = [], held: (() => void)[] = [];
@@ -262,6 +264,14 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
         return;
       }
       if (node.tag === "iq" && node.attrs.xmlns === "usync" && lookup === "silent") return;
+      const goes = node.tag === "iq" ? getBinaryNodeChild(node, "remove-companion-device") : undefined;
+      if (goes) {
+        if (leaving === "silent") return;
+        if (leaving === "refused") return send({ tag: "iq", attrs: { id: node.attrs.id!, from: SERVER, type: "error" }, content: [{ tag: "error", attrs: { code: "500", text: "internal" } }] });
+        left.push(goes.attrs.jid!);
+        account = null;
+        return send(leaving === "closes" ? { tag: "stream:error", attrs: { code: "401" }, content: [{ tag: "conflict", attrs: { type: "device_removed" } }] } : answer(node));
+      }
       if (node.tag === "message" && people.has(node.attrs.to!)) return deliver(node, send);
       if (node.tag === "ack" && node.attrs.class === "receipt") asks.get(node.attrs.id!)?.();
       if (node.tag === "iq" && node.attrs.type !== "result") send(answer(node));
@@ -354,6 +364,9 @@ export async function startFakeWhatsApp({ confirmed, refs = 3 }: { confirmed?: (
     /** WhatsApp tells who has the phone, or fails to. */
     tells: (phone: string, lid: string) => { hidden.set(`${phone}@${SERVER}`, `${lid}@lid`); },
     breakLookup: (how: "broken" | "silent") => { lookup = how; },
+    left,
+    /** What WhatsApp does when a device asks to go: "closes", it ends the connection in place of an answer. */
+    letGo: (how: typeof leaving) => { leaving = how; },
     refuseCodes: () => { codesRefused = true; },
     /** Every login from here on is turned away with that reason; null, none is. */
     refuseLogins: (reason: number | null) => { refusal = reason; },
