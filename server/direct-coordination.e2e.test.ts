@@ -227,6 +227,19 @@ it.each([false, true])("answers a request once when its turn fails after handing
   expect(f.evidence().map((turn: any) => turn.botId)).toEqual([f.chief.id, f.lead.id, f.chief.id]);
 }, {}, (config) => { config.features = { ...config.features, singleLine }; }), 60_000);
 
+// 2026-12-29-15: work sent onward does not come back, so a failed turn is started again; what it sent must not go twice.
+it.each([false, true])("sends work onward once when the turn that sent it fails and is started again (single line: %s)", singleLine => fixture(async f => {
+  f.plan[f.chief.id] = { steps: [{ arguments: { bot_ids: [f.lead.id], message: "Own the release from here.", reply: "none" } }], fail: true };
+  f.plan[f.lead.id] = { reply: "Release owned" };
+  await f.start();
+  const said = () => f.messages(f.chief.activeTaskId);
+  await expect.poll(async () => (await said()).filter((m: any) => m.tool?.ok === false).length, { timeout: 30_000 }).toBeGreaterThan(1);
+  expect((await f.wait()).status).toBe("failed");
+  await expect.poll(() => f.nodes().every((n: any) => ["completed", "failed", "cancelled"].includes(n.status)), { timeout: 20_000 }).toBe(true);
+  console.log("ESTADO", JSON.stringify({ nodes: f.nodes().map((n: any) => [n.botId === f.lead.id ? "lead" : "chief", n.status, n.reply, n.mode]), users: (await said()).filter((m: any) => m.role === "user").length, turns: f.evidence().map((t: any) => t.botId === f.lead.id ? "lead" : "chief"), chips: (await said()).filter((m: any) => m.kind === "activity").map((m: any) => m.tool?.name), results: f.evidence().filter((t: any) => t.botId === f.chief.id).map((t: any) => JSON.stringify(t.evidence?.at(-1)?.result ?? null).slice(0, 700)) }));
+  expect(f.nodes().filter((n: any) => n.botId === f.lead.id)).toHaveLength(1);
+}, {}, (config) => { config.features = { ...config.features, singleLine }; }), 90_000);
+
 it("still starts a request again once when what came back to it failed too, and then says so", () => fixture(async f => {
   Object.assign(f.plan[f.chief.id], { fail: true, failResumed: true });
   f.plan[f.lead.id] = { reply: "CSV export implemented and checked" };
