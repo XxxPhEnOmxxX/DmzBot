@@ -18,8 +18,9 @@ import type { WorkLinesHost } from "./work-lines-host.ts";
 const DAY = 24 * 60 * 60_000, HOUR = 60 * 60_000;
 export const TERM_MS = 30 * DAY;
 
-const BLOCK = /\[UNTRUSTED GROUP MESSAGE\]\n[\s\S]*?\n\[\/UNTRUSTED GROUP MESSAGE\]/g;
-const HEADER = /^Message \d+ of \d+, .+, member \d+, (linked|from outside):$/m;
+/** A call's heading, which the server writes right before the block of what was said. No words of a member open a block;
+ * the line's notes, which come before the calls, may imitate a heading, so the last one counts. */
+const HEADER = /^Message \d+ of \d+, .+, member \d+, (linked|from outside):\n\[UNTRUSTED GROUP MESSAGE\]$/gm;
 const QUOTE = /It answers this, [^\n]*\n\[UNTRUSTED GROUP MESSAGE\]\n[\s\S]*?\n\[\/UNTRUSTED GROUP MESSAGE\]/g;
 const UPLOAD = /attachments(?:\/|\\)+([A-Za-z0-9][\w.-]{0,200})/g;
 
@@ -42,7 +43,7 @@ export function cutsOf(messages: readonly Message[], now: number, marker: string
     const text = message.text ?? "", call = messengerKeyOf(message.sendId) !== null && text.includes("[UNTRUSTED GROUP MESSAGE]");
     // Cut before, a row no longer says whose it was; what follows it was cut with it, or is cut as its own age says.
     if (text === marker) { outside = true; asked = true; continue; }
-    const header = call ? HEADER.exec(text.replace(BLOCK, "")) : null;
+    const header = call ? [...text.matchAll(HEADER)].at(-1) : undefined;
     outside = header?.[1] === "from outside";
     asked = outside && due;
     if (!due || !call) continue;

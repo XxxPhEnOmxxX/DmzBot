@@ -112,6 +112,19 @@ describe("a pass of the term", () => {
     expect(textsOf("group-old")).not.toContain("segredo");
   });
 
+  it("comes back for what was written late in an old session", () => {
+    clock += 40 * DAY;
+    said["group-old"] = [call("from outside", "antigo")];
+    said["group-old"]![0]!.at = START;
+    said["group-old"]!.push(call("from outside", "tardio"));
+    const pass = expiry();
+    pass.expire();
+    expect(textsOf("group-old")).toContain("tardio");
+    clock += 30 * DAY;
+    pass.expire();
+    expect(textsOf("group-old")).not.toContain("tardio");
+  });
+
   it("removes at the next start the uploads of a cut that a stop left behind", async () => {
     writeFileSync(join(dir, "group-expiry.json"), JSON.stringify(["a9-antigo.png"]));
     await expiry().expire().uploads;

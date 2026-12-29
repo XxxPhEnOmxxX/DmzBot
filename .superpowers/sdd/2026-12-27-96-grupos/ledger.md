@@ -297,3 +297,9 @@ Branch `dev/2026-12-29-96-saida-e-volta`. Sem tabela nem versão nova de banco.
 ### Mutantes
 
 Cerca de 40 mutantes em ids, entrada, saída, host, turnos, operador, leitura pelo dono, “digitando” e nas três ligações em `messenger-host.ts`. Os que sobreviveram ganharam teste (grupo que volta a um id antigo, conversa e citação na troca de id, fila do grupo que se junta, ordem do aviso, bot que não se alcança, pedido de outro grupo).
+- Achado no e2e: o registro da execução (`runtime.db`, `assignments`) cita o pedido. O prazo o apaga pela mesma função
+  da conversa excluída (`coordinator.forgetThreads`, `bursts.forgetThreads`), antes de cortar.
+- Ruling: o cabeçalho que diz quem falou só vale colado à abertura do bloco, e o último: a introdução da linha (anotações
+  do bot) vem antes e pode imitar um cabeçalho (vermelho lido).
+- O e2e prova o corte em todos os bytes dos dados com o motor falso, que não grava arquivo de sessão: o arquivo do motor
+  é provado em `delete-leftovers.test.ts`; CLI real no P14.
