@@ -196,6 +196,12 @@ describe("since when it reads", () => {
     expect(groups.standing("g")).toMatchObject({ mode: "acts", readsSince: null });
   });
 
+  it("says how much is read at once, as who let it in set it", () => {
+    const { groups, admin } = fixture({ whole: true }), batch = { size: 10, minutes: 5 };
+    groups.activate(admin, "g", 0, { ...CALLED, mode: "follows", batch });
+    expect(groups.standing("g")).toMatchObject({ is: "active", batch });
+  });
+
   it("reads from when the group was told, and only one that waits for that", () => {
     const { groups, admin } = fixture({ whole: true });
     groups.presented("g", 9);
