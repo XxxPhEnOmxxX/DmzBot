@@ -6,6 +6,21 @@
 
 **Arquitetura:** primeiro o núcleo aprende, sem citar serviço, a ser chamado de fora, a respeitar uma janela, a usar modelos e a renomear uma identidade, tudo provado no canal simulado. Depois vem a conexão, em `server/messengers/drivers/`, provada contra um serviço falso. **Stack:** a do projeto. Nenhum pacote novo.
 
+## Conferência de 2026-12-29
+
+Por leitura, contra a `main` em 52b30ca6fc. O desenho aprovado não muda.
+
+- **Bancos:** `identity.db` está em 16 e `messengers.db` em 8, com a 9 da 96. Os números 14 e 6 deste plano venceram.
+  - **Decisão do Chefe, 2026-12-29:** um número por banco para esta mudança, `identity.db` 18 e `messengers.db` 11, depois da 17 e da 10, que são da 99. Por isso P4, P5 e P6 saem numa entrega só, com uma migração por banco.
+- **Arquivos que ainda não existem e não são daqui:** `server/host/messenger-order.ts` (P7 da 97) e `src/components/studio/channels/` (T19 da 87). O P8 e o P14 já mandam conferir antes.
+- **P3:** a conexão do WhatsApp por QR Code está na `main`, com receber e enviar.
+- **P1 e P2** podem começar. `needsPublicAddress`, `replyWindowMs`, `find` e `firstDoor` existem como o plano supõe.
+- **“84 fechada”,** no P13, lê-se “código da 84 na `main`” (Chefe, 2026-12-29). A prova de áudio real, que espera o usuário, não prende P13 nem P14.
+- **Ledger:** nasceu com o P1, em [`.superpowers/sdd/2026-12-27-98-whatsapp-oficial/`](../../../../.superpowers/sdd/2026-12-27-98-whatsapp-oficial/ledger.md).
+- **Impacto visual,** proposto pela [classificação](../../../../.harness/design/classification.md); os outros passos são D0:
+  - **P14, D3:** os passos da conexão reusam o modal da 87, que seria D2, mas a família “Modelos” no nó, com estado e uso de cada um, é peça nova. O protótipo cobre só ela.
+  - **P17, D3:** cadastrar um contato e iniciar por telefone é interação nova. Só existe com o sim à U4.
+
 ## Restrições globais
 
 - TDD: teste vermelho lido, implementação mínima, verde, commit. Motor falso, relógio falso e serviço falso. Nenhum teste chama a Meta; token, chave e PIN de teste são inventados e montados em execução.
