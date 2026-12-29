@@ -62,6 +62,7 @@ export type OrgOperation =
   | { op: "create_group"; name: string; parent?: string; label?: string; level?: OrgLevel }
   | { op: "change_group"; group: string; name?: string; parent?: string; label?: string; level?: OrgLevel }
   | { op: "archive_group"; group: string }
+  | { op: "set_reach"; reach: OrgReach }
   | { op: "add_person"; group: string; person: string; role?: OrgRole }
   | { op: "remove_person"; group: string; person: string }
   /** Back to the text the last change of a group's context replaced. */
