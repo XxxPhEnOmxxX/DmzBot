@@ -242,6 +242,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/messenger-telegram.e2e.test.ts",
   "server/messenger-group-discard.e2e.test.ts",
   "server/messenger-notify.e2e.test.ts",
+  "server/messenger-order.e2e.test.ts",
   "server/messenger-operator.e2e.test.ts",
   "server/messengers.e2e.test.ts",
   "server/work-lines/procedure.e2e.test.ts",
