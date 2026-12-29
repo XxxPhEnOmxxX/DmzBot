@@ -294,3 +294,12 @@ it("keeps neither the text of a skill nor the accounts in what was done", async 
   expect(JSON.stringify(rows)).not.toContain("whole text");
   expect(rows.map((row) => row.operations).join()).not.toContain("ca_1");
 });
+
+it("a bot leaves out an app and a skill at once, and waits for the yes to take them back", async () => {
+  const service = make(), who = viewer("connectors.manage", "bots.manage"), byBot = { via: "bot", botId: "helper" } as const;
+  skills.notes!.blocked = false;
+  for (const asked of [app, skill]) {
+    expect(await service.apply(who, asked(true), undefined, byBot)).toEqual({ change: expect.any(String), undoable: true });
+    expect(await refused(service.apply(who, asked(false), undefined, byBot))).toEqual({ status: 409, code: "confirm" });
+  }
+});
