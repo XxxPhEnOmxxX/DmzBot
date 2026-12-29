@@ -273,3 +273,18 @@ Cerca de 40 mutantes em ids, entrada, saída, host, turnos, operador, leitura pe
 - Para liberar (trocar `wholeReads`): P9 na `main` (o Codex já sai dos grupos lá) e, junto, um e2e com Telegram falso que prove que nada do turno de leitura sai no grupo e que a instrução escondida no lote não age.
 - Devido: baixar para Chamado com a apresentação na fila não a cancela; exclusão depois de lida não chega ao modelo nem sai da linha (o prazo é o que apaga); a tela ainda não diz por que não começou quando o serviço não mostra tudo (87, `readsAll` já vai no leitor).
 - Mutantes: 18 nas barreiras; os cinco que sobreviveram ganharam teste e foram revistos mortos.
+
+## P13: grupos no WhatsApp por QR Code (2026-12-29, exec-84a)
+
+Toca `server/messengers/drivers/whatsapp-qr*.ts`, o falso, e, por decisão do Chefe e combinado com as frentes da Acompanha e da 98, `driver.ts`, `supervisor.ts`, `intake.ts` e `messenger-host.ts`.
+
+- Ruling (Chefe, por delegação, revisável): `context.keeps?(conversa)`, fechado por padrão. O diário só grava o que o núcleo diz que pode guardar (grupo ativo, qualquer modo); o resto vai direto. Custo: mensagem de grupo não autorizado se perde numa queda.
+- Ruling: a lista de participantes fica em memória por 5 minutos; quem já recebeu a chave da conta (`sender-key-memory`) também só em memória. Custo: reabrir o canal manda a chave de novo.
+- Ruling: o telefone de quem escreve no grupo é tirado do nó antes de a biblioteca ler, para ela não gravar o par telefone e identificador. A conexão o entrega em `from.phone`, e o núcleo o descarta.
+- Ruling: a parte que só entrega a chave de remetente não vai ao diário, e a chave é gravada na mesma transação que a abre. Achado da prova de queda: antes, morto entre uma e outra, o texto não abria mais.
+- Ruling: mensagem de grupo repetida vira `MISSING_KEYS_ERROR_TEXT`, como a biblioteca faz na conversa direta e não faz no grupo (7.3.1). Achado da prova de queda.
+- Limite: a biblioteca 7.3.1 não emite `groups.delete`; o formato do aviso bruto não foi conferido num serviço real, e não foi inventado.
+- Limite: apagar por administrador mensagem de outra pessoa não é reconhecido.
+- G13 (procurar grupos): a conexão expõe `groups`; a operação é da frente da Acompanha.
+- Retirada (cada teste falha sem a proteção): `keeps` no diário e no supervisor, conta própria por LID e por telefone, telefone escondido da biblioteca, quem tem a chave só em memória, lista em memória, `keeps` por id antigo e novo, menção.
+- O `tsc` não rodou (ordem de 29/12).

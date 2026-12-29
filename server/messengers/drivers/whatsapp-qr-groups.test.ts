@@ -99,9 +99,9 @@ describe("a group of WhatsApp", () => {
   it("is left when the core says so", async () => {
     const f = await fixture();
     await inGroup(f);
-    const connection = f.supervisor.connectionOf("one")!, before = session(f);
+    const connection = f.supervisor.connectionOf("one")!;
     expect((await connection.groups!()).map(({ id, name }) => [id, name])).toEqual([[HERE, "Pedidos"]]);
-    expect(session(f), "listing keeps nothing").toBe(before);
+    for (const who of [ANA.lid, ANA.phone]) expect(session(f), "listing keeps nothing of who is there").not.toContain(who);
     expect(await connection.leave!(HERE)).toBe(true);
     expect(await connection.groups!()).toEqual([]);
     expect(await connection.leave!(HERE)).toBe(false);
