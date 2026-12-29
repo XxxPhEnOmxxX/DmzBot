@@ -129,6 +129,15 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 - Ruling: quem nunca escreveu tem a janela fechada.
 - Ruling: valor de campo sem tabulação nem quebra de linha, e nenhum valor além dos campos do modelo. Os 200 caracteres contam como se leem.
 
+## P4 — identidade renomeada e fila retida
+
+- Feito: bancos `identity.db` 18 e `messengers.db` 11, `identity/messenger-people.ts`, `messengers/{rename,held}.ts`, a fila retida na saída, o aviso no recebimento e o término das trocas na partida. Vermelho lido antes do código; proteções retiradas uma a uma, todas pegas.
+- Ruling: `messenger_renames` tem também `channel` e `sealed` (o novo identificador): sem eles a partida não termina a troca cortada. **Custo se errado:** duas colunas a mais.
+- Ruling: depois do não, ou de um dia, a fila retida é só solta, e a saída a recusa por não haver vínculo. Uma recusa própria ali não mudava nada.
+- Ruling: quem escreve pelo identificador novo com a pergunta por fazer a faz sair, e é atendido como desconhecido.
+- Ruling: o processo cortado é provado por falha em cada etapa e reabertura dos bancos, em `rename.test.ts`, e não por um processo morto em `rename-crash.test.ts`: cada etapa é uma transação inteira. **Custo se errado:** um teste a mais.
+- Ruling: a pergunta na web usa o texto de “confirme de novo”, que já existe.
+
 ## P7 — falha depois do aceite
 
 - A mensagem que o serviço aceitou e depois não entregou passa de enviada para falha, com o motivo, uma vez, e não é enviada de novo. Quem ouve o resultado é avisado. Conta com problema de pagamento gera um aviso próprio a quem administra o canal.
