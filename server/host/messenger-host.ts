@@ -207,6 +207,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     tell: (personId, { channel }) => tell(personId, "server.messengers.linkedTitle", "server.messengers.linkedNotice", channel),
     ask: (personId, { channel, how }) => tell(personId, "server.messengers.confirmTitle", how === "again" ? "server.messengers.confirmAgainNotice" : "server.messengers.confirmNotice", channel),
     give: giveConversation(db),
+    contactsAmong: (channel, refs) => new Set(db.db.prepare("SELECT ref FROM contacts WHERE channel = ? AND ref IN (SELECT value FROM json_each(?))").all(channel, JSON.stringify(refs)).map((row) => String(row.ref))),
   });
   const strangers = createMessengerMandate({ messengers, authority: deps.authority, db: db.db });
   const contacts = createMessengerContact({ db: db.db, store, lines: deps.lines, endSession: deps.endSession, busy: deps.busy, dropFiles: deps.dropFiles, deleteTasks: deps.deleteTasks, passedOn: deps.passedOn, channelName: (channel) => messengers.channel(channel)?.name ?? null });
@@ -350,6 +351,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return answered === PASS ? shared(context) : answered;
     },
     studio: {
+      accounts,
       messengers, held: heldBy(db), disconnect: supervisor.disconnect, starting: { ...starting, held: starting.limits.held }, stateOf: (channel) => supervisor.stateOf(channel).is,
       gaps(kind) { const driver = driverOf(kind); return driver ? permissionGaps(driver.can) : {}; },
       ownerOf(botId) { const bot = store.bot(botId), owner = bot && (bot.defaultBot?.person ?? botOwner(bot)); return owner ? idOf(owner) : null; },

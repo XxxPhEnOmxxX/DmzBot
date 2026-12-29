@@ -28,7 +28,7 @@ export interface LinkTurnsHostDeps {
   dataDir: string;
   store: Pick<Store, "bot" | "botByThread" | "taskByThread" | "tasks" | "createTask" | "messagesFor" | "patchMessage" | "appendMessage">;
   links: Pick<AgentLinkStore, "list" | "rounds" | "policy" | "audit" | "transaction">;
-  people: Pick<PeopleDirectory, "everyone" | "canManageBots">;
+  people: Pick<PeopleDirectory, "byId" | "byKey" | "keyOfEmail" | "canManageBots">;
   registry: Pick<ProviderRegistry, "get">;
   starters: { set(threadId: string, person: string): unknown };
   language(threadId: string): Parameters<typeof serverLine>[0];
@@ -82,7 +82,7 @@ export function createLinkTurnsHost(deps: LinkTurnsHostDeps): LinkTurnsHost {
     standing: (link) => linkStatus(link, facts, deps.links.policy(), Date.now()).status === "active",
     defaultRounds: () => deps.links.rounds(),
     keyOfPerson: facts.keyOfPerson,
-    nameOfPerson: (id) => deps.people.everyone().find((person) => person.id === id)?.name ?? null,
+    nameOfPerson: (id) => deps.people.byId(id)?.name ?? null,
     personalOwner: facts.personalOwner,
     confinedEngine: (botId) => {
       const bot = deps.store.bot(botId);

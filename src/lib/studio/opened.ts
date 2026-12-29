@@ -34,13 +34,13 @@ export function openedWith(opened: ReadonlySet<string>, choice: OpenedChoice): R
   return all;
 }
 
-/** The bots with a family open, by id: the only ones whose items are drawn. One that is open itself shows its families,
+/** The bots and the people with a family open, by id: the only ones whose items are drawn. One that is open itself shows its families,
  * for which the names are enough. */
 export function openBots(choice: OpenedChoice): ReadonlySet<string> {
   const bots = new Set<string>();
   for (const [key, open] of choice) {
     const [holder, family] = key.split("/").slice(-2);
-    if (open && family?.startsWith(`${FAMILY}:`) && holder!.startsWith("bot:")) bots.add(idUnder(holder!));
+    if (open && family?.startsWith(`${FAMILY}:`) && /^(?:bot|person):/.test(holder!)) bots.add(idUnder(holder!));
   }
   return bots;
 }

@@ -75,7 +75,7 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Arquivos:** novos `shared/demands.ts`, `server/demands/{store,invariants}.ts` e testes; `server/runtime/store.ts`, só para entregar a conexão e a transação a quem compartilha o banco.
 - **Produz:**
   - `interface Demand { id; line: string | null; owner: string | null; unit: string | null; requester: DemandRequester; origin: Origin; owes: "bot" | "person" | "outside"; person: string | null; title: string; need: string; label: string; status: DemandStatus; reason: DemandReason | null; urgent: boolean; dueAt: number | null; nextCheckAt: number | null; asked: number; askedAt: number | null; idleWakes: number; quote: string; evidence: string; version: number; createdAt; updatedAt; closedAt: number | null }`;
-  - `DemandStatus = "unassigned" | "active" | "waiting" | "authorization" | "stalled" | "done" | "unconfirmed" | "cancelled"`; `DemandReason = "question" | "no-answer" | "failure" | "limit" | "depends" | "accept"`; `DemandRequester = { kind: "person" | "bot" | "channel" | "routine" | "outside"; ref: string }`;
+  - `DemandStatus = "unassigned" | "active" | "waiting" | "authorization" | "stalled" | "done" | "unconfirmed" | "cancelled"`; `DemandReason = "question" | "no-answer" | "failure" | "limit" | "depends"`; `DemandRequester = { kind: "person" | "bot" | "channel" | "routine" | "outside"; ref: string }`;
   - `openDemands(runtimeStore)`, com `insert`, `update(id, version, patch, event)`, `get`, `list(filter, page)`, `link`, `linksOf`, `addRun(demand, root)`, `demandsOfRun(root)`, `prune(before)`, `forgetLine(line)`, `forgetBot(bot)`; tabelas `demands`, `demand_events`, `demand_links` e `demand_runs`;
   - `checkDemands(store)`, usada por todos os testes seguintes.
 - **Teste vermelho:** gravar e o histórico são uma transação, e o erro no segundo desfaz o primeiro; `update` com versão velha é recusado; demanda aberta sem data é recusada pela gravação; o histórico não aceita título nem texto; a poda leva fechada com mais de 30 dias e nunca aberta; apagar a linha leva só as dela; um `runtime.db` de hoje abre e mantém as execuções; o ciclo de hoje abre um banco que já tem as tabelas novas.
@@ -168,6 +168,15 @@ Marcas de arquivo disputado: **IDX** `server/index.ts`; **RP** permissões de ro
 - **Arquivos:** novos `server/demands.e2e.test.ts` e `server/demands-escalation.e2e.test.ts`; charters de Servidor e conversas, Provedores e ferramentas e Identidade e acesso; `docs/runtime-contract.md`, `docs/proactive-routines.md`, `docs/approval-levels.md`; nota de emenda na ADR 0021; registro, ledger e relatório.
 - **Prova:** com o mesmo bot, um pedido de pessoa e um lote de rotina. Cada um fica pendente, o servidor reinicia, desperta, pergunta três vezes, para, sobe ao bot de recurso, recebe a resposta e fecha com evidência. Nenhum aparece no conteúdo do outro. Ninguém abre a tela em nenhum momento.
 - **Medidas, no relatório:** bytes do quadro com 0, 10 e 30 demandas; bytes da ferramenta; tempo da abertura e do fechamento por turno com 10.000 demandas; despertares por dia num cenário de 200 abertas.
+
+### Passo final do roadmap — ligar `features.singleLine`
+
+Emenda do Chefe de 2026-12-29, revisável pelo usuário. Vale para a 81 e a 82, que dividem a chave. **Nenhum goal nem executora liga a chave:** o passo só começa com o sim do usuário, dado para isto.
+
+- **Depende, nesta ordem:** (a) todo o roadmap na `main`; (b) gate completo com build, verde e lido; (c) o teste do usuário com a chave ligada só no ambiente funcional. Somam-se as duas condições de 2026-12-28 no [registro](../../../changes/registro/2026-12-27-81.md) e as do relatório da mudança.
+- **Faz:** liga para todos e retira a chave do código, com os testes do caminho desligado.
+- **Teste vermelho:** configuração sem a chave tem quadro, demandas e operadores; a chave antiga gravada é ignorada; não resta leitura de `singleLine` no código.
+- **Desfazer:** depois da retirada, só revertendo a entrega.
 
 ## Efeitos e segurança
 

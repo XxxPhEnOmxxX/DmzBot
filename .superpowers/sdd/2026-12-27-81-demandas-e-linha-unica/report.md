@@ -1,6 +1,6 @@
 # Relatório: 2026-12-27-81, demanda com ciclo de vida, despertar pelo servidor e quadro do bot
 
-Tudo fica atrás de `features.singleLine`, desligada. As decisões e os limites de cada passo estão no [ledger](ledger.md); os contratos, na [spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-27-demandas-e-despertar.md) e na [ADR 0036](../../../docs/architecture/decisions/0036-demanda-retomada-pelo-servidor.md).
+**Entregue em 2026-12-29:** os 15 passos, a troca de motor do líder e o trabalho repassado por um canal estão na `main`. Tudo fica atrás de `features.singleLine`, desligada. Ligá-la é decisão do usuário e está em [Falta antes de ligar](#falta-antes-de-ligar). As decisões e os limites de cada passo estão no [ledger](ledger.md); os contratos, na [spec](../../../docs/contexts/servidor-e-conversas/specs/2026-12-27-demandas-e-despertar.md) e na [ADR 0036](../../../docs/architecture/decisions/0036-demanda-retomada-pelo-servidor.md).
 
 ## O que passou a existir
 
@@ -74,8 +74,55 @@ Cada um está no ledger. Os que mudaram a spec, decididos pelo Chefe em 2026-12-
 
 ## Limites que ficam
 
-- Trabalho repassado por um canal não abre demanda própria; o bot recebe um erro claro.
+- Trabalho repassado por um canal já tem linha e demanda próprias (`work-lines-handed-on.e2e`). O que um canal repassou antes de a chave ser ligada continua sem.
 - A captura de compromisso e promessa só lê a conversa principal da pessoa com o bot; nas outras vale a ferramenta.
-- Uma execução de rotina cortada por reinício no meio do turno é refeita uma vez, como antes. Se a refeita responde sem dizer que ainda espera, a demanda fecha, mesmo que o turno cortado já tivesse perguntado.
+- Uma execução de rotina cortada por reinício no meio do turno é refeita uma vez, como antes. Se a refeita responde sem dizer que ainda espera, a demanda fecha, mesmo que o turno cortado já tivesse perguntado. Corrigido na 2026-12-29-01: vale o que o turno cortado já tinha gravado na demanda. Pergunta escrita só no texto da resposta continua de fora.
 - O relatório de incidente que o servidor manda a outro bot quando uma rotina falha abre e fecha a própria demanda, em silêncio.
 - O arquivo antigo de retornos continua no código, só para se esvaziar. Tirá-lo é remoção, com plano próprio.
+
+## Condições para ligar `features.singleLine`
+
+Conferência de 2026-12-29 (exec-81b), a pedido do Chefe. A chave continua desligada. Ligá-la e retirá-la é o último passo do roadmap ([decisão do usuário](../../../docs/changes/decisions/2026-12-27-chave-da-linha-unica.md); roteiro na seção S14 do ledger da 86).
+
+Todas as provas usam motor falso.
+
+### Decididas pelo usuário
+
+| Condição | Onde está | O que prova |
+| --- | --- | --- |
+| Demanda sem pessoa só roda o que um mandato autoriza, também em acesso total e com "sempre permitir" | na main (#1044) | `server/demands-nobody.e2e.test.ts`, `server/demands-automations.e2e.test.ts` |
+| A sessão do líder abre sem as ferramentas do motor; onde não dá para tirá-las, ele recebe só o tipo | na main (#1044) | `server/host/lead-turn.test.ts`, `server/demands-group.e2e.test.ts` |
+| O texto do grupo nunca chega a outro motor que assuma o turno | na main (#1044 e, a prova, #1108) | `server/demands-lead-engine.e2e.test.ts` |
+| P15 da 82 | na main | `server/work-lines.e2e.test.ts`, `server/identity/bot-operators.e2e.test.ts` |
+| P15 da 81 | na main (#1077), com as medidas acima | `server/demands.e2e.test.ts`, `server/demands-escalation.e2e.test.ts` |
+
+### Do funcionamento
+
+| Condição | Onde está | O que prova |
+| --- | --- | --- |
+| Desligada, nada muda | na main | os casos com a chave desligada em `server/host/demands-host.test.ts`, `server/host/line-front.test.ts`, `server/routes/internal-lines.test.ts`, `server/routes/work-lines.test.ts` e `server/work-lines/handed-on.test.ts` |
+| Trabalho repassado por canal abre demanda, desperta na linha certa e não vaza | na main (#1108) | `server/work-lines-handed-on.e2e.test.ts`, `server/work-lines/handed-on.test.ts` |
+| Quem recebeu o trabalho repassado não o lê sem ler a origem | na main (#1108) | `server/bot-visibility-handed-on.test.ts`, `server/work-lines/access.test.ts` |
+| Trabalho repassado guarda a automação de origem depois de um reinício | na main (2026-12-28-08) | `server/handed-work-restart.e2e.test.ts`, `server/host/handed-work-restart.test.ts` |
+| O que chega durante a parada do servidor não se perde | na main (2026-12-28-10) | `server/cut-server.e2e.test.ts`, `server/cut-messengers.e2e.test.ts` |
+| Bot acordado não abre cartão; o sim vale uma vez | na main | `server/demands-authority.e2e.test.ts` |
+| Um relógio só; despertar depois de reinício | na main | `server/demands-one-clock.e2e.test.ts`, `server/demands-wake.e2e.test.ts`, `server/demands-restart.e2e.test.ts` |
+| Contato fala com um bot por vez; transferência | na main | `server/messenger-contact.e2e.test.ts`, `server/messenger-transfer.e2e.test.ts` |
+
+### Falta antes de ligar
+
+Nenhum código da 81 ou da 82 falta.
+
+Pela [emenda de 2026-12-29](../../../docs/changes/decisions/2026-12-27-chave-da-linha-unica.md#emenda-de-2026-12-29-quem-liga-e-quando), só o usuário decide ligar, depois de:
+
+1. **todo o roadmap de 27/12** na `main`;
+2. **gate completo e build** sobre a `main` do momento, verde e lido;
+3. **o teste dele**, com a chave ligada só no ambiente funcional.
+
+### Para saber ao ligar
+
+- **Turno acordado não usa o motor de reserva**, seja do líder ou de demanda comum. Com o motor no limite, a demanda falha e volta na verificação seguinte, em até 24 horas. Está dentro da tabela da seção 3 da spec, mas quem conta com a reserva vai notar. Mudar isso é decisão nova.
+- **Codex como líder** recebe só o tipo da demanda até a prova com o motor real.
+- **Conversas abertas antes de ligar** não ganham `rootLine`: só o que for repassado depois.
+- **Custo:** cada turno de trabalho repassado passa a ter o estado curto escrito por um modelo, como o das conversas de canal.
+- **Nada foi provado com provedor real.**

@@ -48,6 +48,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/manager-floor.e2e.test.ts",
   "server/identity/connections-only-close.e2e.test.ts",
   "server/identity/new-bot-closed.e2e.test.ts",
+  "server/identity/refusal-read-by-web.e2e.test.ts",
   "server/identity/bot-app-choices.e2e.test.ts",
   "server/identity/template-limits.e2e.test.ts",
   "server/app-settings/places.test.ts",
@@ -248,12 +249,15 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/demands-board.e2e.test.ts",
   "server/demands-prompt.e2e.test.ts",
   "server/demands-restart.e2e.test.ts",
+  "server/demands-rerun.e2e.test.ts",
   "server/demands-follow-up.e2e.test.ts",
   "server/demands.e2e.test.ts",
   "server/demands-escalation.e2e.test.ts",
   "server/demands-commitments.e2e.test.ts",
   "server/demands-one-clock.e2e.test.ts",
   "server/demands-group.e2e.test.ts",
+  "server/demands-lead-engine.e2e.test.ts",
+  "server/work-lines-handed-on.e2e.test.ts",
   "server/work-lines.e2e.test.ts",
 ];
 

@@ -15,7 +15,7 @@ import type { BotRecord } from "../store.ts";
 import type { PersonalReach } from "./personal-reach.ts";
 
 export interface LinkFactsDeps {
-  people: Pick<PeopleDirectory, "everyone" | "canManageBots">;
+  people: Pick<PeopleDirectory, "byId" | "byKey" | "keyOfEmail" | "canManageBots">;
   bot(botId: string): BotRecord | null | undefined;
   /** Who manages a bot by the organisation's groups (server/identity/manages.ts). */
   manages?: {
@@ -34,11 +34,11 @@ export function linkFacts({ people, bot, manages, org, appHeld }: LinkFactsDeps)
     const unit = org?.read().units.get(id);
     return unit && !unit.archived ? unit : null;
   };
-  const byId = (id: string) => people.everyone().find((person) => person.id === id);
+  const byId = (id: string) => people.byId(id);
   /** The id of who a bot names by key or by address. */
   const idOf = (ref: string): string | null => {
-    const address = ref.trim().toLowerCase();
-    return people.everyone().find((person) => (isPersonKey(ref) ? person.key === ref : person.email === address))?.id ?? null;
+    const key = isPersonKey(ref) ? ref : people.keyOfEmail(ref);
+    return key === null ? null : people.byKey(key)?.id ?? null;
   };
   const managesBots = (id: string): boolean => {
     const person = byId(id);

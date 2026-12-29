@@ -353,6 +353,34 @@ describe("files", () => {
     expect(thread.text).toBe("Mine.");
   });
 
+  it("says while it is typed that it is not saved, and that closing keeps it", async () => {
+    await as("owner");
+    await press($("button", part("thread")!));
+    await press(button("Edit", card()!));
+    expect(modal()!.textContent).not.toContain("Not saved yet");
+    await type(area(), "Mine.");
+    expect(modal()!.textContent).toContain("Not saved yet. If you close this, the text waits here until you leave the page.");
+    await press(button("Close", modal()!));
+    expect(part("thread")!.textContent).toContain("Draft");
+  });
+
+  it("still leads to notes left as a draft, of this conversation and of another, once they are not beside", async () => {
+    await as("owner");
+    config.drafts.set(NODE, draftField("memory", "thread:t1"), { text: "Mine.", base: hash("Waits for the quote.") });
+    config.drafts.set(NODE, draftField("memory", "kept:thread:t2"), { text: "Older.", base: "" });
+    chatOpen = false;
+    await draw({ tasks: [...bot.tasks!, { threadId: "t2", title: "Invoices", createdAt: 2 }] as never });
+    const rows = [...part("thread")!.querySelectorAll("li")];
+    expect(rows.map((one) => one.textContent)).toEqual(["Notes of this conversationDraft", "Notes of InvoicesDraft"]);
+    await press($("button", rows[0]!));
+    await press(button("Edit", card()!));
+    expect(area().value).toBe("Mine.");
+    config.drafts.clear(NODE, draftField("memory", "thread:t1"));
+    config.drafts.clear(NODE, draftField("memory", "kept:thread:t2"));
+    await press(button("Close", modal()!));
+    expect(part("thread")).toBeNull();
+  });
+
   it("says the list did not load, and tries again", async () => {
     refuse["GET /api/bots/led/memory"] = [500, { error: "no" }];
     await as("owner");
