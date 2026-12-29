@@ -5,6 +5,8 @@ import { randomUUID } from "node:crypto";
 import { linkEndSchema, linkTermsSchema, type AgentLink, type LinkEnd, type LinkPolicy, type LinkTerms, type LinkTermsInput } from "../../shared/agent-link.ts";
 import type { AuditEventName } from "../../shared/identity/audit-events.ts";
 import type { AgentLinkStore } from "../identity/agent-links.ts";
+import type { OperationPath } from "../studio/operations.ts";
+import { linkChange } from "./history.ts";
 import { controls, grants, isGoverned, linkStatus, lostGrant, onlyNarrows, ownerOf, sameDirection, type LinkFacts } from "./policy.ts";
 
 export type LinkRefusal =
@@ -14,7 +16,8 @@ export type LinkResult = { ok: true; link: AgentLink } | { ok: false; reason: Li
 
 const no = (reason: LinkRefusal) => ({ ok: false as const, reason });
 
-export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?: () => number; newId?: () => string }) {
+/** `via`: by which way what is done here is kept in the history; left out, whoever calls keeps it. */
+export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?: () => number; newId?: () => string; via?: OperationPath }) {
   const { store, facts } = deps;
   const clock = deps.now ?? Date.now;
 
@@ -53,7 +56,9 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
 
   const write = (link: AgentLink, actor: string, event: AuditEventName, now: number): LinkResult => {
     const saved = { ...link, updatedAt: now };
+    const before = deps.via && store.get(link.id);
     store.save(saved);
+    if (before) store.keepChange(actor, deps.via!, linkChange(before, saved));
     record(actor, event, saved, now);
     return { ok: true, link: saved };
   };
@@ -90,6 +95,7 @@ export function agentLinks(deps: { store: AgentLinkStore; facts: LinkFacts; now?
         };
         link.state = stateOf(link);
         store.insert(link);
+        if (deps.via) store.keepChange(actor, deps.via, linkChange(null, link));
         record(actor, "agents.link-created", link, now);
         return { ok: true, link };
       });
