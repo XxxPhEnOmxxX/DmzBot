@@ -328,7 +328,7 @@ Toca `server/messengers/drivers/whatsapp-qr*.ts`, o falso, e, por decisão do Ch
 - Limite: apagar por administrador mensagem de outra pessoa não é reconhecido.
 - Ruling (Chefe, 2026-12-29, por delegação, revisável): `sender-key/<grupo>::…` e `message-secret/<grupo>_…` de grupo não autorizado ficam só em memória (`whatsapp-qr-group-keys.ts`). Teto: 64 grupos; por grupo, 256 `sender-key` e 64 `message-secret`; passado o teto sai o escrito há mais tempo; a memória vai embora com a conexão. Autorizado o grupo, o que está em memória é gravado no ato (`regroup`, chamado pela família de grupos); deixando de estar, sai do disco.
 - Primeiras mensagens: autorizado sem reinício no meio, abrem. Se o servidor reiniciou antes da autorização, a chave se foi: a mensagem não abre e a conexão pede o reenvio (provado até o pedido; o falso não reenvia a chave, e o WhatsApp real não foi provado).
-- Mudança de estado que não vem das operações de grupo (quem liberou perde o acesso, por exemplo) só é aplicada na próxima escrita, no próximo aviso do grupo ou ao reabrir o canal.
+- A conexão reconfere sozinha a cada 60 segundos (Chefe, 2026-12-29): quem responde pelo grupo perder a permissão não avisa ninguém, e sem isso um grupo quieto ficava com as chaves em disco até o canal reabrir. Efeito: o grupo caducado passa a parado em até 60 segundos, e não só na primeira mensagem. Com o canal desligado, sai ao religar. Grupo ativo sem bot (permissão de grupos retirada) segue contando como autorizado.
 - Limite aceito pelo Chefe (a levar ao usuário): A conta guarda, selada, a sessão de cifra com aparelhos de pessoas que só apareceram em grupos não autorizados; não diz de que grupo vieram; some quando o canal é removido (desligar o canal não apaga).
 - Outro desenho, não feito: marcar em memória a sessão par a par nascida de grupo não autorizado e só gravá-la quando houver conversa direta. É frágil: a sessão é uma só por aparelho e a Baileys não diz para que a abriu; num reinício ela se perde, o aparelho da pessoa segue usando a antiga, e a primeira direta dela só chega se o reenvio funcionar.
 - P9: as chaves não têm texto e o prazo não as apaga. P10: apagar o grupo tem de remover `sender-key` e `message-secret` do grupo ativo (listar por `names` e remover); a prova abre o cofre e lê os nomes, porque nos bytes eles não aparecem.
@@ -341,3 +341,33 @@ Toca `server/messengers/drivers/whatsapp-qr*.ts`, o falso, e, por decisão do Ch
 - Feito: `listed` e `meet` em `messenger-group-host.ts`; leitura `GET /api/messengers/:id/groups`; operação `add_messenger_group`.
 - Ruling: a busca é rota e não operação, porque o executor do Studio não devolve dados. A chave `found` é a referência selada do id do serviço (a mesma de `group_ids`); o id do serviço não sai do servidor. A escolha pergunta a lista de novo e recusa o que não está nela.
 - Ruling: o escolhido entra como um grupo em que o bot acabou de ser posto, sem aviso (quem escolheu está na tela). Sem revisão esperada: não há o que comparar antes de ele existir.
+
+## P10 — apagar grupo (exec-d, 29/12)
+
+- Feito: operação `forget_messenger_group` (só tela; o plano dizia `forget_group`, mas `change_group` já é a de setor);
+  `messenger-group-forget.ts` (ordem); `forgettable`/`forget` em `identity/messenger-groups.ts`; `linesOf` e `gone` no
+  host; `line-ending.ts`, tirado de `messenger-contact.ts` para servir ao contato e ao grupo; recusa `leave`; auditoria
+  `agents.messenger-group-forgotten`, sem nome.
+- Ruling: sem saída do grupo, nada é apagado; a ação falha e se repete (“a tela pergunta de novo”). Custo se errado:
+  com o canal desconectado não se apaga até reconectar.
+- Ruling: de grupo que já não existe, a operação não faz nada e não falha.
+- Ruling: ordem sair → fila → conversas de todos os bots → decisão (`identity.db`) → linha do grupo (`messengers.db`).
+  O que falha no meio deixa o grupo lá para pedir de novo.
+- Provado: e2e com servidor real e Telegram falso, por bytes (texto, resposta, nome do grupo); com o passo das
+  conversas retirado, ele cai. Unitário: sem a barreira da saída, cai.
+- **Fica fora** (não está na lista do plano): avisos já entregues na caixa das pessoas, que citam o nome do grupo
+  (saiu, parado, silenciado); auditoria; registros só com ids; o que um bot gravou num sistema ligado; cópias de
+  segurança.
+- Decisão do Chefe (por delegação, revisável): os nomes de membros não caem no prazo; ficam até “apagar grupo”.
+- Para a 99 P10: `forget_messenger_group` ainda não percorre as linhas dos gatilhos nem os repasses, nem
+  `trigger_events` do lugar (`events.forget({ place })`); hoje nada disso existe, porque `word` e `newcomer` não ligam.
+- P13 na `main` antes: o caminho do `forget_messenger_group` chama `regrouped()`, também quando para no meio. Prova em
+  três partes: a operação chama (vermelho lido); o grupo apagado some de `group_ids` e `conversations`, que é o que o
+  `keeps` lê; e a conexão tira do disco as chaves do grupo que deixou de ser aceito (`whatsapp-qr-groups.test.ts`, P13,
+  lendo os nomes no cofre aberto). Não há prova única de ponta a ponta com o WhatsApp falso. Canal desligado com o
+  bot já fora: a chave fica até reabrir.
+- Alternativa para o canal desconectado (não implementada, vai ao usuário): apagar já o que é local (conversas, diário,
+  membros, chaves), marcar o grupo “apagado, sair ao reconectar” e, na volta, sair antes de ler, com ele não autorizado.
+  Custa estado novo em banco e guardar o id do grupo no serviço (a identificação não some de todo) até a saída. Arrisca:
+  o que chega entre reconectar e sair é recebido pela conta, ainda que não gravado; se o canal não voltar, ou o serviço
+  recusar a saída, a marca fica para sempre e a pessoa já leu “apagado” com o bot ainda no grupo.
