@@ -468,3 +468,10 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Configurar antes de o mapa carregar** mostrava o mapa inteiro: a chegada pendente do “ver tudo” cancelava a viagem até a ficha. Quem abre algo agora desiste da chegada anterior (`giveUp`, em `use-tree-keys`). Teste vermelho antes.
 - **Conversa usada ao lado do mapa** continuava marcada como coberta depois de configurar: ao estreitar a janela, o mapa a tapava. Ponteiro ou tecla na conversa a devolve; foco movido por programa não conta. Teste vermelho antes.
 - **Ordem do Chefe (2026-12-29):** o typecheck inteiro não roda mais na VM; roda na ponta do Actions.
+
+## T13 — quem só edita e os recursos retidos (2026-12-29, decisão do Chefe, revisável)
+
+Achado da T13: a ficha e os nós retêm os recursos do bot de quem tem acesso "edit" sem ser dono, sem gerir e sem `bots.manage`.
+Sonda em servidor real (essa pessoa): 403 em `/api/bots/:id/resources`, `/skills`, `/memory`, `/capabilities`, `/overview` (`bots.manage`), `/api/connectors` e `/api/mcp/servers` (`connectors.manage`); `/api/config` sem `mcpServers`. O registro do bot lhe entrega `cwd`, `mcpServers`, `connectorScopes`; a tela anterior só mostrava a pasta.
+Ruling: a opção (a) (abrir os itens no Studio) fica sem efeito; `items.ts` e as rotas não mudam; a ficha ganha a linha da pasta, só de leitura, quando os recursos estão retidos — daria mais do que antes em qualquer outra família — custo se errado: quem só edita não vê apps nem servidores que a matriz (linhas 313-314) prometia; spec emendada.
+Já existia e não foi mexido: essa pessoa consegue `PATCH mcpServers: []` (200) — restringir sim.
