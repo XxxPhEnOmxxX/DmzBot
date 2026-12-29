@@ -146,3 +146,19 @@ it("needs no way back where both fit, or with no conversation", () => {
   draw({ chat: false });
   expect($("[data-studio-back-to-chat]")).toBeNull();
 });
+
+it("gives the room back to a conversation the person goes on using beside the map", () => {
+  draw({ chat: true, mapOver: true });
+  const text = $<HTMLTextAreaElement>("textarea")!;
+  // Focus alone may be a window giving it back.
+  flushSync(() => text.focus());
+  expect(back).not.toHaveBeenCalled();
+  flushSync(() => text.dispatchEvent(new KeyboardEvent("keydown", { key: "h", bubbles: true })));
+  flushSync(() => text.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+  expect(back).toHaveBeenCalledTimes(2);
+  // With nothing over it there is nothing to give back.
+  back.mockClear();
+  draw({ mapOver: false });
+  flushSync(() => text.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+  expect(back).not.toHaveBeenCalled();
+});

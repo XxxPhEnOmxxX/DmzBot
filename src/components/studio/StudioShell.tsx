@@ -58,6 +58,9 @@ export function StudioShell({ chat, sidePanel, onCloseChat, mapOver = false, onB
     return { beside: panes.map, onClose: onCloseChat, ...(choosable && (expanded ? { onShrink: choose(false) } : { onExpand: choose(true) })) };
   }, [panes.map, choosable, expanded, onCloseChat]);
 
+  // Going on in the conversation beside the map says it is the one wanted: it stays when both stop fitting.
+  const taken = mapOver && panes.map ? () => onBackToChat?.() : undefined, used = { onPointerDownCapture: taken, onKeyDownCapture: taken };
+
   return <div ref={room} data-studio-shell className="relative flex h-full min-w-0 flex-1">
     {mapped && <div data-studio-map hidden={!map} className={cn("flex h-full min-w-0 flex-1 flex-col", !map && "hidden")}>
       {over && <div className="flex shrink-0 border-b border-hairline bg-app px-3 py-1.5 max-md:ps-14">
@@ -66,7 +69,7 @@ export function StudioShell({ chat, sidePanel, onCloseChat, mapOver = false, onB
       <div className="min-h-0 flex-1"><MapBoundary><StudioPage shown={map} chatOpen={open} /></MapBoundary></div>
     </div>}
     {/* Under the map it keeps its place on the page: taken out of it, it would lose where it was scrolled to. */}
-    {open && <div inert={over} data-studio-chat={panes.chat === "full" ? "full" : "beside"} style={panes.chat === "full" ? undefined : { width: CHAT_WIDTH }}
+    {open && <div inert={over} {...used} data-studio-chat={panes.chat === "full" ? "full" : "beside"} style={panes.chat === "full" ? undefined : { width: CHAT_WIDTH }}
       className={cn("flex h-full min-w-0", panes.chat === "full" ? over ? "invisible absolute inset-0" : "flex-1" : "shrink-0 border-s border-hairline")}>
       <ChatPaneContext value={pane}>{chat}</ChatPaneContext>
     </div>}
