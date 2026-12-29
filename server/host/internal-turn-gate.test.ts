@@ -65,7 +65,7 @@ describe("a turn in a messenger's group", () => {
     }
     return open.sort();
   };
-  const CARRIED = ["GET skill-read", "GET skills", "GET tool-result", "POST hook", "POST mcp-http/x", "POST memory", "POST tool-result", "POST tool-timing"];
+  const CARRIED = ["GET skill-read", "GET skills", "GET tool-result", "POST group-connections", "POST hook", "POST mcp-http/x", "POST memory", "POST tool-result", "POST tool-timing"];
 
   it("reaches what carries it, the bot's skills and the notes of its line, by any method, whoever asked and whatever they may elsewhere", async () => {
     expect(await openTo("group", ANA)).toEqual(CARRIED);

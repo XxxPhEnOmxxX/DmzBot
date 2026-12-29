@@ -829,7 +829,8 @@ export class Runtime {
         if (status === "completed" || !unattendedRoot(root)) this.renew(root, now);
         else {
           root.lastActivityAt = now;
-          if (status === "failed" && outcome !== "budget" && outcome !== "stopped" && detail !== STOPPED_WITH_REQUEST && root.budgets) root.budgets.failed = (root.budgets.failed ?? 0) + 1;
+          // Work that lacked an authorisation ran to its end: it is no sign that the next one can't.
+          if (status === "failed" && outcome !== "budget" && outcome !== "stopped" && outcome !== "denied" && detail !== STOPPED_WITH_REQUEST && root.budgets) root.budgets.failed = (root.budgets.failed ?? 0) + 1;
         }
         this.store.update(root);
       }

@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 
 import { removeTempDir } from "./cleanup.ts";
+import { requireUiBrowser } from "./required-browser.ts";
 
 const RUN_ROOT = /^dv-(\d+)$/;
 /** Made by setup.ts for the whole run, not by a test. */
@@ -132,6 +133,7 @@ export async function setupRunRoot(
   };
 }
 
-export default function setup(): Promise<() => Promise<void>> {
+export default async function setup(): Promise<() => Promise<void>> {
+  requireUiBrowser();
   return setupRunRoot(tmpdir());
 }

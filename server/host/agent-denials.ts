@@ -12,6 +12,7 @@ import type { TurnRefusal } from "../identity/turn-authority.ts";
 import { serverLine } from "../server-lines.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 import type { AutomationAuthority } from "./automation-authority.ts";
+import type { RefusedWork } from "./refused-work.ts";
 import { createAutomationLog, wokenKeys, type AutomationLog, type WorkEvent } from "./automation-log.ts";
 
 export interface DeniedTurn { botId: string; threadId: string; generation?: string; actor?: string }
@@ -27,6 +28,10 @@ export interface AgentDenialsDeps {
   unattended(turn: Required<Pick<DeniedTurn, "threadId" | "generation">>): UnattendedRun | null;
   /** What the server woke this turn for; undefined when it woke it for nothing. */
   demandsOf?(turn: DeniedTurn): readonly string[] | undefined;
+  /** The work handed on that a turn is of: whoever handed it on hears what it was refused. */
+  work?: Pick<RefusedWork, "of" | "note">;
+  /** Who answers for the bot: told when the automation behind the work is no longer known. */
+  answersFor?(botId: string): string | null;
   tell(person: string, news: { botId: string; count: number; subject?: WorkEvent["subject"]; reason?: string }): void;
   log: AutomationLog;
   now?(): number;
@@ -37,6 +42,7 @@ interface Pending {
   actor?: string;
   run: UnattendedRun | null;
   woken?: readonly string[];
+  work?: string;
   lines: Map<string, { permission: Permission; route: string; count: number }>;
 }
 
@@ -44,6 +50,7 @@ interface MandateRefused {
   botId: string;
   run: UnattendedRun & { responsible?: string };
   woken?: readonly string[];
+  work?: string;
   lines: Map<string, { cls: string; tool: string; count: number }>;
 }
 
@@ -55,20 +62,24 @@ export function createAgentDenials(deps: AgentDenialsDeps) {
   const turns = new Map<string, Pending>();
   /** What the mandate refused in each turn (host/mandate.ts, which records the run's line itself). */
   const mandated = new Map<string, MandateRefused>();
-  const tellOnce = (person: string, botId: string, count: number, run: UnattendedRun, woken?: readonly string[], reason?: string) => attempt(() => {
-    const keys = woken ? wokenKeys(woken, run.subject).map((key) => `refused:${key}`) : run.runId ? [run.runId] : [];
+  /** Once per run, per demand it was woken for or, with neither, per piece of work handed on. */
+  const tellOnce = (known: string | undefined, botId: string, count: number, run: UnattendedRun, { woken, work }: Pick<Pending, "woken" | "work"> = {}, reason?: string) => attempt(() => {
+    const person = known ?? (run.runId || work ? deps.answersFor?.(botId) : undefined);
+    if (!person) return;
+    const keys = woken ? wokenKeys(woken, run.subject).map((key) => `refused:${key}`) : run.runId ? [run.runId] : work ? [`work:${work}`] : [];
     if (keys.length === 0 || deps.log.claimAny(keys)) deps.tell(person, { botId, count, ...(run.subject ? { subject: run.subject } : {}), ...(reason ? { reason } : {}) });
   });
-  const wokenFor = (turn: DeniedTurn): Pick<Pending, "woken"> => {
-    let woken: readonly string[] | undefined;
+  const cameFrom = (turn: DeniedTurn): Pick<Pending, "woken" | "work"> => {
+    let woken: readonly string[] | undefined, work: string | undefined;
     attempt(() => { woken = deps.demandsOf?.(turn); });
-    return woken ? { woken } : {};
+    attempt(() => { work = deps.work?.of(turn); });
+    return { ...(woken ? { woken } : {}), ...(work ? { work } : {}) };
   };
   const settleMandate = (key: string) => {
     const refused = mandated.get(key);
     if (!refused) return;
     mandated.delete(key);
-    const { botId, run, woken } = refused;
+    const { botId, run } = refused;
     let count = 0;
     for (const line of refused.lines.values()) {
       count += line.count;
@@ -77,14 +88,14 @@ export function createAgentDenials(deps: AgentDenialsDeps) {
         details: { bot: botId, botName: deps.botName(botId) ?? "", class: line.cls, tool: line.tool, count: line.count },
       }));
     }
-    if (run.responsible) tellOnce(run.responsible, botId, count, run, woken);
+    tellOnce(run.responsible, botId, count, run, refused);
   };
   const keyOf = (threadId: string, generation = "") => `${threadId}\n${generation}`;
   const settle = (key: string) => {
     const pending = turns.get(key);
     if (!pending) return;
     turns.delete(key);
-    const { botId, actor, run, woken } = pending;
+    const { botId, actor, run } = pending;
     const botName = deps.botName(botId) ?? "";
     let count = 0;
     for (const line of pending.lines.values()) {
@@ -94,16 +105,17 @@ export function createAgentDenials(deps: AgentDenialsDeps) {
         details: { bot: botId, botName, permission: line.permission, route: line.route, count: line.count },
       }));
     }
-    if (run && actor) tellOnce(actor, botId, count, run, woken);
+    if (run) tellOnce(actor, botId, count, run, pending);
   };
   return {
     deny(turn: DeniedTurn, permission: Permission, reason: TurnRefusal["reason"], route: string): void {
+      attempt(() => { deps.work?.note(turn, permission); });
       const key = keyOf(turn.threadId, turn.generation);
       let pending = turns.get(key);
       if (!pending) {
         let run: UnattendedRun | null = null;
         attempt(() => { run = deps.unattended({ threadId: turn.threadId, generation: turn.generation ?? "" }); });
-        pending = { botId: turn.botId, ...(turn.actor ? { actor: turn.actor } : {}), run, ...wokenFor(turn), lines: new Map() };
+        pending = { botId: turn.botId, ...(turn.actor ? { actor: turn.actor } : {}), run, ...cameFrom(turn), lines: new Map() };
         turns.set(key, pending);
       }
       if (![...pending.lines.values()].some((line) => line.permission === permission)) attempt(() => deps.notice(turn.threadId, turn.botId, permission));
@@ -133,7 +145,7 @@ export function createAgentDenials(deps: AgentDenialsDeps) {
     },
     refused(turn: DeniedTurn, run: UnattendedRun & { responsible?: string }, cls: string, tool: string): void {
       const key = keyOf(turn.threadId, turn.generation);
-      const refused = mandated.get(key) ?? { botId: turn.botId, run, ...wokenFor(turn), lines: new Map() };
+      const refused = mandated.get(key) ?? { botId: turn.botId, run, ...cameFrom(turn), lines: new Map() };
       mandated.set(key, refused);
       const id = `${cls}\n${tool}`, line = refused.lines.get(id);
       refused.lines.set(id, { cls, tool, count: (line?.count ?? 0) + 1 });
@@ -164,6 +176,8 @@ export interface AgentDenialsHostDeps {
   /** The run the conversation's turn was started by, when it was started by one. */
   runOf(threadId: string, generation: string): string | undefined;
   demandsOf?: AgentDenialsDeps["demandsOf"];
+  work?: AgentDenialsDeps["work"];
+  answersFor?: AgentDenialsDeps["answersFor"];
   inbox(): { deliver(to: string, delivery: { kind: "message"; from: { name: string; botId?: string }; text: string; title: string; notify: "incident" }): unknown };
   language(person: string): string | undefined;
 }
@@ -202,7 +216,7 @@ export function createAgentDenialsHost(deps: AgentDenialsHostDeps): AgentDenials
       const subject = runId ? deps.authority()?.subjectOfRun(runId) : undefined;
       return { ...(runId ? { runId } : {}), ...(subject ? { subject } : {}) };
     },
-    ...(deps.demandsOf ? { demandsOf: deps.demandsOf } : {}),
+    ...(deps.demandsOf ? { demandsOf: deps.demandsOf } : {}), ...(deps.work ? { work: deps.work } : {}), ...(deps.answersFor ? { answersFor: deps.answersFor } : {}),
     tell: (person, { botId, count, subject, reason }) => send(person, botId, "server.automations.refusedTitle", reason === "internal-address" ? "server.automations.internalAddressNotice" : "server.automations.refusedNotice", { name: nameOf(botId, subject), count }),
   });
   return {

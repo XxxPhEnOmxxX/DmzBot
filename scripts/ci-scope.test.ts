@@ -253,6 +253,7 @@ describe("CI outputs", () => {
     expect(VITEST_SUBSETS["locale-tests"].files).toEqual([
       "src/",
       "scripts/generate-locale.test.mjs",
+      "scripts/testing/bot-access-two-people.e2e.test.ts",
       "scripts/testing/bot-tools-ui.e2e.test.ts",
       "scripts/testing/key-readback.e2e.test.ts",
       "scripts/testing/secret-card-descriptions.test.ts",
@@ -260,7 +261,10 @@ describe("CI outputs", () => {
       "server/host/brief-words.test.ts",
       "server/host/commitments-host.test.ts",
       "server/email/send-hold.test.ts",
+      "server/host/messenger-group-asks.test.ts",
+      "server/host/messenger-group-host.test.ts",
       "server/host/messenger-group-notices.test.ts",
+      "server/host/messenger-group-turns.test.ts",
       "server/messengers/group-operations.test.ts",
       "server/org-setup-requests.test.ts",
       "server/parked-cards.e2e.test.ts",
