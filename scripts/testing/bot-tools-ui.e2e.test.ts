@@ -10,7 +10,7 @@ import { BOT_ROLES } from "../../src/lib/bot-roles.ts";
 import { runControlDmz } from "../control-dmz.ts";
 import { UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import { fixtureFetch } from "../../server/testing/fixture-fetch.ts";
-import { OPEN_BOT_LIST } from "./ui-nav.ts";
+import { OPEN_BOT_LIST } from "./studio-page.ts";
 import { asOwner } from "./ui-owner.ts";
 import { stopAfterTest } from "./ui-launcher.ts";
 import { releaseMcpServers } from "../../server/testing/mcp-release.ts";
@@ -89,7 +89,7 @@ describe("bot setup and tools in the real renderer", () => {
       await expect.poll(snapshot, { timeout: 10_000 }).toContain("Connect another app");
     };
     const reviewReadyBot = async (name: string, title: string) => {
-      await evaluate(OPEN_BOT_LIST);
+      await expect.poll(() => evaluate(OPEN_BOT_LIST), { timeout: 10_000 }).toBe(true);
       await click("New or share");
       await click("Templates");
       await expect.poll(snapshot, { timeout: 20_000 }).toContain(`Add ${name}, ${title}`);

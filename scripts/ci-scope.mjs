@@ -41,6 +41,7 @@ export const AREA_CHECKS = {
  * path; with them in "web-tests", a renderer change runs every test that can see it. */
 export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/team-backup-config.e2e.test.ts",
+  "server/identity/assembling-team.e2e.test.ts",
   "server/identity/stored-limits.e2e.test.ts",
   "server/identity/create-closed.e2e.test.ts",
   "server/identity/never-wider.e2e.test.ts",
@@ -48,6 +49,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/manager-floor.e2e.test.ts",
   "server/identity/connections-only-close.e2e.test.ts",
   "server/identity/new-bot-closed.e2e.test.ts",
+  "server/identity/refusal-read-by-web.e2e.test.ts",
   "server/identity/bot-app-choices.e2e.test.ts",
   "server/identity/template-limits.e2e.test.ts",
   "server/app-settings/places.test.ts",
@@ -59,6 +61,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/app-settings/server-secret.e2e.test.ts",
   "server/automation-mandate.e2e.test.ts",
   "server/public-links.e2e.test.ts",
+  "server/bot-box/turn-bearer.linux.test.ts",
   "server/bot-box/test-box-hook.test.ts",
   "server/browser/chrome/host-setup.test.ts",
   "server/built-in-instances.test.ts",
@@ -77,6 +80,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/agent-links/agent-links-story-c.e2e.test.ts",
   "server/agent-links/agent-links.e2e.test.ts",
   "server/email/send-approval.e2e.test.ts",
+  "server/host/automation-check-outside-get.e2e.test.ts",
   "server/identity/agent-authority.e2e.test.ts",
   "server/identity/agent-denials.e2e.test.ts",
   "server/no-other-instance.e2e.test.ts",
@@ -159,6 +163,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/limit-resume.e2e.test.ts", "server/identity/activity-decisions.e2e.test.ts",
   "server/identity/limit-resume.e2e.test.ts", "server/identity/personal-mcp.e2e.test.ts", "server/identity/personal-always-allow.e2e.test.ts", "server/identity/activity-decisions.e2e.test.ts",
   "server/identity/visibility-filters.e2e.test.ts",
+  "server/identity/internal-routes-bot-limits.e2e.test.ts",
   "server/identity/internal-routes.e2e.test.ts",
   "server/identity/learned-facts.e2e.test.ts",
   "server/identity/lists-parity.e2e.test.ts",
@@ -211,6 +216,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/identity/admin-activity-more.e2e.test.ts",
   "server/identity/bot-authored-activity.e2e.test.ts",
   "server/identity/bot-config-parity.e2e.test.ts",
+  "server/identity/bot-connections.e2e.test.ts",
   "server/identity/bot-copy.e2e.test.ts",
   "server/identity/unreleased-by-patch.e2e.test.ts",
   "server/identity/bot-config-seen.e2e.test.ts",
@@ -253,6 +259,8 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/demands-commitments.e2e.test.ts",
   "server/demands-one-clock.e2e.test.ts",
   "server/demands-group.e2e.test.ts",
+  "server/demands-lead-engine.e2e.test.ts",
+  "server/work-lines-handed-on.e2e.test.ts",
   "server/work-lines.e2e.test.ts",
 ];
 
@@ -328,6 +336,7 @@ export const VITEST_SUBSETS = {
       "server/routes/studio.test.ts",
       "server/studio/changes.test.ts",
       "server/studio/choice-operations.test.ts",
+      "server/studio/connection-operations.test.ts",
       "server/studio/impact.test.ts",
       "server/studio/resource-operations.test.ts",
     ],
@@ -448,7 +457,7 @@ export const JOB_TESTS = {
   "behavior-evals": ["evals/"],
   // The suites that need a real bubblewrap box, which the vitest shards have no bwrap for and skip.
   "bot-box": [
-    "server/bot-box/server-mode-box.linux.test.ts", "server/bot-box/command-line-paths.linux.test.ts", "server/bot-box/hardlink.linux.test.ts",
+    "server/bot-box/server-mode-box.linux.test.ts", "server/bot-box/command-line-paths.linux.test.ts", "server/bot-box/hardlink.linux.test.ts", "server/bot-box/turn-bearer.linux.test.ts",
     "server/bot-box/retained-upload.linux.test.ts", "server/bot-box/self-check.linux.test.ts", "server/bot-box/sign-in-masks.linux.test.ts",
     "server/bot-box/tool-caches.linux.test.ts", "server/browser/chrome/launch.linux.test.ts", "server/bot-box/credential-ratchet.linux.test.ts",
     "server/bot-box/fixed-blocks.linux.test.ts", "server/bot-box/proxy-tools.linux.test.ts", "server/bot-box/node-proxy.linux.test.ts", "server/drivers/claude-keepwarm-box.linux.test.ts", "server/box-attachments.linux.test.ts",

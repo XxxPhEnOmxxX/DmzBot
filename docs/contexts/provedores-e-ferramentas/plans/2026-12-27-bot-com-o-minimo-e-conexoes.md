@@ -50,7 +50,7 @@ Comandos, um lote pequeno por vez: `TMPDIR=/var/tmp/dmz-t vt run <arquivos>`, `t
 | T12 | Pacote de terceiro | T11 | loc |
 | T13 | Bot que cria bot | T10, T11 | idx loc |
 | **Entrega D, virada** | | | |
-| T14 | A virada | T1 a T13 | idx loc |
+| T14 | A virada | T1 a T13; 2026-12-29-04 | idx loc |
 | T15 | Ficha, “+” do setor e mapa | T14; 87 T13 | loc ds |
 | T16 | Qualidade com modelo real | T14 | — |
 | T17 | Fechamento | T15, T16 | — |
@@ -122,6 +122,10 @@ O Codex entra em `leavesOut` com `files` se 1, 2, 4 e 5 passarem, e com `web` se
 
 *Feito em 2026-12-28, `index.ts`, sem efeito:* todas as leituras de `browser` passam a `hasBrowser`; `computerOn(bot)` (conexão própria ou computador da equipe) entra em `botPlace`, `botOff`, `turnSurfacePlan`, `roomPlan`, na prévia do prompt, na escolha de computador, na fixação automática, no lugar do login e na rotina na nuvem, que é recusada com o motivo. `withConnections(bot)` faz o papel de `effectiveBot`: na conversa entra do lado do bot, na prévia entra depois do perfil. `hasCapability` não foi criado, porque nada o usa.
 
+*Emenda de 2026-12-29 (Chefe, por delegação):* a [2026-12-29-04](../../../changes/registro/2026-12-29-04.md) entra antes da T14. O ensaio mostrou que as rotas internas não conferiam o que o bot não tem, e um bot com terminal as alcança. A recusa passa a sair do portão único, pela mesma conta da lista de ferramentas; a parte das conexões vale ali sem código novo quando o efeito for ligado.
+
+*Ordem emendada em 2026-12-29 (Chefe, por delegação):* os lotes do ajudante e a nova rodada de ensaio passam para depois da T8. Dos 196 arquivos que mudaram no ensaio, 132 criam o bot só por `POST /api/bots`, que ainda ignora `connections`; antes da T8 o ajudante não teria efeito neles, e o lote não poderia ser provado com o efeito ligado. Fica: T7, T8, três lotes, ensaio com o efeito ligado.
+
 *Para a T14 decidir:* as rotas em que uma pessoa cria, acorda ou abre o computador de um bot pela tela não olham a conexão, e a pergunta de recomeçar o computador próprio também não. Não dão nada ao bot, mas deixam criar uma máquina que ele não usa. A frase “Turned off for you” ainda chama de desligado o que só não foi conectado; é da T10.
 
 *Ordem dos commits:* (1) `server/connections.ts` com testes e a catraca, com as leituras de hoje na lista; (2) leitores fora de `index.ts`; (3) `index.ts`, sozinho e curto; a lista da catraca encolhe nos dois; (4) ajudante nos testes do ensaio, em lotes. Só o (3) precisa da janela, e o (4) da memória.
@@ -144,8 +148,10 @@ O Codex entra em `leavesOut` com `files` se 1, 2, 4 e 5 passarem, e com `web` se
 
 - **Arquivos:** `server/studio/connection-operations.ts`, `server/host/may-connect.ts` (novos) e testes; `server/host/studio-host.ts`, `server/studio/items.ts`, `server/routes/bot-patch.ts`, `server/app-settings/registry-bots.ts`, `server/identity/bot-connections.e2e.test.ts` (novo).
 - **Produz:** `mayConnect(who, bot, item): { ok: true } | { ok: false; because; who }`, a tabela “quem pode” da spec como dado, usada pela criação, pela restauração e pelas operações; `connectionFamily(deps): OperationFamily`.
-- **Teste vermelho:** uma linha por célula da tabela, nos dois sentidos, num servidor isolado; permissão retirada entre prévia e sim dá 403 e nada muda; piso e padrão recusam o dono e nomeiam quem limita; quem gere bot alheio e desliga grava também o limite; um item recusado recusa a chamada; `PATCH` com `connections` é recusado; `app_settings` que liga abre a prévia; cada recusa está na auditoria.
+- **Teste vermelho:** uma linha por célula da tabela, nos dois sentidos, num servidor isolado; permissão retirada entre prévia e sim dá 403 e nada muda; piso e padrão recusam o dono e nomeiam quem limita; quem gere bot alheio e desliga grava também o limite; um item recusado recusa a chamada; `PATCH` com `connections` é recusado; `app_settings` não grava `connections`; cada recusa está na auditoria.
 - **P5:** o dono sem `bots.manage` conecta capacidade e navegador ao próprio bot, até o piso e o padrão.
+
+*Emenda de 2026-12-29 (Chefe, por delegação; revisável):* “`app_settings` que liga abre a prévia” passa à T10. (1) Essa ferramenta grava na hora e oferece Desfazer, sem passo de confirmação; o cartão que pede o sim nasce na T10, e aqui seria provisório. (2) Até a virada a conexão não muda o que o bot recebe, e pedir um sim agora mudaria a experiência sem dar nada em troca. (3) Nada fica aberto: ela não grava `connections`, e o `PATCH` recusa o campo para todos. (4) A T14 já depende da T10. Até lá, um teste fixa esse estado.
 
 ### T8 — Criar com conexões e registro do que falta [loc]
 
@@ -168,6 +174,7 @@ O Codex entra em `leavesOut` com `files` se 1, 2, 4 e 5 passarem, e com `web` se
 - **Aviso:** sem conversa com o bot que pediu, a linha chega na conversa da pessoa com o bot dela, sem motivo e sem ligar a conversa de origem; uma vez por item; some ao conectar; sem caixa de entrada, passa à pessoa seguinte.
 - **Apagar de verdade:** apagar conversa, sala, bot ou contato tira id e motivo do pedido, e os bytes do arquivo não os contêm; se a gravação falhar, a conversa continua lá e apagar de novo termina; o pedido segue aberto, sem texto; motivo atualizado por outra conversa sai com ela, não com a primeira.
 - **Trabalho sem pessoa:** termina dizendo o que faltou, sem esperar.
+- **`app_settings` (veio da T7):** ligar um grupo de ferramentas ou o navegador abre o cartão com a prévia de `connect_bot`, e nada muda antes do sim. **A T14 não acontece sem este item verde.**
 
 ### T11 — Modelos de bot e bot pessoal [loc]
 
@@ -190,6 +197,7 @@ O Codex entra em `leavesOut` com `files` se 1, 2, 4 e 5 passarem, e com `web` se
 
 - **Arquivos:** `server/connections.ts` (o ponto único da T4), `shared/connections.ts` (o mínimo da P1), `server/drivers/agents-tool-groups.ts` (as três de computador seguem `computer`), `skills/{dmzbot-docs,social-posts}/manifest.json`, `server/store.ts` (primeiro bot da instalação), charters.
 - **Teste vermelho:** para cada caminho de criação, a lista que o motor falso recebeu é a esperada, por inteiro; bot sem o campo recebe só o mínimo; capacidade fictícia posta no catálogo não aparece em bot nenhum; o bot pessoal tem o que a P9 diz.
+- **Condição para começar:** o item de `app_settings` da T10 está verde. Sem ele, quem pedisse a um bot para ligar algo tiraria o limite e continuaria sem a capacidade.
 - **Antes de entregar:** todos os arquivos do censo, em lotes, e os testes da 2026-12-28-04. O gate completo só com pedido do usuário; este é o passo em que ele mais ajudaria, e o Chefe o propõe ao usuário quando a T14 chegar perto.
 - **Ambiente de testes:** os bots de lá ficam com o mínimo. O Chefe é avisado antes, para combinar a atualização.
 

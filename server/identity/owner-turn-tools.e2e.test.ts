@@ -113,6 +113,22 @@ describe("a person with server.manage, in their own conversation", () => {
     expect(await rulesNow() ?? "").toBe("");
   });
 
+  // Until its card asks a yes (T10 of 2026-12-27-89), what a bot turns on by asking takes back a limit and connects nothing.
+  it("connects nothing to a bot, whatever it turns on", async () => {
+    // The browser of a bot at work is not changed.
+    const { id: idle } = (await server.answer("POST", "/api/bots", owner, {}, { name: "Parada" })).body.bot as { id: string };
+    const connections = async () => ((await server.answer("GET", "/api/bots", owner)).body.bots as { id: string; connections?: string[] }[]).find((one) => one.id === idle)!.connections;
+    for (const [id, value] of [["bots.tools", { turnOff: ["images"] }], ["bots.tools", { turnOn: ["images"] }], ["bots.settings", { browser: false }], ["bots.settings", { browser: true }]] as const) {
+      const changed = await tool(launch, { action: "set", id, value: { botId: idle, ...value } });
+      expect(changed.status, JSON.stringify(changed.body)).toBe(200);
+      expect(await connections()).toBeUndefined();
+    }
+    for (const id of ["bots.tools", "bots.settings"]) {
+      expect((await tool(launch, { action: "set", id, value: { botId: idle, connections: ["images"] } })).status).toBe(400);
+    }
+    expect(await connections()).toBeUndefined();
+  });
+
   it("reaches the looks", async () => {
     const themes = await tool(launch, THEME);
     expect(themes.status, JSON.stringify(themes.body)).toBe(200);

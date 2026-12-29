@@ -74,10 +74,10 @@ export function studioCompany(bots: number, { whole = false }: { whole?: boolean
   const deps: StudioDeps = {
     company: () => "Empresa", org: { view: () => ({ version: 1, structure: true, units: views, reach: "open" }) },
     person: () => ({ id: "lia", name: "Lia" }), bots: () => list, people: { everyone: () => [] },
-    holds: { heldBots: () => [], groupPause: () => ({ paused: false, above: null }) },
+    holds: { heldBots: () => [], assemblingOf: () => null, groupPause: () => ({ paused: false, above: null }) },
     apps: release.companyApps,
     items: {
-      servers: release.servers, grants, lineOf, appReleased: (id, slug, granted) => granted(id, appResource(slug)),
+      profileOff: () => [], servers: release.servers, grants, lineOf, appReleased: (id, slug, granted) => granted(id, appResource(slug)),
       units: () => [...units].map(([id, { name }]) => ({ id, name })), memory: memoryTopics,
       skills: (bot, who, names) => shownSkills({
         cfg: { features: { skillsLibrary: whole } } as AppConfig,

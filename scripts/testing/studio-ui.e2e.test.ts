@@ -11,7 +11,8 @@ import { launchVerificationServer } from "../control-dmz.ts";
 import { ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import type { HeadlessPage } from "./headless-chrome.ts";
 import { fixtureApi, mountPreview, type MountedPreview } from "./preview-fixture.ts";
-import { STUDIO_SHOWN, studioNode, studioPress } from "./studio-page.ts";
+import { STAYS_ASSEMBLING } from "../../server/testing/fixture-fetch.ts";
+import { STUDIO_SHOWN, studioMenu, studioMenuItem, studioNode, studioPress } from "./studio-page.ts";
 
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
 const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(binary);
@@ -104,11 +105,27 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
       }, { timeout: 15_000, interval: 120 }).toBe(true);
     };
 
+    /** What the search finds lies over the map: the pointer reaches the list at every point of it. */
+    const searchInReach = async () => {
+      await click("[data-studio-page] input[role=combobox]");
+      await type("e");
+      await until(has("[data-studio-page] [role=option]"), 10_000);
+      expect(await evaluate(`(() => {
+        const list = document.querySelector("[data-studio-page] [role=listbox]"), { left, right, top, bottom } = list.getBoundingClientRect();
+        let covered = 0;
+        for (let x = left + 4; x < right - 4; x += 8) for (let y = top + 4; y < bottom - 4; y += 8) if (!list.contains(document.elementFromPoint(x, y))) covered++;
+        return covered;
+      })()`), "points of the search's list under the map").toBe(0);
+      for (const kind of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type: kind, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await until(`!${has("[data-studio-page] [role=option]")}`, 10_000);
+    };
+
     // Open: the organisation, with no conversation. One click on a bot in sight, and its chat is beside the map.
     await open(1440, 900);
     await wholeMap();
     expect(await evaluate(has("[data-studio-chat]"))).toBe(false);
     await shot("1-open");
+    await searchInReach();
     await click(`${nodeOf(ledger)} button`);
     await until(MAP_BESIDE, 20_000);
     expect(await evaluate("Math.round(document.querySelector('[data-studio-chat]').getBoundingClientRect().width)")).toBe(440);
@@ -174,6 +191,7 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
     await until(`(() => { document.querySelector("[data-studio-swap]").click(); return true; })()`);
     await until(STUDIO_SHOWN, 20_000);
     await shot("6-phone-map");
+    await searchInReach();
     await until(`(() => { document.querySelector("[data-studio-swap]").click(); return true; })()`);
     await click(`[data-studio-list] [data-studio-row][data-key$="/bot:${ledger.id}"]`);
     await until(has("[data-studio-chat=full]"), 20_000);
@@ -182,6 +200,75 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
     await shot("7-phone-chat");
     await click("[data-phone-corner]");
     await until(`!${has("[data-studio-chat]")} && ${has("[data-studio-list] [data-studio-row]")}`, 10_000);
+
+    // A group being put together: it says so, and starts to work once who starts was shown. In the three widths and both skins.
+    const { id: fresh } = (await fixtureApi(fixture, { headers: { [STAYS_ASSEMBLING]: "1" } })("POST", "/api/org/units", { name: "Contracts" })).unit as { id: string };
+    await api("PUT", `/api/org/units/${fresh}/people/${me}`, { role: "responsible" });
+    const { bot: scout } = await api("POST", "/api/bots", { name: "Scout" }) as { bot: Bot };
+    await api("PUT", `/api/bots/${scout.id}/unit`, { unitId: fresh });
+    const waits = async () => ((await api("GET", "/api/org")).units as { id: string; assembling?: true }[]).find(({ id }) => id === fresh)?.assembling === true;
+    const group = studioNode(`unit:${fresh}`), card = "[data-studio-move]";
+    const says = (selector: string, words: string) => `(document.querySelector(${JSON.stringify(selector)})?.textContent ?? "").includes(${JSON.stringify(words)})`;
+    const inView = `(() => { const r = document.querySelector("${card}").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth; })()`;
+    const shown = async (name: string) => {
+      await until(`document.querySelector("${card}")?.getAttribute("aria-busy") === "false"`, 20_000);
+      await until(`document.querySelector("${card}").getAnimations().every(({ playState }) => playState === "finished")`, 5000);
+      expect(await evaluate(says(card, "itself goes with it")), "nothing of a move").toBe(false);
+      for (const words of ["Activate Contracts?", "Scout", "Choose coordinator"]) expect(await evaluate(says(card, words)), words).toBe(true);
+      expect(await evaluate(inView), `${name}: the question is whole on the screen`).toBe(true);
+      expect(await evaluate(`document.querySelector("${card}").contains(document.activeElement)`)).toBe(true);
+      await shot(name);
+    };
+    /** The browser of a test counts as a prior install, which wears Midnight whatever the system prefers: the choice is kept, as Settings keeps it. */
+    const skin = (value: "dark" | "light") => evaluate(`localStorage.setItem("dmz-skin", "${value === "dark" ? "midnight" : "daylight"}")`);
+    const wears = (value: "dark" | "light") => until(`document.documentElement.dataset.skin === "${value === "dark" ? "midnight" : "daylight"}"`, 10_000);
+    /** The session keeps the last choice between list and map, so each step makes its own. */
+    const showing = (what: string) => until(`${what} || (document.querySelector("[data-studio-swap]")?.click(), false)`, 60_000);
+    for (const [width, height, value] of [[1440, 900, "dark"], [1024, 768, "light"]] as const) {
+      await skin(value);
+      await open(width, height);
+      await until(`!window.leavingStudio && ${has("[data-studio-swap]")}`, 60_000);
+      await wears(value);
+      await showing(STUDIO_SHOWN);
+      await wholeMap();
+      await until(says(group, "Being put together"), 10_000);
+      await until(studioMenu(`unit:${fresh}`), 10_000);
+      await until(studioMenuItem("Activate group"), 10_000);
+      await shown(`8-activate-${width}-${value}`);
+      await evaluate("document.documentElement.dir = 'rtl'");
+      await shown(`8-activate-${width}-${value}-rtl`);
+      for (const type of ["keyDown", "keyUp"]) await send("Input.dispatchKeyEvent", { type, key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 });
+      await until(`!${has(card)}`, 10_000);
+      expect(await waits(), "given up, nothing changed").toBe(true);
+    }
+    await open(390, 844);
+    await until(has("[data-studio-swap]"), 60_000);
+    await wears("light");
+    await showing(has("[data-studio-list]"));
+    await until(says("[data-studio-list]", "Being put together"), 60_000);
+    await shot("9-phone-being-put-together");
+    await click('[data-studio-list] button[aria-label="Activate the group Contracts"]');
+    await shown("9-phone-activate-light");
+    await click(`${card} .ui-button-primary`);
+    await expect.poll(waits, { timeout: 10_000 }).toBe(false);
+    await until(says("[data-studio-notice]", "Contracts is active."), 10_000);
+    await until(`!${says("[data-studio-list]", "Being put together")} && !document.querySelector('[data-studio-list] button[aria-label="Activate the group Contracts"]')`, 10_000);
+    await shot("9-phone-activated");
+    await until(press("Undo"), 10_000);
+    await expect.poll(waits, { timeout: 10_000 }).toBe(true);
+
+    // From what is missing to where it is chosen, on the group's own page.
+    await until(says("[data-studio-list]", "Being put together"), 20_000);
+    await click('[data-studio-list] button[aria-label="Activate the group Contracts"]');
+    await shown("10-phone-again");
+    await evaluate(`[...document.querySelectorAll("${card} button")].find((one) => one.textContent.trim() === "Choose coordinator").click()`);
+    await until(`document.activeElement?.getAttribute("aria-label") === "Coordinator"`, 20_000);
+    expect(await evaluate(says('[data-settings-block="group-assembly"]', "No coordinator"))).toBe(true);
+    await shot("10-phone-group-page");
+    await evaluate(`document.querySelector('[data-settings-block="group-assembly"]').scrollIntoView({ block: "center" })`);
+    await rest(400);
+    expect(await evaluate("document.documentElement.scrollWidth <= innerWidth")).toBe(true);
+    await shot("11-phone-group-assembly");
   } catch (error) {
     if (page) {
       const file = join(process.env.DMZ_STUDIO_SHOTS ?? "/tmp", "studio-failure.png");

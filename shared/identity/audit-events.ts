@@ -29,7 +29,7 @@ export const AUDIT_EVENTS = {
     "agents.provider-declared", "agents.provider-removed", "agents.provider-key-saved", "agents.provider-key-removed",
     "agents.internal-endpoint-declared", "agents.internal-endpoint-removed",
   ],
-  org: ["org.unit-created", "org.unit-changed", "org.unit-archived", "org.person-set", "org.person-removed", "org.coordinator-changed", "org.bot-moved", "org.context-changed", "org.reach-changed", "org.defaults-changed", "org.work-changed"],
+  org: ["org.unit-created", "org.unit-changed", "org.unit-activated", "org.unit-held", "org.unit-archived", "org.person-set", "org.person-removed", "org.coordinator-changed", "org.bot-moved", "org.context-changed", "org.reach-changed", "org.defaults-changed", "org.work-changed"],
 } as const satisfies Record<AuditGroup, readonly string[]>;
 
 export type AuditEventName = (typeof AUDIT_EVENTS)[AuditGroup][number];

@@ -52,8 +52,25 @@ export function proxyHeaders(caller: FixtureCaller): Record<string, string> {
 
 /** `api(method, path, body, { as })` against the server listening at `url`, as `person` unless `as` says otherwise. */
 export function fixtureApi(url: string, person: FixtureCaller): FixtureApi {
+  const ask = plainApi(url, person);
+  return async (method, path, body, options) => {
+    const answer = await ask(method, path, body, options);
+    if (madeGroup(method, path, answer)) await activateGroup(ask, answer.body.unit.id, options);
+    return answer;
+  };
+}
+
+/** A group is born being put together, and holds its bots (2026-12-27-88): a test's group is one that works already. */
+export async function activateGroup(ask: FixtureApi, group: string, options?: Parameters<FixtureApi>[3]): Promise<void> {
+  const operations = [{ op: "activate_unit", group }];
+  const { mark } = (await ask("POST", "/api/studio/preview", { operations }, options)).body;
+  const active = await ask("POST", "/api/studio/apply", { operations, mark }, options);
+  if (active.status !== 200) throw new Error(`the test's group could not be activated: ${JSON.stringify(active.body)}`);
+}
+
+function plainApi(url: string, person: FixtureCaller): FixtureApi {
   const { hostname, port } = new URL(url);
-  return (method, path, body, options = {}) => new Promise<FixtureAnswer>((resolve, reject) => {
+  return  (method, path, body, options = {}) => new Promise<FixtureAnswer>((resolve, reject) => {
     const caller = options.as === undefined ? person : options.as;
     const text = body === undefined ? undefined : JSON.stringify(body);
     const req = request({
@@ -80,10 +97,27 @@ export function fixtureApi(url: string, person: FixtureCaller): FixtureApi {
   });
 }
 
+/** The header of a request whose group is to stay as it is born. */
+export const STAYS_ASSEMBLING = "x-test-assembling";
+
+/** Whether this request made a group by the groups' own route. */
+export const madeGroup = (method: string, path: string, answer: { status: number }): boolean =>
+  method === "POST" && path === "/api/org/units" && answer.status >= 200 && answer.status < 300;
+
 /** `fetch(url, init)` through the reverse proxy as `caller` (`null` for nobody), for a test that reads more of the answer
  * than `api()` gives: its headers, a byte range, a binary body. The test's own headers win over the proxy's; a redirect
- * is answered, never followed; the body is read whole, so a stream goes through `openSse`. */
-export function fixtureFetch(url: string, init: RequestInit, caller: FixtureCaller): Promise<Response> {
+ * is answered, never followed; the body is read whole, so a stream goes through `openSse`. A group it makes is activated,
+ * as `api()` does. */
+export async function fixtureFetch(url: string, init: RequestInit, caller: FixtureCaller): Promise<Response> {
+  const answer = await plainFetch(url, init, caller);
+  const { origin, pathname } = new URL(url);
+  if (caller && !new Headers(init.headers).has(STAYS_ASSEMBLING) && madeGroup(init.method ?? "GET", pathname, answer)) {
+    await activateGroup(plainApi(origin, caller), ((await answer.clone().json()) as { unit: { id: string } }).unit.id);
+  }
+  return answer;
+}
+
+function plainFetch(url: string, init: RequestInit, caller: FixtureCaller): Promise<Response> {
   const { hostname, port, pathname, search } = new URL(url);
   const own: Record<string, string> = {};
   new Headers(init.headers).forEach((value, name) => { own[name] = value; });

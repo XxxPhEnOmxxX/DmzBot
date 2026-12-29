@@ -7,7 +7,7 @@ import type { Permission } from "../../shared/identity/permissions.ts";
 import type { AutomationEvent } from "./automation-notices.ts";
 import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
-import { withWholeAuthority } from "../request-context.ts";
+import { asUpkeep, withWholeAuthority } from "../request-context.ts";
 import { userErrorThrown } from "../user-errors.ts";
 
 /** Who is making or changing an item: a person themselves, or a bot's turn that person asked for ("" for nobody). */
@@ -197,6 +197,8 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
     }
     tell(paused);
   });
+  /** The check is the server's, whatever set it off: a GET that made a bot is not what pauses an automation. */
+  const checkSoon = () => queueMicrotask(() => asUpkeep("automation-check", reconcile));
   for (const subscribe of watch ?? []) subscribe(() => reconcile());
   const sharing = new Map<string, string>();
   const work = () => sources.filter((source): source is AutomationSource & { kind: WorkKind } => source.kind !== "bot-api");
@@ -207,7 +209,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       const now = JSON.stringify([bot.access, bot.visibility]);
       if (sharing.get(bot.id) === now) return;
       sharing.set(bot.id, now);
-      queueMicrotask(reconcile);
+      checkSoon();
     },
     reconcile,
     /** Restored routines that wait for their authors (team-backup.ts). */
@@ -240,7 +242,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
     /** Assigns what `editing` answered over the item, and reports a change of author. */
     claim(kind: AutomationKind, item: AutomationItem, { returned, ...fields }: Claimed): void {
       const before = item.createdBy;
-      if (returned) queueMicrotask(reconcile);
+      if (returned) checkSoon();
       Object.assign(item, fields);
       if (!item.createdBy) delete item.createdBy;
       if (!item.pausedReason) delete item.pausedReason;
@@ -269,7 +271,7 @@ export function createAutomationAuthority({ people, level, homeOf, report, watch
       if (by?.viaBot && !holds(by.person, kind)) throw refusal(`Whoever asked for this needs the ${AREA[kind]} permission.`);
       const createdBy = savedAuthor(by?.person);
       if (by?.restored && createdBy) return { createdBy, enabled: false, pausedReason: "awaiting-author", ...(by.unconfirmed ? { unconfirmed: true as const } : {}) };
-      if (by?.givesBack) queueMicrotask(reconcile);
+      if (by?.givesBack) checkSoon();
       return { ...(createdBy ? { createdBy } : { enabled: false as const, pausedReason: "no-author" as const }), ...(by?.continuation ? { continuation: true as const } : {}), ...(by?.unconfirmed ? { unconfirmed: true as const } : {}) };
     },
     /** Heard when an automation is deleted or changes hands (the mandate, ADR 0021). */
