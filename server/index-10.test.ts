@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { api, BASE, drainSharedServer, FAKE_MCP_SERVER, fakeClaudeDump, home, mintTestCapability, readJsonFileWhenReady, releaseTurn, serverFetch, useIndexServer } from "./testing/index-fixture.ts";
 import { releaseMcpServers } from "./testing/mcp-release.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 /** A person's main chat takes no slot: made another conversation, it leaves the bot's others as work that does. */
 const mainChatApart = async (botId: string) => {
   const main = (await api("POST", `/api/bots/${botId}/tasks`, { title: "Main chat" })).body.task;
@@ -18,7 +19,7 @@ describe("harness HTTP API", () => {
   afterEach(drainSharedServer);
 
   it("lists the built-in skills in a real turn, without a body, and serves one to skill_read", async () => {
-    const bot = (await api("POST", "/api/bots", {})).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring"))).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
@@ -48,7 +49,7 @@ describe("harness HTTP API", () => {
   });
 
   it("keeps an always-allowed MCP read after its server is restarted, for that tool on that server only, until it is removed in Settings", async () => {
-    const bot = (await api("POST", "/api/bots", { name: "Wren" })).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Wren" }, "skill-authoring"))).body.bot;
     const conns: Socket[] = [];
     try {
       expect((await api("POST", "/api/mcp/servers", { name: "ledger", command: process.execPath, args: ["--experimental-strip-types", FAKE_MCP_SERVER] })).status).toBe(201);
@@ -125,7 +126,7 @@ describe("harness HTTP API", () => {
   });
 
   it("serves the data-dashboards skill, with the folder that holds its template, when the bot asks for it", async () => {
-    const bot = (await api("POST", "/api/bots", {})).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring"))).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
@@ -153,7 +154,7 @@ describe("harness HTTP API", () => {
   });
 
   it("injects the bot's standing instructions (soul) into a real turn, directly after the persona", async () => {
-    const bot = (await api("POST", "/api/bots", { name: "Kiwi", title: "Tracker" })).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Kiwi", title: "Tracker" }, "skill-authoring"))).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
@@ -205,7 +206,7 @@ describe("harness HTTP API", () => {
   });
 
   it("saves Record browser steps as a true-or-false bot setting, shown to the app", async () => {
-    const bot = (await api("POST", "/api/bots", { name: "Visitor" })).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Visitor" }, "skill-authoring"))).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, { recordBrowserSteps: "yes" })).status).toBe(400);
       expect((await api("PATCH", `/api/bots/${bot.id}`, { recordBrowserSteps: true })).status).toBe(200);
@@ -219,7 +220,7 @@ describe("harness HTTP API", () => {
   });
 
   it("Works on: Off withholds the browser and tells the model why", async () => {
-    const bot = (await api("POST", "/api/bots", { name: "Orbit" })).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Orbit" }, "browser", "computer"))).body.bot;
     try {
       expect((await api("PATCH", "/api/config", { features: { browser: true } })).status).toBe(200);
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
@@ -256,7 +257,7 @@ describe("harness HTTP API", () => {
   });
 
   it("does not coach an ordinary request even when the bot profile is blank", async () => {
-    const bot = (await api("POST", "/api/bots", { name: "Blank" })).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Blank" }, "skill-authoring"))).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
@@ -290,7 +291,7 @@ describe("harness HTTP API", () => {
   });
 
   it("re-enters setup mode for a configured bot when the user sends /setup, and rewrites the turn text", async () => {
-    const bot = (await api("POST", "/api/bots", { name: "Kiwi", description: "Files bugs." })).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Kiwi", description: "Files bugs." }, "skill-authoring"))).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
@@ -329,7 +330,7 @@ describe("harness HTTP API", () => {
         ? content.filter((block: { type?: string }) => block?.type === "text").map((block: { text?: string }) => block.text ?? "").join("") : "";
     };
     const blankBot = async (name: string) => {
-      const bot = (await api("POST", "/api/bots", { name })).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({ name }, "skill-authoring"))).body.bot;
       expect((await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).status).toBe(200);
       return bot;
     };
@@ -432,7 +433,7 @@ describe("harness HTTP API", () => {
     });
 
     it("never offers it to a bot made with a description", async () => {
-      const bot = (await api("POST", "/api/bots", { name: "Described", description: "Files bugs." })).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({ name: "Described", description: "Files bugs." }, "skill-authoring"))).body.bot;
       try {
         expect(bot.messages[0].setupOffer).toBeUndefined();
         expect((await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).status).toBe(200);
@@ -445,7 +446,7 @@ describe("harness HTTP API", () => {
     });
 
     it("refuses the press when the bot's AI cannot set it up", async () => {
-      const bot = (await api("POST", "/api/bots", { name: "No tools" })).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({ name: "No tools" }, "skill-authoring"))).body.bot;
       try {
         // A plain chat model with its tools off cannot propose a profile.
         expect((await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "plainApi", model: "fixture-plain-model" } })).status).toBe(200);
@@ -489,7 +490,7 @@ describe("harness HTTP API", () => {
     const chip = [{ appId: "", label: "“Place order” on example.com" }];
     const lines = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages?limit=50`)).body.messages as any[];
     const newBot = async (name: string) => {
-      const bot = (await api("POST", "/api/bots", { name })).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({ name }, "skill-authoring"))).body.bot;
       expect((await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).status).toBe(200);
       return bot;
     };
@@ -546,7 +547,7 @@ describe("harness HTTP API", () => {
     const NOTE = "[The person tagged a connected app in this message. For this message, use its tools first, and other tools only for what it cannot do. Gmail: call gmail.search_emails";
 
     it("tells the turn to use the tagged app first, for that line only", async () => {
-      const bot = (await api("POST", "/api/bots", { name: "Tagger" })).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({ name: "Tagger" }, "skill-authoring"))).body.bot;
       try {
         expect((await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).status).toBe(200);
         rmSync(fakeClaudeDump, { force: true });
@@ -567,7 +568,7 @@ describe("harness HTTP API", () => {
     });
 
     it("keeps the note with a line that waits for a free slot", async () => {
-      const bot = (await api("POST", "/api/bots", { name: "Queued tagger" })).body.bot;
+      const bot = (await api("POST", "/api/bots", withOnly({ name: "Queued tagger" }, "skill-authoring"))).body.bot;
       try {
         expect((await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).status).toBe(200);
         expect((await api("PATCH", "/api/config", { threads: { maxConcurrentPerBot: 1 } })).status).toBe(200);
@@ -601,8 +602,8 @@ describe("harness HTTP API", () => {
       expect((await api("POST", `/api/bots/${botId}/messages`, { text: "/setup set up my Gmail" })).status).toBe(202);
       return readJsonFileWhenReady<Dump>(fakeClaudeDump, 15_000);
     };
-    const on = (await api("POST", "/api/bots", { name: "Inbox" })).body.bot;
-    const off = (await api("POST", "/api/bots", { name: "Quiet inbox" })).body.bot;
+    const on = (await api("POST", "/api/bots", withOnly({ name: "Inbox" }, "skill-authoring"))).body.bot;
+    const off = (await api("POST", "/api/bots", withOnly({ name: "Quiet inbox" }, "skill-authoring"))).body.bot;
     try {
       for (const bot of [on, off]) {
         expect((await api("PATCH", `/api/bots/${bot.id}`, {
@@ -629,7 +630,7 @@ describe("harness HTTP API", () => {
   });
 
   it("never lets an out-of-band SOUL.md edit reach the prompt, and surfaces it as drift instead", async () => {
-    const bot = (await api("POST", "/api/bots", { name: "Kiwi", title: "Tracker" })).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Kiwi", title: "Tracker" }, "skill-authoring"))).body.bot;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
         modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
@@ -652,10 +653,10 @@ describe("harness HTTP API", () => {
   });
 
   it("lists the same built-in skills on every channel request", async () => {
-    const bot = (await api("POST", "/api/bots", {
+    const bot = (await api("POST", "/api/bots", withOnly({
       modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       requireAvailableModel: true,
-    })).body.bot;
+    }, "skill-authoring"))).body.bot;
     let room: any;
     try {
       room = (await api("POST", "/api/groups", {
@@ -745,7 +746,7 @@ describe("harness HTTP API", () => {
     expect(tools.status).toBe(200);
     expect(tools.body.features).toEqual({ browser: false, dataCleanup: true, singleLine: false, skillAuthoring: false, skillReview: true, skillReviewSteps: 10, skillsLibrary: false, shareLearnedSkills: "off", showToolCalls: true, claudeUserMcp: false, continueAfterLimit: false, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: false, parallelRoomJobs: true, savedSteps: true, savedStepsHere: process.platform === "darwin", skillBurger: true, threadTabs: false, suggestedReplies: true, promotions: true, allPlaces: false, placesWorkTogether: false, moveBetweenPlaces: false, roomFeed: true, roomFeedSince: expect.any(Number) });
 
-    const bot = (await api("POST", "/api/bots", {})).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({}, "skill-authoring"))).body.bot;
     try {
       const token = await mintTestCapability(BASE, bot.id, bot.threadId, { skillAuthoring: true });
       const listing = await serverFetch(
@@ -762,10 +763,10 @@ describe("harness HTTP API", () => {
   });
 
   it("refuses to delete a bot while it owns an active channel turn", async () => {
-    const bot = (await api("POST", "/api/bots", {
+    const bot = (await api("POST", "/api/bots", withOnly({
       modelSelection: { instanceId: "claude", model: "claude-sonnet-5" },
       requireAvailableModel: true,
-    })).body.bot;
+    }, "skill-authoring"))).body.bot;
     const room = (await api("POST", "/api/groups", {
       name: "Deletion safety",
       memberIds: [bot.id],
@@ -790,8 +791,8 @@ describe("harness HTTP API", () => {
   });
 
   it("creates, edits, lists, and deletes scheduled multi-bot calls", async () => {
-    const first = (await api("POST", "/api/bots", { name: "Call host" })).body.bot;
-    const second = (await api("POST", "/api/bots", { name: "Call guest" })).body.bot;
+    const first = (await api("POST", "/api/bots", withOnly({ name: "Call host" }, "skill-authoring"))).body.bot;
+    const second = (await api("POST", "/api/bots", withOnly({ name: "Call guest" }, "skill-authoring"))).body.bot;
     let callId = "";
     try {
       const invalidCreate = await api("POST", "/api/calendar-calls", {
@@ -843,8 +844,8 @@ describe("harness HTTP API", () => {
 
   it("opens one calendar room and posts the scheduled seed to everyone", async () => {
     const modelSelection = { instanceId: "ghost", model: "ghost-1" };
-    const first = (await api("POST", "/api/bots", { name: "Calendar researcher", modelSelection })).body.bot;
-    const second = (await api("POST", "/api/bots", { name: "Calendar writer", modelSelection })).body.bot;
+    const first = (await api("POST", "/api/bots", withOnly({ name: "Calendar researcher", modelSelection }, "skill-authoring"))).body.bot;
+    const second = (await api("POST", "/api/bots", withOnly({ name: "Calendar writer", modelSelection }, "skill-authoring"))).body.bot;
     let callId = "";
     let roomId = "";
     try {

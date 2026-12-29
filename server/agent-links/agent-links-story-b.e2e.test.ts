@@ -61,12 +61,19 @@ describe("story (b): a group's people ask a background bot of another group", ()
       const res = await fetch(`${env.DMZ_HARNESS_URL}${path}`, { method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify(body) });
       return { status: res.status, text: JSON.stringify(await res.json().catch(() => ({}))) };
     };
+    let handed = false;
+    /** A hand the server took comes back as one more turn of whoever asked. */
+    const handing = async (answer: Promise<{ status: number; text: string }>) => { const got = await answer; handed ||= got.status < 300; return got; };
     return {
       threadId,
       link: (args: Record<string, unknown>) => call("/api/internal/agent-links", args),
       /** `consult`: a question, answered within the turn; else work, which starts once this turn ends. */
-      hand: (message: string, consult = true) => call("/api/internal/coordinate-bots", { botIds: [charges], message, consult }),
-      finish: () => writeFileSync(gate, ""),
+      hand: (message: string, consult = true) => handing(call("/api/internal/coordinate-bots", { botIds: [charges], message, consult })),
+      // The next message waits for that turn, or it would be queued behind it and reach no engine of its own.
+      finish: async () => {
+        writeFileSync(gate, "");
+        if (handed) await turnWith("own account, not verification");
+      },
     };
   }
 
@@ -95,13 +102,13 @@ describe("story (b): a group's people ask a background bot of another group", ()
   it("is authorised by the responsible, answered where asked, and followed by her without Ana's conversation", async () => {
     const before = await asks(ana, "Ask before anyone authorised it");
     expect((await before.hand("NO-LINK-YET")).text).toMatch(/No bot with id/);
-    before.finish();
+    await before.finish();
 
     const giving = await asks(gina, "Let the people of Sales ask Charges");
     const given = await giving.link({ action: "invite", from_group: "Sales", with: charges, can: ["ask", "work"] });
     expect(given.status, given.text).toBe(200);
     expect(given.text).toContain("It holds now.");
-    giving.finish();
+    await giving.finish();
 
     const asking = await asks(ana, "Ana wants a second copy");
     const handed = await asking.hand(ASKED);
@@ -126,7 +133,7 @@ describe("story (b): a group's people ask a background bot of another group", ()
       method: "POST", headers: { authorization: `Bearer ${env.DMZ_COMMS_TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ path: join(folder, "second-copy.txt") }),
     });
     expect(attached.status).toBeLessThan(300);
-    asking.finish();
+    await asking.finish();
     // The answer comes back into the conversation Ana asked in.
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("SECOND-COPY-REQUEST"));
     await vi.waitFor(async () => expect(JSON.stringify((await messages(ana, asking.threadId)).body)).toContain("reply to:"), { timeout: 60_000, interval: 200 });
@@ -138,7 +145,7 @@ describe("story (b): a group's people ask a background bot of another group", ()
     // And the work itself, the second ability the link gives.
     const working = await asks(ana, "Ana has the second copy issued");
     expect((await working.hand("ISSUE-REQUEST: issue it", false)).status).toBeLessThan(300);
-    working.finish();
+    await working.finish();
     await turnWith("reply to:", (one) => JSON.stringify(one.prompt).includes("ISSUE-REQUEST"));
 
     // Gina follows it: that there was the request, from whom, how it ended and what was refused. Never its words here,
@@ -163,6 +170,6 @@ describe("story (b): a group's people ask a background bot of another group", ()
     await ok(gina, "POST", `/api/agent-links/${linkId}/end`);
     const after = await asks(ana, "Ana asks once it was undone");
     expect((await after.hand("AFTER-UNDONE")).text).toMatch(/No bot with id/);
-    after.finish();
+    await after.finish();
   }, 240_000);
 });

@@ -78,6 +78,12 @@ export function useWideSkill({ hold, changed }: { hold: () => () => void; change
     });
   }, [say]);
 
+  /** Brings an archived skill back to the bot. */
+  const restore = useCallback((bot: string, skill: string) => { setAsking(null); void once(skill, async () => {
+    await api(`/api/bots/${encodeURIComponent(bot)}/skills/${encodeURIComponent(skill)}/restore`, { method: "POST" });
+    return { text: t("studio.skills.restored", { name: skill }) };
+  }); }, [once]);
+
   /** `others`: how many more bots of the person's there are. */
   const askYours = useCallback((bot: string, skill: string, others: number) => {
     setNotice(null);
@@ -121,5 +127,5 @@ export function useWideSkill({ hold, changed }: { hold: () => () => void; change
     done.current();
     return null;
   }); }, [once]);
-  return { asking, notice, turnOff, askOn, askYours, apply, cancel, undo, dismiss, remove };
+  return { asking, notice, turnOff, askOn, askYours, restore, apply, cancel, undo, dismiss, remove };
 }

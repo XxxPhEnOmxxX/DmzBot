@@ -6,7 +6,7 @@ import type { VaultReader, VaultStore } from "./vault-store.ts";
 
 type VaultKind = "secret" | "login" | "password-manager";
 type VaultVerb = "create" | "update" | "delete" | "connect" | "disconnect";
-type BotAction = "memory.update" | "memory.delete" | "instructions.update" | "skill.create" | "skill.update" | "skill.delete";
+type BotAction = "memory.update" | "memory.delete" | "instructions.update" | "skill.create" | "skill.update" | "skill.delete" | "skill.restore";
 
 export type ItemChange =
   | { on: "vault"; kind: VaultKind; verb: VaultVerb; id?: string }
@@ -43,6 +43,7 @@ const BOT_ROUTES: ReadonlyArray<readonly [methods: string, rest: RegExp, action:
   ["POST", /^(?:soul\/(?:apply|discard)-file|history\/rollback)$/, "instructions.update"],
   ["POST", /^(?:skills|skill-template)$/, "skill.create"],
   ["PATCH", /^skills\/([a-z0-9-]+)$/, "skill.update"],
+  ["POST", /^skills\/([a-z0-9-]+)\/restore$/, "skill.restore"],
   ["POST", /^skills\/([a-z0-9-]+)\/all-bots$/, "skill.update"],
   ["DELETE", /^(?:skills|skills-library)\/([a-z0-9-]+)(?:\/all-bots)?$/, "skill.delete"],
   ["PUT", /^skills-library$/, "skill.update"],

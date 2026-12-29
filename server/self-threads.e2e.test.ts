@@ -13,8 +13,8 @@ it("opens threads on a bot only for a person's own request, never from a hand-of
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
   const api = async (path: string): Promise<any> => (await session.api!("GET", path)).body;
   try {
-    const asker = (await cli("new-bot", "--name", "Asker")).bot;
-    const books = (await cli("new-bot", "--name", "Books")).bot;
+    const asker = (await cli("new-bot", "--connect", "teamwork", "--name", "Asker")).bot;
+    const books = (await cli("new-bot", "--connect", "teamwork", "--name", "Books")).bot;
     const planPath = join(session.info.dataDir, "room-plan.json");
     const open = (title: string, message: string, expectError: boolean) => ({ tool: "start_thread", arguments: { title, message }, expectError });
     // The fixture runs the first unused entry that matches, and a follow-up's text still holds its parent's marker (a

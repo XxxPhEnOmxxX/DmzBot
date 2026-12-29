@@ -20,7 +20,7 @@ it("saves a shown page as an app that follows its newest version and outlives it
     return { status: response.status, body: await response.json().catch(() => null) as any };
   };
   const planPath = join(fixture.info.dataDir, "room-plan.json");
-  const bot = (await cli("new-bot", "--name", "Builder")).bot;
+  const bot = (await cli("new-bot", "--connect", "pages", "--name", "Builder")).bot;
   const threadId = (await api(`/api/bots/${bot.id}/tasks`, { method: "POST", body: JSON.stringify({ title: "Dashboards" }) })).body?.task?.threadId
     ?? bot.activeTaskId as string;
   const folder = join(fixture.info.dataDir, "workspaces", bot.id, "dash");

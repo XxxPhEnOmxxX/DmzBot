@@ -49,7 +49,7 @@ const logged = new Set<string>();
 /** The areas of the API: the word after `/api/`. Every route's is here (request-context.test.ts). */
 const AREAS = new Set(`
   admin-activity admin-activity.csv agent-addresses agent-links agent-network announcements app-triggers
-  attachment-storage attachments auth automations boat bot-defaults bot-presets bots box brand browser-engine
+  attachment-storage attachments auth automations boat bot-defaults bot-models bot-presets bots box brand browser-engine
   browser-sites bursts caches calendar-calls capability-profiles check-backs cli-candidates cli-test cloud
   computers config connectors decider decisions decisions.csv demands desktop-viewer diagnostics email event-channels
   events external-agents files general-context groups health helpers identity images inbox instances internal keys limit-resets live

@@ -49,8 +49,8 @@ export function createSkillCurator(deps: SkillCuratorDeps) {
   let first: NodeJS.Timeout | undefined, hourly: NodeJS.Timeout | undefined;
 
   /** One read for every bot that waits, from the oldest use among them. */
-  async function turnsByBot(): Promise<Map<string, LedgerTurn[]>> {
-    const oldest = Math.min(...[...waiting].flatMap((botId) => Object.values(readCuration(botId)).filter((entry) => !entry.archived).map(lastUse)));
+  async function turnsByBot(bots: Iterable<string>): Promise<Map<string, LedgerTurn[]>> {
+    const oldest = Math.min(...[...bots].flatMap((botId) => Object.values(readCuration(botId)).filter((entry) => !entry.archived).map(lastUse)));
     const byBot = new Map<string, LedgerTurn[]>();
     if (!Number.isFinite(oldest)) return byBot;
     await flushUsageLedger(deps.dataDir);
@@ -63,21 +63,36 @@ export function createSkillCurator(deps: SkillCuratorDeps) {
     return byBot;
   }
 
-  function sweepBot(botId: string, turns: readonly LedgerTurn[]): void {
-    const manifest = readManifest(botId), curation = readCuration(botId), idle: Record<string, number> = {};
+  /** What a pass would do with one bot's skills, told and not done. `unseen`: those whose count has not begun. */
+  function judge(botId: string, turns: readonly LedgerTurn[]) {
+    const manifest = readManifest(botId), curation = readCuration(botId);
+    const archive: Array<{ name: string; workDays: number }> = [], idle: Record<string, number> = {}, unseen: string[] = [];
     const skills = listSkills(botId).filter((skill) => isLearnedSkill(skill) && skillInUse(skill) && !manifest[skill.name]?.owner);
     if (skills.length) {
       const cited = citedSkills(deps.citations(botId)), proposed = new Set(listStagedSkillWrites(botId).map((staged) => staged.name));
       for (const { name } of skills) {
         const entry = Object.hasOwn(curation, name) ? curation[name]! : undefined;
-        if (!entry) { restartCount(botId, name, now()); continue; }
+        if (!entry) { unseen.push(name); continue; }
         const work = workDaysAfter(turns, botId, lastUse(entry));
         const next = decide({ ...work, protected: cited.has(name) || proposed.has(name) || holdsRulesByPerson(manifest[name]!, readSkillFile(botId, name)) });
-        if (next === "archive") archiveSkill(botId, name, work.days, now());
+        if (next === "archive") archive.push({ name, workDays: work.days });
         else if (next === "idle") idle[name] = work.days;
       }
     }
+    return { archive, idle, unseen };
+  }
+
+  function sweepBot(botId: string, turns: readonly LedgerTurn[]): void {
+    const { archive, idle, unseen } = judge(botId, turns);
+    for (const name of unseen) restartCount(botId, name, now());
+    for (const { name, workDays } of archive) archiveSkill(botId, name, workDays, now());
     noteIdle(botId, idle);
+  }
+
+  /** What a first pass would archive now, for every bot, switched on or not. Writes nothing. */
+  async function preview(): Promise<Array<{ botId: string; name: string; workDays: number }>> {
+    const bots = deps.bots(), turns = await turnsByBot(bots);
+    return bots.flatMap((botId) => judge(botId, turns.get(botId) ?? []).archive.map((one) => ({ botId, ...one })));
   }
 
   async function pass(): Promise<void> {
@@ -87,7 +102,7 @@ export function createSkillCurator(deps: SkillCuratorDeps) {
     if (!waiting.size) return;
     let turns: Map<string, LedgerTurn[]>;
     try {
-      turns = await turnsByBot();
+      turns = await turnsByBot(waiting);
     } catch (error) {
       console.warn(`[skill curator] the usage ledger could not be read, so nothing changes: ${(error as Error).message}`);
       return;
@@ -114,6 +129,7 @@ export function createSkillCurator(deps: SkillCuratorDeps) {
 
   return {
     sweep,
+    preview,
     start(): void {
       first = setTimeout(() => { tick(); hourly = setInterval(tick, HOUR); hourly.unref(); }, HOUR);
       first.unref();

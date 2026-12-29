@@ -10,6 +10,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { rebuiltSessionNotice } from "./resume-recovery.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { coordinate } from "./testing/coordinate.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 /** Pesto's account, as the CLI's rate_limit_event reported it on Oct 9. */
 const weekly = (resetsAt: number) => ({
@@ -106,7 +107,7 @@ async function launch() {
   };
   // A bot's department is an admin's to set, which the fixture's script token is not: the owner's session makes it.
   const opsBot = async (name: string) => {
-    const { bot } = await api("POST", "/api/bots", { name, section: "Ops" });
+    const { bot } = await api("POST", "/api/bots", withOnly({ name, section: "Ops" }, "teamwork"));
     return { ...bot, activeTaskId: bot.threadId as string };
   };
   return { api, control, opsBot, messages, play, told, handOff, close };
@@ -173,7 +174,7 @@ it("tells a room's coordinator that a teammate is past its weekly limit, with th
 it("goes on in a new session started from the chat when Claude cannot reopen the old one, and says so", async () => {
   const { control, messages, play, close } = await launch();
   try {
-    const marketer = (await control(["new-bot", "--name", "Marketer"])).bot;
+    const marketer = (await control(["new-bot", "--connect", "teamwork", "--name", "Marketer"])).bot;
     // the CLI ends between turns, so the next one resumes the session
     play(marketer.activeTaskId, "happy", { FAKE_CLAUDE_EXIT_AFTER_TURN: "1" });
     await control(["send", "--bot", marketer.id, "--text", "Remember the launch is on Friday."]);

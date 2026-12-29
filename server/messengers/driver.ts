@@ -66,6 +66,11 @@ export interface MessengerDriver {
   calls?: { mayRead(request: Omit<CallRequest, "body">): boolean; proves(request: CallRequest, keys: CallKeys): CallProof };
   /** Resolves once it is on. Rejects when it could not be; a service that refused says so by `state` first. */
   open(context: DriverContext): Promise<MessengerConnection>;
+  /** Takes back what the service keeps of this server, such as its place among the devices of the account. Asked with no
+   * connection open, when the channel is turned off (`disabled`: it may be turned on again, and what is kept of it stays) and
+   * when it is gone (`removed`: its credential and session are deleted right after). Each does what fits the reason. False
+   * when something that had to go may still be there; true also when it was gone already. Given up by `signal`. */
+  signOut?(context: Pick<DriverContext, "channel" | "session" | "secrets" | "call" | "signal"> & { reason: "removed" | "disabled" }): Promise<boolean>;
 }
 
 /** `in-use`: the credential is good, but another system reads the messages of the account. `unpaired`: nobody took the
@@ -117,7 +122,7 @@ export interface DriverContext {
    * another system's. */
   call?: { url: string; token: string; ours(url: string): "this" | "other" | null };
   /** The service took a message, by its `Outgoing.id`, and says later that it did not deliver it. */
-  notDelivered?(id: string, why: RefusedSend): void;
+  notDelivered(id: string, why: RefusedSend): void;
   /** Security: a step opens the account to whoever reads it, so it never goes to a log. */
   pairing(step: PairingStep): void;
   /** Aborted, it is as if `close` had been called; an `open` still under way rejects. */

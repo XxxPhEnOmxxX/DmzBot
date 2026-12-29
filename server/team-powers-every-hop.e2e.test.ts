@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { handleToolCall, request } from "../scripts/mcp-server.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 // A Chief's level reached the teammate it handed work to and stopped there: Clive on Approve for me, Ada ran at auto,
 // and the work Ada handed Bea ran at Ask ("default").
@@ -38,7 +39,7 @@ it("carries a Chief's level down every hop it hands out, in threads and in a roo
   const turnOf = (botId: string, index = 0) => providerTurns().filter(turn => turn.botId === botId)[index];
   // A bot's department is an admin's to set, which the fixture's script token is not: the owner's session makes it.
   const newBot = async (name: string) => {
-    const { bot } = await api("POST", "/api/bots", { name, section: "Operations" }, 201);
+    const { bot } = await api("POST", "/api/bots", withOnly({ name, section: "Operations" }, "teamwork"), 201);
     return { ...bot, activeTaskId: bot.threadId as string };
   };
   try {

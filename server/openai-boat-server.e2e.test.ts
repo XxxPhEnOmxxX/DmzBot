@@ -74,7 +74,7 @@ it("on a server, keeps the selected API model for direct, group and scheduled Bo
   const control = (args: string[]) => runControlDmz([...args, "--url", fixture.info.url], { env: fixture.auth!.env }) as Promise<any>;
   try {
     await api("PATCH", "/api/config", { openaiCompat: { key: "synthetic-model-key", url: origin + "/v1", model: "other-default" } });
-    const { bot } = await control(["new-bot", "--name", "Boat API fixture"]);
+    const { bot } = await control(["new-bot", "--connect", "computer", "--name", "Boat API fixture"]);
     await control(["set-model", "--bot", bot.id, "--instance", "openaiCompat", "--model", "chosen-vision-model"]);
     // On Ask, so each computer call stops on its card.
     await api("PATCH", `/api/bots/${bot.id}`, { computer: "cloud", browser: false, approvalMode: "ask" });

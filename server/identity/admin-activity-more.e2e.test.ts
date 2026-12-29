@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const dump = join(mkdtempSync(join(tmpdir(), "dmz-activity-more-")), "spawn.json");
 const MODEL = { instanceId: "claude", model: "claude-sonnet-5-5" };
@@ -61,7 +62,7 @@ beforeAll(async () => {
   server = await startIdentityServer({ FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_MODE: "hang" });
   owner = server.ownerCookie();
   auditor = server.cookieFor(["audit.view"]);
-  const bot = async (name: string) => ((await ok("POST", "/api/bots", { name, modelSelection: MODEL })).bot as Json).id as string;
+  const bot = async (name: string) => ((await ok("POST", "/api/bots", withOnly({ name, modelSelection: MODEL }, "browser"))).bot as Json).id as string;
   botId = await bot("Card Wren");
   otherId = await bot("Spare Tern");
   await ok("PUT", `/api/bots/${botId}/access`, { everyone: "chat", people: {} });

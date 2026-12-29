@@ -10,6 +10,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 it("wakes the same bot in the same conversation at its time with no human action, and Cancel stops another", async () => {
   const folder = mkdtempSync(join(tmpdir(), "dmz-check-backs-"));
@@ -45,7 +46,7 @@ it("wakes the same bot in the same conversation at its time with no human action
     return token;
   };
   try {
-    const bot = (await api("POST", "/api/bots", { name: "Scout" }, 201)).bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Scout" }, "automations"), 201)).bot;
     const busy = async () => (await api("GET", "/api/bots?messages=0")).bots.find((candidate: any) => candidate.id === bot.id).busy;
     const transcript = async (): Promise<any[]> => (await api("GET", `/api/threads/${bot.threadId}/messages?limit=100`)).messages;
     const lines = async () => (await transcript()).filter((m) => m.checkBack).map((m) => m.checkBack);
@@ -83,7 +84,7 @@ it("wakes the same bot in the same conversation at its time with no human action
     const rows = await transcript();
     expect(rows.filter((m) => m.card && !m.card.answered && !m.card.dismissed)).toEqual([]);
     expect(rows.filter((m) => m.role === "user" && String(m.text ?? "").includes("[Check back:"))).toEqual([]);
-    const mira = (await api("POST", "/api/bots", { name: "Mira" }, 201)).bot;
+    const mira = (await api("POST", "/api/bots", withOnly({ name: "Mira" }, "automations"), 201)).bot;
     const handed = await api("POST", "/api/internal/coordinate-bots", { botIds: [mira.id], message: "Tell me when CI is green.", reply: "none" }, 200, woken);
     expect(handed.receipts).toMatchObject([{ botId: mira.id, outcome: "queued" }]);
 
@@ -109,7 +110,7 @@ it("sets a check-back through the real tool call on a bot at Ask, with no card a
     return { status: response.status, body: await response.json() as any };
   };
   try {
-    const made = await api("POST", "/api/bots", { name: "Scout" });
+    const made = await api("POST", "/api/bots", withOnly({ name: "Scout" }, "automations"));
     expect(made.status).toBe(201);
     const bot = made.body.bot;
     expect((await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask" })).status).toBe(200);

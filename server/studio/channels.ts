@@ -1,7 +1,7 @@
 // The channels people talk to bots through, in the Studio's reading: each one a node, each link a line and each
 // permission an item of its link (2026-12-27-84). Security invariant: who does not see a channel gets nothing of it, and
 // a link to a bot out of the reader's sight is left out whole.
-import { MESSENGER_PERMISSIONS, type MessengerGroupView, type PermissionGaps } from "../../shared/messengers.ts";
+import { MESSENGER_PERMISSIONS, type MessengerGroupView, type MessengerTriggerView, type PermissionGaps } from "../../shared/messengers.ts";
 import { nodeId, STUDIO_ROOT, type StudioAction, type StudioItem, type StudioLink, type StudioNode, type StudioPlace } from "../../shared/studio.ts";
 import type { Messengers } from "../identity/messengers.ts";
 import { may } from "../request-auth.ts";
@@ -14,6 +14,8 @@ export interface ChannelsDeps {
   gaps(kind: string): PermissionGaps;
   /** The groups the channel is in; absent where the server has none. */
   groups?(channel: string): readonly MessengerGroupView[];
+  /** What wakes the bot of a link; absent where the server has none. */
+  triggers?: { viewsOf(link: string, reader: { id: string; manages: boolean }): readonly MessengerTriggerView[] };
   /** The id of the person a bot is of. */
   ownerOf(botId: string): string | null;
   /** The id of who has this key. */
@@ -34,7 +36,7 @@ const GROUP_OPERATIONS: Record<MessengerGroupView["state"], readonly string[]> =
   pending: ["activate_messenger_group", "refuse_messenger_group"], active: ["change_messenger_group", "stop_messenger_group", "take_out_messenger_group", "refuse_messenger_group"], stopped: ["activate_messenger_group", "take_out_messenger_group", "refuse_messenger_group"], refused: ["activate_messenger_group"], out: [],
 };
 
-export function readChannels({ person, auth }: StudioViewer, { messengers, stateOf, gaps, groups, ownerOf, personId }: ChannelsDeps, present: ReadonlySet<string>): Channels {
+export function readChannels({ person, auth }: StudioViewer, { messengers, stateOf, gaps, groups, triggers, ownerOf, personId }: ChannelsDeps, present: ReadonlySet<string>): Channels {
   const me = personId(person), manages = may(auth, "connectors.manage"), own = may(auth, "connections.own");
   const out: Channels = { nodes: [], places: [], items: [], links: [], actions: new Map() };
 
@@ -58,7 +60,13 @@ export function readChannels({ person, auth }: StudioViewer, { messengers, state
       const id = nodeId("channel-link", link.id), bot = "bot" in link.to ? link.to.bot : null, to = bot === null ? STUDIO_ROOT : nodeId("bot", bot);
       if (!present.has(to)) continue;
       const serves = bot === null || messengers.linkFor(channel.id, bot) !== null;
-      out.links.push({ id, from: node, to, kind: bot === null ? "channel-own" : "channel", state: serves ? "active" : "stopped", can: can("change_link", "unlink_bot") });
+      out.links.push({ id, from: node, to, kind: bot === null ? "channel-own" : "channel", state: serves ? "active" : "stopped", can: can("change_link", "unlink_bot", ...(bot === null || !triggers ? [] : ["add_trigger"])) });
+      for (const trigger of triggers?.viewsOf(link.id, { id: me, manages: changes }) ?? []) {
+        out.items.push({
+          id: `${id}/channel-trigger/${trigger.id}`, holder: id, family: "channel-trigger", name: trigger.name, state: trigger.state, meaning: "assigned", origin: { kind: "own" },
+          can: [...["change_trigger", "take_trigger"].map((op) => action(op, trigger.can.change, changes ? "bot" : lacks)), ...can("turn_trigger", "remove_trigger")],
+        });
+      }
       for (const permission of MESSENGER_PERMISSIONS) {
         const gap = missing[permission];
         out.items.push({

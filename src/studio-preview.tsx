@@ -1,6 +1,6 @@
 // Dev-only: the Studio's tree with made-up organisations at /studio-preview.html.
 // ?size=30|300|1200 &skin=midnight|daylight &lang=pt-br &mode=simple|advanced &look=structure|resources|links|activity
-// &state=missing|company &long=1 &dir=rtl &scale=0.6 (the first zoom; left out, everything fits)
+// &state=missing|company|people (the people no unit shows, opened) &list=1 (the list) &long=1 &dir=rtl &at=company/people:others (a place to go to) &scale=0.6 (the first zoom; left out, everything fits)
 // &open=b0:tools,b1:card (what is open on which bot; the menu of a bot opens its card) &fails=links (that one does not draw)
 import { useLayoutEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -8,6 +8,7 @@ import { Settings } from "lucide-react";
 import type { BotShow } from "./components/studio/BotNode";
 import { createStudioConfig, goToConfig, useConfigLayers, useUnsavedGuard } from "./components/studio/open/studio-config";
 import { useStudioMoves } from "./components/studio/StudioMoves";
+import { StudioList } from "./components/studio/StudioList";
 import { StudioTopBar } from "./components/studio/StudioTopBar";
 import { StudioTreeView } from "./components/studio/StudioTreeView";
 import { useEscapeLayers } from "./components/studio/use-escape-layers";
@@ -22,7 +23,7 @@ import { createCamera } from "./lib/studio/camera";
 import type { StudioLook } from "./lib/studio/detail";
 import type { BotState } from "./lib/studio/bot-state";
 import type { Happening } from "./lib/studio/happenings";
-import { studioFixture } from "./lib/studio/fixtures";
+import { studioFixture, withPeople } from "./lib/studio/fixtures";
 import type { Handed } from "./lib/studio/lines";
 import type { OpenedChoice } from "./lib/studio/opened";
 import { FAMILIES, type OpenWhat } from "./lib/studio/config/open-nodes";
@@ -43,6 +44,7 @@ function fixture() {
   const made = studioFixture(size);
   const named = params.get("long") === "1" ? { ...made, nodes: made.nodes.map((node, at) => (at % 2 ? { ...node, name: LONG } : node)), items: made.items.map((item, at) => (at % 2 ? { ...item, name: LONG } : item)) } : made;
   if (scenario === "company") return { ...named, nodes: named.nodes.slice(0, 1), places: [], items: [], links: [] };
+  if (scenario === "people") return withPeople(named);
   return scenario === "missing" ? { ...named, items: named.items.filter(({ family }) => family !== "skill"), unavailable: ["skill"] } : named;
 }
 const read = fixture();
@@ -84,10 +86,13 @@ for (const one of params.get("open")?.split(",") ?? []) {
 }
 const actionsOf = ({ id, kind }: TreeNode) => (kind === "bot" ? [{ icon: Settings, label: "Configurar", onClick: () => config.nodes.open(id, "card") }] : []);
 
+const OTHERS = "company/people:others", LIA = `${OTHERS}/person:o0`;
+const OPEN_PEOPLE = [OTHERS, LIA, `${LIA}/family:person:o0:person-channel`, "company/unit:u0/bot:b0"];
+
 function Preview() {
   const camera = useMemo(() => createCamera({ x: 0, y: 0, scale: Number(params.get("scale")) || 1 }), []);
   const [look, setLook] = useState<StudioLook>(LOOKS.find((one) => one === params.get("look")) ?? "structure");
-  const [choice, setChoice] = useState<OpenedChoice>(new Map());
+  const [choice, setChoice] = useState<OpenedChoice>(() => new Map(scenario === "people" ? OPEN_PEOPLE.map((key) => [key, true] as const) : []));
   const [said, setSaid] = useState("");
   const tree = useMemo(() => buildTree(view), []);
   const [goTo, setGoTo] = useState<StudioTarget>();
@@ -99,6 +104,8 @@ function Preview() {
     Object.assign(window, { studioCamera: camera, studioConfig: config });
     if (params.has("scale")) camera.set({ x: innerWidth / 2, y: innerHeight / 2, scale: Number(params.get("scale")) });
     else setGoTo({ all: true });
+    const at = params.get("at");
+    if (at) setGoTo({ key: at });
   }, []);
   const button = "ui-button ui-button-sm";
   return <main className="flex h-dvh flex-col bg-app text-ink">
@@ -108,7 +115,7 @@ function Preview() {
       <output className="py-3 text-[12px]">{said}</output>
     </div>
     <div className="relative min-h-0 flex-1">
-      <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} work={WORK} focus={focus} chosen={chosen} onPoint={point} choice={choice} onChoice={setChoice} onChoose={({ key }) => select(key)} onOpen={({ name }) => setSaid(`chat: ${name}`)} goTo={goTo} moves={moves} config={config} renderOpen={renderOpen} actionsOf={actionsOf} onRetry={() => setSaid("retry")} onBackgroundClick={() => select(null)} />
+      {params.get("list") === "1" ? <StudioList view={view} tree={tree} bots={bots} goTo={goTo} choice={choice} onChoice={setChoice} chosen={chosen} onChoose={({ key }) => select(key)} /> : <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} work={WORK} focus={focus} chosen={chosen} onPoint={point} choice={choice} onChoice={setChoice} onChoose={({ key }) => select(key)} onOpen={({ name }) => setSaid(`chat: ${name}`)} goTo={goTo} moves={moves} config={config} renderOpen={renderOpen} actionsOf={actionsOf} onRetry={() => setSaid("retry")} onBackgroundClick={() => select(null)} />}
       <div className="pointer-events-none absolute inset-x-3.5 bottom-[18px] top-3 z-20 flex flex-col items-center justify-end *:pointer-events-auto">{moves.question}</div>
     </div>
   </main>;

@@ -30,6 +30,7 @@ import { NodeMenu } from "./NodeMenu";
 import { OpenNode, type RenderOpen } from "./open/OpenNode";
 import type { StudioConfig } from "./open/studio-config";
 import { useOpening, useOpenPlaces } from "./open/use-open-places";
+import { PeopleNode } from "./PeopleNode";
 import { PersonNode } from "./PersonNode";
 import { PlainNode } from "./PlainNode";
 import { StudioCanvas } from "./StudioCanvas";
@@ -76,7 +77,8 @@ const DrawnNode = memo(function DrawnNode({ onChoose, onRetry, state, item, from
     case STUDIO_ROOT: return <CompanyNode {...placed} bots={bots} needing={needing} onChoose={choose} />;
     case "unit": return <UnitNode {...placed} bots={bots} needing={needing} held={heldOf(state)} onChoose={choose} />;
     case "bot": return <BotNode {...placed} show={show} balloon={balloon} gesture={gesture} held={heldOf(state)} onChoose={choose} />;
-    case "person": return <PersonNode {...placed} inactive={state === "inactive"} onChoose={choose} />;
+    case "person": return <PersonNode {...placed} state={state} onChoose={choose} />;
+    case "people": return <PeopleNode {...placed} onChoose={choose} />;
     case FAMILY: return <FamilyNode {...placed} onRetry={onRetry} />;
     case WITHHELD: return <WithheldNode {...placed} />;
     case ITEM: return <ItemNode {...placed} item={item} from={from} />;

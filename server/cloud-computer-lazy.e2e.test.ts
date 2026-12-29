@@ -15,6 +15,7 @@ import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { openSse, type SseRecorder } from "./testing/sse.ts";
 import { withoutTurnClock } from "./testing/turn-clock-text.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const FAKE_CLAUDE = join(ROOT, "server/testing/fake-claude-cli.ts");
@@ -126,7 +127,7 @@ describe("a cloud computer starts only when the bot uses it", () => {
     await idle(botId);
   };
   const cloudBot = async (name: string, patch: Record<string, unknown> = {}) => {
-    const { bot } = await apiOk("POST", "/api/bots", { name });
+    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name }, "computer"));
     await apiOk("PATCH", `/api/bots/${bot.id}`, {
       modelSelection: { instanceId: "claude", model: "claude-sonnet-5" }, browser: false, computer: "cloud", ...patch,
     });
@@ -619,7 +620,7 @@ describe("a cloud computer starts only when the bot uses it", () => {
   it("a cloud routine whose computer can't start records that cause on its run", async () => {
     refuse.creates = true;
     try {
-      const { bot } = await apiOk("POST", "/api/bots", { name: "Runner" });
+      const { bot } = await apiOk("POST", "/api/bots", withOnly({ name: "Runner" }, "computer"));
       await apiOk("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "uses", model: "claude-sonnet-5" }, browser: false });
       const { routine } = await apiOk("POST", "/api/routines", {
         name: "Cloud check", botId: bot.id, prompt: "Screenshot the desktop.", runOn: "cloud", enabled: false,

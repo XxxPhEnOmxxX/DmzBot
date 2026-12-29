@@ -333,3 +333,49 @@ it("brings one in by its address, and says it comes turned off", async () => {
   expect(modal.textContent).toContain("comes turned off");
   expect(reload).toHaveBeenCalled();
 });
+
+describe("a skill that stopped being used", () => {
+  const JAN = Date.UTC(2026, 0, 12, 12);
+  const archived = (name: string, more: Partial<ManagedSkill> = {}) => skill(name, { curation: { state: "archived", since: JAN, workDays: 30 }, ...more });
+  const order = () => [...host.querySelectorAll<HTMLElement>("[data-studio-item]")].map((one) => one.dataset.studioItem!.split("/").at(-1));
+
+  it("says since when, and archived ones come last, whether switched on or off", async () => {
+    items = [item("alfa"), item("beta"), item("gama"), item("zeta")];
+    skills = [archived("alfa"), skill("beta", { curation: { state: "idle", since: JAN, workDays: 17 } }), archived("gama", { enabled: false }), skill("zeta")];
+    await draw();
+    expect(order()).toEqual(["beta", "zeta", "alfa", "gama"]);
+    expect(row("beta").textContent).toContain("Unused for 17 working days");
+    expect(row("alfa").textContent).toContain("Archived on January 12, unused for 30 working days. Restore it for the bot to use it again");
+    expect(row("gama").textContent).toContain("Archived on January 12, unused for 30 working days, and switched off. Restoring does not switch it on");
+    expect(row("zeta").textContent).not.toMatch(/Unused|Archived/);
+    setLocale("pt-br"); await draw();
+    expect(row("alfa").textContent).toContain("Arquivada em 12 de janeiro, sem uso em 30 dias de trabalho. Restaure para o bot voltar a usar");
+  });
+
+  it("is restored from its menu, only the archived one, and the list is read again", async () => {
+    items = [item("alfa"), item("beta")]; skills = [archived("alfa"), skill("beta", { curation: { state: "idle", since: JAN, workDays: 17 } })];
+    await draw();
+    expect(await menu("beta")).not.toContain("Restore");
+    expect(await menu("alfa")).toContain("Restore");
+    delete skills[0]!.curation;
+    await choose("Restore");
+    expect(wrote()).toEqual([["POST", "/api/bots/led/skills/alfa/restore"]]);
+    expect(row("alfa").textContent).toContain("alfa is back in use");
+    expect(order()).toEqual(["alfa", "beta"]);
+    expect(reload).toHaveBeenCalled();
+  });
+
+  it("offers no restoring to who cannot switch it", async () => {
+    items = [item("alfa", { can: [{ op: "set_bot_skill", allowed: false, reason: "bots.manage" }] })]; skills = [archived("alfa")];
+    await draw();
+    expect(await menu("alfa")).not.toContain("Restore");
+  });
+
+  it("keeps the line as it was and says why when restoring is refused", async () => {
+    items = [item("alfa")]; skills = [archived("alfa")]; refuse = { "POST /api/bots/led/skills/alfa/restore": "Not allowed here" };
+    await draw();
+    await menu("alfa"); await choose("Restore");
+    expect(row("alfa").textContent).toContain("Not allowed here");
+    expect(row("alfa").textContent).toContain("Archived on January 12");
+  });
+});

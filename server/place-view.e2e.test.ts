@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { launchVerificationServer, verificationServerArgs, verificationServerEnvironment, type VerificationServer } from "../scripts/control-dmz.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 
@@ -129,7 +130,7 @@ describe("a cloud computer that can't start, against the real server", () => {
 
   it("J5: no hours left says when they come back, offers the plan, and starts nothing", async () => {
     await start();
-    const { bot } = await apiOk("POST", "/api/bots", { name: "Hours Bot" });
+    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name: "Hours Bot" }, "computer"));
     await apiOk("PATCH", `/api/bots/${bot.id}`, { computer: "cloud" });
     createAnswer = HOURS;
     await send(bot.id, bot.threadId, "Open the desktop.");
@@ -143,7 +144,7 @@ describe("a cloud computer that can't start, against the real server", () => {
 
   it("J5b: a free trial's hours used up get the plan's card too, from an Admin that sends only its words", async () => {
     await start();
-    const { bot } = await apiOk("POST", "/api/bots", { name: "Trial Bot" });
+    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name: "Trial Bot" }, "computer"));
     await apiOk("PATCH", `/api/bots/${bot.id}`, { computer: "cloud" });
     createAnswer = TRIAL_HOURS;
     await send(bot.id, bot.threadId, "Open the desktop.");
@@ -155,14 +156,14 @@ describe("a cloud computer that can't start, against the real server", () => {
 
   it("J6: at once names the bot that holds the plan's cloud computer", async () => {
     await start();
-    const { bot: holder } = await apiOk("POST", "/api/bots", { name: "Ada" });
+    const { bot: holder } = await apiOk("POST", "/api/bots", withOnly({ name: "Ada" }, "computer"));
     await apiOk("PATCH", `/api/bots/${holder.id}`, { computer: "cloud" });
     await send(holder.id, holder.threadId, "Use your desktop.");
     await until(() => boxes.length, count => count === 1, "Ada's computer");
     await idle(holder.id);
     expect((await messages(holder.threadId)).some(message => String(message.tool?.name ?? "").startsWith("error:"))).toBe(false);
 
-    const { bot } = await apiOk("POST", "/api/bots", { name: "Bo" });
+    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name: "Bo" }, "computer"));
     await apiOk("PATCH", `/api/bots/${bot.id}`, { computer: "cloud" });
     createAnswer = AT_ONCE;
     await send(bot.id, bot.threadId, "Use your desktop too.");
@@ -173,7 +174,7 @@ describe("a cloud computer that can't start, against the real server", () => {
 
   it("J7: a relay that can't start one says so plainly, with Try again and no Boat words", async () => {
     await start();
-    const { bot } = await apiOk("POST", "/api/bots", { name: "Down Bot" });
+    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name: "Down Bot" }, "computer"));
     await apiOk("PATCH", `/api/bots/${bot.id}`, { computer: "cloud" });
     createAnswer = DOWN;
     await send(bot.id, bot.threadId, "Open the desktop.");
@@ -185,7 +186,7 @@ describe("a cloud computer that can't start, against the real server", () => {
 
   it("an automatic pin that fails is cleared, and the row says the conversation is back on Auto", async () => {
     await start();
-    const { bot } = await apiOk("POST", "/api/bots", { name: "Pinned Bot" });
+    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name: "Pinned Bot" }, "computer"));
     await stop();
     editSavedBot(bot.id, saved => {
       Object.assign(saved.tasks.find((task: any) => task.threadId === bot.threadId), { surface: "cloud", surfaceSource: "auto" });
@@ -207,7 +208,7 @@ describe("a cloud computer that can't start, against the real server", () => {
 
   it("a cloud routine that can't start its computer points at where the routine runs", async () => {
     await start();
-    const { bot } = await apiOk("POST", "/api/bots", { name: "Routine Bot" });
+    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name: "Routine Bot" }, "computer"));
     createAnswer = DOWN;
     const { routine } = await apiOk("POST", "/api/routines", { name: "Desktop check", botId: bot.id,
       prompt: "Check the cloud desktop.", runOn: "cloud", enabled: false,

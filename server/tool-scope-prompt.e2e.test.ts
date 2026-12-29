@@ -30,9 +30,9 @@ it("keeps the text of denied tools out of the direct and room prompts", async ()
   };
   try {
     // SAFETY: control-dmz returns the created bot record under `bot`
-    const { bot: lead } = await runControlDmz(["new-bot", "--name", "Lead"], { env }) as { bot: { id: string } };
+    const { bot: lead } = await runControlDmz(["new-bot", "--connect", "automations", "--name", "Lead"], { env }) as { bot: { id: string } };
     // SAFETY: same shape as above
-    const { bot: helper } = await runControlDmz(["new-bot", "--name", "Helper"], { env }) as { bot: { id: string } };
+    const { bot: helper } = await runControlDmz(["new-bot", "--connect", "automations", "--name", "Helper"], { env }) as { bot: { id: string } };
     // SAFETY: the groups route returns the created room under `group`
     const { group } = await api("POST", "/api/groups", {
       name: "Garden room", memberIds: [lead.id, helper.id],

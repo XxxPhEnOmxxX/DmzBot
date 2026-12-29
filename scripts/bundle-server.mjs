@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { shipAboutDocs } from "../server/self-help.ts";
 import { RELEASE_BUILD_DEFINE } from "../server/bot-box/test-box-hook.ts";
+import { bundleWhatsAppLine } from "./bundle-whatsapp-line.mjs";
 import { serverLocalePlugin } from "./server-locale-plugin.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -121,6 +122,11 @@ await build({
   plugins: [yamlEsmPlugin, serverLocalePlugin],
   banner: NODE_REQUIRE,
 });
+
+// The WhatsApp connection by QR code, with the notices of the library and of what its WebAssembly was compiled from.
+await bundleWhatsAppLine({ outdir });
+copyFileSync(join(root, "third_party", "baileys", "LICENSES.txt"), join(outdir, "messengers", "drivers", "whatsapp-qr.LICENSES.txt"));
+copyFileSync(join(root, "third_party", "baileys", "baileys-core-THIRD_PARTY_LICENSES.md"), join(outdir, "messengers", "drivers", "wasm", "THIRD_PARTY_LICENSES.md"));
 
 // External MCP clients launch this as an independent stdio process, so release
 // users need no repository, TypeScript, pnpm or node_modules.
