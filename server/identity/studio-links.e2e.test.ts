@@ -134,4 +134,23 @@ describe("a link asked for on the map", () => {
     expect(personal, "the reading has one").not.toEqual([]);
     expect((await targets(owner, `bot:${stock}`)).body.targets.filter((one: { node: string }) => personal.includes(one.node))).toEqual([]);
   }, 60_000);
+
+  it("both ways is two links under one preview and one yes, and one undo takes both", async () => {
+    for (const link of await listed(lia)) await ok(lia, "POST", `/api/agent-links/${link.id}/end`);
+    const both = { ...between(), bothWays: true };
+    const seen = (await preview(rui, both)).body;
+    expect(seen).toMatchObject({ confirm: true, undoable: true, gains: [{ family: "link" }, { family: "link" }] });
+    const before = history().length;
+    const done = await ok(rui, "POST", "/api/studio/apply", { operations: [both], mark: seen.mark });
+    expect((await listed(rui)).length).toBe(2);
+    expect(history().slice(before).map(({ ops }) => ops.map(({ op }) => op))).toEqual([["create_agent_link", "create_agent_link"]]);
+    const undo = await ok(rui, "POST", `/api/studio/changes/${done.change}/preview`);
+    await ok(rui, "POST", `/api/studio/changes/${done.change}/undo`, { mark: undo.mark });
+    expect(await listed(rui)).toEqual([]);
+    // One direction that may not be refuses both: nothing is left half made.
+    await apply(rui, between());
+    expect(await preview(rui, both)).toMatchObject({ status: 409, body: { code: "exists" } });
+    expect((await listed(rui)).length).toBe(1);
+    await ok(rui, "POST", `/api/agent-links/${(await listed(rui))[0].id}/end`);
+  }, 60_000);
 });
