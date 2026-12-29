@@ -8,7 +8,9 @@ import type { BoxAudienceScope } from "../bot-box/box.ts";
 import { gitAudience } from "../github/git-access.ts";
 import { personKeyOf } from "../person-key.ts";
 import { workspaceDir, writeMemoryFile } from "../workspace.ts";
+import { VisibleSet } from "../bot-visibility.ts";
 import { createCloudTeamHost } from "./cloud-team-host.ts";
+import { createDeletedOwners } from "./deleted-owners.ts";
 
 // Server mode (2026-12-13-04, Task 5): no Cloud team, each person's conversations carry their own memory layer, folders and
 // "About you", by the key of the identity.db's person.
@@ -61,6 +63,23 @@ describe("server mode: memory and folders by audience", () => {
     expect([host.memoryIds("fox", "event"), host.memoryIds("scout", "work")]).toEqual([["fox--subject-a", "fox"], ["scout--subject-b", "scout"]]);
     expect([host.readableFrom("event")("work"), host.readableFrom("work")("event"), host.readableFrom("event")("own"), host.readableFrom("own")("event")]).toEqual([true, true, false, false]);
     expect([host.subjectOf("work"), host.workOf("work"), host.sameWork("work", "event"), host.sameWork("own", "event")]).toEqual(["b", "a", true, false]);
+  });
+
+  it("still shows a person their own deleted conversation, and nobody one of work handed on", () => {
+    const store = { threadsGoing: (_ids: readonly string[]) => {}, onChange: (tell: (change: never) => void) => { told = tell; return () => {}; } }, dataDir = mkdtempSync(join(tmpdir(), "dmz-server-host-"));
+    let told: (change: never) => void = () => {}, held: any[] = [{ id: "scout", createdBy: ANA, tasks: [{ threadId: "mine" }, { threadId: "work", openedBy: { botId: "fox", name: "Fox", at: 1, kind: "work", threadId: "event" } }] }];
+    const host = createCloudTeamHost({
+      dataDir, starters: new Map([["mine", ANA]]), markers: new Set(["nobody"]), nobody: "nobody", store: { groupByThread: () => undefined, botByThread: (id) => held.find(({ tasks }) => tasks.some((task: { threadId: string }) => task.threadId === id)) },
+      lines: { keyOf: (id) => (id === "work" ? "b" : id), botOf: () => "scout", rootOf: (id) => (id === "work" ? "a" : null), rootsOf: () => [] },
+    });
+    const owners = createDeletedOwners({ dataDir, nobody: "nobody", privateTo: host.privateTo, roomOf: () => undefined, roomExists: () => false, hasRoutine: () => false, roomViewers: () => [], isActive: () => true });
+    owners.install(store as never);
+    store.threadsGoing(["mine", "work"]);
+    const kept = held; held = [];
+    for (const threadId of ["mine", "work"]) told({ type: "thread.deleted", threadId, botId: "scout" } as never);
+    const viewer = { kind: "member", email: "ana@example.test", person: ANA } as const, base = host.audiencesFor(viewer)!, set = new VisibleSet(kept.map((bot) => ({ ...bot, tasks: [] })) as never, [], viewer, undefined, owners.audiences(base));
+    expect(owners.audiences(base).source?.("mine"), "it was handed on by nobody").toBeUndefined();
+    expect(["mine", "work"].map((id) => set.hides(id)), "refused").toEqual([false, true]);
   });
 
   it("does not hand Ana's memory to a turn in Diego's conversation", () => {

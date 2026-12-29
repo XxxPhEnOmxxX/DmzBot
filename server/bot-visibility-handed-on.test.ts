@@ -11,7 +11,7 @@ const bots = [
 ];
 const LINE: Record<string, string> = { event: "a", work: "b", own: "b", helped: "c" }, ROOT: Record<string, string> = { work: "a", helped: "contact" };
 const audiences: ThreadAudiences = {
-  person: null, of: (id) => (LINE[id] ? subjectAudience(LINE[id]) : undefined), source: (id) => subjectAudience(ROOT[id] ?? LINE[id]!),
+  person: null, of: (id) => (LINE[id] ? subjectAudience(LINE[id]) : undefined), source: (id) => (ROOT[id] ? subjectAudience(ROOT[id]) : undefined),
   roots: (line) => ({ b: ["a"], c: ["contact"] })[line] ?? [],
   subjectBot: (line) => ({ a: "kiwi", b: "mango", c: "mango", contact: "kiwi" })[line], subjectOrigin: (line) => (({ a: "item", b: "item", c: "group", contact: "contact" }) as const)[line as "a"],
 };

@@ -213,7 +213,7 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     audiencesFor(viewer: Viewer): ThreadAudiences | undefined {
       if (viewer.kind === "all" && viewer.email === undefined) return undefined;
       const person = (viewer.kind === "member" ? viewer.person : undefined) ?? (viewer.email ? personKey({ id: "", email: viewer.email }) : null);
-      return { of: audienceOf, person, ...(deps.lines ? { source: server.sourceOf, ...(deps.lines.rootsOf ? { roots: deps.lines.rootsOf } : {}), subjectBot: deps.lines.botOf, ...(deps.lines.originOf ? { subjectOrigin: deps.lines.originOf } : {}) } : {}) };
+      return { of: audienceOf, person, ...(deps.lines ? { source: server.handedFrom, ...(deps.lines.rootsOf ? { roots: deps.lines.rootsOf } : {}), subjectBot: deps.lines.botOf, ...(deps.lines.originOf ? { subjectOrigin: deps.lines.originOf } : {}) } : {}) };
     },
     /** Whose browser a conversation's turns use: its audience's (the member's, the group chat's or the shared one). */
     browserAudience(threadId: string): Audience {

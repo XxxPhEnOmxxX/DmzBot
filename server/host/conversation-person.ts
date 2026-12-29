@@ -53,10 +53,13 @@ export function createConversationPerson(deps: ConversationPersonDeps) {
     const owner = personOf(botOwner(bot));
     return owner !== null && audienceMember(audienceOf(threadId)) === owner;
   };
+  const handedFrom = (threadId: string): Audience | undefined => { const bot = deps.botOf(threadId), root = bot ? rootOf(bot, threadId) : null; return root === null ? undefined : subjectAudience(root); };
   return {
     audienceOf: (threadId: string): Audience => audienceOf(threadId),
+    /** The line where work handed on to this conversation entered; undefined for any other. */
+    handedFrom,
     /** Whose the work done there is: for what was handed on from a line, that line's, whatever line it goes on in. */
-    sourceOf(threadId: string): Audience { const bot = deps.botOf(threadId), root = bot ? rootOf(bot, threadId) : null; return root === null ? audienceOf(threadId) : subjectAudience(root); },
+    sourceOf: (threadId: string): Audience => handedFrom(threadId) ?? audienceOf(threadId),
     /** Whether it is of a subject whose line cannot be known now: no turn may run in it, since what it would read and
      * write is not known either. */
     lineUnread(threadId: string): boolean {

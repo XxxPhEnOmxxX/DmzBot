@@ -25,8 +25,8 @@ export type { BotVisibility };
 export interface ThreadAudiences {
   of(threadId: string): Audience | undefined;
   person: string | null;
-  /** Whose the work done there is: another line's, for what was handed on from it. */
-  source?(threadId: string): Audience;
+  /** The line that work handed on to it came from; undefined for any other, which `of` alone answers for (a deleted one too). */
+  source?(threadId: string): Audience | undefined;
   /** The lines whose work a subject's line has some of. */
   roots?(subject: string): string[];
   /** The bot a subject's line is of; undefined when a conversation names the subject. */
@@ -416,8 +416,8 @@ export class VisibleSet {
   private audienceShows(threadId: string, ofBot = false): boolean {
     const audience = this.audiences?.of(threadId);
     if (audience === undefined) return true;
-    const source = this.audiences!.source?.(threadId) ?? audience; // What was handed on from a line is read by who reads that one too.
-    if (source !== audience && !this.includedIn(source, ofBot)) return false;
+    const source = this.audiences!.source?.(threadId); // What was handed on from a line is read by who reads that one too.
+    if (source !== undefined && !this.includedIn(source, ofBot)) return false;
     const person = this.audiences!.person;
     return this.includedIn(audience, ofBot) || (audience !== LOST_PERSON && audienceSubject(audience) === null && person !== null && this.audiences!.readers?.(threadId)?.includes(person) === true);
   }
