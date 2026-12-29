@@ -173,8 +173,8 @@ describe("the WhatsApp library", () => {
   const read = (file: string) => readFileSync(join(server, file), "utf8");
 
   it("is loaded by the thread and the fake alone", () => {
-    expect(files.filter((file) => /["']baileys(?:\/[^"']*)?["']/.test(read(file))).toSorted()).toEqual(["messengers/drivers/whatsapp-qr-line.ts", "messengers/drivers/whatsapp-qr-media.ts", "messengers/drivers/whatsapp-qr-out.ts", "messengers/drivers/whatsapp-qr-store.ts", "messengers/testing/fake-whatsapp-files.ts", "messengers/testing/fake-whatsapp.ts"]);
-    expect(files.filter((file) => /from "[^"]*whatsapp-qr-(?:line|media|out|store)\.ts"/.test(read(file).replace(/^import type .*$/gm, ""))).toSorted()).toEqual(["messengers/drivers/whatsapp-qr-line.ts", "messengers/drivers/whatsapp-qr.worker.ts", "messengers/testing/whatsapp-qr-test.worker.ts"]);
+    expect(files.filter((file) => /["']baileys(?:\/[^"']*)?["']/.test(read(file))).toSorted()).toEqual(["messengers/drivers/whatsapp-qr-line.ts", "messengers/drivers/whatsapp-qr-media.ts", "messengers/drivers/whatsapp-qr-out.ts", "messengers/drivers/whatsapp-qr-rooms.ts", "messengers/drivers/whatsapp-qr-store.ts", "messengers/testing/fake-whatsapp-files.ts", "messengers/testing/fake-whatsapp.ts"]);
+    expect(files.filter((file) => /from "[^"]*whatsapp-qr-(?:line|media|out|rooms|store)\.ts"/.test(read(file).replace(/^import type .*$/gm, ""))).toSorted()).toEqual(["messengers/drivers/whatsapp-qr-line.ts", "messengers/drivers/whatsapp-qr.worker.ts", "messengers/testing/whatsapp-qr-test.worker.ts"]);
   });
 
   it("has one agent for its three ways out, and no other server in the thread that ships", () => {

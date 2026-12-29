@@ -17,6 +17,7 @@ import type { Bot } from "@/state/store";
 import { managedConnectorUnavailableReason } from "../../shared/connector-availability";
 import { BotAvatar } from "./Avatar";
 import { ServiceIcon, type ToolkitCard } from "./ServiceIcon";
+import { useActiveLocale } from "@/lib/use-active-locale";
 
 export const USED_BY_AVATAR_SIZE = 16;
 
@@ -350,4 +351,7 @@ export function AppTileView({ card, serviceStatus, pendingUrl, aliasDraft, busy,
   );
 }
 
-export const AppTile = memo(AppTileView);
+export const AppTile = memo(function AppTile(props: AppTileProps) {
+  useActiveLocale();
+  return <AppTileView {...props} />;
+});

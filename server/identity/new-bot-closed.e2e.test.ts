@@ -16,6 +16,11 @@ const ok = async (who: string, method: string, path: string, body?: unknown): Pr
 const make = (who: string, settings: Any, more: Any = {}) => call(who, "POST", "/api/bots", { name: "Novo", settings, ...more });
 const saved = async (id: string) => ((await ok(root, "GET", "/api/bots")).bots as Any[]).find((bot) => bot.id === id)!;
 const defaults = (profile: Any) => ok(root, "PATCH", "/api/config", { newBotDefaults: { profile } });
+/** The engine a bot of theirs starts on, as the bot itself says. */
+const made = async () => {
+  const { bot } = (await make(member, {})).body as Any;
+  return { engine: ((await ok(root, "GET", "/api/instances")).instances as Any[]).find((one) => one.instanceId === bot.modelSelection.instanceId)?.driverKind as string };
+};
 const count = async () => ((await ok(root, "GET", "/api/bots")).bots as Any[]).length;
 
 beforeAll(async () => {
@@ -74,7 +79,11 @@ it("tells who may make a bot what it would start with, and the bot starts so", a
     closedOnly: expect.arrayContaining(["approvalMode", "toolScope", "composio", "connectorTools", "connectorScopes", "mcpServers"]),
     apps: [{ slug: "slack", released: true, on: true, level: "read", everyAccount: true, accounts: [{ id: "ca_time", name: "Time" }] }],
     mcp: [{ name: "um", enabled: true, on: true, released: true }],
+    // Names alone: a first list of the bot's apps takes away what it leaves out, and these are each person's to connect.
+    personApps: ["gmail", "googlecalendar", "outlook"],
+    engine: (await made()).engine,
   });
+  expect(told.engine).toEqual(expect.any(String));
   expect(JSON.stringify(told)).not.toMatch(/segredo|administrador|--version|notion|dois|guardado/);
   // Nothing they are not told of their own bot already.
   const own = ((await ok(member, "GET", "/api/bots")).bots as Any[]).find((bot) => bot.defaultBot)!, seen = await ok(member, "GET", `/api/bots/${own.id}/resources`);
@@ -88,6 +97,19 @@ it("tells who may make a bot what it would start with, and the bot starts so", a
   expect(whole).toMatchObject({ closedOnly: [], apps: expect.arrayContaining([{ slug: "notion", released: false, on: false }]) });
   expect(whole.mcp.map(({ name, released }: Any) => [name, released]), "a server another bot keeps is of nobody else").toEqual([["um", true], ["dois", false]]);
   expect((await call(server.cookieFor([]), "GET", "/api/new-bot")).status).toBe(403);
+});
+
+it("whoever only makes bots gives less in one request, their own Gmail kept, and cannot give it back", async () => {
+  await defaults({});
+  const { personApps } = await ok(member, "GET", "/api/new-bot");
+  const connectorScopes = { apps: { ...Object.fromEntries((personApps as string[]).map((slug) => [slug, "write"])), gmail: "read", email: "write" } };
+  const answer = await make(member, { approvalMode: "auto", computer: "off", connectorScopes, mcpServers: [] });
+  expect(answer.status, JSON.stringify(answer.body)).toBe(201);
+  const { id } = (answer.body as Any).bot;
+  expect(await saved(id)).toMatchObject({ approvalMode: "auto", computer: "off", connectorScopes, mcpServers: [] });
+  for (const more of [{ approvalMode: "full" }, { computer: "browser" }, { connectorScopes: { apps: { ...connectorScopes.apps, gmail: "write" } } }, { mcpServers: null }]) {
+    expect((await call(member, "PATCH", `/api/bots/${id}`, more)).status, JSON.stringify(more)).toBe(403);
+  }
 });
 
 it("a group's own start counts, for who may put a bot there", async () => {
