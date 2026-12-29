@@ -136,7 +136,7 @@ describe("a cloud computer starts only when the bot uses it", () => {
 
   async function boot() {
     home ||= mkdtempSync(join(tmpdir(), "dmz-cloud-lazy-"));
-    data = join(home, "data", "teamwork");
+    data = join(home, "data");
     dumpFile = join(home, "dump.json");
     finishFile = join(home, "finish");
     mkdirSync(data, { recursive: true });
