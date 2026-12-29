@@ -232,6 +232,12 @@ export function createSupervisor(deps: SupervisorDeps) {
     });
   }
 
+  /** Null while it is not on. */
+  function connectionOf(id: string): MessengerConnection | null {
+    const line = lines.get(id);
+    return line?.state.is === "on" ? line.attempt?.connection ?? null : null;
+  }
+
   return {
     /** Opens every channel wanted on, but one the service refused: that waits for someone. */
     start(): void {
@@ -296,11 +302,9 @@ export function createSupervisor(deps: SupervisorDeps) {
     addressOf: (id: string): string | null => vault.addressOf(id).read(),
     stateOf: (id: string): ConnectionState => lines.get(id)?.state ?? { is: "off" },
     pairingOf: (id: string, person: string): PairingStep => pairing.read(id, person),
-    /** Null while it is not on. */
-    connectionOf(id: string): MessengerConnection | null {
-      const line = lines.get(id);
-      return line?.state.is === "on" ? line.attempt?.connection ?? null : null;
-    },
+    connectionOf,
+    /** Takes the bot out of a group of the channel. False when it may still be there. */
+    leave: async (id: string, group: string): Promise<boolean> => await connectionOf(id)?.leave?.(group) ?? false,
   };
 }
 export type Supervisor = ReturnType<typeof createSupervisor>;

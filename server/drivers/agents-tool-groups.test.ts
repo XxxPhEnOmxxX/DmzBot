@@ -21,6 +21,7 @@ const names = (env: Record<string, string>) => listed(env).map((tool) => tool.na
 const EVERY_TOOL = new Set([
   ...names(FULLEST),
   ...names({ ...FULLEST, DMZ_BOT_ID: WATCHER_OPTIONS_CARD_BOT_ID }),
+  ...names({ ...FULLEST, DMZ_MESSENGER_GROUP: "1" }),
 ]);
 const buckets: Array<[string, ReadonlySet<string>]> = [
   ...CAPABILITY_IDS.map((id): [string, ReadonlySet<string>] => [id, new Set(CAPABILITIES[id].tools)]),
@@ -47,7 +48,7 @@ describe("tool groups on the agents server", () => {
   });
 
   it("with every capability off keeps only what is always on", () => {
-    expect(names({ ...FULLEST, DMZ_TOOLS_OFF: CAPABILITY_IDS.join(",") }).sort()).toEqual([...ALWAYS_ON_TOOLS].sort());
+    expect(names({ ...FULLEST, DMZ_TOOLS_OFF: CAPABILITY_IDS.join(",") }).sort()).toEqual([...ALWAYS_ON_TOOLS].filter((name) => name !== "group_connections").sort());
     expect([...ALWAYS_ON_TOOLS]).toEqual(expect.arrayContaining(["tool_result_read", "skill_read", "attach_file"]));
   });
 

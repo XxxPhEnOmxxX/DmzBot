@@ -224,11 +224,11 @@ export function createTurnActors(records: TurnRecords) {
       return actorNow(latest.get(threadId) ?? personOrigin([records.lines(threadId).findLast((line) => line.role === "user")]));
     },
     /** This conversation's latest turn, for the activity log: who or which automation it acts for (host/bot-authored.ts). */
-    latestTurn(threadId: string): { key: string; person: string | null; automation?: string } | null {
+    latestTurn(threadId: string): { key: string; person: string | null; automation?: string; woken?: true } | null {
       const origin = latest.get(threadId), key = latestKeys.get(threadId);
       if (!origin || key === undefined) return null;
       const automation = itemOf(origin);
-      return { key, person: actorNow(origin), ...(automation === undefined ? {} : { automation }) };
+      return { key, person: actorNow(origin), ...(automation === undefined ? {} : { automation }), ...(wokenIn(origin) ? { woken: true as const } : {}) };
     },
     /** Whom the chain of this handed-on work began with: who may stop it, and nothing else. */
     workActorOf: (workId: string): string | null => actorOf(chainOrigin(workId)),
