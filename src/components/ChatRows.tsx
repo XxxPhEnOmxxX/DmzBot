@@ -14,6 +14,7 @@ import { TeammateChip } from "./TeammateChip";
 import { ThreadChip } from "./ThreadChip";
 import { ToolActivity } from "./ToolActivity";
 import type { SubagentRecord } from "../../shared/subagents";
+import { useActiveLocale } from "@/lib/use-active-locale";
 
 export interface ChatRows {
   botId: string; threadId: string; botName: string; botColor: Bot["color"]; voiceId?: string;
@@ -41,6 +42,7 @@ export function useChatRows(): ChatRows {
 }
 
 export const ActivityChip = memo(function ActivityChip({ message, place = "auto", subagents = [] }: { message: Message; place?: EffectivePlace; subagents?: readonly SubagentRecord[] }) {
+  useActiveLocale();
   const { bots, dispatch, threadId } = useChatRows(), liveTools = use(LiveToolsContext);
   const tool = message.tool;
   if (!tool) return null;

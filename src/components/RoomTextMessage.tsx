@@ -36,6 +36,7 @@ import { VoiceNoteBubble, type VoiceNoteAttachment } from "./VoiceNoteBubble";
 import { UserLineNote } from "./RichMessageRow";
 import { RoutedByLine } from "./RoomQueueList";
 import { reachWords } from "@/lib/message-reach";
+import { useActiveLocale } from "@/lib/use-active-locale";
 
 const USER_COLLAPSE_CHARS = 600;
 const USER_COLLAPSE_LINES = 8;
@@ -84,6 +85,7 @@ export const RoomTextMessage = memo(function RoomTextMessage({
   phone,
   localVoice,
 }: RoomTextMessageProps) {
+  useActiveLocale();
   const m = useLiveRow(threadId, row);
   const dispatch = useStoreDispatch(), store = useStoreRef();
   const focusNonce = useStoreSelector((state) => {
