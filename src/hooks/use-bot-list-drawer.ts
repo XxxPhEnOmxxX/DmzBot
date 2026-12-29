@@ -7,6 +7,8 @@ export interface DrawerPlace {
   view: string;
   pluginsOpen: boolean;
   settingsOpen: boolean;
+  /** The bots have come from the server. The app picks its first chat and page as they do. */
+  ready: boolean;
 }
 
 interface DrawerState {
@@ -50,13 +52,17 @@ export function useBotListDrawer(place: DrawerPlace) {
     const was = wasOpen.current;
     setState((s) => (s.open || was ? { open: false, fromList: true, first: false } : s));
   }, []);
+  // The chat and the page that come with the bots are the app's choice: the list opened while it loaded stays.
+  const wasReady = useRef(place.ready);
   useEffect(() => {
+    if (place.ready && !wasReady.current) return;
     leave();
-  }, [place.selectedId, place.view, leave]);
+  }, [place.selectedId, place.view, place.ready, leave]);
   // Back leaves the app from the Studio, whatever brought the person to it.
   useEffect(() => {
+    if (place.ready && !wasReady.current) return;
     if (place.view === "studio") setState(CLOSED);
-  }, [place.view]);
+  }, [place.view, place.ready]);
   // Opening the apps page or a bot's settings goes somewhere; closing one (as back does from it) does not.
   useEffect(() => {
     if (place.pluginsOpen) leave();
@@ -65,9 +71,10 @@ export function useBotListDrawer(place: DrawerPlace) {
     if (place.settingsOpen) leave();
   }, [place.settingsOpen, leave]);
   useEffect(() => {
+    if (place.ready && !wasReady.current) return;
     if (acted.current) leave();
-  }, [place.botThread, place.groupThread, leave]);
-  useEffect(() => { wasOpen.current = state.open; });
+  }, [place.botThread, place.groupThread, place.ready, leave]);
+  useEffect(() => { wasOpen.current = state.open; wasReady.current = place.ready; });
   /** One step back: the open list closes, and a screen reached from the list brings the list back. */
   const back = useCallback(() => {
     acted.current = false;
