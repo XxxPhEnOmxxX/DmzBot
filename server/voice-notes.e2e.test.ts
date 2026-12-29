@@ -252,7 +252,7 @@ it("hides the tool and refuses the call when voice notes are turned off for the 
 it("attaches a parked voice note to a room post and delivers it exactly once", async () => withVoiceFixture(async (f) => {
   const baseUrl = await f.serveTts();
   await f.api("/api/config", { tts: { provider: "chatterbox", baseUrl, voice: "voice-a" } }, "PUT");
-  const bot = (await f.cli("new-bot", "--connect", "voice", "--name", "Room note bot")).bot;
+  const bot = (await f.cli("new-bot", "--connect", "voice,teamwork", "--name", "Room note bot")).bot;
   const room = (await f.cli("new-channel", "--name", "Announcements", "--members", bot.id)).channel;
   const note = "Team update: the deploy is green and every check passed.";
   f.savePlan({
@@ -286,7 +286,7 @@ it("attaches a parked voice note to a room post and delivers it exactly once", a
 it("refuses a room post that asks to attach a voice note this turn never recorded", async () => withVoiceFixture(async (f) => {
   const baseUrl = await f.serveTts();
   await f.api("/api/config", { tts: { provider: "chatterbox", baseUrl, voice: "voice-a" } }, "PUT");
-  const bot = (await f.cli("new-bot", "--connect", "voice", "--name", "Empty note bot")).bot;
+  const bot = (await f.cli("new-bot", "--connect", "voice,teamwork", "--name", "Empty note bot")).bot;
   const room = (await f.cli("new-channel", "--name", "Empty notes", "--members", bot.id)).channel;
   f.savePlan({
     [bot.id]: {
@@ -309,7 +309,7 @@ it("refuses a room post that asks to attach a voice note this turn never recorde
 it("keeps the parked note when the room-post append fails, so a retry can attach it", async () => withVoiceFixture(async (f) => {
   const baseUrl = await f.serveTts();
   await f.api("/api/config", { tts: { provider: "chatterbox", baseUrl, voice: "voice-a" } }, "PUT");
-  const bot = (await f.cli("new-bot", "--connect", "voice", "--name", "Retried note bot")).bot;
+  const bot = (await f.cli("new-bot", "--connect", "voice,teamwork", "--name", "Retried note bot")).bot;
   const room = (await f.cli("new-channel", "--name", "Deploy notes", "--members", bot.id)).channel;
   const note = "Team update: one retry later, the deploy is green.";
   f.savePlan({

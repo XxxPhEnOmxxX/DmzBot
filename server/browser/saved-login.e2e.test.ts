@@ -99,7 +99,7 @@ suite("a login saved from a card, and fill_login, on real Chrome in server mode"
   };
   // "ask" keeps the card for a saved login; Auto and Full access go without one (Q921).
   const newBot = async (name: string, approvalMode: "ask" | "auto" | "full" = "ask") => {
-    const bot = (await api("POST", "/api/bots", withOnly({ name }, "browser"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name }, "browser", "credentials"))).body.bot;
     expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "browser", browserProfile: "guest", approvalMode })).status).toBe(200);
     return bot as { id: string; threadId: string };
   };

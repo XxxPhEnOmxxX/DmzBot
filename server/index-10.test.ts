@@ -220,7 +220,7 @@ describe("harness HTTP API", () => {
   });
 
   it("Works on: Off withholds the browser and tells the model why", async () => {
-    const bot = (await api("POST", "/api/bots", withOnly({ name: "Orbit" }, "skill-authoring"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Orbit" }, "browser", "computer"))).body.bot;
     try {
       expect((await api("PATCH", "/api/config", { features: { browser: true } })).status).toBe(200);
       expect((await api("PATCH", `/api/bots/${bot.id}`, {

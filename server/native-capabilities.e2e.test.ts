@@ -7,6 +7,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { CAPABILITIES } from "../shared/capabilities.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { EVERYTHING } from "./testing/bot-with-everything.ts";
 
 const FILES = CAPABILITIES.files.natives!;
 let session: Awaited<ReturnType<typeof launchVerificationServer>>;
@@ -26,7 +27,8 @@ async function api(path: string, body?: unknown, method = "POST"): Promise<any> 
 }
 const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
 async function newBot(name: string, toolsOff: string[]) {
-  const bot = (await cli("new-bot", "--connect", "files", "--name", name)).bot;
+  // It has it all: what is missing is then only what was turned off.
+  const bot = (await cli("new-bot", "--connect", EVERYTHING.join(","), "--name", name)).bot;
   await api(`/api/bots/${bot.id}`, { computer: "off", toolsOff }, "PATCH");
   await api(`/api/bots/${bot.id}/skills-library`, { skills: ["monthly-report"] }, "PUT");
   // A topic note of the person talking, which its prompt names by path.

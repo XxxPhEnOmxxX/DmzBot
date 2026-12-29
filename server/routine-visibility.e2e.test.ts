@@ -81,7 +81,7 @@ describe.skipIf(process.platform === "win32")("who sees each kind of automation 
     outsider = person("caio", { permissions: ["routines.create"] });
     webhookWriter = person("nina", { permissions: ["bots.manage", "webhooks.create", "routines.create"] });
 
-    const made = async (name: string) => (await ok(null, "POST", "/api/bots", withOnly({ name, modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } }, "automations"))).bot.id as string;
+    const made = async (name: string) => (await ok(null, "POST", "/api/bots", withOnly({ name, modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } }, "automations", "pages"))).bot.id as string;
     botId = await made("Helper");
     const secretBot = await made("Restricted");
     const share = (id: string, people: FixturePerson[]) => ok(null, "PUT", `/api/bots/${id}/access`,
@@ -482,7 +482,7 @@ describe.skipIf(process.platform === "win32")("the content of another person's a
     manager = person("marta", ["bots.manage"]);
     blind = person("bia", ["bots.manage", "routines.create", "webhooks.create"]);
     outsider = person("caio", ["routines.create"]);
-    botId = ((await fixture.api("POST", "/api/bots", withOnly({ name: "Helper", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } }, "automations"))).body as any).bot.id;
+    botId = ((await fixture.api("POST", "/api/bots", withOnly({ name: "Helper", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } }, "automations", "pages"))).body as any).bot.id;
     expect((await fixture.api("PUT", `/api/bots/${botId}/access`, { everyone: "none", people: { [personKeyOf(author.person.id)]: "edit" } })).status).toBe(200);
     ownBotId = (await get(author, "/api/bots?messages=0")).bots.find((bot: any) => bot.defaultBot).id;
 

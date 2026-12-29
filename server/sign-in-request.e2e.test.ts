@@ -39,7 +39,7 @@ async function signInFixture(ask: Record<string, unknown> = { site: "https://www
   };
   try {
     expect((await api("PATCH", "/api/config", { features: { browser: true } })).status).toBe(200);
-    const bot = (await api("POST", "/api/bots", withOnly({ name: "Signer" }, "browser"))).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Signer" }, "browser", "credentials"))).body.bot;
     expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "browser" })).status).toBe(200);
     writeFileSync(planPath, JSON.stringify({ [bot.id]: { turns: [
       { steps: [{ tool: "request_sign_in", arguments: ask }],

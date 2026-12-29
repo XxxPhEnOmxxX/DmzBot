@@ -23,7 +23,7 @@ describe("an owner configuring their own bot, on a server", () => {
   let owner: string, ana: string, beto: string, manager: string;
   let hers: Bot, second: Bot, his: Bot;
 
-  const make = async (cookie: string, name: string) => (await server.answer("POST", "/api/bots", cookie, {}, withOnly({ name }, "setup"))).body.bot as Bot;
+  const make = async (cookie: string, name: string) => (await server.answer("POST", "/api/bots", cookie, {}, withOnly({ name }, "setup", "skill-authoring"))).body.bot as Bot;
   const bot = async (id: string) => ((await server.answer("GET", "/api/bots", owner)).body.bots as Bot[]).find((one) => one.id === id)!;
   const names = async (cookie: string) => ((await server.answer("GET", "/api/bots", cookie)).body.bots as Bot[]).map((one) => one.name);
   const cards = async (cookie: string, threadId: string) =>

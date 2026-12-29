@@ -18,7 +18,7 @@ type Bot = { id: string; threadId: string };
 type Line = { role: string; text?: string; checkBack?: { status: string } };
 
 const newBot = async (name: string) =>
-  (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name, modelSelection: MODEL }, "automations"))).body.bot as Bot;
+  (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name, modelSelection: MODEL }, "automations", "teamwork"))).body.bot as Bot;
 const say = async (bot: Bot, text: string) =>
   expect((await server.answer("POST", `/api/bots/${bot.id}/messages`, owner, {}, { text, threadId: bot.threadId })).status).toBeLessThan(300);
 const lines = async (threadId: string) => (await server.answer("GET", `/api/threads/${threadId}/messages?limit=100`, owner)).body.messages as Line[];

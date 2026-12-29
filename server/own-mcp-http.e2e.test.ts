@@ -41,7 +41,7 @@ it("gives an engine that takes MCP servers by URL DmzBot's own tools as endpoint
   };
   try {
     expect((await cli("doctor")).ok).toBe(true);
-    bot = (await cli("new-bot", "--connect", "data", "--name", "Own tools")).bot;
+    bot = (await cli("new-bot", "--connect", "data,teamwork", "--name", "Own tools")).bot;
     const threadId = bot.activeTaskId ?? bot.threadId;
     const turn = async (text: string) => {
       await cli("send", "--bot", bot.id, "--task", threadId, "--text", text);

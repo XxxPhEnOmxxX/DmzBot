@@ -35,7 +35,7 @@ beforeAll(async () => {
   owner = server.ownerCookie();
   ana = server.cookieFor(["bots.create"]);
   bia = server.cookieFor([]);
-  botId = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Shared", modelSelection: MODEL }, "browser"))).body.bot as { id: string }).id;
+  botId = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Shared", modelSelection: MODEL }, "browser", "credentials"))).body.bot as { id: string }).id;
   expect((await server.answer("PUT", `/api/bots/${botId}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
   expect((await server.answer("POST", "/api/logins", owner, {}, { site: "portal.acme.test", username: "company@acme.test", password: "company-pass-1" })).status).toBe(201);
 }, 120_000);

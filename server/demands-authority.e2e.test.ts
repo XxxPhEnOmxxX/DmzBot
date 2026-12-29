@@ -46,7 +46,7 @@ it("asks for no card in a turn it woke the bot for, and does what the person sai
   try {
     const levels = ["ask", "edits", "auto", "full"] as const;
     const bots = Object.fromEntries(await Promise.all(levels.map(async (level) => {
-      const { bot } = await api("/api/bots", withOnly({ name: `Bot ${level}` }, "automations"));
+      const { bot } = await api("/api/bots", withOnly({ name: `Bot ${level}` }, "automations", "data"));
       await api(`/api/bots/${bot.id}`, { approvalMode: level }, "PATCH");
       return [level, bot];
     }))) as Record<typeof levels[number], any>;

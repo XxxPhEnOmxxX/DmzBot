@@ -13,7 +13,7 @@ it("waits for the responsible, across a restart, and runs only what they allow, 
   const server = await launchRestartableServer({ scripted: true });
   try {
     const api = (path: string, body?: unknown, method?: string): Promise<any> => server.api(method ?? (body === undefined ? "GET" : "POST"), path, body).then((answer: any) => answer.body);
-    const bot = (await api("/api/bots", withOnly({ name: "Clive" }, "automations"))).bot;
+    const bot = (await api("/api/bots", withOnly({ name: "Clive" }, "automations", "credentials"))).bot;
     const plan = (turns: unknown[]) => {
       writeFileSync(join(server.dataDir, "room-plan.json.evidence.jsonl"), "");
       writeFileSync(server.planPath, JSON.stringify({ [bot.id]: { turns } }));
@@ -58,7 +58,7 @@ it("answers a wait from the responsible's own conversation: a yes only by their 
   const server = await launchRestartableServer({ scripted: true });
   try {
     const api = (path: string, body?: unknown, method?: string): Promise<any> => server.api(method ?? (body === undefined ? "GET" : "POST"), path, body).then((answer: any) => answer.body);
-    const bot = (await api("/api/bots", withOnly({ name: "Clive" }, "automations"))).bot;
+    const bot = (await api("/api/bots", withOnly({ name: "Clive" }, "automations", "credentials"))).bot;
     const plan = (turns: unknown[]) => {
       writeFileSync(join(server.dataDir, "room-plan.json.evidence.jsonl"), "");
       writeFileSync(server.planPath, JSON.stringify({ [bot.id]: { turns } }));
@@ -100,7 +100,7 @@ it("keeps the turn that continues a routine's run the automation's, not a person
   const server = await launchRestartableServer({ scripted: true });
   try {
     const api = (path: string, body?: unknown): Promise<any> => server.api(body === undefined ? "GET" : "POST", path, body).then((answer: any) => answer.body);
-    const bot = (await api("/api/bots", withOnly({ name: "Clive" }, "automations"))).bot;
+    const bot = (await api("/api/bots", withOnly({ name: "Clive" }, "automations", "credentials"))).bot;
     writeFileSync(server.planPath, JSON.stringify({ [bot.id]: { turns: [{ steps: [ASK_KEY] }, { steps: [{ ...note("The queue is empty."), expectError: true }] }] } }));
     const routine = (await api("/api/routines", { name: "Queue", botId: bot.id, prompt: "Summarize the queue.", schedule: { type: "once", at: Date.now() + 86_400_000 }, enabled: true })).routine;
     const run = async () => ((await api("/api/routines")).runs as Array<any>).filter((one) => one.routineId === routine.id).sort((a, b) => b.createdAt - a.createdAt)[0];
