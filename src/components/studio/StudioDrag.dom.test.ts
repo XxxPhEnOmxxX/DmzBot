@@ -23,14 +23,14 @@ const base: StudioView = {
 const PAY = "company/unit:pay", TAX = "company/unit:tax", LAB = "company/unit:lab", A = `${PAY}/bot:a`, B = `${PAY}/bot:b`, T = `${TAX}/bot:t`;
 const PREVIEW = { mark: "m1", confirm: true, lines: ["Puts Ana in Fiscal."], shown: [], gains: [], losses: [], hidden: false, undoable: true };
 
-let open: string[] = [];
+let choice = new Map<string, boolean>();
 let container: HTMLDivElement, root: Root, camera: Camera, chosen: string[], held: number, released: number, calls: { path: string; body: { operations?: unknown[] } }[];
-const happenings = { get: () => NONE, subscribe: () => () => {} }, bots = new Map(), choice = new Map(), hold = () => { held++; return () => { released++; }; };
+const happenings = { get: () => NONE, subscribe: () => () => {} }, bots = new Map(), hold = () => { held++; return () => { released++; }; };
 const elementRect = HTMLElement.prototype.getBoundingClientRect;
 function Page({ plain = false, of: view = base }: { plain?: boolean; of?: StudioView }) {
   const moves = useStudioMoves({ view, hold });
   return createElement("div", null,
-    createElement(StudioTreeView, { view, camera, look: "structure", bots, happenings, choice: new Map(open.map((key) => [key, true])), onChoice() {}, onChoose: ({ key }) => { chosen.push(key); }, onOpen() {}, onRetry() {}, moves: plain ? undefined : moves }), moves.question);
+    createElement(StudioTreeView, { view, camera, look: "structure", bots, happenings, choice, onChoice() {}, onChoose: ({ key }) => { chosen.push(key); }, onOpen() {}, onRetry() {}, moves: plain ? undefined : moves }), moves.question);
 }
 const one = (key: string) => container.querySelector<HTMLElement>(`[data-key="${key}"]`)!;
 /** The middle of a node on the screen. */
@@ -40,7 +40,7 @@ const middle = (key: string, down = 0) => {
 };
 const settle = async () => { for (let turn = 0; turn < 10; turn++) await new Promise((resolve) => setTimeout(resolve, 0)); flushSync(() => {}); };
 const send = (type: string, on: EventTarget, at: { clientX: number; clientY: number }, more: PointerEventInit = {}) => flushSync(() => { on.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", button: 0, buttons: type === "pointerup" ? 0 : 1, ...at, ...more })); });
-const face = (key: string) => one(key).querySelector<HTMLElement>("button") ?? one(key);
+const face = (key: string) => one(key).querySelector<HTMLElement>("button:not([data-studio-more])") ?? one(key);
 function drag(key: string, to: { clientX: number; clientY: number }, more: PointerEventInit = {}) {
   const from = middle(key);
   send("pointerdown", face(key), from, more);
@@ -65,7 +65,7 @@ beforeEach(() => {
   camera = createCamera({ x: 2000, y: 1000, scale: 1 });
   chosen = [];
   held = released = 0;
-  open = [];
+  choice = new Map();
   container = document.body.appendChild(document.createElement("div"));
   root = createRoot(container);
   flushSync(() => root.render(createElement(Page)));
@@ -178,7 +178,7 @@ describe("a unit and a tool", () => {
     expect(await sentBy(() => byMenu(LAB, "Move to…", "Contas a pagar"))).toEqual(asked);
   });
   it("a tool is given to a unit by the drag as by the menu, and no bot takes it", async () => {
-    open = [A, FAMILY];
+    choice = new Map([[A, true], [FAMILY, true]]);
     show();
     const asked = [["/api/studio/preview", [{ op: "release_resource", family: "mcp", name: "notas", node: "unit:tax" }]]], at = middle(TAX);
     expect(await sentBy(() => {
