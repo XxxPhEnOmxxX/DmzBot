@@ -60,7 +60,9 @@ type Bot = { id: string; name: string; threadId: string; defaultBot?: unknown; h
     for (const bot of grouped) await call("PUT", `/api/bots/${bot.id}/unit`, { unitId: unit });
     const lead = grouped.find((bot) => bot.name === "Mail")!;
     await call("PUT", `/api/org/units/${unit}/coordinator`, { botId: lead.id });
-    await expect.poll(pageText, { timeout: 20_000 }).toContain("Calendar");
+    // The map is framed once, at its first reading. One taken while the bots were still being grouped is wider, and at
+    // that zoom no bot is named; so ask for everything again until the one made last is read.
+    await expect.poll(() => evaluate("(() => { document.querySelector('button[aria-label=\"See everything\"]')?.click(); return document.body.innerText; })()"), { timeout: 20_000 }).toContain("Calendar");
     const before = new Map(await Promise.all((await bots()).map(async (bot) => [bot.id, (await linesTo(bot)).length] as const)));
     // The message bar closes once a message is sent.
     const say = async (text: string) => {
