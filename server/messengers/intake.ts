@@ -63,7 +63,7 @@ export interface IntakeDeps {
   blocks: Pick<Blocks, "standing" | "about" | "block" | "unblock" | "seen">;
   service(channel: string): { space: string };
   personOf(channel: string, space: string, ref: string): string | null;
-  attends(conversation: { channel: string; owner: string | null }, person: string | null, text: string): Attend;
+  attends(conversation: { channel: string; owner: string | null; id?: string }, person: string | null, text: string): Attend;
   /** An invitation or a code in the message (invites.ts). */
   brought(channel: string, sender: Sender, message: { text?: string; startToken?: string }): Brought;
   /** Whether this sender opened an invitation that its person has not said yes to. */
@@ -291,7 +291,7 @@ export function createIntake(deps: IntakeDeps) {
       if (again === "asked") notice(conversation, "again");
       return;
     }
-    const attend: Attend = waits ? { refuse: "strangers" } : attends({ channel, owner: place.owner as string | null }, person, left.map(({ text }) => text ?? "").join("\n"));
+    const attend: Attend = waits ? { refuse: "strangers" } : attends({ channel, owner: place.owner as string | null, id: conversation }, person, left.map(({ text }) => text ?? "").join("\n"));
     if ("refuse" in attend) {
       if (left.length) deps.unwanted?.(conversation, left.map(({ first }) => first.ref));
       return forget(rows, () => { if (left.length) refuse(conversation, contact, waits ? "invited" : "refused"); });

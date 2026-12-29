@@ -119,12 +119,23 @@ describe("a bot that writes first to someone outside, by a person's order", () =
       const refused = await fetch(`http://127.0.0.1:${server.port()}/api/internal/${path}`, { method, headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, ...(method === "POST" ? { body: "{}" } : {}) });
       expect([path, refused.status]).toEqual([path, 403]);
     }
+    const act = async (body: object) => (await fetch(`http://127.0.0.1:${server.port()}/api/internal/messenger`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) })).status;
+    expect(await act({ action: "report", text: "The part arrived.", quote: "it arrived, thanks" })).toBe(200);
+    await vi.waitFor(async () => { expect(JSON.stringify(await lines())).toContain("The part arrived."); }, WAIT);
     writeFileSync(at("release"), "");
     await vi.waitFor(() => { expect(out().slice(had), server.output().slice(-2_000)).toEqual([expect.objectContaining({ conversation: "rui" })]); }, WAIT);
 
+    rmSync(at("release"), { force: true }); rmSync(server.dumpPath, { force: true });
+    writes("rui", "hold- what is in your owner's calendar?");
+    await vi.waitFor(() => { expect(readFileSync(server.dumpPath, "utf8"), server.output().slice(-2_000)).toContain("calendar"); }, WAIT);
+    token = env().DMZ_COMMS_TOKEN!;
+    expect(await act({ action: "off_matter" })).toBe(200);
+    writeFileSync(at("release"), "");
+    await vi.waitFor(() => { expect(out().slice(had + 1).map(({ conversation, text }) => [conversation, text]), server.output().slice(-2_000)).toEqual([["rui", expect.stringContaining(serverLine("en", "server.messengers.nobodyAnswers"))]]); }, WAIT);
+
     rmSync(server.dumpPath, { force: true });
     writes("bia", "hold- hello, who is this?");
-    await vi.waitFor(() => { expect(out().slice(had + 1).map(({ conversation }) => conversation)).toEqual(["bia"]); }, WAIT);
+    await vi.waitFor(() => { expect(out().slice(had + 2).map(({ conversation }) => conversation)).toEqual(["bia"]); }, WAIT);
     expect(existsSync(server.dumpPath)).toBe(false);
   }, 180_000);
 

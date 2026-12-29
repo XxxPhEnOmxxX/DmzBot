@@ -12,12 +12,13 @@ export interface Matter { conversation: string; bot: string; person: string; thr
 const IDLE_MS = 7 * 86_400_000;
 
 /** One open matter. `person`, `thread`: who had it done and where they are told. */
-export interface OpenMatter { id: string; title: string; person: string | null; thread: string | null }
+export interface OpenMatter { id: string; title: string; text?: string; person: string | null; thread: string | null }
 
 const plain = (title: string) => title.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 
 export function createMatters({ db, seal, open }: Pick<MessengerDb, "db" | "seal" | "open">) {
-  const titleOf = (id: string, sealed: unknown) => (JSON.parse(open("matter", id, sealed as Uint8Array)?.toString("utf8") ?? "{}") as { title?: string }).title ?? "";
+  const kept = (id: string, sealed: unknown) => JSON.parse(open("matter", id, sealed as Uint8Array)?.toString("utf8") ?? "{}") as { title?: string; text?: string };
+  const titleOf = (id: string, sealed: unknown) => kept(id, sealed).title ?? "";
 
   function close(id: string, why: "done" | "idle"): void { db.prepare("UPDATE matters SET closed_at = ?, why = ? WHERE id = ? AND closed_at IS NULL").run(Date.now(), why, id); }
 
@@ -26,7 +27,7 @@ export function createMatters({ db, seal, open }: Pick<MessengerDb, "db" | "seal
     for (const row of db.prepare("SELECT id FROM matters WHERE conversation = ? AND closed_at IS NULL AND owes = 0 AND spoke_at < ?").all(conversation, Date.now() - IDLE_MS)) close(String(row.id), "idle");
     return db.prepare(`SELECT id, sealed, by, thread FROM matters m WHERE conversation = ? AND bot = ? AND closed_at IS NULL AND EXISTS (SELECT 1 FROM starts s WHERE s.matter = m.id AND s.out IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.id = s.out AND o.state = 'failed')) ORDER BY opened_at DESC`).all(conversation, bot)
-      .map((row) => ({ id: String(row.id), title: titleOf(String(row.id), row.sealed), person: row.by === null ? null : String(row.by), thread: row.thread === null ? null : String(row.thread) }));
+      .map((row) => ({ id: String(row.id), ...kept(String(row.id), row.sealed) as { title: string; text?: string }, person: row.by === null ? null : String(row.by), thread: row.thread === null ? null : String(row.thread) }));
   }
 
   return {
@@ -45,10 +46,17 @@ export function createMatters({ db, seal, open }: Pick<MessengerDb, "db" | "seal
       const rows = db.prepare("SELECT id, sealed FROM matters WHERE conversation = ? AND bot = ? AND way = 'order' AND by = ? AND closed_at IS NULL ORDER BY opened_at DESC").all(conversation, bot, person);
       return (rows.find(({ id, sealed }) => plain(titleOf(String(id), sealed)) === plain(title))?.id as string | undefined) ?? null;
     },
-    open({ conversation, bot, person, thread, title }: Matter): string {
+    open({ conversation, bot, person, thread, title, text }: Matter & { text?: string }): string {
       const id = randomUUID(), now = Date.now();
-      db.prepare("INSERT INTO matters (id, conversation, bot, way, by, thread, sealed, opened_at, spoke_at) VALUES (?, ?, ?, 'order', ?, ?, ?, ?, ?)").run(id, conversation, bot, person, thread, seal("matter", id, JSON.stringify({ title })), now, now);
+      db.prepare("INSERT INTO matters (id, conversation, bot, way, by, thread, sealed, opened_at, spoke_at) VALUES (?, ?, ?, 'order', ?, ?, ?, ?, ?)").run(id, conversation, bot, person, thread, seal("matter", id, JSON.stringify({ title, text })), now, now);
       return id;
+    },
+    /** True at most once a day for each: whether the fixed words are said again. */
+    offOnce(id: string): boolean { return db.prepare("UPDATE matters SET off_told_at = ? WHERE id = ? AND (off_told_at IS NULL OR off_told_at <= ?)").run(Date.now(), id, Date.now() - 86_400_000).changes > 0; },
+    /** What was last written to them about it. */
+    wrote(id: string, text: string): void {
+      const row = db.prepare("SELECT sealed FROM matters WHERE id = ?").get(id);
+      if (row) db.prepare("UPDATE matters SET sealed = ?, spoke_at = ? WHERE id = ?").run(seal("matter", id, JSON.stringify({ title: titleOf(id, row.sealed), text })), Date.now(), id);
     },
     /** Its start did not begin. */
     drop(id: string): void { db.prepare("DELETE FROM matters WHERE id = ?").run(id); },
