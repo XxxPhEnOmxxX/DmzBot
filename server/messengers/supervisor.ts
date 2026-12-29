@@ -28,6 +28,8 @@ export interface SupervisorDeps {
   receive(channel: string, message: Incoming, how: { missed: boolean }): Promise<void>;
   /** Whether what was sent by that id may be given again (gate.ts). */
   mayResend(channel: string, id: string): boolean;
+  /** Whether what is written in that group may be kept before it is received (intake.ts). */
+  keeps?(channel: string, conversation: string): boolean;
   /** Where the service calls the channel; null while there is nowhere it could (calls.ts). */
   callAt(channel: string): DriverContext["call"] | null;
   /** The service took what was sent by that id, and says now that it did not get there. */
@@ -264,6 +266,10 @@ export function createSupervisor(deps: SupervisorDeps) {
         try { return !attempt.closed && deps.mayResend(line.id, id); }
         catch (error) { warn("whether a message may go again could not be told", line.id, error); return false; }
       },
+      keeps(id) {
+        try { return !attempt.closed && (deps.keeps?.(line.id, id) ?? false); }
+        catch (error) { warn("whether a group may be kept could not be told", line.id, error); return false; }
+      },
       notDelivered(id, why) { if (!attempt.closed) tell(line.id, () => deps.notDelivered(line.id, id, why)); },
       pairing(step) { if (!attempt.over) pairing.give(line.id, step); },
       signal: attempt.stop.signal,
@@ -364,6 +370,12 @@ export function createSupervisor(deps: SupervisorDeps) {
     stateOf: (id: string): ConnectionState => lines.get(id)?.state ?? { is: "off" },
     pairingOf: (id: string, person: string): PairingStep => pairing.read(id, person),
     connectionOf,
+    /** What may be kept of the groups may have changed (`keeps`). */
+    regroup(): void {
+      for (const id of lines.keys()) {
+        try { connectionOf(id)?.regroup?.(); } catch (error) { warn("what is kept of its groups could not be settled", id, error); }
+      }
+    },
     /** Takes the bot out of a group of the channel. False when it may still be there. */
     leave: async (id: string, group: string): Promise<boolean> => await connectionOf(id)?.leave?.(group) ?? false,
   };

@@ -27,10 +27,12 @@ export async function fixture({ refs, qrMs, wrong, unopenedMs, ackMs, fileMs, li
   const driver = createWhatsAppQr({ speed: 100, ...(unopenedMs === undefined ? {} : { unopenedMs }), thread: { file: line ?? new URL("../testing/whatsapp-qr-test.worker.ts", import.meta.url), data: { url: fake.url, root: fake.root, files: fake.files.port, ...(fileMs ? { fileMs } : {}), ...(qrMs ? { qrMs } : {}), ...(ackMs ? { ackMs } : {}), ...(wrong ? { wrong } : {}) } satisfies TestThread } });
   const states: Record<string, ConnectionState[]> = {}, resends: string[] = [], received: { channel: string; message: Incoming }[] = [], changed = vi.fn(), wiped = vi.fn(), channels = new Map<string, MessengerRef & { on: boolean }>();
   for (const id of ["one", "two"]) channels.set(id, { id, kind: "whatsapp-qr", settings: {}, on: true });
+  /** The groups the core lets in. */
+  const allowed = new Set<string>();
   let delay = 0, broken: ((message: Incoming) => boolean) | null = null;
   const supervisor = createSupervisor({
     store, channels: { channel: (id) => channels.get(id) ?? null, channels: () => [...channels.values()], mayManage: () => true }, driverOf: () => driver,
-    receive: async (channel, message) => { if (delay) await new Promise((done) => { setTimeout(done, delay); }); if (broken?.(message)) throw new Error("disk full"); received.push({ channel, message }); }, callAt: () => null, notDelivered: () => {}, mayResend: (_channel, id) => { resends.push(id); return true; },
+    receive: async (channel, message) => { if (delay) await new Promise((done) => { setTimeout(done, delay); }); if (broken?.(message)) throw new Error("disk full"); received.push({ channel, message }); }, callAt: () => null, notDelivered: () => {}, mayResend: (_channel, id) => { resends.push(id); return true; }, keeps: (_channel, conversation) => allowed.has(conversation),
     changed: (id, state) => { (states[id] ??= []).push(state); }, out: () => {}, over: () => {}, accountChanged: changed, bannedSessionEnded: wiped,
   });
   clean.push(() => supervisor.stop());
@@ -49,5 +51,5 @@ export async function fixture({ refs, qrMs, wrong, unopenedMs, ackMs, fileMs, li
     await vi.waitFor(() => { expect(fake.connected()).toBe(true); }, WAIT);
   }
   const vault = createVault(store), rows = (id = "one") => (store.db.prepare("SELECT count(*) AS n FROM sessions WHERE channel = ?").get(id) as { n: number }).n;
-  return { ends: (undo: () => Promise<unknown> | void) => { clean.push(undo); }, /** The core fails to keep what `which` picks; null, it is well again. */ breaks: (which: typeof broken) => { broken = which; }, slow: (ms: number) => { delay = ms; }, bytes: () => readdirSync(dir).filter((name) => name.startsWith("messengers.db")).map((name) => readFileSync(join(dir, name)).toString("latin1")).join(), dir, store, fake, driver, supervisor, states, received, resends, changed, wiped, channels, step, state, shown, is, connect, pair, ready, vault, rows };
+  return { lets: (conversation: string) => { allowed.add(conversation); }, shuts: (conversation: string) => { allowed.delete(conversation); }, ends: (undo: () => Promise<unknown> | void) => { clean.push(undo); }, /** The core fails to keep what `which` picks; null, it is well again. */ breaks: (which: typeof broken) => { broken = which; }, slow: (ms: number) => { delay = ms; }, bytes: () => readdirSync(dir).filter((name) => name.startsWith("messengers.db")).map((name) => readFileSync(join(dir, name)).toString("latin1")).join(), dir, store, fake, driver, supervisor, states, received, resends, changed, wiped, channels, step, state, shown, is, connect, pair, ready, vault, rows };
 }
