@@ -91,3 +91,19 @@ describe("options that named a department", () => {
     expect(callTool).not.toHaveBeenCalled();
   });
 });
+
+describe("bots get", () => {
+  it.each([
+    ["none kept", {}, "full"],
+    ["none kept, and the old switch off", { autoApprove: false }, "full"],
+    ["only the old switch", { autoApprove: true }, "auto"],
+    ["one kept", { approvalMode: "edits" }, "edits"],
+    ["one this build does not know", { approvalMode: "someday" }, "ask"],
+  ])("says the approval level the bot runs at: %s", async (_name, kept, level) => {
+    const out: string[] = [], bots = [{ id: "a", name: "Ada", ...kept }];
+    const io: HeadlessIo = { out: (text) => out.push(text), err: () => {}, readStdin: async () => "" };
+    const request = vi.fn(async (path: string) => (path === "/api/org" ? { units: [] } : { bots }));
+    expect(await runHeadless(["bots", "get", "Ada"], { env: { DMZBOT_URL: "http://127.0.0.1:19999", DMZBOT_TOKEN: "t" }, io, callTool: vi.fn() as any, request: request as any })).toBe(0);
+    expect(out.join("\n")).toMatch(new RegExp(`approvals +${level}$`, "mu"));
+  });
+});
