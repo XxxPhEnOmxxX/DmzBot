@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import type { MessengerDb } from "./db.ts";
 import type { Incoming, Sender } from "./driver.ts";
+import { groupBy } from "./group-moves.ts";
 import { openSender, sealSender, shownName } from "./sender.ts";
 
 export interface WhoDeps {
@@ -19,7 +20,7 @@ export type GroupReads = Pick<Extract<Incoming, { is: "group" }>, "reads" | "wri
 export type Who = { person: string } | { contact: string };
 
 export function createWho({ store, spaceOf, personOf }: WhoDeps) {
-  const { db, seal, refOf } = store;
+  const { db, seal, open, refOf } = store;
 
   /** The contact's row, written over with what the service says of them now. */
   function contactOf(channel: string, sender: Sender, at: number): string {
@@ -53,22 +54,22 @@ export function createWho({ store, spaceOf, personOf }: WhoDeps) {
     db.prepare("DELETE FROM contacts WHERE id = ?").run(was);
   }
 
-  /** A group, by any id that ever pointed to it. */
-  function groupBy(channel: string, ref: string): { id: string; by: string } | null {
-    const row = db.prepare("SELECT c.id, c.ref FROM group_ids g JOIN conversations c ON c.id = g.conversation WHERE g.channel = ? AND g.ref = ?").get(channel, ref);
-    return row ? { id: String(row.id), by: String(row.ref) } : null;
+  function titleOf(group: string): string | undefined {
+    const row = db.prepare("SELECT sealed FROM conversations WHERE id = ?").get(group), opened = row && open("conversation", group, row.sealed as Uint8Array);
+    return opened ? (JSON.parse(opened.toString("utf8")) as { name?: string }).name : undefined;
   }
 
   /** The conversation's row. A group nobody decided on yet is born pending. */
   function conversationOf(channel: string, { conversation, from, at }: Incoming): string {
-    const { kind, name } = conversation, ref = refOf(`conversation/${channel}`, conversation.id), group = kind === "group" ? groupBy(channel, ref) : null;
+    const { kind, name } = conversation, ref = refOf(`conversation/${channel}`, conversation.id), group = kind === "group" ? groupBy(store, channel, ref) : null;
     if (group && group.by !== ref) {
       // What comes late by an id it had says nothing of the one it has.
       db.prepare("UPDATE conversations SET last_at = max(ifnull(last_at, 0), ?) WHERE id = ?").run(at, group.id);
       return group.id;
     }
     const had = group?.id ?? db.prepare("SELECT id FROM conversations WHERE channel = ? AND ref = ?").get(channel, ref)?.id as string | undefined, id = had ?? randomUUID();
-    const sealed = seal("conversation", id, JSON.stringify({ id: conversation.id, ...(kind === "group" && name ? { name } : {}) }));
+    // Not everything the service tells of a group says what it is called.
+    const title = kind === "group" ? name || (had && titleOf(had)) : undefined, sealed = seal("conversation", id, JSON.stringify({ id: conversation.id, ...(title ? { name: title } : {}) }));
     const contact = kind === "direct" ? contactOf(channel, from, at) : null;
     if (had) db.prepare("UPDATE conversations SET sealed = ?, contact = ?, last_at = max(ifnull(last_at, 0), ?) WHERE id = ?").run(sealed, contact, at, id);
     else db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed, pending, last_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(id, channel, ref, kind, contact, sealed, kind === "group" ? 1 : 0, at);
