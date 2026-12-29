@@ -41,7 +41,7 @@ function fixture({ proven = true } = {}) {
   const space = (channel: MessengerRef) => channel.settings.space ?? "one";
   let address: string | null = "https://chat.test/";
   /** When each channel changed of account, and who said they are still they. */
-  const moved = new Map<string, number>(), confirmed = new Set<string>();
+  const moved = new Map<string, number>(), confirmed = new Set<string>(), wrote = new Set<string>(), wished = new Map<string, string[]>();
   const people = createMessengerPeople(identityContext(db, mail, clock.now), {
     messengers, ...seal,
     service: (channel) => ({ space: space(channel), link: (code) => address && `${address}${channel.id}?start=${code}` }),
@@ -49,7 +49,8 @@ function fixture({ proven = true } = {}) {
     tell: (person, news) => { told.push([person, news]); }, ask: (person, news) => { told.push(["asked", person, news]); },
     give: (channel, ref, bot) => { gave.push([channel, ref, bot]); },
     accounts: { waits: (channel, ref, since) => since <= (moved.get(channel) ?? 0) && !confirmed.has(`${channel} ${ref}`), confirm: (channel, ref) => { confirmed.add(`${channel} ${ref}`); } },
-  });
+    contactsAmong: (channel, refs) => new Set(refs.filter((ref) => wrote.has(`${channel} ${ref}`))),
+  }, (person) => wished.get(person) ?? []);
   const channel = (name = "Sales", settings: Record<string, string> = {}) => {
     const made = messengers.add(admin, { kind: "simulated", name, place: { at: "company" }, settings, default: { bot: "orders" } });
     return messengers.change(admin, made.id, 1, { on: true });
@@ -62,7 +63,7 @@ function fixture({ proven = true } = {}) {
     people.offerCode(at, sender, code);
     return people.confirmCode(who, id);
   };
-  return { db, clock, mail, seal, owner, admin, lia, bo, bots, messengers, people, channel, refOf, audited, linked, reach, told, gave, moves: (id: string) => { clock.advance(1); moved.set(id, clock.now()); confirmed.clear(); clock.advance(1); }, noAddress: () => { address = null; } };
+  return { wrote, wished, db, clock, mail, seal, owner, admin, lia, bo, bots, messengers, people, channel, refOf, audited, linked, reach, told, gave, moves: (id: string) => { clock.advance(1); moved.set(id, clock.now()); confirmed.clear(); clock.advance(1); }, noAddress: () => { address = null; } };
 }
 const refusal = async (work: () => unknown): Promise<string> => {
   try { await work(); } catch (error) { if (error instanceof MessengerError) return error.code; throw error; }
@@ -519,6 +520,49 @@ describe("an account of the person's", () => {
     expect([people.accountOf(bo, id), people.accountOf(lia, "gone")]).toEqual([null, null]);
     db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(lia);
     expect(people.accountOf(lia, id)).toBeNull();
+  });
+});
+
+describe("who is linked on a channel", () => {
+  it("is who has an account that wrote there, as its contacts say, and nobody only because the space is the same", async () => {
+    const { people, channel, linked, wrote, refOf, lia, bo, db } = fixture(), [one, two] = [channel("One").id, channel("Two").id];
+    await linked(one); await linked(one, bo, EVE);
+    expect(people.linkedOn(one)).toEqual([]);
+    for (const sender of [LIA, EVE]) wrote.add(`${one} ${refOf(sender)}`);
+    expect([people.linkedOn(one).sort(), people.linkedOn(two), people.linkedOn("none")]).toEqual([[lia, bo].sort(), [], []]);
+    changePerson(db, "cli", bo, { state: "disabled" });
+    expect(people.linkedOn(one)).toEqual([lia]);
+  });
+
+  it("is each person once, and still them while they are to confirm it again", async () => {
+    const { people, channel, linked, wrote, refOf, lia, moves } = fixture(), at = channel().id;
+    await linked(at); await linked(at, lia, EVE);
+    for (const sender of [LIA, EVE]) wrote.add(`${at} ${refOf(sender)}`);
+    moves(at);
+    expect(people.linkedOn(at)).toEqual([lia]);
+  });
+});
+
+describe("the channels of the person's own", () => {
+  it("say which was asked for them, only while it serves them and is not linked", async () => {
+    const { people, channel, linked, wished, lia, bo, reach } = fixture(), at = channel().id;
+    wished.set(bo, [at, "gone"]); wished.set(lia, [at]);
+    expect(people.of(bo).channels).toEqual([{ id: at, name: "Sales", kind: "simulated", linked: false, asked: true }]);
+    reach.delete(bo);
+    expect(people.of(bo).channels).toEqual([]);
+    reach.add(bo);
+    expect(people.of(bo).channels).toMatchObject([{ asked: true }]);
+    await linked(at);
+    expect(people.of(lia).channels).toEqual([{ id: at, name: "Sales", kind: "simulated", linked: true }]);
+  });
+
+  it("say which is to be confirmed again, when no account of theirs there still stands", async () => {
+    const { people, channel, linked, lia, moves } = fixture(), at = channel().id;
+    await linked(at);
+    moves(at);
+    expect(people.of(lia).channels).toEqual([{ id: at, name: "Sales", kind: "simulated", linked: true, again: true }]);
+    await linked(at, lia, EVE);
+    expect(people.of(lia).channels).toEqual([{ id: at, name: "Sales", kind: "simulated", linked: true }]);
   });
 });
 

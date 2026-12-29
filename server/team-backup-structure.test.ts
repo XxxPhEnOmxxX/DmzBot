@@ -16,6 +16,8 @@ import { activePerson, temporaryIdentity } from "./identity/test-fixtures.ts";
 import { personKeyOf } from "./person-key.ts";
 import { RoutineManager } from "./routines.ts";
 import { Store } from "./store.ts";
+import { createChanges } from "./studio/changes.ts";
+import { createStructureWrites } from "./studio/structure-writes.ts";
 import { teamBackupStructure, type BackupStructure } from "./team-backup-structure.ts";
 import { createTeamBackup, importTeamBackup } from "./team-backup.ts";
 import { createUnitContexts } from "./unit-context.ts";
@@ -34,12 +36,12 @@ beforeEach(() => {
   routines = new RoutineManager({ botState: (id) => (store.bot(id) ? "ready" : "missing"), goalState: () => "missing", createTask: (id, title) => store.createTask(id, title), startTurn: async () => { throw new Error("never"); } });
   const org = createOrg(identity.db);
   work = createUnitWork(identity.db, org);
-  work.readBotsWith((id) => { const one = store.bot(id); return one ? { name: one.name, unitId: one.unitId, personal: Boolean(one.defaultBot) } : undefined; });
+  work.readBotsWith((id) => { const one = store.bot(id); return one ? { name: one.name, unitId: unitOf(id), personal: Boolean(one.defaultBot) } : undefined; });
   hosted = (single = true) => createOrgHost({
     ...(single ? { work } : {}),
     contexts: createUnitContexts(join(dir, "unit-contexts.json")), defaults: createUnitDefaults(join(dir, "unit-defaults.json")), org,
     manages: createManages(identity.db, org.read), people: createPeopleDirectory(identity.db), reach: createUnitReach(join(dir, "unit-reach.json")),
-    botUnit: (id) => store.bot(id)?.unitId, botsIn: (unit) => store.bots.filter((bot) => bot.unitId === unit).length,
+    botUnit: unitOf, botsIn: (unit) => store.bots.filter((bot) => unitOf(bot.id) === unit).length,
     log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {},
   });
   host = hosted();
@@ -50,8 +52,18 @@ const person = (email: string, profile = "admin") => { const id = activePerson(i
 const structureOf = (who: { id: string; key: string }): BackupStructure => teamBackupStructure({
   host, person: who.key, personId: who.id,
   bot: (id) => store.bot(id),
-  place: (botId, unitId, subgroups) => void store.patchBot(botId, { unitId, unitSubgroups: subgroups || undefined }),
+  write: createStructureWrites({
+    org: host, changes: createChanges(identity.db), personId: () => who.id,
+    bots: {
+      all: () => store.bots, may: () => false, stage: (id, unitId) => void staged.set(id, unitId), unstage: () => staged.clear(),
+      place: (_person, id, { unitId, subgroups }) => { placing(id); store.patchBot(id, { unitId: unitId ?? undefined, unitSubgroups: subgroups || undefined }); },
+    },
+  }),
 });
+const staged = new Map<string, string | null>(), unitOf = (id: string) => (staged.has(id) ? staged.get(id) ?? undefined : store.bot(id)?.unitId);
+/** Stands for the disk: throws while a bot is put in its group. */
+let placing: (botId: string) => void = () => {};
+const rows = () => identity.db.prepare("SELECT * FROM org_changes").all();
 const bot = (name: string, unitId?: string) => {
   const made = store.createBot({ name }, { seedMessages: false });
   if (unitId) store.patchBot(made.id, { unitId });
@@ -187,6 +199,23 @@ describe("groups in a team backup", () => {
     expect(() => imported(file, structureOf(boss))).toThrow("Invalid backup");
     expect(() => parseTeamBackup(file)).toThrow("Invalid backup");
     expect(counts()).toEqual(before);
+  });
+
+  it("leaves one line, that nothing undoes, and no text in it", () => {
+    const { boss } = company();
+    imported(exported(structureOf(boss)), structureOf(boss));
+    expect(rows()).toMatchObject([{ by: boss.id, via: "screen", undo: null }]);
+    const kept = JSON.parse(String(rows()[0]!.operations)) as { op: string }[];
+    expect(kept.map((one) => one.op).sort()).toEqual(["add_person", "add_person", "create_group", "create_group", "move_bot", "move_bot", "set_coordinator", "set_group_context", "set_group_defaults"]);
+    for (const text of ["Sundays", "briefly"]) expect(JSON.stringify(rows())).not.toContain(text);
+  });
+
+  it("leaves no group, bot nor line when a bot cannot be put in its group", () => {
+    const { boss } = company(), file = exported(structureOf(boss)), before = [store.bots.length, host.units().length, rows().length];
+    let left = 1;
+    placing = () => { if (left-- === 0) throw new Error("disk full"); };
+    try { expect(() => imported(file, structureOf(boss))).toThrow("disk full"); } finally { placing = () => {}; }
+    expect([store.bots.length, host.units().length, rows().length]).toEqual(before);
   });
 
   it("undoes the bots when the groups cannot be made", () => {

@@ -44,7 +44,7 @@ export interface Sending extends Pick<MessengerConnection, "send" | "show" | "me
  * `moved`: a group written to goes on under another id. */
 export function createSending({ api, sends = api, bot, stop, times, ...deps }: { api: TelegramApi; sends?: Pick<TelegramApi, "call">; bot: Bot; stop: AbortSignal; times: SendTimes; unknownToken(): void; moved(chat: number, to: number): Promise<void> }): Sending {
   const under = new Set<Promise<unknown>>(), turns = new Map<string, number>(), minutes = new Map<number, number[]>(), groupMs = times.groupMs ?? GROUP_MS;
-  let nextOfAll = 0;
+  let nextOfAll = 0, hushed = 0;
 
   /** Waits for the conversation's turn, and only then for the channel's: who waits long holds up nobody else. */
   async function turn(conversation: string): Promise<void> {
@@ -57,10 +57,11 @@ export function createSending({ api, sends = api, bot, stop, times, ...deps }: {
     await pause(all - performance.now(), stop);
   }
 
+  const recently = (chat: number): number[] => (minutes.get(chat) ?? []).filter((at) => at > performance.now() - groupMs);
   /** Zero, and the place is taken; or how long until the group takes one more. Past its limit Telegram refuses for a while,
    * and an answer to someone would wait for that. */
   function groupFull(chat: number): number {
-    const now = performance.now(), recent = (minutes.get(chat) ?? []).filter((at) => at > now - groupMs);
+    const now = performance.now(), recent = recently(chat);
     if (recent.length >= GROUP_MOST) return Math.max(1, Math.ceil(recent[0]! + groupMs - now));
     for (const [one, times] of minutes) if (times.at(-1)! <= now - groupMs) minutes.delete(one);
     minutes.set(chat, [...recent, now]);
@@ -151,7 +152,11 @@ export function createSending({ api, sends = api, bot, stop, times, ...deps }: {
     leave: (conversation) => tracked(leave(conversation)),
     async show(conversation, what) {
       const chat = chatOf(conversation);
-      if (what === "typing" && chat !== null && !stop.aborted) await api.call("sendChatAction", { chat_id: chat, action: "typing" });
+      if (what !== "typing" || chat === null || stop.aborted || performance.now() < hushed) return;
+      // Telegram does not say whether a signal counts among what a group takes in a minute.
+      if (chat < 0 && recently(chat).length >= GROUP_MOST) return;
+      const answer = await api.call("sendChatAction", { chat_id: chat, action: "typing" });
+      if (!answer.ok && answer.code === 429) hushed = performance.now() + ("retryAfterMs" in answer && answer.retryAfterMs ? answer.retryAfterMs : times.laterMs);
     },
     answer({ query, language, chosen }) {
       const said = chosen ? { text: chosen.text.slice(0, TAP_MAX) } : { text: serverLine(language, "server.messengers.buttonGone"), show_alert: true };

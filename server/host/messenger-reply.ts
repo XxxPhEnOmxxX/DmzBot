@@ -122,6 +122,11 @@ export function createMessengerReply(deps: MessengerReplyDeps) {
   };
   return {
     ...hand,
+    /** Who waits for the turn that runs there, and by which message; null when it answers nobody in a messenger. */
+    answered(threadId: string): { conversation: string; person?: string; answering: string } | null {
+      const { key: _key, answering = null, ...where } = asked(threadId, deps.store.activePath(threadId)) ?? { key: "", conversation: "" };
+      return answering === null ? null : { ...where, answering };
+    },
     /** Work this conversation had handed on is over, with no turn there to read what came of it. */
     workLost(bot: { id: string }, threadId: string): void {
       const from = asked(threadId, deps.store.activePath(threadId));

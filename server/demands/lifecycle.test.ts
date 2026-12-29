@@ -1,18 +1,24 @@
 // A demand opens and closes with its execution (2026-12-27-81, P3): through the real coordinator, whatever ends the turn.
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { CoordinatorHost, HostTurnResult } from "../coordinator.ts";
 import { RuntimeCoordinator } from "../runtime-coordinator.ts";
 import { isQuiet } from "./rules.ts";
-import type { RootLine } from "../../shared/demands.ts";
+import type { Demand, DemandPatch, RootLine } from "../../shared/demands.ts";
 import { checkDemands } from "./invariants.ts";
 import { type DemandLifecycle, type DemandLifecycleDeps, openDemandLifecycle } from "./lifecycle.ts";
 
 const HOUR = 60 * 60_000, DAY = 24 * HOUR;
+const dirs: string[] = [];
+afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-function fixture(more: Partial<DemandLifecycleDeps> & { off?: boolean; level?: "ask" | "full" } = {}) {
-  let now = 1_800_000_000_000, turns = 0;
+function fixture(more: Partial<DemandLifecycleDeps> & { off?: boolean; level?: "ask" | "full"; dataDir?: string; before?: number } = {}) {
+  const { off, level = "full", dataDir = ":memory:", before = 0, ...deps } = more;
+  let now = 1_800_000_000_000, turns = before;
   const held = new Map<string, (result: HostTurnResult) => void>(), logged: string[] = [], ended: string[] = [], reminded: string[] = [];
   const sessions = new Set<string>(), pending = new Set<string>(), writing = new Set<string>();
   const host: CoordinatorHost = {
@@ -25,9 +31,8 @@ function fixture(more: Partial<DemandLifecycleDeps> & { off?: boolean; level?: "
     }),
   } as CoordinatorHost;
   let life!: DemandLifecycle;
-  const { off, level = "full", ...deps } = more;
   const coordinator = new RuntimeCoordinator({
-    dataDir: ":memory:", host, now: () => now, log: () => {},
+    dataDir, host, now: () => now, log: () => {},
     ...(off ? {} : { demands: (runtime) => (life = openDemandLifecycle(runtime, {
       now: () => now, who: ({ origin }) => ({ person: origin.kind === "person" ? "p_ana" : null }),
       lineOf: ({ bot, thread, person }) => ({ id: sessions.has(thread) ? `line-${thread}` : `line-${bot}-${person ?? thread}`, label: sessions.has(thread) ? "Order" : "", session: sessions.has(thread) }),
@@ -525,5 +530,63 @@ describe("work handed on that waits for the person (P14)", () => {
     expect(fx.reminded).toEqual([part]);
     await fx.tick(2 * DAY + 1);
     expect(fx.coordinator.node(part)).toMatchObject({ status: "failed", outcome: "expired" });
+  });
+});
+
+describe("a turn that a restart cut and that runs again", () => {
+  /** What `left` wrote as the bot in the turn that was cut, and the turn that runs again, still to end. */
+  const rerun = async (left: (fx: ReturnType<typeof fixture>, demand: Demand) => void) => {
+    const dataDir = mkdtempSync(join(tmpdir(), "dmz-demand-rerun-"));
+    dirs.push(dataDir);
+    const one = fixture({ dataDir }), run = one.begin("Order shirts");
+    await one.tick(1_000);
+    left(one, one.only());
+    one.coordinator.close();
+    const two = fixture({ dataDir, before: 1 });
+    await two.tick(HOUR);
+    expect(two.coordinator.node(run)).toMatchObject({ status: "running", restarts: 1 });
+    return { ...two, run };
+  };
+  const says = (patch: DemandPatch) => (fx: ReturnType<typeof fixture>, demand: Demand) => {
+    const { write } = fx.life();
+    write.declare(write.change(demand, patch, "updated", { kind: "bot", ref: "kiwi" }), patch.asked === 1 || undefined);
+  };
+  const question = (fx: { now(): number }): DemandPatch => ({ status: "waiting", owes: "person", asked: 1, askedAt: fx.now(), need: "the size", nextCheckAt: fx.now() + 2 * DAY });
+
+  it("keeps the question, asked once and with its date", async () => {
+    let asked: DemandPatch = {};
+    const fx = await rerun((one, demand) => { asked = question(one); says(asked)(one, demand); });
+    expect(fx.only()).toMatchObject(asked);
+    await fx.end(fx.run);
+    expect(fx.only()).toMatchObject(asked);
+    fx.sound();
+  });
+
+  it("keeps the wait for someone outside, and what the bot still owes on a date", async () => {
+    for (const patch of [{ status: "waiting", owes: "outside", need: "the parcel" }, { need: "look at the price" }] satisfies DemandPatch[]) {
+      const at = fixture().now() + 3 * DAY, fx = await rerun(says({ ...patch, nextCheckAt: at }));
+      await fx.end(fx.run);
+      expect(fx.only()).toMatchObject({ status: "active", owes: "bot", ...patch, nextCheckAt: at });
+      fx.sound();
+    }
+  });
+
+  it("goes by what it says itself, by the answer that came before the restart, and closes what nothing was left for", async () => {
+    const said = await rerun((one, demand) => { says(question(one))(one, demand); });
+    says({ status: "active", owes: "bot", asked: 0, askedAt: null, nextCheckAt: said.now() + DAY })(said, said.only());
+    await said.end(said.run);
+    expect(said.only()).toMatchObject({ status: "active", owes: "bot", nextCheckAt: said.now() + DAY });
+
+    const answered = await rerun((one, demand) => { one.life().needsPerson([demand.id]); one.life().personWrote("t-kiwi", "p_ana"); });
+    await answered.end(answered.run);
+    expect(answered.only()).toMatchObject({ status: "done" });
+
+    const left = await rerun((one, demand) => { one.life().needsPerson([demand.id]); });
+    await left.end(left.run);
+    expect(left.only()).toMatchObject({ status: "waiting", owes: "person", reason: "question", asked: 1 });
+
+    const nothing = await rerun(() => {});
+    await nothing.end(nothing.run);
+    expect(nothing.only()).toMatchObject({ status: "done" });
   });
 });

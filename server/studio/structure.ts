@@ -46,7 +46,7 @@ export function readStructure(viewer: StudioViewer, deps: StructureDeps): Pick<S
   const needs = (permission: Permission, ops: readonly string[]) => ops.map((op) => action(op, holds(permission), permission));
 
   const nodes: StudioNode[] = [{ id: STUDIO_ROOT, kind: "company", name: deps.company(), can: [
-    ...needs("org.manage", ["create_group", "arrange"]), action("release_resource", releases, "connectors.manage"), action("receive_bot", everyBot, "bots.manage"),
+    ...needs("org.manage", ["create_group", "arrange"]), ...needs("people.manage", ["new_person"]), action("release_resource", releases, "connectors.manage"), action("receive_bot", everyBot, "bots.manage"),
   ] }];
   const places: StudioPlace[] = [];
   const people = new Map<string, StudioNode>();
@@ -64,6 +64,8 @@ export function readStructure(viewer: StudioViewer, deps: StructureDeps): Pick<S
       can: [
         ...needs("org.manage", ["create_group", "change_group", "archive_group"]),
         ...["add_person", "remove_person", "set_coordinator", "set_group_context", "set_group_defaults", ...(unit.work ? ["set_group_work"] : []), "pause"].map((op) => action(op, unit.manages, "manages-group")),
+        // For the screen to open the form of a new person: no operation has this name.
+        ...needs("people.manage", ["new_person"]),
         action("release_resource", releases, "connectors.manage"),
         // The other end of `move_bot`, for the screen to light where a bot may go: no operation has this name.
         action("receive_bot", everyBot || unit.manages, "manages-group"),
@@ -100,6 +102,16 @@ export function readStructure(viewer: StudioViewer, deps: StructureDeps): Pick<S
     });
     const role = unitId !== undefined && visible.leadsOf(unitId).includes(bot.id) ? { role: "coordinator" } : {};
     places.push({ node: id, parent: personal ? (people.has(owner) ? owner : STUDIO_ROOT) : unitId === undefined ? STUDIO_ROOT : nodeId("unit", unitId), ...role });
+  }
+  // Whom each resource bot turns to: a place, not a line, since it gives no permission. It comes last because nothing hangs
+  // from it: the reader keeps the place their own bot is under.
+  const drawn = new Set(nodes.map((node) => node.id)), turned = new Set<string>();
+  for (const { work } of units) {
+    if (!work?.turnsTo || work.bot === null) continue;
+    const parent = nodeId("bot", work.bot), node = nodeId("person", personKeyOf(work.turnsTo.id));
+    if (!drawn.has(parent) || turned.has(`${parent} ${node}`)) continue;
+    turned.add(`${parent} ${node}`);
+    places.push({ node: addPerson(work.turnsTo.id, work.turnsTo.name, true), parent, role: "resource" });
   }
   return { root: STUDIO_ROOT, nodes: [...nodes, ...people.values()], places };
 }

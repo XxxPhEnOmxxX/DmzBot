@@ -46,6 +46,8 @@ export interface MessengerPeopleDeps extends Seal {
   /** Who has to say again that an identity is theirs, since the channel became of another account (messengers/accounts.ts).
    * `since`: when it was linked. */
   accounts: { waits(channelId: string, ref: string, since: number): boolean; confirm(channelId: string, ref: string): void };
+  /** Which of these are of someone who is a contact of the channel. */
+  contactsAmong(channelId: string, refs: readonly string[]): ReadonlySet<string>;
 }
 
 export type LinkedHow = "code" | "invite" | "hand";
@@ -61,7 +63,9 @@ export interface MyMessengers {
   /** The codes still open, the invitations someone opened, and the accounts to confirm again. `from` is who sent it, for the person to say whether it
    * was them; `by` who invited them; `at` when it was asked for or opened; `kind` and `name` of the channel. */
   codes: { id: string; channel: string; kind: string | null; name: string | null; at: number; until: number; how: "code" | "invite" | "again"; by?: string; from: { name: string | null; phoneEnd: string | null } | null }[];
-  channels: { id: string; name: string; kind: string; linked: boolean }[];
+  /** `again`: linked, and to be confirmed again by every account of theirs there. `asked`: whoever invited them to the
+   * server asked for it, and it is not linked. */
+  channels: { id: string; name: string; kind: string; linked: boolean; again?: true; asked?: true }[];
 }
 
 const refuse = (code: MessengerRefusal): never => { throw new MessengerError(code); };
@@ -74,7 +78,8 @@ const codeIn = (text: string): string | null => {
 
 type Row = Record<string, unknown>;
 
-export function createMessengerPeople(context: IdentityContext, deps: MessengerPeopleDeps) {
+/** `askedFor`: the channels the person's invitation to the server asked for (arrivals.ts). */
+export function createMessengerPeople(context: IdentityContext, deps: MessengerPeopleDeps, askedFor: (personId: string) => readonly string[]) {
   const { db, now, send, sendWaited } = createAttempts(context);
   const { messengers, service, uses, refOf } = deps;
 
@@ -387,11 +392,22 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
       return { ref: String(row.ref), ...(phone ? { phone } : {}), channels: messengers.channels().filter((channel) => channel.on && serves(channel, personId) && service(channel).space === row.space).map((channel) => channel.id) };
     },
 
+    /** The people whose link is with a contact of the channel, once each: whom its list of contacts names (`personOf`), so
+     * one to be confirmed again is still there. */
+    linkedOn(channelId: string): string[] {
+      const channel = messengers.channel(channelId);
+      if (!channel) return [];
+      const rows = db.prepare("SELECT m.person_id AS person, m.ref FROM messenger_people m JOIN people p ON p.id = m.person_id WHERE m.space = ? AND p.state = 'active' ORDER BY m.created_at, m.rowid").all(service(channel).space);
+      const known = deps.contactsAmong(channelId, rows.map((row) => String(row.ref)));
+      return [...new Set(rows.filter((row) => known.has(String(row.ref))).map((row) => String(row.person)))];
+    },
+
     /** What the person sees of their own. */
     of(personId: string): MyMessengers {
       const mine = messengers.channels().filter((channel) => channel.on && serves(channel, personId)).map((channel) => ({ channel, space: service(channel).space }));
-      const rows = db.prepare("SELECT id, space, sealed, how, created_at FROM messenger_people WHERE person_id = ? ORDER BY created_at, rowid").all(personId);
+      const rows = db.prepare("SELECT id, space, ref, sealed, how, created_at FROM messenger_people WHERE person_id = ? ORDER BY created_at, rowid").all(personId);
       const codes = db.prepare("SELECT id, kind, channel, created_by, created_at, offered_at, expires_at, sender_sealed, sender_space, sender_ref FROM messenger_codes WHERE person_id = ? AND (kind = 'link' OR (kind = 'invite' AND offered_at IS NOT NULL)) AND used_at IS NULL AND expires_at > ? ORDER BY created_at, rowid").all(personId, now());
+      const asked = new Set(askedFor(personId));
       const who = (id: unknown, sealed: unknown) => sealed === null ? null : openSender(deps, "person", String(id), sealed as Uint8Array);
       return {
         linked: rows.map((row) => ({
@@ -402,7 +418,11 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
           const from = who(row.id, row.sender_sealed), maker = row.kind === "invite" ? getPerson(db, String(row.created_by)) : null, channel = messengers.channel(String(row.channel));
           return { id: String(row.id), channel: String(row.channel), kind: channel?.kind ?? null, name: channel?.name ?? null, at: Number(maker ? row.offered_at : row.created_at), until: Number(row.expires_at), how: row.kind === "invite" ? "invite" : senderWaits(row, personId) ? "again" : "code", ...(maker ? { by: maker.name || maker.email } : {}), from: from && { name: from.name ?? null, phoneEnd: from.phone?.slice(-4) ?? null } };
         }),
-        channels: mine.map(({ channel, space }) => ({ id: channel.id, name: channel.name, kind: channel.kind, linked: rows.some((row) => row.space === space) })),
+        channels: mine.map(({ channel, space }) => {
+          const there = rows.filter((row) => row.space === space), linked = there.length > 0;
+          const again = linked && there.every((row) => deps.accounts.waits(channel.id, String(row.ref), Number(row.created_at)));
+          return { id: channel.id, name: channel.name, kind: channel.kind, linked, ...(again ? { again } : {}), ...(!linked && asked.has(channel.id) ? { asked: true as const } : {}) };
+        }),
       };
     },
   };
