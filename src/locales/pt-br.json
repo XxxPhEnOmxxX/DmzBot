@@ -9358,6 +9358,7 @@
   "server.messengers.matterWhy": "Esta pessoa só é respondida sobre o que foi escrito a ela, então nada mais do bot está aqui.",
   "server.messengers.matterOff": "Perguntou sobre outro assunto: foi enviada uma resposta fixa.",
   "server.messengers.matterOffQuiet": "Perguntou de novo sobre outro assunto: nada foi enviado.",
+  "server.messengers.matterWhich": "Sobre o que é esta resposta?",
   "server.messengers.matterReport": "{contact} respondeu sobre “{title}”: {text}",
   "server.messengers.group.title": "Um grupo do canal {channel}",
   "server.messengers.group.outNotice": "O bot não está mais no grupo {group}, do canal {channel}: foi tirado, ou o grupo acabou. A conversa fica guardada.",

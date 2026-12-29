@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
 
+import type { Held } from "../messengers/matters.ts";
 import { createMessengerMatter, type MessengerMatterDeps } from "./messenger-matter.ts";
 
+const NO_CHOICE = { of: () => null, pick: () => {}, held: () => null, hold: () => {}, unhold: () => {} };
 const PART = { id: "m1", title: "The part", text: "Did the part arrive?", person: "p_ana", thread: "t" };
 function fixture({ takes = false, open = [PART], link = true as boolean, of = { channel: "c", bot: "orders" } as { channel: string; bot: string } | null } = {}) {
   const deps: MessengerMatterDeps = {
-    matters: { openOf: () => open, spoke: () => {}, offOnce: () => true },
+    matters: { ...NO_CHOICE, openOf: () => open, scope: () => open, spoke: () => {}, offOnce: () => true },
     of: () => of,
     linkFor: () => (link ? { id: "l1" } as never : null),
     takes: () => takes,
-    conversationOf: () => "v", lines: () => [], mark: () => {}, repliesSince: () => 0, tell: () => true, say: (_person, key) => key, contactName: () => "",
+    conversationOf: () => "v", lines: () => [], mark: () => {}, repliesSince: () => 0, tell: () => true, ask: () => {}, say: (_person, key) => key, contactName: () => "",
   };
   return createMessengerMatter(deps);
 }
@@ -43,11 +45,11 @@ function acting({ open = [PART], sent = 0 } = {}) {
   const lines: Array<{ role: string; tool?: { name: string } }> = [{ role: "user" }], told: unknown[] = [], spoke: string[] = [];
   let offs = 0;
   const matter = createMessengerMatter({
-    matters: { openOf: () => open, spoke: (id) => { spoke.push(id); }, offOnce: () => offs++ === 0 },
+    matters: { ...NO_CHOICE, openOf: () => open, scope: () => open, spoke: (id) => { spoke.push(id); }, offOnce: () => offs++ === 0 },
     of: () => ({ channel: "c", bot: "orders" }), linkFor: () => ({ id: "l1" }) as never, takes: () => false,
     conversationOf: () => "v", lines: () => lines as never, mark: (_thread, name) => { lines.push({ role: "bot", tool: { name } }); },
     repliesSince: () => sent, tell: (to) => { told.push(to); return true; }, say: (_person, key, vars) => `${key}${vars ? ` ${JSON.stringify(vars)}` : ""}`,
-    contactName: () => "Rui",
+    contactName: () => "Rui", ask: () => {},
   });
   return { matter, lines, told, spoke };
 }
@@ -92,5 +94,54 @@ describe("what the bot does besides answering there", () => {
   it("lets no more than twenty answers leave in a day", () => {
     expect(acting({ sent: 19 }).matter.instead("s", "orders")).toBeUndefined();
     expect(acting({ sent: 20 }).matter.instead("s", "orders")).toBeNull();
+  });
+});
+
+/** Rui with two matters open, writing. */
+function choosing({ takes = false, open = [BILL, PART] } = {}) {
+  let held: Held | null = null, picked: string | null = null;
+  const asked: unknown[] = [];
+  const matter = createMessengerMatter({
+    matters: {
+      openOf: () => open, scope: () => (picked ? open.filter(({ id }) => id === picked) : open), spoke: () => {}, offOnce: () => true,
+      of: (_conversation, _bot, quoted) => (quoted === "of-the-part" ? "m1" : "ask"), pick: (id) => { picked = id; },
+      held: () => held, hold: (_conversation, _bot, next) => { held = next; }, unhold: () => { held = null; },
+    },
+    of: () => ({ channel: "c", bot: "orders" }), linkFor: () => ({ id: "l1" }) as never, takes: () => takes,
+    conversationOf: () => "v", lines: () => [], mark: () => {}, repliesSince: () => 0, tell: () => true, say: (_person, key) => key, contactName: () => "Rui",
+    ask: (question) => { asked.push(question); },
+  });
+  // As the host does it: once it has its turn, nothing waits any more.
+  const writes = (text: string, more: object = {}) => {
+    const opens = matter.choose({ channel: "c", conversation: "v", bot: "orders", link: "l1", by: "owner", who: { contact: "k" } as never, changes: [], messages: [{ key: text, at: 1, text, forwarded: false, missed: false, ...more }] });
+    if (opens) matter.delivered(opens);
+    return opens;
+  };
+  const texts = (item: ReturnType<typeof writes>) => item?.messages.map(({ text }) => text) ?? null;
+  return { writes, texts, asked, picked: () => picked };
+}
+
+describe("which matter their words answer", () => {
+  it("is asked with numbered choices before any turn, once, and then their words go on", () => {
+    const { writes, texts, asked, picked } = choosing();
+    expect(writes("It arrived")).toBeNull();
+    expect(writes("yesterday")).toBeNull();
+    expect(asked).toEqual([{ conversation: "v", bot: "orders", answering: "It arrived", choices: ["The bill", "The part"] }]);
+    expect(texts(writes("2"))).toEqual(["It arrived", "yesterday"]);
+    expect(picked()).toBe("m1");
+    expect(texts(writes("and the box too"))).toEqual(["and the box too"]);
+  });
+
+  it("is the one they quote, also while the question waits", () => {
+    const { writes, texts, asked, picked } = choosing();
+    expect(texts(writes("yes", { replyTo: "of-the-part" }))).toEqual(["yes"]);
+    expect([asked, picked()]).toEqual([[], "m1"]);
+  });
+
+  it("is not asked where only one is open, nor where the link takes strangers", () => {
+    for (const fixture of [choosing({ open: [PART] }), choosing({ takes: true })]) {
+      expect(fixture.texts(fixture.writes("hi"))).toEqual(["hi"]);
+      expect(fixture.asked).toEqual([]);
+    }
   });
 });

@@ -1,19 +1,23 @@
 // Someone outside who got a matter a bot opened, where the link takes nobody else it does not know (spec 2026-12-27-97,
 // section 4): their turn is held to that matter. Security invariant: in doubt, it is held.
 import type { MessengerLink } from "../identity/messengers.ts";
-import type { Matters } from "../messengers/matters.ts";
+import type { Matters, OpenMatter } from "../messengers/matters.ts";
+import { readAnswer } from "../messengers/answer-words.ts";
+import type { Received, ReceivedMessage } from "../messengers/intake.ts";
 import type { Message } from "../store.ts";
 import type { ServerLineKey } from "../server-lines.ts";
 import { defuse } from "../records-block.ts";
 
 /** How many answers leave for a conversation held to a matter, in a day. */
-const DAY = 86_400_000, PER_DAY = 20, REPORT_BYTES = 1_200, QUOTE_BYTES = 400;
+const DAY = 86_400_000, PER_DAY = 20, HELD = 10, REPORT_BYTES = 1_200, QUOTE_BYTES = 400;
 
 export interface MatterReport { person: string; thread: string; bot: string; contact: string; title: string; text: string; quote?: string }
 export type MatterAsk = { action: "report"; text: string; quote?: string; matter?: string } | { action: "off_matter" };
 
 export interface MessengerMatterDeps {
-  matters: Pick<Matters, "openOf" | "spoke" | "offOnce">;
+  matters: Pick<Matters, "openOf" | "scope" | "spoke" | "offOnce" | "of" | "pick" | "held" | "hold" | "unhold">;
+  /** Asks them there, with numbered choices, which matter their words are of. `answering`: the key of the message. */
+  ask(question: { conversation: string; bot: string; answering: string; choices: string[] }): void;
   /** The conversation this turn answers; null when it answers none. */
   conversationOf(threadId: string): string | null;
   lines(threadId: string): readonly Pick<Message, "role" | "tool">[];
@@ -35,29 +39,63 @@ export interface MessengerMatterDeps {
 const cut = (text: string, bytes: number) => Buffer.from(text).subarray(0, bytes).toString("utf8").replace(/\uFFFD+$/, "");
 const plain = (title: string) => title.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 
-export function createMessengerMatter({ matters, of, linkFor, takes, conversationOf, lines, mark, repliesSince, tell, say, contactName }: MessengerMatterDeps) {
+export function createMessengerMatter({ matters, of, linkFor, takes, conversationOf, lines, mark, repliesSince, tell, ask, say, contactName }: MessengerMatterDeps) {
   const off = (key: ServerLineKey) => `notice: ${say(null, key)}`;
   const only = (threadId: string): boolean => {
     const at = of(threadId), link = at && linkFor(at.channel, at.bot);
     return !link || !takes(link.id);
   };
-  const openWhere = (conversation: string, bot: string, link: string) => (takes(link) ? [] : matters.openOf(conversation, bot));
+  const openWhere = (conversation: string, bot: string, link: string) => (takes(link) ? [] : matters.scope(conversation, bot));
+
+  /** Titles as they are offered, told apart when two are the same. */
+  const choicesOf = (open: readonly OpenMatter[]) => open.map(({ title }, at) => {
+    const before = open.slice(0, at).filter((one) => plain(one.title) === plain(title)).length;
+    return before ? `${title} (${before + 1})` : title;
+  });
+  function question(conversation: string, bot: string, messages: ReceivedMessage[]): void {
+    const open = matters.openOf(conversation, bot), choices = choicesOf(open);
+    matters.hold(conversation, bot, { ids: open.map(({ id }) => id), choices, messages: messages.slice(-HELD), at: Date.now() });
+    ask({ conversation, bot, answering: messages.at(-1)!.key, choices });
+  }
 
   return {
+    /** What of this opens a turn: itself, with what waited for them to say which matter; null while they have not. */
+    choose(item: Received): Received | null {
+      const { conversation, bot, link, messages } = item;
+      if ("person" in item.who || takes(link) || !messages.length) return item;
+      const held = matters.held(conversation, bot), withHeld = () => (held ? { ...item, messages: [...held.messages, ...messages] } : item);
+      const quoted = messages.find(({ replyTo }) => replyTo !== undefined)?.replyTo;
+      const named = quoted === undefined ? null : matters.of(conversation, bot, quoted);
+      if (named !== null && named !== "ask") { matters.pick(named); return withHeld(); }
+      if (held && messages.length === 1) {
+        const answer = readAnswer({ is: "question", asks: "", options: held.choices }, messages[0]!);
+        const id = answer?.behavior === "answer" ? held.ids[held.choices.indexOf(answer.message)] : undefined;
+        if (id !== undefined && matters.openOf(conversation, bot).some((one) => one.id === id)) { matters.pick(id); return { ...item, messages: held.messages }; }
+      }
+      if (matters.scope(conversation, bot).length < 2) return withHeld();
+      const waiting = held ? [...held.messages, ...messages] : messages;
+      if (held && Date.now() - held.at < DAY) matters.hold(conversation, bot, { ...held, messages: waiting.slice(-HELD) });
+      else question(conversation, bot, waiting);
+      return null;
+    },
+
+    /** It has its turn: nothing waits any more. */
+    delivered(item: Received): void { if (!("person" in item.who)) matters.unhold(item.conversation, item.bot); },
+
     /** Whether the turns of this conversation are held to a matter (messenger-group-fence.ts). */
     only,
 
     /** The messenger tool there: what they answered goes to who asked, or the message is about something else. */
-    act(threadId: string, botId: string, ask: MatterAsk): { ok: boolean; text: string } {
-      const conversation = only(threadId) ? conversationOf(threadId) : null, open = conversation === null ? [] : matters.openOf(conversation, botId);
+    act(threadId: string, botId: string, wanted: MatterAsk): { ok: boolean; text: string } {
+      const conversation = only(threadId) ? conversationOf(threadId) : null, open = conversation === null ? [] : matters.scope(conversation, botId);
       if (conversation === null || !open.length) return { ok: false, text: "Not done: nothing is open with this person any more." };
-      if (ask.action === "off_matter") {
+      if (wanted.action === "off_matter") {
         mark(threadId, off(matters.offOnce(open[0]!.id) ? "server.messengers.matterOff" : "server.messengers.matterOffQuiet"));
         return { ok: true, text: "Done: what you write now is not sent. End your turn." };
       }
-      const named = ask.matter === undefined ? (open.length === 1 ? open[0] : undefined) : open.find(({ title }) => plain(title) === plain(ask.matter!));
+      const named = wanted.matter === undefined ? (open.length === 1 ? open[0] : undefined) : open.find(({ title }) => plain(title) === plain(wanted.matter!));
       if (!named) return { ok: false, text: `Not done: say which matter (matter): ${open.map(({ title }) => JSON.stringify(title)).join(", ")}.` };
-      const text = cut(ask.text.trim(), REPORT_BYTES), quote = cut(ask.quote?.trim() ?? "", QUOTE_BYTES);
+      const text = cut(wanted.text.trim(), REPORT_BYTES), quote = cut(wanted.quote?.trim() ?? "", QUOTE_BYTES);
       if (!text) return { ok: false, text: "Not done: write what they answered (text)." };
       if (!named.person || !named.thread || !tell({ person: named.person, thread: named.thread, bot: botId, contact: contactName(conversation), title: named.title, text, ...(quote ? { quote } : {}) })) return { ok: false, text: "Not done: who asked can no longer be told." };
       matters.spoke(named.id);

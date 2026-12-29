@@ -390,6 +390,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const say = (person: string | null, key: ServerLineKey, vars?: Record<string, string>) => serverLine(deps.personLanguage(person ?? undefined), key, vars);
   const matter = createMessengerMatter({
     matters, of: contacts.of, linkFor: (channel, bot) => messengers.linkFor(channel, bot), takes: strangers.takes, say,
+    ask: ({ conversation, bot, answering, choices }) => { outbox.enqueue({ conversation, purpose: "question", bot, answering, choices, text: say(null, "server.messengers.matterWhich") }); },
     conversationOf: (threadId) => reply.answered(threadId)?.conversation ?? null, lines: (threadId) => store.activePath(threadId),
     mark: (threadId, name) => { store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name, ok: true } }); },
     repliesSince: (conversation, bot, since) => Number(db.db.prepare("SELECT count(*) AS n FROM outbox WHERE conversation = ? AND bot = ? AND purpose = 'reply' AND created_at > ?").get(conversation, bot, since)!.n),
@@ -408,7 +409,11 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   });
   // Only a bot whose engine runs a turn with nothing of its own is held to a matter.
   const attends = createAttend({ messengers, uses, nameOf, matter: (conversation, bot) => deps.confines(bot) && matters.openOf(conversation, bot).length > 0 });
-  const deliver = async (item: Received) => { const left = await asks.take(item); if (left) await person.deliver(left); };
+  const deliver = async (item: Received) => {
+    const opens = matter.choose(item), left = opens && await asks.take(opens);
+    if (left) await person.deliver(left);
+    if (opens) matter.delivered(opens);
+  };
   const invites = createInvites({ store: db, people: accounts });
   const intake = createIntake({
     store: db, blocks, service, personOf, brought: invites.brought, waitsForYes: accounts.waitsForYes, askAgain: accounts.askAgain, deliver, notice: notices.say, unwanted: media.drop, meant,

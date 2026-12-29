@@ -9867,6 +9867,7 @@
   "server.messengers.matterWhy": "This person is answered only about what you wrote to them, so nothing else of the bot's is here.",
   "server.messengers.matterOff": "Asked about something else: a fixed answer was sent.",
   "server.messengers.matterOffQuiet": "Asked about something else again: nothing was sent.",
+  "server.messengers.matterWhich": "What is this answer about?",
   "server.messengers.matterReport": "{contact} answered about “{title}”: {text}",
   "server.messengers.group.title": "A group of the channel {channel}",
   "server.messengers.group.outNotice": "The bot is no longer in the group {group}, of the channel {channel}: it was taken out, or the group ended. The conversation is kept.",

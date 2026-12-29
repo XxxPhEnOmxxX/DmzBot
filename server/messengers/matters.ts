@@ -4,6 +4,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { MessengerDb } from "./db.ts";
+import type { ReceivedMessage } from "./intake.ts";
 
 /** `person`: the key of who ordered it; `thread`: where they asked. */
 export interface Matter { conversation: string; bot: string; person: string; thread: string; title: string }
@@ -14,10 +15,15 @@ const IDLE_MS = 7 * 86_400_000;
 /** One open matter. `person`, `thread`: who had it done and where they are told. */
 export interface OpenMatter { id: string; title: string; text?: string; person: string | null; thread: string | null }
 
+/** What waits while they are asked which matter it is of: the choices as they were offered, and when. */
+export interface Held { ids: string[]; choices: string[]; messages: ReceivedMessage[]; at: number }
+/** What of a matter is kept sealed. `picked`: when they last said their words were of it. */
+interface Sealed { title?: string; text?: string; picked?: number; held?: Held }
+
 const plain = (title: string) => title.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 
 export function createMatters({ db, seal, open }: Pick<MessengerDb, "db" | "seal" | "open">) {
-  const kept = (id: string, sealed: unknown) => JSON.parse(open("matter", id, sealed as Uint8Array)?.toString("utf8") ?? "{}") as { title?: string; text?: string };
+  const kept = (id: string, sealed: unknown) => JSON.parse(open("matter", id, sealed as Uint8Array)?.toString("utf8") ?? "{}") as Sealed;
   const titleOf = (id: string, sealed: unknown) => kept(id, sealed).title ?? "";
 
   function close(id: string, why: "done" | "idle"): void { db.prepare("UPDATE matters SET closed_at = ?, why = ? WHERE id = ? AND closed_at IS NULL").run(Date.now(), why, id); }
@@ -27,12 +33,53 @@ export function createMatters({ db, seal, open }: Pick<MessengerDb, "db" | "seal
     for (const row of db.prepare("SELECT id FROM matters WHERE conversation = ? AND closed_at IS NULL AND owes = 0 AND spoke_at < ?").all(conversation, Date.now() - IDLE_MS)) close(String(row.id), "idle");
     return db.prepare(`SELECT id, sealed, by, thread FROM matters m WHERE conversation = ? AND bot = ? AND closed_at IS NULL AND EXISTS (SELECT 1 FROM starts s WHERE s.matter = m.id AND s.out IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.id = s.out AND o.state = 'failed')) ORDER BY opened_at DESC`).all(conversation, bot)
-      .map((row) => ({ id: String(row.id), ...kept(String(row.id), row.sealed) as { title: string; text?: string }, person: row.by === null ? null : String(row.by), thread: row.thread === null ? null : String(row.thread) }));
+      .map((row) => {
+        const { title = "", text } = kept(String(row.id), row.sealed);
+        return { id: String(row.id), title, ...(text === undefined ? {} : { text }), person: row.by === null ? null : String(row.by), thread: row.thread === null ? null : String(row.thread) };
+      });
+  }
+
+  function rewrite(id: string, change: (was: Sealed) => Sealed): void {
+    const row = db.prepare("SELECT sealed FROM matters WHERE id = ?").get(id);
+    if (row) db.prepare("UPDATE matters SET sealed = ? WHERE id = ?").run(seal("matter", id, JSON.stringify(change(kept(id, row.sealed)))), id);
+  }
+  const stateOf = (id: string) => {
+    const row = db.prepare("SELECT sealed, spoke_at FROM matters WHERE id = ?").get(id)!;
+    return { ...kept(id, row.sealed), spoke: Number(row.spoke_at) };
+  };
+
+  /** Those their words may be of: the one they chose, until the bot writes to them about another, or all of them. */
+  function scope(conversation: string, bot: string): OpenMatter[] {
+    const open = openOf(conversation, bot);
+    if (open.length < 2) return open;
+    const states = open.map((matter) => ({ matter, ...stateOf(matter.id) }));
+    const chosen = states.reduce((best, one) => ((one.picked ?? 0) > (best.picked ?? 0) ? one : best));
+    return chosen.picked !== undefined && states.every((one) => one === chosen || one.spoke <= chosen.picked!) ? [chosen.matter] : open;
+  }
+
+  function unhold(conversation: string, bot: string): void {
+    for (const { id } of openOf(conversation, bot)) if (stateOf(id).held) rewrite(id, ({ held: _held, ...rest }) => rest);
   }
 
   return {
     openOf,
     close,
+    scope,
+    unhold,
+    pick(id: string): void { rewrite(id, (was) => ({ ...was, picked: Date.now() })); },
+    held(conversation: string, bot: string): Held | null {
+      for (const { id } of openOf(conversation, bot)) {
+        const { held } = stateOf(id);
+        if (held) return held;
+      }
+      return null;
+    },
+    /** Kept with the newest of them. */
+    hold(conversation: string, bot: string, held: Held): void {
+      unhold(conversation, bot);
+      const newest = openOf(conversation, bot)[0];
+      if (newest) rewrite(newest.id, (was) => ({ ...was, held }));
+    },
     spoke(id: string): void { db.prepare("UPDATE matters SET spoke_at = ? WHERE id = ?").run(Date.now(), id); },
     /** Which matter an answer is of: null, none is open; "ask", more than one and nothing says which. `quoted`: the
      * reference of what of ours it quotes. */
@@ -55,8 +102,8 @@ export function createMatters({ db, seal, open }: Pick<MessengerDb, "db" | "seal
     offOnce(id: string): boolean { return db.prepare("UPDATE matters SET off_told_at = ? WHERE id = ? AND (off_told_at IS NULL OR off_told_at <= ?)").run(Date.now(), id, Date.now() - 86_400_000).changes > 0; },
     /** What was last written to them about it. */
     wrote(id: string, text: string): void {
-      const row = db.prepare("SELECT sealed FROM matters WHERE id = ?").get(id);
-      if (row) db.prepare("UPDATE matters SET sealed = ?, spoke_at = ? WHERE id = ?").run(seal("matter", id, JSON.stringify({ title: titleOf(id, row.sealed), text })), Date.now(), id);
+      rewrite(id, (was) => ({ ...was, text }));
+      db.prepare("UPDATE matters SET spoke_at = ? WHERE id = ?").run(Date.now(), id);
     },
     /** Its start did not begin. */
     drop(id: string): void { db.prepare("DELETE FROM matters WHERE id = ?").run(id); },

@@ -85,3 +85,24 @@ it("tells which matter an answer is of: the one quoted, the only one, or the per
   expect(matters.of("v", "orders", store.refOf("out", "o2"))).toBe(bill);
   expect(matters.of("v", "orders", store.refOf("out", "something else"))).toBe("ask");
 });
+
+it("is taken to be the one they chose, until the bot writes to them about another", () => {
+  const matters = createMatters(store), part = begun(matters, "o1", { ago: 2000 }), bill = begun(matters, "o2", { ago: 1000, title: "The bill" });
+  const scope = () => matters.scope("v", "orders").map(({ id }) => id);
+  expect(scope()).toEqual([bill, part]);
+  matters.pick(part);
+  expect(scope()).toEqual([part]);
+  store.db.prepare("UPDATE matters SET spoke_at = ? WHERE id = ?").run(Date.now() + 1000, bill);
+  expect(scope()).toEqual([bill, part]);
+});
+
+it("keeps sealed what waits for them to choose, and gives it up once", () => {
+  const matters = createMatters(store);
+  begun(matters, "o1", { ago: 2000 }); begun(matters, "o2", { title: "The bill" });
+  expect(matters.held("v", "orders")).toBeNull();
+  matters.hold("v", "orders", { ids: ["a"], choices: ["A"], at: 1, messages: [{ key: "k", at: 1, text: "SECRET-WORDS", forwarded: false, missed: false }] });
+  for (const row of store.db.prepare("SELECT sealed FROM matters").all()) expect(Buffer.from(row.sealed as Uint8Array).includes("SECRET-WORDS")).toBe(false);
+  expect(createMatters(store).held("v", "orders")).toMatchObject({ ids: ["a"], messages: [{ text: "SECRET-WORDS" }] });
+  matters.unhold("v", "orders");
+  expect(matters.held("v", "orders")).toBeNull();
+});
