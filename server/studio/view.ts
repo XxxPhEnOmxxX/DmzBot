@@ -50,8 +50,8 @@ const orNull = async <T>(name: string, read: () => Promise<T>): Promise<T | null
 
 const byText = (list: readonly unknown[]): string[] => list.map((one) => JSON.stringify(one)).sort();
 
-/** `open`: the nodes whose items come whole, beside the reader's own; the other bots and people say only the names of what
- * they have. Left out, all come. */
+/** `open`: the nodes whose items come whole, beside the reader's own; the other bots say only the names of what they
+ * have, and the other people how many. Left out, all come. */
 export async function studioView(viewer: StudioViewer, deps: StudioDeps, open?: ReadonlySet<string>): Promise<StudioView> {
   const [apps, links] = await Promise.all([orNull("apps", deps.apps), orNull("links", () => deps.links(viewer.auth))]);
   // From here on nothing waits, so the parts are of one moment.

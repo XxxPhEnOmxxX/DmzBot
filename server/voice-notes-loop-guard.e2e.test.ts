@@ -96,7 +96,7 @@ it("keeps a recorded note when the loop guard stops the turn, and with every rep
     await api("PUT", "/api/config", { tts: { provider: "chatterbox", baseUrl: `http://127.0.0.1:${port}`, voice: "voice-a" } });
     await api("PATCH", "/api/config", { loopGuard: { enabled: true, stopAt: 10 } });
 
-    const { bot } = await control(["new-bot", "--name", "Looping voice bot"]);
+    const { bot } = await control(["new-bot", "--connect", "voice", "--name", "Looping voice bot"]);
     await control(["send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", "go"]);
     await expect.poll(() => existsSync(fixture.fixtureDumpPath), { timeout: 30_000 }).toBe(true);
     const launched = JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")) as { mcpConfig: { mcpServers: Record<string, McpServer> } };
@@ -110,7 +110,7 @@ it("keeps a recorded note when the loop guard stops the turn, and with every rep
     expect(audioOf(rows).map((note) => note.file.text)).toEqual(["Checking the repository now."]);
     expect(audioFiles()).toHaveLength(1);
 
-    const { bot: voiced } = await control(["new-bot", "--name", "Every reply looping bot"]);
+    const { bot: voiced } = await control(["new-bot", "--connect", "voice", "--name", "Every reply looping bot"]);
     await api("PATCH", `/api/bots/${voiced.id}`, { voiceNoteEveryReply: true });
     await control(["send", "--bot", voiced.id, "--task", voiced.activeTaskId, "--text", "go"]);
     await control(["wait", "--bot", voiced.id, "--task", voiced.activeTaskId, "--timeout", "60"]);

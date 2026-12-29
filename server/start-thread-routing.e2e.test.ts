@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 it("rejects a misspelled start_thread recipient without creating work, then delivers the corrected handoff", async () => {
   const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, []);
@@ -25,7 +26,7 @@ it("rejects a misspelled start_thread recipient without creating work, then deli
     ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean).map(line => JSON.parse(line)) : [];
   // A department is not the verbs' to set in server mode: the owner creates them in their session.
   const made = async (name: string) => {
-    const { bot } = await api("POST", "/api/bots", { name, section: "Review" });
+    const { bot } = await api("POST", "/api/bots", withOnly({ name, section: "Review" }, "teamwork"));
     return { ...bot, activeTaskId: bot.threadId };
   };
   try {

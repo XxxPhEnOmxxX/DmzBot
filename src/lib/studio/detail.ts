@@ -31,15 +31,18 @@ export const enlargement = (detail: Detail): number => 1 / smallestScale(detail)
 
 const RESOURCE: Size = { width: 200, height: 40 };
 const LABEL: Size = { width: 184, height: 36 };
+/** A person a bot turns to: what for is a sentence. */
+const TURNED_TO: Size = { width: 264, height: 36 };
 export const CARD_HEIGHT = 76;
 /** Under what a bot's card says, at the closest level. */
 const SCREEN = 152;
 /** As written, in pixels. `screen`: the bot's computer shows on its card. */
-export function writtenSize({ kind, missing }: Pick<TreeNode, "kind" | "missing">, detail: Detail, screen = false): Size {
+export function writtenSize({ kind, missing, role }: Pick<TreeNode, "kind" | "missing" | "role">, detail: Detail, screen = false): Size {
   if (kind === STUDIO_ROOT) return { width: 264, height: 56 };
   if (kind === "unit") return { width: 236, height: 48 };
   if (kind === "bot") return detail < 3 ? { width: 168, height: 32 } : { width: 248, height: CARD_HEIGHT + (screen && detail === 4 ? SCREEN : 0) };
   if (kind === FAMILY && !missing) return { width: 160, height: 28 };
+  if (kind === "person" && role === "resource") return TURNED_TO;
   return isStructure(kind) ? LABEL : RESOURCE;
 }
 
@@ -51,8 +54,8 @@ export function sizeAt(detail: Detail, screens?: ReadonlySet<string>): (node: Tr
   };
 }
 
-const SIMPLE = new Set([STUDIO_ROOT, "unit", "bot", "person"]);
-/** Simple shows the company, its units, bots and people. Advanced shows every kind, and what each has where the look is
+const SIMPLE = new Set([STUDIO_ROOT, "unit", "bot", "person", "people"]);
+/** Simple shows the company, its units, bots and people, those no unit shows included. Advanced shows every kind, and what each has where the look is
  * about the structure or the resources. */
 export function kindsFor(advanced: boolean, look: StudioLook): (kind: string) => boolean {
   if (!advanced) return (kind) => SIMPLE.has(kind);

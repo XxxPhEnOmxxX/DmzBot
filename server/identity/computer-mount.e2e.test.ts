@@ -21,6 +21,7 @@ import {
 import { VPS_CONTAINER_LABEL, VPS_IMAGE, VPS_MANAGED_LABEL, VPS_VIEWER_LABEL } from "../vps-computer.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Mount = { command: string; args: string[]; env: Record<string, string> };
 
@@ -135,7 +136,7 @@ describe.skipIf(process.platform === "win32")("the computer tool of a turn in se
   }
 
   async function newBot(name: string, settings: Record<string, string>): Promise<{ id: string; threadId: string }> {
-    const bot = (await server.answer("POST", "/api/bots", owner, {}, { name })).body.bot as { id: string; threadId: string };
+    const bot = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name }, "computer"))).body.bot as { id: string; threadId: string };
     const patched = await server.answer("PATCH", `/api/bots/${bot.id}`, owner, {}, settings);
     expect(patched.status, JSON.stringify(patched.body)).toBe(200);
     return bot;

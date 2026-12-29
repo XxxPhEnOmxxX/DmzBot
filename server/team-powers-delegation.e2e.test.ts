@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { readRegistry } from "./testing/registry.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 it("starts a thread a Chief opens with a teammate at the Chief's level, and a Chief on Ask raises nobody", async () => {
   const fixture = await launchVerificationServer({}, undefined, undefined, undefined, { scripted: true }, []);
@@ -41,7 +42,7 @@ it("starts a thread a Chief opens with a teammate at the Chief's level, and a Ch
   };
   // A bot's department is an admin's to set, which the fixture's script token is not: the owner's session makes it.
   const newBot = async (name: string) => {
-    const { bot } = await api("POST", "/api/bots", { name, section: "Operations" }, 201);
+    const { bot } = await api("POST", "/api/bots", withOnly({ name, section: "Operations" }, "teamwork"), 201);
     return { ...bot, activeTaskId: bot.threadId as string };
   };
   try {

@@ -11,6 +11,7 @@ import { waitForExit } from "./testing/cleanup.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { ownTurnText } from "./testing/room-handoff-agent.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SETTLED = "Your downstream room requests have settled.";
@@ -70,7 +71,7 @@ async function scenario(test: (f: any) => Promise<void>) {
     };
     // A department is not the verbs' to set in server mode: the owner creates them in their session.
     const bot = async (name: string, section: string) => {
-      const made = (await api("POST", "/api/bots", { name, section })).body.bot;
+      const made = (await api("POST", "/api/bots", withOnly({ name, section }, "teamwork"))).body.bot;
       return { ...made, activeTaskId: made.threadId };
     };
     const clive = await bot("Clive", "Leadership");

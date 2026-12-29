@@ -15,6 +15,7 @@ import { freePortBlock } from "./testing/ports.ts";
 import { ownerAt, seedFixturePerson, seedIdentity } from "./testing/server-fixture.ts";
 import { openSse } from "./testing/sse.ts";
 import { SERVER_READY_MS } from "./testing/server-ready.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 // The ordinary turn is pinned first: a gate that suppressed everything would pass every quiet case.
 
@@ -71,7 +72,7 @@ const groupState = async (groupId: string) =>
   (await state(40)).groups.find((candidate: { id: string }) => candidate.id === groupId);
 
 const createBot = async (name: string, instanceId: string, model = "claude-sonnet-5") => {
-  const created = (await api("POST", "/api/bots", {})).body.bot;
+  const created = (await api("POST", "/api/bots", withOnly({}, "teamwork", "credentials"))).body.bot;
   // notifications on, explicitly: a silent bot would pass the "no banner" assertions for the wrong reason
   const patched = await api("PATCH", `/api/bots/${created.id}`, {
     name,

@@ -13,6 +13,7 @@ import { ENGINE_IMAGE_DROPPED } from "./engine-images.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { SERVER_READY_MS } from "./testing/server-ready.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 /** The server's owner, once it answers. */
 let owner: FixtureOwner;
@@ -68,7 +69,7 @@ afterAll(async () => {
 });
 
 it("lands a person's engine-made picture up to the images per reply, and turns the tool off for a routine", async () => {
-  const bot = (await api("POST", "/api/bots")).body.bot;
+  const bot = (await api("POST", "/api/bots", withOnly({}, "images"))).body.bot;
   expect((await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "codex", model: "gpt-5.5" } })).status).toBe(200);
 
   expect((await api("POST", `/api/bots/${bot.id}/messages`, { text: "draw a mouse" })).status).toBe(202);
