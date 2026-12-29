@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { MessengerTriggerView } from "../../shared/messengers";
 
-const fixture = vi.hoisted(() => ({ state: {} as Record<string, unknown>, dispatch: vi.fn(), sent: [] as { path: string; body?: { operations: Record<string, unknown>[]; mark?: string } }[], triggers: [] as unknown[], fails: undefined as number | undefined }));
+const fixture = vi.hoisted(() => ({ state: {} as Record<string, unknown>, dispatch: vi.fn(), sent: [] as { path: string; body?: { operations: Record<string, unknown>[]; mark?: string } }[], triggers: [] as unknown[], fails: undefined as number | undefined, followUp: undefined as ((path: string) => unknown) | undefined }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   useStore: () => ({ state: fixture.state, dispatch: fixture.dispatch }),
@@ -18,7 +18,7 @@ vi.mock("@/state/api", async (importOriginal) => ({
     if (path === "/api/messengers") return { channels: [{ id: "c1", name: "Front desk", links: [{ id: "l1", to: { bot: "desk", name: "Desk" }, triggers: fixture.triggers }] }] };
     if (path === "/api/studio/preview") return { mark: "m1", confirm: JSON.parse(init!.body!).operations[0].on !== false, lines: ["It goes on."], shown: [] };
     if (path === "/api/studio/apply") return { change: null, undoable: false };
-    if (path.startsWith("/api/automations")) return { responsible: null };
+    if (path.startsWith("/api/automations")) return fixture.followUp?.(path) ?? { responsible: null };
     if (path.startsWith("/api/webhooks")) return { webhooks: [], attempts: [], ingress: { available: true } };
     return path.startsWith("/api/routines") ? { routines: [], runs: [] } : { channels: [], ingress: { available: true } };
   },
@@ -39,7 +39,7 @@ const trigger = (id: string, more: Partial<MessengerTriggerView> = {}): Messenge
 let container: HTMLDivElement, root: Root;
 const asked = vi.fn(() => true);
 beforeEach(() => {
-  fixture.dispatch.mockReset(); fixture.sent.length = 0; fixture.fails = undefined; asked.mockClear(); vi.stubGlobal("confirm", asked); window.confirm = asked; sessionStorage.clear();
+  fixture.dispatch.mockReset(); fixture.sent.length = 0; fixture.fails = undefined; fixture.followUp = undefined; asked.mockClear(); vi.stubGlobal("confirm", asked); window.confirm = asked; sessionStorage.clear();
   fixture.state = { hydrated: true, bots: [{ id: "desk", name: "Desk" }], selectedId: "", routines: [], webhooks: [], routineRuns: [], webhookAttempts: [], routinesLoadState: "ready" };
   container = document.createElement("div"); document.body.append(container); root = createRoot(container);
 });
@@ -123,4 +123,21 @@ it("says the triggers could not be loaded when the server answers with an error,
   fixture.fails = 404;
   await act(async () => window.dispatchEvent(new Event("focus")));
   expect(container.querySelector("[data-load-failed]")).toBeNull();
+});
+
+it("says in the panel why one is paused for want of authority, once", async () => {
+  const reason = "Paused: its author no longer has the permission to run it.";
+  const times = () => container.querySelector("aside")!.textContent!.split(reason).length - 1;
+  await show(trigger("t1", { state: "paused", why: "author-lacks-permission" }));
+  await click(row("t1").querySelector("button"));
+  await act(async () => {});
+  expect(times(), "for who manages the channel and may not follow it").toBe(1);
+  expect(button("Resume")).toBeDefined();
+
+  fixture.followUp = (path) => path.endsWith("/mandate") ? { responsible: { name: "Ana", you: true } } : { events: [], pendings: [] };
+  await act(async () => root.render(createElement(TriggersPage, { key: "again", onBack: () => {}, onOpenRoom: () => {} })));
+  await act(async () => {});
+  await click(row("t1").querySelector("button"));
+  await act(async () => {});
+  expect(times(), "with the follow-up, which already says it").toBe(1);
 });
