@@ -48,6 +48,7 @@ export const USAGE = `dmzbot — your team of AI bots
   dmzbot owner create --email ADDRESS | owner recover
   dmzbot identity audit verify
   dmzbot identity sessions revoke --all                 (after a restore)
+  dmzbot messengers sign-out --all                      (after a restore, with the server stopped)
   dmzbot config backups | restore NAME    (dated copies of the settings file; see --help)
   dmzbot --version
 

@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
@@ -84,6 +84,9 @@ it("traces a person's message to the Chief through the teammate it delegated to 
     expect(root.durationMs).toBe(Math.max(...all.map((turn) => turn.endedAt!)) - first!.startedAt);
     const byResearcher = await api(`/api/usage/traces/${encodeURIComponent(`${research.threadId}~${research.turnId}`)}?at=${research.startedAt}`, undefined, "GET");
     expect(byResearcher.root.id).toBe(root.id);
+    // The asker's two turns and the one handed over count as turns, and nothing the server asked a model for besides.
+    const rows = readFileSync(join(session.info.dataDir, "usage", `${today.slice(0, 7)}.jsonl`), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(rows.filter((row) => row.turn).map((row) => row.botId).sort()).toEqual([chief.id, chief.id, researcher.id].sort());
   } finally {
     await session.close();
   }

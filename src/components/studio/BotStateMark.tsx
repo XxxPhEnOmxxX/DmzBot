@@ -1,4 +1,4 @@
-import { Circle, CircleAlert, CircleCheck, CircleDashed, CircleDot, CircleEllipsis, CirclePause, CircleX, Clock3, type LucideIcon } from "lucide-react";
+import { Circle, CircleAlert, CircleCheck, CircleDashed, CircleDot, CircleEllipsis, CirclePause, CircleX, Clock3, Wrench, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { stateWord, type BotState } from "@/lib/studio/bot-state";
 
@@ -12,6 +12,7 @@ const MARKS: Record<BotState, readonly [LucideIcon, string]> = {
   done: [CircleCheck, "text-success"],
   failed: [CircleX, "text-danger"],
   paused: [CirclePause, "text-ink-tertiary"],
+  assembling: [Wrench, "text-ink-tertiary"],
 };
 
 /** A shape of its own for each state, and its word where there is room. It takes the size of the text around it, so that

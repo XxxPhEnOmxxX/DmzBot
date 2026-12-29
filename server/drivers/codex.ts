@@ -1,5 +1,5 @@
 import { assertCompanyTurn, decodeRoutedCodexConfig, type CodexEndpointConfig } from "./codex-endpoint-config.ts";
-import { codexEnvironment, codexRouteOf, declaredCodexConfig, type CodexLaunchRoute } from "./codex-declared.ts";
+import { noteCodexChildItem } from "../skill-curator/skill-reads.ts"; import { codexEnvironment, codexRouteOf, declaredCodexConfig, type CodexLaunchRoute } from "./codex-declared.ts";
 import { botBox } from "../bot-box/box.ts"; import { planBackgroundSignIn, planBoxRoute } from "./codex-plan-box.ts";
 import type { ProviderDeclaration } from "../../shared/provider-credential.ts";
 export { managedCodexArgs, endpointCodexArgs } from "./codex-endpoint-config.ts";
@@ -914,6 +914,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         const connectionError = msg.method === "error" &&
           !("threadId" in p) && !("turnId" in p);
         if (!connectionError) {
+          if (codexThreadId && p.threadId && p.threadId !== codexThreadId) noteCodexChildItem(threadId, msg);
           if (!codexThreadId || p.threadId !== codexThreadId) return;
           if (!codexTurnId && msg.method === "thread/tokenUsage/updated" && p.tokenUsage?.total) {
             // A total reported before this turn exists is what the process carried in: the baseline.

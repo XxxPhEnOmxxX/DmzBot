@@ -13,10 +13,12 @@ const far = (id: string, key = KEY, more: Partial<Message> = {}) => line(id, { r
 const web = (id: string) => line(id, { role: "user", sendId: "web-0123456789abcdef", sender: { name: "Ana", id: ANA } });
 const last = (id: string, more: Partial<Message> = {}) => line(id, { turnId: "t", turnTerminal: true, ...more });
 
-let undone = false, since: number[] = [], path: Message[], out: OutItem[], finished: unknown[][], owner: string, told: string[], toldOf: (string | null | undefined)[], sent: string[], contact = false;
+let quotes: string | undefined;
+let undone = false, since: number[] = [], path: Message[], out: OutItem[], finished: unknown[][], owner: string | undefined, told: string[], toldOf: (string | null | undefined)[], sent: string[], contact = false;
 const make = () => createMessengerReply({
   store: { activePath: () => path },
   conversationOf: (key) => ({ [KEY]: "talk", [OTHER]: "elsewhere" })[key] ?? null,
+  quotesOf: (key) => (key === KEY ? quotes : undefined),
   personId: (key) => (key === ANA ? "ana" : null),
   contact: () => contact, ownerOf: () => owner, undone: () => undone, finished: (...one) => { finished.push(one); },
   alreadyOut: (_thread, message) => sent.includes(message),
@@ -29,7 +31,8 @@ const turn = { bot: { id: "bot" }, threadId: "main", turnId: "t", stoppedByPerso
 const settle = (more: Partial<SettledReply> = {}) => make().turnSettled({ ...turn, ...more });
 const failed = (more: object = {}) => ({ ending: { stop: undefined, cause: "Error: secret path /x", interrupted: false, ...more } });
 
-beforeEach(() => { undone = false; since = []; path = []; out = []; told = []; toldOf = []; sent = []; contact = false; finished = []; owner = "bot"; });
+beforeEach(() => {
+  quotes = undefined; undone = false; since = []; path = []; out = []; told = []; toldOf = []; sent = []; contact = false; finished = []; owner = "bot"; });
 
 it("work handed on is undone when a part failed or was stopped, unless the same bot did it later", () => {
   const work = (...all: [string, "failed" | "cancelled" | "completed" | "running", ("none" | "resume")?][]) => undoneAmong(all.map(([botId, status, reply = "resume"]) => ({ botId, status, reply })));
@@ -68,6 +71,24 @@ describe("the voice note made of an answer, which is ready after it", () => {
     path = [far("q"), last("Half.")];
     make().noteLanded({ ...turn, ...failed() }, note);
     expect(out).toEqual([]);
+  });
+});
+
+describe("a group, which no bot has for itself", () => {
+  it("is where a turn that nobody's call began still says what it has to say, and that it failed", () => {
+    contact = true; owner = undefined;
+    path = [far("q", KEY, { sender: undefined }), last("I will look.", { turnId: "before" }), last("It is done.")];
+    settle();
+    expect(out).toMatchObject([{ conversation: "talk", purpose: "reply", bot: "bot", answering: null, text: "It is done." }]);
+    expect(out[0]).not.toHaveProperty("person");
+    expect(out[0], "nor what it does not know").not.toHaveProperty("quotes");
+    quotes = "m-9"; out.length = 0;
+    settle();
+    expect(out, "the answer quotes the message that called").toMatchObject([{ conversation: "talk", quotes: "m-9" }]);
+    path = path.slice(0, 2);
+    settle(failed());
+    make().workLost({ id: "bot" }, "main");
+    expect([told, finished]).toEqual([["talk bot failed"], []]);
   });
 });
 
