@@ -28,7 +28,7 @@ const OTHER = { phone: "5511911111105", lid: "91111111111105", name: "Estranhild
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
 describe("WhatsApp by QR code", () => {
-  let folder: string, whatsapp: WhatsAppServer, mailbox: Mailbox, transcriber: Server, server: IdentityServer, boss: string, rui: string, inspector: string, clerk: string, channel = "", ids = 0;
+  let folder: string, whatsapp: WhatsAppServer, mailbox: Mailbox, transcriber: Server, server: IdentityServer, boss: string, rui: string, inspector: string, clerk: string, channel = "";
   const heard: string[] = [], secrets: string[] = [];
   const people = new Map<string, FakePerson>();
   const at = (name: string) => join(folder, name);
