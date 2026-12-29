@@ -28,6 +28,7 @@ import { callWaitTool, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts"; import {
 import { callBurstTool } from "./agents-burst-tool.ts";
 import { callMediaTool, MEDIA_TOOL_NAMES } from "./agents-media-tools.ts";
 import { callHostingTool, HOSTING_TOOL_NAMES } from "./agents-hosting-tools.ts";
+import { callStudio, STUDIO_TOOL } from "./agents-studio-tool.ts";
 import { callDmzBotTool, DMZBOT_TOOL_NAMES } from "./agents-dmzbot-tools.ts";
 import { callPageTool, PAGE_TOOL_NAMES } from "./agents-pages-tools.ts";
 import { callShareTool, SHARE_TOOL_NAMES } from "./agents-share-tool.ts";
@@ -41,6 +42,8 @@ export interface ToolCallContext {
   // Presentation only: the server still authenticates and scopes every call.
   sharedComputers: boolean;
   client: HarnessClient;
+  /** What tells this call from another of the same turn: the engine's own number for it, or the request's. */
+  callId?: string;
 }
 
 export interface ToolCallResult {
@@ -482,6 +485,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     if (r.error) return { text: `Couldn't list models: ${String(r.error)}`, isError: true };
     return { text: JSON.stringify(r) };
   }
+  if (name === STUDIO_TOOL.name) return callStudio(args, context);
   if (name === "group_setup") return callGroupSetup(args, { botId: BOT_ID, threadId: THREAD_ID, client: context.client }, createBot);
   if (name === "list_team_setup") {
     return { text: JSON.stringify(await api("/api/internal/team-setup-catalog")) };

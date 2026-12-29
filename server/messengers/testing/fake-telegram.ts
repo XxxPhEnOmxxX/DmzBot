@@ -156,6 +156,14 @@ export function createFakeTelegram({ token, part = 64 * 1024, pollMs = 15, reads
     tell,
     /** The bot becomes this in the group: put there, given a role, kept from writing, taken out. */
     puts(group: number, member: FakeMember, by?: object): void { changes(group, member, by); },
+    /** Someone comes into a group the bot is in: the service message, and the change of what they are, which only an
+     * administrator hears of. */
+    enters(group: number, user: { id: number; is_bot?: boolean; first_name?: string }): void {
+      const { member } = groups.get(group)!;
+      if (!isIn(member)) return;
+      tell({ message: { message_id: ++messages + 1_000_000, date: seconds(), chat: chatOf(group), from: user, new_chat_members: [user] } });
+      if (member.status === "administrator") tell({ chat_member: { chat: chatOf(group), from: user, date: seconds(), old_chat_member: { user, status: "left" }, new_chat_member: { user, status: "member" } } });
+    },
     /** Someone writes in a group. False when the bot does not get it: it is out, or its privacy mode keeps it from it. Of
      * "@bot" said in the middle of a talk the lists of that mode say nothing, so here it is kept too; the real one decides. */
     says(group: number, message: Record<string, unknown>): boolean {

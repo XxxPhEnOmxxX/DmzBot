@@ -3,10 +3,11 @@
 import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 
 import type { LineDetail } from "../shared/work-lines.ts";
+import { ROUTINE_RETRY_MS } from "./routine-recovery.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 
 const folder = mkdtempSync(join(tmpdir(), "dmz-messenger-trigger-")), gate = join(folder, "finish"), QUIET = 1_500;
@@ -20,7 +21,7 @@ async function studio(operation: object): Promise<void> {
   const { mark } = await ok("POST", "/api/studio/preview", { operations: [operation] });
   await ok("POST", "/api/studio/apply", { operations: [operation], mark });
 }
-const until = <T>(look: () => Promise<T>) => vi.waitFor(look, { timeout: 25_000, interval: 100 });
+const until = <T>(look: () => Promise<T>, timeout = 25_000) => vi.waitFor(look, { timeout, interval: 100 });
 const quiet = () => new Promise((resolve) => setTimeout(resolve, QUIET));
 
 async function channel(name: string) {
@@ -48,14 +49,16 @@ async function work(id: string) {
   const { sessions, messages } = (await line(id)).body as LineDetail;
   return { sessions, asked: messages.filter(({ role }) => role === "user").map(({ text }) => text ?? "") };
 }
-const settled = (one: Awaited<ReturnType<typeof channel>>) => until(async () => {
+/** What became of each run, as the queue wrote it down: the outcome of a session alone does not say why it failed. */
+const runs = () => (JSON.parse(readFileSync(join(dirname(server.dumpPath), "routines.json"), "utf8")).runs as any[]).map(({ status, retried, error }) => ({ status, retried, error }));
+const settled = (one: Awaited<ReturnType<typeof channel>>, timeout?: number) => until(async () => {
   const [first, ...others] = await one.lines();
   expect(first).toBeDefined();
   expect(others).toEqual([]);
   const found = await work(first!.id);
-  expect(found.sessions[0]?.outcome).toBe("done");
+  expect(found.sessions[0]?.outcome, JSON.stringify(runs())).toBe("done");
   return { id: first!.id, ...found };
-});
+}, timeout);
 
 /** Only with the single line are there operators, and nobody else reads what a trigger's work said. */
 async function starts(singleLine: boolean): Promise<void> {
@@ -123,7 +126,8 @@ it("goes on after a restart cut it, in the same conversation", async () => {
     await until(async () => { expect(readFileSync(server.dumpPath, "utf8")).toContain("Look after Cut."); });
     await server.restart();
     finish(true);
-    const { sessions, asked } = await settled(one);
+    // A run the restart cut off starts again only after ROUTINE_RETRY_MS (routine-restarts.ts).
+    const { sessions, asked } = await settled(one, ROUTINE_RETRY_MS + 45_000);
     expect(sessions.map(({ thread }) => thread)).toEqual([cut]);
     expect(asked.filter((text) => text.includes("Look after Cut."))).toHaveLength(1);
   } finally { finish(true); }

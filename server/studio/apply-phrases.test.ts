@@ -12,7 +12,7 @@ it("shows the phrases of a change, and a yes to some is no yes to others", async
   let phrases: FamilyOutcome["phrases"], ran = 0;
   const outcome = (): FamilyOutcome => ({ lines: ["It goes on."], shown: [], confirm: true, gains: [], losses: [], hidden: false, undoable: false, undo: [], kept: [], ...(phrases ? { phrases } : {}) });
   const service = createStudioOperations({
-    families: [{ operations: { go: { paths: ["screen"], input: z.object({ op: z.literal("go") }), touches: () => [] } }, valueOf: () => null, rehearse: outcome, run(_viewer, _asked, { expect: holds }) { holds(outcome()); ran++; } }],
+    families: [{ name: "arrange", operations: { go: { paths: ["screen"], input: z.object({ op: z.literal("go") }), touches: () => [] } }, valueOf: () => null, rehearse: outcome, run(_viewer, _asked, { expect: holds }) { holds(outcome()); ran++; } }],
     changes: createChanges(db), version: () => 1, personId: (key) => key, nodeName: () => null, asNow: (who) => who,
   });
   const viewer = { person: "ana", auth: {} as RequestAuth } as StudioViewer;

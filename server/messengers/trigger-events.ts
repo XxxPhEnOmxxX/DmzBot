@@ -80,6 +80,8 @@ export function createTriggerEvents({ store, ruleOf, now = Date.now }: TriggerEv
       if (!rule) return "dropped";
       clean();
       if (db.prepare("SELECT 1 FROM trigger_events WHERE trigger = ? AND place = ? AND ref = ?").get(trigger, place, ref)) return "known";
+      // The service may tell of the same person coming in more than once, each time by another id.
+      if (rule.kind === "newcomer" && db.prepare("SELECT 1 FROM trigger_events WHERE trigger = ? AND place = ? AND sender = ? AND received_at > ?").get(trigger, place, from, now() - BRAKE_MS)) return "known";
       if (tooMany(trigger, place, from, rule)) {
         db.prepare("INSERT INTO trigger_overflow (trigger, place, count, untold) VALUES (?, ?, 1, 1) ON CONFLICT DO UPDATE SET count = count + 1, untold = untold + 1").run(trigger, place);
         return "dropped";
