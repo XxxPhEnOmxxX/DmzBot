@@ -94,9 +94,9 @@ export function createBotHolds(deps: {
   };
   const bot = (botId: string) => deps.bots().find((candidate) => candidate.id === botId);
   /** The closest group of this branch that is so, from `from` up. */
-  const closest = (from: string | null | undefined, is: (id: string, unit: Unit) => boolean): { id: string; name: string } | null => {
+  const closest = (from: string | null | undefined, is: (id: string, unit: Unit) => boolean, read = deps.units): { id: string; name: string } | null => {
     if (!from) return null;
-    const units = deps.units?.();
+    const units = read?.();
     for (let id: string | null = from, steps = 0; id && steps <= (units?.size ?? 0); steps++) {
       const unit: Unit | undefined = units?.get(id);
       if (!unit) return null;
@@ -105,21 +105,23 @@ export function createBotHolds(deps: {
     }
     return null;
   };
-  const pausedFrom = (from: string | null | undefined) => (state.units ? closest(from, (id) => state.units!.includes(id)) : null);
+  const pausedFrom = (from: string | null | undefined, read = deps.units) => (state.units ? closest(from, (id) => state.units!.includes(id), read) : null);
   /** The group that holds this bot, its own first: one that is paused, and only then one being put together. */
-  const group = (found: Held | undefined) => {
-    const paused = pausedFrom(found?.unitId);
+  const group = (found: Held | undefined, read = deps.units) => {
+    const paused = pausedFrom(found?.unitId, read);
     if (paused) return { ...paused, assembling: false };
-    const assembling = closest(found?.unitId, (_id, unit) => unit.assembling === true);
+    const assembling = closest(found?.unitId, (_id, unit) => unit.assembling === true, read);
     return assembling && { ...assembling, assembling: true };
   };
-  const held = (botId: string) => {
-    if (state.all === true || state.bots.includes(botId)) return true;
-    const found = bot(botId);
-    return group(found) !== null;
-  };
+  const heldNow = (botId: string, found: Held | undefined, read = deps.units) => state.all === true || state.bots.includes(botId) || group(found, read) !== null;
+  const held = (botId: string) => heldNow(botId, bot(botId));
 
-  const heldBots = () => deps.bots().filter((candidate) => held(candidate.id)).map((candidate) => candidate.id);
+  /** One reading of the groups serves every bot: asking them again for each one is a query per bot. */
+  const heldBots = () => {
+    let units: Units | undefined;
+    const once = deps.units && (() => (units ??= deps.units!()));
+    return deps.bots().filter((candidate) => heldNow(candidate.id, candidate, once)).map((candidate) => candidate.id);
+  };
   /** The held bots the screens were last told of; null until the first change. */
   let told: string | null = null;
 
