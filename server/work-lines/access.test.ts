@@ -78,3 +78,25 @@ it("gives a connected bot nothing as its own: the conversation of its link is of
   expect(may(helper, "ana")).toEqual(["read", "guide", "pause", "resume", "cancel"]);
   expect(recorded[0]).toEqual(["bot:helper", LINES.ana, "read"]);
 });
+
+it("shows what was handed on from another line to whoever reads that one too, and to nobody once it is gone", () => {
+  const lines: Record<string, Line> = { ...LINES, theirs: { ...line("theirs", "item"), bot: "stock" }, closed: { ...line("closed", "group"), bot: "stock" } };
+  const operates = new Set<string>(), recorded: unknown[] = [];
+  const sessions: Record<string, (string | null)[]> = { theirs: ["item", null], closed: ["contact"], other: ["gone"] };
+  const access = createLineAccess({
+    line: (id) => lines[id] ?? null, ofThread: (thread) => ({ "t-closed": "closed" })[thread] ?? null,
+    uses: (person, { id }) => (`${person} ${id}` === "p_ana theirs" || `${person} ${id}` === "p_bo theirs" || `${person} ${id}` === "p_bo item" ? "read" : "none"),
+    isOperator: (bot, who) => operates.has(`${bot} ${who}`), privateTo: () => false, record: (...said) => { recorded.push(said); },
+    roots: (id) => sessions[id] ?? [],
+  });
+  const seen = (person: string, id: string) => (sessions[id] ?? []).map((rootLine) => access.opens({ person }, lines[id]!, { rootLine }));
+  expect([seen("p_ana", "theirs"), seen("p_bo", "theirs")], "who uses only the bot that got it, and who uses both").toEqual([[false, true], [true, true]]);
+  expect(access.shows({ person: "p_ana" }, lines.theirs!)).toBe(true);
+  operates.add("stock person:p_op");
+  expect([access.shows({ person: "p_op" }, lines.closed!), access.reachLine({ person: "p_op" }, "closed", "read"), access.allows({ person: "p_op" }, "closed", "cancel")], "an operator of the bot that got it alone").toEqual([false, { ok: false }, null]);
+  expect(recorded).toEqual([]);
+  operates.add("orders person:p_op");
+  expect([access.shows({ person: "p_op" }, lines.closed!), access.reachLine({ person: "p_op" }, "closed", "read")]).toEqual([true, { ok: true }]);
+  expect([access.shows({ person: "p_op" }, lines.other!), seen("p_op", "other")], "where it came from is gone").toEqual([false, [false]]);
+  expect(access.allows({ thread: "t-closed" }, "closed", "read"), "the turn that does the work").toBe("own");
+});
