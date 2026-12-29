@@ -137,7 +137,7 @@ const skill = (name: string) => `---\nname: ${name}\ndescription: Does ${name}.\
     await until("document.body.innerText.includes('READ EVERY INVOICE TWICE')", 20_000);
     await shot("4-read");
     await until(press("body", "Turn on…"), 10_000);
-    await until(press(row("invoices"), "Apply"), 20_000);
+    await until(press("[data-studio-inline-preview]", "Apply"), 20_000);
     await expect.poll(async () => (await skills()).invoices?.enabled, { timeout: 20_000 }).toBe(true);
     await shot("5-skills");
 
