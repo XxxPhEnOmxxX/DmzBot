@@ -17,7 +17,7 @@ import { configBackupRefusal, configSaveRefusal, readConfigFile, writeConfigBack
 import { defaultBotThreads, MAX_CONCURRENT_BOT_THREADS } from "./bot-thread-limits.ts";
 import { anthropicKeyEnv } from "./anthropic-key-env.ts";
 import { withoutComputerEngine } from "./computer-engine-removal.ts";
-import { newBotDefaultsSchema, type NewBotDefaults } from "./new-bot-defaults.ts";
+import { newBotDefaultsSchema, personalBotModelSchema, type NewBotDefaults } from "./new-bot-defaults.ts";
 import { replaySettings } from "./replay-settings.ts";
 import { EFFORT_LEVELS, type EffortLevel } from "../shared/wire.ts";
 import { isModelVariant, type InstanceConfigMap, type McpServerSpec, type ModelSelection } from "./contracts.ts";
@@ -282,6 +282,7 @@ const appConfigSchema = z.object({
   automaticRecovery: automaticRecoverySchema.optional(),
   cacheKeepWarm: cacheKeepWarmSchema.optional(),
   newBotDefaults: newBotDefaultsSchema.optional(),
+  personalBotModel: personalBotModelSchema.optional(),
   newBots: newBotsConfigSchema.optional(),
   /** CLI launch preferences; never enables remote access implicitly. */
   mistral: z.object({ key: secretText }).optional(), minimax: z.object({ key: secretText }).optional(),
@@ -386,11 +387,11 @@ const storedAppConfigSchema = appConfigSchema.extend(helperStoredShape).extend({
       .optional(),
   }).optional(),
 }).transform(readDefaultAvatar);
-const appConfigPatchSchema = appConfigSchema.omit({ instances: true, mcpServers: true, customDomain: true, smtp: true, agentNetwork: true, internalAddresses: true, publicLinks: true })
+const appConfigPatchSchema = appConfigSchema.omit({ personalBotModel: true, instances: true, mcpServers: true, customDomain: true, smtp: true, agentNetwork: true, internalAddresses: true, publicLinks: true })
   .extend({ threads: threadsPatchSchema.optional(), newBots: newBotsPatchSchema.optional(), imageGen: imageGenPatchSchema.optional(), videoGen: videoGenPatchSchema, browserEngine: browserEnginePatchSchema.optional(), decider: deciderPatchSchema.optional(), ...configSwitchesPatchShape }); export const CONFIG_PATCH_FIELDS = appConfigPatchSchema.shape;
 const jsonObjectSchema = z.record(z.string(), z.json());
 
-export interface AppConfig extends HelperConfig, Pick<z.output<typeof appConfigSchema>, "rooms" | "mcp" | "threadTitles" | "memory" | "features" | "onboarding" | "teammateSkills" | "maxTurnToolCalls"> {
+export interface AppConfig extends HelperConfig, Pick<z.output<typeof appConfigSchema>, "personalBotModel" | "rooms" | "mcp" | "threadTitles" | "memory" | "features" | "onboarding" | "teammateSkills" | "maxTurnToolCalls"> {
   customDomain?: string;
   signIn?: { admins?: string[]; members?: string[] }; smtp?: SmtpSettingsInput;
   /** Preferred selection for newly created bots; existing bots keep theirs. */
@@ -888,6 +889,7 @@ export function saveConfig(
     }
   }
   if (checkedPatch.newBotDefaults !== undefined) writeNewBotDefaults(disk, checkedPatch.newBotDefaults);
+  if (checkedPatch.personalBotModel !== undefined) disk.personalBotModel = checkedPatch.personalBotModel;
   if (checkedPatch.agentNetwork !== undefined) disk.agentNetwork = checkedPatch.agentNetwork; if (checkedPatch.internalAddresses !== undefined) disk.internalAddresses = checkedPatch.internalAddresses; // whole, so a dropped one goes
   if (checkedPatch.publicLinks !== undefined) disk.publicLinks = checkedPatch.publicLinks;
   if (checkedPatch.mcpServers !== undefined) {
