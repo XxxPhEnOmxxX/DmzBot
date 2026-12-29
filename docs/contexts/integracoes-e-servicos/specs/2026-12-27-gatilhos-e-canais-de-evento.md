@@ -187,7 +187,7 @@ Se o servidor cai entre pôr na fila e anotar que pôs, ele põe de novo com a m
 
 ### 5. O trabalho de um gatilho de grupo é confinado, e é assim que ele fala
 
-**Emenda de 2026-12-29** (proposta; espera a aprovação do Chefe). Substitui a seção 5 anterior, em que o trabalho rodava solto e a linha deixava de falar ao ver algo que o grupo não pudesse ver. Pela regra anterior, um bot comum marcava a linha já no primeiro trabalho, porque o motor tem arquivos, busca e ajudantes, e nunca falava. **Citação:** “Prossiga com as recomendações das decisões pendentes” (usuário, 2026-12-29), com a fala confinada entre as recomendações.
+**Emenda de 2026-12-29**, aprovada pelo Chefe em 29/12. Substitui a seção 5 anterior, em que o trabalho rodava solto e a linha deixava de falar ao ver algo que o grupo não pudesse ver. Pela regra anterior, um bot comum marcava a linha já no primeiro trabalho, porque o motor tem arquivos, busca e ajudantes, e nunca falava. **Citação:** “Prossiga com as recomendações das decisões pendentes” (usuário, 2026-12-29), com a fala confinada entre as recomendações.
 
 **Quais trabalhos.** Os de palavra e de pessoa nova, em Acompanha e em Atua. O de canal que caiu não tem grupo e não muda.
 
