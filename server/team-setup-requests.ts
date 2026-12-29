@@ -15,6 +15,7 @@ import { redactSecretsInText } from "./redact.ts"; import { teamPowers } from ".
 import type { BotRecord, OptionCardData } from "./store.ts"; import { outsideAuthorityReason, setupChangeCovered } from "./peer-roster.ts";
 import { holdsTeamTools, manages, managesSetup, OUTSIDE_BRANCH } from "./unit-lead.ts";
 import { dataCleanupOn } from "./data/cleanup.ts";
+import { appsComeByGrant } from "./inherited-apps.ts";
 import type { TeamSetupFields, TeamSetupOperation, TeamSetupRequest, TeamSetupGroup, TeamSetupResult, TeamSetupUndo } from "../shared/team-setup.ts";
 
 const FIELD_LABELS: Record<string, string> = { name: "Name", title: "Title", description: "Description", cwd: "Working folder" };
@@ -110,6 +111,8 @@ interface Options {
   targetBusy(botId: string, sourceThreadId?: string): boolean;
   /** The approval level the saved New bot defaults give a new bot, if they set one this setup may use. */
   newBotApproval?(): NewBotApproval | undefined;
+  /** For tests: whether a new bot reaches apps by grant alone (inherited-apps.ts, which answers when absent). */
+  appsByGrant?(): boolean;
   /** Why who asked may no longer put a new bot in the group; null when they may. */
   groupRefusal?(group: TeamSetupGroup): string | null;
   /** A bot was made in the group: the structure and the trail learn it. */
@@ -358,7 +361,7 @@ export class TeamSetupRequestService {
     if (!request.deletion) {
       lines.push("\nDefault models apply to groups, new threads and threads that never chose a model; a thread that chose one keeps it.");
       if (request.operations.some((operation) => operation.action === "create")) {
-        lines.push(`New bots stay owner-owned after creation: the same connected apps as @${lead.name}, ${request.group?.approvalMode ? "the group's approval level" : "the workspace's default access level"}, a private workspace by default, avatar untouched.`);
+        lines.push(`New bots stay owner-owned after creation: ${(this.options.appsByGrant ?? appsComeByGrant)() ? "the apps granted to them or to everyone" : `the same connected apps as @${lead.name}`}, ${request.group?.approvalMode ? "the group's approval level" : "the workspace's default access level"}, a private workspace by default, avatar untouched.`);
       }
       lines.push(touchesMcp(request) ? "Other execution permissions are unchanged." : "Existing execution permissions are unchanged.");
     }

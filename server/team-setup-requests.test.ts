@@ -12,7 +12,7 @@ import type { BotRecord, OptionCardData } from "./store.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
 import type { DirectApply } from "./direct-apply.ts";
 
-function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean }>, newBotApproval?: () => "ask" | "auto" | "full" | undefined) {
+function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean }>, newBotApproval?: () => "ask" | "auto" | "full" | undefined, appsByGrant?: () => boolean) {
   const bots: BotRecord[] = [];
   const messages: Array<{ id: string; role?: string; card?: OptionCardData }> = [];
   const bot = (id: string, overrides: Partial<BotRecord> = {}) => {
@@ -67,7 +67,7 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
       if (!({ claude: ["sonnet", "opus"], codex: ["gpt-fixture"] }[selection.instanceId]?.includes(selection.model))) return "Model is not in the current catalog";
       return current?.approvalMode === "full" && selection.instanceId !== current.modelSelection.instanceId ? "Existing permissions are incompatible" : null;
     },
-    ...(caps ? { driverCapabilities: (instanceId: string) => caps[instanceId] } : {}), ...(newBotApproval ? { newBotApproval } : {}),
+    ...(caps ? { driverCapabilities: (instanceId: string) => caps[instanceId] } : {}), ...(newBotApproval ? { newBotApproval } : {}), ...(appsByGrant ? { appsByGrant } : {}),
   });
   const propose = (operations: unknown[]) => service.propose({ botId: chief.id, threadId: chief.threadId, plan: { reason: "Requested specialist setup", operations } });
   const submit = (operations: unknown[]) => service.submit({ botId: chief.id, threadId: chief.threadId, plan: { reason: "Requested specialist setup", operations } });
@@ -120,6 +120,12 @@ describe("reviewed Chief team setup", () => {
     const update = h.propose([{ action: "update", botId: h.peer.id, fields: { title: "Research lead" } }]);
     expect(update.detail).not.toContain("owner-owned");
     expect(update.detail).toContain("Existing execution permissions are unchanged.");
+  });
+  it("stops promising the lead's apps once connections take effect", () => {
+    const h = harness(undefined, undefined, () => true);
+    const create = h.propose([specialist("Mira")]);
+    expect(create.detail).not.toContain("same connected apps");
+    expect(create.detail).toContain("New bots stay owner-owned after creation: the apps granted to them or to everyone, the workspace's default access level, a private workspace by default, avatar untouched.");
   });
   it("accepts a working folder on create only, with the profile path's exact validation copy", () => {
     const h = harness();
