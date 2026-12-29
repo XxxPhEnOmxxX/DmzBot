@@ -51,5 +51,7 @@ describe("the messenger tool where someone outside is answered only about a matt
     const sent: unknown[] = [];
     await callTool(MESSENGER_TOOL, { action: "report", text: "It arrived.", quote: "arrived", matter: "The part" } as never, { client: { apiResponse: async (_path: string, init: { body: string }) => { sent.push(JSON.parse(init.body)); return { ok: true, body: {} }; } } } as never);
     expect(sent).toEqual([{ action: "report", text: "It arrived.", quote: "arrived", matter: "The part" }]);
+    await callTool(MESSENGER_TOOL, { action: "report", text: "Yes.", done: true, owes: false } as never, { client: { apiResponse: async (_path: string, init: { body: string }) => { sent.push(JSON.parse(init.body)); return { ok: true, body: {} }; } } } as never);
+    expect(sent.at(-1)).toEqual({ action: "report", text: "Yes.", done: true, owes: false });
   });
 });
