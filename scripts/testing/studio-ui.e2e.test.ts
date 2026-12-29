@@ -291,11 +291,20 @@ const MESSAGE = 'textarea[aria-label="Message to bots"]';
       await slideTo(tools);
       await click(`${tools} button`);
       await slideTo(tool);
-      await drag(tool, unitOf(fresh), async () => {
+      // Where the tool and the group do not fit on the screen together, the menu gives it as the drag does.
+      if (width === 1440) await drag(tool, unitOf(fresh), async () => {
         expect(await evaluate(says("[data-studio-ghost]", "Give to Contracts"))).toBe(true);
         expect(await evaluate(`document.querySelector(${JSON.stringify(nodeOf(scout))}).hasAttribute("data-dim")`), "no bot takes a tool").toBe(true);
         await shot(`13-tool-over-${width}-${value}`);
       });
+      else {
+        await until(studioMenu(`bot:${ledger.id}%2Fmcp%2Fagenda`), 10_000);
+        await until(studioMenuItem("Give to…"), 10_000);
+        await until(`Boolean([...document.querySelectorAll("[role=menu] [role=menuitem]")].find((one) => one.textContent.trim() === "The whole company"))`, 5000);
+        await shot(`13-tool-menu-${width}-${value}`);
+        await until(studioMenuItem("Contracts"), 5000);
+        await until(`document.querySelector("${card}")?.getAttribute("aria-busy") === "false"`, 20_000);
+      }
       await asks("Give agenda to Contracts?", `13-tool-given-${width}-${value}`, "Scout");
       await evaluate("document.documentElement.dir = 'rtl'");
       await asks("Give agenda to Contracts?", `13-tool-given-${width}-${value}-rtl`);
