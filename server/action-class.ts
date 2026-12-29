@@ -57,7 +57,7 @@ const AGENTS: Record<string, Rule> = {
     // It reaches only a conversation with the same audience as the turn's (server/index.ts, startedHere).
     "post_to_thread"),
 
-  ...every("send-pay", "message_person", "post_to_room"),
+  ...every("send-pay", "message_person", "post_to_room", "write_first"),
   ...every("write", "memory_log", "line_act", "propose_profile", "propose_model", "propose_team_setup", "group_setup", "create_bot", "fill_login", "publish_page"),
   // A shell command: the gates treat it as native; listed so it is never free.
   vm_exec: "write",

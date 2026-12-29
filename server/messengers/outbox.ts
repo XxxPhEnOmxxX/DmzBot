@@ -27,6 +27,8 @@ export interface OutItem extends Omit<Leaving, "answering" | "written"> {
   from?: { thread: string; message: string };
   /** What a bot starts has its turn no sooner. */
   waitsUntil?: number;
+  /** The hour someone chose for it: its day of waiting counts from there. */
+  askedFor?: number;
 }
 
 /** `too-many`: six tries. `paced`: a day waiting for its turn. `in-doubt`: it may have arrived, and sending again could double it. `no-file`: it is gone. */
@@ -114,8 +116,8 @@ export function createOutbox(deps: OutboxDeps) {
     return answer ? { row: answer, until: Math.min(answer.due, until) } : { row, until };
   }
 
-  function settle(row: Row, state: Outcome["state"], why?: Undelivered): void {
-    db.prepare("UPDATE outbox SET state = ?, why = ?, sealed = NULL, settled_at = ? WHERE id = ?").run(state, why ?? null, Date.now(), row.id);
+  function settle(row: Pick<Row, "id" | "conversation" | "purpose" | "thread" | "message">, state: Outcome["state"], why?: Undelivered): void {
+    db.prepare("UPDATE outbox SET state = ?, why = ?, sealed = NULL, settled_at = coalesce(settled_at, ?) WHERE id = ?").run(state, why ?? null, Date.now(), row.id);
     const { id, conversation, purpose, thread, message } = row;
     for (const listener of listeners) {
       try {
@@ -143,6 +145,8 @@ export function createOutbox(deps: OutboxDeps) {
 
   /** `by`: the reference of the conversation it went to. */
   function answered(row: Row, held: Held, sent: Sent, sameId: boolean, by?: string): void {
+    // The service may have said meanwhile that a part of it did not get there.
+    if (db.prepare("SELECT state FROM outbox WHERE id = ?").get(row.id)?.state !== "sending") return;
     if (sent.is === "refused") return settle(row, "failed", sent.why);
     if (sent.is === "later" && "paced" in sent) return hold(row, held, sent.afterMs);
     if (sent.is === "later") return again(row, held, sent.afterMs);
@@ -240,7 +244,7 @@ export function createOutbox(deps: OutboxDeps) {
     try {
       sent = await connection.send({
         conversation: (JSON.parse(opened.toString("utf8")) as { id: string }).id, id: `${row.id}-${next}`, reply: answers(row.purpose), ...(held.quotes !== undefined && held.quotedIn === place?.ref && next === 0 ? { replyTo: held.quotes } : {}),
-        ...(piece.text === undefined ? {} : { text: piece.text }), ...(media ? { media } : {}), ...(piece.choices ? { choices: piece.choices } : {}),
+        ...(piece.text === undefined ? {} : { text: piece.text }), ...(media ? { media } : {}), ...(piece.choices ? { choices: piece.choices, openChoices: serverLine(words, "server.messengers.openChoices") } : {}),
       });
     } catch (error) {
       log(`messengers: a connection failed while sending (${error instanceof Error ? error.name : "unknown"})`);
@@ -283,7 +287,7 @@ export function createOutbox(deps: OutboxDeps) {
       const text = item.text?.trim() ? tidy(item.text) : undefined, files = item.files?.map((file) => ({ ...file, name: tidy(file.name) }));
       if (text === undefined && !files?.length) throw new Error("There is nothing to send.");
       const id = randomUUID(), now = Date.now();
-      const held: Held = { ...(item.signed === undefined ? {} : { signed: item.signed }), ...(item.quotes === undefined ? {} : { quotes: item.quotes, quotedIn: String(place.ref) }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}), ...(item.waitsUntil === undefined ? {} : { paced: now }) };
+      const held: Held = { ...(item.signed === undefined ? {} : { signed: item.signed }), ...(item.quotes === undefined ? {} : { quotes: item.quotes, quotedIn: String(place.ref) }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}), ...(item.waitsUntil === undefined ? {} : { paced: Math.max(now, item.askedFor ?? 0) }) };
       db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, person, thread, message, answering, created_at, due_at, sealed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(id, conversation, purpose, bot ?? null, person ?? null, from?.thread ?? null, from?.message ?? null, receivedAt(conversation, item), now, item.waitsUntil ?? now, sealed(id, held));
       clean();
@@ -304,6 +308,17 @@ export function createOutbox(deps: OutboxDeps) {
     onOutcome(listener: (outcome: Outcome) => void): () => void {
       listeners.add(listener);
       return () => { listeners.delete(listener); };
+    },
+
+    /** The service took what a connection sent as `id`, and says now that it did not get there. It is not sent again: its
+     * content is gone. Where nothing of the message was known to be taken, what becomes of it is still to be known. */
+    notDelivered(channel: string, id: string, why: RefusedSend): void {
+      const [, part] = /^(.+)-\d+$/.exec(id) ?? [];
+      const row = part === undefined ? undefined : db.prepare("SELECT o.* FROM outbox o JOIN conversations v ON v.id = o.conversation WHERE o.id = ? AND v.channel = ? AND o.state <> 'failed' AND o.sent_ref IS NOT NULL").get(part, channel);
+      if (!row) return;
+      const text = (name: "thread" | "message") => (row[name] === null ? {} : { [name]: String(row[name]) }), conversation = String(row.conversation);
+      settle({ id: String(row.id), conversation, purpose: row.purpose as Purpose, ...text("thread"), ...text("message") }, "failed", why);
+      wake(conversation);
     },
 
     /** The channel's connection changed: what waited for it goes on. */
