@@ -129,6 +129,21 @@ there is no brief at all. Its row says
 - Every other routine keeps main's rules: one quick automatic retry, usage
   limits waited out, one notice per owner cause.
 
+## What is left for later
+
+Behind `features.singleLine` ([ADR 0036](architecture/decisions/0036-demanda-retomada-pelo-servidor.md)), what a run leaves
+open is kept as a demand, and the server wakes the bot for it in that run's own conversation.
+
+- **A run that asks** waits for its answer: the bot asks at most three times, a day and then three days apart, outside the
+  person's quiet hours, and then stops. The number and the days can be set per bot.
+- **A run that fails** is tried once more, as before; its demand stops when that fails too. The resource bot of the
+  group, when there is one, has one demand for all the failures of that routine, with their count, from the first on.
+- **`check_back` and `wait_until`** set when that demand is looked at next. A check-back keeps its line in the chat, with
+  Cancel. Those set before the switch was on still run, once each.
+- **What it may do then** is what its mandate allows ([approval levels](approval-levels.md)).
+
+With the switch off, a check-back and a wait start a run of their own, as before.
+
 ## State and privacy
 
 - `routine-checks.json`: per routine, cursors, judged ids, meetings prepped and
