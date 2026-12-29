@@ -38,7 +38,7 @@ function shelf(mayGroup: boolean) {
       },
     }),
     personOf: () => ANA,
-    templateGroup: () => (mayGroup ? (name: string) => ({ id: "u1", name, take: (ids: readonly string[], agreed: unknown) => void took.push({ name, ids, agreed }), drop: () => {} }) : null),
+    templateGroup: () => (mayGroup ? (name: string) => ({ name, take: (ids: readonly string[], agreed: unknown) => void took.push({ name, ids, agreed }) }) : null),
     packageImportDeps: () => ({}), defaultSelection: async () => ({}), publicBot: (bot: unknown) => bot, publicGroupState: (group: unknown) => group, broadcast: () => {}, authorName: () => undefined,
   } as unknown as TeamRouteDeps);
   const packageId = "0f0e0d0c-0b0a-4900-8807-060504030201";
