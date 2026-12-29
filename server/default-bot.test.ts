@@ -6,6 +6,7 @@ import { teamPowers, readTeamRolesWith } from "./team-powers.ts";
 import { DATA_DIR } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
 import { defaultBotPatchRefusal, ensureDefaultBot, retireUnusedStarter, ownsDefaultBot, helperIntroMessage } from "./default-bot.ts";
+import { CONNECTION_IDS } from "../shared/connections.ts";
 import { defaultBotPerson } from "../shared/default-bot.ts";
 import { configureUnitAccess } from "./unit-access.ts";
 import { personKeyOf } from "./person-key.ts";
@@ -46,6 +47,7 @@ describe("DmzBot, every person's helper", () => {
     // The first bot of a new place is born ordinary: it manages as the DmzBot, not as a Chief.
     expect([Boolean(maus.chiefOfStaff), teamPowers(maus)]).toEqual([false, true]);
     expect(intros(again, maus)).toHaveLength(1);
+    expect(maus.connections, "everything there is to connect").toEqual([...CONNECTION_IDS]);
   });
 
   it("leaves a person's own DmzBot uncrowned: only its person's own requests reach a bot everyone sees, and it manages none", () => {

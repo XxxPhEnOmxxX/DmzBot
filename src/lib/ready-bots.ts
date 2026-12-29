@@ -2,6 +2,7 @@ import type { AvatarId } from "../../shared/ipe-avatar";
 import type { BotRoutineTemplate, NewBotDefaults } from "../../shared/new-bot-defaults";
 import type { BotBodyId } from "../../shared/bot-body";
 import type { MascotColor, ModelSelection } from "../../shared/wire";
+import { READY_BOT_MODELS, type ReadyBotId } from "../../shared/bot-models";
 import { t, tFromServer } from "@/lib/i18n";
 
 export type ReadyBotCategory = "everyday" | "work" | "writing" | "design" | "sales" | "personal";
@@ -32,7 +33,7 @@ const WEEKDAYS = [1, 2, 3, 4, 5];
 const paused = (name: string, prompt: string, time: string, weekdays: number[]): BotRoutineTemplate =>
   ({ name, prompt, schedule: { type: "daily", time, weekdays }, enabled: false, overlap: "skip" });
 
-export const READY_BOTS: ReadyBot[] = [
+const BOTS: (Omit<ReadyBot, "apps"> & { id: ReadyBotId })[] = [
   {
     id: "assistant",
     category: "everyday",
@@ -48,7 +49,6 @@ export const READY_BOTS: ReadyBot[] = [
     ].join("\n"),
     look: { avatarId: "estacao-ipe.luma.original", color: "green", mascotBody: "cursor" },
     tryAsking: ["Plan my week from this list of to-dos", "Explain this contract clause in plain English", "Draft a polite reply declining this meeting"],
-    apps: [],
   },
   {
     id: "inbox",
@@ -65,7 +65,6 @@ export const READY_BOTS: ReadyBot[] = [
     ].join("\n"),
     look: { avatarId: "estacao-ipe.joca.correio", color: "blue", mascotBody: "squircle" },
     tryAsking: ["What in my inbox needs me today?", "Draft replies to the three most urgent emails", "Who have I not answered in over a week?"],
-    apps: ["gmail"],
     routines: [paused("Morning inbox triage", "Triage my unread email and draft replies for anything that needs one.", "08:30", WEEKDAYS)],
   },
   {
@@ -82,7 +81,6 @@ export const READY_BOTS: ReadyBot[] = [
     ].join("\n"),
     look: { avatarId: "estacao-ipe.luma.mestra", color: "purple", mascotBody: "diamond" },
     tryAsking: ["What changed in EU AI rules this year? Sources please", "Compare the top three note-taking apps for a small team", "Fact-check the claims in this paragraph"],
-    apps: [],
   },
   {
     id: "coder",
@@ -98,7 +96,6 @@ export const READY_BOTS: ReadyBot[] = [
     ].join("\n"),
     look: { avatarId: "estacao-ipe.lupi.piloto", color: "cyan", mascotBody: "hexagon" },
     tryAsking: ["Find why the tests fail and fix it", "Explain how this repository is organised", "Add input validation to the signup form"],
-    apps: ["github"],
   },
   {
     id: "community",
@@ -114,7 +111,6 @@ export const READY_BOTS: ReadyBot[] = [
     ].join("\n"),
     look: { avatarId: "estacao-ipe.lupi.farol", color: "orange", mascotBody: "shield" },
     tryAsking: ["What did the community ask about since yesterday?", "List open bug reports from this week", "Which question keeps coming up?"],
-    apps: ["discord", "slack"],
     routines: [paused("Community digest", "Summarise what happened in my community channels since the last digest.", "17:00", WEEKDAYS)],
   },
   {
@@ -136,7 +132,6 @@ export const READY_BOTS: ReadyBot[] = [
     ].join("\n"),
     look: { avatarId: "estacao-ipe.joca.festa", color: "coral", mascotBody: "star" },
     tryAsking: ["Plan next week's posts for LinkedIn and X", "Draft three posts about our launch and add them to Postiz", "What is scheduled in Postiz this week?"],
-    apps: ["postiz"],
     notes: {
       "MEMORY.md": "- Voice, topics and channels for social posts live in memory/social.md; read it before writing a post.\n",
       "memory/social.md": "---\ntitle: Social media\naliases: [social, posts, brand voice, channels, postiz]\n---\n\n- Channels and who each is for:\n- Voice (words to use, words to avoid):\n- Topics, and what never to post about:\n- Good times to post:\n",
@@ -157,7 +152,6 @@ export const READY_BOTS: ReadyBot[] = [
     ].join("\n"),
     look: { avatarId: "estacao-ipe.joca.obra", color: "yellow", mascotBody: "capsule" },
     tryAsking: ["What's on today, and what's overdue?", "Find an hour for deep work this week", "Which follow-ups am I late on?"],
-    apps: ["googlecalendar", "notion", "linear"],
     routines: [paused("Daily plan", "Give me today's commitments, anything overdue, and the next action for each.", "08:00", WEEKDAYS)],
   },
   {
@@ -175,7 +169,6 @@ export const READY_BOTS: ReadyBot[] = [
     ].join("\n"),
     look: { avatarId: "estacao-ipe.luma.flor", color: "pink", mascotBody: "drop" },
     tryAsking: ["Turn these notes into a LinkedIn post", "Tighten this email to half its length", "Write three subject lines for this newsletter"],
-    apps: [],
   },
   {
     id: "editor",
@@ -199,7 +192,6 @@ export const READY_BOTS: ReadyBot[] = [
     ].join("\n"),
     look: { avatarId: "estacao-ipe.luma.lente", color: "blue", mascotBody: "squircle" },
     tryAsking: ["Improve the dialogue in this chapter without changing any events", "Tighten this report to two pages and keep every number", "Fix the grammar in this proposal and list each change"],
-    apps: [],
     partner: "checker",
   },
   {
@@ -224,7 +216,6 @@ export const READY_BOTS: ReadyBot[] = [
     ].join("\n"),
     look: { avatarId: "estacao-ipe.lupi.original", color: "teal", mascotBody: "shield" },
     tryAsking: ["Check this edit against the original and my request", "Did this summary change any facts from the report?", "List every instruction this draft misses"],
-    apps: [],
     partner: "editor",
     checker: true,
   },
@@ -243,7 +234,6 @@ export const READY_BOTS: ReadyBot[] = [
     ].join("\n"),
     look: { avatarId: "estacao-ipe.luma.lua", color: "teal", mascotBody: "circle" },
     tryAsking: ["What are the top 10 customers by revenue in this CSV?", "Show the monthly trend and anything unusual", "Find duplicate rows in this export"],
-    apps: [],
   },
   {
     id: "meeting-notes",
@@ -259,7 +249,6 @@ export const READY_BOTS: ReadyBot[] = [
     ].join("\n"),
     look: { avatarId: "estacao-ipe.luma.escuta", color: "coral", mascotBody: "squircle" },
     tryAsking: ["Summarise this transcript into decisions and action items", "Draft the follow-up email from these notes", "What did we leave unresolved?"],
-    apps: [],
   },
   {
     id: "travel",
@@ -276,7 +265,6 @@ export const READY_BOTS: ReadyBot[] = [
     ].join("\n"),
     look: { avatarId: "estacao-ipe.lupi.mare", color: "blue", mascotBody: "star" },
     tryAsking: ["Plan four relaxed days in Lisbon in May", "What should I book now for a Japan trip in autumn?", "Make a packing list for a rainy week in Scotland"],
-    apps: ["googlecalendar"],
     notes: {
       "memory/travel.md": "---\ntitle: Travel preferences\naliases: [trips, holidays, flights, hotels]\n---\n\n- Home airport:\n- Budget style (budget / mid / comfort):\n- Pace (relaxed / balanced / packed):\n- Seat, diet, and accessibility needs:\n",
     },
@@ -296,7 +284,6 @@ export const READY_BOTS: ReadyBot[] = [
     ].join("\n"),
     look: { avatarId: "estacao-ipe.joca.original", color: "purple", mascotBody: "blob" },
     tryAsking: ["Explain recursion like I'm new to programming", "Quiz me on the French Revolution", "Make a one-week revision plan for my exam"],
-    apps: [],
     notes: {
       "memory/study.md": "---\ntitle: Study progress\naliases: [revision, exam, quiz, weak topics]\n---\n\n- Subjects:\n- Exam dates:\n- Topics to review:\n",
     },
@@ -316,7 +303,6 @@ export const READY_BOTS: ReadyBot[] = [
     ].join("\n"),
     look: { avatarId: "estacao-ipe.lupi.neve", color: "pink", mascotBody: "blob" },
     tryAsking: ["Make this email sound less robotic", "Rewrite this landing page intro in my voice", "Here are three posts I wrote; learn my style"],
-    apps: [],
     notes: {
       "memory/voice.md": "---\ntitle: My writing voice\naliases: [tone, style, voice]\n---\n\n- Words and phrases I use:\n- Words and phrases I avoid:\n- Formality (casual / neutral / formal):\n",
     },
@@ -336,7 +322,6 @@ export const READY_BOTS: ReadyBot[] = [
     ].join("\n"),
     look: { avatarId: "estacao-ipe.joca.chef", color: "red", mascotBody: "diamond" },
     tryAsking: ["Critique this landing page screenshot", "What would make this dashboard easier to scan?", "Check this mobile screen for accessibility problems"],
-    apps: ["figma"],
   },
   {
     id: "call-coach",
@@ -353,7 +338,6 @@ export const READY_BOTS: ReadyBot[] = [
     ].join("\n"),
     look: { avatarId: "estacao-ipe.lupi.trilha", color: "orange", mascotBody: "star" },
     tryAsking: ["Score this discovery call transcript", "How did I handle the pricing objection?", "What should I ask differently next time?"],
-    apps: ["gong", "hubspot"],
   },
   {
     id: "plant-care",
@@ -370,7 +354,6 @@ export const READY_BOTS: ReadyBot[] = [
     ].join("\n"),
     look: { avatarId: "estacao-ipe.joca.broto", color: "green", mascotBody: "drop" },
     tryAsking: ["Add my monstera: living room, bright indirect light", "I watered the fern and the pothos today", "Why are my snake plant's leaves going yellow?"],
-    apps: [],
     notes: {
       "MEMORY.md": "- Plant entries live in memory/plants.md; update them whenever the user waters, moves, or repots a plant.\n",
       "memory/plants.md": "---\ntitle: My plants\naliases: [plants, watering, houseplants, garden]\n---\n\n<!-- One entry per plant: name · species · location · light · water every N days · last watered -->\n",
@@ -378,6 +361,8 @@ export const READY_BOTS: ReadyBot[] = [
     routines: [paused("Weekly plant check", "Check memory/plants.md and tell me which plants are due or overdue for water or care.", "09:00", [6])],
   },
 ];
+
+export const READY_BOTS: ReadyBot[] = BOTS.map((bot) => ({ ...bot, apps: [...READY_BOT_MODELS[bot.id].apps, ...READY_BOT_MODELS[bot.id].servers] }));
 
 export const CLASSIC_ROLE_IDS = ["assistant", "inbox", "research", "coder", "community", "ops"] as const;
 
