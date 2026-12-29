@@ -628,3 +628,6 @@ The organisation as a tree on a canvas, and the app's first page (change 2026-12
 - **Balloons come from a fixed catalogue** of things that really happened: writing, a reply, done, needs you, passed
   on, failed. No model and no chance picks one. Three at most, the ones that need the person first, from the third level
   on.
+- **What wakes a bot stands on the line to it.** A trigger is a row of the link between a channel and a bot: what wakes
+  it in a sentence, its state in words and who answers for it. Turning one on asks what it may do alone; who may not
+  change it gets the sentence without the words or the names of the groups, and no control.
