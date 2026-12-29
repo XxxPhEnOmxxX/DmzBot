@@ -200,3 +200,19 @@ it("keeps what the service lets the bot do in a group it knows, by the id it goe
   await news("new", { is: "left" });
   expect(reads(), `nothing is known of what it may do in ${name(id)} now`).toEqual([]);
 });
+
+describe("whether a connection may keep what is written in a group", () => {
+  const keeps = (conversation: string) => intake.keeps("c", conversation);
+
+  it("is only where the group was let in, by whatever id it goes by", async () => {
+    expect(keeps("old"), "never heard of").toBe(false);
+    await put_in("old", "Site");
+    expect(keeps("old"), "waiting for a yes").toBe(false);
+    const id = idBy("old")!;
+    put(id, "active");
+    expect([keeps("old"), intake.keeps("other", "old")]).toEqual([true, false]);
+    await news("old", { is: "moved", to: "new" });
+    expect([keeps("new"), keeps("old")]).toEqual([true, true]);
+    for (const is of ["stopped", "refused", "out"] as const) { put(id, is); expect(keeps("new"), is).toBe(false); }
+  });
+});

@@ -38,8 +38,12 @@ export type LineSays =
   | { say: "connection"; is: "open" }
   /** A message came and does not open; `value` is what is known of it, as in the journal. */
   | { say: "unopened"; conversation: string; value: { key: Record<string, unknown>; at: number; name?: string } }
-  /** Something was written in this group, and let go. */
+  /** Something was written in this group. */
   | { say: "group"; id: string }
+  /** The account came into a group, or is out of it, or what it may do there changed. `by`: who did it, by their address. */
+  | { say: "room"; id: string; what: "joined" | "left" | "state"; by?: string; name?: string; writes?: boolean }
+  /** The answer to the order of the same `ask`. */
+  | { say: "asked"; ask: number; value: boolean | { id: string; name: string }[] | null }
   /** How the message of that id went. `gone`: nobody at WhatsApp has the address. `failed`: it did not leave. `unknown`: it
    * may have. `token`: WhatsApp wanted a proof of the conversation, which the library has asked for since. `locked` and
    * `capped`: the account is under a limit, told of just before. */
@@ -68,6 +72,7 @@ export type LineOrder =
   | { do: "part"; id: string; part: Uint8Array | null | undefined }
   | { do: "fetch"; file: number; ref: FileRef } | { do: "more"; file: number } | { do: "drop"; file: number }
   | { do: "typing"; to: string } | { do: "read"; to: string; ids: string[] }
+  | { do: "leave-group"; ask: number; id: string } | { do: "groups"; ask: number }
   /** Asks WhatsApp how the account stands, which `limits` tells. */
   | { do: "limits" };
 export type LogLevel = "warn" | "error";
@@ -77,7 +82,7 @@ export type LineOver = "closed" | "commit" | "late" | "unkept" | "crashed";
 export interface LinkOptions {
   session: DriverContext["session"];
   /** What to write of a message the thread opened, in the same commit as the key it spends. */
-  journal: { entry(arrived: Arrived): { write: SessionEntry; remove?: readonly string[]; kept(): void } };
+  journal: { entry(arrived: Arrived): { write: SessionEntry | undefined; remove?: readonly string[]; kept(): void } };
   sending: Pick<Sending, "keep" | "copy">;
   said(what: Exclude<LineSays, { say: "over" }>): void;
   /** Pairs by a code typed on this phone, digits alone, in place of the QR code. */
@@ -129,7 +134,7 @@ export function openLink({ session, journal, sending, said, phone, leave, thread
       return answer({ id: asked.id, done: true });
     }
     const entries = (asked.opened ?? []).map((one) => journal.entry({ ...one, value: Buffer.from(one.value) }));
-    session.commit({ write: [...asked.write.map(({ of, ...one }) => ({ ...one, value: Buffer.from(one.value), ...(of ? { conversation: onDay(of.conversation, of.at) } : {}) })), ...entries.map(({ write }) => write)], remove: [...asked.remove, ...entries.flatMap(({ remove }) => remove ?? [])] });
+    session.commit({ write: [...asked.write.map(({ of, ...one }) => ({ ...one, value: Buffer.from(one.value), ...(of ? { conversation: onDay(of.conversation, of.at) } : {}) })), ...entries.flatMap(({ write }) => write ?? [])], remove: [...asked.remove, ...entries.flatMap(({ remove }) => remove ?? [])] });
     answer({ id: asked.id, done: true });
     for (const { kept } of entries) kept();
   }

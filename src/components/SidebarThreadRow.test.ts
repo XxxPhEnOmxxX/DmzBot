@@ -27,6 +27,8 @@ const rowHooks = vi.hoisted(() => {
   return { begin, useState };
 });
 
+// The row is called as a function here, outside a render: the language is read without the hook.
+vi.mock("@/lib/use-active-locale", () => ({ useActiveLocale: () => "en" }));
 vi.mock("react", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react")>();
   return {

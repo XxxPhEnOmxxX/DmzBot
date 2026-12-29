@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { DATA_DIR } from "./config.ts";
-import { closeMessageDb, deleteThread, indexMemoryFile, insertMessage, prepared, recallMessages, removeMemoryFile, updateMessage } from "./message-db.ts";
+import { closeMessageDb, deleteThread, forgetThreadCopies, indexMemoryFile, insertMessage, insertNotificationLog, prepared, saveChatFollowup, settleChatFollowups, withCommandReceipt, recallMessages, removeMemoryFile, updateMessage } from "./message-db.ts";
 import { ensureSearchIndex } from "./cjk-search.ts";
 import { createForgetting, ensureForgetting } from "./message-db-forget.ts";
 import type { Message } from "./store.ts";
@@ -128,3 +128,23 @@ it("is taken up again by the server that starts after one that died in between",
   expect(due()).toEqual(["messages_fts"]);
   await gone("heliotrope");
 }, 60_000);
+
+it("forgets what holds a conversation's words besides its rows, and nothing of another's nor a send still to go", () => {
+  for (const table of ["notification_log", "command_receipts", "chat_followups"]) prepared(`DELETE FROM ${table}`).run();
+  for (const thread of ["t", "t-longer"]) {
+    insertNotificationLog({ id: `n-${thread}`, at: 1, kind: "message", botId: "b", botName: "B", threadId: thread, title: "t", body: `qzxnotice of ${thread}` } as never);
+    withCommandReceipt("hook.ingest", `${thread}:k`, () => `qzxreceipt of ${thread}`, 1);
+    saveChatFollowup({ id: `sent-${thread}`, kind: "direct", ownerId: "b", threadId: thread, payload: { text: `qzxsettled of ${thread}` } } as never);
+    settleChatFollowups([`sent-${thread}`], "dispatched" as never);
+    saveChatFollowup({ id: `waits-${thread}`, kind: "direct", ownerId: "b", threadId: thread, payload: { text: "waits" } } as never);
+  }
+  forgetThreadCopies(["t"]);
+  const column = (sql: string) => prepared(sql).all().map((row) => String(Object.values(row)[0])).sort();
+  expect(column("SELECT thread_id FROM notification_log")).toEqual(["t-longer"]);
+  expect(column("SELECT key FROM command_receipts")).toEqual(["t-longer:k"]);
+  expect(column("SELECT id FROM chat_followups")).toEqual(["sent-t-longer", "waits-t", "waits-t-longer"]);
+  for (const word of ["qzxnotice of t", "qzxreceipt of t", "qzxsettled of t"]) {
+    const bytes = readFileSync(join(DATA_DIR, "messages.db-wal")).toString("latin1");
+    expect(new RegExp(`${word}(?!-longer)`).test(bytes), `${word} in the journal`).toBe(false);
+  }
+});
