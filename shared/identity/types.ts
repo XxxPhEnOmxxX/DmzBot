@@ -78,7 +78,15 @@ export const createTokenRequestSchema = z.strictObject({
   /** What the token may do, never more than its owner holds; empty by default. */
   permissions: z.array(z.enum(TOKEN_PERMISSIONS as [Permission, ...Permission[]])).refine((list) => new Set(list).size === list.length, "duplicate").default([]),
 });
-export const inviteRequestSchema = z.strictObject({ email, profileId: id });
+/** What the person is to have once they come in: a place in a group, and channels to be invited to. */
+export const arrivalSchema = z.strictObject({
+  unit: id.optional(),
+  role: z.enum(["member", "responsible"]).optional(),
+  channels: z.array(id).max(20).refine((list) => new Set(list).size === list.length, "duplicate").optional(),
+}).refine(({ unit, role }) => unit !== undefined || role === undefined, "a role with no group");
+export type Arrival = z.infer<typeof arrivalSchema>;
+/** `arrival` absent keeps what an earlier invitation of the same address asked; null drops it. */
+export const inviteRequestSchema = z.strictObject({ email, profileId: id, arrival: arrivalSchema.nullable().optional() });
 export const personPatchSchema = z.strictObject({
   profileId: id.optional(),
   mfaException: mfaExceptionSchema.optional(),
