@@ -13,7 +13,7 @@ import { createIntake, type Intake } from "./intake.ts";
 
 type Text = Extract<Incoming, { is: "message" }>;
 const GROUP = { id: "g", kind: "group" as const, name: "Site" };
-let read: ReadInGroup[], unreadable: number, dir: string, store: MessengerDb, intake: Intake, got: ReceivedInGroup[], standing: Standing | null, busy: Set<string>, linked: Record<string, string>, failing: number, pending: string[], endless: string[], count: number, unread: boolean, taken: boolean;
+let read: ReadInGroup[], hanging: boolean, unreadable: number, dir: string, store: MessengerDb, intake: Intake, got: ReceivedInGroup[], standing: Standing | null, busy: Set<string>, linked: Record<string, string>, failing: number, pending: string[], endless: string[], count: number, unread: boolean, taken: boolean;
 
 function open() {
   const blocks = createBlocks(store, () => "org/one");
@@ -23,7 +23,7 @@ function open() {
     deliver: async () => { throw new Error("the way of a direct conversation"); }, notice: () => { throw new Error("no notice in a group"); }, log: () => {},
     groups: {
       standing: () => { if (unread) throw new Error("unread"); return standing; }, nameOf: (bot) => ({ orders: "Orders", stock: "Stock" })[bot] ?? null, uses: (_channel, person) => person !== "no-access", taken: () => taken, busy: (_group, bot) => busy.has(bot), pollMs: 5,
-      async read(item) { if (unreadable > 0) { unreadable -= 1; throw new Error("not now"); } read.push(item); },
+      async read(item) { if (hanging) return new Promise<void>(() => {}); if (unreadable > 0) { unreadable -= 1; throw new Error("not now"); } read.push(item); },
       async deliver(item) { if (failing > 0) { failing -= 1; throw new Error("not now"); } got.push(item); },
       pending: (group) => { pending.push(group); }, endless: (group) => { endless.push(group); },
     },
@@ -31,7 +31,7 @@ function open() {
 }
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-rounds-")); store = openMessengers(dir);
-  read = []; unreadable = 0; got = []; standing = { is: "active", mode: "called", bots: ["orders", "stock"], readsSince: 1 }; busy = new Set(); linked = { ana: "ana", bia: "bia", out: "no-access" }; failing = 0; pending = []; endless = []; count = 0; unread = false; taken = false;
+  read = []; hanging = false; unreadable = 0; got = []; standing = { is: "active", mode: "called", bots: ["orders", "stock"], readsSince: 1 }; busy = new Set(); linked = { ana: "ana", bia: "bia", out: "no-access" }; failing = 0; pending = []; endless = []; count = 0; unread = false; taken = false;
   open();
 });
 afterEach(() => { intake.close(); store.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -268,10 +268,10 @@ describe("what a bot that follows a group reads", () => {
   });
 
   it("is what was chosen before the server stopped, and nothing twice", async () => {
-    follows(2); unreadable = 1_000;
+    follows(2); hanging = true;
     await chat("eve", "one"); await chat("eve", "two");
-    await vi.waitFor(() => expect(unreadable).toBeLessThan(1_000));
-    intake.close(); unreadable = 0;
+    await vi.waitFor(() => expect(store.db.prepare("SELECT count(*) AS n FROM inbox WHERE batch IS NOT NULL").get()!.n).toBe(2));
+    intake.close(); hanging = false;
     // Also when the batch of the group is another by then.
     follows(50);
     open(); intake.resume(); await settled();
