@@ -115,6 +115,12 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 - Caddy: a máscara do log cobre `mg_`, conferido com o Caddy da VM. **Não conferido aqui:** o filtro (coraza) deixar passar 3 MB, porque o Caddy da VM não o tem. Pela configuração, a regra que bloqueia não lê o corpo e a que lê só registra. Fica para o P15.
 - A prova dos três canais (`messengers.e2e`) passou a informar um endereço público, porque um deles o declara necessário.
 
+## P3 — alcance de “parar”
+
+- “Parar” passa a valer em todos os tipos de canal que declaram o mesmo serviço. As duas conexões do WhatsApp declaram o mesmo, então quem para numa não recebe pela outra, se o telefone aparece nas duas. Canal pessoal continua à parte.
+- Ruling: “voltar” dito num modo libera ali e pelo telefone, mas não a marca feita no outro modo pelo identificador de lá. O plano dizia “voltar também”; a regra de segurança da 97 não deixa o telefone, que pode ser hoje de outra pessoa, desfazer o pedido de quem parou. **Custo se errado:** a pessoa precisa dizer “voltar” também onde parou.
+- Marcas de “parar” já gravadas sob o tipo `whatsapp-qr` deixam de valer. Aceito porque essa conexão ainda não é oferecida e não há instalação em produção.
+
 ## P7 — falha depois do aceite
 
 - A mensagem que o serviço aceitou e depois não entregou passa de enviada para falha, com o motivo, uma vez, e não é enviada de novo. Quem ouve o resultado é avisado. Conta com problema de pagamento gera um aviso próprio a quem administra o canal.

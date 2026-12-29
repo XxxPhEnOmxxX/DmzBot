@@ -99,6 +99,21 @@ it("holds back the answer to a blocked contact in a conversation they had by an 
   expect(() => host.ways.barred({ origin: "contact", source: "ch", ref: refs[0]! } as never)).toThrow();
 });
 
+it("holds a \"stop\" as far as the service its connection says it reaches, and not only its kind", async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), channel = { id: "ch", kind: "simulated", name: "Office", on: true, owner: null, settings: {} }, store = openMessengers(dataDir);
+  createWho({ store, spaceOf: () => "one", personOf: () => null }).conversationOf("ch", { is: "message", id: "m", at: 5, conversation: { id: "7001", kind: "direct" }, from: { id: "7001" }, text: "x" } as Incoming);
+  const ref = store.refOf("one", "7001"), declared = simulated.can;
+  simulated.can = { ...declared, service: "the-service" };
+  store.db.prepare("INSERT INTO stops (scope, ref, at) VALUES ('org/the-service', ?, 5)").run(ref);
+  store.close();
+  const host = createMessengerHost({
+    dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
+    identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({}), messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel] } },
+  } as unknown as MessengerHostDeps);
+  try { expect(host.ways.barred({ origin: "contact", source: "ch", ref } as never)).toBe("asked"); }
+  finally { simulated.can = declared; await host.stop(); }
+});
+
 it("says what each kind of messenger cannot show", async () => {
   const host = createMessengerHost({
     dataDir: mkdtempSync(join(tmpdir(), "dmz-messenger-host-")), store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({}),

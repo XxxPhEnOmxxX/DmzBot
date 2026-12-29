@@ -255,7 +255,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const blocks = createBlocks(db, (id) => {
     const channel = messengers.channel(id);
     if (!channel) throw new Error("There is no such channel.");
-    return reachOf(channel);
+    return reachOf(channel, driverOf(channel.kind)?.can.service);
   });
   const starting = createMessengerStarts({
     dataDir: deps.dataDir, store: db, channels: messengers, inbox: deps.inbox, language: deps.personLanguage, botName: nameOf, idOf, recordAudit: identity.recordAudit,
