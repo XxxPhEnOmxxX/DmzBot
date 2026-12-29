@@ -234,3 +234,17 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 - **A linha da caixa de entrada leva o texto do aviso, e a ficha ainda não mostra “O que falta”:** isso é da T15.
 - **Aberto:** `connect_bot` e `disconnect_bot` em `server/studio/bot-tools.ts` (2026-12-27-91) ainda não estão na main. Quando entrarem, saem de `PENDING` em `bot-tools.test.ts`.
 - **Limite:** se o arquivo de pedidos não puder ser lido, apagar uma conversa é recusado até alguém o reparar.
+
+## T13 — Bot que cria bot (exec-81b, 2026-12-29)
+
+`create_bot`, `group_setup` e `propose_team_setup` ganham `connections` e `model`. O bot novo nasce com o pedido (e o que o modelo pede) que o criador tem e que a pessoa do turno pode conectar; app e servidor do modelo que ele não tem ficam em falta. A regra está em `server/host/born-{connections,host}.ts`. **Vale na virada (T14).**
+
+- **Virada (decisão do Chefe):** “a retirada da cópia dos apps e servidores do criador fica pendurada no ponto único de server/connections.ts e só vale na virada (T14), com teste nos dois estados e prova por retirada do lado da virada”. Avisada a executora da T14.
+- **Padrão do administrador:** entra na conta como piso do bot novo, como na criação pela web. Quem não tem `bots.manage`, e automação sem pessoa, não passa dele. Só restringe.
+- **`model`:** nome do parâmetro, igual ao da web; as descrições dizem que não é o modelo de IA (`modelSelection`), e a recusa também. O pessoal não serve.
+- **Sem dizer nada, o mínimo:** ao contrário da web, a falta de `model` não aplica o “Bot novo”.
+- **App só do criador:** `create_bot` não tem parâmetro que nomeie app; o nomear só chega pelo `model`, e então vira pedido.
+- **Catraca de gravação:** não via variável de outro nome; consertada aqui (`CARRIERS`), com prova por retirada.
+- **Orçamento do catálogo:** linha de base subida de propósito nos perfis que passaram dos 2% com os dois parâmetros.
+- **Fica com a T14:** a frase “It starts with your connected apps” da descrição do `create_bot`.
+- **Pendências sem dono:** (a) tela de restaurar com o resumo (U1 da 2026-12-29-10); (b) navegador e computador fechados em bot restaurado antes da virada: caso de teste obrigatório da T14.

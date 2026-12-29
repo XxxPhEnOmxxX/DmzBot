@@ -74,7 +74,9 @@ describe("a bot creating a bot with connections", () => {
     expect(made.status, JSON.stringify(made.body)).toBe(201);
     expect(made.body.connections).toContain("pages");
     expect(made.body.missing?.map((one) => `${one.item}:${one.because}`)).toContain("mcp:postiz:resource");
-    expect(((await ok("GET", `/api/bots/${made.body.id}/connection-requests/${encodeURIComponent("mcp:postiz")}`)) as { state: string }).state).toBeTruthy();
     expect((await create("Mine", undefined, "personal")).status).toBe(400);
+    let saved = "";
+    await server.restart((dataDir) => { saved = readFileSync(join(dataDir, "connection-requests.json"), "utf8"); });
+    expect((JSON.parse(saved) as { requests: unknown[] }).requests).toContainEqual(expect.objectContaining({ bot: made.body.id, item: "mcp:postiz", origin: "model", model: "social" }));
   });
 });

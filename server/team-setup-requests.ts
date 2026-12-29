@@ -189,7 +189,7 @@ export class TeamSetupRequestService {
     if (model !== undefined) {
       // The personal one makes nobody's bot on request.
       const found = current ? undefined : this.options.botModel?.(model);
-      if (!found || found.kind === "personal") throw new TeamSetupError("A new bot can be made from a bot model: new, or one of the ready ones; an existing bot from none");
+      if (!found || found.kind === "personal") throw new TeamSetupError("model is a bot model (new, or a ready bot), only for a new bot; the AI model goes in modelSelection");
       result.model = model;
     }
     if (rawCwd !== undefined) {

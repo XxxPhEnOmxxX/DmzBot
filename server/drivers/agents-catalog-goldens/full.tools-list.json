@@ -883,6 +883,10 @@
             },
             "description": "What it is born connected to; you get back what it lacks."
           },
+          "model": {
+            "type": "string",
+            "description": "Bot template, e.g. new or research; not the AI model."
+          },
           "cwd": {
             "type": "string",
             "description": "Absolute path of the folder this specialist's tools read and write in (for example /Users/me/Projects/site). It must already exist. Leave it out for the specialist's private workspace."
@@ -1027,6 +1031,10 @@
                         ]
                       },
                       "description": "create: what it is born connected to."
+                    },
+                    "model": {
+                      "type": "string",
+                      "description": "create: bot template; not the AI model."
                     }
                   }
                 }

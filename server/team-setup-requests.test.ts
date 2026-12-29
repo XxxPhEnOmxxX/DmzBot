@@ -227,8 +227,9 @@ describe("reviewed Chief team setup", () => {
   });
   it("names where an unknown key is and what that level takes", () => {
     const h = harness();
-    expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { model: "gpt" } }]))
-      .toThrow(/^operations\.0\.fields: Unrecognized key: "model"\. It takes name, title, description, soul, soulAppend, cwd, modelSelection, mcpServers, connections\.$/);
+    expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { engine: "gpt" } }]))
+      .toThrow(/^operations\.0\.fields: Unrecognized key: "engine"\. It takes name, title, description, soul, soulAppend, cwd, modelSelection, mcpServers, connections, model\.$/);
+    expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { model: "gpt" } }])).toThrow(/the AI model goes in modelSelection/);
     expect(() => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: { reason: "Requested", operations: [{ action: "update", botId: h.peer.id, fields: { title: "Lead" } }], teams: [] } }))
       .toThrow(/^Unrecognized key: "teams"\. It takes reason, operations\.$/);
   });
@@ -237,7 +238,7 @@ describe("reviewed Chief team setup", () => {
     expect(() => h.propose([{ kind: "move", botId: h.peer.id, team: "Engineering" }]))
       .toThrow(/^operations\.0\.action: .+\. It takes action, key \(create\) or botId \(update\), fields\.$/);
     expect(() => h.propose([{ action: "update", botId: h.peer.id }]))
-      .toThrow(/^operations\.0\.fields: .+\. It takes name, title, description, soul, soulAppend, cwd, modelSelection, mcpServers, connections\.$/);
+      .toThrow(/^operations\.0\.fields: .+\. It takes name, title, description, soul, soulAppend, cwd, modelSelection, mcpServers, connections, model\.$/);
     expect(() => h.propose([{ action: "update", botId: h.peer.id, fields: { modelSelection: { instanceId: "codex" } } }]))
       .toThrow(/^operations\.0\.fields\.modelSelection\.model: .+\. It takes instanceId, model, effort, variant\.$/);
     expect(() => h.service.propose({ botId: h.chief.id, threadId: h.chief.threadId, plan: { operations: [{ action: "update", botId: h.peer.id, fields: { title: "Lead" } }] } }))
