@@ -26,6 +26,13 @@ describe("the lines as the server asks about them", () => {
     expect([host.forget("t3"), host.forget("t1"), host.has(line), host.forget("t2"), host.has(line)]).toEqual(["t3", null, true, line, false]);
   });
 
+  it("keep nothing of a line that had only work handed on from one that is gone, also when the server stopped before it went", () => {
+    host = createWorkLinesHost({ dataDir: dir });
+    const registry = host.registry()!, key = (bot: string) => ({ bot, origin: "item" as const, source: "orders", ref: null }), first = registry.startSession(key("b1"), "t1").id, other = registry.startSession(key("b2"), "t2", undefined, first).id;
+    expect([host.rootOf("t2"), host.rootOf("t1"), host.rootsOf(other), host.has(other)]).toEqual([first, null, [first], true]);
+    expect([host.forget("t1"), host.leftBy(first), host.has(other)]).toEqual([first, [other], false]);
+  });
+
   it("that cannot be read: say why, name nothing, keep everything, and leave the file as it is", () => {
     const said = vi.spyOn(console, "error").mockImplementation(() => {});
     writeFileSync(join(dir, WORK_LINES_DB_FILE), "damaged ".repeat(200));

@@ -63,7 +63,7 @@ export function createLinePlaces({ lines, store, audienceOf, isPerson }: LinePla
     sessionsOf(line: Line): LineSession[] {
       const kept = (lines.registry()?.sessionsOf(line.id) ?? []).filter(({ thread }) => fits(line, thread));
       const group = line.origin === "room" && line.ref !== null ? store.group(line.ref) : null;
-      return group ? [...kept, ...threadsOf(group).map(({ threadId, createdAt }): LineSession => ({ thread: threadId, from: null, openedAt: createdAt, endedAt: null, outcome: null, to: null }))] : kept;
+      return group ? [...kept, ...threadsOf(group).map(({ threadId, createdAt }): LineSession => ({ thread: threadId, from: null, openedAt: createdAt, endedAt: null, outcome: null, to: null, rootLine: null }))] : kept;
     },
   };
 }
