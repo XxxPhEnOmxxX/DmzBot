@@ -28,6 +28,7 @@ const FELL: Record<Extract<TriggerContent, { is: "fell" }>["why"], string> = {
   "signed-out": "The service signed the channel out. Somebody has to connect it again.",
   credentials: "The service refused the channel's credentials. Somebody has to connect it again.",
   "in-use": "The channel's account is in use somewhere else, and the service let go of this connection.",
+  unpaid: "The service is not sending from the channel's account until a payment is settled. Somebody has to settle it with the service.",
 };
 const at = (time: number) => new Date(time).toISOString();
 

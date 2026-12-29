@@ -1,5 +1,6 @@
 // status, bots get|delete|pause|resume|stop, stop, threads and computers. Each change is the request the app makes, so
 // the server's own refusals stand: the DmzBot bot is never deleted, and a busy bot or conversation answers "busy".
+import { approvalModeFor } from "../../shared/approval-mode.ts";
 import { EXIT, flag, HeadlessError, usageError } from "./args.ts";
 import { explain, type HeadlessClient } from "./client.ts";
 import { describeSession, sessionPerson } from "./whoami.ts";
@@ -268,7 +269,7 @@ export async function botsVerb(ctx: VerbContext): Promise<VerbOutcome> {
         `  state       ${botState(bot, held)}`,
         `  computer    ${botComputer(bot)}`,
         `  model       ${bot.modelSelection?.instanceId ?? "?"}${bot.modelSelection?.model ? `/${bot.modelSelection.model}` : ""}`,
-        `  approvals   ${bot.approvalMode ?? (bot.autoApprove ? "auto" : "ask")}`,
+        `  approvals   ${approvalModeFor(bot)}`,
         `  threads     ${tasks.length}${tasks.some((task) => task.busy) ? ` (${tasks.filter((task) => task.busy).length} working)` : ""}`,
       ],
     };

@@ -14,7 +14,10 @@ import type { RequestAuth } from "../request-auth.ts";
 import type { SessionRecord } from "../identity/session-record.ts";
 import { installLibrarySkill, readLibrarySkillFile, setLibrarySkillEveryBot } from "../skill-library.ts";
 import type { Store } from "../store.ts";
-import { installSkill, listSkills, readSkillFile, resolveBotSkills } from "../skills.ts";
+import { installSkill, listSkills, readSkillFile, resolveBotSkills, setSkillEnabled } from "../skills.ts";
+import { archiveSkill } from "../skill-curator/archive.ts";
+import { noteIdle, noteSkillUse, onSkillCurated, readCuration } from "../skill-curator/state.ts";
+import { learnSkill } from "../testing/learned-skills.ts";
 import { skillsSystemPrompt } from "../skills-index.ts";
 import { fakeGitHub } from "../testing/fake-github.ts";
 import { workspaceDir } from "../workspace.ts";
@@ -448,5 +451,50 @@ describe("a bot's opt-outs from every-bot skills", () => {
     } finally {
       chmodSync(dirname(optOutFile("opt-out-unreadable")), 0o700);
     }
+  });
+});
+
+describe("an archived skill and the person", () => {
+  const AT = Date.UTC(2026, 0, 20);
+  async function archived(enabled = true) {
+    const botId = `route-bot-${Math.random().toString(36).slice(2, 10)}`;
+    learnSkill(botId, "invoice"); learnSkill(botId, "recap");
+    if (!enabled) setSkillEnabled(botId, "invoice", false);
+    archiveSkill(botId, "invoice", 30, AT);
+    const base = await serve(botId);
+    const skills = async () => Object.fromEntries(((await (await fetch(`${base}/api/bots/${botId}/skills`)).json()) as { skills: Array<{ name: string }> }).skills.map((one) => [one.name, one])) as Record<string, any>;
+    const restore = (name: string) => fetch(`${base}/api/bots/${botId}/skills/${name}/restore`, { method: "POST" });
+    return { botId, skills, restore };
+  }
+
+  it("is told with when it was archived and after how many working days, and idle ones with theirs", async () => {
+    const { botId, skills } = await archived();
+    noteSkillUse(botId, ["recap"], AT - 1_000); noteIdle(botId, { recap: 17 });
+    const listed = await skills();
+    expect(listed.invoice.curation).toEqual({ state: "archived", since: AT, workDays: 30 });
+    expect(listed.recap.curation).toEqual({ state: "idle", since: expect.any(Number), workDays: 17 });
+    noteIdle(botId, {});
+    expect((await skills()).recap).not.toHaveProperty("curation");
+  });
+
+  it.each([true, false])("is brought back as it was, switched on: %s", async (enabled) => {
+    const { botId, skills, restore } = await archived(enabled);
+    const told: unknown[] = [];
+    onSkillCurated((change) => told.push(change));
+    try {
+      const answer = await restore("invoice");
+      expect([answer.status, (await answer.json() as { skill: { enabled: boolean } }).skill.enabled]).toEqual([200, enabled]);
+      expect((await skills()).invoice).not.toHaveProperty("curation");
+      // Their act is theirs, in the activity of requests: the bot writes no line of its own.
+      expect(told).toEqual([]);
+      expect(readCuration(botId).invoice).toEqual({ countedSince: expect.any(Number) });
+    } finally { onSkillCurated(null); }
+  });
+
+  it("is left alone when it is not archived, and there is none by another name", async () => {
+    const { botId, restore } = await archived();
+    const before = readCuration(botId);
+    expect([(await restore("recap")).status, (await restore("nothing")).status]).toEqual([200, 404]);
+    expect(readCuration(botId)).toEqual(before);
   });
 });

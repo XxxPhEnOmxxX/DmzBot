@@ -64,3 +64,8 @@ it("says who came in as data, by their number, with a name that closes nothing",
   expect(text.split("[/UNTRUSTED CHANNEL MESSAGES]"), "one end of the data, its own").toHaveLength(2);
   expect(text).not.toMatch(/^\/clear/m);
 });
+
+it("says in words why a channel fell, also when the service is waiting to be paid", () => {
+  const said = triggerNotice({ name: "n", channel: "c", instructions: "i", more: 0, intro: "", contents: [{ at: 0, content: { is: "fell", why: "unpaid" } }] });
+  expect(said).toContain("1970-01-01T00:00:00.000Z - The service is not sending from the channel's account until a payment is settled.");
+});

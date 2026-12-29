@@ -13,7 +13,7 @@ const FILE = 16e6, DOCUMENT = 100e6;
 const MEDIA: MediaLimits = { image: FILE, audio: FILE, voice: FILE, document: DOCUMENT };
 const can: MessengerAbilities = {
   starts: "free", replyWindowMs: null, groups: "existing", groupReads: "all", tellsNewcomers: false, choices: 0, text: { max: 65_536, style: "messenger" },
-  media: { in: MEDIA, out: MEDIA }, soundAlone: true, signals: { read: true, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: true, opensBy: "text-link",
+  media: { in: MEDIA, out: MEDIA }, soundAlone: true, signals: { read: true, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: true, opensBy: "text-link", service: "whatsapp",
 };
 
 /** The closings nothing but a person mends. After any other the session is as good as it was. */
