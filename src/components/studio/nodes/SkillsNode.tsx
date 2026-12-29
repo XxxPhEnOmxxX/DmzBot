@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { MoreHorizontal, Plus, PowerOff, Trash2, Users } from "lucide-react";
+import { MoreHorizontal, Plus, PowerOff, RotateCcw, Trash2, Users } from "lucide-react";
 import type { StudioItem } from "../../../../shared/studio";
 import { botOwner } from "../../../../shared/bot-owner";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { useFeature } from "@/lib/use-feature";
-import { t } from "@/lib/i18n";
+import { intlLocale, t } from "@/lib/i18n";
 import { useCan } from "@/lib/use-permission";
 import { api } from "@/state/api";
 import type { Bot } from "@/state/store";
@@ -41,6 +41,15 @@ function useBotSkills(bot: string, stamp: string) {
   return { known: read.bot === bot ? read.known : null, failed: read.bot === bot && read.failed, again };
 }
 
+/** Why one that stopped being used is listed so, and for an archived one what is left to have it in use. */
+function curationNote({ curation, enabled }: ManagedSkill): string | null {
+  if (!curation) return null;
+  const days = curation.workDays;
+  if (curation.state === "idle") return t("studio.skills.idle", { days });
+  const date = new Date(curation.since).toLocaleDateString(intlLocale(), { month: "long", day: "numeric" });
+  return enabled ? t("studio.skills.archived", { date, days }) : t("studio.skills.archivedOff", { date, days });
+}
+
 export function SkillsNode(props: NodeBody) {
   const bot = useNodeBot(props.bot);
   return bot ? <Skills {...props} own={bot} /> : <p className="p-3 text-[13px] text-ink-secondary">{t("studio.field.gone")}</p>;
@@ -54,7 +63,10 @@ function Skills({ bot: node, view, hold, stale, reload, own: bot }: NodeBody & {
   const changes = useItemChanges({ hold }), wide = useWideSkill({ hold, changed });
   const [reading, setReading] = useState<string | null>(null), [menu, setMenu] = useState<{ skill: string; at: { left: number; top: number } } | null>(null), [adding, setAdding] = useState(false);
 
-  const items = useMemo(() => itemsOf(view, node, "skills").toSorted((one, other) => one.name.localeCompare(other.name)), [view, node]);
+  const items = useMemo(() => {
+    const last = (name: string) => Number(known?.skills.get(name)?.curation?.state === "archived");
+    return itemsOf(view, node, "skills").toSorted((one, other) => last(one.name) - last(other.name) || one.name.localeCompare(other.name));
+  }, [view, node, known]);
   const others = useMemo(() => { const owner = botOwner(bot); return bots.filter((one) => one.id !== bot.id && owner !== null && botOwner(one) === owner).length; }, [bots, bot]);
   /** One the library has off, or gave to this bot alone, has only the library's switch, which is every bot's. */
   const isWide = (item: StudioItem, skill: ManagedSkill | undefined): boolean => skill?.origin === "library" && item.origin.kind !== "blocked" && (skill.via === "assigned" || !skill.enabled);
@@ -68,7 +80,9 @@ function Skills({ bot: node, view, hold, stale, reload, own: bot }: NodeBody & {
     if (onAllBots(skill)) return yours ? [removal(t("studio.skills.removeYours"))] : [];
     // What the group or the library passes on leaves this bot by the switch.
     if (skill.origin === "library" && skill.via !== "assigned") return library && skill.enabled ? [{ icon: PowerOff, label: t("studio.skills.offAll"), onClick: () => wide.turnOff(name) }] : [];
+    const restores = skill.curation?.state === "archived" && item.can.some(({ op, allowed }) => op === "set_bot_skill" && allowed);
     return [
+      ...(restores ? [{ icon: RotateCcw, label: t("studio.skills.restore"), onClick: () => wide.restore(bot.id, name) }] : []),
       ...(canUseOnAllBots(skill) ? [{ icon: Users, label: t("skills.allBots.use"), onClick: () => wide.askYours(bot.id, name, others) }] : []),
       removal(t("studio.skills.remove")),
       ...(skill.origin === "imported" && everyBot ? [removal(t("studio.skills.removeEverywhere"), true)] : []),
@@ -85,8 +99,8 @@ function Skills({ bot: node, view, hold, stale, reload, own: bot }: NodeBody & {
     const shown: StudioItem = reaches ? { ...item, can: [{ op: "set_bot_skill", allowed: library, ...(library ? {} : { reason: "server.manage" }) }] } : item;
     // One the bot refused is not the bot's to read any more, only the library's.
     const readable = skill && (item.origin.kind !== "blocked" || library), actions = skill ? actionsOf(item, skill) : [];
-    const note = reaches && library ? t("studio.skills.everyBot") : skill?.origin === "native" ? t("skills.origin.native") : skill?.origin === "project" ? t("skills.origin.project")
-      : skill?.enabled && skill.listed === false ? t("skills.foundWhenNeeded") : null;
+    const note = (skill && curationNote(skill)) ?? (reaches && library ? t("studio.skills.everyBot") : skill?.origin === "native" ? t("skills.origin.native") : skill?.origin === "project" ? t("skills.origin.project")
+      : skill?.enabled && skill.listed === false ? t("skills.foundWhenNeeded") : null);
     const opened = menu?.skill === item.name && actions.length > 0;
     return <ItemRow key={item.id} item={shown} from={view.nodes.find(({ id }) => id === item.origin.from)?.name} note={note} busy={busy || asked?.sending || said?.sending}
       label={reaches ? t("studio.skills.everyBotSwitch", { name: item.name }) : undefined} onBlock={block} onOpen={readable ? () => setReading(item.name) : undefined}

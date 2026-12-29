@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
+import type { SkillCurationShown } from "../../shared/skill-curation.ts";
 import { isSkillName } from "../../shared/skill-md.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
@@ -120,9 +121,7 @@ export function noteIdle(botId: string, idle: Readonly<Record<string, number>>):
   });
 }
 
-export interface SkillCurationShown { state: "idle" | "archived"; since: number; workDays: number }
-
-/** What a list of skills tells of one; nothing when there is nothing to say. */
+/** Nothing when there is nothing to say of it. */
 export function curationShown(entry: SkillCuration | undefined): SkillCurationShown | undefined {
   if (entry?.archived) return { state: "archived", since: entry.archived.at, workDays: entry.archived.workDays };
   return entry?.idleDays ? { state: "idle", since: Math.max(entry.countedSince, entry.lastUsedAt ?? 0), workDays: entry.idleDays } : undefined;
