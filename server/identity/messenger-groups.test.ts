@@ -196,6 +196,27 @@ describe("since when it reads", () => {
     expect(groups.standing("g")).toMatchObject({ mode: "acts", readsSince: null });
   });
 
+  it("reads from when the group was told, and only one that waits for that", () => {
+    const { groups, admin } = fixture({ whole: true });
+    groups.presented("g", 9);
+    groups.activate(admin, "g", 0, { ...CALLED, mode: "follows" });
+    groups.presented("g", 10); groups.presented("g", 20);
+    expect(groups.group("g")).toMatchObject({ readsSince: 10, revision: 1 });
+    groups.stop(admin, "g", 1); groups.presented("g", 30);
+    expect(groups.group("g")).toMatchObject({ state: "stopped", readsSince: 10 });
+    groups.activate(admin, "g", 2, { ...CALLED, mode: "follows" }); groups.stop(admin, "g", 3); groups.presented("g", 40);
+    expect(groups.group("g")).toMatchObject({ state: "stopped", readsSince: null });
+  });
+
+  it("is presented again by who may decide on an active group that reads all", () => {
+    const { groups, admin } = fixture({ whole: true });
+    groups.activate(admin, "g", 0, CALLED);
+    expect(refusal(() => groups.presentable(admin, "g", 1))).toEqual([409, "state"]);
+    groups.change(admin, "g", 1, { mode: "follows" });
+    expect(groups.presentable(admin, "g", 2).revision).toBe(2);
+    expect(refusal(() => groups.presentable(admin, "g", 1))).not.toBe("done");
+  });
+
   it("starts over when its channel is turned on again, and only then", () => {
     const { groups, messengers, admin, clock, company } = fixture(), at = () => messengers.channel(company)!.revision;
     messengers.connect(admin, company, at(), {});
