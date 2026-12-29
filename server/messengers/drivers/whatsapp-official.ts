@@ -150,7 +150,7 @@ export function createWhatsAppOfficial({ fetch, ...given }: { fetch: SafeFetch; 
     };
     later();
 
-    const sending = createSending({ api, sends, phoneNumberId, stop: stop.signal, times, account: say, notDelivered: (id, why) => context.notDelivered?.(id, why) });
+    const sending = createSending({ api, sends, phoneNumberId, accountId, stop: stop.signal, times, account: say, notDelivered: (id, why) => context.notDelivered?.(id, why) });
 
     /** Stores what a call brought, one by one. What fails leaves the rest for when the service calls again: what is
      * already stored is known by its id. */
@@ -188,6 +188,7 @@ export function createWhatsAppOfficial({ fetch, ...given }: { fetch: SafeFetch; 
     return {
       send: sending.send,
       show: sending.show,
+      templates: sending.templates,
       media,
       called(body) {
         const one = bringing.then(() => { stop.signal.throwIfAborted(); return bring(body); });

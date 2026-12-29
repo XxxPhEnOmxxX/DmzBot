@@ -3,8 +3,9 @@
 import { unfit } from "../abilities.ts";
 import type { ConnectionState, MessengerAbilities, MessengerConnection, OutMedia, Outgoing, RefusedSend, Sent } from "../driver.ts";
 import { pause } from "./network.ts";
-import { askLess, badToken, oneOf, punished, unregistered, type Failed, type WhatsAppOfficialApi } from "./whatsapp-official-api.ts";
+import { askLess, badToken, oneOf, punished, unregistered, WhatsAppCallError, type Answer, type Failed, type WhatsAppOfficialApi } from "./whatsapp-official-api.ts";
 import { USER, type Settled } from "./whatsapp-official-news.ts";
+import { asked, templateOf, type OfficialTemplate } from "./whatsapp-official-templates.ts";
 
 const MB = 1_000_000;
 export const WHATSAPP_OFFICIAL: MessengerAbilities = {
@@ -69,7 +70,7 @@ interface Person { turn: Promise<void>; ready: number; crowds: number; heard?: s
 /** A message on its way. `told`: the service said something of it; `over`: that it arrived, or will not. */
 interface Going { told: AbortController; over: AbortController; answered: boolean; last?: Settled }
 
-export interface Sending extends Pick<MessengerConnection, "send" | "show"> {
+export interface Sending extends Pick<MessengerConnection, "send" | "show">, Required<Pick<MessengerConnection, "templates">> {
   /** What the service says became of a message. */
   settled(one: Settled): void;
   /** Someone wrote: `message` is what a signal to them is about. */
@@ -79,12 +80,12 @@ export interface Sending extends Pick<MessengerConnection, "send" | "show"> {
 }
 
 /** `sends`: for the messages themselves, which outlive `stop` for a moment. `account`: what the service says of it all. */
-export function createSending({ api, sends, phoneNumberId, stop, times, ...deps }: {
-  api: WhatsAppOfficialApi; sends: WhatsAppOfficialApi; phoneNumberId: string; stop: AbortSignal; times: typeof SEND_TIMES;
+export function createSending({ api, sends, phoneNumberId, accountId, stop, times, ...deps }: {
+  api: WhatsAppOfficialApi; sends: WhatsAppOfficialApi; phoneNumberId: string; accountId: string; stop: AbortSignal; times: typeof SEND_TIMES;
   account(state: ConnectionState): void; notDelivered(id: string, why: RefusedSend): void;
 }): Sending {
   const under = new Set<Promise<unknown>>(), people = new Map<string, Person>(), going = new Map<string, Going>(), path = `${phoneNumberId}/messages`;
-  let nextOfAll = 0;
+  let nextOfAll = 0, listed: readonly OfficialTemplate[] | null = null;
   const clock = () => Math.round(performance.now()), later = (afterMs = RETRY_MS): Sent => ({ is: "later", afterMs });
 
   function personOf(conversation: string): Person {
@@ -119,14 +120,35 @@ export function createSending({ api, sends, phoneNumberId, stop, times, ...deps 
     return askLess(answer) ? later(times.laterMs) : { is: "unknown" };
   }
 
+  async function list(): Promise<Answer<readonly OfficialTemplate[]>> {
+    const answer = await api.list<unknown>(`${accountId}/message_templates`, { fields: "name,language,category,status,parameter_format,components", limit: "100" });
+    if (!answer.ok) return answer;
+    return { ok: true, result: listed = answer.result.map(templateOf).filter((one) => one !== null) };
+  }
+  /** What asks for the template, or how the message ends without it. What was listed may be old: before it is said to be
+   * of no use, the service is asked again. */
+  async function templated({ name, language, values }: NonNullable<Outgoing["template"]>): Promise<{ template: object } | Sent> {
+    const good = () => listed?.find((one) => one.name === name && one.language === language && one.usable === true);
+    if (!good()) {
+      const answer = await list(), account = answer.ok ? null : accountOf(answer);
+      if (account) deps.account(account);
+      if (!answer.ok) return later(times.laterMs);
+    }
+    const found = good(), template = found && asked(found, values);
+    return template ? { template } : { is: "refused", why: "template" };
+  }
+
   const wentWrong = ({ code }: Settled): RefusedSend => (code === undefined ? undefined : refusalOf({ code })) ?? "held-back";
 
   async function leave(message: Outgoing, person: Person, one: Going): Promise<Sent> {
     const { conversation, id, media, replyTo, choices, openChoices = "…" } = message, text = message.text?.trim() ? message.text : "";
     if (stop.aborted) return later();
+    const template = message.template && await templated(message.template);
+    if (template && "is" in template) return template;
     const full = personFull(person);
     if (full) return { is: "later", afterMs: full, paced: true };
     let what: object = { type: "text", text: { body: text, preview_url: false } };
+    if (template) what = { type: "template", ...template };
     if (choices?.length) what = { type: "interactive", interactive: askedWith(text, choices, openChoices) };
     if (media) {
       const { type, mime, voice } = fileAs(media), up = await sends.upload(`${phoneNumberId}/media`, { ...media, mime }), given = up.ok ? up.result.id : undefined;
@@ -143,6 +165,7 @@ export function createSending({ api, sends, phoneNumberId, stop, times, ...deps 
     });
     const given = answer.ok ? answer.result.messages?.[0]?.id : undefined;
     let sent: Sent = answer.ok ? (typeof given === "string" ? { is: "sent", id: given } : { is: "unknown" }) : against(answer, person);
+    if (sent.is === "refused" && sent.why === "template") listed = null;
     if (sent.is === "unknown") {
       await pause(times.noticeMs, AbortSignal.any([stop, one.told.signal]));
       if (one.last) sent = { is: "sent", id: one.last.message };
@@ -158,7 +181,7 @@ export function createSending({ api, sends, phoneNumberId, stop, times, ...deps 
     const { conversation, id, media, choices, text } = message, wrong = unfit(message, WHATSAPP_OFFICIAL);
     if (wrong) return { is: "refused", why: wrong };
     if (!USER.test(conversation)) return { is: "refused", why: "gone" };
-    if (message.template || (!media && !text?.trim()) || (media && choices?.length)) return { is: "refused", why: "unsupported" };
+    if (message.template ? media || choices?.length || text : (!media && !text?.trim()) || (media && choices?.length)) return { is: "refused", why: "unsupported" };
     if (media && (text?.length ?? 0) > CAPTION_MAX) return { is: "refused", why: "too-large" };
 
     const person = personOf(conversation), before = person.turn, one: Going = { told: new AbortController(), over: new AbortController(), answered: false };
@@ -180,6 +203,13 @@ export function createSending({ api, sends, phoneNumberId, stop, times, ...deps 
   const tracked = async <T>(work: Promise<T>): Promise<T> => { under.add(work); try { return await work; } finally { under.delete(work); } };
   return {
     send: (message) => tracked(send(message)),
+    async templates() {
+      const answer = await list();
+      if (answer.ok) return answer.result.map(({ named: _named, ...one }) => one);
+      const account = accountOf(answer);
+      if (account) deps.account(account);
+      throw new WhatsAppCallError("templates", answer.code);
+    },
     settled(told) {
       const account = told.is === "failed" && told.code !== undefined ? accountOf({ code: told.code }) : null;
       if (account) deps.account(account);

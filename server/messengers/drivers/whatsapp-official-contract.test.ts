@@ -37,9 +37,8 @@ messengerContract("WhatsApp by its official API", (): ContractRig => {
     return { id, value: { contacts: [{ user_id: sender, profile: { name: "Lia" } }], messages: [{ id, from_user_id: sender, timestamp: String(Math.floor(at / 1000)), ...more }] } };
   };
   const from = (sender: string, more: object) => { const { id, value } = written(sender, more); put(value); return id; };
-  // Templates come with the next step (P12 of 2026-12-27-98); until then nothing of this connection starts from one.
   const driver: MessengerDriver = {
-    ...real, can: { ...real.can, starts: "never" },
+    ...real,
     async open(context) {
       connection = await real.open({ ...context, call: { url: ADDRESS, token: VERIFY, ours: (url) => (url === ADDRESS ? "this" : null) } });
       void bring();
@@ -61,6 +60,10 @@ messengerContract("WhatsApp by its official API", (): ContractRig => {
     calls: {
       hello: (token, text) => callOf("GET", { query: { "hub.mode": "subscribe", "hub.challenge": text, "hub.verify_token": token } }),
       news: ({ id, sender, text }) => fake.call(fake.valueOf(written(sender, { type: "text", text: { body: text } }, id).value, NUMBER)),
+    },
+    templates: {
+      approve: ({ name, language, category, text, state }) => fake.template({ name, language, category: category.toUpperCase(), status: state, parameter_format: "NAMED", components: [{ type: "BODY", text }] }),
+      wroteLongAgo(_conversation, sender) { put(written(sender, { type: "text", text: { body: "long ago" } }, undefined, Date.now() - 25 * 60 * 60_000).value); },
     },
     failLater(text, why) {
       const { id, to, opaque } = fake.taken.find((one) => one.text === text)!;

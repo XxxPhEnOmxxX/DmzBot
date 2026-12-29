@@ -18,8 +18,9 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 | P4, P5 e P6 | uma entrega só; esperam as versões 17 e 10 |
 | P9 | feito na branch `dev/2026-12-27-98-conexao`, sobre o P1 |
 | P10 | feito na branch `dev/2026-12-27-98-receber`, sobre o P9; a bateria comum fica para o P11 |
-| P11 | feito na branch `dev/2026-12-27-98-enviar`, sobre o P10; faltam na bateria comum só os três casos de modelo, que são do P12 |
-| P3, P7 e P12 | a fazer |
+| P11 | feito na branch `dev/2026-12-27-98-enviar`, sobre o P10 |
+| P12 | feito na branch `dev/2026-12-27-98-modelos`, sobre o P11; a bateria comum passa, menos os seis casos de grupo, que não se aplicam |
+| P3 e P7 | a fazer |
 | P8, P13, P14 | esperam outras mudanças |
 | P15, P16, P17 | aguardam o usuário |
 
@@ -86,3 +87,17 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 - A seção da lista leva o mesmo rótulo do botão, porque a documentação a pede sempre.
 - `formOf` e `pause` saíram dos arquivos do Telegram para `drivers/network.ts`, sem mudar o que fazem. Os testes do Telegram passam.
 - O plano não previa `whatsapp-official-contract.test.ts`; a bateria comum ficou num arquivo só dela, como na conexão por QR Code.
+
+## P12 — modelos
+
+- A conexão lista os modelos da conta, com todas as páginas, e envia os que são só texto, com campos por nome ou por posição. Só contra o serviço falso.
+- Vermelho lido antes do código: o arquivo de teste falhou porque o módulo não existia. A bateria comum perdeu a troca do P11 e roda com modelos.
+- 13 trechos retirados ou trocados. Doze foram pegos de primeira. O que faltava era a recusa de um modelo aprovado com botões; ganhou teste, e a retirada passou a ser pega.
+- Ruling: saiu antes do P5, pela mesma razão do P11: o contrato dos modelos existe desde o P1.
+- Ruling: `find` não existe nesta conexão, em vez de devolver nulo como o plano dizia. O contrato pede que ela fique de fora onde o serviço não conta quem tem um telefone, e a bateria comum confere isso. **Para o P5 e o P8:** tratar “sem `find`” como “não achou”.
+- Ruling: `text` traz o cabeçalho de texto, o corpo e o rodapé, separados por linha em branco, porque a pessoa que diz sim vê o texto como ele chega. Campo no cabeçalho deixa o modelo como não suportado.
+- Ruling: modelo com parte que não se conhece é não suportado, também quando a Meta criar um tipo novo.
+- Ruling: `unsupported` vale sobre o estado: um modelo com botões em análise não passa a servir quando for aprovado.
+- Ruling: antes de recusar um modelo, a conexão relê a lista uma vez. Uma recusa da Meta por modelo também descarta a lista guardada. Se a lista não vier, a mensagem espera (`later`): nada saiu.
+- O plano não previa `whatsapp-official-templates.ts`; o que lê um modelo ficou separado do que envia.
+- A bateria comum e as mutações não provam o formato real da resposta da Meta; isso é do P15.

@@ -10,7 +10,7 @@ const TOKEN = `EAA${randomBytes(20).toString("hex")}`, NUMBER = "106540352242922
 let fake: FakeWhatsAppOfficial, stop: AbortController, cut: AbortController, said: ConnectionState[], lost: [string, RefusedSend][], ids: number, sending: Sending;
 const make = (times: Partial<typeof SEND_TIMES> = {}) => {
   const api = (signal: AbortSignal) => createWhatsAppOfficialApi({ token: TOKEN, fetch: fake.fetch, signal });
-  return createSending({ api: api(stop.signal), sends: api(cut.signal), phoneNumberId: NUMBER, stop: stop.signal, times: { ...SEND_TIMES, channelMs: 0, deliveredMs: 0, noticeMs: 20, ...times }, account: (state) => { said.push(state); }, notDelivered: (id, why) => { lost.push([id, why]); } });
+  return createSending({ api: api(stop.signal), sends: api(cut.signal), phoneNumberId: NUMBER, accountId: ACCOUNT, stop: stop.signal, times: { ...SEND_TIMES, channelMs: 0, deliveredMs: 0, noticeMs: 20, ...times }, account: (state) => { said.push(state); }, notDelivered: (id, why) => { lost.push([id, why]); } });
 };
 beforeEach(() => {
   fake = createFakeWhatsAppOfficial({ token: TOKEN, appSecret: "a-key" });
