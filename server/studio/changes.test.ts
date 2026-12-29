@@ -39,6 +39,8 @@ let boss: StudioViewer, gina: StudioViewer, bossId: string, ginaId: string;
 let saving: (botId: string) => void;
 /** What happens between looking at a change and making it. */
 let between: () => void;
+/** Whether who asks arranges the office. */
+let arranges: boolean;
 /** How long after the change it is. */
 let later: number;
 /** Who may move a bot, as the structure has it now, and what each person may do now; null once they are gone. */
@@ -54,7 +56,7 @@ const caller = (id: string, ...permissions: string[]): StudioViewer => ({
 });
 const tree = () => {
   const units = org.units();
-  const node = (id: string, name: string): StudioNode => ({ id, kind: id.split(":")[0]!, name, can: [{ op: "arrange", allowed: true }] });
+  const node = (id: string, name: string): StudioNode => ({ id, kind: id.split(":")[0]!, name, can: [{ op: "arrange", allowed: arranges }] });
   return {
     nodes: [node(STUDIO_ROOT, "Office"), ...units.map((unit) => node(`unit:${unit.id}`, unit.name))],
     places: units.map((unit) => ({ node: `unit:${unit.id}`, parent: unit.parentId ? `unit:${unit.parentId}` : STUDIO_ROOT })),
@@ -95,7 +97,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-studio-changes-"));
   staged.clear();
   bots = [{ id: "till", name: "Caixa" }, { id: "desk", name: "Mesa" }];
-  hiddenBots = new Set(); told = 0; later = 0; responders = []; saving = () => {}; between = () => {}; asNow = (viewer) => viewer;
+  hiddenBots = new Set(); told = 0; later = 0; arranges = true; responders = []; saving = () => {}; between = () => {}; asNow = (viewer) => viewer;
   bossId = activePerson(identity.db, "admin@x.test", "admin").id;
   ginaId = activePerson(identity.db, "gina@x.test", "member").id;
   boss = caller(bossId, "org.manage", "bots.manage", "bots.trust");
@@ -398,7 +400,7 @@ describe("undoing one change among others", () => {
     bots[0]!.unitId = pay;
     const { change } = await yes(service, boss, [{ op: "move_bot", bot: "till", group: "none" }]);
     org.archiveUnit(boss.person, pay);
-    expect(await refused(service.undo(boss, change!))).toMatchObject({ status: 404, code: "missing" });
+    expect(await refused(service.undo(boss, change!))).toMatchObject({ status: 409, code: "gone" });
     expect(changes.find(change!)!.undoneAt).toBeNull();
   });
 
@@ -465,6 +467,42 @@ describe("undoing one change among others", () => {
     bots[0]!.unitId = pay;
     await service.undo(boss, change!);
     expect(await refused(service.undo(second, change!))).toMatchObject({ status: 409, code: "undone" });
+  });
+
+  it("tells who may undo it that where it would go back to is gone, as its author reads it, and nobody else", async () => {
+    const pay = group("Contas"), tax = group("Fiscal"), service = make(), second = { ...boss, person: gina.person };
+    const asks = (who: StudioViewer, id: string) => Promise.all([refused(service.undo(who, id)), refused(service.previewUndo(who, id))]);
+    const none = await asks(gina, "nope");
+    bots[0]!.unitId = pay;
+    const { change } = await yes(service, boss, [{ op: "move_bot", bot: "till", group: "none" }]);
+    org.archiveUnit(boss.person, pay);
+    expect(await asks(gina, change!), "who may not move it").toEqual(none);
+    const own = await asks(boss, change!);
+    expect(own[0]).toMatchObject({ status: 409, code: "gone", words: expect.stringMatching(/go back to/) });
+    expect(own[0]!.words).not.toContain("Contas");
+    movers.add(second.person);
+    expect(await asks(second, change!), "who may").toEqual(own);
+    bots[0]!.unitId = tax;
+    expect(await refused(service.undo(second, change!))).toMatchObject({ status: 409, code: "stale" });
+  });
+
+  it("says the same of what is gone and of what who undoes may not see", async () => {
+    const pay = group("Contas"), service = make(), { change } = await (async () => {
+      bots[0]!.unitId = pay;
+      org.setCoordinator(boss.person, pay, "till");
+      return yes(service, boss, [{ op: "set_coordinator", group: pay, bot: "none" }]);
+    })();
+    const hers = await refused(service.undo(gina, "nope"));
+    hiddenBots.add("till");
+    const unseen = await refused(service.previewUndo(gina, change!));
+    expect(unseen).toMatchObject({ status: 409, code: "gone" });
+    expect(unseen.words).not.toContain("Caixa");
+    hiddenBots.clear(); bots.shift();
+    expect(await refused(service.previewUndo(gina, change!))).toEqual(unseen);
+    expect(await refused(service.previewUndo(boss, change!)), "its author").toEqual(unseen);
+    org.setPerson(boss.person, pay, bossId, "responsible");
+    org.removePerson(boss.person, pay, ginaId);
+    expect(await refused(service.previewUndo(gina, change!)), "once she answers for it no more").toEqual(hers);
   });
 
   it("previewing one writes nothing", async () => {
@@ -589,5 +627,15 @@ describe("arranging", () => {
     await service.undo(boss, change!);
     expect(order()).toEqual(["A", "B", "C"]);
     expect(await refused(service.apply(boss, [{ ...ask, after: `unit:${a}x` }]))).toMatchObject({ status: 404, code: "missing" });
+  });
+
+  it("says that the item it was after is gone to who arranges there, and to nobody else", async () => {
+    const a = group("A"), b = group("B"), c = group("C"), service = make(), at = (node: string, after: string | null) => ({ op: "arrange", node: `unit:${node}`, parent: STUDIO_ROOT, after: after && `unit:${after}` });
+    await service.apply(boss, [at(b, a)]);
+    const { change } = await service.apply(boss, [at(c, null)]);
+    org.archiveUnit(boss.person, b);
+    expect(await refused(service.previewUndo(gina, change!))).toMatchObject({ status: 409, code: "gone", words: expect.stringMatching(/go back to/) });
+    arranges = false;
+    expect(await refused(service.previewUndo(gina, change!))).toEqual(await refused(service.previewUndo(gina, "nope")));
   });
 });

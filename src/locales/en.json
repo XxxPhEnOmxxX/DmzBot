@@ -9971,6 +9971,7 @@
   "server.studio.refused.changed": "Something changed since you saw this. Check it again.",
   "server.studio.refused.undone": "This was already undone.",
   "server.studio.refused.since": "This changed since, so it can't be undone here.",
+  "server.studio.refused.gone": "What this would go back to is no longer available, so it can't be undone here.",
   "server.studio.refused.unreachable": "The connected apps can't be read right now. Try again in a moment.",
   "server.studio.refused.appsOff": "The apps of this bot are off. Turn them on before unblocking one.",
   "server.studio.refused.unread": "The files of this skill are not the ones that came in. Bring it in again to turn it on.",

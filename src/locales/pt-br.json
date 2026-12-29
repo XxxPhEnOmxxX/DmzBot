@@ -9472,6 +9472,7 @@
   "server.studio.refused.changed": "Algo mudou desde que você viu isto. Confira de novo.",
   "server.studio.refused.undone": "Isto já foi desfeito.",
   "server.studio.refused.since": "Isto mudou depois, então não dá para desfazer aqui.",
+  "server.studio.refused.gone": "O lugar ou o item para onde isto voltaria não está mais disponível, então não dá para desfazer aqui.",
   "server.studio.refused.unreachable": "Não dá para ler os apps conectados agora. Tente de novo daqui a pouco.",
   "server.studio.refused.appsOff": "Os apps deste bot estão desligados. Ligue-os antes de desbloquear um.",
   "server.studio.refused.unread": "Os arquivos desta skill não são os que entraram. Traga-a de novo para ligar.",

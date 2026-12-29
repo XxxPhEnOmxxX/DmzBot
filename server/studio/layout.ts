@@ -27,10 +27,13 @@ const REFUSALS: Record<LayoutRefusal, string> = {
 
 export class LayoutError extends Error {
   readonly code: LayoutRefusal;
-  constructor(code: LayoutRefusal) {
+  /** They arrange there, and only the sibling it would go after is not there, or is not theirs to see. */
+  readonly gone: boolean;
+  constructor(code: LayoutRefusal, { gone = false }: { gone?: boolean } = {}) {
     super(REFUSALS[code]);
     this.name = "LayoutError";
     this.code = code;
+    this.gone = gone;
   }
 }
 
@@ -70,7 +73,7 @@ export function createLayout(db: DatabaseSync, now: () => number = Date.now) {
     const order = [...kept, ...fresh].filter((id) => id !== node);
     // Not naming a row the actor cannot read: `after` must be among the places they were given.
     const at = after === null ? 0 : parentOf.get(after) === parent ? order.indexOf(after) + 1 : 0;
-    if (after !== null && at === 0) throw new LayoutError("missing");
+    if (after !== null && at === 0) throw new LayoutError("missing", { gone: true });
     order.splice(at, 0, node);
     return { rows, order, last: order.findLastIndex((id) => id === node || kept.includes(id)) };
   }

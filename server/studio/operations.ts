@@ -194,12 +194,22 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
       if (found.length > 1) throw new OrgSetupError(`more than one group is called ${reference}; use its id from group_setup`, 409);
       throw new OrgError("missing");
     };
-    const parentId = (reference: string | undefined) => (reference === undefined || reference === TOP ? null : find(reference).id);
+    /** Says of what is not there whether this person may do what named it: an undo tells that, and nothing else, to who may. */
+    const sought = <T>(look: () => T, may: () => boolean): T => {
+      try {
+        return look();
+      } catch (error) {
+        throw error instanceof OrgError && ["missing", "bot", "person"].includes(error.code) && may() ? new OrgError(error.code, { gone: true }) : error;
+      }
+    };
+    const changesStructure = () => org.hasStructure(person);
+    const parentId = (reference: string | undefined) => (reference === undefined || reference === TOP ? null : sought(() => find(reference), changesStructure).id);
     const personOf = (reference: string) => org.people().find((one) => one.id === reference || one.email.toLowerCase() === reference.toLowerCase());
     const known = (reference: string) => personOf(reference) ?? (() => { throw new OrgError("person"); })();
     /** Before a person is looked for: who manages nothing here learns nothing of who has an account. */
+    const answersFor = (unitId: string) => org.view(person).units.some((unit) => unit.id === unitId && unit.manages);
     const manages = (unitId: string) => {
-      if (!org.hasStructure(person) && !org.view(person).units.some((unit) => unit.id === unitId && unit.manages)) throw new OrgError("denied");
+      if (!org.hasStructure(person) && !answersFor(unitId)) throw new OrgError("denied");
     };
     const roleIn = (unitId: string, personId: string): OrgRole | undefined => org.view(person).units.find((unit) => unit.id === unitId)?.people?.find((one) => one.id === personId)?.role;
     const places = new Map<string, { unitId: string | null; subgroups: boolean }>();
@@ -248,7 +258,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
         if (operation.op === "move_bot") {
           const bot = botOf(operation.bot);
           const before = places.get(bot.id) ?? { unitId: bot.unitId ?? null, subgroups: bot.unitSubgroups === true };
-          const to = operation.group === NONE ? null : find(operation.group).id;
+          const to = operation.group === NONE ? null : sought(() => find(operation.group), () => bots.may(person, bot.id, before.unitId, operation.group)).id;
           const subgroups = to !== null && (operation.subgroups ?? (to === before.unitId && before.subgroups));
           if (!bots.may(person, bot.id, before.unitId, to)) throw new OrgError("denied");
           if (to === before.unitId && subgroups === before.subgroups) continue;
@@ -272,9 +282,9 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           undo.unshift(back);
           continue;
         }
-        const unit = find(operation.group);
+        const unit = sought(() => find(operation.group), () => (operation.op === "change_group" || operation.op === "archive_group") && changesStructure());
         if (operation.op === "set_coordinator") {
-          const to = operation.bot === NONE ? null : botOf(operation.bot);
+          const to = operation.bot === NONE ? null : sought(() => botOf(operation.bot), () => org.hasStructure(person) || answersFor(unit.id));
           const before = org.view(person).units.find((one) => one.id === unit.id)?.coordinatorId ?? null;
           const change = org.setCoordinator(person, unit.id, to?.id ?? null, { tell: false });
           if (change) led.push(change);
@@ -292,10 +302,10 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           if (!org.work) throw new OrgSetupError(`${operation.op} is not available here`, 403, "server.org.failed.denied", "wrong-path");
           manages(unit.id);
           const { bot, person: turnsTo, pick, types } = operation;
-          const patch = {
+          const patch = sought(() => ({
             ...(bot === undefined ? {} : { bot: bot === NONE ? null : botOf(bot).id }), ...(turnsTo === undefined ? {} : { person: turnsTo === NONE ? null : known(turnsTo).id }),
             ...(pick === undefined ? {} : { pick }), ...(types === undefined ? {} : { types: types.map((one) => ({ type: one.type, bots: [...new Set(one.bots.map((id) => botOf(id).id))] })) }),
-          };
+          }), () => answersFor(unit.id));
           const { before, fields } = org.work.change(person, unit.id, patch);
           if (!fields.length) continue;
           const named = (value: Partial<typeof before>): Omit<Extract<OrgOperation, { op: "set_group_work" }>, "op" | "group"> => ({
@@ -376,7 +386,7 @@ export function createOperations({ org, bots, language, paths = OPERATION_PATHS 
           undoable = false;
         } else if (operation.op === "add_person") {
           manages(unit.id);
-          const target = known(operation.person), before = roleIn(unit.id, target.id), role = operation.role ?? "member";
+          const target = sought(() => known(operation.person), () => (operation.role === "responsible" ? changesStructure() : answersFor(unit.id))), before = roleIn(unit.id, target.id), role = operation.role ?? "member";
           org.setPerson(person, unit.id, target.id, role);
           lines.push(say(role === "member" ? "server.org.putMember" : "server.org.putResponsible", { name: target.name, email: target.email, group: unit.name }));
           gives = true;
