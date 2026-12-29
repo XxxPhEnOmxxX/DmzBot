@@ -11,6 +11,7 @@ const WRITERS: Record<string, { writes: number; asks?: string; why?: string }> =
   "server/routes/bots-create.ts": { writes: 1, asks: "connectAllowed(" },
   "server/studio/connection-operations.ts": { writes: 2, asks: "mayConnect(" },
   "server/team-backup-connections.ts": { writes: 1, asks: "connectAllowed(" },
+  "server/team-setup-requests.ts": { writes: 1, asks: "this.options.born?.(" },
   "server/bot-copy.ts": { writes: 1, why: "a copy has what the bot it is of has, less its computer without bots.trust" },
   "server/default-bot.ts": { writes: 1, why: "a person's own DmzBot starts with the organization's model, less what who manages it closed (bot-models.ts, P9)" },
   "server/headless/team-apply.ts": { writes: 1, why: "the team's file as it is written from the bots here, not a bot" },
@@ -40,6 +41,7 @@ const CARRIERS: Record<string, { count: number; why: string }> = {
   "server/store.ts": { count: 1, why: "createBot keeps the list its caller passed, and the callers are the writers above" },
   "server/stored-limits.ts": { count: 1, why: "what was on disk is read back, keeping only the known ids" },
   "server/studio/connection-operations.ts": { count: 3, why: "what is kept to undo a change and the patches that pass the rule, above" },
+  "server/team-setup-requests.ts": { count: 2, why: "what was asked, kept on the request, and what born-host.ts allowed of it, which alone reaches the bot" },
   "server/team-backup-fields.ts": { count: 1, why: "the table of what a restore does with each field, not a value" },
   "server/team-backup.ts": { count: 1, why: "the backup's file, written from the bot, not a bot" },
 };
