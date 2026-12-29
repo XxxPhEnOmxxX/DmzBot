@@ -41,6 +41,7 @@ export const triggerWaits = (why: string | undefined): string => {
     case "mode": return t("automations.channel.waits.mode");
     case "permission": return t("automations.channel.waits.permission");
     case "expiry": return t("automations.channel.waits.expiry");
+    case "engine": return t("automations.channel.waits.engine");
     default: return t("automations.channel.waits.channel");
   }
 };

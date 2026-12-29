@@ -39,6 +39,12 @@ export interface GroupTurnsDeps extends Pick<MessengerGroupHost, "of" | "groupOf
   nameOfPerson(person: string): string | null;
   language: LineLanguage;
   decide(row: Parameters<typeof appendDecision>[1]): void;
+  /** The work of a trigger of a group (spec 2026-12-27-99): its group and the id of who answers for it, while that still
+   * holds, and what its mandate says of an action. */
+  trigger?: {
+    of(threadId: string): { group: string; person: string } | null;
+    mandate: NonNullable<GroupCallsDeps["mandate"]>;
+  };
   tell(person: string, item: { title: string; text: string }): void;
   send(input: DirectSendInput): Promise<DirectSendReceipt>;
 }
@@ -52,7 +58,16 @@ export function createGroupTurns(deps: GroupTurnsDeps) {
   /** The keys of what each turn began with; null for a line that came by no messenger. */
   const turns = new Map<string, (string | null)[]>();
 
+  const triggered = (threadId: string) => deps.trigger?.of(threadId) ?? null;
+  /** The group a conversation is in, or is the work of a trigger of. */
+  const groupAt = (threadId: string): string | null => triggered(threadId)?.group ?? groupOf(threadId);
+
   function reachOf({ botId, threadId, generation }: GroupTurn): GroupReach | null {
+    const work = triggered(threadId);
+    if (work) {
+      const standing = groups.standing(work.group);
+      return standing?.is === "active" && standing.bots.includes(botId) ? { person: work.person } : null;
+    }
     const keys = turns.get(generation), at = deps.of(threadId), group = groupOf(threadId);
     if (!keys || !at || at.bot !== botId || group === null) return null;
     const standing = groups.standing(group);
@@ -92,7 +107,8 @@ export function createGroupTurns(deps: GroupTurnsDeps) {
 
   const calls = createGroupCalls({
     reachOf, bot: deps.bot, connects: deps.connects, open: deps.open, ask: asks.ask,
-    toolsOf(threadId) { const group = groupOf(threadId); return group === null ? [] : groups.group(group)?.tools ?? []; },
+    toolsOf(threadId) { const group = groupAt(threadId); return group === null ? [] : groups.group(group)?.tools ?? []; },
+    mandate: (turn, what) => (triggered(turn.threadId) ? deps.trigger!.mandate(turn, what) : null),
     classOf(connection, tool, _args, definition) {
       // As the screen that marked it read it (group-connections.ts).
       const cls = toolClassNow(connection, tool, deps.savedClass(connection, tool), { name: tool, ...hintsOf(definition.annotations) });

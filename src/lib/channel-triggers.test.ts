@@ -44,7 +44,7 @@ describe("a trigger of a channel among the automations", () => {
     const paused = one(view({ state: "paused", why: "author-lacks-access" }));
     expect([paused.enabled, paused.pausedReason]).toEqual([false, "author-lacks-access"]);
     expect(statusLine(paused)).toContain("Paused");
-    for (const why of ["group", "mode", "permission", "channel", "expiry"]) {
+    for (const why of ["group", "mode", "permission", "channel", "expiry", "engine"]) {
       const waits = one(view({ state: "waiting", why }));
       expect([waits.enabled, automationStatus(waits).state], why).toEqual([true, "needs-you"]);
       expect(automationStatus(waits).reason, why).toMatch(/^[A-Z].+\.$/);

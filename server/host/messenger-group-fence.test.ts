@@ -69,3 +69,19 @@ describe("a conversation with someone outside who is answered only about a matte
     expect(fence.answers({ threadId: "t", requestId: "r", requestType: "permission", tool: "Bash", summary: "x" } as never, { id: "s", name: "S", modelSelection: { instanceId: "i" } } as never)).toBe(true);
   });
 });
+
+describe("the work of a trigger of a group (spec 2026-12-27-99, section 5)", () => {
+  const fenceOf = (confined: (threadId: string) => boolean) => createGroupFence({
+    store: { botByThread: () => ({ id: "sales" }) as never, taskByThread: () => ({ openedBy: { kind: "channel" } }) as never },
+    lines: { registry: () => null }, respond: async () => undefined, release: () => {}, decide: () => {}, confinedTrigger: confined,
+  });
+
+  it("is held as a group's, though it is of nobody outside, and is never one about a matter", () => {
+    const fence = fenceOf((thread) => thread === "t");
+    expect([fence.holds("t"), fence.apart("t"), fence.holds("other")]).toEqual([true, false, false]);
+  });
+
+  it("is held when that cannot be told", () => {
+    expect(fenceOf(() => { throw new Error("unread"); }).holds("t")).toBe(true);
+  });
+});

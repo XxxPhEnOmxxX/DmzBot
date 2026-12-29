@@ -930,7 +930,7 @@ function catalogTools(profile: CatalogProfile) {
   const BOT_SCOPED_TOOLS = TOOL_DEFINITIONS.filter((tool) =>
     (profile.botId === WATCHER_OPTIONS_CARD_BOT_ID || !WATCHER_TOOL_NAMES.has(tool.name)) &&
     (profile.memoryEnabled !== false || (tool.name !== "memory_update" && tool.name !== "memory_log")) &&
-    (profile.computerSelection === true || tool.name !== "select_computer") && (profile.channelEvents === true || tool.name !== CHANNEL_EVENT_TOOL) && (profile.messenger === true || tool.name !== MESSENGER_TOOL) && (profile.writeFirst === true || tool.name !== WRITE_FIRST_TOOL) && (profile.messengerGroup === true ? IN_MESSENGER_GROUP.has(tool.name) : tool.name !== MESSENGER_GROUP_TOOL) && (profile.lines === true || !(LINES_TOOL_NAMES.has(tool.name) || tool.name === DEMANDS_TOOL)) &&
+    (profile.computerSelection === true || tool.name !== "select_computer") && (profile.channelEvents === true || tool.name !== CHANNEL_EVENT_TOOL) && (profile.messenger === true || tool.name !== MESSENGER_TOOL) && (profile.writeFirst === true || tool.name !== WRITE_FIRST_TOOL) && (profile.messengerGroup === true ? IN_MESSENGER_GROUP.has(tool.name) || tool.name === MESSENGER_TOOL : tool.name !== MESSENGER_GROUP_TOOL) && (profile.lines === true || !(LINES_TOOL_NAMES.has(tool.name) || tool.name === DEMANDS_TOOL)) &&
     (profile.room !== true || !ROOM_REFUSED_TOOL_NAMES.has(tool.name)) &&
     (profile.imageGeneration === true || !IMAGE_TOOL_NAMES.has(tool.name)) && (profile.videoGeneration === true || !VIDEO_TOOL_NAMES.has(tool.name)) && (profile.appHosting === true || !HOSTING_TOOL_NAMES.has(tool.name)) &&
     (profile.meetings === true || tool.name !== "reset_cloud_computer") &&

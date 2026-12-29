@@ -38,7 +38,7 @@ function fixture() {
   messengers.link(ana, main, messengers.channel(main)!.revision, { bot: "spare" });
   const groups = createMessengerGroups(db, messengers), triggers = createMessengerTriggers(db, messengers, groups);
   groups.judgeWith({ channelOf: (group) => String(store.db.prepare("SELECT channel FROM conversations WHERE id = ?").get(group)!.channel), wholeReads: () => true, confines: () => confined.on, connects: () => false, lapsed: () => undefined });
-  triggers.judgeWith({ edits: () => true, expires: () => expiry.on });
+  triggers.judgeWith({ edits: () => true, expires: () => expiry.on, confines: () => true });
   const linked = new Set(["lia-phone", "bo-phone"]), uses = new Set(["p_lia desk", "p_lia yard"]), ours = new Map<string, true | null>(), changes: number[] = [], emptied: string[] = [], logged: string[] = [];
   const events = createTriggerEvents({ store, ruleOf: triggers.byId }), asked: string[][] = [];
   const people = { spaceOf: () => "one", personOf: (_channel: string, space: string, ref: string) => { const id = [...linked].find((one) => store.refOf(space, one) === ref); return id ? `p_${id.replace("-phone", "")}` : null; } };
