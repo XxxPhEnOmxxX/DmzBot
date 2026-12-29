@@ -13,6 +13,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
 import { openSse } from "./testing/sse.ts";
 import { SERVER_READY_MS } from "./testing/server-ready.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const SECRET = "sk-test-123";
 const XAI_URL = "https://example.test/v1";
@@ -71,7 +72,7 @@ const launch = async () => {
   ({ url, dataDir } = fixture.info);
   planPath = join(dataDir, "room-plan.json");
   for (const key of Object.keys(plans)) delete plans[key];
-  const created = (await api("POST", "/api/bots", { name: "Setter" }, 201)).bot;
+  const created = (await api("POST", "/api/bots", withOnly({ name: "Setter" }, "setup"), 201)).bot;
   bot = { id: created.id, threadId: created.threadId };
   plans[bot.id] = { script: [] };
   writeFileSync(planPath, JSON.stringify(plans));

@@ -17,6 +17,7 @@ import { launchVerificationServer, verificationServerArgs, verificationServerEnv
 import { processAlive } from "./browser/chrome/processes.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const LINGERING = fileURLToPath(new URL("./testing/lingering-chrome-process.ts", import.meta.url));
@@ -80,7 +81,7 @@ async function openBrowser(folder: string, fixture: VerificationServer) {
   ].join("\n"), { mode: 0o700 });
   expect((await fixture.api!("PATCH", "/api/instances/claude", { cli: wrapper })).status).toBe(200);
   expect((await fixture.api!("PATCH", "/api/config", { features: { browser: true } })).status).toBe(200);
-  const created = await fixture.api!("POST", "/api/bots", { name: "Shutdown probe", browser: true, computer: "browser", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } });
+  const created = await fixture.api!("POST", "/api/bots", withOnly({ name: "Shutdown probe", browser: true, computer: "browser", modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } }, "browser"));
   expect(created.status).toBe(201);
   const bot = created.body.bot;
   expect((await fixture.api!("POST", `/api/bots/${bot.id}/messages`, { text: "Check the website.", threadId: bot.threadId })).status).toBe(202);

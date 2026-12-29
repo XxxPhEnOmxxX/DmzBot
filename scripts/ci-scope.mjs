@@ -264,6 +264,7 @@ export const RENDERER_TESTS_ELSEWHERE = [
   "server/demands-one-clock.e2e.test.ts",
   "server/demands-group.e2e.test.ts",
   "server/demands-lead-engine.e2e.test.ts",
+  "server/person-arrival.e2e.test.ts",
   "server/work-lines-handed-on.e2e.test.ts",
   "server/work-lines.e2e.test.ts",
 ];

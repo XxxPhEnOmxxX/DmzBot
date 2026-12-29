@@ -12,6 +12,7 @@ import { readHandoffs } from "./testing/handoff-rows.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { ownTurnText } from "./testing/room-handoff-agent.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const SETTLED = "Your downstream room requests have settled.";
@@ -43,7 +44,7 @@ async function scenario(test: (f: any) => Promise<void>) {
     // Two peers of one section: each can reach the other with every tool.
     // A department is not the verbs' to set in server mode: the owner creates them in their session.
     const made = async (name: string) => {
-      const { bot } = (await api("POST", "/api/bots", { name, section: "Ops" })).body;
+      const { bot } = (await api("POST", "/api/bots", withOnly({ name, section: "Ops" }, "teamwork"))).body;
       return { ...bot, activeTaskId: bot.threadId };
     };
     const owner = await made("Owner");

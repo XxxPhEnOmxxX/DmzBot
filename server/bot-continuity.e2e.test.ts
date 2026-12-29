@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 it("keeps ordinary work out of setup and carries explicit bot defaults and file locations into rooms", async () => {
   const fixture = await launchVerificationServer(process.env, undefined, undefined, undefined, undefined, []);
@@ -34,7 +35,7 @@ it("keeps ordinary work out of setup and carries explicit bot defaults and file 
     const catalog = await control(["models"]);
     const [a, b] = catalog.instances.find((item: any) => item.instanceId === "claude").models.options.map((item: any) => item.id);
     const selection = (model: string) => ({ instanceId: "claude", model });
-    const { bot } = await api("POST", "/api/bots", { name: "Garden helper", title: "Gardener", modelSelection: selection(a) });
+    const { bot } = await api("POST", "/api/bots", withOnly({ name: "Garden helper", title: "Gardener", modelSelection: selection(a) }, "files"));
     const direct = async (text: string) => {
       await control(["send", "--bot", bot.id, "--task", bot.threadId, "--text", text]);
       expect((await control(["wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "30"])).status).toBe("settled");

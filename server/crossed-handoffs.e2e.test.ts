@@ -21,8 +21,8 @@ it("lets the chief of staff ask the mail bot from its own chat while the mail bo
     return answer.body;
   };
   try {
-    const post = (await cli("new-bot", "--name", "Post")).bot;
-    const cos = (await cli("new-bot", "--name", "Chief of staff")).bot;
+    const post = (await cli("new-bot", "--connect", "teamwork", "--name", "Post")).bot;
+    const cos = (await cli("new-bot", "--connect", "teamwork", "--name", "Chief of staff")).bot;
     const planPath = join(session.info.dataDir, "room-plan.json");
     const gate = join(session.info.dataDir, "cos-answers");
     const ready = join(session.info.dataDir, "cos-asked");

@@ -193,3 +193,10 @@ Sem efeito: a resposta continua "tudo", numa linha só de `server/connections.ts
 - **Ruling: `team apply` não conecta em bot que já existe.** A tabela da spec dá ao token de script só a criação, e conectar pede o sim de uma pessoa. O comando diz o que difere. Custo se errado: quem mantém a equipe por arquivo conecta pela web.
 - **Falta, para a T9 ou depois:** a varredura das escritas do campo, que a spec pede como invariante, quando a restauração também escrever.
 - **Fica para a T10:** motivo, conversa de origem e quem pediu, que a spec põe no registro. A T8 guarda item, origem e data; os outros campos nascem junto de quem os escreve e do que os apaga com a conversa.
+
+## T4 — Lotes do ajudante (2026-12-29)
+
+- **Feito:** 194 arquivos de teste do ensaio, em três lotes (equipe 66; rotinas, navegador, computador e páginas 70; o resto 58), dizem o que o bot tem. Só `server/connections.test.ts` e o vermelho antigo de `team-backup-workflow` ficaram de fora do censo de 196. Quem tem tudo diz por quê, ao lado.
+- **Leitura dos verdes que afirmam ausência:** 48 asserções de ferramenta ausente e as recusas dos mesmos arquivos. Uma dezena de arquivos passaria a valer pelo motivo errado (por exemplo, `post_to_room` recusado só por o bot não ter a equipe) e ganhou a conexão. Um conferidor comparou as ferramentas que cada arquivo chama com as conexões que ele declara.
+- **Ruling: `new-bot --connect`.** A linha de comando e o `create_bot` do servidor MCP aceitam a lista, porque depois da virada um bot criado por eles nasceria vazio. Custo se errado: retirar uma opção.
+- **Ordem:** a T11 entra antes da T14. O DmzBot só nasce com tudo pelo modelo dela; sem isso, a virada o deixaria vazio.
