@@ -249,6 +249,7 @@ A coluna “Vê” é o que a pessoa recebe hoje, tirada das rotas, de `server/r
 | --- | --- | --- | --- |
 | Lista com origem e quando é usada | D, G | — | nó Skills |
 | Ligar e desligar | D, G | D, G | chave no item |
+| Trazer de volta uma arquivada por falta de uso | D, G | D, G | menu do item: “Restaurar” (2026-12-27-92) |
 | Da biblioteca, em que a chave muda todos os bots | D, G | `server.manage` | chave no item: desligar vale na hora, com Desfazer; ligar é prévia com sim |
 | Tirar deste bot a que veio do setor | D, G | D, G | `set_bot_skill` |
 | Rever o texto antes de ligar | D, G | D, G | cartão de leitura com “Ligar” |
