@@ -8,6 +8,7 @@ import { createTriggerHeard, type TriggerHeardDeps } from "../messengers/trigger
 import { createTriggerEvents } from "../messengers/trigger-events.ts";
 import type { TriggerFamilyDeps } from "../messengers/trigger-operations.ts";
 import { createMessengerTriggerAuthority, type MessengerTriggerAuthorityDeps } from "./messenger-trigger-authority.ts";
+import { createLineReach, createTriggerSpeech, type LineReachDeps, type TriggerSpeechDeps, type TriggerTurn } from "./messenger-trigger-speech.ts";
 import { createTriggerNews, type TriggerNewsDeps } from "./messenger-trigger-news.ts";
 import { createTriggerOutage, type TriggerOutageDeps } from "./messenger-trigger-outage.ts";
 import { createTriggerWork, type TriggerWorkDeps } from "./messenger-trigger.ts";
@@ -28,9 +29,11 @@ export interface TriggerHostDeps {
   people: Pick<TriggerHeardDeps, "spaceOf" | "personOf" | "uses" | "ours">;
   personName(id: string): string | null;
   groupName(id: string): string | null;
+  /** For what the work of a trigger says in its group. What it is not given answers no. */
+  speech?: Partial<Pick<LineReachDeps, "marks" | "connects" | "classOf" | "ownTools"> & Pick<TriggerSpeechDeps, "speak">>;
 }
 
-export function createTriggerHost({ store, triggers, messengers, authority, audit, mandates, edits, work: works, notice, news, people, personName, groupName }: TriggerHostDeps) {
+export function createTriggerHost({ store, triggers, messengers, authority, audit, mandates, edits, work: works, notice, news, people, personName, groupName, speech = {} }: TriggerHostDeps) {
   // Security: until deleting a group reaches the work of its triggers, nothing said in one wakes a bot.
   triggers.judgeWith({ edits, expires: () => false });
   const events = createTriggerEvents({ store, ruleOf: triggers.byId });
@@ -40,12 +43,26 @@ export function createTriggerHost({ store, triggers, messengers, authority, audi
 
   const { heard, entered, emptied } = createTriggerHeard({ ...people, store, events, triggers, channels: messengers.channels, changed: work.changed, emptied: work.cancelAt });
 
+  const lineOf = ({ threadId }: TriggerTurn) => work.lineOf(threadId), triggerOf = (turn: TriggerTurn): string => lineOf(turn)?.trigger ?? "";
+  const reach = createLineReach({
+    store, lineOf, marks: speech.marks ?? (() => []), connects: speech.connects ?? (() => false), classOf: speech.classOf ?? (() => "write"), ownTools: speech.ownTools ?? (() => true),
+    commands: (turn) => mandates.get(triggerOf(turn))?.native === "free",
+  });
+  const { say } = createTriggerSpeech({ lineOf, reach, mandated: (turn) => mandates.get(triggerOf(turn))?.classes.includes("send-pay") === true, speak: speech.speak ?? (() => ({ ok: false, why: "unknown", afterMs: null })) });
+
+  /** As the work begins, what its engine reaches by itself marks its line. */
+  const prompt: typeof work.prompt = (run) => {
+    const text = work.prompt(run);
+    return text !== null && run.threadId && !reach.begin({ botId: run.botId, threadId: run.threadId, generation: "" }) ? null : text;
+  };
+
   return {
+    say, lineReach: reach.before,
     /** For the way in, as it keeps what was said in a group. */
     heard: { heard, entered, emptied },
     out, over, start: work.start, stop: work.stop,
     /** For the automations' queue, which asks here before it asks the entry channels: null, or false, for a run of theirs. */
-    runs: { threadOf: work.threadOf, prompt: work.prompt, runChanged: work.runChanged, whereTo: work.whereTo, authorOf: work.authorOf },
+    runs: { threadOf: work.threadOf, prompt, runChanged: work.runChanged, whereTo: work.whereTo, authorOf: work.authorOf },
     family: { triggers, followed: held.followed, mandates },
     /** Security: the words, what it is told to do and the names of its groups go to who manages the channel alone. */
     viewsOf(link: string, reader: { id: string; manages: boolean }): MessengerTriggerView[] {

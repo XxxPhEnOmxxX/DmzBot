@@ -114,9 +114,10 @@ export function createTriggerSpeech({ lineOf, reach, mandated, speak }: TriggerS
       try {
         const of = lineOf(turn);
         if (!of) return no("unknown");
+        // What it reaches by itself may have changed since the work began, whether or not it has a group now.
+        const kept = reach.begin(turn);
         if (of.group === null) return no("mode");
-        // What it reaches by itself may have changed since the work began.
-        if (!reach.begin(turn) || !reach.clean(of.line)) return no("saw-more");
+        if (!kept || !reach.clean(of.line)) return no("saw-more");
         if (!mandated(turn)) return no("mandate");
         const sent = speak(of.group, turn.botId, text);
         return sent.ok ? { ok: true } : no(sent.why);
