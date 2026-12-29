@@ -3,11 +3,13 @@
 // Security invariant: what WhatsApp sends is read in the thread alone, and an error or a line of its log comes out as a
 // level and a code, never as text: the library has put keys in both.
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 
+import { resolveProxy } from "../../proxy-paths.ts";
 import type { DriverContext, MediaKind, SessionEntry } from "../driver.ts";
 import { onDay, type FileRef } from "./whatsapp-qr-news.ts";
 import type { CapStatus } from "./whatsapp-qr-pace.ts";
@@ -85,16 +87,13 @@ const CLOSE_MS = 5000;
 /** The library in one thread takes about a tenth of this. */
 const MEMORY_MB = 256;
 
-function threadFile(): URL {
-  const source = new URL("./whatsapp-qr.worker.ts", import.meta.url);
-  return existsSync(source) ? source : new URL("./whatsapp-qr.worker.js", import.meta.url);
-}
+export const lineFile = (): URL => pathToFileURL(resolveProxy("messengers/drivers/whatsapp-qr.worker"));
 
 export function openLink({ session, journal, sending, said, phone, thread }: LinkOptions) {
   // A file waits here, under its cipher, while it goes out; whatever ends the thread, nothing of it stays.
   const folder = join(tmpdir(), `dmzbot-whatsapp-${randomUUID()}`);
   let made = false;
-  const worker = new Worker(thread?.file ?? threadFile(), {
+  const worker = new Worker(thread?.file ?? lineFile(), {
     // Security: the variables of the server hold secrets, and its flags may load code; the thread gets neither.
     workerData: thread?.data, execArgv: [], env: { TMPDIR: folder },
     // Read and dropped: nothing the library prints is worth its risk.
