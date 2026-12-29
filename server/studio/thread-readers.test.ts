@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { StudioNode, StudioView } from "../../shared/studio.ts";
+import { candidates, lookFor, sharedView, summary } from "./bot-look.ts";
 import { createThreadReaders, type ThreadReadersDeps } from "./thread-readers.ts";
 
 const make = (more: Partial<ThreadReadersDeps> = {}) => createThreadReaders({
@@ -33,4 +35,24 @@ describe("who reads a conversation", () => {
     expect(make({ botsOf: () => [] })("t")).toBeNull();
     expect(make({ reads: () => false })("t")).toBeNull();
   });
+});
+
+it("a group that a reader of the operating bot does not see is not named in what the tool answers", () => {
+  const seen = (...groups: [string, string][]): StudioView => {
+    const node = (id: string, kind: string, name: string): StudioNode => ({ id, kind, name, can: [] });
+    return {
+      version: "v", root: "company", items: [], links: [], unavailable: [], nodes: [node("company", "company", "Office"), node("bot:desk", "bot", "Desk"), ...groups.map(([id, name]) => node(id, "unit", name))],
+      places: [...groups.map(([id]) => ({ node: id, parent: "company" })), { node: "bot:desk", parent: groups.at(-1)![0] }],
+    };
+  };
+  const sales: [string, string] = ["unit:sales", "Sales"], payroll: [string, string] = ["unit:pay", "Payroll"];
+  const views: Record<string, StudioView> = { ana: seen(sales, payroll), rui: seen(sales) };
+  const answer = (readersOf: ReturnType<typeof make>) => {
+    const shared = sharedView(["ana", ...readersOf("t")!.filter((person) => person !== "ana")].map((person) => views[person]!));
+    return JSON.stringify([summary(shared), lookFor(shared, "desk, payroll"), candidates(shared, "payroll")]);
+  };
+  expect(answer(make())).toContain("Payroll");
+  const watched = make({ operators: () => [{ key: "bot:watch", active: true }], seesBot: (person, bot) => person === "rui" && bot === "watch" });
+  expect(answer(watched)).not.toMatch(/Payroll|unit:pay/);
+  expect(answer(watched)).toContain("Desk");
 });

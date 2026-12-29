@@ -105,6 +105,16 @@ describe("what every reader of a conversation sees", () => {
     expect(sharedView([whole(), { ...whole(), items: [], unavailable: ["app"] }]).unavailable).toEqual(["app"]);
   });
 
+  it("never says more for one more reader, whoever they are: counting someone gives them nothing and only cuts", () => {
+    const strings = (one: StudioView) => new Set([...one.nodes, ...one.items].map(({ id, name }) => `${id} ${name}`));
+    const extra = view([COMPANY, node("unit:secret", "Folha"), ANA], [{ node: "bot:a", parent: "company" }], [item("bot:a", "app", "payroll")]);
+    for (const more of [whole(), lessOne("bot:a"), lessOne("unit:shop"), extra]) {
+      const before = strings(whole()), after = strings(sharedView([whole(), more]));
+      expect([...after].filter((one) => !before.has(one))).toEqual([]);
+    }
+    expect(JSON.stringify(sharedView([whole(), extra]))).not.toMatch(/Folha|payroll/);
+  });
+
   it("nothing at all when there is no reading", () => {
     expect(() => sharedView([])).toThrow();
   });

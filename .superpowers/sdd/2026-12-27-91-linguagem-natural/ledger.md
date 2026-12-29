@@ -25,7 +25,7 @@ Próxima ação: juntar a origin/main e dizer ao Chefe os arquivos da T3 antes d
 **T2, leitura.** Vermelho lido junto com o código da T1: os testes foram escritos antes do código, mas a primeira execução deles já foi com ele. A prova é a retirada de cada barreira.
 
 - `sharedViewer`, além do plano: a mudança é ensaiada por quem pede, vendo só os bots que todos os leitores veem. É o que recusa o efeito que alguém não vê (T3).
-- **Bot que opera outro:** contam como leitores todos os que veem o bot operador, porque ele pode repetir ali o que leu.
+- **Bot que opera outro,** aceito pelo Chefe em 2026-12-29: restringe; conta também quem lê a conversa do bot operador, pela ADR 0034. Na prática, quem vê esse bot. Contar alguém não lhe abre a conversa: só tira da resposta. Dois testes fixam: um leitor a mais nunca acrescenta nada, e o nome de setor que ele não vê não sai.
 - Estado, aviso e origem de um nó só saem quando são os mesmos para todos os leitores.
 
 ## Levantamento, spec e plano (2026-12-28)
@@ -59,3 +59,8 @@ Devolvida com dez achados, todos corrigidos. Decisões dele: P1 só reduz; P2 no
 ## Aprovação (2026-12-28)
 
 Spec e plano aprovados pelo Chefe, com a U1 pendente do usuário. A T3 precisa chamar de verdade as três rotas em conversa marcada: a conclusão de que só `group_setup` muda veio de leitura.
+- **T2 fechada (2026-12-29), sobre a main junta:** seis provas de retirada, cada uma derrubou o seu teste (`zz-mut-*` em cópia, apagada); `server/studio` e as famílias de mensageiro, 316 testes verdes; catracas de camada, tamanho, escrita e leitura e os cinco do preflight, 365 verdes; oxlint limpo.
+- **T3, vermelho lido:** `Cannot find module './requests.ts'`, e quatro testes do executor recusados com `wrong-path`.
+- **T3, dono do bot:** cruzar as permissões da pessoa e do dono não bastaria, porque quem responde pelo bot e quem gerencia o setor se conferem pela pessoa. O executor planeja a mesma operação com o dono, sem gravar, no instante em que grava a da pessoa. Bot sem dono recusa, como em `turn-authority.ts`.
+- **T3, desfazer do recibo:** depois de 60 s, o que devolve acesso pede a prévia; a linha manda ao Studio, e não à página dos grupos.
+- **Nome:** a operação da 88 que ativa setor é `activate_unit`. Quem entrar depois põe a linha na tabela.
