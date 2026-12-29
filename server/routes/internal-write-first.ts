@@ -1,0 +1,25 @@
+// The write_first tool: POST /api/internal/write-first {to, text, matter, channel?, at?}. Security invariant: the bot, the
+// conversation and who orders it are the turn's, as the server knows them, and never what the call says.
+import { z } from "zod";
+
+import type { MessengerOrder, OrderTurn } from "../host/messenger-order.ts";
+import { PASS, type RouteHandler } from "./pass.ts";
+
+const text = (max: number) => z.string().trim().min(1).max(max);
+/** The lengths a person is told of are the order's own (host/messenger-order.ts). */
+const BODY = z.strictObject({ to: text(200), text: text(20_000), matter: text(1_000), channel: text(200).optional(), at: text(40).optional() });
+
+export interface WriteFirstTurn extends OrderTurn { active(): boolean; readBody(): Promise<unknown> }
+
+export function createInternalWriteFirstRoutes(ask: MessengerOrder["ask"]) {
+  return ({ botId, threadId, generation, active, readBody }: WriteFirstTurn): RouteHandler => async ({ res, path, method, json }) => {
+    if (path !== "/api/internal/write-first") return PASS;
+    if (method !== "POST") return json(res, 405, { error: "method not allowed" });
+    const parsed = BODY.safeParse(await readBody());
+    // After the body, which may take a while to come.
+    if (!active()) return json(res, 401, { error: "This turn is over." });
+    if (!parsed.success) return json(res, 400, { error: "write_first takes to (one person), text and matter, and may take channel and at. Nothing else." });
+    const { ok, text: said } = ask({ botId, threadId, generation }, parsed.data);
+    return ok ? json(res, 200, { text: said }) : json(res, 409, { error: said });
+  };
+}
