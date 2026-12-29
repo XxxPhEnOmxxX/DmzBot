@@ -13,6 +13,7 @@ import { isOutsideMark } from "../../shared/outside-mark.ts";
 import { resolveAgentBrowserBinary } from "../browser-engine.ts";
 import { ensureUiBrowser, UI_TOOLS_DIR } from "../../scripts/testing/control-dmz-ui.ts";
 import { FixtureServer } from "./cdp/testing/fixtures.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 // Runs when agent-browser resolves (tools directory, DMZ_AGENT_BROWSER_PATH or PATH), whose Chrome the server uses
 // (AGENT_BROWSER_EXECUTABLE_PATH names another), or DMZ_UI_E2E=1 asks for the download; otherwise skipped.
@@ -98,7 +99,7 @@ suite("a login saved from a card, and fill_login, on real Chrome in server mode"
   };
   // "ask" keeps the card for a saved login; Auto and Full access go without one (Q921).
   const newBot = async (name: string, approvalMode: "ask" | "auto" | "full" = "ask") => {
-    const bot = (await api("POST", "/api/bots", { name })).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name }, "browser"))).body.bot;
     expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "browser", browserProfile: "guest", approvalMode })).status).toBe(200);
     return bot as { id: string; threadId: string };
   };

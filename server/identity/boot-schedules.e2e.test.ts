@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const MODEL = { instanceId: "claude", model: "claude-sonnet-5-5" };
 const folder = mkdtempSync(join(tmpdir(), "dmz-boot-schedules-"));
@@ -17,7 +18,7 @@ type Bot = { id: string; threadId: string };
 type Line = { role: string; text?: string; checkBack?: { status: string } };
 
 const newBot = async (name: string) =>
-  (await server.answer("POST", "/api/bots", owner, {}, { name, modelSelection: MODEL })).body.bot as Bot;
+  (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name, modelSelection: MODEL }, "automations"))).body.bot as Bot;
 const say = async (bot: Bot, text: string) =>
   expect((await server.answer("POST", `/api/bots/${bot.id}/messages`, owner, {}, { text, threadId: bot.threadId })).status).toBeLessThan(300);
 const lines = async (threadId: string) => (await server.answer("GET", `/api/threads/${threadId}/messages?limit=100`, owner)).body.messages as Line[];

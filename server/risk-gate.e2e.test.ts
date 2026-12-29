@@ -17,7 +17,7 @@ async function setup() {
   const session = await launchVerificationServer({ ...process.env }, undefined, undefined, undefined, { scripted: true });
   const api = async (path: string, body?: unknown, method = "POST"): Promise<any> => (await session.api!(method, path, body)).body;
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
-  const bot = (await cli("new-bot", "--name", "Clive")).bot;
+  const bot = (await cli("new-bot", "--connect", "automations", "--name", "Clive")).bot;
   await api(`/api/bots/${bot.id}`, { approvalMode: "full" }, "PATCH");
   const planPath = join(session.info.dataDir, "room-plan.json");
   const send = async (text: string, ends = "settled") => {

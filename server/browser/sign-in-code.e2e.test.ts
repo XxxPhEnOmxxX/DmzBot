@@ -14,6 +14,7 @@ import { resolveAgentBrowserBinary } from "../browser-engine.ts";
 import { releaseMcpServers } from "../testing/mcp-release.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { FixtureServer } from "./cdp/testing/fixtures.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 // Runs when agent-browser resolves (tools directory, DMZ_AGENT_BROWSER_PATH or PATH), whose Chrome the server uses
 // (AGENT_BROWSER_EXECUTABLE_PATH names another), or DMZ_UI_E2E=1 asks for the download; otherwise skipped.
@@ -79,7 +80,7 @@ suite("a sign-in with an emailed code, on real Chrome in server mode", () => {
     const mailbox = { command: process.execPath, args: ["--experimental-strip-types", FAKE_MCP], env: { FAKE_MCP_TOOLS_FILE: join(tools, "mailbox-tools.json"), FAKE_MCP_RESULT_FILE: join(tools, "inbox.txt") } };
     expect((await api("POST", "/api/mcp/servers/import", { json: JSON.stringify({ mcpServers: { mailbox } }) })).status).toBe(201);
     expect((await api("PATCH", "/api/mcp/servers/mailbox", { enabled: true })).status).toBe(200);
-    const bot = (await api("POST", "/api/bots", { name: "Errands" })).body.bot;
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Errands" }, "browser"))).body.bot;
     expect((await api("PATCH", `/api/bots/${bot.id}`, { computer: "browser", browserProfile: "guest", mcpServers: ["mailbox"] })).status).toBe(200);
     releaseMcpServers(fixture.info.dataDir, ["mailbox"], bot.id); // the company releases it to this bot (ADR 0025)
     writeFileSync(planPath, JSON.stringify({ [bot.id]: { turns: [{
