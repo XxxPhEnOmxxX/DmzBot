@@ -21,7 +21,7 @@ A linha no registro de canais vale só na versão da prova, como na [prova do Te
 
 **Segredos:** token e código QR são digitados ou lidos pelo usuário, na tela. Não vão a conversa, arquivo, comando nem captura. O log e o cofre se conferem por contagem e por nome, nunca pelo conteúdo.
 
-**Quem conduz prepara antes:** um comando de leitura do cofre que diga, por canal, quantas partes `sender-key` e `message-secret` há e de quais grupos de teste, sem imprimir valores. Ele não existe ainda.
+**Para conferir o cofre:** no servidor, `node --experimental-strip-types scripts/messenger-group-keys.ts --data <pasta de dados>`. Só lê, pode rodar com o servidor no ar, e mostra por canal quantas partes `sender-key` e `message-secret` há de cada grupo e se ele está autorizado, sem valor, endereço nem nome. O grupo aparece por uma marca que não muda entre uma rodada e outra: anote a de cada grupo de teste na primeira vez. A última linha conta os grupos não autorizados com chave no disco; o esperado é zero.
 
 ## Roteiro
 

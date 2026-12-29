@@ -26,8 +26,15 @@ export type ChannelOperation =
   | (OfChannel & ({ op: "change_channel"; name: string } | { op: "remove_channel" } | { op: "link_bot"; to: { bot: string } }))
   | (OfChannel & { link: string } & ({ op: "change_link"; permissions?: MessengerPermission[]; strangers?: boolean; mandate?: Mandate; start?: StartRule; idleHours?: IdleHours | null } | { op: "unlink_bot"; heir?: string } | { op: "resume_link_starts" }))
   | { op: "set_channel_policy"; policy: PersonalPolicy; was: PersonalPolicy }
-  | { op: "release_starts" };
-/** What Automations does to a trigger of a channel; `revision`: the one the person saw. */
+  | { op: "release_starts" }
+  | TriggerOperation
+  | EventChannelOperation;
+/** How a channel of another system is linked and turned (server/event-channels/studio-operations.ts). */
+export type EventChannelOperation = { channel: string; revision: number } & (
+  | { op: "link_event_channel"; slot: string; to: { bot: string } | { unit: string }; mode: "replace" | "share" }
+  | { op: "unlink_event_channel"; slot: string; from: { bot: string } | { unit: string } }
+  | { op: "turn_event_channel"; to: "on" | "paused" });
+/** What a channel's link and Automations do to a trigger of a channel; `revision`: the one the person saw. */
 export type TriggerOperation = { trigger: string; revision: number } & ({ op: "turn_trigger"; on: boolean } | { op: "take_trigger" } | { op: "remove_trigger" });
 /** What the switch of an item does: on a bot it leaves the item out or takes it back; on a unit or the company it takes away what was released. */
 export type ItemOperation =

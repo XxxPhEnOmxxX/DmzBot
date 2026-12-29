@@ -56,8 +56,8 @@ function fixture({ proven = true } = {}) {
     accounts: { waits: (channel, ref, since) => since <= (moved.get(channel) ?? 0) && !confirmed.has(`${channel} ${ref}`), confirm: (channel, ref) => { confirmed.add(`${channel} ${ref}`); } },
     contactsAmong: (channel, refs) => new Set(refs.filter((ref) => wrote.has(`${channel} ${ref}`))),
   }, (person) => wished.get(person) ?? []);
-  const channel = (name = "Sales", settings: Record<string, string> = {}) => {
-    const made = messengers.add(admin, { kind: "simulated", name, place: { at: "company" }, settings, default: { bot: "orders" } });
+  const channel = (name = "Sales", settings: Record<string, string> = {}, kind = "simulated") => {
+    const made = messengers.add(admin, { kind, name, place: { at: "company" }, settings, default: { bot: "orders" } });
     return messengers.change(admin, made.id, 1, { on: true });
   };
   const refOf = (sender: Sender, where = "one") => seal.refOf(where, sender.id);
@@ -185,13 +185,47 @@ describe("one identity", () => {
     expect(people.of(lia).linked).toMatchObject([{ channels: ["One", "Two"] }]);
   });
 
-  // How it stands until the user answers U3 of 2026-12-27-90: with a yes, the second one is refused.
-  it("may be of two people in two spaces, even of one kind of channel", async () => {
-    const { people, channel, linked, lia, bo, refOf } = fixture(), near = channel("One"), far = channel("Far", { space: "far" });
-    expect(near.kind).toBe(far.kind);
-    await linked(near.id);
-    await linked(far.id, bo);
-    expect([people.personOf("one", refOf(LIA)), people.personOf("far", refOf(LIA, "far"))]).toEqual([lia, bo]);
+  // U3 of 2026-12-27-90: a space per channel does not make the same account of a kind two people's.
+  it("is refused to another person on another channel of the same kind, by a code, an invitation or by hand", async () => {
+    const { people, channel, linked, admin, lia, bo, mail, refOf } = fixture(), near = channel("One").id, far = channel("Far", { space: "far" }).id;
+    await linked(near);
+    const { id, code } = people.startCode(bo, far);
+    people.offerCode(far, LIA, code);
+    expect(await refusal(() => people.confirmCode(bo, id))).toBe("taken");
+    expect(await refusal(() => people.bindByHand(admin, far, LIA, bo))).toBe("taken");
+    await people.invite(admin, bo, far);
+    expect(people.acceptInvite(far, LIA, tokenOf(mail))).toEqual({ is: "invited" });
+    const open = people.of(bo).codes.find(({ how }) => how === "invite")!;
+    expect(await refusal(() => people.confirmCode(bo, open.id))).toBe("taken");
+    expect(people.personOf("far", refOf(LIA, "far"))).toBeNull();
+    await linked(far);
+    expect([people.personOf("one", refOf(LIA)), people.personOf("far", refOf(LIA, "far"))]).toEqual([lia, lia]);
+  });
+
+  it("is another account where the kind of channel is another, though the number is the same", async () => {
+    const { people, channel, linked, lia, bo, refOf } = fixture(), near = channel("One").id, other = channel("Other", { space: "other" }, "another").id;
+    await linked(near);
+    await linked(other, bo);
+    expect([people.personOf("one", refOf(LIA)), people.personOf("other", refOf(LIA, "other"))]).toEqual([lia, bo]);
+  });
+
+  it("may be linked to another once the first one's link is undone", async () => {
+    const { people, channel, linked, lia, bo, refOf } = fixture(), near = channel("One").id, far = channel("Far", { space: "far" }).id;
+    await linked(near);
+    people.unbind(lia, people.of(lia).linked[0]!.id);
+    await linked(far, bo);
+    expect(people.personOf("far", refOf(LIA, "far"))).toBe(bo);
+  });
+
+  // A link kept before the column has nothing to compare by until its account is confirmed again.
+  it("holds a link made before this to its kind from the next time its person confirms it", async () => {
+    const { db, people, channel, linked, bo } = fixture(), near = channel("One").id, far = channel("Far", { space: "far" }).id;
+    await linked(near);
+    db.exec("UPDATE messenger_people SET kind_ref = NULL");
+    await linked(near);
+    const { id, code } = people.startCode(bo, far);
+    people.offerCode(far, LIA, code);
+    expect(await refusal(() => people.confirmCode(bo, id))).toBe("taken");
   });
 
   it("is found by its person on each channel it speaks for them on, and no longer once it does not", async () => {
@@ -758,5 +792,108 @@ describe("an identity, once the channel is of another account", () => {
     await linked(at, lia, EVE);
     moves(at);
     expect([people.askAgain(at, LIA), people.askAgain(at, EVE), people.askAgain(at, LIA), people.of(lia).codes.length]).toEqual(["asked", "asked", "waits", 2]);
+  });
+});
+
+describe("an account the service says is now another", () => {
+  const NEW: Sender = { id: "tg-new", phone: "+5511987654321" };
+  const rows = (db: DatabaseSync) => db.prepare("SELECT count(*) AS n FROM messenger_renames").get()!.n;
+  const open = async () => {
+    const f = fixture(), at = f.channel().id;
+    await f.linked(at);
+    f.told.length = 0;
+    return { ...f, at };
+  };
+
+  it("speaks for nobody by the old id or the new one until its person says yes", async () => {
+    const { people, db, at, lia, refOf } = await open();
+    expect(people.renamed(at, LIA.id, NEW)).toBe(lia);
+    expect([people.speaks(at, "one", refOf(LIA)), people.speaks(at, "one", refOf(NEW))]).toEqual([null, null]);
+    expect(people.speakingFor(at, lia)).toEqual([]);
+    expect(people.renamed(at, LIA.id, NEW), "said again, it changes nothing").toBe(lia);
+    expect(rows(db)).toBe(1);
+  });
+
+  it("asks the person on the web once, and yes moves the link to the new id", async () => {
+    const { people, db, at, lia, refOf, told, clock } = await open();
+    people.renamed(at, LIA.id, NEW);
+    expect(people.askRename(at, NEW.id)).toBe(true);
+    expect(people.askRename(at, NEW.id), "asked already").toBe(false);
+    expect(told).toEqual([["asked", lia, { channel: "Sales", how: "again" }]]);
+    const [code] = people.of(lia).codes;
+    expect(code).toMatchObject({ how: "again", until: clock.now() + 24 * HOUR, from: { phoneEnd: "4321" } });
+    expect((await people.confirmCode(lia, code!.id)).is).toBe("linked");
+    expect([people.speaks(at, "one", refOf(LIA)), people.speaks(at, "one", refOf(NEW))]).toEqual([null, lia]);
+    expect(people.of(lia).linked).toHaveLength(1);
+    expect(rows(db)).toBe(0);
+    expect(dump(db)).not.toContain("tg-new");
+    expect(JSON.stringify(db.prepare("SELECT * FROM messenger_renames").all())).not.toContain("9876");
+  });
+
+  it("is nobody's by either id after a no, or after a day", async () => {
+    for (const end of ["no", "day"] as const) {
+      const { people, db, at, lia, refOf, clock } = await open();
+      people.renamed(at, LIA.id, NEW);
+      people.askRename(at, NEW.id);
+      if (end === "no") people.refuseCode(lia, people.of(lia).codes[0]!.id);
+      else {
+        clock.advance(24 * HOUR - 1);
+        expect(people.expireRenames()).toEqual([]);
+        clock.advance(1);
+        expect(people.expireRenames()).toEqual([{ channel: at, toRef: refOf(NEW) }]);
+      }
+      expect([people.speaks(at, "one", refOf(LIA)), people.speaks(at, "one", refOf(NEW))], end).toEqual([null, null]);
+      expect(people.of(lia).linked, end).toEqual([]);
+      expect(people.of(lia).codes, end).toEqual([]);
+      expect(rows(db), end).toBe(0);
+    }
+  });
+
+  it("keeps enough to finish after a restart, and follows a second change from the first id", async () => {
+    const { people, db, at, lia, refOf } = await open(), LATER: Sender = { id: "tg-later" };
+    people.renamed(at, LIA.id, NEW);
+    expect(people.openRenames()).toEqual([{ channel: at, fromRef: refOf(LIA), to: NEW, person: lia }]);
+    expect(people.renamed(at, NEW.id, LATER)).toBe(lia);
+    expect(people.openRenames()).toEqual([{ channel: at, fromRef: refOf(LIA), to: LATER, person: lia }]);
+    expect(rows(db)).toBe(1);
+    expect([people.speaks(at, "one", refOf(LIA)), people.speaks(at, "one", refOf(LATER))]).toEqual([null, null]);
+  });
+
+  it("asks again who writes by the new id with no question open, and lets the message go on as of someone unknown", async () => {
+    const { people, at, lia, told } = await open();
+    people.renamed(at, LIA.id, NEW);
+    expect(people.askAgain(at, NEW)).toBeNull();
+    expect(told).toEqual([["asked", lia, { channel: "Sales", how: "again" }]]);
+    expect(people.askAgain(at, NEW)).toBeNull();
+    expect(told).toHaveLength(1);
+  });
+
+  it("asks nothing when the new id is already somebody else's", async () => {
+    const { people, db, at, bo, lia, refOf, linked } = await open();
+    await linked(at, bo, EVE);
+    expect(people.renamed(at, LIA.id, EVE)).toBeNull();
+    expect(rows(db)).toBe(0);
+    expect([people.speaks(at, "one", refOf(LIA)), people.speaks(at, "one", refOf(EVE))]).toEqual([lia, bo]);
+  });
+
+  it("is not asked about once its day is over", async () => {
+    const { people, at, told, clock } = await open();
+    people.renamed(at, LIA.id, NEW);
+    clock.advance(24 * HOUR);
+    expect(people.askRename(at, NEW.id)).toBe(false);
+    expect(told).toEqual([]);
+  });
+
+  it("is nothing for who is linked to nobody, and the admin's unlink closes what is open", async () => {
+    const { people, db, at, lia, admin, refOf } = await open();
+    expect(people.renamed(at, "tg-nobody", NEW)).toBeNull();
+    expect(people.renamed(at, LIA.id, { ...NEW, passing: true }), "an id that will be nobody's tomorrow").toBeNull();
+    expect(rows(db)).toBe(0);
+    people.renamed(at, LIA.id, NEW);
+    people.askRename(at, NEW.id);
+    people.unbind(admin, String(db.prepare("SELECT id FROM messenger_people").get()!.id));
+    expect(rows(db)).toBe(0);
+    expect(people.of(lia).codes).toEqual([]);
+    expect(people.speaks(at, "one", refOf(NEW))).toBeNull();
   });
 });
