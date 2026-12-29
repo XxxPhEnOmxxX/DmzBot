@@ -8,6 +8,7 @@
 //   POST   /api/messengers/<id>/disconnect                { revision } → the channel
 //   GET    /api/messengers/<id>/pairing                   { state, step }
 //   GET    /api/messengers/<id>/contacts                  ?after=<next> → { contacts, next }, the last to write first
+//   GET    /api/messengers/<id>/starts                    ?after=<next> → { starts, next }, the newest first, to who manages it
 //   POST   /api/messengers/<id>/contacts/<c>/block|unblock
 //   POST   /api/messengers/<id>/contacts/<c>/bind         { person }
 //   DELETE /api/messengers/<id>/contacts/<c>
@@ -17,13 +18,14 @@
 // is answered like one that is not there; no answer has a credential, and only the contacts have a name or a phone's end.
 import { z } from "zod";
 
-import { presetOf, type GroupBot, type LinkTarget, type MessengerGroupView, type MessengerView } from "../../shared/messengers.ts";
+import { presetOf, type GroupBot, type LinkTarget, type MessengerGroupView, type MessengerStartView, type MessengerView } from "../../shared/messengers.ts";
 import type { MessengerPeople } from "../identity/messenger-people.ts";
 import { MessengerError, type MessengerChannel, type Messengers } from "../identity/messengers.ts";
 import { permissionGaps } from "../messengers/abilities.ts";
 import type { MessengerDb } from "../messengers/db.ts";
 import type { MessengerDriver } from "../messengers/driver.ts";
 import { ruleOf, starts } from "../messengers/start-rule.ts";
+import { listStarts } from "../messengers/start-list.ts";
 import type { StartLimits } from "../messengers/starts.ts";
 import type { Blocks } from "../messengers/blocks.ts";
 import type { SimulatedDriver } from "../messengers/drivers/simulated.ts";
@@ -54,7 +56,7 @@ export interface MessengerRouteDeps {
   block: Block;
   unblock: Block;
   forgetContact(by: string, contact: string): Promise<void> | void;
-  names: { bot(id: string): string | null; person(id: string): string | null };
+  names: { bot(id: string): string | null; person(id: string): string | null; /** By the key of the person. */ byKey(key: string): string | null };
   seesBot(auth: RequestAuth, botId: string): boolean;
   language(person: string): string | undefined;
   /** The Studio's reading changed. */
@@ -62,7 +64,7 @@ export interface MessengerRouteDeps {
 }
 
 const ONE = /^\/api\/messengers\/([\w-]{1,128})$/;
-const READS = /^\/api\/messengers\/([\w-]{1,128})\/(pairing|contacts)$/;
+const READS = /^\/api\/messengers\/([\w-]{1,128})\/(pairing|contacts|starts)$/;
 const ACTS = /^\/api\/messengers\/([\w-]{1,128})\/(connect|disconnect|invites|simulate)$/;
 const CONTACT = /^\/api\/messengers\/([\w-]{1,128})\/contacts\/([\w-]{1,128})$/;
 const CONTACT_ACTS = /^\/api\/messengers\/([\w-]{1,128})\/contacts\/([\w-]{1,128})\/(block|unblock|bind)$/;
@@ -189,6 +191,14 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     if (part === undefined) return view();
     if (part === "contacts") return ok(contactsOf(channel, manages, url.searchParams.get("after")));
     if (!manages) throw new MessengerError("denied");
+    if (part === "starts") {
+      const botOfLink = (link: string) => { const to = messengers.linksOf(id).find((one) => one.id === link)?.to; return to && "bot" in to ? to.bot : null; };
+      const listed = listStarts(store.db, id, url.searchParams.get("after"), { now: Date.now(), botOfLink });
+      if (!listed) throw invalid();
+      return ok({ ...listed, starts: listed.starts.map((one): MessengerStartView => ({
+        ...one, bot: one.bot !== null && deps.seesBot(auth, one.bot) ? { id: one.bot, name: names.bot(one.bot) ?? "" } : null, by: one.by === null ? null : names.byKey(one.by),
+      })) });
+    }
     if (part === "pairing") return ok({ state: connections.stateOf(id).is, step: connections.pairingOf(id, me) });
 
     if (contact !== undefined) {

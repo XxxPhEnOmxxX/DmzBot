@@ -50,7 +50,7 @@ function fixture() {
     starting: { limits: { today: (link) => started.get(link) ?? 0, held: (link) => (started.has(link) ? "same-text" : null) }, heldAfterRestore: () => started.has("backup") },
     people: { invite: vi.fn(async () => ({ until: 9 })), personOf: (space, ref) => linked.get(`${space}/${ref}`) ?? null },
     bindByHand: vi.fn(), block: vi.fn(), unblock: vi.fn(), forgetContact: vi.fn(),
-    names: { bot: (id) => bots[id]?.name ?? null, person: (id) => ({ [admin]: "Admin", [lia]: "Lia" })[id] ?? null }, seesBot: (_auth, id) => !hidden.has(id), language: () => undefined,
+    names: { bot: (id) => bots[id]?.name ?? null, byKey: (key) => (key === "p_lia" ? "Lia" : null), person: (id) => ({ [admin]: "Admin", [lia]: "Lia" })[id] ?? null }, seesBot: (_auth, id) => !hidden.has(id), language: () => undefined,
   };
   const route = createMessengerRoutes(deps);
   const call = (who: string | RequestAuth, method: string, path = "", body?: unknown) => callRoute(route, { method, path: `/api/messengers${path}`, body, auth: typeof who === "string" ? as(who) : who });
@@ -69,7 +69,7 @@ function fixture() {
   };
   return { db, store, admin, gina, lia, bo, desk, simulated, messengers, connections, deps, hidden, started, linked, changed, groupBots, call, shared, personal, wrote, on };
 }
-const ROUTES = [["GET", ""], ["GET", "/kinds"], ["GET", "/c1"], ["POST", "/c1/connect"], ["POST", "/c1/disconnect"], ["GET", "/c1/pairing"], ["GET", "/c1/contacts"], ["POST", "/c1/contacts/k1/block"], ["POST", "/c1/contacts/k1/unblock"],
+const ROUTES = [["GET", ""], ["GET", "/kinds"], ["GET", "/c1"], ["POST", "/c1/connect"], ["POST", "/c1/disconnect"], ["GET", "/c1/pairing"], ["GET", "/c1/contacts"], ["GET", "/c1/starts"], ["POST", "/c1/contacts/k1/block"], ["POST", "/c1/contacts/k1/unblock"],
   ["POST", "/c1/contacts/k1/bind"], ["DELETE", "/c1/contacts/k1"], ["POST", "/c1/invites"], ["POST", "/c1/simulate"]] as const;
 
 describe("/api/messengers", () => {
@@ -142,6 +142,24 @@ describe("/api/messengers", () => {
     expect(less).toMatchObject({ hidden: true });
     expect(less.links).toHaveLength(1);
     expect(JSON.stringify(less)).not.toContain("eliveries");
+  });
+
+  it("lists what bots started to who manages the channel alone, with nothing of whom it was to or what it said", async () => {
+    const { call, admin, gina, desk, shared, wrote, store, hidden } = fixture(), { id } = shared("simulated", { at: "unit", id: desk });
+    wrote(id, { id: "ana", name: "Ana Prado", phone: PHONE });
+    store.db.prepare("INSERT INTO conversations (id, channel, ref, kind, contact, sealed, owner, last_at) VALUES ('talk-1', ?, ?, 'direct', 'k-ana', x'00', 'quotes', 1)").run(id, "r".repeat(43));
+    store.db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, state, created_at, due_at, sealed) VALUES ('out-1', 'talk-1', 'to-contact', 'quotes', 'sent', 1, 1, ?)").run(store.seal("outgoing", "out-1", "very-secret words"));
+    for (const [start, way, by] of [["s1", "order", "p_lia"], ["s2", "automation", "routine-1"]]) store.db.prepare("INSERT INTO starts (id, channel, link, contact, way, by, out, fresh, at) VALUES (?, ?, 'l', 'k-ana', ?, ?, 'out-1', 0, 1)").run(start!, id, way!, by!);
+    const { status, body } = await call(admin, "GET", `/${id}/starts`);
+    expect([status, body.next]).toEqual([200, null]);
+    expect(body.starts).toMatchObject([{ id: "s2", way: "automation", by: null }, { id: "s1", way: "order", by: "Lia", bot: { id: "quotes", name: "Quotes" }, to: "contact", state: "sent" }]);
+    expect(JSON.stringify(body)).not.toMatch(/Ana|4321|very-secret|talk-1|k-ana|out-1|routine-1/);
+    expect((await call(gina, "GET", `/${id}/starts`)).status, "who only sees the channel").toBe(403);
+    expect((await call(admin, "GET", `/${id}/starts?after=nothing`)).status).toBe(400);
+    hidden.add("quotes");
+    const less = JSON.stringify((await call(admin, "GET", `/${id}/starts`)).body);
+    expect(less).toContain('"bot":null');
+    expect(less).not.toMatch(/quotes/i);
   });
 
   it("tells the kinds with what each can do, what it cannot and the fields it asks for", async () => {

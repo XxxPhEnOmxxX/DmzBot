@@ -107,6 +107,26 @@ export interface MessengerLinkView {
   /** False once its bot may no longer serve the channel. */
   serves: boolean;
 }
+/** What a bot started, as `GET /api/messengers/<id>/starts` answers it to who manages the channel: never whom it was to. */
+export interface MessengerStartView {
+  /** The one the audit has. */
+  id: string;
+  at: number;
+  /** Null when the reader does not see it, or nothing says any more which it was. */
+  bot: { id: string; name: string } | null;
+  way: StartRule["ways"][number];
+  /** The name of who ordered it; null by the other ways. */
+  by: string | null;
+  /** This and `state` are null once the outbox forgot it, a month after it ended. */
+  to: "user" | "contact" | null;
+  /** They had never written. */
+  fresh: boolean;
+  state: "waiting" | "sent" | "failed" | null;
+  /** While it waits: when it is tried next. */
+  until: number | null;
+  /** Why it did not leave (server/messengers/outbox.ts, `Undelivered`). */
+  why: string | null;
+}
 /** A channel as `GET /api/messengers` answers it, to one person. */
 export interface MessengerView {
   id: string;

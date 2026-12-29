@@ -183,16 +183,16 @@ Decidido pelo Chefe em 2026-12-28: a tela vai com a de canais (T21 da 87). Aqui 
 | Campo | O que é |
 | --- | --- |
 | `starts[].id`, `at` | o início, com o mesmo id da Auditoria, e quando foi pedido |
-| `starts[].bot` | `{ id, name }`; `name` nulo se quem lê não vê o bot |
+| `starts[].bot` | `{ id, name }`; nulo se quem lê não vê o bot ou se já não se sabe qual era |
 | `starts[].way` | `order`, `automation` ou `own` |
 | `starts[].by` | nome de quem deu a ordem; nulo nos outros caminhos |
-| `starts[].to` | `user` ou `contact`; nunca nome, telefone nem conversa |
+| `starts[].to` | `user` ou `contact`; nulo com `state` nulo; nunca nome, telefone nem conversa |
 | `starts[].fresh` | a pessoa nunca tinha escrito |
 | `starts[].state` | `waiting`, `sent` ou `failed` |
-| `starts[].until`, `why` | até quando espera; por que não saiu, nos códigos de `Undelivered` |
+| `starts[].until`, `why` | enquanto espera, quando se tenta de novo; por que não saiu, nos códigos de `Undelivered` |
 | `next` | o cursor da página seguinte, ou nulo |
 
-O texto não aparece em nenhum campo. A linha de um envio terminado há mais de 30 dias perde o resultado, porque a fila o apaga: vem com `state: null`.
+O texto não aparece em nenhum campo. A linha de um envio terminado há mais de 30 dias perde o resultado, porque a fila o apaga: vem com `state` e `to` nulos, e o bot sai da ligação, enquanto ela existir. O mesmo vale para os inícios de um contato apagado.
 
 **Liberações, já na API desde o P5.** As duas são operações do Studio, com ensaio e confirmação, pela tela apenas:
 

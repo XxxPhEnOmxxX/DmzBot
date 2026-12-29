@@ -90,6 +90,10 @@ it("tells what a routine found and what the bot itself owes to who prefers a mes
     const told = server.database((db) => db.prepare("SELECT details FROM audit WHERE event = 'agents.messenger-started' ORDER BY seq").all().map(({ details }) => JSON.parse(String(details)) as { way: string }));
     expect(told.map(({ way }) => way)).toEqual(["own", "automation"]);
 
+    const { starts } = await ok(people[0]!, "GET", `/api/messengers/${channel}/starts`);
+    expect(starts).toMatchObject([{ way: "automation", to: "user", state: "sent", by: null, fresh: false }, { way: "own", to: "user", state: "sent" }]);
+    expect(JSON.stringify(starts)).not.toMatch(/phone|STOCK|ANY-NEWS/);
+
     // The rule of the channel no longer takes automations: it stays on the web, which says why, once.
     await server.restart(() => { rule({ ways: ["order", "own"], orders: "users", perDay: 20 }); });
     for (let n = 0; n < 2; n += 1) {
