@@ -17,12 +17,12 @@ import { createMessengerGroupHost } from "./messenger-group-host.ts";
 
 let dir: string, lines: WorkLines, channels: MessengerDb, facts: GroupFacts, standing: Standing | null, sent: DirectSendInput[], failing: unknown[], busy: Set<string>, queue: Set<string>, said: Record<string, Message[]>;
 let kept: unknown[][], left: unknown[][], stopped: string[], state: string, revision: number, held: boolean, leaves: () => Promise<boolean>, marks: string[];
-let files: Record<string, TakenFile[]>, whileFetching: () => void, users: Set<string>, outside: string[], told: string[], inbox: { to: string; title: string; text: string }[], host: ReturnType<typeof createMessengerGroupHost>;
+let broken: boolean, files: Record<string, TakenFile[]>, whileFetching: () => void, users: Set<string>, outside: string[], told: string[], inbox: { to: string; title: string; text: string }[], host: ReturnType<typeof createMessengerGroupHost>;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-group-host-")); lines = openWorkLines(dir); channels = openMessengers(dir);
   channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES ('sales', 'office', ?, 'group', ?, 1), ('lia', 'office', ?, 'direct', x'00', 1)").run(channels.refOf("c", "sales"), channels.seal("conversation", "sales", JSON.stringify({ id: "-100", name: "Vendas" })), channels.refOf("c", "lia"));
-  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; stopped = []; state = "active"; revision = 3; held = false; leaves = async () => true; marks = []; failing = []; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = [];
+  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; stopped = []; state = "active"; revision = 3; held = false; leaves = async () => true; marks = []; failing = []; broken = false; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = [];
   const tasks: (TaskRecord & { bot: string })[] = [];
   host = createMessengerGroupHost({
     store: channels, callers: { keep: (...one) => { kept.push(one); } }, channel: (id) => (id === "office" ? { id, name: "Office" } : null), nameOf: (bot) => ({ orders: "Orders" })[bot] ?? null,
@@ -50,7 +50,7 @@ beforeEach(() => {
     leaves: async (...one) => { left.push(one); return leaves(); }, readOutside: (thread) => { outside.push(thread); },
     async files({ messages }) { whileFetching(); return new Map(messages.flatMap(({ key }) => (files[key] ? [[key, files[key]] as const] : []))); },
     drop: (_group, keys) => { told.push(`drop ${keys.join()}`); }, waits: (group, bot) => { told.push(`waits ${group} ${bot}`); }, failed: (group, bot) => { told.push(`failed ${group} ${bot}`); },
-    taken: (thread) => thread === "t0" && held, stop: async (bot, thread) => { stopped.push(`${bot} ${thread}`); if (failing.length) throw failing.shift(); }, over: (thread) => { stopped.push(`asks ${thread}`); }, changed: (channel) => { marks.push(`changed ${channel ?? ""}`); },
+    taken: (thread) => thread === "t0" && held, stop: async (bot, thread) => { stopped.push(`${bot} ${thread}`); if (failing.length) throw failing.shift(); }, over: (thread) => { if (broken) throw new Error("unreadable"); stopped.push(`asks ${thread}`); }, changed: (channel) => { marks.push(`changed ${channel ?? ""}`); },
   });
 });
 afterEach(() => { host.close(); lines.close(); channels.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -93,6 +93,13 @@ describe("the bot is out of a group", () => {
     write("sales");
     expect(inbox).toHaveLength(1);
     expect(state).toBe("out");
+  });
+
+  it("is out, and seen to be, also when its conversation cannot be reached", async () => {
+    await called([say("k1", "what time?")]);
+    broken = true;
+    expect(() => host.hooks.left("sales")).not.toThrow();
+    expect([state, marks.at(-1)]).toEqual(["out", "changed office"]);
   });
 
   it("is out also when its turn does not stop", async () => {
