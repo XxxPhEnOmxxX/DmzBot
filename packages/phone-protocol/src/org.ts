@@ -41,6 +41,9 @@ export interface GroupWorkView {
   types: GroupWorkType[];
   /** Whether the group has a way to a person, its own or from above. */
   resource: boolean;
+  /** Whom the group's own bot turns to now (2026-12-27-90). Absent when that is who answers for a group above that the
+   * reader does not manage. */
+  turnsTo?: { id: string; name: string };
 }
 
 export interface OrgView {
@@ -62,6 +65,7 @@ export type OrgOperation =
   | { op: "create_group"; name: string; parent?: string; label?: string; level?: OrgLevel }
   | { op: "change_group"; group: string; name?: string; parent?: string; label?: string; level?: OrgLevel }
   | { op: "archive_group"; group: string }
+  | { op: "set_reach"; reach: OrgReach }
   | { op: "add_person"; group: string; person: string; role?: OrgRole }
   | { op: "remove_person"; group: string; person: string }
   /** Back to the text the last change of a group's context replaced. */

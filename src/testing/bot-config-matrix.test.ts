@@ -4,8 +4,8 @@ import { expect, it } from "vitest";
 import { CONFIG_MATRIX, PROFILES } from "./bot-config-matrix.ts";
 
 const spec = readFileSync(new URL("../../docs/contexts/interface-e-desktop/specs/2026-12-27-nos-que-abrem-no-lugar-e-ficha-do-bot.md", import.meta.url), "utf8");
-/** The first cell of every row of the spec's sections 1 to 17. */
-const written = spec.slice(spec.indexOf("### 1. Resumo"), spec.indexOf("### Só no painel simples")).split("\n")
+/** The first cell of every row of the spec's sections 1 to 17, and of what only the simple panel had. */
+const written = spec.slice(spec.indexOf("### 1. Resumo"), spec.indexOf("### O que as frentes anotaram")).split("\n")
   .filter((line) => line.startsWith("| ") && !/^\| (?:Hoje|---)/u.test(line)).map((line) => line.split("|")[1]!.trim());
 
 it("has the rows of the spec, in its order, and no other", () => {
