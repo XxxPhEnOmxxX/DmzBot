@@ -422,6 +422,7 @@ export const USER_ERROR = {
   "serverError.bot.connectionsClosed": 'Nothing changed: turning on or widening "{field}" takes permission to manage connections. You can limit it further. To open it, ask who manages connections.',
   "serverError.bot.connectionsByOperation": 'Nothing changed: what is connected to a bot is changed by connecting or disconnecting it, not in its settings.',
   "serverError.bot.requestsUnreadable": "The list of what bots are missing can't be read, so nothing was made. Someone who looks after this server has to repair it.",
+  "serverError.bot.noModel": "There is no bot model with this name to use here",
   "serverError.bot.badConnections": "connections must be a list of things a bot can be connected to, each once",
   "serverError.bot.previewNotBackup": "Only a backup has a summary to read before it is restored.",
   "serverError.bot.pickAccounts": "Nothing changed: choose which accounts of {app} this bot uses before turning it on.",

@@ -51,6 +51,7 @@ import { createMyMessengersRoutes } from "../routes/my-messengers.ts";
 import { isStopCommand } from "../room-holds.ts";
 import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
+import { dropQueuedMessages } from "../steer-queue.ts";
 import { studioChanged } from "../studio/live.ts";
 import type { Hearing } from "../tts/hearing.ts";
 import { userError } from "../user-errors.ts";
@@ -92,6 +93,10 @@ export interface MessengerHostDeps {
   running: TypingDeps["running"];
   dropFiles: MessengerContactDeps["dropFiles"];
   deleteTasks: MessengerContactDeps["deleteTasks"];
+  /** Whether an operator took over the line of this conversation. */
+  taken(threadId: string): boolean;
+  /** Ends the turn that runs there. */
+  stopTurn(botId: string, threadId: string): Promise<void>;
   passedOn: MessengerContactDeps["passedOn"];
   takeQueued<T>(botId: string, threadId: string, pick: (item: { sendId?: string; text: string }) => T | null): T[];
   heldBy: MessengerTransferDeps["heldBy"];
@@ -301,6 +306,9 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     inbox: deps.inbox, language: deps.personLanguage, threadLanguage: deps.threadLanguage, emailOf: (id) => people.byKey(personKeyOf(id))?.email ?? null, send: deps.send, readOutside: (threadId) => deps.markRead(threadId, { kind: "messenger" }),
     queued(bot, threadId) { let some = false; deps.takeQueued(bot, threadId, () => { some = true; return null; }); return some; },
     files: media.take, drop: media.drop, waits: (conversation, bot) => notices.work(conversation, bot, "waits"), failed: (conversation, bot) => notices.work(conversation, bot, "failed"),
+    over: (thread) => { groupTurns.letGo({ thread }); }, taken: deps.taken, changed(out) { if (out !== undefined) outbox.changed(out); studioChanged(); },
+    // The queue first, or the next of it would begin as the turn ends.
+    async stop(bot, thread) { dropQueuedMessages(thread); if (deps.busy(bot, thread)) await deps.stopTurn(bot, thread); },
   });
   const person = createMessengerPerson({
     store, send: deps.send, queued: (botId, threadId, sendId) => Boolean(deps.queued(botId, threadId, sendId)), answeredLine: trace.lineOf,
@@ -366,17 +374,21 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   });
   const supervisor = createSupervisor({
     store: db, channels: messengers, driverOf, receive: intake.receive, mayResend: gate.mayResend, changed: (channel) => { outbox.changed(channel); studioChanged(); }, out: outage.out, over: outage.over,
-    accountChanged: (id, actor) => identity.recordAudit({ actor, event: "agents.messenger-account-changed", details: channelNamed(messengers.channel(id) ?? { id, name: "" }) }),
+    accountChanged(id, actor) {
+      identity.recordAudit({ actor, event: "agents.messenger-account-changed", details: channelNamed(messengers.channel(id) ?? { id, name: "" }) });
+      // It is said inside a transaction, which the emptying has of its own.
+      for (const group of groups.accountChanged(id)) queueMicrotask(() => { intake.empty(group); });
+    },
     bannedSessionEnded: (id) => identity.recordAudit({ actor: "system", event: "agents.messenger-banned", details: channelNamed(messengers.channel(id) ?? { id, name: "" }) }),
   });
   const reply = createMessengerReply({
     // What came of a call in a group is told there by a turn that no message began.
     store, conversationOf: (key) => trace.conversationOf(key) ?? callers.of(key)?.conversation ?? null, quotesOf: (key) => callers.of(key)?.quotes, personId: idOf, contact: contacts.has, alreadyOut: trace.alreadyOut, saidSince: trace.saidSince, enqueue: outbox.enqueue, say: notices.work, ownerOf: (conversation) => (trace.isGroup(conversation) ? undefined : owners.ownerOf(conversation)),
-    undone: deps.undone, finished(conversation, key, bot, text, failed) { owners.finished(conversation, key, bot, text, failed); intake.wake(conversation); },
+    undone: deps.undone, finished(conversation, key, bot, text, failed) { if (owners.finished(conversation, key, bot, text, failed)) intake.wake(conversation); },
     file: fileAt,
   });
   const typing = createTyping({
-    answered: reply.answered, place: placesOf(db), receivedAt: trace.receivedAt, mayLeave: gate.mayLeave, connectionOf: supervisor.connectionOf, running: deps.running,
+    answered: reply.answered, place: placesOf(db, callers), receivedAt: trace.receivedAt, mayLeave: gate.mayLeave, connectionOf: supervisor.connectionOf, running: deps.running,
     waits: (threadId) => waitsNow(store.activePath(threadId)),
   });
   const transfers = createMessengerTransfer({
@@ -423,7 +435,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       } catch (error) { console.error(`messengers: an answer from before the restart was not looked for (${error instanceof Error ? error.name : "unknown"})`); }
     }
   }
-  const operator = createMessengerOperator({ store, conversationOf: trace.conversationOf, personId: idOf, contact: contacts.has, enqueue: outbox.enqueue, language: languageOf, leftAs: trace.leftAs });
+  const operator = createMessengerOperator({ store, conversationOf: trace.conversationOf, personId: idOf, contact: contacts.has, groupOf: groups.groupOf, enqueue: outbox.enqueue, language: languageOf, leftAs: trace.leftAs });
   const deaf = [onWorkWaiting(({ thread }) => { person.workWaits(thread); groups.workWaits(thread); }), store.onChange(asks.changed)];
 
   return {
