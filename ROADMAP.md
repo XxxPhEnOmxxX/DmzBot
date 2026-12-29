@@ -26,4 +26,4 @@ O DmzBot adapta a base de um projeto de origem ([atribuição](third_party/openm
 
 A numeração identifica as áreas. A ordem de trabalho é decidida por mudança no [registro](docs/changes/README.md). Cada área tem seu charter em [`docs/contexts/`](docs/contexts/README.md); leia o das áreas que a mudança toca. Para cada mudança, documente a viabilidade e os critérios de aceite e siga a trilha aprovada no [contrato](AGENTS.md).
 
-A decisão de adoção está no [ADR 0001](docs/architecture/decisions/0001-adocao-do-framework.md); a versão vigente do framework, a 1.4.2, no [ADR 0039](docs/architecture/decisions/0039-dev-workflow-1-4-2.md).
+A decisão de adoção está no [ADR 0001](docs/architecture/decisions/0001-adocao-do-framework.md); a versão vigente do framework, a 1.5.0, no [ADR 0039](docs/architecture/decisions/0039-dev-workflow-1-4-2.md).
