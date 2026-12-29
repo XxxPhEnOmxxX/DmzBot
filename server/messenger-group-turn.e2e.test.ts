@@ -144,4 +144,25 @@ describe("a bot called in a group", () => {
     expect(server.output()).not.toContain(PLANTED);
     telegram.fake.check();
   }, 240_000);
+
+  it("closes the question that waits once who manages the channel undoes the link of who asked", async () => {
+    const chat = { id: ANA.id, type: "private" };
+    telegram.fake.tell({ message: { message_id: number += 1, date: now(), chat, from: ANA, text: "what are the opening hours?" } });
+    await vi.waitFor(() => { expect(sent().filter(({ to }) => to === ANA.id).map(({ text }) => text).join(), tail()).toContain("We open at nine."); }, WAIT);
+    const id = server.database((db) => String(db.prepare("SELECT person_id FROM messenger_people").get()!.person_id));
+    hold();
+    says(ANA, "hold-again save my order");
+    await turnOf("hold-again");
+    expect((await internal("group-connections", { action: "call", connection: "crm", tool: "save_order", arguments: { client: "Bia" } })).body.text).toContain("confirmation");
+    const asked = async () => {
+      const mine = ((await ok("GET", "/api/bots", undefined, ana)).bots as Any[]).find((one) => one.id === bot)!, found: Any[] = [];
+      for (const { threadId } of mine.tasks as { threadId: string }[]) for (const { card } of (await ok("GET", `/api/threads/${threadId}/messages?limit=50`, undefined, ana)).messages as Any[]) if (card?.groupRequest && card.subtitle.includes("Bia")) found.push(card);
+      return found;
+    };
+    await vi.waitFor(async () => { expect(await asked(), tail()).toHaveLength(1); }, WAIT);
+    expect((await asked())[0]!.expired).toBeUndefined();
+    letGo();
+    await ok("DELETE", `/api/messengers/${channel}/people/${id}`);
+    await vi.waitFor(async () => { expect((await asked())[0]!, tail()).toMatchObject({ expired: true }); }, WAIT);
+  }, 240_000);
 });

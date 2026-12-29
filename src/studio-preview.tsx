@@ -2,13 +2,15 @@
 // ?size=30|300|1200 &skin=midnight|daylight &lang=pt-br &mode=simple|advanced &look=structure|resources|links|activity
 // &state=missing|company|people (the people no unit shows, opened) &list=1 (the list) &long=1 &dir=rtl &at=company/people:others (a place to go to) &scale=0.6 (the first zoom; left out, everything fits)
 // &open=b0:tools,b1:card (what is open on which bot; the menu of a bot opens its card) &fails=links (that one does not draw)
-import { useLayoutEffect, useMemo, useState } from "react";
+// &new=1|filled|refused|sent (the window of a new person, opened from a unit)
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Settings } from "lucide-react";
 import type { BotShow } from "./components/studio/BotNode";
 import { createStudioConfig, useConfigLayers, useUnsavedGuard } from "./components/studio/open/studio-config";
 import { useStudioMoves } from "./components/studio/StudioMoves";
 import { StudioList } from "./components/studio/StudioList";
+import { NewPersonModal } from "./components/studio/people/NewPersonModal";
 import { StudioTopBar } from "./components/studio/StudioTopBar";
 import { StudioTreeView } from "./components/studio/StudioTreeView";
 import { useEscapeLayers } from "./components/studio/use-escape-layers";
@@ -59,8 +61,27 @@ const ANSWERS: Record<string, object> = {
   "/api/studio/preview": { mark: "m", confirm: true, lines: ["Põe o bot no setor."], shown: [], gains: [line("mcp", "Passa a valer para o bot: as ferramentas de \"Planilha de títulos\"."), line("people", "Quem é do setor passa a conversar com o bot.")], losses: [line("app", "Deixa de valer para o bot: o app \"Agenda compartilhada\".")], hidden: true, stays: "O que foi dado ao próprio bot vai com ele.", undoable: true },
   "/api/studio/apply": { change: "c1", undoable: true }, "/api/studio/changes/c1/undo": {},
 };
+const adding = params.get("new");
+if (adding) Object.assign(ANSWERS, {
+  "/api/identity/me": { person: { id: "me", email: "eu@empresa.example", name: "Eu", profile: { id: "admin", kind: "admin", name: "Admin" } }, permissions: ["people.manage", "org.manage"] },
+  "/api/org": { version: 1, structure: true, reach: "open", units: [["buy", null, "Compras"], ["desk", "buy", "Cotações e fornecedores"], ["law", null, "Jurídico"]].map(([id, parentId, name]) => ({ id, parentId, name, label: "", defaultLevel: "chat", manages: true })) },
+  "/api/identity/profiles": { profiles: ["Atendimento", "Financeiro"].map((name) => ({ id: name, name, kind: "custom", assignable: true, permissions: [] })) },
+  "/api/messengers": { channels: ["Telegram da empresa", params.get("long") === "1" ? LONG : "WhatsApp de compras"].map((name) => ({ id: name, name, on: true, manages: true, own: false, links: [] })) },
+  "/api/identity/invites": adding === "sent" ? { id: "p", link: "https://dmzbot.example/convite#Zk3v9QpLw0" } : {},
+});
+/** What a person would fill in, on the page as it is. */
+async function fillIn() {
+  const wait = () => new Promise((go) => setTimeout(go, 300));
+  await wait();
+  const email = document.querySelector<HTMLInputElement>("[data-studio-modal] input[type=email]")!;
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(email, "bruna.compras@empresa.example");
+  email.dispatchEvent(new Event("input", { bubbles: true }));
+  document.querySelector<HTMLInputElement>("[data-studio-modal] input[type=checkbox]:not(:disabled)")!.click();
+  await wait();
+  if (adding !== "filled") document.querySelector<HTMLButtonElement>("[data-studio-modal] button[type=submit]")!.click();
+}
 const network = window.fetch.bind(window);
-window.fetch = (input, init) => (typeof input === "string" && ANSWERS[input] ? Promise.resolve(Response.json(ANSWERS[input])) : network(input, init));
+window.fetch = (input, init) => (typeof input === "string" && ANSWERS[input] ? Promise.resolve(adding === "refused" && input.endsWith("/invites") ? Response.json({ error: "Já existe uma pessoa com este e-mail.", errorKey: "serverError.identity.exists" }, { status: 409 }) : Response.json(ANSWERS[input])) : network(input, init));
 const still = () => () => {};
 const bots = new Map(view.nodes.filter(({ kind }) => kind === "bot").map(({ id, name }, at): [string, BotShow] => {
   const [state, line] = STATES[at % STATES.length]!;
@@ -107,6 +128,7 @@ function Preview() {
     const at = params.get("at");
     if (at) setGoTo({ key: at });
   }, []);
+  useEffect(() => { if (adding && adding !== "1") void fillIn(); }, []);
   const button = "ui-button ui-button-sm";
   return <main className="flex h-dvh flex-col bg-app text-ink">
     <div className="flex items-start border-b border-hairline">
@@ -118,6 +140,7 @@ function Preview() {
       {params.get("list") === "1" ? <StudioList view={view} tree={tree} bots={bots} goTo={goTo} choice={choice} onChoice={setChoice} chosen={chosen} onChoose={({ key }) => select(key)} /> : <StudioTreeView view={view} camera={camera} look={look} bots={bots} happenings={happenings} work={WORK} focus={focus} chosen={chosen} onPoint={point} choice={choice} onChoice={setChoice} onChoose={({ key }) => select(key)} onOpen={({ name }) => setSaid(`chat: ${name}`)} goTo={goTo} moves={moves} config={config} renderOpen={renderOpen} actionsOf={actionsOf} onRetry={() => setSaid("retry")} onBackgroundClick={() => select(null)} />}
       <div className="pointer-events-none absolute inset-x-3.5 bottom-[18px] top-3 z-20 flex flex-col items-center justify-end *:pointer-events-auto">{moves.question}</div>
     </div>
+    {adding && <NewPersonModal unit="desk" personOf={() => () => {}} onClose={() => setSaid("closed")} />}
   </main>;
 }
 
