@@ -394,9 +394,10 @@ export type ImportedSkillListing = SkillListing & { origin: "imported"; listed: 
 /** Bot Settings → Skills: every imported skill not shadowed by one of the bot's own or removed from it, with its switch
  * for this bot, the ones in its list (`about` is what the bot is for) first. An enabled one names its SKILL.md, so a
  * search finds it. */
-/** `names`: the files are not checked, and each is told as off. */
+/** `names`: the files are not checked, each is told as off, and what came in is read once for all the bots it is asked of. */
 export function importedSkillListings(botId: string, shadowed: ReadonlySet<string>, about = "", names?: SkillNames): ImportedSkillListing[] {
-  const index = readImportedSkills();
+  const index = names ? (names.imported ??= readImportedSkills()) : readImportedSkills();
+  if (!Object.keys(index).length) return [];
   const choices = readChoices(botId);
   const removed = new Set(readRemoved(botId));
   const listings = Object.keys(index).filter((name) => !shadowed.has(name) && !removed.has(name)).sort().map((name): ImportedSkillListing => {
