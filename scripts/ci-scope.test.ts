@@ -314,6 +314,7 @@ describe("CI outputs", () => {
       "server/routes/studio.test.ts",
       "server/studio/changes.test.ts",
       "server/studio/choice-operations.test.ts",
+      "server/studio/connection-operations.test.ts",
       "server/studio/impact.test.ts",
       "server/studio/resource-operations.test.ts",
     ]);

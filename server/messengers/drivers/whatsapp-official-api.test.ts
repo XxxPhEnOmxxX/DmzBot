@@ -96,3 +96,25 @@ it("an error of a call has its method and a code, and nothing else", () => {
   expect(error.message).toBe("The service did not do GET: 190");
   expect(Object.keys(error).sort()).toEqual(["code", "method", "name"]);
 });
+
+describe("a file of ours", () => {
+  const file = { kind: "document" as const, name: 'a "b"\r\nx: y.txt', mime: "text/plain", bytes: 3, async *read() { yield Buffer.from("abc"); } };
+  it("goes as a form, by a name that cannot say more than a name", async () => {
+    fake.account("1");
+    fake.number("2", { account: "1" });
+    expect(await api().upload("2/media", file)).toEqual({ ok: true, result: { id: "9000" } });
+    expect(fake.uploads.get("9000")).toMatchObject({ type: "text/plain", bytes: 3 });
+    let sent = "";
+    await api(async (_input, init) => { for await (const part of init!.stream!.read()) sent += Buffer.from(part).toString(); return new Response("{}"); }).upload("2/media", file);
+    expect(sent).toContain('filename="a %22b%22%0D%0Ax: y.txt"\r\n');
+    expect(sent).not.toContain(TOKEN);
+  });
+
+  it("that did not get there is said by a code alone", async () => {
+    for (const [failure, code] of [["refused", "not-sent"], ["cut", "in-doubt"]] as const) {
+      fake.fail(failure);
+      expect(await api().upload("2/media", file)).toEqual({ ok: false, code });
+    }
+    await expect(api().upload("../media", file)).rejects.toThrow("bad-path");
+  });
+});

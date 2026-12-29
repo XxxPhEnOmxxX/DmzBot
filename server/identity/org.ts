@@ -151,6 +151,7 @@ export function createOrg(db: DatabaseSync) {
     /** Several writes that land together or not at all. */
     transaction: <T>(work: () => T): T => withTransaction(db, work),
 
+    /** It is born being put together, in the insert itself: at no moment does it exist and work. */
     createUnit(actor: string, input: UnitInput, now: number = Date.now()): Unit {
       return withTransaction(db, () => {
         structure(actor);
@@ -161,7 +162,7 @@ export function createOrg(db: DatabaseSync) {
         if (depthOf(snapshot, parentId) >= ORG_LIMITS.depth) throw new OrgError("depth");
         const name = cleanName(snapshot, input.name, parentId);
         const id = randomUUID();
-        db.prepare("INSERT INTO org_units (id, parent_id, name, label, default_level, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        db.prepare("INSERT INTO org_units (id, parent_id, name, label, default_level, assembling, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)")
           .run(id, parentId, name, cleanLabel(input.label ?? ""), input.defaultLevel ?? "chat", now, now);
         record(actor, "org.unit-created", id, { name }, now);
         return read().units.get(id)!;
@@ -196,6 +197,18 @@ export function createOrg(db: DatabaseSync) {
           ...(moved ? { parent: parentId } : {}),
         }, now);
         return read().units.get(id)!;
+      });
+    },
+
+    /** Ends the putting together of this group, or puts the mark back: the groups below keep their own. */
+    setAssembling(actor: string, id: string, assembling: boolean, now: number = Date.now()): void {
+      withTransaction(db, () => {
+        const snapshot = read();
+        const unit = livingUnit(snapshot, id);
+        mayManage(authorityOf(db, actor), snapshot, id);
+        if (unit.assembling === assembling) return;
+        db.prepare("UPDATE org_units SET assembling = ?, updated_at = ? WHERE id = ?").run(assembling ? 1 : 0, now, id);
+        record(actor, assembling ? "org.unit-held" : "org.unit-activated", id, { name: unit.name }, now);
       });
     },
 

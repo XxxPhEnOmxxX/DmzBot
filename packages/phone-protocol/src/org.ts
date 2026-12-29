@@ -19,6 +19,8 @@ export interface OrgUnitView {
   defaultLevel: OrgLevel;
   /** Whether the reader may change its people. */
   manages: boolean;
+  /** Still being put together: its bots take no work until it is activated. Only to who manages it. */
+  assembling?: true;
   /** Only for a group the reader is in or manages. */
   people?: OrgPerson[];
   /** The bot that coordinates it, for who manages the group or the structure. */
@@ -65,6 +67,8 @@ export type OrgOperation =
   | { op: "create_group"; name: string; parent?: string; label?: string; level?: OrgLevel }
   | { op: "change_group"; group: string; name?: string; parent?: string; label?: string; level?: OrgLevel }
   | { op: "archive_group"; group: string }
+  /** Its bots start to work: a group is made being put together, and holds them until this. */
+  | { op: "activate_unit"; group: string }
   | { op: "set_reach"; reach: OrgReach }
   | { op: "add_person"; group: string; person: string; role?: OrgRole }
   | { op: "remove_person"; group: string; person: string }

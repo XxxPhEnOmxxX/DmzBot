@@ -686,6 +686,18 @@ describe("waiting on a conversation's job", () => {
       expect(await h.wait()).toMatchObject({ status: "settled", state: "completed", job: { version: "v2" } });
     });
 
+    it("waits for the retry that began after the job was read as over, though the messages do not disagree", async () => {
+      const h = moving([{ state: "idle", version: "v1", now: 1_000 }, { state: "failed", version: "v2", now: 2_000 }],
+        [[asked, broke, { ...retried, at: 1_009 }], [asked, broke, { ...retried, at: 1_009 }, brokeAgain]]);
+      expect(await h.wait()).toMatchObject({ status: "failed", state: "failed", job: { version: "v2" } });
+      const still = moving([{ state: "completed", version: "v1", now: 1_000 }], [[asked, line("m1", { kind: "text", text: "Done" }), { ...retried, at: 1_009 }]]);
+      expect(await still.wait()).toMatchObject({ status: "settled", state: "completed" });
+      expect([still.reads.length, still.tailReads()], "once, when it did not move").toEqual([2, 1]);
+      const answered = moving([{ state: "completed", version: "v1", now: 1_000 }], [[{ ...asked, at: 900 }, line("m1", { kind: "text", text: "Done", at: 1_009 })]]);
+      await answered.wait();
+      expect(answered.reads.length, "an answer begins no turn").toBe(1);
+    });
+
     it("times out while the retry still runs", async () => {
       const h = moving([{ state: "failed", version: "v1" }, { state: "running", version: "v2" }], [[asked, broke, retried]]);
       expect(await h.wait(1)).toMatchObject({ status: "timed-out", state: "timed-out" });

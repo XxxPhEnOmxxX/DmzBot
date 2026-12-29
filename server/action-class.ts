@@ -127,12 +127,12 @@ export function declaredActions(server: string, tool: string): string[] | null |
 
 const field = (args: unknown, name: string): unknown => (args && typeof args === "object" ? (args as Record<string, unknown>)[name] : undefined);
 
-/** `group_setup` (Q771): putting a person in or out, or raising what a group gives, is access. */
+/** `group_setup` (Q771): putting a person in or out, or raising what a group gives, is access; so is putting its bots to work. */
 function groupsClass(operations: unknown[]): ActionClass {
   const found = operations.map((one): ActionClass => {
     const op = field(one, "op");
     if (op === "archive_group") return "delete";
-    return op === "add_person" || op === "remove_person" || field(one, "level") === "chat" ? "grant-access" : "write";
+    return op === "add_person" || op === "remove_person" || op === "activate_unit" || field(one, "level") === "chat" ? "grant-access" : "write";
   });
   return STRENGTH.find((one) => found.includes(one)) ?? "write";
 }
