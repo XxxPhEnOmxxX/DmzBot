@@ -182,6 +182,8 @@ export function createStudioOperations({ families, changes, version, personId, n
   const mine = (viewer: StudioViewer, { by }: Change) => by === personId(viewer.person);
   /** Security: who may not undo somebody else's change is answered as if there were none, so nothing says that it exists. */
   const veiled = (viewer: StudioViewer, change: Change, error: unknown): unknown => {
+    // To who may, the reason: that where it would go back to is gone, in the same words when it is only out of their sight.
+    if ((error instanceof OrgError || error instanceof LayoutError) && error.gone) return new StudioRefusal(409, "gone", "server.studio.refused.gone");
     const refusal = refusalOf(error);
     return !mine(viewer, change) && refusal instanceof StudioRefusal && (refusal.status === 403 || refusal.status === 404) ? missing() : refusal;
   };

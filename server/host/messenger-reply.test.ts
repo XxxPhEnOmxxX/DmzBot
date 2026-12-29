@@ -37,6 +37,23 @@ it("work handed on is undone when a part failed or was stopped, unless the same 
   expect([work(), work(["a", "completed"], ["b", "running"]), work(["a", "failed"], ["a", "completed"]), work(["a", "failed", "none"])]).toEqual([false, false, false, false]);
 });
 
+describe("whom a turn that began is to answer", () => {
+  const answered = () => make().answered("main");
+  it("is who wrote the last message it reads, while no turn has answered it", () => {
+    path = [far("q")];
+    expect(answered()).toEqual({ conversation: "talk", person: "ana", answering: KEY });
+    path = [far("q"), line("half", { turnId: "t" })];
+    expect(answered(), "what the turn itself has said so far").toMatchObject({ answering: KEY });
+  });
+
+  it("is nobody there when it was asked on the web, by another bot, or began by itself", () => {
+    for (const lines of [[], [web("q")], [far("q"), last("a"), web("q2")], [far("q", KEY, { peerAsk: true } as object)], [far("q"), last("a")], [far("q", "c".repeat(43))]] as Message[][]) {
+      path = lines;
+      expect(answered(), JSON.stringify(lines.map(({ id }) => id))).toBeNull();
+    }
+  });
+});
+
 describe("the voice note made of an answer, which is ready after it", () => {
   const note = { path: "/note", mime: "audio/mpeg" };
   it("follows the answer to where it went, alone", () => {

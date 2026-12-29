@@ -5,7 +5,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import type { AuditEventName } from "../../shared/identity/audit-events.ts";
 import { appendAudit, type AuditEntry } from "./audit.ts";
-import { withTransaction } from "./db.ts";
+import { transactionMark, withTransaction } from "./db.ts";
 import { authorityOf, holds, type Authority } from "./delegation.ts";
 import { managesUnitAs } from "./manages.ts";
 import { getPerson } from "./people.ts";
@@ -56,11 +56,14 @@ const REFUSALS: Record<OrgRefusal, string> = {
 
 export class OrgError extends Error {
   readonly code: OrgRefusal;
+  /** Whoever asks may do it, and only what it would go to is not there, or is not theirs to see. */
+  readonly gone: boolean;
   // No parameter properties: Node's strip-only TypeScript mode only erases types.
-  constructor(code: OrgRefusal) {
+  constructor(code: OrgRefusal, { gone = false }: { gone?: boolean } = {}) {
     super(REFUSALS[code]);
     this.name = "OrgError";
     this.code = code;
+    this.gone = gone;
   }
 }
 
@@ -94,11 +97,17 @@ const depthOf = (snapshot: OrgSnapshot, id: string | null): number => (id === nu
 
 export function createOrg(db: DatabaseSync) {
   let cached: OrgSnapshot | null = null;
+  let open: { mark: string; snapshot: OrgSnapshot } | null = null;
 
-  /** Never keeps what an open transaction shows: a rollback would take it back. */
+  /** What an open transaction shows is kept apart, and only until its next write: a rollback would take it back. */
   function read(): OrgSnapshot {
     const version = Number(db.prepare("SELECT version FROM org_version WHERE id = 1").get()!.version);
-    if (db.isTransaction) return load(db, version);
+    if (db.isTransaction) {
+      const mark = transactionMark(db);
+      if (open?.mark !== mark) open = { mark, snapshot: load(db, version) };
+      return open.snapshot;
+    }
+    open = null;
     if (cached?.version !== version) cached = load(db, version);
     return cached;
   }
@@ -256,7 +265,7 @@ export function createOrg(db: DatabaseSync) {
         if (role === "responsible" || before === "responsible") structure(actor);
         else mayManage(authorityOf(db, actor), snapshot, unitId);
         if (before === role) return;
-        if ((!before || role === "responsible") && getPerson(db, personId)?.state !== "active") throw new OrgError("person");
+        if ((!before || role === "responsible") && getPerson(db, personId)?.state !== "active") throw new OrgError("person", { gone: true });
         if (!before && (snapshot.people.get(unitId)?.size ?? 0) >= ORG_LIMITS.people) throw new OrgError("people");
         db.prepare("INSERT INTO org_unit_people (unit_id, person_id, role, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (unit_id, person_id) DO UPDATE SET role = excluded.role")
           .run(unitId, personId, role, now);
