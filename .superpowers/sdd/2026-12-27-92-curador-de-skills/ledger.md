@@ -151,3 +151,12 @@ Decisão do Chefe, revisável, com as quatro diferenças do plano aceitas. `feat
 - **Fora da resposta de `GET /api/config`** e sem controle nas Configurações: liga-se por `config.json` ou `PATCH`, até o P7.
 
 **Verificação.** Vermelho lido antes: sem a conferência em `server/index.ts`, o e2e acha 14 dias anotados com a chave desligada. O mesmo e2e a liga no 14º dia e segue até arquivar no 30º.
+
+## Correção — leitura a mais por bot no Studio (2026-12-29)
+
+A ponta de `52e853dc02` (run 52463710737) caiu só em `server/studio/view.work.test.ts`: 12 e 25 chamadas ao disco por bot fechado, para tetos de 8 e 14. O teto não mudou. Eram dois defeitos do P4 em `server/skills.ts`:
+
+- a listagem relia o estado do curador uma vez por skill não arquivada, em qualquer tela, porque o valor padrão do parâmetro valia também para `undefined`;
+- a listagem só de nomes, a do bot fechado, também o lia, sem usar.
+
+Agora a listagem inteira faz uma leitura, e a de nomes, nenhuma. `server/skill-curator/listing-work.test.ts` fixa os dois; sem o conserto ele conta 4 leituras.

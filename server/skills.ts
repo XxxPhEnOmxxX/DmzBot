@@ -494,13 +494,13 @@ export function skillContentMatches(botId: string, name: string, entry: SkillMan
   }
 }
 
-function skillListing(botId: string, name: string, entry: SkillManifestEntry, names?: SkillNames, archived = archivedSkills(botId)[name]): SkillListing {
+function skillListing(botId: string, name: string, entry: SkillManifestEntry, names?: SkillNames, archived: Record<string, ArchivedSkill> = archivedSkills(botId)): SkillListing {
   const { appliedStageId, storageRevision: _storageRevision, package: _package, allBots: mark, owner: _owner, rulesBy: _rulesBy, ...visible } = entry;
   const intact = !names && skillContentMatches(botId, name, entry);
   return {
     name,
     ...visible,
-    ...(mark && sharedSkills?.current(botId, mark) ? { allBots: true as const } : {}), ...(archived ? { archived } : {}),
+    ...(mark && sharedSkills?.current(botId, mark) ? { allBots: true as const } : {}), ...(archived[name] ? { archived: archived[name] } : {}),
     enabled: entry.enabled && intact,
     editable: entry.source.startsWith(LEARN_SOURCE_PREFIX) && Boolean(appliedStageId),
     warnings: intact || names
@@ -519,10 +519,10 @@ export function setSharedSkillMark(botId: string, name: string, mark: SharedSkil
 /** Without `view` every skill is listed (managing the bot's own files); with it, only those the view may see. */
 export function listSkills(botId: string, view?: SkillViewContext): SkillListing[] {
   sharedSkills?.list(botId);
-  const manifest = readManifest(botId), archived = archivedSkills(botId);
+  const manifest = readManifest(botId), archived = view?.names ? {} : archivedSkills(botId); // names alone cost no read more
   return Object.entries(manifest)
     .filter(([, entry]) => !view || skillVisible(botId, entry, view))
-    .map(([name, entry]) => skillListing(botId, name, entry, view?.names, archived[name]))
+    .map(([name, entry]) => skillListing(botId, name, entry, view?.names, archived))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
