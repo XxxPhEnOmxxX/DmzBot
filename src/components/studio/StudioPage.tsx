@@ -35,6 +35,7 @@ import { useNodeActions } from "./UnitMenu";
 import { useEscapeLayers } from "./use-escape-layers";
 import { usePickMany } from "./use-pick-many";
 import { useStudioFocus } from "./use-studio-focus";
+import { takeAskedNode, useAskedNode } from "@/lib/studio/asked";
 import type { StudioTarget } from "./use-tree-keys";
 
 const OPENS_WITH: StudioLook = "structure";
@@ -110,6 +111,15 @@ function StudioMap({ view, scope, choice, choose, shown, chatOpen, onRetry, hold
     // Only another conversation moves it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chatOpen, selectedId]);
+
+  const askedNode = useAskedNode();
+  useEffect(() => {
+    const key = askedNode === null ? undefined : tree.places.get(askedNode)?.[0];
+    if (key === undefined) return;
+    takeAskedNode();
+    select(key);
+    setGoTo({ key });
+  }, [askedNode, tree, select]);
 
   // Back to where the person left the map, unless nothing of it is there any more.
   const mapSeen = useRef(false);

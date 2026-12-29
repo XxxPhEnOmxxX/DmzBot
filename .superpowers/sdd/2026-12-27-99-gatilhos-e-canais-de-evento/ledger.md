@@ -111,3 +111,8 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - P12: 6 proteções retiradas; uma sobreviveu (quem estava fora e continua fora), ganhou teste e foi pega.
 - Junção com a 96 P7: a pessoa nova acha o grupo por `groupBy`, porque `moves` só existe com os ganchos completos; o grupo esvaziado solta o que um gatilho ainda segurava dele (`trigger-heard.emptied`).
 - Junção com a `main` 51dec87b93 (98): conflito em `messenger-host.ts`, no teste do prompt e no `whatsapp-qr.ts`; ficam os dois lados. Focados, catracas e preflight depois dela: 2966 verdes.
+- P19: nível **D2** (lista que já existe, com um tipo de item a mais), aprovado pelo Chefe em 29/12, registrado antes do código. P17 e P18 são D3: protótipo e aprovação visual do usuário antes do código; o protótipo ainda não existe.
+- P19, Ruling: os gatilhos vêm de `GET /api/messengers` (o mesmo recorte da tela do canal), sem rota nova. A frase diz palavra e nome de grupo só quando o servidor os manda. Custo se errado: uma leitura a mais por minuto na tela.
+- P19, Ruling: “abrir” seleciona o nó do canal no Studio (`src/lib/studio/asked.ts` + efeito na `StudioPage`, fora dos arquivos disputados com a 87); a ficha do canal mostra a ligação. Custo se errado: a pessoa dá mais um clique até a ligação.
+- P19, Ruling: ligar e desligar passam pela prévia e confirmação do Studio (`turn_trigger`), e “Pausar todas” alcança só quem a pessoa pode desligar. Gatilho não tem “executar agora” nem “editar” nesta tela: nem a operação existe, nem o plano pede.
+- P19, Ruling: falha de leitura dos canais só vira aviso quando o servidor responde com erro (404 é servidor sem canais; sem rede, a página já avisa pelas rotinas).

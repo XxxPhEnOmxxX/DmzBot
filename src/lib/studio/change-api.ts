@@ -10,7 +10,10 @@ export type StudioOperation =
   | { op: "arrange"; node: string; parent: string; after: string | null; side?: "left" | "right" }
   | { op: "move_bot"; bot: string; group: string; /** Opens it to the groups under that one too. */ subgroups?: boolean }
   | { op: "activate_unit"; group: string }
+  | TriggerOperation
   | ItemOperation;
+/** What Automations does to a trigger of a channel; `revision`: the one the person saw. */
+export type TriggerOperation = { trigger: string; revision: number } & ({ op: "turn_trigger"; on: boolean } | { op: "take_trigger" } | { op: "remove_trigger" });
 /** What the switch of an item does: on a bot it leaves the item out or takes it back; on a unit or the company it takes away what was released. */
 export type ItemOperation =
   | { op: "set_bot_servers"; bot: string; server: string; blocked: boolean }
