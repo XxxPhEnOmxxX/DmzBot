@@ -42,3 +42,46 @@ it("knows who is told of what became of a message, also after a restart", () => 
   expect(createMatters(store).ofMessage("out-1")).toEqual({ thread: "t", person: "p_ana" });
   expect(matters.ofMessage("out-2")).toBeNull();
 });
+
+const DAY = 86_400_000;
+/** A matter whose start left, `ago` before now. */
+function begun(matters: ReturnType<typeof createMatters>, out: string, { ago = 0, state = "sent", ...of }: Partial<typeof PART> & { ago?: number; state?: string } = {}): string {
+  const matter = { ...PART, ...of }, id = matters.open(matter), at = Date.now() - ago;
+  store.db.prepare("UPDATE matters SET opened_at = ?, spoke_at = ? WHERE id = ?").run(at, at, id);
+  store.db.prepare("INSERT INTO outbox (id, conversation, purpose, state, sent_ref, created_at, due_at) VALUES (?, ?, 'to-contact', ?, ?, ?, ?)").run(out, matter.conversation, state, store.refOf("out", out), at, at);
+  store.db.prepare("INSERT INTO starts (id, channel, link, matter, way, by, out, fresh, at) VALUES (?, 'c', 'l', ?, 'order', ?, ?, 1, ?)").run(`s-${out}`, id, matter.person, out, at);
+  return id;
+}
+
+it("is open for its bot and its conversation once its message is on the way, and not when it failed", () => {
+  const matters = createMatters(store);
+  matters.open({ ...PART, title: "Never started" });
+  begun(matters, "o1", { state: "failed", title: "Did not go" });
+  const id = begun(matters, "o2");
+  expect(matters.openOf("v", "orders")).toEqual([{ id, title: "The part", person: "p_ana", thread: "t" }]);
+  expect(matters.openOf("v", "sales")).toEqual([]);
+  expect(matters.openOf("w", "orders")).toEqual([]);
+});
+
+it("closes seven days after the bot last spoke in it, unless it still owes something there", () => {
+  const matters = createMatters(store), idle = begun(matters, "o1", { ago: 7 * DAY + 1, title: "Idle" }), owed = begun(matters, "o2", { ago: 30 * DAY, title: "Owed" }), fresh = begun(matters, "o3", { ago: 6 * DAY, title: "Fresh" });
+  store.db.prepare("UPDATE matters SET owes = 1 WHERE id = ?").run(owed);
+  expect(matters.openOf("v", "orders").map(({ id }) => id).sort()).toEqual([owed, fresh].sort());
+  expect(store.db.prepare("SELECT why, closed_at IS NOT NULL AS closed FROM matters WHERE id = ?").get(idle)).toEqual({ why: "idle", closed: 1 });
+  matters.spoke(fresh);
+  expect(Number(store.db.prepare("SELECT spoke_at FROM matters WHERE id = ?").get(fresh)!.spoke_at)).toBeGreaterThan(Date.now() - DAY);
+  matters.close(fresh, "done"); matters.close(fresh, "idle");
+  expect(store.db.prepare("SELECT why FROM matters WHERE id = ?").get(fresh)!.why).toBe("done");
+});
+
+it("tells which matter an answer is of: the one quoted, the only one, or the person is asked", () => {
+  const matters = createMatters(store);
+  expect(matters.of("v", "orders")).toBeNull();
+  const part = begun(matters, "o1", { ago: 1000 });
+  expect(matters.of("v", "orders")).toBe(part);
+  const bill = begun(matters, "o2", { title: "The bill" });
+  expect(matters.of("v", "orders")).toBe("ask");
+  expect(matters.of("v", "orders", store.refOf("out", "o1"))).toBe(part);
+  expect(matters.of("v", "orders", store.refOf("out", "o2"))).toBe(bill);
+  expect(matters.of("v", "orders", store.refOf("out", "something else"))).toBe("ask");
+});
