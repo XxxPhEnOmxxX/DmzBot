@@ -181,6 +181,7 @@ export function connectionFamily({ bots, profileOff, responds, save, denied, lan
 
   const rules = { paths: ["screen"], alone: true, touches: ({ bot }: StoredOperation) => [`bot:${bot}.connections`] } as const;
   return {
+    name: "connections",
     operations: { connect_bot: { ...rules, input: connectSchema }, disconnect_bot: { ...rules, input: disconnectSchema } },
     valueOf(key) {
       const at = factOf(key), bot = at?.fact === "connections" && bots().find((one) => one.id === at.id);

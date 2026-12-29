@@ -15,10 +15,11 @@ import type { BotRecord, RETIRED_FIELDS } from "./store.ts";
 /** - `carried`: as it is;
  * - `limit`: only where it narrows the bot (`limitsOf`, `restoredLimits`);
  * - `effect`: not itself, but what it takes away travels as a limit;
+ * - `asked`: only what whoever restores it may connect, and the rest is written down as missing (team-backup-connections.ts);
  * - `closed`: starts at its most closed, for a person to open again;
  * - `new`: the importer's or the server's choice, as for any new bot;
  * - `left`: neither a limit nor access: how it answers, its state, what this installation knows of it. */
-type Treatment = "carried" | "limit" | "effect" | "closed" | "new" | "left";
+type Treatment = "carried" | "limit" | "effect" | "asked" | "closed" | "new" | "left";
 
 /** Every field of a bot, but those dropped as a bot is read. A new one does not compile until it says here what a backup does with it. */
 export const BACKUP_TREATMENT = {
@@ -26,9 +27,9 @@ export const BACKUP_TREATMENT = {
   avatarId: "carried", mascotExpression: "carried", mascotBody: "carried", mascotFaceColor: "carried", mascotBodyColor: "carried", mascotMaterial: "carried",
   tasks: "carried", threadId: "carried", unitId: "carried", unitSubgroups: "carried",
   approvalMode: "limit", autoApprove: "limit", toolScope: "limit", toolsOff: "limit", outbound: "limit", phoneApps: "limit", networkAllow: "limit",
-  memoryEnabled: "limit", memoryUpkeep: "limit", memoryLearnAboutMe: "limit", helperModel: "limit", voiceNotes: "limit", xResearch: "limit", browserProfile: "limit", managerLimits: "limit",
+  memoryEnabled: "limit", memoryUpkeep: "limit", memoryLearnAboutMe: "limit", helperModel: "limit", voiceNotes: "limit", xResearch: "limit", browserProfile: "limit", managerLimits: "limit", browser: "limit", computer: "limit",
   capabilityProfile: "effect", toolsOn: "effect",
-  connections: "closed", composio: "closed", connectorTools: "closed", connectorScopes: "closed", mcpServers: "closed", browser: "closed", computer: "closed",
+  connections: "asked", composio: "closed", connectorTools: "closed", connectorScopes: "closed", mcpServers: "closed",
   cloudBackend: "closed", autoStartVps: "closed", vpsAlias: "closed", localVm: "closed", cwd: "closed", alwaysAllow: "closed", approvalGrant: "closed", teamFilesEdit: "closed",
   id: "new", createdAt: "new", createdBy: "new", visibility: "new", access: "new", modelSelection: "new", notifications: "new", unread: "new", resumeCursors: "new",
   onlyPeopleAdded: "left", yourAccess: "left", yourManage: "left", unitShared: "left", unitPlusPeople: "left", settingsOnly: "left", reportsTo: "left",
@@ -44,7 +45,7 @@ export const BACKUP_TREATMENT = {
 } as const satisfies Record<Exclude<keyof BotRecord, (typeof RETIRED_FIELDS)[number]>, Treatment>;
 
 const SETUP: ReadonlySet<string> = new Set<string>([
-  ...CONFIG_ONLY_FIELDS, ...Object.entries(BACKUP_TREATMENT).flatMap(([field, treatment]) => (["limit", "effect", "closed"].includes(treatment) ? [field] : [])),
+  ...CONFIG_ONLY_FIELDS, ...Object.entries(BACKUP_TREATMENT).flatMap(([field, treatment]) => (["limit", "effect", "asked", "closed"].includes(treatment) ? [field] : [])),
 ]);
 /** What a bot may do and works with, which only who edits it reads; who may reach the bot is another matter. */
 export const isSetupField = (field: string): boolean => SETUP.has(field);
