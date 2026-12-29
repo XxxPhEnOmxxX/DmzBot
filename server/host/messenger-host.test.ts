@@ -108,7 +108,7 @@ it("holds a \"stop\" as far as the service its connection says it reaches, and n
   store.close();
   const host = createMessengerHost({
     dataDir, store: { bot: () => null, bots: [], onChange: () => () => {} }, authority: { register() {} }, personLanguage: () => undefined, inbox: () => ({ over() {}, tellOnce() {} }),
-    identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({}), messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel] } },
+    identity: { org: { transaction: (work: () => unknown) => work() }, people: { byKey: () => null }, serverName: () => "s", messengerPeople: () => ({}), messengerGroups: { judgeWith() {}, standing: () => null, group: () => null }, messengerTriggers: { judgeWith() {}, byId: () => null, forChannel: () => [], of: () => [] }, messengers: { judgeWith() {}, channel: () => channel, channels: () => [channel] } },
   } as unknown as MessengerHostDeps);
   try { expect(host.ways.barred({ origin: "contact", source: "ch", ref } as never)).toBe("asked"); }
   finally { simulated.can = declared; await host.stop(); }
