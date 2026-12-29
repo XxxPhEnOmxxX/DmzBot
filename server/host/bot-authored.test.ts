@@ -136,3 +136,44 @@ it("tells the background skill review from the bot's own skill_manage", async ()
   authored.recordBotChange({ botId: bot, threadId: "t1", tool: "skill_manage", action: "skill.update", skill: "two" });
   expect((await lines()).sort()).toEqual([["skill_manage", "skill.update", "two", 1], ["skill_review", "skill.update", "one", 1]]);
 });
+
+describe("the skill curator's changes", () => {
+  const curator = () => Promise.all([import("../skill-curator/state.ts"), import("../skill-curator/archive.ts")]);
+  const names = ["one", "two", "three"];
+
+  it("make one line with a count for what one pass archived, by the bot and for nobody", async () => {
+    const [state] = await curator();
+    for (const name of names) state.markArchived(bot, name, { at: 1, workDays: 30 });
+    expect(await lines()).toEqual([["skill_curator", "skill.archive", "one, two, three", 3]]);
+    expect((await rows())[0]!.actor).toEqual({ kind: "bot", botId: bot, name: "Nova" });
+  });
+
+  it("tell of a skill brought back, by asking or by using it, and of no other use", async () => {
+    const [state, archive] = await curator();
+    for (const name of names) state.markArchived(bot, name, { at: 1, workDays: 30 });
+    await rows();
+    archive.restoreSkill(bot, "one"); archive.restoreSkill(bot, "one");
+    state.noteSkillUse(bot, ["two", "fresh"]); state.noteSkillUse(bot, ["two"]);
+    expect((await lines()).filter(([, action]) => action === "skill.restore")).toEqual([["skill_curator", "skill.restore", "one, two", 2]]);
+  });
+
+  it("leave a person's own bot out", async () => {
+    const [state] = await curator();
+    state.markArchived("own", "one", { at: 1, workDays: 30 }); state.noteSkillUse("own", ["one"]);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("stay done when the line cannot be written, and tell of nothing that was not kept", async () => {
+    const [state] = await curator(), warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const file = join(home, "not-a-folder"); writeFileSync(file, "");
+    bind(file);
+    state.markArchived(bot, "one", { at: 1, workDays: 30 });
+    await activity.flushAdminActivity(file);
+    expect(Object.keys(state.archivedSkills(bot))).toEqual(["one"]);
+    bind();
+    mkdirSync(join(home, "skill-state", "blocked", "skill-curator.json"), { recursive: true });
+    state.markArchived("blocked", "one", { at: 1, workDays: 30 });
+    expect(await rows()).toEqual([]);
+    warn.mockRestore();
+  });
+});
