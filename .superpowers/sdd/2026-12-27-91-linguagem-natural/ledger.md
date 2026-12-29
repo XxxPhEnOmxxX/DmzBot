@@ -64,3 +64,12 @@ Spec e plano aprovados pelo Chefe, com a U1 pendente do usuário. A T3 precisa c
 - **T3, dono do bot:** cruzar as permissões da pessoa e do dono não bastaria, porque quem responde pelo bot e quem gerencia o setor se conferem pela pessoa. O executor planeja a mesma operação com o dono, sem gravar, no instante em que grava a da pessoa. Bot sem dono recusa, como em `turn-authority.ts`.
 - **T3, desfazer do recibo:** depois de 60 s, o que devolve acesso pede a prévia; a linha manda ao Studio, e não à página dos grupos.
 - **Nome:** a operação da 88 que ativa setor é `activate_unit`. Quem entrar depois põe a linha na tabela.
+- **T3, duas pessoas no mesmo turno:** o turno não tem ator, logo conta como de ninguém e é recusado. É mais estrito que o “conta como repasse” do plano.
+- **T3, `callId`:** vira hash da geração do turno, do número e do corpo. O motor pode recomeçar a contagem dentro do turno, e o mesmo número com outro pedido não é repetição.
+- **T3, vermelho da rota e da origem:** lido pelos tipos (`internal-studio.ts` e `beganBy` inexistentes); o de `group_setup` em conversa marcada, pelo teste (`expected … applied: false`). A rodada própria dos três foi cancelada na fila, porque o código entrou antes da vaga.
+- **Para a T4:** `connectors.manage` ao devolver um app ou servidor (`heldToFloor`) só é conferido ao salvar. Não aparece na prévia nem na conferência do dono.
+- **T3, defeito achado pelo servidor isolado:** pausar ou bloquear pela conversa dava 500. A pessoa que age por um bot não tem sessão, e a auditoria lia `session.label`. Ela agora leva o nome da pessoa (`studio-host.ts`). Os testes de unidade não o viam.
+- **T3, provas de retirada (12):** nove derrubaram o seu teste. Das três que passaram: a prévia pelo dono repetia o que o executor confere ao gravar, e saiu; a marca de fora na prévia é segunda barreira, provada retirando as duas; a visão comum dos leitores não tinha teste, e ganhou um.
+- **T3, servidor isolado:** `studio-tool` 4 de 4 e `studio-tool-origins` 3 de 3. O segundo chama de verdade `team-setup-requests`, `app-settings`, `mcp-servers` com `withdraw` e `studio` em conversa marcada: nada muda antes do sim.
+- **T3, as duas provas repetidas:** cada uma derrubou o seu teste. Nenhuma barreira da T3 no servidor está sem teste.
+- **T3, falta para fechar:** a 2026-12-29-04 na main; refazer sobre ela a linha de `internal-route-permissions.ts`, conferir o limite do bot na rota, com prova de retirada; catálogo, goldens, bytes, `action-class`, `activity`, `PENDING`.

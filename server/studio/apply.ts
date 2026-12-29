@@ -72,6 +72,12 @@ export interface OperationFamily {
   run(viewer: StudioViewer, operations: readonly Operation[], hooks: RunHooks, via: OperationPath, by: string): void | Promise<void>;
 }
 
+/** How the operation comes. `readOutside`: the bot's conversation holds content from outside (ADR 0022). */
+export interface AskedBy { via: OperationPath; readOutside?: boolean }
+/** Security invariant (P2 of 2026-12-27-91): what a bot changes where words from outside are waits for the person's yes,
+ * whatever it is. Every tool that changes the structure asks here. */
+export const asksYes = (outcome: { confirm: boolean }, { via, readOutside = false }: AskedBy): boolean => outcome.confirm || (via === "bot" && readOutside);
+
 /** A refusal with its code, its words and, when a yes is missing, what there is to say yes to. */
 export class StudioRefusal extends Error {
   readonly status: number;
@@ -145,8 +151,8 @@ export function createStudioOperations({ families, changes, version, personId, n
     return { family, operations: found.map((one) => one.operation) };
   }
 
-  function previewOf(operations: readonly Operation[], { lines, shown, confirm, gains, losses, hidden, stays, warnings, undoable, undo }: FamilyOutcome): StudioPreview {
-    const seen = { confirm, lines, shown, gains, losses, hidden, ...(stays ? { stays } : {}), ...(warnings ? { warnings } : {}), undoable: undoable && undo.length > 0 };
+  function previewOf(operations: readonly Operation[], { lines, shown, confirm, gains, losses, hidden, stays, warnings, undoable, undo }: FamilyOutcome, by: AskedBy = { via: "screen" }): StudioPreview {
+    const seen = { confirm: asksYes({ confirm }, by), lines, shown, gains, losses, hidden, ...(stays ? { stays } : {}), ...(warnings ? { warnings } : {}), undoable: undoable && undo.length > 0 };
     // Its lines name the groups; the id of one made in this call is another each time it runs.
     return { mark: createHash("sha256").update(JSON.stringify([operations, { ...seen, warnings: warnings?.map(({ code }) => code) }])).digest("hex"), ...seen };
   }
@@ -156,6 +162,18 @@ export function createStudioOperations({ families, changes, version, personId, n
     if (!who) throw new StudioRefusal(403, "denied", "server.org.failed.denied");
     return who;
   };
+
+  /** Security: refuses what the bot's owner may not do now (ADR 0012). It plans the same operations as the owner, up to
+   * where they would be written, and leaves nothing behind; what they waited for was waited for by the rehearsal. */
+  function boundBy(owner: StudioViewer, family: OperationFamily, operations: readonly Operation[], via: OperationPath): void {
+    const who = present(owner), planned = new Error("planned");
+    let may = false;
+    const stop = () => { may = true; throw planned; };
+    try {
+      void Promise.resolve(family.run(who, operations, { expect: stop, record: stop }, via, personId(who.person))).catch(() => {});
+    } catch { /* told by `may` */ }
+    if (!may) throw new StudioRefusal(403, "denied", "server.org.failed.denied");
+  }
 
   const missing = () => new StudioRefusal(404, "missing", "server.studio.refused.missing");
   const undone = () => new StudioRefusal(409, "undone", "server.studio.refused.undone");
@@ -211,8 +229,8 @@ export function createStudioOperations({ families, changes, version, personId, n
     return { change, undo: change.undo, family, outcome };
   }
   /** Throws unless this is what was said yes to, or needs no yes. */
-  function agreed(operations: readonly Operation[], outcome: FamilyOutcome, mark: string | undefined): void {
-    const seen = previewOf(operations, outcome);
+  function agreed(operations: readonly Operation[], outcome: FamilyOutcome, mark: string | undefined, by?: AskedBy): void {
+    const seen = previewOf(operations, outcome, by);
     if (mark === undefined && seen.confirm) throw new StudioRefusal(409, "confirm", "server.studio.refused.confirm", seen);
     if (mark !== undefined && mark !== seen.mark) throw new StudioRefusal(409, "changed", "server.studio.refused.changed", seen);
   }
@@ -226,16 +244,17 @@ export function createStudioOperations({ families, changes, version, personId, n
   };
 
   return {
-    preview: (viewer: StudioViewer, raw: unknown, via: OperationPath = "screen"): Promise<StudioPreview> => told(async () => {
+    preview: (viewer: StudioViewer, raw: unknown, via: OperationPath = "screen", { readOutside }: Pick<AskedBy, "readOutside"> = {}): Promise<StudioPreview> => told(async () => {
       const { family, operations } = read(raw, via);
-      return previewOf(operations, await family.rehearse(viewer, operations, via));
+      return previewOf(operations, await family.rehearse(viewer, operations, via), { via, readOutside });
     }),
 
-    /** `mark` is the preview's: the yes to what it showed, and to nothing else. */
-    apply: (viewer: StudioViewer, raw: unknown, mark?: string, { via = "screen", botId }: { via?: OperationPath; botId?: string } = {}): Promise<StudioApplied> => told(async () => {
+    /** `mark` is the preview's: the yes to what it showed, and to nothing else. `owner`: the bot's, when it is not who asks. */
+    apply: (viewer: StudioViewer, raw: unknown, mark?: string, { via = "screen", botId, readOutside, owner }: Partial<AskedBy> & { botId?: string; owner?: StudioViewer } = {}): Promise<StudioApplied> => told(async () => {
       const { family, operations } = read(raw, via);
-      const expect = (outcome: FamilyOutcome): void => agreed(operations, outcome, mark);
+      const expect = (outcome: FamilyOutcome): void => agreed(operations, outcome, mark, { via, readOutside });
       expect(await family.rehearse(viewer, operations, via));
+      if (owner) boundBy(owner, family, operations, via);
       const who = present(viewer), by = personId(who.person);
       let applied: StudioApplied = { change: null, undoable: false };
       await family.run(who, operations, {

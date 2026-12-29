@@ -60,6 +60,8 @@ export interface OrgSetupHostDeps {
   coordinatorChanged?(unitId: string, former: string | null, next: string | null): void;
   denials: Pick<AgentDenials, "deny">;
   unattended(threadId: string, generation: string): boolean;
+  /** Whether the conversation holds content from outside (host/turn-taint.ts). */
+  readOutside?(threadId: string): boolean;
   inbox(): { deliver(to: string, delivery: { kind: "message"; from: { name: string }; text: string; title: string; notify: "incident" }): unknown };
   language(person: string): string | undefined;
   /** Refuses moving a bot to a group while that would change the computer of work under way. */
@@ -460,7 +462,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
         return {
           botId, thread: threadId, ...(active ? { actor: active } : {}), owner: ownerKey(bot),
           unattended: deps.unattended(threadId, generation) || !call.owns(botId, threadId),
-          chief: holdsTeamTools(bot),
+          chief: holdsTeamTools(bot), readOutside: deps.readOutside?.(threadId) === true,
           ...(store.groupByThread(threadId) ? { from: { botId, name: bot.name, color: bot.color } } : {}),
         };
       };

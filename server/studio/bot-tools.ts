@@ -53,6 +53,12 @@ export function botToolOf(family: FamilyName, op: string): BotTool | null {
   return Object.hasOwn(BOT_TOOLS, key) ? BOT_TOOLS[key]! : null;
 }
 
+/** By the name a tool sends, which says no family: of two that share one, the first. */
+export function botToolNamed(op: string): BotTool | null {
+  const key = (Object.keys(BOT_TOOLS) as (keyof typeof BOT_TOOLS)[]).find((one) => one.slice(one.indexOf("/") + 1) === op);
+  return key ? BOT_TOOLS[key]! : null;
+}
+
 /** What an action on a node is done by; null for one that is no operation, as where a bot may be dropped. */
 export function botToolFor(nodeKind: string, op: string): BotTool | null {
   const families: readonly FamilyName[] = nodeKind.startsWith("channel") ? ["channels", "messenger-groups"] : ["groups", "arrange", "resources", "choices", "channels"];

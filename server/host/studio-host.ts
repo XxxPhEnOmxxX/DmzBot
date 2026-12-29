@@ -13,7 +13,6 @@ import { personKey } from "../person-key.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { applyPause, type BotHoldRouteDeps } from "../routes/bot-holds.ts";
 import { refusedSkills, shownSkills, type BotSkillsRouteDeps } from "../routes/bot-skills.ts";
-import type { RouteHandler } from "../routes/pass.ts";
 import { createStudioRoutes } from "../routes/studio.ts";
 import type { Store } from "../store.ts";
 import { createStudioOperations, StudioRefusal } from "../studio/apply.ts";
@@ -30,7 +29,7 @@ import { createImpact, readsBot } from "../studio/impact.ts";
 import type { Layout } from "../studio/layout.ts";
 import { createOperations } from "../studio/operations.ts";
 import { resourceFamily } from "../studio/resource-operations.ts";
-import { readStructure } from "../studio/structure.ts";
+import { readStructure, type StudioViewer } from "../studio/structure.ts";
 import { readImportedSkills, setImportedSkillEnabled } from "../imported-skills.ts";
 import { setNativeSkillEnabled } from "../native-skill-choices.ts";
 import { listBotSkillsWithOrigin, setSkillEnabled } from "../skills.ts";
@@ -38,7 +37,7 @@ import { setLibrarySkillOptOut, skillsLibraryEnabled } from "../skill-library.ts
 import { mayManageUnit } from "../unit-audience.ts";
 import type { createManages } from "../identity/manages.ts";
 import type { createOrgSetupHost } from "./org-setup-host.ts";
-import type { StudioDeps } from "../studio/view.ts";
+import { studioView, type StudioDeps } from "../studio/view.ts";
 import type { AutomationsDeps } from "../studio/automations.ts";
 import type { TeamComputers } from "../team-computers.ts";
 import { unitLine } from "../unit-grants.ts";
@@ -68,7 +67,7 @@ export interface StudioHostDeps extends Pick<StudioDeps, "company" | "holds">, P
   record(auth: RequestAuth, row: ReturnType<typeof botChangeRows>[number]): void;
 }
 
-export function createStudioHost({ store, identity, visible, resources, computers, links, channels, automations, cfg, listBotSkills, readBotSkillFile, company, org, holds, pauses, record, messengers }: StudioHostDeps): RouteHandler {
+export function createStudioHost({ store, identity, visible, resources, computers, links, channels, automations, cfg, listBotSkills, readBotSkillFile, company, org, holds, pauses, record, messengers }: StudioHostDeps) {
   const release = createResourceRelease(resources);
   onConfigSaved((before, after) => {
     if (OF_CONFIG.some((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]))) studioChanged();
@@ -114,17 +113,18 @@ export function createStudioHost({ store, identity, visible, resources, computer
     language,
   });
   const arranging = arrangeFamily({ layout: identity.studio.layout, tree: (viewer) => readStructure(viewer, studio), transaction: host.transaction, language });
+  /** Security: a person who asks through a bot has no session here, so what they read and may do is their profile's as it
+   * is now. It serves what they read and what they ask of a bot, and nobody inactive has one. */
+  const viewerOf = (key: string): StudioViewer | null => {
+    const who = identity.people.byKey(key), permissions = identity.people.permissionsOf(key);
+    if (!who || !permissions) return null;
+    const auth = { kind: "session", via: "cookie", session: { id: "", label: who.name, userId: who.id, email: who.email, identityPerson: true }, principal: { permissions } } as unknown as RequestAuth;
+    return { person: key, auth, visible: visible(auth) };
+  };
   forBots({
     family: arranging, impact,
     reads: (auth, bot) => readsBot({ person: personKey(auth.session), auth, visible: visible(auth) }, bot),
-    /** Security: a person who asks through a bot has no session here, so what they read and may do is their profile's as it
-     * is now. It serves what they read alone, and nobody inactive has one. */
-    viewer(key) {
-      const who = identity.people.byKey(key), permissions = identity.people.permissionsOf(key);
-      if (!who || !permissions) return null;
-      const auth = { kind: "session", via: "cookie", session: { id: "", userId: who.id, email: who.email, identityPerson: true }, principal: { permissions } } as unknown as RequestAuth;
-      return { person: key, auth, visible: visible(auth) };
-    },
+    viewer: viewerOf,
   });
   /** The change with the floor it leaves (bot-floor.ts), or a refusal: nobody goes past what who manages the bot closed,
    * nor turns on an app or a server without managing connections, unless they put back (`back`) what they just took out. */
@@ -198,5 +198,10 @@ export function createStudioHost({ store, identity, visible, resources, computer
       return { person: key, auth: now, visible: visible(now) };
     },
   });
-  return createStudioRoutes({ studio, operations, language, viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) });
+  return {
+    routes: createStudioRoutes({ studio, operations, language, viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) }),
+    /** What the tool of a bot's turn takes (studio-tool-host.ts). */
+    tool: { operations, viewer: viewerOf, read: (viewer: StudioViewer) => studioView(viewer, studio) },
+  };
 }
+export type StudioHost = ReturnType<typeof createStudioHost>;

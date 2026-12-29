@@ -98,6 +98,23 @@ export interface OrgRequestCard {
   result?: { state: "applied" | "denied" | "failed"; error?: string };
 }
 
+/** The receipt of what a bot changed on the structure with the tool `studio` (2026-12-27-91). */
+export interface StudioRequestCard {
+  requestId: string;
+  botId: string;
+  threadId: string;
+  /** The key of the person who asked, the only one who undoes. */
+  person: string;
+  reason: string;
+  /** By id, as the Studio's executor takes them. */
+  operations: ({ op: string } & Record<string, unknown>)[];
+  change?: string;
+  undoable?: boolean;
+  /** The engine's call it came from: the same one asked again is not done again. */
+  callId?: string;
+  result?: { state: "applied" };
+}
+
 /** What a new bot of a group starts with (2026-12-13-11 F6a3). */
 export interface UnitDefaults {
   modelSelection?: { instanceId: string; model: string; effort?: "low" | "medium" | "high" | "max" | "xhigh" };

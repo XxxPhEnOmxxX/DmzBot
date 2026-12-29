@@ -251,6 +251,13 @@ export function createTurnActors(records: TurnRecords) {
       const origin = turns.get(keyOf(threadId, generation));
       return origin !== undefined && wokenIn(origin);
     },
+    /** What this turn is to a person: `own`, their message began it; `passed`, a bot passed on what they asked for; `nobody`,
+     * an automation, a demand, somebody from outside, two people's lines at once or what is not known. */
+    beganBy(threadId: string, generation: string): "own" | "passed" | "nobody" {
+      const origin = turns.get(keyOf(threadId, generation));
+      if (!origin || wokenIn(origin) || firstOf(origin).kind !== "person" || !actorNow(origin)) return "nobody";
+      return origin.kind === "person" ? "own" : "passed";
+    },
     /** Whether a person's words that came through a messenger are in this turn or in what it works for (spec 2026-12-27-84, D4). */
     throughMessenger(threadId: string, generation: string): boolean {
       const origin = inherited(keyOf(threadId, generation));

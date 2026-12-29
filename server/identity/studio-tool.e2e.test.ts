@@ -1,0 +1,88 @@
+// The tool `studio` on the real server in server mode (2026-12-27-91): what a bot changes for the person who asked, with
+// the authority of the screen and no more.
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, expect, it } from "vitest";
+
+import { removeTempDir } from "../testing/cleanup.ts";
+import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { studioToolBench } from "../testing/studio-tool.ts";
+
+const folder = mkdtempSync(join(tmpdir(), "dmz-studio-tool-")), dump = join(folder, "spawn.json");
+let server: IdentityServer, owner: string, rui: string, group: string, till: string;
+const { call, ok, turnOf, stateOf } = studioToolBench(() => server, dump);
+const pause = (node: string, paused = true) => ({ op: "pause", node, paused });
+const lastChange = () => server.database((db) => ({ ...db.prepare('SELECT "by", via, bot_id, operations, undo FROM org_changes ORDER BY rowid DESC LIMIT 1').get() })) as Record<string, string | null>;
+const changes = () => server.database((db) => (db.prepare("SELECT count(*) AS n FROM org_changes").get() as { n: number }).n);
+
+beforeAll(async () => {
+  server = await startIdentityServer({ FAKE_CLAUDE_DUMP: dump, FAKE_CLAUDE_MODE: "hang" });
+  owner = server.ownerCookie(); rui = server.cookieFor([]);
+  group = (await ok(owner, "POST", "/api/org/units", { name: "Oficina" })).unit.id;
+  await ok(owner, "PUT", `/api/org/units/${group}/people/${(await ok(rui, "GET", "/api/identity/me")).person.id}`, { role: "responsible" });
+  till = (await ok(owner, "POST", "/api/bots", { name: "Caixa" })).bot.id;
+  await ok(owner, "PUT", `/api/bots/${till}/unit`, { unitId: group });
+  await ok(owner, "POST", "/api/mcp/servers", { name: "notas", command: process.execPath, args: ["--version"] });
+  await ok(owner, "PATCH", "/api/mcp/servers/notas", { enabled: true });
+  await ok(owner, "PUT", "/api/resource-grants/mcp/notas", { scope: "bots", bots: [till], groups: [] });
+}, 120_000);
+afterAll(async () => { await server?.stop(); await removeTempDir(folder); });
+
+it("finds, pauses and takes back, leaving what the screen leaves but for the way it came", async () => {
+  await ok(owner, "POST", "/api/studio/apply", { operations: [pause(`bot:${till}`)] });
+  const { via: _screen, bot_id: _none, ...byScreen } = lastChange();
+  await ok(owner, "POST", "/api/studio/apply", { operations: [pause(`bot:${till}`, false)] });
+
+  const turn = await turnOf(owner, "stop the till"), { status, body } = await turn.look("caixa");
+  expect(status, JSON.stringify(body)).toBe(200);
+  expect(body.nodes).toMatchObject([{ id: `bot:${till}`, kind: "bot", in: [{ id: `unit:${group}`, name: "Oficina" }], can: expect.arrayContaining([{ op: "pause", tool: "studio" }]) }]);
+  expect((await turn.change(pause("Caixa"))).body).toMatchObject({ code: "which", candidates: [{ id: `bot:${till}` }] });
+
+  const done = await turn.change(pause(`bot:${till}`), "7");
+  expect(done, JSON.stringify(done.body)).toMatchObject({ status: 201, body: { applied: true, undoable: true } });
+  const { via, bot_id, ...byBot } = lastChange(), before = changes();
+  expect([via, bot_id, await stateOf(owner, `bot:${till}`)]).toEqual(["bot", turn.botId, "paused"]);
+  expect(byBot).toEqual(byScreen);
+  expect((await turn.change(pause(`bot:${till}`), "7")).body).toEqual(done.body);
+  expect(changes()).toBe(before);
+
+  const { requestId } = done.body;
+  expect(await turn.card(requestId)).toMatchObject({ autoApplied: true, studioRequest: { botId: turn.botId, undoable: true } });
+  await ok(owner, "POST", `/api/threads/${turn.threadId}/undo`, { requestId });
+  expect(await stateOf(owner, `bot:${till}`)).toBeUndefined();
+  expect((await turn.card(requestId)).undone).toBe(true);
+}, 90_000);
+
+it("blocks at once, and sends to the screen what gives back and what would stop the bot itself", async () => {
+  const turn = await turnOf(owner, "no notes for the till"), servers = async () => (await ok(owner, "GET", "/api/bots")).bots.find((one: { id: string }) => one.id === till).mcpServers;
+  const block = (blocked: boolean) => turn.change({ op: "set_bot_servers", bot: till, server: "notas", blocked });
+  expect((await block(true)).status).toBe(201);
+  expect(await servers()).not.toContain("notas");
+  expect(await block(false)).toMatchObject({ status: 409, body: { code: "confirm", error: expect.stringContaining("Studio") } });
+  expect(await servers()).not.toContain("notas");
+  expect(await turn.change(pause(`bot:${turn.botId}`))).toMatchObject({ status: 409, body: { code: "itself" } });
+}, 90_000);
+
+it("does for each person what the screen does, and tells them no more", async () => {
+  const hidden = (await ok(owner, "POST", "/api/bots", { name: "Reservado", visibility: { people: [] } })).bot.id as string;
+  const turn = await turnOf(rui, "rest the shop"), before = changes();
+  for (const node of [`bot:${till}`]) expect([(await turn.change(pause(node))).status, (await call(rui, "POST", "/api/studio/apply", { operations: [pause(node)] })).status]).toEqual([403, 403]);
+  expect(await turn.change(pause(`bot:${hidden}`))).toEqual(await turn.change(pause("bot:nowhere")));
+  expect(JSON.stringify([await turn.look(), await turn.look("reservado"), await turn.look(hidden)])).not.toMatch(/Reservado/);
+  expect(changes()).toBe(before);
+  expect((await turn.change(pause(`unit:${group}`), "9")).status).toBe(201);
+  expect(await stateOf(owner, `unit:${group}`)).toBe("paused");
+  // An engine that starts again counts its calls from the beginning: the same number is no repetition of another call.
+  expect((await turn.change(pause(`unit:${group}`, false), "9")).status).toBe(201);
+  expect(await stateOf(owner, `unit:${group}`)).toBeUndefined();
+}, 90_000);
+
+it("asks of the bot's owner too: who manages bots alone lends no pause to an administrator", async () => {
+  const keeper = server.cookieFor(["bots.create", "bots.manage"]), theirs = (await ok(keeper, "POST", "/api/bots", { name: "Do gerente" })).bot.id as string;
+  await ok(owner, "PATCH", `/api/bots/${theirs}`, { visibility: "everyone" });
+  expect((await (await turnOf(keeper, "mine to stop")).change(pause(`bot:${till}`))).status).toBe(403);
+  const refused = await (await turnOf(owner, "stop it from here", theirs)).change(pause(`bot:${till}`));
+  expect(refused, JSON.stringify(refused.body)).toMatchObject({ status: 403, body: { code: "denied" } });
+  expect(await stateOf(owner, `bot:${till}`)).toBeUndefined();
+}, 90_000);

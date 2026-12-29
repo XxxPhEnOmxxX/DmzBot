@@ -37,6 +37,8 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   // Its own conversations, folders, bots and rooms: what they may see is each route's own filter.
   ...get("chat", "agents", "rooms", "room-targets", "threads", "folders", "session-search", "session-read", "assignment-status", "team-setup-catalog", "team-library"),
   ...post("chat", "threads", "threads/:id/close", "main-thread", "folders", "folders/move"),
+  // The structure, as the person sees it, and their changes to it: who may do each is the operation's own to ask (studio/requests.ts).
+  ...get("chat", "studio"), ...post("chat", "studio"),
   // Work and messages between bots, rooms and people (Q193).
   ...post("chat", "coordinate-bots", "retry-thread", "post-to-thread", "post-to-room", "people/message", "bursts", "agent-links"),
   // The tool asks for publish.create or server.manage itself, by what is asked (host/page-link-tool.ts).

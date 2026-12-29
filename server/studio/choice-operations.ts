@@ -193,7 +193,7 @@ export function choiceFamily({ bots, apps, skills, language }: ChoiceFamilyDeps)
 
   return {
     name: "choices",
-    operations: { set_bot_app: { paths: ["screen"], input: appSchema, alone: true, touches: ({ bot }) => [`bot:${bot}.apps`], givenBackBy: ({ blocked }) => (blocked === true ? "connectors.manage" : null) }, set_bot_skill: { paths: ["screen"], input: skillSchema, alone: true, touches: ({ bot, skill }) => [`bot:${bot}.skill:${skill}`] } },
+    operations: { set_bot_app: { paths: ["screen", "bot"], input: appSchema, alone: true, touches: ({ bot }) => [`bot:${bot}.apps`], givenBackBy: ({ blocked }) => (blocked === true ? "connectors.manage" : null) }, set_bot_skill: { paths: ["screen", "bot"], input: skillSchema, alone: true, touches: ({ bot, skill }) => [`bot:${bot}.skill:${skill}`] } },
     valueOf(key, viewer) {
       const at = factOf(key), bot = at && bots().find((one) => one.id === at.id);
       if (!at || !bot) return null;
