@@ -32,7 +32,7 @@ export interface CloudTeamHostDeps {
   /** Given the audience rule, for every box (server/host/team-box-scope.ts). */
   box?: { scopeAudiences(scope: BoxAudienceScope | null): void };
   /** The lines of work (work-lines-host.ts); without them each channel's conversation is a subject of its own. */
-  lines?: { keyOf(threadId: string): string | null; botOf(key: string): string | undefined; originOf?(key: string): LineOrigin | undefined };
+  lines?: { keyOf(threadId: string): string | null; botOf(key: string): string | undefined; originOf?(key: string): LineOrigin | undefined; rootOf?(threadId: string): string | null; rootsOf?(key: string): string[] };
   /** Whether this conversation's turn may write its memory layer by file, as of now (memory-write-policy.ts); without it, never. */
   memoryWrites?(botId: string, threadId: string): boolean;
   /** Whether this bot's memory is on, as of now; without it, always. Off, its turns neither see nor are told of any (2026-12-23-13). */
@@ -55,7 +55,7 @@ const SHARED_OWNER = "the server's";
 export function createCloudTeamHost(deps: CloudTeamHostDeps) {
   const people: PeopleAbout = createPeopleAbout(deps.dataDir);
   const nobody = deps.nobody ?? CLOUD_NOBODY_KEY;
-  const server = createConversationPerson({ starters: deps.starters, markers: deps.markers, nobody, lineOf: deps.lines?.keyOf, roomOf: (threadId) => deps.store.groupByThread(threadId)?.id, botOf: (threadId) => deps.store.botByThread?.(threadId) });
+  const server = createConversationPerson({ starters: deps.starters, markers: deps.markers, nobody, lineOf: deps.lines?.keyOf, rootOf: deps.lines?.rootOf, roomOf: (threadId) => deps.store.groupByThread(threadId)?.id, botOf: (threadId) => deps.store.botByThread?.(threadId) });
   const audienceOf = (threadId: string): Audience => server.audienceOf(threadId);
   /** The person an audience is private to; a conversation shared with one person, or that nobody reads, is nobody's own. */
   const ownPerson = (audience: Audience): string | null => {
@@ -113,6 +113,10 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     /** Whether an entry channel opened this conversation for a subject. */
     isSubject: (threadId: string): boolean => audienceSubject(audienceOf(threadId)) !== null,
     subjectOf: (threadId: string): string | null => audienceSubject(audienceOf(threadId)),
+    /** `subjectOf` of where the work done there entered, for what was handed on from a line. */
+    workOf: (threadId: string): string | null => audienceSubject(server.sourceOf(threadId)),
+    /** Whether what is done in both is of the same line, person or room, whatever line each goes on in. */
+    sameWork: (threadId: string, other: string): boolean => server.sourceOf(threadId) === server.sourceOf(other),
     lineUnread: server.lineUnread,
     layer,
     /** What a turn in this conversation reads: its own layer and the shared one (the bot's own folder). */
@@ -135,7 +139,8 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
       const turn = audienceOf(threadId);
       // Two conversations nobody reads share no reader, so one's turn never reads the other.
       if (audienceMember(turn) === nobody) return (other) => other === threadId;
-      return (other) => mayRead(audienceOf(other), turn);
+      const source = server.sourceOf(threadId);
+      return (other) => mayRead(audienceOf(other), turn) || (audienceSubject(source) !== null && server.sourceOf(other) === source);
     },
     /** The shared notes, read-only, for a turn that writes elsewhere (a room's or a member's layer), and that the box
      * keeps the shared folder read-only for it, so a refused write there is never a surprise. */
@@ -208,7 +213,7 @@ export function createCloudTeamHost(deps: CloudTeamHostDeps) {
     audiencesFor(viewer: Viewer): ThreadAudiences | undefined {
       if (viewer.kind === "all" && viewer.email === undefined) return undefined;
       const person = (viewer.kind === "member" ? viewer.person : undefined) ?? (viewer.email ? personKey({ id: "", email: viewer.email }) : null);
-      return { of: audienceOf, person, ...(deps.lines ? { subjectBot: deps.lines.botOf, ...(deps.lines.originOf ? { subjectOrigin: deps.lines.originOf } : {}) } : {}) };
+      return { of: audienceOf, person, ...(deps.lines ? { source: server.handedFrom, ...(deps.lines.rootsOf ? { roots: deps.lines.rootsOf } : {}), subjectBot: deps.lines.botOf, ...(deps.lines.originOf ? { subjectOrigin: deps.lines.originOf } : {}) } : {}) };
     },
     /** Whose browser a conversation's turns use: its audience's (the member's, the group chat's or the shared one). */
     browserAudience(threadId: string): Audience {

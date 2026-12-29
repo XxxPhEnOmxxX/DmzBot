@@ -67,6 +67,21 @@ describe("the conversation", () => {
     expect(fx.wakes.place(demand), "one is enough").toEqual({ thread: "new-1" });
   });
 
+  it("of work handed on from another line is the line's next session, which still says where that work entered", () => {
+    const fx = world(), registry = fx.lines.registry()!, from = registry.startSession({ bot: "fig", origin: "contact", source: "door", ref: KEYED }, "talk").id;
+    const line = registry.startSession({ bot: "kiwi", origin: "group", source: "handed-on", ref: KEYED, label: "Order" }, "work", undefined, from).id;
+    registry.endSession("work", "done");
+    fx.tasks.set("work", { threadId: "work", closedBy: {}, openedBy: { kind: "work", botId: "fig", threadId: "talk" } });
+    const demand = fx.open(line, { person: null, rootLine: { origin: "contact", id: from } }, "work");
+    expect(fx.wakes.place(demand)).toEqual({ thread: "new-1" });
+    expect(registry.sessionOf("new-1")).toMatchObject({ rootLine: from });
+    expect(fx.tasks.get("new-1")!.openedBy, "no work the other bot can reach").toMatchObject({ kind: "channel", botId: "kiwi" });
+    // A line that only a demand of the group came to from there is as it was.
+    const other = fx.line("item", KEYED);
+    fx.wakes.place(fx.open(other, { person: null, rootLine: { origin: "contact", id: from } }));
+    expect(registry.sessionsOf(other)).toMatchObject([{ rootLine: null }]);
+  });
+
   it("is the line's own session, and never a short one beside it", () => {
     const fx = world({ answers: (thread) => thread === "beside" }), line = fx.line("item", KEYED), registry = fx.lines.registry()!;
     for (const threadId of ["own", "beside"]) { fx.tasks.set(threadId, { threadId }); registry.openSession(line, threadId); }
