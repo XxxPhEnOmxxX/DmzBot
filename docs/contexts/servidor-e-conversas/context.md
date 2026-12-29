@@ -125,7 +125,7 @@ Origens remotas: o build não tem destino para o check-in diário (`ANALYTICS_TA
 
 Riscos abertos:
 
-- o shell de um bot não tem a confiança de loopback nem `service` (a 2026-12-13-05, Tarefa 4; `resolveLoopbackTrust` já saiu do código); a rota interna de um turno passa só pelo bearer do turno e pelas permissões do autor dele. O auth do turno é próprio (`{ kind: "turn" }`, 2026-12-14-26, passo 4a.1, fechando [#turno-com-trust-service](../../changes/decisions.md#turno-com-trust-service)): não é pessoa nem serviço local, não tem poder de dono nem de administrador, e o portão o recusa fora de `/api/internal/`;
+- o shell de um bot não tem a confiança de loopback nem `service` (a 2026-12-13-05, Tarefa 4; `resolveLoopbackTrust` já saiu do código); a rota interna de um turno passa só pelo bearer do turno e pelas permissões do autor dele. Esse bearer é legível dentro da caixa, então a rota recusa também o que foi desligado ou deixado de fora no bot (2026-12-29-04), e toda rota interna nova declara as ferramentas que atende. O auth do turno é próprio (`{ kind: "turn" }`, 2026-12-14-26, passo 4a.1, fechando [#turno-com-trust-service](../../changes/decisions.md#turno-com-trust-service)): não é pessoa nem serviço local, não tem poder de dono nem de administrador, e o portão o recusa fora de `/api/internal/`;
 - `thread-starters.json` é regravado inteiro a cada conversa nova: um custo de desempenho, não de privacidade; a exclusão de conversas grava uma vez por lote (2026-12-14-12);
 - os dados de uma sala ou de um bot apagado ficam no disco, sem acesso por nenhuma rota (2026-12-22-08).
 

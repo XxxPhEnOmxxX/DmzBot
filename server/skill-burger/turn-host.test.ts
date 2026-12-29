@@ -50,3 +50,31 @@ describe("burgerTurn internal answers", () => {
     expect(toolData("GOOGLECALENDAR_EVENTS_LIST", reply.body)).toEqual(events);
   });
 });
+
+describe("burgerTurn's bearer for the agents routes", () => {
+  const signal = new AbortController().signal;
+  /** The bearer each call arrives with, for a run in a chat or one with no agents bearer. */
+  async function bearers(authorization: string | undefined): Promise<Array<[string, unknown]>> {
+    const seen: Array<[string, unknown]> = [];
+    server = createServer((req, res) => { seen.push([`${req.method} ${req.url}`, req.headers.authorization]); req.resume(); res.end("{}"); });
+    await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
+    const host: BurgerHostDeps = { port: (server.address() as AddressInfo).port, cwd: () => "/tmp", mint: () => "other", mintLookup: () => "lookup", browser: async () => null, publish: () => {}, mayEditBurgers: () => false };
+    const run = burgerTurn(host, { botId: "b", threadId: "t", generation: "g" }, authorization);
+    await run.internal("agents", "/api/internal/agents?self=b", undefined, signal);
+    await run.internal("agents", "/api/internal/assignment-status?id=r1", undefined, signal);
+    await run.internal("agents", "/api/internal/rooms", undefined, signal);
+    await run.internal("agents", "/api/internal/coordinate-bots", {}, signal);
+    return seen;
+  }
+
+  it("is the server's own for what a step looks up, and the bot's for everything it does", async () => {
+    expect(await bearers("Bearer bots")).toEqual([
+      ["GET /api/internal/agents?self=b", "Bearer lookup"], ["GET /api/internal/assignment-status?id=r1", "Bearer lookup"],
+      ["GET /api/internal/rooms", "Bearer bots"], ["POST /api/internal/coordinate-bots", "Bearer bots"],
+    ]);
+  });
+
+  it("is none for a run that has none, as a routine's script", async () => {
+    expect(await bearers(undefined)).toEqual([]);
+  });
+});
