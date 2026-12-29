@@ -9,7 +9,7 @@ import { internalRuleOf, internalUseOf } from "../identity/internal-route-permis
 import { createTurnAuthority, type TurnRefusal } from "../identity/turn-authority.ts";
 import { type BotLimits, botLimitRefusal, missingTool } from "./bot-limits.ts";
 import { createBodyNeeds, type BodyNeedsDeps, type BodyTurn } from "./internal-body-needs.ts";
-import { NOT_IN_GROUP, routeInGroup } from "./messenger-group-reach.ts";
+import { NOT_IN_GROUP, routeInGroup, routeInMatter } from "./messenger-group-reach.ts";
 import { respondsForBot } from "../bot-responsibility.ts";
 import { narrowedHere, withWholeAuthority } from "../request-context.ts";
 import { userError } from "../user-errors.ts";
@@ -35,6 +35,8 @@ export interface InternalTurnGateDeps {
   givesOut?(threadId: string): boolean;
   /** Whether this conversation is of a messenger's group, where only what is on a closed list is reached (messenger-group-reach.ts). */
   inGroup?(threadId: string): boolean;
+  /** Whether it is of someone outside answered only about a matter, where less still is reached. */
+  apart?(threadId: string): boolean;
   /** Each call refused for want of a permission (agent-denials.ts). */
   onRefused?(capability: BodyTurn, permission: Permission, reason: TurnRefusal["reason"], route: string): void;
 }
@@ -44,7 +46,7 @@ export function agentPermissionRefusal(permission: Permission) {
   return { ...userError("serverError.agents.permission", { permission }), code: "agent_permission" as const, permission };
 }
 
-export function createInternalTurnGate({ people, bot, body, limits, readsRoom, web, givesOut, inGroup, onRefused }: InternalTurnGateDeps) {
+export function createInternalTurnGate({ people, bot, body, limits, readsRoom, web, givesOut, inGroup, apart, onRefused }: InternalTurnGateDeps) {
   const turns = createTurnAuthority({
     permissionsOf: (key) => people.permissionsOf(key),
     ownerOf: (id) => { const found = bot(id); return found ? botOwner(found) : null; },
@@ -54,6 +56,7 @@ export function createInternalTurnGate({ people, bot, body, limits, readsRoom, w
   const needsOf = createBodyNeeds(body);
   /** Security: one that cannot be read is held to what a group is. */
   const ofGroup = (threadId: string): boolean => { try { return inGroup?.(threadId) === true; } catch { return true; } };
+  const ofMatter = (threadId: string): boolean => { try { return apart?.(threadId) === true; } catch { return true; } };
   const onlyOnWeb = (actor: string | undefined, permission: Permission): boolean =>
     actor !== undefined && narrowedHere(actor) && withWholeAuthority(() => people.permissionsOf(actor))?.has(permission) === true;
   return {
@@ -65,7 +68,7 @@ export function createInternalTurnGate({ people, bot, body, limits, readsRoom, w
       // The gate (route-gate.ts) has already refused these; said again, so no caller of this passes one by.
       if (!line || line.turn === "off") return undeclared;
       // Security: anyone in the group writes to the model. The answer names no permission, so it says nothing of who asked.
-      if (routeInGroup(method, path) !== "open" && ofGroup(capability.threadId)) return { error: NOT_IN_GROUP, code: "not_in_group" as const };
+      if (ofMatter(capability.threadId) ? !routeInMatter(method, path) : routeInGroup(method, path) !== "open" && ofGroup(capability.threadId)) return { error: NOT_IN_GROUP, code: "not_in_group" as const };
       // Security: its group knows only the kind and the state of that, so its words reach no room, bot or memory by a tool.
       if (method !== "GET" && !CARRIES.test(path) && givesOut?.(capability.threadId) && !(path === "/api/internal/demands" && GIVES.has((await readBody() as { action?: unknown } | null)?.action))) {
         return { error: "Not done: this conversation only says who in your group does it. Call demands with action assign, its id and to.", code: "gives_out" as const };

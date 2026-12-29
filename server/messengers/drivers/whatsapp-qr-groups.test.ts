@@ -234,4 +234,15 @@ describe("a group of WhatsApp", () => {
     await vi.waitFor(() => { expect(f.fake.confirmations).toContainEqual(expect.objectContaining({ id, how: "retry" })); }, WAIT);
     expect(of(f, "message")).toHaveLength(1);
   }, 60_000);
+
+  it("takes them off by itself when nothing tells the connection that the group is out", async () => {
+    const f = await fixture({ settleMs: 200 }), ana = await inGroup(f);
+    f.lets(HERE);
+    await ana.writeIn(GROUP, sealedWords);
+    await arrives(f, "message", 1);
+    expect(named(f)).not.toEqual([]);
+    // As when who answers for it may no longer: no operation, no notice, and nothing written there.
+    f.shuts(HERE);
+    await vi.waitFor(() => { expect(named(f)).toEqual([]); }, WAIT);
+  }, 60_000);
 });

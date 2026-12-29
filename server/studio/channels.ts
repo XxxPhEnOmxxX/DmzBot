@@ -17,7 +17,8 @@ export interface ChannelsDeps {
   /** What wakes the bot of a link; absent where the server has none. */
   triggers?: { viewsOf(link: string, reader: { id: string; manages: boolean }): readonly MessengerTriggerView[] };
   /** The id of the person a bot is of. */
-  ownerOf(botId: string): string | null;
+  /** `reading`: what this answer already asked, so each person is looked up once in it. */
+  ownerOf(botId: string, reading?: Map<string, unknown>): string | null;
   /** The id of who has this key. */
   personId(person: string): string;
 }
@@ -41,10 +42,11 @@ export function readChannels({ person, auth }: StudioViewer, { messengers, state
   const out: Channels = { nodes: [], places: [], items: [], links: [], actions: new Map() };
 
   const add = action("add_channel", manages, "connectors.manage"), closed = messengers.policy() === "forbid";
+  const reading = new Map<string, unknown>();
   for (const node of present) {
     if (node === STUDIO_ROOT) out.actions.set(node, [add, action("set_channel_policy", manages, "connectors.manage")]);
     else if (node.startsWith("unit:")) out.actions.set(node, [add]);
-    else if (node.startsWith("bot:") && ownerOf(node.slice("bot:".length)) === me) out.actions.set(node, [action("add_channel", own && !closed, own ? "policy" : "connections.own")]);
+    else if (node.startsWith("bot:") && ownerOf(node.slice("bot:".length), reading) === me) out.actions.set(node, [action("add_channel", own && !closed, own ? "policy" : "connections.own")]);
   }
 
   for (const channel of messengers.channels()) {
