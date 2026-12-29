@@ -53,7 +53,7 @@ function readAs(key: string, world: World, permissions: Permission[] = [], over:
     bots: () => bots, servers: release.servers, apps: ["gmail", "slack"], grants, lineOf,
     appReleased: (botId, slug) => grants.granted(botId, appResource(slug)),
     skills: (one, who) => shownSkills({ cfg: { features: { skillsLibrary: true } } as AppConfig, listBotSkills: (each) => listSkills(each.id) }, one, who, one.threadId),
-    memory: (id) => ({ botId: id, workspacePath: "/srv/secret-place", index: { lines: 1, bytes: 1, loadedLines: 1, loadedBytes: 1, truncated: false, hash: "h" }, topics: [{ path: "memory/clients.md", name: "clients.md", bytes: 1, modifiedAt: 1 }], logs: [] }) as never,
+    memory: () => [{ path: "memory/clients.md", name: "clients.md", bytes: 1, modifiedAt: 1 }],
     computer: () => world.computer,
     units: () => [...UNITS].map(([id, unit]) => ({ id, name: unit.name })),
     ...over,

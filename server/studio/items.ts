@@ -13,6 +13,7 @@ import type { ResourceRelease } from "../resource-release.ts";
 import { refusedSkills, type shownSkills } from "../routes/bot-skills.ts";
 import { botResources } from "../routes/resource-grants.ts";
 import type { LibraryGrant } from "../skill-library.ts";
+import type { SkillNames } from "../skills-owner-view.ts";
 import type { BotRecord } from "../store.ts";
 import type { TeamComputerRecord } from "../team-computers.ts";
 import { action, type StudioViewer } from "./structure.ts";
@@ -22,14 +23,17 @@ export interface ItemsDeps {
   servers: ResourceRelease["servers"];
   /** The apps the company connected; null when they can't be read. */
   apps: readonly string[] | null;
-  appReleased(botId: string, slug: string): boolean;
-  grants: Pick<ResourceGrants, "list" | "granted">;
+  appReleased(botId: string, slug: string, granted: ResourceGrants["granted"]): boolean;
+  grants: Pick<ResourceGrants, "list" | "atOnce">;
   /** The bot's group and those above it. */
   lineOf(botId: string): readonly string[];
   /** The groups that are not archived. */
   units(): ReadonlyArray<{ id: string; name: string }>;
-  skills(bot: BotRecord, auth: RequestAuth): ReturnType<typeof shownSkills>;
-  memory(botId: string): Pick<MemoryOverview, "topics">;
+  /** `names`: only which they are is used, the same object for every bot of one reading. */
+  skills(bot: BotRecord, auth: RequestAuth, names?: SkillNames): ReturnType<typeof shownSkills>;
+  memory(botId: string): MemoryOverview["topics"];
+  /** The nodes whose items are used whole; of the other bots, only the names are. Left out, all of them. */
+  open?: ReadonlySet<string>;
   /** The team's computer the bot uses for being where it is. */
   computer(bot: BotRecord): Pick<TeamComputerRecord, "id" | "name" | "unit"> | undefined;
 }
@@ -96,6 +100,7 @@ export function readItems(viewer: StudioViewer, deps: ItemsDeps): { items: Studi
   };
   const ofBots = (name: string, read: (bot: BotRecord, holder: string) => StudioItem[]) => family(name, () => told.flatMap((bot) => read(bot, nodeId("bot", bot.id))));
 
+  const granted = deps.grants.atOnce(), appReleased = (botId: string, slug: string) => deps.appReleased(botId, slug, granted);
   const rows = () => {
     const targets = new Map<string, Set<string>>();
     for (const { resource, target } of deps.grants.list()) targets.set(resource, (targets.get(resource) ?? new Set()).add(target));
@@ -127,7 +132,7 @@ export function readItems(viewer: StudioViewer, deps: ItemsDeps): { items: Studi
   family("mcp", () => {
     const targets = rows(), servers = deps.servers();
     const kept = new Set(servers.filter(({ server }) => server.bot).map(({ name }) => name));
-    return [...releasedOf("mcp"), ...told.flatMap((bot) => botResources(bot, { servers, apps: [], granted: deps.grants.granted, appReleased: deps.appReleased }).mcp.flatMap(({ name, enabled, released }) => {
+    return [...releasedOf("mcp"), ...told.flatMap((bot) => botResources(bot, { servers, apps: [], granted, appReleased }).mcp.flatMap(({ name, enabled, released }) => {
       if (!released && !kept.has(name)) return [];
       const leftOut = leavesOut(bot, "mcp", name);
       const how = kept.has(name) ? OWN : came(targets, bot.id, mcpResource(name), leftOut);
@@ -139,7 +144,7 @@ export function readItems(viewer: StudioViewer, deps: ItemsDeps): { items: Studi
   family("app", () => {
     const { apps } = deps, targets = rows();
     if (!apps) throw new Error("the connected apps are not known");
-    return [...releasedOf("app"), ...told.flatMap((bot) => botResources(bot, { servers: [], apps, granted: deps.grants.granted, appReleased: deps.appReleased }).apps.flatMap(({ slug, released }) => {
+    return [...releasedOf("app"), ...told.flatMap((bot) => botResources(bot, { servers: [], apps, granted, appReleased }).apps.flatMap(({ slug, released }) => {
       if (!released) return [];
       const leftOut = leavesOut(bot, "app", slug);
       const how = came(targets, bot.id, appResource(slug), leftOut);
@@ -150,8 +155,9 @@ export function readItems(viewer: StudioViewer, deps: ItemsDeps): { items: Studi
     }))];
   });
 
+  const names: SkillNames = {};
   ofBots("skill", (bot, holder) => {
-    const { skills, library = [] } = deps.skills(bot, auth);
+    const { skills, library = [] } = deps.skills(bot, auth, deps.open === undefined || deps.open.has(holder) ? undefined : names);
     const by = (via: LibraryGrant | undefined, leftOut = false): Came =>
       (via === "everyBot" ? inherited(STUDIO_ROOT, leftOut) : via === "group" && bot.unitId ? inherited(nodeId("unit", bot.unitId), leftOut) : OWN);
     // Who is told the bot's items is who its skill routes let in.
@@ -163,7 +169,7 @@ export function readItems(viewer: StudioViewer, deps: ItemsDeps): { items: Studi
     ];
   });
 
-  ofBots("memory", (bot, holder) => [{ name: MEMORY_INDEX, path: MEMORY_INDEX }, ...deps.memory(bot.id).topics]
+  ofBots("memory", (bot, holder) => [{ name: MEMORY_INDEX, path: MEMORY_INDEX }, ...deps.memory(bot.id)]
     .map(({ name, path }) => item(holder, "memory", name, OWN, { key: path, ...(bot.memoryEnabled === false ? { state: "off" } : {}) })));
   ofBots("folder", (bot, holder) => (bot.cwd ? [item(holder, "folder", bot.cwd, OWN)] : []));
   if (computers) ofBots("computer", (bot, holder) => {
