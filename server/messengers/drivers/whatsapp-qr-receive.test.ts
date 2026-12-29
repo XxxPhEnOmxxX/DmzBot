@@ -27,7 +27,7 @@ async function alone(f: Fixture, written: (kinds: string[], entries: readonly Se
   const session = f.vault.sessionOf("one"), received: Incoming[] = [];
   const connection = await f.driver.open({
     channel: { id: "one", kind: "whatsapp-qr", settings: {} }, session: { ...session, commit(change) { written((change.write ?? []).map(({ name }) => name.split("/")[0]!), change.write ?? []); session.commit(change); } },
-    secrets: f.vault.secretsOf("one"), cursor: f.vault.cursorOf("one"), address: () => {}, account: () => ({ read: () => null, write: () => {} }), receive: async (one) => { received.push(one); }, mayResend: () => true,
+    secrets: f.vault.secretsOf("one"), cursor: f.vault.cursorOf("one"), address: () => {}, account: () => ({ read: () => null, write: () => {} }), receive: async (one) => { received.push(one); }, notDelivered: () => {}, mayResend: () => true,
     signal: new AbortController().signal, state: () => {}, pairing: (step) => { if (step) f.fake.scan(step.value, OURS); },
   });
   f.ends(() => connection.close());
