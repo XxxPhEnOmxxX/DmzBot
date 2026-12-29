@@ -17,7 +17,7 @@ import { startMailbox } from "../../server/testing/mailbox.ts";
 import { ENABLE_ADVANCED_UI, ensureUiBrowser, UI_TOOLS_DIR } from "./control-dmz-ui.ts";
 import type { HeadlessPage } from "./headless-chrome.ts";
 import { fixtureApi, mountPreview, type MountedPreview } from "./preview-fixture.ts";
-import { STUDIO_SHOWN, studioMenu, studioMenuItem, studioNode, studioPress } from "./studio-page.ts";
+import { STUDIO_SHOWN, studioLook, studioMenu, studioMenuItem, studioNode, studioPress } from "./studio-page.ts";
 
 const binary = resolveAgentBrowserBinary({ dataDir: UI_TOOLS_DIR, env: process.env });
 const enabled = process.env.DMZ_UI_E2E === "1" || Boolean(binary);
@@ -164,10 +164,20 @@ const has = (selector: string) => `Boolean(document.querySelector(${JSON.stringi
     // Advanced: what the owner administers of the buyer is under them, in words.
     await evaluate(ENABLE_ADVANCED_UI);
     await open(1440, 900);
-    await onMap(says(nodeOf(BUYER), "New Buyer"));
-    await until(`(() => { const node = document.querySelector(${JSON.stringify(nodeOf(BUYER))}); if (node?.getAttribute("aria-expanded") === "false") { node.focus(); node.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); } return node?.getAttribute("aria-expanded") === "true"; })()`, 30_000);
-    await evaluate(studioPress("Expand all"));
+    await until(STUDIO_SHOWN, 300_000);
+    await until(studioLook("resources"), 30_000);
+    // What a person has is read up close: the search takes the map to them, as it does for whoever looks for them.
+    await until("(() => { const one = document.querySelector('[data-studio-page] input[role=combobox]'); one?.focus(); return Boolean(one); })()", 10_000);
+    await type("New Buyer");
+    await until(`(() => { const one = [...document.querySelectorAll("[data-studio-page] [role=option]")].find((option) => option.textContent.includes("New Buyer")); return Boolean(one); })()`, 30_000);
+    await key("Enter", 13);
+    const channels = `[data-studio-node][data-key$="/family:person:${personKeyOf(idOf(BUYER))}:person-channel"]`;
+    /** Opens a branch by its own button, once it is on the screen. */
+    const openBranch = (selector: string) => until(`(() => { const node = document.querySelector(${JSON.stringify(selector)}); if (node?.getAttribute("aria-expanded") === "false") node.querySelector("button[aria-expanded]")?.click(); return node?.getAttribute("aria-expanded") === "true"; })()`, 30_000);
+    await openBranch(nodeOf(BUYER));
+    await until(`(() => { const one = document.querySelector(${JSON.stringify(`${channels} button`)}); one?.click(); return Boolean(one); })()`, 30_000);
     await until("/Linked/.test(document.querySelector('[data-studio-canvas]').textContent)", 30_000);
+    for (const name of ["Yard", "Office", "Web"]) expect(await evaluate(says("[data-studio-canvas]", name)), name).toBe(true);
     await shot("4-channels");
 
     // Right to left and dark: the window is whole on the screen and nothing scrolls sideways.
@@ -179,7 +189,8 @@ const has = (selector: string) => `Boolean(document.querySelector(${JSON.stringi
     await until(studioMenu(`unit:${unit}`), 20_000);
     await until(studioMenuItem("New person"), 10_000);
     await until(`Boolean(${field("Email")})`, 10_000);
-    expect(await evaluate(`(() => { const r = document.querySelector("${dialog.split(",")[0]}, dialog[open]").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })()`)).toBe(true);
+    await until(`document.querySelector("${dialog}").getAnimations({ subtree: true }).every(({ playState }) => playState === "finished")`, 5000);
+    expect(await evaluate(`(() => { const r = document.querySelector("${dialog}").getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })()`)).toBe(true);
     expect(await noSidewaysScroll()).toBe(true);
     await shot("5-rtl-dark");
     await key("Escape", 27);
