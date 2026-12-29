@@ -60,7 +60,7 @@ export type {
 export type { GroupTask as GroupTaskRecord, BotProject as BotProjectRecord } from "../shared/wire.ts";
 export type { InstalledPlaybook, InstalledPackageMetadata, MascotColor, MascotExpression } from "../shared/wire.ts";
 
-export type Message = WireMessage & { /** The turn an attach_file line was sent in; never makes it that turn's reply. */ sentInTurn?: string; /** On a request line of a link's conversation: the answer reached who asked. */ deliveredBack?: true };
+export type Message = WireMessage & { /** The turn an attach_file line was sent in; never makes it that turn's reply. */ sentInTurn?: string; /** On a request line of a link's conversation: the answer reached who asked. */ deliveredBack?: true; /** The ids selected on the Studio's map with this line (host/studio-focus-host.ts). Never sent as they are. */ studioFocus?: string[] };
 
 export interface GroupPackageStamp {
   installId: string;
@@ -1050,7 +1050,7 @@ export class Store {
     return pruned;
   }
 
-  branchMessage(threadId: string, sourceId: string, text: string, sendId?: string, sender?: Message["sender"], dataContext?: Message["dataContext"], from?: Pick<Message, "via" | "apiAsOwner" | "attachments">): Message | null {
+  branchMessage(threadId: string, sourceId: string, text: string, sendId?: string, sender?: Message["sender"], dataContext?: Message["dataContext"], from?: Pick<Message, "via" | "apiAsOwner" | "attachments" | "studioFocus">): Message | null {
     const t = this.thread(threadId);
     const source = t.messages.find((m) => m.id === sourceId);
     if (!source) return null;
@@ -1084,6 +1084,15 @@ export class Store {
     mdb.setActiveLeaf(threadId, cur);
     this.emit({ type: "thread", threadId, activeLeafId: cur });
     return cur;
+  }
+
+  /** Writes a row anew, with nothing of what it had but what is given: patchMessage keeps a card. */
+  cutMessage(threadId: string, next: Message): void {
+    const t = this.thread(threadId), idx = t.messages.findIndex((m) => m.id === next.id);
+    if (idx === -1) return;
+    mdb.updateMessage(threadId, next);
+    this.threads.grew(threadId, next, t.messages[idx]); t.messages[idx] = next;
+    this.emit({ type: "message.patch", threadId, message: next });
   }
 
   patchMessage(threadId: string, messageId: string, patch: Partial<Message>, command?: Command): Message | null {
@@ -1560,6 +1569,14 @@ export class Store {
     if (task) task.resumeCursors[instanceId] = cursor; if (mirrored) bot.resumeCursors[instanceId] = cursor;
     saveRegistryFor("bots.json", "the conversation's engine session", () => this.saveBotThread(botId, task?.threadId, "pass"));
     this.emit({ type: "bot", botId, ...(task ? { threadId: task.threadId } : {}) });
+  }
+
+  /** The engines' sessions of a conversation are gone: its next turn opens a new one. */
+  forgetResumeCursors(botId: string, threadId: string): void {
+    const bot = this.bot(botId), task = this.taskByThread(botId, threadId);
+    if (!bot || !task || (!Object.keys(task.resumeCursors).length && !(bot.threadId === threadId && Object.keys(bot.resumeCursors).length))) return;
+    task.resumeCursors = {}; if (bot.threadId === threadId) bot.resumeCursors = {};
+    saveRegistryFor("bots.json", "the conversation's engine session", () => this.saveBotThread(botId, threadId, "pass"));
   }
 
   markTaskDispatched(botId: string, threadId: string, instanceId: string) {

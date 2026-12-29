@@ -54,7 +54,7 @@ export function createFiles({ socket: current, say, agent, waitMs = WAIT_MS }: F
   let askedBy: WASocket | null = null;
 
   /** The answer of the phone may come long after who waits for it gave up, and is good for the next one who asks. */
-  function askPhone({ id, chat, fromMe, mediaKey }: FileRef): Promise<string | null> {
+  function askPhone({ id, chat, fromMe, participant, mediaKey }: FileRef): Promise<string | null> {
     const socket = current();
     // What was asked by one that is no more has no answer coming.
     if (askedBy !== socket) asked.clear();
@@ -77,7 +77,7 @@ export function createFiles({ socket: current, say, agent, waitMs = WAIT_MS }: F
     });
     asked.set(id, answer);
     if (asked.size > ASKED) asked.delete(asked.keys().next().value!);
-    void socket.sendNode(encryptMediaRetryRequest({ id, remoteJid: chat, fromMe }, mediaKey, socket.authState.creds.me!.id)).catch(() => { asked.delete(id); });
+    void socket.sendNode(encryptMediaRetryRequest({ id, remoteJid: chat, fromMe, ...(participant ? { participant } : {}) }, mediaKey, socket.authState.creds.me!.id)).catch(() => { asked.delete(id); });
     return answer;
   }
   async function again(ref: FileRef, signal: AbortSignal): Promise<string> {

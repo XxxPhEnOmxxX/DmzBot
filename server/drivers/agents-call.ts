@@ -23,11 +23,12 @@ import { callResearchTool, RESEARCH_TOOL_NAMES } from "./agents-research-tools.t
 import { callHelperTool, HELPER_TOOL_NAMES } from "./agents-helper-tools.ts";
 import { callWhatChangedTool, WHAT_CHANGED_TOOL } from "./agents-what-changed-tool.ts";
 import { callUsageLimitsTool, USAGE_LIMITS_TOOL } from "./agents-usage-tool.ts";
-import { callThreadPostTool, THREAD_POST_TOOL } from "./agents-thread-post-tool.ts"; import { callListThreadsTool, closedThreadText, LIST_THREADS_TOOL } from "./agents-list-threads-tool.ts"; import { callSetMainThreadTool, SET_MAIN_THREAD_TOOL } from "./agents-main-thread-tool.ts"; import { callRenameThreadTool, RENAME_THREAD_TOOL } from "./agents-thread-title-tool.ts"; import { callWorkflowTool, WORKFLOW_TOOL_NAMES } from "./agents-workflow-tool.ts"; import { callChatFoldersTool, CHAT_FOLDERS_TOOL } from "./agents-chat-folders-tool.ts";
+import { callRequestConnectionTool, REQUEST_CONNECTION_TOOL } from "./agents-connection-tool.ts"; import { callThreadPostTool, THREAD_POST_TOOL } from "./agents-thread-post-tool.ts"; import { callListThreadsTool, closedThreadText, LIST_THREADS_TOOL } from "./agents-list-threads-tool.ts"; import { callSetMainThreadTool, SET_MAIN_THREAD_TOOL } from "./agents-main-thread-tool.ts"; import { callRenameThreadTool, RENAME_THREAD_TOOL } from "./agents-thread-title-tool.ts"; import { callWorkflowTool, WORKFLOW_TOOL_NAMES } from "./agents-workflow-tool.ts"; import { callChatFoldersTool, CHAT_FOLDERS_TOOL } from "./agents-chat-folders-tool.ts";
 import { callWaitTool, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts"; import { callMessengerTool, MESSENGER_TOOL } from "./agents-messenger-tool.ts"; import { callWriteFirstTool, WRITE_FIRST_TOOL } from "./agents-write-first-tool.ts"; import { callMessengerGroupTool, MESSENGER_GROUP_TOOL } from "./agents-messenger-group-tool.ts"; import { callCheckBackTool, CHECK_BACK_TOOL_NAMES } from "./agents-check-back-tool.ts"; import { callEventChannelTool, EVENT_CHANNEL_TOOL } from "./agents-event-channel-tool.ts"; import { callChannelEventTool, CHANNEL_EVENT_TOOL } from "./agents-channel-event-tool.ts"; import { callDemandsTool, DEMANDS_TOOL } from "./agents-demands-tool.ts"; import { callLinesTool, LINES_TOOL_NAMES } from "./agents-lines-tool.ts";
 import { callBurstTool } from "./agents-burst-tool.ts";
 import { callMediaTool, MEDIA_TOOL_NAMES } from "./agents-media-tools.ts";
 import { callHostingTool, HOSTING_TOOL_NAMES } from "./agents-hosting-tools.ts";
+import { callStudio, STUDIO_TOOL } from "./agents-studio-tool.ts";
 import { callDmzBotTool, DMZBOT_TOOL_NAMES } from "./agents-dmzbot-tools.ts";
 import { callPageTool, PAGE_TOOL_NAMES } from "./agents-pages-tools.ts";
 import { callShareTool, SHARE_TOOL_NAMES } from "./agents-share-tool.ts";
@@ -41,6 +42,8 @@ export interface ToolCallContext {
   // Presentation only: the server still authenticates and scopes every call.
   sharedComputers: boolean;
   client: HarnessClient;
+  /** What tells this call from another of the same turn: the engine's own number for it, or the request's. */
+  callId?: string;
 }
 
 export interface ToolCallResult {
@@ -398,6 +401,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
   }
   if (name === THREAD_POST_TOOL) return callThreadPostTool(args, context);
   if (name === RENAME_THREAD_TOOL) return callRenameThreadTool(args, context);
+  if (name === REQUEST_CONNECTION_TOOL) return callRequestConnectionTool(args, context);
   if (name === SET_MAIN_THREAD_TOOL) return callSetMainThreadTool(args, context); if (name === CHAT_FOLDERS_TOOL) return callChatFoldersTool(args, context);
   if (WORKFLOW_TOOL_NAMES.has(name)) return callWorkflowTool(name, args, context);
   if (name === "select_computer") {
@@ -481,6 +485,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     if (r.error) return { text: `Couldn't list models: ${String(r.error)}`, isError: true };
     return { text: JSON.stringify(r) };
   }
+  if (name === STUDIO_TOOL.name) return callStudio(args, context);
   if (name === "group_setup") return callGroupSetup(args, { botId: BOT_ID, threadId: THREAD_ID, client: context.client }, createBot);
   if (name === "list_team_setup") {
     return { text: JSON.stringify(await api("/api/internal/team-setup-catalog")) };

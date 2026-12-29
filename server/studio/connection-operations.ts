@@ -1,8 +1,8 @@
 // What is connected to a bot, as a family of the Studio's operations (2026-12-27-89): the only way an id gets in or out of
 // `connections` once the bot exists. Security invariant: each item is asked of who asks, in the preview and again as it is
 // written, and one refused refuses the call. Connecting gives, so it asks a yes; disconnecting only takes. A limit of the
-// bot stays where it is and wins. The one exception: who manages the bot, connecting an item, opens again the limit in its
-// floor for that item, and is told which before the yes and after it.
+// bot stays where it is and wins, but for two: who manages the bot, connecting an item, opens again the limit in its floor
+// for that item; and `opens`, which asks to switch the item on in the bot as well. Which, is told before the yes and after.
 import { isDeepStrictEqual } from "node:util";
 
 import { z } from "zod";
@@ -24,7 +24,7 @@ import type { StudioViewer } from "./structure.ts";
 import { factOf } from "./touched.ts";
 
 /** What a person reads for each. */
-const ITEM_NAME = {
+export const ITEM_NAME = {
   data: "server.studio.connection.item.data",
   pages: "server.studio.connection.item.pages",
   automations: "server.studio.connection.item.automations",
@@ -60,7 +60,8 @@ export interface ConnectionFamilyDeps {
 
 const items = z.array(z.enum(CONNECTION_IDS as [ConnectionId, ...ConnectionId[]])).min(1).refine((list) => new Set(list).size === list.length);
 const shape = { bot: z.string().min(1).max(300), items };
-const connectSchema = z.object({ op: z.literal("connect_bot"), ...shape }).strict();
+/** `opens`: what closes the item in the bot itself goes too, as who edits it could switch it on. */
+const connectSchema = z.object({ op: z.literal("connect_bot"), ...shape, opens: z.literal(true).optional() }).strict();
 const disconnectSchema = z.object({ op: z.literal("disconnect_bot"), ...shape }).strict();
 
 /** The four fields a change may move, plain, so that what was kept compares equal; null for one that is not there. */
@@ -120,13 +121,15 @@ export function connectionFamily({ bots, profileOff, responds, save, denied, lan
       ({ family: "capability", meaning: "assigned", text: sayTo(viewer)(connects ? "server.studio.impact.gain" : "server.studio.impact.loss", { who: bot.name, what: named(viewer, item) }) }));
     return connects ? { gains: lines, losses: [] } : { gains: [], losses: lines };
   };
+  /** Whether the bot's profile leaves `item` out, with no exception made for it. */
+  const leftOut = (bot: BotRecord, item: ConnectionId): boolean => item !== "browser" && item !== "computer" && profileOff(bot).includes(item) && !bot.toolsOn?.includes(item);
   /** The limits of `changed` that are there before and not after, each in words. */
   const reopened = (viewer: StudioViewer, bot: BotRecord, after: BotRecord, changed: readonly ConnectionId[]): string[] => changed.flatMap((item) => {
     const params = { who: bot.name, what: named(viewer, item) };
-    const byProfile = (one: BotRecord) => item !== "browser" && item !== "computer" && profileOff(one).includes(item) && !one.toolsOn?.includes(item);
+    const say = sayTo(viewer), floor = closedByManager(bot, item, profileOff);
     return [
-      ...(switchedOff(bot, item) && !switchedOff(after, item) ? [sayTo(viewer)("server.studio.connection.reopens.switch", params)] : []),
-      ...(byProfile(bot) && !byProfile(after) ? [sayTo(viewer)("server.studio.connection.reopens.profile", params)] : []),
+      ...(switchedOff(bot, item) && !switchedOff(after, item) ? [floor.includes("switch") ? say("server.studio.connection.reopens.switch", params) : say("server.studio.connection.reopens.own", params)] : []),
+      ...(leftOut(bot, item) && !leftOut(after, item) ? [floor.includes("profile") ? say("server.studio.connection.reopens.profile", params) : say("server.studio.connection.reopens.ownProfile", params)] : []),
     ];
   });
   const outcomeOf = (viewer: StudioViewer, connects: boolean, bot: BotRecord, changed: readonly ConnectionId[], after: BotRecord): FamilyOutcome => {
@@ -139,8 +142,10 @@ export function connectionFamily({ bots, profileOff, responds, save, denied, lan
   function choosing(viewer: StudioViewer, asked: Exclude<Asked, PutBack>): Planned {
     const bot = seen(viewer, asked.bot), connects = asked.op === "connect_bot", has = connectionsOf(bot), who = standing(viewer, bot);
     allowed(viewer, bot, asked.op, asked.items);
-    /** Security: only who the floor moves back for, and only by the limit that is in it. */
-    const opens = (item: ConnectionId, by: "switch" | "profile") => connects && setsItsFloor(who, bot) && closedByManager(bot, item, profileOff).includes(by);
+    /** Security: the limit in the floor, only by who the floor moves back for; the bot's own, when that was asked: `allowed`
+     * has refused by now whoever would go past the floor. */
+    const opens = (item: ConnectionId, by: "switch" | "profile") => asked.op === "connect_bot"
+      && ((setsItsFloor(who, bot) && closedByManager(bot, item, profileOff).includes(by)) || (asked.opens === true && (by === "switch" ? switchedOff(bot, item) : leftOut(bot, item))));
     const moved = asked.items.filter((item) => has.includes(item) !== connects || opens(item, "switch") || opens(item, "profile"));
     if (!moved.length) {
       const outcome = outcomeOf(viewer, connects, bot, asked.items, bot);
@@ -150,7 +155,7 @@ export function connectionFamily({ bots, profileOff, responds, save, denied, lan
     const patch: ConnectionPatch = { connections: CONNECTION_IDS.filter((id) => (moved.includes(id) ? connects : has.includes(id))) };
     if (connects) {
       // The floor moves back as the limit does (manager-limits.ts).
-      const switched = groups.filter((item) => opens(item, "switch") && switchedOff(bot, item)), byProfile = groups.filter((item) => opens(item, "profile") && profileOff(bot).includes(item) && !bot.toolsOn?.includes(item));
+      const switched = groups.filter((item) => opens(item, "switch") && switchedOff(bot, item)), byProfile = groups.filter((item) => opens(item, "profile") && leftOut(bot, item));
       if (switched.length) patch.toolsOff = bot.toolsOff!.filter((one) => !switched.includes(one as typeof switched[number]));
       if (byProfile.length) patch.toolsOn = [...(bot.toolsOn ?? []), ...byProfile];
       if (moved.includes("browser") && opens("browser", "switch") && switchedOff(bot, "browser")) patch.browser = undefined;
@@ -181,6 +186,7 @@ export function connectionFamily({ bots, profileOff, responds, save, denied, lan
 
   const rules = { paths: ["screen"], alone: true, touches: ({ bot }: StoredOperation) => [`bot:${bot}.connections`] } as const;
   return {
+    name: "connections",
     operations: { connect_bot: { ...rules, input: connectSchema }, disconnect_bot: { ...rules, input: disconnectSchema } },
     valueOf(key) {
       const at = factOf(key), bot = at?.fact === "connections" && bots().find((one) => one.id === at.id);

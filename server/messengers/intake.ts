@@ -8,10 +8,11 @@ import { type Blocks, wishOf } from "./blocks.ts";
 import type { MessengerDb } from "./db.ts";
 import type { Incoming, IncomingMedia, Sender } from "./driver.ts";
 import { isWritten, keepsOf, keptOf, type Keep, type Standing, type Written } from "./group-intake.ts";
-import { createGroupMoves, numberingOf } from "./group-moves.ts";
+import { createGroupMoves, groupBy, numberingOf } from "./group-moves.ts";
 import { createGroupRounds, type GroupHooks } from "./group-rounds.ts";
 import type { Brought } from "./invites.ts";
 import { shownName } from "./sender.ts";
+import type { TriggerHeard } from "./trigger-heard.ts";
 import { createWho, type Who } from "./who.ts";
 
 /** What another bot had, in a conversation it passed on. "message": what they wrote and it left for the other to answer, with
@@ -80,6 +81,8 @@ export interface IntakeDeps {
   /** Whether a bot was let into a group, and what it reads there; without it none was. The rest is what becomes of what is
    * kept of it, which waits while nobody takes it. */
   groups?: GroupHooks | Pick<GroupHooks, "standing">;
+  /** What is kept of a group may wake a bot with nobody calling it. It never throws. */
+  triggers?: TriggerHeard;
   /** What this bot finished was told to nobody, since they asked for no more or an admin blocked them. */
   untold?(bot: string, channel: string): void;
   /** These messages will not be delivered: what was fetched for them can go. Said before they are forgotten. */
@@ -394,8 +397,21 @@ export function createIntake(deps: IntakeDeps) {
 
   const isBlocked = (channel: string, { id, phone, passing }: Sender) => { const { asked, admin } = blocks.about(channel, refOf(deps.service(channel).space, id), phone, passing); return asked !== null || admin; };
 
+  /** Someone else came into a group. Nothing of it is written but for what waits for that, and no group is made by it. */
+  function newcomer(channel: string, message: Extract<Incoming, { is: "joined" }>): void {
+    transaction(() => {
+      const ref = refOf(`conversation/${channel}`, message.conversation.id), found = groupBy(store, channel, ref);
+      // By the id it goes by now alone.
+      const group = found?.by === ref ? found.id : null;
+      const standing = group === null ? null : standingOf(group);
+      if (standing?.is !== "active" || standing.readsSince === null || message.at < standing.readsSince || isBlocked(channel, message.from)) return;
+      deps.triggers?.entered({ channel, group: group!, standing }, message);
+    });
+  }
+
   /** The bot is in it no more: nothing said there is read any longer. */
   function empty(group: string): void {
+    deps.triggers?.emptied(group);
     const rows = waiting(group);
     if (rows.length) deps.unwanted?.(group, rows.flatMap(({ news, ref }) => (news.is === "message" ? ref : [])));
     forget(rows, () => { db.prepare("DELETE FROM group_reads WHERE conversation = ?").run(group); });
@@ -420,7 +436,8 @@ export function createIntake(deps: IntakeDeps) {
 
   /** Nothing of the message is written before what is kept of it is decided. */
   function receiveInGroup(channel: string, message: Incoming, missed: boolean): void {
-    const joined = message.is === "joined" && message.bot;
+    if (message.is === "joined" && !message.bot) return newcomer(channel, message);
+    const joined = message.is === "joined";
     if (!isWritten(message) && !joined) return;
     const kept = transaction(() => {
       const met = db.prepare("SELECT 1 FROM group_ids WHERE channel = ? AND ref = ?").get(channel, refOf(`conversation/${channel}`, message.conversation.id)) !== undefined;
@@ -441,7 +458,9 @@ export function createIntake(deps: IntakeDeps) {
       if (keep === "nothing") return null;
       // Whoever is blocked may be known by the phone alone, which is not kept.
       const quoted = message.is === "message" ? message.quoted?.from : undefined, hushed = quoted && isBlocked(channel, quoted) ? { ...message, quoted: undefined } : message;
-      return add(id, message, { ...keptOf(hushed, keep), missed, keep }) ? id : null;
+      if (!add(id, message, { ...keptOf(hushed, keep), missed, keep })) return null;
+      if (message.is === "message") deps.triggers?.heard({ channel, group: id, standing }, message);
+      return id;
     });
     if (kept !== null && rounds) wake(kept);
   }
@@ -468,6 +487,13 @@ export function createIntake(deps: IntakeDeps) {
         return add(id, message, { ...message, missed }) ? id : null;
       });
       if (conversation !== null) wake(conversation);
+    },
+
+    /** Whether the group was let in, so that a connection may keep what is written there before it is received. */
+    keeps(channel: string, conversation: string): boolean {
+      const ref = refOf(`conversation/${channel}`, conversation);
+      const id = groupBy(deps.store, channel, ref)?.id ?? db.prepare("SELECT id FROM conversations WHERE channel = ? AND ref = ?").get(channel, ref)?.id;
+      return id !== undefined && standingOf(String(id))?.is === "active";
     },
 
     /** What waited when the server stopped. Call it once the deliveries can be taken. */

@@ -39,6 +39,8 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   // Its own conversations, folders, bots and rooms: what they may see is each route's own filter.
   ...get("chat", "agents", "rooms", "room-targets", "threads", "folders", "session-search", "session-read", "assignment-status", "team-setup-catalog", "team-library"),
   ...post("chat", "threads", "threads/:id/close", "main-thread", "folders", "folders/move"),
+  // The structure, as the person sees it, and their changes to it: who may do each is the operation's own to ask (studio/requests.ts).
+  ...get("chat", "studio"), ...post("chat", "studio"),
   // Work and messages between bots, rooms and people (Q193).
   ...post("chat", "coordinate-bots", "retry-thread", "post-to-thread", "post-to-room", "people/message", "bursts", "agent-links"),
   // The tool asks for publish.create or server.manage itself, by what is asked (host/page-link-tool.ts).
@@ -54,7 +56,7 @@ export const INTERNAL_ROUTES: readonly InternalRoute[] = [
   // The bot's other lines of work: which of them, and what may be done there, is who asks' (work-lines/access.ts).
   ...get("chat", "lines"), ...post("chat", "line-act", "demands"),
   // Apps already connected, and asking a person for one, for a secret or for a sign-in (Q197, Q198).
-  ...post("chat", "connectors/mcp", "connectors/request", "connectors/find", "email/mcp", "data/mcp", "request-credential", "request-sign-in"),
+  ...post("chat", "connectors/mcp", "connectors/request", "connectors/find", "email/mcp", "data/mcp", "connection-requests", "request-credential", "request-sign-in"),
   // The bot's browser runs in the bot box, under the fixed network blocks (Q199).
   ...post("chat", "browser/mcp"),
   // Each step of a saved flow calls its own route with the same bearer, which asks for its own permission (Q200).
@@ -196,6 +198,8 @@ export const ROUTE_USES: Readonly<Record<string, RouteUse>> = {
   "GET lines": tools("lines"),
   "POST line-act": tools("line_act"),
   "POST demands": tools("demands"),
+  "GET studio": tools("studio"),
+  "POST studio": tools("studio"),
   "POST connectors/mcp": { none: "the route reads the bot's apps and its tool selection itself, by service and tool (connector-gate.ts)" },
   "POST connectors/request": ASKS_FOR_APP,
   "POST connectors/find": ASKS_FOR_APP,
@@ -203,6 +207,7 @@ export const ROUTE_USES: Readonly<Record<string, RouteUse>> = {
   "POST data/mcp": { server: "data" },
   "POST browser/mcp": { server: "browser" },
   "POST computer/mcp": { server: "computer" },
+  "POST connection-requests": tools("request_connection"),
   "POST request-credential": tools("request_credential"),
   "POST request-sign-in": tools("request_sign_in"),
   "POST fill-login": tools("fill_login"),

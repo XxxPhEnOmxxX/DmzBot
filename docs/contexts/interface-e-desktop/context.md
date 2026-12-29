@@ -26,6 +26,7 @@ Fica fora: o estado canônico de conversas, threads e turnos ([Servidor e conver
   - O dado vem de `GET /api/studio` ([Servidor e conversas](../servidor-e-conversas/context.md)) e dos sinais ao vivo; a tela não infere o que a leitura não trouxe, e os gestos só oferecem o que `can` permite. A atividade vem de `/api/team-map`, só com o mapa à vista.
   - `activeView: "studio"` é o mapa sem conversa; `"chat"` continua sendo “há conversa na tela”, com o mapa ao lado quando cabem os dois (`StudioShell.tsx`). Abrir um bot abre a conversa principal dele.
   - A câmera vive fora do React (`camera.ts`); entram no DOM só os nós perto da tela, no máximo 200 (`visible.ts`), e as linhas são cortadas na região em volta dela (`curves.ts`).
+  - **Nova pessoa** (2026-12-27-90), no menu da empresa, do setor e de Outras pessoas, convida com setor, papel e canais; o envio é o sim a tudo o que a janela diz.
   - O simples mostra empresa, setores, bots e pessoas; o avançado, também os recursos e as visões Recursos e Ligações. Linha é permissão; só a Atividade desenha o repasse em andamento e na fila.
   - Ficam no navegador só ids abertos, zoom e área, por ambiente e pessoa.
 - **Sidebar:** a coluna de ícones de 56 px (`src/components/studio/StudioRail.tsx`) e a lista de bots e threads, que ela abre ao lado e fica aberta até ser fechada (`src/components/Sidebar.tsx`, `src/lib/sidebar-*`). Abaixo de 768 px não há coluna: a inicial é a lista por equipe, e o mapa fica a um toque.

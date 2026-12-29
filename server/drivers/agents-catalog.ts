@@ -1,5 +1,6 @@
 // The agents tool catalog and which tools a turn sees: definitions only, no environment, no calls.
 import { GROUP_SETUP_TOOL } from "./agents-group-tool.ts";
+import { STUDIO_TOOL } from "./agents-studio-tool.ts";
 import { CREDENTIAL_TARGETS } from "../../shared/credential-request.ts";
 import { EMAIL_CREDENTIAL } from "../../shared/email.ts";
 import { OPTIONS_CARD_LIMITS, WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/options-card.ts";
@@ -14,6 +15,7 @@ import { APP_SETTINGS_TOOL_DEFINITION } from "./agents-app-settings-tool.ts";
 import { THREAD_POST_TOOL_DEFINITION } from "./agents-thread-post-tool.ts";
 import { RENAME_THREAD_TOOL_DEFINITION } from "./agents-thread-title-tool.ts";
 import { CHAT_FOLDERS_TOOL_DEFINITION } from "./agents-chat-folders-tool.ts";
+import { REQUEST_CONNECTION_TOOL_DEFINITION } from "./agents-connection-tool.ts";
 import { SET_MAIN_THREAD_TOOL_DEFINITION } from "./agents-main-thread-tool.ts";
 import { WORKFLOW_TOOL_DEFINITIONS, WORKFLOW_TOOL_NAMES } from "./agents-workflow-tool.ts";
 import { WAIT_TOOL_DEFINITIONS, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts"; import { MESSENGER_TOOL, MESSENGER_TOOL_DEFINITION } from "./agents-messenger-tool.ts"; import { WRITE_FIRST_TOOL, WRITE_FIRST_TOOL_DEFINITION } from "./agents-write-first-tool.ts"; import { IN_MESSENGER_GROUP, MESSENGER_GROUP_TOOL, MESSENGER_GROUP_TOOL_DEFINITION } from "./agents-messenger-group-tool.ts"; import { CHECK_BACK_TOOL_DEFINITIONS, CHECK_BACK_TOOL_NAMES } from "./agents-check-back-tool.ts"; import { EVENT_CHANNEL_TOOL_DEFINITION } from "./agents-event-channel-tool.ts"; import { CHANNEL_EVENT_TOOL, CHANNEL_EVENT_TOOL_DEFINITION } from "./agents-channel-event-tool.ts"; import { DEMANDS_TOOL, DEMANDS_TOOL_DEFINITION } from "./agents-demands-tool.ts"; import { LINES_TOOL_DEFINITIONS, LINES_TOOL_NAMES } from "./agents-lines-tool.ts";
@@ -380,6 +382,7 @@ const TOOL_DEFINITIONS = [
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
   },
   GROUP_SETUP_TOOL,
+  STUDIO_TOOL,
   {
     name: "propose_team_setup",
     description: "Create specialists and change bots' profiles and models as the person asked, all in ONE plan, with exact ids from list_team_setup. One operation per bot, at most 40 (8 new). Models change defaults for new threads; mcpServers sets an existing bot's MCP servers; no other execution permission changes." + APPLIES_AT_ONCE,
@@ -470,6 +473,7 @@ const TOOL_DEFINITIONS = [
       },
     },
   },
+  REQUEST_CONNECTION_TOOL_DEFINITION,
   {
     name: "request_sign_in",
     description:
@@ -946,7 +950,7 @@ function catalogTools(profile: CatalogProfile) {
       .map(([key, value]) => [key, key === "action" && Array.isArray(value.enum) ? { ...value, enum: value.enum.filter((option: string) => option !== TEAM_SKILL_ACTION) } : value]));
     return { ...tool, description: tool.description.replace(TEAM_SKILLS_TARGET, ""), inputSchema: { ...tool.inputSchema, properties } };
   };
-  const roleless = profile.org === true ? RESEARCH_READY_TOOLS : RESEARCH_READY_TOOLS.filter((tool) => tool.name !== GROUP_SETUP_TOOL.name);
+  const roleless = RESEARCH_READY_TOOLS.filter((tool) => (profile.org === true || tool.name !== GROUP_SETUP_TOOL.name) && (profile.studio === true || tool.name !== STUDIO_TOOL.name));
   const ROLE_TOOLS = profile.chief
     ? roleless.map((tool) => (profile.teammateSkills === false ? withoutTeammates(tool) : tool))
     : roleless.filter((tool) => !TEAM_ONLY_TOOL_NAMES.has(tool.name)).map((tool) => {

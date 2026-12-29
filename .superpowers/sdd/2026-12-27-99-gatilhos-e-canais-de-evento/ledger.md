@@ -96,4 +96,25 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - Ruling (P11): `can` do gatilho é `{ change, stop }`: mudar, ligar e assumir pedem administrar o canal e editar o bot; desligar e remover, só administrar o canal.
 - `word` e `newcomer` continuam sem ligar: `expires` responde `false` até o P10.
 - E2e novo: `server/messenger-trigger.e2e.test.ts` (4 casos). Barreiras das leituras: 11 retiradas, 11 pegas.
+
+| P6 | feito para texto e sem ligar o gatilho; a voz espera o P8 da 96 |
+- Espera dos P8 a P11 da 96: é do **código** dela (a exec-84b está no P7), não de resposta do usuário, que aceitou as recomendações em 28/12 (Chefe, 29/12).
+- Ruling (P6): quem dispara é decidido em `server/messengers/trigger-heard.ts`, na transação que guarda a mensagem, dentro de um ponto de retorno: o que falhar ali não perde a mensagem do grupo.
+- Ruling (P6): `firesAt(gatilho, lugar)` substitui `standingOf` na fila: um gatilho ligado noutro grupo não dispara nem roda pelo grupo que parou ou passou a Chamado.
+- P6: 12 proteções retiradas, 11 pegas. A que sobra, `follows` na regra, é redundante: em Acompanha e Atua o grupo tem um bot só, e quando ele não serve o `keepsOf` não guarda nada.
+- P6 sem e2e: `expires` responde `false`, então nenhum servidor liga um gatilho de palavra até o P10 e a U3.
+- P7: feito sem ligar o gatilho. Habilidade `tellsNewcomers` (simulado sim; Telegram, WhatsApp QR e oficial não, até o P12) e item novo na bateria comum.
+- Ruling (P7): quem entra é visto em `intake.newcomer`, que não cria grupo nem guarda nada além do que espera; a mesma pessoa conta uma vez por gatilho e grupo em 24 h.
+- P7: 7 proteções retiradas, 6 pegas. A que sobra (filtro por tipo em `entered`) é redundante: a `firesOn` recusa gatilho de palavra para quem entrou.
 - Ponta n99a vermelha (run 52512054670). Meus: variável sem uso em `studio/channels.test.ts`; três testes de migração fixavam `identity.db` 16; a guarda de `subject-audience.test.ts` não conhecia `messenger-trigger.ts`, que abre conversa de assunto e de nenhuma pessoa, como o canal de evento. Não é meu: `internal-addresses.e2e` acusa "4998" dentro de um horário (`roomFeedSince` 1798544998903), e os outros dois casos caem em cascata.
+- P12: feito. `chat_member` pedido sempre (só chega a administrador) e `new_chat_members` dá uma notícia por pessoa; `tellsNewcomers` só com grupos ligados. Nenhum teste que já existia mudou de expectativa sobre `new_chat_members` (o único usa `{}`); mudaram os de `allowed_updates` e `besides`, agora lista.
+- P12: 6 proteções retiradas; uma sobreviveu (quem estava fora e continua fora), ganhou teste e foi pega.
+- Junção com a 96 P7: a pessoa nova acha o grupo por `groupBy`, porque `moves` só existe com os ganchos completos; o grupo esvaziado solta o que um gatilho ainda segurava dele (`trigger-heard.emptied`).
+- Junção com a `main` 51dec87b93 (98): conflito em `messenger-host.ts`, no teste do prompt e no `whatsapp-qr.ts`; ficam os dois lados. Focados, catracas e preflight depois dela: 2966 verdes.
+- P19: nível **D2** (lista que já existe, com um tipo de item a mais), aprovado pelo Chefe em 29/12, registrado antes do código. P17 e P18 são D3: protótipo e aprovação visual do usuário antes do código; o protótipo ainda não existe.
+- P19, Ruling: os gatilhos vêm de `GET /api/messengers` (o mesmo recorte da tela do canal), sem rota nova. A frase diz palavra e nome de grupo só quando o servidor os manda. Custo se errado: uma leitura a mais por minuto na tela.
+- P19, Ruling: “abrir” seleciona o nó do canal no Studio (`src/lib/studio/asked.ts` + efeito na `StudioPage`, fora dos arquivos disputados com a 87); a ficha do canal mostra a ligação. Custo se errado: a pessoa dá mais um clique até a ligação.
+- P19, Ruling: ligar e desligar passam pela prévia e confirmação do Studio (`turn_trigger`), e “Pausar todas” alcança só quem a pessoa pode desligar. Gatilho não tem “executar agora” nem “editar” nesta tela: nem a operação existe, nem o plano pede.
+- P19, Ruling: falha de leitura dos canais só vira aviso quando o servidor responde com erro (404 é servidor sem canais; sem rede, a página já avisa pelas rotinas).
+
+- P19, achado das capturas (29/12, aprovado pelo Chefe): o painel do gatilho pausado por falta de permissão mostra o motivo, com as frases que as outras automações já usam (não citam grupo nem pessoa). Não repete quando o acompanhamento responde.

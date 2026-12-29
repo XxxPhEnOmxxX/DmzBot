@@ -48,7 +48,7 @@ const AGENTS: Record<string, Rule> = {
     "extract", "check_app_hosting", "lines"),
   // Answering in the conversation, asking the person, organising.
   ...every(null, "attach_file", "show_widget", "show_draft", "show_html", "send_voice_note", "generate_image", "edit_image",
-    "generate_video", "generate_speech", "create_options_card", "request_credential", "request_sign_in", "wait_until", "cancel_wait",
+    "generate_video", "generate_speech", "create_options_card", "request_connection", "request_credential", "request_sign_in", "wait_until", "cancel_wait",
     "check_back", "rename_thread", "set_main_thread", "chat_folders", "close_thread", "mark_notifications_read", "select_computer",
     // A channel has no step that sends anything out: the event only wakes a bot or changes the subject.
     "channel_event"),
@@ -58,7 +58,7 @@ const AGENTS: Record<string, Rule> = {
     "post_to_thread"),
 
   ...every("send-pay", "message_person", "post_to_room", "write_first"),
-  ...every("write", "memory_log", "line_act", "propose_profile", "propose_model", "propose_team_setup", "group_setup", "create_bot", "fill_login", "publish_page"),
+  ...every("write", "memory_log", "line_act", "propose_profile", "propose_model", "propose_team_setup", "group_setup", "studio", "create_bot", "fill_login", "publish_page"),
   // A shell command: the gates treat it as native; listed so it is never free.
   vm_exec: "write",
   ...every("delete", "delete_trigger", "unpublish_page", "propose_bot_deletion", "reset_cloud_computer"),
@@ -142,6 +142,7 @@ function ownClass(rule: Rule, tool: string, args: unknown): Answer {
     const operations = field(args, "operations");
     return Array.isArray(operations) && operations.some((one) => !["get_group_context", "get_group_defaults"].includes(String(field(one, "op")))) ? groupsClass(operations) : null;
   }
+  if (tool === "studio") { const operations = field(args, "operations"); return Array.isArray(operations) && operations.length ? "write" : null; }
   // Asking for a public link is asking to send the page out; the person still confirms the link itself.
   if (tool === "publish_page" && field(args, "visibility") === "public") return "send-pay";
   if (tool === "EMAIL_MOVE_MESSAGES" && field(args, "role") === "trash") return "delete";
