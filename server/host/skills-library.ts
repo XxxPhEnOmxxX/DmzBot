@@ -32,9 +32,13 @@ import {
   updateSharedLearnedSkill,
   type ShareBot,
 } from "../skill-share.ts";
-import { enabledSkillFiles, listSkills, readSkillFile, resolveBotSkills, type SkillListing } from "../skills.ts";
+import { enabledSkillFiles, listSkills, readManifest, readSkillFile, resolveBotSkills, skillTarget, type SkillListing } from "../skills.ts";
+import { workspaceDir } from "../workspace.ts";
 import { type SkillViewContext, type SkillNames } from "../skills-owner-view.ts";
 import { readOwnSkill } from "../own-skill-read.ts";
+import { restoreAsked } from "../skill-curator/archive.ts";
+import { skillInUse } from "../skill-curator/state.ts";
+import { noteLearnedSkillUse } from "../skill-curator/turn-reads.ts";
 import { skillsSystemPrompt } from "../skills-index.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
 import { claudeUserSkillsEnabled, settingsTurnFields } from "../turn-settings.ts";
@@ -169,7 +173,7 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
   const turnSkillFiles = (bot: BotRecord, threadId: string, instance?: TurnInstance): string[] => {
     const assigned = skillsLibraryEnabled(cfg) ? liveAssigned(bot) : undefined;
     const view = { threadId };
-    const names = resolveBotSkills(liveBot(bot), assigned, view).filter((skill) => skill.enabled).map((skill) => skill.name);
+    const names = resolveBotSkills(liveBot(bot), assigned, view).filter(skillInUse).map((skill) => skill.name);
     return [...new Set([...enabledSkillFiles(liveBot(bot), names, assigned, view).values(),
       ...importsFor(bot, conversationSkills(bot, threadId), instance).map((skill) => skill.file),
       ...importsFor(bot, assigned, instance).map((skill) => skill.file)])];
@@ -386,9 +390,9 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
     /** A turn's skills index, or the preview's without a thread: the bot's own and library skills, then the ones from
      * this computer, then the ones the project in `cwd` ships, each with a budget of its own. `opensFiles` false leaves only
      * the first, by name: the others are read by path alone. */
-    skillsIndex(bot: BotRecord, threadId: string | undefined, instance?: TurnInstance, cwd?: string | null, person?: string | null, opensFiles = true): string {
+    skillsIndex(bot: BotRecord, threadId: string | undefined, instance?: TurnInstance, cwd?: string | null, person?: string | null, opensFiles = true, lists = false): string {
       const assigned = threadId === undefined ? (skillsLibraryEnabled(cfg) ? bot.assignedSkills ?? [] : undefined) : conversationSkills(bot, threadId);
-      const own = skillsSystemPrompt(liveBot(bot), assigned, threadId === undefined ? undefined : conversationStartedAt(threadId), { ...(threadId !== undefined ? { threadId } : {}), ...(person !== undefined ? { person } : {}) }, opensFiles);
+      const own = skillsSystemPrompt(liveBot(bot), assigned, threadId === undefined ? undefined : conversationStartedAt(threadId), { ...(threadId !== undefined ? { threadId } : {}), ...(person !== undefined ? { person } : {}) }, opensFiles, lists);
       if (!opensFiles) return own;
       const available = importsFor(bot, assigned, instance);
       const listed = listedImports(bot, available);
@@ -400,8 +404,12 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
     },
 
     /** What skill_read answers for a skill of the bot's in this conversation; null when it has none of that name on. */
-    readOwnSkill: (bot: BotRecord, threadId: string, name: string, file?: string) =>
-      readOwnSkill(liveBot(bot), name, file, skillsLibraryEnabled(cfg) ? liveAssigned(bot) : undefined, { threadId }),
+    readOwnSkill(bot: BotRecord, threadId: string, name: string, file?: string) {
+      restoreAsked(bot.id, [name], { threadId });
+      const answer = readOwnSkill(liveBot(bot), name, file, skillsLibraryEnabled(cfg) ? liveAssigned(bot) : undefined, { threadId });
+      if (answer?.ok) noteLearnedSkillUse(bot.id, [name]);
+      return answer;
+    },
 
     /** The imported skills a turn links into its task folder: the same ones its index lists, so an engine that loads
      * skill folders by itself sees no more than the prompt does. */
@@ -428,7 +436,9 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
       const mentioned = skillCalls(text, typed, ownStart);
       if (!mentioned.length) return text;
       const assigned = skillsLibraryEnabled(cfg) ? liveAssigned(bot) : undefined;
+      restoreAsked(bot.id, mentioned, { threadId });
       const files = enabledSkillFiles(liveBot(bot), mentioned, assigned, { threadId });
+      noteLearnedSkillUse(bot.id, files.keys());
       const add = (skills: readonly ImportedSkillView[]) => {
         for (const skill of skills) if (mentioned.includes(skill.name) && !files.has(skill.name)) files.set(skill.name, skill.file);
       };
@@ -509,7 +519,10 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
       return [201, { state: "applied", name: renamed.name, action: "rename", summary: renamed.summary }];
     },
 
-    harnessListing(botId: string, skills: SkillListing[]): Array<SkillListing & { revision?: string }> {
+    /** `opensFiles`: an archived skill says where its file is. The others in use are in the prompt's index with theirs. */
+    harnessListing(botId: string, listed: SkillListing[], opensFiles = false): Array<SkillListing & { revision?: string; file?: string }> {
+      const links: ReturnType<typeof readManifest> = opensFiles && listed.some((skill) => skill.archived) ? readManifest(botId) : {};
+      const skills = listed.map((skill) => skill.archived && skill.enabled && links[skill.name] ? { ...skill, file: join(skillTarget(workspaceDir(botId), skill.name, links[skill.name]!), "SKILL.md") } : skill);
       if (mode() === "off") return skills;
       return skills.map((skill) => !skill.editable && editable(botId, skill.name)
         ? { ...skill, editable: true, revision: skill.sha256.slice(0, SHARED_REVISION_CHARS) }
