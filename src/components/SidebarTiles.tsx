@@ -22,12 +22,14 @@ import { openBotContextMenu, useVisibleMessages, type BotRowProps } from "./Side
 import { sidebarBotStatus } from "./SidebarBotActivity";
 import { SIMPLE_ROW_FOCUS } from "./SidebarSimpleTop";
 import { useBotUnread } from "./unread-notice";
+import { useActiveLocale } from "@/lib/use-active-locale";
 
 const RING = "ring-2 ring-[var(--tile)]";
 
 type TileProps = BotRowProps & PinnedCircleDragProps & { primary?: boolean };
 
 export const SidebarBotTile = memo(function SidebarBotTile({ primary = false, drag, dragging, drop, prevId, nextId, ...row }: TileProps) {
+  useActiveLocale();
   const { bot, selected, deleting, pendingQueued, instances, liveCall, dispatch, onMenu, renameRequest } = row;
   const showThreads = useShowThreads();
   const liveMedia = useLiveMedia();
