@@ -105,6 +105,14 @@ export function createTriggerEvents({ store, ruleOf, now = Date.now }: TriggerEv
       return times.length ? Math.min(...times) : null;
     },
 
+    /** Until its work ends; null for any other. */
+    batch(id: string): TriggerBatch | null {
+      const row = db.prepare("SELECT trigger, place FROM trigger_events WHERE batch = ? LIMIT 1").get(id);
+      return row ? { id, trigger: String(row.trigger), place: String(row.place) } : null;
+    },
+    /** The runs whose end is waited for. */
+    running: (): string[] => db.prepare("SELECT DISTINCT run FROM trigger_events WHERE run IS NOT NULL ORDER BY number").all().map(({ run }) => String(run)),
+
     queued(batch: string, run: string): void { db.prepare("UPDATE trigger_events SET run = ? WHERE batch = ?").run(run, batch); },
 
     /** What its work is about, read once: from here on only the marks are left. Null when it was read or let go. */

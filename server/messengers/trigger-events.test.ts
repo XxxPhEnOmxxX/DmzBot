@@ -213,6 +213,17 @@ describe("the server stopping", () => {
   });
 });
 
+it("says where a batch is of, and which runs it still waits for", () => {
+  const at = fixture();
+  at.add(); at.add({ place: "other" }); at.pass(MINUTE);
+  const [one] = at.events.due(), id = at.run("r1");
+  expect([at.events.batch(id), at.events.batch("mt_none"), at.events.running()]).toEqual([one, null, ["r1"]]);
+  at.events.begin(id);
+  expect([at.events.batch(id), at.events.running()]).toEqual([one, ["r1"]]);
+  at.events.ended("r1");
+  expect([at.events.batch(id), at.events.running()]).toEqual([null, []]);
+});
+
 it("the clock set back does not put what comes into a work that began", () => {
   const at = fixture();
   at.add(); at.pass(MINUTE);

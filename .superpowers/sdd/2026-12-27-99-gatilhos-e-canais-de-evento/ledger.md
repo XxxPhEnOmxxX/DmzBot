@@ -21,7 +21,8 @@ Próxima ação: P5, no que não depende do P3; o P3, com a versão 10 do messen
 | P2 | feito: testes vermelhos antes; `identity.db` 17; 19 proteções retiradas uma a uma, todas pegas (duas só depois de completar o teste) |
 | P4 | feito: testes vermelhos antes; 12 proteções retiradas uma a uma, todas pegas (três só depois de completar o teste) |
 | P3 | feito: testes vermelhos antes; 22 proteções retiradas uma a uma, todas pegas |
-| P5 em diante | a fazer |
+| P5 | em curso: peças novas prontas e provadas com fila e conversas simuladas (25 proteções retiradas, todas pegas); falta ligar em `messenger-host.ts` e `index.ts`, e a prova com o servidor inteiro |
+| P6 em diante | a fazer |
 
 Versões de banco dadas pelo Chefe em 2026-12-29: `identity.db` 17 (P2) e `messengers.db` 10 (P3), que só entra depois da 9, da 96.
 
@@ -62,3 +63,9 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - Ruling (P3): `drop` virou dois: `cancel` solta o que não começou e guarda a marca, para a repetição não disparar de novo; `forget` apaga tudo do gatilho ou do lugar, marcas também (P10).
 - Ruling (P3): `toTell` dá os gatilhos cujo responsável deve saber do excesso, no máximo uma vez por dia. O plano tinha a coluna e nenhuma função. Quem manda o aviso é o P5.
 - Conhecido (P3): repetição de um acontecimento já descartado pelo freio conta de novo, porque dele nada se guarda.
+- Decisão do Chefe (29/12): a ligação do P5 em `messenger-host.ts` e `index.ts` espera a 96 e o P6 da 97 na `main`, e só se faz depois de juntá-la aqui.
+- Ruling (P5): a execução não leva `subjectRef`. A ordem por gatilho e lugar já é garantida por `trigger-events.ts`, que só entrega um lote por vez; com ele, a execução passaria por turno de canal de evento (`channelRunOf`) sem ser.
+- Ruling (P5): o conteúdo some no primeiro começo. Se a execução recomeça, o texto é relido da própria conversa.
+- Ruling (P5): trabalho que deixou de valer não abre conversa nem conta como falha ao responsável.
+- Ruling (P5): o aviso de falha sai no máximo uma vez por dia por gatilho, com a conta; o de excesso também, e essa marca fica no banco.
+- Falta ao ligar o P5 em `index.ts`: `joinConversation`, `batchPrompt`, `onRunChanged` e `lineHeld` perguntam primeiro aos gatilhos; `channelAuthor` também; o fornecedor existe antes de `messengerHost`, então vai por variável preenchida depois; e a prova de ponta a ponta com motor falso (404 a quem só conversa, memória do dono, texto recebido).

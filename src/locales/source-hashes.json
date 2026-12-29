@@ -9443,7 +9443,6 @@
       "server.studio.refused.confirm": "a7bf1cc90ab05295cb99c1a4d47bcdbf262f28b66048682736307e232b9327e4",
       "server.studio.refused.changed": "fdae642a4f3aa7176fcc92de368d5d1b8717013d847d5e68c91c2b90f65b501c",
       "server.studio.refused.undone": "f08528d8f81e3cfbab47556051b41f982d045b9367e2dd3f364a2bcafb0d0b7a",
-      "server.studio.refused.stale": "7c76faaef58475ad6ac30b69cf9234ca705cde1e5d246dee5409915e60f486e5",
       "server.studio.refused.since": "f11f937c32744551af1f1ffcb607a042d92b84cf38ba2c9a3618db8bea3857eb",
       "server.studio.refused.unreachable": "847a230873c77db14f49d519f37e3c034da55a0670d2172c092709b0d88f99ff",
       "server.studio.refused.appsOff": "b2d0793922799593e9258d41edd3e6342f2080d2c7c184d90092e2c88ff060a5",
@@ -12155,7 +12154,10 @@
       "canvasComputers.whoUses": "8c4bfe0e4301fd1c2756c75d67d54f33abdd408841f289786894bc4ecb0f7dd8",
       "server.demands.noted": "b87e0d235256b627fd8cea29ff62f7d243e507f404bb1be28f15a31316d9dc71",
       "approval.applied.commitment": "2fbfb18d2b5920aca0399c6c0b3b97e99338134a0217e2758a79f8df201539a2",
-      "approval.applied.commitmentBy": "db85f16b931128fa873ac7a94923b1860a1479c7b92234d8d36cea30cf4bc2fe"
+      "approval.applied.commitmentBy": "db85f16b931128fa873ac7a94923b1860a1479c7b92234d8d36cea30cf4bc2fe",
+      "server.messengerTriggers.title": "03f40e803c07116f5c2707ac0e572cdd739f5f25ff37615b93ada275095f303f",
+      "server.messengerTriggers.failed": "384a6be3fb234a5229c700b875870a523ac6a7a04258efff2246b0d816524d08",
+      "server.messengerTriggers.dropped": "f3d508eae50cafe95bf6109a1d7e1719a41f9c2c42a660a3d0aa69b21b4dfc22"
     }
   }
 }
