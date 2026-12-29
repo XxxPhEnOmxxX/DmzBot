@@ -17,6 +17,7 @@ import type { RequestAuth } from "../request-auth.ts";
 import { applyPause, type BotHoldRouteDeps } from "../routes/bot-holds.ts";
 import { refusedSkills, shownSkills, type BotSkillsRouteDeps } from "../routes/bot-skills.ts";
 import { createStudioRoutes } from "../routes/studio.ts";
+import { createLinkTargets } from "../studio/link-targets.ts";
 import type { Store } from "../store.ts";
 import { createStudioOperations, StudioRefusal } from "../studio/apply.ts";
 import { createStudioMarks, markingApply } from "../studio/marks.ts";
@@ -229,7 +230,7 @@ export function createStudioHost({ store, identity, visible, resources, computer
   });
   const marks = createStudioMarks({ tell: marked });
   return {
-    routes: createStudioRoutes({ studio, operations, marks, language, viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) }),
+    routes: createStudioRoutes({ studio, operations, marks, language, linkTargets: createLinkTargets({ nodes: async (viewer) => (await studioView(viewer, studio, new Set())).nodes, personalOwner: links.personalOwner, personId, preview: operations.preview, language }), viewer: (auth) => ({ person: personKey(auth.session), auth, visible: visible(auth) }) }),
     /** What the tool of a bot's turn takes (studio-tool-host.ts). */
     tool: { operations: markingApply(operations, identity.studio.changes, marks), viewer: viewerOf, read: (viewer: StudioViewer) => studioView(viewer, studio) },
     /** What a message's selection is read by (studio-focus-host.ts). */

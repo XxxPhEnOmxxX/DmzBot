@@ -6,6 +6,7 @@ import { parseNodeId, STUDIO_ROOT, type StudioApplied, type StudioItem, type Stu
 import { t } from "@/lib/i18n";
 import { api, ApiError } from "@/state/api";
 import type { Drop } from "./drag";
+import type { LinkOperation } from "./link-drag";
 
 const GIVE_UP_MS = 30_000;
 
@@ -15,6 +16,7 @@ export type StudioOperation =
   | { op: "change_group"; group: string; parent: string }
   | { op: "release_resource"; family: "mcp" | "app"; name: string; node: string }
   | { op: "activate_unit"; group: string }
+  | LinkOperation
   | ChannelOperation
   | TriggerOperation
   | ItemOperation;

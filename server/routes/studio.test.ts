@@ -26,7 +26,7 @@ function setup(over: Partial<StudioDeps> = {}, operations: Partial<StudioOperati
     ...over,
   };
   const routes = createStudioRoutes({
-    studio: deps, operations: operations as StudioOperations, marks: marks as StudioMarks, language: () => "pt-BR",
+    studio: deps, operations: operations as StudioOperations, marks: marks as StudioMarks, linkTargets: async () => null, language: () => "pt-BR",
     viewer: (auth) => ({ person: "p_lia", auth, visible: new VisibleSet(bots, [], { kind: "member", person: "p_lia", org: true }, undefined, { of: () => undefined, person: "p_lia", ownerActive: () => true }) }),
   });
   const get = async (auth: RequestAuth = session(), headers: Record<string, string> = {}, path = "/api/studio", method = "GET", sentBody: unknown = {}) => {

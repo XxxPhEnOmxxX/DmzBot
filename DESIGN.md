@@ -620,6 +620,10 @@ The organisation as a tree on a canvas, and the app's first page (change 2026-12
 - **The middle goes in, the edge puts in order.** A group let go on the middle half of another's card goes inside it; near
   the edge it takes its place between the two. A tool goes to a group or to the whole company. What cannot take it fades,
   and the pointer says why. The menu has the same destinations, for the keyboard and for touch.
+- **A link is pulled from the node in focus,** by the point at its corner. Where it may land stays lit, the rest fades,
+  and the pointer says why over it; the line is dashed until the yes. "Link to…", in the node's menu and on the row of
+  the list, asks the same without dragging, each destination with why not under it. The question carries the terms, and
+  a change of them asks again.
 - **What changes hands is told by how it arrives:** given by the group, brought by the work, or the bot's alone, each
   under its own heading in the question. When something changes meanwhile, the question is asked again and says so.
 - **A group being put together says so in words,** on the map, in the list and on its page, only to who manages it. Its

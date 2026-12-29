@@ -1,6 +1,7 @@
 // The structure of the organisation, whole, as one person may see it, and its operations (2026-12-27-85):
 //   GET  /api/studio?open=<id>,<id>    → StudioView; its `version` is the ETag, and If-None-Match with it answers 304.
 //                                      The items of a bot not in `open` come as names; without `open`, all come whole
+//   GET  /api/studio/link-targets?from=<node> → { targets: StudioLinkTarget[] }: where a line pulled from it may land
 //   POST /api/studio/preview           { operations } → StudioPreview; writes nothing
 //   POST /api/studio/apply             { operations, mark? } → StudioApplied; 409 with the preview when a yes is missing
 //                                      or what it was given to changed
@@ -16,6 +17,7 @@ import type { StudioMarks } from "../studio/marks.ts";
 import { studioView, studioViewNow, type StudioDeps } from "../studio/view.ts";
 import { StudioRefusal, type StudioOperations } from "../studio/apply.ts";
 import type { StudioViewer } from "../studio/structure.ts";
+import type { createLinkTargets } from "../studio/link-targets.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { serverLine } from "../server-lines.ts";
 import { userError } from "../user-errors.ts";
@@ -25,6 +27,7 @@ export interface StudioRouteDeps {
   studio: StudioDeps;
   operations: StudioOperations;
   marks: Pick<StudioMarks, "get">;
+  linkTargets: ReturnType<typeof createLinkTargets>;
   viewer(auth: Extract<RequestAuth, { kind: "session" }>): StudioViewer;
   language?(person: string): string | undefined;
 }
@@ -35,7 +38,7 @@ const undoBody = z.object({ mark: z.string().max(128).optional() }).strict();
 // The operations are read by their families (server/studio/apply.ts).
 const applyBody = z.object({ operations: z.unknown(), mark: z.string().max(128).optional() }).strict();
 
-export function createStudioRoutes({ studio, operations, marks, viewer, language }: StudioRouteDeps): RouteHandler {
+export function createStudioRoutes({ studio, operations, marks, linkTargets, viewer, language }: StudioRouteDeps): RouteHandler {
   const read = async ({ req, res, url, json }: RouteContext, who: StudioViewer) => {
     const open = url.searchParams.get("open");
     const view = await studioView(who, studio, open === null ? undefined : new Set(open.split(",")));
@@ -50,11 +53,11 @@ export function createStudioRoutes({ studio, operations, marks, viewer, language
 
   return async (ctx) => {
     const { req, res, path, method, auth, json, readBody } = ctx;
-    const reads = method === "GET" && path === "/api/studio";
+    const reads = method === "GET" && path === "/api/studio", pulls = method === "GET" && path === "/api/studio/link-targets";
     const asks = method === "POST" && (path === "/api/studio/preview" || path === "/api/studio/apply");
     const [, change, doing] = (method === "POST" && CHANGE.exec(path)) || [];
     const marked = method === "GET" ? MARK.exec(path)?.[1] : undefined;
-    if (!reads && !asks && !change && !marked) return PASS;
+    if (!reads && !pulls && !asks && !change && !marked) return PASS;
     if (auth.kind !== "session" || auth.session.token || !auth.session.userId) return json(res, 403, userError("serverError.identity.forbidden"));
     const who = viewer(auth);
     if (reads) return read(ctx, who);
@@ -63,6 +66,10 @@ export function createStudioRoutes({ studio, operations, marks, viewer, language
       if (!found) return json(res, 404, { error: serverLine(language?.(who.person), "server.studio.refused.missing"), code: "missing" });
       const view = studioViewNow(who, studio), seen = new Set([view.root, ...view.nodes.map(({ id }) => id)]);
       return json(res, 200, { ...found, nodes: found.nodes.filter((id) => seen.has(id)) });
+    }
+    if (pulls) {
+      const targets = await linkTargets(who, ctx.url.searchParams.get("from") ?? "");
+      return targets ? json(res, 200, { targets }) : json(res, 404, { error: serverLine(language?.(who.person), "server.studio.refused.missing"), code: "missing" });
     }
     try {
       if (change && doing === "preview") return json(res, 200, await operations.previewUndo(who, change));
