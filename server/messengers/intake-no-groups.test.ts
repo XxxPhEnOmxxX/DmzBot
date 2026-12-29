@@ -5,10 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
-import type { Capabilities } from "./abilities.ts";
 import { createBlocks } from "./blocks.ts";
 import { openMessengers, type MessengerDb } from "./db.ts";
-import type { Incoming } from "./driver.ts";
+import type { Incoming, MessengerAbilities } from "./driver.ts";
 import type { Standing } from "./group-intake.ts";
 import { createIntake } from "./intake.ts";
 
@@ -16,17 +15,17 @@ const GROUP = { id: "g", kind: "group" as const, name: "Site" }, ANA = { id: "an
 const SAID: Incoming = { is: "message", id: "m1", at: 1_000, conversation: GROUP, from: ANA, text: "@bot hi", forwarded: false, mentioned: true, ownNumber: false };
 const ALL: Incoming[] = [
   SAID,
-  { is: "joined", conversation: GROUP, at: 1_001, bot: true } as Incoming,
-  { is: "joined", conversation: GROUP, at: 1_002, from: ANA } as Incoming,
-  { is: "group", conversation: GROUP, name: "Site two" } as Incoming,
-  { is: "moved", conversation: GROUP, to: "g2" } as Incoming,
-  { is: "left", conversation: GROUP } as Incoming,
+  { is: "joined", conversation: GROUP, at: 1_001, bot: true } as unknown as Incoming,
+  { is: "joined", conversation: GROUP, at: 1_002, from: ANA } as unknown as Incoming,
+  { is: "group", conversation: GROUP, name: "Site two" } as unknown as Incoming,
+  { is: "moved", conversation: GROUP, to: "g2" } as unknown as Incoming,
+  { is: "left", conversation: GROUP } as unknown as Incoming,
 ];
 let dir: string, store: MessengerDb, standing: Standing, asked: string[], logged: string[];
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "dmz-nogroups-")); store = openMessengers(dir); asked = []; logged = []; });
 afterEach(() => { store.close(); rmSync(dir, { recursive: true, force: true }); });
 
-const open = (groups: Capabilities["groups"]) => createIntake({
+const open = (groups: MessengerAbilities["groups"]) => createIntake({
   store, blocks: createBlocks(store, () => "org/one"), service: () => ({ space: "one", can: { groups } }), personOf: () => null,
   attends: () => ({ refuse: "no-bot" }), brought: () => null, waitsForYes: () => false, askAgain: () => null, ended: async () => {}, deliver: async () => {}, notice: () => {},
   log: (line) => { logged.push(line); },

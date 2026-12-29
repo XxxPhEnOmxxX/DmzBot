@@ -3,11 +3,10 @@
 // Security invariants: who writes and who answers are asked again at each delivery; a code or an invitation never
 // reaches a bot; the log never has content, an id or a name.
 import type { OutsideSource } from "../turn-taint.ts";
-import type { Capabilities } from "./abilities.ts";
 import type { Attend } from "./attend.ts";
 import { type Blocks, wishOf } from "./blocks.ts";
 import type { MessengerDb } from "./db.ts";
-import type { Incoming, IncomingMedia, Sender } from "./driver.ts";
+import type { Incoming, IncomingMedia, MessengerAbilities, Sender } from "./driver.ts";
 import { isWritten, keepsOf, keptOf, type Keep, type Standing, type Written } from "./group-intake.ts";
 import { createGroupMoves, groupBy, numberingOf } from "./group-moves.ts";
 import { createGroupRounds, type GroupHooks } from "./group-rounds.ts";
@@ -63,7 +62,7 @@ export type IntakeNotice = "stopped" | "returned" | "chosen" | "offered" | "invi
 export interface IntakeDeps {
   store: Pick<MessengerDb, "db" | "transaction" | "seal" | "open" | "refOf">;
   blocks: Pick<Blocks, "standing" | "about" | "block" | "unblock" | "seen">;
-  service(channel: string): { space: string; can?: Pick<Capabilities, "groups"> };
+  service(channel: string): { space: string; can?: Pick<MessengerAbilities, "groups"> };
   personOf(channel: string, space: string, ref: string): string | null;
   attends(conversation: { channel: string; owner: string | null; id?: string }, person: string | null, text: string): Attend;
   /** An invitation or a code in the message (invites.ts). */
