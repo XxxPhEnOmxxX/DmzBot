@@ -121,6 +121,14 @@ Próxima ação: P9, na parte que só depende do contrato do P1; P2 quando as du
 - Ruling: “voltar” dito num modo libera ali e pelo telefone, mas não a marca feita no outro modo pelo identificador de lá. O plano dizia “voltar também”; a regra de segurança da 97 não deixa o telefone, que pode ser hoje de outra pessoa, desfazer o pedido de quem parou. **Custo se errado:** a pessoa precisa dizer “voltar” também onde parou.
 - Marcas de “parar” já gravadas sob o tipo `whatsapp-qr` deixam de valer. Aceito porque essa conexão ainda não é oferecida e não há instalação em produção.
 
+## P5 e P6 — as regras sem banco (adiantadas, decisão do Chefe em 2026-12-29)
+
+- Feito: até quando se responde em texto livre (`reply-window.ts`), e, dos modelos, o texto com os campos, o que pode ser ligado e se o próprio texto diz como parar (`templates.ts`). Ninguém chama ainda. Falta o que depende das versões 18 e 11 dos bancos: o que se liga por canal, a fila retida e a pendência.
+- Vermelho lido antes do código. Quatorze trechos retirados; dois só foram pegos depois de um caso a mais.
+- Ruling: “diz como parar” pede o verbo (responda, envie, digite, escreva, reply, send, text, type) seguido da palavra que o servidor aceita como “parar”. Só ter a palavra no texto não conta. **Custo se errado:** um modelo com outra redação não serve ao primeiro contato; a tela mostra o texto pronto para copiar.
+- Ruling: quem nunca escreveu tem a janela fechada.
+- Ruling: valor de campo sem tabulação nem quebra de linha, e nenhum valor além dos campos do modelo. Os 200 caracteres contam como se leem.
+
 ## P7 — falha depois do aceite
 
 - A mensagem que o serviço aceitou e depois não entregou passa de enviada para falha, com o motivo, uma vez, e não é enviada de novo. Quem ouve o resultado é avisado. Conta com problema de pagamento gera um aviso próprio a quem administra o canal.
