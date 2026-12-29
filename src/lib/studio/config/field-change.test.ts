@@ -72,6 +72,22 @@ it("undoes only the last of two changes, even when the second starts before the 
   expect(title.now()).toBe("dois");
 });
 
+it("works a change out from what is there now, and writes nothing when that cannot be read", async () => {
+  const people = server(["ana", "bia"]);
+  const without = (name: string) => (now: string[]) => now.filter((one) => one !== name);
+  await Promise.all(["ana", "bia"].map((name) => changeField({ field: "k:people", ...people, to: without(name) })));
+  expect(people.now()).toEqual([]);
+  people.read.mockRejectedValueOnce(new Error("no answer"));
+  expect(await changeField({ field: "k:people", ...people, to: without("ana") })).toEqual({ refused: "no answer" });
+  expect(people.write).toHaveBeenCalledTimes(2);
+});
+
+it("tells the write what it goes over, in the change and in its undo", async () => {
+  const title = server("um");
+  await done(await changeField({ field: "l:title", ...title, to: "dois" })).undo();
+  expect(title.write.mock.calls).toEqual([["dois", "um"], ["um", "dois"]]);
+});
+
 it("undoes once, however many times it is asked", async () => {
   const title = server("um");
   const { undo } = done(await changeField({ field: "i:title", ...title, to: "dois" }));
