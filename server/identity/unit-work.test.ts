@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { OrgOperation } from "../../shared/org.ts";
 import { createAutomationLog } from "../host/automation-log.ts";
 import { createOrgHost } from "../host/org-host.ts";
+import { orgCatalog } from "../routes/internal-org.ts";
 import "../server-line-packs.ts";
 import { personKeyOf } from "../person-key.ts";
 import { createOperations } from "../studio/operations.ts";
@@ -31,8 +32,8 @@ const staged = new Map<string, string | null>();
 const person = (email: string, profile = "member") => { const { id } = activePerson(identity.db, email, profile); return { id, key: personKeyOf(id) }; };
 const disable = (id: string) => identity.db.prepare("UPDATE people SET state = 'disabled' WHERE id = ?").run(id);
 const placed = (id: string) => { const bot = bots.find((one) => one.id === id); return bot && (staged.has(id) ? { ...bot, unitId: staged.get(id) ?? undefined } : bot); };
-const hosted = (on = true) => createOrgHost({
-  org: structure, manages: createManages(identity.db, structure.read), people: createPeopleDirectory(identity.db), ...(on ? { work } : {}),
+const hosted = (on = true, manages = createManages(identity.db, structure.read)) => createOrgHost({
+  org: structure, manages, people: createPeopleDirectory(identity.db), ...(on ? { work } : {}),
   contexts: createUnitContexts(join(dir, "contexts.json"), join(dir, "history.jsonl")), defaults: createUnitDefaults(join(dir, "defaults.json")), reach: createUnitReach(join(dir, "reach.json")),
   botUnit: (id) => placed(id)?.unitId, botsIn: (unit) => bots.filter((bot) => placed(bot.id)!.unitId === unit).length,
   log: createAutomationLog({ file: join(dir, "log.json") }), tell: () => {},
@@ -117,6 +118,27 @@ describe("the resource bot of a group", () => {
     expect(work.resourceOf(south), "a bot that reaches nobody is no way to a person").toBeNull();
   });
 
+  it("tells who manages the group whom its bot turns to, and nobody of a group above that they do not manage", () => {
+    const told = (who: { key: string }, group: string, on = true) => hosted(on).view(who.key).units.find((unit) => unit.id === group)!.work?.turnsTo;
+    set(gina, { bot: "ada", person: rui.id });
+    const chosen = { id: rui.id, name: expect.any(String) };
+    expect([told(gina, south), told(boss, south), told(rui, south), told(gina, desk)]).toEqual([chosen, chosen, undefined, undefined]);
+    disable(rui.id);
+    expect(told(gina, south)).toMatchObject({ id: gina.id });
+    expect(told(gina, south, false)).toBeUndefined();
+
+    // The group below has a bot of its own and nobody named: who answers is the one above.
+    const ana = person("ana@x.test", "admin");
+    set(gina, { bot: "bo" }, desk);
+    expect(told(gina, desk)).toMatchObject({ id: gina.id });
+    const manages = createManages(identity.db, structure.read), below = { ...manages, managesUnit: (key: string, id: string) => (key === ana.key ? id === desk : manages.managesUnit(key, id)) };
+    const seen = hosted(true, below).view(ana.key);
+    expect(seen.units.find((unit) => unit.id === desk)!.work).toMatchObject({ bot: "bo", resource: true });
+    expect(JSON.stringify(seen.units)).not.toContain(gina.id);
+    disable(gina.id);
+    expect(told(boss, desk)).toBeUndefined();
+  });
+
   it("lets an account that is deleted go, back to who answers for the group", () => {
     set(gina, { bot: "ada", person: rui.id });
     for (const [table, key] of [["passwords", "person_id"], ["people", "id"]]) identity.db.prepare(`DELETE FROM ${table} WHERE ${key} = ?`).run(rui.id);
@@ -184,8 +206,11 @@ describe("the operation", () => {
   it("is read by who manages the group, and by nobody else", () => {
     set(gina, { bot: "ada" });
     const seen = (who: { key: string }) => hosted().view(who.key).units.find((unit) => unit.id === south)?.work;
-    expect(seen(gina)).toEqual({ bot: "ada", person: null, pick: "load", types: [], resource: true });
+    const written = { bot: "ada", person: null, pick: "load", types: [], resource: true };
+    expect(seen(gina)).toEqual({ ...written, turnsTo: { id: gina.id, name: expect.any(String) } });
     expect(seen(rui)).toBeUndefined();
+    // What a bot reads of it names nobody.
+    expect(orgCatalog(hosted(), gina.key).find((unit) => unit.id === south)!.work).toEqual(written);
   });
 });
 

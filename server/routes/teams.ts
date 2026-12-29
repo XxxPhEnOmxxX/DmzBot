@@ -186,7 +186,6 @@ export function createTeamRoutes(deps: TeamRouteDeps): RouteHandler {
         if (made) intoGroup(made, imported.bots, confirmed);
         group = made?.name;
       } catch (error) {
-        made!.drop();
         console.error(`[org-library] the group for ${imported.name} could not be made: ${error instanceof Error ? error.message : String(error)}`);
       }
       return json(res, 201, {

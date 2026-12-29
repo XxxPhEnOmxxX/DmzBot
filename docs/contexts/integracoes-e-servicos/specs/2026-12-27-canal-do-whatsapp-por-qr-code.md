@@ -341,6 +341,8 @@ Isso é conversa em repouso, com estas regras:
 
 **Resposta** (I1). Sai sem fila. Marca como lida, mostra “digitando” por 1 segundo a cada 25 caracteres, no mínimo 1 e no máximo 12, e desconta o tempo em que o sinal já apareceu enquanto o bot pensava. Os números são escolha nossa.
 
+**Enquanto o bot pensa.** O núcleo mostra a mensagem como lida e “digitando” desde o começo do turno, e renova o sinal a cada 4 segundos (`server/messengers/typing.ts`, entregue entre o P6 e o P7, por decisão do Chefe em 2026-12-29). O sinal é só cortesia: se falhar, o turno segue. A cada renovação ele passa pela mesma conferência de uma resposta que sai, então não aparece para bloqueado, para quem pediu “pare” nem em turno que ninguém dali começou. Para enquanto o bot espera a pessoa responder a uma pergunta. Em grupo fica calado até a 2026-12-27-96, que o liga só para quem chamou o bot.
+
 ### 9. Proteção do número
 
 Vale só para o que o bot inicia. Os contadores ficam no caderno da conta (A6): reiniciar ou parear de novo não zera o ritmo.

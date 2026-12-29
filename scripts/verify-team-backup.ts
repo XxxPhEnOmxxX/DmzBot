@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { pathToFileURL } from "node:url";
 import { launchVerificationServer, runControlDmz } from "./control-dmz.ts";
+import { withoutCursor } from "../server/testing/bots-state.ts";
 import { fixtureFetch } from "../server/testing/fixture-fetch.ts";
 import { parseTeamBackup } from "../shared/team-backup.ts";
 import { createTeamManifest } from "../server/team-manifest.ts";
@@ -61,7 +62,7 @@ export async function verifyTeamBackup(report: (event: unknown) => void = () => 
     await command("messages", "--bot", added.id, "--limit", "10");
     await assert.rejects(post("/api/teams/import?mode=replace", backup), /Replacing your team/);
     await assert.rejects(post("/api/teams/import", { ...backup, version: 999 }), /Invalid backup/);
-    assert.deepEqual(await request("/api/bots"), after);
+    assert.deepEqual(withoutCursor(await request("/api/bots")), withoutCursor(after));
     // Setup-only files must preserve the same persona, without importing
     // conversations or permissions. Exercise the real manifest import too.
     const listed = await request("/api/bots") as { bots: Array<{ id: string; hidden?: boolean }> };

@@ -26,11 +26,13 @@ async function put(auth: RequestAuth, botId: string, body: unknown) {
   let answer: { status: number; body: Record<string, unknown> } | undefined;
   const route = createBotUnitRoutes({
     bot: (id) => bots[id],
-    patch: (id, patch) => Object.assign(bots[id]!, patch),
+    move: (_who, { id }, { unitId, subgroups }) => {
+      if ((bots[id]!.unitId ?? null) !== unitId) released.push(id);
+      Object.assign(bots[id]!, { unitId: unitId ?? undefined, unitSubgroups: subgroups || undefined });
+    },
     living: (id) => ["south", "south-desk", "north", "empty"].includes(id),
     answered: (id) => id !== "empty",
     managesUnit: (who, unit) => who === key("gina") && hers(unit),
-    moved: (_who, bot) => released.push(bot.id),
     record: (_auth, row) => rows.push(row),
     changed: () => changes++,
     gains: () => [],
@@ -43,8 +45,8 @@ async function put(auth: RequestAuth, botId: string, body: unknown) {
 async function preview(auth: RequestAuth, unit: string, bot?: string) {
   let answer: { status: number; body: Record<string, unknown> } | undefined;
   const route = createBotUnitRoutes({
-    bot: (id) => bots[id], patch: () => {}, living: (id) => ["south", "north"].includes(id), answered: () => true,
-    managesUnit: (who, id) => who === key("gina") && hers(id), moved: () => {}, record: () => {}, changed: () => {},
+    bot: (id) => bots[id], living: (id) => ["south", "north"].includes(id), answered: () => true,
+    managesUnit: (who, id) => who === key("gina") && hers(id), move: () => {}, record: () => {}, changed: () => {},
     gains: (botId, from, to) => [`${botId}:${from}>${to}`], gainsUnder: (who, moved, parent) => ({ gains: [`${moved} under ${parent}`], hidden: who !== auth }),
   });
   const url = new URL(`http://x/api/org/units/${unit}/gains${bot?.startsWith("?") ? bot : bot ? `?bot=${bot}` : ""}`);
