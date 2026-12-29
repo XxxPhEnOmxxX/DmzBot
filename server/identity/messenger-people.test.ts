@@ -17,7 +17,7 @@ import { createOrg } from "./org.ts";
 import { changePerson } from "./people.ts";
 import { createSignIn } from "./sign-in.ts";
 import { hashPassword } from "./password.ts";
-import { activePerson, identityContext, mailedToken, manualClock, recordingMail, temporaryIdentity } from "./test-fixtures.ts";
+import { activePerson, arrivalsOf, identityContext, mailedToken, manualClock, recordingMail, temporaryIdentity } from "./test-fixtures.ts";
 
 const ends: (() => void)[] = [];
 afterEach(() => { for (const end of ends.splice(0)) end(); });
@@ -250,7 +250,7 @@ describe("a proven e-mail", () => {
   });
 
   it("does not come with an account's invitation that the administrator had to hand over", async () => {
-    const { db, mail, clock, admin } = fixture({ proven: false }), onboarding = createOnboarding(identityContext(db, mail, clock.now), {});
+    const { db, mail, clock, admin } = fixture({ proven: false }), onboarding = createOnboarding(identityContext(db, mail, clock.now), {}, arrivalsOf(db));
     const accept = async (token: string) => {
       const entered = await onboarding.acceptInvite({ token, name: "New", password: "a long enough passphrase 1" }, CLIENT);
       if (entered.status !== "done") throw new Error(entered.status);

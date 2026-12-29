@@ -326,6 +326,25 @@ describe("the life of an installation", () => {
     expect(audited("person.changed", again.body.id)).toEqual([expect.objectContaining({ actor: people.owner, details: { profile: "admin" } })]);
   });
 
+  it("takes the group and the channels a person is to have with the invitation, and refuses it whole when one cannot be given", async () => {
+    const email = "arriving@example.test", unit = (await owner.post("/api/org/units", { name: "Arrivals desk" })).body.unit.id;
+    const ask = (arrival: unknown) => owner.post("/api/identity/invites", { email, profileId: "member", arrival });
+    const listed = async () => (await owner.get("/api/identity/people")).body.people.find((one: any) => one.email === email);
+    await reauth(owner, OWNER);
+    const from = mailbox.sent.length;
+    expect(await ask({ unit: "nowhere" })).toMatchObject({ status: 404, body: { errorKey: "serverError.identity.arrivalMissing", reason: "unit" } });
+    expect(await ask({ unit, channels: ["nowhere"] })).toMatchObject({ status: 404, body: { errorKey: "serverError.identity.arrivalMissing", reason: "channels" } });
+    expect((await ask({ unit, phone: "+5511999990000" })).status).toBe(400);
+    expect([await listed(), mailbox.sent.length]).toEqual([undefined, from]);
+    const done = await ask({ unit, role: "responsible" });
+    expect(done).toMatchObject({ status: 200, body: { id: expect.any(String) } });
+    // Not in the group yet, and nobody is told there it is to come.
+    const shown = await listed();
+    expect(shown).toMatchObject({ state: "invited" });
+    expect(JSON.stringify([shown, (await owner.get("/api/org")).body])).not.toMatch(new RegExp(`arrival|${done.body.id}[^}]*${unit}`));
+    expect((await owner.send("DELETE", `/api/identity/invites/${done.body.id}`)).status).toBe(200);
+  });
+
   it("enters without a code as a member and with one as an administrator, over a stale cookie", async () => {
     const browser = new Browser();
     browser.cookies.set("__Host-dmz_session", "dmzs_stale");
