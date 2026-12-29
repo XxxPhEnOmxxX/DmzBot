@@ -189,3 +189,36 @@ describe.each([["a user", "lia"], ["a contact", null]])("after %s asks for no mo
     expect(box.texts()).toEqual(["hello"]);
   });
 });
+
+describe("what a person at the keyboard wrote to who had asked for no more", () => {
+  const HOUR = 3_600_000, signed = "Rui";
+
+  it("is an answer for a day from their last message, checked again as it leaves", async () => {
+    const f = fixture(null);
+    await f.stops();
+    const again = await f.writes("are you there");
+    f.line(false);
+    f.says("Yes, here.", { signed, answering: again });
+    await f.settle(23 * HOUR);
+    f.line(true);
+    await f.settle(MINUTE);
+    expect(f.texts()).toEqual(["*Rui*\nYes, here."]);
+
+    f.line(false);
+    f.says("And this.", { signed, answering: again });
+    await f.settle(HOUR + MINUTE);
+    f.line(true);
+    await f.settle(MINUTE);
+    expect([f.texts(), f.whys().at(-1)]).toEqual([["*Rui*\nYes, here."], "asked"]);
+  });
+
+  it("does not leave when it was written before they asked", async () => {
+    const f = fixture(null), first = await f.writes("hello");
+    f.line(false);
+    f.says("Hello to you.", { signed, answering: first });
+    await f.stops();
+    f.line(true);
+    await f.settle(MINUTE);
+    expect([f.texts(), f.whys()]).toEqual([[], ["asked"]]);
+  });
+});

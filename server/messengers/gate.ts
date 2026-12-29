@@ -24,6 +24,8 @@ export interface Leaving { conversation: string; purpose: Purpose; /** None: the
   start?: string;
   /** When it was written. */
   written?: number;
+  /** A person at the keyboard wrote it (host/messenger-operator.ts). */
+  byPerson?: true;
 }
 /** `blocked`: by an admin; `asked`: they asked for no more. */
 export type Kept = "channel-off" | "no-link" | "no-permission" | "blocked" | "asked" | "not-owner" | "not-linked" | "other-account";
@@ -31,7 +33,7 @@ export type Leave = { ok: true; channel: string; link: MessengerLink | null; med
 
 export interface GateDeps {
   store: Pick<MessengerDb, "db">;
-  blocks: Pick<Blocks, "standing">;
+  blocks: Pick<Blocks, "standing" | "keptFromPeople">;
   messengers: { channel(id: string): Pick<MessengerChannel, "id" | "on"> | null; linkFor: Messengers["linkFor"] };
   service(channel: string): { space: string; can: MessengerAbilities };
   /** Who an identity speaks for on the channel now. */
@@ -118,6 +120,8 @@ export function createGate({ store: { db }, blocks, messengers, service, personO
         const { asked, admin } = blocks.standing(channel.id, String(place.contact));
         if (admin) return no("blocked");
         if (asked !== null && !answersAfter(asked, leaving)) return no("asked");
+        // It may have waited past the day their writing again gave.
+        if (leaving.byPerson && blocks.keptFromPeople(channel.id, String(place.contact))) return no("asked");
       }
       if (direct && bot !== undefined && place.owner !== bot && !(place.owner === null && !answers(purpose))) return no("not-owner");
       const waits = leaving.start !== undefined && link ? startWaits(leaving.start, link) : null;

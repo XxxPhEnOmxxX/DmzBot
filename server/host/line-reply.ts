@@ -7,7 +7,7 @@ import type { Line } from "../work-lines/lines.ts";
 import type { ResolvedSender } from "../../shared/wire.ts";
 
 /** `not-taken`: nobody took it; `taken`: `by` another did. `conflict`: that id was of other words. `asked`,
- * `blocked`: there is no conversation to write in because they asked for no more messages, or an admin blocked them. */
+ * `blocked`: they asked for no more messages, or an admin blocked them. */
 export type LineReplied = { ok: true; repeated: boolean; thread: string; message: Message } | { ok: false; why: "missing" | "not-taken" | "no-session" | "conflict" | "asked" | "blocked" } | { ok: false; why: "taken"; by: string };
 export type LineReply = (person: string, line: string, text: string, sendId: string) => LineReplied;
 
@@ -55,8 +55,11 @@ export function createLineReply({ line: lineOf, sessions, open, access, takenBy,
     }
     if (keeper === undefined) return { ok: false, why: "not-taken" };
     if (keeper !== person) return { ok: false, why: "taken", by: keeper };
+    // Before anything is kept: nothing of it waits to leave.
+    const no = barred(line);
+    if (no) return { ok: false, why: no };
     const thread = open(line).at(-1);
-    if (thread === undefined) return { ok: false, why: barred(line) ?? "no-session" };
+    if (thread === undefined) return { ok: false, why: "no-session" };
     if (!access.reachLine({ person }, id, "guide").ok) return { ok: false, why: "missing" };
     const sender: ResolvedSender = { name: personName(person) ?? "", id: person };
     // Security invariant: `relayed`, so it is no request of the person whose line it is (turn-actor.ts, peer-provenance.ts).

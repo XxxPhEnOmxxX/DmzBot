@@ -641,8 +641,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       routes: ROUTES, outOf: operator.outOf, isOut: trace.alreadyOut,
       barred({ origin, source, ref }) {
         const contact = origin === "contact" ? contactBy(db.db, source, ref) : null;
-        const { asked, admin } = contact === null ? { asked: null, admin: false } : blocks.standing(source, contact);
-        return admin ? "blocked" : asked === null ? null : "asked";
+        return contact === null ? null : blocks.keptFromPeople(source, contact);
       },
       files(botId, threadId) {
         const line = store.activePath(threadId).findLast((one) => one.role === "user" && messengerKeyOf(one.sendId) !== null), key = line && messengerKeyOf(line.sendId), channel = key ? trace.channelOf(key) : null;

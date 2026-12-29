@@ -33,6 +33,11 @@ describe("an operator who answers in place of the bot", () => {
   };
   const links = async (permissions: string[]) => studio({ op: "change_link", channel, revision: (await ok("GET", `/api/messengers/${channel}`)).revision, link, permissions, strangers: true, mandate: { classes: [], native: "refused", outside: "wait" } });
   const say = async (text: string, id: string, cookie = owner) => await server.answer("POST", `/api/bots/${bot}/lines/${line}/reply`, cookie, {}, { text, sendId: id }) as unknown as { status: number; body: LineReplySent & { errorKey?: string } };
+  const sql = (statement: string, ...args: Array<string | number>) => {
+    const db = new DatabaseSync(join(server.dumpPath, "..", "messengers.db"));
+    try { return db.prepare(statement).all(...args); } finally { db.close(); }
+  };
+  const queued = () => Number((sql("SELECT count(*) AS n FROM outbox")[0] as { n: number }).n);
   const act = async (action: string, cookie = owner) => await ok("POST", `/api/bots/${bot}/lines/${line}/actions`, { action }, cookie);
   const messages = async () => (await ok("GET", `/api/bots/${bot}/lines/${line}`) as LineDetail).messages;
   const operators = (...who: string[]) => ok("PUT", `/api/bots/${bot}/operators`, { operators: who.map((one) => `person:${people[one]}`) });
@@ -96,18 +101,30 @@ describe("an operator who answers in place of the bot", () => {
     expect(`${systemPrompt}${JSON.stringify(prompt)}`).toContain("On Monday.");
   }, 240_000);
 
-  it("does not reach who asked for no more, on this channel or on another of the same service, and says so", async () => {
+  it("does not reach who asked for no more, on this channel or on another of the same service, and keeps nothing to send", async () => {
     await act("take");
     // "Stop" said elsewhere holds here too, and leaves this conversation open.
-    const db = new DatabaseSync(join(server.dumpPath, "..", "messengers.db"));
-    try { db.prepare("INSERT INTO stops (scope, ref, at) SELECT 'org/simulated', ref, ? FROM contacts").run(Date.now()); } finally { db.close(); }
+    sql("INSERT INTO stops (scope, ref, at) SELECT 'org/simulated', ref, ? FROM contacts", Date.now());
+    const had = out().length, rows = queued(), said = (await messages()).length;
+    expect(await say("One more thing.", sendId())).toMatchObject({ status: 409, body: { errorKey: "serverError.lines.askedForNoMore" } });
+    expect([queued(), (await messages()).length], "nothing is kept or queued").toEqual([rows, said]);
+    expect(await server.answer("POST", `/api/bots/${bot}/lines/${line}/reply`, owner, {}, { text: "Anyway.", sendId: sendId(), force: true })).toMatchObject({ status: 400 });
+    expect(out().length).toBe(had);
+  }, 240_000);
+
+  it("answers who asked for no more for a day after they write again, and not a minute more", async () => {
+    // What they write after asking reaches the bot's line, and is answered by whoever has it.
+    writes("are you there?");
+    await vi.waitFor(async () => { expect((await messages()).at(-1)).toMatchObject({ text: expect.stringContaining("are you there?") }); }, WAIT);
     const had = out().length;
-    expect((await say("One more thing.", sendId())).status).toBe(200);
-    await vi.waitFor(async () => { expect((await messages()).at(-1)).toMatchObject({ text: "One more thing.", out: { is: "failed", why: "asked" } }); }, WAIT);
-    writes("parar");
-    await vi.waitFor(async () => { expect((await say("And another.", sendId())).body.errorKey).toBe("serverError.lines.askedForNoMore"); }, WAIT);
-    await new Promise((resolve) => setTimeout(resolve, 2_000));
-    expect(out().slice(had).join()).not.toMatch(/One more thing|And another/);
+    expect((await say("Yes, here.", sendId())).status).toBe(200);
+    await vi.waitFor(() => { expect(out().slice(had)).toEqual([expect.stringMatching(/\nYes, here\.$/)]); }, WAIT);
+    // The day is counted from their last message.
+    sql("UPDATE stops SET at = ?", Date.now() - 26 * 3_600_000);
+    sql("UPDATE inbox SET received_at = ?", Date.now() - 24 * 3_600_000 - 60_000);
+    const rows = queued();
+    expect(await say("A minute too late.", sendId())).toMatchObject({ status: 409, body: { errorKey: "serverError.lines.askedForNoMore" } });
+    expect(queued()).toBe(rows);
     writes("voltar");
     await vi.waitFor(async () => { expect(((await ok("GET", `/api/messengers/${channel}/contacts`)).contacts as { blocked: string[] }[])[0]!.blocked).toEqual([]); }, WAIT);
     await act("return");
