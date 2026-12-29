@@ -154,6 +154,24 @@ describe("a conversation passed to another bot", () => {
     expect(out(who).filter((text) => text.includes("could not be weighed"))).toHaveLength(1);
   }, 240_000);
 
+  it("hears once that it failed, when the server dies after it was told and before the work was marked as over", async () => {
+    // The two are kept in different databases: what the second did not get to keep is told again as the server starts.
+    const who = "fay-sales", failures = () => out(who).filter((text) => text.includes("could not be weighed"));
+    expect(failures()).toHaveLength(1);
+    let undone = 0;
+    await server.restart((dataDir) => {
+      const db = new DatabaseSync(join(dataDir, "runtime.db"));
+      try { undone = Number(db.prepare("UPDATE assignments SET json = json_remove(json, '$.reportedAt') WHERE parent_id IS NULL AND status = 'cancelled' AND assignee_bot_id = ?").run(bots.sales).changes); }
+      finally { db.close(); }
+    }, "SIGKILL");
+    expect(undone).toBe(1);
+    const had = out("eve").length;
+    writes("eve", "plum price?");
+    await vi.waitFor(() => { expect(out("eve").length, server.output().slice(-2_000)).toBe(had + 1); }, WAIT);
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    expect(failures()).toHaveLength(1);
+  }, 240_000);
+
   it("is no longer written to once the bot was asked for no more, but for how to come back", async () => {
     hold();
     writes("rui", "hold-stop leave me alone");

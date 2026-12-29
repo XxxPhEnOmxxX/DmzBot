@@ -83,6 +83,18 @@ describe("configured bot creation", () => {
     expect((await savedBotDefaults(f.draft)).profile).not.toHaveProperty("avatarId");
   });
 
+  it("names the model the bot is made from: the ready bot chosen, New bot when none was, and none for a package's", async () => {
+    const plain = fixture("ask");
+    await createConfiguredBot(plain.draft, plain.request, persistBotUpdate);
+    const ready = fixture("ask");
+    ready.draft.chooseRole("inbox");
+    await createConfiguredBot(ready.draft, ready.request, persistBotUpdate);
+    const packaged = fixture("ask");
+    packaged.draft.choosePreset({ id: "starter", notes: [], skills: [] });
+    await createConfiguredBot(packaged.draft, packaged.request, persistBotUpdate);
+    expect([plain, ready, packaged].map((one) => (one.bodies[0] as { model?: string }).model)).toEqual(["new", "inbox", undefined]);
+  });
+
   it("sets the chosen audience in the first creation request", async () => {
     const f = fixture("ask");
     await createConfiguredBot(f.draft, f.request, persistBotUpdate, "admins");
