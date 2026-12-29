@@ -6,9 +6,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { INTERNAL_ROUTES, internalLineCovers, internalRuleOf } from "../../server/identity/internal-route-permissions.ts";
+import { AGENTS_TOOLS } from "../../server/drivers/agents-tool-groups.ts";
+import { INTERNAL_ROUTES, internalLineCovers, internalRuleOf, internalUseOf, ROUTE_USES } from "../../server/identity/internal-route-permissions.ts";
 import { ROUTE_PERMISSIONS } from "../../server/identity/route-permissions.ts";
 import { serverApiRoutes } from "../../server/testing/api-routes.ts";
+import { AGENTS_TOOL_ALIASES } from "../../shared/agents-tool-names.ts";
 
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 const ROOT = "/api/internal/";
@@ -77,6 +79,24 @@ describe("the table of internal routes", () => {
 
   it("matches some route of the code with each of its lines", () => {
     expect(INTERNAL_ROUTES.filter((line) => !known.some((path) => internalLineCovers(line, path))).map((line) => line.path)).toEqual([]);
+  });
+});
+
+describe("what each internal route is part of", () => {
+  const routes = INTERNAL_ROUTES.flatMap((line) => line.methods.map((method) => ({ route: `${method} ${line.path.slice(ROOT.length)}`, use: internalUseOf(method, line) })));
+
+  it("is said for every one: the tools it serves, the server it stands for, or why it asks for none", () => {
+    expect(routes.filter(({ use }) => !use).map(({ route }) => route), "say it in ROUTE_USES of server/identity/internal-route-permissions.ts").toEqual([]);
+    expect(Object.keys(ROUTE_USES).filter((key) => !routes.some(({ route }) => route === key)), "a line for no route").toEqual([]);
+    expect(routes.filter(({ use }) => use && "none" in use && use.none.trim().length < 20).map(({ route }) => route), "say why").toEqual([]);
+  });
+
+  it("names only tools that exist, and every tool of a capability is on some route", () => {
+    const named = new Set(routes.flatMap(({ use }) => use && "tools" in use ? use.tools : []));
+    const real = new Set([...AGENTS_TOOLS, ...Object.keys(AGENTS_TOOL_ALIASES)]);
+    expect([...named].filter((tool) => !real.has(tool))).toEqual([]);
+    const reached = new Set([...named].flatMap((tool) => AGENTS_TOOL_ALIASES[tool]?.tools ?? [tool]));
+    expect(AGENTS_TOOLS.filter((tool) => !reached.has(tool))).toEqual([]);
   });
 });
 
