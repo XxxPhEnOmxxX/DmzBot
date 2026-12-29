@@ -26,8 +26,8 @@ describe("the connection card's route", () => {
     expect(await call(session(), "POST", PATH, { answer: "connect", mark: "m" })).toEqual({ status: 200, done: [["answer", "ana", "mcp:crm one", { answer: "connect", mark: "m" }]] });
   });
 
-  it("does nothing for a script's token, a bot's turn, this machine's trust or a session of nobody", async () => {
-    for (const auth of [session({ token: "api" }), { kind: "internal" } as unknown as RequestAuth, { kind: "loopback" } as unknown as RequestAuth, session({ userId: undefined })]) {
+  it("does nothing for a script's token, a bot's turn or a session of nobody", async () => {
+    for (const auth of [session({ token: "api" }), { kind: "internal" } as unknown as RequestAuth, session({ userId: undefined })]) {
       expect(await call(auth, "POST", PATH, { answer: "connect", mark: "m" })).toEqual({ status: 403, done: [] });
     }
   });
