@@ -33,7 +33,7 @@ import {
   type ShareBot,
 } from "../skill-share.ts";
 import { enabledSkillFiles, listSkills, readSkillFile, resolveBotSkills, type SkillListing } from "../skills.ts";
-import { type SkillViewContext } from "../skills-owner-view.ts";
+import { type SkillViewContext, type SkillNames } from "../skills-owner-view.ts";
 import { readOwnSkill } from "../own-skill-read.ts";
 import { skillsSystemPrompt } from "../skills-index.ts";
 import type { BotRecord, Message, Store } from "../store.ts";
@@ -113,13 +113,13 @@ export function createSkillsLibraryHost(deps: SkillsLibraryHostDeps) {
     const live = store.bot(bot.id) ?? bot;
     return [live.name, live.description, live.soul, teamContextText(live)].filter(Boolean).join("\n");
   };
-  const listBotSkills = (bot: BotRecord, threadId = bot.threadId, person?: string | null): SkillListing[] => {
-    const own = ownSkills(bot, { threadId, ...(person !== undefined ? { person } : {}) });
-    const listed = [...own, ...importedSkillListings(bot.id, new Set(own.map((skill) => skill.name)), aboutBot(bot))];
-    const names = new Set(listed.map((skill) => skill.name));
-    const natives = nativesFor(bot, threadId).filter((skill) => !names.has(skill.name));
-    for (const skill of natives) names.add(skill.name);
-    const project = projectFor(bot, threadId).filter((skill) => !names.has(skill.name));
+  const listBotSkills = (bot: BotRecord, threadId = bot.threadId, person?: string | null, names?: SkillNames): SkillListing[] => {
+    const own = ownSkills(bot, { threadId, ...(person !== undefined ? { person } : {}), names });
+    const listed = [...own, ...importedSkillListings(bot.id, new Set(own.map((skill) => skill.name)), names ? "" : aboutBot(bot), names)];
+    const taken = new Set(listed.map((skill) => skill.name));
+    const natives = nativesFor(bot, threadId).filter((skill) => !taken.has(skill.name));
+    for (const skill of natives) taken.add(skill.name);
+    const project = projectFor(bot, threadId).filter((skill) => !taken.has(skill.name));
     return [
       ...listed, ...natives.map((skill) => nativeSkillListing(skill, isNativeSkillEnabled(bot.id, skill.name))),
       ...project.map(projectSkillListing),

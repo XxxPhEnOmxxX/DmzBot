@@ -1,6 +1,6 @@
 // GET /api/bots/<id>/operators → who operates the bot, to whoever uses it (ADR 0034). PUT { operators: [key] } sets the
 // list whole, for who manages the bot or answers for its group, themselves included. Whoever may not is told the bot is
-// not there. No bot's tool reaches the change: it takes a person's own session, never a script token or a turn.
+// not there. `seen`, the keys it was made over, refuses the change with 409 once they are others. No bot's tool reaches the change: it takes a person's own session, never a script token or a turn.
 import { z } from "zod";
 
 import { isOperatorKey, MAX_OPERATORS, type BotOperatorsView, type OperatorKey, type OperatorView } from "../../shared/bot-operators.ts";
@@ -10,7 +10,10 @@ import { userError } from "../user-errors.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const ONE_BOT = /^\/api\/bots\/([\w-]{1,128})\/operators$/;
-const bodySchema = z.object({ operators: z.array(z.custom<OperatorKey>(isOperatorKey)).max(MAX_OPERATORS) }).strict();
+const keys = z.array(z.custom<OperatorKey>(isOperatorKey)).max(MAX_OPERATORS);
+const bodySchema = z.object({ operators: keys, seen: keys.optional() }).strict();
+
+const sameKeys = (one: readonly OperatorKey[], other: readonly OperatorKey[]) => new Set(one).size === new Set(other).size && one.every((key) => other.includes(key));
 
 export interface BotOperatorsRouteDeps {
   /** `features.singleLine`: with it off nothing of this is there, and nothing changes for who uses the bots. */
@@ -48,6 +51,8 @@ export function createBotOperatorsRoutes(deps: BotOperatorsRouteDeps): RouteHand
     // Asked again: the profile, the group or the bot may have changed while the body arrived.
     const by = deps.personId(auth);
     if (by === null || !mayChange()) return missing();
+    // Security: the list goes whole, so one made over another list would give back what someone else took away since.
+    if (body.data.seen && !sameKeys(body.data.seen, deps.operators.list(botId).map(({ key }) => key))) return json(res, 409, userError("serverError.operators.changedSince"));
     const done = deps.operators.setOperators(botId, body.data.operators, by);
     if (!done.ok) {
       if (done.reason === "no-bot") return missing();

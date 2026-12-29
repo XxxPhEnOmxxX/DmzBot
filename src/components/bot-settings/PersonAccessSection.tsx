@@ -11,7 +11,7 @@ import { type Bot } from "@/state/store";
 import { personId, retryTeamPeople, sameId, useTeamPeople, useTeamPeopleStatus, type TeamPerson } from "@/state/team-people";
 import { botOwner } from "../../../shared/bot-owner";
 import { atLeast, BOT_ACCESS_LEVELS, higherLevel, type BotAccess, type BotAccessLevel, type GrantedLevel } from "../../../shared/bot-access";
-import { accessOfBot, ownLevel, saveAccess, withPerson } from "../bot-access/access";
+import { accessOfBot, changeAccess, ownLevel, withPerson } from "../bot-access/access";
 import { Select } from "../Select";
 import { PersonFace } from "../TeamOwner";
 
@@ -89,7 +89,7 @@ export function PersonAccessSection({ bot, taker }: { bot: Bot; taker?: AccessTa
     setSaving("saving");
     setError(null);
     try {
-      await saveAccess(bot.id, change(access));
+      await changeAccess(bot.id, change);
       setSaving("saved");
     } catch (cause) {
       setSaving("idle");

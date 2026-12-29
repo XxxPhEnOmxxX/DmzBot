@@ -264,6 +264,7 @@ export const VITEST_SUBSETS = {
     files: [
       "src/",
       "scripts/generate-locale.test.mjs",
+      "scripts/testing/bot-access-two-people.e2e.test.ts",
       "scripts/testing/bot-tools-ui.e2e.test.ts",
       "scripts/testing/key-readback.e2e.test.ts",
       "scripts/testing/secret-card-descriptions.test.ts",
