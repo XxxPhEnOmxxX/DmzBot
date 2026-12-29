@@ -23,6 +23,10 @@ import { turnEvidence } from "./turn-outcome.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
 import { childEnv } from "./testing/dmz-env.ts";
+import { EVERYTHING } from "./testing/bot-with-everything.ts";
+
+/** The whole catalog is what these tests read. */
+const ALL = EVERYTHING.join(",");
 
 type McpServer = { command: string; args: string[]; env: Record<string, string> };
 type Launched = { pid: number; systemPrompt: string; systemPromptFile: string; mcpConfig: { mcpServers: Record<string, McpServer> } };
@@ -104,7 +108,7 @@ const refusalOf = (answer: Answer): string => {
 
 it("defers the agents tools instead of bridging them while Claude Code's tool search is on, whatever the switch says", async () => {
   await withFixture(async ({ api, control, launched }) => {
-    const { bot } = await control(["new-bot", "--name", "Deferred fixture"]);
+    const { bot } = await control(["new-bot", "--connect", ALL, "--name", "Deferred fixture"]);
     for (const [switched, text] of [[false, "Stay active."], [true, "Stay active again."]] as const) {
       if (switched) expect((await api("PATCH", "/api/config", { features: { agentsToolBridge: true } })).status).toBe(200);
       await control(["send", "--bot", bot.id, "--text", text]);
@@ -126,8 +130,8 @@ it("defers the agents tools instead of bridging them while Claude Code's tool se
 
 it("keeps a turn on the whole catalog until the switch is on, then mounts the bridge and says so, in a chat and in a room", async () => {
   await withFixture(async ({ api, control, launched }) => {
-    const { bot } = await control(["new-bot", "--name", "Bridge fixture"]);
-    const { bot: teammate } = await control(["new-bot", "--name", "Bridge teammate"]);
+    const { bot } = await control(["new-bot", "--connect", ALL, "--name", "Bridge fixture"]);
+    const { bot: teammate } = await control(["new-bot", "--connect", ALL, "--name", "Bridge teammate"]);
 
     // Off by default: the whole catalog, no bridge tools, nothing in the prompt.
     await control(["send", "--bot", bot.id, "--text", "Stay active."]);
@@ -248,7 +252,7 @@ it("leaves every gate and limit where it was: a tool selection, a Chief-only too
     // A bot with a tool selection keeps the whole catalog behind its gate,
     // which refuses the excluded tool by its own name; there is no bridge to
     // carry the call past it.
-    const { bot: selected } = await control(["new-bot", "--name", "Selected bridge fixture"]);
+    const { bot: selected } = await control(["new-bot", "--connect", ALL, "--name", "Selected bridge fixture"]);
     const toolScope = { deny: ["mcp:agents:vm_exec"] };
     expect((await api("PATCH", `/api/bots/${selected.id}`, { toolScope })).status).toBe(200);
     await control(["send", "--bot", selected.id, "--text", "Stay active."]);
@@ -271,7 +275,7 @@ it("leaves every gate and limit where it was: a tool selection, a Chief-only too
     await control(["wait", "--bot", selected.id, "--timeout", "30"]);
 
     // A bot with no selection is bridged.
-    const { bot } = await control(["new-bot", "--name", "Limits bridge fixture"]);
+    const { bot } = await control(["new-bot", "--connect", ALL, "--name", "Limits bridge fixture"]);
     await control(["send", "--bot", bot.id, "--text", "Stay active."]);
     const turn = await launched();
     const bridged = turn.mcpConfig.mcpServers.agents!;
@@ -321,7 +325,7 @@ it("knows a bridged call by the tool it ran, in the activity row, the work summa
     { name: "mcp__agents__list_bots", input: {}, output: "No other bots.", ok: true },
   ];
   await withFixture(async ({ api, control }) => {
-    const { bot } = await control(["new-bot", "--name", "Bridge names fixture"]);
+    const { bot } = await control(["new-bot", "--connect", ALL, "--name", "Bridge names fixture"]);
     /** One turn's tool rows and its work summary. */
     const turn = async (text: string) => {
       await control(["send", "--bot", bot.id, "--text", text]);

@@ -119,3 +119,11 @@ Plano: `docs/contexts/integracoes-e-servicos/plans/2026-12-27-canal-do-whatsapp-
 - Ruling (P7): `soundAlone` é declaração opcional nova em `MessengerAbilities`. Sem ela, a nota de voz assinada seria recusada.
 - Ruling (P7): a duração da nota de voz é a de `oggOpusSeconds`, que já existia.
 - Falta provar no real (P10): se a imagem sem miniatura incomoda, e se o WhatsApp responde 404 ou 410 a arquivo apagado.
+- P8: imagem (1457dea311) e restaurar (d0d35f759f) feitos; remover a seguir.
+- Ruling (P8): a linha é empacotada sozinha, sem pedaços divididos com o servidor, porque a biblioteca procura o WebAssembly ao lado do arquivo que a contém. Custo: cerca de 5,7 MB de arquivo e 2,6 MB de WebAssembly na imagem.
+- Ruling (P8): comando próprio, e não mais um efeito de `identity sessions revoke --all`: quem encerra as sessões das pessoas por segurança não quer desligar o WhatsApp. Não pede a chave do selo, que poderia voltar depois.
+- Ruling (P8): remover usa um caminho só, ligado, desligado ou caído: fecha a conexão e abre a linha só para sair. Custo: uma reconexão, de até 10 segundos, na remoção.
+- Ruling (P8): a saída conta com a resposta do WhatsApp ou com o encerramento 401. A função pronta da biblioteca não espera resposta e diria que saiu sem saber.
+- Limite (P8): canal removido com o servidor caindo no meio tem a sessão apagada na subida, sem tirar o aparelho e sem aviso.
+- Falta provar no real (P10): como o WhatsApp responde ao pedido de saída do aparelho.
+- Ruling (P8, do Chefe, com a exec-98): `signOut?` recebe o motivo, `removed` ou `disabled`, e também os segredos, antes de serem apagados. O do QR Code só age em `removed`. Falha ao desligar fica no log; ao remover, vira aviso na tela. O campo `call` entra com a 98.

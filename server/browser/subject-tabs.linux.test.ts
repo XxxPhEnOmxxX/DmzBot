@@ -15,6 +15,7 @@ import { startIdentityServer, type IdentityServer } from "../testing/identity-se
 import { openWorkLines } from "../work-lines/lines.ts";
 import { isOutsideMark } from "../../shared/outside-mark.ts";
 import { CHROME } from "./cdp/testing/real-chrome.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const suite = CHROME && process.platform === "linux" ? describe : describe.skip;
 
@@ -95,7 +96,7 @@ suite("the browser a bot's subjects share, on the real server", () => {
     owner = server.ownerCookie();
     await send("PATCH", "/api/config", { features: { browser: true } });
     await send("POST", "/api/agent-addresses", { use: "browser", address: url });
-    bot = (await send("POST", "/api/bots", { name: "Support" })).bot;
+    bot = (await send("POST", "/api/bots", withOnly({ name: "Support" }, "browser"))).bot;
     await send("PATCH", `/api/bots/${bot.id}`, { computer: "browser" });
     const open = async (title: string) => {
       const { threadId } = (await send("POST", `/api/bots/${bot.id}/tasks`, { title })).task as { threadId: string };

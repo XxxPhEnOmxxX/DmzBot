@@ -21,7 +21,7 @@ it("takes cron through the real routine tools, applying the bot's own routine at
   const cli = (...args: string[]) => runControlDmz(args, { env: fixture.auth!.env }) as Promise<any>;
   try {
     expect((await cli("doctor")).ok).toBe(true);
-    const { bot } = await cli("new-bot", "--name", "Cron fixture");
+    const { bot } = await cli("new-bot", "--connect", "automations", "--name", "Cron fixture");
     const threadId = bot.activeTaskId;
     const messages = async () => (await api("GET", `/api/threads/${threadId}/messages?limit=100`)).messages as any[];
     const proposal = async (tool: string, args: unknown, text: string, expectError = false) => {

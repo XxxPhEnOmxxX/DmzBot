@@ -18,9 +18,9 @@ it("stops the teammates working for a request when the person stops the chat tha
     return result;
   };
   try {
-    const post = (await cli("new-bot", "--name", "Post")).bot;
-    const cos = (await cli("new-bot", "--name", "Chief of staff")).bot;
-    const research = (await cli("new-bot", "--name", "Research")).bot;
+    const post = (await cli("new-bot", "--connect", "teamwork", "--name", "Post")).bot;
+    const cos = (await cli("new-bot", "--connect", "teamwork", "--name", "Chief of staff")).bot;
+    const research = (await cli("new-bot", "--connect", "teamwork", "--name", "Research")).bot;
     const planPath = join(session.info.dataDir, "room-plan.json");
     const started = join(session.info.dataDir, "helpers-started");
     writeFileSync(planPath, JSON.stringify({

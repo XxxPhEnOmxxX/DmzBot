@@ -41,7 +41,7 @@ async function withVideoFixture(test: (f: VideoFixture) => Promise<void>) {
   try {
     await test({
       api: (path, body, method = "POST") => request(path, body === undefined ? {} : { method, body: JSON.stringify(body) }, session.auth!, session.info.url),
-      newBot: async (name) => botSchema.parse(await cli("new-bot", "--name", name)).bot,
+      newBot: async (name) => botSchema.parse(await cli("new-bot", "--connect", "images", "--name", name)).bot,
       ask: async (bot, text) => {
         await cli("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", text);
         await cli("wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "30");

@@ -14,6 +14,7 @@ import { fixtureFetch } from "./testing/fixture-fetch.ts";
 import { openSse, type SseRecorder } from "./testing/sse.ts";
 import { withoutTurnClock } from "./testing/turn-clock-text.ts";
 import { SERVER_READY_MS } from "./testing/server-ready.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 /** The picture the fake Chrome answers a JPEG capture with (server/browser/testing/fake-chrome.ts). */
 const JPEG = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP////////////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==";
@@ -95,8 +96,8 @@ describe.skipIf(process.platform === "win32")("direct final-screen settlement", 
     ].join("\n"), { mode: 0o700 });
     expect((await api("PATCH", "/api/instances/claude", { cli: wrapper })).status).toBe(200);
     expect((await api("PATCH", "/api/config", { features: { browser: true } })).status).toBe(200);
-    const created = await api("POST", "/api/bots", { name: "Screen settlement", browser: true, computer: "browser",
-      modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } });
+    const created = await api("POST", "/api/bots", withOnly({ name: "Screen settlement", browser: true, computer: "browser",
+      modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } }, "browser"));
     expect(created.status).toBe(201);
     botId = created.body.bot.id;
     threadId = created.body.bot.threadId;

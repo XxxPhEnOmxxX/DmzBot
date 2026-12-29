@@ -8,6 +8,7 @@ import { DATA_ROUTES } from "../../shared/data-surface.ts";
 import { DATA_TOOLS_POINTER } from "../data-prompt.ts";
 import { startIdentityServer, type EventStreamReader, type IdentityServer } from "../testing/identity-server.ts";
 import { BUILT_IN_DATA_SYSTEM_PROMPT } from "./instructions.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const KEY = "data-per-layer";
 const OF_A = "value-of-person-a", OF_ROOM = "value-of-the-room";
@@ -47,8 +48,8 @@ beforeAll(async () => {
   personA = server.cookieFor([]);
   personB = server.cookieFor([]);
   manager = server.cookieFor(["bots.manage", "server.manage"]);
-  bot = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Helper", visibility: "everyone" })).body as Any).bot;
-  const other = ((await server.answer("POST", "/api/bots", owner, {}, { name: "Second", visibility: "everyone" })).body as Any).bot;
+  bot = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Helper", visibility: "everyone" }, "data", "pages"))).body as Any).bot;
+  const other = ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Second", visibility: "everyone" }, "data", "pages"))).body as Any).bot;
   const made = await server.answer("POST", "/api/groups", owner, {}, { name: "Shared room", memberIds: [bot.id, other.id] });
   expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);
   room = (made.body as Any).group;
@@ -128,7 +129,7 @@ describe("the Data tab", () => {
   });
 
   it("answers another person's conversation, another bot's, a room without the bot and one that never was alike", async () => {
-    const without = ((await server.answer("POST", "/api/bots", server.ownerCookie(), {}, { name: "Outside the room", visibility: "everyone" })).body as Any).bot;
+    const without = ((await server.answer("POST", "/api/bots", server.ownerCookie(), {}, withOnly({ name: "Outside the room", visibility: "everyone" }, "data", "pages"))).body as Any).bot;
     const refused = await sheetOf(personB, "never-was");
     expect(refused).toMatchObject({ status: 404, error: { code: "source_not_found", message: "no such conversation" } });
     for (const cookie of [personB, manager, server.ownerCookie()]) expect(await sheetOf(cookie, threadA)).toEqual(refused);
@@ -157,7 +158,7 @@ describe("a room's bots with data", () => {
 
   it("are not told to whoever does not read the room, even one who manages its bots, and a loaded table without a card counts", async () => {
     const owner = server.ownerCookie();
-    const make = async (name: string) => ((await server.answer("POST", "/api/bots", owner, {}, { name, visibility: "everyone" })).body as Any).bot;
+    const make = async (name: string) => ((await server.answer("POST", "/api/bots", owner, {}, withOnly({ name, visibility: "everyone" }, "data", "pages"))).body as Any).bot;
     const kept = await make("Kept"), other = await make("Idle");
     const made = await server.answer("POST", "/api/groups", owner, {}, { name: "Kept room", memberIds: [kept.id, other.id] });
     expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);

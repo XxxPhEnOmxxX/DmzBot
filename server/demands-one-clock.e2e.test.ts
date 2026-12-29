@@ -12,6 +12,7 @@ import type { CheckBackRecord } from "./host/check-backs.ts";
 import type { Message } from "./store.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startIdentityServer } from "./testing/identity-server.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const HOUR = 60 * 60_000;
 const until = <T>(look: () => T | Promise<T>) => expect.poll(look, { timeout: 60_000 });
@@ -34,7 +35,7 @@ it("wakes the demand of a check-back and of a wait once each, in their conversat
   try {
     const owner = server.ownerCookie();
     const ok = async (method: string, path: string, body?: unknown) => { const answer = await server.answer(method, path, owner, {}, body); expect(answer.status, `${method} ${path}: ${JSON.stringify(answer.body)}`).toBeLessThan(300); return answer.body as Record<string, any>; };
-    const { id: bot, threadId: thread } = (await ok("POST", "/api/bots", { name: "Scout" })).bot as { id: string; threadId: string };
+    const { id: bot, threadId: thread } = (await ok("POST", "/api/bots", withOnly({ name: "Scout" }, "automations"))).bot as { id: string; threadId: string };
     const rows = async () => (await ok("GET", `/api/threads/${thread}/messages?limit=100`)).messages as Message[];
     const lines = async () => (await rows()).flatMap(({ checkBack }) => (checkBack ? [[checkBack.note, checkBack.status]] : []));
     const said = async (words: string) => (await rows()).filter(({ role, kind, text }) => role === "bot" && kind === "text" && text === words).length;

@@ -36,7 +36,7 @@ async function api(path: string, body?: unknown, method = "POST"): Promise<any> 
 }
 const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
 async function newBot(name: string, { skill = true, folder = false } = {}) {
-  const { bot } = await cli("new-bot", "--name", name);
+  const { bot } = await cli("new-bot", "--connect", "files", "--name", name);
   if (!folder) await cli("set-model", "--bot", bot.id, "--instance", "openaiCompat", "--model", "fixture-model");
   if (skill) await api(`/api/bots/${bot.id}/skill-template`, { name: "late-order", description: "When an order is late.", source: "fixture", enabled: true, text: "---\nname: late-order\ndescription: When an order is late.\n---\n\nGIVE THE COUPON\n" });
   return bot;

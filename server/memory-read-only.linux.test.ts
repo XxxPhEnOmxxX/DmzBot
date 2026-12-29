@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { ROOM_TURN_SAVES } from "./room-memory.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 import { realBox } from "./testing/real-box.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const box = realBox(import.meta.url);
 
@@ -51,7 +52,7 @@ describe.skipIf(box.skip)(`a room's memory by file, in real boxes (${box.title})
 
   it("is written only in turns of who manages bots, turn after turn, and the others are told", async () => {
     const owner = server.ownerCookie(), ana = server.cookieFor([]);
-    const { bot } = await send(owner, "POST", "/api/bots", { name: "Finance", visibility: "everyone" });
+    const { bot } = await send(owner, "POST", "/api/bots", withOnly({ name: "Finance", visibility: "everyone" }, "files"));
     const { group } = await send(owner, "POST", "/api/groups", { name: "Office", memberIds: [bot.id] });
     const folder = join(dirname(server.dumpPath), "workspaces", bot.id);
     const turns = () => read(join(folder, "turns.txt")).split("\n").filter(Boolean);
@@ -72,7 +73,7 @@ describe.skipIf(box.skip)(`a room's memory by file, in real boxes (${box.title})
 
   it("stays written in a person's own conversation", async () => {
     const ana = server.cookieFor([]), owner = server.ownerCookie();
-    const { bot } = await send(owner, "POST", "/api/bots", { name: "Helper", visibility: "everyone" });
+    const { bot } = await send(owner, "POST", "/api/bots", withOnly({ name: "Helper", visibility: "everyone" }, "files"));
     const { task } = await send(ana, "POST", `/api/bots/${bot.id}/tasks`, {});
     await send(ana, "POST", `/api/bots/${bot.id}/messages`, { text: "Go on.", threadId: task.threadId, sendId: randomUUID() });
     const folder = join(dirname(server.dumpPath), "task-workspaces", bot.id, task.threadId);
@@ -82,7 +83,7 @@ describe.skipIf(box.skip)(`a room's memory by file, in real boxes (${box.title})
 
   it("is neither shown nor told once the bot's memory is off, from the next turn on and with one engine start", async () => {
     const ana = server.cookieFor([]), owner = server.ownerCookie();
-    const { bot } = await send(owner, "POST", "/api/bots", { name: "Notes", visibility: "everyone" });
+    const { bot } = await send(owner, "POST", "/api/bots", withOnly({ name: "Notes", visibility: "everyone" }, "files"));
     const common = join(dirname(server.dumpPath), "workspaces", bot.id);
     mkdirSync(common, { recursive: true });
     writeFileSync(join(common, "MEMORY.md"), "- common-herring\n");
@@ -111,7 +112,7 @@ describe.skipIf(box.skip)(`a room's memory by file, in real boxes (${box.title})
 
   it("is never written in a channel's subject, even asked by who manages bots", async () => {
     const owner = server.ownerCookie();
-    const { bot } = await send(owner, "POST", "/api/bots", { name: "Desk", visibility: "everyone" });
+    const { bot } = await send(owner, "POST", "/api/bots", withOnly({ name: "Desk", visibility: "everyone" }, "files"));
     const { task } = await send(owner, "POST", `/api/bots/${bot.id}/tasks`, {});
     await server.restart((dataDir) => {
       const file = join(dataDir, "bots.json"), saved = JSON.parse(read(file));
@@ -128,7 +129,7 @@ describe.skipIf(box.skip)(`a room's memory by file, in real boxes (${box.title})
   it("is written in a routine's room goal when its author and the bot's owner both manage bots, and not when only its author does", async () => {
     const owner = server.ownerCookie(), keeper = server.cookieFor(["bots.create"]);
     for (const [maker, what, told] of [[owner, "written", false], [keeper, "read-only,no-topic", true]] as const) {
-      const { bot } = await send(maker, "POST", "/api/bots", { name: "Ledger" });
+      const { bot } = await send(maker, "POST", "/api/bots", withOnly({ name: "Ledger" }, "files"));
       await send(owner, "PUT", `/api/bots/${bot.id}/access`, { everyone: "chat", people: {} });
       const { group } = await send(owner, "POST", "/api/groups", { name: "Desk", memberIds: [bot.id] });
       const folder = join(dirname(server.dumpPath), "workspaces", bot.id);
@@ -179,7 +180,7 @@ describe.skipIf(box.skip)("a memory's folder and its tool in the same turn, in r
   /** A bot in a room whose memory has a note and a topic, and a member who does not manage bots. */
   async function office() {
     const owner = server.ownerCookie(), ana = server.cookieFor(["routines.create"]);
-    const { bot } = await send(owner, "POST", "/api/bots", { name: "Finance", visibility: "everyone" });
+    const { bot } = await send(owner, "POST", "/api/bots", withOnly({ name: "Finance", visibility: "everyone" }, "files"));
     const { group } = await send(owner, "POST", "/api/groups", { name: "Office", memberIds: [bot.id] });
     const workspaces = join(dirname(server.dumpPath), "workspaces"), layer = join(workspaces, `${bot.id}--room-${group.id}`);
     mkdirSync(join(layer, "memory"), { recursive: true });
@@ -204,7 +205,7 @@ describe.skipIf(box.skip)("a memory's folder and its tool in the same turn, in r
 
   it("gives an engine started before a private conversation's first message its memory to write, and that turn uses it", async () => {
     const owner = server.ownerCookie(), ana = server.cookieFor([]);
-    const { bot } = await send(owner, "POST", "/api/bots", { name: "Ahead", visibility: "everyone" });
+    const { bot } = await send(owner, "POST", "/api/bots", withOnly({ name: "Ahead", visibility: "everyone" }, "files"));
     const folder = (threadId: string) => join(dirname(server.dumpPath), "task-workspaces", bot.id, threadId);
     const say = (threadId: string) => send(ana, "POST", `/api/bots/${bot.id}/messages`, { text: "Go on.", threadId, sendId: randomUUID() });
     const { task } = await send(ana, "POST", `/api/bots/${bot.id}/tasks`, {});

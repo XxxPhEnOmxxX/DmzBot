@@ -13,6 +13,7 @@ import { freePortBlock } from "./testing/ports.ts";
 import { fixtureApi, serverModeEnvironment, type FixtureApi } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
 import { VPS_CONTAINER_LABEL, VPS_MANAGED_LABEL, vpsContainerName } from "./vps-computer.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 // Two VPS hosts that answer like Docker over SSH: neither has the image for this release, old-vps holds a bot's container on
@@ -164,7 +165,7 @@ describe.skipIf(process.platform === "win32")("a bot's old desktop after an app 
     rmSync(join(fakeBin, "docker.log"), { force: true });
     await start();
     expect((await api("PUT", "/api/config", { vps: { sshAlias: defaultAlias } })).status).toBe(200);
-    const { bot } = await apiOk("POST", "/api/bots", { name, browser: false });
+    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name, browser: false }, "computer"));
     await apiOk("PATCH", `/api/bots/${bot.id}`, { cloudBackend: "vps", computer: null, ...(botAlias ? { vpsAlias: botAlias } : {}) });
     const threadId = await send(bot.id, "Check the VPS desktop.");
     const sent = await dumpFor("Check the VPS desktop.");

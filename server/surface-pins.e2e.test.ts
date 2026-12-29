@@ -13,6 +13,7 @@ import { hostTimeout } from "./testing/host-timeout.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
 import { fixtureApi, serverModeEnvironment, type FixtureApi } from "./testing/fixture-fetch.ts";
 import { seedOwner, type FixtureOwner } from "./testing/server-fixture.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 
@@ -147,7 +148,7 @@ describe("surface pin provenance against the real server", { timeout: hostTimeou
 
   it("marks a person's thread pin as theirs and clears provenance with the pin", async () => {
     await start();
-    const { bot } = await apiOk("POST", "/api/bots", { name: "Pin Bot" });
+    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name: "Pin Bot" }, "computer"));
     const { task } = await apiOk("POST", `/api/bots/${bot.id}/tasks`, {});
     await apiOk("PATCH", `/api/bots/${bot.id}/tasks/${task.threadId}`, { surface: "browser" });
     expect(savedTask(bot.id, task.threadId)).toMatchObject({ surface: "browser", surfaceSource: "user" });
@@ -164,7 +165,7 @@ describe("surface pin provenance against the real server", { timeout: hostTimeou
 
   it("still refuses to change a busy thread's surface", async () => {
     await start();
-    const { bot } = await apiOk("POST", "/api/bots", { name: "Busy Pin Bot" });
+    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name: "Busy Pin Bot" }, "computer"));
     const { task } = await apiOk("POST", `/api/bots/${bot.id}/tasks`, {});
     resetTurn();
     await apiOk("POST", `/api/bots/${bot.id}/messages`, { text: "Work slowly.", threadId: task.threadId });
@@ -185,7 +186,7 @@ describe("surface pin provenance against the real server", { timeout: hostTimeou
 
   it("sweeps only conflicting auto pins when Works on is set, and nothing when it returns to Auto", async () => {
     await start();
-    const { bot } = await apiOk("POST", "/api/bots", { name: "Sweep Bot" });
+    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name: "Sweep Bot" }, "computer"));
     const [autoMismatch, personMismatch, autoMatch] = (await Promise.all([
       apiOk("POST", `/api/bots/${bot.id}/tasks`, {}),
       apiOk("POST", `/api/bots/${bot.id}/tasks`, {}),
@@ -214,7 +215,7 @@ describe("surface pin provenance against the real server", { timeout: hostTimeou
 
   it("preserves pre-provenance user pins at boot and after Works on changes", async () => {
     await start();
-    const { bot } = await apiOk("POST", "/api/bots", { name: "Repair Bot" });
+    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name: "Repair Bot" }, "computer"));
     const { task } = await apiOk("POST", `/api/bots/${bot.id}/tasks`, {});
     await apiOk("PATCH", `/api/bots/${bot.id}/tasks/${task.threadId}`, { surface: "cloud" });
     await stop();
@@ -244,7 +245,7 @@ describe("surface pin provenance against the real server", { timeout: hostTimeou
 
   it("mounts the built-in browser in a person's thread and in a thread a teammate opened", async () => {
     await start(true);
-    const { bot } = await apiOk("POST", "/api/bots", { name: "Delegated Browser Bot" });
+    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name: "Delegated Browser Bot" }, "computer"));
     const [own, delegated] = (await Promise.all([
       apiOk("POST", `/api/bots/${bot.id}/tasks`, {}),
       apiOk("POST", `/api/bots/${bot.id}/tasks`, {}),
@@ -274,7 +275,7 @@ describe("surface pin provenance against the real server", { timeout: hostTimeou
 
   it("keeps a person's pin when Works on changes under it", async () => {
     await start();
-    const { bot } = await apiOk("POST", "/api/bots", { name: "Person Pin Bot" });
+    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name: "Person Pin Bot" }, "computer"));
     const { task } = await apiOk("POST", `/api/bots/${bot.id}/tasks`, {});
     await apiOk("PATCH", `/api/bots/${bot.id}/tasks/${task.threadId}`, { surface: "browser" });
     await stop();
@@ -290,7 +291,7 @@ describe("surface pin provenance against the real server", { timeout: hostTimeou
 
   it("clears a select_computer pin to a cloud computer that fails, and keeps a person's pin", async () => {
     await start();
-    const { bot } = await apiOk("POST", "/api/bots", { name: "Failed place bot" });
+    const { bot } = await apiOk("POST", "/api/bots", withOnly({ name: "Failed place bot" }, "computer"));
     const { task } = await apiOk("POST", `/api/bots/${bot.id}/tasks`, {});
     await apiOk("PUT", "/api/config", { box: { token: "box_fixture" } });
     const lastRow = async () => {
@@ -338,8 +339,8 @@ describe("surface pin provenance against the real server", { timeout: hostTimeou
     rmSync(teammateDump, { force: true });
     rmSync(teammateFinish, { force: true });
     await start(true);
-    const asker = (await apiOk("POST", "/api/bots", { name: "Asker" })).bot;
-    const tester = (await apiOk("POST", "/api/bots", { name: "Tester" })).bot;
+    const asker = (await apiOk("POST", "/api/bots", withOnly({ name: "Asker" }, "computer"))).bot;
+    const tester = (await apiOk("POST", "/api/bots", withOnly({ name: "Tester" }, "computer"))).bot;
     await apiOk("PATCH", `/api/bots/${tester.id}`, { modelSelection: { ...tester.modelSelection, instanceId: "teammate" } });
     // The teammate works on a cloud computer, so moving it to the browser is a real switch.
     await apiOk("PUT", "/api/config", { box: { token: "box_fixture" } });
