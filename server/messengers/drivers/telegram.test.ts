@@ -175,7 +175,7 @@ describe("reading", () => {
     says("one");
     await vi.waitFor(() => expect(texts(one.got)).toEqual(["one"]));
     await vi.waitFor(() => expect(reads().length).toBeGreaterThan(3));
-    for (const asked of reads()) expect(asked).toMatchObject({ timeout: 50, allowed_updates: ["message", "edited_message", "callback_query", "my_chat_member"] });
+    for (const asked of reads()) expect(asked).toMatchObject({ timeout: 50, allowed_updates: ["message", "edited_message", "callback_query", "my_chat_member", "chat_member"] });
   });
 
   it("confirms only what is stored, in the read right after, and no other read says a number", async () => {
@@ -380,6 +380,7 @@ messengerContract("telegram", () => {
       account: "@caixa_bot",
       put: (group) => service.puts(chatOf(group), { status: "member" }),
       takeOut: (group) => service.puts(chatOf(group), { status: "kicked" }),
+      enter(group, sender) { service.enters(chatOf(group), from(sender)); },
       move(group, to) { service.becomes(chatOf(group), chatOf(to)); return true; },
       let(group, { reads, writes }) {
         if (reads === "all") service.puts(chatOf(group), writes ? { status: "member" } : { status: "restricted", is_member: true, can_send_messages: false });
@@ -579,5 +580,27 @@ describe("closing with a message on its way", () => {
     await vi.waitFor(() => expect(called()).toContain("sendMessage"));
     await connection.close();
     expect(await going).toEqual({ is: "unknown" });
+  });
+});
+
+describe("several who come in at once", () => {
+  it("are each stored before the reading goes past them", async () => {
+    const GROUP = -56, offered: string[] = [];
+    let failing = true, at: (() => string | null) = () => null;
+    const seen: (string | null)[] = [];
+    const one = channel("ch_1", { receive: async (message) => {
+      if (message.is !== "joined" || message.bot) return;
+      seen.push(at());
+      if (failing && offered.push(message.from.id) === 2) { failing = false; throw new Error("the disk is full"); }
+    } });
+    at = () => one.kept.point;
+    await one.connect(undefined, createTelegram({ fetch: fake.fetch, groups: true, times: { storeMs: 5, conversationMs: 0 } }));
+    fake.puts(GROUP, { status: "administrator" });
+    await vi.waitFor(() => expect(one.kept.point).not.toBeNull());
+    const before = one.kept.point!, next = (point: string) => point.split(":")[1];
+    fake.says(GROUP, { message_id: 30, from: lia, new_chat_members: [7, 8, 9].map((id) => ({ id, is_bot: false, first_name: `P${id}` })) });
+    await vi.waitFor(() => expect(next(one.kept.point!)).not.toBe(next(before)));
+    expect(seen.length, "each was offered, one of them again").toBeGreaterThanOrEqual(4);
+    expect(new Set(seen.map((point) => next(point!)))).toEqual(new Set([next(before)]));
   });
 });

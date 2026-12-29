@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { readUpdate } from "./telegram-updates.ts";
+import { readUpdate, UPDATE_TYPES } from "./telegram-updates.ts";
 
 const BOT = { id: 900, username: "caixa_bot" }, AT = 1_798_400_000, MB = 1024 * 1024;
 const lia = { id: 7, is_bot: false, first_name: "Lia", last_name: "Souza", username: "lia" };
@@ -133,7 +133,7 @@ describe("a tap on a button", () => {
 describe("the bot in a group", () => {
   const HERE = { id: "900:-100123", kind: "group", name: "Plantão" }, member = { status: "member" }, muted = { status: "restricted", is_member: true, can_send_messages: false };
   const changed = (was: object, is: object, chat: object = group) => ({ update_id: 42, my_chat_member: { chat, from: lia, date: AT, old_chat_member: was, new_chat_member: is } });
-  const told = (update: unknown, bot: Parameters<typeof readUpdate>[1] = BOT) => { const one = readUpdate(update, bot); return one.is === "news" ? [one.message, ...(one.besides ? [one.besides] : [])] : one.is; };
+  const told = (update: unknown, bot: Parameters<typeof readUpdate>[1] = BOT) => { const one = readUpdate(update, bot); return one.is === "news" ? [one.message, ...one.besides ?? []] : one.is; };
   const by = { at: AT * 1000, conversation: HERE, from: PLAIN.from };
 
   it("is told of when it enters, and then of what it may do there", () => {
@@ -215,5 +215,41 @@ describe("what has another shape", () => {
       if (got.is === "news") { expect(new Date(got.message.at).toISOString(), JSON.stringify(one)).toMatch(/^20/); expect(got.message.conversation.id).toMatch(/^900:-?\d+$/); expect(got.message.from.id).toMatch(/^\d+$/); }
     }
     expect([...seen].sort()).toEqual(["news", "nothing", "unreadable"]);
+  });
+});
+
+describe("someone who comes into a group", () => {
+  const HERE = { id: "900:-100123", kind: "group", name: "Plantão" }, member = { status: "member" }, gone = { status: "left" };
+  const person = (id: number, more: object = {}) => ({ id, is_bot: false, first_name: `P${id}`, ...more });
+  const told = (update: unknown) => { const one = readUpdate(update, BOT); return one.is === "news" ? [one.message, ...one.besides ?? []] : one; };
+  const added = (who: object[], more: object = {}) => ({ update_id: 50, message: { message_id: 8, date: AT, chat: group, from: lia, new_chat_members: who, ...more } });
+  const changed = (was: object, is: object, user: object = person(7)) => ({ update_id: 51, chat_member: { chat: group, from: lia, date: AT, old_chat_member: { user, ...was }, new_chat_member: { user, ...is } } });
+  const joined = (id: string, who: number) => ({ is: "joined", bot: false, id, at: AT * 1000, conversation: HERE, from: { id: String(who), name: `P${who}` } });
+
+  it("is asked for", () => expect(UPDATE_TYPES).toContain("chat_member"));
+
+  it("is one news each, of who came and not of who added them", () => {
+    expect(told(added([person(7), person(8), person(9)]))).toEqual([joined("n8:7", 7), joined("n8:8", 8), joined("n8:9", 9)]);
+    expect(told(added([person(7)], { sender_chat: { id: -100123, type: "supergroup" }, from: { id: 1087968824, is_bot: true } })), "added by an anonymous administrator").toEqual([joined("n8:7", 7)]);
+  });
+
+  it("is never a bot, this one included", () => {
+    expect(told(added([person(900, { is_bot: true }), person(7), person(5, { is_bot: true })]))).toEqual([joined("n8:7", 7)]);
+    expect(told(added([person(900, { is_bot: true })]))).toEqual({ is: "nothing" });
+    for (const id of [900, 5]) expect(told(changed(gone, member, person(id, { is_bot: true })))).toEqual({ is: "nothing" });
+  });
+
+  it("is told of by the change of what they are there too, with an id of its own", () => {
+    expect(told(changed(gone, member))).toEqual([joined("j51", 7)]);
+    expect(told(changed({ status: "kicked" }, { status: "restricted", is_member: true }))).toEqual([joined("j51", 7)]);
+  });
+
+  it.each<[string, object, object]>([
+    ["made an administrator", member, { status: "administrator" }],
+    ["muted while there", member, { status: "restricted", is_member: true }],
+    ["let speak again", { status: "restricted", is_member: true }, member],
+    ["gone", member, gone],
+  ])("is not someone %s", (_what, was, is) => {
+    expect(told(changed(was, is))).toEqual({ is: "nothing" });
   });
 });

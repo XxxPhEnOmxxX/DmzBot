@@ -35,7 +35,7 @@ async function read({ api, bot, context, stop, now, times, tapped }: Reading): P
     if (got.is === "unreadable") console.warn(`channels: an update of Telegram could not be read (${context.channel.id}): ${got.type}`);
     for (let tries = 1; !stop.aborted; tries += 1) {
       try {
-        if (got.is === "news") for (const one of got.besides ? [got.message, got.besides] : [got.message]) await context.receive(one);
+        if (got.is === "news") for (const one of [got.message, ...got.besides ?? []]) await context.receive(one);
         context.cursor.write(`${bot.id}:${update.update_id + 1}:${now()}`);
         if ("tap" in got && got.tap) tapped(got.tap);
         return true;
@@ -137,7 +137,7 @@ export function createTelegram({ fetch, now = Date.now, times: given, groups = t
   }
 
   return {
-    kind: "telegram", can: groups ? { ...TELEGRAM, groups: "existing" } : TELEGRAM, setup: [{ name: "token", secret: true }],
+    kind: "telegram", can: groups ? { ...TELEGRAM, groups: "existing", tellsNewcomers: true } : TELEGRAM, setup: [{ name: "token", secret: true }],
     /** Someone's id is the same for every bot. */
     identitySpace: () => "telegram",
     link: ({ address }, text) => (address !== undefined && NAME.test(address) && START.test(text) ? `https://t.me/${address}?start=${text}` : null),
