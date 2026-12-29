@@ -95,3 +95,33 @@ it("does not read what it cannot record, nor opens to who only manages bots", as
   try { expect((await get(op, `/${contact.id}`)).status).toBe(404); } finally { server.database((db) => db.exec("DROP TRIGGER no_audit")); }
   expect((await get(op, `/${contact.id}`)).status).toBe(200);
 }, 60_000);
+
+it("lets each person read, and only read, what their own bot talks in groups and with people from outside", async () => {
+  const shared = bot, own = (await send(chats, "GET", "/api/bots")).bots.find((one: any) => one.defaultBot?.person).id as string, talks: Record<string, string> = {};
+  for (const name of ["group", "contact", "event"]) {
+    const { threadId } = (await send(chats, "POST", `/api/bots/${own}/tasks`, { title: `${name} talk` })).task;
+    talks[name] = threadId;
+    await send(chats, "POST", `/api/bots/${own}/messages`, { text: `Tangerina of ${name}`, threadId, sendId: randomUUID() });
+    await vi.waitFor(async () => { expect(JSON.stringify(await send(chats, "GET", `/api/threads/${threadId}/messages`))).toContain("hello from fake claude"); }, { timeout: 60_000, interval: 100 });
+  }
+  await server.restart((dataDir) => {
+    const lines = openWorkLines(dataDir);
+    for (const [name, origin, source] of [["group", "group", "messenger:ch"], ["contact", "contact", "ch"], ["event", "group", "ch"]] as const) { lines.forgetThread(talks[name]!); lines.startSession({ bot: own, origin, source, ref: null }, talks[name]!); }
+    lines.close();
+    const file = join(dataDir, "bots.json"), saved = JSON.parse(readFileSync(file, "utf8"));
+    for (const task of (Array.isArray(saved) ? saved : saved.bots).find((one: any) => one.id === own).tasks) if (Object.values(talks).includes(task.threadId)) task.openedBy = { kind: "contact", botId: own, name: "DmzBot", at: 1 };
+    writeFileSync(file, JSON.stringify(saved));
+  });
+  bot = own;
+  try {
+    const before = reads().length, theirs = (await linesOf(chats)).filter(({ origin }) => origin !== "person");
+    expect(theirs.map(({ origin, mine }) => [origin, mine]).sort(), "not what another system sends it as a group").toEqual([["contact", false], ["group", false]]);
+    for (const { id, origin } of theirs) {
+      expect(JSON.stringify((await get(chats, `/${id}`)).body.messages)).toContain(`Tangerina of ${origin}`);
+      for (const cookie of [admin, owner, op]) expect([origin, (await get(cookie, `/${id}`)).status], "who manages bots and channels, the owner of the server, or who operates another").toEqual([origin, 404]);
+      for (const action of ["take", "pause", "guide"]) expect([action, (await server.answer("POST", `/api/bots/${own}/lines/${id}/actions`, chats, {}, { action, ...(action === "guide" ? { text: "x" } : {}) })).status]).toEqual([action, 404]);
+      expect((await server.answer("POST", `/api/bots/${own}/lines/${id}/reply`, chats, {}, { text: "Hi.", sendId: `operator-${randomUUID()}` })).status).toBe(404);
+    }
+    expect(reads().slice(before).map(({ details }) => JSON.parse(details).origin).sort()).toEqual(["contact", "group"]);
+  } finally { bot = shared; }
+}, 240_000);

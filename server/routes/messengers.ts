@@ -19,7 +19,7 @@
 // is answered like one that is not there; no answer has a credential, and only the contacts have a name or a phone's end.
 import { z } from "zod";
 
-import { presetOf, type GroupBot, type LinkTarget, type MessengerGroupView, type MessengerStartView, type MessengerView } from "../../shared/messengers.ts";
+import { presetOf, type GroupBot, type LinkTarget, type MessengerGroupView, type MessengerStartView, type MessengerTriggerView, type MessengerView } from "../../shared/messengers.ts";
 import type { MessengerPeople } from "../identity/messenger-people.ts";
 import { MessengerError, type MessengerChannel, type Messengers } from "../identity/messengers.ts";
 import { permissionGaps } from "../messengers/abilities.ts";
@@ -49,6 +49,8 @@ export interface MessengerRouteDeps {
   store: Pick<MessengerDb, "db" | "open" | "refOf">;
   blocks: Pick<Blocks, "standing">;
   groups: { botsFor(channel: string): GroupBot[]; views(channel: string): MessengerGroupView[] };
+  /** What wakes the bot of a link, as this reader may see it. */
+  triggers(link: string, reader: { id: string; manages: boolean }): MessengerTriggerView[];
   starting: { limits: Pick<StartLimits, "today" | "held">; heldAfterRestore(): boolean };
   /** On the database of the messengers' registry. */
   transaction<T>(work: () => T): T;
@@ -128,6 +130,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
       links: links.map((link) => ({
         id: link.id, to: target(link.to), permissions: link.permissions, preset: presetOf(link.permissions), strangers: link.strangers, mandate: link.mandate,
         mandateBy: link.mandateBy === null ? null : names.person(link.mandateBy), start: starts(link.permissions) ? ruleOf(link) : null, startedToday: deps.starting.limits.today(link.id), startsHeld: deps.starting.limits.held(link.id), default: link.default, idleHours: link.idleHours, serves: !("bot" in link.to) || messengers.linkFor(channel.id, link.to.bot) !== null,
+        triggers: deps.triggers(link.id, { id: me, manages }),
       })),
     };
   }

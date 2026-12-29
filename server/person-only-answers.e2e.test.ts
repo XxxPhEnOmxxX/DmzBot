@@ -17,8 +17,8 @@ it("keeps a question about which of the person's accounts to use for the person,
       return answer.body as any;
     });
   try {
-    const rules = (await cli("new-bot", "--name", "Rules")).bot;
-    const mail = (await cli("new-bot", "--name", "Mail")).bot;
+    const rules = (await cli("new-bot", "--connect", "teamwork", "--name", "Rules")).bot;
+    const mail = (await cli("new-bot", "--connect", "teamwork", "--name", "Mail")).bot;
     for (const bot of [rules, mail]) await api(`/api/bots/${bot.id}`, { approvalMode: "full" }, "PATCH");
     const planPath = join(session.info.dataDir, "room-plan.json");
     writeFileSync(planPath, JSON.stringify({

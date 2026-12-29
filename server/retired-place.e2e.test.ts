@@ -4,6 +4,7 @@ import { rmSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { api, fakeClaudeDump, readJsonFileWhenReady, useIndexServer } from "./testing/index-fixture.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 useIndexServer();
 afterAll(async () => { await api("PATCH", "/api/config", { features: { browser: false } }).catch(() => undefined); });
@@ -29,7 +30,7 @@ async function turnOf(botId: string, computer: string) {
 describe("a bot saved on a place no server has", () => {
   it.each([true, false])("gets the turn of its effective place, built-in browser on: %s", async (browserOn) => {
     expect((await api("PATCH", "/api/config", { features: { browser: browserOn } })).status).toBe(200);
-    const bot = (await api("POST", "/api/bots", { name: browserOn ? "Retired on" : "Retired off" })).body.bot as { id: string };
+    const bot = (await api("POST", "/api/bots", withOnly({ name: browserOn ? "Retired on" : "Retired off" }, "browser"))).body.bot as { id: string };
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, { modelSelection: { instanceId: "claude", model: "claude-sonnet-5" } })).status).toBe(200);
       const effective = await turnOf(bot.id, browserOn ? "browser" : "off");
@@ -64,7 +65,7 @@ describe("a bot saved on a place no server has", () => {
   });
 
   it("moves a conversation of a bot saved on This computer to Auto with no warning, on one or on all", async () => {
-    const bot = (await api("POST", "/api/bots", { name: "Retired auto", settings: { computer: "local", approvalMode: "ask" } })).body.bot as { id: string; threadId: string };
+    const bot = (await api("POST", "/api/bots", withOnly({ name: "Retired auto", settings: { computer: "local", approvalMode: "ask" } }, "browser"))).body.bot as { id: string; threadId: string };
     try {
       const other = (await api("POST", `/api/bots/${bot.id}/tasks`)).body.task as { threadId: string };
       const one = await api("PATCH", `/api/bots/${bot.id}/tasks/${other.threadId}`, { approvalMode: "auto" });

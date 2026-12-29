@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withEverything } from "../testing/bot-with-everything.ts";
 
 /** `stable`: the instructions the process was started with; `told`: those and what came with its first message. */
 type Turn = { pid: number; changed: string[]; stable: string; told: string };
@@ -19,7 +20,8 @@ beforeAll(async () => {
   server = await startIdentityServer({ FAKE_CLAUDE_VERSION: "2.1.270" });
   const owner = server.ownerCookie();
   [ana, beto] = [server.cookieFor([]), server.cookieFor([])];
-  const bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Nova", visibility: "everyone" })).body.bot as { id: string };
+  // It has it all, so that the prompts differ by the person alone.
+  const bot = (await server.answer("POST", "/api/bots", owner, {}, withEverything({ name: "Nova", visibility: "everyone" }))).body.bot as { id: string };
   expect((await server.answer("PUT", `/api/bots/${bot.id}/access`, owner, {}, { everyone: "chat", people: {} })).status).toBe(200);
   const made = await server.answer("POST", "/api/groups", owner, {}, { name: "Hall", memberIds: [bot.id] });
   expect(made.status, JSON.stringify(made.body)).toBeLessThan(300);

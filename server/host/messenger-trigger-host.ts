@@ -1,0 +1,56 @@
+// What wakes a bot from a channel, put together: who answers for each trigger, what waits, the work it becomes, the channel
+// that falls, and what each screen reads of it (2026-12-27-99). It lives with the messengers and closes with them.
+import type { MessengerTriggerView } from "../../shared/messengers.ts";
+import type { MessengerTriggers } from "../identity/messenger-triggers.ts";
+import type { Messengers } from "../identity/messengers.ts";
+import type { MessengerDb } from "../messengers/db.ts";
+import { createTriggerEvents } from "../messengers/trigger-events.ts";
+import type { TriggerFamilyDeps } from "../messengers/trigger-operations.ts";
+import { createMessengerTriggerAuthority, type MessengerTriggerAuthorityDeps } from "./messenger-trigger-authority.ts";
+import { createTriggerNews, type TriggerNewsDeps } from "./messenger-trigger-news.ts";
+import { createTriggerOutage, type TriggerOutageDeps } from "./messenger-trigger-outage.ts";
+import { createTriggerWork, type TriggerWorkDeps } from "./messenger-trigger.ts";
+
+export interface TriggerHostDeps {
+  store: MessengerDb;
+  triggers: MessengerTriggers;
+  messengers: Pick<Messengers, "channel" | "channels">;
+  authority: MessengerTriggerAuthorityDeps["authority"];
+  audit: MessengerTriggerAuthorityDeps["audit"];
+  mandates: TriggerFamilyDeps["mandates"];
+  /** Whether this person may edit the bot. */
+  edits(person: string, bot: string): boolean;
+  work: Pick<TriggerWorkDeps, "runs" | "lines" | "store" | "kept">;
+  notice: TriggerOutageDeps["notice"];
+  news: TriggerNewsDeps;
+  personName(id: string): string | null;
+  groupName(id: string): string | null;
+}
+
+export function createTriggerHost({ store, triggers, messengers, authority, audit, mandates, edits, work: works, notice, news, personName, groupName }: TriggerHostDeps) {
+  // Security: until deleting a group reaches the work of its triggers, nothing said in one wakes a bot.
+  triggers.judgeWith({ edits, expires: () => false });
+  const events = createTriggerEvents({ store, ruleOf: triggers.byId });
+  const held = createMessengerTriggerAuthority({ triggers, messengers, authority, audit, mandateOf: (id) => mandates.get(id), cancelQueued: (id) => { work.cancelQueued(id); } });
+  const work = createTriggerWork({ ...works, events, triggers, refOf: store.refOf, channelName: (id) => messengers.channel(id)?.name ?? null, check: held.check, tell: createTriggerNews(news) });
+  const { out, over } = createTriggerOutage({ store, events, triggersOf: triggers.forChannel, notice, changed: work.changed, cancel: work.cancelAt });
+
+  return {
+    out, over, start: work.start, stop: work.stop,
+    /** For the automations' queue, which asks here before it asks the entry channels: null, or false, for a run of theirs. */
+    runs: { threadOf: work.threadOf, prompt: work.prompt, runChanged: work.runChanged, whereTo: work.whereTo, authorOf: work.authorOf },
+    family: { triggers, followed: held.followed, mandates },
+    /** Security: the words, what it is told to do and the names of its groups go to who manages the channel alone. */
+    viewsOf(link: string, reader: { id: string; manages: boolean }): MessengerTriggerView[] {
+      return triggers.of(link).map((one) => {
+        const standing = triggers.standingOf(one.id) ?? { is: "off" as const }, changes = reader.manages && edits(reader.id, one.bot);
+        return {
+          id: one.id, kind: one.kind, name: one.name, perPerson: one.perPerson, perGroup: one.perGroup, groups: one.groups.map((id) => ({ id, name: reader.manages ? groupName(id) : null })),
+          ...(reader.manages ? { words: one.words, instructions: one.instructions } : {}), state: standing.is, ...("why" in standing ? { why: standing.why } : {}),
+          responsible: personName(one.responsible), ...events.countOf(one.id), revision: one.revision, can: { change: changes, stop: reader.manages },
+        };
+      });
+    },
+  };
+}
+export type TriggerHost = ReturnType<typeof createTriggerHost>;

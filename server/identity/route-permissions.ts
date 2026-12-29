@@ -364,6 +364,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
 
   // ── Where the spec gives a member less than CLIENT_ALLOW did, or an everyday permission rules ────────────────────────
   need("bots.create", "/api/new-bot", ["GET"]),
+  need("bots.create", "/api/bot-models", ["GET"]),
   need("bots.create", "/api/bots", ["POST"], "a member made a bot of their own on a Cloud; here only a profile with bots.create does"),
   // Its owner too, while nobody else has anything with it (server/host/bot-delete-refusal.ts).
   { ...need("bots.manage", "/api/bots/:id", ["DELETE"], "deleting a bot is configuring it"), ownerToo: true, managerToo: true },
@@ -441,6 +442,7 @@ export const ROUTE_PERMISSIONS: readonly RouteEntry[] = [
   need("server.manage", "/api/paused"),
   need("server.manage", "/api/turns/*"),
   need("server.manage", "/api/bot-defaults/*"),
+  need("server.manage", "/api/bot-models/:id", ["PUT"]),
   need("server.manage", "/api/org-library/*"),
   need("server.manage", "/api/skills-library/*"),
   need("server.manage", "/api/teams/*"),

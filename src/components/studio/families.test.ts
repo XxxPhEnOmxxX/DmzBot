@@ -6,7 +6,7 @@ import { familyLook } from "./families";
 
 const READING = join(process.cwd(), "server", "studio");
 /** What a line between nodes has: the map draws no family for it. One that comes to be held by a node leaves this list. */
-const OF_A_LINE = ["channel-permission", "group-connection"];
+const OF_A_LINE = ["channel-permission", "channel-trigger", "group-connection"];
 
 /** Named only as not read, and the map leaves it out: links are lines (lib/studio/tree.ts). */
 const LINES = "link";

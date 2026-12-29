@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { freePortBlock } from "./testing/ports.ts";
 import { openSse, type SseRecorder } from "./testing/sse.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const FINDER_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
@@ -97,10 +98,10 @@ describe.skipIf(process.platform === "win32")("Codex browser turns with a minima
   });
 
   it.each(["default", "absolute"])("keeps the browser mounted and completes a turn with the %s Codex CLI", async (instanceId) => {
-    const created = await api("POST", "/api/bots", {
+    const created = await api("POST", "/api/bots", withOnly({
       name: `Browser PATH ${instanceId}`, browser: true,
       modelSelection: { instanceId, model: "gpt-fake-default" },
-    });
+    }, "browser"));
     expect(created.status).toBe(201);
     const botId = created.body.bot.id;
     const since = events.frames.length;

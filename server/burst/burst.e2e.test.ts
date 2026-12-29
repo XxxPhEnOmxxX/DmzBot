@@ -16,7 +16,7 @@ it("previews, runs only on Run, and writes one merged result", async () => {
     return answer.body;
   };
   try {
-    const bot = (await cli("new-bot", "--name", "Researcher")).bot;
+    const bot = (await cli("new-bot", "--connect", "teamwork", "--name", "Researcher")).bot;
     const planPath = join(session.info.dataDir, "room-plan.json");
     writeFileSync(planPath, JSON.stringify({
       [bot.id]: { script: [

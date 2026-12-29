@@ -161,7 +161,7 @@ it("on a server, keeps the bot's own engine on the cloud computer, and a failed 
   };
 
   try {
-    const { bot } = await control(["new-bot", "--name", "Hosted fixture"]);
+    const { bot } = await control(["new-bot", "--connect", "computer", "--name", "Hosted fixture"]);
     const model = (await apiOk("GET", "/api/bots")).bots.find((entry: any) => entry.id === bot.id).modelSelection.model as string;
     expect(model).not.toBe("claude-fable-5");
 
@@ -191,7 +191,7 @@ it("on a server, keeps the bot's own engine on the cloud computer, and a failed 
     expect(boatCalls - callsBeforeAuto).toBe(0);
 
     failNewBoat = true;
-    const { bot: fenced } = await control(["new-bot", "--name", "Fenced fixture"]);
+    const { bot: fenced } = await control(["new-bot", "--connect", "computer", "--name", "Fenced fixture"]);
     await apiOk("PATCH", `/api/bots/${fenced.id}`, { computer: "cloud" });
     await control(["send", "--bot", fenced.id, "--task", fenced.activeTaskId, "--text", "Use the hosted desktop."]);
     expect((await control(["wait", "--bot", fenced.id, "--task", fenced.activeTaskId, "--timeout", "30"])).status).toBe("failed");
@@ -212,7 +212,7 @@ it("on a server, keeps the bot's own engine on the cloud computer, and a failed 
 
     await apiOk("PUT", "/api/config", { openaiCompat: { url: `${origin}/v1`, key: "synthetic-fixture-key", model: "tools-off-model" } });
     await apiOk("PATCH", "/api/instances/openaiCompat", { tools: false });
-    const { bot: plain } = await control(["new-bot", "--name", "Tools-off fixture"]);
+    const { bot: plain } = await control(["new-bot", "--connect", "computer", "--name", "Tools-off fixture"]);
     await control(["set-model", "--bot", plain.id, "--instance", "openaiCompat", "--model", "tools-off-model"]);
     await apiOk("PATCH", `/api/bots/${plain.id}`, { computer: "cloud" });
     await control(["send", "--bot", plain.id, "--task", plain.activeTaskId, "--text", "hello"]);
