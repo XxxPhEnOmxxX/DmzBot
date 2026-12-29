@@ -132,7 +132,7 @@ Vermelho lido antes do código (módulos ausentes). Retiradas uma a uma, caem os
 
 ### Verificação
 
-Vermelho lido antes do código: caíram os três testes de linha nova. Os testes de bot pessoal e de falha ao gravar já passavam sem o código (não havia linha nenhuma) e valem como guarda. Textos: `--check` válido nos dois idiomas; gravadas só as três chaves desta mudança em `source-hashes.json`.
+Vermelho lido antes do código: caíram os três testes de linha nova. Os testes de bot pessoal e de falha ao gravar já passavam sem o código (não havia linha nenhuma) e valem como guarda. Textos: `--check` válido nos dois idiomas; `source-hashes.json` fica igual ao da `main`, porque marca nova só entra no lançamento.
 
 ## P8 — ponta a ponta e documentos (2026-12-29)
 
