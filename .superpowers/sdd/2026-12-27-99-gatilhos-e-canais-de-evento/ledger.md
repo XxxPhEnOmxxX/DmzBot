@@ -24,7 +24,8 @@ Próxima ação: P5, no que não depende do P3; o P3, com a versão 10 do messen
 | P5 | em curso: peças novas prontas e provadas com fila e conversas simuladas (25 proteções retiradas, todas pegas); falta ligar em `messenger-host.ts` e `index.ts`, e a prova com o servidor inteiro |
 | P8 | peça nova pronta e provada (7 proteções retiradas, todas pegas); falta a linha em `messenger-host.ts` e o caso com o supervisor de verdade |
 | P11 | em curso: operações prontas e provadas; falta a leitura (`MessengerLinkView.triggers`, item no Studio) e a ligação, em arquivos que a 96 e a 97 mudam |
-| P6, P7, P9, P10, P12 em diante | a fazer |
+| P16 | em curso: a sequência da rota (falta, sim, gravar) saiu para `server/event-channels/channel-changes.ts`, sem mudar a rota; falta a família de operações, que espera a resposta sobre as frases da prévia |
+| P6, P7, P9, P10, P12, P13, P17 a P20 | a fazer |
 
 Versões de banco dadas pelo Chefe em 2026-12-29: `identity.db` 17 (P2) e `messengers.db` 10 (P3), que só entra depois da 9, da 96.
 
@@ -80,3 +81,4 @@ Impacto visual aceito pelo Chefe em 2026-12-29: P17 e P18, D3, com protótipo da
 - Ruling (P11): quem não responde por um gatilho o assume para dizer o que ele faz sozinho; ligar o de outra pessoa com mandato é recusado.
 - Correção do P2: as recusas `trigger`, `group`, `follows` e `expiry` não tinham texto em `refusal-lines.ts`; o typecheck, que não rodo aqui, pararia nisso.
 - Mudança de comportamento fora do gatilho: a prévia de um mandato de canal passa a contar as regras próprias de ferramenta (`overrides`), que antes não dizia. O texto é o mesmo módulo (`mandate-words.ts`).
+- Pergunta ao Chefe (P16): o texto de aprovação do canal de evento é uma lista de frases que a tela traduz (`eventChannel.card.*`), e a prévia do Studio só leva textos prontos. Recomendação: campo opcional `phrases` em `StudioPreview` e `FamilyOutcome`, dentro da marca do sim; mexe em `server/studio/apply.ts`, da 88.
