@@ -11,6 +11,7 @@ import type { MessengerDb } from "./db.ts";
 import type { MessengerAbilities, MessengerConnection, OutMedia, RefusedSend, Sent } from "./driver.ts";
 import { answers, type Gate, type Kept, type Leaving, type Purpose } from "./gate.ts";
 import type { StartWait } from "./starts.ts";
+import { numberingOf } from "./group-moves.ts";
 
 export interface OutItem extends Omit<Leaving, "answering" | "written"> {
   /** The key of the message it answers; null: of none. A notice that does not say is about the last one received. */
@@ -65,9 +66,10 @@ const WORDS = {
 } as const satisfies Record<ConvertLine, ServerLineKey>;
 
 /** What waits, sealed. `pieces` is what it became when it began to leave, and `next` the first that did not.
+ * `quotedIn`: the reference of the conversation what it quotes was in; in one of another id that number is another message.
  * `voices`: the voice notes made of its recordings, in base64 by the `ref` of each; there once that was tried.
  * `paced`: since when it waits its turn; not there when what it waits for is something else. */
-interface Held { signed?: string; quotes?: string; text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; paced?: number; voices?: Record<string, string> }
+interface Held { signed?: string; quotes?: string; quotedIn?: string; text?: string; files?: readonly OutFile[]; choices?: readonly string[]; pieces?: Piece[]; next?: number; doubted?: true; paced?: number; voices?: Record<string, string> }
 interface Row { id: string; conversation: string; purpose: Purpose; bot?: string; person?: string; thread?: string; message?: string; state: "waiting" | "sending"; attempts: number; written: number; due: number; answering: number | null; way?: StartWay; held: Held | null }
 
 export function createOutbox(deps: OutboxDeps) {
@@ -141,7 +143,8 @@ export function createOutbox(deps: OutboxDeps) {
     db.prepare("UPDATE outbox SET state = 'waiting', attempts = ?, due_at = ?, sealed = ? WHERE id = ?").run(attempts, Math.min(now + afterMs, last), sealed(row.id, kept), row.id);
   }
 
-  function answered(row: Row, held: Held, sent: Sent, sameId: boolean): void {
+  /** `by`: the reference of the conversation it went to. */
+  function answered(row: Row, held: Held, sent: Sent, sameId: boolean, by?: string): void {
     if (sent.is === "refused") return settle(row, "failed", sent.why);
     if (sent.is === "later" && "paced" in sent) return hold(row, held, sent.afterMs);
     if (sent.is === "later") return again(row, held, sent.afterMs);
@@ -151,7 +154,7 @@ export function createOutbox(deps: OutboxDeps) {
       return again(row, { ...held, doubted: true });
     }
     const next = (held.next ?? 0) + 1;
-    db.prepare("UPDATE outbox SET sent_ref = coalesce(sent_ref, ?) WHERE id = ?").run(store.refOf(`message/${row.conversation}`, sent.id), row.id);
+    db.prepare("UPDATE outbox SET sent_ref = coalesce(sent_ref, ?) WHERE id = ?").run(store.refOf(numberingOf(store, row.conversation, by), sent.id), row.id);
     if (next >= held.pieces!.length) return settle(row, "sent");
     const { doubted: _past, paced: _turn, ...rest } = held;
     db.prepare("UPDATE outbox SET state = 'waiting', attempts = 0, due_at = ?, sealed = ? WHERE id = ?").run(Date.now(), sealed(row.id, { ...rest, next }), row.id);
@@ -220,7 +223,7 @@ export function createOutbox(deps: OutboxDeps) {
     }
 
     const { bot, person } = row, words = deps.language(person ?? undefined);
-    const place = db.prepare("SELECT kind, sealed FROM conversations WHERE id = ?").get(conversation), opened = place && store.open("conversation", conversation, place.sealed as Uint8Array);
+    const place = db.prepare("SELECT kind, ref, sealed FROM conversations WHERE id = ?").get(conversation), opened = place && store.open("conversation", conversation, place.sealed as Uint8Array);
     // Anyone in a group could tap a choice.
     const pieces = held.pieces ?? convert(held, place?.kind === "group" ? { ...can, choices: 0 } : can, {
       link: person === undefined ? null : deps.webOf({ conversation, purpose: row.purpose, person, ...(bot === undefined ? {} : { bot }), ...(row.thread && row.message ? { from: { thread: row.thread, message: row.message } } : {}) }),
@@ -238,14 +241,14 @@ export function createOutbox(deps: OutboxDeps) {
     let sent: Sent;
     try {
       sent = await connection.send({
-        conversation: (JSON.parse(opened.toString("utf8")) as { id: string }).id, id: `${row.id}-${next}`, reply: answers(row.purpose), ...(held.quotes !== undefined && next === 0 ? { replyTo: held.quotes } : {}),
+        conversation: (JSON.parse(opened.toString("utf8")) as { id: string }).id, id: `${row.id}-${next}`, reply: answers(row.purpose), ...(held.quotes !== undefined && held.quotedIn === place?.ref && next === 0 ? { replyTo: held.quotes } : {}),
         ...(piece.text === undefined ? {} : { text: piece.text }), ...(media ? { media } : {}), ...(piece.choices ? { choices: piece.choices } : {}),
       });
     } catch (error) {
       log(`messengers: a connection failed while sending (${error instanceof Error ? error.name : "unknown"})`);
       sent = { is: "unknown" };
     }
-    answered(row, going, sent, can.sameIdOnRetry);
+    answered(row, going, sent, can.sameIdOnRetry, String(place!.ref));
     return true;
   }
 
@@ -276,13 +279,13 @@ export function createOutbox(deps: OutboxDeps) {
     /** Kept until it leaves or cannot. Says its id, which `onOutcome` gives back. */
     enqueue(item: OutItem): string {
       const { conversation, purpose, bot, person, from } = item, tidy = (text: string) => redactSecretsInText(text, bot);
-      const place = db.prepare("SELECT kind FROM conversations WHERE id = ?").get(conversation);
+      const place = db.prepare("SELECT kind, ref FROM conversations WHERE id = ?").get(conversation);
       if (!place) throw new Error("There is no such conversation.");
       if (place.kind === "group" ? purpose === "notify-user" || purpose === "to-contact" : purpose === "to-group") throw new Error(`A message of this kind (${purpose}) does not go to this kind of conversation.`);
       const text = item.text?.trim() ? tidy(item.text) : undefined, files = item.files?.map((file) => ({ ...file, name: tidy(file.name) }));
       if (text === undefined && !files?.length) throw new Error("There is nothing to send.");
       const id = randomUUID(), now = Date.now();
-      const held: Held = { ...(item.signed === undefined ? {} : { signed: item.signed }), ...(item.quotes === undefined ? {} : { quotes: item.quotes }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}), ...(item.waitsUntil === undefined ? {} : { paced: Math.max(now, item.askedFor ?? 0) }) };
+      const held: Held = { ...(item.signed === undefined ? {} : { signed: item.signed }), ...(item.quotes === undefined ? {} : { quotes: item.quotes, quotedIn: String(place.ref) }), ...(text === undefined ? {} : { text }), ...(files?.length ? { files } : {}), ...(item.choices?.length ? { choices: item.choices.map(tidy) } : {}), ...(item.waitsUntil === undefined ? {} : { paced: Math.max(now, item.askedFor ?? 0) }) };
       db.prepare("INSERT INTO outbox (id, conversation, purpose, bot, person, thread, message, answering, created_at, due_at, sealed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
         .run(id, conversation, purpose, bot ?? null, person ?? null, from?.thread ?? null, from?.message ?? null, receivedAt(conversation, item), now, item.waitsUntil ?? now, sealed(id, held));
       clean();
