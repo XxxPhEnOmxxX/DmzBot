@@ -94,7 +94,7 @@ export function linkFamily({ store, facts, proposal, offered, names, told, langu
     if (asked.op === "create_agent_link") {
       const restore = "restore" in asked ? asked.restore : null;
       const from = restore ? restore.from : (asked as z.infer<typeof createSchema>).from, to = restore ? restore.to : (asked as z.infer<typeof createSchema>).to;
-      const { can, rounds, days, allBots } = restore ? { can: restore.can, rounds: undefined, days: undefined, allBots: from.kind === "group" && from.scope === "bots-all" } : asked as z.infer<typeof createSchema>;
+      const { can, rounds, days, allBots } = restore ? { can: restore.can, rounds: undefined, days: undefined, allBots: restore.from.kind === "group" && restore.from.scope === "bots-all" } : asked as z.infer<typeof createSchema>;
       let ask: LinkAsk;
       if (to.kind === "group") {
         if (from.kind !== "group") throw invalid();
