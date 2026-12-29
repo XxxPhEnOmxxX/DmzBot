@@ -90,6 +90,9 @@ async function connect(url: string) {
     // The page goes through the owner's front: a server-mode server answers nobody else, and Chrome holds no session.
     front = await openOwnerFront(url, fixture.auth!);
     await request("Page.navigate", { url: front.url });
+    // A phone starts on the list by team: the conversation is one tap away, and the tab comes back to it when it reloads.
+    const row = `document.querySelector('[data-studio-list] [data-studio-row][data-key$="/bot:${bot.id}"]')`;
+    await expect.poll(() => evaluate(`(() => { const row = ${row}; row?.click(); return Boolean(row); })()`), { timeout: 20_000 }).toBe(true);
     await expect.poll(() => evaluate("document.querySelector('textarea[aria-label^=\"Message\"]') !== null"), { timeout: 20_000 }).toBe(true);
     // iOS automatically zooms small form text on focus, leaving a standalone
     // window shifted after the keyboard closes. Keep the mention mirror aligned.

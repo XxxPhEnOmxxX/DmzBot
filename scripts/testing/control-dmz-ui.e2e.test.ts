@@ -164,8 +164,11 @@ describe("control-dmz ui drives the real renderer", () => {
     await ui("eval", info.ui, "--js", OPEN_BOT_LIST);
     // The sidebar's search opens from its button into a field of the same name.
     await ui("click", info.ui, "--name", "Search bots and messages");
-    const [searchField] = refsNamed(await ui("snapshot", info.ui, "--interactive"), "Search bots and messages", "textbox");
-    expect(searchField).toBeDefined();
+    let searchField = "";
+    await expect.poll(async () => {
+      [searchField = ""] = refsNamed(await ui("snapshot", info.ui, "--interactive"), "Search bots and messages", "textbox");
+      return searchField;
+    }, { timeout: 10_000, message: "the sidebar's search field" }).not.toBe("");
     await ui("type", info.ui, "--ref", searchField, "--text", "zebra");
     await expect.poll(async () => (await ui("eval", info.ui, "--js", "[...document.querySelectorAll('mark')].some(mark => mark.textContent === 'zebra')")).result, { timeout: 10_000 }).toBe(true);
     await ui("eval", info.ui, "--js", "[...document.querySelectorAll('mark')].find(mark => mark.textContent === 'zebra').closest('button').click(); true");
