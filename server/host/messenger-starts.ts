@@ -44,8 +44,8 @@ export function createMessengerStarts({ dataDir, store, channels, inbox, languag
       const { channel, bot } = entry;
       if (entry.event === "stopped") return recordAudit({ actor: "system", event: "agents.messenger-starts-stopped", details: { ...at(channel), ...botAt(bot), link: entry.link } });
       if (entry.event === "settled") return recordAudit({ actor: "system", event: "agents.messenger-start-settled", details: { ...at(channel), ...botAt(bot), start: entry.start, result: entry.state, ...(entry.why ? { why: entry.why } : {}) } });
-      const { origin, start, contact, fresh } = entry, by = origin.person === undefined ? null : idOf(origin.person);
-      recordAudit({ actor: by ?? "system", event: "agents.messenger-started", details: { ...at(channel), ...botAt(bot), start, contact, fresh, way: origin.way, ...sourceOf(origin) } });
+      const { origin, start, contact, fresh, relation } = entry, by = origin.person === undefined ? null : idOf(origin.person);
+      recordAudit({ actor: by ?? "system", event: "agents.messenger-started", details: { ...at(channel), ...botAt(bot), start, contact, fresh, way: origin.way, ...(relation ? { relation } : {}), ...sourceOf(origin) } });
     },
 
     /** A link sent one text to many people who never wrote. */
