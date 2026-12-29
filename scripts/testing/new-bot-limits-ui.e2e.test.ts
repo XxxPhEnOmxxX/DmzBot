@@ -58,6 +58,7 @@ const WINDOW = "[data-new-bot-limits-window]";
     /** The middle of what `find` gives, once it stops moving, where it is what the pointer would touch. */
     const click = async (find: string) => {
       let last = "", at: { x: number; y: number } | null = null;
+      try {
       await expect.poll(async () => {
         at = await evaluate(`(() => {
           const element = ${find};
@@ -71,6 +72,15 @@ const WINDOW = "[data-new-bot-limits-window]";
         last = now;
         return same;
       }, { timeout: 20_000, interval: 120, message: `${find} in reach of the pointer` }).toBe(true);
+      } catch (cause) {
+        // Says why it was out of reach: absent, off screen, covered or still moving.
+        const seen = await evaluate(`(() => {
+          const element = ${find}, rect = element?.getBoundingClientRect(), corner = document.querySelector("[data-phone-corner]"), list = document.querySelector("[data-sidebar]");
+          const over = rect && document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+          return JSON.stringify({ width: innerWidth, found: !!element, at: rect && [rect.left, rect.top], over: over?.outerHTML.slice(0, 200), corner: corner && [corner.getAttribute("aria-label"), corner.getAttribute("aria-expanded")], list: list?.getBoundingClientRect().left, lang: document.documentElement.lang, buttons: [...(list?.querySelectorAll("button[aria-label]") ?? [])].slice(0, 6).map((one) => one.getAttribute("aria-label")) });
+        })()`);
+        throw new Error(`${find} out of reach of the pointer: ${seen}`, { cause });
+      }
       for (const [type, buttons] of [["mousePressed", 1], ["mouseReleased", 0]] as const) await send("Input.dispatchMouseEvent", { type, ...at!, button: "left", clickCount: 1, buttons });
     };
     const one = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
