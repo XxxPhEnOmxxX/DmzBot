@@ -45,12 +45,14 @@ export function orgCatalog(org: OrgHost, person: string, bots: readonly { id: st
   const view = org.view(person);
   const address = new Map(org.people().map((one) => [one.id, one.email]));
   return view.units.filter((unit) => unit.manages || view.structure).map((unit) => {
+    // A bot learns the id its person chose, and not whom that comes to be: the resource bot asks, and nobody is named.
+    const { turnsTo: _person, ...work } = unit.work ?? {};
     const inside = unit.manages ? bots.filter((bot) => bot.unitId === unit.id).map(({ id, name }) => ({ id, name })) : [];
     return {
       id: unit.id, name: unit.name, parent: unit.parentId, label: unit.label, level: unit.defaultLevel,
       ...(unit.manages && unit.people ? { people: unit.people.map(({ id, name, role }) => ({ id, name, email: address.get(id) ?? "", role })) } : {}),
       ...(inside.length ? { bots: inside } : {}),
-      ...(unit.work ? { work: unit.work } : {}),
+      ...(unit.work ? { work } : {}),
     };
   });
 }
