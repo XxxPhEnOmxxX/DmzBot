@@ -12,6 +12,7 @@ const ALLOWED: Record<string, string> = {
   "...channelNamed(at)": "the channel's name as its administrator wrote it, without phone numbers, and its id",
   "...channelNamed(channel)": "the same",
   "channelNamed(channel)": "the same",
+  "channelNamed({ id, name })": "the same, read by the command that signs the channels out",
   'channelNamed(messengers.channel(id) ?? { id, name: "" })': "the same, also for a channel that is gone",
   '...channelNamed(messengers.channel(channel) ?? { id: channel, name: "" })': "the same",
   "bot: nameOf(bot) ?? bot": "a bot of the company, by name",

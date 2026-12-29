@@ -10,6 +10,7 @@ import WebSocket from "ws";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 type Level = "none" | "view" | "chat" | "edit";
 type Control = { canOperate: boolean; controlling: boolean; held: boolean };
@@ -41,7 +42,7 @@ describe.skipIf(process.platform === "win32")("who operates a bot's browser in s
     member = server.cookieFor([]);
     port = Math.min(...[...server.output().matchAll(/127\.0\.0\.1:(\d+)/gu)].map((found) => Number(found[1])).filter((one) => one > 1000));
     expect((await call("PATCH", "/api/config", owner, { features: { browser: true } })).status).toBe(200);
-    bot = ((await call("POST", "/api/bots", owner, { name: "Shared" })).body as { bot: { id: string } }).bot.id;
+    bot = ((await call("POST", "/api/bots", owner, withOnly({ name: "Shared" }, "browser"))).body as { bot: { id: string } }).bot.id;
     await access("chat");
     room = ((await call("POST", "/api/groups", owner, { name: "Room", memberIds: [bot] })).body as { group: { threadId: string } }).group.threadId;
   }, 120_000);

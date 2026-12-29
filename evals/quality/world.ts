@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { withEverything } from "../../server/testing/bot-with-everything.ts";
 import { removeTempDir } from "../../server/testing/cleanup.ts";
 import { readHandoffs } from "../../server/testing/handoff-rows.ts";
 import { loadJudgePrompt, parseJudgeVerdict, renderJudgePrompt } from "../live/judge/judge.ts";
@@ -103,7 +104,8 @@ class World {
 
   async createBot(key: string, name: string, section?: string): Promise<void> {
     const { instanceId, model } = this.options.instance;
-    const { bot } = await this.call("POST", "/api/bots", { name, ...(section ? { section } : {}), modelSelection: { instanceId, model } });
+    // The recorded cases are about a bot that has every tool: what it chooses, not what it was given.
+    const { bot } = await this.call("POST", "/api/bots", withEverything({ name, ...(section ? { section } : {}), modelSelection: { instanceId, model } }));
     this.ids[key] = bot.id;
     this.threads[key] = bot.threadId ?? bot.activeTaskId;
   }

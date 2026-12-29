@@ -7,6 +7,7 @@ import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { seedFixturePerson } from "./testing/server-fixture.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 /** Three bots everyone may chat with, a room the lead answers for, and a second person, who is not an admin. */
 async function studio() {
@@ -17,7 +18,7 @@ async function studio() {
     return answer.body as any;
   };
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env }) as Promise<any>;
-  const bot = async (name: string) => (await api("/api/bots", { name, visibility: "everyone" })).bot as { id: string };
+  const bot = async (name: string) => (await api("/api/bots", withOnly({ name, visibility: "everyone" }, "teamwork"))).bot as { id: string };
   const lead = await bot("Lead"), first = await bot("First"), second = await bot("Second");
   const room = (await api("/api/groups", {
     name: "Studio", memberIds: [lead.id, first.id, second.id],

@@ -7,6 +7,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
 import { engineLaunches, engineReady } from "./testing/prestarted-engine.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "capabilities-prestart-")), launchesFile = join(dir, "launches.jsonl"), readyFile = join(dir, "ready");
 const launches = () => engineLaunches(launchesFile);
@@ -27,7 +28,7 @@ beforeAll(async () => {
 afterAll(async () => { await server?.stop(); rmSync(dir, { recursive: true, force: true }); });
 
 it("starts a new conversation ahead only from a launch with the same capabilities", async () => {
-  const { bot } = await api("POST", "/api/bots", { name: "Early" });
+  const { bot } = await api("POST", "/api/bots", withOnly({ name: "Early" }, "pages"));
   await api("PATCH", `/api/bots/${bot.id}`, { computer: "off" });
   const newThread = async () => (await api("POST", `/api/bots/${bot.id}/tasks`)).task.threadId as string;
   const say = async (threadId: string, text: string) => {

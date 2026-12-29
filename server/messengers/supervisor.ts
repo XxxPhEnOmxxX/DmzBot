@@ -12,6 +12,8 @@ const STEADY_MS = 60_000;
 const OUT_MS = 10 * 60_000;
 /** How often what is past its time is deleted, for a channel too quiet to do it by itself. */
 const SWEEP_MS = 60 * 60_000;
+/** How long whoever turns off or removes a channel waits for it to sign out of the service. */
+const LEAVE_MS = 10_000;
 
 /** Why someone has to look at a channel: out for ten minutes, limited, owing the service, or turned away by the service. Not because nobody
  * paired it: whoever asked for that has it on the screen. */
@@ -67,6 +69,10 @@ const SESSION_OVER: ReadonlySet<RefusedBecause> = new Set(["signed-out", "unpair
 interface Attempt { stop: AbortController; opening: Promise<MessengerConnection | null>; connection: MessengerConnection | null; onAt: number | null; limited?: Extract<ConnectionState, { is: "on" }>["limited"]; over: boolean; closed: boolean }
 interface Line {
   id: string;
+  /** As it was last seen, also once it is gone. */
+  channel?: Channel;
+  /** It is signing out of the service. */
+  leaving?: AbortController | undefined;
   state: ConnectionState;
   attempt: Attempt | null;
   falls: number;
@@ -126,6 +132,38 @@ export function createSupervisor(deps: SupervisorDeps) {
     try { await (await attempt.opening)?.close(); } catch (error) { warn("a connection did not close well", line.id, error); }
     attempt.closed = true;
     line.attempt = null;
+  }
+
+  /** Whether what the service keeps of this server is gone from there, as far as the reason asks. */
+  async function signOut(line: Line, reason: "removed" | "disabled"): Promise<boolean> {
+    const { channel } = line, driver = channel && deps.driverOf(channel.kind);
+    if (!channel || !driver?.signOut || !vault.holds(line.id)) return true;
+    if (stopping) return false;
+    const leaving = line.leaving = new AbortController(), { signal } = leaving, late = setTimeout(() => leaving.abort(), LEAVE_MS);
+    const secrets = vault.secretsOf(line.id), session = vault.sessionOf(line.id), address = vault.addressOf(line.id).read();
+    let over = false;
+    // Security: once given up, it must not write over what the channel holds by then.
+    const open = <A extends unknown[], T>(use: (...args: A) => T) => (...args: A): T => {
+      if (over) throw new Error("This channel is closed.");
+      return use(...args);
+    };
+    try {
+      return await Promise.race([
+        driver.signOut({
+          reason, signal, channel: { id: line.id, kind: channel.kind, settings: channel.settings, ...(address === null ? {} : { address }) },
+          secrets: { read: open(secrets.read), write: open(secrets.write), clear: open(secrets.clear) },
+          session: { read: open(session.read), names: open(session.names), commit: open(session.commit) },
+        }),
+        new Promise<boolean>((done) => { signal.addEventListener("abort", () => done(false), { once: true }); }),
+      ]);
+    } catch (error) {
+      warn("a channel did not sign out", line.id, error);
+      return false;
+    } finally {
+      over = true;
+      clearTimeout(late);
+      line.leaving = undefined;
+    }
   }
 
   function rest(line: Line): void {
@@ -254,8 +292,10 @@ export function createSupervisor(deps: SupervisorDeps) {
       const channels = deps.channels.channels();
       sweeping ??= setInterval(() => tell("all", vault.sweep), SWEEP_MS).unref();
       vault.keepOnly(channels.map(({ id }) => id));
-      for (const { id, on, kind } of channels) {
+      for (const channel of channels) {
+        const { id, on, kind } = channel;
         const line = lineOf(id), why = vault.refusalOf(id), driver = deps.driverOf(kind);
+        line.channel = channel;
         // The server may have died between the refusal and the end of the session.
         if (why && driver) tell(id, () => endSession(id, why, driver));
         if (!on) tell(id, () => deps.over(id));
@@ -268,7 +308,7 @@ export function createSupervisor(deps: SupervisorDeps) {
     async stop(): Promise<void> {
       stopping = true;
       clearInterval(sweeping);
-      for (const line of lines.values()) quiet(line);
+      for (const line of lines.values()) { quiet(line); line.leaving?.abort(); }
       await Promise.all([...lines.values()].map((line) => run(line, () => end(line))));
       for (const id of lines.keys()) pairing.give(id, null);
     },
@@ -284,6 +324,7 @@ export function createSupervisor(deps: SupervisorDeps) {
       const driver = deps.driverOf(channel.kind);
       if (!driver) throw new ConnectError("kind");
       const secrets = vault.secretsOf(id), fresh = secretFields(driver.setup, fields, (name) => secrets.read(name) !== null), line = lineOf(id);
+      line.channel = channel;
       return run(line, async () => {
         quiet(line);
         await end(line);
@@ -295,17 +336,25 @@ export function createSupervisor(deps: SupervisorDeps) {
       });
     },
 
-    /** Closes the channel, once the registry has it off or gone. Gone, its credential goes too. */
-    disconnect(id: string): Promise<void> {
-      const line = lineOf(id);
-      return run(line, async () => {
+    /** Closes the channel and signs it out, once the registry has it off or gone. Gone, its credential goes too; `stays`: the
+     * service may still have something of it, for someone to take off by hand. */
+    async disconnect(id: string): Promise<{ stays: boolean }> {
+      const line = lineOf(id), left = { stays: false };
+      await run(line, async () => {
         quiet(line);
         await end(line);
         rest(line);
-        if (deps.channels.channel(id)) return;
+        const channel = deps.channels.channel(id);
+        if (channel) {
+          line.channel = channel;
+          if (!channel.on && !await signOut(line, "disabled")) console.warn(`channels: a channel turned off may not have signed out (${id})`);
+          return;
+        }
+        left.stays = !await signOut(line, "removed");
         vault.forget(id);
         lines.delete(id);
       });
+      return left;
     },
 
     /** What its connection last said of its own address. */

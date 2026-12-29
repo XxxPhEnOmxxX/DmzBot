@@ -33,7 +33,7 @@ const outside = async (endpoint: string, key: string, message: string) => {
   const response = await fetch(endpoint, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json" }, body: JSON.stringify({ message }) });
   return { status: response.status, retryAfter: response.headers.get("retry-after"), body: await response.json() as any };
 };
-const newBot = async (name: string) => (await runControlDmz(["new-bot", "--name", name], { env: fixture!.auth!.env }) as { bot: { id: string; activeTaskId: string } }).bot;
+const newBot = async (name: string) => (await runControlDmz(["new-bot", "--connect", "teamwork", "--name", name], { env: fixture!.auth!.env }) as { bot: { id: string; activeTaskId: string } }).bot;
 const replies = async (ok: ReturnType<typeof client>["ok"], threadId: string) =>
   ((await ok("GET", `/api/threads/${threadId}/messages?limit=200`)).messages as any[]).filter((line) => line.role === "bot" && line.kind === "text").length;
 

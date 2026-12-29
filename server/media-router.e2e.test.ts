@@ -23,7 +23,7 @@ it("routes each image and clip to the model that suits it, from the keys connect
   const cli = (...args: string[]) => runControlDmz(args, { env: session.auth!.env });
   try {
     await api("/api/config", { imageGen: { geminiKey: "AIza-fixture-gemini-0000000000" }, openrouter: { key: "sk-or-v1-fixture-0000000000" } }, "PUT");
-    const bot = botSchema.parse(await cli("new-bot", "--name", "Painter")).bot;
+    const bot = botSchema.parse(await cli("new-bot", "--connect", "images", "--name", "Painter")).bot;
     writeFileSync(join(dataDir, "room-plan.json"), JSON.stringify({ [bot.id]: {
       steps: [
         { tool: "generate_image", arguments: { prompt: "a misty pine forest at dawn", aspect: "16:9" } },

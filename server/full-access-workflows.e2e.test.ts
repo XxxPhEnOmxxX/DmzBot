@@ -10,6 +10,7 @@ import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.
 import { waitForExit } from "./testing/cleanup.ts";
 import { readHandoffs } from "./testing/handoff-rows.ts";
 import { readRegistry, writeRegistry } from "./testing/registry.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 /** The whole journey, on a server. */
 async function journey() {
@@ -90,7 +91,7 @@ async function journey() {
   };
   // `new-bot --section` is refused to a session's token: the owner creates through the API, and the bot's thread stands for the active one.
   const seededBot = async (name: string, section: string) => {
-    const { bot } = await api("POST", "/api/bots", { name, section }, 201);
+    const { bot } = await api("POST", "/api/bots", withOnly({ name, section }, "setup"), 201);
     return { ...bot, activeTaskId: bot.threadId };
   };
   try {
