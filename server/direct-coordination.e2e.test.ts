@@ -227,6 +227,29 @@ it.each([false, true])("answers a request once when its turn fails after handing
   expect(f.evidence().map((turn: any) => turn.botId)).toEqual([f.chief.id, f.lead.id, f.chief.id]);
 }, {}, (config) => { config.features = { ...config.features, singleLine }; }), 60_000);
 
+// Work sent onward does not come back, so nothing else goes on with the request: started again, the turn would send it twice (2026-12-29-15).
+it.each([false, true])("sends work onward once when the turn that sent it fails, and says so instead of starting it again (single line: %s)", singleLine => fixture(async f => {
+  f.plan[f.chief.id] = { steps: [{ arguments: { bot_ids: [f.lead.id], message: "Own the release from here.", reply: "none" } }], fail: true };
+  f.plan[f.lead.id] = { reply: "Release owned" };
+  await f.start();
+  const told = async () => (await Promise.all((await f.api("/api/bots?messages=0")).bots.filter((b: any) => ![f.chief.id, f.lead.id, f.specialist.id].includes(b.id)).flatMap((b: any) => b.tasks.map((t: any) => f.messages(t.threadId))))).flat();
+  await expect.poll(async () => (await told()).filter((m: any) => m.role === "user" && m.text.includes("already acted outward (coordinate_bots: Engineering lead)")).length, { timeout: 30_000 }).toBe(1);
+  await expect.poll(() => f.nodes().filter((n: any) => n.botId === f.lead.id).map((n: any) => n.status), { timeout: 20_000 }).toEqual(["completed"]);
+  expect((await f.messages(f.chief.activeTaskId)).filter((m: any) => m.role === "user"), "nothing started it again").toHaveLength(1);
+}, {}, (config) => { config.features = { ...config.features, singleLine }; }), 90_000);
+
+it.each([false, true])("does not start a routine again whose run sent work onward and then failed (single line: %s)", singleLine => fixture(async f => {
+  f.plan[f.chief.id] = { steps: [{ arguments: { bot_ids: [f.lead.id], message: "Own the release from here.", reply: "none" } }], fail: true };
+  f.plan[f.lead.id] = { reply: "Release owned" };
+  f.save();
+  const { routine } = await f.api("/api/routines", { name: "Release", prompt: "Send the release onward.", botId: f.chief.id, enabled: false, schedule: { type: "cron", expression: "0 7 * * *", timeZone: "Europe/London" } });
+  const { run } = await f.api(`/api/routines/${routine.id}/run`, {});
+  const now = async () => (await f.api("/api/routines")).runs.find((one: any) => one.id === run.id);
+  await expect.poll(async () => (await now()).status, { timeout: 40_000 }).toBe("failed");
+  expect(f.nodes().filter((n: any) => n.botId === f.lead.id)).toHaveLength(1);
+  expect(await now()).toMatchObject({ errorCode: "routines.server.outwardNotRetried", error: expect.stringContaining("(coordinate_bots: Engineering lead)") });
+}, { DMZ_TEST_RETRY_CLOCK: "1" }, (config) => { config.features = { ...config.features, singleLine }; }), 90_000);
+
 it("still starts a request again once when what came back to it failed too, and then says so", () => fixture(async f => {
   Object.assign(f.plan[f.chief.id], { fail: true, failResumed: true });
   f.plan[f.lead.id] = { reply: "CSV export implemented and checked" };

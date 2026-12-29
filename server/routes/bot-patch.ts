@@ -136,6 +136,8 @@ export function createBotPatchRoutes(deps: BotPatchRouteDeps): RouteHandler {
       if (!body || typeof body !== "object" || Array.isArray(body)) {
         return json(res, 400, { error: "body must be a JSON object" });
       }
+      // Security: connecting asks a yes and who may do each (studio/connection-operations.ts), so nobody does it from here.
+      if (Object.hasOwn(body, "connections")) return json(res, 403, userError("serverError.bot.connectionsByOperation"));
       // The bot's own network list (spec 2026-12-13-05) is bots.manage's or agents.network's, which gets this field alone.
       const asksNetworkList = Object.hasOwn(body, "networkAllow");
       // The group's responsible manages the bot, short of what reaches past it (bot-responsibility.ts).

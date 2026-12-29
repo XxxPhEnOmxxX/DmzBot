@@ -7,18 +7,19 @@ import { createStudioOperations, type FamilyName, type OperationFamily } from ".
 import { arrangeFamily } from "./arrange-operations.ts";
 import { BOT_TOOLS, botToolOf, uncovered, type BotTool } from "./bot-tools.ts";
 import { choiceFamily } from "./choice-operations.ts";
+import { connectionFamily } from "./connection-operations.ts";
 import { groupFamily } from "./group-operations.ts";
 import { resourceFamily } from "./resource-operations.ts";
 
 const none = {} as never;
 /** Every family there is: the type refuses this file while one is missing. */
 const FAMILIES: Record<FamilyName, OperationFamily> = {
-  groups: groupFamily({ operations: none, impact: none, changed: none }), arrange: arrangeFamily(none), resources: resourceFamily(none), choices: choiceFamily(none),
+  groups: groupFamily({ operations: none, impact: none, changed: none }), arrange: arrangeFamily(none), resources: resourceFamily(none), choices: choiceFamily(none), connections: connectionFamily(none),
   channels: messengerFamily(none), "messenger-groups": messengerGroupFamily(none),
 };
 const every = Object.values(FAMILIES);
 /** Operations a bot does not reach yet, though the table says by which tool. It only gets shorter. */
-const PENDING = ["resources/release_resource", "resources/withdraw_resource"];
+const PENDING = ["connections/connect_bot", "connections/disconnect_bot", "resources/release_resource", "resources/withdraw_resource"];
 
 describe("each operation of the Studio", () => {
   it("has a tool that does it, or a written reason to have none", () => {

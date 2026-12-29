@@ -31,6 +31,9 @@ export const BOT_TOOLS: Readonly<Record<`${FamilyName}/${string}`, BotTool>> = {
   "resources/withdraw_resource": SERVERS,
   "choices/set_bot_app": STUDIO,
   "choices/set_bot_skill": STUDIO,
+  // By the conversation when 2026-12-27-89 opens them to a bot; until then botToolFor says nothing of them.
+  "connections/connect_bot": { tool: "app_settings" },
+  "connections/disconnect_bot": { tool: "app_settings" },
   "channels/add_channel": CHANNELS,
   "channels/change_channel": CHANNELS,
   "channels/remove_channel": CHANNELS,
