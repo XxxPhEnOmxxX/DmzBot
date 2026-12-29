@@ -1,14 +1,15 @@
 // What the vault holds of the keys of each group, for the proof with a real account (2026-12-27-96). Security invariant:
 // what leaves is the class of a key, how many, and a mark that tells one group from another; never a value, the address
 // of a group or who writes there. Both databases are opened to be read only, so it runs beside a server.
+// It is the operator's tool and not the server's: nothing under server/ imports it, so no route and no bot reaches it.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { MESSENGERS_DB_FILE, type MessengerDb } from "./db.ts";
-import { groupOf } from "./drivers/whatsapp-qr-group-keys.ts";
-import { createVault } from "./secrets.ts";
-import { readSeal } from "./seal.ts";
+import { MESSENGERS_DB_FILE, type MessengerDb } from "../server/messengers/db.ts";
+import { groupOf } from "../server/messengers/drivers/whatsapp-qr-group-keys.ts";
+import { createVault } from "../server/messengers/secrets.ts";
+import { readSeal } from "../server/messengers/seal.ts";
 
 const KINDS = ["sender-key", "message-secret"] as const;
 const reading = (dataDir: string, file: string): DatabaseSync => {

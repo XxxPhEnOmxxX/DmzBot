@@ -2,7 +2,7 @@
 // Conta, por grupo, as chaves de grupo que o cofre de canais tem no disco. Só leitura; nunca mostra valores.
 import { parseArgs } from "node:util";
 
-import { groupKeysReport } from "../server/messengers/group-keys-report.ts";
+import { groupKeysReport } from "./messenger-group-keys-report.ts";
 
 try {
   const { values } = parseArgs({ options: { data: { type: "string" } } });

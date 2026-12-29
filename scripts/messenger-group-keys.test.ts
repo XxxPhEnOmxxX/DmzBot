@@ -9,14 +9,14 @@ import { fileURLToPath } from "node:url";
 
 import { afterEach, beforeEach, test } from "vitest";
 
-import { openIdentityDb } from "../identity/db.ts";
-import { openMessengers } from "./db.ts";
-import { groupKeysReport } from "./group-keys-report.ts";
-import { MESSENGERS_KEY_FILE } from "./seal.ts";
-import { createVault } from "./secrets.ts";
+import { openIdentityDb } from "../server/identity/db.ts";
+import { openMessengers } from "../server/messengers/db.ts";
+import { groupKeysReport } from "./messenger-group-keys-report.ts";
+import { MESSENGERS_KEY_FILE } from "../server/messengers/seal.ts";
+import { createVault } from "../server/messengers/secrets.ts";
 
 const SECRET = "VALOR-QUE-NAO-SAI", MEMBER = "5511988887777", LET_IN = "5511999990000-1700000001@g.us", NOT_LET_IN = "120363000000000002@g.us";
-const script = fileURLToPath(new URL("../../scripts/messenger-group-keys.ts", import.meta.url));
+const script = fileURLToPath(new URL("./messenger-group-keys.ts", import.meta.url));
 let dir: string;
 
 /** A vault with keys of two groups, one of them let in, and one secret of a direct conversation. */
@@ -76,4 +76,11 @@ test("of a vault it cannot open, says that and no more", () => {
   assert.equal(run.status, 1);
   assert.equal(run.stdout, "");
   assert.ok(!run.stderr.includes(SECRET) && !run.stderr.includes(MEMBER));
+});
+
+test("is the operator's alone: nothing of the server imports it", () => {
+  const server = fileURLToPath(new URL("../server", import.meta.url));
+  const files = readdirSync(server, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts"));
+  assert.ok(files.length > 100);
+  assert.deepEqual(files.filter((file) => readFileSync(join(server, file), "utf8").includes("messenger-group-keys")), []);
 });
