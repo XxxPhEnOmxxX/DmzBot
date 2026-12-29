@@ -20,8 +20,8 @@ it("a room whose folder was deleted names that folder when work handed there fai
     return value;
   };
   try {
-    const lead = (await cli("new-bot", "--name", "Sam")).bot;
-    const cliff = (await cli("new-bot", "--name", "Cliff")).bot;
+    const lead = (await cli("new-bot", "--connect", "teamwork", "--name", "Sam")).bot;
+    const cliff = (await cli("new-bot", "--connect", "teamwork", "--name", "Cliff")).bot;
     const codexModel = (await cli("models")).instances.find((item: any) => item.instanceId === "codex").models.options[0].id;
     await cli("set-model", "--bot", cliff.id, "--instance", "codex", "--model", codexModel);
     // Cliff's own folder is fine: a direct message would run there.
