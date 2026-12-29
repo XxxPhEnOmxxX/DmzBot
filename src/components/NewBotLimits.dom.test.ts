@@ -103,8 +103,9 @@ it("while it is being made it is asked once and stays open; before that, Cancel 
   await name("Caixa");
   let made = () => {};
   create.mockReturnValueOnce(new Promise<void>((resolve) => { made = resolve; }));
-  await click(button("Create bot"));
-  await act(async () => { dialog()!.querySelector("form")!.requestSubmit(); dialog()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+  await act(async () => { for (let press = 0; press < 2; press++) dialog()!.querySelector("form")!.requestSubmit(); });
+  expect([button("Create bot").disabled, button("Cancel").disabled]).toEqual([true, true]);
+  await act(async () => { dialog()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
   expect(create).toHaveBeenCalledTimes(1);
   expect(dialog()).not.toBeNull();
   await act(async () => made());
