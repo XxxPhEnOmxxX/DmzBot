@@ -1,8 +1,13 @@
 // Skills imported from a person's own MCP server: who they are for, and why they never move to a place others read.
 // A leaf module, so skills.ts can use it without a cycle.
 
+import type { LibrarySkillListing } from "./skill-library.ts";
+
+/** Asks only which skills there are: no file is checked against what was reviewed, so each is told as off. One is made for
+ * one answer about many bots and dropped with it, for it keeps the library's list, which is the same for them all. */
+export interface SkillNames { library?: LibrarySkillListing[] }
 /** Who a turn or a screen is for: the conversation it runs in, and the person looking when there is one. */
-export interface SkillViewContext { threadId?: string; person?: string | null }
+export interface SkillViewContext { threadId?: string; person?: string | null; names?: SkillNames }
 export type SkillOwnerView = (input: { botId: string; owner: string; threadId?: string; person?: string | null }) => boolean;
 let skillOwnerView: SkillOwnerView | null = null;
 /** Decides whether a skill imported from a person's own MCP server reaches a turn or screen. With no hook installed it is hidden. */
