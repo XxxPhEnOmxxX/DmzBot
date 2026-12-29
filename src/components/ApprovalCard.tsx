@@ -118,6 +118,7 @@ export function approvalCardOutcome(card: OptionCardData): string | undefined {
   if (card.answered !== "allow") return isProposal ? t("approval.status.cancelled") : t("approval.status.denied");
   if (card.teamSetupRequest) return t(card.teamSetupRequest.deletion ? "approval.status.botDeleted" : "approval.status.teamApplied");
   if (card.orgRequest) return t("approval.status.groupsChanged");
+  if (card.studioRequest) return t("approval.status.structureChanged");
   if (card.publicLinkRequest) return t(card.publicLinkRequest.action === "switch_on" ? "approval.status.publicLinksOn" : "approval.status.publicLinkLonger");
   const routineAction = card.routineRequest?.operation.action;
   if (routineAction) return t(ROUTINE_SETTLED_LABEL[routineAction]);
@@ -280,6 +281,7 @@ export function appliedChange(card: OptionCardData, name: string): { line: strin
     return { line: t("approval.applied.teamSetup", { name, title }), canUndo: Boolean(setup.undo) };
   }
   if (card.orgRequest) return { line: t("approval.applied.groups", { name }), canUndo: Boolean(card.orgRequest.undo) };
+  if (card.studioRequest) return { line: t("approval.applied.structure", { name }), canUndo: card.studioRequest.undoable === true };
   if (card.teamMemoryRequest) {
     const line = card.teamMemoryRequest.forget ? "approval.applied.teamMemoryForgotten" : "approval.applied.teamMemory";
     return { line: t(line, { name, title: card.subtitle.split(" — ")[0] ?? "" }), canUndo: Boolean(card.teamMemoryRequest.revision) };
