@@ -16,7 +16,7 @@ vi.mock("@/state/store", async (actual) => ({
   ...await actual<typeof import("@/state/store")>(),
   api: vi.fn(async (path: string, init?: { method?: string }) => {
     calls.push({ path, method: init?.method ?? "GET" });
-    if (!admin) throw Object.assign(new Error("This session lacks the admin scope."), { status: 403 });
+    if (!admin) throw Object.assign(new Error("forbidden: your profile does not include server.manage"), { status: 403, body: { code: "permission" } });
     if (init?.method === "POST") return { cli: { ...answer[0]!, state: "waiting" } };
     return { clis: answer };
   }),
