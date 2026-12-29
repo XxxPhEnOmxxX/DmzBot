@@ -2,6 +2,8 @@
 // by the bot's route and by the Studio. A person's own DmzBot is out of the rule, not of its floor.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { EMAIL_SLUG } from "../../shared/email.ts";
+import { appLimits } from "../../src/lib/bot-app-access.ts";
 import { startFakeConnectedApps, type FakeConnectedApps } from "../testing/fake-connected-apps.ts";
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
 
@@ -72,6 +74,23 @@ describe("without connectors.manage", () => {
     expect((await set(ana, id, { connectorScopes: { apps: { slack: "read", notion: "read" } } })).status).toBe(403);
     expect((await saved(id)).connectorTools).toEqual({ slack: { tools: ["SLACK_A"] } });
   });
+});
+
+const PERSONS = { gmail: "write", googlecalendar: "write", outlook: "write" };
+it("a first limit made of the bot's own answer, as the Tools node makes it, takes nothing from the other apps", async () => {
+  const id = await hers(), whole = () => ok(ana, "GET", `/api/bots/${id}/resources`), read = async () => (await whole()).apps as Any[];
+  for (const name of ["slack", "notion"]) await ok(root, "PUT", `/api/resource-grants/app/${name}`, { scope: "bots", bots: [id] });
+  const before = await read();
+  expect(before.map(({ slug, on, level }) => [slug, on, level]).sort()).toEqual([["notion", true, "write"], ["slack", true, "write"]]);
+  expect((await call(ana, "GET", "/api/connectors/connected")).status, "the company's list is not theirs").toBe(403);
+  await ok(ana, "PATCH", `/api/bots/${id}`, { connectorScopes: appLimits({}, [...before.map(({ slug }) => slug as string), ...(await whole()).personApps ?? [], EMAIL_SLUG], "slack", { level: "read" }) });
+  expect((await read()).map(({ slug, on, level }) => [slug, on, level]).sort()).toEqual([["notion", true, "write"], ["slack", true, "read"]]);
+  expect((await saved(id)).connectorScopes.apps).toEqual({ email: "write", notion: "write", slack: "read", ...PERSONS });
+  // The same list as the Studio's own operation makes, and as who manages connections is told.
+  const other = await hers(), operations = [{ op: "set_bot_app", bot: other, app: "email", blocked: true }];
+  await ok(root, "POST", "/api/studio/apply", { operations, mark: (await ok(root, "POST", "/api/studio/preview", { operations })).mark });
+  expect((await saved(other)).connectorScopes.apps).toEqual({ notion: "write", slack: "write", ...PERSONS });
+  expect((await ok(root, "GET", "/api/connectors/connected")).personApps).toEqual(Object.keys(PERSONS));
 });
 
 describe("in the Studio, without connectors.manage", () => {

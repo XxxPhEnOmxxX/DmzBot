@@ -30,7 +30,13 @@ export interface BotApps {
   phase: "loading" | "ready" | "unknown";
   apps: BotApp[];
   connectedSlugs: string[];
+  /** The apps each person connects for themselves, whether or not this one did. */
+  personApps?: readonly string[];
 }
+
+/** Every app a bot nobody limited may use: what a first list of its apps has to name, to take none of them away. */
+export const everyAppSlug = ({ connectedSlugs, personApps = [] }: Pick<BotApps, "connectedSlugs" | "personApps">): string[] =>
+  [...new Set([...connectedSlugs, ...personApps])].sort((a, b) => a.localeCompare(b));
 
 function slugLabel(slug: string): string {
   return slug.charAt(0).toUpperCase() + slug.slice(1).replace(/[_-]+/g, " ");
@@ -77,7 +83,7 @@ export function botAppsFrom(
       ...(inventory.services[slug]?.own ? { eachPersons: true as const } : {}),
     };
   });
-  return { phase: "ready", apps, connectedSlugs };
+  return { phase: "ready", apps, connectedSlugs, ...(inventory.personApps ? { personApps: inventory.personApps } : {}) };
 }
 
 /** The apps plus whether this lookup's inventory, app catalog and Email requests have answered (or failed); the values alone
@@ -86,6 +92,8 @@ export interface BotAppsState extends BotApps {
   inventorySettled: boolean;
   cardsSettled: boolean;
   emailSettled: boolean;
+  /** The person's own mail, which they are told of even where the company's apps are not theirs to see. */
+  email: EmailStatus | null;
 }
 
 /** `load` false skips the requests until it turns true (the settings search loads apps only once someone searches). `again`
@@ -126,5 +134,5 @@ export function useBotApps(bot: AppAccess, load = true, again = 0): BotAppsState
   }, [load, again]);
 
   const apps = useMemo(() => botAppsFrom(bot, inventory, cards, email), [bot, inventory, cards, email]);
-  return { ...apps, inventorySettled, cardsSettled, emailSettled };
+  return { ...apps, inventorySettled, cardsSettled, emailSettled, email };
 }
