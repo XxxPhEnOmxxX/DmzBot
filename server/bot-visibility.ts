@@ -60,7 +60,8 @@ const ENTRY = /^(?:[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+|@[^\s@,;<>"]+\.[^\s@,
 /** Whom a list may name, and how a refusal says it. */
 interface EntryRule { allows(entry: string): boolean; named: string }
 const ADDRESSES: EntryRule = { allows: (entry) => ENTRY.test(entry), named: "an email address or @domain" };
-const STORED: EntryRule = { allows: (entry) => isPersonKey(entry) || ENTRY.test(entry), named: ADDRESSES.named };
+/** What a list already kept may name: keys, and the addresses and @domains of older ones. */
+export const STORED: EntryRule = { allows: (entry) => isPersonKey(entry) || ENTRY.test(entry), named: ADDRESSES.named };
 /** What a request names in server mode: people by key, `known` saying which, and @domain entries; never an address. */
 export const peopleHere = (known: (key: string) => boolean): EntryRule => ({
   allows: (entry) => (isPersonKey(entry) ? known(entry) : entry.startsWith("@") && ENTRY.test(entry)), named: "someone with an active account here or an @domain",

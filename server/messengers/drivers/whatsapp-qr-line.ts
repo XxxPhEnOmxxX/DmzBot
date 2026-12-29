@@ -6,6 +6,7 @@ import {
 } from "baileys";
 
 import type { LineAnswer, LineAsks, LineOrder, LineOver, LineSays } from "./whatsapp-qr-link.ts";
+import { createOut, type Out } from "./whatsapp-qr-out.ts";
 import { conversationOf } from "./whatsapp-qr-news.ts";
 import { createWhatsAppAgent } from "./whatsapp-qr-net.ts";
 import { createAsker, openSession, withJournal, type Described, type Opened } from "./whatsapp-qr-store.ts";
@@ -56,16 +57,18 @@ async function unsealed(key: WAMessageKey, message: proto.IMessage, { creds: { m
 }
 
 /** The fake of the tests is another address and another root of trust; the thread that ships passes neither. */
-export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSocketUrl" | "noiseCertificateRoot"> & { answerMs?: number; qrMs?: number }): void {
+export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSocketUrl" | "noiseCertificateRoot"> & { answerMs?: number; qrMs?: number; ackMs?: number }): void {
   const say = (what: LineSays) => port.postMessage(what);
   /** Ends the thread as it stands, with nothing more said to WhatsApp. */
   const over = (why: LineOver): void => { say({ say: "over", why }); process.exit(); };
   const { ask, answered } = createAsker((message: LineAsks) => port.postMessage(message), over, fake?.answerMs);
-  let leave = (): void => over("closed"), phone: string | null = null, restartedAt = -Infinity;
+  let leave = (): void => over("closed"), phone: string | null = null, restartedAt = -Infinity, out: Out | null = null;
   port.on("message", (message: LineAnswer | LineOrder) => {
     if (!("do" in message)) answered(message);
     else if (message.do === "code") ({ phone } = message);
-    else leave();
+    else if (message.do === "close") leave();
+    else if (out) void out.do(message);
+    else if (message.do === "send") say({ say: "sent", id: message.id, how: "failed" });
   });
   const crashed = () => over("crashed");
   const tellAccount = ({ me }: Pick<AuthenticationCreds, "me">): void => {
@@ -120,11 +123,13 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
       // The three ways out the library has: one left out would go unchecked.
       agent, fetchAgent: agent, options: { agent },
       makeSignalRepository: withJournal(DEFAULT_CONNECTION_CONFIG.makeSignalRepository, describe, over),
+      getMessage: async (key) => out?.copyOf(key),
       ...(fake?.qrMs ? { qrTimeout: fake.qrMs } : {}),
       markOnlineOnConnect: false, syncFullHistory: false, shouldSyncHistoryMessage: () => false,
       // Let go before they are opened.
       shouldIgnoreJid: (jid) => Boolean(isJidGroup(jid) || isJidBroadcast(jid) || isJidNewsletter(jid)),
     });
+    const mine = out = createOut({ socket, say, ask, ackMs: fake?.ackMs });
     leave = () => { void socket.end(undefined).finally(() => over("closed")); };
     // Before the library's own listener, which starts to open the message in the same turn.
     socket.ws.prependListener("CB:message", (node: BinaryNode) => {
@@ -183,6 +188,7 @@ export function startLine(port: MessagePort, fake?: Pick<SocketConfig, "waWebSoc
       }
       if (connection === "open") say({ say: "connection", is: "open" });
       if (connection !== "close") return;
+      if (out === mine) out = null;
       const error = lastDisconnect?.error as { message?: string; output?: { statusCode?: unknown } } | undefined, status = error?.output?.statusCode;
       if (error?.message === NO_MORE_QR) return say({ say: "connection", is: "unpaired" });
       if (status === DisconnectReason.restartRequired && Date.now() - restartedAt > RESTART_MS) {

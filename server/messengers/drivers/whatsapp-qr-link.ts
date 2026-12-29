@@ -7,12 +7,18 @@ import { Worker } from "node:worker_threads";
 
 import type { DriverContext, SessionEntry } from "../driver.ts";
 import { onDay } from "./whatsapp-qr-news.ts";
+import type { CapStatus } from "./whatsapp-qr-pace.ts";
+import type { Sending } from "./whatsapp-qr-send.ts";
 import type { Arrived } from "./whatsapp-qr-unopened.ts";
 
 /** What the thread asks; `ask` is answered under the same `id`. A commit carries whole values, never what changed in them. */
 export type LineAsks =
   | { id: number; ask: "read"; names: string[] }
   | { id: number; ask: "names"; kind: string }
+  /** What is about to leave as `sent`, to be kept before it does. */
+  | { id: number; ask: "keep"; sent: string; value: Uint8Array }
+  /** What left as `sent`, for a device of who has these addresses. */
+  | { id: number; ask: "copy"; sent: string; who: string[] }
   | { id: number; ask: "commit"; write: { name: string; value: Uint8Array; of?: { conversation: string; at: number }; until?: number }[]; remove: string[]; opened?: (Omit<Arrived, "value"> & { value: Uint8Array })[] };
 export type LineSays =
   | { say: "log"; level: LogLevel; code: string | null }
@@ -27,13 +33,24 @@ export type LineSays =
   | { say: "unopened"; conversation: string; value: { key: Record<string, unknown>; at: number; name?: string } }
   /** Something was written in this group, and let go. */
   | { say: "group"; id: string }
+  /** How the message of that id went. `gone`: nobody at WhatsApp has the address. `failed`: it did not leave. `unknown`: it
+   * may have. `token`: WhatsApp wanted a proof of the conversation, which the library has asked for since. `locked` and
+   * `capped`: the account is under a limit, told of just before. */
+  | { say: "sent"; id: string; how: "sent" | "gone" | "refused" | "failed" | "unknown" | "token" | "locked" | "capped" }
+  /** WhatsApp lets the account start nothing until then, or how its quota stands. `until` null: it does not say. */
+  | { say: "limits"; lock?: { until: number | null }; cap?: CapStatus }
   /** Every code went by and none was used. */
   | { say: "connection"; is: "unpaired" }
   | { say: "connection"; is: "closed"; status: number | null }
   /** The last thing said by a thread that ends itself. */
   | { say: "over"; why: LineOver };
-export type LineAnswer = { id: number; values: [string, Uint8Array][] } | { id: number; names: string[] } | { id: number; done: true };
-export type LineOrder = { do: "close" } | { do: "code"; phone: string };
+export type LineAnswer = { id: number; values: [string, Uint8Array][] } | { id: number; names: string[] } | { id: number; copy: Uint8Array | null } | { id: number; done: true };
+export type LineOrder =
+  | { do: "close" } | { do: "code"; phone: string }
+  | { do: "send"; id: string; to: string; text: string }
+  | { do: "typing"; to: string } | { do: "read"; to: string; ids: string[] }
+  /** Asks WhatsApp how the account stands, which `limits` tells. */
+  | { do: "limits" };
 export type LogLevel = "warn" | "error";
 /** `closed`: it was asked to. Whatever else it is, the session is as good as it was. */
 export type LineOver = "closed" | "commit" | "late" | "unkept" | "crashed";
@@ -42,6 +59,7 @@ export interface LinkOptions {
   session: DriverContext["session"];
   /** What to write of a message the thread opened, in the same commit as the key it spends. */
   journal: { entry(arrived: Arrived): { write: SessionEntry; remove?: readonly string[]; kept(): void } };
+  sending: Pick<Sending, "keep" | "copy">;
   said(what: Exclude<LineSays, { say: "over" }>): void;
   /** Pairs by a code typed on this phone, digits alone, in place of the QR code. */
   phone?: string;
@@ -58,7 +76,7 @@ function threadFile(): URL {
   return existsSync(source) ? source : new URL("./whatsapp-qr.worker.js", import.meta.url);
 }
 
-export function openLink({ session, journal, said, phone, thread }: LinkOptions) {
+export function openLink({ session, journal, sending, said, phone, thread }: LinkOptions) {
   const worker = new Worker(thread?.file ?? threadFile(), {
     // Security: the variables of the server hold secrets, and its flags may load code; the thread gets neither.
     workerData: thread?.data, execArgv: [], env: {},
@@ -83,6 +101,11 @@ export function openLink({ session, journal, said, phone, thread }: LinkOptions)
     const answer = (value: LineAnswer) => worker.postMessage(value);
     if (asked.ask === "read") return answer({ id: asked.id, values: [...session.read(asked.names)] });
     if (asked.ask === "names") return answer({ id: asked.id, names: session.names(asked.kind) });
+    if (asked.ask === "copy") return answer({ id: asked.id, copy: sending.copy(asked.sent, asked.who) });
+    if (asked.ask === "keep") {
+      sending.keep(asked.sent, Buffer.from(asked.value));
+      return answer({ id: asked.id, done: true });
+    }
     const entries = (asked.opened ?? []).map((one) => journal.entry({ ...one, value: Buffer.from(one.value) }));
     session.commit({ write: [...asked.write.map(({ of, ...one }) => ({ ...one, value: Buffer.from(one.value), ...(of ? { conversation: onDay(of.conversation, of.at) } : {}) })), ...entries.map(({ write }) => write)], remove: [...asked.remove, ...entries.flatMap(({ remove }) => remove ?? [])] });
     answer({ id: asked.id, done: true });
@@ -105,6 +128,7 @@ export function openLink({ session, journal, said, phone, thread }: LinkOptions)
   return {
     /** Resolves once the thread is no more. */
     ended,
+    order(one: LineOrder): void { if (!over) worker.postMessage(one); },
     async close(): Promise<void> {
       closing = true;
       if (!over) worker.postMessage({ do: "close" } satisfies LineOrder);

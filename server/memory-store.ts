@@ -196,6 +196,12 @@ function listMarkdown(dir: string, prefix: string): MemoryFileInfo[] {
   return files.sort((a, b) => b.modifiedAt - a.modifiedAt || a.name.localeCompare(b.name));
 }
 
+/** The topic files alone, by the folder's list: no text is read. */
+export function memoryTopics(botId: string): MemoryFileInfo[] {
+  assertBotId(botId);
+  return listMarkdown(join(workspaceDir(botId), "memory"), "memory");
+}
+
 export function memoryOverview(botId: string): MemoryOverview {
   assertBotId(botId);
   const root = workspaceDir(botId);
@@ -210,7 +216,7 @@ export function memoryOverview(botId: string): MemoryOverview {
     botId,
     workspacePath: root,
     index: memoryCapacity(raw),
-    topics: listMarkdown(join(root, "memory"), "memory"),
+    topics: memoryTopics(botId),
     logs: listMarkdown(join(root, "memory", "log"), "memory/log"),
   };
 }
