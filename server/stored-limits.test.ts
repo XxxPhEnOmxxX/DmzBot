@@ -69,7 +69,7 @@ describe("a limit saved in a shape nobody reads", () => {
   });
 
   it("has an answer for every field a backup calls a limit or closes", () => {
-    const limits = Object.entries(BACKUP_TREATMENT).filter(([, treatment]) => ["limit", "effect", "closed"].includes(treatment)).map(([field]) => field);
+    const limits = Object.entries(BACKUP_TREATMENT).filter(([, treatment]) => ["limit", "effect", "asked", "closed"].includes(treatment)).map(([field]) => field);
     expect(Object.keys(CLOSED_WHEN_DAMAGED)).toEqual(expect.arrayContaining(limits));
   });
 });

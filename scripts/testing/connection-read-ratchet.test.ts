@@ -15,6 +15,7 @@ const DIRECT: Record<string, { reads: number; why: string }> = {
   "server/host/may-connect.ts": { reads: 1, why: "the switch in the floor of who manages the bot, before anyone connects past it" },
   "server/studio/connection-operations.ts": { reads: 1, why: "the switch as it is saved, to say that it still closes what is being connected" },
   "server/host/mcp-requests.ts": { reads: 1, why: "another thing by that name: the answer came from a person's own browser" },
+  "server/team-backup.ts": { reads: 1, why: "the switch as it was saved: a file says it only where it was a limit" },
   "server/headless/team-apply.ts": { reads: 3, why: "the switch as it was saved, against the team's file" },
 };
 
