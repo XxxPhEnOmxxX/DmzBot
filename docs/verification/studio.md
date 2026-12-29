@@ -8,6 +8,7 @@ The organisation as a tree on a map, and the app's first page (change 2026-12-27
 ```sh
 pnpm exec vitest run src/lib/studio src/components/studio src/App.studio.dom.test.ts src/state/studio-home.dom.test.ts --maxWorkers=2
 DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/studio-ui.e2e.test.ts --maxWorkers=1
+DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/studio-people-ui.e2e.test.ts --maxWorkers=1
 DMZ_UI_E2E=1 pnpm exec vitest run scripts/testing/team-canvas-ui.e2e.test.ts scripts/testing/team-map-everyone-ui.e2e.test.ts scripts/testing/team-map-computers-ui.e2e.test.ts --maxWorkers=1
 ```
 
@@ -18,6 +19,11 @@ back; at 390px the list by team comes first, the map is one tap away, and the ch
 together says so at 1440, 1024 and 390px, in both skins and right to left: it is activated after who starts to work was
 shown, **Undo** puts it back, and what it lacks leads to where it is chosen.
 `DMZ_STUDIO_SHOTS=<folder>` keeps a screenshot of each step.
+
+`studio-people-ui` runs the app over a real server with two simulated messengers and a loopback mail server: from a group's
+node, whoever answers for it is created with both channels, and a second person with the keyboard alone; before they accept
+they are under **Other people** by their address; after, they are in the group, and in Advanced mode the channels are under
+them. The window is checked in Midnight and right to left, and the list at 360px (2026-12-27-90).
 
 `src/components/studio/parity.dom.test.ts` has a case for each thing the old team map did. `src/lib/studio/scale.test.ts`
 holds the ceiling of nodes on the page for 30, 300 and 1,200 nodes, in every look.
