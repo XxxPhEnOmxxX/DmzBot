@@ -4,12 +4,15 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 
 import type { FlowDocument } from "../shared/event-channel.ts";
 import type { LineActionName, LineDetail, LineOperationView, LineView } from "../shared/work-lines.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startIdentityServer, type IdentityServer } from "./testing/identity-server.ts";
+
+/** Each goes on from where the one before left the lines, and the last ones count every act: done again by CI, it would act twice. */
+const it = (name: string, run: () => Promise<void>, timeout: number) => { test(name, { retry: 0, timeout }, run); };
 
 const flow = JSON.parse(readFileSync(new URL("./testing/fixtures/event-flows/format-1/work-orders.json", import.meta.url), "utf8")) as FlowDocument;
 const folder = mkdtempSync(join(tmpdir(), "dmz-line-actions-e2e-")), gate = join(folder, "finish");
@@ -33,7 +36,9 @@ const acted = async (line: string, action: LineActionName, text?: string) => { c
 const say = (text: string) => ok(ana, "POST", `/api/bots/${bot}/messages`, { text, threadId: anaThread, sendId: randomUUID() });
 const grant = (keys: string[]) => ok(owner, "PUT", `/api/bots/${bot}/operators`, { operators: keys.map((key) => `person:${key}`) });
 const audit = () => (server.database((db) => db.prepare("SELECT event FROM audit WHERE event LIKE 'agents.line-%' AND event <> 'agents.line-read' ORDER BY seq").all()) as { event: string }[]).map(({ event }) => event.slice("agents.line-".length));
-const settled = (line: string, replies: number) => until(async () => { expect((await texts(line, "bot")).length).toBeGreaterThanOrEqual(replies); expect((await lines()).find(({ id }) => id === line)!.status).not.toBe("working"); });
+/** One for each turn that ended: the fake engine says more than that in each. */
+const repliesIn = async (line: string): Promise<number> => (await texts(line, "bot")).filter((text) => text.startsWith("reply to:")).length;
+const settled = (line: string, replies: number) => until(async () => { expect(await repliesIn(line)).toBeGreaterThanOrEqual(replies); expect((await lines()).find(({ id }) => id === line)!.status).not.toBe("working"); });
 
 let post: (id: string, more?: object) => Promise<void>;
 beforeAll(async () => {
@@ -112,13 +117,13 @@ it("lets one operator at a time answer in place of the bot, which reads what was
   expect((await acted(person, "take")).line.taken).toMatchObject({ mine: true });
   finish(true);
   expect(await act(two, person, "take")).toMatchObject({ status: 409, body: { errorKey: "serverError.lines.taken" } });
-  const replies = (await texts(person, "bot")).length;
+  const replies = await repliesIn(person);
   expect(await say("Is anybody there?")).toMatchObject({ message: { text: "Is anybody there?" } });
   await acted(person, "guide", "I am looking at it, Mango");
   await server.restart();
   await quiet();
   expect((await texts(person)).slice(-2)).toEqual(["Is anybody there?", "I am looking at it, Mango"]);
-  expect((await texts(person, "bot")).length).toBe(replies);
+  expect(await repliesIn(person)).toBe(replies);
   expect((await messagesOf(person)).at(-1)).toMatchObject({ operator: true });
 
   expect([(await acted(person, "return")).changed, (await acted(person, "return")).changed]).toEqual([true, false]);
@@ -153,7 +158,7 @@ it("cancels the turn and its session, so the next event opens another; and guide
   finish(false);
   await post("plum-1");
   await until(async () => { const { session, sessions } = await detail(item); expect([session === first, sessions.length]).toEqual([false, before + 1]); });
-  const replies = (await texts(item, "bot")).length;
+  const replies = await repliesIn(item);
   // It waits for the turn that runs, and does not go into it.
   await acted(item, "guide", "Check the address, Papaya");
   finish(true);

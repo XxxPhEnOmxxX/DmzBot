@@ -21,12 +21,12 @@ const batch = z.strictObject({ size: z.number().int(), minutes: z.number().int()
 const seen = { group: id, revision: z.number().int().nonnegative() };
 
 const operationSchema = z.discriminatedUnion("op", [
-  z.strictObject({ op: z.literal("activate_group"), ...seen, mode, bots, tools, batch: batch.optional() }),
-  z.strictObject({ op: z.literal("change_group"), ...seen, mode: mode.optional(), bots: bots.optional(), tools: tools.optional(), batch: batch.optional() }),
-  z.strictObject({ op: z.literal("stop_group"), ...seen }),
-  z.strictObject({ op: z.literal("refuse_group"), ...seen }),
-  z.strictObject({ op: z.literal("take_out_group"), ...seen }),
-  z.strictObject({ op: z.literal("resume_initiative"), ...seen }),
+  z.strictObject({ op: z.literal("activate_messenger_group"), ...seen, mode, bots, tools, batch: batch.optional() }),
+  z.strictObject({ op: z.literal("change_messenger_group"), ...seen, mode: mode.optional(), bots: bots.optional(), tools: tools.optional(), batch: batch.optional() }),
+  z.strictObject({ op: z.literal("stop_messenger_group"), ...seen }),
+  z.strictObject({ op: z.literal("refuse_messenger_group"), ...seen }),
+  z.strictObject({ op: z.literal("take_out_messenger_group"), ...seen }),
+  z.strictObject({ op: z.literal("resume_messenger_initiative"), ...seen }),
 ]);
 type GroupOperation = z.infer<typeof operationSchema>;
 const OPERATIONS = operationSchema.options.map((option) => option.shape.op.value);
@@ -86,12 +86,12 @@ export function messengerGroupFamily({ groups, connectionView, leave, transactio
     const modeLines = ({ mode: now, bots: chosen }: MessengerGroup) => chosen.map((bot) => say(MODES[now!], { group, bot: botNamed(bot) }));
 
     switch (asked.op) {
-      case "activate_group": {
+      case "activate_messenger_group": {
         inSight(asked.bots);
         const made = groups.activate(by, asked.group, asked.revision, { mode: asked.mode, bots: asked.bots, tools: withReads(asked.tools), ...(asked.batch ? { batch: asked.batch } : {}) });
-        return { lines: [...modeLines(made), say("server.messengers.group.everyone")], shown: marksShown(made), confirm: true, kept: keptOf(made), undo: [{ op: "stop_group", group: asked.group, revision: made.revision }] };
+        return { lines: [...modeLines(made), say("server.messengers.group.everyone")], shown: marksShown(made), confirm: true, kept: keptOf(made), undo: [{ op: "stop_messenger_group", group: asked.group, revision: made.revision }] };
       }
-      case "change_group": {
+      case "change_messenger_group": {
         const before = groups.group(asked.group);
         inSight([...(asked.bots ?? []), ...(asked.tools ?? []).map(({ bot }) => bot)]);
         const after = groups.change(by, asked.group, asked.revision, {
@@ -117,16 +117,16 @@ export function messengerGroupFamily({ groups, connectionView, leave, transactio
           shown: marksShown({ ...after, tools: [...wider, ...narrower] }), confirm: opens, kept: keptOf(after),
         };
       }
-      case "stop_group":
-      case "take_out_group": {
-        const before = groups.group(asked.group), after = groups.stop(by, asked.group, asked.revision), out = asked.op === "take_out_group";
+      case "stop_messenger_group":
+      case "take_out_messenger_group": {
+        const before = groups.group(asked.group), after = groups.stop(by, asked.group, asked.revision), out = asked.op === "take_out_messenger_group";
         if (!out && before?.revision === after.revision) return { lines: [], confirm: false, kept: [] };
         return { lines: [say(out ? "server.messengers.group.takenOut" : "server.messengers.group.stopped", { group })], confirm: out, kept: [at] };
       }
-      case "refuse_group":
+      case "refuse_messenger_group":
         groups.refuse(by, asked.group, asked.revision);
         return { lines: [say("server.messengers.group.refused", { group })], confirm: true, kept: [at] };
-      case "resume_initiative": {
+      case "resume_messenger_initiative": {
         const after = groups.resumeInitiative(by, asked.group, asked.revision);
         return after.revision === asked.revision ? { lines: [], confirm: false, kept: [] } : { lines: [say("server.messengers.group.initiative", { group })], confirm: false, kept: [at] };
       }
@@ -159,10 +159,10 @@ export function messengerGroupFamily({ groups, connectionView, leave, transactio
         expect(outcome);
         record(outcome);
       });
-      if (asked.op === "refuse_group" || asked.op === "take_out_group") {
+      if (asked.op === "refuse_messenger_group" || asked.op === "take_out_messenger_group") {
         // It is silent there already: one the service keeps in the group is shown as stopped, or refused.
         const left = await leave(asked.group).catch(() => false);
-        if (left && asked.op === "take_out_group") groups.left(asked.group);
+        if (left && asked.op === "take_out_messenger_group") groups.left(asked.group);
       }
       changed();
     },
