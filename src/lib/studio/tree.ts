@@ -149,7 +149,8 @@ export function buildTree(view: StudioView): StudioTree {
     if (entry.side) saved.set(key, entry.side);
     const path = new Set(above).add(entry.id);
     let weight = isStructure(entry.kind) ? 1 : 0;
-    for (const child of under.get(entry.id) ?? []) {
+    // Where a bot turns to a person, only the person: what is theirs shows in their own place, and counts there.
+    for (const child of entry.role === "resource" ? [] : under.get(entry.id) ?? []) {
       if (path.has(child.id)) continue;
       const childKey = keyUnder(key, child.id);
       node.children.push(childKey);

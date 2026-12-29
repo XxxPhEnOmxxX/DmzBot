@@ -64,6 +64,38 @@ describe("the tree one person reads", () => {
     expect([canOf(view, "unit:bare", "set_group_work"), canOf(view, "unit:old", "set_group_work")]).toEqual([{ op: "set_group_work", allowed: true }, undefined]);
   });
 
+  describe("whom a resource bot turns to", () => {
+    const RESOURCE = { node: `person:${RUI}`, parent: "bot:a", role: "resource" };
+    const work = (more: Partial<NonNullable<OrgUnitView["work"]>> = {}) => ({ bot: "a", person: null, pick: "load" as const, types: [], resource: true, turnsTo: { id: "rui", name: "Rui" }, ...more });
+
+    it("has a place under the bot, beside the one in the group, and one node", () => {
+      const view = readAs(LIA, { units: [unit("ops", { manages: true, work: work(), people: [{ id: "rui", name: "Rui", role: "member", active: true }] })], bots: [bot("a", { unitId: "ops" })] });
+      expect(placesOf(view, RESOURCE.node)).toEqual([{ node: RESOURCE.node, parent: "unit:ops", role: "member" }, RESOURCE]);
+      expect(view.nodes.filter((node) => node.id === RESOURCE.node)).toEqual([{ id: RESOURCE.node, kind: "person", name: "Rui", can: [] }]);
+    });
+
+    it("comes once for a bot that two groups chose with the same person", () => {
+      const view = readAs(LIA, { units: [unit("ops", { manages: true, work: work() }), unit("desk", { parentId: "ops", manages: true, work: work() })], bots: [bot("a", { unitId: "desk" })] });
+      expect(placesOf(view, RESOURCE.node)).toEqual([RESOURCE]);
+    });
+
+    it("leaves neither place nor name for a bot the reader does not see, or when the group does not say who", () => {
+      const at = { unitId: "ops" };
+      for (const view of [
+        readAs(LIA, { units: [unit("ops", { manages: true, work: work() })], bots: [bot("a", { ...at, hidden: true })] }),
+        readAs(LIA, { units: [unit("ops", { manages: true, work: work() })], bots: [bot("b", at)] }),
+        readAs(LIA, { units: [unit("ops", { manages: true, work: work({ turnsTo: undefined }) })], bots: [bot("a", at)] }),
+        readAs(LIA, { units: [unit("ops")], bots: [bot("a", at)] }),
+      ]) expect(JSON.stringify(view)).not.toMatch(new RegExp(`Rui|${RUI}`));
+    });
+
+    it("leaves the reader, when it is them, where they were, with their own bot", () => {
+      const view = readAs(RUI, { units: [unit("ops", { manages: true, work: work() })], bots: [bot("a", { unitId: "ops" }), bot("own", { defaultBot: { person: RUI }, visibility: { people: [RUI] } })] });
+      expect(placesOf(view, RESOURCE.node)).toEqual([{ node: RESOURCE.node, parent: "company" }, RESOURCE]);
+      expect(placesOf(view, "bot:own")).toEqual([{ node: "bot:own", parent: RESOURCE.node }]);
+    });
+  });
+
   it("gives a person in two groups one node and two places", () => {
     const people = (role: "member" | "responsible") => [{ id: "lia", name: "Lia", role, active: true }];
     const view = readAs(LIA, { units: [unit("ops", { people: people("member") }), unit("tax", { people: people("responsible") })] });

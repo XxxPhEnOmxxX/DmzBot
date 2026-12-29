@@ -101,5 +101,15 @@ export function readStructure(viewer: StudioViewer, deps: StructureDeps): Pick<S
     const role = unitId !== undefined && visible.leadsOf(unitId).includes(bot.id) ? { role: "coordinator" } : {};
     places.push({ node: id, parent: personal ? (people.has(owner) ? owner : STUDIO_ROOT) : unitId === undefined ? STUDIO_ROOT : nodeId("unit", unitId), ...role });
   }
+  // Whom each resource bot turns to: a place, not a line, since it gives no permission. It comes last because nothing hangs
+  // from it: the reader keeps the place their own bot is under.
+  const drawn = new Set(nodes.map((node) => node.id)), turned = new Set<string>();
+  for (const { work } of units) {
+    if (!work?.turnsTo || work.bot === null) continue;
+    const parent = nodeId("bot", work.bot), node = nodeId("person", personKeyOf(work.turnsTo.id));
+    if (!drawn.has(parent) || turned.has(`${parent} ${node}`)) continue;
+    turned.add(`${parent} ${node}`);
+    places.push({ node: addPerson(work.turnsTo.id, work.turnsTo.name, true), parent, role: "resource" });
+  }
   return { root: STUDIO_ROOT, nodes: [...nodes, ...people.values()], places };
 }
