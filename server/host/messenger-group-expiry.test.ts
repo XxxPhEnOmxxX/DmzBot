@@ -50,7 +50,7 @@ describe("what a group's conversation loses at the term", () => {
 
   it("is the same when it comes again", () => {
     const rows = [call("old", NOW - 30 * DAY, "from outside", "segredo"), reply("answered", NOW - 30 * DAY, "segredo"), call("linked", NOW - 30 * DAY, "linked", "meu", "segredo")];
-    const after = rows.map((row) => ({ ...row, ...(cut(rows).get(row.id) ?? {}) }) as Message);
+    const after = rows.map((row) => ({ ...row, ...cut(rows).get(row.id) }) as Message);
     expect(cut(after).size).toBe(0);
   });
 
