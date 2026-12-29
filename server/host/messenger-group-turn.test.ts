@@ -34,7 +34,13 @@ describe("whether a bot can be in a group", () => {
   it("is whether its engine confines a turn, with none of the machine's own setup in it", () => {
     expect([can("confined"), can("refused"), can(undefined)]).toEqual([true, false, false]);
     expect(can("confined", { DMZ_CLAUDE_INHERIT_USER_CONFIG: "1" })).toBe(false);
-    expect(can("confined", { DMZ_CLAUDE_INHERIT_USER_CONFIG: "1" }, "codex")).toBe(true);
+    expect(can("confined", { DMZ_CLAUDE_INHERIT_USER_CONFIG: "1" }, "mistral"), "it loads no setup of the machine").toBe(true);
     expect(confinesGroups({ engineOf: () => undefined, env: {} })("b")).toBe(false);
+  });
+
+  // Security: Codex keeps the words of a session in databases of its own, which nothing here deletes (2026-12-29-22), so
+  // what the term of a group promises cannot be kept there.
+  it("is never a Codex's, however it confines", () => {
+    expect([can("confined", {}, "codex"), can("confined", { DMZ_CLAUDE_INHERIT_USER_CONFIG: "1" }, "codex")]).toEqual([false, false]);
   });
 });
