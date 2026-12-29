@@ -465,6 +465,15 @@ describe("the configuration", () => {
     expect(inside()).toEqual(["routines bot:led"]);
   });
 
+  it("opens the way to a bot whose unit is closed, from its conversation too", async () => {
+    localStorage.setItem(`dmz-studio-opened:${JSON.stringify(["e1", "ana"])}`, JSON.stringify({ open: [], closed: ["company/unit:pay"] }));
+    draw({ chatOpen: true });
+    await open();
+    expect(item("bot:led")).toBeUndefined();
+    await ask({ section: "overview" });
+    expect(inside()).toEqual(["card bot:led"]);
+  });
+
   it("leaves the list for the map", async () => {
     sessionStorage.setItem("dmz-studio-shows", "list");
     await open();

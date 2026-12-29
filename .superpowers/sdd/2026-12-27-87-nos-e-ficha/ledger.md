@@ -450,3 +450,15 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Visto no Chrome, na prévia (1440 e 390 px, Midnight e Daylight):** três defeitos que os testes não viam, corrigidos: linhas do mapa por cima da lista da busca (também na página de hoje), ficha encostada na borda ao vir de longe, última linha cortada ao crescer. A lista por cima do mapa não tem teste automático.
 - **Falta (parte 2):** subir `config` para `StudioPage`, trocar as portas com um caso por chamador, F2, “Configurar”, nome no chat, “Voltar à conversa”, link para bot que a pessoa não vê, textos do servidor, e os aceites no navegador.
 - **Para a T15 (exec-88, pelo Chefe, 2026-12-29; T8 dela ainda fora da main):** no Studio, tirar o coordenador e mudar o bot de recurso ou os tipos de trabalho do grupo pedem prévia. `set_group_work` sem a marca responde 409 com a prévia. O controle do setor tem de mostrar a prévia e mandar a marca.
+
+## T13, parte 2 — troca de tela (2026-12-29, exec-86a)
+
+- **A porta:** `openBotSettings` continua sendo a única e passa a deixar um pedido na loja (`configAsk`, ação `configure`). A moldura traz o mapa para a vista (`mapOver`) e `use-config-ask.ts` leva ao campo. `one-door.test.ts` recusa quem abrir a janela de antes por fora dela.
+- **A janela de antes não é mais desenhada** por `App.tsx`; os arquivos ficam até a T16. `toggleSettings` e `settingsOpen` também: reverter este passo devolve a janela.
+- **Configurar outro bot não troca mais a conversa.** Antes, “Editar perfil” e “Todas as configurações de voz” abriam primeiro o chat do bot.
+- **Onde os dois não cabem,** o mapa vem por cima da conversa, que fica montada, escondida e fora do alcance do teclado, com “Voltar à conversa”. Abrir qualquer conversa também a traz de volta.
+- **Bot que ainda não veio na leitura:** lê de novo e espera até 5 s. Bot que a pessoa não vê: não abre nada e diz.
+- **Achado: o “⋯” da conversa não existia no modo Simples largo;** ficava só no painel que saiu. A spec (“Só no painel simples”) diz que buscar, começar de novo, copiar, baixar e atividade continuam no “⋯” do chat. Agora ele aparece nos dois modos.
+- **Ruling: textos do servidor.** “Nas configurações do bot” continua certo. Mudam só os que citavam um lugar que não existe mais: Acesso (agora Ferramentas, Capacidades ou Sempre permitidas) e “Apps que ele pode usar” (Ferramentas). O passeio do modo Simples também.
+- **Fica para a T16:** `aria-expanded` do nome do bot no chat, que lê `settingsOpen` e agora é sempre falso.
+- **Roteiros de navegador que abriam a janela de antes, adaptados:** `bot-tools-ui`, `team-canvas-ui`, `usage-details-ui`, `trust-controls-ui`, `thinking-timer-ui`. Novo: `studio-config-ui`.
