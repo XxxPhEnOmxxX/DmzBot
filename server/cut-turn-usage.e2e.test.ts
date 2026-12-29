@@ -50,7 +50,7 @@ describe.skipIf(process.platform === "win32")("the usage ledger of a cut turn", 
     await send(bot);
     await started(bot);
     await ok("POST", "/api/turns/stop", { botIds: [bot.id] });
-    await expect.poll(() => rows(bot.id).length, { timeout: hostTimeout(20_000) }).toBe(1);
+    await expect.poll(() => rows(bot.id), { timeout: hostTimeout(20_000) }).toEqual([expect.objectContaining({ turn: true })]);
   }, hostTimeout(90_000));
 
   it("books a turn the watchdog stopped", async () => {
@@ -61,7 +61,7 @@ describe.skipIf(process.platform === "win32")("the usage ledger of a cut turn", 
     await expect.poll(() => transcript(bot), { timeout: hostTimeout(15_000) }).toContain("the turn was stopped");
     // Past the watchdog's release of the conversation (6 s), when nothing of the turn is left to report.
     await new Promise((resolve) => setTimeout(resolve, 8_000));
-    expect(rows(bot.id)).toHaveLength(1);
+    expect(rows(bot.id)).toEqual([expect.objectContaining({ turn: true })]);
   }, hostTimeout(90_000));
 
   const newRoom = async (bot: { id: string }) => (await ok("POST", "/api/groups", {
@@ -79,7 +79,7 @@ describe.skipIf(process.platform === "win32")("the usage ledger of a cut turn", 
     await expect.poll(() => transcript(room), { timeout: hostTimeout(15_000) }).toContain("the turn was stopped");
     await new Promise((resolve) => setTimeout(resolve, 8_000));
     rmSync(join(home, "stall-turns"), { force: true });
-    expect(rows(bot.id)).toHaveLength(1);
+    expect(rows(bot.id)).toEqual([expect.objectContaining({ turn: true })]);
   }, hostTimeout(90_000));
 
   // The room's own limit is the second watchdog of a room turn; a minute is the shortest it can be set to.
@@ -91,12 +91,12 @@ describe.skipIf(process.platform === "win32")("the usage ledger of a cut turn", 
     await say(room);
     await started(room);
     await expect.poll(() => transcript(room), { timeout: hostTimeout(90_000) }).toContain("no progress for 1 minute");
-    await expect.poll(() => rows(bot.id).length, { timeout: hostTimeout(10_000) }).toBe(1);
+    await expect.poll(() => rows(bot.id), { timeout: hostTimeout(10_000) }).toEqual([expect.objectContaining({ turn: true })]);
   }, hostTimeout(180_000));
 
   it("books an ACP turn whose process died before its result", async () => {
     const bot = await newBot("Crashed", { instanceId: "acpCrash", model: "fake-model" });
     await send(bot);
-    await expect.poll(() => rows(bot.id).length, { timeout: hostTimeout(30_000) }).toBe(1);
+    await expect.poll(() => rows(bot.id), { timeout: hostTimeout(30_000) }).toEqual([expect.objectContaining({ turn: true })]);
   }, hostTimeout(90_000));
 });
