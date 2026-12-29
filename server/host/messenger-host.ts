@@ -36,6 +36,8 @@ import { createInvites, giveConversation, serviceOf } from "../messengers/invite
 import { createMedia, type WithFiles } from "../messengers/media.ts";
 import { createNotices } from "../messengers/notices.ts";
 import { createOutbox } from "../messengers/outbox.ts";
+import { createTemplateCatalog } from "../messengers/templates.ts";
+import { createRename } from "../messengers/rename.ts";
 import type { StartOrigin } from "../messengers/start-rule.ts";
 import { createStarts } from "../messengers/starts.ts";
 import { createOwners } from "../messengers/owner.ts";
@@ -66,6 +68,8 @@ import type { LineFrontDeps } from "./line-front.ts";
 import type { MandateDeps } from "./mandate.ts";
 import { createMessengerAsks, waitsNow, type MessengerAsksDeps } from "./messenger-asks.ts";
 import { keepIncoming, voiceNoteOf } from "./messenger-files.ts";
+import { createLineEnding } from "./line-ending.ts";
+import { createGroupForget } from "./messenger-group-forget.ts";
 import { createMessengerGroupHost, type MessengerGroupHostDeps } from "./messenger-group-host.ts";
 import { createGroupTurns, type GroupTurns, type GroupTurnsDeps } from "./messenger-group-turns.ts";
 import { createMessengerContact, isContactThread, type MessengerContactDeps } from "./messenger-contact.ts";
@@ -280,6 +284,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     // What they asked for in a group and still waits for their yes (2026-12-27-96).
     unlinked: (personId, channel) => groupTurns.letGo({ channel, person: personId }),
     give: giveConversation(db),
+    renamed: (channel, toRef) => { rename.answered(channel, toRef); },
     contactsAmong: (channel, refs) => new Set(db.db.prepare("SELECT ref FROM contacts WHERE channel = ? AND ref IN (SELECT value FROM json_each(?))").all(channel, JSON.stringify(refs)).map((row) => String(row.ref))),
   });
   /** On a channel of someone's own, nobody but them. */
@@ -301,7 +306,8 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     resumed(channel) { for (const id of channel === null ? messengers.channels().map((one) => one.id) : [channel]) outbox.changed(id); },
   });
   const matters = createMatters(db);
-  const gate = createGate({ store: db, blocks, messengers, service, personOf, accountBefore: signedIn.before, startWaits: starting.limits.waits, groups: messengerGroups, uses, matter: (conversation, bot) => matters.openOf(conversation, bot).length > 0 });
+  const gate = createGate({ store: db, blocks, messengers, service, personOf, accountBefore: signedIn.before, startWaits: starting.limits.waits, groups: messengerGroups, uses, matter: matters.answers });
+  const templates = createTemplateCatalog({ connectionOf: (channel) => supervisor.connectionOf(channel), chosenOf: messengers.templatesOf });
   const outbox = createOutbox({
     store: db, gate, service, connectionOf: (channel) => supervisor.connectionOf(channel), signatureOf: (channel, bot) => signatureOf({ messengers, nameOf }, channel, bot),
     // Security: a contact has no way into the web, so they are never told where it is.
@@ -311,6 +317,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return found && (() => found.stream());
     },
     voiceOf: voiceNoteOf, language: languageOf,
+    reminderOf: async (channel) => (await templates.usableOn(channel)).find((one) => one.reminder) ?? null,
   });
   const keeps = (key: string, bot: string) => deps.level(key, bot) === "edit" || identity.botOperators.isOperator(bot, personOperator(key));
   const starts = createStarts({
@@ -409,6 +416,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     matters, of: contacts.of, linkFor: (channel, bot) => messengers.linkFor(channel, bot), takes: strangers.takes, say,
     ask: ({ conversation, bot, answering, choices }) => { outbox.enqueue({ conversation, purpose: "question", bot, answering, choices, text: say(null, "server.messengers.matterWhich") }); },
     conversationOf: (threadId) => reply.answered(threadId)?.conversation ?? null, lines: (threadId) => store.activePath(threadId),
+    words: (threadId) => contacts.unframed(store.activePath(threadId).findLast(({ role }) => role === "user")?.text ?? ""),
     mark: (threadId, name) => { store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name, ok: true } }); },
     repliesSince: (conversation, bot, since) => Number(db.db.prepare("SELECT count(*) AS n FROM outbox WHERE conversation = ? AND bot = ? AND purpose = 'reply' AND created_at > ?").get(conversation, bot, since)!.n),
     contactName(conversation) {
@@ -444,7 +452,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     },
   });
   const intake = createIntake({
-    store: db, blocks, service, personOf, brought: invites.brought, waitsForYes: accounts.waitsForYes, askAgain: accounts.askAgain, deliver, notice: notices.say, unwanted: media.drop, meant,
+    store: db, blocks, service, personOf, brought: invites.brought, waitsForYes: accounts.waitsForYes, askAgain: accounts.askAgain, renamed: (channel, from, to) => { rename.renamed(channel, from, to); }, deliver, wrote: (conversation) => { outbox.release(conversation, "window"); }, notice: notices.say, unwanted: media.drop, meant,
     untold: (bot, channel) => identity.recordAudit({ actor: "system", event: "agents.messenger-result-untold", details: { ...channelNamed(messengers.channel(channel) ?? { id: channel, name: "" }), bot: nameOf(bot) ?? bot, botId: bot } }),
     ended: (channel, contact) => contacts.end(channel, contact, null), groups: groups.hooks, triggers: triggers.heard,
     attends(conversation, personId, text) {
@@ -454,6 +462,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return "as" in answer && answer.as === "contact" && !answer.matter && !strangers.takes(answer.link) ? { refuse: "strangers" } : answer;
     },
   });
+  const rename = createRename({ store: db, spaceOf: (channel) => service(channel).space, people: accounts, outbox, wake: intake.wake });
   const calls = createCalls({ store: db, channel: (id) => messengers.channel(id), kinds, driverOf, connectionOf: (id) => supervisor.connectionOf(id), receiver: deps.receiver });
   const supervisor = createSupervisor({
     store: db, channels: messengers, driverOf, receive: intake.receive, keeps: intake.keeps, callAt: calls.addressOf, mayResend: gate.mayResend, notDelivered: outbox.notDelivered, changed: (channel) => { outbox.changed(channel); studioChanged(); }, out: triggers.out, over: triggers.over,
@@ -501,7 +510,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
   const mine = createMyMessengersRoutes({ ...accounts, blocks, sensitive });
   const viewsOf = groupViews({ groups: messengerGroups, found: groups.found, person: (id) => people.byKey(personKeyOf(id))?.name ?? null });
   const shared = createMessengerRoutes({
-    groups: { botsFor: messengerGroups.botsFor, views: viewsOf, listed: groups.listed }, triggers: triggers.viewsOf, messengers, connections: supervisor, registry: { kinds, driverOf }, store: db, blocks, starting, transaction: org.transaction, people: accounts, bindByHand: invites.bindByHand, ...outside,
+    groups: { botsFor: messengerGroups.botsFor, views: viewsOf, listed: groups.listed }, triggers: triggers.viewsOf, messengers, connections: supervisor, registry: { kinds, driverOf }, store: db, templates, blocks, starting, transaction: org.transaction, people: accounts, bindByHand: invites.bindByHand, ...outside,
     names: { bot: nameOf, person: (id) => people.byKey(personKeyOf(id))?.name ?? null, byKey: (key) => people.byKey(key)?.name ?? null }, seesBot: deps.seesBot, language: languageOf, changed: studioChanged,
   });
   /** The server may have stopped between the end of a turn and its answer being on its way. One at a time, with room for
@@ -542,13 +551,15 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       return answered === PASS ? shared(context) : answered;
     },
     studio: {
-      triggers: { ...triggers.family, viewsOf: triggers.viewsOf }, groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, present: groups.present, regrouped: supervisor.regroup, list: groups.listed, keep: groups.meet, group: groups.nameOf },
+      triggers: { ...triggers.family, viewsOf: triggers.viewsOf }, groups: viewsOf, grouped: { groups: messengerGroups, connectionView: deps.connectionView, leave: groups.leave, forget: createGroupForget({ store: db, groups: messengerGroups, leave: groups.leave, out: groups.gone, empty: intake.empty, erase: async (group, by) => { const found = groups.linesOf(group); await createLineEnding(deps).erase(deps.lines.registry()!, found, personKeyOf(by)); } }), present: groups.present, regrouped: supervisor.regroup, list: groups.listed, keep: groups.meet, group: groups.nameOf },
       accounts,
-      messengers, held: heldBy(db), disconnect: supervisor.disconnect, starting: { ...starting, held: starting.limits.held }, stateOf: (channel) => supervisor.stateOf(channel).is,
+      messengers, offered: templates.listed, held: heldBy(db), disconnect: supervisor.disconnect, starting: { ...starting, held: starting.limits.held }, stateOf: (channel) => supervisor.stateOf(channel).is,
       gaps(kind) { const driver = driverOf(kind); return driver ? permissionGaps(driver.can) : {}; },
       ownerOf(botId, reading) { const bot = store.bot(botId), owner = bot && (bot.defaultBot?.person ?? botOwner(bot)); return owner ? once(reading, `person\0${owner}`, () => idOf(owner)) : null; },
     },
     start() {
+      // Before anything leaves: what it holds would be refused for good by who finds the person linked to nobody.
+      rename.resume();
       supervisor.start();
       intake.resume();
       outbox.resume();
@@ -565,6 +576,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
       groupTurns.close();
       groups.close();
       triggers.stop();
+      rename.close();
       intake.close();
       const leaving = outbox.close();
       await Promise.allSettled([leaving, supervisor.stop()]);

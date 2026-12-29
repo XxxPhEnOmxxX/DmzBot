@@ -184,3 +184,12 @@ export interface MessengerView {
   groups?: (MessengerGroupView & { hidden?: true })[];
   groupBots?: GroupBot[];
 }
+
+/** A message the service approved beforehand, turned on for the bots of a channel as it was seen then (`mark`: of its
+ * text). `reminder`: the one that says something waits. */
+export interface ChosenTemplate { name: string; language: string; mark: string; category: string; reminder: boolean }
+/** One of the service's list, to who manages the channel. `changed`: turned on, and no longer as it was seen. */
+export interface MessengerTemplateView {
+  name: string; language: string; category: string; text: string; fields: readonly string[]; state: string; usable: true | "state" | "unsupported";
+  mark: string; on: boolean; reminder: boolean; changed: boolean; saysStop: boolean;
+}
