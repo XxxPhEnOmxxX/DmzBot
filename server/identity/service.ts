@@ -19,6 +19,7 @@ import type { RouteHandler } from "../routes/pass.ts";
 import type { SessionDirectory } from "./session-record.ts";
 import { createAccount } from "./account.ts";
 import { createAdministration } from "./administration.ts";
+import { createArrivals, type Arrivals } from "./arrivals.ts";
 import type { Client, IdentityContext } from "./attempts.ts";
 import { agentLinkStore } from "./agent-links.ts";
 import { createBotOperators } from "./bot-operators.ts";
@@ -54,11 +55,11 @@ import { adminUnlock, createUnlock } from "./unlock.ts";
 /** How often the streams of sessions ended elsewhere (another process, an expiry) are looked for. */
 const SWEEP_MS = 1_000;
 
-function createServices(context: IdentityContext, env: NodeJS.ProcessEnv) {
+function createServices(context: IdentityContext, env: NodeJS.ProcessEnv, arrivals: Arrivals) {
   const { db } = context;
   return {
     signIn: createSignIn(context),
-    onboarding: createOnboarding(context, env),
+    onboarding: createOnboarding(context, env, arrivals),
     recovery: createRecovery(context),
     unlock: { ...createUnlock(context), byAdmin: (adminId: string, personId: string, client: Client) => adminUnlock(db, adminId, personId, client) },
     emailChange: createEmailChange(context),
@@ -92,7 +93,8 @@ export function createServerIdentity(options: ServerIdentityOptions) {
   const db = openIdentityDb(dataDir);
   const serverName = () => loadConfig().computerName?.trim() || env.DMZ_SERVER_NAME?.trim() || hostname();
   const context: IdentityContext = { db, publicUrl, serverName, language: () => loadConfig().language, mail: createMailQueue({ mailer: createMailer(env) }) };
-  const services = createServices(context, env);
+  const org = createOrg(db), messengers = createMessengers(db, org.read), arrivals = createArrivals(db, { org, messengers });
+  const services = createServices(context, env, arrivals);
 
   // Sessions whose streams or checks are worth watching, and who wants to hear that one ended.
   const watched = new Set<string>();
@@ -137,7 +139,6 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     },
   });
 
-  const org = createOrg(db);
   const changed = (reason: string) => {
     sweep();
     notify(reason);
@@ -152,8 +153,6 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     createMyIdentityRoutes(services, (ctx) => clientOf(ctx.req), changed, environmentId),
     createAdminIdentityRoutes(services, (ctx) => clientOf(ctx.req), changed, options.auditShown),
   ];
-
-  const messengers = createMessengers(db, org.read);
 
   return {
     routes,
@@ -175,6 +174,8 @@ export function createServerIdentity(options: ServerIdentityOptions) {
     messengers,
     /** The groups they were let into, and how they take part in each (2026-12-27-96). */
     messengerGroups: createMessengerGroups(db, messengers),
+    /** What was asked for each person as they were invited (2026-12-27-90). */
+    arrivals,
     /** Whose each messenger account is. It needs what only the channels have: their seal, and what each service calls people. */
     messengerPeople: (deps: MessengerPeopleDeps) => createMessengerPeople(context, deps),
     sensitive: services.sensitive,

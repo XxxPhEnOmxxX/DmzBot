@@ -25,6 +25,8 @@ const REFUSALS: Record<string, [number, UserErrorKey]> = {
   "last-manager": [409, "serverError.identity.lastManager"],
   grant: [403, "serverError.identity.grant"],
   above: [403, "serverError.identity.above"],
+  "arrival-denied": [403, "serverError.identity.arrivalDenied"],
+  "arrival-missing": [404, "serverError.identity.arrivalMissing"],
   self: [403, "serverError.identity.self"],
   exception: [400, "serverError.identity.exception"],
   permission: [403, "serverError.identity.permission"],
