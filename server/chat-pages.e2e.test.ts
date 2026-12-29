@@ -37,7 +37,7 @@ async function pageJourney() {
     return { status: response.status, body: await response.json() as any };
   };
   const planPath = join(fixture.info.dataDir, "room-plan.json");
-  const bot = (await cli("new-bot", "--name", "Designer")).bot;
+  const bot = (await cli("new-bot", "--connect", "pages", "--name", "Designer")).bot;
   const threadId = bot.activeTaskId as string;
   const evidence = () => (existsSync(`${planPath}.evidence.jsonl`) ? readFileSync(`${planPath}.evidence.jsonl`, "utf8").trim().split("\n").filter(Boolean) : [])
     .map((line) => JSON.parse(line)).filter((entry: any) => entry.botId === bot.id);

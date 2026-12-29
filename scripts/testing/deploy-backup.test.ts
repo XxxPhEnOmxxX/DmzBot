@@ -31,7 +31,7 @@ case $1 in
     exec "\${args[@]}" ;;
   stop) [ "$2" = dmz ] || exit 64; touch "$FAKE_STATE/down" ;;
   up) rm -f "$FAKE_STATE/down" ;;
-  run) printf 'revoke saw: %s\\n' "$(cat "$PWD/data/marker")" >> "$FAKE_LOG"; exit "\${FAKE_REVOKE_EXIT:-0}" ;;
+  run) printf 'revoke saw: %s\\n' "$(cat "$PWD/data/marker")" >> "$FAKE_LOG"; case "$*" in *sign-out*) exit "\${FAKE_SIGN_OUT_EXIT:-0}" ;; *) exit "\${FAKE_REVOKE_EXIT:-0}" ;; esac ;;
   *) exit 64 ;;
 esac
 `,
@@ -511,6 +511,37 @@ describe.skipIf(!posix)("deploy/restore.sh", () => {
     expect(result.code, result.out).toBe(0);
     expect(statSync(marker).uid).toBe(statSync(join(machine.data, ".dmzbot")).uid);
     expect(result.out).toMatch(/what bots start by themselves .* is held until an administrator/i);
+  });
+
+  const SIGN_OUT = "docker compose run --rm --no-deps -T dmz dmzbot messengers sign-out --all", REVOKE = "docker compose run --rm --no-deps -T dmz dmzbot identity sessions revoke --all";
+  function withMessengers() {
+    const machine = vm();
+    put(join(machine.data, ".dmzbot", "messengers.db"), `${SQLITE}messengers`);
+    expect(machine.backup({ DMZ_BACKUP_DAY: "2026-12-15" }).code).toBe(0);
+    machine.clearLog();
+    machine.writeKey();
+    return { machine, args: [join(machine.backups, "daily", "dmzbot-2026-12-15.tar.age"), "--identity-file", machine.key] };
+  }
+
+  it("signs the channels out before the server starts, and says they are to be paired again", () => {
+    const { machine, args } = withMessengers(), result = machine.restore(args);
+    expect(result.code, result.out).toBe(0);
+    expect(docker(machine.log()).filter((line) => !line.startsWith("revoke saw"))).toEqual(["docker compose stop dmz", REVOKE, SIGN_OUT, "docker compose up -d"]);
+    expect(result.out).toMatch(/channels paired by a code.* connect them again/i);
+  });
+
+  it("leaves the server stopped when the channels could not be signed out, and says how to go on", () => {
+    const { machine, args } = withMessengers(), result = machine.restore(args, { FAKE_SIGN_OUT_EXIT: "1" });
+    expect(result.code).toBe(1);
+    expect(machine.down()).toBe(true);
+    expect(result.out).toContain("dmzbot messengers sign-out --all && docker compose up -d");
+    expect(result.out).toContain("data.before-restore-");
+  });
+
+  it("says to sign the channels out too, when it stops at the sessions of the people", () => {
+    const { machine, args } = withMessengers(), result = machine.restore(args, { FAKE_REVOKE_EXIT: "1" });
+    expect(result.code).toBe(1);
+    expect(result.out).toMatch(/identity sessions revoke --all && .*messengers sign-out --all && docker compose up -d/);
   });
 
   it("says it restored only once the server answers its healthcheck", () => {

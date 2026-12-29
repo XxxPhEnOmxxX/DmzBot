@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { startIdentityServer, type IdentityServer } from "../testing/identity-server.ts";
+import { withOnly } from "../testing/bot-with-everything.ts";
 
 const KEY = randomBytes(32).toString("hex");
 let server: IdentityServer;
@@ -24,7 +25,7 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => files.listen(0, "127.0.0.1", resolve));
   server = await startIdentityServer({ DMZ_TEST_INTERNAL_CAPABILITY_KEY: KEY, FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release });
   owner = server.ownerCookie();
-  bot = (await server.answer("POST", "/api/bots", owner, {}, { name: "Ledger" })).body.bot as typeof bot;
+  bot = (await server.answer("POST", "/api/bots", owner, {}, withOnly({ name: "Ledger" }, "data"))).body.bot as typeof bot;
 }, 120_000);
 afterAll(async () => { await server?.stop(); files?.close(); rmSync(held, { recursive: true, force: true }); });
 

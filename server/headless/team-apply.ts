@@ -1,6 +1,6 @@
 // Not atomic: a refused step stops the run, says what was already done, and exits 1; running it again carries on.
 import { connectionsOf } from "../../shared/connections.ts";
-import type { BotCreateResponse } from "../../shared/wire.ts";
+import { whomToAsk, type Missing } from "./commands.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, posix, resolve } from "node:path";
@@ -289,8 +289,8 @@ export async function reconcile(client: HeadlessClient, file: TeamFile, options:
         ...(desired.connections?.length ? { connections: desired.connections } : {}), ...(Object.keys(settings).length ? { settings } : {}), ...(unitId !== undefined ? { unitId } : {}),
       }) });
       if (unitId !== undefined) groups.botUnit.set(made.bot.id, unitId);
-      const missing = (made.missing ?? []) as NonNullable<BotCreateResponse["missing"]>;
-      if (missing.length) note(`bot "${desired.name}": not connected: ${missing.map(({ item, who }) => `${item} (${who === "manages-bot" ? "ask who manages the bot" : `it takes ${who}`})`).join(", ")}`, "kept");
+      const missing = (made.missing ?? []) as Missing;
+      if (missing.length) note(`bot "${desired.name}": not connected: ${whomToAsk(missing)}`, "kept");
       // Nothing is left, unless a field of the file is missing above.
       const { patch } = botPatch(desired, made.bot);
       if (Object.keys(patch).length) await write(`/api/bots/${enc(made.bot.id)}`, { method: "PATCH", body: JSON.stringify(patch) });

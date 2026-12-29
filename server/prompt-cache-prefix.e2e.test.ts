@@ -8,6 +8,7 @@ import { BUILT_IN_DATA_SYSTEM_PROMPT } from "./data/instructions.ts";
 import { DATA_TOOLS_POINTER } from "./data-prompt.ts";
 import { WEBHOOK_PROMPT } from "./system-prompt.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { withOnly } from "./testing/bot-with-everything.ts";
 
 it("launches two threads of one bot with the same system prompt, each with its own folder in its first message", async () => {
   const fixture = await launchVerificationServer(process.env);
@@ -27,7 +28,7 @@ it("launches two threads of one bot with the same system prompt, each with its o
   // A path as the first message holds it: JSON in the prompt, inside the JSON of the message.
   const folder = (botId: string, threadId: string) => JSON.stringify(JSON.stringify(join(fixture.info.dataDir, "task-workspaces", botId, threadId))).slice(1, -1);
   try {
-    const { bot } = await api("POST", "/api/bots", { name: "Garden helper" });
+    const { bot } = await api("POST", "/api/bots", withOnly({ name: "Garden helper" }, "files"));
     const { task: second } = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Second", select: false });
     const first = await turn(bot.id, bot.threadId);
     const other = await turn(bot.id, second.threadId);
@@ -66,8 +67,8 @@ async function handOffFixture(test: (f: {
     return existsSync(usage) ? readdirSync(usage).filter((name) => name.endsWith(".jsonl")).flatMap((name) => lines(join(usage, name))).filter((row) => row.botId === botId) : [];
   };
   try {
-    const asker = (await api("POST", "/api/bots", { name: "Asker" })).bot;
-    const helper = (await api("POST", "/api/bots", { name: "Helper" })).bot;
+    const asker = (await api("POST", "/api/bots", withOnly({ name: "Asker" }, "files"))).bot;
+    const helper = (await api("POST", "/api/bots", withOnly({ name: "Helper" }, "files"))).bot;
     const helperTurn = async (start: () => Promise<unknown>) => {
       const before = rows(helper.id).length;
       await start();

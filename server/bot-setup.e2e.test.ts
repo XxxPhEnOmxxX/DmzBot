@@ -13,7 +13,7 @@ it("dispatches setup and canonical standing instructions through the real isolat
     return result;
   };
   try {
-    const { bot } = await runControlDmz(["new-bot", "--name", "Setup fixture"], { env }) as any;
+    const { bot } = await runControlDmz(["new-bot", "--connect", "setup", "--name", "Setup fixture"], { env }) as any;
     const turn = async (text: string) => {
       await runControlDmz(["send", "--bot", bot.id, "--text", text], { env });
       await runControlDmz(["wait", "--bot", bot.id, "--timeout", "30"], { env });

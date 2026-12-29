@@ -27,7 +27,7 @@ it("sets up schedule and webhook triggers from chat at Ask, with no confirmation
   };
   const cli = (...args: string[]) => runControlDmz([...args], { env: fixture.auth!.env }) as Promise<any>;
   try {
-    const { bot } = await cli("new-bot", "--name", "Trigger fixture");
+    const { bot } = await cli("new-bot", "--connect", "automations", "--name", "Trigger fixture");
     // At Ask: before Triggers v2 a bot's own routine applied here but a teammate's or a 21st waited on a card.
     await api("PATCH", `/api/bots/${bot.id}`, { approvalMode: "ask" });
     const threadId = bot.activeTaskId as string;

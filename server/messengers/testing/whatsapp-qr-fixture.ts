@@ -17,14 +17,14 @@ export const OURS: FakePhone = { phone: "5511900000001", lid: "90000000000001" }
 const clean: (() => Promise<unknown> | void)[] = [];
 afterEach(async () => { vi.restoreAllMocks(); for (const undo of clean.splice(0).reverse()) await undo(); });
 
-export async function fixture({ refs, qrMs, wrong, unopenedMs, ackMs, fileMs }: { ackMs?: number; fileMs?: number; refs?: number; qrMs?: number; wrong?: TestThread["wrong"]; unopenedMs?: number } = {}) {
+export async function fixture({ refs, qrMs, wrong, unopenedMs, ackMs, fileMs, line }: { /** The thread turned to the fake, when not the one of the source. */ line?: URL; ackMs?: number; fileMs?: number; refs?: number; qrMs?: number; wrong?: TestThread["wrong"]; unopenedMs?: number } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "dmz-qr-"));
   clean.push(() => rmSync(dir, { recursive: true, force: true }));
   const store = openMessengers(dir);
   clean.push(() => store.close());
   const fake = await startFakeWhatsApp(refs ? { refs } : {});
   clean.push(() => fake.close());
-  const driver = createWhatsAppQr({ speed: 100, ...(unopenedMs === undefined ? {} : { unopenedMs }), thread: { file: new URL("../testing/whatsapp-qr-test.worker.ts", import.meta.url), data: { url: fake.url, root: fake.root, files: fake.files.port, ...(fileMs ? { fileMs } : {}), ...(qrMs ? { qrMs } : {}), ...(ackMs ? { ackMs } : {}), ...(wrong ? { wrong } : {}) } satisfies TestThread } });
+  const driver = createWhatsAppQr({ speed: 100, ...(unopenedMs === undefined ? {} : { unopenedMs }), thread: { file: line ?? new URL("../testing/whatsapp-qr-test.worker.ts", import.meta.url), data: { url: fake.url, root: fake.root, files: fake.files.port, ...(fileMs ? { fileMs } : {}), ...(qrMs ? { qrMs } : {}), ...(ackMs ? { ackMs } : {}), ...(wrong ? { wrong } : {}) } satisfies TestThread } });
   const states: Record<string, ConnectionState[]> = {}, resends: string[] = [], received: { channel: string; message: Incoming }[] = [], changed = vi.fn(), wiped = vi.fn(), channels = new Map<string, MessengerRef & { on: boolean }>();
   for (const id of ["one", "two"]) channels.set(id, { id, kind: "whatsapp-qr", settings: {}, on: true });
   let delay = 0, broken: ((message: Incoming) => boolean) | null = null;

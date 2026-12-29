@@ -37,6 +37,7 @@ interface Row {
   driverKind: string;
   model: string;
   trigger: { kind: string; botId?: string; job?: string };
+  turn?: true;
 }
 
 /** One isolated server in a throwaway home, with the fake engines and
@@ -175,6 +176,9 @@ posixOnly("the helper model, through the real server", () => {
     expect(await compacted(bot)).toContain(`Model-written historical summary (may be incomplete):\n${SUMMARY}`);
     await waitFor(() => ledger(bot.id).some((row) => row.trigger.job === "compaction"), "the summary call to be booked");
     expect(ledger(bot.id)).toContainEqual(helperRow("compaction"));
+
+    // A bot's working days are counted from the rows of its turns alone.
+    expect(ledger(bot.id).filter((row) => row.turn).map((row) => row.trigger.kind)).toEqual(["user", "user", "user"]);
 
     // read on its own in the usage summary, apart from the person's turns
     const byPerson = (await api("GET", "/api/usage?groupBy=user")).body.groups as Array<{ key: string; label: string }>;

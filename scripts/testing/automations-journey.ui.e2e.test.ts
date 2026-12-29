@@ -241,7 +241,7 @@ async function openApp(server: Pick<RestartableServer, "url" | "port" | "dataDir
     };
     const starter = (await api("GET", "/api/bots?messages=0")).bots[0];
     await api("PATCH", `/api/bots/${starter.id}/profile`, { name: "Hazel" });
-    const newBot = async (name: string) => ((await runControlDmz(["new-bot", "--name", name, "--url", live.url], { env: live.auth!.env })) as { bot: { id: string } }).bot.id;
+    const newBot = async (name: string) => ((await runControlDmz(["new-bot", "--connect", "automations", "--name", name, "--url", live.url], { env: live.auth!.env })) as { bot: { id: string } }).bot.id;
     const scout = await newBot("Scout");
     const ledger = await newBot("Ledger");
     writeFileSync(live.planPath, JSON.stringify(plan([{ id: starter.id }, { id: scout }, { id: ledger }])));

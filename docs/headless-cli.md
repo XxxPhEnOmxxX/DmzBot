@@ -100,7 +100,7 @@ one of its conversations.
 | `events` | The server's live events as JSON lines (below). |
 | `team apply FILE --as EMAIL`, `team export --out FILE --as EMAIL` | Makes the workspace match a team file, or writes one (below). On a server, only inside the container. |
 | `engine set KIND`, `engine list` | Gives the workspace an engine key without a screen (below). |
-| `new-bot`, `new-channel`, `set-model`, `edit` | Make a bot or a room, change a bot's model, rewrite an earlier message. `new-bot --team GROUP` puts the new bot in that group, which takes a sign-in that may move bots; a script token is refused before anything is made. |
+| `new-bot`, `new-channel`, `set-model`, `edit` | Make a bot or a room, change a bot's model, rewrite an earlier message. `new-bot --connect images,web` says what the new bot has, and the answer names what was not connected. `new-bot --team GROUP` puts the new bot in that group, which takes a sign-in that may move bots; a script token is refused before anything is made. |
 | `mcp` | The DmzBot MCP server on stdin and stdout ([docs/mcp-server.md](mcp-server.md)). |
 
 The message for `send` and `run` can be the next word, `--text TEXT`,

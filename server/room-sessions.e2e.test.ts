@@ -93,7 +93,7 @@ async function build(session: Awaited<ReturnType<typeof launchVerificationServer
   const plan: Record<string, unknown> = {};
   const save = () => writeFileSync(planPath, JSON.stringify(plan));
   save();
-  const bot = async (name: string) => (await control("new-bot", "--name", name) as { bot: Pick<WireBot, "id" | "name"> }).bot;
+  const bot = async (name: string) => (await control("new-bot", "--connect", "teamwork", "--name", name) as { bot: Pick<WireBot, "id" | "name"> }).bot;
   const room = async (name: string, members: Array<{ id: string }>) =>
     (await control("new-channel", "--name", name, "--members", members.map((member) => member.id).join(",")) as { channel: Pick<WireGroup, "id"> & { activeTaskId: string } }).channel;
   const alive = (pid: number) => {
