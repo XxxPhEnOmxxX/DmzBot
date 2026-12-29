@@ -34,7 +34,7 @@ async function world({ kind = "simulated", waitMs, bodyDeadlineMs, start = true,
   const receiver = { available: true, baseUrl: "https://bots.example.com" }, got: Incoming[] = [], io = { receive: async (message: Incoming) => { got.push(message); } };
   const calls = createCalls({ store, channel: (id) => channels.get(id) ?? null, kinds: drivers.map((driver) => driver.kind), driverOf, connectionOf: (id) => supervisor.connectionOf(id), receiver: () => receiver }, waitMs === undefined ? {} : { waitMs });
   const supervisor = createSupervisor({
-    store, driverOf, channels: { channel: (id) => channels.get(id) ?? null, channels: () => [...channels.values()], mayManage: () => true }, receive: (_channel, message) => io.receive(message), mayResend: () => false, callAt: calls.addressOf,
+    store, driverOf, channels: { channel: (id) => channels.get(id) ?? null, channels: () => [...channels.values()], mayManage: () => true }, receive: (_channel, message) => io.receive(message), notDelivered: () => {}, mayResend: () => false, callAt: calls.addressOf,
     out: () => {}, over: () => {}, accountChanged: () => {}, bannedSessionEnded: () => {},
   });
   cleanup.push(() => supervisor.stop());

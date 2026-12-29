@@ -58,7 +58,7 @@ const intake = createIntake({
 const calls = createCalls({ store, channel: (one) => (one === id ? channel : null), kinds: [driver.kind], driverOf: () => driver, connectionOf: (one) => supervisor.connectionOf(one), receiver: () => ({ available: true, baseUrl: "https://here.example.com" }) });
 let taken = 0;
 const supervisor = createSupervisor({
-  store, driverOf: () => driver, channels: { channel: () => channel, channels: () => [channel], mayManage: () => true }, callAt: calls.addressOf, mayResend: () => false,
+  store, driverOf: () => driver, channels: { channel: () => channel, channels: () => [channel], mayManage: () => true }, callAt: calls.addressOf, notDelivered: () => {}, mayResend: () => false,
   async receive(...asked) {
     await intake.receive(...asked);
     if (dies === "half" && (taken += 1) === 1) die();
