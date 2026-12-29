@@ -16,17 +16,17 @@ import { openWorkLines, type WorkLines } from "../work-lines/lines.ts";
 import { createMessengerGroupHost } from "./messenger-group-host.ts";
 
 let dir: string, lines: WorkLines, channels: MessengerDb, facts: GroupFacts, standing: Standing | null, sent: DirectSendInput[], failing: unknown[], busy: Set<string>, queue: Set<string>, said: Record<string, Message[]>;
-let kept: unknown[][], left: unknown[][];
+let kept: unknown[][], left: unknown[][], stopped: string[], state: string, revision: number, leaves: () => Promise<boolean>, marks: string[];
 let files: Record<string, TakenFile[]>, whileFetching: () => void, users: Set<string>, outside: string[], told: string[], inbox: { to: string; title: string; text: string }[], host: ReturnType<typeof createMessengerGroupHost>;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "dmz-group-host-")); lines = openWorkLines(dir); channels = openMessengers(dir);
   channels.db.prepare("INSERT INTO conversations (id, channel, ref, kind, sealed, last_at) VALUES ('sales', 'office', ?, 'group', ?, 1), ('lia', 'office', ?, 'direct', x'00', 1)").run(channels.refOf("c", "sales"), channels.seal("conversation", "sales", JSON.stringify({ id: "-100", name: "Vendas" })), channels.refOf("c", "lia"));
-  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; failing = []; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = [];
+  standing = { is: "active", mode: "called", bots: ["orders"], readsSince: 1 }; sent = []; kept = []; left = []; stopped = []; state = "active"; revision = 3; leaves = async () => true; marks = []; failing = []; busy = new Set(); queue = new Set(); said = {}; files = {}; whileFetching = () => {}; users = new Set(["ana"]); outside = []; told = []; inbox = [];
   const tasks: (TaskRecord & { bot: string })[] = [];
   host = createMessengerGroupHost({
     store: channels, callers: { keep: (...one) => { kept.push(one); } }, channel: (id) => (id === "office" ? { id, name: "Office" } : null), nameOf: (bot) => ({ orders: "Orders" })[bot] ?? null,
-    groups: { judgeWith(given: GroupFacts) { facts = given; }, standing: () => standing, group: () => ({ state: standing?.is }), toTellOfGroup: () => ["resp"], responsibleOf: () => "resp" } as never as MessengerGroups,
+    groups: { judgeWith(given: GroupFacts) { facts = given; }, standing: () => standing, group: () => ({ state, revision, bots: ["orders"] }), left: (id: string) => { marks.push(`left ${id}`); if (state !== "refused") { state = "out"; revision += 1; } }, back: (id: string) => { marks.push(`back ${id}`); state = "pending"; }, toTellOfGroup: () => ["resp"], responsibleOf: () => "resp" } as never as MessengerGroups,
     confines: (bot) => bot === "orders", connects: (bot, connection) => bot === "orders" && connection === "crm", uses: (_channel, person) => users.has(person), emailOf: (person) => `${person}@acme.test`,
     lines: { registry: () => lines, refusal: () => new Error("unreadable") } as never, language: () => "en", threadLanguage: () => "en",
     talks: {
@@ -38,7 +38,7 @@ beforeEach(() => {
         return task;
       },
     } as never,
-    busy: (_bot, thread) => busy.has(thread), queued: (_bot, thread) => queue.has(thread), inbox: () => ({ tellOnce: (to: string, _about: string, item: object) => { inbox.push({ to, ...item } as never); return null; }, deliver: (to: string, item: object) => { inbox.push({ to, ...item } as never); return null; } }) as never,
+    busy: (_bot, thread) => busy.has(thread), queued: (_bot, thread) => queue.has(thread), inbox: () => ({ tellOnce: (to: string, about: string, item: object) => { if (!marks.includes(about)) { marks.push(about); inbox.push({ to, ...item } as never); } return null; }, deliver: (to: string, item: object) => { inbox.push({ to, ...item } as never); return null; } }) as never,
     async send(input) {
       const error = failing.shift();
       if (error) throw error;
@@ -47,9 +47,10 @@ beforeEach(() => {
       (said[input.threadId] ??= []).push(message);
       return { ok: true, threadId: input.threadId, message };
     },
-    leaves: async (...one) => { left.push(one); return true; }, readOutside: (thread) => { outside.push(thread); },
+    leaves: async (...one) => { left.push(one); return leaves(); }, readOutside: (thread) => { outside.push(thread); },
     async files({ messages }) { whileFetching(); return new Map(messages.flatMap(({ key }) => (files[key] ? [[key, files[key]] as const] : []))); },
     drop: (_group, keys) => { told.push(`drop ${keys.join()}`); }, waits: (group, bot) => { told.push(`waits ${group} ${bot}`); }, failed: (group, bot) => { told.push(`failed ${group} ${bot}`); },
+    stop: async (bot, thread) => { stopped.push(`${bot} ${thread}`); if (failing.length) throw failing.shift(); }, over: (thread) => { stopped.push(`asks ${thread}`); }, changed: (channel) => { marks.push(`changed ${channel ?? ""}`); },
   });
 });
 afterEach(() => { host.close(); lines.close(); channels.close(); rmSync(dir, { recursive: true, force: true }); });
@@ -68,6 +69,78 @@ it("lists the groups of a channel by their name, with what the service said the 
 it("leaves a group by the id the service gave it, and none it does not know", async () => {
   expect([await host.leave("sales"), await host.leave("nowhere")]).toEqual([true, false]);
   expect(left).toEqual([["office", expect.any(String)]]);
+});
+
+describe("the bot is out of a group", () => {
+  const seen = () => marks.filter((one) => !one.startsWith("messenger-group"));
+
+  it("ends its work there and what waited for a yes, and tells once whoever answers for it", async () => {
+    await called([say("k1", "what time?")]);
+    const [{ threadId }] = sent as [DirectSendInput];
+    host.hooks.left("sales");
+    expect(seen()).toEqual(["left sales", "changed office"]);
+    expect(stopped).toEqual([`asks ${threadId}`, `orders ${threadId}`]);
+    expect(inbox).toEqual([expect.objectContaining({ to: expect.any(String), text: expect.stringContaining("no longer in the group") })]);
+    host.hooks.left("sales");
+    expect(inbox, "the service tells it again").toHaveLength(1);
+  });
+
+  it("is told again whole when the server stopped before it was written", () => {
+    const write = host.hooks.left;
+    write("sales");
+    state = "active"; revision = 3;
+    write("sales");
+    expect(inbox).toHaveLength(1);
+    expect(state).toBe("out");
+  });
+
+  it("is out also when its turn does not stop", async () => {
+    await called([say("k1", "what time?")]);
+    failing.push(new Error("stuck"));
+    host.hooks.left("sales");
+    await new Promise((done) => setTimeout(done, 5));
+    expect(state).toBe("out");
+  });
+
+  it.each(["pending", "refused", "out"])("is told to nobody of one that was %s", (was) => {
+    state = was;
+    host.hooks.left("sales");
+    expect(inbox).toEqual([]);
+  });
+
+  it("is no news when it was the server that had it leave", async () => {
+    state = "stopped";
+    leaves = async () => { host.hooks.left("sales"); return true; };
+    expect(await host.leave("sales")).toBe(true);
+    expect([inbox, state]).toEqual([[], "out"]);
+  });
+
+  it("is news again after a leave that failed", async () => {
+    state = "stopped";
+    leaves = async () => { throw new Error("no"); };
+    await expect(host.leave("sales")).rejects.toThrow();
+    host.hooks.left("sales");
+    expect(inbox).toHaveLength(1);
+  });
+
+  it("says apart that the service made it one with another group", () => {
+    host.hooks.taken("sales");
+    expect([state, inbox.map(({ text }) => text)]).toEqual(["out", [expect.stringContaining("one with another group")]]);
+  });
+
+  it("is out of all of them when the channel has another number, with no notice for each", async () => {
+    await called([say("k1", "what time?")]);
+    expect(host.accountChanged("office")).toEqual(["sales"]);
+    expect([state, inbox, stopped.length]).toEqual(["out", [], 2]);
+  });
+
+  it("knows which were decided on, and asks again of one it is put back in", () => {
+    expect(host.hooks.decided("sales")).toBe(true);
+    revision = 0;
+    expect(host.hooks.decided("sales")).toBe(false);
+    host.hooks.back("sales");
+    expect(state).toBe("pending");
+  });
 });
 
 describe("a call in a group", () => {
@@ -161,7 +234,7 @@ describe("a bot in a group", () => {
     host.hooks.endless("sales");
     expect(inbox).toHaveLength(2);
     for (const { text } of inbox) expect(text).toContain("Vendas");
-    standing = { is: "pending" };
+    standing = { is: "pending" }; state = "pending";
     host.hooks.pending("sales");
     await vi.waitFor(() => { expect(inbox).toHaveLength(3); });
   });

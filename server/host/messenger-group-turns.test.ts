@@ -118,3 +118,28 @@ describe("what is done for who asked in a group", () => {
     expect(box.calls).toEqual([]);
   });
 });
+
+describe("what waits for a yes when it may be given no more", () => {
+  const waitsFor = async (box: ReturnType<typeof fixture>, ...keys: string[]) => { expect(await box.began(...keys)()).toBe(GROUP_WAITS); await vi.waitFor(() => { expect(box.said[`web-${keys[0]}`]).toHaveLength(1); }); return box.said[`web-${keys[0]}`]!.at(-1)!.card!; };
+
+  it("ends with the group the bot is out of, and no turn begins there to say so", async () => {
+    const box = fixture(), card = await waitsFor(box, "ana");
+    box.now.active = false;
+    box.turns.letGo({ thread: "elsewhere" });
+    expect(card.expired).toBeUndefined();
+    box.turns.letGo({ thread: "line" });
+    await new Promise((done) => setTimeout(done, 5));
+    expect(box.said["web-ana"]!.at(-1)!.card).toMatchObject({ expired: true });
+    expect([box.calls.filter((one) => one.includes("save_order")), box.sent]).toEqual([[], []]);
+  });
+
+  it("ends with the link of whoever asked on that channel, and nobody else's does", async () => {
+    const box = fixture();
+    await waitsFor(box, "ana");
+    for (const other of [{ channel: "c", person: "bia" }, { channel: "other", person: "ana" }]) box.turns.letGo(other);
+    expect(box.said["web-ana"]!.at(-1)!.card!.expired).toBeUndefined();
+    box.turns.letGo({ channel: "c", person: "ana" });
+    await vi.waitFor(() => { expect(box.sent, "the group hears that it was not done").toHaveLength(1); });
+    expect(box.said["web-ana"]!.at(-1)!.card).toMatchObject({ expired: true });
+  });
+});

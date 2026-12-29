@@ -6,14 +6,15 @@ import type { MessengerDb } from "./db.ts";
 import type { IncomingMedia, Sender } from "./driver.ts";
 import { answererOf, callsOf, createEndless, type GroupCall, type Reach } from "./group-calls.ts";
 import type { Standing } from "./group-intake.ts";
+import { numberingOf } from "./group-moves.ts";
 import type { Entry } from "./intake.ts";
 import { shownName } from "./sender.ts";
 import type { createWho } from "./who.ts";
 
 export interface CalledInGroup {
   key: string;
-  /** The service's own, for the answer to quote. */
-  id: string;
+  /** The service's own, for the answer to quote; not there when it came by an id the group no longer goes by. */
+  id?: string;
   at: number;
   /** Their number in the group, and what they are shown as. */
   member: number;
@@ -36,6 +37,16 @@ export interface GroupHooks {
   busy(conversation: string, bot: string): boolean;
   /** As `Deliver` of a direct conversation. */
   deliver(item: ReceivedInGroup): Promise<void>;
+  /** Whether somebody ever decided on this group. */
+  decided(conversation: string): boolean;
+  /** The bot is no longer in it. What waits there is forgotten after this; when it throws, it is told again. */
+  left(conversation: string): void;
+  /** The same, since the service made it one with another group that somebody had decided on. */
+  taken(conversation: string): void;
+  /** The bot was put back in one it was out of. */
+  back(conversation: string): void;
+  /** What the service says of the group is another thing now. */
+  changed(): void;
   /** Nobody decided on this group yet, and the bot was just found in it. In the transaction that makes it. */
   pending(conversation: string): void;
   /** The bot rests from someone it was answering without end. */
@@ -69,9 +80,9 @@ export function createGroupRounds({ store: { db, transaction, refOf }, blocks, w
   function callOf(channel: string, group: string, bots: readonly string[], entry: Entry): Call | null {
     const { news, ref: key } = entry.first;
     if (news.is !== "message" || entry.gone || blocked(channel, news.from)) return null;
-    const text = (entry.text ?? "").trim(), { quoted, media } = news;
+    const text = (entry.text ?? "").trim(), { quoted, media } = news, by = refOf(`conversation/${channel}`, news.conversation.id);
     if (!text && !media?.length) return null;
-    const answers = news.replyTo === undefined ? undefined : db.prepare("SELECT bot FROM outbox WHERE conversation = ? AND sent_ref = ?").get(group, refOf(`message/${group}`, news.replyTo));
+    const answers = news.replyTo === undefined ? undefined : db.prepare("SELECT bot FROM outbox WHERE conversation = ? AND sent_ref = ?").get(group, refOf(numberingOf({ db }, group, by), news.replyTo));
     const bot = answererOf({ text, answered: (answers?.bot as string | null | undefined) ?? null }, bots, hooks.nameOf);
     if (bot === null) return null;
     const known = who.linkedTo(channel, news.from), person = known !== null && hooks.uses(channel, known, bot) ? known : null;
@@ -80,7 +91,7 @@ export function createGroupRounds({ store: { db, transaction, refOf }, blocks, w
     return {
       key, bot, person, entry,
       said: {
-        key, id: news.id, at: news.at, member: label, name, linked: person !== null, text, forwarded: news.forwarded, ...(media?.length ? { media } : {}),
+        key, ...(numberingOf({ db }, group, by) === numberingOf({ db }, group) ? { id: news.id } : {}), at: news.at, member: label, name, linked: person !== null, text, forwarded: news.forwarded, ...(media?.length ? { media } : {}),
         ...(quoted && (saidBefore || quoted.media?.length) && !(quoted.from && blocked(channel, quoted.from))
           ? { quoted: { name: shownName(quoted.from?.name ?? "") || null, ...(saidBefore ? { text: saidBefore } : {}), ...(quoted.media?.length ? { media: quoted.media } : {}) } } : {}),
       },

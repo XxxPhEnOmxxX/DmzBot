@@ -9318,6 +9318,7 @@
   "server.messengers.group.confinedWhy": "Isto é um grupo, então o bot só pode responder com o que já sabe e usar as conexões marcadas para o grupo.",
   "server.messengers.group.title": "Um grupo do canal {channel}",
   "server.messengers.group.outNotice": "O bot não está mais no grupo {group}, do canal {channel}: foi tirado, ou o grupo acabou. A conversa fica guardada.",
+  "server.messengers.group.joinedNotice": "O serviço juntou o grupo {group}, do canal {channel}, com outro grupo que já estava configurado aqui. O bot continua no outro, como foi decidido lá, e saiu deste. A conversa fica guardada.",
   "server.messengers.group.silencedNotice": "Alguém do grupo {group}, do canal {channel}, pediu que o bot não escreva por iniciativa própria. Ele continua respondendo a quem o chama.",
   "server.messengers.group.endlessNotice": "No grupo {group}, do canal {channel}, o bot parou de responder por uma hora: a conversa não terminava, talvez com outro robô.",
   "server.messengers.group.lapsedNotice": "O bot parou no grupo {group}, do canal {channel}: quem o autorizou não pode mais responder por ele. Para continuar, autorize de novo em seu nome.",
