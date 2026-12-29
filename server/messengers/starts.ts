@@ -102,9 +102,12 @@ export function createStartLimits({ store: { db }, restored }: StartLimitDeps) {
 }
 export type StartLimits = ReturnType<typeof createStartLimits>;
 
+/** How who ordered it says they know them. */
+export type Relation = "gave" | "dealt";
+
 /** What the audit keeps of a start: who, by which bot and where, and never whom it was to nor what it said. */
 export type StartRecord =
-  | { event: "started"; origin: StartOrigin; channel: string; bot: string; start: string; /** The row of the contact. */ contact: string; fresh: boolean; /** How who ordered it said they know them. */ relation?: string }
+  | { event: "started"; origin: StartOrigin; channel: string; bot: string; start: string; /** The row of the contact. */ contact: string; fresh: boolean; relation?: Relation }
   | { event: "settled"; channel: string; bot: string; start: string; state: "sent" | "failed"; why?: Undelivered }
   | { event: "stopped"; channel: string; bot: string; link: string };
 
@@ -118,8 +121,7 @@ export interface StartRequest extends Pick<OutItem, "conversation" | "files" | "
   /** The row of the matter it is about; none: all of those together. */
   matter?: string;
   text: string;
-  /** How who ordered it said they know them. */
-  relation?: string;
+  relation?: Relation;
   /** The person said yes to one more, to someone who did not answer. */
   again?: true;
   /** To a user, the end of their quiet hours: what waits for it goes as one message. To a contact, the hour whoever ordered it chose. */

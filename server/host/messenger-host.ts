@@ -71,6 +71,7 @@ import { createMessengerPerson } from "./messenger-person.ts";
 import { createMessengerReply, outFiles, type SettledReply } from "./messenger-reply.ts";
 import { createMessengerStarts } from "./messenger-starts.ts";
 import { personOperator } from "../../shared/bot-operators.ts";
+import { finderOf } from "../messengers/finder.ts";
 import { createOrderHost } from "./messenger-order-host.ts";
 import type { MessengerOrder, MessengerOrderDeps } from "./messenger-order.ts";
 import { createInternalWriteFirstRoutes, type WriteFirstTurn } from "../routes/internal-write-first.ts";
@@ -431,7 +432,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     }
   }
   const ordered = createOrderHost({
-    store, db, messengers, service, connectionOf: supervisor.connectionOf, blocks, limits: starting.limits, start: starts.start, onOutcome: outbox.onOutcome, originOf: deps.originOf, readOf: deps.readOf, language: deps.personLanguage,
+    store, db, messengers, service, findIn: finderOf(supervisor.connectionOf), blocks, limits: starting.limits, start: starts.start, onOutcome: outbox.onOutcome, originOf: deps.originOf, readOf: deps.readOf, language: deps.personLanguage,
     personAt: personOf, idOf: (key) => (people.byKey(key)?.state === "active" ? idOf(key) : null), uses: (key, bot) => atLeast(deps.level(key, bot), "chat"), keeps,
     taken(channel, bot, contact) { const thread = contacts.openThread(channel, bot, contact); return thread !== null && deps.heldBy(bot, thread) !== null; },
     personOf: (auth) => (auth.kind === "session" ? personKey(auth.session) : null),

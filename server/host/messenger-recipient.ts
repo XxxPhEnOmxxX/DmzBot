@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Blocks } from "../messengers/blocks.ts";
 import type { MessengerDb } from "../messengers/db.ts";
-import type { MessengerConnection } from "../messengers/driver.ts";
+import type { Finder } from "../messengers/finder.ts";
 import { openSender, shownName } from "../messengers/sender.ts";
 import type { StartLimits, StartWait } from "../messengers/starts.ts";
 import type { createWho } from "../messengers/who.ts";
@@ -33,7 +33,7 @@ export interface RecipientDeps {
   spaceOf(channel: string): string;
   personOf(channel: string, space: string, ref: string): string | null;
   /** Null: that service does not tell, or the channel is not on. */
-  findIn(channel: string): NonNullable<MessengerConnection["find"]> | null;
+  findIn(channel: string): Finder | null;
   /** Whether an operator answers this contact in place of the bot. */
   taken(channel: string, bot: string, contact: string): boolean;
 }

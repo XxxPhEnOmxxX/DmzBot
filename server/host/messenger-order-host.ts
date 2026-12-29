@@ -4,7 +4,8 @@ import type { MessengerChannel, Messengers } from "../identity/messengers.ts";
 import { permissionGaps } from "../messengers/abilities.ts";
 import type { Blocks } from "../messengers/blocks.ts";
 import type { MessengerDb } from "../messengers/db.ts";
-import type { MessengerAbilities, MessengerConnection } from "../messengers/driver.ts";
+import type { MessengerAbilities } from "../messengers/driver.ts";
+import type { Finder } from "../messengers/finder.ts";
 import { createMatters } from "../messengers/matters.ts";
 import type { Outbox } from "../messengers/outbox.ts";
 import { permits, ruleOf } from "../messengers/start-rule.ts";
@@ -19,7 +20,7 @@ export interface OrderHostDeps extends Pick<MessengerOrderDeps, "originOf" | "re
   db: Pick<MessengerDb, "db" | "seal" | "open" | "refOf">;
   messengers: { channels(): readonly MessengerChannel[]; linkFor: Messengers["linkFor"] };
   service(channel: string): { space: string; can: MessengerAbilities };
-  connectionOf(channel: string): MessengerConnection | null;
+  findIn(channel: string): Finder | null;
   blocks: Blocks;
   limits: StartLimits;
   start: Starts["start"];
@@ -37,7 +38,7 @@ export function createOrderHost(deps: OrderHostDeps) {
   const { db, messengers, service, store } = deps, matters = createMatters(db);
   const recipients = createRecipients({
     store: db, blocks: deps.blocks, limits: deps.limits, taken: deps.taken, personOf: deps.personAt, spaceOf: (channel) => service(channel).space, who: createWho({ store: db, spaceOf: (channel) => service(channel).space, personOf: deps.personAt }),
-    findIn(channel) { const connection = deps.connectionOf(channel); return connection?.find ? (phone) => connection.find!(phone) : null; },
+    findIn: deps.findIn,
   });
   /** The links that let this person's order go out; with nobody, those that would let someone's. */
   function open(bot: string, person: string | null) {
@@ -64,7 +65,7 @@ export function createOrderHost(deps: OrderHostDeps) {
 
   const order = createMessengerOrder({
     ...deps, start, named: recipients.named,
-    ways: (bot, person) => open(bot, person).map(({ channel, can }) => ({ channel: channel.id, name: channel.name, finds: can.starts !== "never" && deps.connectionOf(channel.id)?.find !== undefined })),
+    ways: (bot, person) => open(bot, person).map(({ channel, can }) => ({ channel: channel.id, name: channel.name, finds: can.starts !== "never" && deps.findIn(channel.id) !== null })),
     openMatter: ({ matter, ...asked }) => matters.find({ ...asked, title: matter }),
     async reach({ channel, bot, by, ...asked }) {
       const way = open(bot, by).find((one) => one.channel.id === channel);

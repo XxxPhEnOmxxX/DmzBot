@@ -12,14 +12,12 @@ import { serverLine, type ServerLineKey } from "../server-lines.ts";
 import type { Message, Store } from "../store.ts";
 import type { OutsideSource } from "../turn-taint.ts";
 import { userError } from "../user-errors.ts";
-import type { NotStarted } from "../messengers/starts.ts";
+import type { NotStarted, Relation } from "../messengers/starts.ts";
 import type { StartOrigin } from "../messengers/start-rule.ts";
 import { readRecipient, type Reached } from "./messenger-recipient.ts";
 
 type Order = Extract<StartOrigin, { way: "order" }>;
 type Request = NonNullable<OptionCardData["startRequest"]>;
-/** How the person says they know them; none: the bot talks with them already. */
-export type Relation = "gave" | "dealt";
 export interface OrderTurn extends TurnRef { botId: string }
 export interface OrderAsk { to: string; text: string; matter: string; channel?: string; at?: string }
 /** A channel where this person may have the bot write to people outside now. `finds`: it tells who has a phone. */
