@@ -220,7 +220,7 @@ export function createOrgSetupHost(deps: OrgSetupHostDeps) {
   });
   const readPeople = () => configureUnitAccess({
     read: () => deps.identity.org.read(),
-    active: () => new Set(deps.identity.people.active().map((person) => person.id)),
+    active: () => ({ has: (id) => deps.identity.people.byId(id)?.state === "active" }),
     name: (id) => deps.identity.people.chosenNameOf(personKeyOf(id)),
   });
   readPeople();
