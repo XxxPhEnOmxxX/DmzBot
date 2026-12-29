@@ -11,7 +11,7 @@ import type { Action, Bot } from "@/state/store";
 import { setTeamChats } from "@/state/team-chats";
 import { setTeamPeople, type TeamPeople } from "@/state/team-people";
 import { botLimitReason, closeBotLimit, createdPausedBot } from "./bot-limit";
-import { makeNewBot, setNewBotNameAsker, type BotDefaultsAnswer, type NewBotAnswer } from "./new-bot";
+import { makeNewBot, setNewBotLimitsAsker, setNewBotNameAsker, type BotDefaultsAnswer, type NewBotAnswer } from "./new-bot";
 
 const mandate = vi.hoisted(() => ({ ask: async (_id: string, _name: string): Promise<boolean> => true }));
 vi.mock("@/components/mandate/MandateDialog", () => ({ askMandate: (id: string, name: string) => mandate.ask(id, name) }));
@@ -49,7 +49,7 @@ async function newBot(request: never, action: Partial<Extract<Action, { type: "n
 }
 
 beforeEach(() => { fixture.denied = []; fixture.track.mockReset(); fixture.openBot.mockReset(); });
-afterEach(() => { vi.unstubAllGlobals(); setTeamPeople(null); setTeamChats(null); closeBotLimit(); setNewBotNameAsker(null); });
+afterEach(() => { vi.unstubAllGlobals(); setTeamPeople(null); setTeamChats(null); closeBotLimit(); setNewBotNameAsker(null); setNewBotLimitsAsker(null); });
 
 describe("New bot", () => {
   it("asks each arriving routine's mandate before turning it on, when the server applied the defaults", async () => {
@@ -240,5 +240,44 @@ describe("New bot", () => {
     expect(calls.at(-1)).toMatchObject({ path: "/api/bots", body: { settings: { approvalMode: "ask", computer: "local" } } });
     expect(sent.at(-1)).toEqual({ type: "notice", notice: { kind: "note", botName: null,
       text: "Pixel will ask before acting. To let it act on this computer by itself, choose Approve for me in its settings." } });
+  });
+});
+
+describe("New bot with limits", () => {
+  const settings = { approvalMode: "ask" as const, mcpServers: [] };
+  beforeEach(() => { fixture.denied = ["bots.manage"]; });
+
+  it("asks first, makes it closed in one request, and opens it", async () => {
+    const { calls, request } = server(), onCreated = vi.fn();
+    setNewBotLimitsAsker(async (create) => { expect(calls).toEqual([]); await create({ name: "Caixa", settings }); });
+    const sent = await newBot(request, { limits: true, onCreated });
+    expect(calls).toEqual([{ method: "POST", path: "/api/bots", body: { name: "Caixa", settings } }]);
+    expect(sent).toEqual([{ type: "botCreationPending", on: false }, expect.objectContaining({ type: "botAdded", bot: expect.objectContaining({ id: "created" }) })]);
+    expect(onCreated).toHaveBeenCalledTimes(1);
+  });
+
+  it("makes nothing when the person gives up, or when there is nowhere to ask", async () => {
+    const { calls, request } = server();
+    setNewBotLimitsAsker(async () => {});
+    await newBot(request, { limits: true });
+    setNewBotLimitsAsker(null);
+    await newBot(request, { limits: true });
+    expect(calls).toEqual([]);
+  });
+
+  it("a refusal goes back to the window, which may try again, and is not also said behind it", async () => {
+    const { request } = server({}, { on: "POST", error: "offline" });
+    let why: unknown;
+    setNewBotLimitsAsker(async (create) => { await create({ name: "Caixa", settings }).catch((cause: unknown) => { why = cause; }); });
+    expect(await newBot(request, { limits: true })).toEqual([{ type: "botCreationPending", on: false }]);
+    expect(why).toMatchObject({ message: "offline" });
+  });
+
+  it("the bot limit has its own popup: the window has nothing more to say", async () => {
+    const request = vi.fn(async () => { throw Object.assign(new Error("full"), { body: { code: "bot_limit" } }); });
+    const done = vi.fn();
+    setNewBotLimitsAsker(async (create) => { await create({ name: "Caixa", settings }); done(); });
+    expect(await newBot(request as never, { limits: true })).toEqual([{ type: "botCreationPending", on: false }]);
+    expect(done).toHaveBeenCalled();
   });
 });

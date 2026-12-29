@@ -11,6 +11,7 @@ import {
   LazyDmzBotWelcome, LazyPublishTemplateHost, LazyWelcomeGate,
 } from "@/components/lazy-overlays";
 import { NewBotNameHost } from "@/components/NewBotName";
+import { NewBotLimitsHost } from "@/components/NewBotLimits";
 import { noEnginesDue, spotlightsQuiet, type WelcomeViewer } from "@/lib/onboarding";
 import { LiveCallHost } from "@/components/LiveCallHost";
 import { ThreadRefsProvider } from "@/components/ThreadRefs";
@@ -456,6 +457,7 @@ function Application() {
       <LazyWelcomeGate viewer={viewer} />
       <LazyDmzBotWelcome viewer={viewer} />
       <NewBotNameHost />
+      <NewBotLimitsHost />
       <LazyGuidedTour />
       <LiveCallHost />
       <LazyFirstConversationTour quiet={spotlightsQuiet(viewer)} />
