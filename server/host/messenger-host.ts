@@ -386,7 +386,7 @@ export function createMessengerHost(deps: MessengerHostDeps): MessengerHost {
     file: fileAt,
   });
   const typing = createTyping({
-    answered: reply.answered, place: placesOf(db), receivedAt: trace.receivedAt, mayLeave: gate.mayLeave, connectionOf: supervisor.connectionOf, running: deps.running,
+    answered: reply.answered, place: placesOf(db, callers), receivedAt: trace.receivedAt, mayLeave: gate.mayLeave, connectionOf: supervisor.connectionOf, running: deps.running,
     waits: (threadId) => waitsNow(store.activePath(threadId)),
   });
   const transfers = createMessengerTransfer({
