@@ -1,10 +1,11 @@
 import type { SpawnOptions } from "node:child_process";
-import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 
 import { launchVerificationServer, runControlDmz } from "../scripts/control-dmz.ts";
 import { fixtureFetch } from "./testing/fixture-fetch.ts";
+import { leftoverReport } from "./testing/leftover-report.ts";
 
 // Obstruct only the attachments directory in the launcher's disposable home.
 // The real child still boots normally and handles real HTTP requests.
@@ -47,5 +48,6 @@ it("starts despite attachment cleanup failure and initializes quota after the di
   } finally {
     await session.close();
   }
-  expect(existsSync(session.info.dataDir)).toBe(false);
+  const leftover = await leftoverReport(session.info.dataDir);
+  expect(leftover, leftover).toBe("");
 }, 30_000);

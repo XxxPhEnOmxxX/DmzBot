@@ -10,9 +10,11 @@ export interface DirectApp {
   context?: string;
   fromApp?: Message["fromApp"];
   pointed?: Message["pointed"];
+  /** What was selected on the Studio's map: the ids the line keeps, and what the bot reads of them if it runs now. */
+  studio?: { ids: string[]; block: string };
   /** A page from the person's browser came with what it says: the line is for the bot, never an answer to parked work. */
   attachedPage?: true;
-  /** `context` is only the tab the person is on (its address and title): the line still counts as their own words. */
+  /** What came is only the tab the person is on, or their selection on the map: the line still counts as their own words. */
   onlyTab?: true;
 }
 

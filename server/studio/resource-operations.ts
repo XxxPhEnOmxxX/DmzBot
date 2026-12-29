@@ -226,11 +226,12 @@ export function resourceFamily(deps: ResourceFamilyDeps): OperationFamily {
 
   const targetsTouched = ({ family, name }: StoredOperation) => [`resource:${family}:${name}`];
   return {
+    name: "resources",
     operations: {
       release_resource: { paths: ["screen"], input: releaseSchema, alone: true, touches: targetsTouched },
       withdraw_resource: { paths: ["screen"], input: withdrawSchema, alone: true, touches: targetsTouched },
-      set_bot_servers: { paths: ["screen"], input: serversSchema, alone: true, touches: ({ bot }) => [`bot:${bot}.servers`], givenBackBy: ({ blocked }) => (blocked === true ? "connectors.manage" : null) },
-      pause: { paths: ["screen"], input: pauseSchema, alone: true, touches: ({ node }) => [`${node}.paused`] },
+      set_bot_servers: { paths: ["screen", "bot"], input: serversSchema, alone: true, touches: ({ bot }) => [`bot:${bot}.servers`], givenBackBy: ({ blocked }) => (blocked === true ? "connectors.manage" : null) },
+      pause: { paths: ["screen", "bot"], input: pauseSchema, alone: true, touches: ({ node }) => [`${node}.paused`] },
     },
     valueOf(key) {
       if (key.startsWith("resource:")) {

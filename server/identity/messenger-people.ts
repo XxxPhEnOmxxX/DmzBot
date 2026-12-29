@@ -9,6 +9,7 @@ import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import type { MessengerRef, Sender } from "../messengers/driver.ts";
 import type { Seal } from "../messengers/seal.ts";
 import { openSender, sealSender } from "../messengers/sender.ts";
+import { studioChanged } from "../studio/live.ts";
 import { appendAudit } from "./audit.ts";
 import { createAttempts, type IdentityContext } from "./attempts.ts";
 import { withTransaction } from "./db.ts";
@@ -41,6 +42,10 @@ export interface MessengerPeopleDeps extends Seal {
   /** Tells the person, on the web, that their yes is waited for: someone opened their invitation, or wrote from an account
    * of theirs to a channel that is of another account since. */
   ask?(personId: string, news: { channel: string; how: "invite" | "again" }): void;
+  /** Tells the person, on the web, that who manages the channel undid their link: `channels` are all those it was of. */
+  untell?(personId: string, news: { channel: string; channels: string[] }): void;
+  /** No account of the person's is left on the channel: what was waiting for them there ends. */
+  unlinked?(personId: string, channelId: string): void;
   /** Gives the sender's conversation on the channel to the bot of the invitation. */
   give?(channelId: string, ref: string, bot: string): void;
   /** Who has to say again that an identity is theirs, since the channel became of another account (messengers/accounts.ts).
@@ -197,23 +202,24 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
     return found !== null && active(found) ? found : null;
   };
 
-  function undo(by: string, id: string): void {
+  /** `through`: the channel whose administration undid it. */
+  function undo(by: string, id: string, through?: MessengerChannel): void {
     const row = db.prepare("DELETE FROM messenger_people WHERE id = ? RETURNING person_id, space, ref").get(id)!, personId = String(row.person_id);
     for (const open of db.prepare("DELETE FROM messenger_renames WHERE space = ? AND from_ref = ? RETURNING to_ref").all(row.space!, row.ref!)) {
       db.prepare("DELETE FROM messenger_codes WHERE person_id = ? AND kind = 'link' AND sender_space = ? AND sender_ref = ? AND used_at IS NULL").run(personId, row.space!, open.to_ref!);
     }
     // A yes still waited for would link it again.
-    db.prepare("DELETE FROM messenger_codes WHERE person_id = ? AND kind = 'link' AND sender_space = ? AND sender_ref = ? AND used_at IS NULL").run(personId, row.space!, row.ref!);
-    appendAudit(db, { actor: by, event: "agents.messenger-person-unlinked", target: personId }, now());
+    db.prepare("DELETE FROM messenger_codes WHERE person_id = ? AND kind IN ('link', 'invite') AND sender_space = ? AND sender_ref = ? AND used_at IS NULL").run(personId, row.space!, row.ref!);
+    appendAudit(db, { actor: by, event: "agents.messenger-person-unlinked", target: personId, ...(through && { details: channelNamed(through) }) }, now());
   }
 
   /** The link of the old id ends, and what was asked about the new one is over. */
   function endChange(space: string, toRef: string, by: string): void {
     const change = changedFrom(space, toRef);
     if (!change) return;
-    const old = db.prepare("SELECT id FROM messenger_people WHERE space = ? AND ref = ? AND person_id = ?").get(space, change.from_ref!, change.person_id!);
+    const old = db.prepare("SELECT id FROM messenger_people WHERE space = ? AND ref = ? AND person_id = ?").get(space, String(change.from_ref), String(change.person_id));
     dropChange(space, toRef);
-    db.prepare("DELETE FROM messenger_codes WHERE person_id = ? AND kind = 'link' AND sender_space = ? AND sender_ref = ? AND used_at IS NULL").run(change.person_id!, space, toRef);
+    db.prepare("DELETE FROM messenger_codes WHERE person_id = ? AND kind = 'link' AND sender_space = ? AND sender_ref = ? AND used_at IS NULL").run(String(change.person_id), space, toRef);
     if (old) undo(by, String(old.id));
   }
 
@@ -236,6 +242,10 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
     if (asked !== null) deps.ask?.(asked, { channel: channel.name, how: "again" });
     return asked !== null;
   }
+
+  /** The channels an account of the person's in that space is of. */
+  const channelsIn = (personId: string, space: string): MessengerChannel[] =>
+    messengers.channels().filter((channel) => channel.on && serves(channel, personId) && service(channel).space === space);
 
   return {
     personOf,
@@ -312,8 +322,10 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
         db.prepare("UPDATE messenger_codes SET sender_space = ?, sender_ref = ?, sender_sealed = ?, offered_at = ? WHERE id = ?").run(space, ref, sealSender(deps, "person", id, sender), now(), id);
         return true;
       });
-      if (asked) deps.ask?.(personId, { channel: channel.name, how: "again" });
-      return asked ? "asked" : "waits";
+      if (!asked) return "waits";
+      studioChanged();
+      deps.ask?.(personId, { channel: channel.name, how: "again" });
+      return "asked";
     },
 
     emailProven: (personId: string): boolean => emailProven(db, personId),
@@ -341,6 +353,7 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
         if (!row || (row.sender_ref !== null && (row.sender_ref !== ref || row.sender_space !== space))) return "none";
         db.prepare("UPDATE messenger_codes SET sender_space = ?, sender_ref = ?, sender_sealed = ?, offered_at = ? WHERE id = ?")
           .run(space, ref, sealSender(deps, "person", String(row.id), sender), now(), String(row.id));
+        studioChanged();
         return "offered";
       });
     },
@@ -381,6 +394,7 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
         db.prepare("UPDATE messenger_codes SET used_at = ? WHERE id = ?").run(now(), codeId);
         return { ...made, change: change ? { channel: channel.id, toRef } : null };
       });
+      studioChanged();
       done.tell();
       if (done.change) deps.renamed?.(done.change.channel, done.change.toRef);
       return { is: "linked", id: done.id };
@@ -399,6 +413,7 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
         endChange(String(row.sender_space), String(row.sender_ref), personId);
         return { channel: String(row.channel), toRef: String(row.sender_ref) };
       });
+      studioChanged();
       if (ended) deps.renamed?.(ended.channel, ended.toRef);
     },
 
@@ -416,9 +431,11 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
         appendAudit(db, { actor: by, event: "agents.messenger-invited", target: personId, details: channelNamed(channel) }, now());
         return { ...code, link: service(channel).link(code.code) ?? refuse("off") };
       });
+      studioChanged();
       const maker = getPerson(db, by)!;
       if (!await sendWaited("messenger-invite", person, { link: made.link, other: maker.name || maker.email, channel: channel.name }, made.until)) {
         db.prepare("DELETE FROM messenger_codes WHERE id = ?").run(made.id);
+        studioChanged();
         refuse("mail");
       }
       return { until: made.until };
@@ -444,10 +461,12 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
         if (held === personId && waitsAgain(channelId, space, ref) === null) {
           db.prepare("UPDATE messenger_codes SET used_at = ?, sender_space = ?, sender_ref = ? WHERE id = ?").run(now(), space, ref, String(row.id));
           if (linked.bot !== null) deps.give?.(channelId, ref, linked.bot);
+          studioChanged();
           return { answer: linked };
         }
         db.prepare("UPDATE messenger_codes SET sender_space = ?, sender_ref = ?, sender_sealed = ?, offered_at = ?, expires_at = ? WHERE id = ?")
           .run(space, ref, sealSender(deps, "person", String(row.id), sender), now(), now() + YES_TTL_MS, String(row.id));
+        studioChanged();
         return { answer: { is: "invited" }, tell: () => deps.ask?.(personId, { channel: channel.name, how: "invite" }) };
       });
       result.tell?.();
@@ -472,15 +491,41 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
       if (!active(personId)) refuse("person");
       if (by !== personId && refusalOn(db, by, personId) !== null) refuse("denied");
       if (!emailProven(db, personId)) refuse("email");
-      withTransaction(db, () => bind(by, personId, service(channel).space, sender, "hand", channel)).tell();
+      const made = withTransaction(db, () => bind(by, personId, service(channel).space, sender, "hand", channel));
+      studioChanged();
+      made.tell();
     },
 
     unbind(by: string, id: string): void {
-      withTransaction(db, () => {
-        const personId = db.prepare("SELECT person_id FROM messenger_people WHERE id = ?").get(id)?.person_id as string | undefined;
+      const left = withTransaction(db, () => {
+        const row = db.prepare("SELECT person_id, space FROM messenger_people WHERE id = ?").get(id), personId = row?.person_id as string | undefined;
         if (personId === undefined || !active(by) || (by !== personId && !holds(authorityOf(db, by), "connectors.manage"))) return refuse("missing");
+        const space = String(row!.space), was = channelsIn(personId, space);
         undo(by, id);
+        const stays = db.prepare("SELECT 1 FROM messenger_people WHERE person_id = ? AND space = ?").get(personId, space);
+        return { personId, channels: stays ? [] : was };
       });
+      studioChanged();
+      for (const channel of left.channels) deps.unlinked?.(left.personId, channel.id);
+    },
+
+    /** The person stops being linked on a channel of the organization, by who manages it, and so on every other channel
+     * where the same accounts are theirs. Security: whoever may not, and a person who is not among its contacts, get the
+     * one answer, or asking would tell who is linked where. */
+    unlinkFrom(by: string, channelId: string, personId: string): void {
+      const channel = messengers.channel(channelId);
+      if (!channel || channel.owner !== null || !messengers.mayManage(by, channelId)) return refuse("missing");
+      const { space } = service(channel), was = [channel, ...channelsIn(personId, space).filter(({ id }) => id !== channelId)];
+      const channels = [...new Set(was.map(({ name }) => name))];
+      withTransaction(db, () => {
+        const rows = db.prepare("SELECT id, ref FROM messenger_people WHERE person_id = ? AND space = ?").all(personId, space);
+        if (!deps.contactsAmong(channelId, rows.map(({ ref }) => String(ref))).size) refuse("missing");
+        // All of theirs there: one left would go on speaking as them on this channel.
+        for (const { id } of rows) undo(by, String(id), channel);
+      });
+      studioChanged();
+      for (const { id } of was) deps.unlinked?.(personId, id);
+      if (by !== personId) deps.untell?.(personId, { channel: channel.name, channels });
     },
 
     /** An account of the person's, and the channels it is of; null when it is not theirs. */
@@ -488,7 +533,7 @@ export function createMessengerPeople(context: IdentityContext, deps: MessengerP
       const row = db.prepare("SELECT space, ref, sealed FROM messenger_people WHERE id = ? AND person_id = ?").get(id, personId);
       if (!row || !active(personId)) return null;
       const phone = row.sealed === null ? undefined : openSender(deps, "person", id, row.sealed as Uint8Array)?.phone;
-      return { ref: String(row.ref), ...(phone ? { phone } : {}), channels: messengers.channels().filter((channel) => channel.on && serves(channel, personId) && service(channel).space === row.space).map((channel) => channel.id) };
+      return { ref: String(row.ref), ...(phone ? { phone } : {}), channels: channelsIn(personId, String(row.space)).map((channel) => channel.id) };
     },
 
     /** The people whose link is with a contact of the channel, once each: whom its list of contacts names (`personOf`), so

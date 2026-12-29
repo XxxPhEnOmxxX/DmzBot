@@ -6,12 +6,15 @@ import { createGroupPresentation, type GroupPresentationDeps } from "../messenge
 import type { DirectSendInput, DirectSendReceipt } from "../direct-send.ts";
 import type { GroupFacts, MessengerGroups } from "../identity/messenger-groups.ts";
 import { messengerSendId } from "../messenger-lines.ts";
+import { withTransaction } from "../identity/db.ts";
 import type { MessengerDb } from "../messengers/db.ts";
+import type { ListedGroup } from "../messengers/group-operations.ts";
 import type { FoundGroup } from "../messengers/group-view.ts";
 import type { GroupCallers } from "../messengers/group-callers.ts";
 import type { IncomingMedia } from "../messengers/driver.ts";
 import type { CalledInGroup, GroupHooks, ReadInGroup, ReceivedInGroup } from "../messengers/group-rounds.ts";
 import type { Taken, TakenFile, WithFiles } from "../messengers/media.ts";
+import { createWho } from "../messengers/who.ts";
 import { serverLine, type LineLanguage } from "../server-lines.ts";
 import { createMessengerGroup, type MessengerGroupDeps, type SaidInGroup } from "./messenger-group.ts";
 import { createMessengerGroupNotices, type MessengerGroupNoticesDeps } from "./messenger-group-notices.ts";
@@ -19,7 +22,7 @@ import { createRefusals, type RefusalsDeps } from "./messenger-refusals.ts";
 import { fileWords, imageRoom, quoted as asQuote, untagged, type ImageRoom } from "./messenger-words.ts";
 
 export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines" | "busy">, RefusalsDeps, Pick<GroupHooks, "nameOf" | "uses">, Pick<GroupFacts, "confines" | "connects"> {
-  store: Pick<MessengerDb, "db" | "open" | "refOf">;
+  store: Pick<MessengerDb, "db" | "open" | "seal" | "refOf">;
   callers: Pick<GroupCallers, "keep">;
   /** The conversations of the bots. */
   talks: MessengerGroupDeps["store"];
@@ -35,6 +38,8 @@ export interface MessengerGroupHostDeps extends Pick<MessengerGroupDeps, "lines"
   queued(bot: string, threadId: string): boolean;
   send(input: DirectSendInput): Promise<DirectSendReceipt>;
   readOutside(threadId: string): void;
+  /** The groups the account of a channel is in, as its service lists them. */
+  lists(channel: string): Promise<readonly { id: string; name?: string }[]>;
   /** Has the account leave, by the service's own id of the group. */
   leaves(channel: string, id: string): Promise<boolean>;
   /** Whether an operator took this conversation over from its bot. */
@@ -69,6 +74,18 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
   const found = (id: string): FoundGroup[] => db.prepare("SELECT c.id, c.last_at, r.reads, r.writes FROM conversations c LEFT JOIN group_reads r ON r.conversation = c.id WHERE c.channel = ? AND c.kind = 'group' ORDER BY c.rowid").all(id).map((row) => ({
     id: String(row.id), name: nameOf(String(row.id)), lastAt: Number(row.last_at ?? 0), ...(row.reads === null ? {} : { readsAll: row.reads === "all", writes: row.writes === 1 }),
   }));
+  // Only for the conversation of a group: nobody is told apart by it here.
+  const who = createWho({ store: deps.store, spaceOf: () => "", personOf: () => null });
+  async function listed(from: string): Promise<ListedGroup[]> {
+    const known = db.prepare("SELECT 1 FROM group_ids WHERE channel = ? AND ref = ?");
+    return (await deps.lists(from)).flatMap(({ id, name }) => {
+      const found = refOf(`conversation/${from}`, id);
+      return known.get(from, found) ? [] : [{ found, id, ...(name ? { name } : {}) }];
+    });
+  }
+  /** Kept as one the bot was just put in: pending until someone lets the bot in. */
+  const meet = (from: string, { id, name }: ListedGroup): string => withTransaction(db, () =>
+    who.conversationOf(from, { is: "joined", bot: true, id: "", at: 0, conversation: { id, kind: "group", ...(name ? { name } : {}) }, from: { id: "" } }));
   const notices = createMessengerGroupNotices({
     db, inbox: deps.inbox, language: deps.language, nameOf, toTell: groups.toTellOfGroup, channelOf: (group) => { const id = channelOf(group); return id === null ? null : channel(id); },
     pendingIn: (id) => groupsOf(id).filter((group) => groups.group(group)?.state === "pending"),
@@ -194,7 +211,11 @@ export function createMessengerGroupHost(deps: MessengerGroupHostDeps) {
     hooks,
     of: talk.of,
     groupOf: talk.groupOf,
+    linesOf: talk.linesOf,
+    gone,
     found,
+    listed,
+    meet,
     /** Has the bot leave the group; false when the service did not let it, or the channel is not connected. */
     async leave(group: string): Promise<boolean> {
       const from = channelOf(group), id = from === null ? undefined : kept(group)?.id;

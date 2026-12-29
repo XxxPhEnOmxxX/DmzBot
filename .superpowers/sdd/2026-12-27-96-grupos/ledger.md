@@ -234,6 +234,40 @@ A conferir no P6, com teste: que pasta o turno confinado lê, porque arquivo de 
 - **Quem ligar `createStartOrigin` (97)** passa `inGroup: groupFence.holds`.
 - Mutantes: 35 nas quatro peças (cerca, turnos, chamadas guardadas, pedidos). Sobram vivos os redundantes: leitura das dicas (equivalente), memória só de turnos de grupo, a conferência da conversa do cartão (coberta por `lineOf`), a marca de bloco na resposta e, em `asks`, o lugar do pedido (coberto em `turns`).
 
+## P9 — levantamento antes do código (exec-d, 2026-12-29; por leitura, nada rodado)
+
+Só entra em grupo motor que confina (`guestTurns: "confined"`): Claude, Codex e os de API de chat.
+
+| Motor | Onde fica o histórico de uma sessão encerrada | `delete-leftovers.ts` apaga? | Exclusão |
+| --- | --- | --- | --- |
+| API de chat | nenhum arquivo do motor; o pedido é remontado do `messages.db` | não precisa | pelos registros do servidor |
+| Claude | `projects/<pasta>/<sessão>.jsonl` e a pasta dela; `file-history`, `session-env`, `todos`, `debug` | sim | pela forma das pastas; CLI real fica para o P14 |
+| Codex | rollout em `sessions/`; `state_*.sqlite` (`title`, `first_user_message`, `preview`); `logs_*.sqlite` por sessão | só o rollout | **não provada** |
+
+- Colunas do Codex conferidas nas migrações de `openai/codex` `rust-v0.169.0`; o `thread/delete` do app-server existe nessa versão.
+- Pela regra do plano, o Codex não entra em Acompanha nem em Atua. Se sai também do Chamado: pergunta 1 ao Chefe, recomendação “sai”.
+- **Provado com o codex real** (0.177.4, sem credencial, rede só de loopback, pasta descartável; roteiro em `orquestracao/prova-codex-exec-d.mjs`): depois do `delete-leftovers` real, o rollout some e ficam `state_5.sqlite` `threads.title`, `first_user_message` e `preview`, e `thread_history_1.sqlite` `thread_items.item_json` (mensagem e resposta). `logs_*.sqlite` sem a marca. `thread/delete` não testado.
+- Ruling (Chefe, por delegação, 2026-12-29, revisável): o Codex fica fora de grupos em todos os modos até haver exclusão provada. O `thread/delete` não entra no P9.
+
+## P9 — o prazo (exec-d, 29/12)
+
+- Feito: `server/host/messenger-group-expiry.ts` (`cutsOf` puro; `expire()` na partida e de hora em hora; ligado no
+  `index.ts`, sem linha no `messenger-host.ts` além do `queues` que expõe o banco do módulo); `forgetSessions` em
+  `delete-leftovers.ts`; `forgetThreadCopies` em `message-db.ts`; `cutMessage` e `forgetResumeCursors` no `Store`;
+  Codex fora dos grupos (`confinesGroups`).
+- Ruling: de quem é cada mensagem vem dos cabeçalhos que o servidor escreve fora dos blocos (`linked` / `from
+  outside`), sem tabela nova; texto de membro não abre nem fecha bloco (`defuse`). Custo se errado: texto fora do prazo.
+- Ruling: o que foi citado sai em todo turno, também no de pessoa vinculada (spec: "inclusive o que foi citado").
+- Ruling: de toda sessão de grupo com 30 dias saem inteiros o histórico do motor e os registros técnicos (frase da
+  spec); na conversa o corte é por mensagem. A sessão aberta é encerrada um dia antes; a com turno em andamento espera
+  a passada seguinte.
+- Ruling: a resposta a alguém de fora sai junto com a pergunta, ainda que escrita minutos depois.
+- Ruling: o `inbox` de grupo parado há 30 dias é esvaziado, de qualquer remetente (nada ali é "dirigido ao bot" ainda
+  entregue); o `outbox` já esvazia ao assentar.
+- Pergunta ao Chefe: os nomes de membros (`group_members`, selados) não são citados pela spec nem pelo plano como
+  apagados no prazo. Padrão: ficam (saem com "apagar grupo", P10).
+- Para o P8 (exec-84b): o lote só cai no prazo se usar o mesmo `framed`.
+
 ## P7 — sair, voltar, trocar de id; operador e dono (2026-12-29)
 
 Branch `dev/2026-12-29-96-saida-e-volta`. Sem tabela nem versão nova de banco.
@@ -263,6 +297,13 @@ Branch `dev/2026-12-29-96-saida-e-volta`. Sem tabela nem versão nova de banco.
 ### Mutantes
 
 Cerca de 40 mutantes em ids, entrada, saída, host, turnos, operador, leitura pelo dono, “digitando” e nas três ligações em `messenger-host.ts`. Os que sobreviveram ganharam teste (grupo que volta a um id antigo, conversa e citação na troca de id, fila do grupo que se junta, ordem do aviso, bot que não se alcança, pedido de outro grupo).
+- Achado no e2e: o registro da execução (`runtime.db`, `assignments`) cita o pedido. O prazo o apaga pela mesma função
+  da conversa excluída (`coordinator.forgetThreads`, `bursts.forgetThreads`), antes de cortar.
+- Ruling: o cabeçalho que diz quem falou só vale colado à abertura do bloco, e o último: a introdução da linha (anotações
+  do bot) vem antes e pode imitar um cabeçalho (vermelho lido).
+- O e2e prova o corte em todos os bytes dos dados com o motor falso, que não grava arquivo de sessão: o arquivo do motor
+  é provado em `delete-leftovers.test.ts`; CLI real no P14.
+
 
 ## P8 — Acompanha (2026-12-29)
 
@@ -273,3 +314,60 @@ Cerca de 40 mutantes em ids, entrada, saída, host, turnos, operador, leitura pe
 - Para liberar (trocar `wholeReads`): P9 na `main` (o Codex já sai dos grupos lá) e, junto, um e2e com Telegram falso que prove que nada do turno de leitura sai no grupo e que a instrução escondida no lote não age.
 - Devido: baixar para Chamado com a apresentação na fila não a cancela; exclusão depois de lida não chega ao modelo nem sai da linha (o prazo é o que apaga); a tela ainda não diz por que não começou quando o serviço não mostra tudo (87, `readsAll` já vai no leitor).
 - Mutantes: 18 nas barreiras; os cinco que sobreviveram ganharam teste e foram revistos mortos.
+
+## P13: grupos no WhatsApp por QR Code (2026-12-29, exec-84a)
+
+Toca `server/messengers/drivers/whatsapp-qr*.ts`, o falso, e, por decisão do Chefe e combinado com as frentes da Acompanha e da 98, `driver.ts`, `supervisor.ts`, `intake.ts` e `messenger-host.ts`.
+
+- Ruling (Chefe, por delegação, revisável): `context.keeps?(conversa)`, fechado por padrão. O diário só grava o que o núcleo diz que pode guardar (grupo ativo, qualquer modo); o resto vai direto. Custo: mensagem de grupo não autorizado se perde numa queda.
+- Ruling: a lista de participantes fica em memória por 5 minutos; quem já recebeu a chave da conta (`sender-key-memory`) também só em memória. Custo: reabrir o canal manda a chave de novo.
+- Ruling: o telefone de quem escreve no grupo é tirado do nó antes de a biblioteca ler, para ela não gravar o par telefone e identificador. A conexão o entrega em `from.phone`, e o núcleo o descarta.
+- Ruling: a parte que só entrega a chave de remetente não vai ao diário, e a chave é gravada na mesma transação que a abre. Achado da prova de queda: antes, morto entre uma e outra, o texto não abria mais.
+- Ruling: mensagem de grupo repetida vira `MISSING_KEYS_ERROR_TEXT`, como a biblioteca faz na conversa direta e não faz no grupo (7.3.1). Achado da prova de queda.
+- Limite: a biblioteca 7.3.1 não emite `groups.delete`; o formato do aviso bruto não foi conferido num serviço real, e não foi inventado.
+- Limite: apagar por administrador mensagem de outra pessoa não é reconhecido.
+- Ruling (Chefe, 2026-12-29, por delegação, revisável): `sender-key/<grupo>::…` e `message-secret/<grupo>_…` de grupo não autorizado ficam só em memória (`whatsapp-qr-group-keys.ts`). Teto: 64 grupos; por grupo, 256 `sender-key` e 64 `message-secret`; passado o teto sai o escrito há mais tempo; a memória vai embora com a conexão. Autorizado o grupo, o que está em memória é gravado no ato (`regroup`, chamado pela família de grupos); deixando de estar, sai do disco.
+- Primeiras mensagens: autorizado sem reinício no meio, abrem. Se o servidor reiniciou antes da autorização, a chave se foi: a mensagem não abre e a conexão pede o reenvio (provado até o pedido; o falso não reenvia a chave, e o WhatsApp real não foi provado).
+- A conexão reconfere sozinha a cada 60 segundos (Chefe, 2026-12-29): quem responde pelo grupo perder a permissão não avisa ninguém, e sem isso um grupo quieto ficava com as chaves em disco até o canal reabrir. Efeito: o grupo caducado passa a parado em até 60 segundos, e não só na primeira mensagem. Com o canal desligado, sai ao religar. Grupo ativo sem bot (permissão de grupos retirada) segue contando como autorizado.
+- Limite aceito pelo Chefe (a levar ao usuário): A conta guarda, selada, a sessão de cifra com aparelhos de pessoas que só apareceram em grupos não autorizados; não diz de que grupo vieram; some quando o canal é removido (desligar o canal não apaga).
+- Outro desenho, não feito: marcar em memória a sessão par a par nascida de grupo não autorizado e só gravá-la quando houver conversa direta. É frágil: a sessão é uma só por aparelho e a Baileys não diz para que a abriu; num reinício ela se perde, o aparelho da pessoa segue usando a antiga, e a primeira direta dela só chega se o reenvio funcionar.
+- P9: as chaves não têm texto e o prazo não as apaga. P10: apagar o grupo tem de remover `sender-key` e `message-secret` do grupo ativo (listar por `names` e remover); a prova abre o cofre e lê os nomes, porque nos bytes eles não aparecem.
+- G13 (procurar grupos): a conexão expõe `groups`; a operação é da frente da Acompanha.
+- Retirada (cada teste falha sem a proteção): `keeps` no diário e no supervisor, conta própria por LID e por telefone, telefone escondido da biblioteca, quem tem a chave só em memória, lista em memória, `keeps` por id antigo e novo, menção.
+- Verificação na junção com a `main` 79524e989e: `server/messengers`, `server/host/messenger*`, catracas, preflight e `server-lines` (2532 verdes, 93 pulados), `pnpm lint`, `pnpm typecheck` e `check-context.sh`. O typecheck achou erros de tipo no falso e no teste do diário, corrigidos; um teste caía por acaso, ao procurar "Bia" em chaves aleatórias, e passou a usar um nome que o base64 não forma.
+
+## Procurar grupos (2026-12-29)
+
+- Feito: `listed` e `meet` em `messenger-group-host.ts`; leitura `GET /api/messengers/:id/groups`; operação `add_messenger_group`.
+- Ruling: a busca é rota e não operação, porque o executor do Studio não devolve dados. A chave `found` é a referência selada do id do serviço (a mesma de `group_ids`); o id do serviço não sai do servidor. A escolha pergunta a lista de novo e recusa o que não está nela.
+- Ruling: o escolhido entra como um grupo em que o bot acabou de ser posto, sem aviso (quem escolheu está na tela). Sem revisão esperada: não há o que comparar antes de ele existir.
+
+## P10 — apagar grupo (exec-d, 29/12)
+
+- Feito: operação `forget_messenger_group` (só tela; o plano dizia `forget_group`, mas `change_group` já é a de setor);
+  `messenger-group-forget.ts` (ordem); `forgettable`/`forget` em `identity/messenger-groups.ts`; `linesOf` e `gone` no
+  host; `line-ending.ts`, tirado de `messenger-contact.ts` para servir ao contato e ao grupo; recusa `leave`; auditoria
+  `agents.messenger-group-forgotten`, sem nome.
+- Ruling: sem saída do grupo, nada é apagado; a ação falha e se repete (“a tela pergunta de novo”). Custo se errado:
+  com o canal desconectado não se apaga até reconectar.
+- Ruling: de grupo que já não existe, a operação não faz nada e não falha.
+- Ruling: ordem sair → fila → conversas de todos os bots → decisão (`identity.db`) → linha do grupo (`messengers.db`).
+  O que falha no meio deixa o grupo lá para pedir de novo.
+- Provado: e2e com servidor real e Telegram falso, por bytes (texto, resposta, nome do grupo); com o passo das
+  conversas retirado, ele cai. Unitário: sem a barreira da saída, cai.
+- **Fica fora** (não está na lista do plano): avisos já entregues na caixa das pessoas, que citam o nome do grupo
+  (saiu, parado, silenciado); auditoria; registros só com ids; o que um bot gravou num sistema ligado; cópias de
+  segurança.
+- Decisão do Chefe (por delegação, revisável): os nomes de membros não caem no prazo; ficam até “apagar grupo”.
+- Para a 99 P10: `forget_messenger_group` ainda não percorre as linhas dos gatilhos nem os repasses, nem
+  `trigger_events` do lugar (`events.forget({ place })`); hoje nada disso existe, porque `word` e `newcomer` não ligam.
+- P13 na `main` antes: o caminho do `forget_messenger_group` chama `regrouped()`, também quando para no meio. Prova em
+  três partes: a operação chama (vermelho lido); o grupo apagado some de `group_ids` e `conversations`, que é o que o
+  `keeps` lê; e a conexão tira do disco as chaves do grupo que deixou de ser aceito (`whatsapp-qr-groups.test.ts`, P13,
+  lendo os nomes no cofre aberto). Não há prova única de ponta a ponta com o WhatsApp falso. Canal desligado com o
+  bot já fora: a chave fica até reabrir.
+- Alternativa para o canal desconectado (não implementada, vai ao usuário): apagar já o que é local (conversas, diário,
+  membros, chaves), marcar o grupo “apagado, sair ao reconectar” e, na volta, sair antes de ler, com ele não autorizado.
+  Custa estado novo em banco e guardar o id do grupo no serviço (a identificação não some de todo) até a saída. Arrisca:
+  o que chega entre reconectar e sair é recebido pela conta, ainda que não gravado; se o canal não voltar, ou o serviço
+  recusar a saída, a marca fica para sempre e a pessoa já leu “apagado” com o bot ainda no grupo.

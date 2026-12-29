@@ -22,6 +22,7 @@ const OVER_EVERY_BOT: Record<string, string> = {
   "server/routes/team-owners.ts": "whose a bot or a room thread is, and the list of who manages bots",
   "server/routes/bots-create.ts": "a new bot is in no group yet (F4)",
   "server/routes/channels.ts": "a room is not one bot",
+  "server/host/restoring-host.ts": "a restored bot is a new one, in no group yet, held to the default as in bots-create.ts",
   "server/routes/local-apps.ts": "a saved app belongs to no bot",
   "server/routes/bot-messages.ts": "the team's review of shared notes also takes bots.trust, which responsibility never gives",
   "server/host/visibility-host.ts": "marks the viewer who manages every bot; the responsible is added per bot by VisibleSet",

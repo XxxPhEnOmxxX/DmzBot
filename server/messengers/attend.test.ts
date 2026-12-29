@@ -8,7 +8,7 @@ const link = (id: string, bot: string | null, more: Partial<MessengerLink> = {})
 const NAMES: Record<string, string> = { orders: "Orders", press: "Prensa São João", "of-lia": "Lia's helper", "of-bo": "Bo's helper", x: "X" };
 
 /** Lia uses every bot but `closed`; the bots in `dead` no longer serve. */
-function fixture(links: MessengerLink[], { owner = null as string | null, closed = [] as string[], dead = [] as string[] } = {}) {
+function fixture(links: MessengerLink[], { owner = null as string | null, closed = [] as string[], dead = [] as string[], matter = [] as string[] } = {}) {
   const own: Record<string, string> = { lia: "of-lia", bo: "of-bo" };
   const botOf: AttendDeps["messengers"]["botOf"] = (one, person) => "bot" in one.to ? one.to.bot : person === undefined ? null : own[person] ?? null;
   const deps: AttendDeps = {
@@ -17,6 +17,7 @@ function fixture(links: MessengerLink[], { owner = null as string | null, closed
       linkFor: (_channel, bot, person) => dead.includes(bot) ? null : links.find((one) => botOf(one, person) === bot) ?? null,
     },
     uses: (_person, bot) => !closed.includes(bot), nameOf: (bot) => NAMES[bot] ?? null,
+    matter: (conversation, bot) => matter.includes(`${conversation}:${bot}`),
   };
   return createAttend(deps);
 }
@@ -77,4 +78,20 @@ it("says why nobody answers", () => {
   expect(fixture([])({ channel: "c", owner: null }, "lia", "hi")).toEqual({ refuse: "no-bot" });
   expect(fixture([DEFAULT], { dead: ["orders"] })({ channel: "c", owner: null }, "lia", "hi")).toEqual({ refuse: "no-bot" });
   expect(fixture([link("l1", "orders", { default: true, permissions: ["media"] })])({ channel: "c", owner: null }, "lia", "hi")).toEqual({ refuse: "no-permission" });
+});
+
+describe("whoever got a matter a bot opened", () => {
+  it("is answered by that bot, about it alone, though the link takes nobody unknown", () => {
+    const attends = fixture([DEFAULT, PRESS], { matter: ["v:press"] });
+    expect(attends({ channel: "c", owner: "press", id: "v" }, null, "it arrived")).toEqual({ bot: "press", link: "l2", by: "owner", as: "contact", matter: true });
+    expect(attends({ channel: "c", owner: "press", id: "w" }, null, "hi"), "another conversation").toEqual({ refuse: "strangers" });
+    expect(attends({ channel: "c", owner: null, id: "v" }, null, "Prensa São João"), "nobody has it").toEqual({ refuse: "strangers" });
+  });
+
+  it("is one more unknown where the link takes them, and needs the link still to reply", () => {
+    const open = fixture([link("l2", "press", { strangers: true })], { matter: ["v:press"] });
+    expect(open({ channel: "c", owner: "press", id: "v" }, null, "hi")).toEqual({ bot: "press", link: "l2", by: "owner", as: "contact" });
+    const mute = fixture([link("l2", "press", { permissions: [] })], { matter: ["v:press"] });
+    expect(mute({ channel: "c", owner: "press", id: "v" }, null, "hi")).toEqual({ refuse: "no-permission" });
+  });
 });

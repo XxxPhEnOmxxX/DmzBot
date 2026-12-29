@@ -29,7 +29,7 @@ export function createUnopened({ session, journal, waitMs = UNOPENED_MS }: { ses
       const one = read(name);
       if (one?.due == null) return;
       const { conversation, said } = one, entry = journal.entry({ conversation, value: Buffer.from(JSON.stringify({ ...said, key: { ...said.key, id: `unopened/${String(said.key.id)}` }, unopened: true })) });
-      session.commit({ write: [entry.write, kept(name, { ...one, due: null })] });
+      session.commit({ write: [...(entry.write ? [entry.write] : []), kept(name, { ...one, due: null })] });
       entry.kept();
     } catch { wait(name, waitMs); }
   }
@@ -51,7 +51,7 @@ export function createUnopened({ session, journal, waitMs = UNOPENED_MS }: { ses
       wait(name, waitMs);
     },
     /** What to write of a message that opened, with what is no longer waited for. */
-    entry({ id, at, conversation, value, phone }: Arrived): { write: SessionEntry; remove: string[]; kept(): void } {
+    entry({ id, at, conversation, value, phone }: Arrived): { write: SessionEntry | undefined; remove: string[]; kept(): void } {
       const name = phone ? session.names(KIND).find((one) => one.endsWith(`/${id}`)) : nameOf(conversation, id), one = name === undefined ? null : read(name);
       const given = phone && one ? { conversation: one.conversation, value: Buffer.from(JSON.stringify({ ...JSON.parse(value.toString()) as object, ...one.said })) } : { conversation: onDay(conversation, at), value };
       const entry = journal.entry(given);

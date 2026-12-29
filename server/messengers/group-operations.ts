@@ -28,19 +28,31 @@ const operationSchema = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("take_out_messenger_group"), ...seen }),
   z.strictObject({ op: z.literal("resume_messenger_initiative"), ...seen }),
   z.strictObject({ op: z.literal("resend_messenger_presentation"), ...seen }),
+  z.strictObject({ op: z.literal("forget_messenger_group"), ...seen }),
+  /** `found`: one the service lists and nothing is kept of yet (GET /api/messengers/:id/groups). */
+  z.strictObject({ op: z.literal("add_messenger_group"), channel: id, found: id }),
 ]);
 type GroupOperation = z.infer<typeof operationSchema>;
 const OPERATIONS = operationSchema.options.map((option) => option.shape.op.value);
 
 const MODES: Record<GroupMode, ServerLineKey> = { called: "server.messengers.group.called", follows: "server.messengers.group.follows", acts: "server.messengers.group.acts" };
 
+/** A group of a channel as its service lists it; `id` is the service's own, which never leaves the server. */
+export interface ListedGroup { found: string; id: string; name?: string }
+
 export interface MessengerGroupFamilyDeps {
   groups: MessengerGroups;
   connectionView(bot: string): Promise<readonly ConnectionView[]>;
   /** Has the bot leave the group; false when the service did not let it. */
   leave(group: string): Promise<boolean>;
+  /** Has the bot leave, and deletes all that is kept of the group. Rejects when it could not, to be asked again. */
+  forget(group: string, by: string): Promise<void>;
   /** Tells the group that the bot reads it, where it is to; `again`: also when it was told. */
   present(group: string, again: boolean): void;
+  /** Those the service lists and nothing is kept of. */
+  list(channel: string): Promise<readonly ListedGroup[]>;
+  /** Keeps one, as a group the bot was just put in, and gives its id. */
+  keep(channel: string, group: ListedGroup): string;
   /** On the database of the groups' registry. */
   transaction<T>(work: () => T): T;
   /** The id of who has this key. */
@@ -48,6 +60,8 @@ export interface MessengerGroupFamilyDeps {
   names: { bot(id: string): string | null; group(id: string): string | null };
   language?(person: string): string | undefined;
   changed(): void;
+  /** A group was let in, or is no longer: the connections go by it at once. */
+  regrouped?(): void;
 }
 
 /** Thrown to take back a run that only looks. */
@@ -56,11 +70,22 @@ type Done = Pick<FamilyOutcome, "lines" | "confirm"> & { shown?: string[]; kept:
 /** By bot. */
 type Views = ReadonlyMap<string, readonly ConnectionView[]>;
 
-export function messengerGroupFamily({ groups, connectionView, leave, present, transaction, personId, names, language, changed }: MessengerGroupFamilyDeps): OperationFamily {
+export function messengerGroupFamily({ groups, connectionView, leave, forget, present, list, keep, transaction, personId, names, language, changed, regrouped }: MessengerGroupFamilyDeps): OperationFamily {
   /** What the connections were seen to do when each operation was looked at: the run that follows goes by the same. */
   const looked = new WeakMap<object, Views>();
+  /** The same for the group the service listed. */
+  const picked = new WeakMap<object, ListedGroup>();
 
   async function look(by: string, asked: GroupOperation): Promise<Views> {
+    if (asked.op === "add_messenger_group") {
+      // Security: the service is asked for nothing by whoever may not decide here.
+      groups.adding(by, asked.channel);
+      const one = (await list(asked.channel)).find(({ found }) => found === asked.found);
+      if (!one) throw new MessengerError("group");
+      picked.set(asked, one);
+      looked.set(asked, new Map());
+      return new Map();
+    }
     const marked = "tools" in asked ? new Set(asked.tools?.map(({ bot }) => bot)) : new Set<string>();
     // Listing the tools of a connection starts it, which is not for whoever may not decide here.
     const views: Views = new Map(groups.mayDecide(by, asked.group) ? await Promise.all([...marked].map(async (bot) => [bot, await connectionView(bot)] as const)) : []);
@@ -71,6 +96,11 @@ export function messengerGroupFamily({ groups, connectionView, leave, present, t
   /** Does one operation, inside a transaction. */
   function perform(viewer: StudioViewer, by: string, asked: GroupOperation, views: Views): Done {
     const say = (key: ServerLineKey, params?: Record<string, string | number>) => serverLine(language?.(viewer.person), key, params);
+    if (asked.op === "add_messenger_group") {
+      groups.adding(by, asked.channel);
+      const name = groupTitle(picked.get(asked)!.name ?? null);
+      return { lines: [say("server.messengers.group.added", { group: name === null ? say("server.messengers.group.unnamed") : `"${name}"` })], confirm: false, kept: [{ op: asked.op, channel: asked.channel, found: asked.found }] };
+    }
     const title = groupTitle(names.group(asked.group)), group = title === null ? say("server.messengers.group.unnamed") : `"${title}"`;
     const botNamed = (bot: string) => (viewer.visible.bot(bot) ? names.bot(bot) : null) ?? say("server.messengers.change.anotherBot");
     const viewOf = (bot: string, connection: string) => views.get(bot)?.find((one) => one.connection === connection);
@@ -132,6 +162,9 @@ export function messengerGroupFamily({ groups, connectionView, leave, present, t
       case "resend_messenger_presentation":
         groups.presentable(by, asked.group, asked.revision);
         return { lines: [say("server.messengers.group.resent", { group })], confirm: true, kept: [at] };
+      case "forget_messenger_group":
+        // Asked again of one that is gone, it is done already.
+        return groups.forgettable(by, asked.group, asked.revision) ? { lines: [say("server.messengers.group.forgetting", { group })], confirm: true, kept: [at] } : { lines: [], confirm: false, kept: [] };
       case "resume_messenger_initiative": {
         const after = groups.resumeInitiative(by, asked.group, asked.revision);
         return after.revision === asked.revision ? { lines: [], confirm: false, kept: [] } : { lines: [say("server.messengers.group.initiative", { group })], confirm: false, kept: [at] };
@@ -143,7 +176,8 @@ export function messengerGroupFamily({ groups, connectionView, leave, present, t
   const one = (asked: readonly { op: string }[]) => asked[0] as GroupOperation;
 
   return {
-    operations: Object.fromEntries(OPERATIONS.map((op) => [op, { paths: ["screen"], input: operationSchema, alone: true, touches: ({ group }) => [`messenger-group:${String(group)}`] }])),
+    name: "messenger-groups",
+    operations: Object.fromEntries(OPERATIONS.map((op) => [op, { paths: ["screen"], input: operationSchema, alone: true, touches: ({ group, found }) => [`messenger-group:${String(group ?? found)}`] }])),
     valueOf: (key) => groups.group(key.slice("messenger-group:".length))?.revision ?? null,
 
     async rehearse(viewer, operations) {
@@ -160,11 +194,27 @@ export function messengerGroupFamily({ groups, connectionView, leave, present, t
 
     async run(viewer, operations, { expect, record }, _via, by) {
       const asked = one(operations), views = looked.get(asked) ?? await look(by, asked);
+      if (asked.op === "forget_messenger_group") {
+        const outcome = outcomeOf(perform(viewer, by, asked, views));
+        expect(outcome);
+        // What the connection holds of it goes too, also when the deletion stopped with the bot already out.
+        if (outcome.kept.length) await forget(asked.group, by).finally(() => regrouped?.());
+        record(outcome);
+        changed();
+        return;
+      }
       transaction(() => {
         const outcome = outcomeOf(perform(viewer, by, asked, views));
         expect(outcome);
         record(outcome);
       });
+      // Before the bot presents itself, or is taken out.
+      regrouped?.();
+      if (asked.op === "add_messenger_group") {
+        groups.added(by, asked.channel, keep(asked.channel, picked.get(asked)!));
+        changed();
+        return;
+      }
       if (asked.op === "refuse_messenger_group" || asked.op === "take_out_messenger_group") {
         // It is silent there already: one the service keeps in the group is shown as stopped, or refused.
         const left = await leave(asked.group).catch(() => false);

@@ -58,7 +58,7 @@ const AGENTS: Record<string, Rule> = {
     "post_to_thread"),
 
   ...every("send-pay", "message_person", "post_to_room", "write_first"),
-  ...every("write", "memory_log", "line_act", "propose_profile", "propose_model", "propose_team_setup", "group_setup", "create_bot", "fill_login", "publish_page"),
+  ...every("write", "memory_log", "line_act", "propose_profile", "propose_model", "propose_team_setup", "group_setup", "studio", "create_bot", "fill_login", "publish_page"),
   // A shell command: the gates treat it as native; listed so it is never free.
   vm_exec: "write",
   ...every("delete", "delete_trigger", "unpublish_page", "propose_bot_deletion", "reset_cloud_computer"),
@@ -73,7 +73,7 @@ const AGENTS: Record<string, Rule> = {
   // What the bot itself owes is organising. "elsewhere" is one in another line (host/held-actions.ts).
   demands: by({ ...actions(null, "list", "read", "open", "update", "close", "same", "assign", "take", "link", "undo"), elsewhere: "write" }),
   // The route decides what of it goes: "elsewhere" is all but passing on the conversation the turn answers (host/held-actions.ts).
-  messenger: by({ ...actions(null, "transfer", "stop_messages"), elsewhere: "write" }),
+  messenger: by({ ...actions(null, "transfer", "stop_messages", "report", "off_matter"), elsewhere: "write" }),
   // Each call waits by itself for the yes of who asked (host/messenger-group-call.ts).
   group_connections: by(actions(null, "list", "call")),
   trigger: by(actions("write", "create", "update", "pause", "resume", "run_now", "take", "allow", "deny")),
@@ -142,6 +142,7 @@ function ownClass(rule: Rule, tool: string, args: unknown): Answer {
     const operations = field(args, "operations");
     return Array.isArray(operations) && operations.some((one) => !["get_group_context", "get_group_defaults"].includes(String(field(one, "op")))) ? groupsClass(operations) : null;
   }
+  if (tool === "studio") { const operations = field(args, "operations"); return Array.isArray(operations) && operations.length ? "write" : null; }
   // Asking for a public link is asking to send the page out; the person still confirms the link itself.
   if (tool === "publish_page" && field(args, "visibility") === "public") return "send-pay";
   if (tool === "EMAIL_MOVE_MESSAGES" && field(args, "role") === "trash") return "delete";

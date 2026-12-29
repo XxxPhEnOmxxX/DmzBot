@@ -26,6 +26,8 @@ export const GROUP_ROUTES: Readonly<Record<string, GroupRoute>> = {
   ...all("closed", "POST", "agent-links", "bursts", "channel-event", "coordinate-bots", "demands", "folders", "folders/move", "line-act", "main-thread", "messenger", "notifications/read", "people/message",
     "post-to-room", "post-to-thread", "retry-thread", "thread-title", "threads", "threads/:id/close", "what-changed"),
   // The server, the bot and whatever starts by itself.
+  // The structure is changed for a person at their own conversation, never because a group asked.
+  ...all("closed", "GET", "studio"), ...all("closed", "POST", "studio"),
   ...all("closed", "GET", "engine-limits", "mcp-servers", "models", "team-library", "team-setup-catalog", "trigger-events", "triggers"),
   ...all("closed", "POST", "app-settings", "bot-deletion-requests", "check-backs", "create-bot", "create-room", "event-channel", "manage-room", "mcp-servers", "memory/log", "model-requests", "profile-requests",
     "skill-burgers/edit", "skill-burgers/resume", "skill-burgers/run", "skill-burgers/undo", "skills/stage", "team-memory", "team-setup-requests", "trigger-requests", "waits", "waits/cancel"),
@@ -38,6 +40,15 @@ export const GROUP_ROUTES: Readonly<Record<string, GroupRoute>> = {
   // What only a person at the web answers.
   ...all("closed", "POST", "options-card", "request-credential", "request-sign-in"),
 };
+
+/** In a conversation with someone outside who is answered only about a matter (spec 2026-12-27-97, section 4): what carries
+ * the turn, and the one tool that reports back or says the message is about something else. */
+export const MATTER_ROUTES: ReadonlySet<string> = new Set(["GET tool-result", "POST hook", "POST mcp-http/:kind", "POST messenger", "POST tool-result", "POST tool-timing"]);
+
+export function routeInMatter(method: string, path: string): boolean {
+  const line = internalRuleOf(method, path);
+  return line !== null && MATTER_ROUTES.has(`${method} ${line.path.slice("/api/internal/".length)}`);
+}
 
 export function routeInGroup(method: string, path: string): GroupRoute {
   const line = internalRuleOf(method, path), key = line && `${method} ${line.path.slice("/api/internal/".length)}`;

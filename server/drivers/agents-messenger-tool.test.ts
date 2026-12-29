@@ -5,7 +5,7 @@ import { classOf } from "../action-class.ts";
 import { callTool } from "./agents-call.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
 import { withDeferMarks } from "./agents-claude-defer.ts";
-import { MESSENGER_TOOL, MESSENGER_TOOL_DEFINITION } from "./agents-messenger-tool.ts";
+import { MATTER_MESSENGER_TOOL_DEFINITION, MESSENGER_TOOL, MESSENGER_TOOL_DEFINITION } from "./agents-messenger-tool.ts";
 
 const tools = (env: Record<string, string> = {}) => availableTools(catalogProfileFromEnv(env));
 
@@ -33,5 +33,23 @@ describe("the messenger tool", () => {
     expect(await call({ action: "transfer", to: "Stock", extra: 1 })).toEqual({ text: "Said." });
     expect(sent).toEqual([["/api/internal/messenger", "POST", { action: "transfer", to: "Stock" }]]);
     expect(await call({}, { ok: false, body: { error: "No." } })).toEqual({ text: "No.", isError: true });
+  });
+});
+
+describe("the messenger tool where someone outside is answered only about a matter", () => {
+  it("is the one tool there is, with what reports back and what says the message is about something else", () => {
+    const listed = tools({ DMZ_MESSENGER: "1", DMZ_MESSENGER_MATTER: "1", DMZ_DMZBOT: "1", DMZ_SKILL_AUTHORING: "1", DMZ_TEAM_PEOPLE: "1" });
+    expect(listed.map(({ name }) => name)).toEqual([MESSENGER_TOOL]);
+    expect(listed[0]!.description).toBe(MATTER_MESSENGER_TOOL_DEFINITION.description);
+    expect(MATTER_MESSENGER_TOOL_DEFINITION.name).toBe(MESSENGER_TOOL);
+    expect(Buffer.byteLength(JSON.stringify(MATTER_MESSENGER_TOOL_DEFINITION))).toBeLessThanOrEqual(700);
+    expect(MATTER_MESSENGER_TOOL_DEFINITION.inputSchema.properties.action.enum).toEqual(["report", "off_matter"]);
+    for (const action of ["report", "off_matter"]) expect(classOf({ tool: MESSENGER_TOOL, server: "agents", args: { action }, threadId: "t" })).toBeNull();
+  });
+
+  it("asks the server with what is reported", async () => {
+    const sent: unknown[] = [];
+    await callTool(MESSENGER_TOOL, { action: "report", text: "It arrived.", quote: "arrived", matter: "The part" } as never, { client: { apiResponse: async (_path: string, init: { body: string }) => { sent.push(JSON.parse(init.body)); return { ok: true, body: {} }; } } } as never);
+    expect(sent).toEqual([{ action: "report", text: "It arrived.", quote: "arrived", matter: "The part" }]);
   });
 });

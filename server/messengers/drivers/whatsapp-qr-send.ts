@@ -6,7 +6,7 @@ import { unfit } from "../abilities.ts";
 import type { DriverContext, MessengerAbilities, MessengerConnection, Outgoing, Sent } from "../driver.ts";
 import { outgoingFile, type OutgoingFile } from "./whatsapp-qr-files.ts";
 import type { LineOrder, LineSays } from "./whatsapp-qr-link.ts";
-import { conversationOf, onDay } from "./whatsapp-qr-news.ts";
+import { conversationOf, onDay, isGroupAddress } from "./whatsapp-qr-news.ts";
 import { createPace, PACE, type PaceDeps, type PaceLimits } from "./whatsapp-qr-pace.ts";
 
 const HOUR = 3_600_000, DAY = 24 * HOUR;
@@ -53,15 +53,16 @@ const typingMs = (text: string): number => Math.min(TYPING_MOST_MS, Math.max(TYP
 export function createSending({ session, account, notebook, settings, can, order, limited, mayResend }: SendingDeps, speed = 1) {
   const waiting = new Map<string, Going>(), holds = new Map<string, number>();
   const unread = new Map<string, { to: string; ids: string[] }>(), typing = new Map<string, { from: number; last: number }>(), naps = new Set<() => void>();
-  const pace = createPace({ notebook, limits: () => limitsOf(settings), knows: (conversation) => session.read([`${WROTE}/${conversation}`]).size > 0 });
+  const pace = createPace({ notebook, limits: () => limitsOf(settings), knows: (conversation) => conversation.endsWith("@g.us") || session.read([`${WROTE}/${conversation}`]).size > 0 });
   let closed = false, told: Limit = pace.limit(), timer: NodeJS.Timeout | undefined;
 
   /** The same in every attempt of one message, and of the shape WhatsApp gives its own. */
   const idOf = (id: string) => `3EB0${createHash("sha256").update(`${account}/${id}`).digest("hex").slice(0, 18).toUpperCase()}`;
   /** Security: a phone alone may be somebody else's by the next day. */
   function addressOf(conversation: string): string | null {
-    const [, whose, lid, phone] = /^(\d+)\/(?:(\d+)|phone\/(\d+)\/[\d-]+)$/.exec(conversation) ?? [];
+    const [, whose, lid, phone, group] = /^(\d+)\/(?:(\d+)|phone\/(\d+)\/[\d-]+|(\d[\d-]*@g\.us))$/.exec(conversation) ?? [];
     if (whose !== account) return null;
+    if (group) return group;
     if (lid) return `${lid}@lid`;
     return onDay(`${account}/phone/${phone}`, Date.now()) === conversation ? `${phone}@s.whatsapp.net` : null;
   }
@@ -156,7 +157,8 @@ export function createSending({ session, account, notebook, settings, can, order
     /** Someone wrote. `to`: the address they wrote from. */
     heard(conversation: string, id: string, to: string): void {
       const one = unread.get(conversation), name = `${WROTE}/${conversation}`;
-      unread.set(conversation, { to, ids: [...one?.to === to ? one.ids : [], id].slice(-UNREAD) });
+      // In a group a message is told as read by who wrote it, which is not kept.
+      if (!isGroupAddress(to)) unread.set(conversation, { to, ids: [...one?.to === to ? one.ids : [], id].slice(-UNREAD) });
       holds.delete(conversation);
       if (!session.read([name]).size) session.commit({ write: [{ name, value: Buffer.from("1"), conversation }] });
     },
@@ -184,7 +186,7 @@ export function createSending({ session, account, notebook, settings, can, order
       const value = session.read([`${COPY}/${id}`]).get(`${COPY}/${id}`);
       if (!value) return null;
       const one = JSON.parse(value.toString()) as Copy, now = Date.now();
-      const theirs = who.some((address) => { const of = conversationOf(account, address); return of !== null && onDay(of, now) === one.conversation; });
+      const theirs = who.some((address) => { const of = isGroupAddress(address) ? `${account}/${address}` : conversationOf(account, address); return of !== null && onDay(of, now) === one.conversation; });
       return theirs && mayResend(one.id) ? Buffer.from(one.value, "base64") : null;
     },
 

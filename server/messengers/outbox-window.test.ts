@@ -26,7 +26,7 @@ function fixture({ can = PROFILES.templates as MessengerAbilities, permissions =
   const dir = mkdtempSync(join(tmpdir(), "dmz-window-"));
   let store = openMessengers(dir), ids = 0;
   /** They wrote at `at`, by their clock. */
-  const wrote = (id: string, at = Date.now()) => createWho({ store, spaceOf: () => "one", personOf: () => null }).conversationOf("c", { is: "message", id: `in${++ids}`, at, conversation: { id: `v-${id}`, kind: "direct" }, from: { id }, text: "hi", forwarded: false });
+  const wrote = (id: string, at = Date.now()) => createWho({ store, spaceOf: () => "one", personOf: () => null }).conversationOf("c", { is: "message", id: `in${++ids}`, at, conversation: { id: `v-${id}`, kind: "direct" }, from: { id }, text: "hi", forwarded: false, mentioned: false, ownNumber: false });
   const lia = wrote("lia");
   store.db.prepare("UPDATE conversations SET owner = 'orders' WHERE id = ?").run(lia);
   const now = { reminder: REMINDER as typeof REMINDER | null, uses: true, off: [] as string[] };

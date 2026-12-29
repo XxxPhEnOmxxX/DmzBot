@@ -4,6 +4,7 @@ import type { MessengerTriggerView } from "../../shared/messengers.ts";
 import type { MessengerTriggers } from "../identity/messenger-triggers.ts";
 import type { Messengers } from "../identity/messengers.ts";
 import type { MessengerDb } from "../messengers/db.ts";
+import { createTriggerHeard, type TriggerHeardDeps } from "../messengers/trigger-heard.ts";
 import { createTriggerEvents } from "../messengers/trigger-events.ts";
 import type { TriggerFamilyDeps } from "../messengers/trigger-operations.ts";
 import { createMessengerTriggerAuthority, type MessengerTriggerAuthorityDeps } from "./messenger-trigger-authority.ts";
@@ -23,11 +24,13 @@ export interface TriggerHostDeps {
   work: Pick<TriggerWorkDeps, "runs" | "lines" | "store" | "kept">;
   notice: TriggerOutageDeps["notice"];
   news: TriggerNewsDeps;
+  /** For what is said in a group: whose it is, and whether it is of one of the channels' own accounts. */
+  people: Pick<TriggerHeardDeps, "spaceOf" | "personOf" | "uses" | "ours">;
   personName(id: string): string | null;
   groupName(id: string): string | null;
 }
 
-export function createTriggerHost({ store, triggers, messengers, authority, audit, mandates, edits, work: works, notice, news, personName, groupName }: TriggerHostDeps) {
+export function createTriggerHost({ store, triggers, messengers, authority, audit, mandates, edits, work: works, notice, news, people, personName, groupName }: TriggerHostDeps) {
   // Security: until deleting a group reaches the work of its triggers, nothing said in one wakes a bot.
   triggers.judgeWith({ edits, expires: () => false });
   const events = createTriggerEvents({ store, ruleOf: triggers.byId });
@@ -35,7 +38,11 @@ export function createTriggerHost({ store, triggers, messengers, authority, audi
   const work = createTriggerWork({ ...works, events, triggers, refOf: store.refOf, channelName: (id) => messengers.channel(id)?.name ?? null, check: held.check, tell: createTriggerNews(news) });
   const { out, over } = createTriggerOutage({ store, events, triggersOf: triggers.forChannel, notice, changed: work.changed, cancel: work.cancelAt });
 
+  const { heard, entered, emptied } = createTriggerHeard({ ...people, store, events, triggers, channels: messengers.channels, changed: work.changed, emptied: work.cancelAt });
+
   return {
+    /** For the way in, as it keeps what was said in a group. */
+    heard: { heard, entered, emptied },
     out, over, start: work.start, stop: work.stop,
     /** For the automations' queue, which asks here before it asks the entry channels: null, or false, for a run of theirs. */
     runs: { threadOf: work.threadOf, prompt: work.prompt, runChanged: work.runChanged, whereTo: work.whereTo, authorOf: work.authorOf },

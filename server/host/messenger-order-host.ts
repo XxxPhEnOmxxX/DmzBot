@@ -54,11 +54,11 @@ export function createOrderHost(deps: OrderHostDeps) {
   }
 
   function start({ conversation, bot, origin, text, matter: title, thread, open: known, relation, template, notBefore, again }: OrderedStart): ReturnType<MessengerOrderDeps["start"]> {
-    const matter = known ?? matters.open({ conversation, bot, person: origin.person, thread, title });
+    const matter = known ?? matters.open({ conversation, bot, person: origin.person, thread, title, text });
     let done: ReturnType<Starts["start"]> | undefined;
     try {
       done = deps.start({ conversation, purpose: "to-contact", bot, origin, matter, text, ...(again ? { again } : {}), ...(relation ? { relation } : {}), ...(template ? { template } : {}), ...(notBefore === undefined ? {} : { notBefore }) });
-      if (done.ok) matters.began(conversation, bot);
+      if (done.ok) { matters.began(conversation, bot); matters.wrote(matter, text); }
       return done;
     } finally { if (!done?.ok && known === undefined) matters.drop(matter); }
   }

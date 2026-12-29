@@ -289,6 +289,7 @@ export function messengerFamily({ messengers, held, disconnect, starting, transa
   const one = (asked: readonly { op: string }[]) => asked[0] as ChannelOperation;
 
   return {
+    name: "channels",
     operations: Object.fromEntries(OPERATIONS.map((op) => [op, { paths: ["screen"], input: operationSchema, alone: true, touches: ({ channel }) => [channel === undefined ? op : `channel:${String(channel)}`] }])),
     valueOf: (key) => (key === "set_channel_policy" ? messengers.policy() : key.startsWith("channel:") ? messengers.channel(key.slice("channel:".length))?.revision ?? null : null),
 

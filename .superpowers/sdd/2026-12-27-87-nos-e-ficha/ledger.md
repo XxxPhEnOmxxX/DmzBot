@@ -437,3 +437,22 @@ Com a VM carregada (40–48), só para comparar depois: rota com 5 bots, mediana
 - **Visto no Chrome, na prévia:** lista, prévia de ligar, cartão com execuções, editor, prévia de aceitar, janela da ligação, limites e “Quem pode pedir”; Midnight e Daylight, 1440 e 390 px. As fotos acharam o título repetido na janela “Quem pode pedir”, corrigido com teste.
 - **Prévia:** `?fails=links` faz um nó falhar; antes era o próprio nó Ligações.
 - **Pendência da T15 (exec-88, pelo Chefe):** o aviso “Sem bot de recurso”, em `src/components/studio/AssemblyNote.tsx` (Entrega B da 88), ainda não leva a lugar nenhum. Quando o controle do bot de recurso entrar na tela, o aviso ganha o destino.
+
+## “Novo bot com limites…” (2026-12-29, exec-86b)
+
+- **Ruling: a entrada aparece a quem tem `bots.create` e não tem `bots.manage`.** Quem gerencia bots muda tudo depois, e o aviso da janela seria falso para essa pessoa. Custo se errado: uma condição em `NewBotItems.tsx` e outro aviso.
+- **Contrato:** `GET /api/new-bot` passa a dizer `personApps` (só nomes) e `engine`. Sem o primeiro, limitar um app tiraria o Gmail, como na 2026-12-29-02; sem o segundo, a janela ofereceria um nível que o motor não tem.
+- **Ruling: a lista enviada tem só o que a janela mostra.** App ou servidor do padrão que a pessoa não pode ver sai quando ela limita algum. Fica mais fechado, nunca mais aberto. Custo se errado: um administrador religa.
+- **Ruling: app pessoal e Email aparecem mesmo sem conta conectada.** A conta pode vir depois, e aí só um administrador mudaria o limite.
+- **Ruling: contas de um app não se escolhem aqui;** as que o padrão limita são mantidas. Depois de criado, o nó Ferramentas as restringe. Custo se errado: um campo a mais por app.
+- **Recusa:** a janela fica aberta com o motivo, relê o padrão e mantém as escolhas. Enquanto cria, não fecha. O limite de bots tem aviso próprio.
+- **Sem lugar para perguntar, nenhum bot:** nunca um aberto no lugar do pedido.
+- **Testes:** vermelho antes no servidor real (2), na tela (24) e no Chrome (nomes de app cortados a 390 px em português). 28 proteções retiradas uma a uma: 26 pegas de início; as outras duas se cobriam, e o teste passou a separá-las.
+
+## T19 — nó de canal e ligação (exec-86b, 2026-12-29)
+
+- Componentes novos em `src/components/studio/channels/`; `ChannelOperation` em `src/lib/studio/change-api.ts`; 34 testes em `channels.dom.test.ts`.
+- **Provado retirando:** 19 proteções (permissões todas enviadas, aviso da regra de início, sem chave no que o tipo não cumpre e para quem só vê, mandato obrigatório, canal próprio sem desconhecidos, horas fora do limite, quem assume, ações só a quem pode, leitura que não tem o canal, família e regra só do que a leitura traz).
+- **Vermelho antes:** não foi lido; o teste foi escrito antes e rodou só depois do código.
+- **Não cumprido:** a spec pede “quem conectou” no nó, e a leitura não diz.
+- **Espera:** T13 para abrir os nós; a conferência no Chrome vem com ela.

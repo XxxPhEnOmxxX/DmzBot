@@ -78,6 +78,7 @@ export function groupFamily({ operations, impact, changed, heldBots, stop }: Gro
   };
   const sees = (viewer: StudioViewer) => (botId: string) => viewer.visible.bot(botId);
   return {
+    name: "groups",
     operations: Object.fromEntries(names.map((op) => [op, { paths: OPERATION_PATHS[op], input: groupOperationSchema, touches: GROUP_TOUCHES[op] as Touches, ...(isAlone({ op }) ? { alone: true as const } : {}) }])),
     valueOf: operations.valueOf,
     rehearse(viewer, asked, via) {

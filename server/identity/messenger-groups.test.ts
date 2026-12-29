@@ -267,6 +267,7 @@ describe("what is read of a group at each use", () => {
     const { groups, admin, loose } = fixture();
     loose.add("quotes");
     expect(refusal(() => groups.activate(admin, "g", 0, CALLED))).toEqual([409, "engine"]);
+    for (const mode of ["follows", "acts"] as const) expect(refusal(() => groups.activate(admin, "g", 0, { ...CALLED, mode })), mode).toEqual([409, "engine"]);
     loose.clear();
     groups.activate(admin, "g", 0, { ...CALLED, bots: ["quotes", "deliveries"] });
     loose.add("quotes");
@@ -405,5 +406,38 @@ describe("the audit of a group", () => {
     db.exec("CREATE TRIGGER no_audit BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT, 'full'); END");
     expect(() => groups.activate(admin, "g", 0, CALLED)).toThrow(/full/);
     expect(groups.standing("g")).toEqual({ is: "pending" });
+  });
+});
+
+describe("deleting what was decided", () => {
+  it("is for who may decide on the group, over what they saw, and writes nothing until it is done", () => {
+    const { groups, admin, gina, bo, db } = fixture();
+    groups.activate(admin, "g", 0, CALLED);
+    groups.activate(admin, "u", 0, CALLED);
+    const before = rows(db);
+    // Gina sees the channel of her group of people and does not manage it.
+    expect(refusal(() => groups.forgettable(gina, "u", 1))).toEqual([403, "denied"]);
+    expect(refusal(() => groups.forgettable(bo, "g", 1))).toEqual([404, "missing"]);
+    expect(refusal(() => groups.forgettable(admin, "g", 0))).toEqual([409, "stale"]);
+    expect([groups.forgettable(admin, "g", 1), groups.forgettable(admin, "nowhere", 0)]).toEqual([true, false]);
+    expect(rows(db)).toBe(before);
+    expect(refusal(() => groups.forget(gina, "u"))).toEqual([403, "denied"]);
+    expect(refusal(() => groups.forget(bo, "g"))).toEqual([404, "missing"]);
+    expect(rows(db)).toBe(before);
+  });
+
+  it("leaves of it only who did it and on which channel, and another group as it was", () => {
+    const { groups, admin, audited, company, db } = fixture();
+    groups.activate(admin, "g", 0, { ...CALLED, tools: [{ bot: "quotes", connection: "crm", mark: "act", reads: [] }] });
+    groups.activate(admin, "u", 0, CALLED);
+    const other = groups.group("u");
+    groups.forget(admin, "g");
+    expect(groups.group("g")).toMatchObject({ state: "pending", revision: 0, bots: [], tools: [] });
+    expect(groups.group("u")).toEqual(other);
+    for (const table of ["messenger_group_bots", "messenger_group_tools"]) expect(db.prepare(`SELECT count(*) AS n FROM ${table}`).get()!.n, table).toBe(table === "messenger_group_bots" ? 1 : 0);
+    expect(audited().at(-1)).toMatchObject({ event: "agents.messenger-group-forgotten", actor: admin, details: { channel: "Front desk", channelId: company, group: "g" } });
+    groups.forget(admin, "g");
+    groups.forget(admin, "nowhere");
+    expect(audited().filter(({ event }) => event.endsWith("forgotten")).map(({ details }) => details.group), "asked again").toEqual(["g", "g"]);
   });
 });

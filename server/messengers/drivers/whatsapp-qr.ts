@@ -2,9 +2,10 @@
 // (whatsapp-qr-line.ts); here are the account, the state and what goes on from the journal.
 import type { ConnectionState, DriverContext, Incoming, MediaLimits, MessengerAbilities, MessengerConnection, MessengerDriver, RefusedBecause } from "../driver.ts";
 import { createIncomingFiles } from "./whatsapp-qr-files.ts";
+import { createGroupKeys } from "./whatsapp-qr-group-keys.ts";
 import { createJournal } from "./whatsapp-qr-journal.ts";
 import { openLink, type LineSays, type Link, type LinkOptions } from "./whatsapp-qr-link.ts";
-import { readNews } from "./whatsapp-qr-news.ts";
+import { isGroupAddress, readNews } from "./whatsapp-qr-news.ts";
 import { createSending, type Sending } from "./whatsapp-qr-send.ts";
 import { createUnopened } from "./whatsapp-qr-unopened.ts";
 
@@ -12,7 +13,7 @@ const KIND = "whatsapp-qr";
 const FILE = 16e6, DOCUMENT = 100e6;
 const MEDIA: MediaLimits = { image: FILE, audio: FILE, voice: FILE, document: DOCUMENT };
 const can: MessengerAbilities = {
-  starts: "free", replyWindowMs: null, groups: "existing", groupReads: "all", choices: 0, text: { max: 65_536, style: "messenger" },
+  starts: "free", replyWindowMs: null, groups: "existing", groupReads: "all", tellsNewcomers: false, choices: 0, text: { max: 65_536, style: "messenger" },
   media: { in: MEDIA, out: MEDIA }, soundAlone: true, signals: { read: true, typing: true }, extras: ["edits"], needsPublicAddress: false, sameIdOnRetry: true, opensBy: "text-link", service: "whatsapp",
 };
 
@@ -27,7 +28,11 @@ function deferred<T>() {
 }
 
 /** Only the tests pass another thread, another time for a message to open, or a faster hand at typing. */
-export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions, "thread"> & { unopenedMs?: number; speed?: number } = {}): MessengerDriver {
+/** Security: a group may stop being let in with nothing said to the connection, as when who answers for it may no longer.
+ * Its keys leave the disk within this. */
+const SETTLE_MS = 60_000;
+
+export function createWhatsAppQr({ thread, unopenedMs, speed, settleMs = SETTLE_MS }: Pick<LinkOptions, "thread"> & { unopenedMs?: number; speed?: number; settleMs?: number } = {}): MessengerDriver {
   /** The accounts open in this server, each by one channel. */
   const accounts = new Set<string>();
 
@@ -38,13 +43,22 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
     const opened = deferred<void>(), known = deferred<string>();
     let account: string | null = null, stuck = false, on = false, ending: Promise<void> | undefined, sending: Sending | null = null;
 
+    const keys = createGroupKeys({ session, account: () => account, keeps: (conversation) => context.keeps?.(conversation) ?? false, closing: () => ending !== undefined });
+    function settle(): void {
+      // Left as it is, the next write or the next opening sees to it.
+      try { keys.settle(); } catch { console.warn(`channels: the keys of a group could not be settled (${context.channel.id})`); }
+    }
+    const settling = setInterval(settle, settleMs).unref();
+    /** What was said of groups, in order: a message waits for it. */
+    let told: Promise<void> = Promise.resolve();
     const journal = createJournal({
-      session, stuck: () => { stuck = true; void finish({ is: "down" }); },
+      session, keeps: (conversation) => !conversation.endsWith("@g.us") || (context.keeps?.(conversation) ?? false), stuck: () => { stuck = true; void finish({ is: "down" }); },
       async deliver(value) {
         const news = readNews(JSON.parse(value.toString()), await known.promise);
         if (news.is === "unreadable") console.warn(`channels: a message of WhatsApp could not be read (${context.channel.id}): ${news.type}`);
         if (news.is !== "news") return;
         const { message } = news;
+        await told;
         await context.receive(message);
         if (message.is === "message" && !message.ownNumber && !message.id.startsWith("unopened/")) heard(message, value);
       },
@@ -54,14 +68,32 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
     const unopened = createUnopened({ session, journal, ...(unopenedMs === undefined ? {} : { waitMs: unopenedMs }) });
     /** The groups the core was told of. */
     const groups = new Set<string>();
-    async function inGroup(id: string): Promise<void> {
-      if (groups.has(id)) return;
-      groups.add(id);
-      try {
-        const me = await known.promise;
-        await context.receive({ is: "joined", bot: true, id: "here", at: Date.now(), conversation: { id: `${me}/${id}`, kind: "group" }, from: { id: me } });
-      } catch { groups.delete(id); }
+    let news = 0;
+    type Room = Extract<LineSays, { say: "room" }> | { say: "room"; id: string; what: "seen" };
+    function tellGroup(room: Room): void {
+      const { id, what } = room;
+      if ((what === "seen" && groups.has(id)) || !isGroupAddress(id)) return;
+      if (what === "left") groups.delete(id); else groups.add(id);
+      told = told.then(async () => {
+        try {
+          const me = await known.promise, by = "by" in room ? /^(\d+)(?::\d+)?@/.exec(room.by ?? "")?.[1] : undefined, name = "name" in room ? room.name : undefined;
+          const envelope = { id: `room/${Date.now()}/${++news}`, at: Date.now(), conversation: { id: `${me}/${id}`, kind: "group" as const, ...(name ? { name } : {}) }, from: { id: by ?? me } };
+          await context.receive(what === "left" ? { ...envelope, is: "left" } : what === "state" ? { ...envelope, is: "group", reads: "all", writes: ("writes" in room && room.writes) !== false } : { ...envelope, is: "joined", bot: true });
+          settle();
+        } catch {
+          // Said again when something is next written there.
+          if (what !== "left") groups.delete(id);
+        }
+      });
     }
+    /** What was asked of the thread and has no answer yet. */
+    const asked = new Map<number, (value: Extract<LineSays, { say: "asked" }>["value"]) => void>();
+    let asks = 0;
+    const ask = (order: { do: "groups" } | { do: "leave-group"; id: string }) => new Promise<Extract<LineSays, { say: "asked" }>["value"]>((done) => {
+      if (ending) return done(order.do === "groups" ? null : false);
+      asked.set(++asks, done);
+      link.order({ ...order, ask: asks });
+    });
 
     function heard({ id, conversation }: Incoming, value: Buffer): void {
       // Not noted, it is only not told as read.
@@ -74,11 +106,14 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
     function finish(last: ConnectionState | null): Promise<void> {
       return ending ??= (async () => {
         signal.removeEventListener("abort", abort);
+        clearInterval(settling);
         unopened.close();
         // Security: at once, so that what the thread has asked for and is not done never is.
         await (last ? link.kill() : link.close());
         sending?.close();
         files.close();
+        for (const done of asked.values()) done(null);
+        asked.clear();
         const over = last?.is === "refused" && (last.why === "signed-out" || last.why === "banned");
         // The session goes with it, and nobody would send again what was opened.
         if (over && account !== null) await journal.empty();
@@ -102,13 +137,14 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
       try { notebook = context.account(lid); } catch { void finish({ is: "refused", why: "signed-out" }); return; }
       accounts.add(account = lid);
       sending = createSending({
-        session, account: lid, notebook, settings: context.channel.settings, can, mayResend: context.mayResend,
+        session: keys.session, account: lid, notebook, settings: context.channel.settings, can, mayResend: context.mayResend,
         order: (one) => link.order(one), limited: () => { if (on && !ending) context.state(now()); },
       }, speed);
       context.address(phone);
       context.secrets.clear();
       context.pairing(null);
       known.resolve(lid);
+      settle();
     }
     function said(what: Exclude<LineSays, { say: "over" }>): void {
       if (what.say === "log") {
@@ -116,7 +152,9 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
       } else if (what.say === "sent" || what.say === "limits" || what.say === "want") sending?.said(what);
       else if (what.say === "part" || what.say === "file") files.said(what);
       else if (what.say === "account") owned(what.lid, what.phone);
-      else if (what.say === "group") void inGroup(what.id);
+      else if (what.say === "group") tellGroup({ say: "room", id: what.id, what: "seen" });
+      else if (what.say === "room") tellGroup(what);
+      else if (what.say === "asked") { asked.get(what.ask)?.(what.value); asked.delete(what.ask); }
       else if (what.say === "unopened") {
         // Not kept, it is only that nobody is told.
         try { unopened.add(what.conversation, what.value); } catch { console.warn(`channels: a message that did not open could not be noted (${context.channel.id})`); }
@@ -146,7 +184,7 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
     void journal.empty();
     unopened.resume();
     const link: Link = openLink({
-      session, journal: unopened, said, sending: { keep: (...given) => sending!.keep(...given), copy: (...given) => sending?.copy(...given) ?? null },
+      session: keys.session, journal: unopened, said, sending: { keep: (...given) => sending!.keep(...given), copy: (...given) => sending?.copy(...given) ?? null },
       ...(/^\d{7,15}$/.test(phone) ? { phone } : {}), ...(thread ? { thread } : {}) });
     signal.addEventListener("abort", abort);
     void link.ended.then(() => finish({ is: "down" }));
@@ -156,6 +194,18 @@ export function createWhatsAppQr({ thread, unopenedMs, speed }: Pick<LinkOptions
       send: sending!.send,
       show: sending!.show,
       media: files.media,
+      regroup: settle,
+      async leave(conversation) {
+        const [me, id] = conversation.split("/");
+        const left = me === account && isGroupAddress(id) && await ask({ do: "leave-group", id }) === true;
+        if (left) groups.delete(id!);
+        return left;
+      },
+      async groups() {
+        const found = await ask({ do: "groups" });
+        if (!Array.isArray(found)) throw new Error("WhatsApp did not say which groups it is in.");
+        return found.map(({ id, name }) => ({ id: `${account}/${id}`, ...(name ? { name } : {}) }));
+      },
       close: () => finish(null),
     };
   }

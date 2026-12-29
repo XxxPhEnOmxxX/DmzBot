@@ -13,6 +13,7 @@
 //   POST   /api/messengers/<id>/contacts/<c>/block|unblock
 //   POST   /api/messengers/<id>/contacts/<c>/bind         { person }
 //   DELETE /api/messengers/<id>/contacts/<c>
+//   DELETE /api/messengers/<id>/people/<person>           the person is linked there no more
 //   POST   /api/messengers/<id>/invites                   { person, bot? } → { until }
 //   POST   /api/messengers/<id>/simulate                  { as: "me" | "contact", name?, text } → { id, from }
 // Security invariants: only a person's own session, never a script token or a turn; a channel out of the person's sight
@@ -25,6 +26,7 @@ import { MessengerError, type MessengerChannel, type Messengers } from "../ident
 import { permissionGaps } from "../messengers/abilities.ts";
 import type { MessengerDb } from "../messengers/db.ts";
 import type { MessengerDriver } from "../messengers/driver.ts";
+import { groupTitle } from "../messengers/group-view.ts";
 import { ruleOf, starts } from "../messengers/start-rule.ts";
 import { listStarts } from "../messengers/start-list.ts";
 import type { StartLimits } from "../messengers/starts.ts";
@@ -49,14 +51,14 @@ export interface MessengerRouteDeps {
   registry: ReturnType<typeof createRegistry>;
   store: Pick<MessengerDb, "db" | "open" | "refOf">;
   blocks: Pick<Blocks, "standing">;
-  groups: { botsFor(channel: string): GroupBot[]; views(channel: string): MessengerGroupView[] };
+  groups: { botsFor(channel: string): GroupBot[]; views(channel: string): MessengerGroupView[]; /** Those the service lists and nothing is kept of. */ listed(channel: string): Promise<readonly { found: string; name?: string }[]> };
   /** What wakes the bot of a link, as this reader may see it. */
   triggers(link: string, reader: { id: string; manages: boolean }): MessengerTriggerView[];
   templates: Pick<TemplateCatalog, "read">;
   starting: { limits: Pick<StartLimits, "today" | "held">; heldAfterRestore(): boolean };
   /** On the database of the messengers' registry. */
   transaction<T>(work: () => T): T;
-  people: Pick<MessengerPeople, "invite" | "personOf">;
+  people: Pick<MessengerPeople, "invite" | "personOf" | "unlinkFrom">;
   bindByHand(by: string, contact: string, person: string): void;
   block: Block;
   unblock: Block;
@@ -69,12 +71,13 @@ export interface MessengerRouteDeps {
 }
 
 const ONE = /^\/api\/messengers\/([\w-]{1,128})$/;
-const READS = /^\/api\/messengers\/([\w-]{1,128})\/(pairing|contacts|starts|templates)$/;
+const READS = /^\/api\/messengers\/([\w-]{1,128})\/(pairing|contacts|starts|templates|groups)$/;
 const ACTS = /^\/api\/messengers\/([\w-]{1,128})\/(connect|disconnect|invites|simulate)$/;
 const CONTACT = /^\/api\/messengers\/([\w-]{1,128})\/contacts\/([\w-]{1,128})$/;
+const PERSON = /^\/api\/messengers\/([\w-]{1,128})\/people\/([\w-]{1,128})$/;
 const CONTACT_ACTS = /^\/api\/messengers\/([\w-]{1,128})\/contacts\/([\w-]{1,128})\/(block|unblock|bind)$/;
 
-type Asked = { list: true } | { kinds: true } | { id: string; part?: string; contact?: string };
+type Asked = { list: true } | { kinds: true } | { id: string; part?: string; contact?: string } | { unlink: string; id: string };
 
 function askedOf(method: string, path: string): Asked | null {
   if (method === "GET") {
@@ -87,6 +90,8 @@ function askedOf(method: string, path: string): Asked | null {
     const act = ACTS.exec(path), contact = CONTACT_ACTS.exec(path);
     return act ? { id: act[1]!, part: act[2] } : contact && { id: contact[1]!, contact: contact[2], part: contact[3] };
   }
+  const person = method === "DELETE" ? PERSON.exec(path) : null;
+  if (person) return { unlink: person[2]!, id: person[1]! };
   const gone = method === "DELETE" ? CONTACT.exec(path) : null;
   return gone && { id: gone[1]!, contact: gone[2], part: "delete" };
 }
@@ -190,6 +195,11 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
     if ("kinds" in asked) {
       return ok({ kinds: registry.kinds.map((kind) => { const driver = registry.driverOf(kind)!; return { kind, can: driver.can, gaps: permissionGaps(driver.can), fields: driver.setup, simulated: isSimulated(driver) }; }) });
     }
+    // Not by the channel being in sight first: who only answers for its group is told the same as anyone.
+    if ("unlink" in asked) {
+      people.unlinkFrom(me, asked.id, asked.unlink);
+      return ok({ ok: true });
+    }
 
     const { id, part, contact } = asked, channel = messengers.channel(id);
     if (!channel || !messengers.maySee(me, id)) throw new MessengerError("missing");
@@ -203,6 +213,7 @@ export function createMessengerRoutes(deps: MessengerRouteDeps): RouteHandler {
       return ok({ revision: messengers.channel(id)!.revision, templates: viewOfTemplates(list, messengers.templatesOf(id)) });
     }
     if (!manages) throw new MessengerError("denied");
+    if (part === "groups") return ok({ groups: (await deps.groups.listed(id)).map(({ found, name }) => ({ found, name: groupTitle(name ?? null) })) });
     if (part === "starts") {
       const botOfLink = (link: string) => { const to = messengers.linksOf(id).find((one) => one.id === link)?.to; return to && "bot" in to ? to.bot : null; };
       const listed = listStarts(store.db, id, url.searchParams.get("after"), { now: Date.now(), botOfLink });
